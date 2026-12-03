@@ -2,7 +2,6 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
@@ -172,7 +171,6 @@ describe("DA libp2p runtime manifest profiles", () => {
               kind: "manifest",
               hubOraclePolicyId: identity.hubOraclePolicyId,
               manifest: identity.manifest,
-              consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             }),
           ),
         ),
@@ -204,7 +202,6 @@ describe("DA libp2p runtime manifest profiles", () => {
                 kind: "manifest",
                 hubOraclePolicyId: identity.hubOraclePolicyId,
                 manifest: identity.manifest,
-                consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               }),
             ),
           ),

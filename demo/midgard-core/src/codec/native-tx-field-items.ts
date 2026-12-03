@@ -29,7 +29,7 @@
  * 7/8 moved from raw concatenation into the §5.1 envelope.
  *
  * **This module is a producer, not an access idiom.** Reading a *committed*
- * field goes through `authenticatedMidgardFieldViewV1`; what is here builds the
+ * field goes through `authenticatedMidgardFieldView`; what is here builds the
  * bytes that get committed.
  */
 

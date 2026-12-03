@@ -125,9 +125,9 @@ export type DepositEvent = Data.Static<typeof DepositEventSchema>;
 export const DepositEvent = asDataType<DepositEvent>(DepositEventSchema);
 
 /**
- * Twin of `midgard/ledger_state.MidgardTxValidity`: the bare validity bit. The
- * per-reason vocabulary is `RejectionReasonV1` behind the forced leaf's
- * `OperatorVerdictV1`.
+ * Twin of `midgard/fraud_proofs/native_tx/types.MidgardTxValidity`: the bare
+ * validity bit. The per-reason vocabulary is `RejectionReasonV1` behind the
+ * forced leaf's `OperatorVerdictV1`.
  */
 export const MidgardTxValiditySchema = Data.Enum([
   Data.Literal("TxIsValid"),

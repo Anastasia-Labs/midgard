@@ -10,7 +10,6 @@ import {
   requireOwnMintPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk";
 import { withExactRequestReuse } from "@al-ft/midgard-test-support/evaluator-reuse";
 import {
@@ -26,7 +25,6 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { expect } from "vitest";
 
 import { fetchUtxoByOutRef } from "../../../src/runtime.require-fault-proof-step-reference-script.js";
 import { requireSingletonUtxo } from "../../../src/runtime.resolve-category-deployment-contracts.js";
@@ -87,8 +85,7 @@ import {
  *
  * This mirrors the generic tail of `src/submit-init.ts` exactly — catalogue,
  * hub-oracle and fraudulent-block reference inputs, the PHAS membership
- * withdrawal carrying the category proof, and the `Init` mint redeemer. It
- * remains here as the focused fabricated-family emulator adapter.
+ * withdrawal carrying the category proof, and the `Init` mint redeemer.
  */
 export const submitFabricatedFamilyInit = async ({
   lucid,
@@ -124,11 +121,6 @@ export const submitFabricatedFamilyInit = async ({
   readonly firstStepAddress: string;
   readonly threadOutRef: string;
 }> => {
-  // The deployed step-01 must be the very script the catalogue category
-  // registers; a divergence would mint a thread the family cannot spend.
-  expect(category.categoryId).toBe(family.categoryId);
-  expect(category.scriptHash).toBe(family.steps[0].spendingScriptHash);
-
   const [catalogueUtxo, hubOracleUtxo, fraudulentBlockUtxo] = await Promise.all(
     [
       requireSingletonUtxo({
@@ -213,11 +205,6 @@ export const submitFabricatedFamilyInit = async ({
             ctx,
             catalogueUtxo,
             `${familyLabel} init fraud-proof catalogue`,
-          ),
-          inclusion_proof_script_redeemer_index: requireWithdrawalRedeemerIndex(
-            ctx,
-            phasRewardAddress,
-            `${familyLabel} init PHAS membership`,
           ),
           hub_oracle_ref_input_index: requireReferenceInputIndex(
             ctx,

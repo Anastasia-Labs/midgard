@@ -401,8 +401,6 @@ export class LucidMidgard {
       provider: this.#providerSnapshot.provider,
       wallet: () => this.selectedWallet,
       networkId: configNetworkId(this.#config),
-      maxSubmitTxCborBytes: this.#config.submissionLimits.maxSubmitTxCborBytes,
-      consensusProfile: this.#config.consensusProfile,
       resolvedReferenceOutputsByOutRef,
     };
   }

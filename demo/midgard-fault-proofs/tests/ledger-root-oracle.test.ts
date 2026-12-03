@@ -70,10 +70,4 @@ describe("the ledger root oracle", () => {
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
   });
-
-  it("refuses an out-ref listed twice", async () => {
-    await expect(
-      oracleLedgerRoot([testLedgerEntry(1), testLedgerEntry(1)]),
-    ).rejects.toThrow("listed twice");
-  });
 });

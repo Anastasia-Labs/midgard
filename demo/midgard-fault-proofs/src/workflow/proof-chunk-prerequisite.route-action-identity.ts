@@ -18,7 +18,7 @@ import type { LocallyEvaluatedTransaction } from "./transaction-boundary.js";
 export const PROOF_CHUNK_PREREQUISITE =
   "midgard-production-proof-chunk-prerequisite-v1" as const;
 
-export const TX_HASH = /^[0-9a-f]{64}$/u;
+const TX_HASH = /^[0-9a-f]{64}$/u;
 
 export type ProofChunkRequirement = Readonly<{
   proofCbor: string;
@@ -37,7 +37,6 @@ export type DirectCapacityFailure = Readonly<{
 export interface ProofChunkPrerequisitePort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof PROOF_CHUNK_PREREQUISITE;
   readonly category: Category;
   classifyDirectCapacityFailure(cause: unknown): DirectCapacityFailure;
   /**

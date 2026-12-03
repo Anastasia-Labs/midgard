@@ -74,19 +74,6 @@ export const encodeScriptDiscoveryBitmap = (value: bigint): Buffer => {
   return Buffer.from(hex.length % 2 === 0 ? hex : `0${hex}`, "hex");
 };
 
-export const decodeScriptDiscoveryBitmap = (value: unknown): bigint => {
-  if (
-    !(value instanceof Uint8Array) ||
-    value.length > 2048 ||
-    (value.length > 0 && value[0] === 0)
-  ) {
-    throw new Error("script discovery bitmap must be canonical unsigned bytes");
-  }
-  return value.length === 0
-    ? 0n
-    : BigInt(`0x${Buffer.from(value).toString("hex")}`);
-};
-
 export const encodeScriptDiscoveryControlCbor = (
   discovery: ScriptDiscoveryTraceControl,
 ): Buffer =>

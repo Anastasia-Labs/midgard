@@ -4,7 +4,6 @@ import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import { type WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 
 import { type WatcherAvailabilityRuntime } from "../availability/runtime.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.js";
 import {
   type WatcherFaultProofApplication,
   type WatcherFaultProofStartupReadiness,
@@ -51,27 +50,6 @@ export type WatcherRuntime = Readonly<{
   }>;
   close(): Promise<void>;
 }>;
-
-/**
- * A partial replay/runner union is not a production classifier: an omitted
- * family could otherwise be misreported as healthy. Launch therefore requires
- * the exact declared installed workflow set, in its declared order, before L1
- * intake. A missing, extra, repeated or reordered category is refused.
- */
-export const assertWatcherFaultProofLaunchScope = (
-  categories: readonly string[],
-): void => {
-  if (
-    categories.length !== WATCHER_INSTALLED_WORKFLOW_CATEGORIES.length ||
-    WATCHER_INSTALLED_WORKFLOW_CATEGORIES.some(
-      (category, index) => categories[index] !== category,
-    )
-  ) {
-    throw new Error(
-      "watcher production fault-proof application does not cover the exact installed workflow set",
-    );
-  }
-};
 
 /**
  * Reads and parses the watcher runtime configuration file, refusing a path

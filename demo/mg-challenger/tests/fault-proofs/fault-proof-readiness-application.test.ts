@@ -124,17 +124,8 @@ describe("watcher fault-proof readiness application", () => {
     );
   });
 
-  it("refuses an invalid funding overlay or infrastructure at construction", async () => {
+  it("refuses invalid infrastructure at construction", async () => {
     const { options } = await release();
-    expect(() =>
-      createWatcherFaultProofReadinessApplication({
-        ...options,
-        fundingProfileOverlay: {
-          ...options.fundingProfileOverlay,
-          hubOraclePolicyId: "00".repeat(28),
-        },
-      }),
-    ).toThrow();
     expect(() =>
       createWatcherFaultProofReadinessApplication({
         ...options,

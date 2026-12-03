@@ -31,8 +31,7 @@ use midgard/fraud_proofs/native_tx/preimages.{
   decode_midgard_tx_outputs_preimage_cbor,
   decode_midgard_tx_redeemer_witnesses_preimage_cbor,
   decode_midgard_tx_script_witnesses_preimage_cbor,
-  encode_address_witness_preimage, encode_hash28_list_preimage,
-  encode_input_preimage, encode_mint_preimage, encode_output_preimage,
+  encode_address_witness_preimage, encode_mint_preimage,
   encode_redeemer_witness_preimage, encode_script_witness_preimage,
 }
 use midgard/fraud_proofs/native_tx/transaction.{
@@ -40,15 +39,13 @@ use midgard/fraud_proofs/native_tx/transaction.{
   encode_midgard_transaction_v1, encode_midgard_transaction_witness_set_full,
   midgard_transaction_proof_commitment_v1, midgard_transaction_proof_source_v1,
   midgard_transaction_to_compact, midgard_transaction_witness_set_to_compact,
-  partial_view_from_compact_and_preimages,
-  verify_midgard_transaction_field_preimage_v1, verify_midgard_transaction_v1,
+  verify_midgard_transaction_field_preimage_v1,
 }
 use midgard/fraud_proofs/native_tx/types.{
   MidgardAddress, MidgardAddressWitness, MidgardExecutionUnits,
   MidgardRedeemerWitness, MidgardTransaction, MidgardTransactionBody,
-  MidgardTransactionBodyPartialPreimages, MidgardTransactionWitnessSet,
-  MidgardTransactionWitnessSetPartialPreimages, MidgardTxInput, MidgardTxOutput,
-  MidgardValue, MidgardVersionedScript, NativeTxBodyCompact, NativeTxCompact,
+  MidgardTransactionWitnessSet, MidgardTxInput, MidgardTxOutput, MidgardValue,
+  MidgardVersionedScript, NativeTxBodyCompact, NativeTxCompact,
   NativeTxProofSourceCborV1, PlutusV3Script, PubKeyCredential, RewardRedeemer,
   SpendRedeemer, TxIsValid, native_tx_version_v1,
 }
@@ -414,11 +411,6 @@ test midgard_transaction_full_decode_round_trip() {
   }
   let tx_cbor = encode_midgard_transaction_v1(tx)
   let decoded = decode_midgard_transaction_v1(tx_cbor)
-  let compact = midgard_transaction_to_compact(tx)
-  let tx_id = native_tx_id_for_version(
-    tx.version,
-    encode_native_tx_body_compact(compact.body),
-  )
   let expected_tx_cbor = #"84"
     |> bytearray.concat(cbor.serialise(native_tx_version_v1))
     |> bytearray.concat(encode_midgard_transaction_body_full(tx.body))
@@ -426,72 +418,19 @@ test midgard_transaction_full_decode_round_trip() {
         encode_midgard_transaction_witness_set_full(tx.witness_set),
       )
     |> bytearray.concat(cbor.serialise(0))
-  let verified_tx = verify_midgard_transaction_v1(tx_id, tx_cbor)
-  let body_preimages = MidgardTransactionBodyPartialPreimages {
-    inputs: Some(encode_input_preimage(tx.body.inputs)),
-    reference_inputs: Some(encode_input_preimage(tx.body.reference_inputs)),
-    outputs: Some(encode_output_preimage(tx.body.outputs)),
-    required_observers: Some(
-      encode_hash28_list_preimage(tx.body.required_observers),
-    ),
-    required_signers: Some(
-      encode_hash28_list_preimage(tx.body.required_signers),
-    ),
-    mint: Some(encode_mint_preimage(tx.body.mint)),
-  }
   let witness_set_compact = midgard_transaction_witness_set_to_compact(
     tx.witness_set,
   )
-  let witness_set_preimages = MidgardTransactionWitnessSetPartialPreimages {
-    addr_tx_wits: Some(
-      encode_address_witness_preimage(tx.witness_set.addr_tx_wits),
-    ),
-    script_tx_wits: Some(
-      encode_script_witness_preimage(tx.witness_set.script_tx_wits),
-    ),
-    redeemer_tx_wits: Some(
-      encode_redeemer_witness_preimage(tx.witness_set.redeemer_tx_wits),
-    ),
-  }
-  let verified = verify_native_tx_compact_v1(
-    tx_id,
-    compact,
-    encode_native_tx_compact_v1(compact),
-  )
-  let partial = partial_view_from_compact_and_preimages(
-    verified,
-    body_preimages,
-    Some(witness_set_compact),
-    witness_set_preimages,
-  )
-  expect Some(partial_body) = partial.body
-  expect Some(partial_witness_set) = partial.witness_set
 
   and {
     tx_cbor == expected_tx_cbor,
     decoded == tx,
     encode_midgard_transaction_v1(decoded) == tx_cbor,
-    verified_tx.transaction == tx,
-    verified_tx.compact == compact,
-    verified_tx.compact_cbor == encode_native_tx_compact_v1(compact),
     witness_set_compact.addr_tx_wits_hash == native_tx_field_access_v1.field_commitment_from_items(
       list.map(tx.witness_set.addr_tx_wits, encode_midgard_address_witness),
     ),
     witness_set_compact.script_tx_wits_hash == native_tx_field_access_v1.field_commitment_from_items(
       list.map(tx.witness_set.script_tx_wits, encode_midgard_versioned_script),
-    ),
-    partial.version == Some(native_tx_version_v1),
-    partial.validity == Some(TxIsValid),
-    partial_body.inputs == Some(tx.body.inputs),
-    partial_body.reference_inputs == Some(tx.body.reference_inputs),
-    partial_body.outputs == Some(tx.body.outputs),
-    partial_body.required_observers == Some(tx.body.required_observers),
-    partial_body.required_signers == Some(tx.body.required_signers),
-    partial_body.mint == Some(tx.body.mint),
-    partial_witness_set.addr_tx_wits == Some(tx.witness_set.addr_tx_wits),
-    partial_witness_set.script_tx_wits == Some(tx.witness_set.script_tx_wits),
-    partial_witness_set.redeemer_tx_wits == Some(
-      tx.witness_set.redeemer_tx_wits,
     ),
   }
 }

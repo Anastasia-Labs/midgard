@@ -3,7 +3,6 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { type CommitteeStore } from "../src/store.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.js";
-import { retirementStoreRecords } from "../src/store/retirement-transition.js";
 import {
   descendantPoint,
   expiryPoint,
@@ -97,7 +96,7 @@ describe("paired committee retirement", () => {
       f.store.assertRetirementGuard(oldToken, seeded.header),
     ).toThrow("generation");
     const data = (await f.store.readRetirementSnapshot()).data;
-    expect(retirementStoreRecords(data)).toBe(3);
+    expect((await f.store.promiseStoreResourceUsage()).storeRecords).toBe(3);
     for (const family of [
       "stateQueueHeaders",
       "daPayloads",
@@ -279,8 +278,7 @@ describe("paired committee retirement", () => {
     await f.compact();
     await f.seed(1);
     const before = await f.store.promiseStoreResourceUsage();
-    const snapshot = await f.store.readRetirementSnapshot();
-    expect(before.storeRecords).toBe(retirementStoreRecords(snapshot.data));
+    await f.store.readRetirementSnapshot();
     {
       const client = new Client({ connectionString: f.url });
       await client.connect();

@@ -1,11 +1,6 @@
 /** A committed event repeated by a later block, captured on the actual list
  * policies and classified by fabricated proof stages 02/03. The hub and
  * initial CT issuer are native fixtures, as in the capture suite. */
-import "./submit-init-emulator-event-history-capture.setup-proof.js";
-import "./submit-init-emulator-event-history-capture.build-capture.js";
-import "./submit-init-emulator-event-history-capture.submit-production-classification.js";
-import "./submit-init-emulator-event-history-list.journey.js";
-import "./support/emulator/history-pair.js";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";

@@ -28,17 +28,13 @@ import {
   resolveL1Access,
 } from "./l1-view.js";
 import { type L2CommandOptions, openL2Wallet, prepareL2Command } from "./l2.js";
-import {
-  FORCED_ORDER_SHAPE_NAMES,
-  FORCED_ORDER_SHAPES,
-  type ForcedOrderShape,
-} from "./l2-shapes.js";
+import { FORCED_ORDER_SHAPES, type ForcedOrderShape } from "./l2-shapes.js";
 import { loadTxOrderDeployment } from "./manifest.js";
 import { parseAddressData, refuse } from "./options.js";
 
 export type ForcedOrderOptions = L2CommandOptions &
   L1AccessOptions & {
-    readonly shape: string;
+    readonly shape: ForcedOrderShape;
   };
 
 export type ForcedOrderResult = {
@@ -54,13 +50,6 @@ export type ForcedOrderResult = {
   /** POSIX ms after which a block must include the forced transaction. */
   readonly inclusionTime: number;
 };
-
-const parseShape = (value: string): ForcedOrderShape =>
-  (FORCED_ORDER_SHAPE_NAMES as readonly string[]).includes(value)
-    ? (value as ForcedOrderShape)
-    : refuse(
-        `Unknown --shape "${value}"; one of ${FORCED_ORDER_SHAPE_NAMES.join(", ")}.`,
-      );
 
 /** The order's nonce: an ordinary wallet output, as the devnet journeys pick. */
 const ordinaryWalletInput = (utxos: readonly UTxO[]): UTxO =>
@@ -84,7 +73,7 @@ export const runForcedOrder = async (
   options: ForcedOrderOptions,
   deps: UserCliDeps,
 ): Promise<ForcedOrderResult> => {
-  const shape = parseShape(options.shape);
+  const { shape } = options;
   const spec = FORCED_ORDER_SHAPES[shape];
   const { deployment, seedPhrase, wallet } = await prepareL2Command(
     options,

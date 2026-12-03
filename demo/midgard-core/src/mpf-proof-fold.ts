@@ -1,9 +1,7 @@
 export {
   buildMidgardMpfDeletionOpening,
-  type MidgardMpfBranchLike,
   midgardMpfDeletionOpening,
   midgardMpfTerminalBranchKeepsTwoChildren,
-  type MidgardMpfTrieLike,
   NULL_HASH_2,
   NULL_HASH_4,
   NULL_HASH_8,

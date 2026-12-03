@@ -153,14 +153,6 @@ export const buildNetworkIdStep02 = async ({
         "forced step state or retained evidence does not contradict NetworkIdMismatch",
       );
     }
-    // The whole-field scan moved to `forced_scan`, which folds the outputs in
-    // batches and only then writes this state. Re-opening the field here would
-    // re-impose the single-transaction budget the scan exists to escape.
-    if (outputsOpeningPlan !== undefined) {
-      throw networkIdSubmitError(
-        "forced finalization must not carry an outputs opening; the forced outputs scan already certified field 2",
-      );
-    }
   } else if (
     state.forced_source_key !==
     (acceptedForced === null ? null : acceptedForced.subject.source_key)
@@ -169,11 +161,6 @@ export const buildNetworkIdStep02 = async ({
       "live step-02 state was bound from another transaction source",
     );
   } else if (prepared.faultClaim.kind === "transaction-network") {
-    if (outputsOpeningPlan !== undefined) {
-      throw networkIdSubmitError(
-        "transaction-network finalization must not carry an outputs opening",
-      );
-    }
     if (
       !unsafeSkipLocalViolationCheckForTest &&
       (state.committed_tx_network_id === 255n ||

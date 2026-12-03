@@ -1,19 +1,8 @@
-import fs from "node:fs";
-
+import { rawSqlLoaderPlugin } from "@al-ft/midgard-test-support/vitest";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [
-    {
-      name: "raw-sql-loader",
-      load(id) {
-        if (!id.endsWith(".sql")) {
-          return null;
-        }
-        return `export default ${JSON.stringify(fs.readFileSync(id, "utf8"))};`;
-      },
-    },
-  ],
+  plugins: [rawSqlLoaderPlugin()],
   test: {
     pool: "forks",
     maxWorkers: 1,

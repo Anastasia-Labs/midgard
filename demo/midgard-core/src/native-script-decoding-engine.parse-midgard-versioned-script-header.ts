@@ -40,9 +40,9 @@ export type MidgardNativeScriptDecodingRefusalClass =
 
 /// `engine.ak`'s conservative safe-read margin: the widest canonical token
 /// (`82 00 581c` + 28 key bytes = 32 bytes) plus one spare byte.
-export const MIDGARD_NATIVE_SCRIPT_DECODING_MAX_TOKEN_BYTE_WIDTH = 33 as const;
+const MIDGARD_NATIVE_SCRIPT_DECODING_MAX_TOKEN_BYTE_WIDTH = 33 as const;
 
-export const MIDGARD_NATIVE_SCRIPT_DECODING_CONTROL_DOMAIN =
+const MIDGARD_NATIVE_SCRIPT_DECODING_CONTROL_DOMAIN =
   "midgard/fraud-proofs/native-script-decoding/control-v1" as const;
 
 const CONTROL_DOMAIN_BYTES = Buffer.from(
@@ -50,7 +50,7 @@ const CONTROL_DOMAIN_BYTES = Buffer.from(
   "ascii",
 );
 
-export type MidgardVersionedScriptHeader = {
+type MidgardVersionedScriptHeader = {
   readonly languageTag: number;
   readonly payloadOffset: number;
   readonly payloadLength: number;
@@ -61,7 +61,7 @@ export type MidgardVersionedScriptHeader = {
 /// language in {0, 3, 128}, definite bytes header whose payload ends exactly
 /// at `itemLength`) from the first authenticated chunk. The codec readers
 /// enforce the same canonical-minimal head rules as the Aiken
-/// `canonical_head` and reject indefinite/reserved additional-info values.
+/// `head_at_v1` and reject indefinite/reserved additional-info values.
 export const parseMidgardVersionedScriptHeader = (
   firstChunk: Uint8Array,
   itemLength: number,

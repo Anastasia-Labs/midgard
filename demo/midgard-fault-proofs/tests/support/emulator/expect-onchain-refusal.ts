@@ -41,7 +41,9 @@ const refusalTrace = (text: string): string | null => {
 
 /**
  * Assert a negative reaches local UPLC evaluation and fails in a validator,
- * rather than passing because the off-chain builder happened to throw.
+ * rather than passing because the off-chain builder happened to throw. Lucid
+ * reports a validator failure as `failed script execution` or, from its local
+ * evaluator, `Error evaluated`.
  *
  * `pin` names the refusing check. Plain builds carry no trace, so the pin is
  * checked only in the traced run (scripts/run-traced-refusals.mjs), which
@@ -67,7 +69,7 @@ export const expectOnchainRefusal = async (
     );
   }
   const text = failure instanceof Error ? failure.message : String(failure);
-  if (!/failed script execution/u.test(text)) {
+  if (!/failed script execution|Error evaluated/u.test(text)) {
     throw new Error(
       `expected an on-chain validator refusal, got a non-validator failure: ${text}`,
     );

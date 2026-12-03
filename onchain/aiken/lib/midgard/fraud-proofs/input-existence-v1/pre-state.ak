@@ -48,7 +48,6 @@ pub fn pre_state_step_v1(
         state.subject,
         state.step_index,
         transition_membership,
-        tx.reference_inputs,
         tx.redeemers,
       )
       let expected: Data = LedgerStateV1 {

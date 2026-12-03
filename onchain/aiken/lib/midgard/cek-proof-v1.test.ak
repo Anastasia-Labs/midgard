@@ -1,4 +1,5 @@
 use aiken/builtin
+use midgard/cek_data_v1
 use midgard/cek_proof_v1
 
 const h_01 = #"0101010101010101010101010101010101010101010101010101010101010101"
@@ -72,7 +73,7 @@ test cross_language_cek_commitment_vectors() {
       4,
       5,
     ) == #"9d83a7edc397becce073970978dff4d6bae2c0334f0dc7c3525e35d901f47a13",
-    cek_proof_v1.hash_blob_chunk_v1(#"010203") == #"0bb4f6f24cd0080e59e98d57a13c6453e07991452b80f14ff1d9791c02db1fc9",
+    cek_data_v1.hash_blob_chunk_v1(#"010203") == #"0bb4f6f24cd0080e59e98d57a13c6453e07991452b80f14ff1d9791c02db1fc9",
     cek_proof_v1.hash_bls_miller_loop_expression_v1(h_01, h_02) == #"6bd7d80222a87e5a09102534274099c501f82c5d898fe75f24fdc951c2fb3cc0",
     cek_proof_v1.hash_bls_multiply_expression_v1(h_01, h_02) == #"be5de65e45ff867ca8394e227ee30e4f8cfaee0d4cb1d2834fe1af943b806082",
     cek_proof_v1.hash_bls_miller_loop_value_v1(
@@ -86,7 +87,7 @@ test unknown_builtin_fails_closed() fail {
 }
 
 test oversized_blob_chunk_fails_closed() fail {
-  cek_proof_v1.hash_blob_chunk_v1(
+  cek_data_v1.hash_blob_chunk_v1(
     builtin.replicate_byte(cek_proof_v1.max_blob_chunk_bytes + 1, 0),
   ) == #""
 }
@@ -127,5 +128,5 @@ test builtin_value_hash_refuses_tag_101() fail {
 // The empty blob commits as a single chunk whose preimage is `40`, the
 // canonical encoding of the empty byte string.
 test the_empty_blob_root_is_one_chunk() {
-  cek_proof_v1.bounded_blob_root_v1(#"") == cek_proof_v1.hash_blob_chunk_v1(#"")
+  cek_proof_v1.bounded_blob_root_v1(#"") == cek_data_v1.hash_blob_chunk_v1(#"")
 }

@@ -62,7 +62,6 @@ export type UserSubmissionOptions = {
   readonly store: UserSubmissionStore;
   /** Unix time (ms) after which the run stops; a live attempt stays recorded. */
   readonly deadlineMs: number;
-  readonly validityDurationMs?: number;
   readonly maxAttemptsPerRun?: number;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;

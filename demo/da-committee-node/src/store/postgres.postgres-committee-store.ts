@@ -871,10 +871,13 @@ export class PostgresCommitteeStore implements CommitteeStore {
           });
       this.retirement.assertGeneration(generation);
       await this.instanceLock.assertHeldAtServer(client);
+      const persistedFloor = parsePostgresRetirementFloorRow(
+        floorResult.rows[0],
+      );
       const before =
-        parsePostgresRetirementFloorRow(floorResult.rows[0]) === undefined
+        persistedFloor === undefined
           ? undefined
-          : await readPostgresRetirementData(client);
+          : await readPostgresRetirementData(client, persistedFloor);
       const result = await action(client);
       if (before !== undefined) {
         const after = await readPostgresRetirementData(client);

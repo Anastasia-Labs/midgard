@@ -10,6 +10,7 @@
  * order, with `and`/`or` short-circuiting as Aiken's do, so a throw stands
  * exactly where L1 refuses.
  */
+import { bigEndian } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.argument-kinds.js";
 import {
   BLS12_381_FIELD_PRIME,
@@ -45,13 +46,6 @@ const SECP256K1_FIELD_PRIME =
   115792089237316195423570985008687907853269984665640564039457584007908834671663n;
 /** scalarMul fails on a scalar outside [-2^4095, 2^4095 - 1]. */
 const BLS_SCALAR_BOUND = 2n ** 4095n;
-
-/** `builtin.bytearray_to_integer(True, ..)`: big-endian, unsigned. */
-const bigEndian = (source: Uint8Array): bigint => {
-  let value = 0n;
-  for (const byte of source) value = (value << 8n) | BigInt(byte);
-  return value;
-};
 
 /** `modular_power_v1`. */
 const modularPower = (

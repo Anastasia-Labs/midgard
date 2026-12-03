@@ -6,7 +6,6 @@
  * block) and the node services the replayer runs under.
  */
 import { outRefToCbor } from "@al-ft/lucid-midgard";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   encodeEventToStepValueCbor,
   encodeTransitionIntegerCbor,
@@ -392,7 +391,6 @@ export const HUB_ORACLE_POLICY_ID = "de".repeat(28);
 export const identity = ContractDeploymentIdentity.make({
   kind: "manifest",
   hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 
 /** The L1 clock the replayer reads: POSIX ms of a slot, shifted by `offsetMs`. */

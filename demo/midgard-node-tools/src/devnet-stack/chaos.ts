@@ -153,7 +153,7 @@ const summarise = (records: readonly DrillRecord[]) => {
   };
 };
 
-export type DrillSummary = ReturnType<typeof summarise>;
+type DrillSummary = ReturnType<typeof summarise>;
 
 export type RunDrillsOptions = {
   readonly drills: readonly Drill[];
@@ -183,7 +183,7 @@ export type RunDrillsOptions = {
  * Kills only a process that carries this run's marker for `service`, so a
  * stale PID file or a recycled PID is never signalled.
  */
-export const ownedPid = (
+const ownedPid = (
   deps: Pick<ChaosDeps, "environ">,
   { runDir, pidDir }: { runDir: string; pidDir: string },
   service: string,

@@ -6,7 +6,6 @@ import type { UTxO } from "@lucid-evolution/lucid";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { OUTPUT_REFERENCE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -124,10 +123,8 @@ export const OUTPUT_REFERENCE_SCRIPT_DECODING_FAMILY_DEFINITION = defineFamily<
       const { config, material } = context.runtime;
       const { binding, l1, stateQueueMutationLeaseCoordinator } = context;
       return {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category,
         prepare: material.prepare,
-        validatePreparedArtifact: material.validatePreparedArtifact,
         capture: async ({ action, artifact, holder }) => {
           const input = cursorFamilyActionInput({ category, action });
           if (input.stage === "remove")

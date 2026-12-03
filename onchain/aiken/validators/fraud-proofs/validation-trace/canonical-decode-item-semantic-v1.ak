@@ -3,7 +3,7 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/canonical_decode_item_staging_v1 as staging
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{ProverOnly, cancel, continue_validation_trace}
+use midgard/fraud_proofs/common.{ProverOnly, continue_validation_trace}
 use midgard/validation_machine/machine_types.{
   NoAuxiliaryWitness, ValidationOneStepWitnessV1,
 }
@@ -31,28 +31,17 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(Verify { input_index, output_index, transition }) ->
-        bind_item_source(
-          source_binder_script_hash,
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          output_index,
-          transition,
-          own_out_ref,
-          tx,
-        )
-    }
+    expect ct.Continue(Verify { input_index, output_index, transition }) = redeemer
+    bind_item_source(
+      source_binder_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {

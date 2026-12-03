@@ -7,7 +7,7 @@
  * needs live here, in the same injectable shape.
  */
 
-export type L1KupmiosEnvironment = {
+type L1KupmiosEnvironment = {
   readonly providerFailover: string | undefined;
   readonly kupoUrl: string;
   readonly ogmiosUrl: string;
@@ -35,7 +35,7 @@ export const l1ProviderFailoverEnabled = (value: string | undefined) =>
   value.trim() !== "" &&
   value.trim().toLowerCase() !== "false";
 
-export type StressNetwork = "Mainnet" | "Preprod";
+type StressNetwork = "Mainnet" | "Preprod";
 
 /**
  * The network the L2 throughput stress run reports itself as targeting.

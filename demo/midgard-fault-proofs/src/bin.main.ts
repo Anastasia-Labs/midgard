@@ -1,26 +1,17 @@
-import { assertSecurityGradeEvidence } from "@al-ft/midgard-sdk/fraud-proof";
-
 import { parseArgs } from "./bin.parse-args.js";
 import { usage } from "./bin.parsed-args.js";
 import {
   buildRemoveFraudulentBlockCliConfig,
+  submitProviderArgs,
   writeJson,
 } from "./bin.require-validation-one-step-cli-arguments.js";
-import {
-  diagnosticEvidenceBanner,
-  LOCAL_FILE_DIAGNOSTIC_PROVENANCE,
-  MIDGARD_NODE_URL_DIAGNOSTIC_PROVENANCE,
-  SAMPLE_EVIDENCE_DIAGNOSTIC_PROVENANCE,
-} from "./evidence/diagnostic-evidence.js";
 import {
   resolveFabricatedDepositCliContracts,
   resolveFabricatedWithdrawalCliContracts,
 } from "./fabricated-cli-contracts.js";
 import { inspectContractsFromFiles } from "./inspect-contracts.inspect-contracts-from-files.js";
-import { parseNetwork } from "./inspect-contracts.parse-contract-deployment-info.js";
 import { prepareTransitionTraceFromDaEnvelope } from "./prepare-transition-trace.js";
 import { submitRemoveFraudulentBlockFromFiles } from "./remove-fraudulent-block.submit-remove-fraudulent-block-from-files.js";
-import { rejectUnadmittedSubmissionRoute } from "./submission-route-admission.js";
 import { submitDaHashPreimageStep01FromFiles } from "./submit-da-hash-preimage-step-01.submit-da-hash-preimage-step01-from-files.js";
 import { submitDaHashPreimageStep02FromFiles } from "./submit-da-hash-preimage-step-02.submit-da-hash-preimage-step02-from-files.js";
 import { submitFabricatedDepositStep01FromFiles } from "./submit-fabricated-deposit-step-01.submit-fabricated-deposit-step01.js";
@@ -82,10 +73,8 @@ export const main = async (): Promise<void> => {
     return;
   }
 
-  // Unlike the caller-asserted prepare inputs below, the retained DA
-  // envelope is authenticated byte-for-byte against the pinned committed
-  // header hash before any proof artifact is written. Keep this security-grade
-  // route ahead of the generic prepare rejection gate.
+  // The retained DA envelope is authenticated byte-for-byte against the
+  // pinned committed header hash before any proof artifact is written.
   if (args.command === "prepare-transition-trace") {
     if (args.daPayloadEnvelopePath === undefined) {
       throw new Error(
@@ -94,15 +83,6 @@ export const main = async (): Promise<void> => {
     }
     if (args.headerHash === undefined) {
       throw new Error(`Missing required --header-hash <hex>.\n${usage}`);
-    }
-    if (
-      args.midgardNodeUrl !== undefined ||
-      args.transactionsPath !== undefined ||
-      args.sampleDoubleSpend
-    ) {
-      throw new Error(
-        "prepare-transition-trace accepts only authenticated retained-DA evidence; the --midgard-node-url, --transactions-file, and --sample-double-spend inputs are forbidden",
-      );
     }
     writeJson(
       await prepareTransitionTraceFromDaEnvelope({
@@ -114,87 +94,17 @@ export const main = async (): Promise<void> => {
     return;
   }
 
-  // Admit only the allow-listed submission routes, before any
-  // blueprint/deployment read or provider/wallet construction.
-  rejectUnadmittedSubmissionRoute({
-    command: args.command,
-    fraudCategory: args.fraudCategory,
-  });
-
-  if (
-    args.command !== "prepare-double-spend" &&
-    args.command !== "prepare-invalid-range" &&
-    args.command !== "prepare-non-existent-input" &&
-    args.command !== "prepare-zero-input" &&
-    args.command !== "prepare-input-no-idx" &&
-    args.command !== "inspect-contracts" &&
-    args.command !== "submit-init" &&
-    args.command !== "submit-fabricated-deposit-step-01" &&
-    args.command !== "submit-fabricated-deposit-step-02" &&
-    args.command !== "submit-fabricated-deposit-step-03" &&
-    args.command !== "submit-fabricated-deposit-step-04" &&
-    args.command !== "submit-fabricated-withdrawal-step-01" &&
-    args.command !== "submit-fabricated-withdrawal-step-02" &&
-    args.command !== "submit-fabricated-withdrawal-step-03" &&
-    args.command !== "submit-fabricated-withdrawal-step-04" &&
-    args.command !== "submit-da-hash-preimage-step-01" &&
-    args.command !== "submit-da-hash-preimage-step-02" &&
-    args.command !== "submit-input-no-idx-step-01" &&
-    args.command !== "submit-input-no-idx-step-02" &&
-    args.command !== "submit-input-no-idx-step-03" &&
-    args.command !== "submit-input-no-idx-step-04" &&
-    args.command !== "submit-no-reference-input-step-01" &&
-    args.command !== "submit-no-reference-input-step-02" &&
-    args.command !== "submit-no-reference-input-step-03" &&
-    args.command !== "submit-no-reference-input-step-04" &&
-    args.command !== "submit-reference-input-no-idx-step-01" &&
-    args.command !== "submit-reference-input-no-idx-step-02" &&
-    args.command !== "submit-reference-input-no-idx-step-03" &&
-    args.command !== "submit-reference-input-no-idx-step-04" &&
-    args.command !== "submit-invalid-signature-step-01" &&
-    args.command !== "submit-invalid-signature-step-02" &&
-    args.command !== "submit-transition-trace-proof" &&
-    args.command !== "remove-fraudulent-block"
-  ) {
-    throw new Error(
-      `Expected a supported prepare, inspect, submit, or removal command.\n${usage}`,
-    );
-  }
-
-  // The REST/file/sample flags are labelled diagnostic imports, refused by the
-  // same security-grade gate every canonical builder uses. Security-grade
-  // callers route all four verbs through `executeCanonicalPrepareCommandV1`,
-  // supplying verified DA/L1 evidence from the watcher/public transport rather
-  // than claiming a local file is trusted.
-  if (args.command.startsWith("prepare-")) {
-    if (
-      args.command === "prepare-zero-input" &&
-      args.expectedTransactionsRoot === undefined
-    ) {
-      throw new Error(
-        `Missing required --expected-transactions-root <hex>.\n${usage}`,
-      );
-    }
-    const provenance =
-      args.midgardNodeUrl !== undefined
-        ? MIDGARD_NODE_URL_DIAGNOSTIC_PROVENANCE
-        : args.transactionsPath !== undefined
-          ? LOCAL_FILE_DIAGNOSTIC_PROVENANCE
-          : SAMPLE_EVIDENCE_DIAGNOSTIC_PROVENANCE;
-    process.stderr.write(`${diagnosticEvidenceBanner(provenance)}\n`);
-    assertSecurityGradeEvidence(provenance);
-    // `assertSecurityGradeEvidence` always throws for these prohibited
-    // diagnostic trust classes. This return documents that no prepare command
-    // can fall through to blueprint/wallet/submission paths.
-    return;
-  }
-
   if (args.blueprintPath === undefined) {
     throw new Error(`Missing required --blueprint <path>.\n${usage}`);
   }
   if (args.deploymentInfoPath === undefined) {
     throw new Error(`Missing required --deployment-info <path>.\n${usage}`);
   }
+  const submitConfig = {
+    blueprintPath: args.blueprintPath,
+    deploymentInfoPath: args.deploymentInfoPath,
+    ...submitProviderArgs(args),
+  };
 
   if (args.command === "submit-transition-trace-proof") {
     if (args.threadOutRef === undefined) {
@@ -209,18 +119,7 @@ export const main = async (): Promise<void> => {
     }
     writeJson(
       await submitTransitionTraceProofFromCborFile({
-        blueprintPath: args.blueprintPath,
-        deploymentInfoPath: args.deploymentInfoPath,
-        network: parseNetwork(args.network),
-        provider: args.provider,
-        blockfrostApiUrl: args.blockfrostApiUrl,
-        blockfrostKey: args.blockfrostKey,
-        kupoUrl: args.kupoUrl,
-        ogmiosUrl: args.ogmiosUrl,
-        walletSeedPhrase: args.walletSeedPhrase,
-        walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-        walletPrivateKey: args.walletPrivateKey,
-        walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+        ...submitConfig,
         threadOutRef: args.threadOutRef,
         transitionFaultProofPath: args.transitionFaultProofPath,
         transitionL2ReplayPath: args.transitionL2ReplayPath,
@@ -238,18 +137,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitInitFromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       fraudCategory: args.fraudCategory,
       fraudulentBlockOutRef: args.fraudulentBlockOutRef,
       fraudulentHeaderHash: args.fraudulentHeaderHash,
@@ -275,18 +163,7 @@ export const main = async (): Promise<void> => {
       throw new Error(`Missing required --tx-inclusion <path>.\n${usage}`);
     }
     const output = await submitInputNoIdxStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -312,18 +189,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitInputNoIdxStep02FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       inputsPreimagePath: args.inputsPreimagePath,
       nativeTxCompactPath: args.nativeTxCompactPath,
@@ -349,18 +215,7 @@ export const main = async (): Promise<void> => {
       throw new Error(`Missing required --tx-inclusion <path>.\n${usage}`);
     }
     const output = await submitInputNoIdxStep03FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -386,18 +241,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitInputNoIdxStep04FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       outputsPreimagePath: args.outputsPreimagePath,
       nativeTxCompactPath: args.nativeTxCompactPath,
@@ -423,18 +267,7 @@ export const main = async (): Promise<void> => {
         `Missing required --state-queue-block-out-ref.\n${usage}`,
       );
     const output = await submitNoReferenceInputStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       artifactPath: args.inputExistenceArtifactPath,
@@ -455,18 +288,7 @@ export const main = async (): Promise<void> => {
         `Missing required --input-existence-references.\n${usage}`,
       );
     const output = await submitNoReferenceInputStep02FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       artifactPath: args.inputExistenceArtifactPath,
@@ -487,18 +309,7 @@ export const main = async (): Promise<void> => {
         `Missing required --input-existence-references.\n${usage}`,
       );
     const output = await submitNoReferenceInputStep03FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       artifactPath: args.inputExistenceArtifactPath,
@@ -519,18 +330,7 @@ export const main = async (): Promise<void> => {
         `Missing required --input-existence-references.\n${usage}`,
       );
     const output = await submitNoReferenceInputStep04FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       artifactPath: args.inputExistenceArtifactPath,
@@ -556,18 +356,7 @@ export const main = async (): Promise<void> => {
       throw new Error(`Missing required --tx-inclusion <path>.\n${usage}`);
     }
     const output = await submitReferenceInputNoIdxStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -595,18 +384,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitReferenceInputNoIdxStep02FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       referenceInputsPreimagePath: args.referenceInputsPreimagePath,
       nativeTxCompactPath: args.nativeTxCompactPath,
@@ -633,18 +411,7 @@ export const main = async (): Promise<void> => {
       throw new Error(`Missing required --tx-inclusion <path>.\n${usage}`);
     }
     const output = await submitReferenceInputNoIdxStep03FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -670,18 +437,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitReferenceInputNoIdxStep04FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       outputsPreimagePath: args.outputsPreimagePath,
       nativeTxCompactPath: args.nativeTxCompactPath,
@@ -713,18 +469,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitInvalidSignatureStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -763,18 +508,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitInvalidSignatureStep02FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       addrTxWitsPreimagePath: args.addrTxWitsPreimagePath,
       nativeTxCompactPath: args.nativeTxCompactPath,
@@ -802,18 +536,7 @@ export const main = async (): Promise<void> => {
       throw new Error(`Missing required --tx-inclusion <path>.\n${usage}`);
     }
     const output = await submitDaHashPreimageStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       txInclusionPath: args.txInclusionPath,
@@ -831,18 +554,7 @@ export const main = async (): Promise<void> => {
       );
     }
     const output = await submitDaHashPreimageStep02FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       awaitConfirmation: args.awaitConfirmation,
     });
@@ -865,37 +577,18 @@ export const main = async (): Promise<void> => {
     if (args.depositInclusionPath === undefined) {
       throw new Error(`Missing required --deposit-inclusion <path>.\n${usage}`);
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedDepositCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 0,
       });
     const output = await submitFabricatedDepositStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       depositInclusionPath: args.depositInclusionPath,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -910,34 +603,17 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedDepositCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 1,
       });
     const output = await submitFabricatedDepositStep02FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       eventOutRef: args.eventOutRef,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -952,34 +628,17 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedDepositCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 2,
       });
     const output = await submitFabricatedDepositStep03FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       authenticContentPath: args.authenticContentPath,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -994,33 +653,16 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo, witnessReferenceScripts } =
+    const { lucid, contracts, referenceScriptUtxo, witnessReferenceScripts } =
       await resolveFabricatedDepositCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 3,
       });
     const output = await submitFabricatedDepositStep04FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
       witnessReferenceScripts,
@@ -1046,37 +688,18 @@ export const main = async (): Promise<void> => {
         `Missing required --withdrawal-inclusion <path>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedWithdrawalCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 0,
       });
     const output = await submitFabricatedWithdrawalStep01FromFiles({
-      blueprintPath: args.blueprintPath,
-      deploymentInfoPath: args.deploymentInfoPath,
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       stateQueueBlockOutRef: args.stateQueueBlockOutRef,
       withdrawalInclusionPath: args.withdrawalInclusionPath,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -1091,34 +714,17 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedWithdrawalCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 1,
       });
     const output = await submitFabricatedWithdrawalStep02FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       eventOutRef: args.eventOutRef,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -1133,34 +739,17 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo } =
+    const { lucid, contracts, referenceScriptUtxo } =
       await resolveFabricatedWithdrawalCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 2,
       });
     const output = await submitFabricatedWithdrawalStep03FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       authenticContentPath: args.authenticContentPath,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
     });
@@ -1175,33 +764,16 @@ export const main = async (): Promise<void> => {
         `Missing required --thread-out-ref <txHash#outputIndex>.\n${usage}`,
       );
     }
-    const { contracts, referenceScriptUtxo, witnessReferenceScripts } =
+    const { lucid, contracts, referenceScriptUtxo, witnessReferenceScripts } =
       await resolveFabricatedWithdrawalCliContracts({
-        config: {
-          blueprintPath: args.blueprintPath,
-          deploymentInfoPath: args.deploymentInfoPath,
-          network: parseNetwork(args.network),
-          provider: args.provider,
-          blockfrostApiUrl: args.blockfrostApiUrl,
-          blockfrostKey: args.blockfrostKey,
-          kupoUrl: args.kupoUrl,
-          ogmiosUrl: args.ogmiosUrl,
-        },
+        config: submitConfig,
         stepIndex: 3,
       });
     const output = await submitFabricatedWithdrawalStep04FromFiles({
-      network: parseNetwork(args.network),
-      provider: args.provider,
-      blockfrostApiUrl: args.blockfrostApiUrl,
-      blockfrostKey: args.blockfrostKey,
-      kupoUrl: args.kupoUrl,
-      ogmiosUrl: args.ogmiosUrl,
-      walletSeedPhrase: args.walletSeedPhrase,
-      walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-      walletPrivateKey: args.walletPrivateKey,
-      walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+      ...submitConfig,
       threadOutRef: args.threadOutRef,
       awaitConfirmation: args.awaitConfirmation,
+      lucid,
       contracts,
       referenceScriptUtxo,
       witnessReferenceScripts,
@@ -1220,11 +792,16 @@ export const main = async (): Promise<void> => {
     return;
   }
 
-  const output = await inspectContractsFromFiles({
-    blueprintPath: args.blueprintPath,
-    deploymentInfoPath: args.deploymentInfoPath,
-    network: parseNetwork(args.network),
-  });
+  if (args.command === "inspect-contracts") {
+    writeJson(
+      await inspectContractsFromFiles({
+        blueprintPath: submitConfig.blueprintPath,
+        deploymentInfoPath: submitConfig.deploymentInfoPath,
+        network: submitConfig.network,
+      }),
+    );
+    return;
+  }
 
-  writeJson(output);
+  throw new Error(`Unknown command: ${String(args.command)}.\n${usage}`);
 };

@@ -14,14 +14,14 @@
  *    but under an emulator-committable header.
  * 2. **A pre-state ledger trie holding the accused outpoint's descriptor.**
  *    {@link buildDecodingLedgerFixture} files a
- *    `MidgardLedgerOutputCommitmentV1` under the §5.3 38-byte out-ref key.
+ *    `MidgardLedgerOutputCommitment` under the §5.3 38-byte out-ref key.
  *    The reference-script facts are supplied rather than derived, because the
  *    whole premise of a direction-A decoding fault is a descriptor the
  *    operator admitted over bytes the canonical builder would have refused.
- * 3. **The six step validators published as reference scripts.** The former
- *    step-03 is split into open-subject, bind-descriptor, and
- *    advance-or-close validators so every applied body remains below the
- *    transaction-size ceiling. No step in this family inline-attaches.
+ * 3. **The six step validators published as reference scripts.** Step 03 is
+ *    three validators (open-subject, bind-descriptor, advance-or-close) so
+ *    every applied body stays below the transaction-size ceiling. No step in
+ *    this family inline-attaches.
  *
  * The payload fixtures are deliberately tiny (§8.2's "a handful of nodes"):
  * the multi-chunk direction-A item crosses exactly one 4,095-byte chunk

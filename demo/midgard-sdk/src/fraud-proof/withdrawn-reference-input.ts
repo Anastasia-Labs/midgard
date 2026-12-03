@@ -54,16 +54,6 @@ export const WithdrawnReferenceInputStep01SpendRedeemer =
     WithdrawnReferenceInputStep01SpendRedeemerSchema,
   );
 
-export const WithdrawnReferenceInputStep01DatumSchema =
-  faultProofStepDatumSchema(Data.Any());
-export type WithdrawnReferenceInputStep01Datum = Data.Static<
-  typeof WithdrawnReferenceInputStep01DatumSchema
->;
-export const WithdrawnReferenceInputStep01Datum =
-  asDataType<WithdrawnReferenceInputStep01Datum>(
-    WithdrawnReferenceInputStep01DatumSchema,
-  );
-
 // ## Step 02 — open the reference-inputs preimage and select the bad input
 
 /**
@@ -171,27 +161,3 @@ export const WithdrawnReferenceInputStep03SpendRedeemer =
   asDataType<WithdrawnReferenceInputStep03SpendRedeemer>(
     WithdrawnReferenceInputStep03SpendRedeemerSchema,
   );
-
-// ## Step resolver
-
-export const WITHDRAWN_REFERENCE_INPUT_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03",
-] as const;
-export type WithdrawnReferenceInputStepName =
-  (typeof WITHDRAWN_REFERENCE_INPUT_STEP_NAMES)[number];
-
-/** Exhaustive datum-schema resolver for the three deployed steps. */
-export const withdrawnReferenceInputStepDatumSchema = (
-  step: WithdrawnReferenceInputStepName,
-) => {
-  switch (step) {
-    case "step_01":
-      return WithdrawnReferenceInputStep01DatumSchema;
-    case "step_02":
-      return WithdrawnReferenceInputStep02DatumSchema;
-    case "step_03":
-      return WithdrawnReferenceInputStep03DatumSchema;
-  }
-};

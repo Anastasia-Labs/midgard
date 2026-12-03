@@ -4,7 +4,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type CommittedFieldClaim,
@@ -252,12 +251,6 @@ export const submitRawCommittedFieldShapeStep01 = async ({
                   transactions_phas_root:
                     scenario.inclusion.transactionsPhasRoot,
                   tx_membership_proof: scenario.inclusion.txMembershipProof,
-                  inclusion_proof_script_withdraw_redeemer_index:
-                    requireWithdrawalRedeemerIndex(
-                      ctx,
-                      phasAddress,
-                      "raw committed-field-shape PHAS membership",
-                    ),
                 },
               ],
             },

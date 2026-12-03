@@ -9,7 +9,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { normalizeRootIndefiniteArrayEncoding } from "./cbor.js";
 import type { AuthenticatedValidator } from "./common.js";
 import {
   SCHEDULER_ASSET_NAME,
@@ -92,12 +91,7 @@ export type SchedulerRefreshTxResult = {
 };
 
 export const encodeSchedulerDatumForChain = (datum: SchedulerDatum): string =>
-  // Older deployed scheduler validators on preprod expect the root constructor
-  // array in definite form. Lucid emits an indefinite root array here, so
-  // normalize before publishing scheduler outputs on-chain.
-  normalizeRootIndefiniteArrayEncoding(
-    Data.to(datum as never, SchedulerDatumSchema as never),
-  );
+  Data.to(datum as never, SchedulerDatumSchema as never);
 
 const schedulerError = (message: string, cause: unknown): SchedulerError =>
   new SchedulerError({ message, cause });

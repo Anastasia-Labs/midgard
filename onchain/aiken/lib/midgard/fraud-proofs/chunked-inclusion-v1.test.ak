@@ -36,12 +36,12 @@ fn membership(
   root: ByteArray,
   indices: List<Int>,
 ) -> Bool {
-  chunked_inclusion_v1.published_chunk_membership(
+  chunked_inclusion_v1.published_chunk_membership_by_digest(
     reference_inputs,
     carriage(indices),
     root,
     target_key,
-    target_value,
+    blake2b_256(target_value),
   )
 }
 
@@ -96,9 +96,9 @@ test chunked_inclusion_v1_verifies_a_deep_published_membership_proof() {
   }
 }
 
-/// The 64-step protocol ceiling is reachable, and needs four chunks.
+/// The deepest proof, 64 steps, is reachable and needs four chunks.
 test chunked_inclusion_v1_verifies_the_protocol_maximum_step_count() {
-  let steps = deep_proof(mpf_chunked_proof_v1.maximum_total_proof_step_count)
+  let steps = deep_proof(64)
   let published = publish(steps)
   and {
     list.length(published) == 4,
@@ -162,12 +162,12 @@ test chunked_inclusion_v1_rejects_more_chunks_than_the_chunk_bound() {
 test chunked_inclusion_v1_rejects_a_substituted_value() {
   let steps = deep_proof(22)
   let published = publish(steps)
-  !chunked_inclusion_v1.published_chunk_membership(
+  !chunked_inclusion_v1.published_chunk_membership_by_digest(
     published,
     carriage(all_indices(published)),
     deep_root(steps),
     target_key,
-    #"d4c3b2a1",
+    blake2b_256(#"d4c3b2a1"),
   )
 }
 
@@ -175,12 +175,12 @@ test chunked_inclusion_v1_rejects_a_substituted_value() {
 test chunked_inclusion_v1_rejects_a_substituted_key() {
   let steps = deep_proof(22)
   let published = publish(steps)
-  !chunked_inclusion_v1.published_chunk_membership(
+  !chunked_inclusion_v1.published_chunk_membership_by_digest(
     published,
     carriage(all_indices(published)),
     deep_root(steps),
     #"3232323232323232323232323232323232323232323232323232323232323232",
-    target_value,
+    blake2b_256(target_value),
   )
 }
 

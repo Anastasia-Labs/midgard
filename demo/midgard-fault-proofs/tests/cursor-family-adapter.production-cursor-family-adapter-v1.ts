@@ -10,7 +10,6 @@ import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-d
 import { workflowPreflightTransaction } from "../src/workflow/transaction-boundary.js";
 import {
   context,
-  hash,
   headerHash,
   identity,
   l1,
@@ -132,7 +131,7 @@ describe("production cursor family adapter V1", () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects stale actions, artifact substitution, body-hash drift, and inline scripts", async () => {
+  it("rejects stale actions, artifact substitution, and inline or unpublished reference scripts", async () => {
     const stage = {
       value: {
         kind: "step",
@@ -171,7 +170,6 @@ describe("production cursor family adapter V1", () => {
     ).rejects.toThrow("family artifact changed after preparation");
 
     for (const hostile of [
-      transaction({ signed: signed({ bodyHash: hash("99") }) }),
       transaction({ signed: signed({ inlineScript: true }) }),
       transaction({ referenceScripts: [] }),
       transaction({

@@ -22,29 +22,14 @@ export const WORKFLOW =
 
 export const coverage = createLifecycleCoverageRecorder();
 
-export const fitRows: {
-  readonly stage: string;
-  readonly measurement: CompleteSignedTransactionMeasurement;
-}[] = [];
-
-export const emitFit = (
+export const expectFit = (
   stage: string,
   measurement: CompleteSignedTransactionMeasurement,
 ): void => {
-  fitRows.push({ stage, measurement });
-  expect(measurement.l1ByteMargin).toBeGreaterThan(0);
-  expect(measurement.executionMemory).toBeLessThanOrEqual(16_500_000n);
-  expect(measurement.executionSteps).toBeLessThanOrEqual(10_000_000_000n);
-  console.info(
-    `[field-preimage-length-fit] ${JSON.stringify({
-      stage,
-      signedBytes: measurement.completeSignedBytes,
-      byteMargin: measurement.l1ByteMargin,
-      memory: measurement.executionMemory.toString(),
-      memoryMargin: (16_500_000n - measurement.executionMemory).toString(),
-      cpu: measurement.executionSteps.toString(),
-      cpuMargin: (10_000_000_000n - measurement.executionSteps).toString(),
-    })}`,
+  expect(measurement.l1ByteMargin, stage).toBeGreaterThan(0);
+  expect(measurement.executionMemory, stage).toBeLessThanOrEqual(16_500_000n);
+  expect(measurement.executionSteps, stage).toBeLessThanOrEqual(
+    10_000_000_000n,
   );
 };
 
@@ -72,9 +57,6 @@ export const expectOnChainRefusal = async (
   expect(message).not.toMatch(/field-preimage-length-mismatch:/u);
   expect(message).not.toMatch(/forced leaf differs/u);
   expect(message).toMatch(/eval|script|uplc|redeemer|budget|fail/iu);
-  console.info(
-    `[field-preimage-length-refusal] ${label}: ${message.slice(0, 200)}`,
-  );
 };
 
 export const successorSwappedConfig = (

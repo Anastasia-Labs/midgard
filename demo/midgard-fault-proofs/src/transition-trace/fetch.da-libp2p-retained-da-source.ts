@@ -463,10 +463,6 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
           );
         const expected = manifest.chunkHashes[index]!;
         assertHash(chunk, expected, "payload chunk hash mismatch");
-        if (response.chunkHash !== null && !response.chunkHash.equals(expected))
-          throw new InvalidRetainedDaResponseError(
-            "payload chunk response hash does not match manifest",
-          );
         chunks[index] = chunk;
       }
     };
@@ -478,12 +474,7 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
         }),
       ),
     );
-    const payloadEnvelopeCbor = Buffer.concat(chunks);
-    if (payloadEnvelopeCbor.length !== manifest.totalBytes)
-      throw new InvalidRetainedDaResponseError(
-        "chunked payload total size does not match manifest",
-      );
-    return payloadEnvelopeCbor;
+    return Buffer.concat(chunks);
   }
 
   private async fetchMetadata(

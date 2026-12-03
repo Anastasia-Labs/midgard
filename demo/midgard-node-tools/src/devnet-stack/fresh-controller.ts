@@ -59,7 +59,7 @@ export type ControllerLaunch = {
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** The same entry and command line, with the build skipped. */
-export const noBuildArgs = (
+const noBuildArgs = (
   launch: Pick<ControllerLaunch, "execArgv" | "argv">,
 ): string[] => [...launch.execArgv, ...launch.argv.slice(1), "--no-build"];
 

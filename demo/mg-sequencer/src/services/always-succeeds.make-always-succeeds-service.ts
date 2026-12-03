@@ -18,15 +18,8 @@ import {
  */
 export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators> =
   Effect.gen(function* () {
-    // Helpers
-    /**
-     * Builds the authenticated always-succeeds validator reference.
-     */
     const mkAuthVal = (contract: string) =>
       makeAuthenticatedValidator(contract, NETWORK);
-    /**
-     * Builds the always-succeeds fraud-proof validator reference.
-     */
     const mkFP = (fp: string) =>
       makeSpendingValidator("fraud_proofs", fp, NETWORK);
 
@@ -106,7 +99,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
     const settlement = yield* mkAuthVal("settlement");
 
     // Reserve
-    // TODO: Reserve is not entirely defined in specs. This might change.
     const reserveSpendingValidator = yield* makeSpendingValidator(
       "midgard",
       "reserve",

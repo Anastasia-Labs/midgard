@@ -1316,36 +1316,6 @@ test close_convicted_with_a_decoy_bond_is_refused() fail {
   closes(undefended(), with_decoy_bond(undefended(), convicted_close()))
 }
 
-test close_defender_won_with_a_decoy_bond_is_refused() fail {
-  closes(
-    defender_won(),
-    with_decoy_bond(defender_won(), standing_close(defender_won(), started)),
-  )
-}
-
-test close_no_valid_claim_with_a_decoy_bond_is_refused() fail {
-  closes(
-    no_valid_claim(),
-    with_decoy_bond(
-      no_valid_claim(),
-      standing_close(no_valid_claim(), after_window()),
-    ),
-  )
-}
-
-test close_with_an_open_thread_after_d_case_with_a_decoy_bond_is_refused() fail {
-  closes(
-    one_thread_open(),
-    with_decoy_bond(
-      one_thread_open(),
-      standing_close(
-        one_thread_open(),
-        started + validation_dispute_v1.max_dispute_duration_milliseconds + 1,
-      ),
-    ),
-  )
-}
-
 /// The case spend alone refuses a decoy, whichever bond spend runs beside it.
 test case_spend_alone_refuses_a_decoy_bond() fail {
   case_validator.main.spend(

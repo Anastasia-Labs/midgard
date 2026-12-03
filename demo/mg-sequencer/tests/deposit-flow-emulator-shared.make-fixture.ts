@@ -5,7 +5,6 @@ import "./helpers/follower-emulator.chain.js";
 
 import { randomUUID } from "node:crypto";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { createReferenceScriptAuthPolicy } from "@al-ft/midgard-sdk/state-queue";
@@ -64,7 +63,6 @@ export const EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS = 24 * 60 * 60 * 1000;
 export const EMULATOR_DEPLOYMENT_IDENTITY = ContractDeploymentIdentity.make({
   kind: "derived",
   hubOraclePolicyId: "de".repeat(28),
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 
 export type DepositFlowReferenceScripts = {
@@ -333,7 +331,7 @@ export const makeFixture = async (): Promise<EmulatorFixture> => {
   // Every fixture of the run restores the same deployment, so node rows an
   // earlier test on this worker's database keyed to it would otherwise be
   // found by this one. Each fixture starts from freshly created application
-  // tables, seed rows included, as `restoreHistorySource` does.
+  // tables, seed rows included.
   await runNodeDatabaseEffect(resetApplicationTables);
   if (deployedFixture === undefined) {
     const { shared, created } = await loadOrCreateRunSharedFixture(

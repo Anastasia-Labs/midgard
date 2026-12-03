@@ -46,7 +46,6 @@ import {
   onLedger,
   rollBack,
 } from "./support/validation-trace-dispute-one-step-staging-ledger.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
 const { at, turns, place, open, stagingAddress, stagedOutputs, depositOf } =
   fundedStagingScene();
@@ -205,10 +204,6 @@ describe("validation-trace dispute staging of a staged builtin step's operands u
         txHash,
         cbor: at.scene.l1.signedCbors.get(txHash)!,
       }));
-      reportFit(
-        "funded staging",
-        signed.map(({ cbor }) => cbor),
-      );
       for (const { txHash, cbor } of signed) {
         const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
         for (let index = 0; index < outputs.len(); index += 1) {

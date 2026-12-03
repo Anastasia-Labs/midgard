@@ -21,7 +21,6 @@ import {
   type StressCorpusPlan,
 } from "./stress-corpus/plan.js";
 import {
-  parseStressCorpusManifest,
   STRESS_CORPUS_MANIFEST_SCHEMA_VERSION,
   STRESS_CORPUS_REBUILD_SAMPLE_ALGORITHM,
   verifyStressCorpus,
@@ -32,7 +31,6 @@ import {
   fundingUtxoForRecord,
   readWalletRecords,
 } from "./stress-corpus-generate.parse-stress-corpus-generate-config.js";
-import { parseStressCorpusGenerationArtifact } from "./stress-corpus-generate.parse-stress-corpus-generation-artifact.js";
 import {
   execFileAsync,
   type StressCorpusGenerateConfig,
@@ -276,10 +274,7 @@ export const generateStressCorpus = async (
       shards: shardPaths,
     },
   };
-  const canonicalManifest = parseStressCorpusManifest(
-    JSON.parse(formatJson(manifest)) as unknown,
-  );
-  await writeFile(manifestPath, `${formatJson(canonicalManifest)}\n`, "utf8");
+  await writeFile(manifestPath, `${formatJson(manifest)}\n`, "utf8");
   const verified = await verifyStressCorpus({
     corpusPath,
     indexPath,
@@ -318,8 +313,5 @@ export const generateStressCorpus = async (
       verificationArtifact: verified.verificationArtifact!,
     },
   };
-  parseStressCorpusGenerationArtifact(
-    JSON.parse(formatJson(result)) as unknown,
-  );
   return result;
 };

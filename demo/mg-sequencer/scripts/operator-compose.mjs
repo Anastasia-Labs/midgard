@@ -3,7 +3,7 @@
 // Run the operator compose stack (docker-compose*.yaml beside this directory)
 // so two checkouts' stacks can run at once.
 //
-// Compose names a stack after its directory, `midgard-node`, and the compose
+// Compose names a stack after its directory, `mg-sequencer`, and the compose
 // files publish fixed host ports, so a second checkout's `docker compose up`
 // takes over the first one's containers or fails on its ports. Following
 // `scripts/lib/worktree-identity.mjs`:
@@ -12,7 +12,7 @@
 //   container names and host ports stay exactly what the compose files give
 //   with no variables set, so running `docker compose` directly there is
 //   unchanged too;
-// - a LINKED worktree gets project `midgard-node-<hash>`, container names
+// - a LINKED worktree gets project `mg-sequencer-<hash>`, container names
 //   prefixed with `<project>-`, and every host port moved into its own block
 //   of 100 ports starting at 20000 + 100 * slot, where the slot comes from the
 //   worktree hash;
@@ -48,7 +48,7 @@ export const composeDirectory = resolve(
 );
 
 /** The project name compose derives from the directory today. */
-export const MAIN_PROJECT_NAME = "midgard-node";
+export const MAIN_PROJECT_NAME = "mg-sequencer";
 
 /**
  * Every host port the operator compose files publish, in block order, with

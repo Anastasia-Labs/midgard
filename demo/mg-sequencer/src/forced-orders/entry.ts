@@ -3,7 +3,7 @@
  * nine field preimages its carriage supplied, and the admission screen
  * every row the node writes goes through (`screenForcedAdmissions`).
  */
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Effect, Metric } from "effect";
@@ -33,10 +33,9 @@ const lucidError = (message: string, cause: unknown) =>
 export const forcedOrderEntry = (input: {
   readonly order: SDKUsers.TxOrderUTxOV1;
   readonly fieldPreimages: readonly Uint8Array[];
-  readonly consensusProfile: MidgardConsensusProfile;
 }): Effect.Effect<ForcedTransactionsDB.Entry, SDK.LucidError | DatabaseError> =>
   Effect.gen(function* () {
-    const { order, consensusProfile } = input;
+    const { order } = input;
     const payload = order.datum.event.tx;
     const datum = order.utxo.datum;
     if (datum == null)
@@ -58,7 +57,6 @@ export const forcedOrderEntry = (input: {
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict: "ForcedTxValid",
-      consensusProfile,
     });
     if (payload.tx_id !== encoded.txId.toString("hex"))
       return yield* Effect.fail(
@@ -87,7 +85,7 @@ export const forcedOrderEntry = (input: {
       [C.TX_ID]: encoded.txId,
       [C.TX_COMPACT]: encoded.txCompact,
       [C.FORCED_INCLUSION_VALUE]: encoded.value,
-      [C.CONSENSUS_PROFILE_ID]: consensusProfile.profileId,
+      [C.CONSENSUS_PROFILE_ID]: MIDGARD_CONSENSUS_PROFILE_ID,
       [C.NATIVE_TX_CBOR]: nativeTxCbor,
       [C.TRANSACTION_COMMITMENT]: encoded.transactionCommitment,
       [C.INCLUSION_TIME]: order.inclusionTime,

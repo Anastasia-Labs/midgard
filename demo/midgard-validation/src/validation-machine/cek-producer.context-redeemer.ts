@@ -12,6 +12,7 @@ import {
   MidgardRedeemerItemProofStages,
 } from "@al-ft/midgard-core";
 
+import { sameSummary } from "../bytes.js";
 import {
   emptyMidgardCekDataSummary,
   hashMidgardCekRedeemerContextControl,
@@ -29,7 +30,7 @@ import { prependMidgardCekDataPairSummary } from "../script-context-proof.js";
 import { type CekContextRun } from "./cek-producer.context-step.js";
 import { redeemerTagForPurposeKind } from "./redeemer-purpose.js";
 import type { ScriptPurposeProofEntry } from "./trace-builder-types.js";
-import { sameSequence, sameSummary } from "./trace-descriptor-summary.js";
+import { sameSequence } from "./trace-descriptor-summary.js";
 
 /** The execution's own redeemer, item `index`, scanned for its budget:
  * stage 0 to 1. */

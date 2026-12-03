@@ -2,6 +2,7 @@ import {
   assetsToJson,
   encodeOutRef,
   mintPolicies,
+  outRefKey,
   redeemersToJson,
   withdrawalsToJson,
 } from "../codec.js";
@@ -66,13 +67,7 @@ const continuityProblem = (
   return null;
 };
 
-/**
- * Records the protocol-init fact when a valid tx in the block
- * spends the watched `hubOracleOneShot` outref, whether or not that tx
- * qualifies. The fact outlives the tx row: prune never removes it, and a
- * rewind below its slot does.
- */
-const outRefKey = (txHash: Buffer | Uint8Array, index: number): string =>
+const hexOutRef = (txHash: Buffer | Uint8Array, index: number): string =>
   `${Buffer.from(txHash).toString("hex")}#${index}`;
 
 const markSpentOutputs = async (
@@ -82,19 +77,6 @@ const markSpentOutputs = async (
   entries: readonly { readonly outRef: OutRef; readonly spentTx: Buffer }[],
 ): Promise<void> => {
   if (entries.length === 0) return;
-  if (entries.length === 1) {
-    const { outRef, spentTx } = entries[0]!;
-    const rows = await tx.query(
-      "UPDATE l1_outputs SET spent_slot = ?, spent_tx = ? WHERE tx_hash = ? AND output_index = ? AND spent_slot IS NULL RETURNING output_index",
-      [slot, spentTx, outRef.txHash, outRef.index],
-    );
-    if (rows.length !== 1)
-      throw new StoreIntegrityError(
-        `tracked outref ${outRefKey(outRef.txHash, outRef.index)} is not a live row`,
-      );
-    return;
-  }
-
   const assertAllUpdated = (
     chunk: readonly { readonly outRef: OutRef }[],
     rows: readonly SqlRow[],
@@ -102,12 +84,12 @@ const markSpentOutputs = async (
     if (rows.length === chunk.length) return;
     const updated = new Set(
       rows.map((row) =>
-        outRefKey(row.tx_hash as Uint8Array, Number(row.output_index)),
+        hexOutRef(row.tx_hash as Uint8Array, Number(row.output_index)),
       ),
     );
     const seen = new Set<string>();
     for (const { outRef } of chunk) {
-      const key = outRefKey(outRef.txHash, outRef.index);
+      const key = hexOutRef(outRef.txHash, outRef.index);
       if (!updated.has(key) || seen.has(key))
         throw new StoreIntegrityError(
           `tracked outref ${key} is not a live row`,
@@ -147,6 +129,12 @@ const markSpentOutputs = async (
   }
 };
 
+/**
+ * Records the protocol-init fact when a valid tx in the block
+ * spends the watched `hubOracleOneShot` outref, whether or not that tx
+ * qualifies. The fact outlives the tx row: prune never removes it, and a
+ * rewind below its slot does.
+ */
 const recordProtocolInit = async (
   tx: SqlTx,
   block: BlockSummary,
@@ -262,19 +250,14 @@ export const applyBlockIn = async (
     "UPDATE l1_follower_cursor SET slot = ?, hash = ?, height = ?",
     [slot, block.point.hash, block.height],
   );
-  const spentKeys = new Set(
-    spent.map((outRef) => `${outRef.txHash.toString("hex")}#${outRef.index}`),
-  );
+  const spentKeys = new Set(spent.map(outRefKey));
   return {
     kind: "applied",
     cursor: { ...previous, point: block.point, height: block.height },
     qualified,
     created: qualified
       .flatMap(({ created }) => created.map(({ outRef }) => outRef))
-      .filter(
-        (outRef) =>
-          !spentKeys.has(`${outRef.txHash.toString("hex")}#${outRef.index}`),
-      ),
+      .filter((outRef) => !spentKeys.has(outRefKey(outRef))),
     spent,
   };
 };

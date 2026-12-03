@@ -25,7 +25,7 @@ import {
 export const ingressConfig = Config.all([
   Config.all({
     PORT: integerConfig("PORT", 3000),
-    /** The other operators' node URLs this node shares accepted L2
+    /** The other operators' libp2p multiaddrs this node shares accepted L2
      * transactions with (`config.l2-tx-peers.ts`); empty turns sharing off. */
     L2_TX_PEERS: l2TxPeersConfig,
     PENDING_POOL_MAX_TXS: integerConfig(
@@ -41,7 +41,7 @@ export const ingressConfig = Config.all([
       4,
     ),
     /** Threads of the submit check pool (`services/submit-check-pool.ts`),
-     * which checks `/submit` and `/peer/txs` alike: sized for cluster TPS. */
+     * which checks `/submit` and peer gossip alike: sized for cluster TPS. */
     SUBMIT_INGRESS_WORKER_POOL_SIZE: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_WORKER_POOL_SIZE",
       Math.max(4, Math.min(8, availableParallelism() - 2)),

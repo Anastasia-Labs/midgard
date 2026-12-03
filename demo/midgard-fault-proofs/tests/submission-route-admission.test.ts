@@ -2,10 +2,10 @@ import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { main } from "../src/bin.js";
+import { usage } from "../src/bin.parsed-args.js";
 import {
-  ADMITTED_SUBMISSION_COMMANDS,
   ADMITTED_SUBMIT_INIT_CATEGORIES,
-  rejectUnadmittedSubmissionRoute,
+  rejectUnadmittedSubmitInitCategory,
   UNADMITTED_SUBMISSION_ROUTE_ERROR_PREFIX,
 } from "../src/submission-route-admission.js";
 import { submitInitFromFiles } from "../src/submit-init.submit-init.js";
@@ -21,38 +21,14 @@ describe("submission route admission", () => {
     );
   });
 
-  it("refuses an unadmitted route or init category with its own error and passes every admitted one", () => {
-    for (const command of ["submit-unknown-route", "remove-unknown-block"]) {
-      expect(() => rejectUnadmittedSubmissionRoute({ command })).toThrow(
-        `${UNADMITTED_SUBMISSION_ROUTE_ERROR_PREFIX}: ${command}`,
-      );
-    }
-    expect(() =>
-      rejectUnadmittedSubmissionRoute({
-        command: "submit-init",
-        fraudCategory: "notACategory",
-      }),
-    ).toThrow(
+  it("refuses an unadmitted init category with its own error and passes every admitted one", () => {
+    expect(() => rejectUnadmittedSubmitInitCategory("notACategory")).toThrow(
       `${UNADMITTED_SUBMISSION_ROUTE_ERROR_PREFIX}: submit-init fraudCategory=notACategory`,
     );
-    for (const command of ADMITTED_SUBMISSION_COMMANDS) {
-      expect(() =>
-        rejectUnadmittedSubmissionRoute({
-          command,
-          fraudCategory: "transitionTrace",
-        }),
-      ).not.toThrow();
-    }
     for (const fraudCategory of ADMITTED_SUBMIT_INIT_CATEGORIES) {
       expect(() =>
-        rejectUnadmittedSubmissionRoute({
-          command: "submit-init",
-          fraudCategory,
-        }),
+        rejectUnadmittedSubmitInitCategory(fraudCategory),
       ).not.toThrow();
-    }
-    for (const command of ["prepare-double-spend", "inspect-contracts"]) {
-      expect(() => rejectUnadmittedSubmissionRoute({ command })).not.toThrow();
     }
   });
 
@@ -73,7 +49,7 @@ describe("submission route admission", () => {
           ...missingFiles,
         ];
         await expect(main()).rejects.toThrow(
-          `${UNADMITTED_SUBMISSION_ROUTE_ERROR_PREFIX}: ${command}`,
+          /Unknown command: (submit-unknown-route|remove-unknown-block)/,
         );
       }
     } finally {
@@ -91,9 +67,13 @@ describe("submission route admission", () => {
   });
 
   it("routes every admitted CLI command past the gate to its own argument checks", async () => {
+    const commands = [
+      ...usage.matchAll(/midgard-fault-proofs ((submit-|remove-)[a-z0-9-]+)/g),
+    ].map((match) => match[1]!);
+    expect(commands.length).toBeGreaterThan(0);
     const previousArgv = process.argv;
     try {
-      for (const command of ADMITTED_SUBMISSION_COMMANDS) {
+      for (const command of commands) {
         process.argv = [
           "node",
           "midgard-fault-proofs",

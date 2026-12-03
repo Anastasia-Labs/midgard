@@ -12,6 +12,7 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import { referenceScriptAuthUnit } from "@al-ft/midgard-sdk/state-queue";
 import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
+import { parse } from "dotenv";
 import { cardanoProtocolParametersIdentityFromLedger } from "mg-sequencer/commands/contract-deployment-info";
 import {
   awaitReferenceScriptPublicationReadiness,
@@ -48,15 +49,7 @@ it.skipIf(runDirectory === undefined)(
   async () => {
     if (runDirectory === undefined || !isAbsolute(runDirectory))
       throw new Error("An absolute run directory is required");
-    const runEnv = Object.fromEntries(
-      (await readFile(join(runDirectory, "run.env"), "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => {
-          const separator = line.indexOf("=");
-          return [line.slice(0, separator), line.slice(separator + 1)];
-        }),
-    );
+    const runEnv = parse(await readFile(join(runDirectory, "run.env")));
     const genesis = JSON.parse(
       await readFile(
         join(runDirectory, "genesis/shelley-genesis.json"),

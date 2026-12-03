@@ -34,7 +34,6 @@ import {
   driveDirectWalkThread,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
@@ -164,14 +163,10 @@ describe("missing-script-source consensus-maximum observer shape", () => {
       shape: shapeOf(dimensions),
       source: { kind: "normal" },
     });
-    const { run } = await convictAndCheck(harness, scenario, "max-shape");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(
       run.prepared.final.context.observed?.authenticated.selection.coordinate,
     ).toStrictEqual({ kind: 2n, index: BigInt(dimensions.count - 1) });
-    console.log(
-      "MSS max-shape conviction",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
   }, 3_600_000);
 
   it("refuses the same shape with the last observer witnessed", async () => {
@@ -250,10 +245,6 @@ describe("missing-script-source consensus-maximum observer shape", () => {
     const { lookup } = run.prepared;
     expect(lookup.label).toBe("observe lookup");
     expect(run.thread.datum).toBe(run.prepared.transitions.at(-1)!.datum);
-    console.log(
-      "MSS max-shape honest",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     await expectOnchainRefusal(async () =>
       (
         await buildDirectPurposeTransition(run.custody, run.thread, lookup)

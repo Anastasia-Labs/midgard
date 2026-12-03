@@ -25,21 +25,6 @@ export const assertExactKeys = (
   }
 };
 
-export const parseExactVersionedArtifact = (
-  value: unknown,
-  label: string,
-  schemaVersion: string,
-  keys: readonly string[],
-  optional: readonly string[] = [],
-): Record<string, unknown> => {
-  const raw = asObject(value, label);
-  assertExactKeys(raw, label, ["schemaVersion", ...keys], optional);
-  if (raw.schemaVersion !== schemaVersion) {
-    throw new Error(`${label} schemaVersion must be exactly ${schemaVersion}.`);
-  }
-  return raw;
-};
-
 export const artifactExactString = (value: unknown, label: string): string => {
   if (
     typeof value !== "string" ||

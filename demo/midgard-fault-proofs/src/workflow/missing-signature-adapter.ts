@@ -2,33 +2,19 @@ import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidenc
 import type { StateQueueMutationLease } from "../remove-fraudulent-block.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "./family-l1-observation.js";
+  cacheKey,
+  preflightOf,
+} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import { missingSignatureObservation } from "./missing-signature-state.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-  type FraudProofFamilyWorkflowAdapter,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
-import type {
-  FraudProofWorkflowAction,
-  FraudProofWorkflowPreflight,
-  FraudProofWorkflowReferenceScript,
-} from "./orchestrator.js";
+import { type FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
-  bindWorkflowPreflightTransaction,
-  LOCAL_UPLC_EVALUATOR,
   type LocallyEvaluatedTransaction,
-  requireReferenceOnlyScriptWitnesses,
   submitCapturedTransaction,
-  workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
-
-export const MISSING_SIGNATURE_TRANSACTION_PORT =
-  "midgard-production-missing-signature-transaction-port-v1" as const;
 
 export type MissingSignatureCapturedAction = Readonly<{
   transaction: LocallyEvaluatedTransaction;
@@ -37,7 +23,6 @@ export type MissingSignatureCapturedAction = Readonly<{
 }>;
 
 export interface MissingSignatureTransactionPort {
-  readonly portVersion: typeof MISSING_SIGNATURE_TRANSACTION_PORT;
   readonly category: "missingSignature";
   /** Pure public-evidence preparation; no operator file/API input. */
   prepare(input: {
@@ -61,92 +46,6 @@ export interface MissingSignatureTransactionPort {
 }
 
 const CATEGORY = "missingSignature" as const;
-const TX_HASH = /^[0-9a-f]{64}$/u;
-const SCRIPT_HASH = /^[0-9a-f]{56}$/u;
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-const admitReferenceScripts = (
-  transaction: LocallyEvaluatedTransaction,
-): readonly FraudProofWorkflowReferenceScript[] => {
-  if (!TX_HASH.test(transaction.txHash)) {
-    throw new Error(
-      "missingSignature preflight returned a malformed body hash",
-    );
-  }
-  if (transaction.signed.toHash().toLowerCase() !== transaction.txHash) {
-    throw new Error(
-      "missingSignature preflight body hash changed after capture",
-    );
-  }
-  if (transaction.referenceScripts.length === 0) {
-    throw new Error(
-      "missingSignature production transaction did not use published reference scripts",
-    );
-  }
-  requireReferenceOnlyScriptWitnesses({
-    transaction,
-    label: "missingSignature production transaction",
-  });
-  const referenceInputs = new Set(
-    workflowTransactionReferenceInputOutRefs(transaction.signed),
-  );
-  const roles = new Set<string>();
-  const outRefs = new Set<string>();
-  for (const reference of transaction.referenceScripts) {
-    if (
-      reference.role.trim() !== reference.role ||
-      reference.role.length === 0 ||
-      !OUT_REF.test(reference.outRef) ||
-      !SCRIPT_HASH.test(reference.scriptHash)
-    ) {
-      throw new Error(
-        "missingSignature captured a malformed reference identity",
-      );
-    }
-    if (roles.has(reference.role) || outRefs.has(reference.outRef)) {
-      throw new Error(
-        "missingSignature captured duplicate reference-script role or outRef",
-      );
-    }
-    if (!referenceInputs.has(reference.outRef)) {
-      throw new Error(
-        "missingSignature claimed a reference script absent from the signed body",
-      );
-    }
-    roles.add(reference.role);
-    outRefs.add(reference.outRef);
-  }
-  return Object.freeze(
-    transaction.referenceScripts.map((reference) =>
-      Object.freeze({ ...reference }),
-    ),
-  );
-};
-
-const preflightOf = ({
-  action,
-  transaction,
-}: {
-  readonly action: FraudProofWorkflowAction;
-  readonly transaction: LocallyEvaluatedTransaction;
-}): FraudProofWorkflowPreflight =>
-  bindWorkflowPreflightTransaction(
-    {
-      actionId: action.actionId,
-      txHash: transaction.txHash,
-      scriptExecution: "reference_scripts",
-      localUplcEvaluation: {
-        status: "passed",
-        evaluator: LOCAL_UPLC_EVALUATOR,
-      },
-      referenceScripts: admitReferenceScripts(transaction),
-    },
-    transaction.signed,
-  );
-
-const cacheKey = (workflowId: string, actionId: string): string =>
-  `${workflowId}\u0000${actionId}`;
-
 const requiresMutationLease = (action: FraudProofWorkflowAction): boolean =>
   action.input.stage === "remove" &&
   action.input.requiresMutationLease === true;
@@ -162,12 +61,7 @@ export const createMissingSignatureWorkflowAdapter = ({
   readonly l1: FraudProofFamilyL1ObservationPort<"missingSignature">;
   readonly transactions: MissingSignatureTransactionPort;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    l1.portVersion !== FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT ||
-    l1.category !== CATEGORY ||
-    transactions.portVersion !== MISSING_SIGNATURE_TRANSACTION_PORT ||
-    transactions.category !== CATEGORY
-  ) {
+  if (l1.category !== CATEGORY || transactions.category !== CATEGORY) {
     throw new Error("missingSignature workflow ports changed identity");
   }
   const prepared = new Map<string, MissingSignatureCapturedAction>();
@@ -184,9 +78,7 @@ export const createMissingSignatureWorkflowAdapter = ({
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: CATEGORY,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, classification }) => {
       if (classification.category !== CATEGORY) {
         throw new Error(
@@ -202,10 +94,7 @@ export const createMissingSignatureWorkflowAdapter = ({
       });
     },
     observe: async ({ identity }) => {
-      if (
-        identity.category !== CATEGORY ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== CATEGORY) {
         throw new Error(
           "missingSignature adapter received another workflow identity",
         );
@@ -213,10 +102,7 @@ export const createMissingSignatureWorkflowAdapter = ({
       return (await current(identity.target.headerHash)).workflow;
     },
     preflight: async ({ identity, workflowId, artifact, action }) => {
-      if (
-        identity.category !== CATEGORY ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== CATEGORY) {
         throw new Error("missingSignature preflight changed workflow identity");
       }
       const snapshot = await current(identity.target.headerHash);
@@ -258,6 +144,7 @@ export const createMissingSignatureWorkflowAdapter = ({
       }
       try {
         const preflight = preflightOf({
+          category: CATEGORY,
           action,
           transaction: captured.transaction,
         });

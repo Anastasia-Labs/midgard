@@ -21,12 +21,14 @@ import {
 } from "../../transactions/operators/commands.js";
 import {
   classifyOldestQueuedBlockReadiness,
-  DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
   mergeMaturityWindow,
   planMergePreflight,
 } from "../../transactions/state-queue/merge-readiness.js";
 import { SerializedStateQueueUTxO } from "../../workers/utils/commit-block-header.js";
-import { failWith500, handleStateQueueGetFailure } from "../listen-response.js";
+import {
+  internalError500,
+  stateQueueUnavailable500,
+} from "../listen-response.js";
 import {
   parseReadPage,
   stateQueueHeaderPage,
@@ -100,9 +102,7 @@ export const getStateQueueHandler = Effect.gen(function* () {
   );
   const mergeReadiness = planMergePreflight({
     queueLength: headers.length,
-    minQueueLength:
-      nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
-      DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
+    minQueueLength: nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING,
     unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
     pendingPoolTxs,
     mempoolTxCount,
@@ -156,26 +156,13 @@ export const getStateQueueHandler = Effect.gen(function* () {
     },
   });
 }).pipe(
-  Effect.catchTag("HttpBodyError", (e) =>
-    failWith500("GET", "logStateQueue", e),
-  ),
-  Effect.catchTag("DataCoercionError", (e) =>
-    failWith500("GET", "logStateQueue", e.cause, e.message),
-  ),
-  Effect.catchTag("HashingError", (e) =>
-    failWith500("GET", "logStateQueue", e.cause, e.message),
-  ),
-  Effect.catchTag("DatabaseError", (e) =>
-    failWith500(
-      "GET",
-      "logStateQueue",
-      e.cause,
-      `db failure with table ${e.table}`,
-    ),
-  ),
-  Effect.catchTag("StateQueueError", (e) =>
-    handleStateQueueGetFailure("logStateQueue", e),
-  ),
+  Effect.catchTags({
+    HttpBodyError: () => internalError500,
+    DataCoercionError: () => internalError500,
+    HashingError: () => internalError500,
+    DatabaseError: () => internalError500,
+    StateQueueError: () => stateQueueUnavailable500,
+  }),
 );
 
 /**
@@ -270,6 +257,4 @@ export const getLogGlobalsHandler = Effect.gen(function* () {
   return yield* HttpServerResponse.json({
     message: `Global variables logged!`,
   });
-}).pipe(
-  Effect.catchTag("HttpBodyError", (e) => failWith500("GET", "logGlobals", e)),
-);
+}).pipe(Effect.catchTag("HttpBodyError", () => internalError500));

@@ -42,14 +42,6 @@ const OPENER_STEP = 1;
 export const PAST_THE_OPENER =
   "it stands past the dispute opener, where no cancel reaches it; the pending claim's VerifySource or the case's close settles it";
 
-const headerOf = (context: FraudProofWorkflowAdapterContext): string => {
-  if (context.identity.target.kind !== "state_queue_header")
-    throw new Error(
-      "validation-trace thread reclaim needs a state-queue block",
-    );
-  return context.identity.target.headerHash;
-};
-
 /** Whether `action` is a dispute stage that reads the challenged block. */
 const readsBlock = (action: FraudProofWorkflowAction): boolean => {
   if (action.input.schemaVersion !== VALIDATION_TRACE_DISPUTE_ACTION)
@@ -98,8 +90,7 @@ export const withValidationTraceOwnThreadReclaim = ({
     return view;
   };
   const endPass = (context: FraudProofWorkflowAdapterContext) => {
-    if (context.identity.target.kind === "state_queue_header")
-      passes.delete(context.identity.target.headerHash);
+    passes.delete(context.identity.target.headerHash);
   };
   const ownThreads = async (
     headerHash: string,
@@ -120,7 +111,7 @@ export const withValidationTraceOwnThreadReclaim = ({
       const observed = await base.observe(context);
       if (observed.kind !== "action_required" || !readsBlock(observed.action))
         return observed;
-      const headerHash = headerOf(context);
+      const headerHash = context.identity.target.headerHash;
       const view = viewOf(headerHash);
       const { provenance, stage } =
         view === undefined

@@ -34,13 +34,10 @@ use midgard/fraud_proofs/native_tx/preimages.{
 }
 use midgard/fraud_proofs/native_tx/transaction.{
   decode_midgard_transaction_v1, encode_midgard_transaction_v1,
-  midgard_transaction_to_compact, midgard_transaction_witness_set_to_compact,
-  partial_view_from_compact_and_preimages,
+  midgard_transaction_to_compact,
 }
 use midgard/fraud_proofs/native_tx/types.{
-  MidgardRedeemerPurpose, MidgardRedeemerWitness,
-  MidgardTransactionBodyPartialPreimages,
-  MidgardTransactionWitnessSetPartialPreimages, MintRedeemer, NativeTxCompact,
+  MidgardRedeemerPurpose, MidgardRedeemerWitness, MintRedeemer, NativeTxCompact,
   ReceiveRedeemer, RewardRedeemer, SpendRedeemer,
 }
 
@@ -353,30 +350,6 @@ test high_cardinality_lucid_midgard_native_tx_decodes() {
     compact_cbor,
   )
   let verified_from_cbor = verify_native_tx_compact_cbor_v1(tx_id, compact_cbor)
-  let witness_set_compact = midgard_transaction_witness_set_to_compact(
-    decoded.witness_set,
-  )
-  let body_preimages = MidgardTransactionBodyPartialPreimages {
-    inputs: Some(spend_inputs_preimage_cbor),
-    reference_inputs: Some(reference_inputs_preimage_cbor),
-    outputs: Some(outputs_preimage_cbor),
-    required_observers: Some(required_observers_preimage_cbor),
-    required_signers: Some(required_signers_preimage_cbor),
-    mint: Some(mint_preimage_cbor),
-  }
-  let witness_set_preimages = MidgardTransactionWitnessSetPartialPreimages {
-    addr_tx_wits: Some(addr_wits_preimage_cbor),
-    script_tx_wits: Some(script_wits_preimage_cbor),
-    redeemer_tx_wits: Some(redeemer_wits_preimage_cbor),
-  }
-  let partial = partial_view_from_compact_and_preimages(
-    verified,
-    body_preimages,
-    Some(witness_set_compact),
-    witness_set_preimages,
-  )
-  expect Some(partial_body) = partial.body
-  expect Some(partial_witness_set) = partial.witness_set
 
   and {
     verified_from_cbor == verified,
@@ -443,18 +416,5 @@ test high_cardinality_lucid_midgard_native_tx_decodes() {
     compact.body.required_observers_hash == high_cardinality_required_observers_hash,
     compact.body.required_signers_hash == high_cardinality_required_signers_hash,
     compact.body.mint_hash == high_cardinality_mint_hash,
-    partial_body.inputs == Some(decoded.body.inputs),
-    partial_body.reference_inputs == Some(decoded.body.reference_inputs),
-    partial_body.outputs == Some(decoded.body.outputs),
-    partial_body.required_observers == Some(decoded.body.required_observers),
-    partial_body.required_signers == Some(decoded.body.required_signers),
-    partial_body.mint == Some(decoded.body.mint),
-    partial_witness_set.addr_tx_wits == Some(decoded.witness_set.addr_tx_wits),
-    partial_witness_set.script_tx_wits == Some(
-      decoded.witness_set.script_tx_wits,
-    ),
-    partial_witness_set.redeemer_tx_wits == Some(
-      decoded.witness_set.redeemer_tx_wits,
-    ),
   }
 }

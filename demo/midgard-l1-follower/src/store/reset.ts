@@ -18,7 +18,7 @@ import { readWriterStateIn, storeLocked } from "./writer-state.js";
  * payloads) is kept: a row is correct for any chain, is kept while
  * referenced, and prune removes it once no retained row references it.
  */
-export const RESET_CLASSES = ["A", "D-t", "D-x"] as const;
+const RESET_CLASSES = ["A", "D-t", "D-x"] as const;
 
 export type ResetResult =
   | Readonly<{

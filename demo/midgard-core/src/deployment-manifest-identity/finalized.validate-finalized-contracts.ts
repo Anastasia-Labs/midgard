@@ -68,7 +68,7 @@ export const expectedReferenceScriptRolesForDaScheme = (
 // tampered manifests: a changed script changes the key.
 const SCRIPT_HASH_DERIVATION_CACHE_LIMIT = 4096;
 
-export const scriptHashDerivationCache = new Map<string, string>();
+const scriptHashDerivationCache = new Map<string, string>();
 
 export const deriveScriptHashCached = (
   type: "Native" | "PlutusV1" | "PlutusV2" | "PlutusV3",

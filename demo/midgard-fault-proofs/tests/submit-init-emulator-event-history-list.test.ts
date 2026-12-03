@@ -1,10 +1,3 @@
 /** Provisional list lifecycle and fit scenarios; hub authority is fixture-issued. */
 
-import "./support/emulator/blueprints.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/protocol-parameters.js";
-import "./support/synthetic-deep-proof.js";
-import "./submit-init-emulator-event-history-list.setup.js";
-import "./submit-init-emulator-event-history-list.retire-journey.js";
-import "./submit-init-emulator-event-history-list.journey.js";
 import "./submit-init-emulator-event-history-list.applied-authenticated-event-lists.js";

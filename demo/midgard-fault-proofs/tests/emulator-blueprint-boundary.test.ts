@@ -1,25 +1,12 @@
-import {
-  makeSpendingValidator as makeSdkSpendingValidator,
-  parseFaultProofBlueprint,
-} from "@al-ft/midgard-sdk/core";
-import { applyDoubleCborEncoding } from "@lucid-evolution/lucid";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
-  alwaysSucceedsBlueprintPath,
   applyCompiledScript,
   getCompiledScript,
   readBlueprint,
   realBlueprintPath,
 } from "./support/emulator/blueprints.js";
-import {
-  makeAlwaysSucceedsContracts,
-  makeAuthenticatedValidator,
-  makeIsolatedAlwaysSucceedsAuthenticatedValidator,
-  makeMintingValidator,
-  makeSpendingValidator,
-  makeWithdrawalValidator,
-} from "./support/emulator/validators.js";
 import { applyExpectedScriptParams } from "./support/expected-parameter-application.js";
 
 const title = "computation_thread.mint.mint";
@@ -89,64 +76,5 @@ describe("emulator blueprint application boundary", () => {
     expect(() =>
       applyCompiledScript(blueprint, title, [policyId, policyId]),
     ).toThrow(/declares 1 parameter/);
-  });
-});
-
-// Captured independently with Lucid's direct identity functions.
-const script = "46450101002499";
-const hash = "186e32faa80a26810392fda6d559c7ed4721a65ce1c9d4ef3e1c87b4";
-const preprodAddress =
-  "addr_test1wqvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxy2mj0";
-const mainnetAddress =
-  "addr1wyvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqav78a2";
-
-describe("emulator validator identities and explicit scaffolds", () => {
-  it("preserves all four constructor identities and the harness network", () => {
-    const spending = {
-      spendingScriptCBOR: script,
-      spendingScript: { type: "PlutusV3", script },
-      spendingScriptHash: hash,
-      spendingScriptAddress: preprodAddress,
-    };
-    const minting = {
-      mintingScriptCBOR: script,
-      mintingScript: { type: "PlutusV3", script },
-      policyId: hash,
-    };
-    expect(makeMintingValidator(script)).toEqual(minting);
-    expect(makeSpendingValidator(script)).toEqual(spending);
-    expect(makeWithdrawalValidator(script)).toEqual({
-      withdrawalScriptCBOR: script,
-      withdrawalScript: { type: "PlutusV3", script },
-      withdrawalScriptHash: hash,
-    });
-    const mintScript = "525101010023259800a518a4d136564004ae69";
-    expect(makeAuthenticatedValidator(mintScript, script)).toEqual({
-      ...spending,
-      mintingScriptCBOR: mintScript,
-      mintingScript: { type: "PlutusV3", script: mintScript },
-      policyId: "bd3ae991b5aafccafe5ca70758bd36a9b2f872f57f6d3a1ffa0eb777",
-    });
-    expect(makeSdkSpendingValidator("Mainnet", script)).toEqual({
-      ...spending,
-      spendingScriptAddress: mainnetAddress,
-    });
-  });
-
-  it("retains nullary scaffold loading and the distinct isolated always-succeeds identity", () => {
-    const blueprint = readBlueprint(alwaysSucceedsBlueprintPath);
-    const scaffold = makeAlwaysSucceedsContracts(blueprint);
-    const isolated = makeIsolatedAlwaysSucceedsAuthenticatedValidator();
-    expect(isolated.policyId).toBe(hash);
-    expect(isolated.spendingScriptAddress).toBe(preprodAddress);
-    expect(scaffold.stateQueue.policyId).not.toBe(isolated.policyId);
-    expect(scaffold.stateQueue.spendingScriptAddress).not.toBe(
-      isolated.spendingScriptAddress,
-    );
-    expect(scaffold.stateQueue.spendingScriptCBOR).toBe(
-      applyDoubleCborEncoding(
-        getCompiledScript(blueprint, "midgard.state_queue_spend.else"),
-      ),
-    );
   });
 });

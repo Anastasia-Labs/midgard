@@ -23,11 +23,6 @@ fn finish_trace(
   if control.stage == cek_data_bytes_v1.stage_terminal {
     control
   } else {
-    expect
-      cek_data_bytes_v1.prevalidated_next_source_span(control, source_end) == cek_data_bytes_v1.next_source_span_v1(
-        control,
-        source_end,
-      )
     expect Some(next) = cek_data_bytes_v1.step_v1(
       control,
       source_end,
@@ -45,7 +40,7 @@ fn window(
   source_start: Int,
   source_end: Int,
 ) -> Option<ByteArray> {
-  when cek_data_bytes_v1.next_source_span_v1(control, source_end) is {
+  when cek_data_bytes_v1.prevalidated_next_source_span(control, source_end) is {
     None -> None
     Some(span) ->
       Some(slice_len(source, span.absolute_start - source_start, span.length))
@@ -227,7 +222,10 @@ test rejects_a_malformed_authenticated_chunk_header() {
     70,
   )
   expect blob_control.stage == cek_data_bytes_v1.stage_blob
-  expect Some(span) = cek_data_bytes_v1.next_source_span_v1(blob_control, 70)
+  expect Some(span) = cek_data_bytes_v1.prevalidated_next_source_span(
+    blob_control,
+    70,
+  )
   let source_bytes = slice_len(source, span.absolute_start, span.length)
   let malformed = #"00"
     |> bytearray.concat(
@@ -263,7 +261,7 @@ test rejects_a_missing_or_wrong_indefinite_break() {
       window(after_first, source, 0, 69),
     ) == None,
     // The enclosing source ends at the break: there is nothing to measure.
-    cek_data_bytes_v1.next_source_span_v1(after_first, 67) == None,
+    cek_data_bytes_v1.prevalidated_next_source_span(after_first, 67) == None,
   }
 }
 

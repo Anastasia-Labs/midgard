@@ -10,7 +10,6 @@ import {
   MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core";
 import {
-  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   HUB_ORACLE_ASSET_NAME,
   type NativeTxInclusionCarriage,
   Proof,
@@ -18,7 +17,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type BuildTxWithRedeemer,
@@ -145,9 +143,6 @@ export const l2TxMistagCategory = (harness: FaultProofEmulatorHarness) => {
   const category = harness.catalogue.categories.l2TxMistag;
   if (category === undefined || harness.contracts.l2TxMistag === undefined) {
     throw new Error("l2-tx-mistag harness was not enabled");
-  }
-  if (category.categoryId !== FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.l2TxMistag) {
-    throw new Error("l2-tx-mistag harness category id drifted");
   }
   return category;
 };
@@ -293,12 +288,6 @@ export const forceL2TxMistagStep01ForAdversarialTest = async ({
       l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
       transactions_phas_root: txInclusion.transactionsPhasRoot,
       tx_membership_proof: txInclusion.txMembershipProof,
-      inclusion_proof_script_withdraw_redeemer_index:
-        requireWithdrawalRedeemerIndex(
-          ctx,
-          rewardAddress,
-          "forced step-01 membership",
-        ),
     };
     const carriage: NativeTxInclusionCarriage = {
       RedeemerCarriedInclusion: [common],

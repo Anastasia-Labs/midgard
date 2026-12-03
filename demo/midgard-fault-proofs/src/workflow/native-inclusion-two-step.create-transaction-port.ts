@@ -11,10 +11,7 @@ import {
   buildZeroInputStep01Forced,
 } from "../zero-input/submit-step-01.js";
 import { buildZeroInputStep02V1 } from "../zero-input/submit-step-02.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { admitNativeInclusionTwoStepArtifact } from "./native-inclusion-two-step.admit-native-inclusion-two-step-artifact.js";
 import {
   actionInput,
@@ -36,7 +33,6 @@ export const createTransactionPort = <
 >(
   config: BoundConfig<Category>,
 ): LinearFamilyTransactionPort<Category> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: config.category,
   prepare: async ({ evidence, classification }) =>
     await prepareNativeInclusionTwoStepArtifact({
@@ -267,16 +263,6 @@ export const createTransactionPort = <
   },
 });
 
-export const stepReferenceOutRef = <
-  Category extends NativeInclusionTwoStepCategory,
->(
-  context: AssemblyContext<Category>,
-  index: number,
-): string => {
-  const utxo = context.references.steps[index]!;
-  return `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-};
-
 export const zeroInputContracts = <
   Category extends NativeInclusionTwoStepCategory,
 >(
@@ -296,14 +282,7 @@ export const zeroInputContracts = <
     throw new Error("zeroInput deployment chain is incomplete");
   }
   return {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle: [
-        "fraud_proofs/zero_input/step_01.main.spend",
-        "fraud_proofs/zero_input/step_02.main.spend",
-      ][index]!,
-      referenceOutRef: stepReferenceOutRef(context, index),
-    })) as unknown as ZeroInputContracts["steps"],
+    steps: chain.steps,
     computationThread: binding.resolvedContracts.contracts.computationThread,
     fraudProof: {
       policyId: binding.resolvedContracts.contracts.fraudProof.policyId,

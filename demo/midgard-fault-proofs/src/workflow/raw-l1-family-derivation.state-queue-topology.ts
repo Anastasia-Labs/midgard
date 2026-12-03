@@ -111,19 +111,19 @@ export const HEX_4 = /^[0-9a-f]{8}$/u;
 
 export const HEX_28 = /^[0-9a-f]{56}$/u;
 
-const COMPUTATION_STEP_ROLES = COMPUTATION_THREAD_STEP_ROLES;
-
 export const assertCanonicalComputationSteps = (
   definition: FraudProofRawL1TerminalDefinition,
 ): void => {
   const steps = definition.computationThread.steps;
   if (
     steps.length === 0 ||
-    steps.length > COMPUTATION_STEP_ROLES.length ||
-    steps.some((step, index) => step.role !== COMPUTATION_STEP_ROLES[index])
+    steps.length > COMPUTATION_THREAD_STEP_ROLES.length ||
+    steps.some(
+      (step, index) => step.role !== COMPUTATION_THREAD_STEP_ROLES[index],
+    )
   ) {
     throw new Error(
-      `raw L1 family definition requires one to ${COMPUTATION_STEP_ROLES.length} canonically ordered computation steps`,
+      `raw L1 family definition requires one to ${COMPUTATION_THREAD_STEP_ROLES.length} canonically ordered computation steps`,
     );
   }
 };

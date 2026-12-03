@@ -6,7 +6,7 @@
  * The journey deployment writes neither, so the live adapter produces both
  * after the deploy and before the node's first spawn, through the same path
  * an operator uses after init: fresh libp2p keys, then the real
- * `midgard-node da-libp2p-generate-manifest --target committee` process. The
+ * `mg-sequencer da-libp2p-generate-manifest --target committee` process. The
  * members' signer indexes and DA verification keys and the threshold come
  * from the finalized deployment manifest, never from hand-written JSON.
  *
@@ -18,12 +18,6 @@
  * and the configuration check take their inputs explicitly, so both
  * polarities are testable without a devnet.
  */
-
-import "@al-ft/midgard-core/da-libp2p-identity";
-import "da-committee-node/config";
-import "da-committee-node/da/libp2p";
-import "./da-bond-pool-committee-runtime.plan-da-bond-pool-committee-runtime.js";
-import "./da-bond-pool-committee-runtime.reuse-da-bond-pool-committee-runtime.js";
 export {
   DA_BOND_POOL_COMMITTEE_MEMBER_ROLES,
   DA_BOND_POOL_COMMITTEE_RUNTIME_MANIFEST,

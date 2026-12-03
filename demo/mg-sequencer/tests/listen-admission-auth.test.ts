@@ -13,11 +13,9 @@ import {
   HttpServerResponse,
 } from "@effect/platform";
 import { NodeHttpServer } from "@effect/platform-node";
-import { CML } from "@lucid-evolution/lucid";
 import { Deferred, Effect, Fiber, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { buildListenRouter } from "../src/commands/http/router.js";
 import {
   readSubmitBodyWithProtocolLimit,
   resolveSubmitIngressReservation,
@@ -25,14 +23,12 @@ import {
   withSubmitIngressPermit,
 } from "../src/commands/http/submission-capacity.js";
 import {
-  ADMIN_ROUTE_PATHS,
   authorizeAdminRoute,
   decodeSubmitTxCanonicalCbor,
   isAdminRoutePath,
   validateSubmitTxCanonicalCbor,
 } from "../src/commands/listen-utils.js";
 import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
-import { makeCardanoTxOutput } from "./midgard-output-helpers.js";
 
 const expectUnauthorized = (
   result: ReturnType<typeof authorizeAdminRoute>,
@@ -53,7 +49,6 @@ describe("listen admin auth helpers", () => {
     for (const path of ["/protocol-info", "/submit"]) {
       expect(isAdminRoutePath(path), path).toBe(false);
     }
-    expect(ADMIN_ROUTE_PATHS.size).toBeGreaterThan(0);
   });
 
   it("requires admin key to be configured", () => {
@@ -286,56 +281,6 @@ describe("submit admission helpers", () => {
     });
   });
 
-  it("rejects Cardano tx bytes even when they are structurally convertible", () => {
-    const signerKey = CML.PrivateKey.generate_ed25519();
-    const mintScript = CML.NativeScript.new_script_pubkey(
-      signerKey.to_public().hash(),
-    );
-    const policyId = mintScript.hash();
-
-    const inputs = CML.TransactionInputList.new();
-    inputs.add(
-      CML.TransactionInput.new(
-        CML.TransactionHash.from_hex("11".repeat(32)),
-        0n,
-      ),
-    );
-    const outputs = CML.TransactionOutputList.new();
-    outputs.add(
-      makeCardanoTxOutput(
-        CML.Address.from_bech32(
-          "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58",
-        ),
-        CML.Value.from_coin(3_000_000n),
-      ),
-    );
-    const body = CML.TransactionBody.new(inputs, outputs, 0n);
-    const mintAssets = CML.MapAssetNameToNonZeroInt64.new();
-    mintAssets.insert(
-      CML.AssetName.from_raw_bytes(Buffer.from("01", "hex")),
-      1n,
-    );
-    const mint = CML.Mint.new();
-    mint.insert_assets(policyId, mintAssets);
-    body.set_mint(mint);
-
-    const nativeScripts = CML.NativeScriptList.new();
-    nativeScripts.add(mintScript);
-    const witnessSet = CML.TransactionWitnessSet.new();
-    witnessSet.set_native_scripts(nativeScripts);
-
-    const cardanoTx = CML.Transaction.new(body, witnessSet, true, undefined);
-    expect(
-      decodeSubmitTxCanonicalCbor(Buffer.from(cardanoTx.to_cbor_bytes())),
-    ).toMatchObject({
-      ok: false,
-      error: "Invalid canonical transaction CBOR payload",
-      detail: expect.stringContaining(
-        "canonical native transaction decode failed",
-      ),
-    });
-  });
-
   it("keeps native tx bytes unchanged when payload is already Midgard-native", () => {
     const cardanoBytes = makeCardanoSignedMapOutputTxBytes();
     const nativeBytes =
@@ -353,9 +298,5 @@ describe("submit admission helpers", () => {
       ok: false,
       error: "Invalid canonical transaction CBOR payload",
     });
-  });
-
-  it("constructs the listen router with the extended utxo routes", () => {
-    expect(buildListenRouter()).toBeDefined();
   });
 });

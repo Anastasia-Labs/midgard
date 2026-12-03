@@ -6,7 +6,7 @@ import { Effect, Option } from "effect";
 export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
 
 /**
- * The largest `/submit` and `/tx/evaluate` body: the V1 envelope
+ * The largest `/submit` body: the V1 envelope
  * `[version, txCbor]` around one largest transaction. The array head and the
  * version take one byte each, and a byte string of more than 65,535 bytes has
  * a five-byte head.

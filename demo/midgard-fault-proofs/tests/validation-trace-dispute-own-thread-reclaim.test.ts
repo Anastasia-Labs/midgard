@@ -97,7 +97,7 @@ const removedBlock = (
   });
   const context = {
     identity: {
-      target: { kind: "state_queue_header", headerHash: HEADER_HASH },
+      target: { headerHash: HEADER_HASH },
     },
     workflowId: "validation-trace-own-thread-reclaim",
     artifact: { headerHash: HEADER_HASH },

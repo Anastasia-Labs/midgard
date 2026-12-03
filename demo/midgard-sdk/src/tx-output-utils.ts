@@ -24,8 +24,6 @@ export const isPlainPositiveAdaOnlyUtxo = (utxo: UTxO): boolean => {
   }
   const positiveAssets = positiveAssetEntries(utxo.assets);
   return (
-    positiveAssets.length === 1 &&
-    positiveAssets[0]?.[0] === LOVELACE_UNIT &&
-    positiveAssets[0][1] > 0n
+    positiveAssets.length === 1 && positiveAssets[0]?.[0] === LOVELACE_UNIT
   );
 };

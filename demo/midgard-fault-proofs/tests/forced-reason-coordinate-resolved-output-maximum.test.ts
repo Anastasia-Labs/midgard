@@ -86,9 +86,6 @@ describe("forced InputSpentOutputNonCanonical coordinate at the consensus maximu
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent input (${sourceKind.toString()}, ${inputIndex.toString()}) over ${inputs.length.toString()} inputs: step-02 mem=${opened.measurement.executionMemory.toString()} cpu=${opened.measurement.executionSteps.toString()}; step-05 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-      );
     },
     1_800_000,
   );

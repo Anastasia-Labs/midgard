@@ -22,7 +22,6 @@ import { buildInit } from "../submit-init.submit-init.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { REDEEMER_CANONICITY_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.create-complete-canonical-replay-union.js";
 import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
   type CursorFamilyCapturedAction,
   type CursorFamilyTransactionPort,
 } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
@@ -35,10 +34,7 @@ import {
   cursorStepContractNames,
   defineFamily,
 } from "../workflow/family-definition.family-definition.js";
-import {
-  workflowJsonDigest,
-  type WorkflowJsonObject,
-} from "../workflow/identity.js";
+import type { WorkflowJsonObject } from "../workflow/identity.js";
 import { type FraudProofWorkflowAction } from "../workflow/orchestrator.js";
 import {
   proofMaterialsAccess,
@@ -367,18 +363,7 @@ const captureRedeemerAction = async (
 const createRedeemerCanonicityTransactionPort = (
   workflow: RedeemerWorkflowCore,
 ): CursorFamilyTransactionPort<"redeemerCanonicity"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "redeemerCanonicity",
-  validatePreparedArtifact: async ({ evidence, artifact }) => {
-    if (
-      workflowJsonDigest(
-        await prepareRedeemerCanonicityWorkflowArtifact(evidence),
-      ) !== workflowJsonDigest(artifact)
-    )
-      throw new Error(
-        "prepared family artifact differs from retained evidence",
-      );
-  },
   prepare: async ({ evidence }) =>
     await prepareRedeemerCanonicityWorkflowArtifact(evidence),
   capture: async ({ action, artifact, holder }) =>

@@ -468,26 +468,6 @@ test proof_thread_raw_open_rejects_one_byte_appended_to_leaf() fail {
   ) == cbor.serialise(leaf)
 }
 
-test proof_thread_verdict_projection_preserves_all_subject_kinds() {
-  and {
-    substrate.subject_verdict_v1(
-      substrate.open_subject_v1(
-        tf.header_asset_name_v1(
-          fixture.native_block_fixture_v1(fixture.valid_native_tx_v1()).header,
-        ),
-        substrate.AcceptedSource {
-          header: fixture.native_block_fixture_v1(fixture.valid_native_tx_v1()).header,
-          tx_inclusion: accepted_verified_v1(),
-        },
-      ),
-    ) == ForcedTxValid,
-    substrate.subject_verdict_v1(forced_accepted_subject_v1()) == ForcedTxValid,
-    substrate.subject_verdict_v1(forced_rejected_subject_v1()) == ForcedTxInvalid {
-      reason: input_not_found_reason_v1(),
-    },
-  }
-}
-
 test proof_thread_event_key_binds_source_and_identity() {
   let normal = substrate.open_subject_v1(
     tf.header_asset_name_v1(
@@ -589,9 +569,7 @@ fn event_door_v1(
         phas_root,
         value,
       },
-      0,
     ),
-    [],
     [
       fixture.phas_withdraw_redeemer_entry(
         phas_root,

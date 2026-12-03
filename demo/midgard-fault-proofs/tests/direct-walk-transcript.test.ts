@@ -1,6 +1,6 @@
 /**
  * Pins the bytes of every direct-walk fault-proof family: each capture case
- * of the nine installed lifecycles is driven again with seeded wallets and a
+ * of the nine installed families is driven with seeded wallets and a
  * fixed clock, and the full and step digests of every transaction its cursor
  * submits must equal the committed snapshot. Folding the families onto one
  * kit must leave this transcript byte-identical; a drift is a behaviour
@@ -37,6 +37,7 @@ import { SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK } from "../src/script-integr
 import { UNUSED_REDEEMER_DIRECT_WALK } from "../src/unused-redeemer/index.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
 import { deepSourceInputs } from "./support/direct-purpose-deep-source.js";
+import { inputsOf } from "./support/direct-walk-conviction.js";
 import {
   type DirectWalkCategory,
   type DirectWalkHarness,
@@ -99,12 +100,6 @@ const forced = (verdict: SDK.OperatorVerdict): Source => ({
   kind: "forced",
   verdict,
 });
-
-/** The subject's spent and referenced entries. */
-const inputsOf = (shape: {
-  readonly spend?: readonly LedgerEntry[];
-  readonly reference?: readonly LedgerEntry[];
-}) => [...(shape.spend ?? []), ...(shape.reference ?? [])];
 
 type Case = Readonly<{
   name: string;
@@ -290,7 +285,7 @@ const DEEP_RECEIVE = {
   ...deepSourceInputs(plutusScript(1)),
 };
 
-/** Every capture case of the nine installed lifecycles, in their order. */
+/** Every capture case of the nine installed families, in their order. */
 const CASES: readonly Case[] = [
   ...familyCases(MISSING_REDEEMER_DIRECT_WALK, {
     "accepted missing observer redeemer": missingRedeemer(

@@ -33,8 +33,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -267,21 +265,6 @@ const deepShapeOf = (dimensions: Dimensions) => {
   return { shape, audited, received };
 };
 
-/** The family's own field-6 audit transactions. */
-const auditSteps = (steps: readonly StepMeasurement[]) =>
-  steps.filter(({ label }) => label.startsWith("audit "));
-
-/** The number of transactions of each kind (the label without its page
- * position and size). */
-const kinds = (steps: readonly StepMeasurement[]) => {
-  const counts: Record<string, number> = {};
-  for (const { label } of steps) {
-    const kind = label.replace(/ \(\d+\)$/u, "").replace(/ \d+$/u, "");
-    counts[kind] = (counts[kind] ?? 0) + 1;
-  }
-  return counts;
-};
-
 /** A genuine Init over the shape committed as accepted, every role script
  * published, and the custody auditing `scriptIndex` driven to the
  * terminal's input. */
@@ -372,19 +355,6 @@ describe("unused-script-witness consensus-maximum shape", () => {
     expect(Math.min(...ledgerDepths)).toBeGreaterThanOrEqual(5);
     expect(Math.min(...sourceDepths)).toBeGreaterThanOrEqual(5);
     const outcome = await run.terminal();
-    console.log(
-      "USW deep max-shape conviction",
-      JSON.stringify({
-        dimensions,
-        witnesses: witnessCount(shape),
-        field6Bytes: fieldBytes(shape).witnesses,
-        ledgerDepth: [Math.min(...ledgerDepths), Math.max(...ledgerDepths)],
-        sourceDepth: [Math.min(...sourceDepths), Math.max(...sourceDepths)],
-        audit: stepSummary(auditSteps(run.steps)),
-        kinds: kinds(run.steps),
-        ...stepSummary(run.steps),
-      }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -406,9 +376,6 @@ describe("unused-script-witness consensus-maximum shape", () => {
     expect(run.prepared).toMatchObject({ scriptIndex, unused: true });
     expect(run.prepared.convicts).toBe(true);
     const outcome = await run.terminal();
-    const audit = stepSummary(auditSteps(run.steps));
-    const peak = { size, field6Bytes, audit, ...stepSummary(run.steps) };
-    console.log("USW maximal audited witness", JSON.stringify(peak));
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -433,17 +400,6 @@ describe("unused-script-witness consensus-maximum shape", () => {
     ).rejects.toThrow(UnusedScriptWitnessHonestLeaf);
     expect(run.prepared.unused).toBe(false);
     expect(run.prepared.convicts).toBe(false);
-    console.log(
-      "USW max-shape honest",
-      JSON.stringify({
-        dimensions,
-        witnesses: witnessCount(shape),
-        field6Bytes: fieldBytes(shape).witnesses,
-        audit: stepSummary(auditSteps(run.steps)),
-        kinds: kinds(run.steps),
-        ...stepSummary(run.steps),
-      }),
-    );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {
       refusedBy: "fraud_proofs/unused_script_witness/terminal",

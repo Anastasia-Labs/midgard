@@ -1,6 +1,6 @@
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "../src/workflow/installed-categories.js";
 import { assembleManifestBoundFamilyWorkflow } from "../src/workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import { runOrResumeManifestBoundFamilyWorkflow } from "../src/workflow/manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import * as orchestrator from "../src/workflow/orchestrator.js";
@@ -25,7 +25,7 @@ describe("manifest-bound family assembly", () => {
       "valueNotPreserved",
     ]);
     expect([...categories].sort()).toEqual(
-      INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.filter(
+      FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
         (category) => !separatelyAssembled.has(category),
       ).sort(),
     );

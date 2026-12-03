@@ -25,7 +25,7 @@ export type MidgardCekCanonicalInteger = {
 };
 
 /** Sign and magnitude limbs, least significant first, no zero top limb. */
-export type MidgardCekSignedLimbs = {
+type MidgardCekSignedLimbs = {
   readonly negative: boolean;
   readonly magnitude: readonly bigint[];
 };

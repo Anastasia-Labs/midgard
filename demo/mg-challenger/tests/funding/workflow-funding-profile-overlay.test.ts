@@ -12,7 +12,6 @@ import {
   createWatcherWorkflowFundingProfileBundle,
   loadWatcherWorkflowFundingProfileOverlay,
   type WatcherWorkflowFundingProfileBody,
-  workflowFundingProfileFromOverlay,
 } from "../../src/funding/workflow-funding-profile-overlay.js";
 import { makeWatcherDeploymentAuthorityFixture } from "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 
@@ -125,19 +124,10 @@ describe("signed deployment funding bundle", () => {
     const input = await fixture(profileBodies().slice(0, 1));
     const overlay = await loadWatcherWorkflowFundingProfileOverlay(input);
     expect(Object.keys(overlay.profiles)).toEqual(["doubleSpend"]);
-    expect(
-      workflowFundingProfileFromOverlay({ overlay, category: "doubleSpend" })
-        .scope,
-    ).toEqual({
+    expect(overlay.profiles.doubleSpend!.scope).toEqual({
       kind: "fraud_proof_category",
       category: "doubleSpend",
     });
-    expect(() =>
-      workflowFundingProfileFromOverlay({
-        overlay,
-        category: "validationTraceDispute",
-      }),
-    ).toThrow("validationTraceDispute has no signed measured funding profile");
   });
 
   it("loads an empty signed bundle without inventing measurements", async () => {
@@ -169,10 +159,9 @@ describe("signed deployment funding bundle", () => {
     expect(overlay.blueprintHash).toBe(input.deploymentIdentity.blueprintHash);
     expect(overlay.blueprintHash).not.toBe(overlay.fundingProfileBundleDigest);
     for (const category of FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER) {
-      expect(
-        workflowFundingProfileFromOverlay({ overlay, category })
-          .hubOraclePolicyId,
-      ).toBe(input.deploymentIdentity.hubOraclePolicyId);
+      expect(overlay.profiles[category]!.hubOraclePolicyId).toBe(
+        input.deploymentIdentity.hubOraclePolicyId,
+      );
     }
   });
 

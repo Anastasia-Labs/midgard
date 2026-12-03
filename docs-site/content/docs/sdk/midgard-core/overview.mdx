@@ -1,11 +1,11 @@
 ---
 title: "midgard-core Overview"
-description: "The shared protocol primitives and the native transaction codec that midgard-node and lucid-midgard both build on."
+description: "The shared protocol primitives and the native transaction codec that mg-sequencer and lucid-midgard both build on."
 ---
 
 `@al-ft/midgard-core` holds the **shared Midgard protocol primitives** and, most
 importantly, **owns the Midgard native transaction v1 codec** used by
-`midgard-node` and `lucid-midgard`. Downstream packages may re-export shared types, but codec semantics are changed here first and verified through
+`mg-sequencer` and `lucid-midgard`. Downstream packages may re-export shared types, but codec semantics are changed here first and verified through
 shared conformance tests.
 
 <Callout type="info">

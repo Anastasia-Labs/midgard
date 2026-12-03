@@ -41,7 +41,6 @@ import {
   SDK,
 } from "./deposit-flow-emulator-shared.js";
 import { dropPendingEmulatorTransaction } from "./helpers/emulator-rollback.js";
-import { assertRefusedMergeFoldsNothing } from "./helpers/merge-confirmation-refused.js";
 import { assertLandedMergeFoldedByProcessing } from "./helpers/merge-landed-finalization-folded-by-processing.js";
 import { assertMergeWaitsForLedgerTip } from "./helpers/merge-trailing-ledger-tip.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
@@ -450,15 +449,6 @@ it("folds a merge that lands after the node stopped awaiting its confirmation, a
     await expectFinalizedOnce(m, block);
     await m.h.synchronize();
     await expectFinalizedOnce(m, block);
-  } finally {
-    await m.close();
-  }
-});
-
-it("fails a merge whose transaction L1 reports failed as a merge that did not confirm, and folds nothing", async () => {
-  const m = await openMergeLifecycle();
-  try {
-    await assertRefusedMergeFoldsNothing(m);
   } finally {
     await m.close();
   }

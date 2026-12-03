@@ -21,7 +21,7 @@ import type {
 } from "@al-ft/midgard-fault-proofs/workflow/orchestrator";
 import type { FraudProofReleaseFinalityAuthority } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import {
-  createManifestBoundWorkflowRunner,
+  createFamilyApplicationWorkflowRunner,
   WORKFLOW_RUNTIME_CONFIG,
 } from "@al-ft/midgard-fault-proofs/workflow/runtime";
 import { createWorkflowObjectiveWallet } from "@al-ft/midgard-fault-proofs/workflow/workflow-run";
@@ -719,8 +719,8 @@ describe("production retained-DA runtime V1", () => {
         invocation: WorkflowAdapterReadinessInput;
       }) => builtInfrastructure(exactInvocation),
     );
-    const runner = createManifestBoundWorkflowRunner({
-      record: defineFamilyApplication({
+    const runner = createFamilyApplicationWorkflowRunner(
+      defineFamilyApplication({
         category: "doubleSpend" as const,
         roster: {},
         requires: [],
@@ -743,13 +743,13 @@ describe("production retained-DA runtime V1", () => {
         },
         bindsDecisionDigest: false,
       }),
-      loadRuntime: createWatcherWorkflowRuntimeLoader({
+      createWatcherWorkflowRuntimeLoader({
         watcherConfig: admittedConfig(),
         deploymentIdentity: deploymentIdentity(),
         unsafeTransportFactoryForTest: transport.factory,
         buildInfrastructure: builder,
       }),
-    });
+    );
     await expect(runner.runOrResume(call)).rejects.toThrow(
       "actuation permit was not admitted",
     );

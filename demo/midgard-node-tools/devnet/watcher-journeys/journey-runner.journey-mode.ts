@@ -33,7 +33,7 @@ export type JourneyRunPolls = Readonly<{
 }>;
 
 /** The watcher a family's journey observes, whoever runs it. */
-export type JourneyRunWatcher = JourneyWatcherOperations &
+type JourneyRunWatcher = JourneyWatcherOperations &
   Readonly<{ observe?(): { pid: number | null } }>;
 
 /**

@@ -1,11 +1,7 @@
 import { Config } from "effect";
 
 import { ledgerSnapshotPeersConfig } from "./config.ledger-snapshot-peers.js";
-import {
-  nonNegativeSafeIntegerConfig,
-  positiveSafeIntegerConfig,
-  stringConfig,
-} from "./config.parse.js";
+import { positiveSafeIntegerConfig, stringConfig } from "./config.parse.js";
 
 const NATIVE_MAX_FRAME_BYTES = 64 * 1024 * 1024;
 const NATIVE_MAX_CHUNK_BYTES = 16 * 1024 * 1024;
@@ -47,7 +43,7 @@ export const mpfConfig = Config.all({
     "MPF_NATIVE_OWNER_REQUEST_TIMEOUT_MS",
     120_000,
   ),
-  MPF_NATIVE_OWNER_RESTART_LIMIT: nonNegativeSafeIntegerConfig(
+  MPF_NATIVE_OWNER_RESTART_LIMIT: positiveSafeIntegerConfig(
     "MPF_NATIVE_OWNER_RESTART_LIMIT",
     3,
   ),

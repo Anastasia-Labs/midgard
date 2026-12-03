@@ -5,25 +5,8 @@ import {
 } from "@al-ft/midgard-core/deployment-profile";
 
 /**
- * The node's typed environment edge for the readers that are not Effect
- * `Config` descriptors.
- *
- * `src/services/config.ts` is the edge for everything that runs under a
- * `NodeConfig` layer, and stays the primary one. What it cannot cover are the
- * plain functions — commands, workers, fibers, blueprint loaders — that read a
- * handful of variables directly on the way past. Those reads had drifted into
- * several near-copies of the same parse: two copies of the ten-variable
- * DA-availability block (with the same validation under two different error
- * strings), three of the deployment-manifest path, two of the blueprint path
- * override, and a third copy of the economics-profile check that `config.ts`
- * already performs.
- *
- * This module holds one definition of each. Every function here reads
- * `process.env` and validates; nothing here caches, so a test that mutates the
- * environment sees the change on the next call. Readers that already take an
- * injected `env` parameter (`e2e/env.ts`, `commands/command-utils.ts`, and
- * the rest) are deliberately left alone — injection is the better shape and
- * they already have it.
+ * Plain `process.env` readers for code that runs outside a `NodeConfig`
+ * layer. Every function validates on each call and caches nothing.
  */
 
 /** `undefined` for unset *and* for present-but-blank, which callers all treat alike. */
@@ -35,20 +18,13 @@ export const trimmedEnvironmentValue = (name: string): string | undefined => {
 /**
  * A positive decimal integer that must be spelled explicitly — no default, no
  * leading zero, no sign, and inside the safe-integer range.
- *
- * `describeMissing` exists because the two DA-availability call sites report a
- * missing value differently: the script-derivation path names the reason it
- * needs the value, the manifest path states the required shape. Both messages
- * are preserved rather than merged, so nothing that greps logs or asserts on
- * them changes.
  */
 export const requiredPositiveIntegerEnvironmentValue = (
   name: string,
-  describeMissing: (name: string) => string,
 ): number => {
   const raw = process.env[name]?.trim();
   if (raw === undefined || !/^[1-9][0-9]*$/u.test(raw)) {
-    throw new Error(describeMissing(name));
+    throw new Error(`${name} must be an explicit positive decimal integer`);
   }
   const parsed = Number(raw);
   if (!Number.isSafeInteger(parsed)) {
@@ -76,11 +52,8 @@ const DA_AVAILABILITY_RESPONSE_CLASSES = {
  * builds `SDK.DaAvailabilityParameters`, the other a manifest section — while
  * the environment reading and validation happen once.
  */
-export const daAvailabilityChallengeEnvironmentInput = (
-  describeMissingInteger: (name: string) => string,
-) => {
-  const integer = (name: string): number =>
-    requiredPositiveIntegerEnvironmentValue(name, describeMissingInteger);
+export const daAvailabilityChallengeEnvironmentInput = () => {
+  const integer = requiredPositiveIntegerEnvironmentValue;
   return {
     responseClasses: DA_AVAILABILITY_RESPONSE_CLASSES,
     responseGeometry: {

@@ -26,9 +26,6 @@ export type WithdrawalSignatureVerification =
 
 const isHex = (value: string): boolean => /^[0-9a-fA-F]*$/.test(value);
 
-export const withdrawalSigningMessage = (body: WithdrawalBody): Uint8Array =>
-  withdrawalSigningMessageCbor(LucidData.to(body, WithdrawalBody));
-
 /**
  * The message `withdrawal_signature_is_valid_v1` checks, built from the body's
  * own bytes: the body exactly as `cbor.serialise` renders it on-chain (definite

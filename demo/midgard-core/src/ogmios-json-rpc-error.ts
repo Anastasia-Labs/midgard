@@ -48,31 +48,29 @@ export type OgmiosJsonRpcErrorAnswer = Readonly<{
  * chain is wrong. Every other code, an unknown one or a missing one included,
  * is a refusal.
  */
-export const OGMIOS_TRANSIENT_JSON_RPC_ERROR_CODES: ReadonlyMap<
-  number,
-  string
-> = new Map([
-  // Unable to acquire the ledger state at the requested point: it left the
-  // node's volatile window, or the node's selected chain does not (yet) hold
-  // it. A caller pinned to the point waits for another point of its own.
-  [2000, "acquire_failed"],
-  // "An era mismatch between a client request and the era the ledger is in.
-  // This may occur when running queries on a syncing node and/or when the
-  // node is crossing an era." (ogmios.json)
-  [2001, "era_mismatch"],
-  // The node's current era is not a Shelley-based one: every query these
-  // clients send exists in all Shelley-based eras, so this answers only while
-  // a syncing node's ledger is still in Byron.
-  [2002, "unavailable_in_current_era"],
-  // "Previously acquired ledger state is no longer available", or the
-  // volatile tip an unacquired query acquires could not be acquired.
-  [2003, "acquired_state_expired"],
-  // Ogmios's own code for "Connection with the node lost or failed."
-  [-32000, "node_connection_lost"],
-  // The server could not answer a well-formed request (RpcError: "when the
-  // server was unable to reply to a well-formed request").
-  [-32603, "internal_error"],
-]);
+const OGMIOS_TRANSIENT_JSON_RPC_ERROR_CODES: ReadonlyMap<number, string> =
+  new Map([
+    // Unable to acquire the ledger state at the requested point: it left the
+    // node's volatile window, or the node's selected chain does not (yet) hold
+    // it. A caller pinned to the point waits for another point of its own.
+    [2000, "acquire_failed"],
+    // "An era mismatch between a client request and the era the ledger is in.
+    // This may occur when running queries on a syncing node and/or when the
+    // node is crossing an era." (ogmios.json)
+    [2001, "era_mismatch"],
+    // The node's current era is not a Shelley-based one: every query these
+    // clients send exists in all Shelley-based eras, so this answers only while
+    // a syncing node's ledger is still in Byron.
+    [2002, "unavailable_in_current_era"],
+    // "Previously acquired ledger state is no longer available", or the
+    // volatile tip an unacquired query acquires could not be acquired.
+    [2003, "acquired_state_expired"],
+    // Ogmios's own code for "Connection with the node lost or failed."
+    [-32000, "node_connection_lost"],
+    // The server could not answer a well-formed request (RpcError: "when the
+    // server was unable to reply to a well-formed request").
+    [-32603, "internal_error"],
+  ]);
 
 const integerCode = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isSafeInteger(value)) return value;

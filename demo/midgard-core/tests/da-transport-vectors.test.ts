@@ -95,7 +95,6 @@ const headerHash = b(0x02, 28);
 const payloadHash = b(0x03, 32);
 const rootSummaryHash = b(0x06, 32);
 const proofBundleHash = b(0x07, 32);
-const chunkHash = b(0x08, 32);
 const signature = b(0x0b, 64);
 const chunkManifest = {
   payloadHash,
@@ -441,16 +440,14 @@ describe("DA transport full message vectors", () => {
         payloadHash,
         chunkIndex: 2,
         chunkBytes: Buffer.from("chunk-2"),
-        chunkHash,
       } satisfies DaPayloadChunkResponse,
       [
-        "86",
+        "85",
         "00",
         `581c${h("02", 28)}`,
         `5820${h("03", 32)}`,
         "02",
         "476368756e6b2d32",
-        `5820${h("08", 32)}`,
       ].join(""),
     );
 
@@ -1023,7 +1020,6 @@ describe("DA transport full message vectors", () => {
           payloadHash,
           chunkIndex: 0,
           chunkBytes: null,
-          chunkHash: null,
         }),
         statusIndex: 0,
         unknownCode: 3n,
@@ -1201,9 +1197,8 @@ describe("DA transport full message vectors", () => {
           payloadHash,
           chunkIndex: 2,
           chunkBytes: Buffer.from("chunk-2"),
-          chunkHash,
         }),
-        arity: 6,
+        arity: 5,
         decode: decodeDaPayloadChunkResponseCbor,
       },
       {

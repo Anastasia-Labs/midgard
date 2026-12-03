@@ -187,7 +187,6 @@ export const buildDaPayloadInsert = ({
               member[PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID],
               encodeTransactionRootValue(
                 member[PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_CBOR],
-                MIDGARD_CONSENSUS_PROFILE,
               ),
             ] as const,
         ),

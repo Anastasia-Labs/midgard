@@ -89,9 +89,7 @@ export const buildFabricatedDepositChain = ({
     const retentionAddress = yield* addressDataFromBech32(retention.address);
     if (
       eventHistoryBounds.inlineLimitBytes <= 0n ||
-      eventHistoryBounds.maxPayloadBytes <
-        eventHistoryBounds.inlineLimitBytes ||
-      eventHistoryBounds.maxPayloadNodes <= 0n
+      eventHistoryBounds.maxPayloadBytes < eventHistoryBounds.inlineLimitBytes
     ) {
       return yield* Effect.fail(
         new Error("History proofs require explicit measured payload bounds"),
@@ -142,7 +140,6 @@ export const buildFabricatedDepositChain = ({
               Data.from(Data.to(retentionAddress, AddressData)),
               eventHistoryBounds.inlineLimitBytes,
               eventHistoryBounds.maxPayloadBytes,
-              eventHistoryBounds.maxPayloadNodes,
             ],
           ),
         ),

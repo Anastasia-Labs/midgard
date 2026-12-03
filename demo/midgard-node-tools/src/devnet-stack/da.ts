@@ -30,14 +30,14 @@ const MEMBER_ROLES = "committee+coordinator+retrieval";
 /** Satisfies both the source and the native-ledger authority id grammars. */
 export const LOCAL_AUTHORITY_ID = "local-cardano-node";
 
-export const committeeDatabase = (index: number) => `da_committee_${index}`;
+const committeeDatabase = (index: number) => `da_committee_${index}`;
 
 /**
  * The deployed committee is the operator key and the cosigner key, emitted
  * sorted by verification key (`deriveOperatorDaParams`); a member's signer
  * index is its position in that order.
  */
-export const committeeMembers = (identities: Identities) =>
+const committeeMembers = (identities: Identities) =>
   [identities.seeds.operator, identities.seeds.daCosigner]
     .map((seed) => ({ seed, vkey: walletInfo(seed).paymentVkey }))
     .sort((left, right) => (left.vkey < right.vkey ? -1 : 1))
@@ -57,7 +57,7 @@ export const committeeMembers = (identities: Identities) =>
       ]!,
     }));
 
-export const databaseUrl = (
+const databaseUrl = (
   run: RunEnv,
   database: string,
   user = run.postgresUser,

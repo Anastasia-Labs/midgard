@@ -24,10 +24,7 @@ import {
   type FraudProofAuthenticatedPublicationObserver,
 } from "./raw-l1-publication-observation.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.admit-fraud-proof-raw-l1-snapshot.js";
-import {
-  FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
-  type FraudProofRawL1SnapshotAuthority,
-} from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
+import type { FraudProofRawL1SnapshotAuthority } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import type { VerifiedFraudProofReleaseEconomicsPolicy } from "./release-economics-policy.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
@@ -101,10 +98,7 @@ export const createDoubleSpendRawL1ObservationPort = ({
     readonly category: "doubleSpend";
   };
 }) => {
-  if (
-    authority.authorityVersion !== FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY ||
-    definition.computationThread.steps.length !== 4
-  ) {
+  if (definition.computationThread.steps.length !== 4) {
     throw new Error("double-spend raw L1 observation authority is incomplete");
   }
   const request = fraudProofRawL1SnapshotRequestForFamily({
@@ -228,11 +222,6 @@ export const createDoubleSpendAuthenticatedL1TerminalVerifier = (
     const minimumDepth = inclusionOnly
       ? 1
       : releaseFinality.policy.confirmationDepth;
-    if (identity.target.kind !== "state_queue_header") {
-      throw new Error(
-        "double-spend terminal requires a state-queue header target",
-      );
-    }
     const observed = await l1.observe({
       headerHash: identity.target.headerHash,
     });

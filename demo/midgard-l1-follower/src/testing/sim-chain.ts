@@ -67,7 +67,7 @@ type Entry = Readonly<{
 export type SimOrigin = Readonly<{ point: Point; height: number }>;
 
 /** The N2C block type of a Conway block. */
-export const CONWAY_BLOCK_TYPE = 7;
+const CONWAY_BLOCK_TYPE = 7;
 
 /** An outref as 68 hex characters (tx hash, then the u16 index). */
 export const outRefHex = (outRef: OutRef): string =>

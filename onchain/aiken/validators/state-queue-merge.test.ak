@@ -521,7 +521,10 @@ fn merge_idle_correction_lock() -> Input {
 fn run_merge_with_head_status(
   availability_challenge: Option<availability.ChallengeStatus>,
 ) -> Bool {
-  run_merge_with_root_continuation(availability_challenge, fn(output) { output })
+  run_merge_with_root_continuation(
+    availability_challenge,
+    fn(output) { output },
+  )
 }
 
 /// `run_merge_with_head_status`, with the continued confirmed-state root passed

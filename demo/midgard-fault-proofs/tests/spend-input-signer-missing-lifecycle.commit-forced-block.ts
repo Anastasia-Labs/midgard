@@ -33,15 +33,12 @@ import {
 import {
   type Family,
   type Harness,
-  PHYSICAL_STEPS,
-  recordMeasurements,
   witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import {
   commitSlotForBlockTime,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
@@ -73,47 +70,27 @@ export const eventPreState = async (
 };
 
 /** Publishes the five applied steps and the certificate mint as plain
- * reference scripts; checked only for the maximum run. */
+ * reference scripts. */
 export const publishReferences = async (
   harness: Harness,
   family: Family,
   label: string,
-  measure: boolean,
 ) => {
   const references: UTxO[] = [];
   for (const [index, step] of family.steps.entries()) {
-    const captured = await captureEmulatorSubmission(harness.emulator, () =>
-      publishPlainReferenceScriptUtxo({
-        lucid: harness.funderLucid,
-        script: step.spendingScript,
-        label: `${label}-${index.toString()}`,
-      }),
-    );
-    if (measure)
-      recordMeasurements(
-        `${PHYSICAL_STEPS[index]!}-reference-publication`,
-        captured,
-      );
-    references.push(captured.result.utxo);
+    const published = await publishPlainReferenceScriptUtxo({
+      lucid: harness.funderLucid,
+      script: step.spendingScript,
+      label: `${label}-${index.toString()}`,
+    });
+    references.push(published.utxo);
   }
-  const certificateCaptured = await captureEmulatorSubmission(
-    harness.emulator,
-    () =>
-      publishPlainReferenceScriptUtxo({
-        lucid: harness.funderLucid,
-        script: harness.contracts.fieldPreimageCertificate.mintingScript,
-        label: `${label}-certificate`,
-      }),
-  );
-  if (measure)
-    recordMeasurements(
-      "certificate-reference-publication",
-      certificateCaptured,
-    );
-  return {
-    references,
-    certificateReference: certificateCaptured.result.utxo,
-  };
+  const certificate = await publishPlainReferenceScriptUtxo({
+    lucid: harness.funderLucid,
+    script: harness.contracts.fieldPreimageCertificate.mintingScript,
+    label: `${label}-certificate`,
+  });
+  return { references, certificateReference: certificate.utxo };
 };
 
 /** Commits `nativeTx` as the single transaction of an accepted successor block

@@ -1,9 +1,9 @@
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { NATIVE_SCRIPT_INVALID_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { classifyHeader } from "../src/workflow/header-classifier.classify-header.js";
 import { createHeaderClassifier } from "../src/workflow/header-classifier.create-header-classifier.js";
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "../src/workflow/installed-categories.js";
 import {
   replayBudget,
   setup,
@@ -34,7 +34,7 @@ describe(
       expect(decision).toMatchObject({
         decision: "fault_detected",
         headerHash: fixture.block.headerHash,
-        launchScope: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+        launchScope: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
       });
     });
 
@@ -81,7 +81,7 @@ describe(
       const { classifyInput } = await setup(fixture, "forced");
       await expect(classifyHeader(classifyInput)).resolves.toMatchObject({
         headerHash: fixture.block.headerHash,
-        launchScope: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+        launchScope: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
       });
     });
 

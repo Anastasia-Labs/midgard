@@ -1,4 +1,4 @@
-use cardano/transaction.{Input, Redeemer, ScriptPurpose}
+use cardano/transaction.{Redeemer, ScriptPurpose}
 use midgard/fraud_proofs/common.{verify_non_membership_carried}
 use midgard/fraud_proofs/first_fault_v1 as order
 use midgard/fraud_proofs/input_existence_v1/select.{
@@ -14,7 +14,6 @@ use midgard/mpf_proof_v1
 pub fn decisive_fault_v1(
   state: LedgerStateV1,
   evidence: LedgerEvidenceV1,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> Bool {
   expect substrate.subject_is_canonical_v1(state.subject)
@@ -36,7 +35,6 @@ pub fn decisive_fault_v1(
           non_membership,
           state.pre_utxos_root,
           encode_midgard_tx_input(input),
-          reference_inputs,
           redeemers,
         )
       True
@@ -51,10 +49,9 @@ pub fn decisive_fault_v1(
 pub fn verdict_contradiction_v1(
   state: LedgerStateV1,
   evidence: LedgerEvidenceV1,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> Bool {
-  let absent = decisive_fault_v1(state, evidence, reference_inputs, redeemers)
+  let absent = decisive_fault_v1(state, evidence, redeemers)
   if !absent {
     and {
       state.subject.direction == substrate.direction_wrongful_rejection,

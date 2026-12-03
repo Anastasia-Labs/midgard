@@ -8,17 +8,10 @@ import {
 export const FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION =
   "midgard-fraud-proof-workflow-identity-v1" as const;
 
-export type FraudProofWorkflowTarget =
-  | {
-      readonly kind: "state_queue_header";
-      /** Canonical 28-byte Midgard header hash. */
-      readonly headerHash: string;
-    }
-  | {
-      readonly kind: "settlement_claim";
-      /** Canonical, externally authenticated claim identity. */
-      readonly claimId: string;
-    };
+export type FraudProofWorkflowTarget = {
+  /** Canonical 28-byte Midgard header hash. */
+  readonly headerHash: string;
+};
 
 export type FraudProofWorkflowIdentity = {
   readonly schemaVersion: typeof FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION;
@@ -94,16 +87,6 @@ const normalizeHeaderHash = (value: string): string => {
   return normalized;
 };
 
-const normalizeClaimId = (value: string): string => {
-  const normalized = value.trim();
-  if (normalized.length === 0 || normalized !== value) {
-    throw new Error(
-      "workflow claimId must be a non-empty canonical string without surrounding whitespace",
-    );
-  }
-  return normalized;
-};
-
 /** The deployment's hub-oracle policy id, as 28-byte lowercase hex. */
 export const normalizeHubOraclePolicyId = (value: string): string => {
   const normalized = value.toLowerCase();
@@ -135,20 +118,9 @@ export const normalizeFraudProofWorkflowIdentity = (
   ) {
     throw new Error(`unknown workflow category: ${String(identity.category)}`);
   }
-  const target: FraudProofWorkflowTarget =
-    identity.target.kind === "state_queue_header"
-      ? {
-          kind: "state_queue_header",
-          headerHash: normalizeHeaderHash(identity.target.headerHash),
-        }
-      : identity.target.kind === "settlement_claim"
-        ? {
-            kind: "settlement_claim",
-            claimId: normalizeClaimId(identity.target.claimId),
-          }
-        : (() => {
-            throw new Error("unknown workflow target kind");
-          })();
+  const target: FraudProofWorkflowTarget = {
+    headerHash: normalizeHeaderHash(identity.target.headerHash),
+  };
   return Object.freeze({
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId: normalizeHubOraclePolicyId(identity.hubOraclePolicyId),
@@ -185,7 +157,7 @@ export const normalizeWorkflowJson = (
     return value;
   }
   if (typeof value === "number") {
-    if (!Number.isFinite(value) || !Number.isSafeInteger(value)) {
+    if (!Number.isSafeInteger(value)) {
       throw new Error(`${field} number must be a finite safe integer`);
     }
     return value;
@@ -197,7 +169,7 @@ export const normalizeWorkflowJson = (
       ),
     );
   }
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object") {
     throw new Error(`${field} must be JSON-safe`);
   }
   const prototype = Object.getPrototypeOf(value) as unknown;
@@ -224,24 +196,20 @@ export const workflowJsonDigest = (value: WorkflowJsonValue): string =>
 export const sameJson = (left: unknown, right: unknown): boolean =>
   left === undefined || right === undefined
     ? left === right
-    : stableJson(normalizeWorkflowJson(left)) ===
-      stableJson(normalizeWorkflowJson(right));
+    : JSON.stringify(normalizeWorkflowJson(left)) ===
+      JSON.stringify(normalizeWorkflowJson(right));
 
 export const computeFraudProofWorkflowId = (
   identity: FraudProofWorkflowIdentity,
 ): string => {
   const normalized = normalizeFraudProofWorkflowIdentity(identity);
-  const target =
-    normalized.target.kind === "state_queue_header"
-      ? `header:${normalized.target.headerHash}`
-      : `claim:${normalized.target.claimId}`;
   return createHash("sha256")
     .update(
       [
         FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
         normalized.hubOraclePolicyId,
         normalized.category,
-        target,
+        `header:${normalized.target.headerHash}`,
         ...(normalized.decisionDigest === undefined
           ? []
           : [`decision:${normalized.decisionDigest}`]),

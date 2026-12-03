@@ -29,7 +29,7 @@ import { AuthenticUTxO } from "./internals.js";
 import { WithdrawalValiditySchema } from "./ledger-state.js";
 import { OperatorVerdictSchema } from "./rejection-reason.js";
 import { fetchSchedulerUTxOProgram, SchedulerError } from "./scheduler.js";
-import { EventSettlementMembershipProofSchema } from "./transition-trace.js";
+import { RawRootMembershipProofSchema } from "./transition-trace.js";
 import {
   requireInputIndex,
   requireOwnSpendPurpose,
@@ -105,8 +105,7 @@ export const SettlementSpendRedeemerSchema = Data.Enum([
       unresolved_event_ref_input_index: Data.Integer(),
       unresolved_event_asset_name: Data.Bytes(),
       event_type: EventTypeSchema,
-      membership_proof: EventSettlementMembershipProofSchema,
-      inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
+      membership_proof: RawRootMembershipProofSchema,
     }),
   }),
   Data.Object({
@@ -177,13 +176,6 @@ export const outputMatches =
     outputDatumCborMatches(output, datum) &&
     assetsEqual(output.assets, assets);
 
-/**
- * Settlement
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
 export const incompleteAttachResolutionClaimTxProgram = (
   lucid: LucidEvolution,
   params: AttachResolutionClaimParams,

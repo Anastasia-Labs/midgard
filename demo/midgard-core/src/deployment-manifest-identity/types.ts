@@ -184,15 +184,6 @@ export const DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS = Object.freeze([
   "availabilityChallengeTimeoutWithdraw",
 ] as const);
 
-export type DeploymentManifestStepStatus =
-  | "pending"
-  | "in_progress"
-  | "submitted"
-  | "complete"
-  | "attached"
-  | "failed"
-  | "blocked_requires_fresh_redeploy";
-
 /**
  * Complete structural view returned by finalized document verification.
  * Verification preserves the caller's object; this type neither freezes it

@@ -262,8 +262,5 @@ describe("mintItemNonCanonical forced MintItemMalformed rejection", () => {
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape unreachable claim (proof depth ${MAXIMUM_PROOF_STEP_COUNT.toString()}): step-01 mem=${bound.measurement.executionMemory.toString()} cpu=${bound.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
   }, 600_000);
 });

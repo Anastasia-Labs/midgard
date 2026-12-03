@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,7 +25,6 @@ const scaffoldAdapter = FollowerL1AdapterLive.pipe(
         Effect.map(AlwaysSucceedsContract, (contracts) =>
           MidgardContracts.make({
             ...contracts,
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
       ).pipe(Layer.provide(AlwaysSucceedsContract.Default)),
@@ -34,7 +32,6 @@ const scaffoldAdapter = FollowerL1AdapterLive.pipe(
         ContractDeploymentIdentity,
         ContractDeploymentIdentity.make({
           kind: "derived",
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       ),
     ),

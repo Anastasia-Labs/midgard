@@ -29,9 +29,7 @@ import {
   StateQueueError,
   StateQueueRedeemer,
 } from "./state-queue.js";
-import { assertMergeRedeemerInvariants } from "./state-queue-transactions.assert-merge-redeemer-invariants.js";
 import {
-  type MergeLayoutDiagnostics,
   type MergeRedeemerLayout,
   mergeStateQueueError,
   type MergeToConfirmedStateParams,
@@ -236,13 +234,10 @@ export const buildMergeToConfirmedStateTxProgram = ({
         : withStateQueueMintingScript;
     };
 
-    let mergeLayout: MergeRedeemerLayout | undefined;
-    let stateQueueRedeemerCbor: string | undefined;
-    let settlementRedeemerCbor: string | undefined;
     const layoutFromContext = (
       ctx: Parameters<BuildTxWithRedeemer>[0],
-    ): MergeRedeemerLayout => {
-      const layout = deriveMergeLayoutFromRedeemerContext({
+    ): MergeRedeemerLayout =>
+      deriveMergeLayoutFromRedeemerContext({
         ctx,
         confirmedUTxO,
         hubOracleRefInput,
@@ -255,16 +250,13 @@ export const buildMergeToConfirmedStateTxProgram = ({
         encodedSettlementDatum,
         settlementOutputAssets,
       });
-      mergeLayout = layout;
-      return layout;
-    };
     const stateQueueMergeRedeemer = ((ctx) => {
       requireOwnMintPurpose(
         ctx,
         fetchConfig.stateQueuePolicyId,
         "state-queue merge state_queue mint",
       );
-      const redeemer = Data.to(
+      return Data.to(
         makeStateQueueMergeRedeemer({
           layout: layoutFromContext(ctx),
           headerNodeKey,
@@ -275,8 +267,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
         }),
         StateQueueRedeemer,
       );
-      stateQueueRedeemerCbor = redeemer;
-      return redeemer;
     }) satisfies BuildTxWithRedeemer;
     const settlementSpawnRedeemer = ((ctx) => {
       requireOwnMintPurpose(
@@ -284,15 +274,13 @@ export const buildMergeToConfirmedStateTxProgram = ({
         contracts.settlement.policyId,
         "state-queue merge settlement mint",
       );
-      const redeemer = Data.to(
+      return Data.to(
         makeSettlementSpawnRedeemer({
           layout: layoutFromContext(ctx),
           headerNodeKey,
         }),
         SettlementMintRedeemer,
       );
-      settlementRedeemerCbor = redeemer;
-      return redeemer;
     }) satisfies BuildTxWithRedeemer;
 
     const txBuilder = yield* Effect.tryPromise({
@@ -308,62 +296,5 @@ export const buildMergeToConfirmedStateTxProgram = ({
           { remote: formatUnknownError(cause) },
         ),
     });
-    if (
-      mergeLayout === undefined ||
-      stateQueueRedeemerCbor === undefined ||
-      settlementRedeemerCbor === undefined
-    ) {
-      return yield* Effect.fail(
-        mergeStateQueueError(
-          "E_MERGE_REDEEMER_INDEX_MISMATCH",
-          "BuildTxWithRedeemer did not resolve final merge redeemer layout",
-          {
-            mergeLayoutResolved: mergeLayout !== undefined,
-            stateQueueRedeemerResolved: stateQueueRedeemerCbor !== undefined,
-            settlementRedeemerResolved: settlementRedeemerCbor !== undefined,
-          },
-        ),
-      );
-    }
-    const resolvedMergeLayout = mergeLayout;
-    const resolvedStateQueueRedeemerCbor = stateQueueRedeemerCbor;
-    const resolvedSettlementRedeemerCbor = settlementRedeemerCbor;
-    const diagnostics: MergeLayoutDiagnostics = {
-      stateQueueRedeemerTxInfoIndex:
-        resolvedMergeLayout.stateQueueRedeemerIndex,
-      settlementRedeemerTxInfoIndex:
-        resolvedMergeLayout.settlementRedeemerIndex,
-      stateQueueRedeemerCbor: resolvedStateQueueRedeemerCbor,
-      settlementRedeemerCbor: resolvedSettlementRedeemerCbor,
-    };
-    yield* Effect.logInfo(
-      `🔸 Merge redeemer layout: confirmed_output=${resolvedMergeLayout.confirmedStateOutputIndex},settlement_output=${resolvedMergeLayout.settlementOutputIndex},hub_ref_input=${resolvedMergeLayout.hubOracleRefInputIndex},state_queue_redeemer_index=${resolvedMergeLayout.stateQueueRedeemerIndex},settlement_redeemer_index=${resolvedMergeLayout.settlementRedeemerIndex}`,
-    );
-    yield* Effect.try({
-      try: () =>
-        assertMergeRedeemerInvariants({
-          layout: resolvedMergeLayout,
-          headerNodeKey,
-          blockHeader,
-          confirmedStateInputOutRef: outputReferenceFromUTxO(
-            confirmedUTxO.utxo,
-          ),
-          encodedStateQueueMergeRedeemer: resolvedStateQueueRedeemerCbor,
-          encodedSettlementSpawnRedeemer: resolvedSettlementRedeemerCbor,
-        }),
-      catch: (cause) =>
-        mergeStateQueueError(
-          "E_MERGE_REDEEMER_INDEX_MISMATCH",
-          "Failed final merge redeemer invariant checks",
-          { cause: formatUnknownError(cause), layout: resolvedMergeLayout },
-        ),
-    });
-
-    return {
-      tx: txBuilder,
-      headerNodeKey,
-      blockHeader,
-      layout: resolvedMergeLayout,
-      diagnostics,
-    };
+    return { tx: txBuilder };
   });

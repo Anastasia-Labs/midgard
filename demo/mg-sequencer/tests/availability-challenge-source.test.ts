@@ -1,28 +1,10 @@
 import { Emulator, Lucid } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { availabilityCommandCanonicalSource } from "../src/commands/availability-challenge-source.js";
-import type { ToolL1Access } from "../src/commands/l1-command-access.js";
 import { availabilityKupmiosSource } from "../src/l1-external/kupmios-availability-source.js";
 import type { FetchLike } from "../src/l1-external/kupmios-history.js";
 
 const hex = (byte: string) => byte.repeat(32);
-
-describe("availability canonical source without a history reader", () => {
-  for (const kind of ["node", "blockfrost"] as const)
-    it(`refuses the ${kind} access, naming --l1 kupmios`, async () => {
-      const lucid = await Lucid(new Emulator([]), "Custom");
-      const refusal = availabilityCommandCanonicalSource({
-        lucid,
-        access: { kind } as ToolL1Access,
-      });
-      await expect(refusal).rejects.toMatchObject({
-        reason: "availability_history_unavailable",
-        access: kind,
-      });
-      await expect(refusal).rejects.toThrow(/--l1 kupmios/);
-    });
-});
 
 /** A fetch answering Kupo's /health, /checkpoints and Ogmios's tip. */
 const kupmiosFetch = (state: {

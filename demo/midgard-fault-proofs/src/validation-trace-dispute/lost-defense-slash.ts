@@ -47,6 +47,7 @@ import {
   ValidationTraceLostDefenseSlashUnfundedError,
 } from "./lost-defense-slash-due.js";
 import type { ValidationTraceRemovalConfig } from "./removal.js";
+import { outRefOf } from "./threads.js";
 import {
   captured,
   type CapturedValidationTraceStage,
@@ -54,9 +55,6 @@ import {
   ours,
   type ValidationTraceDisputeDeployment,
 } from "./transactions.js";
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The deployment document the removal resolves its contracts from. */
 const removalDocument = (removal: ValidationTraceRemovalConfig): unknown =>

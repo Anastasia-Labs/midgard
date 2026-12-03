@@ -17,7 +17,6 @@ export {
   installWorkflowApplicationRegistry,
   missingWorkflowAdapters,
   MissingWorkflowAdaptersError,
-  validateWorkflowAdapterCoverage,
   WORKFLOW_ADAPTER_REGISTRATIONS,
   workflowAdapterRunner,
 } from "./adapters.install-workflow-application-registry.js";

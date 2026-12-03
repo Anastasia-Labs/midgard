@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 
 import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
@@ -21,7 +20,6 @@ export const nodeConfig = makeTestNodeConfig({
 export const deploymentIdentity = ContractDeploymentIdentity.make({
   kind: "derived",
   hubOraclePolicyId: "ab".repeat(28),
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 export const workerInput = {
   nativeMpf: {

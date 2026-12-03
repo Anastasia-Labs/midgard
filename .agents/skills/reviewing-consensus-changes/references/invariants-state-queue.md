@@ -140,8 +140,7 @@ and the exemption arm `[aiken-test: state-queue/]`
 `d4_reward_exclusivity_control_and_double_claim`; through the whole
 handler in `validators/state-queue-removal.test.ak`,
 `bad_state_reward_routing_does_not_require_the_prover_signature` and the
-`bad_state_{active,retired}_slash_rejects_*` refusals); SDK side
-`demo/midgard-sdk/tests/state-queue.state-queue-operator-funding-inputs.ts`.
+`bad_state_{active,retired}_slash_rejects_*` refusals).
 
 The reward does not require the prover's signature (#643 item 1, open);
 `bad_state_reward_routing_does_not_require_the_prover_signature` pins that.

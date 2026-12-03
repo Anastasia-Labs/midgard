@@ -391,10 +391,7 @@ export const createFabricatedWithdrawalEvidenceAuthority = ({
 export const requireFabricatedWithdrawalEvidenceAuthority = (
   authority: FabricatedWithdrawalEvidenceAuthority,
 ): FabricatedWithdrawalEvidenceAuthority => {
-  if (
-    !admittedAuthorities.has(authority) ||
-    authority.authorityVersion !== FABRICATED_WITHDRAWAL_EVIDENCE_AUTHORITY
-  ) {
+  if (!admittedAuthorities.has(authority)) {
     throw new Error(
       "fabricated-withdrawal production evidence authority is not admitted",
     );

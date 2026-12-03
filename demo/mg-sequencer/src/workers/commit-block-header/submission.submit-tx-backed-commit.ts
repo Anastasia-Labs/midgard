@@ -53,7 +53,6 @@ import { makeEventCommitments } from "./transition-commitments.js";
 
 export const submitTxBackedCommit = ({
   contracts,
-  consensusProfile,
   deploymentIdentity,
   hubOraclePolicyId,
   latestBlock,
@@ -94,10 +93,7 @@ export const submitTxBackedCommit = ({
       yield* Effect.all(
         [
           resolveDepositsRoot(includedDepositEntries),
-          resolveForcedTransactionsRoot(
-            includedForcedTransactionEntries,
-            consensusProfile,
-          ),
+          resolveForcedTransactionsRoot(includedForcedTransactionEntries),
           resolveWithdrawalsRoot(includedWithdrawalEntries),
         ],
         { concurrency: "unbounded" },
@@ -249,9 +245,7 @@ export const submitTxBackedCommit = ({
         Effect.zipRight(
           PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
         ),
-        Effect.andThen(
-          resolveLiveTailCommitBase(contracts, latestBlock, consensusProfile),
-        ),
+        Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
         Effect.flatMap((commitBaseTail) =>
           Effect.gen(function* () {
             const sections = yield* commitDaPayloadSections(daContent);
@@ -263,7 +257,6 @@ export const submitTxBackedCommit = ({
               depositsRoot,
               withdrawalsRoot,
               transitionCommitments,
-              consensusProfile,
               endTime,
               blockEndTimeCapMs,
               blockTimeMs,
@@ -326,7 +319,6 @@ export const submitTxBackedCommit = ({
                     validationTracesRoot,
                   },
                   expectedCounts,
-                  consensusProfile,
                   hubOraclePolicyId,
                 });
                 const journalLedgerState =

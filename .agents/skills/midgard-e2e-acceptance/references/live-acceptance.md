@@ -23,7 +23,7 @@ Start from the repository root. Keep local Preprod provider state intact.
 ```bash
 REPO_ROOT="${REPO_ROOT:-$(git rev-parse --show-toplevel)}"
 TOOLS_DIR="$REPO_ROOT/demo/midgard-node-tools"
-NODE_DIR="$REPO_ROOT/demo/midgard-node"
+NODE_DIR="$REPO_ROOT/demo/mg-sequencer"
 STACK_CONFIG="${STACK_CONFIG:?absolute path of the stack configuration JSON}"
 ```
 

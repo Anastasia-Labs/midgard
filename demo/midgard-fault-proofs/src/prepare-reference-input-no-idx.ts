@@ -6,28 +6,17 @@
  * but whose `output_index` is out of range of that producer's outputs, and emits
  * the four submit-step arguments the on-chain chain consumes.
  *
- * The `--midgard-node-url` and `--transactions` routes below are
- * operator-diagnostic rehearsal routes: they read block material from the node's
- * REST surface or an operator-private file and can never mint a security-grade
- * claim. An evidence-gated entry point (the analogue of
- * `prepareInputNoIdxFromCanonicalEvidenceV1`) is not landed here yet; the four
- * `submit-reference-input-no-idx-step-0N` builders are, and each re-derives its
- * commitments from the on-chain header and step datum rather than trusting
- * these artifacts.
+ * The security-grade entry point is
+ * {@link prepareReferenceInputNoIdxFromCanonicalEvidence}; each submit step
+ * re-derives its commitments from the on-chain header and step datum.
  */
 
 export {
   detectReferenceInputNoIdxViolationsFromTransactions,
   type PreparedReferenceInputNoIdxOutput,
   type PreparedReferenceInputNoIdxTxInclusionJson,
-  type PrepareReferenceInputNoIdxCliConfig,
-  type PrepareReferenceInputNoIdxFromFileConfig,
   type ReferenceInputNoIdxDetectedViolation,
   type ReferenceInputNoIdxPreimageEntry,
 } from "./prepare-reference-input-no-idx.decode-tx.js";
-export {
-  prepareReferenceInputNoIdxFromCanonicalEvidence,
-  prepareReferenceInputNoIdxFromFile,
-  prepareReferenceInputNoIdxFromNode,
-} from "./prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-node.js";
+export { prepareReferenceInputNoIdxFromCanonicalEvidence } from "./prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-node.js";
 export { prepareReferenceInputNoIdxFromTransactions } from "./prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-transactions.js";

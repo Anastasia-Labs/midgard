@@ -65,7 +65,9 @@ fn policy_transition_witness(
 }
 
 test maximum_cardano_value_terminal_fold_matches_typescript() {
-  let pre = ledger_output_value_v1.decode_control_v1(terminal_pre_control)
+  let pre = ledger_output_value_v1.decode_written_control_v1(
+    terminal_pre_control,
+  )
   expect Some(post) = ledger_output_value_v1.step_v1(
     pre,
     maximum_cardano_value_asset_count,
@@ -74,6 +76,7 @@ test maximum_cardano_value_terminal_fold_matches_typescript() {
     ledger_output_value_v1.LedgerOutputValueNoWitness,
   )
   and {
+    ledger_output_value_v1.encode_control_v1(pre) == terminal_pre_control,
     pre.stage == ledger_output_value_v1.stage_finalize,
     pre.asset_remaining == 0,
     post.stage == ledger_output_value_v1.stage_terminal,
@@ -83,7 +86,7 @@ test maximum_cardano_value_terminal_fold_matches_typescript() {
 }
 
 test maximum_cardano_value_policy_transition_matches_typescript() {
-  let pre = ledger_output_value_v1.decode_control_v1(
+  let pre = ledger_output_value_v1.decode_written_control_v1(
     policy_transition_pre_control,
   )
   expect Some(post) = ledger_output_value_v1.step_v1(
@@ -94,6 +97,7 @@ test maximum_cardano_value_policy_transition_matches_typescript() {
     policy_transition_witness(1),
   )
   and {
+    ledger_output_value_v1.encode_control_v1(pre) == policy_transition_pre_control,
     pre.asset_remaining == 228,
     post.asset_remaining == 227,
     post.current_policy == #"11111111111111111111111111111111111111111111111111111111",

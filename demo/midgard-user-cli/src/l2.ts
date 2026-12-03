@@ -3,11 +3,12 @@
  * node serves the manifest's deployment.
  */
 import { LucidMidgard } from "@al-ft/lucid-midgard";
+import { type Network } from "@lucid-evolution/lucid";
 
 import { type UserCliDeps } from "./deps.js";
 import { type ShapeWallet } from "./l2-shapes.js";
-import { type UserDeployment } from "./manifest.js";
-import { refuse } from "./options.js";
+import { loadUserDeployment, type UserDeployment } from "./manifest.js";
+import { parseNetwork, refuse } from "./options.js";
 import {
   resolveSeedPhrase,
   type SeedCliOptions,
@@ -47,6 +48,56 @@ export const prepareL2Command = async <Deployment extends L2Deployment>(
   };
 };
 
+const requireServedHubOracle = (
+  served: string | undefined,
+  deployment: { readonly hubOraclePolicyId: string },
+): void => {
+  if (served !== deployment.hubOraclePolicyId)
+    refuse(
+      `The node serves hubOraclePolicyId ${served ?? "(none reported)"}, not this manifest's ${deployment.hubOraclePolicyId}.`,
+    );
+};
+
+/**
+ * The node's provider and the network: --network, else the manifest's, else
+ * the node's. A given manifest must agree with --network and the node.
+ */
+export const resolveL2Session = async (
+  options: {
+    readonly network?: string;
+    readonly manifest?: string;
+    readonly nodeEndpoint: string;
+  },
+  deps: UserCliDeps,
+  submitEndpoint?: string,
+) => {
+  const explicitNetwork =
+    options.network === undefined
+      ? undefined
+      : parseNetwork(options.network, "--network");
+  const deployment =
+    options.manifest !== undefined
+      ? await loadUserDeployment(options.manifest)
+      : undefined;
+  if (
+    explicitNetwork !== undefined &&
+    deployment !== undefined &&
+    deployment.network !== explicitNetwork
+  )
+    refuse(
+      `--network ${explicitNetwork} does not match manifest network ${deployment.network}.`,
+    );
+  const provider = await deps.connectL2(options.nodeEndpoint, submitEndpoint);
+  const protocolInfo = await provider.getProtocolInfo();
+  if (deployment !== undefined)
+    requireServedHubOracle(protocolInfo.hubOraclePolicyId, deployment);
+  const network: Network =
+    explicitNetwork ??
+    deployment?.network ??
+    parseNetwork(protocolInfo.network, "node protocol-info network");
+  return { provider, network };
+};
+
 export const openL2Wallet = async (
   deps: UserCliDeps,
   endpoint: string,
@@ -57,11 +108,10 @@ export const openL2Wallet = async (
   const effectiveSubmitEndpoint =
     submitEndpoint ?? deps.env.MIDGARD_SEQUENCER_URL;
   const provider = await deps.connectL2(endpoint, effectiveSubmitEndpoint);
-  const served = (await provider.getProtocolInfo()).hubOraclePolicyId;
-  if (served !== deployment.hubOraclePolicyId)
-    refuse(
-      `The node serves hubOraclePolicyId ${served ?? "(none reported)"}, not this manifest's ${deployment.hubOraclePolicyId}.`,
-    );
+  requireServedHubOracle(
+    (await provider.getProtocolInfo()).hubOraclePolicyId,
+    deployment,
+  );
   const midgard = await LucidMidgard.new(provider, {
     networkId: deployment.network === "Mainnet" ? 1 : 0,
   });

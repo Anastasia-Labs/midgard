@@ -198,20 +198,3 @@ pub type RejectionReasonV1 {
   /// record's refusal class (1–17).
   PlutusScriptUndecodable { item_kind: Int, item_index: Int, class: Int }
 }
-
-/// The `DuplicateInput` reason for a duplicate pair the InputSets scan found.
-/// `first` is the earlier-scanned position and `second` the later one; the
-/// caller fixes that order, and this only maps the pair onto the arm.
-pub fn reject_duplicate_input(
-  first_field: Int,
-  first_item: Int,
-  second_field: Int,
-  second_item: Int,
-) -> RejectionReasonV1 {
-  DuplicateInput {
-    first_field_index: first_field,
-    first_item_index: first_item,
-    second_field_index: second_field,
-    second_item_index: second_item,
-  }
-}

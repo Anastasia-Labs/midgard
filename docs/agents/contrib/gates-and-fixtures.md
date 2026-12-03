@@ -25,8 +25,4 @@ seed rows, attests the exact disposable shard and refuses uncatalogued public
 tables. Test names are validated before identifier interpolation.
 Reset only this invocation's disposable database. [runtime: resetApplicationTables]
 
-For large witnesses, use `measure --file FILE --file FILE --maximum-bytes N`.
-It hashes streams, compares exact serialized identity, reports total/unique
-retained bytes and refuses a file over the stated bound. SHA-256 equality is
-local dedup identity; protocol authentication, trace coordinates, execution
-units and L1 carriage are established by the owning envelope/publication gates.
+For large witnesses, use `sha256sum` and `wc -c`.

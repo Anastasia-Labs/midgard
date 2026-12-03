@@ -44,8 +44,8 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 
 ### Real timers racing a budget
 
-- **Symptom:** the wrong failure classification under full-suite load
-  (`all_peers_failed` where `deadline_exceeded` was expected), never alone.
+- **Symptom:** the wrong failure classification under full-suite load (one
+  timer's outcome where another's was expected), never alone.
 - **Fix:** inject a `clock` seam (`now`, `setTimeout`, `clearTimeout`) so the
   test drives time instead of racing the global timer queue, and decide by
   state, not by which timer fires first. This holds for any budgeted retry

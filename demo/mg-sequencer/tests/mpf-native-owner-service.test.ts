@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +26,7 @@ import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-dige
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import {
@@ -60,13 +60,10 @@ const event = (
 
 describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
   const temporaryPaths: string[] = [];
-  let binarySha256 = "";
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = createHash("sha256")
-      .update(await readFile(binaryPath))
-      .digest("hex");
   });
 
   afterEach(async () => {

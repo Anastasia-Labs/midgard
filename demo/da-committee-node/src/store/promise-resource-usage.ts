@@ -16,27 +16,11 @@ export const assertPromiseStoreResourceUsage = (
 ): PromiseStoreResourceUsage => {
   if (
     limits &&
-    (!Number.isSafeInteger(limits.storeRecords) ||
-      limits.storeRecords <= 0 ||
-      !Number.isSafeInteger(limits.storeEncodedBytes) ||
-      limits.storeEncodedBytes <= 0 ||
-      value.storeRecords > limits.storeRecords ||
+    (value.storeRecords > limits.storeRecords ||
       value.storeEncodedBytes > limits.storeEncodedBytes)
   )
     throw new Error("Retained store exceeds the adopted resource domain");
   return value;
-};
-const usage = (records: unknown, bytes: unknown): PromiseStoreResourceUsage => {
-  const storeRecords = Number(records);
-  const storeEncodedBytes = Number(bytes);
-  if (
-    !Number.isSafeInteger(storeRecords) ||
-    storeRecords < 0 ||
-    !Number.isSafeInteger(storeEncodedBytes) ||
-    storeEncodedBytes < 0
-  )
-    throw new Error("Retained store resource usage is out of range");
-  return { storeRecords, storeEncodedBytes };
 };
 /** One SQL snapshot counts all retained rows without decoding actor subsets. */
 export const PROMISE_STORE_RESOURCE_SQL = `
@@ -71,7 +55,10 @@ export const postgresPromiseStoreResourceUsage = (
     !/^\d+$/u.test(row.bytes)
   )
     throw new Error("Retained store resource count is unavailable");
-  return usage(row.records, row.bytes);
+  return {
+    storeRecords: Number(row.records),
+    storeEncodedBytes: Number(row.bytes),
+  };
 };
 
 export const postgresPromiseResources =

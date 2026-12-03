@@ -1,6 +1,5 @@
 import {
   ledgerEd25519SignatureReady,
-  MIDGARD_CONSENSUS_PROFILE,
   verifyLedgerEd25519Signature,
 } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
@@ -98,7 +97,6 @@ describe("Ed25519 verification when libsodium fails to initialise", () => {
     expectLocalFault(
       await leftOf(
         replayValidationVerdictEvent({
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           canonicalTransactionCbor: tx.txCbor,
           ledgerWitnessEntries: [],
           blockTimeMs: 2,
@@ -120,8 +118,6 @@ describe("Ed25519 verification when libsodium fails to initialise", () => {
           expectedNetworkId: 0n,
           minFeeA: 0n,
           minFeeB: 0n,
-          concurrency: 1,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       ),
     );

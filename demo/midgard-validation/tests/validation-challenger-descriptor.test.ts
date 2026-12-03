@@ -1,7 +1,6 @@
 import {
   buildMidgardValidationTraceTree,
   hashMidgardValidationMachineState,
-  MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
   type MidgardValidationTraceDescriptor,
   MidgardValidationTraceFrontier,
   verifyMidgardValidationTraceProof,
@@ -13,7 +12,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   buildTraceAtStepCountV1,
   buildValidationMachineLedgerInsertOp,
-  decideValidationChallengeV1,
   openValidationTraceV1,
   type ValidationMachineReplayInput,
   type ValidationTraceLeavesV1,
@@ -216,140 +214,5 @@ describe("challenger descriptor", { timeout: 120_000 }, () => {
     const challenger = buildTraceAtStepCountV1(leaves, 10);
     expect(() => challenger.proof(11)).toThrow();
     expect(() => challenger.proof(-1)).toThrow();
-  });
-
-  describe("decision", () => {
-    const honestTerminal = (stepCount: number) =>
-      validationTraceStateHashV1(leaves, Math.min(stepCount, leaves.stepCount));
-
-    it("agrees with the honest descriptor", () => {
-      expect(decideValidationChallengeV1(leaves, leaves.descriptor)).toEqual({
-        kind: "agree",
-      });
-    });
-
-    it("never opens a game on a trace-root-only difference", () => {
-      for (const traceRoot of [Buffer.alloc(32, 0x5a), Buffer.alloc(32)]) {
-        expect(
-          decideValidationChallengeV1(leaves, {
-            ...leaves.descriptor,
-            traceRoot,
-          }),
-        ).toEqual({ kind: "agree" });
-      }
-      expect(
-        decideValidationChallengeV1(leaves, {
-          ...leaves.descriptor,
-          traceRoot: Buffer.alloc(32, 0x5a),
-          initialStateHash: Buffer.alloc(32, 0x5b),
-        }),
-      ).toEqual({ kind: "agree" });
-    });
-
-    it("answers an equal terminal hash at the wrong step count with the honest state", () => {
-      for (const stepCount of [
-        1,
-        leaves.stepCount - 1,
-        leaves.stepCount + 1,
-        MAX_STEP_COUNT,
-      ]) {
-        expect(
-          decideValidationChallengeV1(leaves, {
-            ...leaves.descriptor,
-            stepCount,
-            terminalStateHash: honestTerminal(stepCount),
-          }),
-        ).toEqual({
-          kind: "terminalIncoherent",
-          terminalStateIndex: Math.min(stepCount, leaves.stepCount),
-        });
-      }
-    });
-
-    it("bisects a different terminal hash with the challenger's trace at the operator's count", () => {
-      for (const stepCount of [
-        1,
-        leaves.stepCount - 2,
-        leaves.stepCount,
-        leaves.stepCount + 9,
-      ]) {
-        const decision = decideValidationChallengeV1(leaves, {
-          ...leaves.descriptor,
-          stepCount,
-          traceRoot: Buffer.alloc(32, 0x33),
-          terminalStateHash: Buffer.alloc(32, 0x44),
-        });
-        expect(decision.kind).toBe("bisection");
-        if (decision.kind !== "bisection") continue;
-        expect(decision.challenger.descriptor).toEqual(
-          buildTraceAtStepCountV1(leaves, stepCount).descriptor,
-        );
-      }
-    });
-
-    it("leaves a normal non-accepting descriptor to the descriptor check", () => {
-      expect(
-        decideValidationChallengeV1(leaves, {
-          ...leaves.descriptor,
-          verdict: "rejected",
-          rejectionCodeHash: Buffer.alloc(32, 0x21),
-        }),
-      ).toEqual({ kind: "descriptorVerdict" });
-      expect(
-        decideValidationChallengeV1(leaves, {
-          ...leaves.descriptor,
-          rejectionCodeHash: Buffer.alloc(32, 0x21),
-        }),
-      ).toEqual({ kind: "descriptorVerdict" });
-      expect(leaves.descriptor.rejectionCodeHash).toEqual(
-        MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
-      );
-    });
-
-    it("opens no game on a transaction that keeps the placeholder", () => {
-      expect(
-        decideValidationChallengeV1(nativeLeaves, nativeLeaves.descriptor),
-      ).toEqual({ kind: "agree" });
-      expect(
-        decideValidationChallengeV1(nativeLeaves, {
-          ...nativeLeaves.descriptor,
-          traceRoot: Buffer.alloc(32, 0x33),
-          terminalStateHash: Buffer.alloc(32, 0x44),
-        }),
-      ).toEqual({ kind: "placeholderTarget" });
-    });
-
-    it("bisects a real-descriptor transaction that committed a one-step placeholder", () => {
-      const decision = decideValidationChallengeV1(leaves, {
-        ...leaves.descriptor,
-        stepCount: 1,
-        traceRoot: Buffer.alloc(32, 0x01),
-        initialStateHash: Buffer.alloc(32, 0x02),
-        terminalStateHash: Buffer.alloc(32, 0x03),
-      });
-      expect(decision.kind).toBe("bisection");
-      if (decision.kind !== "bisection") return;
-      expect(decision.challenger.descriptor.stepCount).toBe(1);
-      expect(decision.challenger.lastHonestIndex).toBe(1);
-    });
-
-    it("does not dispute a malformed descriptor by a game", () => {
-      for (const malformed of [
-        { ...leaves.descriptor, schemaVersion: 99 },
-        { ...leaves.descriptor, machineVersion: 99 },
-        { ...leaves.descriptor, stepCount: 0 },
-        { ...leaves.descriptor, stepCount: MAX_STEP_COUNT + 1 },
-        { ...leaves.descriptor, stepCount: 1.5 },
-      ]) {
-        expect(
-          decideValidationChallengeV1(
-            leaves,
-            malformed as unknown as MidgardValidationTraceDescriptor,
-          ),
-        ).toEqual({
-          kind: "malformed",
-        });
-      }
-    });
   });
 });

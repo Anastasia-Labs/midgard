@@ -21,11 +21,7 @@ export {
   MIDGARD_CEK_DATA_INTEGER_SYNTAX_BYTES,
   MIDGARD_CEK_DATA_INTEGER_VERSION,
   type MidgardCekDataIntegerControl,
-  type MidgardCekDataIntegerStage,
   MidgardCekDataIntegerStages,
-  type MidgardCekDataIntegerSummary,
-  type MidgardCekDataIntegerTrace,
-  type MidgardCekDataIntegerTraceStep,
   nextMidgardCekDataIntegerSpan,
   parseMidgardCekDataIntegerSyntax,
   parseMidgardCekDataLargeConstructorSyntax,
@@ -44,10 +40,7 @@ export {
   MIDGARD_CEK_SOURCE_BLOB_VERSION,
   type MidgardCekSourceBlobControl,
   type MidgardCekSourceBlobSpan,
-  type MidgardCekSourceBlobStage,
   MidgardCekSourceBlobStages,
-  type MidgardCekSourceBlobTrace,
-  type MidgardCekSourceBlobTraceStep,
   nextMidgardCekSourceBlobSpan,
 } from "./cek-source-blob.js";
 export * from "./cek-staged-integer.js";

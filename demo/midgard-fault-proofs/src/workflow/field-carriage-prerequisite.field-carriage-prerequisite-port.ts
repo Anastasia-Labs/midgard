@@ -23,8 +23,6 @@ export const FIELD_CARRIAGE_PREREQUISITE =
 export const RAW_DATUM_PREIMAGE_PREREQUISITE =
   "midgard-raw-datum-preimage-prerequisite-v1" as const;
 
-export const TX_HASH = /^[0-9a-f]{64}$/u;
-
 export const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
 
 export type RawCommittedFieldCarriagePlan = Readonly<{
@@ -103,7 +101,6 @@ export type Requirement = (FieldCarriageRequirement | RawRequirement) &
 export interface FieldCarriagePrerequisitePort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof FIELD_CARRIAGE_PREREQUISITE;
   readonly category: Category;
   /**
    * The step's carriage: publications at the proof-materials address found

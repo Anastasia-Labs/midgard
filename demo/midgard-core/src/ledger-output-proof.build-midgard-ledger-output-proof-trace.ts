@@ -66,7 +66,7 @@ export type MidgardLedgerOutputProofRefusalKind = Exclude<
  * terminal, or, when a step refuses the output, the advancing steps and the
  * refusing step (its control, its witness and the refusal kind).
  */
-export type MidgardLedgerOutputProofOutcome =
+type MidgardLedgerOutputProofOutcome =
   | { readonly kind: "accepted"; readonly trace: MidgardLedgerOutputProofTrace }
   | {
       readonly kind: "refused";

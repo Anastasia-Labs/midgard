@@ -48,7 +48,6 @@ export const loadCommitteeConfig = async (
     .update(deploymentManifestRaw)
     .digest("hex");
   const {
-    consensusProfile,
     network: contractDeploymentNetwork,
     daRetentionDays: manifestDaRetentionDays,
     finalityDepth: manifestFinalityDepth,
@@ -122,7 +121,6 @@ export const loadCommitteeConfig = async (
     contractDeploymentInfo,
     availabilityChallenge: manifestAvailabilityChallenge,
     ...(recordedL1Origin === undefined ? {} : { recordedL1Origin }),
-    consensusProfile,
     midgardNodeDeployment,
     automaticRecoveryMaxDepth,
     daTransport: libp2pDaTransport,

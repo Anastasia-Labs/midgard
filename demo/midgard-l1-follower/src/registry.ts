@@ -184,10 +184,7 @@ export const createTemporalRegistry = (
 };
 
 /** The `NOT EXISTS` clauses of a table's row pins, for a row aliased `alias`. */
-export const rowPinClauses = (
-  table: TemporalTableSpec,
-  alias: string,
-): string =>
+const rowPinClauses = (table: TemporalTableSpec, alias: string): string =>
   (table.pinnedBy ?? [])
     .map(
       (pin) =>

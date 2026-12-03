@@ -49,24 +49,16 @@ test l01_header_v1_aiken_cbor_and_hash_vector_is_exact() {
   }
 }
 
-test l02_header_transition_commitments_v1_are_complete_and_exact() {
-  let commitments = ledger_state.header_transition_commitments_v1(
-    sample_header_v1(),
-  )
+test l02_header_v1_event_counts_are_exact() {
   and {
-    cbor.serialise(commitments) == #"d8799f58200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8582004040404040404040404040404040404040404040404040404040404040404045820050505050505050505050505050505050505050505050505050505050505050558200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a800000100010100ff",
-    ledger_state.header_transition_commitments_v1_are_valid(commitments),
-    !ledger_state.header_transition_commitments_v1_are_valid(
-      ledger_state.HeaderTransitionCommitmentsV1 {
-        ..commitments,
+    !ledger_state.header_v1_is_valid(
+      ledger_state.HeaderV1 {
+        ..sample_header_v1(),
         forced_transaction_count: 1,
       },
     ),
-    !ledger_state.header_transition_commitments_v1_are_valid(
-      ledger_state.HeaderTransitionCommitmentsV1 {
-        ..commitments,
-        transition_step_count: 0,
-      },
+    !ledger_state.header_v1_is_valid(
+      ledger_state.HeaderV1 { ..sample_header_v1(), transition_step_count: 0 },
     ),
     !ledger_state.header_v1_is_valid(
       ledger_state.HeaderV1 { ..sample_header_v1(), protocol_version: 2 },
@@ -75,7 +67,7 @@ test l02_header_transition_commitments_v1_are_complete_and_exact() {
 }
 
 test l03_state_queue_node_v1_aiken_topology_and_datum_vector_is_exact() {
-  let node: state_queue.StateQueueNodeV1 = state_queue.StateQueueNode {
+  let node: state_queue.StateQueueNode = state_queue.StateQueueNode {
     proven_fraud: None,
     header: sample_header_v1(),
     block_time: sample_header_v1().end_time,
@@ -287,9 +279,6 @@ test l06_header_v1_validation_trace_pair_is_the_empty_tree() {
   and {
     ledger_state.header_v1_is_valid(pinned),
     ledger_state.header_v1_is_valid(busy),
-    ledger_state.header_transition_commitments_v1_are_valid(
-      ledger_state.header_transition_commitments_v1(busy),
-    ),
     !ledger_state.header_v1_is_valid(
       ledger_state.HeaderV1 { ..busy, validation_traces_root: descriptor_root },
     ),

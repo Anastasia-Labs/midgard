@@ -194,8 +194,11 @@ export const readBytes = (bytes: Uint8Array, offset: number): Buffer => {
     const chunk = readHead(bytes, position);
     if (chunk.major !== 2 || chunk.indefinite)
       throw new CborReadError("bad indefinite bytes chunk", position);
-    chunks.push(readBytes(bytes, position));
-    position = skipItem(bytes, position);
+    const end = chunk.next + safeLength(chunk.value, position);
+    if (end > bytes.length)
+      throw new CborReadError("truncated bytes", position);
+    chunks.push(Buffer.from(bytes.subarray(chunk.next, end)));
+    position = end;
   }
   return Buffer.concat(chunks);
 };

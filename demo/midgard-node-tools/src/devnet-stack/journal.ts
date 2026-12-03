@@ -24,7 +24,7 @@ type JournalFile = {
 /** How long a write waits for another process's write to the same journal.
  * A write holds the lock for one read and one durable replace, so a holder
  * this slow is stopped, and the refusal is left to the caller's retry. */
-export const JOURNAL_LOCK_WAIT_MS = 10_000;
+const JOURNAL_LOCK_WAIT_MS = 10_000;
 const LOCK_POLL_MS = 5;
 
 const pause = (ms: number) =>

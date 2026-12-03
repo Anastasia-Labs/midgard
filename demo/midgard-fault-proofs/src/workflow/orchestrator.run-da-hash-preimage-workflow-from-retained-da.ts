@@ -1,10 +1,7 @@
 import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import {
-  fetchFraudProofEvidence,
-  FRAUD_PROOF_EVIDENCE_ROUTE,
-} from "../evidence/fraud-proof-evidence.js";
+import { fetchFraudProofEvidence } from "../evidence/fraud-proof-evidence.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import {
   type CanonicalViolationDetection,
@@ -87,7 +84,6 @@ export const runDaHashPreimageWorkflowFromRetainedDa = async ({
   run,
   terminalVerifier,
   releaseFinalityAuthority,
-  retries,
   maxActions,
 }: {
   readonly hubOraclePolicyId: string;
@@ -97,7 +93,6 @@ export const runDaHashPreimageWorkflowFromRetainedDa = async ({
   readonly run: WorkflowRun;
   readonly terminalVerifier: FraudProofWorkflowTerminalVerifier;
   readonly releaseFinalityAuthority: FraudProofReleaseFinalityAuthority;
-  readonly retries?: number;
   readonly maxActions?: number;
 }): Promise<FraudProofWorkflowRunResult> => {
   const scope = [...registry.keys()];
@@ -113,13 +108,9 @@ export const runDaHashPreimageWorkflowFromRetainedDa = async ({
   const routed = await fetchFraudProofEvidence({
     observation,
     sources,
-    ...(retries === undefined ? {} : { retries }),
     minimumConfirmationDepth: 1,
   });
-  if (
-    routed.schemaVersion !== FRAUD_PROOF_EVIDENCE_ROUTE ||
-    routed.kind !== "da_hash_preimage"
-  ) {
+  if (routed.kind !== "da_hash_preimage") {
     throw new Error(
       "dedicated da-hash-preimage workflow found no authenticated raw source-leaf defect",
     );

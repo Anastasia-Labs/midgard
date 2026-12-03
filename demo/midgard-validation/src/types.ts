@@ -1,6 +1,5 @@
 import type { MidgardValidationPhaseName } from "@al-ft/midgard-core";
 import type { MidgardValue } from "@al-ft/midgard-core/codec";
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { Effect } from "effect";
 
@@ -200,8 +199,6 @@ export type PhaseAConfig = {
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
-  readonly concurrency: number;
-  readonly consensusProfile?: MidgardConsensusProfile;
 };
 
 /** Process-local evidence from the single script evaluation used for its verdict. */

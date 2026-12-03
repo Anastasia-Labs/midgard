@@ -42,9 +42,7 @@ const decodeNodeDatumValue = <TDatum>(
   }
 };
 
-// ---------------------------------------------------------------------------
 // Directory view
-// ---------------------------------------------------------------------------
 
 /**
  * The minimum a caller has to supply to classify an operator key: the three
@@ -114,9 +112,7 @@ const nodeHoldsKey = (node: NodeWithDatum, keyHash: string): boolean =>
 const nodeLovelace = (node: NodeWithDatum): bigint =>
   node.utxo.assets["lovelace"] ?? 0n;
 
-// ---------------------------------------------------------------------------
 // Occupancies and the local duplicate refusal
-// ---------------------------------------------------------------------------
 
 export type OperatorDirectoryOccupancyKind =
   | "registered"
@@ -208,9 +204,7 @@ export const assertOperatorNotInDirectory = (
   }
 };
 
-// ---------------------------------------------------------------------------
 // Operator status
-// ---------------------------------------------------------------------------
 
 export type OperatorState = "none" | "registered" | "active" | "retired";
 

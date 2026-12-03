@@ -55,7 +55,7 @@ export const lockLovelace = 1_500_000n;
 export type Outcome = "DefenderWins" | "ChallengerWins";
 
 /** Who wins a thread whose side to move has run out of clock. */
-export const timeoutOutcome = (thread: Thread): Outcome =>
+const timeoutOutcome = (thread: Thread): Outcome =>
   thread.dispute.turn.type === "awaitingOperator"
     ? "ChallengerWins"
     : "DefenderWins";
@@ -180,12 +180,12 @@ export const closeTimedOutThread = async (
   thread: Thread,
 ) => {
   const { built, next } = buildCloseTimedOutThread(world, opened, thread);
-  const { hash, budget } = await submitSigned(world, await built);
-  return { opened: await next(hash), hash, budget };
+  const { hash } = await submitSigned(world, await built);
+  return { opened: await next(hash), hash };
 };
 
 /** `validation_case_v1.case_outcome`. */
-export const caseOutcome = (datum: Case) =>
+const caseOutcome = (datum: Case) =>
   datum.defender_won || datum.open_threads > 0n
     ? "DefenderWon"
     : datum.neither_claim_valid

@@ -21,11 +21,8 @@ import {
   assertWatcherStateQueueHeaderObservation,
   assertWatcherStateQueueObservation,
 } from "@al-ft/midgard-replica/state-queue";
-import { Header } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import { admitWatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
-import { parseWatcherConfig } from "../runtime/config.parse-watcher-config.js";
 import { assertWatcherVerifiedDeploymentAuthority } from "../runtime/deployment-authority.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
@@ -93,7 +90,7 @@ export function createApplication({
   }
   const deploymentIdentity = options.deploymentIdentity;
   assertVerifiedWatcherDeploymentIdentity(deploymentIdentity);
-  const watcherConfig = parseWatcherConfig(options.watcherConfig);
+  const watcherConfig = options.watcherConfig;
   const l1 = options.l1;
   const deploymentAuthority = options.deploymentAuthority;
   const replayedLedger = options.replayedLedger;
@@ -111,7 +108,6 @@ export function createApplication({
   const infrastructure = admitInfrastructure(options.infrastructure);
   admitWatcherWorkflowFundingProfileOverlay({
     overlay: options.fundingProfileOverlay,
-    deploymentIdentity,
     allowExecution,
   });
   const environmentSnapshot = Object.freeze({ ...environment });
@@ -119,11 +115,6 @@ export function createApplication({
   let authorityGeneration = 0;
   const retainedDaOptions = {
     deploymentIdentity,
-    ...(options.unsafeTransportOptionsForTest === undefined
-      ? {}
-      : {
-          unsafeTransportOptionsForTest: options.unsafeTransportOptionsForTest,
-        }),
     ...(options.unsafeTransportFactoryForTest === undefined
       ? {}
       : {
@@ -304,33 +295,17 @@ export function createApplication({
       for (const digest of replayContexts.keys())
         if (digest !== decisionDigest) replayContexts.delete(digest);
     },
-    classifyHeader: async (request) => {
+    classifyHeader: async (input) => {
       const generation = authorityGeneration;
-      const input = Object.freeze({
-        ...request,
-        observation: structuredClone(request.observation),
-      });
       assertWatcherStateQueueObservation(input.stateQueueObservation);
       assertWatcherStateQueueHeaderObservation(input.header);
       if (
         input.stateQueueObservation.hubOraclePolicyId !==
           deploymentIdentity.hubOraclePolicyId ||
-        !input.stateQueueObservation.finalizedHeaders.includes(input.header) ||
-        input.observation.sourceMode !== "local_node" ||
-        input.observation.provenance.sourceId !==
-          input.stateQueueObservation.sourceId ||
-        input.observation.headerHash !== input.header.headerHash ||
-        Data.to(input.observation.header, Header) !==
-          input.header.headerCborHex ||
-        input.observation.chainPoint.slot.toString() !==
-          input.header.observedSlot ||
-        input.observation.chainPoint.blockHash !==
-          input.header.observedBlockHash ||
-        input.observation.confirmationDepth.toString() !==
-          input.header.finalityDepth
+        !input.stateQueueObservation.finalizedHeaders.includes(input.header)
       ) {
         throw new Error(
-          "classifier observation differs from its authenticated queue header",
+          "classifier header is not from this deployment's authenticated queue",
         );
       }
       if (!admittedApplications.has(application)) {

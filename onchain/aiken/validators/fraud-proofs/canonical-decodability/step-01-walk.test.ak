@@ -36,26 +36,6 @@ const own_hash: ScriptHash = fixture.step_script_hash
 /// with one-byte items under a three-byte array head.
 const max_item_count: Int = max_transaction_aggregate_field_bytes - 3
 
-fn run_walk_step(
-  field_index: Int,
-  preimage: ByteArray,
-  datum: Datum,
-  successor_hash: ScriptHash,
-  output_state: Data,
-  signer: VerificationKeyHash,
-) -> Bool {
-  let block = committed_block(field_index, preimage)
-  run_walk_step_on(
-    block,
-    field_index,
-    preimage,
-    datum,
-    successor_hash,
-    output_state,
-    signer,
-  )
-}
-
 fn run_walk_step_on(
   block: fixture.NativeBlockFixtureV1,
   field_index: Int,

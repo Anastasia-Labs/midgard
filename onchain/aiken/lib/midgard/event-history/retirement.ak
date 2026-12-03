@@ -70,16 +70,10 @@ fn valid_membership(
   value: Data,
 ) -> Bool {
   and {
-    witness.count > 0,
-    transition_trace.verify_root_count_proof(
-      transition_trace.RootCountProof {
-        domain,
-        root,
-        phas_root: witness.phas_root,
-        count: witness.count,
-      },
+    transition_trace.counted_root_is_consistent(
       domain,
       root,
+      witness.phas_root,
       witness.count,
     ),
     mpf.has(
@@ -124,7 +118,6 @@ pub fn retire(
     params.retention_address,
     params.inline_limit,
     params.max_payload_bytes,
-    params.max_payload_nodes,
     witness.external_reference_index,
   )
   expect order_facts.matches_kind(payload, params.kind)

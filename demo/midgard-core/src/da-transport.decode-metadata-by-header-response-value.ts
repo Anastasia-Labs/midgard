@@ -267,23 +267,19 @@ const encodePayloadChunkResponseValue = (
   message.chunkBytes == null
     ? null
     : bytesValue(message.chunkBytes, "chunk_bytes"),
-  message.chunkHash == null
-    ? null
-    : ensureDaHash32(message.chunkHash, "chunk_hash"),
 ];
 
 const decodePayloadChunkResponseValue = (
   value: unknown,
   fieldName: string,
 ): DaPayloadChunkResponse => {
-  const v = fixedArray(value, 6, fieldName);
+  const v = fixedArray(value, 5, fieldName);
   return {
     status: decodedEnum(DaGenericFoundStatus, v[0], `${fieldName}.status`),
     headerHash: headerHashValue(v[1], `${fieldName}.header_hash`),
     payloadHash: payloadHashValue(v[2], `${fieldName}.payload_hash`),
     chunkIndex: ensureUint(v[3], `${fieldName}.chunk_index`),
     chunkBytes: optionalBytesValue(v[4], `${fieldName}.chunk_bytes`),
-    chunkHash: v[5] == null ? null : hashValue(v[5], `${fieldName}.chunk_hash`),
   };
 };
 

@@ -241,7 +241,7 @@ export async function renderWatcherCompose(
   // One image per Compose project, as for the node and DA images.
   source.services.watcher!.image = "midgard-watcher:${COMPOSE_PROJECT_NAME}";
   // Project-scoped on purpose: the stack's watcher keeps its own state, never
-  // a standalone midgard-watcher deployment's volumes.
+  // a standalone mg-challenger deployment's volumes.
   for (const value of Object.values(source.volumes)) delete value.name;
   return source;
 }

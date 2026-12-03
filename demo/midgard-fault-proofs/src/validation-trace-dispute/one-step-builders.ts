@@ -298,7 +298,6 @@ export const validationTraceHop = ({
                   PrepareResolution: {
                     input_index: inputIndex,
                     output_index: outputIndex,
-                    resolver_index: BigInt(plan.resolverIndex),
                     evidence: { pre_state: preState },
                   },
                 },

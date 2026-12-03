@@ -29,7 +29,6 @@ import { requireFabricatedReferenceScript } from "./fabricated-reference-script.
 import { readJsonFile } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
   requireSingletonUtxo,
@@ -273,19 +272,17 @@ export const buildFabricatedDepositStep01 = async ({
 
 export const submitFabricatedDepositStep01FromFiles = async (
   config: SubmitFabricatedDepositStep01CliConfig & {
+    readonly lucid: LucidEvolution;
     readonly contracts: FabricatedDepositContracts;
     readonly referenceScriptUtxo: UTxO;
   },
 ): Promise<SubmitFabricatedDepositStep01Result> => {
-  const [depositInclusionJson, lucid] = await Promise.all([
-    readJsonFile(config.depositInclusionPath),
-    makeLucidForSubmit(config),
-  ]);
+  const depositInclusionJson = await readJsonFile(config.depositInclusionPath);
   const signer = resolveProverSigner(config);
   return await submitFaultProofTurns(
     buildFabricatedDepositStep01,
     {
-      lucid,
+      lucid: config.lucid,
       contracts: config.contracts,
       network: config.network,
       signer,

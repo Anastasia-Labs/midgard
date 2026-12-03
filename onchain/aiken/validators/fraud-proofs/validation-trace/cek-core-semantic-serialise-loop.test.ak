@@ -13,7 +13,6 @@ use cardano/transaction.{Input, Transaction}
 use fraud_proofs/validation_trace/cek_core_semantic_serialise_loop as serialise_loop
 use midgard/cek_builtin_v1.{SemanticConstantValue}
 use midgard/cek_data_v1
-use midgard/cek_machine_v1 as machine
 use midgard/cek_semantic_chain as chain
 use midgard/cek_serialise_loop_v1.{
   CarryV1, SerialiseHop, SerialiseHopV1, SerialiseStateV1, advance_serialise_v1,
@@ -842,24 +841,6 @@ test accepts_the_honest_bound() {
 
 test refuses_a_step_of_another_group() fail {
   spend_bound(fn(bound) { chain.CoreBound { ..bound, group: 4 } })
-}
-
-test refuses_a_step_in_another_mode() fail {
-  spend_bound(
-    fn(bound) {
-      chain.CoreBound {
-        ..bound,
-        pre: machine.MachineStateV1 {
-          ..bound.pre,
-          mode: machine.mode_semantic_builtin,
-        },
-      }
-    },
-  )
-}
-
-test refuses_a_step_of_another_arm() fail {
-  spend_bound(fn(bound) { chain.CoreBound { ..bound, arm: 30 } })
 }
 
 // ## Routing

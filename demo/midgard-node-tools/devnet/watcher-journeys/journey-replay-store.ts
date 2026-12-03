@@ -18,7 +18,7 @@ export type JourneyReplayStoreIdentity = Readonly<{
 }>;
 
 /** A journey replay store this process holds until `release`. */
-export type JourneyReplayStore = Readonly<{
+type JourneyReplayStore = Readonly<{
   directory: string;
   release(): void;
 }>;
@@ -33,7 +33,7 @@ const IDENTITY = "replay-store.json";
  * The command that fills a run's replay store before its drill, run in
  * `demo/midgard-node-tools` with the drill's stack configuration and run id.
  */
-export const JOURNEY_REPLAY_WARM_UP_COMMAND = "pnpm run journey-replay:warm-up";
+const JOURNEY_REPLAY_WARM_UP_COMMAND = "pnpm run journey-replay:warm-up";
 
 const replayDirectory = (runDirectory: string) =>
   join(runDirectory, "work/journeys/replay");

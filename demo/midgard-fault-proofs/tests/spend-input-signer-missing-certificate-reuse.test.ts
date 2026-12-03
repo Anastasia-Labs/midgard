@@ -79,7 +79,6 @@ describe("spendInputSignerMissing step 02 and the scan built turn by turn", () =
       harness,
       family,
       FAMILY,
-      true,
     );
     const run = familyDriver(harness, family, references, certificateReference);
     const thread = await run.initThread(block.blockOutRef);

@@ -22,7 +22,6 @@ import {
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
@@ -78,19 +77,10 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
       source: { kind: "normal" },
     });
     expect(scenario.material.fields[8]).toHaveLength(count);
-    const { run } = await convictAndCheck(
-      harness,
-      scenario,
-      "max-shape",
-      BigInt(count - 1),
-    );
+    const { run } = await convictAndCheck(harness, scenario, BigInt(count - 1));
     expect(run.prepared.final.claim).toStrictEqual({
       ImpossiblePurpose: { coordinate: { kind: 2n, index: BigInt(count - 1) } },
     });
-    console.log(
-      "UR max-shape conviction",
-      JSON.stringify({ count, ...stepSummary(run.steps) }),
-    );
   }, 3_600_000);
 
   it("fixture-only: refuses the same transaction committed directly under the node's own forced verdict", async () => {
@@ -124,10 +114,6 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
       references,
       redeemerIndex: BigInt(count - 1),
     });
-    console.log(
-      "UR max-shape honest",
-      JSON.stringify({ count, ...stepSummary(run.steps) }),
-    );
     await expectTerminalRefusal(harness, run);
   }, 3_600_000);
 });

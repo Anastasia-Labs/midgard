@@ -5,9 +5,6 @@
  * a runtime the real generator produced, in both polarities.
  */
 
-import "@al-ft/midgard-core/da-libp2p-identity";
-import "mg-sequencer/da/libp2p-runtime-manifest";
-import "mg-sequencer/tests/helpers/published-workflow-deployment";
 import "./da-bond-pool-committee-process.js";
 import "./da-bond-pool-committee-runtime.js";
 import "./da-bond-pool-committee-runtime.the-committee-runtime-plan.js";

@@ -23,7 +23,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -80,10 +79,6 @@ describe("execution-source-script-decoding genuine-Init verticals", () => {
         [arm]: coordinate,
       });
       const outcome = await run.terminal();
-      console.log(
-        `ESSD R-F ${arm} steps`,
-        JSON.stringify(stepTable(run.steps)),
-      );
       expect(run.steps.map(({ label }) => label)).toHaveLength(4);
       expectWithinBounds(run.steps);
       expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);

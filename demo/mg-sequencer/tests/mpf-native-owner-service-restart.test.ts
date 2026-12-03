@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   copyFile,
   mkdtemp,
@@ -19,6 +18,7 @@ import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-dige
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import { createOwnerService } from "./helpers/native-owner-ledger.js";
@@ -47,13 +47,10 @@ if (!binaryPresent) {
  */
 describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
   const temporaryPaths: string[] = [];
-  let binarySha256 = "";
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = createHash("sha256")
-      .update(await readFile(binaryPath))
-      .digest("hex");
   });
 
   afterEach(async () => {

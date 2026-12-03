@@ -61,7 +61,7 @@ export type RewindFault =
   | "fail_after_cursor_update";
 
 /** What the `fail_after_cursor_update` fault throws. */
-export class InjectedRewindFailure extends Error {}
+class InjectedRewindFailure extends Error {}
 
 const intervention = (
   reason: Intervention["reason"],

@@ -24,9 +24,7 @@ export {
   type AdmittedEvent,
   eventDerivation,
   openOrder,
-  retirementEvidence,
   type RetirementReason,
-  zeroWithdrawalRedeemer,
 } from "./derive.js";
 export { eventProjection } from "./projection.js";
 export {

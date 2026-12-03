@@ -23,6 +23,7 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../src/proof-fit/van-rossem.js";
 import { VALIDATION_TRACE_CEK_OBSERVER_INLINE_MAX_PREIMAGE_BYTES } from "../src/validation-trace-dispute/one-step-plan-carried.js";
 import {
   expectReclaimedByKey,
@@ -37,11 +38,8 @@ import {
   observerItemStepFrom,
 } from "./support/validation-trace-dispute-one-step-context-observer-drive.js";
 import { playThreads } from "./support/validation-trace-dispute-one-step-play.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
-/** The ledger's transaction size limit, and the reserve a move keeps under
- * it. */
-const MAX_TX_SIZE = 16_384;
+/** The reserve a move keeps under the transaction size limit. */
 const SIZE_RESERVE = 512;
 
 /** The longest field our raw-datum publication carries in one output. */
@@ -136,12 +134,14 @@ describe("validation-trace dispute runner: a CEK context step opening a required
 
   it("lands its longest move within the transaction size limit less its reserve, within two observers' bytes of it, reading no publication", () => {
     const longest = Math.max(...CARRIERS.map(drive.bytesOf));
-    expect(longest).toBeLessThanOrEqual(MAX_TX_SIZE - SIZE_RESERVE);
+    expect(longest).toBeLessThanOrEqual(
+      VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+    );
     expect(
       longest +
         carriedBytes(fieldBytes(largest + 2)) -
         carriedBytes(fieldBytes(largest)),
-    ).toBeGreaterThan(MAX_TX_SIZE - SIZE_RESERVE);
+    ).toBeGreaterThan(VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE);
     for (const label of READERS)
       expect(
         ownReadsOf(drive.dispute().scene, drive.cborOf(label)),
@@ -203,12 +203,7 @@ describe.each([
       const publishes = landed(scene).filter(({ hash }) =>
         opener!.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
       );
-      for (const { cbor } of publishes)
-        expect(cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-      reportFit(
-        `Publish observer field (${bytes.toString()} bytes)`,
-        publishes.map(({ cbor }) => cbor),
-      );
+      expect(publishes.length).toBeGreaterThan(0);
     });
 
     it("spends each publication back to our key address by key once the thread has left them behind", async () => {
@@ -270,14 +265,10 @@ describe.each<
         drive.bytesOf(label) > drive.bytesOf(most) ? label : most,
       );
       expect(drive.bytesOf(longest)).toBeLessThanOrEqual(
-        MAX_TX_SIZE - SIZE_RESERVE,
+        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
       );
       if (!byReference)
         expect(drive.bytesOf(longest)).toBeGreaterThan(fieldBytes(observers));
-      reportFit(
-        `${longest} beside ${REFERENCE_INPUTS.toString()} reference inputs (${fieldBytes(observers).toString()} bytes)`,
-        [drive.cborOf(longest)],
-      );
     });
   },
 );

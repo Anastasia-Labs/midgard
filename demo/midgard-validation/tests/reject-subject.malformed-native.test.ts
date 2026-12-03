@@ -59,7 +59,6 @@ const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 };
 
 describe.each(["normal", "forced"] as const)(

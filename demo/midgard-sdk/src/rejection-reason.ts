@@ -1,8 +1,5 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
-import {
-  MIDGARD_REJECTION_REASON_V1_ARMS,
-  type MidgardRejectionReasonV1,
-} from "@al-ft/midgard-core/validation-trace";
+import { type MidgardRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
 import { Data } from "@lucid-evolution/lucid";
 
 /**
@@ -272,10 +269,6 @@ export const rejectionReasonArmOf = (reason: RejectionReason): string => {
   }
   return arm;
 };
-
-/** True when `name` is the constructor tag of a `RejectionReasonV1` arm. */
-export const isRejectionReasonArm = (name: string): boolean =>
-  MIDGARD_REJECTION_REASON_V1_ARMS.some((arm) => arm.name === name);
 
 /**
  * The structural form of a schema value, for the core rejection-code hash.

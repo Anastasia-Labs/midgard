@@ -1,10 +1,9 @@
 /** The finalization our runner plans for a CEK context step of the finalize
- * authenticate, from its evidence and the context control: the finalize the
- * authenticate routes the context to, a MidgardV1 execution's to the
- * finalize midgard and a PlutusV3 one's by its purpose, with the redeemers
- * control's items and current redeemer the pending finalization carries;
- * no finalization for a PlutusV3 receive, which no honest trace reaches;
- * and its refusal of evidence of the other purpose's shape. */
+ * authenticate, from its evidence and the context control: a MidgardV1
+ * execution of any purpose but a spend to the finalize midgard, with the
+ * redeemers control's items and current redeemer; no finalization for a
+ * PlutusV3 receive, which no honest trace reaches; and its refusal of
+ * evidence of the other purpose's shape. */
 import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -37,26 +36,10 @@ const plan = (evidence: Data, languageTag: bigint, purposeKind: bigint) =>
   });
 
 describe("validation-trace one-step CEK context finalization plan", () => {
-  it("routes a Cardano spend to the finalize spend, with the redeemer items and current redeemer of its redeemers control", () => {
-    expect(plan(spendEvidence, 3n, 0n)).toStrictEqual({
-      holder: "contextFinalizeSpend",
-      redeemerItemsCbor: Data.to(items),
-      redeemerCbor: Data.to(redeemer),
-    });
-  });
-
-  it("routes a PlutusV3 mint and required observer to the finalize mint and withdraw, and every MidgardV1 purpose to the finalize midgard", () => {
-    const routes: readonly (readonly [bigint, bigint, string])[] = [
-      [3n, 1n, "contextFinalizeMint"],
-      [3n, 2n, "contextFinalizeWithdraw"],
-      [128n, 0n, "contextFinalizeMidgard"],
-      [128n, 1n, "contextFinalizeMidgard"],
-      [128n, 2n, "contextFinalizeMidgard"],
-      [128n, 3n, "contextFinalizeMidgard"],
-    ];
-    for (const [languageTag, purposeKind, holder] of routes)
-      expect(plan(finalizeEvidence, languageTag, purposeKind)).toStrictEqual({
-        holder,
+  it("routes every MidgardV1 purpose other than a spend to the finalize midgard, with the redeemer items and current redeemer of its redeemers control", () => {
+    for (const purposeKind of [1n, 2n, 3n])
+      expect(plan(finalizeEvidence, 128n, purposeKind)).toStrictEqual({
+        holder: "contextFinalizeMidgard",
         redeemerItemsCbor: Data.to(items),
         redeemerCbor: Data.to(redeemer),
       });

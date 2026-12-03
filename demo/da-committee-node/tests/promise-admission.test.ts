@@ -73,7 +73,6 @@ describe("committee fresh promise admission", () => {
       signerValidation: f.signerValidation,
       coordinator: {
         publishSignature,
-        retryPublishedSignaturesForAttestedHeaders: true,
       },
       writeEvent: () => {},
     });
@@ -124,15 +123,17 @@ describe("committee fresh promise admission", () => {
 
   it("holds unresolved actor resources and incomplete discovery without deleting retained bytes", async () => {
     const f = await fixture();
+    const service = f.service();
+    await service.initialize();
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
+    expect(f.sign).toHaveBeenCalledTimes(1);
     f.setSnapshot({
       ...f.getSnapshot(),
       blocking: { kind: "unresolved", reason: "pending durable intent" },
     });
-    const service = f.service();
-    await service.initialize();
-    await service.tick();
-    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
-    expect(f.sign).not.toHaveBeenCalled();
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: false });
+    expect(f.sign).toHaveBeenCalledTimes(1);
     expect(await service.readinessSnapshot()).toMatchObject({
       promiseAdmission: {
         status: "unbounded_blocking",
@@ -142,19 +143,23 @@ describe("committee fresh promise admission", () => {
     expect(
       (await f.store.getDaPayload(f.first.headerHash))?.validationStatus,
     ).toBe("verified");
+    expect(await f.store.getDaPayload(f.second.headerHash)).toBeUndefined();
     f.setSnapshot({
       ...f.getSnapshot(),
       complete: false,
       blocking: { kind: "bounded", remainingMs: 0 },
     });
-    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
-    expect(f.sign).not.toHaveBeenCalled();
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: false });
+    expect(f.sign).toHaveBeenCalledTimes(1);
     expect(await service.readinessSnapshot()).toMatchObject({
       promiseAdmission: {
         status: "incomplete_evidence",
         reason: "canonical_admission_evidence_incomplete",
       },
     });
+    expect(
+      (await f.store.getDaPayload(f.first.headerHash))?.validationStatus,
+    ).toBe("verified");
   });
 
   it("retains restorable potential work past elapsed cutoff and releases only with k-safe proof", async () => {

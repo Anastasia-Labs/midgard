@@ -196,7 +196,6 @@ const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: cfg.hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: {
     minFeeA: cfg.minFeeA.toString(10),
     minFeeB: cfg.minFeeB.toString(10),

@@ -113,7 +113,7 @@ export const withdrawalsFromJson = (value: unknown): WithdrawalSummary[] => {
   });
 };
 
-const PURPOSE_ORDER: readonly RedeemerPurpose[] = [
+export const PURPOSE_ORDER: readonly RedeemerPurpose[] = [
   "spend",
   "mint",
   "cert",

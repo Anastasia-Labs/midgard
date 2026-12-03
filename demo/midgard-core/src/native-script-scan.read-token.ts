@@ -21,7 +21,7 @@ import {
   type MidgardNativeScriptToken,
 } from "./native-script-scan.is-well-formed-midgard-native-script-structure-control.js";
 
-export const midgardNativeScriptScanFrameIsWellFormed = (
+const midgardNativeScriptScanFrameIsWellFormed = (
   frame: MidgardNativeScriptScanFrame,
 ): boolean => {
   const processed = frame.childCount - frame.remaining;

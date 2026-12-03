@@ -70,7 +70,6 @@ pub fn open_v1(
     action.raw_item_index,
     action.descriptor_cbor,
     action.membership,
-    reference_inputs,
     redeemers,
   )
   expect None = credential.script_hash

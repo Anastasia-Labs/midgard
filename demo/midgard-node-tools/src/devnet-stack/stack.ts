@@ -76,7 +76,7 @@ export const recordSupervisorSpecs = (
     specsDigest(specs, codeStamp(runtimeDistTargets(layout))),
   );
 
-export type SupervisorControl = {
+type SupervisorControl = {
   readonly running: () => number | undefined;
   /** Whether the running one runs this service set on this code (supervisorRuns). */
   readonly runs: () => boolean;

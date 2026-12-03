@@ -351,7 +351,7 @@ export const commitBlock = async ({
     };
     forced = { leaf, membership, reason };
     // The header's other event commitments carry every forced event too
-    // (`header_transition_commitments_v1_are_valid`). The creator moves the
+    // (`header_v1_is_valid`). The creator moves the
     // ledger to `priorRoot`; the rejected subject leaves it there.
     events = await commitEvents([
       ...(preceding === undefined

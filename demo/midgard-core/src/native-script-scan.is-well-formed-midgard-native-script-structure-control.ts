@@ -1,6 +1,6 @@
 import { decodeSingleCbor, encodeCbor } from "./codec/cbor.js";
 
-export const MIDGARD_NATIVE_SCRIPT_SCAN_VERSION = 1 as const;
+const MIDGARD_NATIVE_SCRIPT_SCAN_VERSION = 1 as const;
 
 export const MIDGARD_NATIVE_SCRIPT_SCAN_MAX_NODES = 16_384 as const;
 
@@ -37,7 +37,7 @@ export const MidgardNativeScriptStructureStages = Object.freeze({
   Terminal: 3,
 } as const);
 
-export type MidgardNativeScriptStructureStage =
+type MidgardNativeScriptStructureStage =
   (typeof MidgardNativeScriptStructureStages)[keyof typeof MidgardNativeScriptStructureStages];
 
 export const MidgardNativeScriptStructureResultKinds = Object.freeze({

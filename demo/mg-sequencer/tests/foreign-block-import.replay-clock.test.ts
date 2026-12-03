@@ -2,7 +2,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   forcedRejectionReason,
@@ -73,7 +72,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   const ledgerWitnessEntries = [{ outRef: spent, output }];
   const context = {
     l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     canonicalTransactionCbor,
     ledgerWitnessEntries,
     expectedNetworkId: 0n,
@@ -120,7 +118,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   const encoded = await Effect.runPromise(
     encodeForcedInclusionValueV1({
       nativeTxCbor: canonicalTransactionCbor,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       verdict: forcedVerdictForRejection(commitVerdict.rejection),
     }),
   );

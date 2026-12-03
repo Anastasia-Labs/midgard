@@ -25,7 +25,7 @@ import {
   withAdminAccess,
 } from "../listen-admin-access.js";
 import { withHttpIngress } from "../listen-http-ingress.js";
-import { failWith500 } from "../listen-response.js";
+import { internalError500 } from "../listen-response.js";
 import { READINESS_ENDPOINT } from "../readiness.js";
 import { getCommitEndpoint, getInitHandler } from "./operator-actions.js";
 import {
@@ -136,6 +136,6 @@ export const buildListenRouter = (): Effect.Effect<
       ),
     )
     .pipe(
-      Effect.catchAllCause((cause) => failWith500("GET", "router", cause)),
+      Effect.catchAllCause(() => internalError500),
       withHttpIngress,
     );

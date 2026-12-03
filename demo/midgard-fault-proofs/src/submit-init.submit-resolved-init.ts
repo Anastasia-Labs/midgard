@@ -5,7 +5,6 @@ import {
   requireOwnMintPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   FraudProofComputationThreadRedeemer,
@@ -174,11 +173,6 @@ export const buildResolvedInit = async ({
             ctx,
             catalogueUtxo,
             `${label} init fraud-proof catalogue`,
-          ),
-          inclusion_proof_script_redeemer_index: requireWithdrawalRedeemerIndex(
-            ctx,
-            phasRewardAddress,
-            `${label} init PHAS membership`,
           ),
           hub_oracle_ref_input_index: requireReferenceInputIndex(
             ctx,

@@ -91,7 +91,6 @@ fn capture(
     deposit.authentic_deposit_id_v1(),
     params.inline_limit,
     params.max_payload_bytes,
-    params.max_payload_nodes,
     0,
     external,
   )

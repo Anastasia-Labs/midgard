@@ -170,7 +170,7 @@ const setupForcedThread = async ({
   const bound = await captureEmulatorSubmission(harness.emulator, () =>
     buildAndSubmit(buildTransactionOutputNonCanonicalStep01Forced, {
       ...step,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: {
         header: forced.header,
@@ -439,9 +439,6 @@ describe("forced OutputNonCanonical coordinate the node writes", () => {
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape absent output: step-02 mem=${authenticated.measurement.executionMemory.toString()} cpu=${authenticated.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
     await s.expectBlockRemoved();
   }, 1_800_000);
 });

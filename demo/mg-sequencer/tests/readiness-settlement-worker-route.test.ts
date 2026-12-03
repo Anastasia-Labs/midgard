@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
@@ -94,7 +93,6 @@ const readyz = (health: SettlementHealth, hubOraclePolicyId?: string) =>
           hubOraclePolicyId === undefined
             ? ContractDeploymentIdentity.make({
                 kind: "derived",
-                consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               })
             : ({
                 kind: "manifest",

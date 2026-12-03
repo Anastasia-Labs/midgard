@@ -12,7 +12,6 @@ import {
   EXPLICIT_TX_LOG_PATTERNS,
   hashObservations,
   isRecord,
-  parseE2EStep,
   redactedCommand,
   STRUCTURED_SUBMITTED_TX_FIELD_NAMES,
   STRUCTURED_TX_FIELDS,
@@ -225,7 +224,7 @@ export const runCommandStep = async (spec: StepSpec): Promise<StepSummary> => {
             ? "success"
             : "failed";
   const parsedJson = parseLastJsonDocument(attempt.stdout);
-  return parseE2EStep({
+  return {
     schemaVersion: E2E_STEP_SCHEMA_VERSION,
     id: spec.id,
     status,
@@ -255,5 +254,5 @@ export const runCommandStep = async (spec: StepSpec): Promise<StepSummary> => {
             ? `Step timed out after ${spec.timeoutMs?.toString()}ms.`
             : `Step exited with status ${attempt.exitCode?.toString() ?? attempt.signal ?? "unknown"}.`,
     cleanup: attempt.cleanup,
-  });
+  };
 };

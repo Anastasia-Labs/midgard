@@ -20,6 +20,8 @@ implementations, and the LaTeX technical specification in a single repository.
 - `demo/midgard-node-tools`: end-to-end, stress, and acceptance tooling that
   drives a node from the outside, kept out of the operator binary.
 - `demo/mg-challenger`: independent verifier and challenger service.
+- `demo/mg-node`: keyless public read/RPC node (UTxO and tx-status queries,
+  evaluation, submit routing).
 - `technical-spec`: normative protocol design target and diagrams. Its
   conformance status is tracked separately from the implementation.
 - `docs`: [contributor references, decisions, and active plans](./docs/README.md).
@@ -55,9 +57,11 @@ The compiler is the Aiken fork locked as the `aiken` input of
 demo/preprod environment:
 
 ```sh
-cd onchain/aiken
-../../scripts/aiken build --env testnet
+pnpm --dir demo deployment:build preprod-testing
 ```
+
+It writes `onchain/aiken/plutus.json` and the `plutus.json.deployment.json`
+record the node checks; a plain `scripts/aiken build` writes no record.
 
 ## Technical Specification
 

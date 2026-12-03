@@ -1,7 +1,5 @@
 use env
 
-pub const dispute_version: Int = 1
-
 /// C: each side's cumulative move budget (the chess clock).
 pub const dispute_side_clock_milliseconds: Int =
   env.dispute_side_clock_milliseconds

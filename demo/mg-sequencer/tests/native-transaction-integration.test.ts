@@ -1,9 +1,3 @@
-import "./midgard-output-helpers.js";
-import "./native-transaction-integration.script-witness-item-to-versioned.js";
-import "./native-transaction-integration.make-mint-preimage.js";
-import "./native-transaction-integration.build-native-tx.js";
-import "./native-transaction-integration.run-midgard-context-probe-scenario.js";
-
 import {
   computeMidgardNativeTxId,
   deriveMidgardNativeTxCompact,

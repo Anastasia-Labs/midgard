@@ -174,11 +174,6 @@ export const createNetworkIdAuthenticatedL1TerminalVerifier = (
     const minimumDepth = inclusionOnly
       ? 1
       : releaseFinality.policy.confirmationDepth;
-    if (identity.target.kind !== "state_queue_header") {
-      throw new Error(
-        "network-id terminal requires a state-queue header target",
-      );
-    }
     const stage = await l1.observe({
       headerHash: identity.target.headerHash,
     });

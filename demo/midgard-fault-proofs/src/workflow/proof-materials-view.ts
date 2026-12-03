@@ -137,7 +137,7 @@ const byOutRef = (left: UTxO, right: UTxO): number =>
  * datum hash and no reference script. Only such an output is found or
  * swept; its inline datum, if any, is free.
  */
-export const isPlainProofMaterialsOutput = (utxo: UTxO): boolean =>
+const isPlainProofMaterialsOutput = (utxo: UTxO): boolean =>
   utxo.datumHash == null &&
   utxo.scriptRef == null &&
   Object.entries(utxo.assets).every(

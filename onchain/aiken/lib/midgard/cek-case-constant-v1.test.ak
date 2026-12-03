@@ -74,7 +74,7 @@ fn invalid_scrutinee_step(
 
 /// Any committed constant of the given canonical type.
 fn committed_constant(type_cbor: ByteArray) -> Bool {
-  let type_root = cek_proof_v1.hash_blob_chunk_v1(type_cbor)
+  let type_root = cek_data_v1.hash_blob_chunk_v1(type_cbor)
   invalid_scrutinee_step(
     cek_machine_v1.ConstantValue {
       type_root,

@@ -24,7 +24,6 @@ validator timing(
   withdrawal_retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
 ) {
   withdraw(_redeemer: Data, _credential: Credential, tx: Transaction) {
     let (input, datum, args) = delegation.dispatch(dispatcher, tx)
@@ -55,7 +54,6 @@ validator timing(
         retention_address: deposit_retention_address,
         inline_limit,
         max_payload_bytes,
-        max_payload_nodes,
       },
     }
     let withdrawal_parameters = timed_history.Parameters {
@@ -65,7 +63,6 @@ validator timing(
         retention_address: withdrawal_retention_address,
         inline_limit,
         max_payload_bytes,
-        max_payload_nodes,
       },
     }
     when builtin.unconstr_index(fault_data) is {

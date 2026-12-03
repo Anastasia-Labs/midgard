@@ -43,7 +43,6 @@ describe("missing-signature v1 SDK wire twins", () => {
       l2_transaction_source_cbor: "80",
       transactions_phas_root: h32(0x55),
       tx_membership_proof: proof,
-      inclusion_proof_script_withdraw_redeemer_index: 0n,
     };
     expect(roundTrip(step01, SDK.MissingSignatureStep01Args)).toEqual(step01);
 

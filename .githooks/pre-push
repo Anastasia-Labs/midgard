@@ -50,9 +50,6 @@ if [[ "$judged" -eq 0 ]]; then
   exit 0
 fi
 
-if [[ ! -f scripts/preflight.mjs ]]; then
-  exit 0
-fi
 if ! command -v node >/dev/null 2>&1; then
   cat >&2 <<'MSG'
 [midgard hooks] pre-push: NODE IS NOT ON PATH, SO PREFLIGHT DID NOT RUN.

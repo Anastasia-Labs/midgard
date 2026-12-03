@@ -101,7 +101,7 @@ export const MIDGARD_FORCED_TX_ORDER_MINT_MEMORY_RATES = {
   mintLongAssetName: 1_100,
 } as const;
 
-export type MidgardForcedTxOrderMintEstimate = {
+type MidgardForcedTxOrderMintEstimate = {
   readonly memory: number;
   readonly outputs: number;
   readonly outputPolicies: number;

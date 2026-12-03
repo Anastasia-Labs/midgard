@@ -25,7 +25,6 @@ const transaction = makeNativeTx({
 
 const replayed: ReplayedValidationTransaction = {
   input: {
-    consensusProfile: context.consensusProfile,
     transactionId: transaction.txId,
     canonicalTransactionCbor: transaction.txCbor,
     sourceKind: "normal",

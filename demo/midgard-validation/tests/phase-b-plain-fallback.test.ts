@@ -56,7 +56,6 @@ describe("phase B plain conflict fallback", () => {
             expectedNetworkId: 0n,
             minFeeA: 0n,
             minFeeB: 0n,
-            concurrency: 1,
           },
         ),
       );

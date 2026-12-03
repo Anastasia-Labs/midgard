@@ -10,7 +10,7 @@ import type {
 } from "./availability-operation-journal.types.js";
 
 /** Runs `run` inside one immediate SQLite transaction on `db`. */
-export const journalTransaction = <T>(db: DatabaseSync, run: () => T): T => {
+const journalTransaction = <T>(db: DatabaseSync, run: () => T): T => {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = run();

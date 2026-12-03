@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect, Either, Logger } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -88,7 +87,7 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
       ...args: Parameters<typeof actual.buildUnsignedCommitTx>
     ) =>
       Effect.gen(function* () {
-        const prepareDaCommitProof = args[11];
+        const prepareDaCommitProof = args[10];
         const prepared =
           prepareDaCommitProof === undefined
             ? undefined
@@ -138,7 +137,6 @@ const submit = (
   return runQuietSubmission(
     submitTxBackedCommit({
       contracts: {},
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       hubOraclePolicyId: "ab".repeat(28),
       latestBlock: {},
       endTime: new Date(Number(header.endTime)),

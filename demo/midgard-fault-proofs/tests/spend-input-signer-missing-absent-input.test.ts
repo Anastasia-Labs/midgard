@@ -84,7 +84,6 @@ const boundThread = async ({
     harness,
     family,
     `${FAMILY}-absent-input`,
-    false,
   );
   const run = familyDriver(harness, family, references, certificateReference);
   const thread = await run.initThread(block.blockOutRef);
@@ -234,7 +233,7 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
         ),
       {
         refusedBy: "fraud_proofs/spend_input_signer_missing/step_02",
-        check: /^expect \[Pair\(_, redeemer\)\] = redeemers/u,
+        check: /^expect Some\(Pair\(_, redeemer\)\) = list\.find\(/u,
       },
     );
   }, 600_000);
@@ -276,8 +275,5 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape negative input coordinate (${inputs.length.toString()} inputs, ${fieldBytes.toString()} bytes): step-01 mem=${thread.bound.measurement.executionMemory.toString()} cpu=${thread.bound.measurement.executionSteps.toString()}; step-01-pre-state mem=${thread.preStated.measurement.executionMemory.toString()} cpu=${thread.preStated.measurement.executionSteps.toString()}; step-02 mem=${direct.measurement.executionMemory.toString()} cpu=${direct.measurement.executionSteps.toString()}; step-05 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
   }, 1_800_000);
 });

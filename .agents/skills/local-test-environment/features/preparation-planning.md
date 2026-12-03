@@ -8,14 +8,14 @@
 
 ## How to get to it (user POV)
 
-Run `node scripts/contrib.mjs prepare --package midgard-node --plan` from the
+Run `node scripts/contrib.mjs prepare --package mg-sequencer --plan` from the
 checkout. The command prints a plan and exits; it does not build prerequisites.
 
 ## Driving it with contrib
 
 After the [control doctor](README.md), choose a unique evidence directory and
 run the command above with `--output <evidence-directory>/plan.json`.
-Check exit 0, `schema: midgard-contrib-plan/v1`, `package: midgard-node`,
+Check exit 0, `schema: midgard-contrib-plan/v1`, `package: mg-sequencer`,
 `sourceOnly: false`, and the declared prerequisite order/freshness. Compare
 those prerequisites with the package recipe at the tested ref. [review]
 

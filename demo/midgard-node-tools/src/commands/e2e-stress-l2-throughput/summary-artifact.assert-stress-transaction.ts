@@ -165,7 +165,6 @@ const assertOpenLoopPlacement = (value: unknown, label: string): void => {
     "processPid",
     "cwd",
     "insideMidgardNodeProcess",
-    "insideMidgardNodeContainer",
     "validForUpperBoundClaim",
     "notes",
   ]);
@@ -174,10 +173,6 @@ const assertOpenLoopPlacement = (value: unknown, label: string): void => {
   booleanValue(
     input.insideMidgardNodeProcess,
     `${label}.insideMidgardNodeProcess`,
-  );
-  booleanValue(
-    input.insideMidgardNodeContainer,
-    `${label}.insideMidgardNodeContainer`,
   );
   booleanValue(
     input.validForUpperBoundClaim,

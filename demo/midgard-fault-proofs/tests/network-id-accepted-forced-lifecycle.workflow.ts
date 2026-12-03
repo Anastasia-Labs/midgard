@@ -99,12 +99,10 @@ export const runAcceptedForcedAdapter = async ({
     hubOraclePolicyId: "a1".repeat(28),
     category: "networkId",
     target: {
-      kind: "state_queue_header" as const,
       headerHash: prepared.headerHash,
     },
   };
   const artifact = networkIdAcceptedForcedArtifactFromPrepared(prepared);
-  const measurements = [];
   for (const kind of [
     "init",
     "forced_step01",
@@ -143,12 +141,6 @@ export const runAcceptedForcedAdapter = async ({
       maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
     });
     expect(measurement.plutusV3ScriptCount).toBe(0);
-    measurements.push({
-      stage: kind,
-      bytes: measurement.completeSignedBytes,
-      memory: measurement.executionMemory.toString(),
-      cpu: measurement.executionSteps.toString(),
-    });
     const submitted = await adapter.submit({
       ...context,
       action: observed.action,
@@ -174,5 +166,4 @@ export const runAcceptedForcedAdapter = async ({
       stateQueueUnit,
     ),
   ).toHaveLength(0);
-  console.info(`[network-id-accepted-adapter] ${JSON.stringify(measurements)}`);
 };

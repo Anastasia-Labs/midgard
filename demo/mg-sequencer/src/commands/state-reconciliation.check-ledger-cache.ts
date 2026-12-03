@@ -142,10 +142,6 @@ const checkDaAttestation = (
   );
 };
 
-// ---------------------------------------------------------------------------
-// Evaluation entry point (pure)
-// ---------------------------------------------------------------------------
-
 const pointLabel = (result: LedgerPointResult | null): string =>
   result === null
     ? "none"
@@ -227,10 +223,6 @@ export const formatStateReconciliationReport = (
   );
   return lines.join("\n");
 };
-
-// ---------------------------------------------------------------------------
-// L1 collection
-// ---------------------------------------------------------------------------
 
 export const outRefOf = (utxo: UTxO): string =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;

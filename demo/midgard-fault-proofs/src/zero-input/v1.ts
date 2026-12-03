@@ -10,7 +10,7 @@ import {
  * DA and an authenticated Cardano header. Verdict, reason, evidence, and the
  * forced-source redeemer payload are all derived below this boundary.
  */
-export type ZeroInputForcedInput = Readonly<{
+type ZeroInputForcedInput = Readonly<{
   block: CanonicalBlockEvidence;
 }>;
 

@@ -199,7 +199,6 @@ export const forcedEntry = async ({
     ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor: transaction.canonicalCbor,
       verdict: "ForcedTxValid",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }),
   );
   const txOrderId: SDK.OutputReference = {

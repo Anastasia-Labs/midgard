@@ -14,17 +14,10 @@ import {
   daHashPreimageArtifact,
 } from "../src/workflow/da-hash-preimage.artifact-input.js";
 import { unsafeCreateDaHashPreimageTransactionPortForTest } from "../src/workflow/da-hash-preimage.create-bound-da-hash-preimage-transaction-port.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import { createLinearFamilyWorkflowAdapter } from "../src/workflow/linear-family-adapter.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-  type FraudProofFamilyWorkflowAdapter,
-} from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
+import { type FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
 import { runDaHashPreimageWorkflowFromRetainedDa } from "../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
@@ -177,7 +170,6 @@ const transaction = (): LocallyEvaluatedTransaction => ({
 const l1 = (stage: {
   value: FraudProofRawL1FamilyStage;
 }): FraudProofFamilyL1ObservationPort<"daHashPreimage"> => ({
-  portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
   category: "daHashPreimage",
   publications: {} as never,
   observeHeader: async () => {
@@ -191,7 +183,7 @@ const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "aa".repeat(28),
   category: "daHashPreimage",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 describe("production da-hash-preimage workflow V1", () => {
@@ -388,9 +380,7 @@ describe("production da-hash-preimage workflow V1", () => {
       );
     });
     const adapter: FraudProofFamilyWorkflowAdapter = {
-      adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
       category: "daHashPreimage",
-      safety: FRAUD_PROOF_WORKFLOW_SAFETY,
       prepare,
       observe: async ({ artifact }) => {
         expect(artifact.schemaVersion).toBe(

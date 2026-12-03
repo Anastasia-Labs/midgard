@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   daBondManifestAmounts,
   SELECTED_DEPLOYMENT_PROFILE,
@@ -131,7 +130,6 @@ export const minimalConfig = ({
     maxCloseFeeLovelace: 1_000_000,
     maxTimeoutFeeLovelace: 1_200_000,
   },
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   midgardNodeDeployment: {
     referenceScriptAuthPolicyId: "f0".repeat(28),
     hubOraclePolicyId: "99".repeat(28),

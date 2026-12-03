@@ -3,7 +3,6 @@ export {
   FIELD_ITEM_WIDTH_ILLEGAL_VIOLATION_ID,
 } from "./replay.js";
 export {
-  bindFieldItemWidthIllegalReferenceScripts,
   createFieldItemWidthIllegalRawL1StageResolver,
   FIELD_ITEM_WIDTH_ILLEGAL_MANIFEST_CONTRACTS,
   FIELD_ITEM_WIDTH_ILLEGAL_WORKFLOW,

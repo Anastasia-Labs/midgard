@@ -18,7 +18,6 @@ import {
 } from "./identity.js";
 import { isCallerOwnedWorkflowFailure } from "./orchestrator.caller-owned-failure.js";
 import {
-  FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
   type FraudProofWorkflowAdapterContext,
@@ -29,7 +28,6 @@ import {
   type FraudProofWorkflowTerminalVerifier,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
-import { normalizeTxHash } from "./orchestrator.immutable-fraud-proof-workflow-registry.js";
 import {
   normalizeWorkflowTerminal,
   validateAction,
@@ -94,11 +92,6 @@ export const runAdmittedFraudProofWorkflow = async ({
   if (!Number.isSafeInteger(maxActions) || maxActions < 1) {
     throw new Error("maxActions must be a positive safe integer");
   }
-  if (
-    terminalVerifier.verifierVersion !== FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER
-  ) {
-    throw new Error("workflow requires the authenticated L1 terminal verifier");
-  }
   const { objectiveWallet } = run;
   if (
     objectiveWallet.category !== category ||
@@ -124,7 +117,7 @@ export const runAdmittedFraudProofWorkflow = async ({
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId,
     category,
-    target: { kind: "state_queue_header", headerHash },
+    target: { headerHash },
     ...(decisionDigest === undefined ? {} : { decisionDigest }),
   });
   const workflowId = computeFraudProofWorkflowId(identity);
@@ -290,10 +283,7 @@ export const runAdmittedFraudProofWorkflow = async ({
     }
     // Whatever the node answered, the next observation says what stands: a
     // transaction it took is seen in its mempool, and one it refused is not.
-    const reported =
-      submitted.txHash === undefined
-        ? preflight.txHash
-        : normalizeTxHash(submitted.txHash, "submitted transaction hash");
+    const reported = submitted.txHash ?? preflight.txHash;
     if (reported !== preflight.txHash)
       return stalled(
         `submission for ${action.actionId} reported ${reported}, but its preflight built ${preflight.txHash}`,

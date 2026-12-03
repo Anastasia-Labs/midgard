@@ -1,4 +1,4 @@
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -89,7 +89,6 @@ async function withWalletSeed<T>(
   // One an interrupted run left behind is replaced, never written through.
   await rm(file, { force: true });
   await writeFile(file, env[seedEnv]!, { flag: "wx", mode: 0o600 });
-  await chmod(file, 0o600);
   try {
     return await run(["--wallet-seed-phrase-file", file], {});
   } finally {

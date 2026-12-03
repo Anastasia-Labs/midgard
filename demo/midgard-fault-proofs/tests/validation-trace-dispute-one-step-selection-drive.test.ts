@@ -56,7 +56,6 @@ import {
   type PreparedMove,
   threadPlace,
 } from "./support/validation-trace-dispute-one-step-play.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
 const RECEIPT_LOVELACE = BigInt(
   SELECTED_DEPLOYMENT_PROFILE.limits.fraud_proof_output_lovelace,
@@ -418,14 +417,6 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
         .map(({ hash }) => hash)
         .filter((hash) => scene.l1.signedCbors.has(hash)),
     );
-    for (const [index, label] of [
-      "EnterResolution",
-      "PrepareResolution",
-      "PrepareSelected selection",
-      "VerifyExecutionSelection",
-    ].entries())
-      reportFit(label, [moves[index]!.cbor]);
-    reportFit("CloseAwardedThread", [close!.cbor]);
   }, 1_200_000);
 
   it("pays each move of the thread, whose fee fits under the cap, from the thread itself", () => {

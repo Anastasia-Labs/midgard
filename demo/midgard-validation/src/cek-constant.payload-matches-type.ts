@@ -1,9 +1,9 @@
+import { sameBytes } from "./bytes.js";
 import {
   MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES,
   type MidgardCekConstantType,
   MidgardCekConstantTypeTags as Tags,
   type MidgardCekConstantWitness,
-  sameBytes,
 } from "./cek-constant.semantic-data.js";
 import {
   isMidgardCekCanonicalValueData,

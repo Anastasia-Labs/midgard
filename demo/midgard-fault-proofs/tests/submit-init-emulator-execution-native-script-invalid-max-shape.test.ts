@@ -36,10 +36,7 @@ import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
-  type PageSize,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -146,24 +143,8 @@ const maximumShape = (extra: bigint) => {
         .witnesses <= FIELD_CAP,
   );
   const shape = shapeOf(signers, sourceOf(signers, absentCount, required));
-  return { shape, signerCount, absentCount, signers, required };
+  return { shape, absentCount, signers, required };
 };
-
-/** Each paged role's page sizes: minimum, maximum and count. */
-const pageSizes = (pages: readonly PageSize[]) => {
-  const byRole: Record<string, number[]> = {};
-  for (const { role, size } of pages) (byRole[role] ??= []).push(size);
-  return Object.fromEntries(
-    Object.entries(byRole).map(([role, sizes]) => [
-      role,
-      { min: Math.min(...sizes), max: Math.max(...sizes), pages: sizes.length },
-    ]),
-  );
-};
-
-/** The transactions of the family's own walk roles. */
-const walkSteps = (steps: readonly StepMeasurement[], role: string) =>
-  steps.filter(({ label }) => label.startsWith(`${role} `));
 
 /** The proof depth of every spend and reference input in the predecessor
  * ledger. */
@@ -227,7 +208,7 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
   }, 600_000);
 
   it("convicts an accepted transaction whose capped source is false over a deep ledger", async () => {
-    const { shape, signerCount, absentCount } = maximumShape(1n);
+    const { shape } = maximumShape(1n);
     const { harness, scenario, run } = await driveShape(shape);
     const depths = await ledgerDepths(scenario.material);
     expect(depths).toHaveLength(SPENDS.length + REFERENCES.length);
@@ -238,20 +219,6 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
     });
     expect(run.prepared.convicts).toBe(true);
     const outcome = await run.terminal();
-    console.log(
-      "ENSI max-shape conviction",
-      JSON.stringify({
-        signerCount,
-        absentCount,
-        chainDepth: CHAIN_DEPTH,
-        field: fieldBytes(shape),
-        ledgerDepth: [Math.min(...depths), Math.max(...depths)],
-        pageSizes: pageSizes(run.pages),
-        signers: stepSummary(walkSteps(run.steps, "signers")),
-        evaluate: stepSummary(walkSteps(run.steps, "evaluate")),
-        ...stepSummary(run.steps),
-      }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -262,7 +229,7 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
   }, 3_600_000);
 
   it("refuses the same shape when its source holds", async () => {
-    const { shape, signerCount, absentCount } = maximumShape(0n);
+    const { shape } = maximumShape(0n);
     const { harness, scenario, run } = await driveShape(shape, {
       Observe: OBSERVER,
     });
@@ -278,18 +245,6 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
     expect(run.prepared.final.fact).toStrictEqual({
       Evaluated: { coordinate: OBSERVER, satisfied: true },
     });
-    console.log(
-      "ENSI max-shape honest",
-      JSON.stringify({
-        signerCount,
-        absentCount,
-        field: fieldBytes(shape),
-        pageSizes: pageSizes(run.pages),
-        signers: stepSummary(walkSteps(run.steps, "signers")),
-        evaluate: stepSummary(walkSteps(run.steps, "evaluate")),
-        ...stepSummary(run.steps),
-      }),
-    );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {
       refusedBy: "fraud_proofs/execution_native_script_invalid/terminal",

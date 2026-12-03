@@ -3,7 +3,7 @@ import { readdir, readlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 /** flock exits with this code only when another process holds the lock. */
-export const LOCK_CONFLICT_EXIT_CODE = 75;
+const LOCK_CONFLICT_EXIT_CODE = 75;
 export const CONTROLLER_LOCK_ENV = "MIDGARD_STACK_CONTROLLER_LOCK";
 
 /** Re-runs `argv` under `flock --no-fork`, so the controller itself holds the lock until it exits. */

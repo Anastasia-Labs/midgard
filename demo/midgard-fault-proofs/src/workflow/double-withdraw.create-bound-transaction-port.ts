@@ -29,10 +29,7 @@ import {
   type LinearFamilyReferenceScripts,
 } from "./family-definition.family-adapter-arm.js";
 import { normalizeWorkflowJson } from "./identity.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -179,7 +176,6 @@ export const createBoundTransactionPort = ({
   readonly config: BoundDoubleWithdrawTransactionsConfig;
   readonly builders: DoubleWithdrawBuilderSet;
 }): LinearFamilyTransactionPort<"doubleWithdraw"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "doubleWithdraw",
   prepare: async ({ evidence, classification }) =>
     await prepareArtifactFromEvidence({ evidence, classification }),

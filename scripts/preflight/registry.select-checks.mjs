@@ -20,7 +20,7 @@ import {
   txFuzzReferenceCheck,
 } from "./registry.tooling-checks.mjs";
 import { tracedRefusalCheck } from "./registry.traced-refusals.mjs";
-import { readRuntimeWorkflow } from "./runtime-owner.mjs";
+import { readRuntimeWorkflow, sdkLaneMatches } from "./runtime-owner.mjs";
 
 // The registry, in run order: cheap and independent first, then builds, then
 // the checks that consume what the builds produced.
@@ -40,7 +40,6 @@ export const buildRegistry = (root) => {
     ),
   );
   const [fmt, focused, blueprint] = aikenChecks(root, index);
-  const independent = independentChecks();
   const checks = [
     ...toolingChecks(root),
     fmt,
@@ -53,13 +52,11 @@ export const buildRegistry = (root) => {
     blueprint,
     validatorPublicationSizeCheck(ciText),
     txFuzzReferenceCheck(packages),
-    ...independent.filter((check) => check.id !== "tx-preparation:sdk"),
+    ...independentChecks(),
     scriptBudgetCheck(root, index, ciText),
     tracedRefusalCheck(root, index),
     demo.test,
     demo.testDb,
-    // This obligation can reuse only suites that have actually completed.
-    ...independent.filter((check) => check.id === "tx-preparation:sdk"),
   ].map((check) => ({
     triggers: [],
     capabilities: [],
@@ -81,6 +78,7 @@ export const buildRegistry = (root) => {
     packages,
     index,
     runtimeWorkflow,
+    sdkLane: sdkLaneMatches(root),
   };
 };
 

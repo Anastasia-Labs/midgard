@@ -1,19 +1,13 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import { WorkflowActionChangedError } from "./action-changed.js";
-import { TX_HASH } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import { sameJson } from "./identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowPreflight,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import { workflowProofMaterialsHolder } from "./proof-materials-view.holder.js";
-import {
-  isScriptDecodePrerequisiteAction,
-  SCRIPT_DECODE_PREREQUISITE,
-} from "./script-decode-prerequisite.actions.js";
+import { isScriptDecodePrerequisiteAction } from "./script-decode-prerequisite.actions.js";
 import type { ScriptDecodePrerequisitePort } from "./script-decode-prerequisite.port.js";
 import {
   bindWorkflowPreflightTransaction,
@@ -43,41 +37,17 @@ export const withScriptDecodePrerequisite = <
   readonly base: FraudProofFamilyWorkflowAdapter;
   readonly prerequisite: ScriptDecodePrerequisitePort<Category>;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    base.adapterVersion !== FRAUD_PROOF_WORKFLOW_ADAPTER ||
-    base.category !== category ||
-    !sameJson(base.safety, FRAUD_PROOF_WORKFLOW_SAFETY) ||
-    prerequisite.portVersion !== SCRIPT_DECODE_PREREQUISITE ||
-    prerequisite.category !== category
-  ) {
+  if (base.category !== category || prerequisite.category !== category) {
     throw new Error(`${category} script decode prerequisite changed identity`);
   }
   const prepared = new Map<
     string,
     Readonly<{ transaction: LocallyEvaluatedTransaction }>
   >();
-  const headerOf = (
-    target: Parameters<
-      FraudProofFamilyWorkflowAdapter["preflight"]
-    >[0]["identity"]["target"],
-  ): string => {
-    if (target.kind !== "state_queue_header") {
-      throw new Error(`${category} script decode prerequisite changed target`);
-    }
-    return target.headerHash;
-  };
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -90,10 +60,7 @@ export const withScriptDecodePrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (
-        observed.kind !== "action_required" ||
-        context.identity.target.kind !== "state_queue_header"
-      ) {
+      if (observed.kind !== "action_required") {
         return observed;
       }
       const holder = workflowProofMaterialsHolder(context);
@@ -110,7 +77,7 @@ export const withScriptDecodePrerequisite = <
         : observed;
     },
     preflight: async (context) => {
-      const headerHash = headerOf(context.identity.target);
+      const headerHash = context.identity.target.headerHash;
       if (!isScriptDecodePrerequisiteAction(context.action)) {
         const inspection = await prerequisite.inspect({
           headerHash,
@@ -155,15 +122,6 @@ export const withScriptDecodePrerequisite = <
         action: context.action,
         artifact: context.artifact,
       });
-      if (
-        !TX_HASH.test(captured.transaction.txHash) ||
-        captured.transaction.signed.toHash().toLowerCase() !==
-          captured.transaction.txHash
-      ) {
-        throw new Error(
-          `${category} script decode prerequisite body hash is invalid`,
-        );
-      }
       requireReferenceOnlyScriptWitnesses({
         transaction: captured.transaction,
         label: `${category} script decode prerequisite`,

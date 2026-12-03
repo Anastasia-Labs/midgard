@@ -83,11 +83,11 @@ export const prepareL2TxMistagFromTransactions = async ({
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
   const normalizedExpectedRoot = parseHex(
     expectedTransactionsRoot,
-    "--expected-transactions-root",
+    "expectedTransactionsRoot",
     32,
   );
   const normalizedTxId =
-    txId === undefined ? undefined : parseHex(txId, "--tx-id", 32);
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
@@ -106,7 +106,7 @@ export const prepareL2TxMistagFromTransactions = async ({
     throw new Error(
       found === undefined
         ? "No code-1 normal transaction leaf was found in the selected block."
-        : `Requested --tx-id ${normalizedTxId} carries validity code 0; an honest acceptance cannot be challenged.`,
+        : `Requested txId ${normalizedTxId} carries validity code 0; an honest acceptance cannot be challenged.`,
     );
   }
 

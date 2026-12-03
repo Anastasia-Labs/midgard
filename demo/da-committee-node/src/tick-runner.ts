@@ -127,6 +127,8 @@ export type CommitteeTickLiveness = {
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+const errorStack = (error: unknown): string =>
+  error instanceof Error ? (error.stack ?? error.message) : String(error);
 
 type SkippedRetentionPass = NonNullable<
   CommitteeRetentionReadinessSnapshot["skippedPass"]
@@ -192,12 +194,6 @@ export const createCommitteeTickRunner = (deps: CommitteeTickRunnerDeps) => {
         nowMs -
         (freshest === Number.NEGATIVE_INFINITY ? deps.startedAtMs : freshest),
     };
-  };
-
-  const assertWithinDeadline = (l1ViewAgeMs: number): void => {
-    if (l1ViewAgeMs > deps.l1ViewFatalMs) {
-      throw new L1ViewUnavailableError(l1ViewAgeMs, deps.l1ViewFatalMs);
-    }
   };
 
   /**
@@ -281,7 +277,9 @@ export const createCommitteeTickRunner = (deps: CommitteeTickRunnerDeps) => {
     l1Error?: string,
   ): Promise<void> => {
     if (!(await retentionStep(viewBeforeTick, l1Error))) {
-      assertWithinDeadline(l1ViewAge().l1ViewAgeMs);
+      const { l1ViewAgeMs } = l1ViewAge();
+      if (l1ViewAgeMs > deps.l1ViewFatalMs)
+        throw new L1ViewUnavailableError(l1ViewAgeMs, deps.l1ViewFatalMs);
     }
   };
 
@@ -408,10 +406,7 @@ export const createCommitteeTickRunner = (deps: CommitteeTickRunnerDeps) => {
           phaseMs.tickMs === undefined ? "tickMs" : "availabilityResponseMs",
         );
         l1Error ??= errorText(error);
-        deps.write(
-          "stderr",
-          `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-        );
+        deps.write("stderr", `${errorStack(error)}\n`);
       }
       if (deps.readDaBondPool !== undefined) {
         try {
@@ -425,10 +420,7 @@ export const createCommitteeTickRunner = (deps: CommitteeTickRunnerDeps) => {
       endPhase("retentionMs");
     } catch (error) {
       endPhase("retentionMs");
-      deps.write(
-        "stderr",
-        `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-      );
+      deps.write("stderr", `${errorStack(error)}\n`);
     } finally {
       tickInFlight = false;
       inFlightSinceMs = undefined;

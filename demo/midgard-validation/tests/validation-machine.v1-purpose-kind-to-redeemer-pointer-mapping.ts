@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   type DeterministicValidationMachineTrace,
-  purposeKindForRedeemerTag,
   redeemerPointerMatchesPurpose,
   redeemerTagForPurposeKind,
   type ValidationMachineFieldCarriagePlanInput,
@@ -22,7 +21,6 @@ describe("V1 purpose-kind to redeemer-pointer mapping", () => {
 
     for (const { purposeKind, redeemerTag } of canonical) {
       expect(redeemerTagForPurposeKind(purposeKind)).toBe(redeemerTag);
-      expect(purposeKindForRedeemerTag(redeemerTag)).toBe(purposeKind);
       expect(
         redeemerPointerMatchesPurpose({
           purposeKind,
@@ -53,7 +51,6 @@ describe("V1 purpose-kind to redeemer-pointer mapping", () => {
       ).toBe(false);
     }
     for (const redeemerTag of [-1, 2, 4, 5, 7]) {
-      expect(purposeKindForRedeemerTag(redeemerTag)).toBeNull();
       expect(
         redeemerPointerMatchesPurpose({
           purposeKind: 0,

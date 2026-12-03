@@ -13,6 +13,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   hashMidgardCekDirectArguments,
   type MidgardCekDirectValueWitness,
@@ -33,7 +34,6 @@ import {
 import {
   type Bytes,
   type MidgardCekCoreStepWitness,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 
 export const verifyCaseSelect = (

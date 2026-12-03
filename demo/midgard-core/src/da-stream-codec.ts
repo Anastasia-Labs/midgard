@@ -2,18 +2,9 @@ import { DA_TRANSPORT_LIMITS } from "./da-transport.js";
 
 const LENGTH_PREFIX_BYTES = 4;
 
-export type DaStreamFrameOptions = {
+type DaStreamFrameOptions = {
   readonly maxFrameBytes?: number;
   readonly allowEmpty?: boolean;
-  readonly timing?: DaStreamTimingOptions;
-};
-
-export type DaStreamTimingOptions = {
-  readonly monotonicNow?: () => number;
-  readonly onStageTiming?: (
-    stage: "frame_receive" | "frame_write",
-    durationMs: number,
-  ) => void;
 };
 
 export type DaStreamChunk =
@@ -23,7 +14,7 @@ export type DaStreamChunk =
       subarray(start?: number, end?: number): Uint8Array;
     };
 
-export type DaWritableStream = {
+type DaWritableStream = {
   send(data: Uint8Array): boolean;
   onDrain?(): Promise<void>;
   close?(): Promise<void> | void;
@@ -58,7 +49,6 @@ export async function* decodeDaStreamFrames(
   let expectedLength: number | undefined;
   let frame: Buffer | undefined;
   let frameOffset = 0;
-  let frameStartedAt: number | undefined;
   for await (const chunk of untilRemoteWriteCloses(chunks)) {
     const bytes = chunkView(chunk);
     if (bytes.byteLength === 0) {
@@ -67,7 +57,6 @@ export async function* decodeDaStreamFrames(
     let chunkOffset = 0;
     while (chunkOffset < bytes.byteLength) {
       if (expectedLength === undefined) {
-        frameStartedAt ??= readMonotonicNow(options);
         const prefixBytes = Math.min(
           LENGTH_PREFIX_BYTES - prefixOffset,
           bytes.byteLength - chunkOffset,
@@ -94,8 +83,6 @@ export async function* decodeDaStreamFrames(
         frame = Buffer.allocUnsafe(expectedLength);
         frameOffset = 0;
         if (expectedLength === 0) {
-          recordFrameTiming(options, "frame_receive", frameStartedAt);
-          frameStartedAt = undefined;
           expectedLength = undefined;
           yield frame;
           frame = undefined;
@@ -116,8 +103,6 @@ export async function* decodeDaStreamFrames(
       frameOffset += frameBytes;
       chunkOffset += frameBytes;
       if (frameOffset === expectedLength) {
-        recordFrameTiming(options, "frame_receive", frameStartedAt);
-        frameStartedAt = undefined;
         expectedLength = undefined;
         const completed = frame;
         frame = undefined;
@@ -212,17 +197,12 @@ export const writeDaStreamFrame = async (
   payload: Uint8Array,
   options: DaStreamFrameOptions & { readonly close?: boolean } = {},
 ): Promise<void> => {
-  const startedAt = readMonotonicNow(options);
-  try {
-    const accepted = stream.send(encodeDaStreamFrame(payload, options));
-    if (!accepted && stream.onDrain !== undefined) {
-      await stream.onDrain();
-    }
-    if (options.close === true && stream.close !== undefined) {
-      await stream.close();
-    }
-  } finally {
-    recordFrameTiming(options, "frame_write", startedAt);
+  const accepted = stream.send(encodeDaStreamFrame(payload, options));
+  if (!accepted && stream.onDrain !== undefined) {
+    await stream.onDrain();
+  }
+  if (options.close === true && stream.close !== undefined) {
+    await stream.close();
   }
 };
 
@@ -241,28 +221,3 @@ const frameLimit = (options: DaStreamFrameOptions): number => {
 
 const chunkView = (chunk: DaStreamChunk): Uint8Array =>
   chunk.subarray(0, chunk.byteLength);
-
-const readMonotonicNow = (
-  options: DaStreamFrameOptions,
-): number | undefined => {
-  try {
-    return (options.timing?.monotonicNow ?? (() => performance.now()))();
-  } catch {
-    return undefined;
-  }
-};
-
-const recordFrameTiming = (
-  options: DaStreamFrameOptions,
-  stage: "frame_receive" | "frame_write",
-  startedAt: number | undefined,
-): void => {
-  if (startedAt === undefined) return;
-  const completedAt = readMonotonicNow(options);
-  if (completedAt === undefined) return;
-  try {
-    options.timing?.onStageTiming?.(stage, completedAt - startedAt);
-  } catch {
-    // Observability must not change stream framing semantics.
-  }
-};

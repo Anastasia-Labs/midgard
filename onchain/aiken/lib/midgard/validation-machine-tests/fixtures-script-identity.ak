@@ -1,6 +1,7 @@
 use aiken/builtin
 use aiken/primitive/bytearray
 use midgard/blake2b_224_trace_v1
+use midgard/blake2b_trace_v1
 use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_tx/compact.{
   encode_native_tx_body_compact, native_tx_id_for_version,
@@ -262,7 +263,7 @@ pub fn crossing_inline_source_hash_fixture() -> Pair<
     payload_length: bytearray.length(payload),
     item_length: bytearray.length(item_cbor),
     item_commitment,
-    hash_control: blake2b_224_trace_v1.Blake2b224TraceControlV1 {
+    hash_control: blake2b_trace_v1.Blake2bTraceControlV1 {
       version: 1,
       stage: blake2b_224_trace_v1.stage_ready,
       cursor: 3_968,

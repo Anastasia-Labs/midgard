@@ -3,12 +3,12 @@ import {
   hashMidgardCekValueNode,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   type Bytes,
   directArgumentsMatchKinds,
   directWitnessPayloadBytes,
   type MidgardCekDirectValueWitness,
-  sameBytes,
 } from "./cek-builtin.argument-kinds.js";
 import {
   cardanoBlsFinalVerify,

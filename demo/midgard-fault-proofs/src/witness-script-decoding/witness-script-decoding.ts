@@ -34,7 +34,6 @@ import {
 
 export const WITNESS_SCRIPT_DECODING_CATEGORY =
   "witnessScriptDecoding" as const;
-export const WITNESS_SCRIPT_DECODING_PROPOSED_ID = "00000022" as const;
 export const WITNESS_SCRIPT_DECODING_FIELD_INDEX = 6 as const;
 
 export const WitnessScriptDecodingResultClasses = Object.freeze({

@@ -2,7 +2,6 @@ import "./support/emulator/emulator-context.js";
 import "./support/emulator/harness.js";
 import "./support/emulator/registered-chain.js";
 import "./support/emulator/setup-tx.js";
-import "./support/lifecycle-coverage.js";
 import "./support/submit-init-emulator-shared.js";
 
 import {
@@ -24,7 +23,6 @@ import {
   prepareFieldPreimageLengthWorkflow,
 } from "../src/field-preimage-length-mismatch/workflow.js";
 import { parseSubmitStep01TxInclusion } from "../src/step-support.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
   forcedPrepared,
@@ -33,9 +31,8 @@ import {
 } from "./field-preimage-length-mismatch-lifecycle.forced-prepared.js";
 import {
   coverage,
-  emitFit,
+  expectFit,
   expectOnChainRefusal,
-  fitRows,
   flipFirstByte,
   REASON,
   successorSwappedConfig,
@@ -54,6 +51,7 @@ import { network } from "./support/emulator/blueprints.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { FIELD_PREIMAGE_LENGTH_FORCED_FIELD_INDEX } from "./support/field-preimage-length-mismatch-forced-fixture.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import { countedTransactionsRoot } from "./support/submit-init/transaction-material.js";
 import {
   certifyFieldCarriage,
@@ -114,7 +112,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
             stepIndex,
           }),
       );
-      emitFit(`accepted-cancel-${physicalStep}`, cancel.measurement);
+      expectFit(`accepted-cancel-${physicalStep}`, cancel.measurement);
       coverage.cancelled(physicalStep);
     },
     120_000,
@@ -165,7 +163,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         }),
     );
     expect(rawPublication.measurements).toHaveLength(1);
-    emitFit("raw-utxo-14337-publication", rawPublication.measurement);
+    expectFit("raw-utxo-14337-publication", rawPublication.measurement);
     const chunkPublication = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -179,7 +177,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
     );
     const chunks = chunkPublication.result;
     chunkPublication.measurements.forEach((measurement, index) =>
-      emitFit(
+      expectFit(
         `certified-32768-chunk${(index + 1).toString().padStart(2, "0")}`,
         measurement,
       ),
@@ -217,7 +215,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         }),
     );
     const certificate = certificateMint.result;
-    emitFit("accepted-certified-certificate", certificateMint.measurement);
+    expectFit("accepted-certified-certificate", certificateMint.measurement);
     const allAuthenticationReferences = [
       fixture.config.referenceScripts.step02Accepted,
       certificate.certificateUtxo,
@@ -251,7 +249,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         fraudulentBlockOutRef: fixture.fraudulent.fraudulentBlockOutRef,
       }),
     );
-    emitFit("accepted-certified-init", init.measurement);
+    expectFit("accepted-certified-init", init.measurement);
     const dispatch = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -263,7 +261,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           claim: direct.claim,
         }),
     );
-    emitFit("accepted-certified-dispatch", dispatch.measurement);
+    expectFit("accepted-certified-dispatch", dispatch.measurement);
     // Reordering the same certified chunks no longer hashes to the committed field.
     if (!("Certified" in carriage))
       throw new Error("maximum carriage is not certified");
@@ -302,7 +300,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           carriageReferenceInputs: [certificate.certificateUtxo, ...chunks],
         }),
     );
-    emitFit("accepted-certified-authenticate", authentication.measurement);
+    expectFit("accepted-certified-authenticate", authentication.measurement);
     const terminal = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -311,10 +309,10 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: authentication.result.nextThreadOutRef,
         }),
     );
-    emitFit("accepted-certified-final-mint", terminal.measurement);
+    expectFit("accepted-certified-final-mint", terminal.measurement);
     const removal = await removeFraudulentBlock(fixture);
     expect(removal.result.fraudCategoryId).toBe("00000020");
-    emitFit("accepted-certified-remove", removal.measurement);
+    expectFit("accepted-certified-remove", removal.measurement);
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("maximum_supported_evidence");
     // No admissible carriage; refusal precedes transaction construction.
@@ -360,7 +358,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         fraudulentBlockOutRef: targetOutRef,
       }),
     );
-    emitFit("accepted-init", init.measurement);
+    expectFit("accepted-init", init.measurement);
     const inclusion = parseSubmitStep01TxInclusion(prepared.inclusion);
     // Transaction-membership seam: the same transaction re-keyed under the
     // honest length vector is not the leaf the header's PHAS commits.
@@ -403,7 +401,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           claim,
         }),
     );
-    emitFit("accepted-dispatch", dispatch.measurement);
+    expectFit("accepted-dispatch", dispatch.measurement);
     // Field-preimage seam: one flipped byte no longer hashes to the field the
     // committed body carries, even though its length would match the claim.
     await expectOnChainRefusal(
@@ -455,7 +453,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           prepared: prepared.prepared,
         }),
     );
-    emitFit("accepted-inline-authenticate", authentication.measurement);
+    expectFit("accepted-inline-authenticate", authentication.measurement);
     const terminal = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -464,7 +462,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: authentication.result.nextThreadOutRef,
         }),
     );
-    emitFit("accepted-inline-final-mint", terminal.measurement);
+    expectFit("accepted-inline-final-mint", terminal.measurement);
     const removal = await removeThroughSharedFieldRecovery(fixture, recorder, [
       true,
       false,
@@ -476,7 +474,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
       "remove-target",
     ]);
     expect(removal.result.fraudCategoryId).toBe("00000020");
-    emitFit("accepted-inline-remove", removal.measurement);
+    expectFit("accepted-inline-remove", removal.measurement);
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
     coverage.scenario("permanent_proof_token_and_descendant_removal");
@@ -559,7 +557,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           stepIndex: 3,
         }),
     );
-    emitFit("honest-accepted-cancel-step-03", cancel.measurement);
+    expectFit("honest-accepted-cancel-step-03", cancel.measurement);
     coverage.cancelled("step-03");
   }, 120_000);
 
@@ -576,7 +574,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         fraudulentBlockOutRef: targetOutRef,
       }),
     );
-    emitFit("forced-init", init.measurement);
+    expectFit("forced-init", init.measurement);
     const dispatch = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -585,7 +583,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: init.result.nextThreadOutRef,
         }),
     );
-    emitFit("forced-dispatch", dispatch.measurement);
+    expectFit("forced-dispatch", dispatch.measurement);
     const membership = await buildForcedTransactionLeafMembershipProof({
       reconstruction: forcedFixture.reconstruction,
       eventKey: forcedFixture.eventKey,
@@ -668,7 +666,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           prepared,
         }),
     );
-    emitFit("forced-authenticate", authentication.measurement);
+    expectFit("forced-authenticate", authentication.measurement);
     const terminal = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -677,7 +675,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: authentication.result.nextThreadOutRef,
         }),
     );
-    emitFit("forced-final-mint", terminal.measurement);
+    expectFit("forced-final-mint", terminal.measurement);
     const removal = await removeThroughSharedFieldRecovery(fixture, recorder, [
       true,
       false,
@@ -689,7 +687,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
       "remove-target",
     ]);
     expect(removal.result.fraudCategoryId).toBe("00000020");
-    emitFit("forced-remove", removal.measurement);
+    expectFit("forced-remove", removal.measurement);
     coverage.reason(REASON, "forced_rejection_wrong");
     coverage.scenario("wrongful_forced_rejection_success");
     coverage.scenario("permanent_proof_token_and_descendant_removal");
@@ -742,7 +740,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           stepIndex: 2,
         }),
     );
-    emitFit("forced-cancel-step-02-forced", cancel.measurement);
+    expectFit("forced-cancel-step-02-forced", cancel.measurement);
     coverage.cancelled("step-02-forced");
   }, 120_000);
 
@@ -796,7 +794,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           stepIndex: 3,
         }),
     );
-    emitFit("honest-forced-cancel-step-03", cancel.measurement);
+    expectFit("honest-forced-cancel-step-03", cancel.measurement);
     coverage.cancelled("step-03");
   }, 120_000);
 
@@ -808,7 +806,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
         fraudulentBlockOutRef: fixture.fraudulent.fraudulentBlockOutRef,
       }),
     );
-    emitFit("forced-accepted-init", init.measurement);
+    expectFit("forced-accepted-init", init.measurement);
     const dispatch = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -817,7 +815,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: init.result.nextThreadOutRef,
         }),
     );
-    emitFit("forced-accepted-dispatch", dispatch.measurement);
+    expectFit("forced-accepted-dispatch", dispatch.measurement);
     const authentication = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -839,7 +837,7 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           }),
         }),
     );
-    emitFit("forced-accepted-authenticate", authentication.measurement);
+    expectFit("forced-accepted-authenticate", authentication.measurement);
     const terminal = await captureEmulatorSubmission(
       fixture.harness.emulator,
       () =>
@@ -848,27 +846,17 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
           threadOutRef: authentication.result.nextThreadOutRef,
         }),
     );
-    emitFit("forced-accepted-final-mint", terminal.measurement);
+    expectFit("forced-accepted-final-mint", terminal.measurement);
     const removal = await removeFraudulentBlock(fixture);
     expect(removal.result.transactions.map(({ kind }) => kind)).toEqual([
       "remove-target",
     ]);
-    emitFit("forced-accepted-remove", removal.measurement);
+    expectFit("forced-accepted-remove", removal.measurement);
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
   }, 120_000);
 
   it("declares the complete lifecycle coverage it exercised", () => {
-    console.info(
-      `[field-preimage-length-fit-rows] ${JSON.stringify(
-        fitRows.map(({ stage, measurement }) => ({
-          stage,
-          signedBytes: measurement.completeSignedBytes,
-          memory: measurement.executionMemory.toString(),
-          cpu: measurement.executionSteps.toString(),
-        })),
-      )}`,
-    );
     // Recorded while the suites above ran, never pre-filled. The family has
     // no resumable scan: one bounded whole-field opening authenticates the
     // maximum preimage, so no checkpoint exists to resume from.

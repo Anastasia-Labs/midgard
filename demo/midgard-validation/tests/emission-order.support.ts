@@ -6,7 +6,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type { MidgardRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
 import { EventKey } from "@al-ft/midgard-sdk/core";
@@ -217,8 +216,6 @@ const PHASE_A_CONFIG = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 } as const;
 
 export const transactionOf = (row: Row) => {
@@ -328,7 +325,6 @@ export const machineTraceEffect = async (row: Row) => {
   const unchangedRoot = (await ledgerRootOver(entries)).toString("hex");
   return buildDeterministicValidationMachineTrace({
     l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     eventKeyCbor: eventKeyOf(row),
     sourceKind: row.source ?? "normal",
     blockTimeMs: 1_750_000_000_000,

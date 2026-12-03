@@ -38,9 +38,6 @@ export type MidgardCanonicalScriptArtifact = {
 export const rootHex = (root: Uint8Array): string =>
   Buffer.from(root).toString("hex");
 
-export const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
-  Buffer.from(left).equals(Buffer.from(right));
-
 /** Extracts exact Flat bytes for local derivation; admission uses the decode record. */
 export const storedFlatProgramBytes = (scriptBytes: Uint8Array): Buffer => {
   const wrapper = parseScriptDecodeWrapper(scriptBytes);

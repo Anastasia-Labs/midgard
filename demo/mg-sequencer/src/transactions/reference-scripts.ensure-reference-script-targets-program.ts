@@ -123,9 +123,9 @@ const sentWithUnknownOutcome = (
 /**
  * Settles a transaction sent with an unknown outcome before a pass resumes:
  * by its exact id's status, the next pass runs once it landed (its re-read
- * sees a landed top-up, so none is built again) or once it can no longer
- * land (absent, or phase-2 invalid). While it is pending, or its status is
- * unreadable, this fails with a resumable error and nothing is rebuilt.
+ * sees a landed top-up, so none is built again) or once it is absent. While
+ * it is pending, or its status is unreadable, this fails with a resumable
+ * error and nothing is rebuilt.
  */
 const settleSentWithUnknownOutcome = (
   lucid: Pick<LucidEvolution, "transactionStatus">,

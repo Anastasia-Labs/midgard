@@ -14,7 +14,6 @@ import {
 import {
   classifyNextSafeAction,
   operatorVerdict,
-  parseE2ERunSummary,
 } from "./summary.parse-e2-erun-summary.js";
 import {
   type E2ERunSummary,
@@ -69,17 +68,17 @@ export const updateE2ERunSummary = (
     functionalVerdict,
     verdict,
   };
-  return parseE2ERunSummary({
+  return {
     ...next,
     nextSafeAction: classifyNextSafeAction({ ...next, verdict }),
-  });
+  };
 };
 
 export const writeSummaryJsonAtomic = async (
   path: string,
   summary: E2ERunSummary,
 ): Promise<void> => {
-  await writeJsonFileAtomic(path, parseE2ERunSummary(summary));
+  await writeJsonFileAtomic(path, summary);
 };
 
 export const renderSummaryMarkdown = (summary: E2ERunSummary): string => {

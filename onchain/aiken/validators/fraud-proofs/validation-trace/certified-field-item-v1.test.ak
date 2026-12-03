@@ -93,9 +93,7 @@ const other_policy = #"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"
 
 const ct_asset = "certified-field-item"
 
-// ---------------------------------------------------------------------------
 // Field shapes
-// ---------------------------------------------------------------------------
 
 /// Field-2 outputs of 41 payload bytes: 761 of them fill §5.4's 32,768 bytes.
 fn output_payload() -> ByteArray {
@@ -162,10 +160,8 @@ fn leaves(count: Int) -> validation_merkle_v1.BuiltFrontier {
   validation_merkle_v1.build_frontier(list.repeat(h_a, count))
 }
 
-// ---------------------------------------------------------------------------
 // The door: either route opens the same item; a certificate that does not
 // certify the committed field is refused
-// ---------------------------------------------------------------------------
 
 fn door_with(reference_inputs: List<Input>) -> MachineFieldDoorV1 {
   MachineFieldDoorV1 {
@@ -406,9 +402,7 @@ test door_refuses_the_certified_route_on_a_fixed_stride_field() fail {
   fixed_stride_open(CertifiedFieldItem { cert_ref_input_index: 0 })
 }
 
-// ---------------------------------------------------------------------------
 // The payload door: the certified-only read stage-one begin makes
-// ---------------------------------------------------------------------------
 
 /// Item `item_index` of field `field_index`'s `preimage`, carried inline,
 /// through the payload door, under commitment `commitment`.
@@ -479,9 +473,7 @@ test certified_payload_refuses_a_fixed_stride_field() fail {
   payload_at(door, 4, field_commitment(preimage), preimage, 2).1st == 3
 }
 
-// ---------------------------------------------------------------------------
 // Shared step plumbing
-// ---------------------------------------------------------------------------
 
 fn prepared_of(
   pre: ValidationMachineStateV1,
@@ -612,9 +604,7 @@ fn stage_one_fixture_only(
   fixture_built(case.datum, redeemer, case.tx)
 }
 
-// ---------------------------------------------------------------------------
 // Canonical-decode item observation (fields 2 and 6)
-// ---------------------------------------------------------------------------
 
 type ObserveCaseV1 {
   datum: Option<observe_validator.Datum>,
@@ -792,9 +782,7 @@ test observe_certified_route_refuses_a_wrong_count() fail {
   run_observe(observe_case(2, output_payload(), 20, 19, False, True, 21))
 }
 
-// ---------------------------------------------------------------------------
 // Script-sources stage-zero begin (field 6)
-// ---------------------------------------------------------------------------
 
 /// Stage-zero begin on source `k` of `n` script witnesses. `wrong_total`
 /// claims one source more than the field has; `route_in_evidence` commits the
@@ -940,9 +928,7 @@ test stage_zero_begin_refuses_the_route_in_its_evidence() fail {
   run_stage_zero(stage_zero_case(3, 0, False, True, False, True))
 }
 
-// ---------------------------------------------------------------------------
 // Script-sources stage-one begin (field 8, certified route only)
-// ---------------------------------------------------------------------------
 
 /// One machine step as the walking reference machine reads it: the state
 /// before it, the transition, the step's auxiliary, its decoded control and
@@ -1136,10 +1122,8 @@ test stage_one_begin_refuses_a_step_without_a_certificate() fail {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Script-sources middle yields: stage-four begin (field 2) and stage-six
 // policy begin (field 5)
-// ---------------------------------------------------------------------------
 
 /// A transaction spending one dispatcher input whose prepared resolution
 /// starts at `pre`, its action carrying `transition`, the auxiliary

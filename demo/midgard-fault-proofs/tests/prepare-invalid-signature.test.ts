@@ -232,7 +232,7 @@ describe("prepare-invalid-signature", () => {
     expect(output.tx.badAddrTxWitIndex).toBe(1);
   });
 
-  it("pins an explicit transaction with --tx-id", async () => {
+  it("pins an explicit transaction with txId", async () => {
     const first = signedTx({ fee: 1n, witnessCount: 1, corruptIndices: [0] });
     const second = signedTx({ fee: 2n, witnessCount: 2, corruptIndices: [1] });
     const transactions = [first.payload, second.payload];
@@ -283,7 +283,7 @@ describe("prepare-invalid-signature", () => {
     ).rejects.toThrow("has a valid signature for every address witness");
   });
 
-  it("rejects a --tx-id that is not in the block", async () => {
+  it("rejects a txId that is not in the block", async () => {
     const bad = signedTx({ fee: 1n, witnessCount: 1, corruptIndices: [0] });
     const transactions = [bad.payload];
     const roots = await transactionRoots(transactions);
@@ -310,7 +310,7 @@ describe("prepare-invalid-signature", () => {
           expectedTransactionsRoot: h32(0xde),
           outputDir: dir,
         }),
-      ).rejects.toThrow("does not match --expected-transactions-root");
+      ).rejects.toThrow("does not match expectedTransactionsRoot");
       await expect(
         readFile(join(dir, "invalid-signature-tx-inclusion.json"), "utf8"),
       ).rejects.toThrow();

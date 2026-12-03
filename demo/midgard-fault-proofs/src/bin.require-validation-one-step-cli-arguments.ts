@@ -5,20 +5,18 @@ import { type ParsedArgs, usage } from "./bin.parsed-args.js";
 import { parseNetwork } from "./inspect-contracts.parse-contract-deployment-info.js";
 import { stringifyJson } from "./json-file.js";
 
-/**
- * `--midgard-node-url` is still parsed for the `prepare-*` diagnostics, so a
- * removal command must refuse it explicitly rather than ignore it: removal is
- * coordinated locally and never talks to a Midgard node. A lost race against a
- * competing commit or merge fails the run, which the operator re-runs; the
- * watcher's workflow orchestrator does that retry itself.
- */
-const refuseRemovalMidgardNodeUrl = (args: ParsedArgs, command: string) => {
-  if (args.midgardNodeUrl !== undefined) {
-    throw new Error(
-      `${command} does not accept --midgard-node-url: state-queue removal is coordinated locally and never contacts a Midgard node. A removal that loses a race to a competing commit or merge fails and must be re-run.\n${usage}`,
-    );
-  }
-};
+export const submitProviderArgs = (args: ParsedArgs) => ({
+  network: parseNetwork(args.network),
+  provider: args.provider,
+  blockfrostApiUrl: args.blockfrostApiUrl,
+  blockfrostKey: args.blockfrostKey,
+  kupoUrl: args.kupoUrl,
+  ogmiosUrl: args.ogmiosUrl,
+  walletSeedPhrase: args.walletSeedPhrase,
+  walletSeedPhraseEnv: args.walletSeedPhraseEnv,
+  walletPrivateKey: args.walletPrivateKey,
+  walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+});
 
 export const buildRemoveFraudulentBlockCliConfig = (args: ParsedArgs) => {
   if (args.blueprintPath === undefined) {
@@ -32,20 +30,10 @@ export const buildRemoveFraudulentBlockCliConfig = (args: ParsedArgs) => {
       `Missing required --fraudulent-header-hash <hex>.\n${usage}`,
     );
   }
-  refuseRemovalMidgardNodeUrl(args, "remove-fraudulent-block");
   return {
     blueprintPath: args.blueprintPath,
     deploymentInfoPath: args.deploymentInfoPath,
-    network: parseNetwork(args.network),
-    provider: args.provider,
-    blockfrostApiUrl: args.blockfrostApiUrl,
-    blockfrostKey: args.blockfrostKey,
-    kupoUrl: args.kupoUrl,
-    ogmiosUrl: args.ogmiosUrl,
-    walletSeedPhrase: args.walletSeedPhrase,
-    walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-    walletPrivateKey: args.walletPrivateKey,
-    walletPrivateKeyEnv: args.walletPrivateKeyEnv,
+    ...submitProviderArgs(args),
     fraudCategory: args.fraudCategory,
     fraudulentHeaderHash: args.fraudulentHeaderHash,
     awaitConfirmation: args.awaitConfirmation,

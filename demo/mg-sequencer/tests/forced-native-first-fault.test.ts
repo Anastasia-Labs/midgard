@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -48,7 +47,6 @@ it.each([
           fixture.entries.map((e) => [e.outRef, e.output] as const),
         ),
         blockTime: new Date(nativeFaultContext.blockTimeMs),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation: {
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           expectedNetworkId: 0n,

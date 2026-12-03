@@ -18,13 +18,11 @@ import { buildTransactionOutputNonCanonicalStep03 } from "../src/transaction-out
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 import { buildForcedOutputFixture } from "./support/transaction-output-non-canonical-emulator.build-forced-output-fixture.js";
 import { TRANSACTION_OUTPUT_SCAN_CHUNK_BYTES } from "./support/transaction-output-non-canonical-emulator.continue-raw.js";
-import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
   type Evidence,
   evidenceOf,
@@ -203,13 +201,13 @@ export const forcedDatumScenario = async (transaction: NativeTx) => {
     witnessSetCompactCbor:
       forced.transaction.submitted_source.witness_set_compact_cbor,
   };
-  const bindToDatum = async (measured?: MeasuredScan) => {
+  const bindToDatum = async () => {
     const init = await registered.init(setup.fraudulentBlockOutRef);
     const bound = await buildAndSubmit(
       buildTransactionOutputNonCanonicalStep01Forced,
       {
         ...stepCommon(registered),
-        threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+        threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
         finding: evidence,
         forcedSource: {
           header: forced.header,
@@ -233,7 +231,6 @@ export const forcedDatumScenario = async (transaction: NativeTx) => {
       registered,
       authenticated.nextThreadOutRef,
       evidence,
-      measured,
     );
   };
   return { harness, registered, setup, evidence, bindToDatum };
@@ -246,37 +243,28 @@ export const stepCommon = (registered: Registered) => ({
   signer: registered.harness.proverSigner,
 });
 
-/** Names the terminal scan's checked transaction. */
-export type MeasuredScan = {
-  readonly label: string;
-};
-
 /** Runs the envelope scan; the canonical envelope opens the datum step. */
 export const scanToDatum = async (
   registered: Registered,
   threadOutRef: string,
   evidence: Evidence,
-  measured?: MeasuredScan,
 ): Promise<string> => {
   let current = threadOutRef;
   for (;;) {
-    const scanned = await captureEmulatorSubmission(
-      registered.harness.emulator,
-      () =>
-        buildAndSubmit(buildTransactionOutputNonCanonicalStep03, {
-          ...stepCommon(registered),
-          threadOutRef: current,
-          evidence,
-          nativeTxCompactCbor: "",
-          witnessSetCompactCbor: "",
-          referenceScriptUtxo: registered.references[2]!,
-        }),
+    const scanned = await buildAndSubmit(
+      buildTransactionOutputNonCanonicalStep03,
+      {
+        ...stepCommon(registered),
+        threadOutRef: current,
+        evidence,
+        nativeTxCompactCbor: "",
+        witnessSetCompactCbor: "",
+        referenceScriptUtxo: registered.references[2]!,
+      },
     );
-    current = scanned.result.nextThreadOutRef;
-    if (scanned.result.terminal) {
-      expect(scanned.result.nextStage).toBe("step03Datum");
-      if (measured !== undefined)
-        record(`${measured.label}-scan-to-datum`, scanned.measurement);
+    current = scanned.nextThreadOutRef;
+    if (scanned.terminal) {
+      expect(scanned.nextStage).toBe("step03Datum");
       return current;
     }
   }

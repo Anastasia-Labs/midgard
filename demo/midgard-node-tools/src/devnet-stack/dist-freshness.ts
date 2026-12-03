@@ -12,7 +12,7 @@ export type DistTarget = {
   readonly sources: readonly string[];
 };
 
-export type StaleDist = {
+type StaleDist = {
   readonly packageName: string;
   readonly dist: string;
   /** Absent when the dist does not exist at all. */

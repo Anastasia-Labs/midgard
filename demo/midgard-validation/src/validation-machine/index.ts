@@ -2,13 +2,10 @@ export { canonicalCborArgumentHeaderSize } from "./canonical-field-item.js";
 export { canonicalOrderedItemEncodedLength } from "./canonical-field-order.js";
 export {
   buildTraceAtStepCountV1,
-  decideValidationChallengeV1,
-  type ValidationChallengeDecisionV1,
   type ValidationTraceAtStepCountV1,
   validationTraceLevelsAtStepCountV1,
 } from "./challenger-descriptor.js";
 export {
-  decodeScriptDiscoveryBitmap,
   encodeScriptDiscoveryBitmap,
   encodeScriptDiscoveryControlCbor,
   type ScriptDiscoveryTraceControl,
@@ -52,7 +49,6 @@ export {
 export {
   type MidgardPurposeKind,
   type MidgardRedeemerPurposeTag,
-  purposeKindForRedeemerTag,
   redeemerPointerMatchesPurpose,
   redeemerTagForPurposeKind,
 } from "./redeemer-purpose.js";

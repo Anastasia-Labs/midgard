@@ -5,10 +5,7 @@ import {
   DA_HASH_PREIMAGE_VIOLATION_ID,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import {
-  fetchFraudProofEvidence,
-  FRAUD_PROOF_EVIDENCE_ROUTE,
-} from "../evidence/fraud-proof-evidence.js";
+import { fetchFraudProofEvidence } from "../evidence/fraud-proof-evidence.js";
 import { FIELD_PREIMAGE_LENGTH_MISMATCH_VIOLATION_ID } from "../field-preimage-length-mismatch/evidence.js";
 import { type LedgerAt } from "../ledger-at.js";
 import { type RetainedDaPayloadSource } from "../transition-trace/fetch.js";
@@ -46,7 +43,6 @@ import {
   classifyTransitionTraceStructuralRoute,
   sealPreUnionDecision,
 } from "./header-classifier.transition-trace-structural-route.js";
-import { isInstalledFraudProofCategory } from "./installed-categories.js";
 import {
   launchScopeRequires,
   PREDECESSOR_LEDGER_PROOF_CATEGORIES,
@@ -102,9 +98,6 @@ export const classifyHeader = async ({
     ...(retries === undefined ? {} : { retries }),
     minimumConfirmationDepth: authority.confirmationDepth,
   });
-  if (routed.schemaVersion !== FRAUD_PROOF_EVIDENCE_ROUTE) {
-    throw new Error("production evidence route version changed");
-  }
   const launchScopeDigest = digest(classifier.launchScope);
   const preUnion = {
     classifier,
@@ -320,8 +313,7 @@ export const classifyHeader = async ({
   });
   if (
     classification.decision === "fault_detected" &&
-    (!classifier.launchScope.includes(classification.category) ||
-      !isInstalledFraudProofCategory(classification.category))
+    !classifier.launchScope.includes(classification.category)
   ) {
     throw new Error(
       "admitted replay selected a category outside its installed launch scope",
@@ -376,10 +368,6 @@ export const classifyHeader = async ({
     );
   }
   const category = classification.category;
-  if (!isInstalledFraudProofCategory(category))
-    throw new Error(
-      "admitted replay selected a category outside its installed launch scope",
-    );
   return sealDecision(
     {
       ...common,

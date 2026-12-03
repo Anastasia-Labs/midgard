@@ -20,13 +20,9 @@ import {
   prepareL2TxMistagArtifact,
   prepareL2TxMistagRawArtifact,
   record,
-  validatePreparedL2TxMistagRawArtifact,
   WITNESS_ROLES,
 } from "./l2-tx-mistag.parse-artifact.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
@@ -126,12 +122,10 @@ const captureRemoval = async ({
 const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"l2TxMistag"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "l2TxMistag",
   prepare: async ({ evidence, classification }) =>
     await prepareL2TxMistagArtifact({ evidence, classification }),
   prepareRaw: async (routed) => await prepareL2TxMistagRawArtifact(routed),
-  validatePreparedRawArtifact: validatePreparedL2TxMistagRawArtifact,
   capture: async ({ action, artifact }) => {
     const admitted = await admitL2TxMistagArtifact(artifact);
     if (admitted.artifact.headerHash !== config.headerHash) {

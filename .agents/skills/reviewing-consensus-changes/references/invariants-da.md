@@ -83,7 +83,7 @@ Status: VERIFIED (code and tests re-read at the cited lines as of
 
 Rule: `ApplyToStateQueue` reads the authentic DA bond pool (payment credential
 `Script(da_bond_pool_policy_id)`, NFT quantity 1, inline datum) and requires
-`Bonded` with `pool_backing >= da_bond_lovelace`, where the backing excludes
+`Bonded` with `lovelace_backing >= da_bond_lovelace`, where the backing excludes
 the pool floor. The attestation's whole value, less the burnt token, goes to
 `rescue_beneficiary` at `refund_output_index`, which differs from the node
 output. Whoever submits the apply takes nothing.

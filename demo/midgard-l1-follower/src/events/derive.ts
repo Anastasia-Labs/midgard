@@ -65,7 +65,7 @@ const compareRewardAccounts = (a: Buffer, b: Buffer): number => {
 };
 
 /** The redeemer of the zero withdrawal from `scriptHash` on `networkId`, if exactly one. */
-export const zeroWithdrawalRedeemer = (
+const zeroWithdrawalRedeemer = (
   tx: Pick<TxSummary, "withdrawals" | "redeemers">,
   scriptHash: string,
   networkId: number,
@@ -92,7 +92,7 @@ const REASONS = {
 } as const;
 
 /** The retirement observer's reason and witness, or nulls when it is absent or unreadable. */
-export const retirementEvidence = (
+const retirementEvidence = (
   tx: TxSummary,
   list: EventListConfig,
   networkId: number,

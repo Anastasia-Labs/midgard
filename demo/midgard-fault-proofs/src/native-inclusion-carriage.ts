@@ -8,10 +8,7 @@
  * a caller cannot accidentally disagree about chunk indices or the verifier
  * that authenticated them.
  */
-import {
-  type NativeTxInclusionCarriage,
-  requireWithdrawalRedeemerIndex,
-} from "@al-ft/midgard-sdk/core";
+import { type NativeTxInclusionCarriage } from "@al-ft/midgard-sdk/core";
 import {
   type BuildTxWithRedeemer,
   type Network,
@@ -134,12 +131,6 @@ export const prepareNativeTxInclusionCarriage = ({
               {
                 ...common,
                 tx_membership_proof: txInclusion.txMembershipProof,
-                inclusion_proof_script_withdraw_redeemer_index:
-                  requireWithdrawalRedeemerIndex(
-                    ctx,
-                    rewardAddress,
-                    `${label} PHAS membership`,
-                  ),
               },
             ],
           };

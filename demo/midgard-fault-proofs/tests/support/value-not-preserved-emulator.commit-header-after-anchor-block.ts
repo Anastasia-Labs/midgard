@@ -1,5 +1,3 @@
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
-
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 
 export const makeValueNotPreservedEmulatorHarness = async ({
@@ -17,11 +15,6 @@ export const makeValueNotPreservedEmulatorHarness = async ({
     throw new Error(
       "Harness did not build the value-not-preserved contracts/category",
     );
-  }
-  if (
-    category.categoryId !== FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.valueNotPreserved
-  ) {
-    throw new Error("Unexpected value-not-preserved catalogue category id");
   }
   return { ...harness, family, category };
 };

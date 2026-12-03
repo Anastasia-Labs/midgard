@@ -126,12 +126,8 @@ fn run_in(
   terminal.verdict_contradiction_v1(
     state,
     Absent {
-      non_membership: RedeemerCarriedNonMembership {
-        non_membership_proof: [],
-        non_membership_proof_script_redeemer_index: 0,
-      },
+      non_membership: RedeemerCarriedNonMembership { non_membership_proof: [] },
     },
-    [],
     [
       fixture.pexcludes_withdraw_redeemer_entry(
         root,
@@ -159,7 +155,7 @@ fn run_unread(
     255,
   )
   expect state.selected_input == None
-  terminal.verdict_contradiction_v1(state, OutOfDomain, [], [])
+  terminal.verdict_contradiction_v1(state, OutOfDomain, [])
 }
 
 fn ledger_state(

@@ -67,7 +67,7 @@ Exact flags, heap limits, and formatting exclusions live in `demo/package.json`.
 | ----------------------- | ---------------------------------------------------------------------------------- |
 | `test:tx-prep:sdk`      | `pnpm --filter @al-ft/lucid-midgard test && pnpm --filter @al-ft/midgard-sdk test` |
 | `test:tx-prep:node`     | Runs node transaction-preparation checks and node-tools e2e reliability checks.    |
-| `test:tx-prep:emulator` | Runs `midgard-node` emulator tests and a fault-proofs submit-init emulator test.   |
+| `test:tx-prep:emulator` | Runs `mg-sequencer` emulator tests and a fault-proofs submit-init emulator test.   |
 | `test:tx-prep:local`    | Runs the `sdk`, `node`, and `emulator` groups in sequence.                         |
 
 ## Per-package builds
@@ -77,20 +77,20 @@ From the repository root, install the workspace once, then select a package:
 ```sh
 pnpm --dir demo install --frozen-lockfile
 pnpm --dir demo/midgard-sdk build
-pnpm --dir demo/midgard-node build
+pnpm --dir demo/mg-sequencer build
 ```
 
 ## Building the on-chain code
 
-Use the compiler/toolchain pinned by `onchain/aiken/aiken.toml` and the repository
-CI configuration.
-
-For demo, preprod, or e2e deployments, build the Aiken contracts from `onchain/aiken`
-with the `testnet` environment **before** building node images:
+The compiler is the Aiken commit locked in `demo/flake.lock`, run through
+`scripts/aiken`. Build node-consumable blueprints **before** building node images
+with:
 
 ```sh
-cd onchain/aiken && aiken build --env testnet
+pnpm --dir demo deployment:build preprod-testing
 ```
+
+It also writes the `plutus.json.deployment.json` record the node checks.
 
 Use another Aiken environment only when the task explicitly targets it.
 

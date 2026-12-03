@@ -28,7 +28,7 @@ import { parseStrictJson } from "./strict-json.js";
  */
 export type NativeLedgerNetwork = "Mainnet" | "Preprod" | "Preview" | "Custom";
 
-export const NATIVE_LEDGER_PUBLIC_NETWORK_MAGIC = Object.freeze({
+const NATIVE_LEDGER_PUBLIC_NETWORK_MAGIC = Object.freeze({
   Mainnet: 764_824_073,
   Preprod: 1,
   Preview: 2,
@@ -46,11 +46,6 @@ export type NativeLedgerAuthority = Readonly<{
   networkMagic: number;
   socketPath: string;
   timeoutMs: number;
-}>;
-
-export type NativeRewardCredential = Readonly<{
-  type: "Key" | "Script";
-  hash: string;
 }>;
 
 const MAX_IDENTITY_FILE_BYTES = 4 * 1024 * 1024;

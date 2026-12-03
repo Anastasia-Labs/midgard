@@ -79,9 +79,6 @@ type RuntimeValueKind =
   | "listBlsG1"
   | "listBlsG2";
 
-export const sameBytes = (left: Bytes, right: Bytes): boolean =>
-  Buffer.from(left).equals(Buffer.from(right));
-
 export const hashMidgardCekRuntimeValueWitness = (
   value: MidgardCekRuntimeValueWitness,
 ): Bytes => {
@@ -141,7 +138,7 @@ export const hashMidgardCekRuntimeArguments = (
   return Object.freeze({ root, count });
 };
 
-const sameConstantType = (
+export const sameConstantType = (
   left: MidgardCekConstantType,
   right: MidgardCekConstantType,
 ): boolean => {

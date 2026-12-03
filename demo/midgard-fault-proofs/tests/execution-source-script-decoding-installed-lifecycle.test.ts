@@ -24,10 +24,7 @@ import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complet
 import { EXECUTION_SOURCE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { EXECUTION_SOURCE_SCRIPT_DECODING_CURSOR_SPEC } from "../src/workflow/cursor-family-spec.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
@@ -207,7 +204,7 @@ describe("executionSourceScriptDecoding installed cursor actuator", () => {
         schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
         hubOraclePolicyId: "aa".repeat(28),
         category: "executionSourceScriptDecoding",
-        target: { kind: "state_queue_header", headerHash: setup.headerHash },
+        target: { headerHash: setup.headerHash },
       };
       const workflowId = computeFraudProofWorkflowId(identity);
       const threadUnit = toUnit(
@@ -223,7 +220,6 @@ describe("executionSourceScriptDecoding installed cursor actuator", () => {
       const confirmed = new Set<string>();
       const l1: FraudProofFamilyL1ObservationPort<"executionSourceScriptDecoding"> =
         {
-          portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
           category: "executionSourceScriptDecoding",
           publications: {} as never,
           observeHeader: async () => evidence.observation,
@@ -299,10 +295,6 @@ describe("executionSourceScriptDecoding installed cursor actuator", () => {
         h.emulator.awaitBlock();
         confirmed.add(preflight.txHash);
       }
-      console.log(
-        `executionSourceScriptDecoding installed ${scenarioCase.name} stages`,
-        stages.join(","),
-      );
       expect(stages[0]).toBe("init");
       expect(stages.at(-2)).toBe("step_03");
       expect(stages.at(-1)).toBe("remove");

@@ -2,7 +2,6 @@ import {
   buildMidgardValidationTraceTree,
   encodeCbor,
   hashMidgardValidationMachineState,
-  MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_VALIDATION_DISPUTE_VERSION,
   type MidgardVersionedScript,
 } from "@al-ft/midgard-core";
@@ -115,7 +114,6 @@ export const validateBoundaryAbiAndCollectAuxiliaryKinds = (
 };
 
 export const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
   sourceKind: "normal" as const,
   blockTimeMs: 1_750_000_000_000,

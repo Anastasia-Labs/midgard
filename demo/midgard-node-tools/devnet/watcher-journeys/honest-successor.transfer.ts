@@ -31,7 +31,7 @@ type TransferIntent = Readonly<{
 }>;
 
 /** What the drill's transfer to our node is built and sent with. */
-export type SuccessorTransferInput = Readonly<{
+type SuccessorTransferInput = Readonly<{
   directory: string;
   /** Our node's HTTP endpoint. */
   nodeEndpoint: string;

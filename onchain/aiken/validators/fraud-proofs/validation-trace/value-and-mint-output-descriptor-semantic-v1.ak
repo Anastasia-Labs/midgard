@@ -2,7 +2,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/validation_machine/machine_types.{
   ValidationOneStepWitnessV1, ValueOutputDescriptorWitness,
 }
@@ -36,59 +35,46 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyOutputDescriptor {
-        input_index,
-        output_index,
-        transition,
-        ledger_output_index,
-        descriptor_cbor,
-        siblings,
-      }) -> {
-        let auxiliary = ValueOutputDescriptorWitness {
-          output_index: ledger_output_index,
-          descriptor_cbor,
-          siblings,
-        }
-        let auxiliary_data: Data = auxiliary
-        continue_winning(
-          ValueAndMint,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(VerifyOutputDescriptor {
           input_index,
           output_index,
           transition,
-          auxiliary_data,
-          verify_value_and_mint_output_descriptor_semantics_v1(
-            datum |> semantic_pre_state,
-            transition,
-            ledger_output_index,
-            descriptor_cbor,
-            siblings,
-          ),
-          own_out_ref,
-          tx,
-        )
-      }
+          ledger_output_index,
+          descriptor_cbor,
+          siblings,
+        })
+      = redeemer
+    let auxiliary = ValueOutputDescriptorWitness {
+      output_index: ledger_output_index,
+      descriptor_cbor,
+      siblings,
     }
+    let auxiliary_data: Data = auxiliary
+    continue_winning(
+      ValueAndMint,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      auxiliary_data,
+      fn(pre) {
+        verify_value_and_mint_output_descriptor_semantics_v1(
+          pre,
+          transition,
+          ledger_output_index,
+          descriptor_cbor,
+          siblings,
+        )
+      },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {
     fail
   }
-}
-
-fn semantic_pre_state(datum: Option<Datum>) {
-  expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-  state.resolution.pre_state
 }

@@ -19,38 +19,8 @@ import {
 import { runWithoutFollower } from "./helpers/intent-journal.js";
 import {
   EMULATOR_REQUIRED_BOND_LOVELACE,
-  fragmentOperatorWalletUtxos,
   initOperatorLifecycleFixture,
-  mkDeterministicRng,
-  reconcileLiveWalletUtxos,
 } from "./operator-lifecycle-emulator.build-operator-lifecycle-snapshot.js";
-
-export const churnOperatorWalletUtxos = async (
-  lucid: Awaited<ReturnType<typeof Lucid>>,
-  {
-    seed,
-    rounds,
-  }: {
-    seed: number;
-    rounds: number;
-  },
-) => {
-  const rng = mkDeterministicRng(seed);
-  for (let round = 0; round < rounds; round += 1) {
-    const outputs = 12 + Math.floor(rng() * 30);
-    const lovelacePerOutput = BigInt(1_900_000 + Math.floor(rng() * 2_200_000));
-    await fragmentOperatorWalletUtxos(lucid, { outputs, lovelacePerOutput });
-    const secondOutputs = 8 + Math.floor(rng() * 18);
-    const secondLovelacePerOutput = BigInt(
-      1_900_000 + Math.floor(rng() * 1_600_000),
-    );
-    await fragmentOperatorWalletUtxos(lucid, {
-      outputs: secondOutputs,
-      lovelacePerOutput: secondLovelacePerOutput,
-    });
-    await reconcileLiveWalletUtxos(lucid, await lucid.wallet().getUtxos());
-  }
-};
 
 export const assertOperatorActivatedState = async ({
   lucid,

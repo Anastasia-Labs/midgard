@@ -5,19 +5,9 @@ import {
   ProviderPayloadError,
 } from "../core/errors.js";
 import { normalizeTxHash } from "../core/out-ref.js";
-import type {
-  MidgardProtocolParameters,
-  SubmitTxResult,
-  TxStatus,
-} from "../core/types.js";
+import type { SubmitTxResult, TxStatus } from "../core/types.js";
 import { isSubmitAdmissionStatus } from "../core/types.js";
 import type { MidgardProvider } from "../provider.js";
-import { validateProtocolInfo } from "./context.js";
-
-type SubmitContext = {
-  readonly provider?: MidgardProvider;
-  readonly maxSubmitTxCborBytes?: number;
-};
 
 const DEFAULT_AWAIT_TX_STATUSES: readonly TxStatusKind[] = [
   "accepted",
@@ -63,53 +53,6 @@ const positiveSafeInteger = (
     );
   }
   return value;
-};
-
-export const assertSubmitSizeWithinLimit = (
-  txBytes: Uint8Array,
-  maxSubmitTxCborBytes: number | undefined,
-): void => {
-  if (maxSubmitTxCborBytes === undefined) {
-    return;
-  }
-  if (
-    !Number.isSafeInteger(maxSubmitTxCborBytes) ||
-    maxSubmitTxCborBytes <= 0
-  ) {
-    throw new ProviderPayloadError(
-      "/protocol-info",
-      "maxSubmitTxCborBytes must be a positive safe integer",
-    );
-  }
-  if (txBytes.length > maxSubmitTxCborBytes) {
-    throw new ProviderPayloadError(
-      "/submit",
-      "Midgard native transaction exceeds provider submit size limit",
-      `size=${txBytes.length.toString()} max=${maxSubmitTxCborBytes.toString()}`,
-    );
-  }
-};
-
-export const resolveSubmitSizeLimit = async ({
-  provider,
-  providerParams,
-  context,
-}: {
-  readonly provider: MidgardProvider;
-  readonly providerParams: MidgardProtocolParameters;
-  readonly context: SubmitContext | undefined;
-}): Promise<number | undefined> => {
-  if (providerParams.maxSubmitTxCborBytes !== undefined) {
-    return providerParams.maxSubmitTxCborBytes;
-  }
-  if (
-    context?.provider === provider &&
-    context.maxSubmitTxCborBytes !== undefined
-  ) {
-    return context.maxSubmitTxCborBytes;
-  }
-  return validateProtocolInfo(await provider.getProtocolInfo()).submissionLimits
-    .maxSubmitTxCborBytes;
 };
 
 export const assertTxStatusMatches = (
@@ -300,7 +243,7 @@ const waitForPollInterval = (
 
 export const resolveProvider = (
   provider: MidgardProvider | undefined,
-  context: SubmitContext | undefined,
+  context: { readonly provider?: MidgardProvider } | undefined,
 ): MidgardProvider => {
   const resolved = provider ?? context?.provider;
   if (resolved === undefined) {

@@ -435,13 +435,13 @@ pub fn verify_raw_envelope_v1(
         field_preimage_lengths_cbor_data, context_cbor_data,
         resolved_input_count_data, signer_count_data,
         signer_frontier_commitment_data, resolved_item_peaks_data, stage_data,
-        source_count_data, source_peaks_data, redeemer_count_data,
+        source_count_data, _source_peaks_data, redeemer_count_data,
         redeemer_peaks_data, replay_cursor_data,
         replay_remaining_schedule_hash_data, spend_index_data,
         purpose_count_data, purpose_peaks_data, output_cursor_data,
         output_count_data, output_peaks_data, output_total_count_data,
         receive_scan_data, inline_source_count_data, redeemer_total_count_data,
-        observer_scan_data, mint_fold_data, resolution_schedule_hash_data,
+        _observer_scan_data, _mint_fold_data, resolution_schedule_hash_data,
         pending_item_control_hash_data,
       ]
     = builtin.un_list_data(control_data)

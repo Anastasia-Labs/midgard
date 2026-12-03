@@ -4,7 +4,6 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
   encodeMidgardSpendInputItem,
-  MIDGARD_CONSENSUS_PROFILE,
   submittedForcedTransactionFromNative,
 } from "@al-ft/midgard-core";
 import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
@@ -68,7 +67,6 @@ export const retainedTransactionFixture = async (input: {
   const replay = await Effect.runPromise(
     replayValidationMachineEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       eventKeyCbor: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
       canonicalTransactionCbor,
       ...(input.source === undefined

@@ -7,10 +7,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  bountyClaimantAddress,
-  requireExactBountyRouting,
-} from "../bounty-routing.js";
+import { bountyClaimantAddress } from "../bounty-routing.js";
 import { type MidgardValidators, outputReferenceFromUTxO } from "../common.js";
 import { encodeLinkedListNodeView } from "../linked-list.js";
 import {
@@ -168,16 +165,6 @@ const deriveSlashLayout = (
   anchorDatumCbor: string,
 ): SlashDuplicateOperatorRedeemerLayout => {
   const { registeredOperators } = config.contracts;
-  if (config.fraudProverRewardLovelace !== 0n) {
-    requireExactBountyRouting(
-      ctx.outputs,
-      {
-        claimantAddress: claimantAddress(config),
-        lovelace: config.fraudProverRewardLovelace,
-      },
-      "duplicate-operator slashing bounty",
-    );
-  }
   return {
     registeredAnchorNodeInputOutRef: outputReferenceFromUTxO(
       config.registeredAnchor.utxo,

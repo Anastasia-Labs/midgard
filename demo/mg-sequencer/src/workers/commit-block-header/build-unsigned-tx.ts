@@ -15,9 +15,8 @@ import {
   journaledIntent,
 } from "../../services/intent-journal.js";
 import { Lucid } from "../../services/lucid.js";
-import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
-import type {
-  TxSignError,
+import {
+  type TxSignError,
   TxSubmitError,
 } from "../../transactions/utils.await-required-output-visibility.js";
 import { handleSignSubmitNoConfirmation } from "../../transactions/utils.await-submitted-transaction-confirmation.js";
@@ -75,7 +74,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   depositsRoot: string,
   withdrawalsRoot: string,
   transitionCommitments: SDK.HeaderTransitionCommitments,
-  _consensusProfile: ContractDeploymentIdentityValue["consensusProfile"],
   endDate: Date,
   maximumEndTimeMs?: number,
   fixedBlockTimeMs?: number,

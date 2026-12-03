@@ -108,8 +108,6 @@ const knownCodes: ReadonlySet<string> = new Set([
   "E_TX_EVALUATION_UNAVAILABLE",
   "E_MERGE_BLOCK_TX_DECODE_FAILED",
   "E_MERGE_MISSING_BLOCK_TXS",
-  "E_MERGE_LAYOUT_DERIVATION_FAILED",
-  "E_MERGE_REDEEMER_INDEX_MISMATCH",
   "E_MERGE_UPLC_EVAL_FAILED",
 ]);
 const knownFields: ReadonlySet<string> = new Set([
@@ -187,8 +185,8 @@ export const redactPublicLogger = <O>(
   logger: Logger.Logger<unknown, O>,
   env: NodeJS.ProcessEnv,
 ): Logger.Logger<unknown, O> => {
+  const redact = createPublicLogRedactor(env);
   return Logger.mapInputOptions(logger, (options) => {
-    const redact = createPublicLogRedactor(env);
     const tags = [
       ...Cause.failures(options.cause),
       ...Cause.defects(options.cause),

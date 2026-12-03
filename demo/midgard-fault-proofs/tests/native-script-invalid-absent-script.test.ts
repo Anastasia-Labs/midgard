@@ -165,7 +165,7 @@ describe("nativeScriptInvalid forced rejection of an absent script", () => {
     ].map((shape) => ({ ...shape, positionLabel: shape.position.toString() })),
   )(
     "convicts script position $positionLabel of the $shape",
-    async ({ shape, fieldBytes, certified, position }) => {
+    async ({ fieldBytes, certified, position }) => {
       const thread = await boundThread({
         maximumField: true,
         fieldBytes,
@@ -174,7 +174,7 @@ describe("nativeScriptInvalid forced rejection of an absent script", () => {
       });
       expect(thread.f.scripts).toHaveLength(scriptCount);
       expect(thread.carriage.certificateUtxo !== undefined).toBe(certified);
-      const { closed, finalized, step02Measurements } = await convict(thread);
+      const { finalized, step02Measurements } = await convict(thread);
       // A negative position closes in one step 02, before any grammar step.
       if (position < 0n) expect(step02Measurements).toHaveLength(1);
       for (const measurement of [
@@ -188,9 +188,6 @@ describe("nativeScriptInvalid forced rejection of an absent script", () => {
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent script (${shape}, position ${position.toString()}): step-02 mem=${closed.measurement.executionMemory.toString()} cpu=${closed.measurement.executionSteps.toString()}; step-03 mem=${finalized.measurement.executionMemory.toString()} cpu=${finalized.measurement.executionSteps.toString()}`,
-      );
     },
     1_800_000,
   );

@@ -4,7 +4,6 @@ import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { sleep } from "../sleep.js";
 import {
   networkIdFromName,
@@ -213,14 +212,9 @@ export const buildL2TransferForSenderProgram = ({
   readonly config: SubmitL2TransferConfig;
   readonly sender: L2TransferSender;
   readonly walletSeedSource: string;
-}): Effect.Effect<
-  PreparedL2Transfer,
-  Error,
-  NodeConfigService | ContractDeploymentIdentity
-> =>
+}): Effect.Effect<PreparedL2Transfer, Error, NodeConfigService> =>
   Effect.gen(function* () {
     const nodeConfig = yield* NodeConfigService;
-    const deploymentIdentity = yield* ContractDeploymentIdentity;
     const { senderAddress } = sender;
     const requestedAssets = buildRequestedAssets(config);
     const nodeUtxos = yield* fetchNodeUtxos(
@@ -253,7 +247,6 @@ export const buildL2TransferForSenderProgram = ({
           networkId: config.networkId,
           minFeeA: nodeConfig.MIN_FEE_A,
           minFeeB: nodeConfig.MIN_FEE_B,
-          consensusProfile: deploymentIdentity.consensusProfile,
         }),
       catch: (cause) =>
         toError(cause, "Failed to build Midgard-native transfer"),
@@ -285,11 +278,7 @@ export const prepareL2TransferProgram = ({
   readonly config: SubmitL2TransferConfig;
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
-}): Effect.Effect<
-  PreparedL2Transfer,
-  Error,
-  NodeConfigService | ContractDeploymentIdentity
-> =>
+}): Effect.Effect<PreparedL2Transfer, Error, NodeConfigService> =>
   Effect.gen(function* () {
     const sender = yield* resolveL2TransferSenderProgram({
       config,

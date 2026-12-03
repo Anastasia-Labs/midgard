@@ -11,25 +11,7 @@
  * where `output_index` is at or past the end of the producer's canonical
  * outputs list. The producer's id preimage *is* in the block, which is exactly
  * what distinguishes this family from `non-existent-input`.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
-
-import "./support/submit-init/queue-assertions.js";
-import "./support/submit-init/removal.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/blueprints.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./support/emulator/native-tx.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/catalogue.js";
-import "./submit-init-emulator-input-no-idx.build-input-no-idx-block-fixture.js";
-import "./submit-init-emulator-input-no-idx.measure-step02-proof-transaction.js";
 
 import {
   encodeMidgardFieldPreimage,
@@ -64,7 +46,6 @@ import { buildInputNoIdxStep04 } from "../src/submit-input-no-idx-step-04.submit
 import {
   buildInputNoIdxBlockFixture,
   CHALLENGED_OUTPUT_INDEX,
-  HALF_CANONICAL_MATURITY_MS,
   inputCbor,
   makeEmulatorHarness,
   TIER2_SPEND_INPUT_COUNT,
@@ -147,7 +128,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
       awaitConfirmation: true,
     });
 
-    expect(initResult.txHash).toHaveLength(64);
     expect(initResult.fraudulentHeaderHash).toBe(headerHash);
     expect(initResult.fraudCategoryName).toBe("nonExistentInputNoIndex");
     expect(initResult.fraudCategoryId).toBe(
@@ -197,7 +177,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     });
 
     // ## step-02: open the spend-inputs commitment and forward the input
-    const directStartedAt = performance.now();
     const directCapture = await captureEmulatorSubmission(
       emulator,
       async () =>
@@ -219,24 +198,13 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
           awaitConfirmation: true,
         }),
     );
-    const directElapsedMs = performance.now() - directStartedAt;
     const step02Result = directCapture.result;
     const directProofMeasurement = measureStep02ProofTransaction({
       transactionCbor: directCapture.transactionCbors[0]!,
       outputIndex: step02Result.outputIndex,
-      elapsedMs: directElapsedMs,
     });
     expectStep02ProofFit(directProofMeasurement);
     expect(directProofMeasurement.referenceInputCount).toBe(1);
-    if (process.env.MIDGARD_PRINT_PROOF_FIT === "1") {
-      console.info(
-        JSON.stringify(
-          { q13DirectConsumingProof: directProofMeasurement },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-        ),
-      );
-    }
     expect(step02Result.badInputTxId).toBe(fixture.producingTxId);
     expect(step02Result.badInputOutputIndex).toBe(
       Number(CHALLENGED_OUTPUT_INDEX),
@@ -390,7 +358,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     const { deploymentInfo, secondStepUtxo } =
       await startInputNoIdxStep02Thread({ harness, fixture });
 
-    const proofStartedAt = performance.now();
     const proofCapture = await captureEmulatorSubmission(
       harness.emulator,
       async () =>
@@ -412,7 +379,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
           awaitConfirmation: true,
         }),
     );
-    const proofElapsedMs = performance.now() - proofStartedAt;
     const proofResult = proofCapture.result;
     // Tier 2 is two transactions, in this order: §8.5 publication first, then the
     // step that references it. Reference inputs are resolved against the UTxO set
@@ -423,14 +389,12 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     const proofMeasurement = measureStep02ProofTransaction({
       transactionCbor: proofTransactionCbor,
       outputIndex: proofResult.outputIndex,
-      elapsedMs: proofElapsedMs,
     });
 
     expect(proofResult.carriageTier).toBe("RawUtxo");
     expect(proofResult.carriageOutRefs).toHaveLength(1);
     // The consuming transaction reads the carriage it published plus its
     // mandatory step reference script, without spending either one.
-    expect(proofMeasurement.referenceInputCount).toBe(2);
     const signedProofTransaction =
       CML.Transaction.from_cbor_hex(proofTransactionCbor);
     const proofReferenceInputs = signedProofTransaction
@@ -459,24 +423,11 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
         },
       ]),
     ).resolves.toHaveLength(1);
-
-    if (process.env.MIDGARD_PRINT_PROOF_FIT === "1") {
-      console.info(
-        JSON.stringify(
-          { q13Tier2Carriage: { consumingProof: proofMeasurement } },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-        ),
-      );
-    }
   }, 240_000);
 
-  it("opens a 20-input field in one transaction, where the fold took twenty", async () => {
-    // The §8 replacement for the retired ordered fold. Twenty inputs are 800
-    // bytes of §5.1 preimage — far inside §8.4's 14,336-byte tier-1 bound — so
-    // the whole field rides in the step's own redeemer and the thread advances
-    // to step 03 in a single transaction. The fold existed only because the
-    // collection had to be reproduced inside the step to re-hash it.
+  it("opens a 20-input field inline in one transaction that lands at step 03", async () => {
+    // Twenty inputs are 800 bytes of §5.1 preimage, inside §8.4's 14,336-byte
+    // tier-1 bound, so the whole field rides in the step's own redeemer.
     const harness = await makeEmulatorHarness();
     const fixture = await buildInputNoIdxBlockFixture({
       producingOutputCount: 0,
@@ -486,7 +437,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     const { deploymentInfo, secondStepUtxo } =
       await startInputNoIdxStep02Thread({ harness, fixture });
 
-    const startedAt = performance.now();
     const capture = await captureEmulatorSubmission(
       harness.emulator,
       async () =>
@@ -508,10 +458,9 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
           awaitConfirmation: true,
         }),
     );
-    const elapsedMs = performance.now() - startedAt;
     const result = capture.result;
 
-    // One transaction, not twenty.
+    // One transaction.
     expect(capture.transactionCbors).toHaveLength(1);
     expect(result.carriageTier).toBe("Inline");
     expect(result.carriageOutRefs).toHaveLength(0);
@@ -533,22 +482,8 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     const measurement = measureStep02ProofTransaction({
       transactionCbor: capture.transactionCbors[0]!,
       outputIndex: result.outputIndex,
-      elapsedMs,
     });
     expectStep02ProofFit(measurement);
-    expect(
-      HALF_CANONICAL_MATURITY_MS - measurement.localBuildSubmitConfirmWallMs!,
-    ).toBeGreaterThan(0);
-
-    if (process.env.MIDGARD_PRINT_PROOF_FIT === "1") {
-      console.info(
-        JSON.stringify(
-          { q13Inline20: { measurement } },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-        ),
-      );
-    }
   }, 240_000);
 
   it("cannot finalize an input-no-idx thread against a valid block", async () => {

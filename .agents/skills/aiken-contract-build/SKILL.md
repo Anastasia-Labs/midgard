@@ -59,8 +59,10 @@ each prints the largest unit-test memory and CPU units with their share of the
   for the whole suite. The module part is a substring match, so
   `midgard/native_tx_field_access_v1` also runs
   `midgard/native_tx_field_access_v1.test` and
-  `midgard/native_tx_field_access_v1_golden.test`. It prints one JSON line per
-  selector: the collected count and the `exUnits` summary.
+  `midgard/native_tx_field_access_v1_golden.test`. A top-level validators
+  module has no `/` in its name, so select it as `settlement_handlers.{..}`.
+  It prints one JSON line per selector: the collected count and the `exUnits`
+  summary.
 
 A raw `aiken check -m` exits 0 when it collects nothing: a selector with no `/`
 and no `.` (`-m name_v1` is read as a test-name filter, not a module), a dotted

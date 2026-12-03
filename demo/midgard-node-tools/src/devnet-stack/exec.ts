@@ -10,7 +10,7 @@ export type ExecResult = {
   readonly log: string;
 };
 
-export type ExecOptions = {
+type ExecOptions = {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly timeoutMs?: number;

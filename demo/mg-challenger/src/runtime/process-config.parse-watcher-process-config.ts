@@ -142,13 +142,10 @@ export const parseWatcherProcessConfig = (
 
 export const loadWatcherSecretText = async (
   source: WatcherWalletKeySource,
-  unsafeEnvironmentForTest?: Readonly<Record<string, string | undefined>>,
 ): Promise<string> => {
   let value: string;
   if (source.kind === "environment") {
-    const candidate = (unsafeEnvironmentForTest ?? process.env)[
-      source.variable
-    ];
+    const candidate = process.env[source.variable];
     if (candidate === undefined) {
       throw new Error("production secret environment source is absent");
     }

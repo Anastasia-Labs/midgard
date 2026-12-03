@@ -12,7 +12,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/ledger_output_commitment_v1
 use midgard/ledger_output_proof_raw
 use midgard/ledger_output_proof_roles
@@ -67,50 +66,43 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyMembershipStep {
-        input_index,
-        output_index,
-        transition,
-        proof_witness,
-        control_cbor,
-        next_control_cbor,
-        claimed_scalar: _,
-        yield_role_index,
-        yield_ref_input_indices,
-      }) ->
-        continue_winning(
-          ResolveInputs,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(VerifyMembershipStep {
           input_index,
           output_index,
           transition,
-          builtin.constr_data(30, [proof_witness]),
-          membership_step_dispatch(
-            datum |> semantic_pre_state,
-            transition,
-            control_cbor,
-            next_control_cbor,
-            yield_role_index,
-            yield_ref_input_indices,
-            reference_script_auth_policy_id,
-            tx,
-          ),
-          own_out_ref,
+          proof_witness,
+          control_cbor,
+          next_control_cbor,
+          claimed_scalar: _,
+          yield_role_index,
+          yield_ref_input_indices,
+        })
+      = redeemer
+    continue_winning(
+      ResolveInputs,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      builtin.constr_data(30, [proof_witness]),
+      fn(pre) {
+        membership_step_dispatch(
+          pre,
+          transition,
+          control_cbor,
+          next_control_cbor,
+          yield_role_index,
+          yield_ref_input_indices,
+          reference_script_auth_policy_id,
           tx,
         )
-    }
+      },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {
@@ -228,9 +220,4 @@ pub fn resolved_output_rejection(
     // `rejection_class_of` admits only the four marker classes.
     _ -> fail
   }
-}
-
-fn semantic_pre_state(datum: Option<Datum>) {
-  expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-  state.resolution.pre_state
 }

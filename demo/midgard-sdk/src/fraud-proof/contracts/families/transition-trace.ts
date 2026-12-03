@@ -173,9 +173,7 @@ export const buildTransitionTraceChain = ({
   Effect.gen(function* () {
     if (
       eventHistoryBounds.inlineLimitBytes <= 0n ||
-      eventHistoryBounds.maxPayloadBytes <
-        eventHistoryBounds.inlineLimitBytes ||
-      eventHistoryBounds.maxPayloadNodes <= 0n
+      eventHistoryBounds.maxPayloadBytes < eventHistoryBounds.inlineLimitBytes
     )
       return yield* Effect.fail(
         new Error("History proofs require explicit measured payload bounds"),
@@ -341,7 +339,6 @@ export const buildTransitionTraceChain = ({
       Data.from(Data.to(depositRetentionAddress, AddressData)),
       eventHistoryBounds.inlineLimitBytes,
       eventHistoryBounds.maxPayloadBytes,
-      eventHistoryBounds.maxPayloadNodes,
     ]);
     const l2Summaries = yield* buildYield("l2Summaries", [acceptedHash]);
     const depositSummaries = yield* buildYield("depositSummaries", [
@@ -361,7 +358,6 @@ export const buildTransitionTraceChain = ({
         Data.from(Data.to(withdrawalRetentionAddress, AddressData)),
         eventHistoryBounds.inlineLimitBytes,
         eventHistoryBounds.maxPayloadBytes,
-        eventHistoryBounds.maxPayloadNodes,
       ]),
       l2Scan: yield* buildYield("l2Scan", [acceptedHash]),
       l2Value: yield* buildYield("l2Value", [acceptedHash]),

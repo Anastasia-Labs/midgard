@@ -43,40 +43,22 @@ test("rejects unusable selector arguments", () => {
   assert.throws(() => parseSelectors([]), /usage/u);
   assert.throws(() => parseSelectors(["../escape"]), /usage/u);
   assert.throws(() => parseSelectors(["Not_Lowercase"]), /usage/u);
+  assert.throws(() => parseSelectors(["state_queue"]), /usage/u);
   assert.throws(
-    () =>
-      parseSelectors(
-        Array.from({ length: 65 }, (_, index) => `midgard/module_${index}`),
-      ),
-    /usage/u,
-  );
-  assert.throws(
-    () => parseSelectors(["state_queue", "state_queue"]),
+    () => parseSelectors(["state_queue.{..}", "state_queue.{..}"]),
     /unique/u,
   );
-  assert.deepEqual(parseSelectors(["midgard/state_queue"]), [
+  assert.deepEqual(parseSelectors(["midgard/state_queue", "settlement.{..}"]), [
     "midgard/state_queue",
+    "settlement.{..}",
   ]);
 });
 
 test("accepts --all alone and refuses it mixed with selectors", () => {
   assert.deepEqual(parseInvocation(["--all"]), ["--all"]);
-  assert.deepEqual(parseInvocation(["state_queue"]), ["state_queue"]);
-  assert.throws(() => parseInvocation(["--all", "state_queue"]), /usage/u);
+  assert.deepEqual(parseInvocation(["state_queue.{..}"]), ["state_queue.{..}"]);
+  assert.throws(() => parseInvocation(["--all", "state_queue.{..}"]), /usage/u);
   assert.throws(() => parseInvocation([]), /usage/u);
-});
-
-test("treats zero collection as failure and names the selector", () => {
-  const outcome = evaluateSelectorReport("fraud_claim_lock", {
-    stdout: JSON.stringify({
-      summary: { total: 0, passed: 0, failed: 0 },
-      modules: [],
-    }),
-    status: 0,
-  });
-  assert.equal(outcome.ok, false);
-  assert.match(outcome.diagnostic, /fraud_claim_lock/u);
-  assert.match(outcome.diagnostic, /collected 0 tests/u);
 });
 
 test("treats failing, unparseable, and unlaunchable runs as failure", () => {

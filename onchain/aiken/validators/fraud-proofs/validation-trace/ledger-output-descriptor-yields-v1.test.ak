@@ -97,9 +97,7 @@ fn prover_continue_tx(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Shared identities
-// ---------------------------------------------------------------------------
 
 const h_a = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -132,7 +130,7 @@ const protected_script_plain_output =
 const protected_pubkey_output =
   #"a200581d6811111111111111111111111111111111111111111111111111111111018200a0"
 
-/// The four descriptor-yield script hashes, in `descriptor_roles` order.
+/// The four descriptor-yield script hashes, in `descriptor_role` order.
 const scan_facts_yield_hash =
   #"10101010101010101010101010101010101010101010101010101010"
 
@@ -147,7 +145,7 @@ const value_summary_yield_hash =
 
 fn role_pairs() -> List<(ByteArray, ByteArray)> {
   list.zip(
-    roles.descriptor_roles(),
+    list.map([0, 1, 2, 3], roles.descriptor_role),
     [
       scan_facts_yield_hash, reference_script_yield_hash,
       datum_summary_yield_hash, value_summary_yield_hash,
@@ -171,9 +169,7 @@ fn reward_redeemer() -> Data {
   redeemer
 }
 
-// ---------------------------------------------------------------------------
 // Terminal ledger-output-proof fixtures (the lib descriptor test's walk)
-// ---------------------------------------------------------------------------
 
 fn one_chunk_material(
   output_index: Int,
@@ -395,9 +391,7 @@ fn address_of(output: ByteArray) {
   midgard_address
 }
 
-// ---------------------------------------------------------------------------
 // Stage-five ScriptSources frames and the one-step fixtures over them
-// ---------------------------------------------------------------------------
 
 /// A canonical 28-item stage-five ScriptSources witness: one committed output
 /// (count 1), cursor as given, everything unrelated at its smallest honest
@@ -645,9 +639,7 @@ fn rejecting_fixture(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Resolution states, redeemers and the L1 transaction
-// ---------------------------------------------------------------------------
 
 fn auxiliary_of(f: FinalizeFixtureV1) -> Data {
   let auxiliary: Data = LedgerOutputProofFinalizeWitness {
@@ -841,9 +833,7 @@ fn run_value_summary_yield(tx: l1.Transaction) -> Bool {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Wire layout and prepare routing
-// ---------------------------------------------------------------------------
 
 type FinalizeWireMirrorV1 {
   VerifyOutputProofFinalizeMirror {
@@ -973,9 +963,7 @@ test prepare_routes_output_proof_finalize_to_slot_three() {
   }
 }
 
-// ---------------------------------------------------------------------------
 // The honest finalize and its refusals
-// ---------------------------------------------------------------------------
 
 /// The honest leaf-summary attachment step (canonical group [2, 3]): the
 /// dispatcher records both fact commitments and each leaf yield attests its
@@ -1308,9 +1296,7 @@ test yield_refuses_two_dispatcher_inputs() fail {
   run_scan_facts_yield(finalize_tx(f, redeemer, group_pairs(2), [second]))
 }
 
-// ---------------------------------------------------------------------------
 // One successor per attachment step
-// ---------------------------------------------------------------------------
 
 /// The canonical index of the attachment group `group`.
 fn group_index_of(group: List<Int>) -> Int {
@@ -1546,9 +1532,7 @@ test fact_attach_scan_group_refuses_substituted_datum_claim() {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Census: who funds and who signs each move
-// ---------------------------------------------------------------------------
 //
 // A lone thread input pays up to the cap and no more; beside another input the
 // thread keeps its value. The finalize dispatcher only ever awards, so anyone

@@ -4,6 +4,7 @@
  * typed encoder cannot write, and a map that repeats a key, which decoding
  * collapses. The redeemers carry the committed bytes as committed.
  */
+import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it, vi } from "vitest";
 
@@ -58,19 +59,35 @@ type Scenario = Awaited<ReturnType<typeof setupWithdrawalMistagScenario>>;
 
 const convict = async (harness: Harness, scenario: Scenario) => {
   const published = await publishWithdrawalMistagScripts({ harness });
+  for (const m of published.publicationMeasurements) {
+    expect(m.l1ByteMargin).toBeGreaterThanOrEqual(1_024);
+  }
   const lifecycle = await driveWithdrawalMistagToFraud({
     harness,
     scenario,
     refs: published.refs,
   });
-  const fraud = await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.withdrawalMistag.fraudProof.spendingScriptAddress,
-    lifecycle.fraud.fraudProofUnit,
-  );
+  const fraudProof = () =>
+    expectSingleUtxoWithUnit(
+      harness.proverLucid,
+      harness.withdrawalMistag.fraudProof.spendingScriptAddress,
+      lifecycle.fraud.fraudProofUnit,
+    );
+  const fraud = await fraudProof();
   expect(fraud.assets[lifecycle.fraud.fraudProofUnit]).toBe(1n);
+  expect(outRefLabel(fraud)).toBe(lifecycle.fraud.fraudProofOutRef);
   const removal = await removeWithdrawalMistagBlock({ harness, scenario });
   expect(removal.fraudCategory).toBe("withdrawalMistag");
+  expect(removal.fraudCategoryId).toBe("00000014");
+  await expect(
+    harness.proverLucid.utxosAtWithUnit(
+      harness.contracts.stateQueue.spendingScriptAddress,
+      scenario.setup.stateQueueBlockUnit,
+    ),
+  ).resolves.toHaveLength(0);
+  expect(outRefLabel(await fraudProof())).toBe(
+    lifecycle.fraud.fraudProofOutRef,
+  );
 };
 
 describe("withdrawal-mistag over a committed l1_datum the typed encoder cannot reproduce", () => {

@@ -308,9 +308,6 @@ describe("outputReferenceScriptDecoding forced rejection of an absent output", (
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent output reference (${MAX_OUTPUT_COUNT.toString()} outputs, coordinate ${outputIndex.toString()}): step-01 mem=${s1.measurement.executionMemory.toString()} cpu=${s1.measurement.executionSteps.toString()}; step-02 mem=${s2.measurement.executionMemory.toString()} cpu=${s2.measurement.executionSteps.toString()}; step-06 mem=${s6.measurement.executionMemory.toString()} cpu=${s6.measurement.executionSteps.toString()}`,
-      );
       await stages.remove(block.headerHash);
     },
     1_800_000,

@@ -162,10 +162,3 @@ export const MinAdaStep04ArgsSchema = Data.Object({
 export const MinAdaStep04SpendRedeemerSchema = faultProofStepRedeemerSchema(
   MinAdaStep04ArgsSchema,
 );
-
-export const MIN_ADA_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03",
-  "step_04",
-] as const;

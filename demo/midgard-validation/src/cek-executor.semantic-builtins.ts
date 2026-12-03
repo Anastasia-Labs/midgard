@@ -1,13 +1,11 @@
+import { sameBytes } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import { type MidgardCekConstantType } from "./cek-constant.js";
 import {
   buildMidgardCekDataConstrNode,
   buildMidgardCekDataListNode,
 } from "./cek-data-tree.js";
-import {
-  type Bytes,
-  sameBytes,
-} from "./cek-executor.build-midgard-cek-execution-graph.js";
+import { type Bytes } from "./cek-executor.build-midgard-cek-execution-graph.js";
 import {
   spliceMidgardCekListHead,
   spliceMidgardCekListTail,

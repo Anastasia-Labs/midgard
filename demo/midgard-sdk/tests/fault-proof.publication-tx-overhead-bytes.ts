@@ -71,7 +71,6 @@ export const txInclusionArgs = {
   l2_transaction_source_cbor: "80",
   transactions_phas_root: h32,
   tx_membership_proof: proof,
-  inclusion_proof_script_withdraw_redeemer_index: 3n,
 };
 
 export const roundTrip = <A>(

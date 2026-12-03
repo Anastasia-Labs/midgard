@@ -27,9 +27,7 @@ import { nativeScriptDecodingOutpointKey } from "../../src/native-script-decodin
 import type { SubmitStep01TxInclusion } from "../../src/step-support.js";
 import { type TransitionTraceReconstruction } from "../../src/transition-trace/reconstruct.js";
 
-// ---------------------------------------------------------------------------
 // Reference-script item payloads (§8.2's "handful of nodes")
-// ---------------------------------------------------------------------------
 
 /** The single key hash every fixture native script signs under. */
 export const DECODING_SIGNER_KEY = Buffer.alloc(28, 0x55);
@@ -85,9 +83,7 @@ export const decodingCanonicalItem = (): Buffer =>
 export const decodingPlutusItem = (): Buffer =>
   Buffer.from("82034401020304", "hex");
 
-// ---------------------------------------------------------------------------
 // Pre-state ledger trie
-// ---------------------------------------------------------------------------
 
 export const LEDGER_OUTPUT_ADDRESS = Buffer.concat([
   Buffer.from([0x60]),
@@ -182,9 +178,7 @@ export const buildDecodingLedgerFixture = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // The committed block
-// ---------------------------------------------------------------------------
 
 /** A minimal native transaction with the named spend/reference input items. */
 export const decodingSubjectTransaction = ({

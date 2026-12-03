@@ -33,7 +33,7 @@
     "stress-corpus-generate": "pnpm run build && node dist/index.js stress-corpus-generate",
     "stress-corpus-verify": "pnpm run build && node dist/index.js stress-corpus-verify",
     "e2e-stress-l2-throughput": "pnpm run build && node dist/index.js e2e-stress-l2-throughput",
-    "test:isolated-chain:assets": "node --test devnet/isolated-chain/tests/assets.test.mjs devnet/isolated-chain/tests/custom-chain-config.test.mjs devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
+    "test:isolated-chain:assets": "node --test devnet/isolated-chain/tests/assets.test.mjs devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
     "test:e2e-reliability": "export NODE_ENV='emulator' && vitest run tests/e2e-service-supervisor.test.ts tests/e2e-runner.test.ts tests/e2e-summary.test.ts --disableConsoleIntercept",
     "test": "node ../scripts/package-test.mjs",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build"

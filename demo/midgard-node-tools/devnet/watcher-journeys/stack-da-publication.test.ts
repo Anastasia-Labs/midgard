@@ -255,11 +255,7 @@ describe("producer-path DA publication on an attached stack", () => {
     ).toBe(true);
   });
 
-  it.each([
-    "deployment_fingerprint_mismatch",
-    "payload_schema_version_mismatch",
-    "payload_too_large",
-  ])(
+  it.each(["deployment_fingerprint_mismatch", "payload_too_large"])(
     "fails a refusal drill a peer rejects for how it was delivered (%s), keeping every peer's code",
     async (reasonCode) => {
       const { l1, outcome } = publishAs(

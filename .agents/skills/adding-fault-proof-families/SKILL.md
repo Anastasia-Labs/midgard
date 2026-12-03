@@ -87,7 +87,7 @@ is stated next to it.
    that trace. Local preflight's `traced-refusals` check runs the pin files a
    changed validator reaches.
    `assertCompleteLifecycleCoverage`
-   (`src/testing/complete-lifecycle.ts`) fails a lifecycle missing any of
+   (`tests/support/lifecycle-coverage.ts`) fails a lifecycle missing any of
    the seven `COMPLETE_LIFECYCLE_BASE_SCENARIOS`, but only in tests that opt in
    through `createLifecycleCoverageRecorder`: 13 test files as of
    2026-11-23. No test maps each validator to its passing and failing
@@ -176,12 +176,11 @@ by package with what enforces it. Read it before step 2, and again whenever a
 6. **Write the fault-proofs family.** `src/<kebab>/` (scan, replay, submit
    steps, workflow; witness roles from the shared sets in
    `workflow/family-definition.ts`), a `FRAUD_PROOF_CLASSIFICATION_RULES`
-   entry at the category's catalogue position, a `missingRows` adapter row,
-   the reason disposition, complete-replay wiring, and the family record in
+   entry at the category's catalogue position, the reason disposition,
+   complete-replay wiring, and the family record in
    `FAMILY_APPLICATION_REGISTRY` (derived for linear and cursor families).
    Cancel goes through `buildLinearFaultCancel`; add no per-family copy.
-   Done when `classification-rule`, `adapter-registration` and
-   `application-record` are `OK`.
+   Done when `classification-rule` and `application-record` are `OK`.
 7. **Prove both polarities in the emulator.** A lifecycle test that proves the
    real fault through the permanent proof token and removal, refuses honest
    and substituted evidence with `expectOnchainRefusal`, and covers cancel and

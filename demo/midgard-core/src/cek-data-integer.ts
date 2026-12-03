@@ -39,7 +39,7 @@ export const MidgardCekDataIntegerStages = Object.freeze({
   Measure: 3,
 } as const);
 
-export type MidgardCekDataIntegerStage =
+type MidgardCekDataIntegerStage =
   (typeof MidgardCekDataIntegerStages)[keyof typeof MidgardCekDataIntegerStages];
 
 /**
@@ -57,19 +57,19 @@ export type MidgardCekDataIntegerControl = {
   readonly blob: MidgardCekSourceBlobControl | null;
 };
 
-export type MidgardCekDataIntegerSummary = {
+type MidgardCekDataIntegerSummary = {
   readonly root: Buffer;
   readonly cborLength: bigint;
   readonly memory: bigint;
 };
 
-export type MidgardCekDataIntegerTraceStep = {
+type MidgardCekDataIntegerTraceStep = {
   readonly control: MidgardCekDataIntegerControl;
   readonly sourceBytes: Buffer | null;
   readonly next: MidgardCekDataIntegerControl;
 };
 
-export type MidgardCekDataIntegerTrace = {
+type MidgardCekDataIntegerTrace = {
   readonly initial: MidgardCekDataIntegerControl;
   readonly steps: readonly MidgardCekDataIntegerTraceStep[];
   readonly terminal: MidgardCekDataIntegerControl;

@@ -90,7 +90,6 @@ type BenchmarkReport = {
     warmupRuns: number;
     smallMeasuredRuns: number;
     largeMeasuredRuns: number;
-    phaseAConcurrency: number;
     expectedNetworkId: string;
     minFeeA: string;
     minFeeB: string;
@@ -130,7 +129,6 @@ const phaseAConfig = {
   expectedNetworkId: EXPECTED_NETWORK_ID,
   minFeeA: MIN_FEE_A,
   minFeeB: MIN_FEE_B,
-  concurrency: PHASE_A_CONCURRENCY,
 } as const;
 
 /**
@@ -414,7 +412,6 @@ describe("validation benchmark", () => {
         warmupRuns: WARMUP_RUNS,
         smallMeasuredRuns: SMALL_MEASURED_RUNS,
         largeMeasuredRuns: LARGE_MEASURED_RUNS,
-        phaseAConcurrency: PHASE_A_CONCURRENCY,
         expectedNetworkId: EXPECTED_NETWORK_ID.toString(),
         minFeeA: MIN_FEE_A.toString(),
         minFeeB: MIN_FEE_B.toString(),

@@ -9,7 +9,6 @@ export * from "../active-operators.js";
 export * from "../bounty-routing.js";
 export * from "../canonical-plutus-data-stream.js";
 export * from "../cardano-addresses.js";
-export * from "../cbor.js";
 export * from "../common.js";
 export * from "../correction-lock.js";
 export * from "../da-availability-state.js";

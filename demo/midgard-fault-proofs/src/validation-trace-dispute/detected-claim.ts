@@ -3,8 +3,6 @@
  * its pre-state ledger over the admitted predecessor from the block's one
  * walk the detector advanced, and its honest trace. */
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import { ledgerBeforeStep } from "../event-ledger.ledger.js";
 import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
@@ -16,11 +14,8 @@ import type {
 import { completeCanonicalReplayPredecessorStoreLedger } from "../workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { VALIDATION_TRACE_VIOLATION_ID } from "../workflow/complete-replay.detect-accepted-transaction-faults.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
-import { sameJson, type WorkflowJsonObject } from "../workflow/identity.js";
-import {
-  encodeValidationTraceDisputeArtifact,
-  parseValidationTraceDisputeArtifact,
-} from "./artifact.js";
+import type { WorkflowJsonObject } from "../workflow/identity.js";
+import { encodeValidationTraceDisputeArtifact } from "./artifact.js";
 import {
   buildValidationTraceClaimMaterial,
   validationTraceClaimBuildHeld,
@@ -128,56 +123,4 @@ export const prepareValidationTraceArtifact = async ({
     headerHash: evidence.headerHash,
     material,
   });
-};
-
-/**
- * Checks a durable artifact against this replay: it must be exactly the
- * artifact of one validation-trace detection of the block. Not necessarily
- * the selected one: an earlier event held when the workflow started may
- * since have been proven to fail too, and the started claim stays valid.
- */
-export const validateValidationTraceArtifact = async ({
-  evidence,
-  context,
-  classification,
-  artifact,
-  l1SlotConfig,
-  onMaterial,
-}: {
-  readonly evidence: CanonicalBlockEvidence;
-  readonly context: CompleteCanonicalReplayContext | undefined;
-  readonly classification: FaultClassification;
-  readonly artifact: WorkflowJsonObject;
-  readonly l1SlotConfig: L1SlotConfig;
-  /** Receives the material of the artifact, once it matches. */
-  readonly onMaterial?: (material: ValidationTraceClaimMaterial) => void;
-}): Promise<void> => {
-  const { eventKeyCbor } = parseValidationTraceDisputeArtifact(artifact);
-  const named = classification.detections.find(
-    ({ violationId, subjectEventKeyCbors: [subject] }) =>
-      violationId === VALIDATION_TRACE_VIOLATION_ID &&
-      evidence.reconstruction.sourceEvents.some(
-        (event) =>
-          event.fingerprint === subject &&
-          Data.to(event.eventKey, SDK.EventKey) === eventKeyCbor,
-      ),
-  );
-  const built: { material?: ValidationTraceClaimMaterial } = {};
-  const rebuilt =
-    named === undefined
-      ? undefined
-      : await prepareValidationTraceArtifact({
-          evidence,
-          context,
-          classification: { ...classification, selected: named },
-          l1SlotConfig,
-          onMaterial: (material) => {
-            built.material = material;
-          },
-        });
-  if (rebuilt === undefined || !sameJson(rebuilt, artifact))
-    throw new Error(
-      "validation-trace artifact differs from this evidence's replay",
-    );
-  if (built.material !== undefined) onMaterial?.(built.material);
 };

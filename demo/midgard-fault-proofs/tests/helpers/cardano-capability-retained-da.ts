@@ -18,10 +18,8 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { fixtureValidationTrace } from "../../../da-committee-node/tests/helpers.validation-trace.js";
-import {
-  buildCountedRoot,
-  keyValuePhasRootWithCount,
-} from "../../src/transition-trace/phas.js";
+import { keyValuePhasRootWithCount } from "../../src/transition-trace/phas.js";
+import { countedEntriesRoot } from "./canonical-block-evidence-fixture.js";
 
 const hash28 = (byte: number): string =>
   byte.toString(16).padStart(2, "0").repeat(28);
@@ -46,18 +44,6 @@ const sorted = (
 ): SDKDa.DaPayloadEntry[] =>
   [...entries].sort(([left], [right]) =>
     left < right ? -1 : left > right ? 1 : 0,
-  );
-
-const countedRoot = (
-  domain: Parameters<typeof buildCountedRoot>[0],
-  entries: readonly SDKDa.DaPayloadEntry[],
-) =>
-  buildCountedRoot(
-    domain,
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
   );
 
 export type StrictRetainedDaPairFixture = {
@@ -217,21 +203,24 @@ export const buildStrictRetainedDaPairFixture = async ({
   ];
   const validationTraces = validationTraceMembers.map(({ entry }) => entry);
   const roots = {
-    withdrawals: await countedRoot(SDK.ROOT_DOMAINS.withdrawals, []),
-    forcedTransactions: await countedRoot(
+    withdrawals: await countedEntriesRoot(SDK.ROOT_DOMAINS.withdrawals, []),
+    forcedTransactions: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forcedTransactions,
     ),
-    transactions: await countedRoot(
+    transactions: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
       transactions,
     ),
-    deposits: await countedRoot(SDK.ROOT_DOMAINS.deposits, []),
-    transitionTrace: await countedRoot(
+    deposits: await countedEntriesRoot(SDK.ROOT_DOMAINS.deposits, []),
+    transitionTrace: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       transitionTrace,
     ),
-    eventToStep: await countedRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+    eventToStep: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.eventToStep,
+      eventToStep,
+    ),
   };
   const counts: SDKDa.DaPayloadCounts = {
     withdrawalCount: 0n,
@@ -245,12 +234,12 @@ export const buildStrictRetainedDaPairFixture = async ({
   const header: SDK.Header = {
     prevUtxosRoot: utxoRoot.root,
     utxosRoot: utxoRoot.root,
-    withdrawalsRoot: roots.withdrawals.root,
-    forcedTransactionsRoot: roots.forcedTransactions.root,
-    transactionsRoot: roots.transactions.root,
-    depositsRoot: roots.deposits.root,
-    transitionTraceRoot: roots.transitionTrace.root,
-    eventToStepRoot: roots.eventToStep.root,
+    withdrawalsRoot: roots.withdrawals,
+    forcedTransactionsRoot: roots.forcedTransactions,
+    transactionsRoot: roots.transactions,
+    depositsRoot: roots.deposits,
+    transitionTraceRoot: roots.transitionTrace,
+    eventToStepRoot: roots.eventToStep,
     ...counts,
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members and their count.

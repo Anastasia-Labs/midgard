@@ -44,10 +44,7 @@ import {
 } from "../src/transition-trace.js";
 import { DepositDatum } from "../src/user-events/deposit.js";
 import { type EventHistoryPayload } from "../src/user-events/history.js";
-import {
-  eventHistoryCommitment,
-  opensEventHistoryCommitment,
-} from "../src/user-events/history-proof.js";
+import { eventHistoryCommitment } from "../src/user-events/history-proof.js";
 
 // ## Fixture twins
 //
@@ -388,20 +385,6 @@ describe("deposit retained history opening", () => {
         Data.to(opening, FabricatedDepositAuthenticContentOpening),
       ),
     ).toBe(HISTORY_OPENING_CBOR);
-    expect(
-      opensEventHistoryCommitment(
-        HISTORY_COMMITMENT,
-        HISTORY_PAYLOAD,
-        ORIGINAL_ASSETS,
-      ),
-    ).toBe(true);
-    expect(
-      opensEventHistoryCommitment(
-        HISTORY_COMMITMENT,
-        HISTORY_PAYLOAD,
-        new Map([["", new Map([["", 1n]])]]),
-      ),
-    ).toBe(false);
   });
   it("classifies timing independently of content fidelity", () => {
     for (const time of [HEADER_START_TIME, HEADER_END_TIME + 1n]) {

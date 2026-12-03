@@ -102,10 +102,7 @@ export const verifyCommitteePromiseCausalPolicy = (
   try {
     const artifact = input.artifact;
     envelopeId = committeePromiseCausalPolicyDigest(artifact);
-    if (
-      !hash(input.trustedPolicyDigest) ||
-      envelopeId !== input.trustedPolicyDigest
-    )
+    if (envelopeId !== input.trustedPolicyDigest)
       throw new Error("trusted_causal_policy_digest_mismatch");
     if (
       artifact.schemaVersion !== 3 ||

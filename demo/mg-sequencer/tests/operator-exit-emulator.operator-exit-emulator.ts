@@ -268,18 +268,6 @@ describe("operator exit emulator", () => {
     );
   }, 600_000);
 
-  // `bond_unlock_time: Some(_)` is unreachable from the operator-exit
-  // endpoints alone: `ActivateOperator` pins the inserted active node to
-  // `bond_unlock_time: None`, and both `RetireOperator` handlers copy that
-  // value verbatim and cross-check it. A hold is only ever written by the
-  // active-operators `UpdateBondHoldNewState` spend (which requires a
-  // state-queue `CommitBlockHeader` mint) or `UpdateBondHoldNewSettlement`
-  // (which requires a settlement `AttachResolutionClaim` spend). Setup once
-  // either is available here: commit a block as the operator so its active
-  // node carries a hold, retire it, then attempt recovery inside the hold and
-  // expect the `is_entirely_after(bond_unlock_time)` check to refuse it.
-  it.todo("refuses bond recovery before the bond unlock time");
-
   it("refuses bond recovery that the retired operator did not sign", async () => {
     const fixture = await initOperatorExitFixture();
     const { lucid, contracts, operatorKeyHash, emulator } = fixture;

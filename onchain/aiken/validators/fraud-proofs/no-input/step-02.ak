@@ -52,14 +52,6 @@ validator main(
 // all — and because the read is arithmetic, selecting input 295 costs what
 // selecting input 0 costs.
 
-fn prev_utxos_root() -> ByteArray {
-  fixture.challenged_block_v1().header.prev_utxos_root
-}
-
-fn transactions_root() -> ByteArray {
-  fixture.challenged_block_v1().transactions_phas_root
-}
-
 fn run_step_02(
   block: fixture.NativeBlockFixtureV1,
   carried_inputs: List<MidgardTxInput>,
@@ -125,7 +117,6 @@ fn run_step_02(
         claimed_inputs_opening: None,
         event_membership: carriage_fixture.direct_carried_membership_v1(
           claim.event_to_step_membership,
-          0,
         ),
       },
     ),

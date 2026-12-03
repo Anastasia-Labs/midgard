@@ -127,10 +127,9 @@ Enforced by `.agents/skills/running-the-devnet/scripts/devnet-wait.mjs` and its
 tests [ci: Agent Skills CI/Test scripts shipped inside skills]. Blind spots, stated
 so you do not over-read a result:
 
-- It sends no credentials. The watcher's `/v1/status` needs a bearer and
-  answers 401 without one, so it reads as permanently unready. The watcher's compose
-  healthchecks accept 401 too, so they prove bar 2 only; watcher readiness
-  needs the operations bearer.
+- It sends no credentials; the watcher operations server checks none. The
+  watcher's compose healthcheck proves bar 2 only; `/readyz` shows watcher
+  readiness.
 - Log scanning starts at each file's size when the wait starts, and matches
   only the fatal lines listed in the script (`DEFAULT_FATAL_PATTERNS`), plus
   any `--fatal-pattern`. A `listen` that dies on another error leaves no

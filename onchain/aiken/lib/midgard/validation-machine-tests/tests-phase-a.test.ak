@@ -385,9 +385,10 @@ test canonical_decode_rejects_a_wrong_claimed_successor() {
     // succession, or the budget is what rejects it.
     vm_shared.structural_transition_is_valid(pre, transition),
     // Conjunct 3 is the sole falsifier, and it falsifies through the item arm.
-    !vm_one_step.verify_canonical_decode_semantics_v1(
+    !vm_canonical_decode.verify_canonical_decode(
       pre,
-      vm_machine_types.ValidationOneStepEvidenceV1 { transition, auxiliary },
+      transition,
+      auxiliary,
       inline_field_door(),
     ),
     // Inside the item arm the source binds, the observation is consistent (the

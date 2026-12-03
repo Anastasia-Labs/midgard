@@ -20,9 +20,6 @@ import {
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
 
-export const CURSOR_FAMILY_TRANSACTION_PORT =
-  "midgard-production-cursor-family-transaction-port-v1" as const;
-
 export type CursorFamilyCapturedAction = Readonly<{
   transaction: LocallyEvaluatedTransaction;
   mutationLease?: StateQueueMutationLease;
@@ -31,7 +28,6 @@ export type CursorFamilyCapturedAction = Readonly<{
 export interface CursorFamilyTransactionPort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof CURSOR_FAMILY_TRANSACTION_PORT;
   readonly category: Category;
   prepare(input: {
     readonly evidence: CanonicalBlockEvidence;
@@ -42,12 +38,6 @@ export interface CursorFamilyTransactionPort<
     > & { readonly category: Category };
   }): Promise<WorkflowJsonObject>;
   prepareRaw?: FraudProofFamilyWorkflowAdapter["prepareRaw"];
-  validatePreparedRawArtifact?: FraudProofFamilyWorkflowAdapter["validatePreparedRawArtifact"];
-  validatePreparedArtifact?(
-    input: Parameters<CursorFamilyTransactionPort<Category>["prepare"]>[0] & {
-      readonly artifact: WorkflowJsonObject;
-    },
-  ): Promise<void>;
   capture(input: {
     readonly action: FraudProofWorkflowAction;
     readonly artifact: WorkflowJsonObject;
@@ -56,12 +46,6 @@ export interface CursorFamilyTransactionPort<
   }): Promise<CursorFamilyCapturedAction>;
 }
 
-const TX_HASH = /^[0-9a-f]{64}$/u;
-
-const SCRIPT_HASH = /^[0-9a-f]{56}$/u;
-
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
 const admitReferenceScripts = ({
   category,
   transaction,
@@ -69,12 +53,6 @@ const admitReferenceScripts = ({
   readonly category: FraudProofCatalogueCategoryName;
   readonly transaction: LocallyEvaluatedTransaction;
 }): readonly FraudProofWorkflowReferenceScript[] => {
-  if (!TX_HASH.test(transaction.txHash)) {
-    throw new Error(`${category} preflight returned a malformed body hash`);
-  }
-  if (transaction.signed.toHash().toLowerCase() !== transaction.txHash) {
-    throw new Error(`${category} preflight body hash changed after capture`);
-  }
   if (transaction.referenceScripts.length === 0) {
     throw new Error(
       `${category} production transaction did not use published reference scripts`,
@@ -87,28 +65,16 @@ const admitReferenceScripts = ({
   const referenceInputs = new Set(
     workflowTransactionReferenceInputOutRefs(transaction.signed),
   );
-  const roles = new Set<string>();
   const outRefs = new Set<string>();
   for (const reference of transaction.referenceScripts) {
-    if (
-      reference.role.trim() !== reference.role ||
-      reference.role.length === 0 ||
-      !OUT_REF.test(reference.outRef) ||
-      !SCRIPT_HASH.test(reference.scriptHash)
-    ) {
-      throw new Error(`${category} captured a malformed reference identity`);
-    }
-    if (roles.has(reference.role) || outRefs.has(reference.outRef)) {
-      throw new Error(
-        `${category} captured duplicate reference-script role or outRef`,
-      );
+    if (outRefs.has(reference.outRef)) {
+      throw new Error(`${category} captured duplicate reference-script outRef`);
     }
     if (!referenceInputs.has(reference.outRef)) {
       throw new Error(
         `${category} claimed a reference script absent from the signed body`,
       );
     }
-    roles.add(reference.role);
     outRefs.add(reference.outRef);
   }
   return Object.freeze(

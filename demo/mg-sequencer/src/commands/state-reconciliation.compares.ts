@@ -1,10 +1,6 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { type Assets } from "@lucid-evolution/lucid";
 
-// ---------------------------------------------------------------------------
-// Report model
-// ---------------------------------------------------------------------------
-
 export type CheckStatus = "PASS" | "FAIL" | "SKIPPED";
 
 export const STATE_RECONCILIATION_CHECK_IDS = [
@@ -78,10 +74,6 @@ export const COMPARES: Record<CheckId, string> = {
   "da-attestation":
     "on-chain DA commitment and availability challenge status of every unmerged L1 state-queue header (provider)",
 };
-
-// ---------------------------------------------------------------------------
-// Evaluator input model (plain data; hex strings throughout)
-// ---------------------------------------------------------------------------
 
 export type HeaderRoots = {
   readonly utxos: string;

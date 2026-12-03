@@ -128,7 +128,7 @@ const buildScenario = async () => {
       hubOracleMint: { scriptHash: harness.contracts.hubOracle.policyId },
     },
     definition: {
-      headerHash: init.result.fraudulentHeaderHash,
+      headerHash: init.fraudulentHeaderHash,
       stateQueue: { policyId: harness.contracts.stateQueue.policyId },
     },
     fieldPreimageCertificate: {
@@ -152,10 +152,8 @@ const buildScenario = async () => {
     lucid: harness.proverLucid,
     signer: harness.proverSigner,
     referenceScripts,
+    fieldGrammar: grammar.fieldGrammar,
   });
-  expect(config.fieldGrammar.certificateReferenceScriptUtxo).toBe(
-    grammar.referenceScriptUtxo,
-  );
 
   let stage: TransactionOutputNonCanonicalStage = {
     fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
@@ -170,12 +168,12 @@ const buildScenario = async () => {
   stage = {
     ...stage,
     threadUtxo: await registered.threadUtxoOf(
-      init.result.txHash,
-      init.result.firstStepOutputIndex,
+      init.txHash,
+      init.firstStepOutputIndex,
     ),
     threadToken: {
-      unit: init.result.computationThreadUnit,
-      fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+      unit: init.computationThreadUnit,
+      fraudulentHeaderHash: init.fraudulentHeaderHash,
     },
     stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
     acceptedInclusion: inclusion,

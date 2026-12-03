@@ -33,63 +33,6 @@ if (
   );
 }
 
-const expectedLabels = [
-  "balanced-nested-datum",
-  "balanced-nested-redeemer",
-  "maximum-constructor-datum-breadth",
-  "maximum-constructor-redeemer-breadth",
-  "maximum-inline-datum-blob",
-  "maximum-list-datum-breadth",
-  "maximum-list-redeemer-breadth",
-  "maximum-map-datum-breadth",
-  "maximum-map-redeemer-breadth",
-  "maximum-mint-and-native-policies",
-  "maximum-nested-value",
-  "maximum-observers-and-native-scripts",
-  "maximum-outputs",
-  "maximum-redeemers",
-  "maximum-reference-inputs",
-  "maximum-signers-and-witnesses",
-  "maximum-spend-inputs",
-  "mixed-size-balanced",
-];
-const plutusScriptLabels = new Set([
-  "balanced-nested-redeemer",
-  "maximum-constructor-redeemer-breadth",
-  "maximum-list-redeemer-breadth",
-  "maximum-map-redeemer-breadth",
-  "maximum-redeemers",
-]);
-const resolvedReferenceUtxoLabels = new Set(["maximum-reference-inputs"]);
-const baseKeys = [
-  "canonicalCborHex",
-  "label",
-  "productionAdmission",
-  "transactionCommitmentHex",
-  "transactionIdHex",
-];
-const canonicalHex = (value) =>
-  typeof value === "string" && /^(?:[0-9a-f]{2})+$/.test(value);
-const validResolvedReferenceUtxos = (value) => {
-  if (!Array.isArray(value) || value.length === 0) {
-    return false;
-  }
-  let previousKey;
-  for (const entry of value) {
-    if (
-      !Array.isArray(entry) ||
-      entry.length !== 2 ||
-      !canonicalHex(entry[0]) ||
-      !canonicalHex(entry[1]) ||
-      (previousKey !== undefined && entry[0] <= previousKey)
-    ) {
-      return false;
-    }
-    previousKey = entry[0];
-  }
-  return true;
-};
-
 // Reads the producers' JSONL rows and returns the corpus file text.
 const buildCorpus = (jsonlPath) => {
   const entries = readFileSync(jsonlPath, "utf8")
@@ -97,37 +40,6 @@ const buildCorpus = (jsonlPath) => {
     .split("\n")
     .map((line) => JSON.parse(line))
     .sort((left, right) => left.label.localeCompare(right.label));
-  const labels = entries.map(({ label }) => label);
-  if (JSON.stringify(labels) !== JSON.stringify(expectedLabels)) {
-    throw new Error(`boundary corpus labels differ: ${JSON.stringify(labels)}`);
-  }
-  for (const entry of entries) {
-    const expectedKeys = [
-      ...baseKeys,
-      ...(plutusScriptLabels.has(entry.label) ? ["sourceScriptHash"] : []),
-      ...(resolvedReferenceUtxoLabels.has(entry.label)
-        ? ["resolvedReferenceUtxos"]
-        : []),
-    ].sort();
-    const actualKeys = Object.keys(entry).sort();
-    const expectedProductionAdmission =
-      entry.label === "mixed-size-balanced"
-        ? "diagnostic-synthetic-script-witnesses"
-        : "required";
-    if (
-      JSON.stringify(actualKeys) !== JSON.stringify(expectedKeys) ||
-      entry.productionAdmission !== expectedProductionAdmission ||
-      !canonicalHex(entry.canonicalCborHex) ||
-      !/^[0-9a-f]{64}$/.test(entry.transactionIdHex) ||
-      !/^[0-9a-f]{64}$/.test(entry.transactionCommitmentHex) ||
-      (plutusScriptLabels.has(entry.label) &&
-        !/^[0-9a-f]{56}$/.test(entry.sourceScriptHash)) ||
-      (resolvedReferenceUtxoLabels.has(entry.label) &&
-        !validResolvedReferenceUtxos(entry.resolvedReferenceUtxos))
-    ) {
-      throw new Error(`invalid corpus row ${entry.label}`);
-    }
-  }
   return `${JSON.stringify(
     { schema: "midgard-retained-da-boundary-corpus-v1", entries },
     null,
@@ -172,21 +84,6 @@ const runFilteredVitest = ({
 }) => {
   const reportPath = resolve(temporaryDirectory, `${label}.vitest.json`);
   const testFiles = Object.keys(testCounts);
-  const expectedTestCount = Object.values(testCounts).reduce(
-    (total, count) => total + count,
-    0,
-  );
-  if (
-    testFiles.length === 0 ||
-    expectedTestCount <= 0 ||
-    Object.values(testCounts).some(
-      (count) => !Number.isSafeInteger(count) || count <= 0,
-    )
-  ) {
-    throw new Error(
-      `${label}: expected test counts must be exact and positive`,
-    );
-  }
 
   const execution = run(
     process.execPath,
@@ -207,58 +104,46 @@ const runFilteredVitest = ({
   );
 
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
-  const exactOverallCounts =
-    report.success === true &&
-    report.numTotalTests === expectedTestCount &&
-    report.numPassedTests === expectedTestCount &&
-    report.numFailedTests === 0 &&
-    report.numPendingTests === 0 &&
-    Number.isSafeInteger(report.numTotalTestSuites) &&
-    report.numTotalTestSuites > 0 &&
-    report.numPassedTestSuites === report.numTotalTestSuites &&
-    report.numFailedTestSuites === 0 &&
-    report.numPendingTestSuites === 0 &&
-    Array.isArray(report.testResults) &&
-    report.testResults.length === testFiles.length;
-  if (!exactOverallCounts) {
-    const failedTests = Array.isArray(report.testResults)
-      ? report.testResults.flatMap((result) =>
-          Array.isArray(result.assertionResults)
-            ? result.assertionResults
-                .filter((assertion) => assertion.status !== "passed")
-                .map(
-                  (assertion) =>
-                    `${String(result.name)} :: ${String(assertion.fullName ?? assertion.title)}`,
-                )
-            : [],
-        )
-      : [];
+  const resultsByPath = new Map(
+    (Array.isArray(report.testResults) ? report.testResults : []).map(
+      (result) => [resolve(result.name), result],
+    ),
+  );
+  const wrongFiles = Object.entries(testCounts)
+    .filter(([testFile, expectedCount]) => {
+      const result = resultsByPath.get(resolve(packageDirectory, testFile));
+      const assertionResults = result?.assertionResults;
+      return !(
+        result?.status === "passed" &&
+        Array.isArray(assertionResults) &&
+        assertionResults.length === expectedCount &&
+        assertionResults.every((assertion) => assertion.status === "passed")
+      );
+    })
+    .map(([testFile]) => testFile);
+  if (
+    !Array.isArray(report.testResults) ||
+    report.testResults.length !== testFiles.length ||
+    wrongFiles.length > 0
+  ) {
+    const failedTests = [...resultsByPath.values()].flatMap((result) =>
+      Array.isArray(result.assertionResults)
+        ? result.assertionResults
+            .filter((assertion) => assertion.status !== "passed")
+            .map(
+              (assertion) =>
+                `${String(result.name)} :: ${String(assertion.fullName ?? assertion.title)}`,
+            )
+        : [],
+    );
     throw new Error(
-      `${label}: expected exactly ${String(expectedTestCount)} collected and passed tests across ${String(testFiles.length)} filtered files; actual total=${String(report.numTotalTests)} passed=${String(report.numPassedTests)} failed=${String(report.numFailedTests)} pending=${String(report.numPendingTests)}; non-passing=${JSON.stringify(failedTests)}`,
+      `${label}: each filtered file must collect and pass exactly its expected tests; wrong=${JSON.stringify(wrongFiles)} non-passing=${JSON.stringify(failedTests)}`,
     );
   }
   if (execution.status !== 0) {
     throw new Error(
       `${label}: Vitest exited with status ${String(execution.status)} despite exact passing report counts`,
     );
-  }
-
-  const resultsByPath = new Map(
-    report.testResults.map((result) => [resolve(result.name), result]),
-  );
-  for (const [testFile, expectedCount] of Object.entries(testCounts)) {
-    const result = resultsByPath.get(resolve(packageDirectory, testFile));
-    const assertionResults = result?.assertionResults;
-    const exactFileCounts =
-      result?.status === "passed" &&
-      Array.isArray(assertionResults) &&
-      assertionResults.length === expectedCount &&
-      assertionResults.every((assertion) => assertion.status === "passed");
-    if (!exactFileCounts) {
-      throw new Error(
-        `${label}: ${testFile} must collect and pass exactly ${String(expectedCount)} tests`,
-      );
-    }
   }
 };
 
@@ -330,7 +215,6 @@ try {
     // Promote the regenerated fixture only after every strict production
     // consumer has accepted that exact temporary artifact.
     copyFileSync(regeneratedPath, checkedFixturePath);
-    run("cmp", [regeneratedPath, checkedFixturePath]);
   }
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });

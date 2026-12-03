@@ -46,7 +46,7 @@ import type { WatcherModule } from "./watcher-release.js";
  * first view; past a budget the node exits non-zero and the supervisor
  * restarts it. An hour covers those budgets and a first catch-up.
  */
-export const NODE_START_GRACE_MS = 60 * 60_000;
+const NODE_START_GRACE_MS = 60 * 60_000;
 
 export const supervisorPaths = (
   context: Pick<DeployContext, "layout">,

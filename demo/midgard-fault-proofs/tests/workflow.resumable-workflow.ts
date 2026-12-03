@@ -24,15 +24,18 @@ import {
   type CompleteCanonicalReplay,
 } from "../src/workflow/complete-replay.replay-context-identity.js";
 import { createDoubleSpendConstrainedWorkflowAdapter } from "../src/workflow/double-spend-adapter.create-double-spend-constrained-workflow-adapter.js";
+import { createDoubleSpendAuthenticatedL1TerminalVerifier } from "../src/workflow/double-spend-adapter.create-double-spend-raw-l1-observation-port.js";
 import { runOrResumeManifestBoundDoubleSpendWorkflow } from "../src/workflow/double-spend-adapter.create-manifest-bound-double-spend-workflow.js";
-import type { ManifestBoundDoubleSpendWorkflow } from "../src/workflow/double-spend-adapter.preflight-of.js";
+import type {
+  DoubleSpendConstrainedWorkflowAdapterConfig,
+  ManifestBoundDoubleSpendWorkflow,
+} from "../src/workflow/double-spend-adapter.preflight-of.js";
 import {
   computeFraudProofWorkflowId,
   FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
   type FraudProofWorkflowIdentity,
   type FraudProofWorkflowTerminal,
 } from "../src/workflow/identity.js";
-import { FRAUD_PROOF_WORKFLOW_SAFETY } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
 import { runFraudProofWorkflowFromRetainedDa } from "../src/workflow/orchestrator.run-fraud-proof-workflow-from-retained-da.js";
 import { StateQueueHeaderNotLiveError } from "../src/workflow/raw-l1-family-derivation.state-queue-topology.js";
@@ -126,20 +129,25 @@ describe("resumable workflow", () => {
           },
         },
       }));
+      const adapterConfig = {
+        l1: {
+          observeHeader,
+          observeRetainedHeader,
+          observe,
+          transactionConfirmed: async ({ txHash }: { txHash: string }) =>
+            txHash === REMOVAL_TX_HASH,
+        },
+      } as unknown as DoubleSpendConstrainedWorkflowAdapterConfig;
       const workflow = {
         binding: {
           hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
           definition: { headerHash: observation.headerHash },
         },
-        adapterConfig: {
-          l1: {
-            observeHeader,
-            observeRetainedHeader,
-            observe,
-            transactionConfirmed: async ({ txHash }: { txHash: string }) =>
-              txHash === REMOVAL_TX_HASH,
-          },
-        },
+        adapterConfig,
+        adapter: createDoubleSpendConstrainedWorkflowAdapter(adapterConfig),
+        terminalVerifier: createDoubleSpendAuthenticatedL1TerminalVerifier(
+          adapterConfig.l1,
+        ),
         releaseFinalityAuthority: releaseFinalityAuthority(),
       } as unknown as ManifestBoundDoubleSpendWorkflow;
       // One process across every run: the first sends both transactions,
@@ -465,7 +473,7 @@ describe("resumable workflow", () => {
     expect(result.identity).toMatchObject({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       category: "doubleSpend",
-      target: { kind: "state_queue_header", headerHash: evidence.headerHash },
+      target: { headerHash: evidence.headerHash },
     });
   });
 
@@ -671,7 +679,7 @@ describe("resumable workflow", () => {
       schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       category: "doubleSpend",
-      target: { kind: "state_queue_header", headerHash: "f4".repeat(28) },
+      target: { headerHash: "f4".repeat(28) },
     };
     const identities: FraudProofWorkflowIdentity[] = [
       base,
@@ -679,9 +687,8 @@ describe("resumable workflow", () => {
       { ...base, category: "invalidRange" },
       {
         ...base,
-        target: { kind: "state_queue_header", headerHash: "f6".repeat(28) },
+        target: { headerHash: "f6".repeat(28) },
       },
-      { ...base, target: { kind: "settlement_claim", claimId: "claim-7" } },
       { ...base, decisionDigest: "a7".repeat(32) },
       { ...base, decisionDigest: "a8".repeat(32) },
     ];
@@ -690,7 +697,7 @@ describe("resumable workflow", () => {
     );
   });
 
-  it("rejects incomplete or downgraded adapter registration", () => {
+  it("rejects incomplete adapter registration", () => {
     const adapter = makeAdapter();
     expect(
       createFraudProofWorkflowRegistry({
@@ -706,19 +713,5 @@ describe("resumable workflow", () => {
         launchScope: ["doubleSpend", "invalidRange"],
       }),
     ).toThrow("missing launch-scope workflow adapters: invalidRange");
-    expect(() =>
-      createFraudProofWorkflowRegistry({
-        adapters: [
-          {
-            ...adapter,
-            safety: {
-              ...FRAUD_PROOF_WORKFLOW_SAFETY,
-              scriptCarriage: "inline" as "reference-script-only",
-            },
-          },
-        ],
-        launchScope: ["doubleSpend"],
-      }),
-    ).toThrow("does not enforce canonical evidence");
   });
 });

@@ -1,7 +1,4 @@
-import {
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { Network } from "@lucid-evolution/lucid";
 
 import {
@@ -66,10 +63,8 @@ export type LucidMidgardConfigSnapshot = {
   readonly apiVersion: number;
   readonly midgardNativeTxVersion: number;
   readonly currentSlot: bigint;
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly hubOraclePolicyId?: string;
   readonly supportedScriptLanguages: readonly ProtocolScriptLanguage[];
-  readonly codecSupportedScriptLanguages: readonly ProtocolScriptLanguage[];
   readonly protocolFeeParameters: {
     readonly minFeeA: bigint;
     readonly minFeeB: bigint;
@@ -169,9 +164,6 @@ export const cloneProtocolInfo = (
     currentSlot: info.currentSlot,
     supportedScriptLanguages: cloneSupportedScriptLanguages(
       info.supportedScriptLanguages,
-    ),
-    codecSupportedScriptLanguages: cloneSupportedScriptLanguages(
-      info.codecSupportedScriptLanguages,
     ),
     protocolFeeParameters: {
       minFeeA: info.protocolFeeParameters.minFeeA,

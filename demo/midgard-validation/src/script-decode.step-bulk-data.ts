@@ -13,6 +13,7 @@ import {
   summarizeMidgardCekMapData,
 } from "@al-ft/midgard-core";
 
+import { MAX_QUANTITY, MIN_QUANTITY, zigzag } from "./bytes.js";
 import {
   integerSummary,
   nextSetBit,
@@ -34,9 +35,6 @@ export const TOKEN_UNITS = 16;
 export const MAX_STRING_BYTES = 4_095;
 const MAX_KEY_BYTES = 32;
 const MAX_INTEGER_GROUPS = 20;
-const MIN_QUANTITY = -(1n << 127n);
-const MAX_QUANTITY = (1n << 127n) - 1n;
-
 /** A stop inside a leaf, which takes no step down. */
 export const stop = (units: number): Quick => ({ k: "stop", units, path: [] });
 
@@ -122,9 +120,6 @@ export const naturalAt = (
     scale *= 128n;
   }
 };
-
-export const zigzag = (z: bigint): bigint =>
-  z % 2n === 0n ? z / 2n : -(z / 2n) - 1n;
 
 type Entries = (readonly [Summary, Summary])[];
 

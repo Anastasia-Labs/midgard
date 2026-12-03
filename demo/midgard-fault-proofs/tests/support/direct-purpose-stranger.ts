@@ -172,7 +172,6 @@ export const strangerTransition = async (
       thread,
       unit: custody.unit,
       nextAddress: next.spendingScriptAddress,
-      membershipRewardAddress,
     })) satisfies BuildTxWithRedeemer;
   let tx = strangerLucid
     .newTx()

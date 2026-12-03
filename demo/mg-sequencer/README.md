@@ -1,4 +1,4 @@
-# Midgard Node
+# mg-sequencer
 
 Server application with GET and POST endpoints for interacting with Midgard.
 
@@ -11,13 +11,13 @@ wallet roles, isolation controls, container setup and the remaining missing keys
 
 ## What This Package Does
 
-`midgard-node` is the off-chain node runtime that ties the protocol together.
+`mg-sequencer` is the operator sequencer runtime that ties the protocol together.
 It is responsible for:
 
 - serving the HTTP API used by wallets, tests, and local tooling,
 - validating and enqueuing submitted Midgard-native transactions,
-- maintaining PostgreSQL-backed views of mempool, latest-ledger, immutable
-  history, and auxiliary indexes,
+- maintaining PostgreSQL-backed views of mempool, latest-ledger and auxiliary
+  indexes,
 - maintaining LevelDB-backed Merkle Patricia Forestry state for ledger and
   transaction roots,
 - running background fibers that monitor mempool state, commit blocks, confirm
@@ -42,7 +42,7 @@ It is responsible for:
 ## Operational State
 
 - PostgreSQL stores durable relational views such as mempool entries, latest
-  ledger entries, immutable transactions, address history, and rejection logs.
+  ledger entries and rejection logs.
 - `LEDGER_MPF_DB_PATH` points at the LevelDB directory used to persist the
   MPF-backed ledger root across restarts.
 - A node with no ledger yet takes in the ledger at the state queue's confirmed
@@ -60,14 +60,12 @@ It is responsible for:
   `403 Admin endpoints are disabled`; a wrong `x-midgard-admin-key` answers `401`.
 - Accepted `mempool` and `mempool_ledger` rows, spent-input deletion and
   consumed deposit tracking commit atomically.
-  `mempool_tx_deltas` and produced-side `address_history` rows are auxiliary
-  projections flushed by a bounded write-behind writer after that commit.
+  `mempool_tx_deltas` is an auxiliary projection flushed by a bounded
+  write-behind writer after that commit.
 - A crash can lose the unflushed auxiliary window. Missing tx deltas are safe:
-  the commit worker re-decodes transaction CBOR. Missing address-history rows
-  remain absent until an operator rebuilds that auxiliary index from retained
-  mempool/immutable transaction CBOR. The writer never drops live-process rows:
-  queue overflow falls back to an inline write, and graceful shutdown drains the
-  queue.
+  the commit worker re-decodes transaction CBOR. The writer never drops
+  live-process rows: queue overflow falls back to an inline write, and graceful
+  shutdown drains the queue.
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
   default is a quarter of the profile's DA attestation timeout, capped at 15
   minutes: 900000 on the public profiles and 150000 on the testing profiles.
@@ -81,9 +79,8 @@ It is responsible for:
   `RETENTION_DAYS` is unset. An explicit `RETENTION_DAYS`
   shorter than that window refuses startup, a longer one is honoured, and `0`
   keeps the housekeeping tables forever. The window never reaches inside the
-  DA challengeability horizon. It prunes `tx_rejections`, `address_history`
-  (except entries of a transaction still in the mempool or processed
-  mempool), ended `state_queue_mutation_leases` that no retained journal
+  DA challengeability horizon. It prunes `tx_rejections`, ended
+  `state_queue_mutation_leases` that no retained journal
   names, and locally applied `pending_block_finalizations` journals whose confirmed
   merge completed locally. A journal is kept while its header is the L1
   confirmed head, live in the L1 state queue (in the caller's view or in the
@@ -155,10 +152,11 @@ Bringing up a node is three phases: build, one-time protocol bring-up, run.
 
 1. Build the on-chain blueprint. `onchain/aiken/plutus.json` is gitignored and
    the image build copies it, so a fresh clone fails at `docker compose build`
-   without this step:
+   without this step (see
+   [build paths](../../.agents/skills/aiken-contract-build/references/build-paths.md)):
 
    ```sh
-   cd onchain/aiken && aiken build --env testnet && cd ../..
+   pnpm --dir demo deployment:build preprod-testing
    ```
 
 2. Use the Node.js version in `demo/.nvmrc` and the pnpm version pinned in
@@ -169,7 +167,7 @@ Bringing up a node is three phases: build, one-time protocol bring-up, run.
    cd demo
    pnpm install --frozen-lockfile
    pnpm run build
-   cd midgard-node
+   cd mg-sequencer
    ```
 
    Resolve dependency or lockfile drift through the workspace package manifests
@@ -330,13 +328,13 @@ LEDGER_MPF_DB_PATH=db/midgard-ledger-mpf-db
 ```
 
 With a properly setup database, the following set of commands should start the
-most up to date `midgard-node`:
+most up to date `mg-sequencer`:
 
 ```sh
 # Optional: Node, pnpm, PostgreSQL and the Cardano services (docs/toolchain.md)
 nix develop
 
-# Build the blueprint once (gitignored): cd onchain/aiken && aiken build --env testnet
+# Build the blueprint once (gitignored): pnpm --dir demo deployment:build preprod-testing
 # From demo/mg-sequencer, install the pinned workspace dependencies.
 pnpm install --frozen-lockfile
 pnpm build
@@ -366,8 +364,6 @@ pnpm listen
   signs and resumes by `--submission-id`; see
   [`../midgard-user-cli/README.md`](../midgard-user-cli/README.md).
 - `pnpm submit:l2-transfer`: build and submit a Midgard-native user transfer.
-- `pnpm audit:blocks-immutable`: inspect immutable block state and related
-  persistence.
 - The one-command e2e stack, service supervisor, run finalizer, stress-wallet
   tooling, corpus generator/verifier, bounded L2 stress harness, and the Phase
   4 local-devnet acceptance gate are `midgard-node-tools` commands
@@ -440,25 +436,22 @@ state-changing step. Inspect the emitted evidence and next action first.
 
 ## HTTP Surface
 
-The main listener exposes a small operator-facing API. Common routes include:
+The main listener exposes a small operator-facing API:
 
-- `/submit` for submitting the canonical V1 proof-submission envelope with
-  `Content-Type: application/vnd.midgard.v1+cbor`,
-- `/utxo` for querying one spendable Midgard mempool-ledger UTxO by raw
-  TxOutRef CBOR hex,
-- `/utxos` for querying spendable Midgard mempool-ledger UTxOs either by
-  address (`GET`) or by a requested list of `txHash#outputIndex` references
-  at `POST /utxos?by-outrefs`,
-- `/tx-status` for resolving the node's canonical status for a transaction,
-- `/healthz` and `/readyz` for health and readiness checks,
-- `POST /peer/txs` and `POST /peer/inventory`, where the other active
-  operators share the L2 transactions they accepted.
+- public: `/healthz`, `/readyz`, `/pipeline-status`, `/protocol-info`, and
+  `POST /submit` for the canonical V1 proof-submission envelope with
+  `Content-Type: application/vnd.midgard.v1+cbor`;
+- admin: `/init`, `/commit`, `/stateQueue`, `/logGlobals`, `/operator/status`
+  and `/admin/session`.
 
-Set `L2_TX_PEERS` to the other operators' base URLs (comma separated) and the
-node forwards each transaction it accepts from its users to them, signed with
-its operator key. On each L1 advance, while it still has pending
-transactions, it also offers their ids and sends only those a peer has never
-seen. Whichever operator holds the next turn can then commit them. A receiver
+UTxO, tx-status and evaluate queries are served by mg-node (`demo/mg-node`,
+default port 3002).
+
+Set `L2_TX_PEERS` to the other operators' libp2p multiaddrs, each ending in
+`/p2p/<peerId>` (comma separated, at most 16), and the node forwards each
+transaction it accepts from its users to them, signed with its operator key.
+On each L1 advance, while it still has pending transactions, it also offers
+their ids and sends only those a peer has never seen. Whichever operator holds the next turn can then commit them. A receiver
 answers only keys in its on-chain active operator set and validates every
 transaction itself. A down peer costs a warning and the
 `l2_peer_forward_failures_total` metric, never a commit or readiness. Empty
@@ -579,7 +572,7 @@ docker compose run --rm midgard-node-tests
 ### Without Docker
 
 ```sh
-cd midgard-node
+cd mg-sequencer
 pnpm test
 ```
 
@@ -599,7 +592,7 @@ running node. Give each transfer its own `--submission-id`, and reuse that ID
 to retry an interrupted transfer.
 
 ```sh
-cd midgard-node
+cd mg-sequencer
 pnpm build
 export TRANSFER_SUBMISSION_ID="transfer-$(node -p 'crypto.randomUUID()')"
 node dist/index.js submit-l2-transfer \
@@ -775,7 +768,7 @@ provider and plans what is left, and a batch still in flight conflicts with its
 rebuild on the same inputs, so only one of them lands.
 
 ```sh
-cd midgard-node
+cd mg-sequencer
 pnpm build
 node dist/index.js export-contract-deployment-info \
   --out contract-deployment-info.json

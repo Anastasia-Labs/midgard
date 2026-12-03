@@ -18,17 +18,15 @@ import {
 } from "./store.parse-decision-outbox-record.js";
 import { parseL1SourceState } from "./store.parse-l1-source-state.js";
 import { parseStoredRecordMap } from "./store.parse-stored-record-map.js";
-import { parseRetirementFloor } from "./store/retirement-model.js";
 
-export const normalizeStoreData = (value: unknown): StoreData => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("committee node store data must be an object");
-  }
+export const normalizeStoreData = (
+  value: Record<string, unknown>,
+): StoreData => {
   const record = value as Partial<StoreData>;
   return {
     ...(record.retirementFloor === undefined
       ? {}
-      : { retirementFloor: parseRetirementFloor(record.retirementFloor) }),
+      : { retirementFloor: record.retirementFloor }),
     promiseCapacityEvidence: parseStoredRecordMap(
       record.promiseCapacityEvidence,
       parsePromiseCapacityEvidence,

@@ -3,10 +3,7 @@ export {
   collectStressStageMetricSourcesFromSql,
   flattenStressMetricRows,
 } from "./stress-stage-metrics.build-full-finality-metric.js";
-export {
-  metricFromArtifactRange,
-  metricFromDbRange,
-} from "./stress-stage-metrics.build-l1-commit-metrics.js";
+export { metricFromArtifactRange } from "./stress-stage-metrics.build-l1-commit-metrics.js";
 export {
   type BuildStressMetricsInput,
   computeMetricWindow,

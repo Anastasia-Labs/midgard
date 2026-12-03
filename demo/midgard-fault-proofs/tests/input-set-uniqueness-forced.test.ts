@@ -10,7 +10,7 @@ import {
   InputSetUniquenessVerdictSubjectSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { INPUT_SET_UNIQUENESS_WRONGFUL_REJECTION_VIOLATION_ID } from "../src/input-set-uniqueness/replay.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
@@ -19,7 +19,6 @@ import {
   InputSetUniquenessForcedSourceSchema,
 } from "../src/workflow/input-set-uniqueness.admit-accepted-input-set-uniqueness-artifact.js";
 import { admitInputSetUniquenessForcedArtifact } from "../src/workflow/input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
-import type { ManifestBoundInputSetUniquenessWorkflowConfig } from "../src/workflow/input-set-uniqueness.create-transaction-port.js";
 import { makeHeader } from "./support/emulator/header-fixtures.js";
 import {
   buildInputSetUniquenessFixture,
@@ -119,37 +118,5 @@ describe("production input-set-uniqueness forced authority", () => {
         nativeTxCompactCbor: "00",
       }),
     ).toThrow(/subject\/source changed/);
-  });
-
-  it("keeps manifest-bound configuration infrastructure-only", () => {
-    type Keys = keyof ManifestBoundInputSetUniquenessWorkflowConfig;
-    expectTypeOf<Keys>().toEqualTypeOf<
-      | "manifest"
-      | "blueprintJson"
-      | "deploymentInfo"
-      | "headerHash"
-      | "lucid"
-      | "signer"
-      | "referenceScripts"
-      | "replayContext"
-      | "l1Source"
-      | "stateQueueMutationLeaseCoordinator"
-    >();
-    expect(
-      ["verdict", "evidence", "outcome", "actuator"].some((key) =>
-        [
-          "manifest",
-          "blueprintJson",
-          "deploymentInfo",
-          "headerHash",
-          "lucid",
-          "signer",
-          "referenceScripts",
-          "replayContext",
-          "source",
-          "stateQueueMutationLeaseCoordinator",
-        ].includes(key),
-      ),
-    ).toBe(false);
   });
 });

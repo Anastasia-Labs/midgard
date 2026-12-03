@@ -37,10 +37,6 @@ import type {
   FraudProofWorkflowTerminal,
   WorkflowJsonObject,
 } from "./identity.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type {
   FraudProofFamilyWorkflowAdapter,
   FraudProofWorkflowAction,
@@ -56,11 +52,7 @@ import {
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
 
-/**
- * Constrained adapter over the existing double-spend init/step/removal
- * builders. Its transaction boundary is real, but it is not production
- * registered until tier-3 carriage and raw L1 authentication are closed.
- */
+/** The double-spend family's workflow adapter over its init/step/removal builders. */
 export const createDoubleSpendConstrainedWorkflowAdapter = (
   config: DoubleSpendConstrainedWorkflowAdapterConfig,
 ): FraudProofFamilyWorkflowAdapter => {
@@ -654,9 +646,7 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
   };
 
   return {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: "doubleSpend",
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence }) => {
       const prepared = await prepareDoubleSpendFromCanonicalEvidence({
         evidence,

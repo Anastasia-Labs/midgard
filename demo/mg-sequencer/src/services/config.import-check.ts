@@ -3,7 +3,7 @@ import {
   type DeploymentProfileName,
   SELECTED_DEPLOYMENT_PROFILE,
 } from "@al-ft/midgard-core/deployment-profile";
-import { Config, Option } from "effect";
+import { Config } from "effect";
 
 import {
   nonNegativeSafeIntegerConfig,
@@ -158,14 +158,3 @@ export const rawImportCheckConfig = Config.all({
   ...importCheckBaseFields,
   backlogWorkers: Config.option(Config.integer("IMPORT_CHECK_BACKLOG_WORKERS")),
 });
-
-export const importCheckConfig: Config.Config<ImportCheckConfig> =
-  rawImportCheckConfig.pipe(
-    Config.mapAttempt(({ backlogWorkers, ...rest }) => ({
-      ...rest,
-      backlogWorkers: resolveImportCheckBacklogWorkers(
-        Option.getOrUndefined(backlogWorkers),
-        1,
-      ),
-    })),
-  );

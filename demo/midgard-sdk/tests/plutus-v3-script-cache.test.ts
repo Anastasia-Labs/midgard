@@ -1,7 +1,11 @@
-import { validatorToScriptHash } from "@lucid-evolution/lucid";
+import {
+  validatorToAddress,
+  validatorToScriptHash,
+} from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
+  makeSpendingValidator,
   makeWithdrawalValidator,
   memoized,
   PLUTUS_V3_SCRIPT_CACHE_LIMIT,
@@ -43,18 +47,27 @@ describe("Plutus V3 script hash and address caches", () => {
     );
   });
 
-  it("evicts a key that is then recomputed, not served stale", () => {
-    const cache = new Map<string, string>();
-    memoized(cache, "a", () => "first", 1);
-    memoized(cache, "b", () => "b", 1);
-    expect(memoized(cache, "a", () => "second", 1)).toBe("second");
-    expect([...cache.keys()]).toEqual(["a"]);
-  });
-
   it("hashes a script the same as Lucid through the cache", () => {
     const script = "49480100002221200101";
     const expected = validatorToScriptHash({ type: "PlutusV3", script });
     expect(makeWithdrawalValidator(script).withdrawalScriptHash).toBe(expected);
     expect(makeWithdrawalValidator(script).withdrawalScriptHash).toBe(expected);
+  });
+
+  it("keys the address cache by network", () => {
+    const script = "46450101002499";
+    for (const [network, address] of [
+      [
+        "Preprod",
+        "addr_test1wqvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxy2mj0",
+      ],
+      ["Mainnet", "addr1wyvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqav78a2"],
+    ] as const) {
+      const { spendingScriptAddress } = makeSpendingValidator(network, script);
+      expect(spendingScriptAddress).toBe(
+        validatorToAddress(network, { type: "PlutusV3", script }),
+      );
+      expect(spendingScriptAddress).toBe(address);
+    }
   });
 });

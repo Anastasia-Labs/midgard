@@ -66,7 +66,10 @@ validator main(
           scan.control,
           args.budget,
         )
-        if ledger_output_scan_v1.terminal_is_exact_v1(control, scan.item.length) {
+        if ledger_output_scan_v1.terminal_is_exact_well_formed_v1(
+          control,
+          scan.item.length,
+        ) {
           let next: Data = FieldCursor {
             field_index: 2,
             checkpoint_hash: scan.item.next_checkpoint_hash,

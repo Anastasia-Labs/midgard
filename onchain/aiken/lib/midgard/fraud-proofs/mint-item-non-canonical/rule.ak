@@ -219,10 +219,3 @@ fn scanned_contradiction_v1(state: MintScanStateV1) -> Bool {
     state.outcome == outcome_non_canonical,
   )
 }
-
-/// A malformed predecessor is proved at its own coordinate; it cannot supply
-/// a made-up key for an ordering accusation at the next coordinate.
-pub fn previous_policy_v1(item: ByteArray) -> ByteArray {
-  expect Some(policy) = scan.policy_id(item)
-  policy
-}

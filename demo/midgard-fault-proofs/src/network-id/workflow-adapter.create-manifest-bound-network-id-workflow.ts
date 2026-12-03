@@ -159,14 +159,10 @@ export const runOrResumeManifestBoundNetworkIdWorkflow = async ({
   workflow,
   sources,
   run,
-  maxSubmissionAttempts,
-  maxActions,
 }: {
   readonly workflow: ManifestBoundNetworkIdWorkflow;
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly run: WorkflowRun;
-  readonly maxSubmissionAttempts?: number;
-  readonly maxActions?: number;
 }): Promise<FraudProofWorkflowRunResult> => {
   const rawL1 = workflow.adapterConfig.rawL1;
   const observeHeader = rawL1?.observeHeader;
@@ -191,7 +187,5 @@ export const runOrResumeManifestBoundNetworkIdWorkflow = async ({
     run,
     releaseFinalityAuthority: workflow.releaseFinalityAuthority,
     terminalVerifier: workflow.terminalVerifier,
-    ...(maxSubmissionAttempts === undefined ? {} : { maxSubmissionAttempts }),
-    ...(maxActions === undefined ? {} : { maxActions }),
   });
 };

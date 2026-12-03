@@ -58,7 +58,7 @@ still needs the same restart reconciliation.
 From the repository root:
 
 ```bash
-pnpm --dir demo/midgard-node exec vitest run \
+pnpm --dir demo/mg-sequencer exec vitest run \
   tests/reference-publication.test.ts \
   tests/reference-publication-indexer.test.ts \
   tests/reference-scripts.test.ts
@@ -83,11 +83,11 @@ Run serial and chained sequentially against that same dedicated wallet:
 ```bash
 MIDGARD_PUBLICATION_LOCAL_DEVNET_DIR=/absolute/path/to/isolated-run \
 MIDGARD_PUBLICATION_LOCAL_DEVNET_MODE=serial \
-pnpm --dir demo/midgard-node exec vitest run tests/reference-publication-local-devnet.test.ts
+pnpm --dir demo/mg-sequencer exec vitest run tests/reference-publication-local-devnet.test.ts
 
 MIDGARD_PUBLICATION_LOCAL_DEVNET_DIR=/absolute/path/to/isolated-run \
 MIDGARD_PUBLICATION_LOCAL_DEVNET_MODE=chained \
-pnpm --dir demo/midgard-node exec vitest run tests/reference-publication-local-devnet.test.ts
+pnpm --dir demo/mg-sequencer exec vitest run tests/reference-publication-local-devnet.test.ts
 ```
 
 Both runs publish eight copies of the real blueprint PlutusV3 script

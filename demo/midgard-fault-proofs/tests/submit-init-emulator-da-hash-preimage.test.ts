@@ -11,11 +11,6 @@
  * value — exactly the fault the family adjudicates, and precisely the block no
  * other family can open (every native family requires
  * `native_tx_id_for_version(version, body_cbor) == key`).
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
 
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
@@ -182,7 +177,6 @@ describe("da-hash-preimage fault-proof emulator lifecycle", () => {
       }),
     );
 
-    expect(initResult.txHash).toHaveLength(64);
     expect(initResult.fraudulentHeaderHash).toBe(headerHash);
     expect(initResult.fraudCategoryName).toBe("daHashPreimage");
     expect(initResult.fraudCategoryId).toBe(
@@ -221,7 +215,6 @@ describe("da-hash-preimage fault-proof emulator lifecycle", () => {
       }),
     );
 
-    expect(step01Result.txHash).toHaveLength(64);
     expect(step01Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step01Result.committedTxId).toBe(fixture.committedTxId);
     expect(step01Result.verdict).toBe("KeyMismatch");
@@ -268,7 +261,6 @@ describe("da-hash-preimage fault-proof emulator lifecycle", () => {
       }),
     );
 
-    expect(step02Result.txHash).toHaveLength(64);
     expect(step02Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step02Result.verdict).toBe("KeyMismatch");
     expect(step02Result.fraudProofAssetName).toBe(

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import {
@@ -9,6 +9,7 @@ import {
   type OpenLoopCorpusShape,
   parseOpenLoopCorpusLine,
 } from "../stress-open-loop.js";
+import { sha256File } from "./verify.parse-stress-corpus-index-line.js";
 
 export type CorpusIndexEntry = {
   readonly corpusSliceId: string;
@@ -29,18 +30,13 @@ export type AssembleCorpusResult = {
   readonly indexEntries: readonly CorpusIndexEntry[];
 };
 
-export type ShardRowWriter = {
+type ShardRowWriter = {
   readonly writeRows: (rows: readonly OpenLoopCorpusRow[]) => Promise<void>;
   readonly close: () => Promise<{
     readonly rowCount: number;
     readonly sha256: string;
   }>;
 };
-
-const sha256File = async (path: string): Promise<string> =>
-  createHash("sha256")
-    .update(await readFile(path))
-    .digest("hex");
 
 async function* readLines(path: string): AsyncGenerator<string> {
   let carry = "";

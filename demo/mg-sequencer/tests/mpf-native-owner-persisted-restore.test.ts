@@ -7,7 +7,7 @@
  * computes for the same edit.
  */
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +27,7 @@ import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import { seedOwnerLedger } from "./helpers/native-owner-ledger.js";
@@ -59,13 +60,10 @@ const outputsOf = async (ledger: Ledger, outRefs: readonly Buffer[]) => {
 describe.skipIf(!binaryPresent)("native restore to a persisted ledger", () => {
   const paths: string[] = [];
   const services: ProductionNativeMpfOwnerService[] = [];
-  let binarySha256: string;
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = createHash("sha256")
-      .update(await readFile(nativeOwnerBinaryPath))
-      .digest("hex");
   });
 
   afterEach(async () => {

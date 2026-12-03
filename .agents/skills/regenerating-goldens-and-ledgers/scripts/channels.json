@@ -1195,28 +1195,28 @@
       "kind": "golden",
       "summary": "Transition-trace ABI JSON golden (emitted by the SDK encoder through a vitest emit mode) plus the Aiken golden that decodes it. It also rebinds the ValidationTraceDescriptorV1 fixture's bytes into lib/midgard/validation-trace-v1.test.ak, which decodes them field by field.",
       "generators": [
-        "demo/midgard-node/scripts/generate-transition-trace-abi-fixture.mjs"
+        "demo/mg-sequencer/scripts/generate-transition-trace-abi-fixture.mjs"
       ],
       "packageScripts": [
-        "demo/midgard-node:fixtures:transition-trace-abi",
-        "demo/midgard-node:fixtures:transition-trace-abi:check"
+        "demo/mg-sequencer:fixtures:transition-trace-abi",
+        "demo/mg-sequencer:fixtures:transition-trace-abi:check"
       ],
       "producers": ["demo/midgard-sdk"],
       "inputs": [
         "@golden-channel",
-        "demo/midgard-node/tests/sdk-abi-fixtures.test.ts"
+        "demo/mg-sequencer/tests/sdk-abi-fixtures.test.ts"
       ],
       "outputs": [
-        "demo/midgard-node/tests/fixtures/transition-trace-abi.json",
+        "demo/mg-sequencer/tests/fixtures/transition-trace-abi.json",
         "onchain/aiken/validators/fraud-proofs/transition-trace/abi-v1-golden.test.ak",
         "onchain/aiken/lib/midgard/validation-trace-v1.test.ak"
       ],
       "aikenImportsOfOutputs": true,
       "sync": {
-        "run": "pnpm --dir demo/midgard-node run fixtures:transition-trace-abi"
+        "run": "pnpm --dir demo/mg-sequencer run fixtures:transition-trace-abi"
       },
       "check": {
-        "run": "pnpm --dir demo/midgard-node run fixtures:transition-trace-abi:check"
+        "run": "pnpm --dir demo/mg-sequencer run fixtures:transition-trace-abi:check"
       },
       "ci": {
         "workflow": ".github/workflows/midgard-node-ci.yml",
@@ -1228,30 +1228,30 @@
       "kind": "golden",
       "summary": "Transaction-root vectors from the node worker: JSON fixture plus a whole generated Aiken module.",
       "generators": [
-        "demo/midgard-node/scripts/generate-transaction-root-v1-fixture.mjs",
-        "demo/midgard-node/scripts/generate-transaction-root-v1-fixture.parse-canonical-transaction.mjs"
+        "demo/mg-sequencer/scripts/generate-transaction-root-v1-fixture.mjs",
+        "demo/mg-sequencer/scripts/generate-transaction-root-v1-fixture.parse-canonical-transaction.mjs"
       ],
       "packageScripts": [
-        "demo/midgard-node:fixtures:transaction-root-v1",
-        "demo/midgard-node:fixtures:transaction-root-v1:check",
+        "demo/mg-sequencer:fixtures:transaction-root-v1",
+        "demo/mg-sequencer:fixtures:transaction-root-v1:check",
         "demo:fixtures:transaction-root-v1",
         "demo:fixtures:transaction-root-v1:check"
       ],
       "producers": ["demo/midgard-sdk"],
       "inputs": [
-        "demo/midgard-node/src/workers/transaction-root.ts",
-        "demo/midgard-node/tests/fixtures/transaction-root-v1.canonical.json"
+        "demo/mg-sequencer/src/workers/transaction-root.ts",
+        "demo/mg-sequencer/tests/fixtures/transaction-root-v1.canonical.json"
       ],
       "outputs": [
-        "demo/midgard-node/tests/fixtures/transaction-root-v1.generated.json",
+        "demo/mg-sequencer/tests/fixtures/transaction-root-v1.generated.json",
         "onchain/aiken/lib/midgard/transaction-root-v1-golden.test.ak"
       ],
       "aikenImportsOfOutputs": true,
       "sync": {
-        "run": "pnpm --dir demo/midgard-node run fixtures:transaction-root-v1"
+        "run": "pnpm --dir demo/mg-sequencer run fixtures:transaction-root-v1"
       },
       "check": {
-        "run": "pnpm --dir demo/midgard-node run fixtures:transaction-root-v1:check"
+        "run": "pnpm --dir demo/mg-sequencer run fixtures:transaction-root-v1:check"
       },
       "ci": {
         "workflow": ".github/workflows/midgard-node-ci.yml",
@@ -1492,11 +1492,11 @@
   ],
   "ignored": [
     {
-      "path": "demo/midgard-node/tests/benchmarks/scripts/generate-validation-fixtures.mjs",
+      "path": "demo/mg-sequencer/tests/benchmarks/scripts/generate-validation-fixtures.mjs",
       "why": "Writes the validation benchmark's ledger and transaction-sequence fixtures, which are gitignored; nothing it writes is committed."
     },
     {
-      "packageScript": "demo/midgard-node:bench:fixtures:generate",
+      "packageScript": "demo/mg-sequencer:bench:fixtures:generate",
       "why": "Runs generate-validation-fixtures.mjs; nothing it writes is committed."
     },
     {

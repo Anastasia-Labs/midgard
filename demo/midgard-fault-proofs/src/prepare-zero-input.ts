@@ -104,11 +104,11 @@ export const prepareZeroInputFromTransactions = async ({
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
   const normalizedExpectedRoot = parseHex(
     expectedTransactionsRoot,
-    "--expected-transactions-root",
+    "expectedTransactionsRoot",
     32,
   );
   const normalizedTxId =
-    txId === undefined ? undefined : parseHex(txId, "--tx-id", 32);
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
@@ -125,8 +125,8 @@ export const prepareZeroInputFromTransactions = async ({
       const exists = decoded.some((tx) => tx.nodeTxId === normalizedTxId);
       throw new Error(
         exists
-          ? `Requested --tx-id ${normalizedTxId} spends at least one input, so it does not violate the zero-input ledger rule.`
-          : `Requested --tx-id ${normalizedTxId} was not found in the block.`,
+          ? `Requested txId ${normalizedTxId} spends at least one input, so it does not violate the zero-input ledger rule.`
+          : `Requested txId ${normalizedTxId} was not found in the block.`,
       );
     }
     throw new Error("No zero-input transaction found in the selected block.");
@@ -153,7 +153,7 @@ export const prepareZeroInputFromTransactions = async ({
   };
   if (!expectedCheck.matches) {
     throw new Error(
-      `Reconstructed raw transactions root ${nativeTrie.root} commits to counted root ${committedTransactionsRoot}, which does not match --expected-transactions-root ${expectedCheck.value}. The prepared proof would not verify against this block.`,
+      `Reconstructed raw transactions root ${nativeTrie.root} commits to counted root ${committedTransactionsRoot}, which does not match expectedTransactionsRoot ${expectedCheck.value}. The prepared proof would not verify against this block.`,
     );
   }
   const baseOutput: PreparedZeroInputOutput = {

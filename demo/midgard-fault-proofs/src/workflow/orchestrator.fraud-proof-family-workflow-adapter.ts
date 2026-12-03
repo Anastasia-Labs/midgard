@@ -13,15 +13,6 @@ import type { FraudProofOwnThreads } from "./raw-l1-family-derivation.own-thread
 import { type VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 import type { WorkflowFundingShortfallError } from "./workflow-funding-shortfall.js";
 
-export const FRAUD_PROOF_WORKFLOW_ADAPTER =
-  "midgard-fraud-proof-workflow-adapter-v1" as const;
-
-export const FRAUD_PROOF_WORKFLOW_SAFETY = Object.freeze({
-  evidenceSource: "authenticated-l1-public-retained-da-v1",
-  scriptCarriage: "reference-script-only",
-  localEvaluation: "required-before-submit",
-} as const);
-
 export type FraudProofWorkflowAction = {
   /** Stable within a workflow; changing action data requires a new id. */
   readonly actionId: string;
@@ -131,9 +122,7 @@ export type FraudProofWorkflowAdapterContext = {
  * UPLC evaluation and authenticated reference-script-only semantics.
  */
 export interface FraudProofFamilyWorkflowAdapter {
-  readonly adapterVersion: typeof FRAUD_PROOF_WORKFLOW_ADAPTER;
   readonly category: FraudProofCatalogueCategoryName;
-  readonly safety: typeof FRAUD_PROOF_WORKFLOW_SAFETY;
   prepare(input: {
     readonly evidence: CanonicalBlockEvidence;
     /** Opaque, admitted predecessor authority for ledger-relative families. */
@@ -143,22 +132,7 @@ export interface FraudProofFamilyWorkflowAdapter {
       { readonly decision: "fault_detected" }
     >;
   }): Promise<WorkflowJsonObject>;
-  /** Reconstructs typed material from this invocation's authenticated evidence
-   * and checks it against the durable artifact before a resumed live capture. */
-  validatePreparedArtifact?(input: {
-    readonly evidence: CanonicalBlockEvidence;
-    readonly replayContext?: CompleteCanonicalReplayContext;
-    readonly classification: Extract<
-      CanonicalBlockClassification,
-      { readonly decision: "fault_detected" }
-    >;
-    readonly artifact: WorkflowJsonObject;
-  }): Promise<void>;
   prepareRaw?(input: WorkflowRawFamilyEvidence): Promise<WorkflowJsonObject>;
-  validatePreparedRawArtifact?(input: {
-    readonly routed: WorkflowRawFamilyEvidence;
-    readonly artifact: WorkflowJsonObject;
-  }): Promise<void>;
   observe(
     context: FraudProofWorkflowAdapterContext,
   ): Promise<FraudProofWorkflowObservation>;
@@ -201,72 +175,3 @@ export type FraudProofWorkflowRegistry = ReadonlyMap<
   FraudProofCatalogueCategoryName,
   FraudProofFamilyWorkflowAdapter
 >;
-
-export const freezeWorkflowAdapter = (
-  adapter: FraudProofFamilyWorkflowAdapter,
-): FraudProofFamilyWorkflowAdapter => {
-  const prepare = adapter.prepare;
-  const validatePreparedArtifact = adapter.validatePreparedArtifact;
-  const prepareRaw = adapter.prepareRaw;
-  const validatePreparedRawArtifact = adapter.validatePreparedRawArtifact;
-  const observe = adapter.observe;
-  const preflight = adapter.preflight;
-  const submit = adapter.submit;
-  const observeOwnThreads = adapter.observeOwnThreads;
-  const unfunded = adapter.unfunded;
-  return Object.freeze({
-    adapterVersion: adapter.adapterVersion,
-    category: adapter.category,
-    safety: Object.freeze({ ...adapter.safety }),
-    ...(validatePreparedArtifact === undefined
-      ? {}
-      : {
-          validatePreparedArtifact: Object.freeze(
-            (input: Parameters<typeof validatePreparedArtifact>[0]) =>
-              validatePreparedArtifact(input),
-          ),
-        }),
-    ...(prepareRaw === undefined
-      ? {}
-      : {
-          prepareRaw: Object.freeze((input: Parameters<typeof prepareRaw>[0]) =>
-            prepareRaw(input),
-          ),
-        }),
-    ...(validatePreparedRawArtifact === undefined
-      ? {}
-      : {
-          validatePreparedRawArtifact: Object.freeze(
-            (input: Parameters<typeof validatePreparedRawArtifact>[0]) =>
-              validatePreparedRawArtifact(input),
-          ),
-        }),
-    prepare: Object.freeze((input: Parameters<typeof prepare>[0]) =>
-      prepare(input),
-    ),
-    observe: Object.freeze((input: Parameters<typeof observe>[0]) =>
-      observe(input),
-    ),
-    preflight: Object.freeze((input: Parameters<typeof preflight>[0]) =>
-      preflight(input),
-    ),
-    submit: Object.freeze((input: Parameters<typeof submit>[0]) =>
-      submit(input),
-    ),
-    ...(observeOwnThreads === undefined
-      ? {}
-      : {
-          observeOwnThreads: Object.freeze(
-            (input: Parameters<typeof observeOwnThreads>[0]) =>
-              observeOwnThreads(input),
-          ),
-        }),
-    ...(unfunded === undefined
-      ? {}
-      : {
-          unfunded: Object.freeze((input: Parameters<typeof unfunded>[0]) =>
-            unfunded(input),
-          ),
-        }),
-  });
-};

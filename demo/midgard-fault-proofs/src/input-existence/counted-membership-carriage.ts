@@ -8,13 +8,11 @@ import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 export const carriedCountedMembership = <K, V>({
   witness,
   ctx,
-  directRewardAddress,
   publishedChunks = [],
   label,
 }: {
   readonly witness: SDK.RootMembershipProof<K, V>;
   readonly ctx: RedeemerContext;
-  readonly directRewardAddress: string;
   readonly publishedChunks?: readonly PublishedProofChunk[];
   readonly label: string;
 }) => {
@@ -23,12 +21,6 @@ export const carriedCountedMembership = <K, V>({
       ? {
           RedeemerCarriedMembership: {
             membership_proof: witness.proof,
-            membership_proof_script_redeemer_index:
-              SDK.requireWithdrawalRedeemerIndex(
-                ctx,
-                directRewardAddress,
-                label,
-              ),
           },
         }
       : {
@@ -42,10 +34,7 @@ export const carriedCountedMembership = <K, V>({
           ],
         };
   return {
-    domain: witness.domain,
-    root: witness.root,
     phas_root: witness.phas_root,
-    count: witness.count,
     key: witness.key,
     value: witness.value,
     carriage,

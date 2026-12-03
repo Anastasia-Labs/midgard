@@ -16,10 +16,7 @@ import { type ResolvedProverSigner } from "../runtime.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -61,7 +58,6 @@ export const createMintAuthorizationTransactionPort = (
   config: BoundConfig,
   rawPrerequisite: FieldCarriagePrerequisitePort<"mintAuthorization">,
 ): CursorFamilyTransactionPort<"mintAuthorization"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "mintAuthorization",
   prepare: async ({ evidence, classification }) =>
     await prepareMintAuthorizationWorkflowArtifact({

@@ -17,7 +17,6 @@
  */
 
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
-import { encodeMidgardFieldPreimage } from "@al-ft/midgard-core";
 import {
   ForcedInclusionTxV1Schema,
   NETWORK_ID_FORCED_SCAN_BATCH,
@@ -503,8 +502,6 @@ describe("networkId wrongful-rejection real lifecycle", () => {
     const transaction = forcedTransactionAt({
       outputNetworkIds: Array.from({ length: outputCount }, () => 0),
     });
-    const fieldBytes = encodeMidgardFieldPreimage(transaction.outputs).length;
-    console.info("[network-id-forced-maximum]", { outputCount, fieldBytes });
     const block = await commitForcedBlock(harness, [
       {
         outputIndex: 0n,
@@ -582,8 +579,6 @@ describe("networkId wrongful-rejection real lifecycle", () => {
     const transaction = forcedTransactionAt({
       outputNetworkIds: Array.from({ length: outputCount }, () => 0),
     });
-    const fieldBytes = encodeMidgardFieldPreimage(transaction.outputs).length;
-    console.info("[network-id-forced-certified]", { outputCount, fieldBytes });
     const block = await commitForcedBlock(harness, [
       {
         outputIndex: 0n,

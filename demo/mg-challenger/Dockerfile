@@ -129,8 +129,7 @@ LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 WORKDIR /app
 RUN groupadd --gid 10001 midgard \
   && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /app/db /app/release /var/lib/midgard-da \
-  && chown 10001:10001 /app/db /var/lib/midgard-da
+  && mkdir -p /app/release
 COPY --from=public-build /prod/public-mg-challenger ./
 COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport

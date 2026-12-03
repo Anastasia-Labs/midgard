@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { FraudProofWorkflowTerminal } from "../src/workflow/identity.js";
 import {
   LINEAR_FAMILY_CATEGORIES,
-  LINEAR_FAMILY_SPECS,
   linearFamilySpec,
 } from "../src/workflow/linear-family-spec.js";
 import { linearFamilyObservation } from "../src/workflow/linear-family-state.js";
@@ -57,48 +56,6 @@ const terminal = (
 });
 
 describe("production linear family authenticated state machine V1", () => {
-  it("defines only fixed-terminal categories in exact closed order", () => {
-    expect(LINEAR_FAMILY_SPECS.map((row) => row.category)).toEqual(
-      LINEAR_FAMILY_CATEGORIES,
-    );
-    for (const row of LINEAR_FAMILY_SPECS) {
-      expect(row.steps.length).toBeGreaterThanOrEqual(1);
-      expect(row.steps.length).toBeLessThanOrEqual(4);
-      expect(row.steps.map((step) => step.ordinal)).toEqual(
-        Array.from({ length: row.steps.length }, (_, index) => index + 1),
-      );
-      expect(row.steps.map((step) => step.terminalStep)).toEqual(
-        row.steps.map((step) => step.successors.includes("proof_token")),
-      );
-      expect(row.steps.at(-1)?.terminalStep).toBe(true);
-      for (const step of row.steps) {
-        expect(step.successors.length).toBeGreaterThanOrEqual(1);
-        for (const successor of step.successors) {
-          if (successor === "proof_token") continue;
-          expect(successor).toBeGreaterThan(step.ordinal);
-          expect(successor).toBeLessThanOrEqual(row.steps.length);
-        }
-      }
-      if (row.category !== "inputSetUniqueness") {
-        expect(row.steps.map((step) => step.successors)).toEqual(
-          row.steps.map((step, index) =>
-            index === row.steps.length - 1
-              ? ["proof_token"]
-              : [step.ordinal + 1],
-          ),
-        );
-      }
-    }
-  });
-
-  it("declares the accepted and forced input-set-uniqueness branches", () => {
-    expect(
-      linearFamilySpec("inputSetUniqueness").steps.map(
-        (step) => step.successors,
-      ),
-    ).toEqual([[2, 3], ["proof_token"], [4], ["proof_token"]]);
-  });
-
   it("refuses missing-signature because step-04 is a cursor-driven self-loop", () => {
     expect(LINEAR_FAMILY_CATEGORIES).not.toContain("missingSignature");
     expect(() =>
@@ -186,14 +143,5 @@ describe("production linear family authenticated state machine V1", () => {
         },
       }),
     ).toThrow("changed its category or target header");
-  });
-
-  it("keeps every family lookup exact and category-bound", () => {
-    for (const category of LINEAR_FAMILY_CATEGORIES) {
-      expect(linearFamilySpec(category).category).toBe(category);
-    }
-    expect(() => linearFamilySpec("networkId" as "daHashPreimage")).toThrow(
-      "no production linear family spec",
-    );
   });
 });

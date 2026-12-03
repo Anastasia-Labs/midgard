@@ -1,49 +1,12 @@
 import { setTimeout as pause } from "node:timers/promises";
 
-import { isTransientTransportError } from "./transport-failure.js";
+import { readThroughTransportFailures } from "./transport-failure.js";
 
 /** How long one Ogmios state query may take before it counts as a blip. */
-export const OGMIOS_QUERY_TIMEOUT_MS = 10_000;
+const OGMIOS_QUERY_TIMEOUT_MS = 10_000;
 
 /** How long Ogmios may stay unreachable before a read gives up. */
 export const OGMIOS_MAX_TRANSPORT_OUTAGE_MS = 120_000;
-
-/**
- * Runs the read-only Ogmios query `read` again after a transport blip
- * (`isTransientTransportError`), pausing `pollMs` between tries, until
- * it answers or Ogmios has been unreachable for `maxOutageMs`. Any other
- * error is rethrown at once; the outage error carries the last blip as its
- * cause.
- */
-export const retryOgmiosTransport = async <T>(
-  read: () => Promise<T>,
-  {
-    maxOutageMs = OGMIOS_MAX_TRANSPORT_OUTAGE_MS,
-    pollMs = 1_000,
-    now = Date.now,
-    sleep = pause,
-  }: {
-    readonly maxOutageMs?: number;
-    readonly pollMs?: number;
-    readonly now?: () => number;
-    readonly sleep?: (milliseconds: number) => Promise<unknown>;
-  } = {},
-): Promise<T> => {
-  const outageStart = now();
-  for (;;) {
-    try {
-      return await read();
-    } catch (error) {
-      if (!isTransientTransportError(error)) throw error;
-      if (now() - outageStart >= maxOutageMs)
-        throw new Error(
-          `Ogmios stayed unreachable for ${maxOutageMs.toString()}ms`,
-          { cause: error },
-        );
-    }
-    await sleep(pollMs);
-  }
-};
 
 /**
  * The node validates a transaction's lower validity bound against the slot of
@@ -51,8 +14,8 @@ export const retryOgmiosTransport = async <T>(
  * whose `invalidBefore` has already passed by the clock is still rejected as
  * "before its validity interval" until the next block lands.  Waits until the
  * tip has reached the target slot, polling the tip reader. A transport blip
- * is read through (`retryOgmiosTransport`); any other read error fails the
- * wait.
+ * is read through (`readThroughTransportFailures`) for up to
+ * `maxTransportOutageMs`; any other read error fails the wait.
  */
 export const awaitLedgerTipSlot = async ({
   targetSlot,
@@ -73,11 +36,10 @@ export const awaitLedgerTipSlot = async ({
 }): Promise<number> => {
   const deadline = now() + timeoutMs;
   for (;;) {
-    const tipSlot = await retryOgmiosTransport(readTipSlot, {
-      maxOutageMs: maxTransportOutageMs,
-      pollMs,
+    const tipSlot = await readThroughTransportFailures(readTipSlot, {
+      boundMs: maxTransportOutageMs,
+      pause: () => sleep(pollMs),
       now,
-      sleep,
     });
     if (tipSlot >= targetSlot) return tipSlot;
     if (now() >= deadline) {

@@ -148,7 +148,7 @@ type DecodedCardanoScripts = {
   readonly plutusV3Scripts?: CML.PlutusV3ScriptList;
 };
 
-export type DecodedMidgardNativeMint = {
+type DecodedMidgardNativeMint = {
   readonly mint: CML.Mint;
   readonly policyIds: readonly string[];
   readonly mintedValue: CML.Value;

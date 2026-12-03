@@ -13,7 +13,6 @@ import {
   canonicalDecodabilityEvidenceFromCommittedField,
   CanonicalDecodabilityStep02State,
   canonicalDecodabilityStep02StateFromEvidence,
-  CanonicalDecodabilityStep02StateSchema,
   CommittedFieldClaim,
   isCanonicalDecodabilityViolation,
   MIDGARD_COMMITTED_FIELD_COUNT,
@@ -287,7 +286,6 @@ describe("§12.7 evidence", () => {
         CanonicalDecodabilityStep02State,
       ),
     ).toEqual(state);
-    expect(CanonicalDecodabilityStep02StateSchema).toBeDefined();
   });
 
   it("never convicts an honest field", () => {

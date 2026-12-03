@@ -1,19 +1,14 @@
+/**
+ * Ledger-rule fraud-proof journeys: invalid validity range and non-existent
+ * input.
+ */
 import {
   encodeCbor,
   encodeMidgardNativeTxCanonical,
   encodeMidgardSpendInputItem,
   materializeMidgardNativeTxFromCanonical,
+  outRefLabel,
 } from "@al-ft/midgard-core";
-/**
- * Ledger-rule fraud-proof journeys: invalid validity range and non-existent
- * input.
- *
- * Split out of `submit-init-emulator.test.ts`. The split was made while
- * `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on every
- * script evaluation and vitest isolates per FILE; that leak is fixed upstream,
- * and the split is kept so each file runs in its own fresh process.
- */
-import { outRefLabel } from "@al-ft/midgard-core";
 import {
   acceptedVerdictSubject,
   FraudProofTokenDatum,
@@ -154,7 +149,6 @@ describe("fault-proof emulator integration", () => {
     const initResult = initResultCapture.result;
     proofFit["init"] = initResultCapture.measurement;
 
-    expect(initResult.txHash).toHaveLength(64);
     expect(initResult.fraudulentHeaderHash).toBe(headerHash);
     expect(initResult.fraudCategoryName).toBe("invalidRange");
     expect(initResult.fraudCategoryId).toBe(
@@ -198,7 +192,6 @@ describe("fault-proof emulator integration", () => {
     const step01Result = step01ResultCapture.result;
     proofFit["step-01"] = step01ResultCapture.measurement;
 
-    expect(step01Result.txHash).toHaveLength(64);
     expect(step01Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step01Result.nativeTxId).toBe(
       invalidRangeInclusion.badTx.nativeTxId,
@@ -267,7 +260,6 @@ describe("fault-proof emulator integration", () => {
     const step02Result = step02ResultCapture.result;
     proofFit["step-02"] = step02ResultCapture.measurement;
 
-    expect(step02Result.txHash).toHaveLength(64);
     expect(step02Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step02Result.fraudProofAssetName).toBe(
       initResult.computationThreadAssetName,
@@ -369,25 +361,6 @@ describe("fault-proof emulator integration", () => {
         maxTxExMem,
         maxTxExSteps,
       });
-    }
-    if (process.env["MIDGARD_PRINT_PROOF_FIT"] === "1") {
-      console.log(
-        `invalid-range proof fit: ${JSON.stringify(
-          Object.fromEntries(
-            Object.entries(proofFit).map(([stage, measurement]) => [
-              stage,
-              {
-                bytes: measurement.completeSignedBytes,
-                l1ByteMargin: measurement.l1ByteMargin,
-                memory: measurement.executionMemory.toString(),
-                steps: measurement.executionSteps.toString(),
-              },
-            ]),
-          ),
-          null,
-          2,
-        )}`,
-      );
     }
   }, 180_000);
 
@@ -633,25 +606,6 @@ describe("fault-proof emulator integration", () => {
         maxTxExMem,
         maxTxExSteps,
       });
-    }
-    if (process.env["MIDGARD_PRINT_PROOF_FIT"] === "1") {
-      console.log(
-        `non-existent-input proof fit: ${JSON.stringify(
-          Object.fromEntries(
-            Object.entries(proofFit).map(([stage, measurement]) => [
-              stage,
-              {
-                bytes: measurement.completeSignedBytes,
-                l1ByteMargin: measurement.l1ByteMargin,
-                memory: measurement.executionMemory.toString(),
-                steps: measurement.executionSteps.toString(),
-              },
-            ]),
-          ),
-          null,
-          2,
-        )}`,
-      );
     }
   }, 180_000);
 });

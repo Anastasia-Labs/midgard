@@ -21,7 +21,6 @@ export const SOURCES = Object.freeze({
     "demo/midgard-fault-proofs/src/workflow/family-application-registry.ts",
   linearSpec: "demo/midgard-fault-proofs/src/workflow/linear-family-spec.ts",
   classification: "demo/midgard-fault-proofs/src/workflow/classification.ts",
-  adapters: "demo/midgard-fault-proofs/src/workflow/adapters.ts",
   catalogueStatus: "docs/fault-proofs/catalogue-status.md",
   journeys: "demo/midgard-node-tools/devnet/watcher-journeys/catalogue.ts",
   faultProofTests: "demo/midgard-fault-proofs/tests",

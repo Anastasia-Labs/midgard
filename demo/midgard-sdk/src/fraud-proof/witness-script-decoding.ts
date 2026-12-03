@@ -1,4 +1,3 @@
-import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
@@ -14,7 +13,6 @@ import { NativeScriptFrameSchema } from "./validation-auxiliary-witness.js";
 
 export const WITNESS_SCRIPT_DECODING_CATEGORY =
   "witnessScriptDecoding" as const;
-export const WITNESS_SCRIPT_DECODING_PROPOSED_ID = "00000022" as const;
 
 export const WitnessScriptDecodingVerdictSubjectSchema = VerdictSubjectSchema;
 
@@ -91,42 +89,3 @@ export const WitnessScriptDecodingStep04DatumSchema = faultProofStepDatumSchema(
 );
 export const WitnessScriptDecodingStep04RedeemerSchema =
   faultProofStepRedeemerSchema(WitnessScriptDecodingStep04ArgsSchema);
-
-export const WITNESS_SCRIPT_DECODING_PHYSICAL_SCRIPTS = Object.freeze([
-  {
-    role: "firstStep",
-    title: deployedTitle("fraudProofWitnessScriptDecoding"),
-    parameters: [
-      "step_02_validator_script_hash",
-      "computation_thread_token_policy_id",
-      "hub_oracle",
-    ],
-  },
-  {
-    role: "itemAuthenticator",
-    title: deployedTitle("fraudProofWitnessScriptDecodingStep02"),
-    parameters: [
-      "step_03_validator_script_hash",
-      "computation_thread_token_policy_id",
-      "field_preimage_certificate_policy_id",
-      "script_decode_policy_id",
-    ],
-  },
-  {
-    role: "resumableScan",
-    title: deployedTitle("fraudProofWitnessScriptDecodingStep03"),
-    parameters: [
-      "step_04_validator_script_hash",
-      "computation_thread_token_policy_id",
-    ],
-  },
-  {
-    role: "terminal",
-    title: deployedTitle("fraudProofWitnessScriptDecodingStep04"),
-    parameters: [
-      "computation_thread_token_policy_id",
-      "fraud_proof_token_policy_id",
-      "fraud_proof_token_address",
-    ],
-  },
-] as const);

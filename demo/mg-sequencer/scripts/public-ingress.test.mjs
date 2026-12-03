@@ -25,7 +25,7 @@ const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };
 const BODY_BYTES = 295_048;
 // The ingress caps each address at the cap it is given; the stack passes the
 // node's CLIENT_ACTIVE_MAX. A cap other than the node's 4 shows nginx takes
-// the argument, and stays above the four concurrent uploads a test below makes.
+// the argument.
 const CLIENT_ACTIVE = 5;
 const SOCKET = "/run/midgard-http/node.sock";
 
@@ -79,11 +79,10 @@ describe("public ingress inputs", () => {
       );
   });
 
-  test("renders warn stderr logging, /blocks route, CORS forwarding and error-only public CORS map", () => {
+  test("renders warn stderr logging, CORS forwarding and error-only public CORS map", () => {
     const rendered = render();
     for (const line of [
       "error_log /dev/stderr warn;",
-      "/blocks blocks;",
       "proxy_set_header Origin $http_origin;",
       "proxy_set_header Access-Control-Request-Method $http_access_control_request_method;",
       "proxy_set_header Access-Control-Request-Headers $http_access_control_request_headers;",
@@ -93,13 +92,12 @@ describe("public ingress inputs", () => {
     assert.ok(corsMap);
     for (const r of [
       "/healthz",
-      "/utxos",
-      "/blocks",
+      "/pipeline-status",
+      "/protocol-info",
       "/submit",
-      "/tx/evaluate",
     ])
       assert.ok(corsMap.includes(`${r} "*";`), r);
-    for (const p of ["/init", "/commit", "/peer/txs", "/admin/session"])
+    for (const p of ["/init", "/commit", "/admin/session"])
       assert.ok(!corsMap.includes(p), p);
     const addCors =
       /add_header Access-Control-Allow-Origin \$cors_origin always;/gu;
@@ -173,10 +171,9 @@ describe("public ingress served by nginx", { skip }, () => {
           const path = (req.url ?? "").split("?", 1)[0];
           const cors = [
             "/healthz",
-            "/utxos",
-            "/blocks",
+            "/pipeline-status",
+            "/protocol-info",
             "/submit",
-            "/tx/evaluate",
           ].includes(path)
             ? {
                 "access-control-allow-origin": "*",
@@ -314,7 +311,7 @@ describe("public ingress served by nginx", { skip }, () => {
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       pending.push(
         index % 2 === 0
-          ? send("/utxos?address=addr_test1")
+          ? send("/pipeline-status")
           : send("/submit", {
               method: "POST",
               body: Buffer.alloc(200),
@@ -398,35 +395,28 @@ describe("public ingress served by nginx", { skip }, () => {
   };
   const seenAt = (url) => seen.requests.filter((r) => r.url === url);
 
-  test("hands a body route's request to the node only once its body is whole", async () => {
+  test("hands a submission to the node only once its body is whole", async () => {
     seen.requests.length = 0;
-    const paths = ["/submit", "/tx/evaluate", "/peer/txs", "/peer/inventory"];
-    const uploads = paths.map((path) =>
-      upload(path, { "content-length": "1000" }),
-    );
-    for (const { outgoing } of uploads) outgoing.write(Buffer.alloc(500));
+    const { outgoing, response } = upload("/submit", {
+      "content-length": "1000",
+    });
+    outgoing.write(Buffer.alloc(500));
     await new Promise((resolve) => setTimeout(resolve, 300));
     try {
       // A client part way through its upload holds nothing on the node.
       assert.deepEqual(seen.requests, []);
     } catch (error) {
-      // Free the address's connection slots for the tests after this one.
-      for (const { outgoing, response } of uploads) {
-        response.catch(() => undefined);
-        outgoing.destroy();
-      }
+      // Free the address's connection slot for the tests after this one.
+      response.catch(() => undefined);
+      outgoing.destroy();
       throw error;
     }
-    for (const { outgoing } of uploads) outgoing.end(Buffer.alloc(500));
+    outgoing.end(Buffer.alloc(500));
+    assert.equal(await response, 200);
     assert.deepEqual(
-      await Promise.all(uploads.map(({ response }) => response)),
-      [200, 200, 200, 200],
+      seenAt("/submit").map(({ contentLength }) => contentLength),
+      ["1000"],
     );
-    for (const path of paths)
-      assert.deepEqual(
-        seenAt(path).map(({ contentLength }) => contentLength),
-        ["1000"],
-      );
   });
 
   test("gives the node a chunked submission's length, and refuses one over the cap without reaching the node", async () => {
@@ -448,7 +438,7 @@ describe("public ingress served by nginx", { skip }, () => {
   });
 
   test("answers 503 with Retry-After while the node's socket is gone, and serves again once it is back", async () => {
-    const pub = await send("/blocks");
+    const pub = await send("/protocol-info");
     assert.equal(headerCount(pub, "access-control-allow-origin"), 1);
     assert.equal(pub.headers["access-control-allow-origin"], "*");
     assert.equal(
@@ -460,20 +450,20 @@ describe("public ingress served by nginx", { skip }, () => {
       node.closeAllConnections();
     });
     rmSync(socketPath, { force: true });
-    const down = await send("/utxos");
+    const down = await send("/pipeline-status");
     assert.equal(down.status, 503);
     assert.equal(down.retryAfter, "5");
     assert.equal(down.headers["access-control-allow-origin"], "*");
     assert.equal(down.headers["access-control-expose-headers"], "Retry-After");
     assert.equal(JSON.parse(down.body).errorCode, "E_HTTP_INGRESS_CAPACITY");
-    for (const [p, opts] of [["/init"], ["/peer/txs", { method: "POST" }]]) {
+    for (const [p, opts] of [["/init"], ["/commit", { method: "POST" }]]) {
       const priv = await send(p, opts);
       assert.equal(priv.status, 503);
       assert.equal(priv.headers["access-control-allow-origin"], undefined);
       assert.equal(priv.headers["access-control-expose-headers"], undefined);
     }
     await startNode();
-    assert.equal((await send("/utxos")).status, 200);
+    assert.equal((await send("/pipeline-status")).status, 200);
   });
 
   // Last: the flood drains this address's rate on health and admin routes.

@@ -6,7 +6,7 @@ import {
 } from "./codec/cbor.js";
 
 export const MIDGARD_PROOF_SUBMISSION_ENVELOPE_VERSION = 1n;
-export type MidgardProofSubmission = { readonly transactionCbor: Buffer };
+type MidgardProofSubmission = { readonly transactionCbor: Buffer };
 
 /**
  * Submission envelope containing the canonical transaction. Executable Flat

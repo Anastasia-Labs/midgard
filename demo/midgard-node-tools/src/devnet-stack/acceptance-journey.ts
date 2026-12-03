@@ -76,7 +76,7 @@ export const requireInjectedDrills = (
   }
 };
 
-export type AcceptanceGateOptions = {
+type AcceptanceGateOptions = {
   readonly drills: readonly Drill[];
   readonly chaos: Omit<
     RunDrillsOptions,

@@ -47,10 +47,6 @@ import {
   readBlueprint,
   realBlueprintPath,
 } from "./emulator/blueprints.js";
-import {
-  type CompleteSignedTransactionMeasurement,
-  measureCompleteSignedTransaction,
-} from "./emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import {
   cap,
@@ -128,26 +124,20 @@ export type CaseWorld = GameScene & {
   readonly source: DeployedScript;
   readonly fraudProofPolicy: DeployedScript;
   readonly fraudProofAddress: string;
-  /** Complete signed bytes of each reference-script publication, by title. */
-  readonly publications: ReadonlyMap<string, number>;
 };
 
-/** Signs with the wallet and any extra keys, submits and measures. */
+/** Signs with the wallet and any extra keys, and submits. */
 export const submitSigned = async (
   world: Pick<GameScene, "lucid">,
   built: TxSignBuilder,
   signingKeys: readonly string[] = [],
-): Promise<{
-  readonly hash: string;
-  readonly budget: CompleteSignedTransactionMeasurement;
-}> => {
+): Promise<{ readonly hash: string }> => {
   let signing = built.sign.withWallet();
   for (const key of signingKeys) signing = signing.sign.withPrivateKey(key);
   const signed = await signing.complete();
-  const budget = measureCompleteSignedTransaction(signed.toCBOR());
   const hash = await signed.submit();
   await world.lucid.awaitTx(hash);
-  return { hash, budget };
+  return { hash };
 };
 
 const submitBuilder = async (world: Pick<GameScene, "lucid">, tx: TxBuilder) =>
@@ -242,7 +232,6 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
   const bond = deploy(TRACE_TITLES.bond, [threadPolicyId]);
 
   const scriptReferences = new Map<string, UTxO>();
-  const publications = new Map<string, number>();
   const published = [
     ["case_config_v1", contracts.caseConfig.mintingScript],
     ["case_v1", caseValidator.script],
@@ -254,10 +243,12 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
     ["thread_expiry_v1", threadExpiry.script],
   ] as const;
   for (const [label, script] of published) {
-    const { utxo, publicationMeasurement } =
-      await publishPlainReferenceScriptUtxo({ lucid, script, label });
+    const { utxo } = await publishPlainReferenceScriptUtxo({
+      lucid,
+      script,
+      label,
+    });
     scriptReferences.set(validatorToScriptHash(script), utxo);
-    publications.set(label, publicationMeasurement.completeSignedBytes);
   }
 
   await submitBuilder(
@@ -344,7 +335,6 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
     source,
     fraudProofPolicy,
     fraudProofAddress: fraudProofHolder.address,
-    publications,
   };
 };
 

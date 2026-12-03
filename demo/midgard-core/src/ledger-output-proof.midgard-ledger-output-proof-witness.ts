@@ -40,7 +40,7 @@ export const MidgardLedgerOutputProofStages = Object.freeze({
   Terminal: 6,
 } as const);
 
-export type MidgardLedgerOutputProofStage =
+type MidgardLedgerOutputProofStage =
   (typeof MidgardLedgerOutputProofStages)[keyof typeof MidgardLedgerOutputProofStages];
 
 export const MidgardLedgerOutputProofResultKinds = Object.freeze({

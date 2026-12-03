@@ -1,3 +1,4 @@
+import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import { type RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import {
   assembleBoundManifestBoundFamilyWorkflow,
@@ -80,6 +81,10 @@ export const createManifestBoundOutputReferenceScriptDecodingWorkflow = async (
       network: deployment.binding.network,
       references: deployment.auxiliaryReferences,
     }),
+    requireFaultProofFieldGrammarDeployment(
+      deployment.fieldGrammar,
+      "outputReferenceScriptDecoding",
+    ),
   );
   const l1 = deployment.l1;
   return withManifestBoundFamilyRecovery(

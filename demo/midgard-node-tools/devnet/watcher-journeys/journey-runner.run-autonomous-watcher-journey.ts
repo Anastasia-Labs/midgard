@@ -31,7 +31,6 @@ export const runAutonomousWatcherJourney = async (
       await runJourney(
         runDirectory,
         {
-          kind: "journey",
           fixture,
           waitForAnchors: options.waitForAnchors ?? true,
         },

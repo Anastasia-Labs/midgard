@@ -5,6 +5,7 @@ import {
   WitnessScriptDecodingStep04DatumSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { WITNESS_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import type { CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.js";
@@ -84,6 +85,10 @@ export const createManifestBoundWitnessScriptDecodingWorkflow = async (
       network: deployment.binding.network,
       references: deployment.auxiliaryReferences,
     }),
+    fieldGrammar: requireFaultProofFieldGrammarDeployment(
+      deployment.fieldGrammar,
+      "witnessScriptDecoding",
+    ),
   });
   return withManifestBoundFamilyRecovery(
     Object.freeze({

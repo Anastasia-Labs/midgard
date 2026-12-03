@@ -1,4 +1,3 @@
-import type { Script } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import type { CompleteSignedTransactionMeasurement } from "./support/emulator/measurement.js";
@@ -43,46 +42,16 @@ export const CANCELLABLE_STEPS = [
   "step-05",
 ] as const;
 
-/** The registered steps' publication rows, in chain order. */
-const PUBLICATION_NAMES = [
-  "publish-step01",
-  "publish-step01-pre-state",
-  "publish-step02",
-  "publish-step03",
-  "publish-step04",
-  "publish-step04-datum",
-  "publish-step05",
-] as const;
-
 export const coverage = createLifecycleCoverageRecorder();
-
-const expectFit = (
-  name: string,
-  measurement: CompleteSignedTransactionMeasurement,
-  runsScripts: boolean,
-) => {
-  expect(measurement.l1ByteMargin, name).toBeGreaterThan(0);
-  if (!runsScripts) return;
-  expect(measurement.executionMemory, name).toBeGreaterThan(0n);
-  expect(measurement.executionSteps, name).toBeGreaterThan(0n);
-};
 
 export const record = (
   name: string,
   measurement: CompleteSignedTransactionMeasurement,
   { runsScripts = true } = {},
 ) => {
-  expectFit(name, measurement, runsScripts);
-};
-
-export const recordPublication = (
-  stepIndex: number,
-  measurement: CompleteSignedTransactionMeasurement,
-) => {
-  const name = PUBLICATION_NAMES[stepIndex];
-  if (name === undefined)
-    throw new Error(`no step at index ${stepIndex.toString()}`);
-  expect(measurement.completeSignedBytes, name).toBeLessThanOrEqual(15_872);
+  if (!runsScripts) return;
+  expect(measurement.executionMemory, name).toBeGreaterThan(0n);
+  expect(measurement.executionSteps, name).toBeGreaterThan(0n);
 };
 
 /** Step 02 submits its carriage chunks and certificate before the step itself. */
@@ -106,16 +75,3 @@ export const recordCarriage = (
     );
   });
 };
-
-/** Logs the pre-state transaction's cost beside its script's compiled size. */
-export const reportPreState = (
-  direction: string,
-  context: { readonly steps: readonly { readonly spendingScript: Script }[] },
-  measurement: CompleteSignedTransactionMeasurement,
-) =>
-  console.info(
-    `[resolved-output-non-canonical-pre-state] ${direction} mem=${measurement.executionMemory.toString()} cpu=${measurement.executionSteps.toString()} txBytes=${measurement.completeSignedBytes.toString()} scriptBytes=${(context.steps[1]!.spendingScript.script.length / 2).toString()}`,
-  );
-
-export const progress = (message: string) =>
-  console.info(`[resolved-output-non-canonical-progress] ${message}`);

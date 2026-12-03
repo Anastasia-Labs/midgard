@@ -8,9 +8,6 @@
  * rejection, an accepted transaction whose script holds, and a rejection
  * recording an earlier reason all reach the terminal, which returns false.
  */
-import { outRefLabel } from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,15 +16,14 @@ import {
   requireConvictingExecutionNativeScriptInvalidProof,
 } from "../src/execution-native-script-invalid/prover.js";
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
+import { convictDirectWalk } from "./support/direct-walk-conviction.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
-import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
   admissibleNativeObservers,
@@ -73,46 +69,12 @@ const twoOfThreeShape = () =>
 const OBSERVER = { kind: 2n, index: 0n };
 
 /** Drives a convicting thread to its terminal and checks the token. */
-const convictAndCheck = async (
-  shape: NativeSubjectShape,
-  source: NativeSource,
-  label: string,
-) => {
-  const harness = await makeDirectWalkHarness(
-    EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK,
-  );
-  const scenario = await setupNativeScenario({ harness, shape, source });
-  const references = await publishDirectWalkRoles(
-    harness,
-    EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK,
-  );
-  const run = await driveDirectWalkThread({
+const convictAndCheck = (shape: NativeSubjectShape, source: NativeSource) =>
+  convictDirectWalk({
     walk: EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK,
     prepare: prepareExecutionNativeScriptInvalidProof,
-    harness,
-    scenario,
-    references,
+    setup: (harness) => setupNativeScenario({ harness, shape, source }),
   });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`ENSI ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  const token = await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  expect(outRefLabel(token)).toBe(outcome.fraudProofOutRef);
-  expect(Data.from(token.datum!, SDK.FraudProofTokenDatum)).toStrictEqual({
-    fraud_prover: harness.proverSigner.paymentKeyHash,
-  });
-  for (const step of harness.direct.steps)
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(step.spendingScriptAddress, run.unit),
-    ).resolves.toHaveLength(0);
-  return { harness, scenario, run };
-};
 
 const evaluated = (satisfied: boolean) => ({
   Evaluated: { coordinate: OBSERVER, satisfied },
@@ -120,11 +82,9 @@ const evaluated = (satisfied: boolean) => ({
 
 describe("execution-native-script-invalid genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction whose observer's native script is not yet valid and removes its block", async () => {
-    const { harness, scenario, run } = await convictAndCheck(
-      notYetShape(),
-      { kind: "normal" },
-      "A-N",
-    );
+    const { harness, scenario, run } = await convictAndCheck(notYetShape(), {
+      kind: "normal",
+    });
     expect(run.prepared.final.fact).toStrictEqual(evaluated(false));
     await removeDirectWalkBlock(
       harness,
@@ -134,11 +94,10 @@ describe("execution-native-script-invalid genuine-Init verticals", () => {
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance whose observer's native script is false", async () => {
-    const { scenario, run } = await convictAndCheck(
-      neitherShape(),
-      { kind: "forced", verdict: "ForcedTxValid" },
-      "A-F",
-    );
+    const { scenario, run } = await convictAndCheck(neitherShape(), {
+      kind: "forced",
+      verdict: "ForcedTxValid",
+    });
     expect(scenario.block.txInclusion).toBeNull();
     expect(run.prepared.final.fact).toStrictEqual(evaluated(false));
   }, 1_200_000);
@@ -147,7 +106,6 @@ describe("execution-native-script-invalid genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       twoOfThreeShape(),
       rejectedFor(nativeFalseAt(2n, 0n)),
-      "R-F holds",
     );
     expect(run.prepared.final.fact).toStrictEqual(evaluated(true));
   }, 1_200_000);
@@ -156,7 +114,6 @@ describe("execution-native-script-invalid genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       neitherShape(),
       rejectedFor("ValueNotPreserved"),
-      "R-F later reason",
     );
     expect(run.prepared.final.fact).toStrictEqual(evaluated(false));
   }, 1_200_000);

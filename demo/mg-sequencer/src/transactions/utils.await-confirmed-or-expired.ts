@@ -115,16 +115,6 @@ export const awaitConfirmedOrExpired = (
       let statusFailure = status._tag === "Left" ? status.left : undefined;
       if (status._tag === "Left") lastReadError = status.left;
       else if (status.right.status === "confirmed") return;
-      else if (status.right.status === "failed")
-        return yield* Effect.fail(
-          new TxConfirmError({
-            message: "Failed to confirm transaction",
-            txHash,
-            cause: new Error(`Transaction ${txHash} failed.`, {
-              cause: status.right.reason,
-            }),
-          }),
-        );
       if (watch !== undefined && expiry !== undefined) {
         const read = yield* watch;
         if (read.kind === "expired") {

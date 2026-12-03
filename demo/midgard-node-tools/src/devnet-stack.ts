@@ -4,7 +4,8 @@ import { isAbsolute, resolve } from "node:path";
 
 import { Command } from "commander";
 
-import { registerAcceptanceCommands } from "./devnet-stack/acceptance-payout-commands.js";
+import { registerFinalAcceptance } from "./devnet-stack/acceptance-cli.js";
+import { registerAcceptancePayouts } from "./devnet-stack/acceptance-payout-cli.js";
 import {
   compose,
   ensureChainGenerated,
@@ -433,12 +434,13 @@ program
   )
   .action(journey);
 
-registerAcceptanceCommands(program, (runDir) => {
+registerFinalAcceptance(program, (runDir) => {
   const layout = layoutFor(runDir);
   startRunUser(layout, "journey");
   startRunUser(layout, "drill");
   return runningContext(layout);
 });
+registerAcceptancePayouts(program);
 
 program
   .command("drill")

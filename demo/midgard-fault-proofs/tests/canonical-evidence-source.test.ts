@@ -14,4 +14,3 @@
 import "./canonical-evidence-source.provenance-admission.js";
 import "./canonical-evidence-source.canonical-block-evidence.js";
 import "./canonical-evidence-source.canonical-evidence-builders.js";
-import "./canonical-evidence-source.labelled-diagnostics.js";

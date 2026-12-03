@@ -5,7 +5,6 @@ import {
 } from "mg-sequencer/commands/command-utils";
 import { sleep } from "mg-sequencer/sleep";
 
-import { parseStressWalletPrepareResult } from "./artifacts.js";
 import {
   DEFAULT_PROJECTION_WAIT_MS,
   DEFAULT_STRESS_WALLET_DIR,
@@ -249,7 +248,6 @@ const prepareStressWalletsUnlocked = async (
     argsFilePath: exports.argsFilePath,
     wallets: entries,
   };
-  parseStressWalletPrepareResult(result);
   return result;
 };
 

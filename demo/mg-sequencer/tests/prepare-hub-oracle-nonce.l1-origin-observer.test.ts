@@ -138,7 +138,7 @@ describe("the local node's chain, as the origin record reads it", () => {
     ).rejects.toThrow("the chain-sync stream ended before the origin settled");
   }, 20_000);
 
-  it("D-f: over the node, a tip that left the chain is read again and settles on the next read", async () => {
+  it("over the node, a tip that left the chain is read again and settles on the next read", async () => {
     const { transport, opens } = await node([
       { notFound: true },
       { events: [forward(1), forward(2)] },
@@ -155,7 +155,7 @@ describe("the local node's chain, as the origin record reads it", () => {
     expect(opens()).toHaveLength(2);
   });
 
-  it("D-f: over the node, a tip that never settles is refused after the bound", async () => {
+  it("over the node, a tip that never settles is refused after the bound", async () => {
     const { transport, opens } = await node([{ notFound: true }]);
     await expect(
       Effect.runPromise(
@@ -178,7 +178,7 @@ describe("the local node's chain, as the origin record reads it", () => {
     });
   });
 
-  it("D-h: over the node, fewer than depth blocks on the tip do not settle it: the wait ends at the bound with nothing signed", async () => {
+  it("over the node, fewer than depth blocks on the tip do not settle it: the wait ends at the bound with nothing signed", async () => {
     const { transport, opens } = await node([
       { events: [forward(1), forward(2)] },
     ]);

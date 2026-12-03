@@ -112,7 +112,7 @@ export const FLOAT_STEP_TIMEOUT_MS = 10 * 60_000;
 const RETRY_MS = 10_000;
 
 /** Only a pure-ADA, NoDatum, script-free output can serve as the float. */
-export const isFloatCandidate = (output: ChainOutput) =>
+const isFloatCandidate = (output: ChainOutput) =>
   output.assetUnits === 0 &&
   output.datumHash === null &&
   output.scriptHash === null;

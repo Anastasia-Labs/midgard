@@ -3,7 +3,6 @@
  * follower's tables live there), and the node-side pieces a forced-order
  * test drives against it: the ingestion hook and the rows it wrote.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   type FactStore,
   type FactStoreOptions,
@@ -94,7 +93,6 @@ export const ingestionHook = (
   const hook = forcedOrderIngestionHook({
     store,
     config,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     contentSourcesConfigured: true,
     ...options,
     run: runDatabase,

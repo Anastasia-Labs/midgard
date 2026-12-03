@@ -45,10 +45,6 @@ export const MACHINE_STARTUP_MEMORY = 100n;
 export const rootHex = (root: Bytes): string =>
   Buffer.from(root.buffer, root.byteOffset, root.byteLength).toString("hex");
 
-/** Whether `left` and `right` hold the same bytes; neither is copied. */
-export const sameBytes = (left: Bytes, right: Bytes): boolean =>
-  left.byteLength === right.byteLength && Buffer.compare(left, right) === 0;
-
 export const exactState = (
   pre: MidgardCekMachineState,
   update: {

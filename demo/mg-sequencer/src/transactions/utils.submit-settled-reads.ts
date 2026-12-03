@@ -84,16 +84,13 @@ export const lostRace = (
 
 /**
  * Whether `txHash`, sent once with an unknown outcome, landed: its status on
- * the provider (the follower's view of the exact id). A transaction that
- * landed phase-2 invalid fails here: its collateral is gone and resending
- * cannot change that. An unreadable status resends the same bytes, which
- * cannot land twice.
+ * the provider (the follower's view of the exact id). An unreadable status
+ * resends the same bytes, which cannot land twice.
  */
 export const landedAfterOutcomeUnknown = (
   lucid: Pick<LucidEvolution, "transactionStatus">,
   txHash: string,
-  outcomeUnknown: unknown,
-): Effect.Effect<boolean, Error> =>
+): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     const read = yield* Effect.either(
       Effect.tryPromise(() => lucid.transactionStatus(txHash)),
@@ -103,14 +100,6 @@ export const landedAfterOutcomeUnknown = (
         `Tx ${txHash} status unreadable after a submit with an unknown outcome; sending the same bytes again: ${formatUnknownError(read.left, { includeCause: true })}`,
       );
       return false;
-    }
-    if (read.right.status === "failed") {
-      return yield* Effect.fail(
-        new Error(
-          `Tx ${txHash} landed phase-2 invalid after a submit with an unknown outcome`,
-          { cause: outcomeUnknown },
-        ),
-      );
     }
     if (read.right.status !== "confirmed") return false;
     yield* Effect.logInfo(

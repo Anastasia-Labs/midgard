@@ -11,7 +11,6 @@ import {
   encodeCbor,
   encodeCborUnsigned,
 } from "@al-ft/midgard-core/codec/cbor";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -84,7 +83,6 @@ const minted = makeOutput(
 const mint = makeMintPreimageCbor(new Map([[policy, new Map([[name, 5n]])]]));
 
 const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
   sourceKind: "normal" as const,
   blockTimeMs: 1_750_000_000_000,
@@ -349,7 +347,6 @@ describe("direct source order is the shared source lookup order", () => {
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
-        concurrency: 1,
       },
     );
     if (!("ledgerTx" in phaseA)) throw new Error("Phase A refused the row");

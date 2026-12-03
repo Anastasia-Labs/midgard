@@ -25,7 +25,10 @@ use an operator or reference-script wallet for this tutorial. If the command is
 interrupted or exits 75 (pending), rerun it with the same
 `DEPOSIT_SUBMISSION_ID`: the rerun follows the transaction already signed. The
 loop waits at most 20 minutes for the node to report the deposit projected, and
-the last line fails if it never does. From `demo/midgard-node`:
+the last line fails if it never does. These reads are served by mg-node,
+started from `demo/mg-sequencer` with
+`docker compose --profile mg-node up -d mg-node` and `MG_NODE_CONFIG_FILE`
+pointing at an mg-node config JSON. From `demo/mg-sequencer`:
 
 ```sh
 export MIDGARD_DEPLOYMENT_MANIFEST="$PWD/deploymentInfo/contract-deployment-info.json"
@@ -43,7 +46,7 @@ test -n "$DEPOSIT_EVENT_ID"
 DEPOSIT_STATUS=""
 for attempt in $(seq 1 80); do
   DEPOSIT_STATUS="$(curl -fsS \
-    "http://127.0.0.1:3000/deposit-status?eventId=$DEPOSIT_EVENT_ID" \
+    "http://127.0.0.1:3002/deposit-status?eventId=$DEPOSIT_EVENT_ID" \
     | jq -r '.status')" || DEPOSIT_STATUS=""
   case "$DEPOSIT_STATUS" in projected | consumed) break ;; esac
   sleep 15
@@ -55,7 +58,7 @@ case "$DEPOSIT_STATUS" in projected | consumed) ;; *) false ;; esac
 Before building a spend, wait for the deposit block to be committed and merged;
 deposits are applied after transactions within a block, so local projection
 alone does not make a same-block spend valid. The
-[deposit/send/withdraw runbook](https://github.com/Anastasia-Labs/midgard/blob/main/demo/midgard-node/docs/DEPOSIT_SEND_AND_WITHDRAW.md)
+[deposit/send/withdraw runbook](https://github.com/Anastasia-Labs/midgard/blob/main/demo/mg-sequencer/docs/DEPOSIT_SEND_AND_WITHDRAW.md)
 shows how to verify deposit settlement. If the deposit does not
 appear, its inclusion time is usually not due yet; see
 [Deposits &amp; Withdrawals](/docs/operators/node/deposits-withdrawals) for the
@@ -120,12 +123,12 @@ the node's memory, then validated into the mempool before a later commit.
 Poll the local node status while the operator processes the transaction:
 
 ```sh
-curl "http://127.0.0.1:3000/tx-status?tx_hash=<your-tx-hash>"
+curl "http://127.0.0.1:3002/tx-status?tx_hash=<your-tx-hash>"
 ```
 
-`committed` means the node has immutable transaction membership; it does not
-alone prove L1 confirmation or confirmed-ledger merge. Inspect the accompanying
-header/merge evidence and `confirmedLedgerFinalized` for those later boundaries. See
+`committed` means a landed block includes the transaction; it does not alone
+prove the confirmed-ledger merge. Read `headLevel` and
+`confirmedLedgerFinalized` for those later boundaries. See
 [Submission &amp; Observability](/docs/sdk/lucid-midgard/submission-observability)
 for the full status lifecycle.
 

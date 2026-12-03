@@ -46,10 +46,9 @@ Sources:
 - The isolated-chain `up.sh` waits with `wait_http`, which is `curl --fail`:
   any status below 400 passes, **including Kupo's 202**, so its wait is bar 2
   for Kupo. `[review]`
-- Both watcher healthchecks accept 200 **or 401**, so they prove only that the
-  HTTP server answers (bar 2); `/readyz` shows watcher readiness. The server
-  checks no bearer (`demo/mg-challenger/src/runtime/operations-http.ts`),
-  so the 401 branch never fires. `[review]`
+- The watcher healthcheck accepts only 200 from `/v1/status`, so it proves
+  only that the HTTP server answers (bar 2); `/readyz` shows watcher
+  readiness. `[review]`
 - The devnet journey's idle phase ends by waiting for node `/readyz` to return
   200 (`journey.waitReady()` in
   `demo/midgard-node-tools/src/devnet-stack/journey-scenario.ts`, up to the

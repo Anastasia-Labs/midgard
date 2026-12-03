@@ -4,7 +4,7 @@
  * By default it builds a `DaPayload` exactly the way the production node
  * does: the header's `transactions_root` is the counted root over
  * `(tx_id -> Data(L2TransactionSource))` leaves, which is what
- * `encodeTransactionRootValue` (demo/mg-sequencer/src/mpf/ledger-hydration.ts)
+ * `encodeTransactionRootValue` (src/block-replay.encoding.ts)
  * commits and what `reconstructDaPayloadV1` re-derives.  The native-compact
  * root mode is a test-only fixture for exercising the proof builder against
  * the on-chain inclusion convention; its root is still derived from the
@@ -173,6 +173,21 @@ export type CanonicalBlockFixture = {
 
 export type CanonicalTransactionsRootMode = "payloadSource" | "nativeCompact";
 
+const bufferEntries = (
+  entries: readonly SDKDa.DaPayloadEntry[],
+): readonly { readonly key: Buffer; readonly value: Buffer }[] =>
+  entries.map(([key, value]) => ({
+    key: Buffer.from(key, "hex"),
+    value: Buffer.from(value, "hex"),
+  }));
+
+/** The counted root over hex `[key, value]` entries. */
+export const countedEntriesRoot = async (
+  domain: SDK.RootDomain,
+  entries: readonly SDKDa.DaPayloadEntry[],
+): Promise<string> =>
+  (await buildCountedRoot(domain, bufferEntries(entries))).root;
+
 export const buildCanonicalBlockFixture = async ({
   transactions,
   utxos = [],
@@ -213,8 +228,6 @@ export const buildCanonicalBlockFixture = async ({
     tx.txId,
     tx.sourceValueBytes.toString("hex"),
   ]);
-  const nativeCompactTransactionEntries: SDKDa.DaPayloadEntry[] =
-    transactions.map((tx) => [tx.txId, tx.compactCbor.toString("hex")]);
   const preimageEntries: SDKDa.DaPayloadEntry[] = transactions.map((tx) => [
     tx.txId,
     tx.canonicalCbor.toString("hex"),
@@ -256,25 +269,18 @@ export const buildCanonicalBlockFixture = async ({
     ],
   );
 
-  const bufferEntries = (
-    entries: readonly SDKDa.DaPayloadEntry[],
-  ): readonly { readonly key: Buffer; readonly value: Buffer }[] =>
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    }));
-
   const payloadSourceTransactionsRoot = await buildCountedRoot(
     SDK.ROOT_DOMAINS.transactionsV1,
     bufferEntries(transactionEntries),
   );
-  const nativeCompactTransactionsRoot = await buildCountedRoot(
-    SDK.ROOT_DOMAINS.transactionsV1,
-    bufferEntries(nativeCompactTransactionEntries),
-  );
   const transactionsRoot =
     transactionsRootMode === "nativeCompact"
-      ? nativeCompactTransactionsRoot
+      ? await buildCountedRoot(
+          SDK.ROOT_DOMAINS.transactionsV1,
+          bufferEntries(
+            transactions.map((tx) => [tx.txId, tx.compactCbor.toString("hex")]),
+          ),
+        )
       : payloadSourceTransactionsRoot;
   const emptyRoot = async (domain: SDK.RootDomain) =>
     await buildCountedRoot(domain, []);
@@ -374,11 +380,7 @@ export const buildCanonicalL2BlockFixture = async (
   transactions: readonly FixtureTransaction[],
   genesis: SDK.ConfirmedState,
 ): Promise<CanonicalBlockFixture> => {
-  const base = await buildCanonicalBlockFixture({
-    transactions,
-    prevHeaderHash: genesis.headerHash,
-    prevUtxosRoot: genesis.utxoRoot,
-  });
+  const emptyUtxosRoot = (await keyValuePhasRootWithCount([])).root;
   return await buildCanonicalBlockFixture({
     transactions,
     prevHeaderHash: genesis.headerHash,
@@ -388,8 +390,8 @@ export const buildCanonicalL2BlockFixture = async (
       step_index: BigInt(index),
       event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
       phase: "L2Transaction",
-      pre_utxos_root: index === 0 ? genesis.utxoRoot : base.header.utxosRoot,
-      post_utxos_root: base.header.utxosRoot,
+      pre_utxos_root: index === 0 ? genesis.utxoRoot : emptyUtxosRoot,
+      post_utxos_root: emptyUtxosRoot,
     })),
   });
 };

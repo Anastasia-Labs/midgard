@@ -190,18 +190,8 @@ describe("mint authorization artifact predecessor witness", () => {
     );
   });
 
-  it("refuses the previous schema version", async () => {
+  it("refuses another schema version", async () => {
     const { artifact } = await scene(REFERENCING, predecessorWith(0));
-    const { predecessorWitness: _, ...rest } = artifact;
-    await expect(
-      admitMintAuthorizationWorkflowArtifact({
-        ...rest,
-        schemaVersion: "midgard-mint-authorization-workflow-artifact-v2",
-        predecessorLedger: [],
-      } as WorkflowJsonObject),
-    ).rejects.toThrow(
-      "mint authorization artifact has missing or unknown fields",
-    );
     await expect(
       admitMintAuthorizationWorkflowArtifact({
         ...artifact,

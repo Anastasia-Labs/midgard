@@ -277,10 +277,6 @@ export const submitObserverOrderInvalidStep04Raw = async ({
   });
 };
 
-// ---------------------------------------------------------------------------
-// Opening mutations
-// ---------------------------------------------------------------------------
-
 /** Patch a certified carriage's reference-input coordinates. */
 export const mutateCertifiedCarriage = (
   opening: FieldOpening,

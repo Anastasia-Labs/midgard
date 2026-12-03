@@ -16,11 +16,7 @@ import {
   CorrectionLockDatum,
   type CorrectionLockUTxO,
 } from "./correction-lock.js";
-import {
-  castStateQueueNodeToData,
-  hashBlockHeader,
-  type Header,
-} from "./ledger-state.js";
+import { castStateQueueNodeToData, hashBlockHeader } from "./ledger-state.js";
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
   encodeLinkedListNodeView,
@@ -74,15 +70,6 @@ export const buildCommitBlockHeaderTxProgram = ({
             witness.correctionLockRefInput.datum,
             CorrectionLockDatum,
           ),
-        }),
-      );
-    }
-    if (newHeader.totalEventCount <= 0n) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message:
-            "Refusing to build a commit transaction for a block with no events",
-          cause: `total_event_count=${newHeader.totalEventCount.toString()}`,
         }),
       );
     }
@@ -271,19 +258,8 @@ export type MergeRedeemerLayout = {
   readonly hubOracleRefInputIndex: number;
 };
 
-export type MergeLayoutDiagnostics = {
-  readonly stateQueueRedeemerTxInfoIndex: number;
-  readonly settlementRedeemerTxInfoIndex: number;
-  readonly stateQueueRedeemerCbor: string;
-  readonly settlementRedeemerCbor: string;
-};
-
 export type MergeToConfirmedStateResult = {
   readonly tx: TxSignBuilder;
-  readonly headerNodeKey: string;
-  readonly blockHeader: Header;
-  readonly layout: MergeRedeemerLayout;
-  readonly diagnostics: MergeLayoutDiagnostics;
 };
 
 const makeJsonSafe = (value: unknown): unknown => {

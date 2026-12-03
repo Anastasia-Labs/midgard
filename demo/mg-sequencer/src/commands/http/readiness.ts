@@ -22,10 +22,7 @@ import {
   settlementStuckDetail,
 } from "../../services/settlement-readiness.js";
 import { ValidationPool } from "../../services/validation-pool.bundled-worker-exec-argv.js";
-import {
-  DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
-  planMergePreflight,
-} from "../../transactions/state-queue/merge-readiness.js";
+import { planMergePreflight } from "../../transactions/state-queue/merge-readiness.js";
 import { validationTraceDefenseReadiness } from "../../validation-trace-defense/health.js";
 import { commitPlanningReadiness } from "../../workers/commit-planning-notice.js";
 import { runL1ProviderPreflight } from "../l1-provider-preflight.js";
@@ -342,9 +339,7 @@ export const getReadinessHandler = Effect.gen(function* () {
   }
   const mergeReadiness = planMergePreflight({
     queueLength: stateQueueBlocksInQueue,
-    minQueueLength:
-      nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
-      DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
+    minQueueLength: nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING,
     unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
     pendingPoolTxs,
     mempoolTxCount,

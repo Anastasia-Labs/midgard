@@ -32,10 +32,7 @@ import {
 } from "../workflow/orchestrator.js";
 import type { FraudProofReleaseFinalityAuthority } from "../workflow/release-finality-policy.js";
 import { type RedeemerCanonicityDetection } from "./authenticated-workflow.js";
-import {
-  REDEEMER_CANONICITY_BLUEPRINT_TITLES,
-  type RedeemerCanonicityContracts,
-} from "./contracts.js";
+import { type RedeemerCanonicityContracts } from "./contracts.js";
 import { prepareRedeemerCanonicityEvidence } from "./family.js";
 import {
   RedeemerCanonicityStep01SourceArtifactSchema,
@@ -121,22 +118,13 @@ const bindFamily = (context: BoundContext): RedeemerWorkflowCore => {
     binding,
     references: { steps, witnesses },
   } = context;
-  const chain = binding.resolvedContracts.contracts.redeemerCanonicity;
-  const certificate = binding.fieldPreimageCertificate;
-  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId;
-  if (
-    chain === undefined ||
-    chain.steps.length !== 4 ||
-    certificate === null ||
-    stateQueuePolicyId === undefined
-  )
-    throw new Error("redeemerCanonicity manifest omitted required contracts");
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift,
+  // a missing certificate and a missing state-queue policy.
+  const chain = binding.resolvedContracts.contracts.redeemerCanonicity!;
+  const certificate = binding.fieldPreimageCertificate!;
+  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId!;
   const contracts: RedeemerCanonicityContracts = {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle: REDEEMER_CANONICITY_BLUEPRINT_TITLES[index]!,
-      referenceOutRef: `${steps[index]!.txHash}#${steps[index]!.outputIndex.toString()}`,
-    })) as unknown as RedeemerCanonicityContracts["steps"],
+    steps: chain.steps as unknown as RedeemerCanonicityContracts["steps"],
     computationThread: binding.resolvedContracts.contracts.computationThread,
     fraudProof: binding.resolvedContracts.contracts.fraudProof,
     hubOraclePolicyId: binding.resolvedContracts.hubOraclePolicyId,

@@ -272,7 +272,7 @@ describe("minAda forced rejection of an absent output", () => {
     { coordinate: "negative over 702 outputs", namedOutputIndex: -1 },
   ])(
     "convicts a coordinate $coordinate at field 2's byte cap",
-    async ({ coordinate, namedOutputIndex }) => {
+    async ({ namedOutputIndex }) => {
       const thread = await boundThread({
         prefixCount: 700,
         fieldBytes: MIDGARD_CONSENSUS_LIMITS.maxOutputsPreimageBytes,
@@ -292,9 +292,6 @@ describe("minAda forced rejection of an absent output", () => {
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent output (${coordinate}): step-02 close mem=${closed.measurement.executionMemory.toString()} cpu=${closed.measurement.executionSteps.toString()}; step-03 mem=${authenticated.measurement.executionMemory.toString()} cpu=${authenticated.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-      );
     },
     1_800_000,
   );

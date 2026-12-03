@@ -12,11 +12,11 @@ decide whether that edge is allowed. All of them are
   `../<package>/dist`; import it by name (`@al-ft/midgard-core/hex`) and add
   a workspace dependency and an `exports` entry if one is missing
   (`workspacePackageBoundary`).
-- `midgard-watcher/src`: never import `midgard-node`, `midgard-node-tools` or
+- `mg-challenger/src`: never import `mg-sequencer`, `midgard-node-tools` or
   `da-committee-node`. The watcher verifies the operator
-  independently; moving shared code into the node makes it unreachable from
-  the watcher.
-- `midgard-sdk/src`, `midgard-node`, `midgard-node-tools`: no `@/` alias;
+  independently; moving shared code into the sequencer makes it unreachable
+  from the watcher.
+- `midgard-sdk/src`, `mg-sequencer`, `midgard-node-tools`: no `@/` alias;
   use relative specifiers.
 
 New files must also sort their imports and exports:
@@ -62,8 +62,8 @@ git grep -n -F -e '<package>/src/<old-path-without-.ts>' -e '<old-basename>'
 
 ```bash
 node .agents/skills/splitting-oversized-modules/scripts/verify-pure-move.mjs \
-  --before HEAD:demo/mg-challenger/src/l1/rollback-engine.ts \
-  --after demo/mg-challenger/src/l1/rollback-engine
+  --before HEAD:demo/mg-challenger/src/<module>.ts \
+  --after demo/mg-challenger/src/<module>
 ```
 
 - `--before <ref>:<path>`, repeatable. Read with `git show`; a plain file

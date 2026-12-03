@@ -37,10 +37,10 @@ import type { DialectName } from "../sql/backend.js";
  * explain it and derives every retained intent once. No row: the hook has
  * not run yet.
  */
-export const INTENT_SCHEMA_NAMESPACE = "l1-intents";
+const INTENT_SCHEMA_NAMESPACE = "l1-intents";
 
 /** The journal's event kinds. */
-export const INTENT_EVENT_KINDS = [
+const INTENT_EVENT_KINDS = [
   "signed",
   "stale_at_write",
   "submit_attempt",

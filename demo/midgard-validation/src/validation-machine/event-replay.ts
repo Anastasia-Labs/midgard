@@ -2,9 +2,6 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   findLedgerSignatureVerifierUnavailable,
-  isMidgardConsensusProfile,
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
@@ -29,7 +26,6 @@ import {
 import { type ValidationMachineLedgerEntry } from "./ledger-mutation.js";
 
 export type ValidationVerdictEventInput = Readonly<{
-  consensusProfile: MidgardConsensusProfile;
   canonicalTransactionCbor: Buffer;
   /** Every ledger entry the transaction may resolve, keyed by out-ref. */
   ledgerWitnessEntries: readonly ValidationMachineLedgerEntry[];
@@ -95,9 +91,6 @@ export const replayValidationVerdictEvent = (
   Effect.gen(function* () {
     yield* awaitLedgerEd25519SignatureReady;
     const snapshot = yield* Effect.try(() => {
-      if (!isMidgardConsensusProfile(input.consensusProfile)) {
-        throw new Error("event replay requires the compiled consensus profile");
-      }
       if (input.sourceKind !== "normal" && input.sourceKind !== "forced") {
         throw new Error("event replay requires an exact source commitment");
       }
@@ -105,7 +98,6 @@ export const replayValidationVerdictEvent = (
         input.canonicalTransactionCbor,
       );
       return {
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         canonicalTransactionCbor,
         transactionId: Buffer.from(
           input.sourceKind === "forced"
@@ -131,11 +123,9 @@ export const replayValidationVerdictEvent = (
     const phaseA = yield* Effect.try({
       try: () =>
         validatePhaseASingle(queued, {
-          consensusProfile: snapshot.consensusProfile,
           expectedNetworkId: input.expectedNetworkId,
           minFeeA: input.minFeeA,
           minFeeB: input.minFeeB,
-          concurrency: 1,
         }),
       catch: (cause) =>
         findLedgerSignatureVerifierUnavailable(cause) ??
@@ -182,8 +172,6 @@ export const replayValidationVerdictEvent = (
         ...(input.cekExecutionMode === undefined
           ? {}
           : { cekExecutionMode: input.cekExecutionMode }),
-        maxScriptExecutionSteps:
-          snapshot.consensusProfile.limits.maxValidationMachineStepCount,
         ...(committedScriptRun !== undefined
           ? { committedScriptRun }
           : evaluateScriptRun === undefined

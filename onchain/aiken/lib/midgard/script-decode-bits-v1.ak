@@ -179,7 +179,7 @@ pub fn bytes_summary(length: Int, root: ByteArray) -> DataSummaryV1 {
 pub fn short_bytes_summary(bytes: ByteArray) -> DataSummaryV1 {
   cek_data_v1.bytes_data_summary_v1(
     bytearray.length(bytes),
-    cek_proof_v1.hash_blob_chunk_v1(bytes),
+    cek_data_v1.hash_blob_chunk_v1(bytes),
   )
 }
 
@@ -191,7 +191,7 @@ pub fn integer_summary(value: Int) -> DataSummaryV1 {
   DataSummaryV1 {
     root: cek_data_v1.hash_data_node_v1(
       IntegerData {
-        cbor_root: cek_proof_v1.hash_blob_chunk_v1(encoded),
+        cbor_root: cek_data_v1.hash_blob_chunk_v1(encoded),
         cbor_length,
         memory,
       },
@@ -214,7 +214,7 @@ pub fn constr_summary(
   } else {
     cek_data_v1.large_constr_data_summary_v1(
       constructor,
-      cek_proof_v1.hash_blob_chunk_v1(cbor.serialise(constructor)),
+      cek_data_v1.hash_blob_chunk_v1(cbor.serialise(constructor)),
       fields,
     )
   }

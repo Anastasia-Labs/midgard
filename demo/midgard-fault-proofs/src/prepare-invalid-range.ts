@@ -98,13 +98,13 @@ export const prepareInvalidRangeFromTransactions = async ({
   readonly outputDir?: string;
 }): Promise<PreparedInvalidRangeOutput> => {
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
-  const normalizedBlockSlot = parseSignedInteger(blockSlot, "--block-slot");
+  const normalizedBlockSlot = parseSignedInteger(blockSlot, "blockSlot");
   const normalizedExpectedRoot =
     expectedTransactionsRoot === undefined
       ? undefined
-      : parseHex(expectedTransactionsRoot, "--expected-transactions-root", 32);
+      : parseHex(expectedTransactionsRoot, "expectedTransactionsRoot", 32);
   const normalizedTxId =
-    txId === undefined ? undefined : parseHex(txId, "--tx-id", 32);
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
@@ -142,12 +142,12 @@ export const prepareInvalidRangeFromTransactions = async ({
       const exists = decoded.some((tx) => tx.nodeTxId === normalizedTxId);
       throw new Error(
         exists
-          ? `Requested --tx-id ${normalizedTxId} is valid at --block-slot ${normalizedBlockSlot.toString()}.`
-          : `Requested --tx-id ${normalizedTxId} was not found in the block.`,
+          ? `Requested txId ${normalizedTxId} is valid at blockSlot ${normalizedBlockSlot.toString()}.`
+          : `Requested txId ${normalizedTxId} was not found in the block.`,
       );
     }
     throw new Error(
-      `No transaction with a validity interval excluding --block-slot ${normalizedBlockSlot.toString()} was found in the selected block.`,
+      `No transaction with a validity interval excluding blockSlot ${normalizedBlockSlot.toString()} was found in the selected block.`,
     );
   }
 

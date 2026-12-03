@@ -69,7 +69,6 @@ import {
 } from "./support/validation-trace-dispute-open-scene.js";
 import {
   defendScripted,
-  reportFit,
   scriptedTrace,
   threadUnitOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
@@ -230,14 +229,10 @@ describe("validation-trace dispute one-step resolution through a CEK context ste
         scene,
         landed.map(({ txHash }) => txHash),
       );
-      const kinds = ["enter_resolution", "resolve", "close_awarded"];
-      for (const kind of kinds)
-        reportFit(
-          `funded context ${kind}`,
-          moves
-            .filter((move) => move.kind === kind)
-            .map(({ signed }) => signed.toCBOR()),
-        );
+      for (const kind of ["enter_resolution", "resolve", "close_awarded"])
+        expect(
+          moves.filter((move) => move.kind === kind).length,
+        ).toBeGreaterThan(0);
     },
     TIMEOUT,
   );

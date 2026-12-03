@@ -5,7 +5,6 @@
  * (`forcedOrderEntry`) from the field preimages the replay checked against
  * each order's commitments.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { FactStore, View } from "@al-ft/midgard-l1-follower";
 import type * as SDK from "@al-ft/midgard-sdk/users";
 import { Effect } from "effect";
@@ -82,6 +81,5 @@ export const forcedEntries = (
     return forcedOrderEntry({
       order,
       fieldPreimages,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }).pipe(Effect.mapError((cause) => fault(cause.message)));
   });

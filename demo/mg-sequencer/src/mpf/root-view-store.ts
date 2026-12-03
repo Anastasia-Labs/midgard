@@ -924,12 +924,6 @@ export class MidgardMpfRootViewStore extends Store {
     return this.overlay !== undefined;
   }
 
-  overlayStartingRoot() {
-    return this.overlayBaseRoot === undefined
-      ? undefined
-      : Buffer.from(this.overlayBaseRoot);
-  }
-
   async resetOverlayRoot(root: Buffer) {
     this.assertUsable();
     if (this.overlay === undefined || this.overlayBaseRoot === undefined) {

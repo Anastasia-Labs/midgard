@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { runDaZstdStartupSelfTest } from "@al-ft/midgard-core/da-compression";
 import { ConfigProvider, Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -39,7 +38,6 @@ describe("DA hardening startup and configuration", () => {
         kind: "manifest",
         hubOraclePolicyId,
         path: "/deployment.json",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     ).not.toThrow();
     expect(() =>
@@ -47,13 +45,11 @@ describe("DA hardening startup and configuration", () => {
         kind: "manifest",
         hubOraclePolicyId,
         path: "/deployment.json",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     ).toThrow(/identities do not match/);
     expect(() =>
       assertDaDeploymentIdentityCompatible(hubOraclePolicyId, {
         kind: "derived",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     ).toThrow(/requires a verified deployment-manifest contract source/);
   });
@@ -66,7 +62,6 @@ describe("DA hardening startup and configuration", () => {
         kind: "manifest",
         hubOraclePolicyId,
         path: "/deployment.json",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       });
       throw new Error("deployment mismatch unexpectedly accepted");
     });

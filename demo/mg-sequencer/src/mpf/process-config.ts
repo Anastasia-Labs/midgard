@@ -6,13 +6,11 @@ import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
-import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.js";
 import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import type { CommitTxDeltas } from "./commit-tx-deltas.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
 
 export type ProcessMpfsConfig = {
-  readonly consensusProfile?: ContractDeploymentIdentityValue["consensusProfile"];
   readonly forcedValidation?: {
     readonly expectedNetworkId: bigint;
     readonly minFeeA: bigint;

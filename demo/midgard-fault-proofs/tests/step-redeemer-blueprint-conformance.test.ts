@@ -77,7 +77,8 @@ type RedeemerTwin = Readonly<{ twin: string; schema: unknown }>;
 
 /**
  * The convention twins of `fraud_proofs/<family>/<validator>.main.spend`:
- * the SDK's `<Family><Validator>SpendRedeemerSchema` or
+ * the SDK's `<Family><Validator>SpendRedeemerSchema`,
+ * `<Family><Validator>ThreadSpendRedeemerSchema` or
  * `<Family><Validator>RedeemerSchema`, and any export of the family's
  * fault-proofs schema module named `<Prefix><Validator>SpendRedeemerSchema` or
  * `<Prefix><Validator>RedeemerSchema`.
@@ -94,6 +95,7 @@ const conventionTwins = (
   const named = pascal(validator);
   const sdkTwins = [
     `${pascal(family)}${named}SpendRedeemerSchema`,
+    `${pascal(family)}${named}ThreadSpendRedeemerSchema`,
     `${pascal(family)}${named}RedeemerSchema`,
   ].filter((twin) => sdk[twin] !== undefined);
   const moduleExports = modules[family] ?? {};

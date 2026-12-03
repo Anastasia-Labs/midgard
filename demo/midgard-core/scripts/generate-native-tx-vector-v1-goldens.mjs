@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Produces the `n01`–`n09` native-transaction vectors: the eleven constants at
+ * Produces the `n01`–`n09` native-transaction vectors: the ten constants at
  * the top of `onchain/aiken/lib/midgard/fraud-proofs/native-tx-v1.test.ak` that
  * pin every native-V1 schema and commitment language against one small
  * transaction.
@@ -23,7 +23,7 @@
  *
  * Unlike the whole-module channels in this directory, `native-tx-v1.test.ak` is a
  * hand-written module — 1,700 lines of tests, fuzzers and commentary around
- * eleven generated constants — so this generator rebinds those constants **by
+ * ten generated constants — so this generator rebinds those constants **by
  * name** and leaves everything else exactly as written.
  *
  * usage: node scripts/generate-native-tx-vector-v1-goldens.mjs [--check]
@@ -83,7 +83,6 @@ const AIKEN_CONSTANTS = {
   n07_proof_source_cbor: "proofSource",
   n07_proof_commitment: "proofCommitment",
   n08_field_preimage_lengths_cbor: "proofLengths",
-  n09_full_hash: "fullHash",
 };
 
 // The same self-describing envelope the sibling channels' fixtures carry: what

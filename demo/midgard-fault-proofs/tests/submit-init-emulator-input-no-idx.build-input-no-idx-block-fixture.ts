@@ -277,5 +277,3 @@ export const makeEmulatorHarness = async () =>
 export const STEP02_RELEASE_MEMORY_LIMIT = 13_200_000n;
 
 export const STEP02_RELEASE_CPU_LIMIT = 8_000_000_000n;
-
-export const HALF_CANONICAL_MATURITY_MS = 302_400_000;

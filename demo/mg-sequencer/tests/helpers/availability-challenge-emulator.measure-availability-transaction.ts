@@ -271,7 +271,7 @@ export type AvailabilityRefusalPurpose = "spend" | "mint" | "withdraw";
 export type AvailabilityRefusalExpectation =
   | {
       readonly purpose: AvailabilityRefusalPurpose;
-      /** A script hash or a contract name (`AvailabilityScriptNames`). */
+      /** A script hash or a contract name (`availabilityScriptNames`). */
       readonly script: string;
       /** The failing redeemer's ledger index, when the test pins it. */
       readonly index?: number;

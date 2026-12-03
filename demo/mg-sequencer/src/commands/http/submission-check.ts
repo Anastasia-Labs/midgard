@@ -1,7 +1,7 @@
 /**
  * The check of one `/submit` body: the V1 proof-submission envelope, then
  * `checkSubmittedTransaction` on the transaction it carries; and the same
- * check of a bare transaction, as a peer sends it (`/peer/txs`). Pure
+ * check of a bare transaction, as a peer gossips it. Pure
  * functions of the bytes, `SubmissionCheckConfig` (plain data) and the
  * clock, so the submit check workers (`workers/submit-check.ts`) import and
  * run this module as it is, each reading its own clock.

@@ -6,7 +6,7 @@ import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
+import { countedEntriesRoot } from "./canonical-block-evidence-fixture.js";
 
 const PLACEHOLDER_WITHDRAWAL_ID: SDK.OutputReference = {
   transactionId: h32(0xd5),
@@ -28,20 +28,6 @@ const PLACEHOLDER_WITHDRAWAL_INFO: SDK.WithdrawalInfo = {
   signature: [h32(0xd8), h32(0xd9) + h32(0xd9)],
   validity: "IncorrectWithdrawalSignature",
 };
-
-const countedRoot = async (
-  domain: SDK.RootDomain,
-  entries: readonly SDKDa.DaPayloadEntry[],
-) =>
-  (
-    await buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    )
-  ).root;
 
 /**
  * `fixture` (a block with no events) carrying one placeholder withdrawal, so a
@@ -105,15 +91,15 @@ export const withPlaceholderWithdrawalBlock = async <
   const header: SDK.Header = {
     ...fixture.header,
     ...counts,
-    withdrawalsRoot: await countedRoot(
+    withdrawalsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       withdrawals,
     ),
-    eventToStepRoot: await countedRoot(
+    eventToStepRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.eventToStep,
       eventToStep,
     ),
-    transitionTraceRoot: await countedRoot(
+    transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       transitionTrace,
     ),

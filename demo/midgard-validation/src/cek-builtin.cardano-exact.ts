@@ -8,6 +8,8 @@ import { ed25519, ED25519_TORSION_SUBGROUP } from "@noble/curves/ed25519.js";
 import { schnorr, secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha512 } from "@noble/hashes/sha2.js";
 
+import { bigEndian, compareBytes, sameBytes } from "./bytes.js";
+
 export type CardanoExactValue =
   | { readonly kind: "integer"; readonly value: bigint }
   | { readonly kind: "bytes"; readonly value: Uint8Array }
@@ -34,9 +36,6 @@ const bytes = (value: Uint8Array): CardanoExactValue => ({
 });
 const bool = (value: boolean): CardanoExactValue => ({ kind: "bool", value });
 
-const bigEndian = (source: Uint8Array): bigint =>
-  source.length === 0 ? 0n : BigInt(`0x${Buffer.from(source).toString("hex")}`);
-
 const littleEndian = (source: Uint8Array): bigint =>
   bigEndian(Uint8Array.from(source).reverse());
 
@@ -46,9 +45,6 @@ const bigEndianBytes = (value: bigint, length: number): Uint8Array =>
     : Uint8Array.from(
         Buffer.from(value.toString(16).padStart(length * 2, "0"), "hex"),
       );
-
-const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
-  Buffer.from(left).equals(Buffer.from(right));
 
 /** `sliceByteString start n xs = take n (drop start xs)`. */
 const sliceByteString = (
@@ -62,15 +58,6 @@ const sliceByteString = (
   const wanted = count < 0n ? 0n : count;
   const to = from + wanted > length ? length : from + wanted;
   return bytes(source.slice(Number(from), Number(to)));
-};
-
-/** Lexicographic byte order: a proper prefix sorts first. */
-const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
-  const shared = Math.min(left.length, right.length);
-  for (let index = 0; index < shared; index++) {
-    if (left[index] !== right[index]) return left[index]! - right[index]!;
-  }
-  return left.length - right.length;
 };
 
 const ED25519_P = ed25519.Point.Fp.ORDER;

@@ -9,14 +9,14 @@ import {
 } from "./honest-successor.observables.js";
 
 /** One `/readyz` read of our node, bound to the fault it was read for. */
-export type NodeHoldObservation = Readonly<{
+type NodeHoldObservation = Readonly<{
   faultHeaderHash: string;
   observedAt: string;
   hold?: NodeFaultHold;
   unreachable?: string;
 }>;
 
-export const NODE_HOLD_OBSERVATIONS = "node-hold-observations.ndjson";
+const NODE_HOLD_OBSERVATIONS = "node-hold-observations.ndjson";
 
 /**
  * Our node's `/readyz`, watched for its hold on one fault from the moment

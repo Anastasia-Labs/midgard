@@ -1,7 +1,7 @@
 //// Source custody reaches its event pre-root through two physical counted
 //// openings. Each transaction invokes the existing one-claim verifier once.
 
-use cardano/transaction.{Input, Redeemer, ScriptPurpose}
+use cardano/transaction.{Redeemer, ScriptPurpose}
 use midgard/fraud_proofs/counted_membership_carriage_v1.{
   CarriedCountedMembershipV1,
 }
@@ -19,7 +19,6 @@ pub fn select_event_v1(
     ledger_state.EventKey,
     ledger_state.EventToStepValue,
   >,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> EventSelectedV1 {
   EventSelectedV1 {
@@ -30,7 +29,6 @@ pub fn select_event_v1(
       source.header,
       source.subject,
       event_opening,
-      reference_inputs,
       redeemers,
     ),
   }
@@ -42,7 +40,6 @@ pub fn event_pre_root_v1(
     Int,
     ledger_state.TransitionStep,
   >,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> BoundV1 {
   let pre = substrate.subject_selected_event_pre_state_v1(
@@ -50,7 +47,6 @@ pub fn event_pre_root_v1(
     selected.subject,
     selected.step_index,
     transition_opening,
-    reference_inputs,
     redeemers,
   )
   BoundV1 {

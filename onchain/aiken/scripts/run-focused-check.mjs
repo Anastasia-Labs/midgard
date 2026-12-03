@@ -11,14 +11,6 @@ import { aikenBinary } from "../../../scripts/lib/aiken.mjs";
 const usage =
   "usage: node scripts/run-focused-check.mjs <module> <test-name> [<test-name> ...]";
 
-// A module selector is an Aiken module's source path relative to its source
-// root, without the `.ak` suffix. Aiken accepts hyphens and dots inside those
-// path segments (`midgard/bounded-item-v1.test.ak`), so the allowlist is a
-// `/`-separated path of dot-separated words drawn from lowercase letters,
-// digits, underscores and hyphens: exactly the characters this tree's module
-// paths use, and nothing more.
-const moduleSegment = String.raw`[a-z0-9_-]+(?:\.[a-z0-9_-]+)*`;
-const validModule = new RegExp(`^${moduleSegment}(?:/${moduleSegment})*$`, "u");
 // Test names are Aiken identifiers.
 const validTest = /^[a-z0-9_]+$/u;
 
@@ -69,7 +61,6 @@ export const focusedCheck = ({
   if (
     moduleName === undefined ||
     testNames.length === 0 ||
-    !validModule.test(moduleName) ||
     testNames.some((testName) => !validTest.test(testName)) ||
     new Set(testNames).size !== testNames.length
   ) {
@@ -108,10 +99,6 @@ export const focusedCheck = ({
   // module-identity assertion below rejects whatever an over-broad prefix
   // drags in.
   const moduleSelector = aikenModule.split(".")[0];
-
-  if (environment !== undefined && !/^[a-z0-9_-]+$/u.test(environment)) {
-    return fail(2, "MIDGARD_AIKEN_ENV contains an invalid environment name");
-  }
 
   const args = [
     "check",

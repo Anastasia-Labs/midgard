@@ -78,9 +78,7 @@ export const retiredOperatorNodeUnit = (
     RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX + operatorKeyHash,
   );
 
-// ---------------------------------------------------------------------------
 // Build plumbing shared by the three endpoints
-// ---------------------------------------------------------------------------
 
 export type RedeemerContext = Parameters<BuildTxWithRedeemer>[0];
 
@@ -278,9 +276,7 @@ export const completeInTwoPasses = <L>({
     return { tx, layout };
   });
 
-// ---------------------------------------------------------------------------
 // Retirement
-// ---------------------------------------------------------------------------
 
 export type OperatorBondParameters = {
   readonly requiredBondLovelace: bigint;

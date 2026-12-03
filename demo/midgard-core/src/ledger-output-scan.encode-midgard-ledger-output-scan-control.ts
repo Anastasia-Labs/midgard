@@ -13,7 +13,7 @@ import {
   validateMidgardValidationMerkleFrontier,
 } from "./validation-merkle.js";
 
-export const MIDGARD_LEDGER_OUTPUT_SCAN_VERSION = 1 as const;
+const MIDGARD_LEDGER_OUTPUT_SCAN_VERSION = 1 as const;
 
 export const MidgardLedgerOutputScanStages = Object.freeze({
   RequiredFields: 0,
@@ -26,7 +26,7 @@ export const MidgardLedgerOutputScanStages = Object.freeze({
   Terminal: 7,
 } as const);
 
-export type MidgardLedgerOutputScanStage =
+type MidgardLedgerOutputScanStage =
   (typeof MidgardLedgerOutputScanStages)[keyof typeof MidgardLedgerOutputScanStages];
 
 export type MidgardLedgerOutputScanControl = {

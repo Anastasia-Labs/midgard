@@ -3148,11 +3148,7 @@ fn honest_empty_trace_root_header() -> ledger_state.HeaderV1 {
 }
 
 test honest_empty_trace_root_block_is_committable() {
-  ledger_state.header_transition_commitments_v1_are_valid(
-    ledger_state.header_transition_commitments_v1(
-      honest_empty_trace_root_header(),
-    ),
-  )
+  ledger_state.header_v1_is_valid(honest_empty_trace_root_header())
 }
 
 /// A source-membership claim that the committed `source` has no validation

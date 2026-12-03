@@ -48,7 +48,6 @@ export const openPublishedLifecycle = async (
     manifest,
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
     l1Finality: manifest.l1Finality,
-    consensusProfile: manifest.consensusProfile,
   });
   const reference = (role: string) => {
     const result = deployment.references.get(role);

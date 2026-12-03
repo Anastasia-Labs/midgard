@@ -11,8 +11,6 @@ import {
 } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import type { WorkflowJsonObject } from "../src/workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type WorkflowRawFamilyEvidence,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -121,9 +119,7 @@ const fixtureFor = async (category: Category) => {
     }),
   );
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: forbidden,
     prepareRaw,
     observe,
@@ -188,7 +184,7 @@ it.each(categories)(
     expect(artifact).toEqual(await fixture.prepareRaw.mock.results[0]!.value);
     expect(fixture.observe.mock.calls[0]![0].identity).toMatchObject({
       category,
-      target: { kind: "state_queue_header", headerHash: fixture.headerHash },
+      target: { headerHash: fixture.headerHash },
     });
     expect(fixture.forbidden).not.toHaveBeenCalled();
     expect((await fixture.execute()).kind).toBe("pending");

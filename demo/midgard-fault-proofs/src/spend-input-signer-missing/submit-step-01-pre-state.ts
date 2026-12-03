@@ -1,7 +1,4 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import {
-  encodeHeaderCbor,
-  EventKey,
   type EventToStepMembershipProof,
   type Header,
   type IndexedTraceProof,
@@ -9,7 +6,6 @@ import {
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import { encodeProofThreadForcedSourceKey } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   Data,
@@ -47,46 +43,6 @@ export type SpendInputSignerPreStateSource = Readonly<{
   eventMembership: EventToStepMembershipProof;
   stepMembership: IndexedTraceProof;
 }>;
-
-/**
- * Off-chain pre-check of the pre-state opening. The validator repeats every
- * binding; this only refuses to sign a transaction the chain would refuse.
- */
-const requirePreStateSource = ({
-  evidence,
-  preState,
-  fraudulentHeaderHash,
-}: {
-  readonly evidence: SpendInputSignerMissingEvidence;
-  readonly preState: SpendInputSignerPreStateSource;
-  readonly fraudulentHeaderHash: string;
-}): void => {
-  if (
-    computeHash28(encodeHeaderCbor(preState.header)).toString("hex") !==
-    fraudulentHeaderHash
-  )
-    fail("pre-state header is not the thread's challenged header");
-  const key = preState.eventMembership.key;
-  const { subject } = evidence;
-  const keyNamesSubject =
-    subject.source_kind === 0n
-      ? "L2TransactionEventKey" in key &&
-        key.L2TransactionEventKey.tx_id === subject.transaction_id
-      : "ForcedTransactionEventKey" in key &&
-        encodeProofThreadForcedSourceKey(
-          key.ForcedTransactionEventKey.tx_order_id,
-        ).toString("hex") === subject.source_key;
-  if (!keyNamesSubject) fail("pre-state event is not the subject's event");
-  const step = preState.stepMembership.value;
-  if (
-    preState.stepMembership.key !== preState.eventMembership.value.step_index ||
-    step.step_index !== preState.stepMembership.key ||
-    Data.to(step.event_key, EventKey) !== Data.to(key, EventKey)
-  )
-    fail("pre-state step does not apply the subject's event");
-  if (step.pre_utxos_root !== evidence.priorRoot)
-    fail("event pre-state root differs from the evidence");
-};
 
 /** Binds the thread's pending spend input to the ledger before its own
  * event. */
@@ -134,11 +90,8 @@ export const buildSpendInputSignerMissingStep01PreState = async ({
     state.witness_set_hash !== evidence.witnessSetHashHex
   )
     fail("pending spend coordinate differs from thread");
-  requirePreStateSource({
-    evidence,
-    preState,
-    fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
-  });
+  if (preState.stepMembership.value.pre_utxos_root !== evidence.priorRoot)
+    fail("event pre-state root differs from the evidence");
   signer.selectWallet(lucid);
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,

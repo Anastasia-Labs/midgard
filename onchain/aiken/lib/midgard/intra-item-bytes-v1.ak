@@ -36,15 +36,13 @@ pub fn head_at(
   offset: Int,
   expected_major: Int,
 ) -> Pair<Int, Int> {
-  expect offset >= 0
-  expect offset < bytearray.length(bytes)
   let first = bytearray.at(bytes, offset)
   expect first / 32 == expected_major
   let additional = first % 32
   if additional <= 23 {
     Pair(offset + 1, additional)
   } else if additional == 24 {
-    let value = byte_in(bytes, offset + 1)
+    let value = bytearray.at(bytes, offset + 1)
     expect value >= 24
     Pair(offset + 2, value)
   } else if additional == 25 {
@@ -61,15 +59,6 @@ pub fn head_at(
     expect value > 0xffffffff
     Pair(offset + 9, value)
   }
-}
-
-/// `bytearray.at` is fail-closed on an out-of-range index in Aiken, but the
-/// failure is a machine error rather than a stated bound. Stating it keeps the
-/// refusal attributable.
-pub fn byte_in(bytes: ByteArray, offset: Int) -> Int {
-  expect offset >= 0
-  expect offset < bytearray.length(bytes)
-  bytearray.at(bytes, offset)
 }
 
 /// The only slice §11 takes. §7.3 abort-never-clamp: `bytearray.slice` clamps,

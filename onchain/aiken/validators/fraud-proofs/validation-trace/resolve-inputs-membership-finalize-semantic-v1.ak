@@ -16,7 +16,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/ledger_output_commitment_v1
 use midgard/ledger_output_proof_raw
 use midgard/ledger_output_proof_roles
@@ -77,57 +76,49 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyMembershipFinalize {
-        input_index,
-        output_index,
-        transition,
-        descriptor_cbor,
-        signer_proof,
-        control_cbor,
-        claimed_value_summary,
-        claimed_datum_summary,
-        attach_roles,
-        yield_ref_input_indices,
-      }) -> {
-        let auxiliary = LedgerOutputProofFinalizeWitness { signer_proof }
-        let auxiliary_data: Data = auxiliary
-        continue_winning(
-          ResolveInputs,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(VerifyMembershipFinalize {
           input_index,
           output_index,
           transition,
-          auxiliary_data,
-          membership_finalize_dispatch(
-            datum |> semantic_pre_state,
-            transition,
-            descriptor_cbor,
-            signer_proof,
-            control_cbor,
-            claimed_value_summary,
-            claimed_datum_summary,
-            attach_roles,
-            yield_ref_input_indices,
-            reference_script_auth_policy_id,
-            tx,
-          ),
-          own_out_ref,
+          descriptor_cbor,
+          signer_proof,
+          control_cbor,
+          claimed_value_summary,
+          claimed_datum_summary,
+          attach_roles,
+          yield_ref_input_indices,
+        })
+      = redeemer
+    let auxiliary = LedgerOutputProofFinalizeWitness { signer_proof }
+    let auxiliary_data: Data = auxiliary
+    continue_winning(
+      ResolveInputs,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      auxiliary_data,
+      fn(pre) {
+        membership_finalize_dispatch(
+          pre,
+          transition,
+          descriptor_cbor,
+          signer_proof,
+          control_cbor,
+          claimed_value_summary,
+          claimed_datum_summary,
+          attach_roles,
+          yield_ref_input_indices,
+          reference_script_auth_policy_id,
           tx,
         )
-      }
-    }
+      },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {
@@ -151,67 +142,68 @@ fn membership_finalize_dispatch(
   let control = carrier.control_raw_from_witness(transition.work_witness_cbor)
   let pending = carrier.pending_raw_from_cbor(control.pending_cbor)
   let frame = ledger_output_proof_raw.open(control_cbor)
-  if attach_roles != [] {
-    // A fact-attachment step: the group's descriptor yields attest their
-    // exactness clauses over exactly these control bytes, this descriptor and
-    // these claimed summaries; the successor records the group's fact
-    // commitments, each over only what its yield pinned, in the pending
-    // terminal control.
-    and {
-      validation_semantic_yield_v1.require_semantic_yields_v1(
-        tx,
-        reference_script_auth_policy_id,
-        list.map(attach_roles, ledger_output_proof_roles.descriptor_role),
-        yield_ref_input_indices,
-      ),
-      descriptor_cbor == pending.descriptor_cbor,
-      control_cbor == pending.output_proof_cbor,
-      carrier.control_raw_is_bound(pre, transition, control, pending),
-      carrier.control_raw_lop_is_pinned(frame, pending.descriptor_cbor),
-      when
-        lop_stages.fact_attach(
-          frame,
-          attach_roles,
-          descriptor_cbor,
-          claimed_value_summary,
-          claimed_datum_summary,
-        )
-      is {
-        None -> False
-        Some(next_frame) -> and {
-            transition.claimed_successor.phase == ResolveInputs,
-            transition.claimed_successor.work_root == validation_trace_v1.hash_work_witness(
-              ResolveInputs,
-              pre.program_counter + 1,
-              carrier.encode_control_raw(
-                carrier.ResolveInputsControlRawV1 {
-                  ..control,
-                  pending_cbor: carrier.encode_pending(
-                    carrier.PendingRawV1 {
-                      ..pending,
-                      output_proof_cbor: ledger_output_proof_raw.encode(
-                        next_frame,
-                      ),
-                    },
-                  ),
-                },
+  and {
+    descriptor_cbor == pending.descriptor_cbor,
+    control_cbor == pending.output_proof_cbor,
+    carrier.control_raw_is_bound(pre, transition, control, pending),
+    carrier.control_raw_lop_is_pinned(frame, pending.descriptor_cbor),
+    if attach_roles != [] {
+      // A fact-attachment step: the group's descriptor yields attest their
+      // exactness clauses over exactly these control bytes, this descriptor and
+      // these claimed summaries; the successor records the group's fact
+      // commitments, each over only what its yield pinned, in the pending
+      // terminal control.
+      and {
+        validation_semantic_yield_v1.require_semantic_yields_v1(
+          tx,
+          reference_script_auth_policy_id,
+          list.map(attach_roles, ledger_output_proof_roles.descriptor_role),
+          yield_ref_input_indices,
+        ),
+        when
+          lop_stages.fact_attach(
+            frame,
+            attach_roles,
+            descriptor_cbor,
+            claimed_value_summary,
+            claimed_datum_summary,
+          )
+        is {
+          None -> False
+          Some(next_frame) -> and {
+              transition.claimed_successor.phase == ResolveInputs,
+              transition.claimed_successor.work_root == validation_trace_v1.hash_work_witness(
+                ResolveInputs,
+                pre.program_counter + 1,
+                carrier.encode_control_raw(
+                  carrier.ResolveInputsControlRawV1 {
+                    ..control,
+                    pending_cbor: carrier.encode_pending(
+                      carrier.PendingRawV1 {
+                        ..pending,
+                        output_proof_cbor: ledger_output_proof_raw.encode(
+                          next_frame,
+                        ),
+                      },
+                    ),
+                  },
+                ),
               ),
-            ),
-          }
-      },
-    }
-  } else {
-    membership_terminal_dispatch(
-      pre,
-      transition,
-      descriptor_cbor,
-      signer_proof,
-      control_cbor,
-      yield_ref_input_indices,
-      control,
-      pending,
-      frame,
-    )
+            }
+        },
+      }
+    } else {
+      membership_terminal_dispatch(
+        pre,
+        transition,
+        descriptor_cbor,
+        signer_proof,
+        yield_ref_input_indices,
+        control,
+        pending,
+        frame,
+      )
+    },
   }
 }
 
@@ -220,7 +212,6 @@ fn membership_terminal_dispatch(
   transition: ValidationOneStepWitnessV1,
   descriptor_cbor: ByteArray,
   signer_proof: SignerSetProofV1,
-  control_cbor: ByteArray,
   yield_ref_input_indices: List<Int>,
   control: carrier.ResolveInputsControlRawV1,
   pending: carrier.PendingRawV1,
@@ -230,15 +221,10 @@ fn membership_terminal_dispatch(
     // The thin terminal carries no descriptor yields: the recorded role-0
     // fact must commit exactly this redeemer's descriptor bytes. The last
     // attachment group recorded it after its yield pinned every descriptor
-    // field against these control bytes and the other three facts; the
-    // monolith checked it before the rejection arm, so the gate runs in
-    // every branch.
+    // field against these control bytes and the other three facts. It is
+    // checked before the rejection arms, so it gates every branch.
     yield_ref_input_indices == [],
     lop_stages.facts_are_exact(frame, descriptor_cbor),
-    descriptor_cbor == pending.descriptor_cbor,
-    control_cbor == pending.output_proof_cbor,
-    carrier.control_raw_is_bound(pre, transition, control, pending),
-    carrier.control_raw_lop_is_pinned(frame, pending.descriptor_cbor),
     {
       let descriptor = ledger_output_commitment_v1.decode(descriptor_cbor)
       expect Some(address) = ledger_output_v1.decode_canonical_address_bytes(
@@ -278,9 +264,4 @@ fn membership_terminal_dispatch(
       }
     },
   }
-}
-
-fn semantic_pre_state(datum: Option<Datum>) {
-  expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-  state.resolution.pre_state
 }

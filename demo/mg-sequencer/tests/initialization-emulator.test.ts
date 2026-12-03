@@ -2,7 +2,6 @@ import "./helpers/mainnet-protocol-parameters.js";
 import "./helpers/real-midgard-contracts.js";
 import "./initialization-emulator.init-emulator-lucid.js";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
@@ -184,7 +183,6 @@ describe("initialization emulator", () => {
       const initTx = await Effect.runPromise(
         SDKDeployment.incompleteInitializationTxProgram(fakeLucid, {
           midgardValidators: contracts,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           fraudProofCatalogueMerkleRoot: EMPTY_FRAUD_PROOF_CATALOGUE_ROOT,
           daParams: TEST_DA_PARAMS,
           oneShotNonceUTxO: nonceUtxo,
@@ -257,7 +255,6 @@ describe("initialization emulator", () => {
         return Effect.runPromise(
           SDKDeployment.incompleteInitializationTxProgram(fakeLucid, {
             midgardValidators: contracts,
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             fraudProofCatalogueMerkleRoot: EMPTY_FRAUD_PROOF_CATALOGUE_ROOT,
             daParams: TEST_DA_PARAMS,
             oneShotNonceUTxO: nonceUtxo,

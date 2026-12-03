@@ -8,6 +8,7 @@ import {
   encodeCbor,
   hashMidgardMintAssetLeaf,
   hashMidgardResolvedContextItemLeaf,
+  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import {
   decodeMidgardTxOutput,
@@ -15,12 +16,10 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { Effect } from "effect";
 
+import { hash32 } from "../bytes.js";
 import { UNSET_REASON_COORDINATE } from "../rejection-reason.js";
 import { outputCborMeetsMinAda } from "../value-accounting.js";
-import {
-  emptyMidgardInputResolutionSchedule,
-  hash32,
-} from "./input-resolution.js";
+import { emptyMidgardInputResolutionSchedule } from "./input-resolution.js";
 import type { PreparedValidationTransaction } from "./prepared-validation-transaction.js";
 import type { ValidationTraceWalkState } from "./trace-builder-types.js";
 import {
@@ -83,8 +82,7 @@ export const produceValueAndMint = (
       ledgerDescriptorState,
       outputCbors,
     } = prepared;
-    const maxAssets =
-      prepared.input.consensusProfile.limits.maxDistinctAssetCount;
+    const maxAssets = MIDGARD_CONSENSUS_PROFILE.limits.maxDistinctAssetCount;
     const mintAssets = [...prepared.phaseALedgerTx!.mint.assets];
     const contributions: ValidationValueContribution[] = [];
     for (const node of nodes) {

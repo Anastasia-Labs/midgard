@@ -8,7 +8,10 @@
  * cancel reads. The registry names the category's scripts by role; the
  * manifest's script hashes say which role the thread's address is.
  */
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
+import {
+  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
+  type FraudProofCatalogueCategoryName,
+} from "@al-ft/midgard-sdk/core";
 import {
   type LucidEvolution,
   type Script,
@@ -22,7 +25,6 @@ import { PAST_THE_OPENER } from "../validation-trace-dispute/own-thread-reclaim.
 import { VALIDATION_TRACE_DISPUTE_REFERENCE_SCRIPTS } from "../validation-trace-dispute/workflow.js";
 import type { FamilyReferenceScriptResolver } from "./family-application.apply-family-application-record.js";
 import { FAMILY_APPLICATION_REGISTRY } from "./family-application-registry.family-application-registry.js";
-import type { InstalledFraudProofCategory } from "./installed-categories.js";
 
 /** The roster role of the computation-thread minting policy. */
 const COMPUTATION_THREAD_MINT_ROLE = "computationThreadMint";
@@ -36,7 +38,7 @@ const COMPUTATION_THREAD_MINT_ROLE = "computationThreadMint";
 const CANCELLABLE_ROLES: Readonly<
   Partial<
     Record<
-      InstalledFraudProofCategory,
+      FraudProofCatalogueCategoryName,
       Readonly<{ roles: readonly string[]; otherwise: string }>
     >
   >
@@ -73,22 +75,22 @@ export type OwnThreadCancelSubject = Readonly<{
 export type OwnThreadCancelPlan =
   | Readonly<{
       kind: "cancellable";
-      category: InstalledFraudProofCategory;
+      category: FraudProofCatalogueCategoryName;
       role: string;
       contractName: string;
     }>
   | Readonly<{
       kind: "uncancellable";
-      category: InstalledFraudProofCategory;
+      category: FraudProofCatalogueCategoryName;
       reason: string;
     }>
   | Readonly<{ kind: "unavailable"; reason: string }>;
 
 const REGISTERED_CATEGORIES = Object.keys(
   FAMILY_APPLICATION_REGISTRY,
-) as InstalledFraudProofCategory[];
+) as FraudProofCatalogueCategoryName[];
 
-const CATEGORY_BY_ID: ReadonlyMap<string, InstalledFraudProofCategory> =
+const CATEGORY_BY_ID: ReadonlyMap<string, FraudProofCatalogueCategoryName> =
   new Map(
     REGISTERED_CATEGORIES.map((category) => [
       FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[category],
@@ -99,7 +101,8 @@ const CATEGORY_BY_ID: ReadonlyMap<string, InstalledFraudProofCategory> =
 /** The registered family a thread token's catalogue id names. */
 export const ownThreadCategory = (
   categoryId: string,
-): InstalledFraudProofCategory | undefined => CATEGORY_BY_ID.get(categoryId);
+): FraudProofCatalogueCategoryName | undefined =>
+  CATEGORY_BY_ID.get(categoryId);
 
 /**
  * Which role of its family's roster a thread of ours stands at, and whether
@@ -158,7 +161,7 @@ const referenceScriptOf = (utxo: UTxO, label: string): Script => {
  * thread's own token fixes the minting policy, so a reference that is not
  * the thread's policy refuses.
  */
-export const buildOwnThreadCancel = async ({
+const buildOwnThreadCancel = async ({
   lucid,
   signer,
   deployment,
@@ -231,7 +234,7 @@ export type CancelOwnThread = (
 ) => Promise<OwnThreadCancelBuild>;
 
 const cancelOwnThreadOf =
-  (category: InstalledFraudProofCategory): CancelOwnThread =>
+  (category: FraudProofCatalogueCategoryName): CancelOwnThread =>
   async (input) => {
     const plan = planOwnThreadCancel(
       input.subject,
@@ -255,12 +258,12 @@ const cancelOwnThreadOf =
  * cancel that plan names.
  */
 export const FAMILY_OWN_THREAD_CANCELS: Readonly<
-  Record<InstalledFraudProofCategory, CancelOwnThread>
+  Record<FraudProofCatalogueCategoryName, CancelOwnThread>
 > = Object.freeze(
   Object.fromEntries(
     REGISTERED_CATEGORIES.map((category) => [
       category,
       cancelOwnThreadOf(category),
     ]),
-  ) as Record<InstalledFraudProofCategory, CancelOwnThread>,
+  ) as Record<FraudProofCatalogueCategoryName, CancelOwnThread>,
 );

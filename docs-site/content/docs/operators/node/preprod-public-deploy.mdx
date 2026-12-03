@@ -67,7 +67,7 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
   </Step>
   <Step>
     **Watcher**: the process template
-    `demo/midgard-watcher/watcher-process.example.json` and the
+    `demo/mg-challenger/watcher-process.example.json` and the
     `watcher-compose.env` secret file names, as in
     `demo/midgard-node-tools/docs/PREPROD_STACK.md`. See [Watcher process
     configuration](#watcher-process-configuration).
@@ -89,7 +89,7 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 | `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                                                           |
 
 Keep `nodeConfigFile`, `tlsKeyFile` and `releaseDirectory` outside the
-checkout, or under `demo/midgard-node/logs/`, so they never enter a Docker
+checkout, or under `demo/mg-sequencer/logs/`, so they never enter a Docker
 build context. `releaseDirectory` must differ from the watcher's
 `releaseDirectory`.
 
@@ -144,7 +144,7 @@ refuses, naming the input, when one of these is wrong:
   profile;
 - `releaseDirectory` has no parent directory, or exists but does not hold a
   complete signed release;
-- `demo/midgard-node/db` belongs to another user (the refusal prints the
+- `demo/mg-sequencer/db` belongs to another user (the refusal prints the
   `chown` command);
 - `VALIDATION_WORKER_POOL_SIZE` is below 2, or HTTP rate limits are disabled;
 - the ingress port collides with a node or DA port;
@@ -171,7 +171,7 @@ release input that `watcher.releaseInput` names holds:
 - `programCommitments` and `fundingProfiles`, as for the watcher release; and
 - optionally `parameterRegistryFile`, which may only name the registry the
   deployment writes,
-  `demo/midgard-node/deploymentInfo/contract-deployment-info.json.blueprint-registry.json`.
+  `demo/mg-sequencer/deploymentInfo/contract-deployment-info.json.blueprint-registry.json`.
 
 The stack checks every provenance field it can before the run builds or
 spends anything; the prerequisites check its blueprint hash against the blueprint
@@ -205,7 +205,7 @@ signing machine:
    import { readFileSync } from "node:fs";
    import { computeDeploymentManifestJsonDigest } from "@al-ft/midgard-core/deployment-manifest-identity";
    console.log(computeDeploymentManifestJsonDigest(JSON.parse(readFileSync(process.argv[1], "utf8"))));
-   ' /absolute/path/to/midgard/demo/midgard-node/deploymentInfo/contract-deployment-info.json.blueprint-registry.json
+   ' /absolute/path/to/midgard/demo/mg-sequencer/deploymentInfo/contract-deployment-info.json.blueprint-registry.json
    ```
 
 4. Add it as `evidence.parameterRegistryDigest` to the provenance file that
@@ -236,18 +236,17 @@ signing machine:
 
 The node serves the public API only through the TLS ingress, an nginx
 container from the release ingress image with its configuration rendered by
-`demo/midgard-node/scripts/public-ingress.mjs`. TLS ends there. The node has
+`demo/mg-sequencer/scripts/public-ingress.mjs`. TLS ends there. The node has
 no TCP listener: it serves plain HTTP on a Unix socket in a directory of the
 run directory (mode 0700, owned by you) that only the node and ingress
 containers mount, and the ingress tells it each connection's address. The
 ingress sits on a Docker network of its own, with no route to the node.
 
-The ingress caps `/submit` and `/tx/evaluate` bodies at the node's
-submission limit, and refuses a client with more than four requests in flight
-or a liveness or admin route flood. It applies no request rate to submit or
-read routes; the node's limiter decides those. It reads each `/submit`,
-`/tx/evaluate` and `/peer/*` body whole, spooling large ones to its `/tmp`,
-before the node sees the request.
+The ingress caps `/submit` bodies at the node's submission limit, and refuses
+a client with more than four requests in flight or a liveness or admin route
+flood. It applies no request rate to submit or read routes; the node's limiter
+decides those. It reads each `/submit` body whole, spooling large ones to its
+`/tmp`, before the node sees the request.
 
 ### Host ports and the Postgres password
 

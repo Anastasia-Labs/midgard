@@ -272,7 +272,6 @@ fn no_input_step_02_at(count: Int) -> Bool {
         claimed_inputs_opening: None,
         event_membership: carriage_fixture.direct_carried_membership_v1(
           claim.event_to_step_membership,
-          0,
         ),
       },
     ),

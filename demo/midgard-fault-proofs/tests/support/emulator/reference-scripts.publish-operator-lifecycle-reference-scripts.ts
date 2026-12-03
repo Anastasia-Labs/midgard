@@ -23,8 +23,8 @@ import {
   withTracedPublicationEnvelope,
 } from "./traced-refusals.js";
 
-// Publishes a deployed validator as a plain reference-script UTxO at the
-// publisher wallet address, following the hash-checked deployment
+// Publishes a deployed validator as a plain reference-script UTxO at an
+// unspendable script address so it can never be consumed, following the hash-checked deployment
 // consumption pattern (`requireDeploymentReferenceScript`); the consuming
 // submit path re-derives the applied script hash and requires the published
 // scriptRef to match it exactly.
@@ -148,11 +148,6 @@ export const publishOperatorLifecycleReferenceScripts = async ({
       utxo: publication.utxo,
     });
   }
-  if (registered.length !== 2 || active.length !== 2) {
-    throw new Error(
-      "Operator lifecycle reference publication omitted or duplicated a canonical role",
-    );
-  }
   const initial: ReferenceScriptPublication[] = [
     ...registered.filter(({ name }) => name.endsWith(" minting")),
     ...active.filter(({ name }) => name.endsWith(" minting")),
@@ -182,9 +177,6 @@ export const publishOperatorLifecycleReferenceScripts = async ({
       label: `setup ${entry.name}`,
     });
     initial.push({ name: entry.name, utxo: publication.utxo });
-  }
-  if (initial.length !== 7) {
-    throw new Error("Initial setup reference publication omitted a role");
   }
   // Publish through the explicit deployment funding authority before the
   // header clock is sampled; operator setup consumes this ready reference.

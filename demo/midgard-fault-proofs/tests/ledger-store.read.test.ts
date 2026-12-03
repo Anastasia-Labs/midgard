@@ -125,7 +125,7 @@ const ABSENT = [testOutRef(900_001), testOutRef(900_002)];
 
 describe("ledgerProof", () => {
   it.each([0, 1, 2, 1_000, 10_000])(
-    "gives today's proof bytes at %i entries, and each proof opens the ledger's root",
+    "gives the reference trie's proof bytes at %i entries, and each proof opens the ledger's root",
     async (size) => {
       const entries = testLedgerEntries(0, size);
       const { ledger } = await persistedLedger(entries);

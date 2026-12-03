@@ -47,8 +47,7 @@ const canonicalRawWitnesses = (): Constr<unknown>[] => {
  * `validation-auxiliary-witness-v1-abi-generated.ak`. The SDK schema exercised
  * here is a second implementation of the same ABI, so agreement across the two
  * is the oracle. The arity cases below state the exactness of that ABI as a
- * property over every tag rather than transcribing four constructors' field
- * lists, which had to be hand-edited on any legitimate rename.
+ * property over every tag.
  */
 describe("ValidationAuxiliaryWitnessSchema", () => {
   it("round-trips the canonical 37-constructor V1 corpus exactly", () => {

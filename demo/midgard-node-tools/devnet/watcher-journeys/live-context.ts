@@ -8,6 +8,7 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type UTxO, validatorToScriptHash } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
+import { parse } from "dotenv";
 import type { publishWorkflowDeploymentOnChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import { journeyLucid } from "./journey-lucid.js";
@@ -78,15 +79,7 @@ export const journeyWorkflowChain = ({
 export const loadJourneyContext = async (runDirectory: string) => {
   if (!isAbsolute(runDirectory))
     throw new Error("Journey run directory must be absolute");
-  const runEnv = Object.fromEntries(
-    (await readFile(join(runDirectory, "run.env"), "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => {
-        const separator = line.indexOf("=");
-        return [line.slice(0, separator), line.slice(separator + 1)];
-      }),
-  );
+  const runEnv = parse(await readFile(join(runDirectory, "run.env")));
   if (runEnv.MIDGARD_ISOLATED_CHAIN_RUN_DIR !== runDirectory)
     throw new Error("Run environment changed its directory");
   const genesisBytes = await readFile(

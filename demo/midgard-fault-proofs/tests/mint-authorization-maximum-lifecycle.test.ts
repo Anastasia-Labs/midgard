@@ -28,6 +28,7 @@ import { buildMintAuthorizationStep05 } from "../src/mint-authorization/submit-m
 import { buildResolvedInit } from "../src/submit-init.submit-resolved-init.js";
 import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
 import { network } from "./support/emulator/blueprints.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import {
   addressWitnessItemCbors,
@@ -263,7 +264,7 @@ it.each(["signers", "native", "cancel"])(
             },
             SDKFraudProof.MintAuthorizationEvaluateSpendRedeemer,
           )) satisfies BuildTxWithRedeemer;
-        await expect(
+        await expectOnchainRefusal(() =>
           h.proverLucid
             .newTx()
             .collectFrom([thread], forged)
@@ -275,7 +276,7 @@ it.each(["signers", "native", "cancel"])(
             )
             .addSignerKey(h.proverSigner.paymentKeyHash)
             .complete({ localUPLCEval: true }),
-        ).rejects.toBeDefined();
+        );
         await expect(
           buildAndSubmit(buildMintAuthorizationEvaluate, {
             ...common,

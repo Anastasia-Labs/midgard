@@ -4,6 +4,7 @@ import {
   decodeMidgardFieldPreimage,
   deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardFieldPreimage,
+  encodeMidgardForcedTxCompact,
   encodeMidgardNativeTxCompact,
   encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
@@ -40,10 +41,6 @@ import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import { l2TransactionSourceCbor, makeNativeTx } from "./emulator/native-tx.js";
 
 export const FAMILY = "observer-order-invalid";
-
-// ---------------------------------------------------------------------------
-// Shapes
-// ---------------------------------------------------------------------------
 
 /** A canonical 28-byte observer hash whose order is its big-endian ordinal. */
 export const observerAt = (ordinal: number): Buffer => {
@@ -93,11 +90,18 @@ export const observerFieldShape = ({
   });
 };
 
-export const transactionIdOf = (shape: ObserverFieldShape): string =>
-  computeMidgardNativeTxId(shape.nativeTx).toString("hex");
+export const transactionIdOf = (shape: {
+  readonly nativeTx: MidgardNativeTxFull;
+}): string => computeMidgardNativeTxId(shape.nativeTx).toString("hex");
 
-export const compactCborHex = (nativeTx: MidgardNativeTxFull): string =>
-  encodeMidgardNativeTxCompact(nativeTx.compact).toString("hex");
+export const compactCborHex = (
+  nativeTx: MidgardNativeTxFull,
+  sourceKind = 0n,
+): string =>
+  (sourceKind === 1n
+    ? encodeMidgardForcedTxCompact(nativeTx.compact)
+    : encodeMidgardNativeTxCompact(nativeTx.compact)
+  ).toString("hex");
 
 export const witnessSetCompactCborHex = (
   nativeTx: MidgardNativeTxFull,
@@ -106,9 +110,7 @@ export const witnessSetCompactCborHex = (
     deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
   ).toString("hex");
 
-// ---------------------------------------------------------------------------
 // Accepted block: one transactions root over every committed transaction
-// ---------------------------------------------------------------------------
 
 export const buildAcceptedObserverInclusions = async (
   transactions: readonly MidgardNativeTxFull[],
@@ -123,24 +125,26 @@ export const buildAcceptedObserverInclusions = async (
   const ids = transactions.map((nativeTx) =>
     computeMidgardNativeTxId(nativeTx).toString("hex"),
   );
-  for (const [index, nativeTx] of transactions.entries()) {
+  const sources = transactions.map(l2TransactionSourceCbor);
+  for (const [index, id] of ids.entries()) {
     await trie.insert(
-      Buffer.from(ids[index]!, "hex"),
-      Buffer.from(l2TransactionSourceCbor(nativeTx), "hex"),
+      Buffer.from(id, "hex"),
+      Buffer.from(sources[index]!, "hex"),
     );
   }
   const transactionsRoot = Buffer.from(trie.hash).toString("hex");
   const inclusions: SubmitStep01TxInclusion[] = [];
   for (const [index, nativeTx] of transactions.entries()) {
     const proof = await trie.prove(Buffer.from(ids[index]!, "hex"));
+    const proofCbor = proof.toCBOR().toString("hex");
     inclusions.push({
       nativeTxId: ids[index]!,
       nativeTx: nativeTxFromCoreCompact(nativeTx.compact),
       nativeTxCompactCbor: compactCborHex(nativeTx),
-      l2TransactionSourceCbor: l2TransactionSourceCbor(nativeTx),
+      l2TransactionSourceCbor: sources[index]!,
       transactionsPhasRoot: transactionsRoot,
-      txMembershipProof: Data.from(proof.toCBOR().toString("hex"), Proof),
-      txMembershipProofCbor: proof.toCBOR().toString("hex"),
+      txMembershipProof: Data.from(proofCbor, Proof),
+      txMembershipProofCbor: proofCbor,
     });
   }
   return {
@@ -150,9 +154,7 @@ export const buildAcceptedObserverInclusions = async (
   };
 };
 
-// ---------------------------------------------------------------------------
 // Forced leaf: one rejected forced transaction under a counted root
-// ---------------------------------------------------------------------------
 
 export type ForcedObserverLeaf = Awaited<
   ReturnType<typeof buildForcedObserverLeaf>
@@ -167,7 +169,7 @@ export const buildForcedObserverLeaf = async ({
   sourceKey,
   rejectionReason,
 }: {
-  readonly shape: ObserverFieldShape;
+  readonly shape: { readonly nativeTx: MidgardNativeTxFull };
   readonly sourceKey: { transactionId: string; outputIndex: bigint };
   readonly rejectionReason: RejectionReason;
 }) => {
@@ -218,9 +220,7 @@ export const buildForcedObserverLeaf = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Field opening shared by the raw step-02/03 submitters
-// ---------------------------------------------------------------------------
 
 export type OpeningMutation = (
   opening: FieldOpening,

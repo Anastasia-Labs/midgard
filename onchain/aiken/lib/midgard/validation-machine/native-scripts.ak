@@ -224,7 +224,7 @@ pub fn verify_native_scripts(
   auxiliary: ValidationAuxiliaryWitnessV1,
 ) -> Bool {
   let control = native_scripts_control_from_witness(witness.work_witness_cbor)
-  let Pair(verified_source, _) = verify_tx_proof_source_v1(
+  expect _ = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -232,7 +232,6 @@ pub fn verify_native_scripts(
     control.field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,
@@ -263,51 +262,6 @@ pub fn verify_native_scripts_terminal_semantics_v1(
   witness: ValidationOneStepWitnessV1,
 ) -> Bool {
   verify_native_scripts(pre, witness, NoAuxiliaryWitness)
-}
-
-pub fn verify_native_scripts_native_semantics_v1(
-  pre: validation_trace_v1.ValidationMachineStateV1,
-  witness: ValidationOneStepWitnessV1,
-  execution_index: Int,
-  purpose_kind: Int,
-  purpose_index: Int,
-  script_hash: ByteArray,
-  subject: ByteArray,
-  purpose_siblings: List<ByteArray>,
-  source_index: Int,
-  origin_kind: Int,
-  source_key: ByteArray,
-  script_total_length: Int,
-  script_item_commitment: ByteArray,
-  source_siblings: List<ByteArray>,
-  redeemer_leaf: ByteArray,
-  execution_siblings: List<ByteArray>,
-  first_chunk_proof: bounded_item_v1.ChunkProofV1,
-  signer_peaks: List<validation_merkle_v1.FrontierPeak>,
-) -> Bool {
-  verify_native_scripts(
-    pre,
-    witness,
-    NativeExecutionDescriptorWitness {
-      execution_index,
-      language_tag: 0,
-      purpose_kind,
-      purpose_index,
-      script_hash,
-      subject,
-      purpose_siblings,
-      source_index,
-      origin_kind,
-      source_key,
-      script_total_length,
-      script_item_commitment,
-      source_siblings,
-      redeemer_leaf,
-      execution_siblings,
-      first_chunk_proof: Some(first_chunk_proof),
-      signer_peaks,
-    },
-  )
 }
 
 // ---------------------------------------------------------------------------
@@ -345,7 +299,7 @@ fn native_scripts_source_is_bound(
   witness: ValidationOneStepWitnessV1,
   control: NativeScriptsControlV1,
 ) -> Bool {
-  let Pair(verified_source, _) = verify_tx_proof_source_v1(
+  expect _ = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -353,7 +307,6 @@ fn native_scripts_source_is_bound(
     control.field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,

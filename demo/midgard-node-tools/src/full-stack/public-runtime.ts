@@ -33,9 +33,7 @@ import { nativeLedgerPaths } from "./native-ledger.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
 import { renderNodePublicIngress } from "./public-ingress-config.js";
 import {
-  l2PeerCaVolumes,
   l2PeerEnvironment,
-  l2PeerIngressNetworks,
   l2PeerNodeNetworks,
   l2PeerRoute,
 } from "./public-l2-peers.js";
@@ -53,7 +51,6 @@ const CONTAINER = {
   config: "/run/secrets/node-config.json",
   tlsCert: "/run/public/tls-cert.pem",
   tlsKey: "/run/secrets/tls-key.pem",
-  tlsCa: "/run/public/tls-ca.pem",
   httpSocketDirectory: "/run/midgard-http",
   httpSocket: "/run/midgard-http/node.sock",
   trustRoots: "/run/public/release-trust-roots.json",
@@ -80,7 +77,7 @@ export const publicPostgresPasswordPath = (config: StackConfig) =>
  * port: it serves HTTP only on its socket, behind the TLS ingress. The DA
  * port serves the stack's own committee, which dials the loopback.
  */
-export async function writePublicRoles(processes: StackProcesses) {
+async function writePublicRoles(processes: StackProcesses) {
   const { env, config } = processes;
   const loopback = "127.0.0.1:";
   const node = {
@@ -288,7 +285,7 @@ export function publicReleaseStep(processes: StackProcesses): StackStep {
 }
 
 /** The private configuration the public node container reads, in the run directory. */
-export const publicNodeConfigPath = (servicesDirectory: string) =>
+const publicNodeConfigPath = (servicesDirectory: string) =>
   join(servicesDirectory, "node-config.json");
 
 /** Writes the node container's private configuration: its secrets and DA identity. */
@@ -352,12 +349,7 @@ export async function publicNodeEnvironment(
     MIDGARD_PUBLIC_HUB_ORACLE_POLICY_ID: hubOraclePolicyId,
     // The release image carries its own pinned L1 transport.
     L1_NODE_TRANSPORT_BINARY_PATH: CONTAINER.transport,
-    ...l2PeerEnvironment(
-      processes.config,
-      processes.env,
-      env.L2_TX_PEERS,
-      CONTAINER.tlsCa,
-    ),
+    ...(await l2PeerEnvironment(processes.config, env.L2_TX_PEERS)),
   };
 }
 
@@ -366,7 +358,7 @@ export async function publicNodeEnvironment(
  * and the ingress, which both run as the host user. Mode 0700: no other
  * user on the host can reach the socket.
  */
-export const publicHttpSocketDirectory = (servicesDirectory: string) =>
+const publicHttpSocketDirectory = (servicesDirectory: string) =>
   join(servicesDirectory, "http-socket");
 
 /**
@@ -375,8 +367,8 @@ export const publicHttpSocketDirectory = (servicesDirectory: string) =>
  * and the TLS ingress in front of it. The ingress publishes the node API
  * host port (on every interface for a first instance without
  * public.ingressHostPort, on the loopback otherwise) and
- * public.ingressHostPort when set; the node has no TCP listener. With an
- * instance attached on the host, each node also reaches the other's ingress
+ * public.ingressHostPort when set; the node has no HTTP port. With an
+ * instance attached on the host, the two nodes also share a network
  * (public-l2-peers.ts).
  */
 export async function publicNodeServices(
@@ -397,8 +389,6 @@ export async function publicNodeServices(
     `${inputs.releaseDirectory}:${CONTAINER.release}:ro`,
     `${ledger.socketDirectory}:/ipc:ro`,
     `${ledger.directory}:/cardano-config:ro`,
-    // The CA its peer's ingress certificate chains to (publicNodeEnvironment).
-    ...l2PeerCaVolumes(peerRoute, `${inputs.tlsCaFile}:${CONTAINER.tlsCa}:ro`),
   ];
   // Written here so its digest labels the node: a changed secret or DA
   // identity recreates the container.
@@ -459,9 +449,8 @@ export async function publicNodeServices(
       socketMount,
     ],
     tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"],
-    // A network of its own: the ingress reaches the node only through the
-    // socket; and the attached instance's node's (public-l2-peers.ts).
-    networks: { public_ingress: {}, ...l2PeerIngressNetworks(peerRoute, env) },
+    // A network of its own: the ingress reaches the node only through the socket.
+    networks: { public_ingress: {} },
     // Up before the node is ready, answering 503 with Retry-After until the
     // node's socket serves, so readiness polls through it see the node start.
     depends_on: { "midgard-node": { condition: "service_started" } },

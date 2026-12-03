@@ -48,10 +48,6 @@ import {
   type WitnessSetCarriage,
 } from "./witness-script-decoding-raw.over-bound-field-carriage-plan.js";
 
-// ---------------------------------------------------------------------------
-// Raw submitters
-// ---------------------------------------------------------------------------
-
 /**
  * Forced step 01 with every bound value exposed: the header, membership,
  * direction, witness-set hash, coordinate, accused class and successor are

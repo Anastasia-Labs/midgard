@@ -19,7 +19,6 @@ validator main(
     prepare_selected(
       PhaseANativeScripts,
       semantic_resolver_script_hashes,
-      14,
       computation_thread_policy_id,
       datum,
       redeemer,

@@ -617,7 +617,7 @@ test certification_rejects_a_lopsided_split() fail {
 /// reached. This is the positive control for the rejection below — the two
 /// differ in one byte of preimage length and nothing else — and it is also the
 /// only place certification is driven at the three-chunk end, where
-/// `chunk_shape_matches` recurses twice before it reaches the ragged tail.
+/// `chunk_lengths_match` recurses twice before it reaches the ragged tail.
 test certification_accepts_carriage_at_the_aggregate_cap() {
   let preimage = marked_bytes(#"07", max_transaction_aggregate_field_bytes)
   let body = NativeTxBodyCompact {

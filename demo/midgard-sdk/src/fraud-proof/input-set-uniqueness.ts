@@ -5,7 +5,7 @@
  * The family convicts an operator-ACCEPTED committed transaction whose
  * intra-transaction input sets violate uniqueness/disjointness — the
  * single-party conversion of the validation machine's InputSets rule
- * (`reject_duplicate_input`). Step-01 binds the leaf through the counted
+ * (`DuplicateInput`). Step-01 binds the leaf through the counted
  * `transactions_root` and refuses any leaf whose embedded validity scalar is
  * not `TxIsValid`; step-02 opens §2.5 fields 0/1 through the §8.8 door against
  * the carried anchor and concludes on byte equality of two door-authenticated

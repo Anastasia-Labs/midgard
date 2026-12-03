@@ -1,7 +1,6 @@
 export { createAuthenticatedFieldCarriagePrerequisitePort } from "./field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
 export {
   createRawCommittedFieldCarriagePlan,
-  FIELD_CARRIAGE_PREREQUISITE,
   type FieldCarriagePrerequisitePort,
   type FieldCarriageRequirement,
   type PreimageCarriageRequirement,

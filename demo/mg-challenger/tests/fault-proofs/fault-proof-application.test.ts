@@ -15,11 +15,8 @@ import {
   type FamilyApplicationWorkflowIdentity,
 } from "@al-ft/midgard-fault-proofs/workflow/family-application";
 import { FAMILY_APPLICATION_REGISTRY } from "@al-ft/midgard-fault-proofs/workflow/family-application-registry";
-import {
-  INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
-  UNINSTALLED_FRAUD_PROOF_CATEGORIES,
-} from "@al-ft/midgard-fault-proofs/workflow/installed-categories";
 import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs/workflow/replay-requirements";
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { unsafeCreateWatcherFaultProofApplicationForTest } from "../../src/fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
@@ -28,7 +25,6 @@ import {
   WATCHER_FAULT_PROOF_APPLICATION,
   WATCHER_FAULT_PROOF_STARTUP_READINESS,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-  WATCHER_MISSING_WORKFLOW_CATEGORIES,
   WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import {
@@ -100,10 +96,10 @@ describe("watcher production fault-proof application V1", () => {
         },
       );
       expect(application.installedCategories).toEqual([
-        ...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+        ...FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
       ]);
       expect(Object.keys(application.runners)).toEqual([
-        ...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+        ...FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
       ]);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -128,14 +124,11 @@ describe("watcher production fault-proof application V1", () => {
     );
 
     expect(application.schemaVersion).toBe(WATCHER_FAULT_PROOF_APPLICATION);
-    // The SDK catalogue less the categories with no off-chain workflow is
-    // the authority on which families a watcher proves, and in what order.
+    // The SDK catalogue is the authority on which families a watcher proves,
+    // and in what order.
     expect(application.installedCategories).toEqual([
-      ...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      ...FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     ]);
-    expect([...WATCHER_MISSING_WORKFLOW_CATEGORIES].sort()).toEqual(
-      [...UNINSTALLED_FRAUD_PROOF_CATEGORIES].sort(),
-    );
     expect(
       workflowReadinessReport(
         WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
@@ -143,13 +136,13 @@ describe("watcher production fault-proof application V1", () => {
       ),
     ).toMatchObject({
       hubOraclePolicyId: DEPLOYMENT,
-      installedCategoryCount: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.length,
-      requestedCategoryCount: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.length,
-      readyCategoryCount: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.length,
+      installedCategoryCount: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
+      requestedCategoryCount: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
+      readyCategoryCount: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
       missingCategoryCount: 0,
     });
 
-    for (const category of INSTALLED_FRAUD_PROOF_CATEGORY_ORDER) {
+    for (const category of FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER) {
       const resolvedBefore = vi.mocked(deps.resolveReferenceScript).mock.calls
         .length;
       const readiness = await application.assertStartupReady(
@@ -231,20 +224,12 @@ describe("watcher production fault-proof application V1", () => {
         ),
       );
     }
-    // A category with no off-chain workflow fails closed at startup.
-    for (const category of WATCHER_MISSING_WORKFLOW_CATEGORIES) {
-      await expect(
-        application.assertStartupReady(invocation(category)),
-      ).rejects.toThrow(
-        `watcher has no installed production workflow for ${String(category)}`,
-      );
-    }
 
     // Each readiness preflight keeps an isolated Lucid instance. Readiness
     // binds the deployment and resolves the roster only: it opens no
     // retained-DA transport, reads no secret and acquires no lease.
     expect(deps.makeLucid).toHaveBeenCalledTimes(
-      INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.length,
+      FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
     );
     expect(transport.factory).not.toHaveBeenCalled();
     expect(application.retainedDaTransportStatus()).toEqual({
@@ -289,12 +274,6 @@ describe("watcher production fault-proof application V1", () => {
       },
     );
     expect(application.installedCategories).toContain("nativeScriptDecoding");
-    expect(WATCHER_MISSING_WORKFLOW_CATEGORIES).not.toContain(
-      "nativeScriptDecoding",
-    );
-    expect(WATCHER_MISSING_WORKFLOW_CATEGORIES).not.toContain(
-      "valueNotPreserved",
-    );
     const readiness = await application.assertStartupReady(
       invocation("nativeScriptDecoding"),
     );

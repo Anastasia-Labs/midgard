@@ -228,7 +228,7 @@ for (const category of [
       const name = FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY[category][0]!;
       changed.contracts[name] = {
         ...changed.contracts[name]!,
-        eventHistoryBounds: { ...bounds, maxPayloadNodes: "513" },
+        eventHistoryBounds: { ...bounds, maxPayloadBytes: "5001" },
       };
       await expect(resolve(changed)).rejects.toThrow(/mismatch/);
     });

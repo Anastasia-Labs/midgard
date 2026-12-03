@@ -13,13 +13,11 @@ import {
   type WatcherCommand,
 } from "./runtime/scaffold.js";
 
-const USAGE = `${WATCHER_PACKAGE_NAME} (mg-challenger)
+const USAGE = `mg-challenger
 
 Usage:
   mg-challenger start --config /absolute/path/watcher-process.json
   mg-challenger replay --config /absolute/path/watcher-process.json
-  midgard-watcher start --config /absolute/path/watcher-process.json
-  midgard-watcher replay --config /absolute/path/watcher-process.json
 `;
 
 type ParsedArguments =
@@ -68,7 +66,6 @@ export const parseWatcherArguments = (
     arguments_.length === 3 &&
     ["start", "replay"].includes(command ?? "") &&
     flag === "--config" &&
-    typeof configPath === "string" &&
     configPath.length > 0
   ) {
     return {

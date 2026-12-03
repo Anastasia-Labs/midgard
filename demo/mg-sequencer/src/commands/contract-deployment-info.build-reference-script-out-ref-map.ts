@@ -299,7 +299,5 @@ export type DeploymentManifestIdentityContext = Pick<
 export const configuredAvailabilityChallenge =
   (): DeploymentManifestAvailabilityChallenge =>
     parseDeploymentManifestAvailabilityChallenge(
-      daAvailabilityChallengeEnvironmentInput(
-        (name) => `${name} must be an explicit positive decimal integer`,
-      ),
+      daAvailabilityChallengeEnvironmentInput(),
     );

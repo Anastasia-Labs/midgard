@@ -121,8 +121,6 @@ export const replayValidationTransaction = (
       expectedNetworkId: input.expectedNetworkId,
       minFeeA: input.minFeeA,
       minFeeB: input.minFeeB,
-      concurrency: 1,
-      consensusProfile: input.consensusProfile,
     });
 
     const ledgerState = new Map<string, Buffer>();
@@ -173,8 +171,6 @@ export const replayValidationTransaction = (
           l1SlotConfig: input.l1SlotConfig,
           bucketConcurrency: 1,
           enforceScriptBudget: true,
-          maxScriptExecutionSteps:
-            input.consensusProfile.limits.maxValidationMachineStepCount,
           onScriptEvaluated: (_txId, evaluation) => {
             if (input.scriptEvaluations === undefined)
               scriptEvaluations.push(evaluation);
@@ -348,7 +344,6 @@ export const replayValidationTransaction = (
 
     const transaction: ReplayedValidationTransaction = {
       input: {
-        consensusProfile: input.consensusProfile,
         transactionId: input.transactionId,
         canonicalTransactionCbor: input.canonicalTransactionCbor,
         sourceKind: input.sourceKind,

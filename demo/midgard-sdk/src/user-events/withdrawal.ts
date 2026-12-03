@@ -1,24 +1,14 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import {
-  Data,
-  LucidEvolution,
-  TxSignBuilder,
-  UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
   AddressData,
   AddressSchema,
-  Bech32DeserializationError,
-  HashingError,
-  InvalidUtxoError,
   LucidError,
-  MidgardValidators,
   POSIXTimeSchema,
 } from "../common.js";
-import { HubOracleError } from "../hub-oracle.js";
 import {
   CardanoDatum,
   CardanoDatumSchema,
@@ -51,10 +41,7 @@ import {
   type UserHistoryContracts,
   userHistoryValidity,
 } from "./history-user.js";
-import {
-  outputReferenceToPlutusDataCbor,
-  UserEventBuildError,
-} from "./internals.js";
+import { outputReferenceToPlutusDataCbor } from "./internals.js";
 export type { WithdrawalUTxO } from "./history-events.js";
 
 export const WithdrawalOrderDatumSchema = Data.Object({
@@ -92,7 +79,6 @@ export const WithdrawalSpendRedeemerSchema = Data.Object({
   burn_redeemer_index: Data.Integer(),
   payout_mint_redeemer_index: Data.Integer(),
   membership_proof: RawRootMembershipProofSchema,
-  inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
   purpose: WithdrawalSpendPurposeSchema,
 });
 export type WithdrawalSpendRedeemer = Data.Static<
@@ -311,20 +297,3 @@ export const buildUnsignedWithdrawalTxWithMetadataProgram = (
     };
     return { tx: built.tx, metadata };
   });
-
-export const unsignedWithdrawalTxProgram = (
-  lucid: LucidEvolution,
-  contracts: MidgardValidators,
-  config: SubmitWithdrawalConfig,
-): Effect.Effect<
-  TxSignBuilder,
-  | HubOracleError
-  | LucidError
-  | Bech32DeserializationError
-  | HashingError
-  | InvalidUtxoError
-  | UserEventBuildError
-> =>
-  buildUnsignedWithdrawalTxWithMetadataProgram(lucid, contracts, config).pipe(
-    Effect.map(({ tx }) => tx),
-  );

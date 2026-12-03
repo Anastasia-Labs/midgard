@@ -31,7 +31,10 @@ import { toLucidUtxo } from "@al-ft/midgard-l1-follower/provider";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
-import type { StateQueueProjectionConfig } from "./config.js";
+import {
+  STATE_QUEUE_MAX_NODES,
+  type StateQueueProjectionConfig,
+} from "./config.js";
 
 /** One element of the landed queue: the root or a block node. */
 export type LandedStateQueueElement = Readonly<{
@@ -142,7 +145,7 @@ export const walkLandedStateQueue = (
       const entry = entryOf(stored, config);
       return entry === null ? [] : [entry];
     });
-  const walk = walkLinkedQueue(entries, { maxNodes: config.maxNodes });
+  const walk = walkLinkedQueue(entries, { maxNodes: STATE_QUEUE_MAX_NODES });
   return {
     view,
     healthy: walk.healthy,

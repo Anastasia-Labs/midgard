@@ -15,7 +15,6 @@ import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { admitNativeInclusionTwoStepArtifact } from "./native-inclusion-two-step.admit-native-inclusion-two-step-artifact.js";
 import {
   createTransactionPort,
-  stepReferenceOutRef,
   zeroInputContracts,
 } from "./native-inclusion-two-step.create-transaction-port.js";
 import { type NativeInclusionTwoStepCategory } from "./native-inclusion-two-step.parse-artifact.js";
@@ -34,14 +33,7 @@ const invalidRangeContracts = <Category extends NativeInclusionTwoStepCategory>(
     throw new Error("invalidRange deployment chain is incomplete");
   }
   return {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle: [
-        "fraud_proofs/invalid_range/step_01.main.spend",
-        "fraud_proofs/invalid_range/step_02.main.spend",
-      ][index]!,
-      referenceOutRef: stepReferenceOutRef(context, index),
-    })) as unknown as InvalidRangeContracts["steps"],
+    steps: chain.steps,
     computationThread: binding.resolvedContracts.contracts.computationThread,
     fraudProof: {
       policyId: binding.resolvedContracts.contracts.fraudProof.policyId,

@@ -1,13 +1,5 @@
 #!/usr/bin/env node
 
-import "node:fs";
-import "node:os";
-import "node:path";
-import "node:crypto";
-import "node:child_process";
-import "node:util";
-import "node:perf_hooks";
-import "node:url";
 import "@lucid-evolution/lucid";
 import "@al-ft/midgard-core/cek-proof";
 import "./throughput-benchmark-utils.mjs";
@@ -158,12 +150,10 @@ const metricsEndpoint = envValue(
 const corpusPath = envValue("STRESS_CORPUS_PATH", null);
 
 const corpusIndexPath =
-  envValue("STRESS_CORPUS_INDEX_PATH", null) ??
-  (corpusPath === null ? null : defaultCorpusIndexPath(corpusPath));
+  corpusPath === null ? null : defaultCorpusIndexPath(corpusPath);
 
 const corpusManifestPath =
-  envValue("STRESS_CORPUS_MANIFEST_PATH", null) ??
-  (corpusPath === null ? null : defaultCorpusManifestPath(corpusPath));
+  corpusPath === null ? null : defaultCorpusManifestPath(corpusPath);
 
 const corpusShape = envValue("STRESS_CORPUS_SHAPE", "mixed");
 
@@ -229,10 +219,7 @@ const fanoutOutputLovelace =
     ? null
     : BigInt(envValue("STRESS_FANOUT_OUTPUT_LOVELACE"));
 
-const fanoutStatusTimeoutMs = Number.parseInt(
-  envValue("STRESS_FANOUT_STATUS_TIMEOUT_MS", "30000"),
-  10,
-);
+const fanoutStatusTimeoutMs = 30_000;
 
 const retry503 = Number.parseInt(envValue("STRESS_RETRY_503", "3"), 10);
 
@@ -241,20 +228,11 @@ const measuredRetry503 = Number.parseInt(
   10,
 );
 
-const retryDelayMs = Number.parseInt(
-  envValue("STRESS_RETRY_DELAY_MS", "25"),
-  10,
-);
+const retryDelayMs = 25;
 
-const metricsPollMs = Number.parseInt(
-  envValue("STRESS_METRICS_POLL_MS", "1000"),
-  10,
-);
+const metricsPollMs = 1_000;
 
-const observeAfterSubmitSec = Number.parseInt(
-  envValue("STRESS_OBSERVE_AFTER_SUBMIT_SEC", "15"),
-  10,
-);
+const observeAfterSubmitSec = 15;
 
 const targetAcceptedTps = Number.parseFloat(
   envValue("STRESS_TARGET_ACCEPTED_TPS", "600"),
@@ -265,15 +243,9 @@ const requireFreshChains =
     .trim()
     .toLowerCase() !== "false";
 
-const txStatusRetries = Number.parseInt(
-  envValue("STRESS_TX_STATUS_RETRIES", "5"),
-  10,
-);
+const txStatusRetries = 5;
 
-const txStatusRetryDelayMs = Number.parseInt(
-  envValue("STRESS_TX_STATUS_RETRY_DELAY_MS", "50"),
-  10,
-);
+const txStatusRetryDelayMs = 50;
 
 const benchmarkMode = String(envValue("STRESS_MODE", "closed"))
   .trim()
@@ -325,9 +297,7 @@ const warmupSec = Number.parseFloat(envValue("STRESS_WARMUP_SEC", "0"));
 
 const cooldownSec = Number.parseFloat(envValue("STRESS_COOLDOWN_SEC", "3"));
 
-const drainTimeoutSec = Number.parseFloat(
-  envValue("STRESS_DRAIN_TIMEOUT_SEC", "60"),
-);
+const drainTimeoutSec = 60;
 
 const waitForCommit =
   String(envValue("STRESS_WAIT_FOR_COMMIT", "false")).trim().toLowerCase() ===
@@ -363,10 +333,7 @@ const httpPipelining = Number.parseInt(
   10,
 );
 
-const httpTimeoutMs = Number.parseInt(
-  envValue("STRESS_HTTP_TIMEOUT_MS", "30000"),
-  10,
-);
+const httpTimeoutMs = 30_000;
 
 const openLoopRate = Number.parseFloat(
   envValue("STRESS_OPEN_LOOP_RATE_TPS", String(targetAcceptedTps)),
@@ -419,15 +386,13 @@ const backlogSlopeMaxPerSec = Number.parseFloat(
   envValue("STRESS_BACKLOG_SLOPE_MAX_PER_SEC", "0.1"),
 );
 
-const candidateCleanTimeoutSec = Number.parseFloat(
-  envValue("STRESS_CANDIDATE_CLEAN_TIMEOUT_SEC", "30"),
-);
+const candidateCleanTimeoutSec = 30;
 
 const requireIdleNode =
   String(envValue("STRESS_REQUIRE_IDLE_NODE", "true")).trim().toLowerCase() !==
   "false";
 
-const idleProbeSec = Number.parseFloat(envValue("STRESS_IDLE_PROBE_SEC", "2"));
+const idleProbeSec = 2;
 
 const requireMetricPresence =
   String(envValue("STRESS_REQUIRE_METRIC_PRESENCE", "true"))
@@ -534,14 +499,6 @@ if (!Number.isFinite(fanoutMaxOutputsPerTx) || fanoutMaxOutputsPerTx <= 1) {
   );
 }
 
-if (!Number.isFinite(fanoutStatusTimeoutMs) || fanoutStatusTimeoutMs <= 0) {
-  throw new Error("STRESS_FANOUT_STATUS_TIMEOUT_MS must be a positive integer");
-}
-
-if (!Number.isFinite(metricsPollMs) || metricsPollMs <= 0) {
-  throw new Error("STRESS_METRICS_POLL_MS must be a positive integer");
-}
-
 if (!["closed", "open", "ramp", "find-max"].includes(benchmarkMode)) {
   throw new Error("STRESS_MODE must be one of: closed, open, ramp, find-max");
 }
@@ -602,10 +559,6 @@ if (!Number.isFinite(cooldownSec) || cooldownSec < 0) {
   throw new Error("STRESS_COOLDOWN_SEC must be a non-negative number");
 }
 
-if (!Number.isFinite(drainTimeoutSec) || drainTimeoutSec <= 0) {
-  throw new Error("STRESS_DRAIN_TIMEOUT_SEC must be a positive number");
-}
-
 if (!Number.isFinite(statusSampleSize) || statusSampleSize < 0) {
   throw new Error("STRESS_STATUS_SAMPLE_SIZE must be a non-negative integer");
 }
@@ -620,10 +573,6 @@ if (!Number.isFinite(httpConnections) || httpConnections <= 0) {
 
 if (!Number.isFinite(httpPipelining) || httpPipelining <= 0) {
   throw new Error("STRESS_HTTP_PIPELINING must be a positive integer");
-}
-
-if (!Number.isFinite(httpTimeoutMs) || httpTimeoutMs <= 0) {
-  throw new Error("STRESS_HTTP_TIMEOUT_MS must be a positive integer");
 }
 
 if (!Number.isFinite(measuredRetry503) || measuredRetry503 < 0) {
@@ -645,8 +594,6 @@ for (const [name, value] of [
   ["STRESS_SCHEDULE_LAG_P99_MAX_MS", scheduleLagP99MaxMs],
   ["STRESS_SUBMIT_LATENCY_P99_MAX_MS", submitLatencyP99MaxMs],
   ["STRESS_BACKLOG_SLOPE_MAX_PER_SEC", backlogSlopeMaxPerSec],
-  ["STRESS_CANDIDATE_CLEAN_TIMEOUT_SEC", candidateCleanTimeoutSec],
-  ["STRESS_IDLE_PROBE_SEC", idleProbeSec],
   ["STRESS_FIND_MAX_CONFIRMATION_SEC", findMaxConfirmationSec],
 ]) {
   if (!Number.isFinite(value) || value < 0) {
@@ -808,16 +755,11 @@ const readCounters = async () => {
 };
 
 /**
- * Fetches spendable UTxOs for a wallet address (defaults to `STRESS_READ_URL`
- * or `MIDGARD_READ_URL` when reads are served by `mg-node` separately from
- * `mg-sequencer`).
+ * Fetches spendable UTxOs for a wallet address (from `MIDGARD_READ_URL` when
+ * reads are served by `mg-node` separately from `mg-sequencer`).
  */
 const readEndpoint = () =>
-  (
-    process.env.STRESS_READ_URL ??
-    process.env.MIDGARD_READ_URL ??
-    submitEndpoint
-  ).replace(/\/+$/u, "");
+  (process.env.MIDGARD_READ_URL ?? submitEndpoint).replace(/\/+$/u, "");
 
 const fetchUtxos = async (address) => {
   const resp = await httpClient.request(
@@ -2295,8 +2237,8 @@ const main = async () => {
     const env = loadedStressEnv;
     const usingCorpus = corpusPath !== null;
     const wallets = usingCorpus ? [] : makeWalletsFromEnv(env);
-    const minFeeA = BigInt(envValue("STRESS_MIN_FEE_A", env.MIN_FEE_A ?? "0"));
-    const minFeeB = BigInt(envValue("STRESS_MIN_FEE_B", env.MIN_FEE_B ?? "0"));
+    const minFeeA = BigInt(env.MIN_FEE_A ?? "0");
+    const minFeeB = BigInt(env.MIN_FEE_B ?? "0");
     const pyroscope = await maybeStartPyroscope();
     const git = await readGitMetadata();
     const runtimeMetadata = await readRuntimeMetadata();

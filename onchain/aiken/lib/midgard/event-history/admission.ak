@@ -93,11 +93,11 @@ pub fn insert_order(
     predecessor_output_index,
     order_output_index,
   )
-  let (facts, _, _) = order_facts.admit(
+  expect _ = order_facts.admit(
     params.kind,
     tx,
     params.policy,
-    params.address,
+    node,
     params.retention_address,
     params.inline_limit,
     params.max_payload_bytes,
@@ -106,9 +106,7 @@ pub fn insert_order(
     nonce_input_index,
     external_reference_index,
   )
-  // Force both structural and semantic validation even though they read the
-  // same output; an unused lazy result would omit its validation entirely.
-  order_facts.from_node(node) == facts
+  True
 }
 
 pub fn promote_filler(
@@ -133,11 +131,11 @@ pub fn promote_filler(
   expect Some(input) = list.at(tx.inputs, filler_input_index)
   expect Some(refund) = list.at(tx.outputs, refund_output_index)
   expect refund_output_index != order_output_index
-  let (facts, _, _) = order_facts.admit(
+  expect _ = order_facts.admit(
     params.kind,
     tx,
     params.policy,
-    params.address,
+    after,
     params.retention_address,
     params.inline_limit,
     params.max_payload_bytes,
@@ -146,16 +144,13 @@ pub fn promote_filler(
     nonce_input_index,
     external_reference_index,
   )
-  and {
-    order_facts.from_node(after) == facts,
-    funding.pays_filler_refund(
-      input.output.value,
-      params.policy,
-      key,
-      refund_key,
-      refund,
-    ),
-  }
+  funding.pays_filler_refund(
+    input.output.value,
+    params.policy,
+    key,
+    refund_key,
+    refund,
+  )
 }
 
 /// Standalone filler removal requires its recorded key's approval and returns

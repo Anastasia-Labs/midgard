@@ -16,7 +16,7 @@ export const INSTANCE_LOCK_RECONNECT_MAX_MS = 30_000;
  * holds the lock) is waiting on that process, not a failure, and restarts
  * the count.
  */
-export const INSTANCE_LOCK_REACQUIRE_BUDGET_MS = 15 * 60_000;
+const INSTANCE_LOCK_REACQUIRE_BUDGET_MS = 15 * 60_000;
 
 /**
  * How long one attempt waits for its session to connect, and for each of
@@ -32,7 +32,7 @@ const INSTANCE_LOCK_STATEMENT_TIMEOUT_MS = 10_000;
  * broken without a close is otherwise noticed only after the operating
  * system's default idle time (two hours on Linux).
  */
-export const INSTANCE_LOCK_KEEPALIVE_INITIAL_DELAY_MS = 10_000;
+const INSTANCE_LOCK_KEEPALIVE_INITIAL_DELAY_MS = 10_000;
 
 /**
  * Which process kind a lock excludes, and how its refusals read. The lock's

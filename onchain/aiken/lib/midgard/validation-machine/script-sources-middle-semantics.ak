@@ -118,7 +118,6 @@ pub fn stage_four_begin(
   let frame = raw.open_frame_v1(pre, witness, 28, 4)
   middle.script_sources_stage_four_with_successor(
     pre,
-    witness,
     TransactionRedeemerItemBeginWitness { carriage },
     base_control(frame),
     door,
@@ -239,8 +238,6 @@ pub fn stage_six_asset(
 ) -> Bool {
   let frame = raw.open_frame_v1(pre, witness, 28, 6)
   middle.script_sources_fold_mint_asset_with_successor(
-    pre,
-    witness,
     base_control(frame),
     chunk_proof,
     next_chunk_proof,

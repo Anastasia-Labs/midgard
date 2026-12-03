@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { type DeploymentManifestAvailabilityChallenge } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
@@ -66,7 +63,6 @@ export type CommitteeConfig = {
   readonly deploymentManifest: Record<string, unknown>;
   readonly contractDeploymentInfo: Record<string, unknown>;
   readonly availabilityChallenge: DeploymentManifestAvailabilityChallenge;
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly midgardNodeDeployment: MidgardNodeDeployment;
   /** Absent when no local node ledger is configured; reward-account reads then fail closed. */
   readonly nativeLedger?: NativeLedgerConfig;

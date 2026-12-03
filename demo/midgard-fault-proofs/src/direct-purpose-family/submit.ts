@@ -143,7 +143,6 @@ export const buildDirectPurposeTransition = async (
       thread,
       unit: custody.unit,
       nextAddress: next.spendingScriptAddress,
-      membershipRewardAddress: membership.rewardAddress,
     });
   }) satisfies BuildTxWithRedeemer;
   const funding = await fundStep(custody.lucid, {

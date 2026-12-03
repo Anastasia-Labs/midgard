@@ -18,16 +18,7 @@ use midgard/mpf_proof_v1 as canonical_mpf
 /// root and compares it with the committed root, preserving compressed prefixes.
 /// An existing key or an invalid proof cannot satisfy this comparison.
 ///
-/// The root is translated through the Midgard empty-trie sentinel before it
-/// reaches the MPF library. Midgard commits
-/// `env.empty_merkle_tree_root = blake2b_256("")` for every empty MPF —
-/// `state-queue.ak` forces a first block over a genesis confirmed state to
-/// carry exactly that value as `prev_utxos_root` — while the library
-/// reconstructs its empty trie as its own `null_hash` (32 zero bytes). Without
-/// the translation every non-membership claim against an empty ledger is
-/// unsatisfiable and the validator crashes instead of answering; the same
-/// adapter already guards the transition-trace path
-/// (`transition-trace/proof.ak`, `ledger_trie`).
+/// `does_not_have` handles the Midgard empty-root sentinel.
 validator exclusion {
   withdraw(redeemer: Data, _own_credential: Credential, _tx: Transaction) {
     expect [root_data, key_data, proof_data] = builtin.un_list_data(redeemer)
@@ -35,12 +26,7 @@ validator exclusion {
     expect key: ByteArray = key_data
     expect proof: mpf.Proof = proof_data
 
-    let trie = if root == env.empty_merkle_tree_root {
-      mpf.empty
-    } else {
-      mpf.from_root(root)
-    }
-    expect canonical_mpf.does_not_have(mpf.root(trie), key, proof)
+    expect canonical_mpf.does_not_have(root, key, proof)
 
     True
   }
@@ -61,9 +47,9 @@ validator exclusion {
 //
 //   * `exclusion_accepts_genuine_non_membership` — the sentinel arm, an empty
 //     Midgard ledger, which is the first-block path.
-//   * `exclusion_accepts_non_membership_over_a_populated_trie` — the
-//     `mpf.from_root` arm with a real multi-step proof, which is the arm every
-//     block after the first takes.
+//   * `exclusion_accepts_non_membership_over_a_populated_trie` — a non-empty
+//     root with a real multi-step proof, which is the arm every block after
+//     the first takes.
 //
 // and one negative, `exclusion_rejects_unproven_root`, which keeps the
 // sentinel translation from becoming a way to wave any root through.
@@ -144,35 +130,24 @@ test exclusion_accepts_genuine_non_membership() {
   run(redeemer_of(env.empty_merkle_tree_root, test_key, []))
 }
 
-/// Honest acceptance on the **production** arm: a populated trie reached
-/// through `mpf.from_root`, with a real three-step absence proof.
+/// Honest acceptance on the **production** arm: a populated trie with a real
+/// three-step absence proof.
 ///
 /// Every block after a genesis one carries a non-empty `prev_utxos_root`, so
 /// this is the arm a real conviction walks; the sentinel arm above is the
-/// first-block corner. Without this selector the `else` branch has no
-/// positive, and a mutation that broke every production non-membership proof
-/// — collapsing `mpf.from_root(root)` to `mpf.empty`, say — would be silent
-/// under `aiken check` while both other selectors stayed green.
+/// first-block corner.
 test exclusion_accepts_non_membership_over_a_populated_trie() {
   run(redeemer_of(populated_root, absent_key, populated_absence_proof))
 }
 
-/// Regression for the discarded-binding defect. A well-shaped redeemer whose
-/// proof does not reconstruct the claimed root must be rejected. While
-/// `mpf.insert` was bound with `let _excluded`, its assertion was compiled
-/// away and this returned `True` — non-membership was never proven.
+/// A proof that does not reconstruct the claimed root is rejected.
 test exclusion_rejects_unproven_root() fail {
   run(redeemer_of(unproven_root, test_key, []))
 }
 
 // ## No-input fixture witnesses
 //
-// The no-input step-03/step-04 selectors attach delegated `pexcludes` claims
-// but never execute this validator — the blind spot that let the original
-// dead non-membership check survive. These selectors close it: each one runs
-// the withdraw handler on the *exact* redeemer entry the shared fixture
-// builder produces for a step selector, so a fixture drifting into a witness
-// shape production would refuse turns a test red here.
+// Runs the withdraw handler on the exact redeemer entries the shared step-03/step-04 fixture builder produces.
 
 fn run_entry(
   entry: Pair<transaction.ScriptPurpose, transaction.Redeemer>,

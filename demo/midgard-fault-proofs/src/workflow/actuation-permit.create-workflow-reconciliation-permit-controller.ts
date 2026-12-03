@@ -68,7 +68,7 @@ const CANONICAL_NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const admittedPermits = new WeakMap<object, PermitState>();
 
-export const admittedRevocationErrors = new WeakSet<object>();
+const admittedRevocationErrors = new WeakSet<object>();
 
 export const runPermits = new WeakMap<
   object,
@@ -170,6 +170,22 @@ export const createWorkflowReconciliationPermitController = (input: {
   return createController({ ...input, reconciliation: true });
 };
 
+/** Throws the admitted revocation error for a revoked permit at `checkpoint`. */
+export const throwRevoked = (
+  state: PermitState,
+  checkpoint: WorkflowActuationCheckpoint,
+): never => {
+  const error = new WorkflowActuationRevokedError({
+    decisionDigest: state.decisionDigest,
+    rollbackGeneration: state.rollbackGeneration,
+    checkpoint,
+    revocationReason: state.revokedReason!,
+  });
+  admittedRevocationErrors.add(error);
+  Object.freeze(error);
+  throw error;
+};
+
 export const assertPermit = ({
   permit,
   decisionDigest,
@@ -186,10 +202,7 @@ export const assertPermit = ({
   readonly checkpoint: WorkflowActuationCheckpoint;
 }): PermitState => {
   const state = admittedPermits.get(permit);
-  if (
-    permit.permitVersion !== WORKFLOW_ACTUATION_PERMIT ||
-    state === undefined
-  ) {
+  if (state === undefined) {
     throw new Error("production workflow actuation permit was not admitted");
   }
   if (
@@ -202,18 +215,7 @@ export const assertPermit = ({
       `production workflow actuation permit identity mismatch at ${checkpoint}`,
     );
   }
-  const revokedReason = state.revokedReason;
-  if (revokedReason !== undefined) {
-    const error = new WorkflowActuationRevokedError({
-      decisionDigest: state.decisionDigest,
-      rollbackGeneration: state.rollbackGeneration,
-      checkpoint,
-      revocationReason: revokedReason,
-    });
-    admittedRevocationErrors.add(error);
-    Object.freeze(error);
-    throw error;
-  }
+  if (state.revokedReason !== undefined) throwRevoked(state, checkpoint);
   return state;
 };
 

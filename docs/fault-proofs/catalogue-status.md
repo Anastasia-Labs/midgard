@@ -7,9 +7,7 @@ Last reviewed: 2026-11-23 (source inventory, installation scope and ID source).
 ## Source inventory
 
 The 52 source catalogue categories are listed below, and the watcher installs all
-of them: the uninstalled set in
-[`installed-categories.ts`](../../demo/midgard-fault-proofs/src/workflow/installed-categories.ts)
-is empty.
+of them.
 This is source coverage, not a claim that a particular network has these
 contracts deployed or that every acceptance suite passed on this revision.
 

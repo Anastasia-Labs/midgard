@@ -22,7 +22,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   MintAuthorizationStep01SpendRedeemer,
@@ -291,12 +290,6 @@ export const buildMintAuthorizationStep01 = async ({
             {
               ...common,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  `${STEP_LABEL} PHAS membership`,
-                ),
             },
           ],
         };

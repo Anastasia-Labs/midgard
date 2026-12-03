@@ -1002,16 +1002,7 @@ test update_405() {
       },
     },
   ]
-  and {
-    mpf_proof_v1.update_root(before, key, old_value, new_value, proof) == Some(
-      after,
-    ),
-    mpf_proof_v1.update_root_paired_fold(
-      before,
-      key,
-      old_value,
-      new_value,
-      proof,
-    ) == Some(after),
-  }
+  mpf_proof_v1.update_root_paired_fold(before, key, old_value, new_value, proof) == Some(
+    after,
+  )
 }

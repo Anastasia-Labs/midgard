@@ -7,7 +7,6 @@ import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
-  isRejectionReasonArm,
   RejectionReason,
   rejectionReasonFromStructural,
   RejectionReasonSchema,
@@ -81,13 +80,5 @@ describe("RejectionReasonSchema against the core reason codec", () => {
         fields: [...arm.fields],
       })),
     );
-  });
-
-  it("recognises exactly the declared arm names", () => {
-    for (const arm of MIDGARD_REJECTION_REASON_V1_ARMS) {
-      expect(isRejectionReasonArm(arm.name)).toBe(true);
-    }
-    expect(isRejectionReasonArm("ForcedTxValid")).toBe(false);
-    expect(isRejectionReasonArm("executionIndex")).toBe(false);
   });
 });

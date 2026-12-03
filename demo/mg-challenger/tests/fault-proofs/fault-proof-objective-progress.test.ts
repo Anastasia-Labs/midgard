@@ -194,7 +194,7 @@ export const setup = async (
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
     category: "doubleSpend",
-    target: { kind: "state_queue_header", headerHash: fixture.old.headerHash },
+    target: { headerHash: fixture.old.headerHash },
     decisionDigest: fixture.fresh.decisionDigest,
   });
   /** A run's report that the removal landed. */

@@ -39,8 +39,8 @@ From `demo`:
 
 | Package                     | What it is                                                  |
 | --------------------------- | ----------------------------------------------------------- |
-| `midgard-node`              | The operator node, wrapped with the pinned Node.            |
-| `midgard-watcher`           | The watcher CLI.                                            |
+| `mg-sequencer`              | The operator node, wrapped with the pinned Node.            |
+| `mg-challenger`             | The watcher CLI.                                            |
 | `da-committee-node`         | The DA committee node and `midgard-public-retained-da`.     |
 | `midgard-l1-node-transport` | The Go node-transport sidecar, built as the Dockerfiles do. |
 | `architecture-g-owner`      | The Rust MPF owner the node runs as a child process.        |

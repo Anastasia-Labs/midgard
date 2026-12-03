@@ -27,7 +27,6 @@ validator main(
   retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
 ) {
   spend(
     datum: Option<Datum>,
@@ -96,7 +95,6 @@ validator main(
             retention_address,
             inline_limit,
             max_payload_bytes,
-            max_payload_nodes,
           },
         )
 
@@ -169,7 +167,6 @@ fn run_step_02_until(
     proof_fixture.parameters().retention_address,
     proof_fixture.parameters().inline_limit,
     proof_fixture.parameters().max_payload_bytes,
-    proof_fixture.parameters().max_payload_nodes,
     Some(
       ct.StepDatum {
         fraud_prover: fixture.fraud_prover_key_hash,

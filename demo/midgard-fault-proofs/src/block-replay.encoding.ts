@@ -14,11 +14,6 @@ import {
   encodeCborTagRaw,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
-import {
-  isMidgardConsensusProfile,
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
@@ -181,13 +176,7 @@ export const encodeValidatedTransactionRootValue = (
   );
 };
 
-export const encodeTransactionRootValue = (
-  txCanonicalCbor: Buffer,
-  consensusProfile: MidgardConsensusProfile = MIDGARD_CONSENSUS_PROFILE,
-): Buffer => {
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    throw new Error("Refusing transaction under a non-V1 consensus profile");
-  }
+export const encodeTransactionRootValue = (txCanonicalCbor: Buffer): Buffer => {
   const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
   const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
   if (violation !== null) {

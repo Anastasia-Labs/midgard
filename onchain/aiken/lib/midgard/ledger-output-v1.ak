@@ -21,11 +21,6 @@ pub const max_output_canonical_cbor_bytes: Int = 16384
 /// this guardrail cannot reject a Value that Cardano mainnet could admit.
 pub const max_distinct_asset_count: Int = 16384
 
-type ParsedAssets {
-  assets: List<Pair<ByteArray, Int>>,
-  count: Int,
-}
-
 fn data_is_map(data: Data) -> Bool {
   builtin.choose_data(data, False, True, False, False, False)
 }
@@ -89,69 +84,44 @@ pub fn asset_key_precedes(left: ByteArray, right: ByteArray) -> Bool {
   builtin.less_than_bytearray(left, right)
 }
 
-fn append_assets(
-  left: List<Pair<ByteArray, Int>>,
-  right: List<Pair<ByteArray, Int>>,
-) -> List<Pair<ByteArray, Int>> {
-  when left is {
-    [] -> right
-    [item, ..rest] -> [item, ..append_assets(rest, right)]
-  }
-}
-
 fn parse_asset_quantities(
   policy_id: ByteArray,
   entries: List<Pair<Data, Data>>,
   previous_name: Option<ByteArray>,
-  remaining: Int,
-) -> Option<ParsedAssets> {
+) -> Option<List<Pair<ByteArray, Int>>> {
   when entries is {
-    [] -> Some(ParsedAssets { assets: [], count: 0 })
+    [] -> Some([])
     [Pair(name_data, quantity_data), ..rest] ->
-      if remaining <= 0 {
-        None
-      } else {
-        when bytes_data(name_data) is {
-          None -> None
-          Some(name) ->
-            when int_data(quantity_data) is {
-              None -> None
-              Some(quantity) -> {
-                let ordered = when previous_name is {
-                  None -> True
-                  Some(previous) -> asset_key_precedes(previous, name)
-                }
-                if and {
-                  bytearray.length(name) <= 32,
-                  quantity > 0,
-                  ordered,
-                } {
-                  when
-                    parse_asset_quantities(
-                      policy_id,
-                      rest,
-                      Some(name),
-                      remaining - 1,
+      when bytes_data(name_data) is {
+        None -> None
+        Some(name) ->
+          when int_data(quantity_data) is {
+            None -> None
+            Some(quantity) -> {
+              let ordered = when previous_name is {
+                None -> True
+                Some(previous) -> asset_key_precedes(previous, name)
+              }
+              if and {
+                bytearray.length(name) <= 32,
+                quantity > 0,
+                ordered,
+              } {
+                when parse_asset_quantities(policy_id, rest, Some(name)) is {
+                  None -> None
+                  Some(parsed_rest) ->
+                    Some(
+                      [
+                        Pair(policy_id |> bytearray.concat(name), quantity),
+                        ..parsed_rest
+                      ],
                     )
-                  is {
-                    None -> None
-                    Some(parsed_rest) ->
-                      Some(
-                        ParsedAssets {
-                          assets: [
-                            Pair(policy_id |> bytearray.concat(name), quantity),
-                            ..parsed_rest.assets
-                          ],
-                          count: parsed_rest.count + 1,
-                        },
-                      )
-                  }
-                } else {
-                  None
                 }
+              } else {
+                None
               }
             }
-        }
+          }
       }
   }
 }
@@ -159,10 +129,9 @@ fn parse_asset_quantities(
 fn parse_policy_assets(
   entries: List<Pair<Data, Data>>,
   previous_policy: Option<ByteArray>,
-  remaining: Int,
-) -> Option<ParsedAssets> {
+) -> Option<List<Pair<ByteArray, Int>>> {
   when entries is {
-    [] -> Some(ParsedAssets { assets: [], count: 0 })
+    [] -> Some([])
     [Pair(policy_data, quantities_data), ..rest] ->
       when bytes_data(policy_data) is {
         None -> None
@@ -180,33 +149,14 @@ fn parse_policy_assets(
                 !list.is_empty(quantity_entries),
               } {
                 when
-                  parse_asset_quantities(
-                    policy_id,
-                    quantity_entries,
-                    None,
-                    remaining,
-                  )
+                  parse_asset_quantities(policy_id, quantity_entries, None)
                 is {
                   None -> None
                   Some(parsed_policy) ->
-                    when
-                      parse_policy_assets(
-                        rest,
-                        Some(policy_id),
-                        remaining - parsed_policy.count,
-                      )
-                    is {
+                    when parse_policy_assets(rest, Some(policy_id)) is {
                       None -> None
                       Some(parsed_rest) ->
-                        Some(
-                          ParsedAssets {
-                            assets: append_assets(
-                              parsed_policy.assets,
-                              parsed_rest.assets,
-                            ),
-                            count: parsed_policy.count + parsed_rest.count,
-                          },
-                        )
+                        Some(list.concat(parsed_policy, parsed_rest))
                     }
                 }
               } else {
@@ -226,15 +176,8 @@ fn parse_value(data: Data) -> Option<MidgardValue> {
           when map_data(assets_data) is {
             Some(asset_entries) ->
               if lovelace >= 0 {
-                when
-                  parse_policy_assets(
-                    asset_entries,
-                    None,
-                    max_distinct_asset_count,
-                  )
-                is {
-                  Some(parsed) ->
-                    Some(MidgardValue { lovelace, assets: parsed.assets })
+                when parse_policy_assets(asset_entries, None) is {
+                  Some(assets) -> Some(MidgardValue { lovelace, assets })
                   None -> None
                 }
               } else {
@@ -248,83 +191,81 @@ fn parse_value(data: Data) -> Option<MidgardValue> {
   }
 }
 
-fn parse_address(data: Data) -> Option<MidgardAddress> {
-  when bytes_data(data) is {
-    None -> None
-    Some(bytes) -> {
-      let length = bytearray.length(bytes)
-      if or {
-        length == 29,
-        length == 57,
-      } {
-        let header = bytearray.at(bytes, 0)
-        let address_type = header / 16
-        let network_nibble = header - address_type * 16
-        let protected = network_nibble >= 8
-        let network_id = if protected {
-          network_nibble - 8
-        } else {
-          network_nibble
-        }
-        let payment_is_script = or {
-          address_type == 1,
-          address_type == 3,
-          address_type == 7,
-        }
-        let payment_hash = bytearray.slice(bytes, 1, 28)
-        let payment_credential: MidgardCredential = if payment_is_script {
-          ScriptCredential(payment_hash)
-        } else {
-          PubKeyCredential(payment_hash)
-        }
-        if if length == 29 {
-          or {
-            address_type == 6,
-            address_type == 7,
-          }
-        } else {
-          address_type >= 0 && address_type <= 3
-        } {
-          let stake_credential = if length == 57 {
-            let stake_hash = bytearray.slice(bytes, 29, 56)
-            let stake_is_script = or {
-              address_type == 2,
-              address_type == 3,
-            }
-            Some(
-              if stake_is_script {
-                ScriptCredential(stake_hash)
-              } else {
-                PubKeyCredential(stake_hash)
-              },
-            )
-          } else {
-            None
-          }
-          Some(
-            MidgardAddress {
-              protected,
-              network_id,
-              payment_credential,
-              stake_credential,
-            },
-          )
-        } else {
-          None
-        }
-      } else {
-        None
-      }
-    }
-  }
-}
-
 /// Canonical address decoder shared by the compact ledger-output descriptor.
 /// It is deliberately independent of the whole-output proof envelope.
 pub fn decode_canonical_address_bytes(
-  address_bytes: ByteArray,
+  bytes: ByteArray,
 ) -> Option<MidgardAddress> {
-  parse_address(builtin.b_data(address_bytes))
+  let length = bytearray.length(bytes)
+  if or {
+    length == 29,
+    length == 57,
+  } {
+    let header = bytearray.at(bytes, 0)
+    let address_type = header / 16
+    let network_nibble = header - address_type * 16
+    let protected = network_nibble >= 8
+    let network_id = if protected {
+      network_nibble - 8
+    } else {
+      network_nibble
+    }
+    let payment_is_script = or {
+      address_type == 1,
+      address_type == 3,
+      address_type == 7,
+    }
+    let payment_hash = bytearray.slice(bytes, 1, 28)
+    let payment_credential: MidgardCredential = if payment_is_script {
+      ScriptCredential(payment_hash)
+    } else {
+      PubKeyCredential(payment_hash)
+    }
+    if if length == 29 {
+      or {
+        address_type == 6,
+        address_type == 7,
+      }
+    } else {
+      address_type >= 0 && address_type <= 3
+    } {
+      let stake_credential = if length == 57 {
+        let stake_hash = bytearray.slice(bytes, 29, 56)
+        let stake_is_script = or {
+          address_type == 2,
+          address_type == 3,
+        }
+        Some(
+          if stake_is_script {
+            ScriptCredential(stake_hash)
+          } else {
+            PubKeyCredential(stake_hash)
+          },
+        )
+      } else {
+        None
+      }
+      Some(
+        MidgardAddress {
+          protected,
+          network_id,
+          payment_credential,
+          stake_credential,
+        },
+      )
+    } else {
+      None
+    }
+  } else {
+    None
+  }
+}
+
+fn parse_address(data: Data) -> Option<MidgardAddress> {
+  when bytes_data(data) is {
+    None -> None
+    Some(bytes) -> decode_canonical_address_bytes(bytes)
+  }
 }
 
 fn parse_script_ref(data: Data) -> Option<MidgardVersionedScript> {

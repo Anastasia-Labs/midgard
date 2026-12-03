@@ -1,7 +1,6 @@
 /** Honest re-execution of one committed normal transaction from DA replay, for
  * the validation-trace dispute (category 00000006). The challenger commits its
  * own trace, so nothing here reads a trace from the DA payload. */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -153,7 +152,6 @@ export const plutusReplayInput = async ({
   readonly l1SlotConfig: L1SlotConfig;
   readonly verdict: PlutusReplayVerdict;
 }): Promise<ValidationMachineReplayInput> => ({
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: Buffer.from(Data.to(event.eventKey, SDK.EventKey), "hex"),
   transactionId: Buffer.from(event.entry.txId, "hex"),
   canonicalTransactionCbor: Buffer.from(event.entry.fullTransactionCbor),
@@ -191,7 +189,6 @@ export const replayPlutusVerdict = async (
 ): Promise<ValidationVerdictEvent> =>
   await Effect.runPromise(
     replayValidationVerdictEvent({
-      consensusProfile: input.consensusProfile,
       canonicalTransactionCbor: input.canonicalTransactionCbor,
       ledgerWitnessEntries: input.ledgerWitnessEntries,
       blockTimeMs: input.blockTimeMs,

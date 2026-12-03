@@ -2,6 +2,7 @@ use aiken/builtin
 use aiken/cbor
 use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
+use midgard/canonical_cbor_scan_v1.{head_at_v1}
 use midgard/cbor_deserialise
 use midgard/fraud_proofs/native_tx/codec.{
   encode_definite_array_header, encode_definite_bytes, slice_len,
@@ -89,117 +90,19 @@ pub type NativeFrameResultV1 {
   NativeFrameComplete { tail: ByteArray, valid: Bool }
 }
 
-/// Public only so `canonical-cbor-head-v1-golden.test.ak` can hold this copy
-/// to the head vectors until it is deleted for `canonical_cbor_scan_v1`'s.
-pub type CborHeadV1 {
-  next_offset: Int,
-  value: Int,
-}
-
-fn byte_at_if_present(bytes: ByteArray, offset: Int) -> Option<Int> {
-  if and {
-    offset >= 0,
-    offset < bytearray.length(bytes),
-  } {
-    Some(bytearray.at(bytes, offset))
-  } else {
-    None
-  }
-}
-
-fn read_big_endian(
-  bytes: ByteArray,
-  offset: Int,
-  remaining: Int,
-  value: Int,
-) -> Option<CborHeadV1> {
-  if remaining == 0 {
-    Some(CborHeadV1 { next_offset: offset, value })
-  } else {
-    when byte_at_if_present(bytes, offset) is {
-      None -> None
-      Some(next) ->
-        read_big_endian(bytes, offset + 1, remaining - 1, value * 256 + next)
-    }
-  }
-}
-
-/// A copy of `canonical_cbor_scan_v1.head_at_v1`, public only for the head
-/// vectors.
-pub fn canonical_head(
-  bytes: ByteArray,
-  offset: Int,
-  expected_major: Int,
-) -> Option<CborHeadV1> {
-  when byte_at_if_present(bytes, offset) is {
-    None -> None
-    Some(first) -> {
-      let major = first / 32
-      let additional = first % 32
-      if major != expected_major {
-        None
-      } else if additional < 24 {
-        Some(CborHeadV1 { next_offset: offset + 1, value: additional })
-      } else if additional == 24 {
-        when read_big_endian(bytes, offset + 1, 1, 0) is {
-          Some(head) ->
-            if head.value >= 24 {
-              Some(head)
-            } else {
-              None
-            }
-          None -> None
-        }
-      } else if additional == 25 {
-        when read_big_endian(bytes, offset + 1, 2, 0) is {
-          Some(head) ->
-            if head.value >= 256 {
-              Some(head)
-            } else {
-              None
-            }
-          None -> None
-        }
-      } else if additional == 26 {
-        when read_big_endian(bytes, offset + 1, 4, 0) is {
-          Some(head) ->
-            if head.value >= 65536 {
-              Some(head)
-            } else {
-              None
-            }
-          None -> None
-        }
-      } else if additional == 27 {
-        when read_big_endian(bytes, offset + 1, 8, 0) is {
-          Some(head) ->
-            if head.value >= 4294967296 {
-              Some(head)
-            } else {
-              None
-            }
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-  }
-}
-
 pub fn versioned_script_header_v1(
   first_chunk: ByteArray,
   item_length: Int,
 ) -> Option<VersionedScriptHeaderV1> {
-  when canonical_head(first_chunk, 0, 4) is {
+  when head_at_v1(first_chunk, 0, 4) is {
     Some(outer) ->
       if outer.value != 2 {
         None
       } else {
-        when canonical_head(first_chunk, outer.next_offset, 0) is {
+        when head_at_v1(first_chunk, outer.next_offset, 0) is {
           None -> None
           Some(language) ->
-            when canonical_head(first_chunk, language.next_offset, 2) is {
+            when head_at_v1(first_chunk, language.next_offset, 2) is {
               None -> None
               Some(payload) ->
                 if and {
@@ -243,10 +146,10 @@ pub fn token_head_at_v1(
   window: ByteArray,
   window_offset: Int,
 ) -> Option<NativeScriptTokenHeadV1> {
-  when canonical_head(window, window_offset, 4) is {
+  when head_at_v1(window, window_offset, 4) is {
     None -> None
     Some(outer) ->
-      when canonical_head(window, outer.next_offset, 0) is {
+      when head_at_v1(window, outer.next_offset, 0) is {
         None -> None
         Some(tag) ->
           Some(
@@ -277,7 +180,7 @@ pub fn signature_payload_at_v1(
   window_offset: Int,
   absolute_offset: Int,
 ) -> Option<NativeScriptTokenV1> {
-  when canonical_head(window, window_offset, 2) is {
+  when head_at_v1(window, window_offset, 2) is {
     Some(key_hash) ->
       if and {
         key_hash.value == 28,
@@ -311,7 +214,7 @@ pub fn all_or_any_payload_at_v1(
   } {
     None
   } else {
-    when canonical_head(window, window_offset, 4) is {
+    when head_at_v1(window, window_offset, 4) is {
       Some(children) ->
         if and {
           children.value >= 0,
@@ -339,10 +242,10 @@ pub fn at_least_payload_at_v1(
   window_offset: Int,
   absolute_offset: Int,
 ) -> Option<NativeScriptTokenV1> {
-  when canonical_head(window, window_offset, 0) is {
+  when head_at_v1(window, window_offset, 0) is {
     None -> None
     Some(required) ->
-      when canonical_head(window, required.next_offset, 4) is {
+      when head_at_v1(window, required.next_offset, 4) is {
         Some(children) ->
           if and {
             required.value >= 0,
@@ -379,7 +282,7 @@ pub fn timelock_payload_at_v1(
   } {
     None
   } else {
-    when canonical_head(window, window_offset, 0) is {
+    when head_at_v1(window, window_offset, 0) is {
       Some(slot) ->
         Some(
           NativeScriptTokenV1 {
@@ -404,7 +307,7 @@ pub fn signature_token_from_head_v1(
   if head.tag != signature_node {
     None
   } else {
-    when canonical_head(window, head.next_offset, 2) is {
+    when head_at_v1(window, head.next_offset, 2) is {
       Some(key_hash) ->
         if and {
           head.outer_length == 2,
@@ -438,7 +341,7 @@ pub fn container_token_from_head_v1(
     head.tag == all_node,
     head.tag == any_node,
   } {
-    when canonical_head(window, head.next_offset, 4) is {
+    when head_at_v1(window, head.next_offset, 4) is {
       Some(children) ->
         if and {
           head.outer_length == 2,
@@ -460,10 +363,10 @@ pub fn container_token_from_head_v1(
       None -> None
     }
   } else if head.tag == at_least_node {
-    when canonical_head(window, head.next_offset, 0) is {
+    when head_at_v1(window, head.next_offset, 0) is {
       None -> None
       Some(required) ->
-        when canonical_head(window, required.next_offset, 4) is {
+        when head_at_v1(window, required.next_offset, 4) is {
           Some(children) ->
             if and {
               head.outer_length == 3,
@@ -502,7 +405,7 @@ pub fn timelock_token_from_head_v1(
     head.tag == after_node,
     head.tag == before_node,
   } {
-    when canonical_head(window, head.next_offset, 0) is {
+    when head_at_v1(window, head.next_offset, 0) is {
       Some(slot) ->
         if head.outer_length == 2 {
           Some(

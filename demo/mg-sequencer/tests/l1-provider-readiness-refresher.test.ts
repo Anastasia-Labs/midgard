@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import {
   Deferred,
@@ -98,7 +97,6 @@ const runWithNode = <A, E, R>(program: Effect.Effect<A, E, R>): Promise<A> =>
           ContractDeploymentIdentity,
           ContractDeploymentIdentity.make({
             kind: "derived",
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
         Effect.provide(Globals.Default),

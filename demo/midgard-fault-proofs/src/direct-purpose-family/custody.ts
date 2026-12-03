@@ -20,7 +20,6 @@ export type DirectPurposeRedeemerArgs = {
   readonly thread: UTxO;
   readonly unit: string;
   readonly nextAddress: string;
-  readonly membershipRewardAddress: string;
 };
 
 export type DirectPurposeTransition = {

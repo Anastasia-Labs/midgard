@@ -13,6 +13,7 @@ import type {
   UTxO,
 } from "@lucid-evolution/lucid";
 
+import { depth } from "../heads.js";
 import type { SqlTx, TransactionOptions } from "../sql/backend.js";
 import { datumByHashIn } from "../store/datum.js";
 import type { FactStore } from "../store/fact-store.js";
@@ -20,13 +21,13 @@ import { isTrackedOutput } from "../store/qualify.js";
 import * as reads from "../store/reads.js";
 import type { OutputSummary, OutRef, StoredOutput } from "../types.js";
 import {
-  L1AwaitTxTimeoutError,
   L1CarriagePendingError,
   L1ProviderError,
   L1ProviderScopeError,
   L1ProviderTransientError,
   L1UnitLookupError,
 } from "./errors.js";
+import { distinctOutRefs, pollLanded } from "./ledger-answers.js";
 import {
   DEFAULT_CHECK_INTERVAL_MS,
   LedgerProvider,
@@ -172,14 +173,7 @@ export class L1FollowerProvider extends LedgerProvider {
     outRefs: Array<LucidOutRef>,
     options?: TransactionStatusOptions,
   ): Promise<UTxO[]> {
-    const wanted = [
-      ...new Map(
-        outRefs.map((outRef) => {
-          const parsed = toOutRef(outRef);
-          return [outRefKey(parsed), parsed] as const;
-        }),
-      ).values(),
-    ];
+    const wanted = distinctOutRefs(outRefs);
     const applied = await this.#applied();
     // One read transaction: every stored row at one snapshot.
     const stored = await this.#read(
@@ -236,12 +230,13 @@ export class L1FollowerProvider extends LedgerProvider {
         Buffer.from(txHash, "hex"),
       );
       if (stored === null) return null;
-      const block = await reads.blockAtOrBeforeSlotIn(tx, stored.blockSlot);
-      const status =
-        block === null || block.slot !== stored.blockSlot
-          ? null
-          : await reads.pointStatusIn(tx, this.#store.dialect, block);
-      return { stored, block, status };
+      const block = (await reads.blockAtOrBeforeSlotIn(tx, stored.blockSlot))!;
+      const cursor = (await reads.tipIn(tx, this.#store.dialect))!;
+      return {
+        stored,
+        block,
+        confirmations: depth(cursor.height, block.height),
+      };
     }, options);
     if (landed !== null) {
       if (!landed.stored.isValid)
@@ -252,15 +247,9 @@ export class L1FollowerProvider extends LedgerProvider {
         confirmation: {
           txHash,
           slot: landed.stored.blockSlot,
-          ...(landed.block === null
-            ? {}
-            : {
-                blockHash: landed.block.hash.toString("hex"),
-                blockHeight: landed.block.height,
-              }),
-          ...(landed.status?.kind === "canonical"
-            ? { confirmations: landed.status.depth }
-            : {}),
+          blockHash: landed.block.hash.toString("hex"),
+          blockHeight: landed.block.height,
+          confirmations: landed.confirmations,
         },
       };
     }
@@ -270,43 +259,24 @@ export class L1FollowerProvider extends LedgerProvider {
 
   /**
    * Resolves true once the follower applied the transaction's block (valid
-   * or phase-2-failed); throws {@link L1AwaitTxTimeoutError} after the
+   * or phase-2-failed); throws `L1AwaitTxTimeoutError` after the
    * configured bound. Only qualifying txs reach the facts.
    */
   override async awaitTx(
     txHash: TxHash,
     checkInterval = DEFAULT_CHECK_INTERVAL_MS,
   ): Promise<boolean> {
-    // Monotonic: a wall-clock step neither cuts the wait short nor stretches it.
-    const deadline = performance.now() + this.awaitTxTimeoutMs;
     const hash = Buffer.from(txHash, "hex");
-    let lastSeen: "in_mempool" | "absent" | "unknown" = "unknown";
-    for (;;) {
-      try {
-        if (
-          (await this.#read((tx) =>
-            reads.txByHashIn(tx, this.#store.dialect, hash),
-          )) !== null
-        )
-          return true;
-        lastSeen = (await this.node(() => this.transport.hasTx(txHash)))
-          ? "in_mempool"
-          : "absent";
-      } catch (error) {
-        if (!(error instanceof L1ProviderTransientError)) throw error;
-        lastSeen = "unknown";
-      }
-      const remaining = deadline - performance.now();
-      if (remaining <= 0)
-        throw new L1AwaitTxTimeoutError(
-          txHash,
-          this.awaitTxTimeoutMs,
-          lastSeen,
-        );
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(checkInterval, remaining)),
-      );
-    }
+    return pollLanded(
+      txHash,
+      this.awaitTxTimeoutMs,
+      checkInterval,
+      async () =>
+        (await this.#read((tx) =>
+          reads.txByHashIn(tx, this.#store.dialect, hash),
+        )) !== null,
+      () => this.node(() => this.transport.hasTx(txHash)),
+    );
   }
 
   protected override async outputsOf(

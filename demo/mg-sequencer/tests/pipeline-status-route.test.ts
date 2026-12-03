@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
@@ -123,7 +122,6 @@ const runAgainstShard = <A, E, R>(
           ContractDeploymentIdentity.make({
             kind: hubOraclePolicyId === undefined ? "derived" : "manifest",
             ...(hubOraclePolicyId === undefined ? {} : { hubOraclePolicyId }),
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
       ),

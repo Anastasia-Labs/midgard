@@ -207,22 +207,6 @@ const toLocalScriptEvalResult = (
   result: MidgardUplcEvalProgramResult,
 ): LocalScriptEvalResult => {
   try {
-    if (
-      typeof result.ok !== "boolean" ||
-      typeof result.cpu !== "bigint" ||
-      typeof result.mem !== "bigint" ||
-      result.cpu < 0n ||
-      result.mem < 0n ||
-      !Number.isInteger(result.error_kind) ||
-      ![0, 1, 2, 3].includes(result.error_kind) ||
-      result.ok !== (result.error_kind === 0) ||
-      !Array.isArray(result.logs) ||
-      !result.logs.every((entry) => typeof entry === "string")
-    ) {
-      throw new TypeError(
-        "UPLC evaluator returned an invalid execution result",
-      );
-    }
     return result.ok
       ? { kind: "accepted", budget: { cpu: result.cpu, memory: result.mem } }
       : {

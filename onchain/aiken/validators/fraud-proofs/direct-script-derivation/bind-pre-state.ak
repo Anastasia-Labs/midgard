@@ -42,7 +42,6 @@ validator main(
         let expected: Data = bind.event_pre_root_v1(
           state,
           args.transition_opening,
-          tx.reference_inputs,
           tx.redeemers,
         )
         output_hash == next_step_script_hash && output_state == expected

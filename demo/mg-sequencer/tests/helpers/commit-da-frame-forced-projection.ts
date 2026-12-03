@@ -5,17 +5,12 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { expect } from "vitest";
 
 import { ForcedTransactionsDB } from "../../src/database/index.js";
 import { deterministicFixtureOutputReferenceId } from "../utils.js";
 
-// Two canonical empty-input forced transactions. Real Phase A classifies
-// them invalid; they still require durable projection and inclusion leaves.
-// F2 is projected on pass 0 beyond the fitting prefix's event window.
+// A canonical empty-input forced transaction, stored as an Awaiting row.
 export const forcedProjectionEntry = (
   seconds: number,
   inclusionTime: Date,
@@ -48,7 +43,6 @@ export const forcedProjectionEntry = (
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict: "ForcedTxValid",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }).pipe(Effect.orDie);
     return {
       tx_order_id: deterministicFixtureOutputReferenceId(
@@ -69,18 +63,3 @@ export const forcedProjectionEntry = (
       status: ForcedTransactionsDB.Status.Awaiting,
     };
   });
-export const assertForcedProjectionRows = (
-  entries: readonly Record<string, unknown>[],
-) => {
-  expect(entries).toHaveLength(2);
-  for (const entry of entries) {
-    expect(entry.status).toBe(ForcedTransactionsDB.Status.Projected);
-    expect(entry.projected_header_hash).toBeNull();
-    expect(
-      Data.from(
-        (entry.forced_inclusion_value as Buffer).toString("hex"),
-        SDK.ForcedInclusionTxV1,
-      ).verdict,
-    ).not.toBe("ForcedTxValid");
-  }
-};

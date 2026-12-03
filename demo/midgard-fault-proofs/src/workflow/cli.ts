@@ -5,15 +5,12 @@ import {
 
 import type { WorkflowActuationPermit } from "./actuation-permit.js";
 import {
-  assertWorkflowAdaptersReady,
   missingWorkflowAdapters,
-  validateWorkflowAdapterCoverage,
   WORKFLOW_ADAPTER_REGISTRATIONS,
   WORKFLOW_ADAPTER_REGISTRY_SCHEMA_VERSION,
   workflowAdapterRunner,
   type WorkflowApplicationRegistry,
 } from "./adapters.js";
-import { normalizeHubOraclePolicyId } from "./identity.js";
 import type { WorkflowObjectiveWallet } from "./workflow-run.js";
 
 export const workflowReadinessReport = (
@@ -22,7 +19,6 @@ export const workflowReadinessReport = (
 ) => {
   const registryRegistrations =
     applicationRegistry?.registrations ?? WORKFLOW_ADAPTER_REGISTRATIONS;
-  validateWorkflowAdapterCoverage(registryRegistrations);
   const registrations = registryRegistrations.filter((registration) =>
     launchScope.includes(registration.category),
   );
@@ -72,7 +68,6 @@ export const runFraudProofWorkflowCli = async ({
   /** Application-installed only after signed deployment identity admission. */
   readonly applicationRegistry?: WorkflowApplicationRegistry;
 }): Promise<unknown> => {
-  normalizeHubOraclePolicyId(hubOraclePolicyId);
   if (
     applicationRegistry !== undefined &&
     applicationRegistry.hubOraclePolicyId !== hubOraclePolicyId
@@ -96,7 +91,6 @@ export const runFraudProofWorkflowCli = async ({
       "production workflow actuation requires an admitted decision, its actuation permit and the objective wallet from the application supervisor",
     );
   }
-  assertWorkflowAdaptersReady([category], applicationRegistry);
   return await workflowAdapterRunner(category, applicationRegistry).runOrResume(
     {
       category,

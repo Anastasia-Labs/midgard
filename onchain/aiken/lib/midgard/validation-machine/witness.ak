@@ -686,7 +686,6 @@ pub fn canonical_decode_control_is_bound(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: CanonicalDecodeControlV1,
-  verified: VerifiedTxSourceView,
 ) -> Bool {
   let exact_witness = encode_transaction_field_scan_witness(
     control.compact_cbor,
@@ -700,7 +699,6 @@ pub fn canonical_decode_control_is_bound(
     control.encoded_length,
   )
   and {
-    verified.version == 1,
     control.field_index >= 0,
     control.field_index <= 8,
     control.item_index >= 0,
@@ -761,7 +759,6 @@ pub fn input_sets_control_is_bound(
   let reference_is_empty = body.reference_inputs_hash == native_tx_field_access_v1.empty_field_commitment
   let seen = control.spend_seen + control.reference_seen
   and {
-    verified.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,
@@ -860,7 +857,6 @@ pub fn signatures_control_is_bound(
     control.required_seen == control.required_count,
   }
   and {
-    verified.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,
@@ -994,13 +990,11 @@ pub fn phase_a_native_control_is_bound(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
-  verified: VerifiedTxSourceView,
   witness_set: NativeTxWitnessSetCompact,
 ) -> Bool {
   let scripts_are_empty = witness_set.script_tx_wits_hash == native_tx_field_access_v1.empty_field_commitment
   let is_late_continuation = control.continuation_cbor != #""
   and {
-    verified.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,
@@ -1129,13 +1123,11 @@ pub fn phase_a_native_control_is_bound_carried(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
-  verified: VerifiedTxSourceView,
   witness_set: NativeTxWitnessSetCompact,
 ) -> Bool {
   let scripts_are_empty = witness_set.script_tx_wits_hash == native_tx_field_access_v1.empty_field_commitment
   let is_late_continuation = control.continuation_cbor != #""
   and {
-    verified.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,
@@ -3794,7 +3786,7 @@ pub fn cek_witness_is_well_formed_v1(
   cek: CekWitnessControlV1,
 ) -> Bool {
   let control = cek.control
-  let Pair(verified_source, _) = verify_tx_proof_source_v1(
+  expect _ = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -3802,7 +3794,6 @@ pub fn cek_witness_is_well_formed_v1(
     control.field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     tx_proof_commitment_v1(
       pre.source_kind,
       control.compact_cbor,

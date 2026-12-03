@@ -1,6 +1,3 @@
-import "./sdk-abi-fixtures.header-fixture.js";
-import "./sdk-abi-fixtures.build-transition-trace-abi-fixtures.js";
-
 import { writeFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -515,7 +512,6 @@ describe("SDK canonical ABI fixtures", () => {
           settlement_ref_input_index: 2n,
           mint_redeemer_index: 3n,
           membership_proof: depositMembershipProof,
-          inclusion_proof_script_withdraw_redeemer_index: 4n,
         },
         SDKUsers.DepositSpendRedeemer,
       ),
@@ -567,7 +563,6 @@ describe("SDK canonical ABI fixtures", () => {
           burn_redeemer_index: 3n,
           payout_mint_redeemer_index: 4n,
           membership_proof: withdrawalMembershipProof,
-          inclusion_proof_script_withdraw_redeemer_index: 5n,
           purpose: {
             Refund: {
               validity_override: {

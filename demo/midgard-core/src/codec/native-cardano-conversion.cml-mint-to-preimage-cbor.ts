@@ -73,7 +73,7 @@ const cmlMintToPreimageCbor = (
 
   // §5.6: field 5 is the enveloped list of per-policy items, not a raw map.
   // `sortMidgardMintItems` imposes §5.6's canonical key order at both
-  // levels and `encodeMidgardFieldItemsV1` then enforces it, so CML's iteration
+  // levels and `encodeMidgardFieldItems` then enforces it, so CML's iteration
   // order cannot leak into committed bytes.
   return encodeMidgardFieldPreimageForField({
     fieldIndex: 5,

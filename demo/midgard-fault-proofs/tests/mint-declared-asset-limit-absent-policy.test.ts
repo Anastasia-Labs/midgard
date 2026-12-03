@@ -360,9 +360,6 @@ describe("mintDeclaredAssetLimit forced rejection of an absent policy", () => {
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent policy (${count.toString()} policies, coordinate ${policyIndex.toString()}): step-02 close mem=${closed.measurement.executionMemory.toString()} cpu=${closed.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-      );
     },
     1_800_000,
   );

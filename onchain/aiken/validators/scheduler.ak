@@ -84,7 +84,6 @@ validator spend(
           outputs,
           reference_inputs,
           redeemers,
-          extra_signatories,
           validity_range,
           ..
         }
@@ -114,13 +113,12 @@ validator spend(
 
     when advancing_approach is {
       GoToNextDueToEndOfShift { new_shifts_operator_node_ref_input_index } -> {
-        // 4a. Input and output datums must be valid, and time conditions and
-        //     potentially next operator's consent must be met.
+        // 4a. Input and output datums must be valid and the previous shift
+        //     must have ended; end-of-shift advancement needs no signature.
         let (previous_shifts_operator, new_shifts_operator) = validate_end_of_shift_and_get_operators(
           datum,
           output_datum_data,
           validity_range,
-          extra_signatories,
         )
 
         // 5a. The referenced node in the active operators set must have a key
@@ -143,13 +141,12 @@ validator spend(
         active_operators_last_node_ref_input_index,
         registered_element_ref_input_index,
       } -> {
-        // 4b. Input and output datums must be valid, and time conditions and
-        //     potentially next operator's consent must be met.
+        // 4b. Input and output datums must be valid and the previous shift
+        //     must have ended; end-of-shift advancement needs no signature.
         let (previous_shifts_operator, new_shifts_operator) = validate_end_of_shift_and_get_operators(
           datum,
           output_datum_data,
           validity_range,
-          extra_signatories,
         )
 
         // 5b. The active operators root UTxO must point to the previous shift's
@@ -540,7 +537,6 @@ fn validate_end_of_shift_and_get_operators(
   input_datum: SchedDatum,
   output_datum_data: Data,
   validity_range: ValidityRange,
-  _extra_signatories: List<VerificationKeyHash>,
 ) -> (VerificationKeyHash, VerificationKeyHash) {
   // 1. Input and output datums must both have an appointed operators.
   let
@@ -864,8 +860,7 @@ fn validate_active_operator_removal(
       //     operator from active operators redeemer.
       expect previous_shifts_operator == active_operator_key
 
-      // 3a. Scheduler input indices must also agree (TODO: this might not be
-      //     needed).
+      // 3a. Scheduler input indices must also agree.
       expect
         scheduler_input_index_from_active_ops_redeemer == scheduler_input_index
 
@@ -894,8 +889,7 @@ fn validate_active_operator_removal(
       //     operator from active operators redeemer.
       expect previous_shifts_operator == slashed_operator
 
-      // 3b. Scheduler input indices must also agree (TODO: this might not be
-      //     needed).
+      // 3b. Scheduler input indices must also agree.
       expect
         scheduler_input_index_from_active_ops_redeemer == scheduler_input_index
 

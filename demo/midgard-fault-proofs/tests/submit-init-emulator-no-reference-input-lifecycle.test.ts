@@ -16,23 +16,7 @@
  * standing deployment ruling), which also puts each step's own reference-input
  * set through `resolveChunkReferenceIndicesV1`'s canonical sort — the
  * partial-set hazard fixed in nsd `fc635c8f`.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
-import "./support/no-reference-input-emulator.js";
-import "./support/submit-init/queue-assertions.js";
-import "./support/submit-init/wallet.js";
-import "./support/emulator/expect-onchain-refusal.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/blueprints.js";
-import "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./submit-init-emulator-no-reference-input-lifecycle.drive-no-reference-input-to-step04.js";
 
 import {
   encodeMidgardFieldPreimage,

@@ -3,7 +3,7 @@ title: "Independent Watcher"
 description: "The watcher runtime, independent verification boundaries, recovery, and challenge acceptance."
 ---
 
-`demo/midgard-watcher` is the independent verifier and challenger. It follows
+`demo/mg-challenger` is the independent verifier and challenger. It follows
 Cardano L1, retrieves retained DA, reconstructs L2 commitments, and supervises
 supported proof workflows. The [DA committee](/docs/watchers/da-committee-node)
 is a separate service responsible for retention, retrieval, and attestation.
@@ -20,7 +20,7 @@ shutdown; `replay` catches up durable state through the same runtime and then
 closes it. Replay can drive proof workflows and is not an offline command.
 
 Use the
-[package README](https://github.com/Anastasia-Labs/midgard/blob/main/demo/midgard-watcher/README.md)
+[package README](https://github.com/Anastasia-Labs/midgard/blob/main/demo/mg-challenger/README.md)
 for build commands and configuration schemas, and the
 [challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md)
 for proof workflow operation.

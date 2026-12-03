@@ -24,7 +24,6 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import {
   admitCompleteCanonicalReplayPredecessor,
   completeCanonicalReplayPredecessorStoreLedger,
@@ -35,6 +34,7 @@ import { singleLedgerAt } from "../support/predecessor-ledger.js";
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
+  countedEntriesRoot,
   type FixtureTransaction,
   outRefCbor,
   reencodeFixturePayload,
@@ -392,16 +392,6 @@ export const inputExistenceChronologyFixture = async (
       executionHeader?.predecessorHeaderHash ?? predecessorFixture.headerHash,
     prevUtxosRoot: predecessorFixture.header.utxosRoot,
   });
-  const root = async (domain: SDK.RootDomain, rows: SDK.DaPayloadEntry[]) =>
-    (
-      await buildCountedRoot(
-        domain,
-        rows.map(([key, value]) => ({
-          key: Buffer.from(key, "hex"),
-          value: Buffer.from(value, "hex"),
-        })),
-      )
-    ).root;
   const counts = {
     depositCount: BigInt(deposits.length),
     withdrawalCount: BigInt(withdrawals.length),
@@ -429,14 +419,23 @@ export const inputExistenceChronologyFixture = async (
     // keeps the built members and their count.
     validationTraceCount: 0n,
     utxosRoot: await oracleLedgerRoot([...entries.values()]),
-    depositsRoot: await root(SDK.ROOT_DOMAINS.deposits, deposits),
-    withdrawalsRoot: await root(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
-    forcedTransactionsRoot: await root(
+    depositsRoot: await countedEntriesRoot(SDK.ROOT_DOMAINS.deposits, deposits),
+    withdrawalsRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.withdrawals,
+      withdrawals,
+    ),
+    forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forced,
     ),
-    transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, trace),
-    eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
+    transitionTraceRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.transitionTrace,
+      trace,
+    ),
+    eventToStepRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.eventToStep,
+      events,
+    ),
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(

@@ -1,6 +1,4 @@
 import "./helpers/follower-emulator-installed.js";
-// Loaded before the fixture's first submission, so its capture is complete.
-import "./helpers/emulator-chain-capture.js";
 
 import { readFileSync } from "node:fs";
 

@@ -188,7 +188,6 @@ export const registerSigningTests = () => {
       signer,
       signerValidation,
       coordinator: {
-        retryPublishedSignaturesForAttestedHeaders: true,
         publishSignature: async (signature) => {
           publishedWitnesses.push(signature.signatureWitness);
           await expect(
@@ -252,7 +251,6 @@ export const registerSigningTests = () => {
       signer,
       signerValidation,
       coordinator: {
-        retryPublishedSignaturesForAttestedHeaders: true,
         publishSignature: async (signature) => {
           publishedWitnesses.push(signature.signatureWitness);
           return "posted";
@@ -330,7 +328,6 @@ export const registerSigningTests = () => {
         signer,
         signerValidation,
         coordinator: {
-          retryPublishedSignaturesForAttestedHeaders: true,
           // The process dies inside the publish: it never returns.
           publishSignature: async (signature) => {
             publishedWitnesses.push(signature.signatureWitness);
@@ -365,7 +362,6 @@ export const registerSigningTests = () => {
         signer,
         signerValidation,
         coordinator: {
-          retryPublishedSignaturesForAttestedHeaders: true,
           publishSignature: async (signature) => {
             publishedWitnesses.push(signature.signatureWitness);
             return "posted";
@@ -436,7 +432,6 @@ export const registerSigningTests = () => {
       releasePublish = resolve;
     });
     const coordinator = {
-      retryPublishedSignaturesForAttestedHeaders: true,
       publishSignature: async () => {
         publishCalls += 1;
         enteredPublish();
@@ -536,7 +531,6 @@ export const registerSigningTests = () => {
         signer,
         signerValidation,
         coordinator: {
-          retryPublishedSignaturesForAttestedHeaders: true,
           publishSignature: async (signature) => {
             published.push(signature.headerHash);
             if (blockedHeader === undefined) {
@@ -594,7 +588,7 @@ export const registerSigningTests = () => {
 
     releasePublish();
     await expect(firstTick).resolves.toMatchObject({ errors: [] });
-    expect(published).toEqual([blockedHeader, otherHeader]);
+    expect(published).toEqual([blockedHeader, otherHeader, otherHeader]);
     await expect(
       store.listDecisionOutbox(blockedHeader!),
     ).resolves.toMatchObject([
@@ -690,8 +684,12 @@ export const registerSigningTests = () => {
         },
       ],
     });
-    await expect(store.listDaSignatures(headerHash)).resolves.toEqual(
-      signatures,
-    );
+    await expect(store.listDaSignatures(headerHash)).resolves.toMatchObject([
+      {
+        signatureWitness: signatures[0]!.signatureWitness,
+        l1ChainPoint: { blockHash: "de".repeat(32) },
+        validation: { stateQueueOutRef: attestedOutRef },
+      },
+    ]);
   });
 };

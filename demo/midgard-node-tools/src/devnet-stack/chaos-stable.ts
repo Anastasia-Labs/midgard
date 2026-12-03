@@ -30,7 +30,7 @@ const message = (error: unknown) =>
 export const STABLE_WINDOW_MS = DEFAULT_POLICY.stableMs;
 
 /** One service's liveness and readiness, as `serviceReport` reads them. */
-export type ServiceReadiness = Pick<
+type ServiceReadiness = Pick<
   ServiceReport,
   "name" | "pid" | "alive" | "ready" | "reasons"
 >;
@@ -56,7 +56,7 @@ export type StabilityDeps = {
   readonly progress?: (line: string) => void;
 };
 
-export type StableResult =
+type StableResult =
   | { readonly ok: true; readonly stableFrom: number; readonly graced: boolean }
   | { readonly ok: false; readonly detail: string; readonly backAt?: number };
 

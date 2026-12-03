@@ -12,16 +12,6 @@ test env_challenge_window_is_ordered() {
   )
 }
 
-test env_withdraw_delay_covers_challenge() {
-  profile.withdraw_delay_covers_challenge_v1(
-    env.da_bond_withdraw_delay_ms_v1,
-    env.max_validity_range_length,
-    env.da_challenge_window_ms_v1,
-    env.full_response_window_ms_v1,
-    env.da_slash_grace_ms_v1,
-  )
-}
-
 test env_withdraw_delay_covers_head_removal() {
   profile.withdraw_delay_covers_head_removal_v1(
     env.da_bond_withdraw_delay_ms_v1,
@@ -69,37 +59,6 @@ test challenge_window_past_block_maturity_is_refused() {
   !profile.challenge_window_is_ordered_v1(900_001, 900_000)
 }
 
-test withdraw_delay_spec_form_bound_is_exact() {
-  and {
-    // 480,000 + 720,000 + 880,000 + 300,000 = 2,380,000 (testing figures).
-    profile.withdraw_delay_covers_challenge_v1(
-      2_380_000,
-      480_000,
-      720_000,
-      880_000,
-      300_000,
-    ),
-    // 480,000 + 86,400,000 + 172,800,000 + 172,800,000 = 432,480,000.
-    profile.withdraw_delay_covers_challenge_v1(
-      432_480_000,
-      480_000,
-      86_400_000,
-      172_800_000,
-      172_800_000,
-    ),
-  }
-}
-
-test withdraw_delay_below_spec_form_is_refused() {
-  !profile.withdraw_delay_covers_challenge_v1(
-    2_379_999,
-    480_000,
-    720_000,
-    880_000,
-    300_000,
-  )
-}
-
 test withdraw_delay_head_removal_bound_is_exact() {
   and {
     // 480,000 + max(259,200,000, 604,800,000) + 172,800,000 = 778,080,000.
@@ -134,27 +93,17 @@ test withdraw_delay_below_head_removal_form_is_refused() {
   )
 }
 
-/// The spec's own public delay meets the spec form but leaves no margin once
-/// the challenged block must wait for the queue head, so the enforced form
-/// refuses it.
+/// The spec's own public delay leaves no margin once the challenged block
+/// must wait for the queue head, so the relation refuses it.
 test spec_public_withdraw_delay_is_refused_by_head_removal_form() {
-  and {
-    profile.withdraw_delay_covers_challenge_v1(
-      432_480_000,
-      480_000,
-      86_400_000,
-      172_800_000,
-      172_800_000,
-    ),
-    !profile.withdraw_delay_covers_head_removal_v1(
-      432_480_000,
-      480_000,
-      86_400_000,
-      172_800_000,
-      604_800_000,
-      172_800_000,
-    ),
-  }
+  !profile.withdraw_delay_covers_head_removal_v1(
+    432_480_000,
+    480_000,
+    86_400_000,
+    172_800_000,
+    604_800_000,
+    172_800_000,
+  )
 }
 
 test withdraw_delay_head_removal_counts_the_challenge_path_when_it_dominates() {

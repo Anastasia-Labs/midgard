@@ -26,10 +26,7 @@ import {
   fieldIndexFromClassification,
   record,
 } from "./committed-field-shape.parse-artifact.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "./cursor-family-adapter.admit-reference-scripts.js";
 import { CURSOR_FAMILY_ACTION } from "./cursor-family-state.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import {
@@ -202,7 +199,6 @@ export const createBoundTransactionPort = ({
   readonly config: BoundCommittedFieldShapeTransactionsConfig;
   readonly builders: CommittedFieldShapeBuilderSet;
 }): CursorFamilyTransactionPort<"committedFieldShape"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "committedFieldShape",
   prepare: async ({ evidence, classification }) =>
     await prepareArtifactFromEvidence({ evidence, classification }),

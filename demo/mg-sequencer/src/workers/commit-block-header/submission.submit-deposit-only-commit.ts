@@ -19,7 +19,7 @@ import type {
 import type { NativeMpfReplayBuild } from "../../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import type { RetainedValidationTraceMember } from "../../mpf/validation-trace.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
-import type { ContractDeploymentIdentityValue } from "../../services/index.js";
+import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
 import type {
   WorkerInput,
   WorkerOutput,
@@ -57,7 +57,6 @@ import { makeEventCommitments } from "./transition-commitments.js";
 
 export const submitDepositOnlyCommit = ({
   contracts,
-  consensusProfile,
   deploymentIdentity,
   hubOraclePolicyId,
   latestBlock,
@@ -88,7 +87,6 @@ export const submitDepositOnlyCommit = ({
   nativeMpfReplay,
 }: CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
-  readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
@@ -123,10 +121,7 @@ export const submitDepositOnlyCommit = ({
       yield* Effect.all(
         [
           resolveDepositsRoot(includedDepositEntries),
-          resolveForcedTransactionsRoot(
-            includedForcedTransactionEntries,
-            consensusProfile,
-          ),
+          resolveForcedTransactionsRoot(includedForcedTransactionEntries),
           resolveWithdrawalsRoot(includedWithdrawalEntries),
         ],
         { concurrency: "unbounded" },
@@ -241,9 +236,7 @@ export const submitDepositOnlyCommit = ({
         Effect.zipRight(
           PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
         ),
-        Effect.andThen(
-          resolveLiveTailCommitBase(contracts, latestBlock, consensusProfile),
-        ),
+        Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
         Effect.flatMap((commitBaseTail) =>
           Effect.gen(function* () {
             const sections = yield* commitDaPayloadSections(daContent);
@@ -255,7 +248,6 @@ export const submitDepositOnlyCommit = ({
               depositsRoot,
               withdrawalsRoot,
               transitionCommitments,
-              consensusProfile,
               endTime,
               blockEndTimeCapMs,
               blockTimeMs,
@@ -310,7 +302,6 @@ export const submitDepositOnlyCommit = ({
                     validationTracesRoot,
                   },
                   expectedCounts,
-                  consensusProfile,
                   hubOraclePolicyId,
                 });
                 const journalLedgerState =

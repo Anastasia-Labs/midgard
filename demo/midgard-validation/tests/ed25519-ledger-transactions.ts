@@ -1,4 +1,4 @@
-import { encodeCbor, MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect } from "effect";
 
@@ -39,7 +39,6 @@ const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 };
 
 export const phaseAVerdict = (transaction: NativeTxFixture) =>
@@ -51,7 +50,6 @@ export const phaseAVerdict = (transaction: NativeTxFixture) =>
 /** The replay context every trace here is built in. */
 export const traceContext = {
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
   sourceKind: "normal" as const,
   blockTimeMs: 1_750_000_000_000,

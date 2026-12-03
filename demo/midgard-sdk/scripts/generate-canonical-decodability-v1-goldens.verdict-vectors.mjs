@@ -36,9 +36,7 @@ const { checkOnly } = parseGoldenChannelArguments(
 
 export const writeOrCheck = goldenChannelEmitter({ repositoryRoot, checkOnly });
 
-// ---------------------------------------------------------------------------
 // Verdict vector inputs
-// ---------------------------------------------------------------------------
 
 const bytes = (...values) => Buffer.from(values);
 
@@ -185,9 +183,7 @@ export const verdictVectors = [
   },
 ];
 
-// ---------------------------------------------------------------------------
 // Wire vector inputs
-// ---------------------------------------------------------------------------
 
 const repeatedByte = (byte, length) => Buffer.alloc(length, byte);
 

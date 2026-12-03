@@ -28,7 +28,7 @@ type ParseStrictIntegerOptions = {
   readonly invalidError: string;
 };
 
-export const parseJsonText = (
+const parseJsonText = (
   text: string,
   invalidError?: (cause: unknown) => string,
 ): unknown => {

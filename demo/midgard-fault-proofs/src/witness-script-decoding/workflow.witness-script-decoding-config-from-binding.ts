@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.route-fault-proof-field-grammar.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { PLUTUS_SCRIPT_REFUSED_RESULT_BASE } from "../script-decode/item-record.js";
@@ -113,50 +112,20 @@ export const witnessScriptDecodingConfigFromBinding = (input: {
   lucid: LucidEvolution;
   signer: ResolvedProverSigner;
   referenceScripts: WitnessScriptDecodingReferenceScripts;
-  scriptDecode?: ScriptDecodeDeployment;
+  scriptDecode: ScriptDecodeDeployment;
+  fieldGrammar: FaultProofFieldGrammarDeployment;
 }): ManifestBoundWitnessScriptDecodingConfig => {
-  const { binding, referenceScripts } = input;
-  const chain = binding.resolvedContracts.contracts.witnessScriptDecoding;
-  const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 4) {
-    throw new Error(
-      "witnessScriptDecoding deployment changed its four-step topology",
-    );
-  }
-  if (certificate === null) {
-    throw new Error(
-      "witnessScriptDecoding deployment omitted field-preimage certificate",
-    );
-  }
+  const { binding } = input;
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift and a missing certificate.
+  const chain = binding.resolvedContracts.contracts.witnessScriptDecoding!;
+  const certificate = binding.fieldPreimageCertificate!;
   return Object.freeze({
     schemaVersion: WITNESS_SCRIPT_DECODING_WORKFLOW,
     lucid: input.lucid,
     signer: input.signer,
     binding,
     contracts: {
-      steps: chain.steps.map((step, index) => ({
-        ...step,
-        blueprintTitle: [
-          "fraud_proofs/witness_script_decoding/step_01.main.spend",
-          "fraud_proofs/witness_script_decoding/step_02.main.spend",
-          "fraud_proofs/witness_script_decoding/step_03.main.spend",
-          "fraud_proofs/witness_script_decoding/step_04.main.spend",
-        ][index]!,
-        referenceOutRef: [
-          referenceScripts.step01,
-          referenceScripts.step02,
-          referenceScripts.step03,
-          referenceScripts.step04,
-        ][index]!.txHash.concat(
-          "#",
-          [
-            referenceScripts.step01,
-            referenceScripts.step02,
-            referenceScripts.step03,
-            referenceScripts.step04,
-          ][index]!.outputIndex.toString(),
-        ),
-      })) as unknown as WitnessScriptDecodingContracts["steps"],
+      steps: chain.steps as unknown as WitnessScriptDecodingContracts["steps"],
       computationThread: binding.resolvedContracts.contracts.computationThread,
       fraudProof: binding.resolvedContracts.contracts.fraudProof,
       hubOraclePolicyId: binding.contractEntries.hubOracleMint!.scriptHash,
@@ -164,16 +133,9 @@ export const witnessScriptDecodingConfigFromBinding = (input: {
       fieldPreimageCertificatePolicyId: certificate.policyId,
       fieldPreimageCertificateMintingScript: certificate.mintingScript,
     },
-    referenceScripts,
-    fieldGrammar: resolveFaultProofFieldGrammarDeployment({
-      binding,
-      fieldPreimageCertificatePolicyId: certificate.policyId,
-      referenceScriptUtxo: referenceScripts.fieldGrammarCertificateSpend,
-      label: "witnessScriptDecoding",
-    }),
-    ...(input.scriptDecode === undefined
-      ? {}
-      : { scriptDecode: input.scriptDecode }),
+    referenceScripts: input.referenceScripts,
+    fieldGrammar: input.fieldGrammar,
+    scriptDecode: input.scriptDecode,
   });
 };
 

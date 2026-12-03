@@ -108,9 +108,7 @@ export const authenticatedMidgardFieldView = ({
   }
 };
 
-// ---------------------------------------------------------------------------
 // Accessors — slice-only, straddle-aware
-// ---------------------------------------------------------------------------
 
 /**
  * Reveal-derived item count (§5.2). Every answer this returns is
@@ -170,7 +168,7 @@ const viewReader =
   (offset: number, length: number): Buffer =>
     midgardFieldReadRange(view, offset, length);
 
-export type MidgardFieldItemExtent = {
+type MidgardFieldItemExtent = {
   readonly offset: number;
   readonly length: number;
 };

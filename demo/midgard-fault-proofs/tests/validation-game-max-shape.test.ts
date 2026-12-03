@@ -1,12 +1,11 @@
 /**
  * The validation case at the consensus maximum: a 2^32 - 1 step trace, a
  * defense, every bisection round, then the timeout, the thread close and the
- * case close with its bond. Each depth runs as its own case so a measurement
- * can start small and double.
+ * case close with its bond.
  *
- * The case opens through the VerifySource seam of the case scene. The
- * one-step resolver chain is not on this base, so a conviction here comes
- * from a defender that lets its clock run out.
+ * The case opens through the VerifySource seam of the case scene. The case
+ * scene runs no one-step resolver, so a conviction here comes from a
+ * defender that lets its clock run out.
  */
 import {
   buildMidgardValidationTraceTree,
@@ -39,7 +38,6 @@ import {
   lovelaceOf,
   type MaxShape,
   playReveals,
-  report,
   setUpMaxShape,
   spendWholeClock,
 } from "./support/validation-game-max-shape-scene.js";
@@ -69,13 +67,12 @@ const maxBisectionRounds =
 
 /** The thread handed to the timeout once its side to move ran out. */
 const timeOut = async (shape: MaxShape, thread: Thread) => {
-  const { hash, budget } = await submitSigned(
+  const { hash } = await submitSigned(
     shape.world,
     await buildMove(shape.world, timeoutMove(shape.world, thread)),
   );
   return {
     thread: { ...thread, utxo: await createdAt(shape.world, hash, 0) },
-    budget,
   };
 };
 
@@ -87,8 +84,8 @@ const closeThreadAlone = async (shape: MaxShape, thread: Thread) => {
     thread,
     { lone: true, fee: cap },
   );
-  const { hash, budget } = await submitSigned(shape.world, await built);
-  return { opened: await next(hash), budget };
+  const { hash } = await submitSigned(shape.world, await built);
+  return { opened: await next(hash) };
 };
 
 describe("sparse trace", () => {
@@ -127,23 +124,22 @@ describe("sparse trace", () => {
   });
 });
 
-describe.each([4, 8, 16, 32])("validation case at trace depth %i", (depth) => {
-  it(`depth ${depth} convicts a defender that stops at its last turn, and refunds the bond`, async () => {
+describe("validation case at the maximum trace depth", () => {
+  const depth = maxBisectionRounds;
+
+  it("convicts a defender that stops at its last turn, and refunds the bond", async () => {
     const traces = deepDivergentTraces(depth);
     const shape = await setUpMaxShape(traces);
     const { world } = shape;
     expect(traces.stepCount).toBe(2 ** depth - 1);
-    report("verify-source", depth, shape.budgets.open);
-    report("defend", depth, shape.budgets.defend);
 
-    const { thread: last, heaviest } = await playReveals(
+    const { thread: last } = await playReveals(
       world,
       traces,
       shape.thread,
       beforeDefenderReveal(depth),
     );
     expect(last.dispute.turn.type).toBe("awaitingOperator");
-    report("reveal", depth, heaviest);
 
     // The defender's clock has not run out yet: the timeout is refused.
     await expectOnchainRefusal(() =>
@@ -151,21 +147,15 @@ describe.each([4, 8, 16, 32])("validation case at trace depth %i", (depth) => {
     );
     passOperatorDeadline(world, last);
     const timedOut = await timeOut(shape, last);
-    report("enter-timeout", depth, timedOut.budget);
 
     const closed = await closeThreadAlone(shape, timedOut.thread);
-    report("thread-close-challenger-wins", depth, closed.budget);
     expect(closed.opened.datum.open_threads).toBe(0n);
 
     passDeadline(
       world,
       defenseDeadline(Number(closed.opened.datum.started_at)),
     );
-    const close = await submitSigned(
-      world,
-      await buildCloseCase(world, closed.opened),
-    );
-    report("case-close-convicted", depth, close.budget);
+    await submitSigned(world, await buildCloseCase(world, closed.opened));
     const [record] = await world.lucid.utxosAtWithUnit(
       world.fraudProofAddress,
       fraudProofUnit(world, closed.opened),
@@ -177,7 +167,7 @@ describe.each([4, 8, 16, 32])("validation case at trace depth %i", (depth) => {
     expect(refund.map(lovelaceOf)).toEqual([bondLovelace]);
   });
 
-  it(`depth ${depth} never convicts a defender whose challenger stops, and forfeits the bond`, async () => {
+  it("never convicts a defender whose challenger stops, and forfeits the bond", async () => {
     const traces = deepDivergentTraces(depth);
     const shape = await setUpMaxShape(traces);
     const { world } = shape;
@@ -227,14 +217,9 @@ describe.each([4, 8, 16, 32])("validation case at trace depth %i", (depth) => {
       shape.opened,
       timedOut.thread,
     );
-    report("thread-close-defender-wins", depth, closed.budget);
     expect(closed.opened.datum.defender_won).toBe(true);
 
-    const close = await submitSigned(
-      world,
-      await buildCloseCase(world, closed.opened),
-    );
-    report("case-close-defender-won", depth, close.budget);
+    await submitSigned(world, await buildCloseCase(world, closed.opened));
     const forfeited = (await world.lucid.utxosAt(treasuryAddress())).filter(
       (utxo) => utxo.datum === tagOf(closed.opened.bond),
     );
@@ -287,11 +272,6 @@ describe("validation case at the consensus maximum, with both clocks spent", () 
       closedFrom + MIDGARD_VALIDATION_DISPUTE_MAX_VALIDITY_RANGE_MS - 1;
     expect(convictedBy - startedAt).toBeLessThanOrEqual(
       MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS,
-    );
-    console.log(
-      `max-shape timing depth=${depth} case_ms=${convictedBy - startedAt} ` +
-        `max_duration_ms=${MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS} ` +
-        `slack_ms=${MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS - (convictedBy - startedAt)}`,
     );
   });
 });

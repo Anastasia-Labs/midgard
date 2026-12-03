@@ -5,7 +5,7 @@
  * its deletion, and what it keeps of a ledger handed to it to persist.
  */
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,6 +29,7 @@ import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import {
@@ -91,9 +92,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     await prepareEventFlatDigest();
     options = {
       binaryPath: nativeOwnerBinaryPath,
-      binarySha256: createHash("sha256")
-        .update(await readFile(nativeOwnerBinaryPath))
-        .digest("hex"),
+      binarySha256: nativeOwnerBinarySha256(),
     };
   });
 

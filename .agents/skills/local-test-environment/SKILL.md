@@ -31,8 +31,8 @@ stamp are unavailable. `scripts/doctor.test.mjs` covers the exit codes.
 
 ## Test Postgres on 5433
 
-The `midgard-node`, `midgard-node-tools`, `da-committee-node`,
-`midgard-l1-follower` and `midgard-watcher` suites need a server on `127.0.0.1:5433`; without one, global setup fails and vitest
+The `mg-sequencer`, `midgard-node-tools`, `da-committee-node`,
+`midgard-l1-follower` and `mg-challenger` suites need a server on `127.0.0.1:5433`; without one, global setup fails and vitest
 reports "No test files found".
 
 ```bash

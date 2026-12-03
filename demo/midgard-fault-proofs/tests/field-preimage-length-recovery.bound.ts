@@ -12,10 +12,7 @@ import { createFieldPreimageLengthRecoveryPorts } from "../src/field-preimage-le
 import { FIELD_PREIMAGE_LENGTH_CURSOR_SPEC } from "../src/field-preimage-length-mismatch/workflow-spec.js";
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { cursorFamilyObservation } from "../src/workflow/cursor-family-state.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
 import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
@@ -165,7 +162,6 @@ export const bound = async (
       forbidden,
     );
   const l1: FraudProofFamilyL1ObservationPort<typeof category> = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category,
     observeHeader,
     transactionConfirmed: async () => true,
@@ -265,7 +261,7 @@ export const context = (
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId,
     category,
-    target: { kind: "state_queue_header" as const, headerHash },
+    target: { headerHash },
   } satisfies FraudProofWorkflowIdentity,
   workflowId: hash("44"),
   artifact,

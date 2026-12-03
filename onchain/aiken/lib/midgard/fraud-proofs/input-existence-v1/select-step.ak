@@ -81,7 +81,6 @@ pub fn select_step_v1(
           header,
           subject,
           event_membership,
-          tx.reference_inputs,
           tx.redeemers,
         ),
       }

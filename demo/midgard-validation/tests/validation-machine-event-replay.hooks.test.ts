@@ -2,7 +2,6 @@
  * The verdict replay's script-run hooks: a replay takes one at most, and
  * only in verdict mode.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
@@ -25,7 +24,6 @@ const replay = (hooks: Partial<Input>) =>
   Effect.runPromise(
     Effect.either(
       replayValidationVerdictEvent({
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         canonicalTransactionCbor: transaction.txCbor,
         ledgerWitnessEntries: [{ outRef: spent, output }],
         blockTimeMs: 1_750_000_000_000,

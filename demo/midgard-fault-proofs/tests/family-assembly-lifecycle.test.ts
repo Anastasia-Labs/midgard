@@ -8,10 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { proofMaterialsAddress } from "../src/funding/proof-materials-address.js";
 import { MISSING_SIGNATURE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import * as deployment from "../src/workflow/deployment-manifest-binding.js";
 import type {
   FamilyAssemblyContext,
@@ -79,7 +76,6 @@ const fixture = () => {
     .spyOn(deployment, "bindFraudProofWorkflowDeployment")
     .mockResolvedValue(binding as never);
   const l1 = {
-    portVersion: observations.FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category,
     rawL1: { authorityVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY },
     publications: {
@@ -121,7 +117,6 @@ const fixture = () => {
       contexts.push(context);
       let prepared = 0;
       return {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category,
         prepare: async () => ({
           label: context.runtime.label,
@@ -226,7 +221,7 @@ it("binds once, then isolates transaction caches and invocation refiners for eac
       schemaVersion: "midgard-fraud-proof-workflow-identity-v1" as const,
       hubOraclePolicyId: "44".repeat(28),
       category,
-      target: { kind: "state_queue_header" as const, headerHash },
+      target: { headerHash },
     },
     workflowId: "fixture",
     artifact: {},

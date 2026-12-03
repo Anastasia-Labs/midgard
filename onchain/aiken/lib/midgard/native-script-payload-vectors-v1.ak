@@ -17,8 +17,7 @@
 //// below still have to be exact.
 ////
 //// Every payload is built by doubling concatenation, never written down: a
-//// 16 KiB source literal is what wedges the compiler, which is guardrail 3 of
-//// the session's OOM rules.
+//// 16 KiB source literal wedges the compiler.
 
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/codec

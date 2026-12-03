@@ -45,21 +45,10 @@ describe("LucidMidgard builder fluent API", () => {
     const canonicalInfo = await fakeProvider.getProtocolInfo();
     const falseLanguageSet = [{ name: "PlutusV3", tag: 2 }] as const;
     const cases = [
+      { supportedScriptLanguages: [] },
+      { supportedScriptLanguages: falseLanguageSet },
       {
-        supportedScriptLanguages: [],
-        codecSupportedScriptLanguages: [],
-      },
-      {
-        supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-        codecSupportedScriptLanguages: [],
-      },
-      {
-        supportedScriptLanguages: falseLanguageSet,
-        codecSupportedScriptLanguages: falseLanguageSet,
-      },
-      {
-        supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-        codecSupportedScriptLanguages: [{ name: "MidgardV1", tag: Number.NaN }],
+        supportedScriptLanguages: [{ name: "MidgardV1", tag: Number.NaN }],
       },
     ];
 
@@ -137,7 +126,6 @@ describe("LucidMidgard builder fluent API", () => {
     expect(tx.rawConfig()).toMatchObject({
       consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-      codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
     });
   });
 

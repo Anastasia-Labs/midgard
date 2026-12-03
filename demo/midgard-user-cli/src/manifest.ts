@@ -37,13 +37,6 @@ export type UserDeployment = {
   readonly referenceScripts: UserHistoryReferenceScripts;
 };
 
-const NETWORKS: readonly Network[] = [
-  "Mainnet",
-  "Preprod",
-  "Preview",
-  "Custom",
-];
-
 const errorText = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
@@ -68,10 +61,7 @@ const readVerifiedManifest = async (
     const manifest = verifyDeploymentManifestIdentity(value, {
       profileBinding: "any-known",
     }) as DeploymentManifest;
-    const network = manifest.network as Network;
-    if (!NETWORKS.includes(network))
-      throw new Error(`unknown network ${JSON.stringify(manifest.network)}`);
-    return { value, manifest, network };
+    return { value, manifest, network: manifest.network as Network };
   });
 };
 

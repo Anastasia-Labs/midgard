@@ -48,7 +48,7 @@ not stage, it is someone else's work; step 5 would discard it from the index.
 ## Commit only your hunks of a shared file
 
 ```bash
-git diff HEAD -- demo/midgard-node/src/x.ts > /tmp/mine.patch
+git diff HEAD -- demo/mg-sequencer/src/x.ts > /tmp/mine.patch
 # Edit /tmp/mine.patch: delete the hunks that are not yours. Inside a hunk you
 # may turn a '-' line into a ' ' context line and delete a '+' line;
 # `--recount` fixes the hunk headers.

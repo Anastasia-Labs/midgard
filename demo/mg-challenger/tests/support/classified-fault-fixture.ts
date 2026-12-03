@@ -41,14 +41,6 @@ export const cleanupClassifiedFaultFixtures = async (): Promise<void> => {
 
 export const key = CML.PrivateKey.from_normal_bytes(Buffer.alloc(32, 0x44));
 
-/** The prover wallet `key` signs for. */
-export const walletAddress = CML.EnterpriseAddress.new(
-  0,
-  CML.Credential.new_pub_key(key.to_public().hash()),
-)
-  .to_address()
-  .to_bech32();
-
 export const deploymentIdentity =
   makeWatcherDeploymentAuthorityFixture().result;
 

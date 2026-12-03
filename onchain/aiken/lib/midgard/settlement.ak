@@ -43,8 +43,7 @@ pub type SpendRedeemer {
     unresolved_event_ref_input_index: Int,
     unresolved_event_asset_name: AssetName,
     event_type: EventType,
-    membership_proof: EventMembershipProof,
-    inclusion_proof_script_withdraw_redeemer_index: Int,
+    membership_proof: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
   }
   Resolve { settlement_id: ByteArray }
 }
@@ -53,18 +52,6 @@ pub type EventType {
   Deposit
   Withdrawal { validity_override: ledger_state.WithdrawalValidity }
   TxOrder { validity_override: rejection_reason_v1.OperatorVerdictV1 }
-}
-
-pub type EventMembershipProof {
-  DepositMembership {
-    witness: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
-  }
-  WithdrawalMembership {
-    witness: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
-  }
-  TxOrderMembership {
-    witness: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
-  }
 }
 
 pub type MintRedeemer {
@@ -88,7 +75,6 @@ pub fn valid_counted_membership(
   key: Data<key>,
   value: Data<value>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
 ) -> Bool {
   let key_bytes = cbor.serialise(key)
   let value_bytes = cbor.serialise(value)
@@ -96,15 +82,12 @@ pub fn valid_counted_membership(
     witness.count > 0,
     witness.key == key_bytes,
     witness.value == value_bytes,
-    transition_trace.verify_root_count_proof(
-      transition_trace.RootCountProof {
-        domain: witness.domain,
-        root: witness.root,
-        phas_root: witness.phas_root,
-        count: witness.count,
-      },
-      expected_domain,
-      expected_root,
+    witness.domain == expected_domain,
+    witness.root == expected_root,
+    transition_trace.counted_root_is_consistent(
+      witness.domain,
+      witness.root,
+      witness.phas_root,
       witness.count,
     ),
     utils.plutarch_phas_raw(
@@ -113,7 +96,6 @@ pub fn valid_counted_membership(
       value_bytes: value_bytes,
       membership_proof: witness.proof,
       redeemers: redeemers,
-      withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
     ),
   }
 }
@@ -182,12 +164,11 @@ pub fn valid_event_inclusion(
   deposits_root: ledger_state.DepositsRoot,
   withdrawals_root: ledger_state.WithdrawalsRoot,
   forced_transactions_root: ledger_state.ForcedTransactionsRoot,
-  membership_proof: EventMembershipProof,
+  membership_proof: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
   unresolved_event_asset_name: AssetName,
   unresolved_event_ref_input_index: Int,
   reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
 ) -> Bool {
   when event_type is {
     Deposit -> {
@@ -211,7 +192,6 @@ pub fn valid_event_inclusion(
       )
       expect deposit_id: ledger_state.DepositId = deposit_key
       expect deposit_info: ledger_state.DepositInfo = deposit_value
-      expect DepositMembership { witness } = membership_proof
 
       // 2. A valid membership proof must be provided, proving that
       //    `unprocessed_deposit` is a member of the deposits tree in the
@@ -219,11 +199,10 @@ pub fn valid_event_inclusion(
       valid_counted_membership(
         expected_domain: transition_trace.DepositsRootDomain,
         expected_root: deposits_root,
-        witness: witness,
+        witness: membership_proof,
         key: deposit_id,
         value: deposit_info,
         redeemers: redeemers,
-        inclusion_proof_script_withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
       )
     }
     Withdrawal { validity_override } -> {
@@ -248,12 +227,10 @@ pub fn valid_event_inclusion(
 
       // `validity` of `unprocessed_withdrawal` must be set via the redeemer.
       expect withdrawal_info: ledger_state.WithdrawalInfo = withdrawal_info_data
-      //
       let overridden_withdrawal_info = ledger_state.WithdrawalInfo {
         ..withdrawal_info,
         validity: validity_override,
       }
-      expect WithdrawalMembership { witness } = membership_proof
 
       // 2. A valid membership proof must be provided, proving that
       //    `unprocessed_withdrawal` with overridden `validity` is a member of
@@ -261,11 +238,10 @@ pub fn valid_event_inclusion(
       valid_counted_membership(
         expected_domain: transition_trace.WithdrawalsRootDomain,
         expected_root: withdrawals_root,
-        witness: witness,
+        witness: membership_proof,
         key: withdrawal_id,
         value: overridden_withdrawal_info,
         redeemers: redeemers,
-        inclusion_proof_script_withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
       )
     }
     TxOrder { validity_override } -> {
@@ -289,7 +265,6 @@ pub fn valid_event_inclusion(
         tx_order_event_data: tx_order_datum.event,
         validity_override: validity_override,
       )
-      expect TxOrderMembership { witness } = membership_proof
 
       // 2. A valid membership proof must be provided, proving that
       //    `unprocessed_tx_order` with the operator-provided validity is a
@@ -297,11 +272,10 @@ pub fn valid_event_inclusion(
       valid_counted_membership(
         expected_domain: transition_trace.ForcedTransactionsV1RootDomain,
         expected_root: forced_transactions_root,
-        witness: witness,
+        witness: membership_proof,
         key: tx_order_id,
         value: forced_inclusion_tx,
         redeemers: redeemers,
-        inclusion_proof_script_withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
       )
     }
   }

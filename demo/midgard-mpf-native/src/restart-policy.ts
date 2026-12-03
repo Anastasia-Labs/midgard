@@ -78,7 +78,7 @@ export class NativeOwnerRestartPolicy {
         `Native MPF owner holds: no restart repairs this failure, so it restarts no more until the node restarts. Restore the pinned binary, then restart the node: ${error.message}`,
         { cause: error },
       );
-    else if (count >= Math.max(1, this.options.restartLimit))
+    else if (count >= this.options.restartLimit)
       this.heldBy = new Error(
         `Native MPF owner holds: the same failure ${count.toString()} time(s) in a row, so it restarts no more until the node restarts. Read the child's error, fix its cause, then restart the node: ${error.message}`,
         { cause: error },

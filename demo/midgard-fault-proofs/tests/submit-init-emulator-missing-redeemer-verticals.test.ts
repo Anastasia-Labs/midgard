@@ -18,7 +18,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -62,7 +61,6 @@ describe("missing-redeemer genuine-Init verticals", () => {
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
     const outcome = await run.terminal();
-    console.log("MR A-N steps", JSON.stringify(stepTable(run.steps)));
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     const token = await expectSingleUtxoWithUnit(
@@ -93,7 +91,7 @@ describe("missing-redeemer genuine-Init verticals", () => {
       source: { kind: "normal" },
     });
     expect(scenario.material.fields[8]).toHaveLength(0);
-    const run = await convictAndCheck(harness, scenario, "C-4");
+    const run = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
   }, 1_200_000);
@@ -105,7 +103,7 @@ describe("missing-redeemer genuine-Init verticals", () => {
       shape: { observers: [{ script: nativeScript(1n), redeemer: false }] },
       source: { kind: "forced", verdict: redeemerMissingVerdict(2n, 0n) },
     });
-    const run = await convictAndCheck(harness, scenario, "R-F false");
+    const run = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.claim).toHaveProperty("NativeSource");
   }, 1_200_000);
 

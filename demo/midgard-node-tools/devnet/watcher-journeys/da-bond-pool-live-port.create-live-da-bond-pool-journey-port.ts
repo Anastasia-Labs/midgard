@@ -109,7 +109,6 @@ import {
 import {
   absentBlockStatus,
   attestRefusalResult,
-  awaitTimeBudgetMs,
   findJourneyDaemons,
   nextJourneyBlockInterval,
   planDaBondOwnerQuorum,
@@ -129,7 +128,6 @@ import {
   INCLUSION_TIMEOUT_MS,
   JOURNAL_QUIET_TIMEOUT_MS,
   JOURNEY_ACCOUNTS_SECRET,
-  journeyEndpointsFromRunEnv,
   kupoMatchesEverything,
   type LiveJourneyContext,
   MAX_REMOVAL_STEPS,
@@ -150,11 +148,11 @@ import { describeErrorChain } from "./error-chain.js";
 import { journeyLucid } from "./journey-lucid.js";
 import { readJourneyCadence } from "./journey-timing.js";
 import {
-  awaitLedgerTipSlot,
+  OGMIOS_MAX_TRANSPORT_OUTAGE_MS,
   readOgmiosTipSlot,
-  retryOgmiosTransport,
 } from "./ledger-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
+import { readThroughTransportFailures } from "./transport-failure.js";
 
 /**
  * Builds the live port. Checks every precondition (no daemon, Kupo indexes
@@ -189,12 +187,6 @@ export const createLiveDaBondPoolJourneyPort = async (
   mkdirSync(evidenceDirectory, { recursive: true });
 
   // Preconditions that need no chain read.
-  const endpoints = journeyEndpointsFromRunEnv(context.runEnv);
-  if (
-    endpoints.kupoUrl !== context.kupoUrl ||
-    endpoints.ogmiosUrl !== context.ogmiosUrl
-  )
-    throw new Error("Journey context endpoints differ from its run.env");
   const listProcesses = options.listProcesses ?? readLinuxProcesses;
   // The journey daemons must be exactly the adapter's own committee node.
   const checkDaemons = (admitted: ReadonlySet<number>): void => {
@@ -250,12 +242,16 @@ export const createLiveDaBondPoolJourneyPort = async (
   const blockHeight = chain.blockHeight;
   if (blockHeight === undefined)
     throw new Error("The journey chain does not report its block height");
+  const readBlockHeight = () =>
+    readThroughTransportFailures(blockHeight, {
+      boundMs: OGMIOS_MAX_TRANSPORT_OUTAGE_MS,
+      pause: () => pause(1_000),
+    });
   const awaitActionDepth = async (): Promise<void> => {
-    const target =
-      (await retryOgmiosTransport(blockHeight)) + JOURNEY_ACTION_DEPTH;
+    const target = (await readBlockHeight()) + JOURNEY_ACTION_DEPTH;
     const deadline = Date.now() + ACTION_DEPTH_TIMEOUT_MS;
     for (;;) {
-      const height = await retryOgmiosTransport(blockHeight);
+      const height = await readBlockHeight();
       if (height >= target) return;
       if (Date.now() > deadline)
         throw new Error(
@@ -1459,24 +1455,7 @@ export const createLiveDaBondPoolJourneyPort = async (
       txId: (await landAvailability(headerHash, "close", ["close"])).txId,
     }),
 
-    awaitTime: async (posixMs) => {
-      const nowMs = await tipTime();
-      if (nowMs >= posixMs) return;
-      const enclosing = readLucid.unixTimeToSlot(posixMs);
-      const targetSlot =
-        readLucid.slotToUnixTime(enclosing) < posixMs
-          ? enclosing + 1
-          : enclosing;
-      log(
-        `waiting ${Math.ceil((posixMs - nowMs) / 1000).toString()} s for the tip to reach ${new Date(posixMs).toISOString()}`,
-      );
-      await awaitLedgerTipSlot({
-        targetSlot,
-        readTipSlot: () => readOgmiosTipSlot(context.ogmiosUrl),
-        timeoutMs: awaitTimeBudgetMs(posixMs, nowMs),
-        pollMs: 1_000,
-      });
-    },
+    awaitTime: async (posixMs) => chain.awaitLedgerTime(posixMs),
 
     timeout: async (headerHash) => {
       const { txId, snapshot } = await landAvailability(

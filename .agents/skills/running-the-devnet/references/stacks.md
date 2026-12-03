@@ -38,8 +38,7 @@ What the generator enforces [script: `isolated-chain/scripts/generate.sh`]:
   default ports cannot run at once.
 - Genesis starts two minutes after generation unless
   `MIDGARD_ISOLATED_CHAIN_GENESIS_START_TIME` is set.
-- `validate-custom-chain-config.sh` fails unless the genesis protocol major is
-  exactly 11 and Conway starts at epoch zero.
+- `generate.sh` fails unless the genesis protocol major is exactly 11.
 
 It writes `run.env`, which every later script sources and which may not
 redirect the run directory [script: `common.sh` `require_run_dir`].

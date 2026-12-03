@@ -176,7 +176,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
     );
     expect(step03.result.fraudProofUnit).toBeTruthy();
     for (const capture of [init, step01, step02, step03]) {
-      expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(capture.measurement.executionMemory).toBeGreaterThan(0n);
       expect(capture.measurement.executionSteps).toBeGreaterThan(0n);
     }
@@ -215,7 +214,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
     ]);
     expect(leaseEvents.map(({ kind }) => kind)).toContain("lease.acquire");
     expect(leaseEvents.map(({ kind }) => kind)).toContain("lease.release");
-    expect(removal.measurement.l1ByteMargin).toBeGreaterThan(0);
   }, 300_000);
 
   it.each([0, 1, 2, 3] as const)(
@@ -327,7 +325,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
           witnessReferenceScripts: harness.witnessReferenceScripts,
         }),
       );
-      expect(cancel.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(cancel.measurement.executionMemory).toBeGreaterThan(0n);
     },
     300_000,

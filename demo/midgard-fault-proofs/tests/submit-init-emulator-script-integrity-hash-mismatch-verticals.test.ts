@@ -6,12 +6,7 @@
  * a transaction whose hash is the expected one convicts, as does one that
  * records a reason ranked after phase 10 for a transaction with a mismatch.
  */
-import {
-  outRefLabel,
-  screenMidgardForcedTxAdmission,
-} from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
+import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -20,15 +15,14 @@ import {
   ScriptIntegrityHashMismatchHonestLeaf,
 } from "../src/script-integrity-hash-mismatch/prover.js";
 import { SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK } from "../src/script-integrity-hash-mismatch/workflow.js";
+import { convictDirectWalk } from "./support/direct-walk-conviction.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
-import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
   buildIntegritySubject,
@@ -80,53 +74,21 @@ const admissibleForced = (
 };
 
 /** Drives a convicting thread to its terminal and checks the token. */
-const convictAndCheck = async (
+const convictAndCheck = (
   shape: IntegritySubjectShape,
   source: IntegritySource,
-  label: string,
-) => {
-  const harness = await makeDirectWalkHarness(
-    SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK,
-  );
-  const scenario = await setupIntegrityScenario({ harness, shape, source });
-  const references = await publishDirectWalkRoles(
-    harness,
-    SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK,
-  );
-  const run = await driveDirectWalkThread({
+) =>
+  convictDirectWalk({
     walk: SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK,
     prepare: prepareScriptIntegrityHashMismatchProof,
-    harness,
-    scenario,
-    references,
+    setup: (harness) => setupIntegrityScenario({ harness, shape, source }),
   });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`SIHM ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  const token = await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  expect(outRefLabel(token)).toBe(outcome.fraudProofOutRef);
-  expect(Data.from(token.datum!, SDK.FraudProofTokenDatum)).toStrictEqual({
-    fraud_prover: harness.proverSigner.paymentKeyHash,
-  });
-  for (const step of harness.direct.steps)
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(step.spendingScriptAddress, run.unit),
-    ).resolves.toHaveLength(0);
-  return { harness, scenario, run };
-};
 
 describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction whose hash omits a walked language and removes its block", async () => {
     const { harness, scenario, run } = await convictAndCheck(
       everyPurpose(expectedHash("PlutusV3")),
       { kind: "normal" },
-      "A-N every purpose",
     );
     expect(run.prepared.final.facts.language_bitmap).toBe(3n);
     expect(run.prepared.mismatch).toBe(true);
@@ -138,11 +100,10 @@ describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance whose hash is not the expected one", async () => {
-    const { run } = await convictAndCheck(
-      admissibleForced(WRONG_HASH),
-      { kind: "forced", verdict: "ForcedTxValid" },
-      "A-F",
-    );
+    const { run } = await convictAndCheck(admissibleForced(WRONG_HASH), {
+      kind: "forced",
+      verdict: "ForcedTxValid",
+    });
     expect(run.prepared.final.facts.language_bitmap).toBe(0n);
     expect(run.prepared.mismatch).toBe(true);
   }, 1_200_000);
@@ -151,7 +112,6 @@ describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       admissibleForced(expectedHash()),
       rejectedFor("ScriptIntegrityHashMismatch"),
-      "R-F false",
     );
     expect(run.prepared.mismatch).toBe(false);
   }, 1_200_000);
@@ -160,7 +120,6 @@ describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       admissibleForced(WRONG_HASH),
       rejectedFor("ValueNotPreserved"),
-      "R-F later reason",
     );
     expect(run.prepared.mismatch).toBe(true);
   }, 1_200_000);

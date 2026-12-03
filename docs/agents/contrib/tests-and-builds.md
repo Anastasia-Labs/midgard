@@ -1,17 +1,17 @@
 # Focused tests and builds
 
 ```sh
-node scripts/contrib.mjs prepare --package midgard-node --plan
-node scripts/contrib.mjs prepare --package midgard-node --execute
-node scripts/contrib.mjs test --package midgard-node --file tests/validation-worker-pool.test.ts
-node scripts/contrib.mjs test --package midgard-node --file tests/database.test.ts --seed 42
-node scripts/contrib.mjs test --package midgard-watcher --maxWorkers 2
-node scripts/contrib.mjs test --package midgard-node --related demo/midgard-core/src/canonical-json.ts
+node scripts/contrib.mjs prepare --package mg-sequencer --plan
+node scripts/contrib.mjs prepare --package mg-sequencer --execute
+node scripts/contrib.mjs test --package mg-sequencer --file tests/validation-worker-pool.test.ts
+node scripts/contrib.mjs test --package mg-sequencer --file tests/database.test.ts --seed 42
+node scripts/contrib.mjs test --package mg-challenger --maxWorkers 2
+node scripts/contrib.mjs test --package mg-sequencer --related demo/midgard-core/src/canonical-json.ts
 node scripts/contrib.mjs test --package midgard-fault-proofs --tier fast
 node scripts/contrib.mjs test --package midgard-node-tools --config vitest.watcher-journeys.config.ts \
   --file devnet/watcher-journeys/catalogue.test.ts
 node scripts/contrib.mjs build --package midgard-sdk
-node scripts/contrib.mjs native --package midgard-node
+node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native
 node scripts/contrib.mjs boundary --package midgard-core
 ```
 
@@ -79,7 +79,7 @@ see.
 
 `--tier fast|slow` (exclusive with `--file`, `--related` and `--config`) runs
 one tier of a package whose `tests/support/ci-file-durations.json` exists
-(midgard-fault-proofs, midgard-node, midgard-watcher). A file whose CI seconds
+(midgard-fault-proofs, mg-sequencer, mg-challenger). A file whose CI seconds
 in that table reach `SLOW_TIER_FILE_SECONDS` (60, in
 `demo/midgard-test-support/vitest.js`) is slow; every other file, including
 one the table does not know yet, is fast. The two partition the package, so
@@ -112,9 +112,9 @@ or todos produce exit 3, rather than a complete pass.
 ## Cached test results
 
 ```sh
-node scripts/contrib.mjs test --package midgard-watcher --tier fast --cached
+node scripts/contrib.mjs test --package mg-challenger --tier fast --cached
 node scripts/contrib.mjs test --package midgard-fault-proofs --cached --file tests/a.test.ts tests/b.test.ts
-node scripts/contrib.mjs test --package midgard-node --cached --related demo/midgard-core/src/canonical-json.ts
+node scripts/contrib.mjs test --package mg-sequencer --cached --related demo/midgard-core/src/canonical-json.ts
 node scripts/contrib.mjs test-cache stats
 node scripts/contrib.mjs test-cache clear
 ```

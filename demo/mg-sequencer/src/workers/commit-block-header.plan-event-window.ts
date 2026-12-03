@@ -1,9 +1,9 @@
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../services/history-commit-window.js";
 import { Lucid } from "../services/lucid.js";
-import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
 import { pendingCommitEventInstants } from "./commit-block-header.pending-event-instants.js";
 import {
   type CommitEventLimits,
@@ -12,14 +12,12 @@ import {
 import { resolveHistoryCommitBlockTime } from "./utils/commit-end-time.js";
 
 /** The four protocol event caps used by the grouped window planner. */
-export const commitEventLimitsFromConsensusProfile = (
-  profile: ContractDeploymentIdentityValue["consensusProfile"],
-): CommitEventLimits => ({
-  deposits: profile.limits.maxDepositCount,
-  forcedTransactions: profile.limits.maxForcedTransactionCount,
-  withdrawals: profile.limits.maxWithdrawalCount,
-  totalEvents: profile.limits.maxTotalEventCount,
-});
+export const COMMIT_EVENT_LIMITS: CommitEventLimits = {
+  deposits: MIDGARD_CONSENSUS_LIMITS.maxDepositCount,
+  forcedTransactions: MIDGARD_CONSENSUS_LIMITS.maxForcedTransactionCount,
+  withdrawals: MIDGARD_CONSENSUS_LIMITS.maxWithdrawalCount,
+  totalEvents: MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
+};
 
 /** One source-owned clock, stable horizon and complete event grouping for every retry. */
 export const planHistoryCommitEventWindow = (input: {

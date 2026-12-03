@@ -10,7 +10,6 @@ import {
   scriptIntegrityGrammarHash,
   scriptIntegritySemanticHash,
 } from "../src/script-integrity-hash-missing/staged-plan.js";
-import type { ManifestBoundScriptIntegrityHashMissingWorkflowConfig } from "../src/script-integrity-hash-missing/v1.js";
 import { SCRIPT_INTEGRITY_HASH_MISSING_CURSOR_SPEC } from "../src/script-integrity-hash-missing/v1.js";
 import { cursorFamilyObservation } from "../src/workflow/cursor-family-state.js";
 
@@ -41,26 +40,6 @@ const actionFor = (ordinal: 1 | 2 | 3 | 4 | 5 | 6 | 7, ref: string) => {
 };
 
 describe("scriptIntegrityHashMissing package-owned production V1", () => {
-  it("exposes infrastructure-only config without evidence or actuator callbacks", () => {
-    const exactKeys = [
-      "manifest",
-      "blueprintJson",
-      "deploymentInfo",
-      "headerHash",
-      "lucid",
-      "signer",
-      "l1Source",
-      "decisionDigest",
-      "stateQueueMutationLeaseCoordinator",
-      "referenceScripts",
-    ] as const satisfies readonly (keyof ManifestBoundScriptIntegrityHashMissingWorkflowConfig)[];
-    expect(exactKeys).not.toContain("loadJournal" as never);
-    expect(exactKeys).not.toContain("appendJournal" as never);
-    expect(exactKeys).not.toContain("submit" as never);
-    expect(exactKeys).not.toContain("observeStage" as never);
-    expect(exactKeys).not.toContain("evidence" as never);
-  });
-
   it("content-addresses every self-loop", () => {
     const first = actionFor(4, outRef("40"));
     const intended = hash("41");

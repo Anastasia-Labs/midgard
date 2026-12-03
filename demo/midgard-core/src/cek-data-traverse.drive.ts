@@ -49,7 +49,7 @@ type OpenFrame = {
   membership?: ReturnType<typeof buildMidgardValidationMerkleMembershipIndex>;
 };
 
-export type MidgardCekDataTraverseOutcome =
+type MidgardCekDataTraverseOutcome =
   | {
       readonly verdict: "accepted";
       readonly summary: MidgardCekDataSummary;

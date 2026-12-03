@@ -1,10 +1,8 @@
 import type { Script } from "@lucid-evolution/lucid";
 export type InvalidSignatureStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 export type InvalidSignatureContracts = Readonly<{
   steps: readonly [InvalidSignatureStepContract, InvalidSignatureStepContract];

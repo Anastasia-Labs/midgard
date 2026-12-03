@@ -1,6 +1,5 @@
 import { type LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { type MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   type MidgardConsensusViolation,
   validateMidgardConsensusTx,
@@ -196,7 +195,6 @@ const validatePhaseAAfterDecode = (
     );
   }
 
-  const consensusProfile = config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
   const consensusViolation = consensusViolationOf();
   if (consensusViolation !== null) {
     return reject(
@@ -244,7 +242,7 @@ const validatePhaseAAfterDecode = (
     rejection = validateScriptEvaluationPreconditions(ledgerTx);
   }
   if (rejection === null && queuedTx.sourceKind !== "forced") {
-    rejection = validateDeclaredExUnits(ledgerTx, consensusProfile.limits);
+    rejection = validateDeclaredExUnits(ledgerTx);
   }
   if (rejection !== null) {
     return rejection;
@@ -449,23 +447,15 @@ export const runPhaseAValidation = (
 ): Effect.Effect<PhaseAResult, LedgerSignatureVerifierUnavailableError> =>
   Effect.gen(function* () {
     yield* awaitLedgerEd25519SignatureReady;
-    const orderedResults = yield* Effect.forEach(
-      queuedTxs,
-      (queuedTx) => Effect.sync(() => validatePhaseASingle(queuedTx, config)),
-      {
-        concurrency: config.concurrency <= 0 ? "unbounded" : config.concurrency,
-      },
-    );
-
     const accepted: PhaseAValidatedTx[] = [];
     const rejected: RejectedTx[] = [];
-    for (const item of orderedResults) {
+    for (const queuedTx of queuedTxs) {
+      const item = validatePhaseASingle(queuedTx, config);
       if ("ledgerTx" in item) {
         accepted.push(item);
       } else {
         rejected.push(item);
       }
     }
-
     return { accepted, rejected };
   });

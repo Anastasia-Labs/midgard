@@ -5,7 +5,6 @@ import {
 import { getAddressDetails } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
   committedInclusions,
@@ -19,6 +18,7 @@ import { transitionTraceOutRef } from "./support/emulator/header-fixtures.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import {
   submitTransactionOutputNonCanonicalStep01Accepted,
@@ -45,12 +45,6 @@ import {
   submitOutputStep03Raw,
   submitOutputStep04Raw,
 } from "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
-import {
-  record,
-  recordAll,
-  recordCarriage,
-  recordPublication,
-} from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
   coverage,
   type Evidence,
@@ -120,8 +114,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
         l2TransactionCount: 3n,
       },
     });
-    const certificateReference =
-      await registered.publishReferences(recordPublication);
+    const certificateReference = await registered.publishReferences();
 
     const malformedEvidence = evidenceOf(
       acceptedVerdictSubject(malformedInclusion.nativeTxId),
@@ -178,7 +171,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       [Buffer.alloc(MAXIMUM_OUTPUT_BYTES), Buffer.alloc(16_377)],
     );
     expect(malformedCarriage.result.planned.plan.tier).toBe("Certified");
-    recordCarriage("accepted", malformedCarriage.measurements);
     const canonicalCarriage = (
       await publishCarriage(canonicalInclusion, canonicalTx, [
         canonicalOutputOfLength(MAXIMUM_OUTPUT_BYTES),
@@ -188,8 +180,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     const bindAccepted = async (inclusion: Inclusion, evidence: Evidence) => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       const threadUtxo = await registered.threadUtxoOf(
-        init.result.txHash,
-        init.result.firstStepOutputIndex,
+        init.txHash,
+        init.firstStepOutputIndex,
       );
       const bound = await captureEmulatorSubmission(harness.emulator, () =>
         submitTransactionOutputNonCanonicalStep01Accepted({
@@ -201,8 +193,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           finding: evidence,
           threadUtxo,
           threadToken: {
-            unit: init.result.computationThreadUnit,
-            fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+            unit: init.computationThreadUnit,
+            fraudulentHeaderHash: init.fraudulentHeaderHash,
           },
           stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
           txInclusion: inclusion,
@@ -219,8 +211,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     ) => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       const threadUtxo = await registered.threadUtxoOf(
-        init.result.txHash,
-        init.result.firstStepOutputIndex,
+        init.txHash,
+        init.firstStepOutputIndex,
       );
       await expectOnchainRefusal(
         async () =>
@@ -233,8 +225,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
             finding: evidence,
             threadUtxo,
             threadToken: {
-              unit: init.result.computationThreadUnit,
-              fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+              unit: init.computationThreadUnit,
+              fraudulentHeaderHash: init.fraudulentHeaderHash,
             },
             stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
             txInclusion: inclusion,
@@ -287,8 +279,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       malformedInclusion,
       malformedEvidence,
     );
-    record("accepted-init", conviction.init.measurement);
-    record("accepted-step01", conviction.bound.measurement);
     const authenticated = await step02(
       conviction.threadOutRef,
       malformedEvidence,
@@ -296,13 +286,11 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       malformedTx,
       malformedCarriage.result,
     );
-    record("accepted-step02", authenticated.measurement);
     const scanned = await step03(
       authenticated.result.nextThreadOutRef,
       malformedEvidence,
     );
     expect(scanned.result.terminal).toBe(true);
-    record("accepted-step03-scan", scanned.measurement);
     const minted = await captureEmulatorSubmission(harness.emulator, () =>
       submitTransactionOutputNonCanonicalStep04({
         lucid: harness.proverLucid,
@@ -316,14 +304,13 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       }),
     );
     expect(minted.result.fraudProofUnit).toBeTruthy();
-    record("accepted-step04-proof-mint", minted.measurement);
     coverage.reason("OutputNonCanonical", "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
 
     // ## Cancel from every physical step.
     for (const targetStep of [0, 1, 2, 4] as const) {
       const init = await registered.init(setup.fraudulentBlockOutRef);
-      let thread = `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`;
+      let thread = `${init.txHash}#${init.firstStepOutputIndex.toString()}`;
       if (targetStep >= 1) {
         thread = (
           await submitTransactionOutputNonCanonicalStep01Accepted({
@@ -334,12 +321,12 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
             signer: harness.proverSigner,
             finding: malformedEvidence,
             threadUtxo: await registered.threadUtxoOf(
-              init.result.txHash,
-              init.result.firstStepOutputIndex,
+              init.txHash,
+              init.firstStepOutputIndex,
             ),
             threadToken: {
-              unit: init.result.computationThreadUnit,
-              fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+              unit: init.computationThreadUnit,
+              fraudulentHeaderHash: init.fraudulentHeaderHash,
             },
             stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
             txInclusion: malformedInclusion,
@@ -364,11 +351,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
         expect(scan.result.terminal).toBe(true);
         thread = scan.result.nextThreadOutRef;
       }
-      const cancelled = await registered.cancel(thread, targetStep);
-      record(
-        `accepted-cancel-step${stepLabel(targetStep)}`,
-        cancelled.measurement,
-      );
+      await registered.cancel(thread, targetStep);
       coverage.cancelled(`step-${stepLabel(targetStep)}`);
     }
 
@@ -524,7 +507,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       canonicalTx,
       canonicalCarriage,
     );
-    record("accepted-canonical-step02", honestAuthenticated.measurement);
     const honestScan = await scanToTerminal({
       registered,
       threadOutRef: honestAuthenticated.result.nextThreadOutRef,
@@ -535,7 +517,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           canonicalTx,
           0,
         ),
-      label: "accepted-canonical-step03",
       nativeTxCompactCbor: "",
       witnessSetCompactCbor: "",
     });
@@ -607,8 +588,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     coverage.adjacentOverBoundRefused();
 
     // ## Permanent proof token, then state-queue target and descendant removal.
-    const removed = await registered.removal(setup.headerHash);
-    record("accepted-remove-fraudulent-block", removed.measurement);
+    await registered.removal(setup.headerHash);
     coverage.scenario("permanent_proof_token_and_descendant_removal");
   }, 900_000);
 
@@ -659,8 +639,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     const initThread = async () => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       return {
-        init,
-        threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+        threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       };
     };
 
@@ -695,8 +674,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     coverage.scenario("reason_or_subject_coordinate_mutation");
 
     // ## Wrongful forced rejection at the maximum canonical shape.
-    const { init, threadOutRef } = await initThread();
-    record("forced-init", init.measurement);
+    const { threadOutRef } = await initThread();
     const bound = await captureEmulatorSubmission(harness.emulator, () =>
       submitTransactionOutputNonCanonicalStep01Forced({
         lucid: harness.proverLucid,
@@ -712,7 +690,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
         referenceScriptUtxo: references[0]!,
       }),
     );
-    record("forced-step01", bound.measurement);
     const authenticated = await captureEmulatorSubmission(
       harness.emulator,
       () =>
@@ -730,17 +707,11 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           certificateReferenceScriptUtxo: certificateReference,
         }),
     );
-    recordAll(
-      "forced-step02",
-      authenticated.measurements,
-      authenticated.result.carriageTier === "Certified",
-    );
     const scanned = await scanToTerminal({
       registered,
       threadOutRef: authenticated.result.nextThreadOutRef,
       evidence,
       rederive: () => evidenceOf(subject, forced.nativeTx, 0),
-      label: "forced-step03",
       nativeTxCompactCbor: forced.transaction.submitted_source.compact_cbor,
       witnessSetCompactCbor:
         forced.transaction.submitted_source.witness_set_compact_cbor,
@@ -759,11 +730,9 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       }),
     );
     expect(minted.result.fraudProofUnit).toBeTruthy();
-    record("forced-step04-proof-mint", minted.measurement);
     coverage.reason("OutputNonCanonical", "forced_rejection_wrong");
     coverage.scenario("wrongful_forced_rejection_success");
-    const removed = await registered.removal(setup.headerHash);
-    record("forced-remove-fraudulent-block", removed.measurement);
+    await registered.removal(setup.headerHash);
   }, 900_000);
 
   it("refuses to mint against an honest forced rejection: the malformed output reaches its non-canonical terminal and step 04 refuses on chain", async () => {
@@ -815,7 +784,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       contracts,
       categoryId: category.categoryId,
       signer: harness.proverSigner,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: {
         header: forced.header,

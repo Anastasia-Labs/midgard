@@ -31,14 +31,11 @@ export const EXIT = Object.freeze({
 // the source that emits it; keep this list to messages that are only ever
 // written on the way to a process exit.
 export const DEFAULT_FATAL_PATTERNS = Object.freeze([
-  // demo/midgard-node/src/commands/listen-startup.ensure-protocol-initialized-on-startup.ts:
+  // demo/mg-sequencer/src/commands/listen-startup.ensure-protocol-initialized-on-startup.ts:
   // every startup deployment/initialization refusal is logged with this
   // prefix, then dies.
   "Startup protocol check failed:",
-  // demo/midgard-node/src/database/init.ts: `listen` refuses a schema that is
-  // not exactly the version this binary supports.
-  "Database schema is not compatible:",
-  // demo/midgard-node/src/services/midgard-contracts.make-midgard-contract-runtime.ts:
+  // demo/mg-sequencer/src/services/midgard-contracts.make-midgard-contract-runtime.ts:
   // the configured deployment manifest does not match this build or config.
   "cannot be used as contract source",
 ]);

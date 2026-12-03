@@ -32,13 +32,13 @@ export const REFERENCE_SCRIPT_COMMAND_NAMES = [
 ] as const;
 export type ReferenceScriptCommandName =
   (typeof REFERENCE_SCRIPT_COMMAND_NAMES)[number];
-export type DeploymentScriptCommandName = Exclude<
+type DeploymentScriptCommandName = Exclude<
   ReferenceScriptCommandName,
   "node-runtime"
 >;
 
 /** A published member's reference-script role and its auth-token name. */
-export type DeploymentReference = Readonly<{ role: string; token: string }>;
+type DeploymentReference = Readonly<{ role: string; token: string }>;
 
 export type DeploymentMember = Readonly<{
   family: DeploymentFamily;

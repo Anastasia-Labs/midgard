@@ -124,7 +124,7 @@ describe("prepare-min-fee", () => {
         minFeeA: -1n,
         minFeeB: 0n,
       }),
-    ).rejects.toThrow(/--min-fee-a must be non-negative/u);
+    ).rejects.toThrow(/minFeeA must be non-negative/u);
     expect(() =>
       SDKFraudProof.hasMinFeeViolation({
         fee: -1n,
@@ -154,7 +154,6 @@ describe("prepare-min-fee", () => {
           body: output.tx.nativeTx.body,
           witness_set_hash: output.tx.nativeTx.witness_set_hash,
         },
-        bad_tx_body_fee: output.tx.fee,
         bad_tx_id: output.tx.nodeTxId,
         min_fee_a: output.minFeeA,
         min_fee_b: output.minFeeB,
@@ -165,7 +164,6 @@ describe("prepare-min-fee", () => {
           body: SDK.NativeTxBodyCompactSchema,
           witness_set_hash: SDK.H32Schema,
         }),
-        bad_tx_body_fee: Data.Integer(),
         bad_tx_id: SDK.H32Schema,
         min_fee_a: Data.Integer(),
         min_fee_b: Data.Integer(),

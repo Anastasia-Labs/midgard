@@ -31,7 +31,6 @@ import { eventKeyFingerprint } from "../src/transition-trace/reconstruct.transit
 import { MIN_ADA_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { network } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
@@ -42,8 +41,6 @@ import {
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import { syntheticDeepMembershipProof } from "./support/synthetic-deep-proof.js";
-
-export let scenarioSequence = 0;
 
 /**
  * `transactionOf` replaces the filler transaction built around the outputs,
@@ -62,12 +59,10 @@ export const setup = async ({
   outputBytes = 0,
   fieldBytes = 0,
   above = 0n,
-  cancelAt = "",
   assetCount = 0,
   prefixCount = 0,
   datumHex = undefined as string | undefined,
 } = {}) => {
-  const scenarioId = scenarioSequence++;
   const h = await makeMinAdaEmulatorHarness();
   const assets = new Map<string, Map<string, bigint>>();
   if (assetCount > 0) {
@@ -286,29 +281,16 @@ export const setup = async ({
     categoryId: h.category.categoryId,
     signer: h.proverSigner,
   };
-  const shape = `scenario-${scenarioId}${accepted ? "-accepted" : ""}-assets-${assetCount}-cancel-${cancelAt}-output-${outputCbor.length}-field-${encodeMidgardFieldPreimage(outputs).length}-mpf-${depth}-above-${above}`;
-  const capture = async <T>(name: string, operation: () => Promise<T>) => {
-    const captured = await captureEmulatorSubmission(
-      h.emulator,
-      operation,
-    ).catch((error) => {
-      console.error("MIN_ADA_PHASE", name, shape);
-      throw error;
-    });
-    return captured.result;
-  };
   const initialize = () =>
-    capture("init", () =>
-      buildAndSubmit(buildMinAdaInit, {
-        lucid: h.proverLucid,
-        blueprint: h.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(h.contracts, h.catalogue),
-        network,
-        signer: h.proverSigner,
-        fraudulentBlockOutRef: seeded.fraudulentBlockOutRef,
-        witnessReferenceScripts: h.witnessReferenceScripts,
-      }),
-    );
+    buildAndSubmit(buildMinAdaInit, {
+      lucid: h.proverLucid,
+      blueprint: h.realBlueprint,
+      deploymentInfo: buildRemovalDeploymentInfo(h.contracts, h.catalogue),
+      network,
+      signer: h.proverSigner,
+      fraudulentBlockOutRef: seeded.fraudulentBlockOutRef,
+      witnessReferenceScripts: h.witnessReferenceScripts,
+    });
   const init = await initialize();
   const prepareArtifact = async () => {
     const entry = {
@@ -359,7 +341,6 @@ export const setup = async ({
   return {
     h,
     common,
-    capture,
     initialize,
     prepareArtifact,
     artifact,

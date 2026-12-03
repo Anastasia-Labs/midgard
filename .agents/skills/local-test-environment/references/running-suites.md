@@ -7,9 +7,9 @@ call allows.
 ## One file, the files a change reaches, or the whole package
 
 ```sh
-node scripts/contrib.mjs test --package midgard-node --file tests/<file>.test.ts [--name "<regex>"]
-node scripts/contrib.mjs test --package midgard-node --related <changed path>...
-node scripts/contrib.mjs test --package midgard-watcher [--maxWorkers 2] [--exclude "tests/slow/**"]
+node scripts/contrib.mjs test --package mg-sequencer --file tests/<file>.test.ts [--name "<regex>"]
+node scripts/contrib.mjs test --package mg-sequencer --related <changed path>...
+node scripts/contrib.mjs test --package mg-challenger [--maxWorkers 2] [--exclude "tests/slow/**"]
 ```
 
 After a change, run `--related` with the changed files for each package they

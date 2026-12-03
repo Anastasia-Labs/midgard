@@ -7,6 +7,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import {
   decodeMidgardCekConstantTypeCbor,
@@ -25,7 +26,6 @@ import {
   type MidgardCekCoreStepWitness,
   MidgardCekErrorCodes,
   type MidgardCekSemanticBuiltinWitness,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 import { type DataSummary } from "./cek-machine.verify-case-select.js";
 import {

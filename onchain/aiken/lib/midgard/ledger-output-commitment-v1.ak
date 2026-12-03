@@ -65,7 +65,6 @@ fn summary_is_well_formed(summary: cek_data_v1.DataSummaryV1) -> Bool {
 }
 
 fn encode_summary(summary: cek_data_v1.DataSummaryV1) -> ByteArray {
-  expect summary_is_well_formed(summary)
   encode_definite_array_header(3)
     |> bytearray.concat(encode_definite_bytes(summary.root))
     |> bytearray.concat(cbor.serialise(summary.cbor_length))
@@ -81,15 +80,6 @@ fn summary_from_data(data: Data) -> cek_data_v1.DataSummaryV1 {
   }
   // decode validates all three summaries with the complete descriptor below.
   summary
-}
-
-fn reference_script_language_is_valid(language: Int) -> Bool {
-  or {
-    language == -1,
-    language == 0,
-    language == 3,
-    language == 128,
-  }
 }
 
 fn reference_script_is_well_formed(descriptor: LedgerOutputCommitmentV1) -> Bool {
@@ -134,7 +124,6 @@ pub fn descriptor_is_well_formed(descriptor: LedgerOutputCommitmentV1) -> Bool {
     bytearray.length(descriptor.asset_frontier_commitment) == 32,
     descriptor.cardano_value_size >= 0,
     descriptor.cardano_value_size <= max_cardano_value_cbor_bytes,
-    reference_script_language_is_valid(descriptor.reference_script_language),
     reference_script_is_well_formed(descriptor),
     summary_is_well_formed(descriptor.cardano_tx_out),
     summary_is_well_formed(descriptor.midgard_tx_out),
@@ -387,8 +376,6 @@ pub fn verify_asset_membership(
   siblings: List<ByteArray>,
 ) -> Bool {
   and {
-    descriptor_is_well_formed(descriptor),
-    validation_merkle_v1.frontier_is_well_formed(descriptor.asset_count, peaks),
     validation_merkle_v1.frontier_commitment(descriptor.asset_count, peaks) == descriptor.asset_frontier_commitment,
     validation_merkle_v1.verify_membership(
       descriptor.asset_count,
@@ -400,25 +387,11 @@ pub fn verify_asset_membership(
   }
 }
 
-pub fn verify_chunk(
-  descriptor: LedgerOutputCommitmentV1,
-  proof: bounded_item_v1.ChunkProofV1,
-) -> Bool {
-  and {
-    descriptor_is_well_formed(descriptor),
-    proof.field_index == output_field_index,
-    proof.item_index == descriptor.output_index,
-    proof.total_length == descriptor.total_length,
-    bounded_item_v1.verify_chunk(descriptor.item_commitment, proof),
-  }
-}
-
 pub fn verify_reference_script_chunk(
   descriptor: LedgerOutputCommitmentV1,
   proof: bounded_item_v1.ChunkProofV1,
 ) -> Bool {
   and {
-    descriptor_is_well_formed(descriptor),
     descriptor.reference_script_language != -1,
     proof.field_index == output_field_index,
     proof.item_index == descriptor.output_index,

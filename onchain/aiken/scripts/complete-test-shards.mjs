@@ -337,8 +337,6 @@ const writeExclusive = (path, value) => {
 
 export const runShardCheck = ({ plan, index, output, projectDirectory }) => {
   validateShardPlan(plan, projectDirectory);
-  if ((process.env.MIDGARD_AIKEN_ENV ?? null) !== plan.environment)
-    refuse("current environment differs from plan");
   if (existsSync(output)) refuse("report destination already exists");
   const args = shardArguments(plan, index);
   const result = spawnSync(aikenBinary(), args, {

@@ -55,6 +55,11 @@ permissions:
 # and `check`, and it defines deployed script identity. Stock aiken is not
 # installed here.
 #
+# Stock v1.1.22 keys generated expect-decoders by local type name, so
+# same-named types in different modules share one decoder and the stock
+# blueprint's `user_events/tx_order_v1.mint` is wrong; a full stock
+# `aiken check` also takes 485 minutes against the 360-minute job ceiling.
+#
 # The pin is the `aiken` input of `demo/flake.nix` (github:colll78/aiken, tag
 # midgard-c08fcece), locked to its commit in `demo/flake.lock`; nothing else
 # declares it. Every script, here and locally, runs the compiler through
@@ -126,15 +131,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: demo/.nvmrc
-      # No `setup-aiken` step: the fork both compiles and executes, for two
-      # reasons:
-      #   1. Identity. Stock v1.1.22 keys generated expect-decoders by LOCAL
-      #      type name with no module path, so two same-named types in
-      #      different modules share one decoder. `MintRedeemer` is shared by 12
-      #      modules on this tree, and the stock blueprint's
-      #      `user_events/tx_order_v1.mint` is the WRONG artifact.
-      #   2. Runtime. A full stock `aiken check` takes 485 minutes on this tree
-      #      against a 360-minute job ceiling.
       - uses: ./.github/actions/aiken
         id: compiler
       - name: Verify generated user events witness prefix

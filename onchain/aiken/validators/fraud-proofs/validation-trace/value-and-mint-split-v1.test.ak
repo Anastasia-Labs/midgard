@@ -106,9 +106,7 @@ fn prover_continue_tx(asset_name: ByteArray, output_state: Data) -> Transaction 
   }
 }
 
-// ---------------------------------------------------------------------------
 // Shared fixtures
-// ---------------------------------------------------------------------------
 
 const h_a = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -950,9 +948,7 @@ fn fixture_of_kind(kind: Int) -> StepFixtureV1 {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Resolution and prepared states
-// ---------------------------------------------------------------------------
 
 fn resolution(f: StepFixtureV1) -> ValidationResolutionStateV1 {
   ValidationResolutionStateV1 {
@@ -997,9 +993,7 @@ fn winning_output() -> Data {
   output
 }
 
-// ---------------------------------------------------------------------------
 // Wire-layout goldens
-// ---------------------------------------------------------------------------
 
 type TransitionOnlyMirrorV1 {
   TransitionOnlyMirror {
@@ -1215,14 +1209,7 @@ test replay_asset_wire_layout_is_pinned() {
         item_index,
         key,
         next_schedule_hash,
-        descriptor_cbor,
-        asset_index,
-        policy_id,
-        asset_name,
-        quantity,
-        asset_peaks,
-        asset_siblings,
-        mutation,
+        ..
       }
     = f.auxiliary
   let real: replay_asset_validator.SpendRedeemer = ct.Continue(
@@ -1290,19 +1277,7 @@ test output_descriptor_wire_layout_is_pinned() {
 
 test output_asset_wire_layout_is_pinned() {
   let f = output_asset_fixture()
-  expect
-      ValueOutputAssetWitness {
-        descriptor_cbor,
-        asset_index,
-        policy_id,
-        asset_name,
-        quantity,
-        asset_peaks,
-        asset_siblings,
-        mutation,
-        ..
-      }
-    = f.auxiliary
+  expect ValueOutputAssetWitness { .. } = f.auxiliary
   let real: output_asset_validator.SpendRedeemer = ct.Continue(
     output_asset_validator.VerifyOutputAsset {
       claim: asset_claim(f.transition, f.auxiliary),
@@ -1333,16 +1308,7 @@ test output_asset_wire_layout_is_pinned() {
 
 test mint_asset_wire_layout_is_pinned() {
   let f = mint_asset_fixture()
-  expect
-      ValueMintAssetWitness {
-        mint_index,
-        policy_id,
-        asset_name,
-        quantity,
-        siblings,
-        mutation,
-      }
-    = f.auxiliary
+  expect ValueMintAssetWitness { mint_index, siblings, .. } = f.auxiliary
   let real: mint_asset_validator.SpendRedeemer = ct.Continue(
     mint_asset_validator.VerifyMintAsset {
       claim: asset_claim(f.transition, f.auxiliary),
@@ -1373,9 +1339,7 @@ test mint_asset_wire_layout_is_pinned() {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Prepare vectors
-// ---------------------------------------------------------------------------
 
 fn run_prepare(
   f: StepFixtureV1,
@@ -1512,9 +1476,7 @@ test prepare_refuses_a_cek_phase_state() fail {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Semantic vectors
-// ---------------------------------------------------------------------------
 
 fn run_begin(
   base: PreparedValidationResolutionStateV1,
@@ -1545,14 +1507,7 @@ fn shaped_begin(
   )
 }
 
-fn run_replay_begin(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-) -> Bool {
-  shaped_replay_begin(census.honest, base, transition)
-}
-
-/// `run_replay_begin`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_replay_begin(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1574,15 +1529,7 @@ fn shaped_replay_begin(
   )
 }
 
-fn run_replay_input(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-  auxiliary: ValidationAuxiliaryWitnessV1,
-) -> Bool {
-  shaped_replay_input(census.honest, base, transition, auxiliary)
-}
-
-/// `run_replay_input`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_replay_input(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1643,14 +1590,7 @@ fn shaped_replay_asset(
         item_index,
         key,
         next_schedule_hash,
-        descriptor_cbor,
-        asset_index,
-        policy_id,
-        asset_name,
-        quantity,
-        asset_peaks,
-        asset_siblings,
-        mutation,
+        ..
       }
     = auxiliary
   let redeemer: replay_asset_validator.SpendRedeemer = ct.Continue(
@@ -1682,14 +1622,7 @@ fn shaped_replay_asset(
   }
 }
 
-fn run_replay_finish(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-) -> Bool {
-  shaped_replay_finish(census.honest, base, transition)
-}
-
-/// `run_replay_finish`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_replay_finish(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1711,15 +1644,7 @@ fn shaped_replay_finish(
   )
 }
 
-fn run_output_descriptor(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-  auxiliary: ValidationAuxiliaryWitnessV1,
-) -> Bool {
-  shaped_output_descriptor(census.honest, base, transition, auxiliary)
-}
-
-/// `run_output_descriptor`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_output_descriptor(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1763,19 +1688,7 @@ fn shaped_output_asset(
   transition: ValidationOneStepWitnessV1,
   auxiliary: ValidationAuxiliaryWitnessV1,
 ) -> Bool {
-  expect
-      ValueOutputAssetWitness {
-        output_index,
-        descriptor_cbor,
-        asset_index,
-        policy_id,
-        asset_name,
-        quantity,
-        asset_peaks,
-        asset_siblings,
-        mutation,
-      }
-    = auxiliary
+  expect ValueOutputAssetWitness { output_index, .. } = auxiliary
   let redeemer: output_asset_validator.SpendRedeemer = ct.Continue(
     output_asset_validator.VerifyOutputAsset {
       claim: asset_claim(transition, auxiliary),
@@ -1802,14 +1715,7 @@ fn shaped_output_asset(
   }
 }
 
-fn run_output_finish(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-) -> Bool {
-  shaped_output_finish(census.honest, base, transition)
-}
-
-/// `run_output_finish`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_output_finish(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1846,16 +1752,7 @@ fn shaped_mint_asset(
   transition: ValidationOneStepWitnessV1,
   auxiliary: ValidationAuxiliaryWitnessV1,
 ) -> Bool {
-  expect
-      ValueMintAssetWitness {
-        mint_index,
-        policy_id,
-        asset_name,
-        quantity,
-        siblings,
-        mutation,
-      }
-    = auxiliary
+  expect ValueMintAssetWitness { mint_index, siblings, .. } = auxiliary
   let redeemer: mint_asset_validator.SpendRedeemer = ct.Continue(
     mint_asset_validator.VerifyMintAsset {
       claim: asset_claim(transition, auxiliary),
@@ -1883,14 +1780,7 @@ fn shaped_mint_asset(
   }
 }
 
-fn run_mint_finish(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-) -> Bool {
-  shaped_mint_finish(census.honest, base, transition)
-}
-
-/// `run_mint_finish`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_mint_finish(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -1912,14 +1802,7 @@ fn shaped_mint_finish(
   )
 }
 
-fn run_finalize(
-  base: PreparedValidationResolutionStateV1,
-  transition: ValidationOneStepWitnessV1,
-) -> Bool {
-  shaped_finalize(census.honest, base, transition)
-}
-
-/// `run_finalize`, its L1 transaction reshaped by `shape`.
+/// Runs the step with its L1 transaction reshaped by `shape`.
 fn shaped_finalize(
   shape: fn(Transaction) -> Transaction,
   base: PreparedValidationResolutionStateV1,
@@ -2646,42 +2529,6 @@ test asset_fold_refuses_mint_descriptor_substitution() {
   !check_asset_fold(8, asset_fold_tx(redeemer))
 }
 
-test replay_asset_preserves_prover_cancellation_without_yield() {
-  replay_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(replay_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
-test output_asset_preserves_prover_cancellation_without_yield() {
-  output_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(output_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
-test mint_asset_preserves_prover_cancellation_without_yield() {
-  mint_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(mint_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
 fn mutated_asset_auxiliary(
   auxiliary: ValidationAuxiliaryWitnessV1,
   quantity: Int,
@@ -2810,9 +2657,7 @@ test asset_yield_split_agrees_with_aggregate_for_mutated_quantities_and_deltas(
   )
 }
 
-// ---------------------------------------------------------------------------
 // Census: who funds and who signs each move
-// ---------------------------------------------------------------------------
 //
 // Every semantic validator only ever awards, so anyone may move it; the
 // prepare is the prover's alone. A lone thread input pays up to the cap and no

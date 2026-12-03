@@ -31,7 +31,7 @@
  * `da-committee-node` process (the pool reasons of its `/readyz` body, and
  * the pool transition lines of its stderr written by the pid that was read)
  * at every committee observation, and every top-up and withdraw step must be
- * submitted by the real `midgard-node da-bond` CLI chain. An adapter that
+ * submitted by the real `mg-sequencer da-bond` CLI chain. An adapter that
  * composes these in process leaves those assertions `not-observable`; with
  * `requireProcessEvidence` they fail. The first observation after each node
  * start (step 1, and step 6 after the restart) is a negative control: a
@@ -39,13 +39,6 @@
  * holding no payload for B1, must report B1's challenge `unavailable` on
  * stderr and never act on it (step 3).
  */
-
-import "./da-bond-pool-process-evidence.js";
-import "./error-chain.js";
-import "./da-bond-pool-journey.da-bond-pool-journey-port.js";
-import "./da-bond-pool-journey.stage-context.js";
-import "./da-bond-pool-journey.try-run-da-bond-pool-journey.js";
-import "./da-bond-pool-journey.render-da-bond-pool-journey-report.js";
 export {
   DA_BOND_POOL_JOURNEY_CHRONOLOGY,
   DA_BOND_POOL_JOURNEY_COMMITTEE_SIGNALS,

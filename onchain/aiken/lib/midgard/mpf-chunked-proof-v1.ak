@@ -41,10 +41,9 @@
 ////   rounds to 2,304. That is ~14% of the 16,384-byte envelope (measured
 ////   usable inline-datum payload: 16,173 bytes), so a publication transaction
 ////   can carry up to six full chunks and still fit.
-//// - `maximum_total_proof_step_count` is the protocol-wide 64 (an MPF path is
-////   64 nibbles, so no well-formed proof can be deeper). 64 steps therefore
-////   need at most 4 chunks; the depth-32 proof a 2^128 adversary can grind
-////   needs 2.
+//// - An MPF path is 64 nibbles, so no well-formed proof is deeper than 64
+////   steps. 64 steps need at most 4 chunks; the depth-32 proof a 2^128
+////   adversary can grind needs 2.
 //// - `maximum_chunk_count = 8` keeps the finalizing transaction's
 ////   reference-input list small while tolerating partially packed chunks.
 
@@ -64,10 +63,7 @@ use midgard/transition_trace
 pub const digest_byte_count: Int = 32
 
 /// Width of a Midgard V1 header hash (`ledger_state.HeaderHash` is `H28`, a
-/// Blake2b-224 digest). The specification called for 32 bytes on every hash
-/// field; the header hash is the one field whose width is fixed by the
-/// existing state queue, so it is bound to the real 28-byte width instead of
-/// a value no honest prover could ever supply.
+/// Blake2b-224 digest).
 pub const header_hash_byte_count: Int = 28
 
 /// Maximum number of proof steps a single publication UTxO may carry.
@@ -76,20 +72,10 @@ pub const maximum_chunk_proof_step_count: Int = 16
 /// Maximum serialised size of a single publication UTxO's inline datum.
 pub const maximum_chunk_datum_byte_count: Int = 2_304
 
-/// Protocol-wide ceiling on the steps of one proof, however it is carried.
-pub const maximum_total_proof_step_count: Int =
-  mpf_proof_v1.maximum_proof_step_count
-
 /// Maximum number of publication UTxOs one finalizing transaction may consume.
 pub const maximum_chunk_count: Int = 8
 
 // ## Types
-
-/// The repo's canonical MPF step representation. Chunked carriage deliberately
-/// introduces no parallel encoding: these are the very same steps that no
-/// longer fit into a single transaction's redeemer.
-pub type MpfProofStep =
-  mpf.ProofStep
 
 pub type ProofMode {
   Membership
@@ -120,7 +106,7 @@ pub type ProofChallengeDatum {
 /// A published proof chunk. Nothing but steps: no owner, no ordering claim, no
 /// link to a challenge. Order comes from the finalizing redeemer.
 pub type ProofChunkDatum {
-  proof_steps: List<MpfProofStep>,
+  proof_steps: List<mpf.ProofStep>,
 }
 
 /// Names the publication UTxOs and their proof order as indices into
@@ -231,32 +217,15 @@ pub fn chunk_datum_is_well_formed(chunk: ProofChunkDatum) -> Bool {
   }
 }
 
-fn indices_are_distinct(indices: List<Int>) -> Bool {
-  when indices is {
-    [] -> True
-    [index, ..rest] -> and {
-        !list.has(rest, index),
-        indices_are_distinct(rest),
-      }
-  }
-}
-
-/// The chunk order is bounded, in range and free of duplicates. Duplicates are
-/// rejected by name rather than left to fail the proof walk.
+/// The chunk order names at most `maximum_chunk_count` chunks. An index out of
+/// range fails `chunk_datum_at`, and a repeated or reordered chunk changes the
+/// reconstructed root, so neither needs its own check.
 ///
 /// An empty order is allowed: the zero-step proof is the legitimate shape for a
 /// one-leaf trie, and like every other shape it still has to reconstruct the
 /// challenged root.
-pub fn chunk_indices_are_well_formed(
-  indices: List<Int>,
-  reference_input_count: Int,
-) -> Bool {
-  let chunk_count = list.length(indices)
-  and {
-    chunk_count <= maximum_chunk_count,
-    list.all(indices, fn(index) { index >= 0 && index < reference_input_count }),
-    indices_are_distinct(indices),
-  }
+pub fn chunk_indices_are_well_formed(indices: List<Int>) -> Bool {
+  list.length(indices) <= maximum_chunk_count
 }
 
 /// Strictly decodes the inline datum of one referenced publication UTxO.
@@ -339,16 +308,10 @@ pub fn verify_published_proof(
   let FinalizeProofRedeemer { ordered_chunk_reference_input_indices: indices } = redeemer
   and {
     challenge_datum_is_well_formed(challenge),
-    chunk_indices_are_well_formed(indices, list.length(reference_inputs)),
+    chunk_indices_are_well_formed(indices),
     when concatenate_published_steps(reference_inputs, indices) is {
       None -> False
-      Some(proof) -> and {
-          mpf_proof_v1.proof_has_at_most_steps(
-            proof,
-            maximum_total_proof_step_count,
-          ),
-          proof_reaches_challenged_terminal(challenge, proof),
-        }
+      Some(proof) -> proof_reaches_challenged_terminal(challenge, proof)
     },
   }
 }

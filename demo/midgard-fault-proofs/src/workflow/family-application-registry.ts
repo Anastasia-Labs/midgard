@@ -18,9 +18,9 @@
  * `doubleSpend`, `transitionTrace`, `missingSignature`, `networkId`,
  * `valueNotPreserved` and `validationTraceDispute`.
  *
- * The registry's type requires exactly one record per installed category
- * (`installed-categories.ts`), with the record's own category as its key, so
- * an omitted or misnamed family fails typecheck.
+ * The registry's type requires exactly one record per catalogue category, with
+ * the record's own category as its key, so an omitted or misnamed family fails
+ * typecheck.
  */
 
 export {

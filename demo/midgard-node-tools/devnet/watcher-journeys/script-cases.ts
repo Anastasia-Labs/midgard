@@ -64,7 +64,7 @@ export const buildJourneyScriptTransaction = (
 };
 
 /** These claims accuse a valid transaction at a concrete forced-order coordinate. */
-export const JOURNEY_SCRIPT_FORCED_REASONS = {
+const JOURNEY_SCRIPT_FORCED_REASONS = {
   nativeScriptDecoding: {
     ResolvedReferenceScriptMalformed: { source_kind: 0n, input_index: 0n },
   },
@@ -106,7 +106,7 @@ export const JOURNEY_SCRIPT_FORCED_CATEGORIES = Object.keys(
   JOURNEY_SCRIPT_FORCED_REASONS,
 ) as JourneyScriptForcedCategory[];
 
-export type JourneyScriptFixtureInput = {
+type JourneyScriptFixtureInput = {
   category: JourneyScriptForcedCategory;
   predecessor: JourneyLedgerPredecessor;
   ledgerOwnerSeedPhrase: string;

@@ -41,7 +41,7 @@ Do not rebuild a task database by parsing Markdown, count an optimistic status
 row as coverage, or update a digest as a substitute for remeasurement. The
 [documentation policy](../../DOCUMENTATION_POLICY.md) defines evidence handling.
 The live Header ABI gate is
-[verify-canonical-v1-header-v1-abi.mjs](../../../demo/scripts/verify-canonical-v1-header-v1-abi.mjs).
+[verify-canonical-v1-header-v1-abi.test.mjs](../../../demo/scripts/verify-canonical-v1-header-v1-abi.test.mjs).
 
 Original owner directions and their historical inventories are recoverable at
 `81a511e15:docs/exec-plans/GOAL_PROGRESS.md` (Decisions). Some mechanisms listed

@@ -25,11 +25,6 @@ export const promiseAdmissionActorMetadata = (
   snapshot: (): AvailabilityOperationActorSnapshot => {
     // Count before constructing the full retained-identity digest.
     const maximum = input.maximumRetainedRecords;
-    if (
-      maximum !== undefined &&
-      (!Number.isSafeInteger(maximum) || maximum < 0)
-    )
-      throw new Error("Journal retained-row domain is invalid");
     if (maximum !== undefined && input.journal.retainedRecordCount() > maximum)
       throw new Error("Journal exceeds the adopted retained-row domain");
     const metadata = input.journal.actorSnapshot(

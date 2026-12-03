@@ -94,7 +94,7 @@ validator value_output(dispatcher: ScriptHash) {
     expect state.phase == 7 && state.kind == 1
     let witnesses = list.map(indexed, fn(pair) { pair.1st })
     expect !list.is_empty(witnesses) && list.length(witnesses) <= 4
-    let facts = scan.decode_control_v1(state.scan_cbor)
+    let facts = scan.decode_written_control_v1(state.scan_cbor)
     let reference = deposit_source.open(state, args)
     let policy = reference.commitment.policy
     let asset = user_events.out_ref_to_nonce(reference.commitment.event_id)
@@ -125,7 +125,7 @@ validator value_output(dispatcher: ScriptHash) {
     let control = if state.value_cbor == #"" {
       value.initial_control_v1(facts.asset_count)
     } else {
-      value.decode_control_v1(state.value_cbor)
+      value.decode_written_control_v1(state.value_cbor)
     }
     let next = pipeline.value_batch(control, facts, witnesses)
     delegation.advance(

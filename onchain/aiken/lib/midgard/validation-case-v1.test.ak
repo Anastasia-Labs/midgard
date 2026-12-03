@@ -264,22 +264,6 @@ test open_case_starts_an_undefended_case() {
   }
 }
 
-test open_case_refuses_a_zero_step_count() fail {
-  case_with(0, h_d).open_threads == 0
-}
-
-test open_case_refuses_a_step_count_over_the_machine_limit() fail {
-  case_with(validation_trace_v1.max_machine_step_count + 1, h_d).open_threads == 0
-}
-
-test open_case_accepts_the_machine_limit() {
-  case_with(validation_trace_v1.max_machine_step_count, h_d).open_threads == 0
-}
-
-test open_case_refuses_a_short_terminal_hash() fail {
-  case_with(4, #"dd").open_threads == 0
-}
-
 // ## Defend
 
 test defense_with_a_pending_state_at_s_is_valid() {

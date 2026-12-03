@@ -1,7 +1,4 @@
-export {
-  BoundedChunkTransferCache,
-  type CachedChunkTransfer,
-} from "./da-transport.chunk-transfer-cache.js";
+export { BoundedChunkTransferCache } from "./da-transport.chunk-transfer-cache.js";
 export {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
   DA_GOSSIP_SIGNATURE_LENGTH,
@@ -33,7 +30,6 @@ export {
   DaProofBundleStatus,
   DaRequestResponseProtocol,
   DaTransportSigningDomain,
-  type DaTransportTimingOptions,
   deploymentDaRetentionDays,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
 export {
@@ -98,11 +94,9 @@ export {
 export {
   type DaLedgerSnapshotEntry,
   DaLedgerSnapshotMalformed,
-  type DaLedgerSnapshotPage,
   daLedgerSnapshotPage,
   type DaLedgerSnapshotRequest,
   type DaLedgerSnapshotResponse,
-  DaLedgerSnapshotStatus,
   DaLedgerSnapshotUnserved,
   decodeDaLedgerSnapshotRequestCbor,
   decodeDaLedgerSnapshotResponseCbor,

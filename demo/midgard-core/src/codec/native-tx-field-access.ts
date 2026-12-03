@@ -90,7 +90,6 @@ export {
   authenticatedMidgardFieldView,
   midgardFieldItemAt,
   midgardFieldItemCount,
-  type MidgardFieldItemExtent,
   midgardFieldItemExtent,
   midgardFieldReadRange,
   midgardFieldTotalLength,
@@ -108,7 +107,6 @@ export {
 } from "./native-tx-field-access.build-midgard-whole-field-view.js";
 export {
   decodeMidgardFieldArrayHeader,
-  decodeMidgardFieldArrayHeaderAt,
   decodeMidgardFieldPreimage,
   MIDGARD_EMPTY_FIELD_COMMITMENT,
   MIDGARD_FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME,

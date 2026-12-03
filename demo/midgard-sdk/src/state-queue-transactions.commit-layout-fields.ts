@@ -207,57 +207,6 @@ export const encodeActiveOperatorCommitRedeemer = (
 export const encodeStateQueueLinkedListMutationSpendRedeemer = (): string =>
   Data.to("LinkedListMutation" as never, StateQueueSpendRedeemer as never);
 
-type CommitLayoutLike = {
-  readonly yieldToRefInputIndex: bigint;
-  readonly schedulerRefInputIndex: bigint;
-  readonly activeOperatorsInputIndex: bigint;
-  readonly activeOperatorsRedeemerIndex: bigint;
-  readonly stateQueueMintRedeemerIndex: bigint;
-  readonly newBlockOutputIndex: bigint;
-  readonly continuedLatestBlockOutputIndex: bigint;
-  readonly activeOperatorOutputIndex: bigint;
-  readonly hubOracleRefInputIndex: bigint;
-  readonly confirmedStateRefInputIndex: bigint | null;
-  readonly headStateQueueNodeRefInputIndex: bigint | null;
-};
-
-const COMMIT_LAYOUT_FIELDS = [
-  { key: "yieldToRefInputIndex", label: "yield_to_ref_input_index" },
-  { key: "schedulerRefInputIndex", label: "scheduler_ref_input_index" },
-  { key: "activeOperatorsInputIndex", label: "active_operators_input_index" },
-  {
-    key: "activeOperatorsRedeemerIndex",
-    label: "active_operators_redeemer_index",
-  },
-  {
-    key: "stateQueueMintRedeemerIndex",
-    label: "state_queue_mint_redeemer_index",
-  },
-  { key: "newBlockOutputIndex", label: "new_block_output_index" },
-  {
-    key: "continuedLatestBlockOutputIndex",
-    label: "continued_latest_block_output_index",
-  },
-  { key: "activeOperatorOutputIndex", label: "active_operator_output_index" },
-  { key: "hubOracleRefInputIndex", label: "hub_oracle_ref_input_index" },
-  {
-    key: "confirmedStateRefInputIndex",
-    label: "m_confirmed_state_ref_input_index",
-  },
-  {
-    key: "headStateQueueNodeRefInputIndex",
-    label: "m_head_state_queue_node_ref_input_index",
-  },
-] as const satisfies readonly {
-  readonly key: keyof CommitLayoutLike;
-  readonly label: string;
-}[];
-
-export const formatCommitLayout = (layout: CommitLayoutLike): string =>
-  COMMIT_LAYOUT_FIELDS.map(
-    ({ key, label }) => `${label}=${layout[key]?.toString() ?? "null"}`,
-  ).join(",");
-
 export const requireUniqueContextOutputIndex = (
   outputs: readonly TxOutput[],
   predicate: (output: TxOutput) => boolean,

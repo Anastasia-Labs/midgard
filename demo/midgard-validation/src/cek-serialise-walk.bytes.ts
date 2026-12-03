@@ -18,6 +18,7 @@ import {
   summarizeMidgardCekSmallConstrData,
 } from "@al-ft/midgard-core";
 
+import { bigEndian } from "./bytes.js";
 import type { MidgardCekSerialiseFrame } from "./cek-serialise-walk.types.js";
 
 export const MIDGARD_CEK_SERIALISE_CHUNK_BYTES = 4095;
@@ -29,9 +30,6 @@ export type LeafState = Extract<Frame, { kind: "leaf" }>;
 
 export const byteAt = (bytes: Uint8Array, at: number, end: number): number =>
   at < end ? bytes[at]! : -1;
-
-export const bigEndian = (bytes: Uint8Array): bigint =>
-  bytes.reduce((value, byte) => (value << 8n) | BigInt(byte), 0n);
 
 /** A minimal head: [major, argument (-1 when indefinite), next]. */
 export const head = (

@@ -37,8 +37,8 @@ can start the run again. Both read every setting from the run's `run.env`.
 Because the devnet is preprod-matched, generation pins the Shelley
 genesis protocol major to 11, matching the target preprod ledger. This matters beyond enabling Plutus V3: the current Aiken bundle
 uses builtins such as `CountSetBits` that major 9 rejects as malformed.
-`validate-custom-chain-config.sh` fails closed unless the genesis protocol
-major matches exactly and the node config forces Conway at epoch zero. Treat a
+`generate.sh` fails closed unless the genesis protocol major is exactly 11,
+and the node config forces Conway at epoch zero. Treat a
 target-network protocol upgrade as an explicit fixture update, and never reuse
 a run generated under a different major.
 
@@ -85,7 +85,7 @@ pnpm run test:isolated-chain:assets
 
 The fresh-chain funding policy is shared with `devnet-stack` in
 [`preprod/funding-policy.json`](../preprod/funding-policy.json): a
-1-billion-ADA spendable genesis UTxO (2 billion total, 1 billion delegated).
+3-billion-ADA spendable genesis UTxO (4 billion total, 1 billion delegated).
 This is local test funding only. The 180-day, fivefold-margin fee model and
 all fourteen stack roles are documented in the
 [tools README](../../README.md#devnet-wallet-fee-runway).

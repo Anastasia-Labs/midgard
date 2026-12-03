@@ -3,10 +3,7 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Cause, Effect, Either, Option, Ref, Schedule } from "effect";
 
-import {
-  READINESS_L1_PROVIDER_PROBE_TIMEOUT_MS,
-  runCombinedL1ReadinessProbe,
-} from "../l1-provider-readiness-probe.js";
+import { READINESS_L1_PROVIDER_PROBE_TIMEOUT_MS } from "../l1-provider-readiness-probe.js";
 import { Globals } from "../services/globals.globals.js";
 import {
   DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS,
@@ -210,9 +207,10 @@ export const l1ProviderReadinessRefresherFiber = (
     yield* Effect.logInfo("L1 provider readiness refresher fiber started.");
     yield* runL1ProviderReadinessRefresher({
       globals,
-      probe: runCombinedL1ReadinessProbe(
-        hubOracleProbe,
-        (lucid.readSubmitSlotSnapshotOnce ?? lucid.submitSlotSnapshot)(),
+      probe: hubOracleProbe.pipe(
+        Effect.zipRight(
+          (lucid.readSubmitSlotSnapshotOnce ?? lucid.submitSlotSnapshot)(),
+        ),
       ),
       maxHoldMs: probeTimeoutMs,
       waitTimeoutMs: L1_PROVIDER_EXACT_REFRESH_WAIT_MS,

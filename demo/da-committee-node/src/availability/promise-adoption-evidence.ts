@@ -5,34 +5,31 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalJson } from "@al-ft/midgard-core/canonical-json";
 
+export const PROMISE_ADOPTION_EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
+
 /** Bounded local owner evidence; only its digest is returned to diagnostics. */
 export const loadTrustedPromiseEvidence = async (
   path: string,
   expectedDigest: string,
-  maxBytes = 4 * 1024 * 1024,
 ): Promise<unknown> => {
-  if (
-    !/^[0-9a-f]{64}$/u.test(expectedDigest) ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes <= 0
-  )
-    throw new Error("Promise adoption evidence pin is invalid");
   const file = await open(path, "r");
   let bytes: Buffer;
   try {
-    if ((await file.stat()).size > maxBytes)
+    if ((await file.stat()).size > PROMISE_ADOPTION_EVIDENCE_MAX_BYTES)
       throw new Error("Promise adoption evidence exceeds its byte limit");
     const chunks: Buffer[] = [];
     let total = 0;
     while (true) {
-      const chunk = Buffer.alloc(Math.min(65536, maxBytes - total + 1));
+      const chunk = Buffer.alloc(
+        Math.min(65536, PROMISE_ADOPTION_EVIDENCE_MAX_BYTES - total + 1),
+      );
       const { bytesRead } = await file.read(chunk, 0, chunk.byteLength, null);
       if (!bytesRead) {
         bytes = Buffer.concat(chunks, total);
         break;
       }
       total += bytesRead;
-      if (total > maxBytes)
+      if (total > PROMISE_ADOPTION_EVIDENCE_MAX_BYTES)
         throw new Error("Promise adoption evidence grew beyond its byte limit");
       chunks.push(chunk.subarray(0, bytesRead));
     }

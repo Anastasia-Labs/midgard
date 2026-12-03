@@ -14,7 +14,7 @@ import {
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   classifyZeroInputFinding,
@@ -26,10 +26,6 @@ import {
   detectZeroInputForcedReplay,
   selectCanonicalZeroInputForcedDetection,
 } from "../src/zero-input/replay.js";
-import {
-  prepareZeroInputForcedPlan,
-  type ZeroInputForcedInput,
-} from "../src/zero-input/v1.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 
 const transactionId = "01".repeat(32);
@@ -146,10 +142,5 @@ describe("zeroInput direction-complete V1 semantics", () => {
     expect(selectCanonicalZeroInputForcedDetection(detections)).toBe(
       detections[0],
     );
-  });
-
-  it("keeps the production authority boundary callback-free", () => {
-    expectTypeOf<keyof ZeroInputForcedInput>().toEqualTypeOf<"block">();
-    expect(prepareZeroInputForcedPlan).toHaveLength(1);
   });
 });

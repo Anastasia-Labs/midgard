@@ -3,7 +3,6 @@ import {
   MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
 } from "@al-ft/midgard-core/codec";
 import {
-  isMidgardConsensusProfile,
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
@@ -27,7 +26,6 @@ type ProtocolInfoCommon = {
   readonly hubOraclePolicyId: string;
   readonly network: Network;
   readonly currentSlot: string;
-  readonly codecSupportedScriptLanguages: typeof MIDGARD_SUPPORTED_SCRIPT_LANGUAGES;
   readonly protocolFeeParameters: {
     readonly minFeeA: string;
     readonly minFeeB: string;
@@ -81,16 +79,11 @@ export const encodeProtocolInfo = ({
   nodeConfig,
   currentSlot,
   hubOraclePolicyId,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly nodeConfig: ProtocolInfoConfig;
   readonly currentSlot: number | bigint;
   readonly hubOraclePolicyId: unknown;
-  readonly consensusProfile?: MidgardConsensusProfile;
 }): ProtocolInfo => {
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    throw new Error("Unsupported consensus profile");
-  }
   const configuredMax = positiveSafeInteger(
     nodeConfig.MAX_SUBMIT_TX_CBOR_BYTES,
     "MAX_SUBMIT_TX_CBOR_BYTES",
@@ -104,7 +97,6 @@ export const encodeProtocolInfo = ({
     hubOraclePolicyId: hubOraclePolicyIdOf(hubOraclePolicyId),
     network: nodeConfig.NETWORK,
     currentSlot: stringifyCurrentSlot(currentSlot),
-    codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
     protocolFeeParameters: {
       minFeeA: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_A, "MIN_FEE_A"),
       minFeeB: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_B, "MIN_FEE_B"),

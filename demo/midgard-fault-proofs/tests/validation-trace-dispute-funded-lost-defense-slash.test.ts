@@ -52,7 +52,6 @@ import {
 import type { AdapterWrap } from "./support/validation-trace-dispute-funded-runner.js";
 import { TIMEOUT } from "./support/validation-trace-dispute-funded-verify-source.js";
 import { liveCase } from "./support/validation-trace-dispute-one-step-case.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
 type CapturedSlash = Readonly<{
   signed: TxSigned;
@@ -200,10 +199,6 @@ describe("the slash of a defender who lost a thread of our case", () => {
         `${collateral!.get(0).transaction_id().to_hex()}#${collateral!.get(0).index().toString()}`,
       )!;
       expect(Object.keys(lent.assets)).toStrictEqual(["lovelace"]);
-      reportFit(
-        "funded slash_lost_defense",
-        slashes.map(({ signed }) => signed.toCBOR()),
-      );
     },
     TIMEOUT,
   );

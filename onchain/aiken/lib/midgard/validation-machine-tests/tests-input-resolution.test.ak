@@ -330,15 +330,8 @@ test signatures_accepts_an_empty_required_signer_and_witness_set() {
   }
 }
 
-// NEGATIVE CONTROL -- mutation for the sentinel fix.
-// `result == 0` at a completed stage MEANS "this native script evaluated false
-// -> reject" (`rejected_successor_is_exact` is invoked on it), and `result == 1`
-// means "evaluated true". Neither is a legal stage-0 value: nothing has been
-// evaluated yet. Both must be REJECTED. This is the control proving the defect
-// was fixed at the EMITTER (`verify_signatures_handoff` now emits -1) and not
-// by relaxing `phase_a_native_control_is_bound` to accept 0 -- a relaxation
-// would diverge from the TypeScript reference (invariant 8) and make two
-// encodings of the same semantic state both bindable.
+// A stage-0 signatures handoff has evaluated nothing, so a claimed verdict (0
+// or 1) is refused; only the -1 sentinel binds.
 test signatures_handoff_rejects_a_stage_zero_control_claiming_a_verdict() {
   and {
     !signatures_handoff_with_claimed_result(0),
@@ -1878,7 +1871,7 @@ test signatures_cursor_refuses_a_declared_count_other_than_field_seven() {
   }
 }
 
-// I10: the AddressWitnessSignatureInvalid witness_index is the field-7
+// The AddressWitnessSignatureInvalid witness_index is the field-7
 // position of the first invalid item the cursor reaches.
 test signatures_cursor_names_the_first_invalid_witness_by_position() {
   and {

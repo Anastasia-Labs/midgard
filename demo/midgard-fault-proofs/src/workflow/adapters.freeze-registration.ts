@@ -34,29 +34,18 @@ export type WorkflowAdapterRunner = {
   readonly runOrResume: (input: WorkflowAdapterRunnerInput) => Promise<unknown>;
 };
 
-export type MissingWorkflowAdapterReason =
-  | "manual_step_chain_has_no_atomic_driver"
-  | "one_shot_prover_has_no_pre_submit_journal_hook"
-  | "prover_is_not_chain_state_resumable"
-  | "partial_resume_surface_has_no_complete_driver"
-  | "detector_or_scanner_only"
-  | "constrained_adapter_is_not_launch_scope_complete"
-  | "evidence_not_carried_by_da_payload";
+export type MissingWorkflowAdapterReason = "no_runner_installed";
 
 export type MissingWorkflowAdapterRegistration = {
   readonly category: FraudProofCatalogueCategoryName;
   readonly status: "missing";
   readonly reason: MissingWorkflowAdapterReason;
-  readonly existingSurface: readonly string[];
-  readonly requiredClosure: string;
 };
 
 export type ReadyWorkflowAdapterRegistration = {
   readonly category: FraudProofCatalogueCategoryName;
   readonly status: "ready";
-  readonly adapterVersion: string;
   readonly runner: WorkflowAdapterRunner;
-  readonly existingSurface: readonly string[];
   readonly guarantees: readonly string[];
 };
 
@@ -78,29 +67,14 @@ export type WorkflowApplicationRegistry = Readonly<{
   readonly registrations: readonly WorkflowAdapterRegistration[];
 }>;
 
-/** The row of a family whose step chain is still driven by hand. */
-export const manual = (
-  existingSurface: readonly string[],
-): Pick<
-  MissingWorkflowAdapterRegistration,
-  "reason" | "existingSurface" | "requiredClosure"
-> => ({
-  reason: "manual_step_chain_has_no_atomic_driver",
-  existingSurface,
-  requiredClosure:
-    "add a chain-state cursor plus build/local-evaluate, pre-submit-intent, submit, and authenticated reconcile hooks for every transaction",
-});
-
 export const freezeRegistration = (
   registration: WorkflowAdapterRegistration,
 ): WorkflowAdapterRegistration =>
-  registration.status === "ready"
-    ? Object.freeze({
-        ...registration,
-        existingSurface: Object.freeze([...registration.existingSurface]),
-        guarantees: Object.freeze([...registration.guarantees]),
-      })
-    : Object.freeze({
-        ...registration,
-        existingSurface: Object.freeze([...registration.existingSurface]),
-      });
+  Object.freeze(
+    registration.status === "ready"
+      ? {
+          ...registration,
+          guarantees: Object.freeze([...registration.guarantees]),
+        }
+      : { ...registration },
+  );

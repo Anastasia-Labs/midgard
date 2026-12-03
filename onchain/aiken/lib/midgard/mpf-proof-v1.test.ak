@@ -436,47 +436,24 @@ test mpf_proof_v1_total_root_mutations_do_not_call_partial_paths_first() {
       singleton_root(),
     ),
     mpf_proof_v1.insert_root(singleton_root(), key, value, []) == None,
-    mpf_proof_v1.update_root(singleton_root(), key, value, updated_value, []) == Some(
-      updated_root,
-    ),
-    mpf_proof_v1.update_root(null_hash, key, value, updated_value, []) == None,
+    mpf_proof_v1.update_root_paired_fold(
+      singleton_root(),
+      key,
+      value,
+      updated_value,
+      [],
+    ) == Some(updated_root),
+    mpf_proof_v1.update_root_paired_fold(
+      null_hash,
+      key,
+      value,
+      updated_value,
+      [],
+    ) == None,
     mpf_proof_v1.delete_root_paired_fold(singleton_root(), key, value, [], #"") == Some(
       null_hash,
     ),
     mpf_proof_v1.delete_root_paired_fold(null_hash, key, value, [], #"") == None,
-  }
-}
-
-test mpf_proof_v1_two_fold_mutations_match_the_existing_total_mutations() {
-  let updated_value = #"070809"
-  and {
-    mpf_proof_v1.insert_root_two_fold(null_hash, key, value, []) == mpf_proof_v1.insert_root(
-      null_hash,
-      key,
-      value,
-      [],
-    ),
-    mpf_proof_v1.update_root_two_fold(
-      singleton_root(),
-      key,
-      value,
-      updated_value,
-      [],
-    ) == mpf_proof_v1.update_root(
-      singleton_root(),
-      key,
-      value,
-      updated_value,
-      [],
-    ),
-  }
-}
-
-test mpf_proof_v1_two_fold_mutations_reject_wrong_predecessors() {
-  let updated_value = #"070809"
-  and {
-    mpf_proof_v1.insert_root_two_fold(singleton_root(), key, value, []) == None,
-    mpf_proof_v1.update_root_two_fold(null_hash, key, value, updated_value, []) == None,
   }
 }
 
@@ -496,24 +473,22 @@ fn paired_fold_matches_reference_folds(proof: mpf.Proof) -> Bool {
       key,
       value,
       proof,
-    ) == mpf_proof_v1.insert_root_two_fold(
-      predecessor_without_key,
-      key,
-      value,
-      proof,
-    ),
+    ) == mpf_proof_v1.insert_root(predecessor_without_key, key, value, proof),
     mpf_proof_v1.update_root_paired_fold(
       predecessor_with_key,
       key,
       value,
       updated_value,
       proof,
-    ) == mpf_proof_v1.update_root_two_fold(
-      predecessor_with_key,
-      key,
-      value,
-      updated_value,
-      proof,
+    ) == Some(
+      mpf.update(
+        mpf.from_root(predecessor_with_key),
+        key,
+        proof,
+        value,
+        updated_value,
+      )
+        |> mpf.root,
     ),
     mpf_proof_v1.delete_root_paired_fold(
       predecessor_with_key,
@@ -655,25 +630,12 @@ test mpf_proof_v1_paired_fold_rejects_wrong_predecessors_and_more_than_64_steps(
 }
 
 test mpf_proof_v1_paired_fold_inserts_from_the_midgard_empty_sentinel() {
-  and {
-    mpf_proof_v1.insert_root_paired_fold(
-      env.empty_merkle_tree_root,
-      key,
-      value,
-      [],
-    ) == Some(singleton_root()),
-    mpf_proof_v1.insert_root_paired_fold(
-      env.empty_merkle_tree_root,
-      key,
-      value,
-      [],
-    ) == mpf_proof_v1.insert_root_two_fold(
-      env.empty_merkle_tree_root,
-      key,
-      value,
-      [],
-    ),
-  }
+  mpf_proof_v1.insert_root_paired_fold(
+    env.empty_merkle_tree_root,
+    key,
+    value,
+    [],
+  ) == Some(singleton_root())
 }
 
 // ## Empty-trie sentinel translation

@@ -26,6 +26,7 @@ import {
   type MidgardCekValueNode,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import { midgardCekDirectBuiltinApplication } from "./cek-builtin.evaluate-direct-builtin.js";
 import {
   evaluateMidgardCekBlsFinal,
@@ -60,7 +61,6 @@ import {
   type MidgardCekConstantWitnessEntry,
   type MidgardCekStructuralExecution,
   rootHex,
-  sameBytes,
   type SequenceNode,
 } from "./cek-executor.build-midgard-cek-execution-graph.js";
 import {

@@ -14,9 +14,9 @@ operator-sounding name passes. [eslint: midgard/node-cli-operator-commands-only]
 ## Source Consumers
 
 The tooling package bundles imports from the node's source exports. Use relative
-imports within the node and its declared `midgard-node/<subpath>` exports from
+imports within the node and its declared `mg-sequencer/<subpath>` exports from
 consumers. Node subpaths do not provide per-module `dist` entrypoints; preserve
 source consumption when changing these package boundaries. Blind spot: the lint
 bans the `@/` alias and sibling `src`/`dist` paths; it does not check that a
-`midgard-node/<subpath>` is declared in `exports`, which only fails at module
+`mg-sequencer/<subpath>` is declared in `exports`, which only fails at module
 resolution. [eslint: no-restricted-imports]

@@ -6,6 +6,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   errorSuccessor,
   exactState,
@@ -17,7 +18,6 @@ import {
   type Bytes,
   type MidgardCekCoreStepWitness,
   MidgardCekErrorCodes,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 
 export const verifyLookup = (

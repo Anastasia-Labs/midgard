@@ -246,13 +246,7 @@ fn node_input(
   node_header: HeaderV1,
   link: Option<ByteArray>,
 ) -> Input {
-  node_input_with_challenge(
-    output_index,
-    header_hash,
-    node_header,
-    None,
-    link,
-  )
+  node_input_with_challenge(output_index, header_hash, node_header, None, link)
 }
 
 fn node_input_with_challenge(
@@ -764,9 +758,7 @@ type UnavailableSuffixFixture {
   }
 }
 
-fn unavailable_suffix_fixture(
-  with_descendant: Bool,
-) -> UnavailableSuffixFixture {
+fn unavailable_suffix_fixture(with_descendant: Bool) -> UnavailableSuffixFixture {
   let predecessor_header = header(rotated_operator, parent_header_hash)
   let predecessor_hash = hash_header(predecessor_header)
   let target_header = HeaderV1 {
@@ -1528,10 +1520,7 @@ test completed_fraud_da_update_preserves_marker() {
   let continued: state_queue.Datum = linked_list.Element {
     ..element,
     data: linked_list.Node(
-      state_queue.StateQueueNode {
-        ..node,
-        availability_challenge: challenged,
-      },
+      state_queue.StateQueueNode { ..node, availability_challenge: challenged },
     ),
   }
   state_queue.validate_da_availability_status_transition(

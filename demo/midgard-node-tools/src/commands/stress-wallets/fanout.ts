@@ -9,10 +9,6 @@ import {
 import { sleep } from "mg-sequencer/sleep";
 
 import {
-  parseStressWalletFanoutReport,
-  parseStressWalletFanoutResult,
-} from "./artifacts.js";
-import {
   DEFAULT_FANOUT_BRANCH_FACTOR,
   DEFAULT_FANOUT_FEE_HEADROOM_LOVELACE,
   DEFAULT_FANOUT_MAX_IN_FLIGHT,
@@ -404,13 +400,11 @@ const fanoutStressWalletsUnlocked = async (
     levels: levelSummaries,
     wallets: walletEntries,
   };
-  parseStressWalletFanoutResult(result);
   const report = {
     ...result,
     schemaVersion: STRESS_WALLET_FANOUT_REPORT_SCHEMA_VERSION,
     edges,
   };
-  parseStressWalletFanoutReport(report);
   await writeFile(reportPath, `${formatJson(report)}\n`, "utf8");
   return result;
 };

@@ -99,7 +99,7 @@ export const evaluateMidgardTxRedeemers = (input: {
     const draftSignatories = new Set<string>([
       ...candidate.derived.witnessKeyHashHexes,
       ...candidate.ledgerTx.requiredSignerHashes.map((hash) =>
-        Buffer.from(hash).toString("hex"),
+        hash.toString("hex"),
       ),
       ...resolved.spentSignerHashes,
     ]);

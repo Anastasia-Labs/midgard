@@ -266,10 +266,6 @@ export const l1Fingerprint = (view: L1StateView): string =>
     view.settlements.map((s) => s.outRef).sort(),
   ]);
 
-// ---------------------------------------------------------------------------
-// SQL snapshot collection
-// ---------------------------------------------------------------------------
-
 export type JournalRow = {
   readonly header_hash: Buffer;
   readonly status: string;

@@ -5,7 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { runDirectory } from "../contrib/build.mjs";
@@ -15,15 +15,6 @@ import { writeReceipt } from "../contrib/receipts.mjs";
 import { withResource } from "../contrib/resources.mjs";
 import { formatCommand, selectChecks } from "./registry.mjs";
 import { ciOwnsRuntime, RUNTIME_CHECKS } from "./runtime-owner.mjs";
-import {
-  SDK_SUITES,
-  sdkContext as currentSdkContext,
-  sdkFullSuite,
-  sdkLaneStep,
-  sdkSuiteStep,
-  sdkReportCounts,
-  sdkSelectedFiles,
-} from "./sdk-suite-evidence.mjs";
 
 export const DEFAULT_BASE =
   "origin/colll78/canonical-v1-watcher-l1-source-checkpoint";
@@ -174,7 +165,7 @@ export const planPreflight = (registry, changed, options = {}) => {
         RUNTIME_CHECKS.includes(check.id) &&
         (check.id !== "demo-boundary" ||
           registry.runtimeWorkflow.boundaryLane) &&
-        (check.id !== "tx-preparation:sdk" || registry.runtimeWorkflow.sdkLane)
+        (check.id !== "tx-preparation:sdk" || registry.sdkLane)
       ) {
         const { workflow, gate } = registry.runtimeWorkflow;
         hosted.push({ id: check.id, workflow, gate });
@@ -182,6 +173,24 @@ export const planPreflight = (registry, changed, options = {}) => {
         planned.push({ check, matched, steps });
       }
     }
+  }
+  // A full demo-test runs both suites the SDK lane runs.
+  const sdkLane = planned.findIndex(
+    ({ check }) => check.id === "tx-preparation:sdk",
+  );
+  if (
+    selection.full &&
+    registry.sdkLane &&
+    sdkLane !== -1 &&
+    planned.some(({ check }) => check.id === "demo-test")
+  ) {
+    planned.splice(sdkLane, 1);
+    advise({
+      id: "covered:tx-preparation:sdk",
+      message:
+        "tx-preparation:sdk is not run: demo-test's full run covers its Lucid and SDK suites",
+      steps: [],
+    });
   }
   // "You changed an input and did not regenerate the output": a golden channel
   // whose inputs moved while none of its artifacts did.
@@ -263,98 +272,45 @@ export const spawnStep = async (root, step, env, log, signal) =>
     async (ownedEnv) => {
       const directory = runDirectory();
       const before = inputIdentity(root, "@repository");
-      const sdk = sdkSuiteStep(step) && sdkFullSuite(root, step.sdkSuite);
-      const reportPath = sdk ? resolve(directory, "sdk-suite.json") : undefined;
-      let sdkBefore;
-      if (sdk) {
-        try {
-          sdkBefore = currentSdkContext(root, env);
-        } catch {
-          /* Unproven context cannot be reused. The suite still executes. */
-        }
-      }
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      process.on("SIGINT", abort);
-      process.on("SIGTERM", abort);
-      signal?.addEventListener("abort", abort, { once: true });
-      if (signal?.aborted) abort();
-      try {
-        const run = await runProcess({
-          argv: sdk
-            ? [
-                ...step.argv,
-                "--",
-                "--reporter=default",
-                "--reporter=json",
-                `--outputFile=${reportPath}`,
-              ]
-            : step.argv,
-          cwd: resolve(root, step.cwd ?? "."),
-          env: ownedEnv,
-          signal: controller.signal,
-          logPath: resolve(directory, "preflight.log"),
-          maxBytes: 128 * 1024 * 1024,
-          // Aggregate acceptance commands include sequential emulator suites;
-          // hosted fault-proof shards alone can exceed the focused 30m limit.
-          timeoutMs: 7_200_000,
-          echo: true,
-        });
-        const receipt = writeReceipt({
-          root,
-          pkg: { name: "@repository" },
-          directory,
-          kind: "preflight-step",
-          before,
-          after: inputIdentity(root, "@repository"),
-          steps: [run],
-          reportPath,
-          selectedFiles: sdk
-            ? sdkSelectedFiles(root, step.sdkSuite)
-            : undefined,
-        });
-        log(`execution receipt: ${receipt.path}\n`);
-        let sdkEvidence;
-        if (sdk && receipt.status === "passed" && sdkBefore) {
-          try {
-            sdkReportCounts(
-              root,
-              step.sdkSuite,
-              JSON.parse(readFileSync(reportPath, "utf8")),
-            );
-            if (sdkBefore === currentSdkContext(root, env))
-              sdkEvidence = {
-                name: step.sdkSuite,
-                identity: sdkBefore,
-                receipt: receipt.path,
-              };
-          } catch {
-            /* Missing or incomplete coverage is never admitted. */
-          }
-        }
-        return {
-          status:
-            receipt.exitCode === 0 ? 0 : run.exitCode === 0 ? 1 : run.exitCode,
-          output: readFileSync(run.logPath, "utf8"),
-          durationMs: run.durationMs,
-          receipt: receipt.path,
-          ...(sdkEvidence ? { sdkSuite: sdkEvidence } : {}),
-          ...(run.reason ? { error: new Error(run.reason) } : {}),
-          // A command that exited 0 can still fail its receipt; say why
-          // rather than report an exit code it never had.
-          ...(run.exitCode === 0 && receipt.exitCode !== 0
-            ? {
-                failure:
-                  receipt.reason ??
-                  `its execution receipt is ${receipt.status} (${receipt.path})`,
-              }
-            : {}),
-        };
-      } finally {
-        process.off("SIGINT", abort);
-        process.off("SIGTERM", abort);
-        signal?.removeEventListener("abort", abort);
-      }
+      const run = await runProcess({
+        argv: step.argv,
+        cwd: resolve(root, step.cwd ?? "."),
+        env: ownedEnv,
+        signal,
+        logPath: resolve(directory, "preflight.log"),
+        maxBytes: 128 * 1024 * 1024,
+        // Aggregate acceptance commands include sequential emulator suites;
+        // hosted fault-proof shards alone can exceed the focused 30m limit.
+        timeoutMs: 7_200_000,
+        echo: true,
+      });
+      const receipt = writeReceipt({
+        root,
+        pkg: { name: "@repository" },
+        directory,
+        kind: "preflight-step",
+        before,
+        after: inputIdentity(root, "@repository"),
+        steps: [run],
+      });
+      log(`execution receipt: ${receipt.path}\n`);
+      return {
+        status:
+          receipt.exitCode === 0 ? 0 : run.exitCode === 0 ? 1 : run.exitCode,
+        output: readFileSync(run.logPath, "utf8"),
+        durationMs: run.durationMs,
+        receipt: receipt.path,
+        ...(run.reason ? { error: new Error(run.reason) } : {}),
+        // A command that exited 0 can still fail its receipt; say why
+        // rather than report an exit code it never had.
+        ...(run.exitCode === 0 && receipt.exitCode !== 0
+          ? {
+              failure:
+                receipt.reason ??
+                `its execution receipt is ${receipt.status} (${receipt.path})`,
+            }
+          : {}),
+      };
     },
     { env, signal },
   );
@@ -362,17 +318,13 @@ export const spawnStep = async (root, step, env, log, signal) =>
 // Output that means a suite ran nothing, whatever its exit code says. Vitest
 // prints this when its global setup fails (Postgres unreachable) or a filter
 // matches no file; either way nothing was tested.
-export const EMPTY_RUN_MARKERS = [
-  {
-    // Vitest's own line, at the start of a line (colour codes allowed), so a
-    // test runner that merely names the phrase does not trip it.
-    // eslint-disable-next-line no-control-regex
-    pattern:
-      /(?:^|\n)(?:\u001b\[[0-9;]*m)*No test files found, exiting with code/u,
-    reason:
-      "Vitest reported 'No test files found': its global setup failed (for the node suites, usually Postgres on 5433 is unreachable) or a filter matched nothing; nothing was tested",
-  },
-];
+// Vitest's own line, at the start of a line (colour codes allowed), so a test
+// runner that merely names the phrase does not trip it.
+// eslint-disable-next-line no-control-regex
+const EMPTY_RUN_PATTERN =
+  /(?:^|\n)(?:\u001b\[[0-9;]*m)*No test files found, exiting with code/u;
+const EMPTY_RUN_REASON =
+  "Vitest reported 'No test files found': its global setup failed (for the node suites, usually Postgres on 5433 is unreachable) or a filter matched nothing; nothing was tested";
 
 const mergeTree = (root, base) => {
   const run = spawnSync(
@@ -418,10 +370,8 @@ export const runPreflight = async ({
   env = process.env,
   signal,
   exists = (path) => existsSync(resolve(root, path)),
-  sdkContext = currentSdkContext,
 }) => {
   const results = [];
-  const completedSdk = new Map();
   for (const { check, steps } of plan.planned) {
     if (signal?.aborted) break;
     const started = performance.now();
@@ -467,41 +417,7 @@ export const runPreflight = async ({
       continue;
     }
 
-    if (
-      check.id === "tx-preparation:sdk" &&
-      sdkLaneStep(steps) &&
-      Object.keys(SDK_SUITES).every((name) => completedSdk.has(name))
-    ) {
-      let identity;
-      try {
-        identity = await withResource(
-          `workspace:${resolve(root)}`,
-          () => sdkContext(root, { ...env, ...capabilityEnv }),
-          { env, signal },
-        );
-      } catch {
-        /* Standalone execution remains required. */
-      }
-      if (
-        identity &&
-        Object.keys(SDK_SUITES).every(
-          (name) => completedSdk.get(name).identity === identity,
-        )
-      ) {
-        record(
-          "passed",
-          "reused same-run completed full Lucid and SDK suites on unchanged inputs/profile",
-        );
-        results.at(-1).evidence = {
-          kind: "same-run-sdk-suites",
-          suites: [...completedSdk.values()],
-        };
-        continue;
-      }
-    }
-
     let outcome;
-    const sdkPasses = [];
     if (check.internal === "merge-tree") {
       outcome = mergeTree(root, base);
     } else {
@@ -523,11 +439,8 @@ export const runPreflight = async ({
           signal,
         );
         if (run.receipt) receipts.push(run.receipt);
-        const empty = EMPTY_RUN_MARKERS.find(({ pattern }) =>
-          pattern.test(run.output ?? ""),
-        );
-        if (empty !== undefined) {
-          outcome = { status: "failed", reason: empty.reason };
+        if (EMPTY_RUN_PATTERN.test(run.output ?? "")) {
+          outcome = { status: "failed", reason: EMPTY_RUN_REASON };
           break;
         }
         // contrib test exits 3 when tests ran, none failed, and some were
@@ -554,12 +467,6 @@ export const runPreflight = async ({
           };
           break;
         }
-        if (
-          check.id === "demo-test" &&
-          sdkSuiteStep(step) &&
-          run.sdkSuite?.name === step.sdkSuite
-        )
-          sdkPasses.push(run.sdkSuite);
       }
     }
     if (outcome.status === "failed" && check.warnOnly) {
@@ -570,8 +477,6 @@ export const runPreflight = async ({
     } else {
       record(outcome.status, outcome.reason);
     }
-    if (outcome.status === "passed")
-      for (const proof of sdkPasses) completedSdk.set(proof.name, proof);
     probes.invalidate(check.invalidates);
   }
   const exitCode =

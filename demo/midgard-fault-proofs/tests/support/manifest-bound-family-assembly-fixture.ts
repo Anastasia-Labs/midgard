@@ -11,7 +11,6 @@ import * as deployment from "../../src/workflow/deployment-manifest-binding.js";
 import type { FamilyCategory } from "../../src/workflow/family-definition.family-adapter-arm.js";
 import { familyStepContractNames } from "../../src/workflow/family-definition.family-definition.js";
 import * as observations from "../../src/workflow/family-l1-observation.js";
-import { FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT } from "../../src/workflow/family-l1-observation.js";
 import * as fieldCarriage from "../../src/workflow/field-carriage-prerequisite.js";
 import { assembleManifestBoundFamilyWorkflow } from "../../src/workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import * as proofChunks from "../../src/workflow/proof-chunk-prerequisite.js";
@@ -155,7 +154,6 @@ export const fixture = (category: FamilyCategory) => {
   > = vi.spyOn(deployment, "requireManifestBoundReferenceScriptUtxo");
   const observation = { fake: "observation" };
   const l1 = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category,
     rawL1: { authorityVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY },
     publications: {

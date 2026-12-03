@@ -361,21 +361,11 @@ pub fn next_mint_item(
         mint_asset_leaf_hash(policy, name, quantity),
         siblings,
       )
-    if context.current_mint_policy == #"" {
+    if context.current_mint_policy == #"" || policy == context.current_mint_policy {
       CekContextControlV1 {
         ..context,
         mint_cursor: context.mint_cursor + 1,
         current_mint_policy: policy,
-        current_mint_assets: prepend_mint_asset_summary(
-          name,
-          quantity,
-          context.current_mint_assets,
-        ),
-      }
-    } else if policy == context.current_mint_policy {
-      CekContextControlV1 {
-        ..context,
-        mint_cursor: context.mint_cursor + 1,
         current_mint_assets: prepend_mint_asset_summary(
           name,
           quantity,

@@ -74,7 +74,6 @@ import {
 } from "./support/validation-trace-dispute-open-scene.js";
 import { runnerDeployment } from "./support/validation-trace-dispute-runner.js";
 import {
-  reportFit,
   threadOf,
   threadUnitOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
@@ -321,12 +320,9 @@ describe("validation-trace dispute defender moves", () => {
     untouched = await defend(honestStepCount + 3);
   }, 1_800_000);
 
-  it("bisects a false claim to the one-step resolution with the operator's and the challenger's own builders, each move within the limits", async () => {
+  it("bisects a false claim to the one-step resolution with the operator's and the challenger's own builders", async () => {
     expect(operatorReveals.length).toBeGreaterThanOrEqual(3);
     expect(challengerReveals).toHaveLength(operatorReveals.length);
-    reportFit("RevealOperator", operatorReveals);
-    reportFit("RevealChallenger", challengerReveals);
-    reportFit("EnterResolution", [entered.cbor]);
     const atBoundary = await live(
       bisected.unit,
       scene.chain.boundary.spendingScriptAddress,
@@ -463,7 +459,6 @@ describe("validation-trace dispute defender moves", () => {
           unit: defended.unit,
         }),
       );
-      reportFit(`expiry from ${holder}`, [landed.cbor]);
       const outputs = await operator.lucid.utxosByOutRef([
         { txHash: landed.hash, outputIndex: 0 },
         { txHash: landed.hash, outputIndex: 1 },

@@ -22,7 +22,6 @@ import {
   encodeActiveOperatorCommitRedeemer,
   encodeStateQueueCommitRedeemer,
   encodeStateQueueLinkedListMutationSpendRedeemer,
-  formatCommitLayout,
   requireOperatorWalletInputs,
   requireUniqueContextOutputIndex,
   type StateQueueCommitLayout,
@@ -175,9 +174,6 @@ export const buildDeterministicCommitTxBuilder = ({
       witness.operatorWalletInputs,
       "state_queue commit tx",
     );
-    yield* Effect.logInfo(
-      `🔹 Using ${presetWalletInputs.length.toString()} preset operator wallet input(s) for state_queue commit tx.`,
-    );
 
     const referenceInputs = dedupeAndSortUtxos([
       witness.schedulerRefInput,
@@ -205,11 +201,10 @@ export const buildDeterministicCommitTxBuilder = ({
       ...(witness.daVerifierExtraRefInputs ?? []),
     ]);
 
-    let commitLayout: StateQueueCommitLayout | undefined;
     const layoutFromContext = (
       ctx: Parameters<BuildTxWithRedeemer>[0],
-    ): StateQueueCommitLayout => {
-      const layout = deriveCommitLayoutFromRedeemerContext({
+    ): StateQueueCommitLayout =>
+      deriveCommitLayoutFromRedeemerContext({
         ctx,
         schedulerRefInput: witness.schedulerRefInput,
         hubOracleRefInput: witness.hubOracleRefInput,
@@ -223,9 +218,6 @@ export const buildDeterministicCommitTxBuilder = ({
         headerNodeDatum: appendedNodeDatumCbor,
         previousHeaderNodeDatum: previousHeaderNodeDatumCbor,
       });
-      commitLayout = layout;
-      return layout;
-    };
     const stateQueueCommitSpendRedeemer = (() =>
       encodeStateQueueLinkedListMutationSpendRedeemer()) satisfies BuildTxWithRedeemer;
     const stateQueueCommitMintRedeemer = ((ctx) =>
@@ -293,7 +285,7 @@ export const buildDeterministicCommitTxBuilder = ({
         : withStateQueueMintingScript;
     };
 
-    const builtCommitTx = yield* Effect.tryPromise({
+    return yield* Effect.tryPromise({
       try: () =>
         makeCommitTx().complete(
           completeOptionsWithLocalEval({ presetWalletInputs }),
@@ -306,20 +298,6 @@ export const buildDeterministicCommitTxBuilder = ({
           cause,
         }),
     });
-    if (commitLayout === undefined) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message:
-            "BuildTxWithRedeemer did not resolve state-queue commit layout",
-          cause: "missing BuildTxWithRedeemer commit layout callback",
-        }),
-      );
-    }
-    yield* Effect.logInfo(
-      `🔹 Using commit redeemer layout: ${formatCommitLayout(commitLayout)}`,
-    );
-
-    return builtCommitTx;
   });
 
 export type CommitBlockHeaderParams = {

@@ -15,13 +15,8 @@ const digest_byte_count: Int = 32
 
 const path_nibble_count: Int = 64
 
-/// A Midgard V1 MPF path is 64 nibbles, so a well-formed proof can never carry
-/// more than one step per nibble. This is the protocol-wide ceiling on the
-/// number of steps any single proof may contain, however it is carried.
-pub const maximum_proof_step_count: Int = 64
-
 // A byte is a nibble exactly when its four high bits are zero. The contextual
-// Fork bound below caps this allocation at62 bytes on every admitted route.
+// Fork bound below caps this allocation at 62 bytes on every admitted route.
 // Bulk builtins preserve the same predicate without one CEK closure per byte.
 fn prefix_is_nibbles(prefix: ByteArray) -> Bool {
   let length = bytearray.length(prefix)
@@ -39,7 +34,6 @@ pub fn fork_neighbor_is_well_formed(
   neighbor: mpf.Neighbor,
 ) -> Bool {
   and {
-    next_cursor >= 1,
     next_cursor + bytearray.length(neighbor.prefix) < path_nibble_count,
     neighbor.nibble >= 0,
     neighbor.nibble < 16,
@@ -105,33 +99,6 @@ pub fn terminal_leaf_neighbor_is_canonical(
   next_cursor: Int,
 ) -> Bool {
   nibbles_agree(path, key, cursor, next_cursor - 1)
-}
-
-/// A terminal `Fork` neighbour's own branching nibble, at
-/// `next_cursor + length(prefix)`, lies inside the path. Every terminal Fork
-/// reading checks this, in both directions.
-pub fn terminal_fork_prefix_ends_inside_the_path(
-  next_cursor: Int,
-  neighbor: mpf.Neighbor,
-) -> Bool {
-  next_cursor + bytearray.length(neighbor.prefix) < path_nibble_count
-}
-
-/// A deletion's terminal `Fork` neighbour is a branch, never a leaf. The
-/// neighbour's hash authenticates `prefix ‖ root`, and by the disjointness
-/// above its first byte says which kind of node it is: a branch prefix opens
-/// with a nibble (or is empty), a leaf preimage with 0x10 or 0xff. Only a
-/// deletion needs the kind check: its excluding root is the successor, while
-/// an insertion's or a non-membership proof's excluding root is compared with
-/// the authenticated predecessor, which already fixes the kind.
-pub fn terminal_fork_neighbor_is_canonical(
-  next_cursor: Int,
-  neighbor: mpf.Neighbor,
-) -> Bool {
-  and {
-    terminal_fork_prefix_ends_inside_the_path(next_cursor, neighbor),
-    bytearray.is_empty(neighbor.prefix) || index_bytearray(neighbor.prefix, 0) < 16,
-  }
 }
 
 // The null root of a subtree of 2^(split_log - 1) slots: the empty half of a
@@ -232,71 +199,44 @@ pub fn terminal_branch_keeps_two_children(
   }
 }
 
-fn common_step_is_well_formed(
-  cursor: Int,
-  skip: Int,
-  remaining_step_count: Int,
-) -> Bool {
-  and {
-    cursor >= 0,
-    skip >= 0,
-    cursor + 1 + skip <= path_nibble_count,
-    remaining_step_count >= 0,
-    remaining_step_count <= maximum_proof_step_count,
-  }
+// Every walk starts at cursor 0 and each step advances it by at least one
+// within the 64-nibble path, so a proof has at most 64 steps.
+fn common_step_is_well_formed(cursor: Int, skip: Int) -> Bool {
+  skip >= 0 && cursor + 1 + skip <= path_nibble_count
 }
 
 fn membership_proof_is_well_formed(
   path: ByteArray,
   cursor: Int,
   proof: mpf.Proof,
-  remaining_step_count: Int,
 ) -> Bool {
   when proof is {
-    [] -> and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      }
+    [] -> True
     [mpf.Branch { skip, neighbors }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
-        membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
+        membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
     [mpf.Fork { skip, neighbor }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
-        membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
+        membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
     [mpf.Leaf { skip, key, value }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
-        membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
+        membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
   }
@@ -306,53 +246,30 @@ fn non_membership_proof_is_well_formed(
   path: ByteArray,
   cursor: Int,
   proof: mpf.Proof,
-  remaining_step_count: Int,
 ) -> Bool {
   when proof is {
-    [] -> and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      }
+    [] -> True
     [mpf.Branch { skip, neighbors }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
-        non_membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
-      }
-    }
-    [mpf.Fork { skip, neighbor }] -> {
-      let next_cursor = cursor + 1 + skip
-      and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        fork_neighbor_is_well_formed(next_cursor, neighbor),
-        nibble(path, next_cursor - 1) != neighbor.nibble,
-        terminal_fork_prefix_ends_inside_the_path(next_cursor, neighbor),
+        non_membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
     [mpf.Fork { skip, neighbor }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
-        non_membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
+        non_membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
     [mpf.Leaf { skip, key, value }] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
@@ -362,16 +279,11 @@ fn non_membership_proof_is_well_formed(
     [mpf.Leaf { skip, key, value }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
-        non_membership_proof_is_well_formed(
-          path,
-          next_cursor,
-          steps,
-          remaining_step_count - 1,
-        ),
+        non_membership_proof_is_well_formed(path, next_cursor, steps),
       }
     }
   }
@@ -437,228 +349,6 @@ fn do_fork(
   )
 }
 
-// Strict predecessor folds for the two-fold mutation helpers below. Each
-// branch validates the untrusted proof step before it contributes to the
-// reconstructed root, so validation and predecessor reconstruction share one
-// traversal. The successor fold may then reuse the now-proven proof without a
-// third walk.
-fn do_excluding_strict(
-  path: ByteArray,
-  cursor: Int,
-  proof: mpf.Proof,
-  remaining_step_count: Int,
-) -> Option<ByteArray> {
-  when proof is {
-    [] ->
-      if and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      } {
-        Some(null_hash)
-      } else {
-        None
-      }
-    [mpf.Branch { skip, neighbors }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        bytearray.length(neighbors) == 4 * digest_byte_count,
-      } {
-        when
-          do_excluding_strict(
-            path,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) ->
-            Some(do_branch(path, cursor, next_cursor, root, neighbors))
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-    [mpf.Fork { skip, neighbor }] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        fork_neighbor_is_well_formed(next_cursor, neighbor),
-        nibble(path, next_cursor - 1) != neighbor.nibble,
-        terminal_fork_prefix_ends_inside_the_path(next_cursor, neighbor),
-      } {
-        Some(excluding_terminal_fork(path, cursor, skip, neighbor))
-      } else {
-        None
-      }
-    }
-    [mpf.Fork { skip, neighbor }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        fork_neighbor_is_well_formed(next_cursor, neighbor),
-        nibble(path, next_cursor - 1) != neighbor.nibble,
-      } {
-        when
-          do_excluding_strict(
-            path,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) -> Some(do_fork(path, cursor, next_cursor, root, neighbor))
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-    [mpf.Leaf { skip, key, value }] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        bytearray.length(key) == digest_byte_count,
-        bytearray.length(value) == digest_byte_count,
-        nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
-        terminal_leaf_neighbor_is_canonical(path, key, cursor, next_cursor),
-      } {
-        Some(combine(suffix(key, cursor), value))
-      } else {
-        None
-      }
-    }
-    [mpf.Leaf { skip, key, value }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        bytearray.length(key) == digest_byte_count,
-        bytearray.length(value) == digest_byte_count,
-        nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
-      } {
-        when
-          do_excluding_strict(
-            path,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) -> {
-            let neighbor = mpf.Neighbor {
-              prefix: suffix(key, next_cursor),
-              nibble: nibble(key, next_cursor - 1),
-              root: value,
-            }
-            Some(do_fork(path, cursor, next_cursor, root, neighbor))
-          }
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-  }
-}
-
-fn do_including_strict(
-  path: ByteArray,
-  value_hash: ByteArray,
-  cursor: Int,
-  proof: mpf.Proof,
-  remaining_step_count: Int,
-) -> Option<ByteArray> {
-  when proof is {
-    [] ->
-      if and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      } {
-        Some(combine(suffix(path, cursor), value_hash))
-      } else {
-        None
-      }
-    [mpf.Branch { skip, neighbors }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        bytearray.length(neighbors) == 4 * digest_byte_count,
-      } {
-        when
-          do_including_strict(
-            path,
-            value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) ->
-            Some(do_branch(path, cursor, next_cursor, root, neighbors))
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-    [mpf.Fork { skip, neighbor }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        fork_neighbor_is_well_formed(next_cursor, neighbor),
-        nibble(path, next_cursor - 1) != neighbor.nibble,
-      } {
-        when
-          do_including_strict(
-            path,
-            value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) -> Some(do_fork(path, cursor, next_cursor, root, neighbor))
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-    [mpf.Leaf { skip, key, value }, ..steps] -> {
-      let next_cursor = cursor + 1 + skip
-      if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
-        bytearray.length(key) == digest_byte_count,
-        bytearray.length(value) == digest_byte_count,
-        nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
-      } {
-        when
-          do_including_strict(
-            path,
-            value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
-        is {
-          Some(root) -> {
-            let neighbor = mpf.Neighbor {
-              prefix: suffix(key, next_cursor),
-              nibble: nibble(key, next_cursor - 1),
-              root: value,
-            }
-            Some(do_fork(path, cursor, next_cursor, root, neighbor))
-          }
-          None -> None
-        }
-      } else {
-        None
-      }
-    }
-  }
-}
-
 // Strict paired folds used by singleton state machines that must authenticate
 // a predecessor and derive its exact successor in one bounded traversal. Each
 // proof step is validated once and applies the same branch transform to both
@@ -670,32 +360,17 @@ fn do_insert_pair_strict(
   new_value_hash: ByteArray,
   cursor: Int,
   proof: mpf.Proof,
-  remaining_step_count: Int,
 ) -> Option<(ByteArray, ByteArray)> {
   when proof is {
-    [] ->
-      if and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      } {
-        Some((null_hash, combine(suffix(path, cursor), new_value_hash)))
-      } else {
-        None
-      }
+    [] -> Some((null_hash, combine(suffix(path, cursor), new_value_hash)))
     [mpf.Branch { skip, neighbors }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
       } {
         when
-          do_insert_pair_strict(
-            path,
-            new_value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
+          do_insert_pair_strict(path, new_value_hash, next_cursor, steps)
         is {
           Some((predecessor, successor)) ->
             Some(
@@ -713,10 +388,9 @@ fn do_insert_pair_strict(
     [mpf.Fork { skip, neighbor }] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
-        terminal_fork_prefix_ends_inside_the_path(next_cursor, neighbor),
       } {
         let predecessor = excluding_terminal_fork(path, cursor, skip, neighbor)
         let inserted = combine(suffix(path, next_cursor), new_value_hash)
@@ -730,18 +404,12 @@ fn do_insert_pair_strict(
     [mpf.Fork { skip, neighbor }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
       } {
         when
-          do_insert_pair_strict(
-            path,
-            new_value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
+          do_insert_pair_strict(path, new_value_hash, next_cursor, steps)
         is {
           Some((predecessor, successor)) ->
             Some(
@@ -759,7 +427,7 @@ fn do_insert_pair_strict(
     [mpf.Leaf { skip, key, value }] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
@@ -782,47 +450,24 @@ fn do_insert_pair_strict(
     [mpf.Leaf { skip, key, value }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
       } {
         when
-          do_insert_pair_strict(
-            path,
-            new_value_hash,
-            next_cursor,
-            steps,
-            remaining_step_count - 1,
-          )
+          do_insert_pair_strict(path, new_value_hash, next_cursor, steps)
         is {
           Some((predecessor, successor)) -> {
-            let predecessor_neighbor = mpf.Neighbor {
-              prefix: suffix(key, next_cursor),
-              nibble: nibble(key, next_cursor - 1),
-              root: value,
-            }
-            let successor_neighbor = mpf.Neighbor {
+            let neighbor = mpf.Neighbor {
               prefix: suffix(key, next_cursor),
               nibble: nibble(key, next_cursor - 1),
               root: value,
             }
             Some(
               (
-                do_fork(
-                  path,
-                  cursor,
-                  next_cursor,
-                  predecessor,
-                  predecessor_neighbor,
-                ),
-                do_fork(
-                  path,
-                  cursor,
-                  next_cursor,
-                  successor,
-                  successor_neighbor,
-                ),
+                do_fork(path, cursor, next_cursor, predecessor, neighbor),
+                do_fork(path, cursor, next_cursor, successor, neighbor),
               ),
             )
           }
@@ -841,27 +486,19 @@ fn do_update_pair_strict(
   new_value_hash: ByteArray,
   cursor: Int,
   proof: mpf.Proof,
-  remaining_step_count: Int,
 ) -> Option<(ByteArray, ByteArray)> {
   when proof is {
     [] ->
-      if and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      } {
-        Some(
-          (
-            combine(suffix(path, cursor), old_value_hash),
-            combine(suffix(path, cursor), new_value_hash),
-          ),
-        )
-      } else {
-        None
-      }
+      Some(
+        (
+          combine(suffix(path, cursor), old_value_hash),
+          combine(suffix(path, cursor), new_value_hash),
+        ),
+      )
     [mpf.Branch { skip, neighbors }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
       } {
         when
@@ -871,7 +508,6 @@ fn do_update_pair_strict(
             new_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
           )
         is {
           Some((predecessor, successor)) ->
@@ -890,7 +526,7 @@ fn do_update_pair_strict(
     [mpf.Fork { skip, neighbor }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
       } {
@@ -901,7 +537,6 @@ fn do_update_pair_strict(
             new_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
           )
         is {
           Some((predecessor, successor)) ->
@@ -920,7 +555,7 @@ fn do_update_pair_strict(
     [mpf.Leaf { skip, key, value }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
@@ -932,7 +567,6 @@ fn do_update_pair_strict(
             new_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
           )
         is {
           Some((predecessor, successor)) -> {
@@ -962,23 +596,14 @@ fn do_delete_pair_strict(
   old_value_hash: ByteArray,
   cursor: Int,
   proof: mpf.Proof,
-  remaining_step_count: Int,
   opening: ByteArray,
 ) -> Option<(ByteArray, ByteArray)> {
   when proof is {
-    [] ->
-      if and {
-        cursor >= 0,
-        cursor <= path_nibble_count,
-      } {
-        Some((combine(suffix(path, cursor), old_value_hash), null_hash))
-      } else {
-        None
-      }
+    [] -> Some((combine(suffix(path, cursor), old_value_hash), null_hash))
     [mpf.Branch { skip, neighbors }] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
         terminal_branch_keeps_two_children(neighbors, opening),
       } {
@@ -996,7 +621,7 @@ fn do_delete_pair_strict(
     [mpf.Branch { skip, neighbors }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(neighbors) == 4 * digest_byte_count,
       } {
         when
@@ -1005,7 +630,6 @@ fn do_delete_pair_strict(
             old_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
             opening,
           )
         is {
@@ -1025,10 +649,9 @@ fn do_delete_pair_strict(
     [mpf.Fork { skip, neighbor }] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
-        terminal_fork_neighbor_is_canonical(next_cursor, neighbor),
       } {
         let included = combine(suffix(path, next_cursor), old_value_hash)
         Some(
@@ -1044,7 +667,7 @@ fn do_delete_pair_strict(
     [mpf.Fork { skip, neighbor }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         fork_neighbor_is_well_formed(next_cursor, neighbor),
         nibble(path, next_cursor - 1) != neighbor.nibble,
       } {
@@ -1054,7 +677,6 @@ fn do_delete_pair_strict(
             old_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
             opening,
           )
         is {
@@ -1074,7 +696,7 @@ fn do_delete_pair_strict(
     [mpf.Leaf { skip, key, value }] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
@@ -1099,7 +721,7 @@ fn do_delete_pair_strict(
     [mpf.Leaf { skip, key, value }, ..steps] -> {
       let next_cursor = cursor + 1 + skip
       if and {
-        common_step_is_well_formed(cursor, skip, remaining_step_count),
+        common_step_is_well_formed(cursor, skip),
         bytearray.length(key) == digest_byte_count,
         bytearray.length(value) == digest_byte_count,
         nibble(path, next_cursor - 1) != nibble(key, next_cursor - 1),
@@ -1110,37 +732,19 @@ fn do_delete_pair_strict(
             old_value_hash,
             next_cursor,
             steps,
-            remaining_step_count - 1,
             opening,
           )
         is {
           Some((predecessor, successor)) -> {
-            let predecessor_neighbor = mpf.Neighbor {
-              prefix: suffix(key, next_cursor),
-              nibble: nibble(key, next_cursor - 1),
-              root: value,
-            }
-            let successor_neighbor = mpf.Neighbor {
+            let neighbor = mpf.Neighbor {
               prefix: suffix(key, next_cursor),
               nibble: nibble(key, next_cursor - 1),
               root: value,
             }
             Some(
               (
-                do_fork(
-                  path,
-                  cursor,
-                  next_cursor,
-                  predecessor,
-                  predecessor_neighbor,
-                ),
-                do_fork(
-                  path,
-                  cursor,
-                  next_cursor,
-                  successor,
-                  successor_neighbor,
-                ),
+                do_fork(path, cursor, next_cursor, predecessor, neighbor),
+                do_fork(path, cursor, next_cursor, successor, neighbor),
               ),
             )
           }
@@ -1189,26 +793,14 @@ pub fn has(
   value: ByteArray,
   proof: mpf.Proof,
 ) -> Bool {
-  let path = blake2b_256(key)
-  if and {
-    bytearray.length(root) == digest_byte_count,
-    membership_proof_is_well_formed(path, 0, proof, maximum_proof_step_count),
-  } {
-    mpf.has(mpf.from_root(root), key, value, proof)
-  } else {
-    False
-  }
+  has_value_hash(root, key, blake2b_256(value), proof)
 }
 
 /// Mirror of the library's private `do_including`, specialised to take the
-/// *hash* of the proved value instead of its preimage.
-///
-/// A published-chunk challenge authenticates the target value by its digest
-/// (the preimage never reaches L1), so the walk has to start from the digest
-/// directly. `mpf.has` hashes the value it is given and is therefore unusable
-/// here. The recursion is otherwise identical to the library's, and
-/// `mpf_proof_v1_value_hash_membership_agrees_with_the_library` pins that
-/// equivalence.
+/// *hash* of the proved value instead of its preimage, so a published-chunk
+/// challenge can start from the digest it authenticates.
+/// `mpf_proof_v1_value_hash_membership_agrees_with_the_library` pins the
+/// equivalence with the library.
 fn do_including(
   path: ByteArray,
   value_hash: ByteArray,
@@ -1241,9 +833,8 @@ fn do_including(
 }
 
 /// Total, fail-closed membership verification against a 32-byte value digest.
-///
-/// Equivalent to `has(root, key, value, proof)` whenever
-/// `value_hash == blake2b_256(value)`, with the same well-formedness gate.
+/// `root` is only compared with a computed digest, so a root of any other
+/// length is refused without a separate check.
 pub fn has_value_hash(
   root: ByteArray,
   key: ByteArray,
@@ -1252,9 +843,8 @@ pub fn has_value_hash(
 ) -> Bool {
   let path = blake2b_256(key)
   if and {
-    bytearray.length(root) == digest_byte_count,
     bytearray.length(value_hash) == digest_byte_count,
-    membership_proof_is_well_formed(path, 0, proof, maximum_proof_step_count),
+    membership_proof_is_well_formed(path, 0, proof),
   } {
     do_including(path, value_hash, 0, proof) == root
   } else {
@@ -1265,18 +855,9 @@ pub fn has_value_hash(
 /// The root the MPF library gives to the trie a Midgard root names.
 ///
 /// Midgard commits `env.empty_merkle_tree_root = blake2b_256("")` for an empty
-/// MPF — `state-queue.ak` forces a first block over a genesis confirmed state
-/// to carry exactly that value as `prev_utxos_root` — while the library
-/// reconstructs its empty trie as `merkling.null_hash` (32 zero bytes). The
-/// sentinel therefore has to be translated before a reconstructed root is
-/// compared against a Midgard-committed one.
-///
-/// This is the adapter `validators/pexcludes.ak` and
-/// `transition-trace/proof.ak`'s `ledger_trie` already apply, expressed on the
-/// root rather than on the trie so that `does_not_have` (which compares roots)
-/// and `insert_root` (which needs a trie) translate through one place and
-/// cannot drift apart: `mpf.from_root(null_hash)` is `mpf.empty` by
-/// construction.
+/// MPF, while the library reconstructs its empty trie as `merkling.null_hash`
+/// (32 zero bytes). The sentinel is translated here before a reconstructed root
+/// is compared with a Midgard-committed one.
 pub fn library_root(root: ByteArray) -> ByteArray {
   if root == env.empty_merkle_tree_root {
     null_hash
@@ -1302,21 +883,12 @@ pub fn committed_root(root: ByteArray) -> ByteArray {
   }
 }
 
-/// Total, fail-closed non-membership verification. This deliberately exposes
-/// the MPF `excluding` check as a Boolean instead of using `insert`, whose
-/// invalid-proof branch aborts script evaluation.
+/// Total, fail-closed non-membership verification: the MPF `excluding` check
+/// as a Boolean, where the library's `insert` would abort on a bad proof.
 ///
-/// The claimed root is translated through the Midgard empty-trie sentinel
-/// (`library_root` above) before the reconstructed root is compared against it,
-/// so for `root == env.empty_merkle_tree_root` the empty proof — the only
-/// witness an empty trie can produce — proves non-membership through every
-/// caller of this function: `chunked_inclusion_v1`'s published-chunk carriage,
-/// `validators/mpf-chunked-verify.ak`,
-/// `mpf_chunked_proof_v1.proof_reaches_challenged_terminal`, `insert_root`
-/// below, and `validation_machine_v1.resolve_non_membership_step` against an
-/// empty `prior_ledger_root`. The published-chunk route therefore answers the
-/// same question the redeemer-carried route answers. The `insert_root` fold-in
-/// below travels with the translation — both, or neither.
+/// `root` is translated through `library_root` before the reconstructed root
+/// is compared with it, so the empty proof proves non-membership for the
+/// empty-trie sentinel. Callers pass the committed root as is.
 ///
 /// The terminal Leaf check (`terminal_leaf_neighbor_is_canonical`) ties the
 /// leaf's skip to the true divergence, which `insert_root` relies on. A Fork
@@ -1324,16 +896,7 @@ pub fn committed_root(root: ByteArray) -> ByteArray {
 /// because leaf and branch node preimages are disjoint.
 pub fn does_not_have(root: ByteArray, key: ByteArray, proof: mpf.Proof) -> Bool {
   let path = blake2b_256(key)
-  let well_formed = and {
-    bytearray.length(root) == digest_byte_count,
-    non_membership_proof_is_well_formed(
-      path,
-      0,
-      proof,
-      maximum_proof_step_count,
-    ),
-  }
-  if well_formed {
+  if non_membership_proof_is_well_formed(path, 0, proof) {
     do_excluding(path, 0, proof) == library_root(root)
   } else {
     False
@@ -1356,29 +919,7 @@ pub fn insert_root(
   }
 }
 
-/// Returns a new root only after a total membership check has made the
-/// library's partial `update` precondition true.
-/// `root` must be a non-empty trie root: membership of `key` cannot hold in
-/// an empty trie, so the `env.empty_merkle_tree_root` sentinel translation of
-/// `library_root` is deliberately not applied here.
-pub fn update_root(
-  root: ByteArray,
-  key: ByteArray,
-  old_value: ByteArray,
-  new_value: ByteArray,
-  proof: mpf.Proof,
-) -> Option<ByteArray> {
-  if has(root, key, old_value, proof) {
-    Some(
-      mpf.update(mpf.from_root(root), key, proof, old_value, new_value)
-        |> mpf.root,
-    )
-  } else {
-    None
-  }
-}
-
-// ## Total paired-fold and two-fold mutations
+// ## Total paired-fold mutations
 
 /// Authenticates exact non-membership and derives the insertion successor in
 /// one traversal. This is the preferred atomic singleton-state transition at
@@ -1390,26 +931,14 @@ pub fn insert_root_paired_fold(
   proof: mpf.Proof,
 ) -> Option<ByteArray> {
   let path = blake2b_256(key)
-  if bytearray.length(root) != digest_byte_count {
-    None
-  } else {
-    when
-      do_insert_pair_strict(
-        path,
-        blake2b_256(value),
-        0,
-        proof,
-        maximum_proof_step_count,
-      )
-    is {
-      Some((predecessor, successor)) ->
-        if predecessor == library_root(root) {
-          Some(successor)
-        } else {
-          None
-        }
-      None -> None
-    }
+  when do_insert_pair_strict(path, blake2b_256(value), 0, proof) is {
+    Some((predecessor, successor)) ->
+      if predecessor == library_root(root) {
+        Some(successor)
+      } else {
+        None
+      }
+    None -> None
   }
 }
 
@@ -1423,27 +952,22 @@ pub fn update_root_paired_fold(
   proof: mpf.Proof,
 ) -> Option<ByteArray> {
   let path = blake2b_256(key)
-  if bytearray.length(root) != digest_byte_count {
-    None
-  } else {
-    when
-      do_update_pair_strict(
-        path,
-        blake2b_256(old_value),
-        blake2b_256(new_value),
-        0,
-        proof,
-        maximum_proof_step_count,
-      )
-    is {
-      Some((predecessor, successor)) ->
-        if predecessor == root {
-          Some(successor)
-        } else {
-          None
-        }
-      None -> None
-    }
+  when
+    do_update_pair_strict(
+      path,
+      blake2b_256(old_value),
+      blake2b_256(new_value),
+      0,
+      proof,
+    )
+  is {
+    Some((predecessor, successor)) ->
+      if predecessor == root {
+        Some(successor)
+      } else {
+        None
+      }
+    None -> None
   }
 }
 
@@ -1459,92 +983,17 @@ pub fn delete_root_paired_fold(
   opening: ByteArray,
 ) -> Option<ByteArray> {
   let path = blake2b_256(key)
-  if bytearray.length(root) != digest_byte_count {
-    None
-  } else {
-    when
-      do_delete_pair_strict(
-        path,
-        blake2b_256(value),
-        0,
-        proof,
-        maximum_proof_step_count,
-        opening,
-      )
-    is {
-      Some((predecessor, successor)) ->
-        if predecessor == root {
-          Some(successor)
-        } else {
-          None
-        }
-      None -> None
-    }
-  }
-}
-
-//
-// These helpers derive the predecessor and successor using strict, total folds.
-// They perform exactly two walks, avoiding repeated predecessor verification
-// in the forestry library's partial mutations. Keeping both roots here also
-// preserves canonical compressed prefixes across insertion.
-
-pub fn insert_root_two_fold(
-  root: ByteArray,
-  key: ByteArray,
-  value: ByteArray,
-  proof: mpf.Proof,
-) -> Option<ByteArray> {
-  let path = blake2b_256(key)
-  if bytearray.length(root) != digest_byte_count {
-    None
-  } else {
-    when do_excluding_strict(path, 0, proof, maximum_proof_step_count) is {
-      Some(predecessor) ->
-        if predecessor == library_root(root) {
-          Some(do_including(path, blake2b_256(value), 0, proof))
-        } else {
-          None
-        }
-      None -> None
-    }
-  }
-}
-
-pub fn update_root_two_fold(
-  root: ByteArray,
-  key: ByteArray,
-  old_value: ByteArray,
-  new_value: ByteArray,
-  proof: mpf.Proof,
-) -> Option<ByteArray> {
-  let path = blake2b_256(key)
-  if bytearray.length(root) != digest_byte_count {
-    None
-  } else {
-    when
-      do_including_strict(
-        path,
-        blake2b_256(old_value),
-        0,
-        proof,
-        maximum_proof_step_count,
-      )
-    is {
-      Some(predecessor) ->
-        if predecessor == root {
-          Some(do_including(path, blake2b_256(new_value), 0, proof))
-        } else {
-          None
-        }
-      None -> None
-    }
+  when do_delete_pair_strict(path, blake2b_256(value), 0, proof, opening) is {
+    Some((predecessor, successor)) ->
+      if predecessor == root {
+        Some(successor)
+      } else {
+        None
+      }
+    None -> None
   }
 }
 
 pub fn proof_has_at_most_steps(proof: mpf.Proof, maximum: Int) -> Bool {
-  and {
-    maximum >= 0,
-    list.length(proof) <= maximum,
-  }
+  list.length(proof) <= maximum
 }

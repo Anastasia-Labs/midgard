@@ -111,15 +111,6 @@ const expectWalksFit = (
   }
 };
 
-const walkSummary = (walks: readonly ScriptDecodeWalkReport[]) => ({
-  walks: walks.length,
-  ticks: walks.reduce((sum, walk) => sum + walk.fuel, 0),
-  maxFuel: Math.max(...walks.map((walk) => walk.fuel)),
-  maxMem: Math.max(...walks.map((walk) => Number(walk.exUnits.mem))),
-  maxSteps: Math.max(...walks.map((walk) => Number(walk.exUnits.steps))),
-  maxTxBytes: Math.max(...walks.map((walk) => walk.txBytes)),
-});
-
 describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
   it("records the densest Plutus reference script of a 16,384-byte output after Init and convicts its acceptance, the producer's phase-8 first fault, through removal", async () => {
     const script = maximumDelayChainReferenceScript();
@@ -173,7 +164,6 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
       phase: SCRIPT_SOURCE_PHASE,
     });
 
-    const openedAt = emulator.now();
     const initialized = await journal.stage("init", () => stages.init());
     const s1 = await journal.stage("step 01", () =>
       stages.step01Accepted(initialized.result, evidence, subject.txInclusion),
@@ -191,7 +181,6 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
       { summarize: true },
     );
 
-    const recordedFrom = emulator.now();
     const recorded = await journal.stage(
       "record",
       () =>
@@ -203,17 +192,8 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
         }),
       { summarize: true },
     );
-    const recordedAt = emulator.now();
     expect(recorded.record).toEqual(decoded.record);
     expectWalksFit(recorded.walks, proverLucid.config().protocolParameters!);
-    console.info(
-      `[script-decode-max-shape] ${JSON.stringify({
-        shape: "delay chain",
-        scriptBytes: decoded.scriptBytes.length,
-        ...walkSummary(recorded.walks),
-        recordVirtualMs: recordedAt - recordedFrom,
-      })}`,
-    );
     expect(recorded.walks.length).toBeGreaterThan(100);
 
     const s4 = await journal.stage("step 04", () =>
@@ -238,9 +218,6 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
     );
     expect(removal.result.fraudCategoryId).toBe(OUTPUT_REFERENCE_CATEGORY_ID);
     journal.report("kind 1 conviction");
-    console.info(
-      `[script-decode-max-shape] delay chain case virtual ms ${(emulator.now() - openedAt).toString()}`,
-    );
   }, 7_200_000);
 
   it("records the most Walk-heavy decodable script of a 16,384-byte output and convicts its undecodable rejection by the Decoded record through removal", async () => {
@@ -252,31 +229,20 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
       OUTPUT_REFERENCE_MAX_OUTPUT_BYTES,
     );
 
-    const recordedFrom = emulator.now();
     const recorded = await recordScriptDecode({
       lucid: proverLucid,
       deployment: scriptDecodeDeploymentOf(emulator),
       language: PLUTUS_V3,
       scriptBytes: script,
     });
-    const recordedAt = emulator.now();
     expect(recorded.record).toEqual(
       scriptDecodeRecordOfScript(PLUTUS_V3, script),
     );
     expect(recorded.record?.k).toBe("decoded");
     expectWalksFit(recorded.walks, proverLucid.config().protocolParameters!);
-    console.info(
-      `[script-decode-max-shape] ${JSON.stringify({
-        shape: "lists 6 deep, [] ahead of each deeper list",
-        scriptBytes: script.length,
-        ...walkSummary(recorded.walks),
-        recordVirtualMs: recordedAt - recordedFrom,
-      })}`,
-    );
     expect(recorded.walks.length).toBeGreaterThan(WALK_CEILING / 3);
     expect(recorded.walks.length).toBeLessThanOrEqual(WALK_CEILING);
 
-    const committedFrom = emulator.now();
     const block = await commitForcedBlock(context, [
       {
         nativeTx: subjectTransaction([maximum], 7n),
@@ -317,7 +283,6 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
     expect(Buffer.from(decoded.scriptBytes)).toEqual(script);
     expect(decoded.record).toEqual(recorded.record);
 
-    const openedAt = emulator.now();
     const s1 = await stages.step01Forced(
       stages.threadOf((await stages.init()).result),
       evidence,
@@ -343,8 +308,5 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
     expect(s6.result.fraudProofUnit).toBeTruthy();
     const removal = await stages.remove(block.headerHash);
     expect(removal.result.fraudCategoryId).toBe(OUTPUT_REFERENCE_CATEGORY_ID);
-    console.info(
-      `[script-decode-max-shape] max-walk case virtual ms ${(emulator.now() - openedAt).toString()}, from the block commit ${(emulator.now() - committedFrom).toString()}`,
-    );
   }, 7_200_000);
 });

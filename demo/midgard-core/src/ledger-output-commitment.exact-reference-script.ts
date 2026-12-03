@@ -11,7 +11,7 @@ export const MIDGARD_LEDGER_OUTPUT_FIELD_INDEX = 2 as const;
 
 export const MIDGARD_CARDANO_MAX_VALUE_CBOR_BYTES = 5_000 as const;
 
-export const MIDGARD_TX_SIZE_DERIVED_ASSET_COUNT = 16_384 as const;
+const MIDGARD_TX_SIZE_DERIVED_ASSET_COUNT = 16_384 as const;
 
 export const LEDGER_OUTPUT_ASSET_LEAF_DOMAIN = Buffer.from(
   "MidgardLedgerOutputAssetLeafV1",

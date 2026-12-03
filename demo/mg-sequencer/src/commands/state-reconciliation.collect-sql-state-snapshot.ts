@@ -299,8 +299,4 @@ export const committedTipSelector =
     return leaves.length === 1 ? leaves[0]!.headerHash : null;
   };
 
-// ---------------------------------------------------------------------------
-// Native root observation
-// ---------------------------------------------------------------------------
-
 export const HEX_32 = /^[0-9a-f]{64}$/u;

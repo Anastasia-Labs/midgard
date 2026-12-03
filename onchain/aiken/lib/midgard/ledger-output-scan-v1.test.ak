@@ -205,7 +205,7 @@ test rejects_trailing_bytes_at_the_terminal_edge() {
 }
 
 test decodes_and_reencodes_the_typescript_terminal_control() {
-  let control = ledger_output_scan_v1.decode_control_v1(
+  let control = ledger_output_scan_v1.decode_written_control_v1(
     cross_language_terminal_control_cbor,
   )
   and {
@@ -280,7 +280,9 @@ test initial_control_encoding_is_pinned() {
 /// The TypeScript terminal control: an output of 11,249 bytes with an inline
 /// datum and a PlutusV3 reference script.
 fn terminal_control() -> ledger_output_scan_v1.LedgerOutputScanControlV1 {
-  ledger_output_scan_v1.decode_control_v1(cross_language_terminal_control_cbor)
+  ledger_output_scan_v1.decode_written_control_v1(
+    cross_language_terminal_control_cbor,
+  )
 }
 
 /// Well formedness does not require the reference-script span to reach the
@@ -394,8 +396,7 @@ test encoding_refuses_a_malformed_control() fail {
   ledger_output_scan_v1.encode_control_v1(malformed) != #""
 }
 
-/// A control written by `encode_control_v1` reads back unchanged without the
-/// checks `decode_control_v1` repeats.
+/// A control written by `encode_control_v1` reads back unchanged.
 test written_control_reads_back_unchanged() {
   let control = terminal_control()
   ledger_output_scan_v1.decode_written_control_v1(
@@ -410,7 +411,7 @@ const widest_address =
 /// Every byte-string field of a control at the widest width a well-formed
 /// control allows: the 57-byte address, two 28-byte policies and a 32-byte
 /// asset name. No field of a well-formed control is wider, so this is the
-/// widest control a thread writes; it reads back through both readers.
+/// widest control a thread writes; it reads back unchanged.
 test written_control_at_its_widest_fields_reads_back_unchanged() {
   let control = ledger_output_scan_v1.LedgerOutputScanControlV1 {
     ..terminal_control(),
@@ -423,7 +424,6 @@ test written_control_at_its_widest_fields_reads_back_unchanged() {
   and {
     bytearray.length(widest_address) == 57,
     ledger_output_scan_v1.decode_written_control_v1(cbor) == control,
-    ledger_output_scan_v1.decode_control_v1(cbor) == control,
   }
 }
 

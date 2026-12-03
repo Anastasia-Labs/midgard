@@ -1,10 +1,10 @@
 /**
  * Provision the tooling suite's Postgres shards once per run.
  *
- * The shard scheme, env defaults, and schema creation are midgard-node's
+ * The shard scheme, env defaults, and schema creation are mg-sequencer's
  * (`tests/test-env.ts`, `tests/global-setup.ts`); this package only selects a
  * distinct database prefix (see vitest.config.ts) so its shards never collide
- * with a midgard-node run on the same server.
+ * with a mg-sequencer run on the same server.
  */
 import {
   poolIdBound,

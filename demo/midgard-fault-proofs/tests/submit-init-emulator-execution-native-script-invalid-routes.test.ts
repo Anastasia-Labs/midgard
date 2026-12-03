@@ -22,7 +22,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import {
@@ -200,10 +199,6 @@ describe("execution-native-script-invalid routes from a genuine Init", () => {
       expect(run.prepared.final.fact).toStrictEqual(row.fact);
       expect(run.prepared.convicts).toBe(true);
       const outcome = await run.terminal();
-      console.log(
-        `ENSI route ${row.name} steps`,
-        JSON.stringify(stepTable(run.steps)),
-      );
       expectWithinBounds(run.steps);
       expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
       await expectSingleUtxoWithUnit(

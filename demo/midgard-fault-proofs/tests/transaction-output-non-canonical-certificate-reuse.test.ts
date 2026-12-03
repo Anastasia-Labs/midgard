@@ -92,7 +92,7 @@ const stepTwoReady = async () => {
       contracts,
       categoryId: category.categoryId,
       signer: harness.proverSigner,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: { header: forced.header, membership },
       referenceScriptUtxo: references[0]!,

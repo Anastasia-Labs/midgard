@@ -14,7 +14,6 @@ import {
   type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxWitnessSetCanonical,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { computeMidgardTxIdFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
@@ -113,7 +112,7 @@ export const ownJournal = async (
   const validationTraceMembers = retained(0x03, 1);
   const roots = {
     transactionsRoot: await rootOf(SDK.ROOT_DOMAINS.transactionsV1, [
-      [tx.id, encodeTransactionRootValue(tx.cbor, MIDGARD_CONSENSUS_PROFILE)],
+      [tx.id, encodeTransactionRootValue(tx.cbor)],
     ]),
     depositsRoot: await rootOf(
       SDK.ROOT_DOMAINS.deposits,

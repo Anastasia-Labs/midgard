@@ -22,6 +22,36 @@ import {
   resolveNetworkId,
 } from "./context.clone-protocol-info.js";
 
+const languageLabels = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    throw new ProviderPayloadError(
+      "/protocol-info",
+      "supportedScriptLanguages must be an array",
+    );
+  }
+  return value
+    .map((language) => {
+      if (
+        typeof language !== "object" ||
+        language === null ||
+        typeof language.name !== "string" ||
+        typeof language.tag !== "number" ||
+        !Number.isSafeInteger(language.tag)
+      ) {
+        throw new ProviderPayloadError(
+          "/protocol-info",
+          "supportedScriptLanguages entries must contain canonical name and tag values",
+        );
+      }
+      return `${language.name}:${language.tag.toString(10)}`;
+    })
+    .sort();
+};
+
+const COMPILED_LANGUAGE_LABELS = languageLabels(
+  MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+);
+
 export const validateProtocolInfo = (
   info: MidgardProtocolInfo,
 ): MidgardProtocolInfo => {
@@ -64,52 +94,15 @@ export const validateProtocolInfo = (
       "Provider consensus profile does not match the compiled V1 profile",
     );
   }
-  const languageLabels = (
-    value: unknown,
-    field: "supportedScriptLanguages" | "codecSupportedScriptLanguages",
-  ): string[] => {
-    if (!Array.isArray(value)) {
-      throw new ProviderPayloadError(
-        "/protocol-info",
-        `${field} must be an array`,
-      );
-    }
-    return value
-      .map((language) => {
-        if (
-          typeof language !== "object" ||
-          language === null ||
-          typeof language.name !== "string" ||
-          typeof language.tag !== "number" ||
-          !Number.isSafeInteger(language.tag)
-        ) {
-          throw new ProviderPayloadError(
-            "/protocol-info",
-            `${field} entries must contain canonical name and tag values`,
-          );
-        }
-        return `${language.name}:${language.tag.toString(10)}`;
-      })
-      .sort();
-  };
-  const compiledLanguages = languageLabels(
-    MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    "codecSupportedScriptLanguages",
-  );
-  for (const [field, value] of [
-    ["supportedScriptLanguages", info.supportedScriptLanguages],
-    ["codecSupportedScriptLanguages", info.codecSupportedScriptLanguages],
-  ] as const) {
-    const labels = languageLabels(value, field);
-    if (
-      labels.length !== compiledLanguages.length ||
-      compiledLanguages.some((label, index) => labels[index] !== label)
-    ) {
-      throw new ProviderPayloadError(
-        "/protocol-info",
-        `${field} must exactly match the compiled canonical script-language set`,
-      );
-    }
+  const labels = languageLabels(info.supportedScriptLanguages);
+  if (
+    labels.length !== COMPILED_LANGUAGE_LABELS.length ||
+    COMPILED_LANGUAGE_LABELS.some((label, index) => labels[index] !== label)
+  ) {
+    throw new ProviderPayloadError(
+      "/protocol-info",
+      "supportedScriptLanguages must exactly match the compiled canonical script-language set",
+    );
   }
   if (
     typeof info.protocolFeeParameters !== "object" ||
@@ -199,15 +192,11 @@ export const buildConfigSnapshot = ({
     apiVersion: protocolInfo.apiVersion,
     midgardNativeTxVersion: protocolInfo.midgardNativeTxVersion,
     currentSlot: protocolInfo.currentSlot,
-    consensusProfile: protocolInfo.consensusProfile,
     ...(protocolInfo.hubOraclePolicyId === undefined
       ? {}
       : { hubOraclePolicyId: protocolInfo.hubOraclePolicyId }),
     supportedScriptLanguages: cloneSupportedScriptLanguages(
       protocolInfo.supportedScriptLanguages,
-    ),
-    codecSupportedScriptLanguages: cloneSupportedScriptLanguages(
-      protocolInfo.codecSupportedScriptLanguages,
     ),
     protocolFeeParameters: {
       minFeeA: protocolInfo.protocolFeeParameters.minFeeA,

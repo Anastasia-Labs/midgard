@@ -1,10 +1,7 @@
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 import { nextViewOf } from "./next-state.js";
-import {
-  FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
-  type FraudProofRawL1SnapshotAuthority,
-} from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
+import type { FraudProofRawL1SnapshotAuthority } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
@@ -50,11 +47,6 @@ export const createFraudProofAuthenticatedPublicationObserver = ({
   readonly authority: FraudProofRawL1SnapshotAuthority;
   readonly releaseFinality: VerifiedFraudProofReleaseFinalityPolicy;
 }): FraudProofAuthenticatedPublicationObserver => {
-  if (authority.authorityVersion !== FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY) {
-    throw new Error(
-      "publication observer requires a raw L1 snapshot authority",
-    );
-  }
   return {
     observerVersion: FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER,
     observeExact: async (input) => {

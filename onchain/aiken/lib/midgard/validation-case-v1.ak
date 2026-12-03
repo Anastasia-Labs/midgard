@@ -296,13 +296,7 @@ pub fn open_case(
   agreed_initial_hash: ByteArray,
   source_time_upper: Int,
 ) -> CaseV1 {
-  expect bytearray.length(block_header_hash) == 28
-  expect bytearray.length(challenger_root) == 32
-  expect step_count >= 1
-  expect step_count <= validation_trace_v1.max_machine_step_count
-  expect bytearray.length(challenger_terminal_hash) == 32
   expect bytearray.length(fraud_prover) == 28
-  expect bytearray.length(agreed_initial_hash) == 32
   expect source_time_upper >= 0
   CaseV1 {
     version: case_version,
@@ -397,12 +391,6 @@ pub fn open_thread(
   defense_time_upper: Int,
 ) -> CaseThreadV1 {
   let clock = validation_dispute_v1.dispute_side_clock_milliseconds
-  let elapsed = if defense_time_lower > case.started_at {
-    defense_time_lower - case.started_at
-  } else {
-    0
-  }
-  expect elapsed <= clock
   CaseThreadV1 {
     header: ThreadHeaderV1 { started_at: case.started_at, defender_vkh },
     version: thread_version,
@@ -417,7 +405,11 @@ pub fn open_thread(
     challenger_high_hash: case.challenger_terminal_hash,
     round: 0,
     turn_started_at: defense_time_upper,
-    defender_clock_ms: clock - elapsed,
+    defender_clock_ms: validation_dispute_v1.charge(
+      clock,
+      case.started_at,
+      defense_time_lower,
+    ),
     challenger_clock_ms: clock,
     turn: first_turn(case.step_count),
   }

@@ -11,6 +11,7 @@ import {
   midgardCekStringMemoryWords,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import {
   decodeMidgardCekConstantWitness,
@@ -21,7 +22,6 @@ import { encodeMidgardCekDataTreeInteger } from "./cek-data-tree.js";
 import {
   type Bytes,
   type MidgardCekSemanticBuiltinWitness,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 import {
   constantParts,

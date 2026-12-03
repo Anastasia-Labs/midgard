@@ -104,7 +104,6 @@ validator main(
                   source.state_queue_node_ref_input_index,
                   RedeemerCarriedMembership {
                     membership_proof: source.tx_membership_proof,
-                    membership_proof_script_redeemer_index: source.inclusion_proof_script_withdraw_redeemer_index,
                   },
                 )
               PublishedChunkInclusion(source) ->
@@ -121,7 +120,7 @@ validator main(
                   ),
                 )
             }
-            let _, _, verified <- verify_native_tx_in_state_queue_node_with(
+            let _, verified <- verify_native_tx_in_state_queue_node_with(
               tx_id,
               source_cbor,
               root,
@@ -136,7 +135,6 @@ validator main(
                   authenticated_root,
                   key,
                   value,
-                  tx.reference_inputs,
                   tx.redeemers,
                 )
               },

@@ -202,7 +202,7 @@ export type DaBondPoolCommitteeExit = Readonly<{
   stderrTail: string;
 }>;
 
-export const STDERR_TAIL_BYTES = 8_192;
+const STDERR_TAIL_BYTES = 8_192;
 
 export const tail = (captured: Uint8Array): string =>
   Buffer.from(

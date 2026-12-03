@@ -22,11 +22,6 @@
  * standing deployment ruling), and every submitter call passes it, so §8.7's
  * positional carriage indices resolve against the transaction's COMPLETE
  * canonically-sorted reference-input set rather than the carriage alone.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
 import {
   encodeMidgardFieldPreimage,
@@ -730,7 +725,7 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
     );
 
     // ## Attack 3 — the honest-block verdict, off-chain plane. Index 0 exists
-    // in the producing transaction, so `isReferenceInputNoIdxViolationV1`
+    // in the producing transaction, so `isReferenceInputNoIdxViolation`
     // refuses finalization before a transaction is built.
     await expect(
       submitTurns(buildReferenceInputNoIdxStep04, {

@@ -14,7 +14,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
 import { CanonicalDecodabilityStep01SpendRedeemer } from "@al-ft/midgard-sdk/fraud-proof";
@@ -334,12 +333,6 @@ export const buildCanonicalDecodabilityStep01 = async ({
             {
               ...common,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  `${STEP_LABEL} PHAS membership`,
-                ),
             },
           ],
         };

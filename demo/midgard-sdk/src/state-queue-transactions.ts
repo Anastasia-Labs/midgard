@@ -1,6 +1,5 @@
 export {
   buildCommitBlockHeaderTxProgram,
-  type MergeLayoutDiagnostics,
   type MergeRedeemerLayout,
   type MergeToConfirmedStateParams,
   type MergeToConfirmedStateResult,

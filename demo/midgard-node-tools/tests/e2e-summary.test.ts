@@ -9,7 +9,6 @@ import { stressEvidenceFromSummary } from "../src/commands/e2e-finalize-summary.
 import {
   createE2ERunSummary,
   E2E_SUMMARY_SCHEMA_VERSION,
-  parseE2ERunSummary,
   renderSummaryMarkdown,
   transactionEvidenceFromStepSummaries,
   updateE2ERunSummary,
@@ -25,47 +24,6 @@ import {
 } from "./e2e-summary.stress-summary.js";
 
 describe("e2e run summary", () => {
-  it("accepts only the exact V1 summary shape", () => {
-    const summary = createE2ERunSummary({
-      runId: "e2e-run-exact",
-      mode: "fresh",
-      now: new Date("2026-01-01T00:00:00.000Z"),
-    });
-    expect(parseE2ERunSummary(summary)).toEqual(summary);
-    const { runId: _runId, ...missingRunId } = summary;
-    expect(() => parseE2ERunSummary(missingRunId)).toThrow(
-      "missing required field",
-    );
-    expect(() => parseE2ERunSummary({ ...summary, unexpected: true })).toThrow(
-      "unknown field",
-    );
-    expect(() =>
-      parseE2ERunSummary({
-        ...summary,
-        schemaVersion: "midgard-e2e-summary-v0",
-      }),
-    ).toThrow(E2E_SUMMARY_SCHEMA_VERSION);
-    expect(() =>
-      parseE2ERunSummary({
-        ...summary,
-        rawEvidence: [{ label: "logs", path: "logs/run", unexpected: true }],
-      }),
-    ).toThrow("unknown field");
-    expect(() =>
-      parseE2ERunSummary({
-        ...summary,
-        verdict: "success",
-        nextSafeAction: "none_run_complete",
-      }),
-    ).toThrow("derived evidence or verdict is inconsistent");
-    expect(() =>
-      parseE2ERunSummary({
-        ...summary,
-        updatedAt: "2025-12-31T23:59:59.999Z",
-      }),
-    ).toThrow("derived evidence or verdict is inconsistent");
-  });
-
   it("classifies a fully satisfied run as complete", () => {
     const base = createE2ERunSummary({
       runId: "e2e-run-1",

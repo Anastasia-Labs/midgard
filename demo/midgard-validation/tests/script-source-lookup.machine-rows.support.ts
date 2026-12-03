@@ -8,7 +8,6 @@
 import { fileURLToPath } from "node:url";
 
 import { encodeCbor } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -38,7 +37,6 @@ export const KEY = CML.PrivateKey.from_normal_bytes(Buffer.alloc(32, 0x5a));
 
 /** The block an event's trace is built in. */
 const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
   sourceKind: "normal" as const,
   blockTimeMs: 1_750_000_000_000,

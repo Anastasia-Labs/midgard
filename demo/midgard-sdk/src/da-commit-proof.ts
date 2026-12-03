@@ -33,7 +33,7 @@ export type DaCommitTxLayout = {
 };
 
 /**
- * Scheme-neutral commitment proof handed from `@al-ft/midgard-da` (or an
+ * Scheme-neutral commitment proof handed from the modular DA package (or an
  * emulator fixture) into `buildCommitBlockHeaderTxProgram`.
  */
 export type DaCommitProof = {

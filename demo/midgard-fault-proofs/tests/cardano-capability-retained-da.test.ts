@@ -118,12 +118,10 @@ describe("Cardano capability production retained-DA boundary", () => {
         const mapped = reconstruction.eventToStepByFingerprint.get(
           sourceEvent.fingerprint,
         );
-        expect(mapped).toBeDefined();
         expect(mapped!.value.phase).toBe(sourceEvent.phase);
         const trace = reconstruction.traceByStepIndex.get(
           mapped!.value.step_index,
         );
-        expect(trace).toBeDefined();
         expect(trace!.value.phase).toBe(sourceEvent.phase);
         expect(eventKeyFingerprint(trace!.value.event_key)).toBe(
           sourceEvent.fingerprint,
@@ -132,9 +130,6 @@ describe("Cardano capability production retained-DA boundary", () => {
 
       const normal = reconstruction.transactions[0];
       const forced = reconstruction.forcedTransactions[0];
-      expect(normal).toBeDefined();
-      expect(forced).toBeDefined();
-
       const authenticated = [
         [
           "normal",

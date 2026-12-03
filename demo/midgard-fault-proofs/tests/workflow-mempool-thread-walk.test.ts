@@ -238,7 +238,7 @@ const walkScene = async () => {
       schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
       hubOraclePolicyId: "aa".repeat(28),
       category: "withdrawalMistag",
-      target: { kind: "state_queue_header", headerHash: committed.headerHash },
+      target: { headerHash: committed.headerHash },
     };
     const context = () => ({
       identity,

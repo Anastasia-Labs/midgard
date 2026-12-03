@@ -531,10 +531,7 @@ fn open_action(budget: Int) -> (BoundIndexV1, OpenActionV1, Transaction) {
     raw_item_index: 2,
     opening,
     descriptor_cbor: value,
-    membership: RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    membership: RedeemerCarriedMembership { membership_proof: [] },
     budget,
   }
   let redeemers = [

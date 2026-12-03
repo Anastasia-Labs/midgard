@@ -151,17 +151,19 @@ pub type BuiltinRoots {
 }
 
 pub fn decode_builtin_success(arm: Int, raw: Data) -> BuiltinSuccess {
-  expect Pair(tag, fields) = builtin.un_constr_data(raw)
-  expect tag == arm
-  let Pair(prefix, material) = if arm == 30 {
-    expect [tag_data, arguments_data, result_data] = fields
-    Pair([tag_data, arguments_data, result_data], builtin.constr_data(0, []))
-  } else {
-    expect arm == 31 || arm == 32
-    expect [tag_data, arguments_data, result_data, material] = fields
-    Pair([tag_data, arguments_data, result_data], material)
+  let Pair(_, fields) = builtin.un_constr_data(raw)
+  expect [tag_data, arguments_data, result_data, ..rest] = fields
+  let material = when rest is {
+    [] -> {
+      expect arm == 30
+      builtin.constr_data(0, [])
+    }
+    [material] -> {
+      expect arm == 31 || arm == 32
+      material
+    }
+    _ -> fail
   }
-  expect [tag_data, arguments_data, result_data] = prefix
   expect tag: Int = tag_data
   expect arguments: List<builtin_witness.ValueWitnessV1> = arguments_data
   expect result: builtin_witness.ValueWitnessV1 = result_data

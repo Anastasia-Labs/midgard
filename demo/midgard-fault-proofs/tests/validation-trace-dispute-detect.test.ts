@@ -5,7 +5,6 @@
  * transaction (rule R-DESC), a failing script stamped `TxIsInvalid`, a
  * redeemer transaction rejected for a missing signer and a key spend with no
  * redeemers are none. */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect } from "effect";
@@ -45,7 +44,6 @@ const honestVerdict = async (scenario: PlutusExecutionScenario) => {
   const header = fixture.evidence.header;
   return await Effect.runPromise(
     replayValidationVerdictEvent({
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: fixture.tx.canonicalCbor,
       ledgerWitnessEntries: fixture.predecessorEntries,
       blockTimeMs: Number(header.endTime),

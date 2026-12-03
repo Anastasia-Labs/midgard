@@ -29,9 +29,6 @@ export const DA_BOND_POOL_CHALLENGER_OPERATING_LOVELACE = 250_000_000n;
  */
 export const DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE = 5_000_000n;
 
-/** Extra time `awaitTime` allows the tip beyond the wait itself. */
-export const DA_BOND_POOL_AWAIT_TIME_SLACK_MS = 15 * 60_000;
-
 export const INCLUSION_TIMEOUT_MS = 12 * 60_000;
 
 export const JOURNAL_QUIET_TIMEOUT_MS = 15 * 60_000;
@@ -65,23 +62,6 @@ export const COMMIT_FRESH_TIP_MS = 30_000;
 // ---------------------------------------------------------------------------
 // Pure pieces (unit tested in da-bond-pool-live-port.test.ts)
 // ---------------------------------------------------------------------------
-
-/** Kupo and Ogmios of a run, from its `run.env` ports. */
-export const journeyEndpointsFromRunEnv = (
-  runEnv: Readonly<Record<string, string | undefined>>,
-): Readonly<{ kupoUrl: string; ogmiosUrl: string }> => {
-  const port = (name: string): number => {
-    const raw = runEnv[name]?.trim() ?? "";
-    const value = Number(raw);
-    if (!/^[1-9][0-9]*$/u.test(raw) || value > 65_535)
-      throw new Error(`run.env ${name} must be a TCP port, got "${raw}"`);
-    return value;
-  };
-  return {
-    kupoUrl: `http://127.0.0.1:${port("MIDGARD_ISOLATED_CHAIN_KUPO_PORT")}`,
-    ogmiosUrl: `http://127.0.0.1:${port("MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT")}`,
-  };
-};
 
 /** Kupo's `/patterns` answer covers every address. */
 export const kupoMatchesEverything = (patterns: unknown): boolean =>

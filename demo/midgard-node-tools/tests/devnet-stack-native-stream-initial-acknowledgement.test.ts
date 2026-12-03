@@ -8,7 +8,7 @@ import {
   type WatcherNativeChainSyncEvent,
   type WatcherNativeChainSyncRuntime,
 } from "../src/devnet-stack/native-chain-sync.exact-record.js";
-import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 
 describe("native stream initial acknowledgement", () => {
   it("emits the selected intersection once, ahead of every forward frame", async () => {

@@ -181,9 +181,7 @@ export const submitWitnessScriptDecodingStep04Raw = async ({
   });
 };
 
-// ---------------------------------------------------------------------------
 // Opening mutations (field 6 openings are `WitnessFieldOpening`)
-// ---------------------------------------------------------------------------
 
 const witnessOpeningOf = (opening: FieldOpening) => {
   if (!("WitnessFieldOpening" in opening))

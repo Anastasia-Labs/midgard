@@ -252,7 +252,6 @@ export const createAuthenticatedFieldCarriagePrerequisitePort = <
     };
   };
   const port: FieldCarriagePrerequisitePort<Category> = {
-    portVersion: FIELD_CARRIAGE_PREREQUISITE,
     category,
     resolveAuthenticated: async ({ headerHash, holder, action, artifact }) => {
       const required = await requirement({ action, artifact });

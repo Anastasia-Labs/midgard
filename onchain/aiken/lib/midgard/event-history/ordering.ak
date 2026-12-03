@@ -43,19 +43,6 @@ pub fn precedes(position: Position, key: ByteArray) -> Bool {
   }
 }
 
-pub fn before_successor(key: ByteArray, next: Option<ByteArray>) -> Bool {
-  and {
-    valid_key(key),
-    when next is {
-      None -> True
-      Some(successor) -> and {
-          valid_key(successor),
-          bytearray.compare(key, successor) == Less,
-        }
-    },
-  }
-}
-
 pub fn valid_link(link: Link<payload>) -> Bool {
   and {
     link.protected_until >= 0,
@@ -71,23 +58,27 @@ pub fn valid_link(link: Link<payload>) -> Bool {
   }
 }
 
-/// Strict adjacency gap. Equal-key filler absence must be authenticated by
-/// the caller's payload decoder; equality is never an insertion gap.
+/// Strict adjacency gap. `link` must come from `authenticate`. Equal-key
+/// filler absence must be authenticated by the caller's payload decoder;
+/// equality is never an insertion gap.
 pub fn contains_gap(link: Link<payload>, target: ByteArray) -> Bool {
   and {
-    valid_link(link),
-    precedes(link.position, target),
-    before_successor(target, link.next),
+    valid_key(target),
+    when link.position is {
+      Root -> True
+      Key(predecessor) -> bytearray.compare(predecessor, target) == Less
+    },
+    when link.next is {
+      None -> True
+      Some(successor) -> bytearray.compare(target, successor) == Less
+    },
   }
 }
 
 pub fn token_name(position: Position) -> ByteArray {
   when position is {
     Root -> #""
-    Key(key) -> {
-      expect valid_key(key)
-      key
-    }
+    Key(key) -> key
   }
 }
 

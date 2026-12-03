@@ -16,7 +16,7 @@ import { parseBaseAction } from "./field-carriage-prerequisite.requirement-ident
 import type { WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 
-export const SCRIPT_DECODE_PREREQUISITE =
+const SCRIPT_DECODE_PREREQUISITE =
   "midgard-script-decode-record-prerequisite-v1" as const;
 
 /** Each stage is also the funding action kind of its transactions. */
@@ -54,7 +54,7 @@ const actionIdSuffix = (fields: StageFields[ScriptDecodeStage]): string => {
   return "runOutRef" in fields ? fields.runOutRef : "first";
 };
 
-export const scriptDecodeActionId = <S extends ScriptDecodeStage>(
+const scriptDecodeActionId = <S extends ScriptDecodeStage>(
   stage: S,
   baseAction: FraudProofWorkflowAction,
   scriptHashHex: string,

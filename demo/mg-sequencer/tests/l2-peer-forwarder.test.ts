@@ -82,7 +82,7 @@ const eventually = async (check: () => Promise<boolean>, what: string) => {
 const holds = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).some((row) => row.tx_id.equals(txId));
 
-describe("L2 transaction sharing between operators over libp2p (#1007)", () => {
+describe("L2 transaction sharing between operators over libp2p", () => {
   it("sends nothing while nothing is pending", async () => {
     const peer = await startOp2();
     const node = await startOp1(peer);

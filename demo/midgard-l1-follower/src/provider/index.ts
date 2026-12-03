@@ -22,7 +22,6 @@ export {
   slotConfigFrom,
 } from "./ledger.js";
 export {
-  DEFAULT_LEDGER_PIN_POINT_MS,
   type LedgerPointStatus,
   LedgerProvider,
   type LedgerProviderOptions,

@@ -6,8 +6,6 @@ use midgard/rejection_reason_v1.{RejectionReasonV1}
 
 pub const machine_version: Int = 1
 
-pub const descriptor_version: Int = 1
-
 pub const max_machine_step_count: Int = 4_294_967_295
 
 const state_hash_domain =
@@ -158,25 +156,6 @@ pub fn machine_state_is_well_formed(state: ValidationMachineStateV1) -> Bool {
   }
 }
 
-pub fn descriptor_is_well_formed(
-  descriptor: ValidationTraceDescriptorV1,
-) -> Bool {
-  and {
-    descriptor.schema_version == descriptor_version,
-    descriptor.machine_version == machine_version,
-    descriptor.step_count > 0,
-    descriptor.step_count <= max_machine_step_count,
-    descriptor.verdict != Pending,
-    verdict_rejection_binding_is_valid(
-      descriptor.verdict,
-      descriptor.rejection_code_hash,
-    ),
-    bytearray.length(descriptor.trace_root) == 32,
-    bytearray.length(descriptor.initial_state_hash) == 32,
-    bytearray.length(descriptor.terminal_state_hash) == 32,
-  }
-}
-
 fn encode_h32(bytes: ByteArray) -> ByteArray {
   expect bytearray.length(bytes) == 32
   #"5820" |> bytearray.concat(bytes)
@@ -243,31 +222,7 @@ pub fn hash_validation_context(context_cbor: ByteArray) -> ByteArray {
     |> blake2b_256
 }
 
-pub fn encode_descriptor(descriptor: ValidationTraceDescriptorV1) -> ByteArray {
-  expect descriptor.schema_version == descriptor_version
-  expect descriptor.machine_version == machine_version
-  expect descriptor.step_count > 0
-  expect descriptor.step_count <= max_machine_step_count
-  expect descriptor.verdict != Pending
-  expect
-    verdict_rejection_binding_is_valid(
-      descriptor.verdict,
-      descriptor.rejection_code_hash,
-    )
-
-  #"88"
-    |> bytearray.concat(cbor.serialise(descriptor.schema_version))
-    |> bytearray.concat(cbor.serialise(descriptor.machine_version))
-    |> bytearray.concat(encode_h32(descriptor.trace_root))
-    |> bytearray.concat(cbor.serialise(descriptor.step_count))
-    |> bytearray.concat(encode_h32(descriptor.initial_state_hash))
-    |> bytearray.concat(encode_h32(descriptor.terminal_state_hash))
-    |> bytearray.concat(cbor.serialise(verdict_code(descriptor.verdict)))
-    |> bytearray.concat(encode_h32(descriptor.rejection_code_hash))
-}
-
 pub fn trace_leaf_hash(state_hash: ByteArray) -> ByteArray {
-  expect bytearray.length(state_hash) == 32
   trace_leaf_domain
     |> bytearray.concat(state_hash)
     |> blake2b_256
@@ -291,8 +246,6 @@ fn trace_depth_loop(state_count: Int, capacity: Int, depth: Int) -> Int {
 }
 
 pub fn trace_depth(step_count: Int) -> Int {
-  expect step_count >= 0
-  expect step_count <= max_machine_step_count
   trace_depth_loop(step_count + 1, 1, 0)
 }
 
@@ -304,7 +257,6 @@ fn fold_trace_path(
   when siblings is {
     [] -> hash
     [sibling, ..rest] -> {
-      expect bytearray.length(sibling) == 32
       let parent = if index % 2 == 0 {
         trace_branch_hash(hash, sibling)
       } else {
@@ -312,24 +264,6 @@ fn fold_trace_path(
       }
       fold_trace_path(rest, index / 2, parent)
     }
-  }
-}
-
-pub fn verify_trace_proof(
-  descriptor: ValidationTraceDescriptorV1,
-  proof: ValidationTraceProof,
-) -> Bool {
-  and {
-    descriptor_is_well_formed(descriptor),
-    proof.state_index >= 0,
-    proof.state_index <= descriptor.step_count,
-    bytearray.length(proof.state_hash) == 32,
-    list.length(proof.siblings) == trace_depth(descriptor.step_count),
-    fold_trace_path(
-      proof.siblings,
-      proof.state_index,
-      trace_leaf_hash(proof.state_hash),
-    ) == descriptor.trace_root,
   }
 }
 

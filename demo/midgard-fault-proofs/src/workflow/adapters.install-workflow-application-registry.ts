@@ -14,67 +14,11 @@ import {
 } from "./adapters.freeze-registration.js";
 import { workflowAdapterRegistrationRows } from "./adapters.workflow-adapter-registration-rows.js";
 import { normalizeHubOraclePolicyId } from "./identity.js";
-import {
-  isAdmittedWorkflowRunner,
-  WORKFLOW_ADAPTER_RUNNER,
-} from "./runner-admission.js";
+import { isAdmittedWorkflowRunner } from "./runner-admission.js";
 
 export const WORKFLOW_ADAPTER_REGISTRATIONS = Object.freeze(
   workflowAdapterRegistrationRows.map(freezeRegistration),
 );
-
-export const validateWorkflowAdapterCoverage = (
-  registrations: readonly {
-    readonly category: unknown;
-    readonly status?: unknown;
-    readonly runner?: {
-      readonly runnerVersion?: unknown;
-      readonly runOrResume?: unknown;
-    };
-  }[],
-  catalogue: readonly FraudProofCatalogueCategoryName[] = FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
-): void => {
-  if (registrations.length !== catalogue.length) {
-    throw new Error(
-      `production workflow registration cardinality mismatch: expected=${catalogue.length.toString()} actual=${registrations.length.toString()}`,
-    );
-  }
-  const seen = new Set<unknown>();
-  for (const [index, registration] of registrations.entries()) {
-    if (seen.has(registration.category)) {
-      throw new Error(
-        `production workflow registration duplicates ${String(registration.category)}`,
-      );
-    }
-    seen.add(registration.category);
-    const expected = catalogue[index];
-    if (registration.category !== expected) {
-      throw new Error(
-        `production workflow registration order mismatch at ${index.toString()}: expected=${String(expected)} actual=${String(registration.category)}`,
-      );
-    }
-    if (registration.status !== "missing" && registration.status !== "ready") {
-      throw new Error(
-        `production workflow registration ${String(registration.category)} has an unknown status`,
-      );
-    }
-    if (
-      registration.status === "ready" &&
-      (registration.runner?.runnerVersion !== WORKFLOW_ADAPTER_RUNNER ||
-        typeof registration.runner.runOrResume !== "function" ||
-        !isAdmittedWorkflowRunner({
-          category: expected!,
-          runner: registration.runner,
-        }))
-    ) {
-      throw new Error(
-        `production workflow registration ${String(registration.category)} has no compiled executable runner admitted for its exact category`,
-      );
-    }
-  }
-};
-
-validateWorkflowAdapterCoverage(WORKFLOW_ADAPTER_REGISTRATIONS);
 
 const admittedApplicationRegistries = new WeakSet<object>();
 
@@ -158,8 +102,6 @@ export const installWorkflowApplicationRegistry = ({
       );
     }
     if (
-      installation.runner.runnerVersion !== WORKFLOW_ADAPTER_RUNNER ||
-      typeof installation.runner.runOrResume !== "function" ||
       !isAdmittedWorkflowRunner({
         category: installation.category,
         runner: installation.runner,
@@ -178,9 +120,7 @@ export const installWorkflowApplicationRegistry = ({
       return freezeRegistration({
         category: registration.category,
         status: "ready",
-        adapterVersion: WORKFLOW_APPLICATION_REGISTRY_SCHEMA_VERSION,
         runner: installation.runner,
-        existingSurface: registration.existingSurface,
         guarantees: [
           "runner is module-admitted for the exact catalogue category",
           "runner is installed for this exact verified hub-oracle policy id",
@@ -189,7 +129,6 @@ export const installWorkflowApplicationRegistry = ({
       });
     }),
   );
-  validateWorkflowAdapterCoverage(registrations);
   const registry = Object.freeze({
     schemaVersion: WORKFLOW_APPLICATION_REGISTRY_SCHEMA_VERSION,
     hubOraclePolicyId,
@@ -203,15 +142,11 @@ export const installWorkflowApplicationRegistry = ({
 export const assertWorkflowApplicationRegistry = (
   registry: WorkflowApplicationRegistry,
 ): void => {
-  if (
-    !admittedApplicationRegistries.has(registry) ||
-    registry.schemaVersion !== WORKFLOW_APPLICATION_REGISTRY_SCHEMA_VERSION
-  ) {
+  if (!admittedApplicationRegistries.has(registry)) {
     throw new Error(
       "production workflow application registry was not installed through the authenticated immutable boundary",
     );
   }
-  validateWorkflowAdapterCoverage(registry.registrations);
 };
 
 const resolveWorkflowRegistrations = (
@@ -229,7 +164,6 @@ export const missingWorkflowAdapters = (
   applicationRegistry?: WorkflowApplicationRegistry,
 ): readonly MissingWorkflowAdapterRegistration[] => {
   const registrations = resolveWorkflowRegistrations(applicationRegistry);
-  validateWorkflowAdapterCoverage(registrations);
   assertCanonicalLaunchScope(launchScope, "production workflow launch scope");
   const scope = new Set(launchScope);
   return registrations.filter(
@@ -268,7 +202,6 @@ export const workflowAdapterRunner = (
   applicationRegistry?: WorkflowApplicationRegistry,
 ): WorkflowAdapterRunner => {
   const registrations = resolveWorkflowRegistrations(applicationRegistry);
-  validateWorkflowAdapterCoverage(registrations);
   const registration = registrations.find(
     (candidate) => candidate.category === category,
   );

@@ -357,7 +357,7 @@ export const runJourney = async (
     await successorPort?.close();
     await closeMode?.();
     console.info(
-      `Journey ${execution.kind} evidence retained at ${directory}; succeeded=${succeeded}`,
+      `Journey evidence retained at ${directory}; succeeded=${succeeded}`,
     );
   }
 };

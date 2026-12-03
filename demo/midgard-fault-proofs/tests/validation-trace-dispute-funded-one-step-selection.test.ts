@@ -66,7 +66,6 @@ import {
 } from "./support/validation-trace-dispute-open-scene.js";
 import {
   defendScripted,
-  reportFit,
   scriptedTrace,
   threadUnitOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
@@ -163,7 +162,7 @@ describe("validation-trace dispute one-step resolution through a CEK script sele
       const before = (await place())!.utxo;
       // Fees rise until the selection's hop is priced over the per-move cap.
       const parameters = h.emulator.protocolParameters;
-      h.emulator.protocolParameters = { ...parameters, minFeeA: 50 };
+      h.emulator.protocolParameters = { ...parameters, minFeeA: 60 };
       try {
         await topUpProver(h as never, 100n * ADA);
         await drainProver(h as never, dispute.walletMoveReserve());
@@ -217,12 +216,9 @@ describe("validation-trace dispute one-step resolution through a CEK script sele
         landed.map(({ txHash }) => txHash),
       );
       for (const kind of ["enter_resolution", "resolve", "close_awarded"])
-        reportFit(
-          `funded selection ${kind}`,
-          moves
-            .filter((move) => move.kind === kind)
-            .map(({ signed }) => signed.toCBOR()),
-        );
+        expect(
+          moves.filter((move) => move.kind === kind).length,
+        ).toBeGreaterThan(0);
     },
     TIMEOUT,
   );

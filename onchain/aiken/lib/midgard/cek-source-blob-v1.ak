@@ -276,18 +276,8 @@ fn expected_block_length(
   )
 }
 
-pub fn next_source_span_v1(
-  control: CekSourceBlobControlV1,
-) -> Option<CekSourceBlobSpanV1> {
-  if control_is_well_formed(control) {
-    prevalidated_next_source_span(control)
-  } else {
-    None
-  }
-}
-
-/// Same span selection after an earlier gate authenticated the complete
-/// canonical control, including every nested scalar/blob/hash state.
+/// Span selection after an earlier gate authenticated the complete canonical
+/// control, including every nested scalar/blob/hash state.
 pub fn prevalidated_next_source_span(
   control: CekSourceBlobControlV1,
 ) -> Option<CekSourceBlobSpanV1> {
@@ -327,7 +317,7 @@ fn active_message_block(
   source_bytes: ByteArray,
 ) -> Option<ByteArray> {
   expect Some(hash_control) = control.active_hash
-  expect Some(span) = next_source_span_v1(control)
+  expect Some(span) = prevalidated_next_source_span(control)
   if bytearray.length(source_bytes) != span.length {
     None
   } else {

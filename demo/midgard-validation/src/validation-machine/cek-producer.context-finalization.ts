@@ -8,6 +8,7 @@ import {
   decodeMidgardLedgerOutputCommitment,
 } from "@al-ft/midgard-core";
 
+import { sameSummary } from "../bytes.js";
 import {
   composeMidgardCekContextSummary,
   hashMidgardCekContextPartsControl,
@@ -28,7 +29,6 @@ import { type CekContextRun } from "./cek-producer.context-step.js";
 import {
   exactDescriptorSummary,
   outRefSummary,
-  sameSummary,
 } from "./trace-descriptor-summary.js";
 
 /** Stages 10 to 13 and the seed. A PlutusV3 spend binds its script info to

@@ -13,12 +13,9 @@ const second_state_hash =
 const expected_trace_root =
   #"434f72181d374538569f6b5ac8ae5c587a993cf00a9fda7330333b5fb4ddb9d7"
 
-const expected_descriptor_cbor =
-  #"8801015820434f72181d374538569f6b5ac8ae5c587a993cf00a9fda7330333b5fb4ddb9d7015820fae79f2d6059b1b07f78119d37a1a6a8004db1fb66faa5224f99a5581c2eb104582009090909090909090909090909090909090909090909090909090909090909090258200808080808080808080808080808080808080808080808080808080808080808"
-
 // Plutus Data the TypeScript SDK emits for the ValidationTraceDescriptorV1
-// fixture of demo/midgard-node/tests/fixtures/transition-trace-abi.json.
-// Rebound by demo/midgard-node/scripts/generate-transition-trace-abi-fixture.mjs;
+// fixture of demo/mg-sequencer/tests/fixtures/transition-trace-abi.json.
+// Rebound by demo/mg-sequencer/scripts/generate-transition-trace-abi-fixture.mjs;
 // do not edit.
 const typescript_descriptor_data_cbor =
   #"d8799f01025820a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1075820b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b25820c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3d87b805820d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4ff"
@@ -42,31 +39,11 @@ fn fixture_state() -> validation_trace_v1.ValidationMachineStateV1 {
   }
 }
 
-fn fixture_descriptor() -> validation_trace_v1.ValidationTraceDescriptorV1 {
-  validation_trace_v1.ValidationTraceDescriptorV1 {
-    schema_version: validation_trace_v1.descriptor_version,
-    machine_version: validation_trace_v1.machine_version,
-    trace_root: expected_trace_root,
-    step_count: 1,
-    initial_state_hash: expected_state_hash,
-    terminal_state_hash: second_state_hash,
-    verdict: validation_trace_v1.Rejected,
-    rejection_code_hash: #"0808080808080808080808080808080808080808080808080808080808080808",
-  }
-}
-
 test matches_typescript_machine_state_encoding_and_hash() {
   and {
     validation_trace_v1.machine_state_is_well_formed(fixture_state()),
     validation_trace_v1.encode_machine_state(fixture_state()) == expected_state_cbor,
     validation_trace_v1.hash_machine_state(fixture_state()) == expected_state_hash,
-  }
-}
-
-test matches_typescript_descriptor_encoding() {
-  and {
-    validation_trace_v1.descriptor_is_well_formed(fixture_descriptor()),
-    validation_trace_v1.encode_descriptor(fixture_descriptor()) == expected_descriptor_cbor,
   }
 }
 
@@ -133,16 +110,18 @@ test verifies_both_members_of_two_state_trace() {
   let left_leaf = validation_trace_v1.trace_leaf_hash(expected_state_hash)
   let right_leaf = validation_trace_v1.trace_leaf_hash(second_state_hash)
   and {
-    validation_trace_v1.verify_trace_proof(
-      fixture_descriptor(),
+    validation_trace_v1.verify_trace_proof_against_root(
+      expected_trace_root,
+      1,
       validation_trace_v1.ValidationTraceProof {
         state_index: 0,
         state_hash: expected_state_hash,
         siblings: [right_leaf],
       },
     ),
-    validation_trace_v1.verify_trace_proof(
-      fixture_descriptor(),
+    validation_trace_v1.verify_trace_proof_against_root(
+      expected_trace_root,
+      1,
       validation_trace_v1.ValidationTraceProof {
         state_index: 1,
         state_hash: second_state_hash,
@@ -155,16 +134,18 @@ test verifies_both_members_of_two_state_trace() {
 test rejects_wrong_state_or_wrong_path_depth() {
   let right_leaf = validation_trace_v1.trace_leaf_hash(second_state_hash)
   and {
-    !validation_trace_v1.verify_trace_proof(
-      fixture_descriptor(),
+    !validation_trace_v1.verify_trace_proof_against_root(
+      expected_trace_root,
+      1,
       validation_trace_v1.ValidationTraceProof {
         state_index: 0,
         state_hash: second_state_hash,
         siblings: [right_leaf],
       },
     ),
-    !validation_trace_v1.verify_trace_proof(
-      fixture_descriptor(),
+    !validation_trace_v1.verify_trace_proof_against_root(
+      expected_trace_root,
+      1,
       validation_trace_v1.ValidationTraceProof {
         state_index: 0,
         state_hash: expected_state_hash,

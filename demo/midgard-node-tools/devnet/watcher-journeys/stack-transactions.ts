@@ -19,7 +19,7 @@ import {
 import { httpAnswerFailure } from "./transport-failure.js";
 
 /** A confirmed transaction's exact bytes and the block that carries it. */
-export type JourneyConfirmedTransaction = Readonly<{
+type JourneyConfirmedTransaction = Readonly<{
   cbor: string;
   point: Readonly<{ blockHash: string; blockNo: string; slot: string }>;
 }>;

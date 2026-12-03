@@ -13,10 +13,6 @@ import {
   skipCheck,
 } from "./state-reconciliation.walk-merged-chain.js";
 
-// ---------------------------------------------------------------------------
-// Checks
-// ---------------------------------------------------------------------------
-
 export const checkConfirmedRoot = (
   ctx: Context,
   allowInFlight: boolean,

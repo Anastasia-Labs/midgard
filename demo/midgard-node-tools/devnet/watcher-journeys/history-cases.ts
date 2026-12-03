@@ -38,12 +38,12 @@ export const JOURNEY_HISTORY_TRANSACTION_CATEGORIES = [
   "noReferenceInput",
   "referenceInputNoIdx",
 ] as const;
-export type JourneyHistoryTransactionCategory =
+type JourneyHistoryTransactionCategory =
   (typeof JOURNEY_HISTORY_TRANSACTION_CATEGORIES)[number];
 
 export type HistoryPredecessor = JourneyLedgerPredecessor;
 
-export type HistoryTransactionInput = {
+type HistoryTransactionInput = {
   category: JourneyHistoryTransactionCategory;
   predecessor: HistoryPredecessor;
   ledgerOwnerSeedPhrase: string;

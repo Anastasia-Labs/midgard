@@ -108,7 +108,6 @@ validator main(
               bound.prior_root,
               ledger_outref_key(out_ref),
               descriptor_cbor,
-              reference_inputs,
               redeemers,
             )
           let descriptor = ledger_output_commitment_v1.decode(descriptor_cbor)
@@ -282,10 +281,7 @@ fn args_of(
     output_index: 0,
     spend_inputs_opening: opening_of(block),
     descriptor_cbor,
-    membership: RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    membership: RedeemerCarriedMembership { membership_proof: [] },
   }
 }
 

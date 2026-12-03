@@ -1,4 +1,3 @@
-import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -11,10 +10,6 @@ import {
 import { sleep } from "mg-sequencer/sleep";
 
 import {
-  parseStressWalletTerminalDrainReport,
-  parseStressWalletTerminalDrainResult,
-} from "./artifacts.js";
-import {
   DEFAULT_CONSOLIDATE_MAX_IN_FLIGHT,
   DEFAULT_STRESS_WALLET_DIR,
   DEFAULT_VERIFY_POLL_INTERVAL_MS,
@@ -25,7 +20,6 @@ import {
 } from "./constants.js";
 import {
   assertFileGeneration,
-  readFileGeneration,
   sha256Bytes,
   writePrivateFileAtomic,
   writePrivateFileAtomicNoReplace,
@@ -48,10 +42,7 @@ import {
   sameStressWalletOperationScope,
 } from "./scope.js";
 import { assertTerminalDrainIntent } from "./terminal-drain.assert-terminal-drain-intent.js";
-import {
-  parseStressWalletTerminalDrainJournal,
-  readTerminalDrainState,
-} from "./terminal-drain.parse-stress-wallet-terminal-drain-journal.js";
+import { readTerminalDrainState } from "./terminal-drain.parse-stress-wallet-terminal-drain-journal.js";
 import {
   type TerminalDrainEntry,
   type TerminalDrainState,
@@ -147,19 +138,14 @@ export const terminalDrainStressWalletsUnlocked = async (
   if (records.some((x) => x.l2Address === treasuryAddress))
     throw new Error("Terminal drain treasury must differ from all sources.");
   const statePath = join(outDir, "terminal-drain-state.json");
-  let generation = await readFileGeneration(statePath);
-  let state = await readTerminalDrainState(statePath);
-  await assertFileGeneration(statePath, generation);
+  const stored = await readTerminalDrainState(statePath);
+  let generation = stored?.generation;
+  let state = stored?.state;
   const persist = async (next: TerminalDrainState): Promise<void> => {
-    const canonical = parseStressWalletTerminalDrainJournal(
-      JSON.parse(formatJson(next)) as unknown,
-    );
-    const text = formatJson(canonical) + "\n";
+    const text = formatJson(next) + "\n";
     await assertFileGeneration(statePath, generation);
     await writePrivateFileAtomic(statePath, text);
-    await chmod(statePath, 0o600);
     generation = sha256Bytes(Buffer.from(text, "utf8"));
-    await assertFileGeneration(statePath, generation);
   };
   if (state === undefined) {
     const treasuryBefore = sumLovelace(
@@ -301,7 +287,6 @@ export const terminalDrainStressWalletsUnlocked = async (
       resumedTransferCount: 0,
       statePath,
     };
-    parseStressWalletTerminalDrainResult(result);
     return result;
   }
   let submitted = 0;
@@ -442,7 +427,6 @@ export const terminalDrainStressWalletsUnlocked = async (
       after: utxoAccounting(sources[i]!),
     })),
   };
-  parseStressWalletTerminalDrainReport(report);
   await writePrivateFileAtomicNoReplace(reportPath, formatJson(report) + "\n");
   const result: StressWalletTerminalDrainResult = {
     schemaVersion: STRESS_WALLET_TERMINAL_DRAIN_RESULT_SCHEMA_VERSION,
@@ -464,6 +448,5 @@ export const terminalDrainStressWalletsUnlocked = async (
     statePath,
     reportPath,
   };
-  parseStressWalletTerminalDrainResult(result);
   return result;
 };

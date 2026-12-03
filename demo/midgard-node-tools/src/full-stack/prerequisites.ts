@@ -28,7 +28,7 @@ export function assertComposeVersion(report: unknown) {
  * packages, the node transport and the native owner. Points host commands at
  * the stack's Cardano node.
  */
-export async function buildStackPrograms(processes: StackProcesses) {
+async function buildStackPrograms(processes: StackProcesses) {
   const workspace = resolve(processes.config.nodeRoot, "..");
   assertComposeVersion(
     await processes.command(

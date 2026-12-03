@@ -160,7 +160,6 @@ describe("step-01 redeemer envelope chart (both carriages)", () => {
                   tx_membership_proof: proofFromCbor(
                     inclusion.txMembershipProofCbor,
                   ),
-                  inclusion_proof_script_withdraw_redeemer_index: 0n,
                 },
               ],
             },

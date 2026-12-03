@@ -36,10 +36,11 @@ export const getUnappliedScript = (
   title: string,
 ): string => {
   const validator = getBlueprintValidator(blueprint, title);
-  if (declaredParameters(validator).length !== 0) {
+  const parameters = declaredParameters(validator);
+  if (parameters.length !== 0) {
     throw new Error(
       `Blueprint validator "${title}" declares ` +
-        `${declaredParameters(validator).length.toString()} parameter(s) ` +
+        `${parameters.length.toString()} parameter(s) ` +
         `(${describeDeclaredParameters(validator)}) but is deployed with none ` +
         "applied, which is an always-succeeds script.",
     );
@@ -73,14 +74,13 @@ export const memoized = (
   cache: Map<string, string>,
   key: string,
   compute: () => string,
-  limit: number = PLUTUS_V3_SCRIPT_CACHE_LIMIT,
 ): string => {
   const cached = cache.get(key);
   if (cached !== undefined) {
     return cached;
   }
   const value = compute();
-  if (cache.size >= limit) {
+  if (cache.size >= PLUTUS_V3_SCRIPT_CACHE_LIMIT) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);
   }

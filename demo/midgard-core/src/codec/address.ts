@@ -3,10 +3,10 @@ import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 // Midgard uses the otherwise-reserved Shelley network-nibble bit 3 for output
 // protection while preserving the Cardano Shelley address-family high nibble.
 export const MIDGARD_PROTECTED_ADDRESS_HEADER_MASK = 0x08;
-export const MIDGARD_ADDRESS_MAINNET_HRP = "addr";
-export const MIDGARD_ADDRESS_TESTNET_HRP = "addr_test";
-export const MIDGARD_ADDRESS_MAINNET_NETWORK_ID = 1;
-export const MIDGARD_ADDRESS_TESTNET_NETWORK_ID = 0;
+const MIDGARD_ADDRESS_MAINNET_HRP = "addr";
+const MIDGARD_ADDRESS_TESTNET_HRP = "addr_test";
+const MIDGARD_ADDRESS_MAINNET_NETWORK_ID = 1;
+const MIDGARD_ADDRESS_TESTNET_NETWORK_ID = 0;
 
 const BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const BECH32_ALPHABET_LOOKUP = new Map(
@@ -15,7 +15,7 @@ const BECH32_ALPHABET_LOOKUP = new Map(
 
 export type MidgardAddress = Buffer;
 
-export type MidgardCredentialKind = "PubKey" | "Script";
+type MidgardCredentialKind = "PubKey" | "Script";
 
 export type MidgardCredential = {
   readonly kind: MidgardCredentialKind;

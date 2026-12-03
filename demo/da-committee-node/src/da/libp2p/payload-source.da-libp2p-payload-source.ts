@@ -227,17 +227,9 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
     );
     switch (byHeaderResponse.status) {
       case "found_inline": {
-        if (
-          byHeaderResponse.payloadHash === null ||
-          byHeaderResponse.payloadBytes === null
-        ) {
+        if (byHeaderResponse.payloadBytes === null) {
           throw new InvalidDaPayloadSourceResponseError(
             "inline payload response is missing payload bytes",
-          );
-        }
-        if (!byHeaderResponse.payloadHash.equals(expectedPayloadHash)) {
-          throw new InvalidDaPayloadSourceResponseError(
-            "payload hash does not match metadata",
           );
         }
         const payloadCbor = byHeaderResponse.payloadBytes;
@@ -250,17 +242,9 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
         };
       }
       case "found_chunked": {
-        if (
-          byHeaderResponse.payloadHash === null ||
-          byHeaderResponse.chunkManifest === null
-        ) {
+        if (byHeaderResponse.chunkManifest === null) {
           throw new InvalidDaPayloadSourceResponseError(
             "chunked payload response is missing chunk manifest",
-          );
-        }
-        if (!byHeaderResponse.payloadHash.equals(expectedPayloadHash)) {
-          throw new InvalidDaPayloadSourceResponseError(
-            "payload hash does not match metadata",
           );
         }
         const payloadCbor = await this.fetchPayloadChunks(
@@ -269,11 +253,6 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
           expectedPayloadHash,
           byHeaderResponse.chunkManifest.chunkHashes,
         );
-        if (payloadCbor.length !== byHeaderResponse.chunkManifest.totalBytes) {
-          throw new InvalidDaPayloadSourceResponseError(
-            "chunked payload total size does not match manifest",
-          );
-        }
         assertPayloadHash(payloadCbor, expectedPayloadHash);
         return {
           sourcePeerId: peer.peerId,
@@ -335,15 +314,11 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
               `payload chunk ${index.toString()} was not found`,
             );
           const chunk = response.chunkBytes;
-          const expected = chunkHashes[index]!;
-          assertPayloadHash(chunk, expected, "payload chunk hash mismatch");
-          if (
-            response.chunkHash !== null &&
-            !response.chunkHash.equals(expected)
-          )
-            throw new InvalidDaPayloadSourceResponseError(
-              "payload chunk response hash does not match manifest",
-            );
+          assertPayloadHash(
+            chunk,
+            chunkHashes[index]!,
+            "payload chunk hash mismatch",
+          );
           chunks[index] = chunk;
         }
       }).map((worker) =>

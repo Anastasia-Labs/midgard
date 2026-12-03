@@ -75,7 +75,6 @@ export const landedRemoval = async (
           hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
           category: "doubleSpend",
           target: {
-            kind: "state_queue_header",
             headerHash: raw.definition.headerHash,
           },
           decisionDigest,

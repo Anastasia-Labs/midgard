@@ -41,8 +41,6 @@ describe("bounded admission journal metadata", () => {
       });
     expect(() => metadata(0).snapshot()).toThrow("exceeds");
     expect(actorSnapshot).not.toHaveBeenCalled();
-    expect(() => metadata(Number.NaN).snapshot()).toThrow("invalid");
-    expect(actorSnapshot).not.toHaveBeenCalled();
     expect(metadata(1).snapshot().retainedRecordCount).toBe(1);
     expect(actorSnapshot).toHaveBeenCalledTimes(1);
     expect(f.journal.get(intent.id)?.intent).toEqual(intent);

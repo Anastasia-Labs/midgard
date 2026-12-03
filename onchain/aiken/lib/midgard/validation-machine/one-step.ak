@@ -30,9 +30,9 @@ use midgard/validation_machine/value_and_mint.{verify_value_and_mint}
 use midgard/validation_machine_field_door_v1 as field_door
 use midgard/validation_trace_v1
 
-// Midgard V1 is deliberately closed over the instructions implemented here.
-// Returning False for an unimplemented phase prevents a deployment from
-// treating structural trace commitments as semantic L1 verification.
+// Test reference oracle: every phase in one execution, checked against the
+// deployed per-phase yields. V1 is closed over the phases implemented here; an
+// unimplemented phase returns False.
 fn verify_one_step_with_auxiliary(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
@@ -122,14 +122,6 @@ pub fn verify_canonical_decode_one_step_v1(
   }
 }
 
-pub fn verify_canonical_decode_semantics_v1(
-  pre: validation_trace_v1.ValidationMachineStateV1,
-  evidence: ValidationOneStepEvidenceV1,
-  door: field_door.MachineFieldDoorV1,
-) -> Bool {
-  verify_canonical_decode(pre, evidence.transition, evidence.auxiliary, door)
-}
-
 /// Semantic half used after a resolver preparation step has authenticated the
 /// common machine-state transition and the challenger successor commitment.
 pub fn verify_compact_binding_semantics_v1(
@@ -150,19 +142,6 @@ pub fn verify_static_ledger_rules_semantics_v1(
     evidence.auxiliary == NoAuxiliaryWitness,
     verify_static_rules(pre, evidence.transition),
   }
-}
-
-pub fn verify_phase_a_script_preconditions_semantics_v1(
-  pre: validation_trace_v1.ValidationMachineStateV1,
-  evidence: ValidationOneStepEvidenceV1,
-  door: field_door.MachineFieldDoorV1,
-) -> Bool {
-  verify_phase_a_script_preconditions(
-    pre,
-    evidence.transition,
-    evidence.auxiliary,
-    door,
-  )
 }
 
 pub fn verify_script_integrity_authentication_semantics_v1(

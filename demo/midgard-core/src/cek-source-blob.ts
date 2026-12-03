@@ -27,7 +27,7 @@ export const MidgardCekSourceBlobStages = Object.freeze({
   Terminal: 1,
 } as const);
 
-export type MidgardCekSourceBlobStage =
+type MidgardCekSourceBlobStage =
   (typeof MidgardCekSourceBlobStages)[keyof typeof MidgardCekSourceBlobStages];
 
 /**
@@ -49,13 +49,13 @@ export type MidgardCekSourceBlobSpan = {
   readonly length: number;
 };
 
-export type MidgardCekSourceBlobTraceStep = {
+type MidgardCekSourceBlobTraceStep = {
   readonly control: MidgardCekSourceBlobControl;
   readonly sourceBytes: Buffer | null;
   readonly next: MidgardCekSourceBlobControl;
 };
 
-export type MidgardCekSourceBlobTrace = {
+type MidgardCekSourceBlobTrace = {
   readonly initial: MidgardCekSourceBlobControl;
   readonly steps: readonly MidgardCekSourceBlobTraceStep[];
   readonly terminal: MidgardCekSourceBlobControl;

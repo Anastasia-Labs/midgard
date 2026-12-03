@@ -249,7 +249,7 @@ describe("midgard contracts registry", () => {
     {
       title: "state_queue_yields.merge.withdraw",
       mutation: "fewer",
-      error: /declares 4 parameter/,
+      error: /declares 3 parameter/,
     },
     {
       title: "state_queue.mint.mint",

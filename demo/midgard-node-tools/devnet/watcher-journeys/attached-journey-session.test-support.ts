@@ -143,7 +143,7 @@ const warmStackReplay = (runDirectory: string) =>
  * The run's replay store is warmed unless `replay` is `cold`.
  */
 /** One completed decision pass, as the watcher's `l1_source` diagnostics hold it. */
-export type L1SourceDiagnostic = Readonly<{
+type L1SourceDiagnostic = Readonly<{
   kind: "l1_source";
   sequence: string;
   blockHash: string;
@@ -416,7 +416,7 @@ export const runningStackWatcher = async (
 };
 
 /** Operator-2's node as its Compose service: stop and start flip it. */
-export const stoppableOperatorNode = () => {
+const stoppableOperatorNode = () => {
   const calls: string[] = [];
   let running = true;
   const control: OperatorNodeControl = {

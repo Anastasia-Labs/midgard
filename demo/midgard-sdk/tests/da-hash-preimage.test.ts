@@ -10,13 +10,9 @@ import {
   DaHashPreimageStep02Datum,
   DaHashPreimageStep02SpendRedeemer,
   DaHashPreimageStep02State,
-  daHashPreimageStep02StateFromEvidence,
   isDaHashPreimageViolation,
 } from "../src/fraud-proof/da-hash-preimage.js";
-import {
-  L2TransactionSource,
-  L2TransactionSourceSchema,
-} from "../src/ledger-state.js";
+import { L2TransactionSource } from "../src/ledger-state.js";
 
 const VALID_TX_ID =
   "7b4e4657e0083544359f4398fb092c482766220cd53ad99b598239297d1e9813";
@@ -277,22 +273,10 @@ describe("da-hash-preimage total source verdict", () => {
 });
 
 describe("da-hash-preimage on-chain schemas", () => {
-  const evidence = daHashPreimageEvidenceFromCommittedLeaf({
-    committedTxId: FOREIGN_TX_ID,
-    committedLeafValue: sourceBytes(source()),
-  });
-
-  it("round-trips the exact verdict-only step-02 state", () => {
-    const state = daHashPreimageStep02StateFromEvidence(evidence);
-    expect(state).toEqual({ verdict: "KeyMismatch" });
-    const cbor = Data.to(state, DaHashPreimageStep02State);
-    expect(Data.from(cbor, DaHashPreimageStep02State)).toEqual(state);
-  });
-
   it("round-trips the step-02 datum and redeemer", () => {
     const datum: DaHashPreimageStep02Datum = {
       fraud_prover: "44".repeat(28),
-      data: daHashPreimageStep02StateFromEvidence(evidence),
+      data: { verdict: "KeyMismatch" },
     };
     const datumCbor = Data.to(datum, DaHashPreimageStep02Datum);
     expect(Data.from(datumCbor, DaHashPreimageStep02Datum)).toEqual(datum);
@@ -324,9 +308,5 @@ describe("da-hash-preimage on-chain schemas", () => {
       const cbor = Data.to(state, DaHashPreimageStep02State);
       expect(Data.from(cbor, DaHashPreimageStep02State)).toEqual(state);
     }
-  });
-
-  it("keeps the schema alias available to source builders", () => {
-    expect(L2TransactionSourceSchema).toBeDefined();
   });
 });

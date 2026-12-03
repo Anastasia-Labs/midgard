@@ -497,7 +497,6 @@ describe("immutable transition event decoding reuse", () => {
       });
       const initialDecodes = decode.mock.calls.length;
       expect(initialDecodes).toBeGreaterThan(0);
-      const started = performance.now();
       for (let index = 0; index < 100; index += 1)
         expect(
           computeTransitionTraceL1EventEvidenceDigest({
@@ -505,14 +504,6 @@ describe("immutable transition event decoding reuse", () => {
             l1Events: handle,
           }),
         ).toBe(digest);
-      console.info(
-        JSON.stringify({
-          benchmark: "same-admitted-event-handle-100-digest-reads",
-          elapsedMs: performance.now() - started,
-          initialDecodes,
-          repeatedDecodes: decode.mock.calls.length - initialDecodes,
-        }),
-      );
       expect(decode.mock.calls.length).toBe(initialDecodes);
       const changedHeader = {
         ...evidence.reconstruction.header,

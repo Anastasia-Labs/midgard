@@ -28,10 +28,9 @@ import {
   parseSubmissionId,
   refuse,
 } from "./options.js";
-import { readIntent } from "./record-store.js";
+import { readIntent, requireSameIntent } from "./record-store.js";
 import { resolveSeedPhrase, seedSourceOf, walletOf } from "./seed.js";
 import {
-  existingIntent,
   manifestPathOf,
   recordDirectoryOf,
   runSubmission,
@@ -199,13 +198,14 @@ export const runWithdraw = async (
           )
         ).valueCbor;
   const { config, intentHash } = signed(valueCbor);
-  await existingIntent(recordDirectory, {
-    kind: "Withdrawal",
-    submissionId,
-    hubOraclePolicyId: deployment.hubOraclePolicyId,
-    walletAddress: wallet.address,
-    intentHash,
-  });
+  if (recorded !== undefined)
+    requireSameIntent(recorded, {
+      kind: "Withdrawal",
+      submissionId,
+      hubOraclePolicyId: deployment.hubOraclePolicyId,
+      walletAddress: wallet.address,
+      intentHash,
+    });
   return runSubmission(
     options,
     deps,

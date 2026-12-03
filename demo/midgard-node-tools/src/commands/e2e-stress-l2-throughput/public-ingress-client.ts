@@ -20,7 +20,7 @@ import { type E2EL2StressConfig } from "./types.js";
  * share of the slowest bucket the node charges one client for that class
  * (its own, its prefix's, and the global one every client shares).
  */
-export const clientPaceMs = (
+const clientPaceMs = (
   rateLimits: HttpRateLimitPolicy,
   kind: HttpRateClass,
 ): number => {
@@ -91,7 +91,7 @@ const releasingHandler = (
  * for a slot do not leave together. Requests to any other origin pass
  * untouched. `connect` carries the TLS trust of the node-tls preload.
  */
-export const publicIngressDispatcher = ({
+const publicIngressDispatcher = ({
   nodeEndpoint,
   rateLimits,
   connect,

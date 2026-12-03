@@ -48,21 +48,18 @@ import {
   classifyResolvedOutputNonCanonicalFinding,
   resolvedOutputScanControlData,
 } from "../src/resolved-output-non-canonical/resolved-output-non-canonical.prepare-resolved-output-non-canonical-evidence.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import {
   AUTHENTICATION_SEAMS,
   CANCELLABLE_STEPS,
   coverage,
-  progress,
   record,
   recordCarriage,
-  recordPublication,
-  reportPreState,
 } from "./resolved-output-non-canonical-lifecycle.record-carriage.js";
 import { refuseDatumSeams } from "./resolved-output-non-canonical-lifecycle.refuse-datum-seams.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import {
   buildPriorLedger,
   buildSubjectTransaction,
@@ -110,13 +107,8 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       RESOLVED_OUTPUT_MAXIMUM_BYTES,
     );
     coverage.scenario("maximum_supported_evidence");
-    const stages = await makeResolvedOutputStages(
-      context,
-      block,
-      recordPublication,
-    );
+    const stages = await makeResolvedOutputStages(context, block);
 
-    progress("accepted cancel from step 01");
     const cancelled = await stages.init();
     record("accepted-init", cancelled.measurement);
     record(
@@ -125,7 +117,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
     coverage.cancelled("step-01");
 
-    progress("accepted step 01");
     const initialized = await stages.init();
     // Transaction-membership seam: a root that carries the transaction but
     // which the challenged header never committed.
@@ -153,15 +144,12 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     const bound = await stages.step01Accepted(initialized, evidence);
     record("accepted-step01", bound.measurement);
 
-    progress("accepted pre-state step");
     const preStated = await stages.step01PreState(
       bound.result.nextThreadOutRef,
       evidence,
     );
     record("accepted-step01-pre-state", preStated.measurement);
-    reportPreState("accepted", context, preStated.measurement);
 
-    progress("accepted step 02");
     const opened = await stages.step02(
       preStated.result.nextThreadOutRef,
       evidence,
@@ -169,7 +157,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     recordCarriage("accepted", opened);
     record("accepted-step02", opened.measurement);
 
-    progress("accepted step 03 seams");
     // Prior-ledger seams: the sibling entry's descriptor under its own valid
     // proof (the bound out-ref key is not the proven key), and the bound
     // descriptor under the sibling's proof.
@@ -202,7 +189,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
     record("accepted-step03-prior-membership", staged.measurement);
 
-    progress("accepted step 04");
     // One transition, then every step-04 seam against the live checkpoint,
     // then resume from that checkpoint alone.
     const first = await stages.step04(staged.result.nextThreadOutRef, evidence);
@@ -306,7 +292,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     expect(walked.final.action).toBe("advance");
     coverage.resumed();
 
-    progress("accepted step 05 and removal");
     const minted = await stages.step05(walked.threadOutRef, evidence);
     expect(minted.result.fraudProofUnit).toBeTruthy();
     record("accepted-step05-proof-mint", minted.measurement);
@@ -346,12 +331,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     expect(evidence.outputIsNonCanonical).toBe(false);
     expect(evidence.carriage).toBe("Certified");
     expect(evidence.canonicalTrace).not.toBeNull();
-    const stages = await makeResolvedOutputStages(
-      context,
-      block,
-      recordPublication,
-    );
-    progress("forced init");
+    const stages = await makeResolvedOutputStages(context, block);
     const initialized = await stages.init();
     record("forced-init", initialized.measurement);
     const thread = stages.threadOf(initialized);
@@ -361,7 +341,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       seam: (typeof AUTHENTICATION_SEAMS)[number],
       patch: Partial<Parameters<typeof stages.step01ForcedRaw>[0]>,
     ) => {
-      progress(`forced-door refusal: ${seam}`);
       await expectOnchainRefusal(() =>
         stages.step01ForcedRaw({
           threadOutRef: thread,
@@ -426,19 +405,15 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     })();
     await door("forced_leaf_root", { membership: foreign });
 
-    progress("forced step 01");
     const bound = await stages.step01Forced(thread, evidence);
     record("forced-step01", bound.measurement);
 
-    progress("forced pre-state step");
     const preStated = await stages.step01PreState(
       bound.result.nextThreadOutRef,
       evidence,
     );
     record("forced-step01-pre-state", preStated.measurement);
-    reportPreState("forced", context, preStated.measurement);
 
-    progress("forced step 02 certificate seam");
     const opened = await stages.step02(
       preStated.result.nextThreadOutRef,
       evidence,
@@ -472,14 +447,12 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
     coverage.cancelled("step-02");
 
-    progress("forced step 03");
     const staged = await stages.step03(
       opened.result.nextThreadOutRef,
       evidence,
     );
     record("forced-step03-prior-membership", staged.measurement);
 
-    progress("forced step 04");
     const walked = await stages.reconstruct(
       staged.result.nextThreadOutRef,
       evidence,
@@ -495,7 +468,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     expect(walked.final.action).toBe("finalize");
     coverage.resumed();
 
-    progress("forced datum step");
     // The envelope closes canonical over an inline datum, which the datum
     // step reads to the canonical verdict.
     expect(walked.final.nextStage).toBe("step04Datum");
@@ -511,7 +483,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
     expect(read.steps).toBe(evidence.datumPlan!.steps.length);
 
-    progress("forced step 05 and removal");
     const minted = await stages.step05(read.threadOutRef, evidence);
     expect(minted.result.fraudProofUnit).toBeTruthy();
     record("forced-step05-proof-mint", minted.measurement);
@@ -564,7 +535,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
     const thread = bound.result.nextThreadOutRef;
 
-    progress("same-block pre-state refusals");
     // Each substitution names the pre-state check that must refuse it: the
     // block-start root beside honest openings, the creator's step (whose
     // pre-state is the block-start root), the creator's event alone and with
@@ -609,10 +579,8 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       coverage.seamMutated(seam);
     }
 
-    progress("same-block pre-state step");
     const preStated = await stages.step01PreState(thread, evidence);
     record("same-block-forced-step01-pre-state", preStated.measurement);
-    reportPreState("same-block-forced", context, preStated.measurement);
     const opened = await stages.step02(
       preStated.result.nextThreadOutRef,
       evidence,

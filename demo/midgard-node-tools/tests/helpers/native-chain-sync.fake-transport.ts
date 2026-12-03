@@ -11,7 +11,7 @@ import { closeSharedL1NodeTransports } from "@al-ft/l1-node-transport";
 import { writeFakeSidecar } from "@al-ft/l1-node-transport/testing/fake-sidecar";
 import { afterAll, afterEach } from "vitest";
 
-import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import {
   config,
   INTERSECTION,

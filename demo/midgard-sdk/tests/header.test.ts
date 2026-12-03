@@ -7,14 +7,12 @@ import {
   castStateQueueNodeToData,
   decodeHeaderCbor,
   decodeStateQueueNodeCbor,
-  decodeTransitionStepCbor,
   EMPTY_MERKLE_TREE_ROOT,
   encodeHeaderCbor,
   encodeStateQueueNodeCbor,
   encodeTransitionStepCbor,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
-  hashTransitionStep,
   type Header,
   HeaderTransitionCommitments,
   makeHeaderTransitionCommitmentsProgram,
@@ -58,8 +56,6 @@ const HEADER_TRANSITION_COMMITMENTS_CBOR =
 const STATE_QUEUE_NODE_CBOR = `d8799f${HEADER_CBOR}025820${"aa".repeat(32)}d87a80d87a80ff`;
 const TRANSITION_STEP_CBOR =
   "d8799f0102d87b9f58203333333333333333333333333333333333333333333333333333333333333333ffd87b805820444444444444444444444444444444444444444444444444444444444444444458205555555555555555555555555555555555555555555555555555555555555555ff";
-const TRANSITION_STEP_HASH =
-  "c7931b31b050e3d59769ee6df1556585c608f1af0c74decc08026ecafbc234c4";
 
 describe("HeaderV1", () => {
   it("has the exact L01 TypeScript CBOR and blake2b-224 vector", async () => {
@@ -194,7 +190,7 @@ describe("HeaderV1", () => {
     ).toThrow(/protocol version/u);
   });
 
-  it("has the exact L06 TransitionStepV1 CBOR/hash and rejects schema drift", async () => {
+  it("has the exact L06 TransitionStepV1 CBOR and rejects schema drift", () => {
     const step: TransitionStepV1 = {
       schema_version: 1n,
       step_index: 2n,
@@ -209,28 +205,9 @@ describe("HeaderV1", () => {
     expect(encodeTransitionStepCbor(step).toString("hex")).toBe(
       TRANSITION_STEP_CBOR,
     );
-    expect(
-      decodeTransitionStepCbor(Buffer.from(TRANSITION_STEP_CBOR, "hex")),
-    ).toEqual(step);
-    await expect(Effect.runPromise(hashTransitionStep(step))).resolves.toBe(
-      TRANSITION_STEP_HASH,
-    );
     expect(() =>
       encodeTransitionStepCbor({ ...step, schema_version: 0n }),
     ).toThrow(/schema_version/u);
-    expect(() =>
-      decodeTransitionStepCbor(
-        Buffer.from(
-          Data.to({ ...step, schema_version: 2n }, TransitionStepV1),
-          "hex",
-        ),
-      ),
-    ).toThrow(/schema_version/u);
-    expect(() =>
-      decodeTransitionStepCbor(
-        Buffer.concat([Buffer.from(TRANSITION_STEP_CBOR, "hex"), Buffer.of(0)]),
-      ),
-    ).toThrow();
   });
 
   it("pins the validation-trace pair to the empty tree with count zero", async () => {

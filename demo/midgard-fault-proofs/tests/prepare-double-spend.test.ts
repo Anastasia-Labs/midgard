@@ -1,7 +1,3 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import {
   computeHash32,
   encodeCbor,
@@ -18,15 +14,8 @@ import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  fetchNodeBlockTransactions,
-  type NodeTransactionPayload,
-} from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
-import {
-  prepareDoubleSpendFromFile,
-  prepareDoubleSpendFromTransactions,
-  prepareSampleDoubleSpend,
-} from "../src/prepare-double-spend.prepare-double-spend-from-transactions.js";
+import { type NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
+import { prepareDoubleSpendFromTransactions } from "../src/prepare-double-spend.prepare-double-spend-from-transactions.js";
 import {
   inputCbor,
   payloadFromTx,
@@ -71,15 +60,6 @@ const payloadFromInputs = (
   inputs: readonly Buffer[],
   fee: bigint,
 ): NodeTransactionPayload => payloadFromTx(makeNativeTx(inputs, fee));
-
-const withTempDir = async <A>(run: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = await mkdtemp(join(tmpdir(), "midgard-fault-proof-"));
-  try {
-    return await run(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-};
 
 describe("prepare-double-spend", () => {
   it("loads a block's native txs and prepares submit-step material", async () => {
@@ -200,92 +180,5 @@ describe("prepare-double-spend", () => {
         ],
       }),
     ).rejects.toThrow("No double spend found");
-  });
-
-  it("fetches node block and transaction payloads through public node endpoints", async () => {
-    const tx1Payload = payloadFromInputs([inputCbor(h32(0x99), 0n)], 1n);
-    const tx2Payload = payloadFromInputs([inputCbor(h32(0xaa), 0n)], 2n);
-    const fetchImpl = async (input: string | URL): Promise<Response> => {
-      const url = new URL(String(input));
-      if (url.pathname === "/block") {
-        return new Response(
-          JSON.stringify({
-            hashes: [tx1Payload.nodeTxId, tx2Payload.nodeTxId],
-          }),
-          { status: 200 },
-        );
-      }
-      if (url.pathname === "/tx") {
-        const txHash = url.searchParams.get("tx_hash");
-        const tx =
-          txHash === tx1Payload.nodeTxId
-            ? tx1Payload.txCbor
-            : txHash === tx2Payload.nodeTxId
-              ? tx2Payload.txCbor
-              : undefined;
-        return new Response(JSON.stringify({ tx }), {
-          status: tx === undefined ? 404 : 200,
-        });
-      }
-      return new Response("not found", { status: 404 });
-    };
-
-    await expect(
-      fetchNodeBlockTransactions({
-        midgardNodeUrl: "http://node.local/",
-        headerHash: h28(0xdd),
-        fetchImpl,
-      }),
-    ).resolves.toEqual([tx1Payload, tx2Payload]);
-  });
-
-  it("prepares submit-step material from an explicit transactions file", async () => {
-    await withTempDir(async (dir) => {
-      const sharedInput = inputCbor(h32(0xab), 3n);
-      const tx1Payload = payloadFromInputs([sharedInput], 1n);
-      const tx2Payload = payloadFromInputs(
-        [inputCbor(h32(0xcd), 0n), sharedInput],
-        2n,
-      );
-      const transactionsPath = join(dir, "block-transactions.json");
-      await writeFile(
-        transactionsPath,
-        JSON.stringify([tx1Payload, tx2Payload]),
-      );
-
-      const output = await prepareDoubleSpendFromFile({
-        headerHash: h28(0xee),
-        transactionsPath,
-        outputDir: dir,
-      });
-
-      expect(output.doubleSpentInput).toEqual({
-        transactionId: h32(0xab),
-        outputIndex: 3n,
-      });
-      expect(output.files?.tx1InputsPath).toBe(join(dir, "tx1-inputs.json"));
-    });
-  });
-
-  it("writes a deterministic sample double-spend block transaction file", async () => {
-    await withTempDir(async (dir) => {
-      const output = await prepareSampleDoubleSpend({
-        headerHash: h28(0xef),
-        outputDir: dir,
-      });
-
-      expect(output.txCount).toBe(3);
-      expect(output.doubleSpentInput).toEqual({
-        transactionId: h32(0x11),
-        outputIndex: 7n,
-      });
-      expect(output.files?.blockTransactionsPath).toBe(
-        join(dir, "block-transactions.json"),
-      );
-      const payloads = JSON.parse(
-        await readFile(join(dir, "block-transactions.json"), "utf8"),
-      ) as unknown[];
-      expect(payloads).toHaveLength(3);
-    });
   });
 });

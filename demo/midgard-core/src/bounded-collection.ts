@@ -14,8 +14,8 @@ import {
   verifyMidgardValidationMerkleMembership,
 } from "./validation-merkle.js";
 
-export const MIDGARD_BOUNDED_COLLECTION_VERSION = 1 as const;
-export const MIDGARD_BOUNDED_COLLECTION_FIELD_COUNT = 9 as const;
+const MIDGARD_BOUNDED_COLLECTION_VERSION = 1 as const;
+const MIDGARD_BOUNDED_COLLECTION_FIELD_COUNT = 9 as const;
 
 const ITEM_DOMAIN = Buffer.from("MidgardBoundedCollectionItemV1", "ascii");
 const COMMITMENT_DOMAIN = Buffer.from(
@@ -66,7 +66,7 @@ const itemIndexV1 = (itemIndex: number): number => {
   return itemIndex;
 };
 
-export const hashMidgardBoundedCollectionItem = ({
+const hashMidgardBoundedCollectionItem = ({
   fieldIndex,
   itemIndex,
   itemLength,
@@ -90,7 +90,7 @@ export const hashMidgardBoundedCollectionItem = ({
     ]),
   );
 
-export const commitMidgardBoundedCollection = ({
+const commitMidgardBoundedCollection = ({
   fieldIndex,
   frontier,
 }: {

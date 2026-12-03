@@ -134,7 +134,6 @@ const forgeEveryRole = async (
   const outcome = await run.terminal(true, thread);
   expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
   for (const role of refused) covered.add(role);
-  console.log(`ENSI forged-successor roles`, JSON.stringify(refused));
   return new Set(refused);
 };
 

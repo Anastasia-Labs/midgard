@@ -60,17 +60,6 @@ export type MempoolLedgerCacheService = {
    * Commit durable authority suspension before running the returned recovery. */
   readonly retireCanonicalEpoch: Effect.Effect<CanonicalCacheRecovery>;
   /**
-   * Reads spendable outputs for `outRefHexes`. Lock-free when the cache is
-   * loaded and none of `outRefHexes` (nor the whole cache) is marked stale or
-   * in flight; falls back to the serialized Phase B lock otherwise.
-   */
-  readonly readOutputs?: (
-    outRefHexes: readonly string[],
-  ) => Effect.Effect<
-    ReadonlyMap<string, Buffer>,
-    DatabaseError | ValidationPipelineEpochError
-  >;
-  /**
    * Which outrefs are in the mempool ledger state, for the admission input
    * check. Lock-free: it never waits for the Phase B lock, and
    * a caller must use the view synchronously. It cannot tell (answers

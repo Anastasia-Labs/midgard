@@ -6,7 +6,7 @@ import { formatLandedStateQueue } from "../../l1-state-queue/landed.js";
 import { readLandedStateQueue } from "../../services/landed-state-queue.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import * as Initialization from "../../transactions/initialization.js";
-import { failWith500 } from "../listen-response.js";
+import { internalError500 } from "../listen-response.js";
 import { COMMIT_ENDPOINT, INIT_ENDPOINT } from "./routes.js";
 
 /**
@@ -60,7 +60,7 @@ export const getInitHandler = Effect.gen(function* () {
   return yield* HttpServerResponse.json({
     message: `Initiation successful: ${txHash}`,
   });
-}).pipe(Effect.catchAll((e) => failWith500("GET", INIT_ENDPOINT, e)));
+}).pipe(Effect.catchAll(() => internalError500));
 
 /**
  * `GET /commit`: triggers manual block commitment.
@@ -77,10 +77,8 @@ export const getCommitEndpoint = Effect.gen(function* () {
     message: "Block commitment successful",
   });
 }).pipe(
-  Effect.catchTag("HttpBodyError", (e) =>
-    failWith500("GET", COMMIT_ENDPOINT, e),
-  ),
-  Effect.catchTag("WorkerError", (e) =>
-    failWith500("GET", COMMIT_ENDPOINT, e.cause, "failed worker"),
-  ),
+  Effect.catchTags({
+    HttpBodyError: () => internalError500,
+    WorkerError: () => internalError500,
+  }),
 );

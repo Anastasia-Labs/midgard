@@ -342,9 +342,6 @@ describe("redeemer-canonicity forced rejection of an absent coordinate", () => {
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent redeemer (${count.toString()} redeemers, coordinate ${redeemerMalformedIndex.toString()}): step-02 mem=${authenticated.measurement.executionMemory.toString()} cpu=${authenticated.measurement.executionSteps.toString()}; step-03 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-      );
     },
     1_800_000,
   );

@@ -9,7 +9,6 @@ import {
 } from "../signer-witness-scan/schemas.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
 import { SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -103,10 +102,8 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
       const { config, material } = context.runtime;
       const { binding, l1, stateQueueMutationLeaseCoordinator } = context;
       return {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category,
         prepare: material.prepare,
-        validatePreparedArtifact: material.validatePreparedArtifact,
         capture: async ({ action, artifact, holder }) => {
           const input = cursorFamilyActionInput({ category, action });
           if (input.stage === "remove")

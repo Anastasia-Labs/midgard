@@ -82,9 +82,5 @@ describe("input-set-uniqueness forced rejection of a pair naming no duplicate", 
       expect(executionMemory).toBeLessThanOrEqual(VAN_ROSSEM_MAX_MEMORY_UNITS);
       expect(executionSteps).toBeLessThanOrEqual(VAN_ROSSEM_MAX_CPU_UNITS);
     }
-    const [, bind, seed, finalize] = measurements;
-    console.info(
-      `max-shape pair naming no duplicate (819 reference inputs, coordinates 2^63): step-01 mem=${bind!.executionMemory.toString()} cpu=${bind!.executionSteps.toString()}; step-03 mem=${seed!.executionMemory.toString()} cpu=${seed!.executionSteps.toString()}; step-04 mem=${finalize!.executionMemory.toString()} cpu=${finalize!.executionSteps.toString()}`,
-    );
   }, 900_000);
 });

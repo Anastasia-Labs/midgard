@@ -9,10 +9,7 @@ import { classifyCanonicalBlockViolations } from "../src/workflow/classification
 import { NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { NATIVE_SCRIPT_DECODING_CURSOR_SPEC } from "../src/workflow/cursor-family-spec.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
 import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
@@ -159,7 +156,7 @@ describe("nativeScriptDecoding installed cursor actuator", () => {
         schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
         hubOraclePolicyId: "aa".repeat(28),
         category: "nativeScriptDecoding",
-        target: { kind: "state_queue_header", headerHash: setup.headerHash },
+        target: { headerHash: setup.headerHash },
       };
       const workflowId = computeFraudProofWorkflowId(identity);
       const threadUnit = toUnit(
@@ -172,7 +169,6 @@ describe("nativeScriptDecoding installed cursor actuator", () => {
       );
       const confirmed = new Set<string>();
       const l1: FraudProofFamilyL1ObservationPort<"nativeScriptDecoding"> = {
-        portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
         category: "nativeScriptDecoding",
         publications: {} as never,
         observeHeader: async () => fixture.evidence.observation,

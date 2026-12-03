@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import {
   committeeLoadedDistRoot,
   committeePromiseBundleDigest,
   loadTrustedPromiseEvidence,
+  PROMISE_ADOPTION_EVIDENCE_MAX_BYTES,
 } from "../src/availability/promise-adoption-evidence.js";
 import { committeePromiseAdoptionConfig } from "../src/config.promise-admission.js";
 import { tempDir } from "./helpers.js";
@@ -37,19 +38,23 @@ describe("explicit runtime adoption evidence", () => {
     ).toThrow("requires valid");
   });
   it("loads only exact pinned bounded bytes", async () => {
-    const path = join(await tempDir(), "evidence.json");
+    const directory = await tempDir();
+    const path = join(directory, "evidence.json");
     const bytes = JSON.stringify({ measured: true });
     await writeFile(path, bytes);
     const digest = createHash("sha256").update(bytes).digest("hex");
-    expect(
-      await loadTrustedPromiseEvidence(path, digest, bytes.length),
-    ).toEqual({ measured: true });
+    expect(await loadTrustedPromiseEvidence(path, digest)).toEqual({
+      measured: true,
+    });
     await expect(
       loadTrustedPromiseEvidence(path, "00".repeat(32)),
     ).rejects.toThrow("digest mismatch");
-    await expect(
-      loadTrustedPromiseEvidence(path, digest, bytes.length - 1),
-    ).rejects.toThrow("byte limit");
+    const bigPath = join(directory, "big.json");
+    await writeFile(bigPath, "");
+    await truncate(bigPath, PROMISE_ADOPTION_EVIDENCE_MAX_BYTES + 1);
+    await expect(loadTrustedPromiseEvidence(bigPath, digest)).rejects.toThrow(
+      "byte limit",
+    );
   });
   it("derives live bundle identity from implementation and dependency bytes", async () => {
     const directory = await tempDir();

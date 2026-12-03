@@ -137,52 +137,6 @@ describe("DaPayloadEnvelopeV1", () => {
     expect(decompress).not.toHaveBeenCalled();
   });
 
-  it("rejects inferred or off modes instead of treating them as zstd", async () => {
-    for (const mode of ["off", "auto", "raw"]) {
-      await expectReason(
-        wrapDaPayload(inner, {
-          mode: mode as "identity",
-        }),
-        "unknown_content_encoding",
-      );
-    }
-  });
-
-  it("refuses to encode structurally invalid V1 envelopes", async () => {
-    const canonical = {
-      version: DA_PAYLOAD_ENVELOPE_VERSION,
-      contentEncoding: DaPayloadContentEncoding.identity,
-      innerBytes: inner.length,
-      innerSha256: Buffer.alloc(32),
-      body: inner,
-    } as const;
-
-    await expectReason(
-      () =>
-        encodeDaPayloadEnvelope({
-          ...canonical,
-          version: 2 as never,
-        }),
-      "wrong_envelope_version",
-    );
-    await expectReason(
-      () =>
-        encodeDaPayloadEnvelope({
-          ...canonical,
-          contentEncoding: 2 as never,
-        }),
-      "unknown_content_encoding",
-    );
-    await expectReason(
-      () =>
-        encodeDaPayloadEnvelope({
-          ...canonical,
-          innerSha256: Buffer.alloc(31),
-        }),
-      "malformed_envelope",
-    );
-  });
-
   it("normalizes malformed envelope fields to a structured envelope error", async () => {
     const stored = encodeCbor([1n, 0n, 1n, "not-bytes", Buffer.from("x")]);
     await expectReason(
@@ -209,49 +163,6 @@ describe("DaPayloadEnvelopeV1", () => {
     expect(() => decodeDaPayloadEnvelope(nonMinimalArray)).toThrow(
       "failed to decode DA payload envelope",
     );
-  });
-
-  it("reports envelope parse, decompress, and inner-hash stages", async () => {
-    const stages: string[] = [];
-    let now = 0;
-    const stored = await wrapDaPayload(inner, { mode: "zstd" });
-    const result = await unwrapDaPayload(stored, {
-      maxPayloadBytes: MAX,
-      timing: {
-        monotonicNow: () => {
-          now += 2;
-          return now;
-        },
-        onStageTiming: (stage, durationMs) => {
-          expect(durationMs).toBe(2);
-          stages.push(stage);
-        },
-      },
-    });
-
-    expect(result.innerBytes).toEqual(inner);
-    expect(stages).toEqual([
-      "envelope_parse",
-      "envelope_decompress",
-      "inner_hash",
-    ]);
-  });
-
-  it("keeps validation semantics when the optional timing clock throws", async () => {
-    const stored = await wrapDaPayload(inner, { mode: "zstd" });
-    await expect(
-      unwrapDaPayload(stored, {
-        maxPayloadBytes: MAX,
-        timing: {
-          monotonicNow: () => {
-            throw new Error("clock unavailable");
-          },
-          onStageTiming: () => {
-            throw new Error("sink unavailable");
-          },
-        },
-      }),
-    ).resolves.toMatchObject({ innerBytes: inner });
   });
 
   it("rejects an oversized declared inner payload before decompression", async () => {

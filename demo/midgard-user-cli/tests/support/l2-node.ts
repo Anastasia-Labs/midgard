@@ -111,8 +111,6 @@ export const inProcessL2Node = ({
           expectedNetworkId: NETWORK_ID,
           minFeeA: MIN_FEE_A,
           minFeeB: MIN_FEE_B,
-          concurrency: 1,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         },
       ),
     );
@@ -152,7 +150,6 @@ export const inProcessL2Node = ({
       consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       hubOraclePolicyId,
       supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-      codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
       protocolFeeParameters: { minFeeA: MIN_FEE_A, minFeeB: MIN_FEE_B },
       submissionLimits: {
         maxSubmitTxCborBytes:

@@ -17,10 +17,7 @@ import {
   familyDefinitionRoster,
 } from "../src/workflow/family-application.assert-family-definition-roster.js";
 import { isAdmittedWorkflowRunner } from "../src/workflow/runner-admission.js";
-import {
-  createFamilyApplicationWorkflowRunner,
-  createManifestBoundWorkflowRunner,
-} from "../src/workflow/runtime.js";
+import { createFamilyApplicationWorkflowRunner } from "../src/workflow/runtime.js";
 import { unreachableRecoverySurfaceForTest } from "./support/family-common-infrastructure.js";
 
 const category = "minFee" as const;
@@ -305,22 +302,13 @@ describe("record-derived runner", () => {
     throw new Error("unused");
   };
 
-  it("admits a runner built from a record, and never the public constructor", () => {
+  it("admits a runner built from a record only for its own category", () => {
     const f = fixture();
     const runner = createFamilyApplicationWorkflowRunner(f.record, loadRuntime);
     expect(isAdmittedWorkflowRunner({ category, runner })).toBe(true);
     expect(isAdmittedWorkflowRunner({ category: "zeroInput", runner })).toBe(
       false,
     );
-    expect(
-      isAdmittedWorkflowRunner({
-        category,
-        runner: createManifestBoundWorkflowRunner({
-          record: f.record,
-          loadRuntime,
-        }),
-      }),
-    ).toBe(false);
   });
 });
 

@@ -115,7 +115,7 @@ describe("prepare-invalid-range", () => {
         blockSlot: 150n,
         txId: validTx.nodeTxId,
       }),
-    ).rejects.toThrow("is valid at --block-slot 150");
+    ).rejects.toThrow("is valid at blockSlot 150");
 
     const output = await prepareInvalidRangeFromTransactions({
       headerHash: h28(0xbb),

@@ -4,12 +4,11 @@ import { WorkflowActionChangedError } from "./action-changed.js";
 import type { WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
-import type { SCRIPT_DECODE_PREREQUISITE } from "./script-decode-prerequisite.actions.js";
 import type { LocallyEvaluatedTransaction } from "./transaction-boundary.js";
 import { WorkflowFundingUnavailableError } from "./workflow-funding-shortfall.js";
 
 /** The reason prefix of a record the prover cannot advance on its own. */
-export const SCRIPT_DECODE_RECORD_HELD = "script-decode-record-held" as const;
+const SCRIPT_DECODE_RECORD_HELD = "script-decode-record-held" as const;
 
 /** The reason prefix of a record paused until the prover wallet is funded. */
 export const SCRIPT_DECODE_RECORD_UNDERFUNDED =
@@ -70,7 +69,6 @@ export type ScriptDecodeInspection =
 export interface ScriptDecodePrerequisitePort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof SCRIPT_DECODE_PREREQUISITE;
   readonly category: Category;
   inspect(input: {
     readonly headerHash: string;

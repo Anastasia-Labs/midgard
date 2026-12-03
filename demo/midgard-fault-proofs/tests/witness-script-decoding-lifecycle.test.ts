@@ -1,11 +1,11 @@
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { planWitnessScriptDecodingStep03Transition } from "../src/witness-script-decoding/submit-step-03.js";
 import { WitnessScriptDecodingResultClasses } from "../src/witness-script-decoding/witness-script-decoding.js";
 import { runEmulatorLifecycleStage } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import {
   DEEP_MAXIMUM_DEPTH,
   MAXIMUM_FIELD_BYTES,

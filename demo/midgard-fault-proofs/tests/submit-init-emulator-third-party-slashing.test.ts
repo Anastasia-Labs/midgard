@@ -137,41 +137,9 @@ it("a distinct caller prunes active and retired rotated descendants and pays the
             });
           }
           signed.push(transaction);
-          const cml = transaction.toTransaction();
-          const required = cml.body().required_signers();
-          const witnesses = cml.witness_set().vkeywitnesses();
-          console.info(
-            "[third-party-pre-submit]",
-            JSON.stringify({
-              caller: callerKeyHash,
-              prover: fixture.proverPaymentKeyHash,
-              requiredSigners: Array.from(
-                { length: required?.len() ?? 0 },
-                (_, index) => required!.get(index).to_hex(),
-              ),
-              witnessKeys: Array.from(
-                { length: witnesses?.len() ?? 0 },
-                (_, index) => witnesses!.get(index).vkey().hash().to_hex(),
-              ),
-            }),
-          );
         },
       }),
-    ).catch((error: unknown) => {
-      console.info(
-        "[third-party-failure]",
-        JSON.stringify(error, (_, value) =>
-          value instanceof Error
-            ? {
-                name: value.name,
-                message: value.message,
-                cause: Reflect.get(value, "cause"),
-              }
-            : value,
-        ),
-      );
-      throw error;
-    });
+    );
     if (control === undefined)
       throw new Error("Real target slash authority never reached its control");
     await control.confirm();
@@ -323,19 +291,5 @@ it("a distinct caller prunes active and retired rotated descendants and pays the
     expect(Data.from(finalScheduler.datum!, SDK.SchedulerDatum)).toEqual({
       ActiveOperator: expect.objectContaining({ operator: honest.keyHash }),
     });
-    console.info(
-      "[third-party-slashing]",
-      JSON.stringify(
-        {
-          descendantStatus,
-          caller: callerKeyHash,
-          prover: fixture.proverPaymentKeyHash,
-          removed: capture.result.transactions,
-          measurements: capture.measurements,
-          publications: fixture.removalReferenceScriptPublications.measurements,
-        },
-        (_, value) => (typeof value === "bigint" ? value.toString() : value),
-      ),
-    );
   }
 }, 600_000);

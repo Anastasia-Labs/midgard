@@ -6,8 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   absentBlockStatus,
   awaitAvailabilityInclusion,
-  awaitTimeBudgetMs,
-  DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
   isSpentInputsRebroadcastRefusal,
   isTransientCanonicalError,
   nextJourneyBlockInterval,
@@ -40,13 +38,6 @@ describe("DA bond pool live port: chain reads", () => {
     });
     expect(endTime).toBeGreaterThan(startTime);
     expect((endTime + 1n) % 1000n).toBe(0n);
-  });
-
-  it("bounds awaitTime by the wait plus slack", () => {
-    expect(awaitTimeBudgetMs(100_000, 40_000)).toBe(
-      60_000 + DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
-    );
-    expect(awaitTimeBudgetMs(1_000, 40_000, 5)).toBe(5);
   });
 
   it("retries only canonical-alignment and L1-unavailable errors", () => {

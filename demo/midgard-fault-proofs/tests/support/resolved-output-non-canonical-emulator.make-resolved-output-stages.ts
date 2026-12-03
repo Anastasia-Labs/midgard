@@ -48,10 +48,7 @@ import {
 } from "../../src/resolved-output-non-canonical/schemas.js";
 import type { ResolvedOutputForcedSource } from "../../src/resolved-output-non-canonical/submit-step-01-forced.js";
 import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./emulator/measurement.js";
+import { captureEmulatorSubmission } from "./emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
@@ -87,10 +84,6 @@ import {
 export const makeResolvedOutputStages = async (
   context: ResolvedOutputContext,
   block: CommittedBlock,
-  onPublication?: (
-    stepIndex: number,
-    measurement: CompleteSignedTransactionMeasurement,
-  ) => void,
 ) => {
   const { harness, contracts, steps, catalogue, category } = context;
   const references: UTxO[] = [];
@@ -101,7 +94,6 @@ export const makeResolvedOutputStages = async (
       label: `${FAMILY}-${index.toString()}`,
     });
     references.push(published.utxo);
-    onPublication?.(index, published.publicationMeasurement);
   }
   const certificateReference = (
     await publishPlainReferenceScriptUtxo({

@@ -2,8 +2,6 @@ import { vi } from "vitest";
 
 import { type FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -45,7 +43,7 @@ export const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "77".repeat(28),
   category: "invalidRange",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 export const context = {
@@ -88,9 +86,7 @@ export const base = ({
 }: {
   readonly preflightFailure?: Error;
 } = {}): FraudProofFamilyWorkflowAdapter => ({
-  adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
   category: "invalidRange",
-  safety: FRAUD_PROOF_WORKFLOW_SAFETY,
   prepare: vi.fn(async () => ({ proofCbor: "proof-from-public-da" })),
   observe: vi.fn(async () => ({
     kind: "action_required" as const,
@@ -126,7 +122,6 @@ export const prerequisite = ({
 }: {
   readonly satisfied?: boolean;
 } = {}): ProofChunkPrerequisitePort<"invalidRange"> => ({
-  portVersion: PROOF_CHUNK_PREREQUISITE,
   category: "invalidRange",
   classifyDirectCapacityFailure: vi.fn((cause: unknown) => {
     if (

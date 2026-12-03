@@ -19,13 +19,11 @@ import {
   type VerifiedWatcherDeploymentIdentity,
   type WatcherDeploymentAvailabilityChallengeAuthority,
 } from "./deployment-identity.parse-trust-roots.js";
-import { assertVerifiedWatcherDeploymentIdentity } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 
 /** Exact applied scripts from the already verified deployment manifest. */
 export const watcherDeploymentAppliedScriptHashes = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): Readonly<Record<string, string>> => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     appliedScriptHashesByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.appliedScriptHashes")
@@ -40,7 +38,6 @@ export const watcherDeploymentAppliedScriptHashes = (
 export const watcherDeploymentAvailabilityChallengeAuthority = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): WatcherDeploymentAvailabilityChallengeAuthority => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     availabilityChallengeAuthorityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.availabilityChallenge")
@@ -51,7 +48,9 @@ export const watcherDeploymentAvailabilityChallengeAuthority = (
 export const watcherDeploymentAvailabilityChallengeAuthorityOptional = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): WatcherDeploymentAvailabilityChallengeAuthority | undefined => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
+  if (!signedManifestByDeploymentIdentity.has(identity)) {
+    fail("invalid_field", "$.verifiedDeploymentIdentity.manifest");
+  }
   return availabilityChallengeAuthorityByDeploymentIdentity.get(identity);
 };
 
@@ -59,7 +58,6 @@ export const watcherDeploymentAvailabilityChallengeAuthorityOptional = (
 export const watcherDeploymentDaConfig = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): DeploymentManifestDa => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   const signed =
     signedManifestByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.manifest");
@@ -74,7 +72,6 @@ export const watcherDeploymentDaConfig = (
 export const watcherDeploymentReleaseFinalityAuthority = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): FraudProofReleaseFinalityAuthority => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     releaseFinalityAuthorityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.releaseFinality")
@@ -89,7 +86,6 @@ export const watcherDeploymentReleaseFinalityAuthority = (
 export const watcherDeploymentReleaseFinalityPolicy = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): VerifiedFraudProofReleaseFinalityPolicy => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     releaseFinalityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.releaseFinality")
@@ -104,7 +100,6 @@ export const watcherDeploymentReleaseFinalityPolicy = (
 export const watcherDeploymentReleaseEconomicsAuthority = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): FraudProofReleaseEconomicsAuthority => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     releaseEconomicsAuthorityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.releaseEconomics")
@@ -119,7 +114,6 @@ export const matchesWatcherSignedDeploymentManifest = (
   identity: VerifiedWatcherDeploymentIdentity,
   manifest: unknown,
 ): boolean => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   const signed =
     signedManifestByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.manifest");

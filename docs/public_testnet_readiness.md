@@ -225,10 +225,10 @@ Every contract item merges before the validator freeze.
   [economics decision](midgard/decisions/0002-canonical-v1-goal-economics-and-margins.md)
   is:
 
-  | Role                                         | Floor                                                                                                                       |
-  | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-  | midgard-node (operator)                      | ≥ 32 GiB RAM, ≥ 16 vCPU (2026 gaming-PC class), NVMe storage                                                                |
-  | DA committee node, midgard-watcher, Postgres | sized from measured prover and stress usage plus ≥ 2× headroom; the §5.1 ceilings are containment caps, not recommendations |
+  | Role                                       | Floor                                                                                                                       |
+  | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+  | mg-sequencer (operator)                    | ≥ 32 GiB RAM, ≥ 16 vCPU (2026 gaming-PC class), NVMe storage                                                                |
+  | DA committee node, mg-challenger, Postgres | sized from measured prover and stress usage plus ≥ 2× headroom; the §5.1 ceilings are containment caps, not recommendations |
 
   Bounded-stress results refine the non-node role sizing but cannot lower the
   node floor.
@@ -239,8 +239,8 @@ Every contract item merges before the validator freeze.
   reference-script, admin and release keys. Never take seeds from arguments.
 - **Action map.** In progress. `HTTP_ROUTE_ACTIONS`
   (`demo/mg-sequencer/src/commands/http/routes.ts`) classes every HTTP route
-  public, peer or admin, and the ingress refuses any other. Admin mutations
-  (`/init`, `/commit`, `/logBlocksDB`, `/logGlobals`) need a signed request;
+  public or admin, and the ingress refuses any other. Admin mutations
+  (`/init`, `/commit`, `/logGlobals`) need a signed request;
   admin reads need the admin key (`listen-admin-access.ts`). Open: classify
   every CLI command and test the route graph.
 - **Request limits.** In progress. Bound request bodies, content types, per-IP
@@ -248,8 +248,7 @@ Every contract item merges before the validator freeze.
   `/tx/evaluate`, and prove the bounds with a load test. The app limits every
   route per client (an IPv4 address or IPv6 /56) in fixed-memory hashed
   buckets, `/submit` per transaction and per /24 or /48 as well, and the other
-  public routes globally, with stricter classes for `/tx/evaluate` and batch
-  status and separate health and admin classes (`9b6994157`, `10fcf75c8`). The
+  public routes globally, with separate health and admin classes (`9b6994157`, `10fcf75c8`). The
   submit load harness is in the tree; a load-test result on the release
   revision is open.
 - **Log redaction.** Open. Public routes never log raw CBOR or request bodies.

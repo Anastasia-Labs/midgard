@@ -13,12 +13,12 @@ import {
  * not protocol parameters: a 25,600-byte tier, a 6/5 multiplier per tier and
  * a 204,800-byte per-transaction maximum (cardano-ledger Conway).
  */
-export const CONWAY_REFERENCE_SCRIPT_FEE_TIER_BYTES = 25_600n;
-export const CONWAY_REFERENCE_SCRIPT_FEE_MULTIPLIER = Object.freeze({
+const CONWAY_REFERENCE_SCRIPT_FEE_TIER_BYTES = 25_600n;
+const CONWAY_REFERENCE_SCRIPT_FEE_MULTIPLIER = Object.freeze({
   numerator: 6n,
   denominator: 5n,
 });
-export const CONWAY_MAXIMUM_REFERENCE_SCRIPTS_SIZE_BYTES = 204_800n;
+const CONWAY_MAXIMUM_REFERENCE_SCRIPTS_SIZE_BYTES = 204_800n;
 
 const CONWAY_FIELDS = 31;
 

@@ -1,6 +1,6 @@
-/** Claim preparation and artifact validation read their pre-state ledger
- * from the block's one walk, which the validation-trace detector advanced:
- * after detection, preparing and validating a claim walks none of the
+/** Claim preparation reads its pre-state ledger from the block's one walk,
+ * which the validation-trace detector advanced: after detection, preparing a
+ * claim walks none of the
  * block's steps again and builds no trie the size of the predecessor
  * ledger, however large it is and however late the event's step. Each claim
  * still matches the one built from its own pre-state rebuilt from scratch,
@@ -11,10 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { encodeValidationTraceDisputeArtifact } from "../src/validation-trace-dispute/artifact.js";
 import { buildValidationTraceClaimMaterial } from "../src/validation-trace-dispute/claim-material.js";
-import {
-  prepareValidationTraceArtifact,
-  validateValidationTraceArtifact,
-} from "../src/validation-trace-dispute/detected-claim.js";
+import { prepareValidationTraceArtifact } from "../src/validation-trace-dispute/detected-claim.js";
 import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
@@ -48,8 +45,8 @@ const detect = async (block: Block) => {
   return classification;
 };
 
-/** Trie leaves preparing and then validating each failing event's claim
- * cost after detection, by the event's step. */
+/** Trie leaves preparing each failing event's claim costs after detection,
+ * by the event's step. */
 const claimLeavesByStep = async (block: Block) => {
   const classification = await detect(block);
   const claim = {
@@ -63,14 +60,9 @@ const claimLeavesByStep = async (block: Block) => {
       selected.subjectEventKeyCbors[0]!,
     )!.value.step_index;
     const { leaves } = await trieLeaves(async () => {
-      const artifact = await prepareValidationTraceArtifact({
+      await prepareValidationTraceArtifact({
         ...claim,
         classification: { ...classification, selected },
-      });
-      await validateValidationTraceArtifact({
-        ...claim,
-        classification: { ...classification, selected },
-        artifact,
       });
     });
     byStep.set(step, leaves);
@@ -90,7 +82,7 @@ const SPENDS = ["passing", "failing", "passing", "failing"] as const;
 const FILLER = 300;
 
 describe("validation-trace dispute claim: the detector's walk serves the claim", () => {
-  it("walks no step of the block again to prepare and validate each claim", async () => {
+  it("walks no step of the block again to prepare each claim", async () => {
     const [small, large] = await Promise.all([
       plutusExecutionEventsBlockFixture(SPENDS),
       plutusExecutionEventsBlockFixture(SPENDS, {

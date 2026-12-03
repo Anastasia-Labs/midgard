@@ -2,26 +2,6 @@ import { Trie } from "@aiken-lang/merkle-patricia-forestry";
 import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 
 /**
- * The deepest branch level at which the L1 envelope still admits the proof,
- * derived from a MEASURED transaction at a measured branch depth plus the
- * measured constant marginal cost of one further level.
- */
-export const membershipProofBranchLevelByteCeiling = ({
-  measuredTransactionBytes,
-  measuredBranchLevels,
-  l1MaxTxSize,
-}: {
-  readonly measuredTransactionBytes: number;
-  readonly measuredBranchLevels: number;
-  readonly l1MaxTxSize: number;
-}): number =>
-  measuredBranchLevels +
-  Math.floor(
-    (l1MaxTxSize - measuredTransactionBytes) /
-      PROOF_TRANSACTION_BRANCH_LEVEL_BYTES,
-  );
-
-/**
  * The deepest branch level reachable by an adversary willing to spend `2^n`
  * digest evaluations. Forcing a branch at level `i` means finding a key whose
  * hashed path agrees with the challenged transaction's path on `i` chosen
@@ -106,9 +86,7 @@ export const membershipProofShape = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Adversarial MPF membership-proof depth (family output 5, axis 1)
-// ---------------------------------------------------------------------------
 //
 // Every family's step-01 redeemer carries `tx_membership_proof`, and that proof
 // is the only part of a fault proof whose size an adversary controls by
@@ -134,18 +112,10 @@ export const membershipProofShape = async ({
 // `membershipProofBranchLevelsReachableWithWork`.
 export const ADVERSARIAL_MEMBERSHIP_PROOF_BRANCH_LEVELS = 5;
 
-// Marginal CBOR cost of one additional `branch` proof step. Measured, and
-// re-measured by `tests/max-proof-fit-membership-depth.test.ts` rather than
-// assumed: the MPF proof encoding is a definite list of fixed-shape steps, so
-// the cost per level is exactly constant.
-export const MPF_BRANCH_PROOF_STEP_CBOR_BYTES = 139;
-
-// Marginal cost of one additional forced branch level in the COMPLETE SIGNED
-// step-01 transaction, which is what the L1 envelope actually measures. It is
-// not the MPF CBOR figure above: the proof reaches the chain as Plutus data in
-// the step redeemer, and that representation is roughly twice the size of the
-// library's own compact CBOR. Measured end to end by
-// `submit-init-emulator-max-proof-fit.test.ts` at two real depths, not derived.
+// Marginal bytes of one more forced branch level in the complete signed
+// step-01 transaction, which is what the L1 envelope measures. The proof is
+// carried as Plutus data in the step redeemer, about twice the size of the MPF
+// library's compact CBOR. Measured, not derived.
 export const PROOF_TRANSACTION_BRANCH_LEVEL_BYTES = 276;
 
 const MPF_PATH_NIBBLES = 64;

@@ -26,7 +26,6 @@ import {
   commitCountedRootProgram,
   ROOT_DOMAINS,
 } from "../src/transition-trace.js";
-import { opensEventHistoryCommitment } from "../src/user-events/history-proof.js";
 import {
   AU_WITHDRAWALS_PHAS_ROOT,
   AU_WITHDRAWALS_ROOT,
@@ -54,7 +53,6 @@ import {
   HASH_FORGED_SIGNATURE_WITHDRAWAL_CONTENT,
   HEADER_END_TIME,
   HEADER_START_TIME,
-  HISTORY_COMMITMENT,
   HISTORY_OPENING_CBOR,
   HISTORY_PAYLOAD,
   KEY_AUTHENTIC_WITHDRAWAL_ID,
@@ -331,20 +329,6 @@ describe("withdrawal retained history opening", () => {
         Data.to(opening, FabricatedWithdrawalAuthenticContentOpening),
       ),
     ).toBe(HISTORY_OPENING_CBOR);
-    expect(
-      opensEventHistoryCommitment(
-        HISTORY_COMMITMENT,
-        HISTORY_PAYLOAD,
-        ORIGINAL_ASSETS,
-      ),
-    ).toBe(true);
-    expect(
-      opensEventHistoryCommitment(
-        HISTORY_COMMITMENT,
-        HISTORY_PAYLOAD,
-        new Map([["", new Map([["", 1n]])]]),
-      ),
-    ).toBe(false);
   });
   it("classifies timing independently of content fidelity", () => {
     for (const time of [HEADER_START_TIME, HEADER_END_TIME + 1n]) {

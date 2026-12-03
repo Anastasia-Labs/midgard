@@ -1,6 +1,5 @@
 import { isAbsolute, normalize } from "node:path";
 
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import {
   type DeploymentManifestAvailabilityChallenge,
   parseDeploymentManifestAvailabilityChallenge,
@@ -263,7 +262,6 @@ export const parseNativeLedgerConfig = (
 export const contractDeploymentManifestConfig = (
   contractDeploymentInfo: Record<string, unknown>,
 ): {
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly network: string;
   readonly daRetentionDays: number;
   readonly finalityDepth: number;
@@ -278,7 +276,6 @@ export const contractDeploymentManifestConfig = (
     );
   }
   return {
-    consensusProfile: verified.consensusProfile,
     network: verified.network,
     // The retention window is part of the verified deployment identity.
     daRetentionDays: verified.da.transportProfile.retentionDays,

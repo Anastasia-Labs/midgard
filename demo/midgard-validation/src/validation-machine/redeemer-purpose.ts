@@ -31,23 +31,6 @@ export function redeemerTagForPurposeKind(
   }
 }
 
-export const purposeKindForRedeemerTag = (
-  redeemerTag: number,
-): MidgardPurposeKind | null => {
-  switch (redeemerTag) {
-    case 0:
-      return 0;
-    case 1:
-      return 1;
-    case 3:
-      return 2;
-    case 6:
-      return 3;
-    default:
-      return null;
-  }
-};
-
 export const redeemerPointerMatchesPurpose = (input: {
   readonly purposeKind: number;
   readonly purposeIndex: bigint;

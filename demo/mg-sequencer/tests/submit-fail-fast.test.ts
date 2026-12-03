@@ -2,7 +2,7 @@
  * The stateless fail-fast checks over real HTTP on a real
  * database: a tx Phase A rejects (here a bad signature, a fee under the
  * minimum, a foreign network) or whose validity has passed is
- * refused by `/submit` with validation's code and by `/peer/txs` as refused,
+ * refused by `/submit` with validation's code and by peer gossip as refused,
  * answered while the database refuses every connection, and never stored.
  */
 

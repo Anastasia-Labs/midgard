@@ -9,6 +9,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   environmentSummaryLength,
   environmentSummaryMatches,
@@ -26,7 +27,6 @@ import {
 import {
   type MidgardCekCoreStepWitness,
   MidgardCekErrorCodes,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 import { verifyReturnCaseConstant } from "./cek-machine.verify-case-constant.js";
 import { applyBuiltinResult } from "./cek-machine.verify-lookup.js";

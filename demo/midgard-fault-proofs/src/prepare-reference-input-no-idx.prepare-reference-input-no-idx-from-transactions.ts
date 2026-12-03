@@ -27,7 +27,7 @@ import {
  * Locates an out-of-range reference input: an input whose producing transaction
  * IS present in the block, but whose `output_index` is >= that producing
  * transaction's output count. Honours an explicit
- * `--bad-tx-id`/`--bad-reference-input-index` selection when supplied, otherwise
+ * `badTxId`/`--bad-reference-input-index` selection when supplied, otherwise
  * scans for the first offending pair.
  */
 const selectOffendingReferenceInput = ({
@@ -67,10 +67,10 @@ const selectOffendingReferenceInput = ({
   };
 
   if (badTxId !== undefined) {
-    const normalized = parseHex(badTxId, "--bad-tx-id", 32);
+    const normalized = parseHex(badTxId, "badTxId", 32);
     const badTx = decoded.find((tx) => tx.nodeTxId === normalized);
     if (badTx === undefined) {
-      throw new Error(`--bad-tx-id ${normalized} not found in the block.`);
+      throw new Error(`badTxId ${normalized} not found in the block.`);
     }
     if (badReferenceInputIndex !== undefined) {
       if (badReferenceInputIndex >= badTx.referenceInputs.length) {
@@ -107,7 +107,7 @@ const selectOffendingReferenceInput = ({
       }
     }
     throw new Error(
-      `--bad-tx-id ${normalized} has no out-of-range reference input; specify a different tx.`,
+      `badTxId ${normalized} has no out-of-range reference input; specify a different tx.`,
     );
   }
 
@@ -206,14 +206,14 @@ export const prepareReferenceInputNoIdxFromTransactions = async ({
       : (() => {
           const value = parseHex(
             expectedTransactionsRoot,
-            "--expected-transactions-root",
+            "expectedTransactionsRoot",
             32,
           );
           return { value, matches: value === committedTransactionsRoot };
         })();
   if (expectedCheck !== undefined && !expectedCheck.matches) {
     throw new Error(
-      `Reconstructed raw transactions root ${transactionsRoot} commits to counted root ${committedTransactionsRoot}, which does not match --expected-transactions-root ${expectedCheck.value}. The prepared proofs would not verify against this block.`,
+      `Reconstructed raw transactions root ${transactionsRoot} commits to counted root ${committedTransactionsRoot}, which does not match expectedTransactionsRoot ${expectedCheck.value}. The prepared proofs would not verify against this block.`,
     );
   }
 

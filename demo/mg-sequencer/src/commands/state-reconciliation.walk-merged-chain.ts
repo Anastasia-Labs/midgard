@@ -24,10 +24,6 @@ export type StateReconciliationInput = {
   readonly attempts?: number;
 };
 
-// ---------------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------------
-
 const JOURNAL_STATUS = PendingBlockFinalizationsDB.OwnBlockStatus;
 
 /** The journal's block is applied or folded. */
@@ -152,10 +148,6 @@ export const skipCheck = (
   inFlight: [],
   notes: [],
 });
-
-// ---------------------------------------------------------------------------
-// Derived context shared by the checks
-// ---------------------------------------------------------------------------
 
 type MergedWalk = {
   readonly headers: ReadonlySet<string>;

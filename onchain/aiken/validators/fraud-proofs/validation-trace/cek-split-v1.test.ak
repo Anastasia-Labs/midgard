@@ -135,9 +135,7 @@ fn prover_continue_tx(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Shared fixtures
-// ---------------------------------------------------------------------------
 
 const h_a = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -945,9 +943,7 @@ fn fixture_of_kind(kind: Int) -> CekStepFixtureV1 {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Resolution and prepared states
-// ---------------------------------------------------------------------------
 
 fn resolution(f: CekStepFixtureV1) -> ValidationResolutionStateV1 {
   ValidationResolutionStateV1 {
@@ -994,9 +990,7 @@ fn winning_output() -> Data {
   output
 }
 
-// ---------------------------------------------------------------------------
 // Wire-layout goldens
-// ---------------------------------------------------------------------------
 
 type PrepareWireMirrorV1 {
   PrepareSelectedMirror {
@@ -1239,9 +1233,7 @@ test every_kind_commits_to_the_prepared_evidence_hash() {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Prepare vectors
-// ---------------------------------------------------------------------------
 
 fn run_prepare(
   f: CekStepFixtureV1,
@@ -1353,9 +1345,7 @@ test prepare_refuses_a_value_and_mint_phase_state() fail {
   run_prepare(foreign, group_with_slot(0), 0, expected_prepared_output(foreign))
 }
 
-// ---------------------------------------------------------------------------
 // Semantic vectors: each validator on its honest kind, then on the others
-// ---------------------------------------------------------------------------
 
 fn run_finish(
   base: PreparedValidationResolutionStateV1,
@@ -1596,16 +1586,18 @@ fn run_context_step(
     0,
     transition,
     auxiliary_data,
-    cek_semantics.verify_cek_context_step_semantics_v1(
-      base.resolution.pre_state,
-      transition,
-      auxiliary,
-      field_door.MachineFieldDoorV1 {
-        reference_inputs: tx.reference_inputs,
-        certificate_policy_id: fixture.test_certificate_policy_id,
-      },
-      test_l1_slot_config,
-    ),
+    fn(pre) {
+      cek_semantics.verify_cek_context_step_semantics_v1(
+        pre,
+        transition,
+        auxiliary,
+        field_door.MachineFieldDoorV1 {
+          reference_inputs: tx.reference_inputs,
+          certificate_policy_id: fixture.test_certificate_policy_id,
+        },
+        test_l1_slot_config,
+      )
+    },
     fixture.own_out_ref(),
     tx,
   )
@@ -3205,10 +3197,8 @@ test bounded_context_stage9_item_bind_refuses_another_item() fail {
   run_stage9_item_bind(fn(_) { stage9_item_control(1) })
 }
 
-/// The context-binding wire the SDK binder is checked against: prepared, work
-/// witness, transaction ID, auxiliary, bound and staged. The SDK fixtures
-/// `cek-context-binding.json` (normal) and `cek-context-binding-forced.json`
-/// hold these exact bytes.
+/// The context-binding wire: prepared, work witness, transaction ID,
+/// auxiliary, bound and staged.
 fn context_binding_wire(f: CekStepFixtureV1) -> Data {
   let staged = context_staged_fixture(f)
   let prepared_data: Data = prepared(f)
@@ -3228,12 +3218,12 @@ fn context_binding_wire(f: CekStepFixtureV1) -> Data {
   )
 }
 
-test bounded_context_binding_wire_matches_sdk() {
+test bounded_context_binding_wire_is_pinned() {
   let vector = context_binding_wire(context_step_fixture())
   blake2b_256(cbor.serialise(vector)) == #"a66cdb35e3859293b52cab5d69f51a68e45a1ed5ad85a6e69f46707716063719"
 }
 
-test bounded_context_binding_wire_matches_sdk_for_a_normal_source() {
+test bounded_context_binding_wire_is_pinned_for_a_normal_source() {
   let f = context_step_fixture()
   let vector = context_binding_wire(
     CekStepFixtureV1 {
@@ -3247,9 +3237,7 @@ test bounded_context_binding_wire_matches_sdk_for_a_normal_source() {
   blake2b_256(cbor.serialise(vector)) == #"6d4cd3dd905defae44264ee450434a3e80bbd7aad7966d7acd174a5f33ad65d1"
 }
 
-// ---------------------------------------------------------------------------
 // Stage 8: the mixed-width mint ordering closure at the deployed validator
-// ---------------------------------------------------------------------------
 //
 // Stage 6 appends the mint leaves in strictly ascending (policy id, asset
 // name) byte order, the order of the execution context's mint map. The fold
@@ -3746,9 +3734,7 @@ test context_mint_item_refuses_a_forged_successor_at_settlement() fail {
     )
 }
 
-// ---------------------------------------------------------------------------
 // Redeemer ledger order in the split redeemer select
-// ---------------------------------------------------------------------------
 //
 // Two purposes on the execution frontier, spend at 0 and mint at 1. The
 // witness list holds the mint redeemer before the spend redeemer, the
@@ -4393,9 +4379,7 @@ test redeemer_select_finish_refuses_a_successor_that_keeps_the_bound() fail {
   run_redeemer_select_finish(2)
 }
 
-// ---------------------------------------------------------------------------
 // Census: who funds and who signs each move
-// ---------------------------------------------------------------------------
 //
 // Each hop runs inside its honest chain with only its own transaction
 // reshaped. A lone thread input pays up to the cap and no more; beside another

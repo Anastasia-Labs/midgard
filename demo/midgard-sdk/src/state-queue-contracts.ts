@@ -106,7 +106,7 @@ export const buildStateQueueValidator = (
       ),
       (cause) =>
         new Error(
-          `Failed to encode active-operators address for state_queue mint parameters: ${String(cause)}`,
+          `Failed to encode active-operators address for state_queue commit yield parameters: ${String(cause)}`,
         ),
     );
     const { blueprint, network, referenceScriptAuthPolicyId } = params;
@@ -116,14 +116,6 @@ export const buildStateQueueValidator = (
     const mintParameters = [
       params.hubOraclePolicyId,
       params.correctionLockScriptHash,
-      params.activeOperatorsPolicyId,
-      activeOperatorsAddress,
-      params.retiredOperatorsPolicyId,
-      params.schedulerPolicyId,
-      params.fraudProofPolicyId,
-      params.settlementPolicyId,
-      params.daVerifierScriptHash,
-      mAvailabilityPolicyId,
       referenceScriptAuthPolicyId,
     ] as const;
     const mintingScriptCBOR = yield* tryBuild(
@@ -166,7 +158,6 @@ export const buildStateQueueValidator = (
           minting.policyId,
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
-          params.activeOperatorsPolicyId,
           activeOperatorsAddress,
           params.schedulerPolicyId,
           params.daVerifierScriptHash,

@@ -18,7 +18,7 @@ string.
 `;
 
 /** Exit code when a running follower holds the store's writer lease. */
-export const EXIT_STORE_LOCKED = 4;
+const EXIT_STORE_LOCKED = 4;
 
 export type ResetArguments = Readonly<
   | { adapter: "postgres"; connectionString: string }

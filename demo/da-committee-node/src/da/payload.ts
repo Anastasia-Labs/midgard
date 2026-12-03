@@ -2,8 +2,6 @@ export {
   type DaPayloadCountSet,
   type DaPayloadRootSet,
   DaPayloadValidationError,
-  type DaPayloadVerificationTimingOptions,
-  type DaPayloadVerificationTimingStage,
   headerCommittedCounts,
   headerCommittedRoots,
   type PayloadVerificationOptions,

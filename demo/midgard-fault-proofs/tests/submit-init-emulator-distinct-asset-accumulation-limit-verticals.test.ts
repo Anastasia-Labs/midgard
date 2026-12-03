@@ -6,12 +6,7 @@
  * another coordinate, or for a transaction within the bound, convicts, as
  * does one recording a value reason ranked after the crossing.
  */
-import {
-  outRefLabel,
-  screenMidgardForcedTxAdmission,
-} from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
+import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -21,12 +16,12 @@ import {
   requireConvictingDistinctAssetAccumulationLimitProof,
 } from "../src/distinct-asset-accumulation-limit/prover.js";
 import { DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK } from "../src/distinct-asset-accumulation-limit/workflow.js";
+import { convictDirectWalk } from "./support/direct-walk-conviction.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import {
@@ -38,7 +33,6 @@ import {
   rejectedFor,
   setupDistinctAssetScenario,
 } from "./support/distinct-asset-accumulation-limit-emulator.subject.js";
-import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 
 const SPENT = Array.from({ length: 10 }, () => 1_536);
@@ -96,50 +90,15 @@ const crossingOf = async (shape: DistinctAssetSubjectShape) => {
 };
 
 /** Drives a convicting thread to its terminal and checks the token. */
-const convictAndCheck = async (
+const convictAndCheck = (
   shape: DistinctAssetSubjectShape,
   source: DistinctAssetSource,
-  label: string,
-) => {
-  const harness = await makeDirectWalkHarness(
-    DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK,
-  );
-  const scenario = await setupDistinctAssetScenario({
-    harness,
-    shape,
-    source,
-  });
-  const references = await publishDirectWalkRoles(
-    harness,
-    DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK,
-  );
-  const run = await driveDirectWalkThread({
+) =>
+  convictDirectWalk({
     walk: DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK,
     prepare: prepareDistinctAssetAccumulationLimitProof,
-    harness,
-    scenario,
-    references,
+    setup: (harness) => setupDistinctAssetScenario({ harness, shape, source }),
   });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`DAAL ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  const token = await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  expect(outRefLabel(token)).toBe(outcome.fraudProofOutRef);
-  expect(Data.from(token.datum!, SDK.FraudProofTokenDatum)).toStrictEqual({
-    fraud_prover: harness.proverSigner.paymentKeyHash,
-  });
-  for (const step of harness.direct.steps)
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(step.spendingScriptAddress, run.unit),
-    ).resolves.toHaveLength(0);
-  return { harness, scenario, run };
-};
 
 describe("distinct-asset-accumulation-limit crossings", () => {
   it("names each arm's first refused entry the way the node's classifier does", async () => {
@@ -175,11 +134,9 @@ describe("distinct-asset-accumulation-limit crossings", () => {
 
 describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction crossing in its inputs and removes its block", async () => {
-    const { harness, scenario, run } = await convictAndCheck(
-      INPUT_CROSSING,
-      { kind: "normal" },
-      "A-N input",
-    );
+    const { harness, scenario, run } = await convictAndCheck(INPUT_CROSSING, {
+      kind: "normal",
+    });
     expect(run.prepared.crossing).toStrictEqual({
       kind: "input",
       inputIndex: 12n,
@@ -193,11 +150,7 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
   }, 1_800_000);
 
   it("A-N: convicts an accepted transaction crossing in an output's later policy", async () => {
-    const { run } = await convictAndCheck(
-      OUTPUT_CROSSING,
-      { kind: "normal" },
-      "A-N output",
-    );
+    const { run } = await convictAndCheck(OUTPUT_CROSSING, { kind: "normal" });
     expect(run.prepared.crossing).toStrictEqual({
       kind: "output",
       outputIndex: 1n,
@@ -206,11 +159,7 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
   }, 1_800_000);
 
   it("A-N: convicts an accepted transaction crossing in its mint", async () => {
-    const { run } = await convictAndCheck(
-      MINT_CROSSING,
-      { kind: "normal" },
-      "A-N mint",
-    );
+    const { run } = await convictAndCheck(MINT_CROSSING, { kind: "normal" });
     expect(run.prepared.crossing).toStrictEqual({
       kind: "mint",
       mintIndex: 512n,
@@ -218,11 +167,10 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance crossing in its inputs", async () => {
-    await convictAndCheck(
-      admissible(INPUT_CROSSING),
-      { kind: "forced", verdict: "ForcedTxValid" },
-      "A-F",
-    );
+    await convictAndCheck(admissible(INPUT_CROSSING), {
+      kind: "forced",
+      verdict: "ForcedTxValid",
+    });
   }, 1_800_000);
 
   it("R-F: convicts a forced rejection recording this arm for a transaction within the bound", async () => {
@@ -231,7 +179,6 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
       rejectedFor({
         InputAssetAccumulationLimit: { input_index: 0n, asset_index: 0n },
       }),
-      "R-F false",
     );
     expect(run.prepared.crossing).toBe(null);
   }, 1_800_000);
@@ -247,7 +194,6 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
         rejectedFor({
           InputAssetAccumulationLimit: { input_index, asset_index: 1_024n },
         }),
-        "R-F coordinate",
       );
     },
     1_800_000,
@@ -257,7 +203,6 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       admissible(MINT_CROSSING),
       rejectedFor("ValueNotPreserved"),
-      "R-F later reason",
     );
     expect(run.prepared.crossing).toStrictEqual({
       kind: "mint",

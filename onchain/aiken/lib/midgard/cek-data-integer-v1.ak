@@ -419,19 +419,8 @@ pub fn decode_control_v1(control_cbor: ByteArray) -> CekDataIntegerControlV1 {
   control
 }
 
-pub fn next_source_span_v1(
-  control: CekDataIntegerControlV1,
-  source_end: Int,
-) -> Option<cek_source_blob_v1.CekSourceBlobSpanV1> {
-  if control_is_well_formed(control) {
-    prevalidated_next_source_span(control, source_end)
-  } else {
-    None
-  }
-}
-
-/// Same span selection after an earlier gate authenticated the complete
-/// canonical control, including every nested scalar/blob/hash state.
+/// The next source span of `control`, which the caller has already checked
+/// with `control_is_well_formed`.
 pub fn prevalidated_next_source_span(
   control: CekDataIntegerControlV1,
   source_end: Int,

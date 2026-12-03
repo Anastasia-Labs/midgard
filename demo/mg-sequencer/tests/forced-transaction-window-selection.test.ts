@@ -75,7 +75,6 @@ const forcedEntry = (
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict: "ForcedTxValid",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }).pipe(Effect.orDie);
     return {
       [ForcedTransactionsDB.Columns.TX_ORDER_ID]: Buffer.from(

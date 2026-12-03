@@ -1,19 +1,16 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { CML } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import { createWorkflowReconciliationPermitController } from "../../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
 import { COMPLETE_CANONICAL_REPLAY } from "../../src/workflow/complete-replay.replay-context-identity.js";
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { createCursorFamilyWorkflowAdapter } from "../../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import {
   cursorFamilyObservation,
   type CursorFamilySpec,
 } from "../../src/workflow/cursor-family-state.js";
-import {
-  createFraudProofFamilyAuthenticatedL1TerminalVerifier,
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-} from "../../src/workflow/family-l1-observation.js";
+import { createFraudProofFamilyAuthenticatedL1TerminalVerifier } from "../../src/workflow/family-l1-observation.js";
 import {
   HEADER_CLASSIFIER,
   HEADER_DECISION,
@@ -25,7 +22,6 @@ import {
   normalizeWorkflowJson,
   workflowJsonDigest,
 } from "../../src/workflow/identity.js";
-import type { InstalledFraudProofCategory } from "../../src/workflow/installed-categories.js";
 import type { FraudProofRawL1FamilyStage } from "../../src/workflow/raw-l1-family-derivation.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../../src/workflow/raw-l1-publication-observation.js";
 import {
@@ -103,7 +99,7 @@ const signedTransaction = () => {
   };
 };
 export const customWorkflowRecoveryFixture = async (
-  spec: CursorFamilySpec<InstalledFraudProofCategory>,
+  spec: CursorFamilySpec<FraudProofCatalogueCategoryName>,
 ) => {
   const category = spec.category,
     built = signedTransaction();
@@ -128,7 +124,6 @@ export const customWorkflowRecoveryFixture = async (
     throw new Error("target is absent");
   });
   const l1 = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category,
     observeHeader,
     observe: async () => ({ provenance, stage: stage.value }),
@@ -144,7 +139,6 @@ export const customWorkflowRecoveryFixture = async (
     spec,
     l1,
     transactions: {
-      portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
       category,
       prepare: forbidden,
       capture: async () => ({ transaction: await capture() }),
@@ -177,7 +171,7 @@ export const customWorkflowRecoveryFixture = async (
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId,
     category,
-    target: { kind: "state_queue_header", headerHash },
+    target: { headerHash },
     decisionDigest: decision.decisionDigest,
   } as const;
   const workflowId = computeFraudProofWorkflowId(identity);

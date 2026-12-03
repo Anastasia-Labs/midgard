@@ -1,5 +1,4 @@
 import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   deploymentManifestHubOraclePolicyId,
   verifyFinalizedDeploymentManifest,
@@ -317,7 +316,6 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
           kind: "manifest",
           hubOraclePolicyId:
             deploymentManifestHubOraclePolicyId(deploymentManifest),
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         });
         const check = yield* queue
           .provide(retentionCheckProgram(120_000))

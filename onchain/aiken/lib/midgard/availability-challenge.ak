@@ -374,8 +374,9 @@ pub fn parameters_are_canonical_v1(parameters: ParametersV1) -> Bool {
     parameters.max_settlement_fee_lovelace > 0,
     parameters.max_close_fee_lovelace > 0,
     parameters.max_timeout_fee_lovelace > 0,
-    maximum_publications * parameters.max_publication_fee_lovelace + geometry.max_tranche_count * parameters.max_settlement_fee_lovelace + parameters.max_close_fee_lovelace < parameters.challenger_bond_lovelace,
-    maximum_publications * parameters.max_publication_fee_lovelace + geometry.max_tranche_count * parameters.max_settlement_fee_lovelace + parameters.max_timeout_fee_lovelace < parameters.challenger_bond_lovelace,
+    maximum_publications * parameters.max_publication_fee_lovelace + geometry.max_tranche_count * parameters.max_settlement_fee_lovelace + terminal_accumulator_reserve_lovelace_v1(
+      parameters,
+    ) < parameters.challenger_bond_lovelace,
   }
 }
 
@@ -388,10 +389,7 @@ fn descriptors_are_canonical_v1(
   expected_offset: Int,
 ) -> Bool {
   when descriptors is {
-    [] -> and {
-        expected_offset == payload_byte_length,
-        expected_index == ceil_div(payload_byte_length, tranche_byte_length),
-      }
+    [] -> expected_offset == payload_byte_length
     [descriptor, ..rest] -> {
       let remaining = payload_byte_length - expected_offset
       let expected_length = if remaining < tranche_byte_length {
@@ -431,7 +429,6 @@ pub fn commitment_is_canonical_v1(
     response_window_ms_v1(commitment.payload_byte_length) != None,
     parameters_are_canonical_v1(authenticated_parameters),
     commitment.response_geometry == authenticated_parameters.response_geometry,
-    list.length(commitment.tranche_descriptors) <= commitment.response_geometry.max_tranche_count,
     descriptors_are_canonical_v1(
       commitment.tranche_descriptors,
       commitment.payload_byte_length,
@@ -512,10 +509,7 @@ pub fn tranche_initial_lovelaces_v1(
 ) -> Option<List<Int>> {
   let descriptors = commitment.tranche_descriptors
   let descriptor_count = list.length(descriptors)
-  if or {
-    !commitment_is_canonical_v1(commitment, parameters),
-    descriptor_count <= 0,
-  } {
+  if !commitment_is_canonical_v1(commitment, parameters) {
     None
   } else {
     let terminal_reserve = terminal_accumulator_reserve_lovelace_v1(parameters)
@@ -539,30 +533,6 @@ pub fn tranche_initial_lovelaces_v1(
         0,
       ),
     )
-  }
-}
-
-/// Deterministic exact split of the challenger bond. Every tranche first gets
-/// its worst-case publication reserve, tranche zero gets the single terminal
-/// reserve, and the remaining lovelace is split with the remainder assigned to
-/// the earliest descriptors.
-pub fn tranche_initial_lovelace_v1(
-  commitment: CommitmentV1,
-  parameters: ParametersV1,
-  tranche_index: Int,
-) -> Option<Int> {
-  tranche_initial_lovelaces_v1(commitment, parameters)
-    |> option.and_then(fn(lovelaces) { list.at(lovelaces, tranche_index) })
-}
-
-pub fn terminal_accumulator_initial_lovelace_v1(
-  commitment: CommitmentV1,
-  parameters: ParametersV1,
-) -> Option<Int> {
-  if !commitment_is_canonical_v1(commitment, parameters) {
-    None
-  } else {
-    Some(terminal_accumulator_reserve_lovelace_v1(parameters))
   }
 }
 
@@ -646,7 +616,8 @@ pub fn tranche_step_accumulator_v1(
   header_hash: HeaderHash,
   tranche_index: Int,
   chunk_offset: Int,
-  chunk: ByteArray,
+  chunk_byte_length: Int,
+  chunk_hash: ByteArray,
   previous_accumulator: ByteArray,
 ) -> ByteArray {
   let step = TrancheStepV1 {
@@ -655,8 +626,8 @@ pub fn tranche_step_accumulator_v1(
     header_hash,
     tranche_index,
     chunk_offset,
-    chunk_byte_length: bytearray.length(chunk),
-    chunk_hash: blake2b_256(chunk),
+    chunk_byte_length,
+    chunk_hash,
     previous_accumulator,
   }
   let step_data: Data = step
@@ -757,7 +728,8 @@ pub fn publication_advances_active_tranche_v1(
         header_hash,
         descriptor.tranche_index,
         next_offset,
-        publication.chunk,
+        publication.chunk_byte_length,
+        publication.chunk_hash,
         accumulator,
       )
       let expected_chunk_index = ( next_offset - descriptor.start_offset ) / chunk_byte_length
@@ -775,7 +747,6 @@ pub fn publication_advances_active_tranche_v1(
         publication.previous_accumulator == accumulator,
         publication.next_accumulator == next_accumulator,
         publication_chunk_is_committed_v1(descriptor, publication),
-        carrier_output_index >= 0,
       } {
         let advanced_offset = next_offset + expected_chunk_length
         if advanced_offset == end_offset {

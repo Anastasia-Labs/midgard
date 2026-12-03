@@ -42,8 +42,7 @@
  * withdrawals.
  */
 
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -90,7 +89,10 @@ import {
   type SimUniverse,
 } from "./helpers/landed-blocks-sim.universe.js";
 import { installLedger } from "./helpers/ledger-install.js";
-import { nativeOwnerBinaryPath } from "./helpers/native-owner-binary.js";
+import {
+  nativeOwnerBinaryPath,
+  nativeOwnerBinarySha256,
+} from "./helpers/native-owner-binary.js";
 import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
@@ -137,13 +139,10 @@ const SIM_K = 6;
 const RUNS = Number(process.env.LANDED_BLOCKS_FORK_SIM_RUNS ?? "6");
 const databases = testDatabases();
 let universe: SimUniverse;
-let binarySha256: string;
+const binarySha256 = nativeOwnerBinarySha256();
 
 beforeAll(async () => {
   await prepareEventFlatDigest();
-  binarySha256 = createHash("sha256")
-    .update(await readFile(nativeOwnerBinaryPath))
-    .digest("hex");
   universe = await createSimUniverse();
 }, 600_000);
 

@@ -10,15 +10,13 @@ import {
   decodeNativeScriptsToCardano,
   type MidgardToCardanoTxEncodingOptions,
 } from "./native.decode-midgard-native-mint.js";
-import {
-  type MidgardNativeTxFull,
-  verifyMidgardNativeTxFullConsistency,
-} from "./native.validate-midgard-native-tx-canonical.js";
+import type { MidgardNativeTxFull } from "./native.validate-midgard-native-tx-canonical.js";
 import {
   decodeNativeObserversToWithdrawals,
   decodeNativeRequiredSignersToCardano,
   toCardanoNetworkId,
 } from "./native.verify-midgard-native-tx-proof-source.js";
+import { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
 import {
   EMPTY_NULL_ROOT,
   MIDGARD_POSIX_TIME_NONE,

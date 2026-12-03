@@ -960,7 +960,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
       if hash == availability_policy {
         expect spend_redeemer: availability.SpendRedeemerV1 = redeemer
         availability_validator.availability_challenge.spend(
-          hub_policy,
           reference_script_auth_policy,
           parameters(),
           Some(datum),
@@ -1012,14 +1011,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
         state_queue_validator.mint.mint(
           hub_policy,
           correction_lock_script,
-          foreign_policy,
-          address.from_script(foreign_policy),
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          Some(availability_policy),
           reference_script_auth_policy,
           mint_redeemer,
           policy,
@@ -1028,7 +1019,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
       } else if policy == availability_policy {
         expect mint_redeemer: availability.MintRedeemerV1 = redeemer
         availability_validator.availability_challenge.mint(
-          hub_policy,
           reference_script_auth_policy,
           parameters(),
           mint_redeemer,
@@ -1158,11 +1148,6 @@ fn ledger_accepts(tx: Transaction, script_count: Int) -> Bool {
     value_is_conserved(tx),
     every_redeemer_accepts(tx),
   }
-}
-
-fn output_lovelace(tx: Transaction, index: Int) -> Int {
-  expect Some(output) = list.at(tx.outputs, index)
-  assets.lovelace_of(output.value)
 }
 
 fn output_at(tx: Transaction, index: Int) -> Output {

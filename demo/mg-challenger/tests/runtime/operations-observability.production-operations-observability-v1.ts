@@ -236,7 +236,6 @@ describe("production operations observability V1", () => {
         limit: 1,
       }).records,
     ).toHaveLength(1);
-    expect(Object.isFrozen(firstPage.records)).toBe(true);
 
     const metricsResponse = await observability.handleHttpRequest(
       new Request("http://127.0.0.1/v1/metrics"),

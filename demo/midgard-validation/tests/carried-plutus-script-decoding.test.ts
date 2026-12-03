@@ -8,7 +8,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -123,8 +122,6 @@ const admit = async (spelling: Spelling) => {
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: spelling.minFeeB ?? 0n,
-    concurrency: 1,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   });
   if (!("ledgerTx" in phaseA)) return phaseA;
   const phaseB = await Effect.runPromise(

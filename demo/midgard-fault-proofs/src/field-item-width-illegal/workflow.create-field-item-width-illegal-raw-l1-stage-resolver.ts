@@ -7,14 +7,12 @@ import {
 import { PROOF_THREAD_SOURCE_KIND_FORCED } from "@al-ft/midgard-sdk/fraud-proof";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.route-fault-proof-field-grammar.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { requireManifestBoundReferenceScriptUtxo } from "../workflow/deployment-manifest-binding.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import type { FieldItemWidthIllegalContracts } from "./contracts.js";
 import {
@@ -70,118 +68,21 @@ export type LoadManifestBoundFieldItemWidthIllegalConfig = Readonly<{
   referenceScripts: FieldItemWidthIllegalReferenceScripts;
 }>;
 
-const bindReference = ({
-  binding,
-  contractName,
-  utxo,
-}: {
-  readonly binding: FraudProofWorkflowDeploymentBinding<"fieldItemWidthIllegal">;
-  readonly contractName: string;
-  readonly utxo: UTxO;
-}): UTxO =>
-  requireManifestBoundReferenceScriptUtxo({ binding, contractName, utxo });
-
-export const bindFieldItemWidthIllegalReferenceScripts = ({
-  binding,
-  referenceScripts,
-}: {
-  readonly binding: FraudProofWorkflowDeploymentBinding<"fieldItemWidthIllegal">;
-  readonly referenceScripts: FieldItemWidthIllegalReferenceScripts;
-}): FieldItemWidthIllegalReferenceScripts => {
-  const names = FIELD_ITEM_WIDTH_ILLEGAL_MANIFEST_CONTRACTS;
-  return Object.freeze({
-    step01: bindReference({
-      binding,
-      contractName: names.step01,
-      utxo: referenceScripts.step01,
-    }),
-    step02: bindReference({
-      binding,
-      contractName: names.step02,
-      utxo: referenceScripts.step02,
-    }),
-    step03: bindReference({
-      binding,
-      contractName: names.step03,
-      utxo: referenceScripts.step03,
-    }),
-    fieldPreimageCertificateMint: bindReference({
-      binding,
-      contractName: names.fieldPreimageCertificateMint,
-      utxo: referenceScripts.fieldPreimageCertificateMint,
-    }),
-    fieldGrammarCertificateSpend: bindReference({
-      binding,
-      contractName: names.fieldGrammarCertificateSpend,
-      utxo: referenceScripts.fieldGrammarCertificateSpend,
-    }),
-    witnesses: Object.freeze({
-      ...referenceScripts.witnesses,
-      computationThreadMint: bindReference({
-        binding,
-        contractName: names.computationThreadMint,
-        utxo: referenceScripts.witnesses.computationThreadMint,
-      }),
-      fraudProofMint: bindReference({
-        binding,
-        contractName: names.fraudProofMint,
-        utxo: referenceScripts.witnesses.fraudProofMint,
-      }),
-      phasMembershipWithdraw: bindReference({
-        binding,
-        contractName: names.phasMembershipWithdraw,
-        utxo: referenceScripts.witnesses.phasMembershipWithdraw,
-      }),
-    }),
-  });
-};
-
 export const createFieldItemWidthIllegalBoundConfig = (
   input: LoadManifestBoundFieldItemWidthIllegalConfig,
   binding: FraudProofWorkflowDeploymentBinding<"fieldItemWidthIllegal">,
+  fieldGrammar: FaultProofFieldGrammarDeployment,
 ): ManifestBoundFieldItemWidthIllegalConfig => {
-  const chain = binding.resolvedContracts.contracts.fieldItemWidthIllegal;
-  const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 3) {
-    throw new Error(
-      "fieldItemWidthIllegal deployment changed its three-step topology",
-    );
-  }
-  if (certificate === null) {
-    throw new Error(
-      "fieldItemWidthIllegal deployment omitted field-preimage certificate",
-    );
-  }
-  const referenceScripts = bindFieldItemWidthIllegalReferenceScripts({
-    binding,
-    referenceScripts: input.referenceScripts,
-  });
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift and a missing certificate.
+  const chain = binding.resolvedContracts.contracts.fieldItemWidthIllegal!;
+  const certificate = binding.fieldPreimageCertificate!;
   return Object.freeze({
     schemaVersion: FIELD_ITEM_WIDTH_ILLEGAL_WORKFLOW,
     lucid: input.lucid,
     signer: input.signer,
     binding,
     contracts: {
-      steps: chain.steps.map((step, index) => ({
-        ...step,
-        blueprintTitle: [
-          "fraud_proofs/field_item_width_illegal/step_01.main.spend",
-          "fraud_proofs/field_item_width_illegal/step_02.main.spend",
-          "fraud_proofs/field_item_width_illegal/step_03.main.spend",
-        ][index]!,
-        referenceOutRef: [
-          referenceScripts.step01,
-          referenceScripts.step02,
-          referenceScripts.step03,
-        ][index]!.txHash.concat(
-          "#",
-          [
-            referenceScripts.step01,
-            referenceScripts.step02,
-            referenceScripts.step03,
-          ][index]!.outputIndex.toString(),
-        ),
-      })) as unknown as FieldItemWidthIllegalContracts["steps"],
+      steps: chain.steps as unknown as FieldItemWidthIllegalContracts["steps"],
       computationThread: binding.resolvedContracts.contracts.computationThread,
       fraudProof: binding.resolvedContracts.contracts.fraudProof,
       hubOraclePolicyId: binding.contractEntries.hubOracleMint!.scriptHash,
@@ -189,13 +90,8 @@ export const createFieldItemWidthIllegalBoundConfig = (
       fieldPreimageCertificatePolicyId: certificate.policyId,
       fieldPreimageCertificateMintingScript: certificate.mintingScript,
     },
-    referenceScripts,
-    fieldGrammar: resolveFaultProofFieldGrammarDeployment({
-      binding,
-      fieldPreimageCertificatePolicyId: certificate.policyId,
-      referenceScriptUtxo: referenceScripts.fieldGrammarCertificateSpend,
-      label: "fieldItemWidthIllegal",
-    }),
+    referenceScripts: input.referenceScripts,
+    fieldGrammar,
   });
 };
 

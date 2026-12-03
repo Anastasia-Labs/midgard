@@ -121,7 +121,7 @@ const without = (
  * `ordinal` names the lifecycle transaction that produced an output. It is
  * undefined when a spent input does not resolve.
  */
-export const stepDigest = (
+const stepDigest = (
   cbor: string,
   addressOf: (outRef: string) => string | undefined,
   ordinal: (txHash: string) => number | undefined,

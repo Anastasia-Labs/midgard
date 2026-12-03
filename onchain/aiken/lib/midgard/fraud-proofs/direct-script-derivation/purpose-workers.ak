@@ -204,7 +204,6 @@ pub fn initial_spend_v1(
     args.raw_item_index,
     args.descriptor_cbor,
     args.membership,
-    reference_inputs,
     redeemers,
   )
   expect Some(script_hash) = credential.script_hash

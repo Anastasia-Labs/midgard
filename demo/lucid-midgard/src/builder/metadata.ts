@@ -1,5 +1,3 @@
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
-
 import type { Assets } from "../core/assets.js";
 import {
   outputAddressPaymentKeyHash,
@@ -52,8 +50,6 @@ export type CompleteTxContext = {
   readonly provider?: MidgardProvider;
   readonly wallet?: () => MidgardWallet | undefined;
   readonly networkId?: bigint;
-  readonly maxSubmitTxCborBytes?: number;
-  readonly consensusProfile?: MidgardConsensusProfile;
   readonly resolvedReferenceOutputsByOutRef?: ReferenceOutputsByOutRef;
 };
 

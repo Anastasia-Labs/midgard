@@ -129,7 +129,6 @@ const phaseAOf = (tx: PendingTx, bytes: Buffer): PhaseAValidatedTx => {
       expectedNetworkId: config.rules.expectedNetworkId,
       minFeeA: config.rules.minFeeA,
       minFeeB: config.rules.minFeeB,
-      concurrency: 1,
     },
   );
   if ("code" in verdict)

@@ -149,25 +149,17 @@ describe("withdrawalMistag artifact predecessor witness", () => {
     );
   });
 
-  it("refuses the previous schema version", async () => {
-    const fixture = await withdrawalMistagRetainedFixture({
-      direction: "valid-marked-invalid",
-    });
-    const { predecessorWitness: _, ...artifact } = await artifactOf(fixture);
-    const previous = {
-      ...artifact,
-      schemaVersion: "midgard-withdrawal-mistag-workflow-artifact-v2",
-      // The previous shape: the predecessor's entries as out-ref and output
-      // CBOR hex pairs.
-      predecessorLedger: [
-        [
-          "825820" + "55".repeat(32) + "00",
-          "a200581d70" + "aa".repeat(28) + "018200a0",
-        ],
-      ],
-    } as unknown as WorkflowJsonObject;
+  it("refuses another schema version", async () => {
+    const artifact = await artifactOf(
+      await withdrawalMistagRetainedFixture({
+        direction: "valid-marked-invalid",
+      }),
+    );
     await expect(
-      admitWithdrawalMistagWorkflowArtifact(previous),
+      admitWithdrawalMistagWorkflowArtifact({
+        ...artifact,
+        schemaVersion: "midgard-withdrawal-mistag-workflow-artifact-v2",
+      } as WorkflowJsonObject),
     ).rejects.toThrow("withdrawalMistag artifact shape changed");
   });
 

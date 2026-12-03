@@ -12,12 +12,12 @@ import {
 } from "../full-stack/payout-body.js";
 
 type SettlementKind = "deposit" | "withdrawal";
-export type StackSettlementTarget = {
+type StackSettlementTarget = {
   readonly cycle: number;
   readonly kind: SettlementKind;
   readonly eventId: string;
 };
-export type StackDatabaseObservation = {
+type StackDatabaseObservation = {
   /** The row storage.ts writes once per stack database; null when absent. */
   readonly marker: {
     readonly runId: string;

@@ -1,5 +1,4 @@
 export {
-  bindProtectedOutputSignerMissingReferenceScripts,
   type LoadManifestBoundProtectedOutputSignerMissingConfig,
   type ManifestBoundProtectedOutputSignerMissingConfig,
   PROTECTED_OUTPUT_SIGNER_MISSING_MANIFEST_CONTRACTS,

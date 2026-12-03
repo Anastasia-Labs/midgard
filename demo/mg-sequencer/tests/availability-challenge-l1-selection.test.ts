@@ -44,19 +44,18 @@ describe("availability under the CLI's --l1 selection", () => {
   const seed = generateSeedPhrase();
 
   for (const access of ["node", "blockfrost"])
-    for (const action of ["status", "open", "recover"])
-      it(`refuses ${action} under --l1 ${access} before reading the manifest`, async () => {
-        vi.stubEnv("AVAILABILITY_ACTOR_SEED", seed);
-        const errors = await run(access, action);
-        expect(errors).toHaveLength(1);
-        expect(errors[0]).toMatch(
-          new RegExp(
-            `^availability-challenge ${action}: availability under --l1 ${access} cannot read .*: run it with --l1 kupmios`,
-          ),
-        );
-        expect(errors[0]).not.toContain(MANIFEST);
-        expect(process.exitCode).toBe(1);
-      });
+    it(`refuses open under --l1 ${access} before reading the manifest`, async () => {
+      vi.stubEnv("AVAILABILITY_ACTOR_SEED", seed);
+      const errors = await run(access, "open");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatch(
+        new RegExp(
+          `^availability-challenge open: availability under --l1 ${access} cannot read .*: run it with --l1 kupmios`,
+        ),
+      );
+      expect(errors[0]).not.toContain(MANIFEST);
+      expect(process.exitCode).toBe(1);
+    });
 
   it("goes on to read the manifest under --l1 kupmios", async () => {
     vi.stubEnv("AVAILABILITY_ACTOR_SEED", seed);

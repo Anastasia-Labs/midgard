@@ -19,7 +19,6 @@ validator main(
     prepare_selected(
       ValueAndMint,
       semantic_resolver_script_hashes,
-      11,
       computation_thread_policy_id,
       datum,
       redeemer,

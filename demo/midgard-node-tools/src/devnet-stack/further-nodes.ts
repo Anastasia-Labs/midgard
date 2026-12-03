@@ -43,9 +43,9 @@ export const FURTHER_NODE_ROLES = [
   "referenceScript",
   "settlement",
 ] as const;
-export type FurtherNodeRole = (typeof FURTHER_NODE_ROLES)[number];
+type FurtherNodeRole = (typeof FURTHER_NODE_ROLES)[number];
 
-export type FurtherNode = {
+type FurtherNode = {
   readonly node: number;
   readonly seeds: Record<FurtherNodeRole, string>;
   /** 32-byte hex seed of the node's `seed:` libp2p key source. */
@@ -120,7 +120,7 @@ export const furtherNode = (layout: Layout, node: number): FurtherNode => {
   return found;
 };
 
-export const furtherNodeDatabase = (run: RunEnv, node: number) =>
+const furtherNodeDatabase = (run: RunEnv, node: number) =>
   `${run.postgresDatabase}_node_${node}`;
 
 /** The node's own paths; everything else is the run's. */
@@ -204,7 +204,7 @@ export const furtherNodeMultiaddr = (
 ): string =>
   producerMultiaddr(furtherNodePorts(run, further.node).libp2p, further.libp2p);
 
-export const nodeHttpUrl = (run: RunEnv, node: number) =>
+const nodeHttpUrl = (run: RunEnv, node: number) =>
   `http://127.0.0.1:${node === 1 ? servicePorts(run).nodeHttp : furtherNodePorts(run, node).http}`;
 
 /** The libp2p multiaddrs of every node of the run but `node`. */

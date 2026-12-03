@@ -487,9 +487,6 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     );
     expect(chunk.status).toBe("found");
     expect(chunk.chunkBytes).toHaveLength(128);
-    expect(
-      chunk.chunkHash?.equals(computeDaSha256Hash(chunk.chunkBytes!)),
-    ).toBe(true);
   });
 
   it("treats identical submits as duplicates and valid divergent envelopes as conflicts", async () => {

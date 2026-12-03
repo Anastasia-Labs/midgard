@@ -5,7 +5,6 @@ import {
   encodeMidgardSpendInputItem,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   deriveMidgardTxFieldPreimages,
   screenMidgardForcedTxAdmission,
@@ -112,7 +111,6 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
         fieldPreimages: deriveMidgardTxFieldPreimages(cbor, "forced").map(
           (f) => f.preimageCbor,
         ),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
     const clock = Number(order.datum.inclusion_time) + 1_000;

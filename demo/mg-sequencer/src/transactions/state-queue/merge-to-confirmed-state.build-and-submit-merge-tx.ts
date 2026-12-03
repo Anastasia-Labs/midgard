@@ -31,7 +31,6 @@ import {
   signSubmitTransaction,
 } from "../utils.js";
 import { TxExpiredError } from "../utils.tx-expiry.js";
-import { DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING } from "./merge-readiness.js";
 import {
   captureMergeLocalLedgerGate,
   mergeSubmitRecoveryOptions,
@@ -61,9 +60,6 @@ import {
 /**
  * Build and submit the merge transaction.
  *
- * @param lucid - The LucidEvolution instance.
- * @param fetchConfig - The configuration for fetching data.
- * @param contracts - Midgard script bundle used for state_queue and settlement.
  * @returns An Effect that resolves to either a submitted merge transaction or a
  *          structured skip result explaining why no merge was attempted.
  */
@@ -94,9 +90,7 @@ export const buildAndSubmitMergeTx = (
     // The plan opens before the merge's first L1 read.
     const plan = yield* openPlan;
     const currentStateQueueLength = yield* getStateQueueLength(fetchConfig);
-    const minQueueLengthForMerging =
-      nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
-      DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING;
+    const minQueueLengthForMerging = nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING;
     if (currentStateQueueLength <= 0) {
       return {
         status: "no_queued_block",
@@ -167,17 +161,15 @@ export const buildAndSubmitMergeTx = (
         readyAfterUnixTime: oldestBlockReadiness.readyAfterUnixTime,
       };
       const recomputedHeaderHash = oldestBlockReadiness.headerHash;
+      const headerHash = Buffer.from(recomputedHeaderHash, "hex");
       // Fetch transactions from the first block's retained DA payload
       yield* Effect.logInfo(
         "🔸 Looking up its transactions from DaPayloadsDB...",
       );
-      const {
-        txs: firstBlockTxs,
-        txHashes: firstBlockTxHashes,
-        headerHash,
-      } = yield* fetchFirstBlockTxs(firstBlockUTxO).pipe(
-        Effect.withSpan("fetchFirstBlockTxs"),
-      );
+      const { txs: firstBlockTxs, txHashes: firstBlockTxHashes } =
+        yield* fetchFirstBlockTxs(headerHash).pipe(
+          Effect.withSpan("fetchFirstBlockTxs"),
+        );
       const missingBlockTxsDiagnosis = diagnoseMissingBlockTxs(
         firstBlockTxHashes.length,
         firstBlockTxs.length,

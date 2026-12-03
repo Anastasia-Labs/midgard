@@ -8,7 +8,6 @@ export {
   decodeMidgardProofSubmission,
   encodeMidgardProofSubmission,
   MIDGARD_PROOF_SUBMISSION_ENVELOPE_VERSION,
-  type MidgardProofSubmission,
 } from "./cek-proof.decode-midgard-proof-submission.js";
 export {
   decodeMidgardCekProgramMaterialEntry,
@@ -19,16 +18,12 @@ export {
 } from "./cek-proof.decode-program-material-entry.js";
 export {
   commitMidgardCekBlob,
-  encodeMidgardCekBlobBranch,
   encodeMidgardCekBlobChunk,
-  encodeMidgardCekContinuationFrame,
   encodeMidgardCekMachineState,
   hashMidgardCekBlobBranch,
   hashMidgardCekBlobChunk,
   hashMidgardCekContinuationFrame,
   hashMidgardCekMachineState,
-  type MidgardCekBlobBranch,
-  type MidgardCekBlobCommitment,
   type MidgardCekMachineState,
 } from "./cek-proof.encode-midgard-cek-continuation-frame.js";
 export {
@@ -51,8 +46,6 @@ export {
   MidgardCekValueTags,
 } from "./cek-proof.encode-midgard-cek-term-node.js";
 export {
-  encodeMidgardCekBlsExpressionNode,
-  encodeMidgardCekEnvironmentNode,
   encodeMidgardCekSequenceNode,
   encodeMidgardCekValueNode,
   hashMidgardCekBlsExpressionNode,
@@ -62,7 +55,6 @@ export {
   MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
   MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
   MIDGARD_CEK_EMPTY_SEQUENCE_ROOT,
-  type MidgardCekBlsExpressionNode,
   type MidgardCekContinuationFrame,
   type MidgardCekValueNode,
 } from "./cek-proof.encode-midgard-cek-value-node.js";
@@ -74,8 +66,6 @@ export {
   type MidgardCekProgramMaterialEntry,
   type MidgardCekProgramMaterialKind,
   midgardCekProgramMaterialKindFromTag,
-  midgardCekProgramMaterialKindTag,
-  MidgardCekProgramMaterialKindTags,
 } from "./cek-proof.program-material.js";
 export {
   type MidgardCekProgramConstantMaterial,

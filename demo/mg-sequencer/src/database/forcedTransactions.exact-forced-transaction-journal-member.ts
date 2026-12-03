@@ -9,7 +9,6 @@ import {
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_CONSENSUS_PROFILE_ID,
-  type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
@@ -72,7 +71,6 @@ export type Entry = {
 export type ForcedInclusionValueV1Input = {
   readonly nativeTxCbor: Buffer;
   readonly verdict: SDK.OperatorVerdict;
-  readonly consensusProfile: MidgardConsensusProfile;
 };
 
 export const operatorVerdictOfEntry = (entry: Entry): SDK.OperatorVerdict =>

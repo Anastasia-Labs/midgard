@@ -78,7 +78,6 @@ import {
   defendScripted,
   isTurn,
   liveThread,
-  reportFit,
   revealAsDefender,
   type ScriptedTrace,
   scriptedTrace,
@@ -105,8 +104,8 @@ let unitA: string;
 let unitB: string;
 /** Thread B on our turn, as its defender's reveal left it. */
 let revealedB: UTxO;
-/** The signed bytes of each move the runner prepared, by stage. */
-const prepared: { stage: string; cbor: string }[] = [];
+/** The stage of each move the runner prepared. */
+const prepared: { stage: string }[] = [];
 
 const at = async (outRef: string): Promise<UTxO | undefined> =>
   (await scene.h.proverLucid.utxosByOutRef([parseOutRefLabel(outRef)]))[0];
@@ -178,11 +177,9 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
         ...adapter,
         preflight: async (context) => {
           const preflight = await adapter.preflight(context);
-          const signed = workflowPreflightTransaction(preflight);
-          if (signed !== undefined)
+          if (workflowPreflightTransaction(preflight) !== undefined)
             prepared.push({
               stage: parseValidationTraceAction(context.action).stage,
-              cbor: signed.toCBOR(),
             });
           return preflight;
         },
@@ -369,7 +366,7 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
     await expectOnchainRefusal(timeout(1n), {
       refusedBy: "fraud_proofs/validation_trace/game_v1",
       check:
-        /^expect value_rule\( lovelace_of\(input_value\), lovelace_of\(output\.value\), fraud_prover, \)$/u,
+        /^expect value_rule\(lovelace_of\(input_value\), lovelace_of\(output\.value\)\)$/u,
     });
     expect(await live(unitA)).toStrictEqual(silent);
   }, 300_000);
@@ -478,12 +475,4 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
       namedState: { name: VALIDATION_TRACE_THREAD_LOST, alarm: false },
     });
   }, 300_000);
-
-  it("fits the timeout and the thread close within the transaction limits", () => {
-    for (const stage of ["timeout", "close_thread"])
-      reportFit(
-        stage,
-        prepared.filter((row) => row.stage === stage).map(({ cbor }) => cbor),
-      );
-  });
 });

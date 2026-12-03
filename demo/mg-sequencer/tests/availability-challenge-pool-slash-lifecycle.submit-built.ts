@@ -163,7 +163,7 @@ export const attestAndOpen = async (
   return snapshot(f, d);
 };
 
-/** Lets every tranche expire unanswered and settles it: `has_timed_out`. */
+/** Lets every tranche expire unanswered and settles it: `has_timed_out_tranche`. */
 export const expireAndSettle = async (
   f: AvailabilityFixture,
   d: SDKDa.DaAvailabilityDeployment,

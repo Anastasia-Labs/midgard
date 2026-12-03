@@ -52,7 +52,7 @@ pnpm repack
 ## Structure of the Package
 
 The modules themselves are organized vertically. However, all names are globally
-unique. For `midgard-node`, the SDK is used as such:
+unique. For `mg-sequencer`, the SDK is used as such:
 
 ```ts
 import * as SDK from "@al-ft/midgard-sdk";

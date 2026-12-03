@@ -4,6 +4,7 @@ use aiken/collection/list
 use aiken/crypto.{blake2b_224}
 use aiken/primitive/bytearray
 use midgard/blake2b_224_trace_v1
+use midgard/blake2b_trace_v1
 use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_tx/components.{encode_midgard_versioned_script}
 use midgard/fraud_proofs/native_tx/types.{
@@ -380,7 +381,7 @@ test script_sources_stage_zero_commits_the_terminal_script_identity() {
   let item_cbor = encode_midgard_versioned_script(script)
   let item_commitment = bounded_item_v1.from_bytes(6, 0, item_cbor)
   let script_hash = #"03" |> bytearray.concat(payload) |> blake2b_224
-  let terminal_hash_control = blake2b_224_trace_v1.Blake2b224TraceControlV1 {
+  let terminal_hash_control = blake2b_trace_v1.Blake2bTraceControlV1 {
     version: 1,
     stage: blake2b_224_trace_v1.stage_terminal,
     cursor: bytearray.length(payload) + 1,

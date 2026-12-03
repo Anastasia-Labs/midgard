@@ -6,34 +6,20 @@ import { WorkflowActionChangedError } from "./action-changed.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import type { CompleteCanonicalReplayContext } from "./complete-replay.js";
 import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "./family-l1-observation.js";
+  cacheKey,
+  preflightOf,
+} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { LinearFamilyCategory } from "./linear-family-spec.js";
 import { linearFamilyObservation } from "./linear-family-state.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-  type FraudProofFamilyWorkflowAdapter,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
-import type {
-  FraudProofWorkflowAction,
-  FraudProofWorkflowPreflight,
-  FraudProofWorkflowReferenceScript,
-} from "./orchestrator.js";
+import { type FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
-  bindWorkflowPreflightTransaction,
-  LOCAL_UPLC_EVALUATOR,
   type LocallyEvaluatedTransaction,
-  requireReferenceOnlyScriptWitnesses,
   submitCapturedTransaction,
-  workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
-
-export const LINEAR_FAMILY_TRANSACTION_PORT =
-  "midgard-production-linear-family-transaction-port-v1" as const;
 
 export type LinearFamilyCapturedAction = Readonly<{
   transaction: LocallyEvaluatedTransaction;
@@ -43,11 +29,7 @@ export type LinearFamilyCapturedAction = Readonly<{
 
 export interface LinearFamilyTransactionPort<
   Category extends LinearFamilyCategory,
-> extends Pick<
-    FraudProofFamilyWorkflowAdapter,
-    "prepareRaw" | "validatePreparedRawArtifact"
-  > {
-  readonly portVersion: typeof LINEAR_FAMILY_TRANSACTION_PORT;
+> extends Pick<FraudProofFamilyWorkflowAdapter, "prepareRaw"> {
   readonly category: Category;
   /** Pure public-evidence preparation; no operator file/API input. */
   prepare(input: {
@@ -71,10 +53,6 @@ export interface LinearFamilyTransactionPort<
   }): Promise<LinearFamilyCapturedAction>;
 }
 
-const TX_HASH = /^[0-9a-f]{64}$/u;
-const SCRIPT_HASH = /^[0-9a-f]{56}$/u;
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
 const assertExactCurrentAction = ({
   expected,
   requested,
@@ -93,88 +71,6 @@ const assertExactCurrentAction = ({
     );
   }
 };
-
-const admitReferenceScripts = ({
-  transaction,
-  category,
-}: {
-  readonly transaction: LocallyEvaluatedTransaction;
-  readonly category: FraudProofCatalogueCategoryName;
-}): readonly FraudProofWorkflowReferenceScript[] => {
-  if (!TX_HASH.test(transaction.txHash)) {
-    throw new Error(`${category} preflight returned a malformed body hash`);
-  }
-  if (transaction.signed.toHash().toLowerCase() !== transaction.txHash) {
-    throw new Error(`${category} preflight body hash changed after capture`);
-  }
-  if (transaction.referenceScripts.length === 0) {
-    throw new Error(
-      `${category} production transaction did not use published reference scripts`,
-    );
-  }
-  requireReferenceOnlyScriptWitnesses({
-    transaction,
-    label: `${category} production transaction`,
-  });
-  const referenceInputs = new Set(
-    workflowTransactionReferenceInputOutRefs(transaction.signed),
-  );
-  const roles = new Set<string>();
-  const outRefs = new Set<string>();
-  for (const reference of transaction.referenceScripts) {
-    if (
-      reference.role.trim() !== reference.role ||
-      reference.role.length === 0 ||
-      !OUT_REF.test(reference.outRef) ||
-      !SCRIPT_HASH.test(reference.scriptHash)
-    ) {
-      throw new Error(`${category} captured a malformed reference identity`);
-    }
-    if (roles.has(reference.role) || outRefs.has(reference.outRef)) {
-      throw new Error(
-        `${category} captured duplicate reference-script role or outRef`,
-      );
-    }
-    if (!referenceInputs.has(reference.outRef)) {
-      throw new Error(
-        `${category} claimed a reference script absent from the signed body`,
-      );
-    }
-    roles.add(reference.role);
-    outRefs.add(reference.outRef);
-  }
-  return Object.freeze(
-    transaction.referenceScripts.map((reference) =>
-      Object.freeze({ ...reference }),
-    ),
-  );
-};
-
-const preflightOf = ({
-  action,
-  transaction,
-  category,
-}: {
-  readonly action: FraudProofWorkflowAction;
-  readonly transaction: LocallyEvaluatedTransaction;
-  readonly category: FraudProofCatalogueCategoryName;
-}): FraudProofWorkflowPreflight =>
-  bindWorkflowPreflightTransaction(
-    {
-      actionId: action.actionId,
-      txHash: transaction.txHash,
-      scriptExecution: "reference_scripts",
-      localUplcEvaluation: {
-        status: "passed",
-        evaluator: LOCAL_UPLC_EVALUATOR,
-      },
-      referenceScripts: admitReferenceScripts({ transaction, category }),
-    },
-    transaction.signed,
-  );
-
-const cacheKey = (workflowId: string, actionId: string): string =>
-  `${workflowId}\u0000${actionId}`;
 
 const requiresMutationLease = (
   category: LinearFamilyCategory,
@@ -201,12 +97,7 @@ export const createLinearFamilyWorkflowAdapter = <
   readonly l1: FraudProofFamilyL1ObservationPort<Category>;
   readonly transactions: LinearFamilyTransactionPort<Category>;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    l1.portVersion !== FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT ||
-    l1.category !== category ||
-    transactions.portVersion !== LINEAR_FAMILY_TRANSACTION_PORT ||
-    transactions.category !== category
-  ) {
+  if (l1.category !== category || transactions.category !== category) {
     throw new Error(`${category} linear workflow ports changed identity`);
   }
   const prepared = new Map<string, LinearFamilyCapturedAction>();
@@ -224,9 +115,7 @@ export const createLinearFamilyWorkflowAdapter = <
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, replayContext, classification }) => {
       if (classification.category !== category) {
         throw new Error(
@@ -243,12 +132,8 @@ export const createLinearFamilyWorkflowAdapter = <
       });
     },
     prepareRaw: transactions.prepareRaw,
-    validatePreparedRawArtifact: transactions.validatePreparedRawArtifact,
     observe: async ({ identity }) => {
-      if (
-        identity.category !== category ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== category) {
         throw new Error(
           `${category} adapter received another workflow identity`,
         );
@@ -256,10 +141,7 @@ export const createLinearFamilyWorkflowAdapter = <
       return (await current(identity.target.headerHash)).workflow;
     },
     preflight: async ({ identity, workflowId, artifact, action }) => {
-      if (
-        identity.category !== category ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== category) {
         throw new Error(`${category} preflight changed workflow identity`);
       }
       const snapshot = await current(identity.target.headerHash);

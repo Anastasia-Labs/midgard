@@ -19,14 +19,6 @@
  *    `witness_set_hash` the compact transaction carries; and
  * 2. the address-witness list, whose §5.1 preimage must hash to the
  *    `addr_tx_wits_hash` step 01 forwarded (step 02).
- *
- * The `--midgard-node-url` and `--transactions` routes below are
- * operator-diagnostic rehearsal routes: they read block material from the node's
- * REST surface or an operator-private file and can never mint a security-grade
- * claim. An evidence-gated entry point is not landed here yet; the two
- * `submit-invalid-signature-step-0N` builders are, and each re-derives its
- * commitments from the on-chain header and step datum rather than trusting
- * these artifacts.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -220,11 +212,11 @@ export const prepareInvalidSignatureFromTransactions = async ({
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
   const normalizedExpectedRoot = parseHex(
     expectedTransactionsRoot,
-    "--expected-transactions-root",
+    "expectedTransactionsRoot",
     32,
   );
   const normalizedTxId =
-    txId === undefined ? undefined : parseHex(txId, "--tx-id", 32);
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
@@ -239,13 +231,13 @@ export const prepareInvalidSignatureFromTransactions = async ({
           const material = decoded.find((tx) => tx.nodeTxId === normalizedTxId);
           if (material === undefined) {
             throw new Error(
-              `Requested --tx-id ${normalizedTxId} was not found in the block.`,
+              `Requested txId ${normalizedTxId} was not found in the block.`,
             );
           }
           const candidate = toCandidate(material);
           if (candidate === undefined) {
             throw new Error(
-              `Requested --tx-id ${normalizedTxId} has a valid signature for every address witness, so it does not violate the signature ledger rule.`,
+              `Requested txId ${normalizedTxId} has a valid signature for every address witness, so it does not violate the signature ledger rule.`,
             );
           }
           return candidate;
@@ -301,7 +293,7 @@ export const prepareInvalidSignatureFromTransactions = async ({
   };
   if (!expectedCheck.matches) {
     throw new Error(
-      `Reconstructed raw transactions root ${nativeTrie.root} commits to counted root ${committedTransactionsRoot}, which does not match --expected-transactions-root ${expectedCheck.value}. The prepared proof would not verify against this block.`,
+      `Reconstructed raw transactions root ${nativeTrie.root} commits to counted root ${committedTransactionsRoot}, which does not match expectedTransactionsRoot ${expectedCheck.value}. The prepared proof would not verify against this block.`,
     );
   }
   const baseOutput: PreparedInvalidSignatureOutput = {

@@ -285,7 +285,7 @@ describe("operator watchdog citation failures", () => {
   });
 });
 
-describe("operator watchdog never strikes progress (B7)", () => {
+describe("operator watchdog never strikes progress", () => {
   const NOW = THRESHOLD + PATIENCE + 10 * PROGRESS_WINDOW;
   const retirement = {
     kind: "strikes-exhausted" as const,

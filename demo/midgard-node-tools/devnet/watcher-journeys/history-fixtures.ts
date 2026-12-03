@@ -39,7 +39,7 @@ import {
 const ownerKey = (input: JourneyFaultPreparationInput) =>
   journeyLedgerOwnerKey(input.ledgerOwnerSeedPhrase);
 
-export const fabricatedDepositJourneyFixture = createPreparedJourneyFixture(
+const fabricatedDepositJourneyFixture = createPreparedJourneyFixture(
   "fabricatedDeposit",
   async (input) => {
     const deposit = await publishJourneyDeposit(input);
@@ -100,7 +100,7 @@ const fundingOwnerOutput = async (
   };
 };
 
-export const createWithdrawalJourneyFixture = (
+const createWithdrawalJourneyFixture = (
   category: "fabricatedWithdrawal" | "withdrawalMistag" | "doubleWithdraw",
 ) =>
   createPreparedJourneyFixture(
@@ -158,7 +158,7 @@ export const withdrawnInputSplitBody = (
   });
 };
 
-export const createWithdrawnInputJourneyFixture = (
+const createWithdrawnInputJourneyFixture = (
   category: "withdrawnInput" | "withdrawnReferenceInput",
 ) =>
   createPreparedJourneyFixture(

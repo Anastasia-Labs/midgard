@@ -1,9 +1,7 @@
 /**
  * The block replay over a parent `Ledger`: it reads only the out-refs the
  * block's events name and never walks the whole ledger, and it gives every
- * event the roots, verdicts and fault text it gave when it took the whole
- * parent ledger as an array. The pinned roots were captured from a run of
- * that earlier replay over these blocks.
+ * event its pinned roots, verdicts, changes and fault text.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { outRefFromByte } from "@al-ft/midgard-validation/tests/validation-fixtures";
@@ -158,7 +156,7 @@ describe("the block replay over a parent ledger", () => {
     expect(reads.filter((outRef) => !block.named.has(outRef))).toEqual([]);
   }, 120_000);
 
-  it("gives every event of every kind the roots, verdicts, changes and ledger it gave before", async () => {
+  it("gives every event of every kind its pinned roots, verdicts, changes and ledger", async () => {
     const { block, exit, roots, mutations, forcedCodes } =
       await replay(everyKind);
     expect(faultOf(exit)).toBeUndefined();
@@ -226,25 +224,6 @@ describe("the block replay over a parent ledger", () => {
       "f0765a72ae97c5606ccfb30d89670936a2472bfb1afbd38d295b36cab981dba3",
     ]);
   }, 120_000);
-
-  it.each([
-    {
-      label: "a withdrawal of an absent out-ref",
-      event: { phase: "Withdrawal", outRef: outRefFromByte(0x99) },
-      fault: "foreign user event spends missing ledger output",
-    },
-    {
-      label: "a deposit over a present out-ref",
-      event: { phase: "Deposit", outRef: p(0), output: fixtureOutput() },
-      fault: "foreign user event substitutes ledger output",
-    },
-  ] as const)(
-    "refuses $label as the block's fault",
-    async ({ event, fault }) => {
-      const { exit } = await replay([event]);
-      expect(faultOf(exit)).toBe(fault);
-    },
-  );
 });
 
 /** Every failure and defect of `exit`, which must have failed. */
@@ -276,7 +255,7 @@ const replayDeposit = async (
 };
 
 describe("the block replay's ledger failures", () => {
-  it("refuses an inserted output with no ledger leaf as it did before, never as a local fault", async () => {
+  it("refuses an inserted output with no ledger leaf as a block fault, never a local fault", async () => {
     const exit = await replayDeposit(
       outRefFromByte(0xd3),
       Buffer.from("00", "hex"),

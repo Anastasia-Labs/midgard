@@ -1,16 +1,10 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import { WorkflowActionChangedError } from "./action-changed.js";
-import {
-  FIELD_CARRIAGE_PREREQUISITE,
-  type FieldCarriagePrerequisitePort,
-  TX_HASH,
-} from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
+import { type FieldCarriagePrerequisitePort } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import { isCarriagePrerequisiteAction } from "./field-carriage-prerequisite.requirement-identity.js";
 import { sameJson } from "./identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
   type FraudProofWorkflowPreflight,
@@ -51,13 +45,7 @@ export const withFieldCarriagePrerequisite = <
   readonly prerequisite: FieldCarriagePrerequisitePort<Category>;
   readonly rawDatum?: boolean;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    base.adapterVersion !== FRAUD_PROOF_WORKFLOW_ADAPTER ||
-    base.category !== category ||
-    !sameJson(base.safety, FRAUD_PROOF_WORKFLOW_SAFETY) ||
-    prerequisite.portVersion !== FIELD_CARRIAGE_PREREQUISITE ||
-    prerequisite.category !== category
-  ) {
+  if (base.category !== category || prerequisite.category !== category) {
     throw new Error(`${category} field prerequisite ports changed identity`);
   }
   const isPrerequisiteAction = (action: FraudProofWorkflowAction) =>
@@ -67,17 +55,9 @@ export const withFieldCarriagePrerequisite = <
     Readonly<{ transaction: LocallyEvaluatedTransaction }>
   >();
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -90,10 +70,7 @@ export const withFieldCarriagePrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (
-        observed.kind !== "action_required" ||
-        context.identity.target.kind !== "state_queue_header"
-      ) {
+      if (observed.kind !== "action_required") {
         return observed;
       }
       const step = {
@@ -116,9 +93,6 @@ export const withFieldCarriagePrerequisite = <
     },
     preflight: async (context) => {
       if (!isPrerequisiteAction(context.action)) {
-        if (context.identity.target.kind !== "state_queue_header") {
-          throw new Error(`${category} field prerequisite changed target`);
-        }
         const inspection = await prerequisite.inspect({
           headerHash: context.identity.target.headerHash,
           holder: holderOf(
@@ -135,9 +109,6 @@ export const withFieldCarriagePrerequisite = <
           );
         }
         return await base.preflight(context);
-      }
-      if (context.identity.target.kind !== "state_queue_header") {
-        throw new Error(`${category} field prerequisite changed target`);
       }
       const observed = await base.observe(context);
       if (observed.kind !== "action_required") {
@@ -179,13 +150,6 @@ export const withFieldCarriagePrerequisite = <
         action: context.action,
         artifact: context.artifact,
       });
-      if (
-        !TX_HASH.test(captured.transaction.txHash) ||
-        captured.transaction.signed.toHash().toLowerCase() !==
-          captured.transaction.txHash
-      ) {
-        throw new Error(`${category} field prerequisite body hash is invalid`);
-      }
       requireReferenceOnlyScriptWitnesses({
         transaction: captured.transaction,
         label: `${category} field prerequisite`,

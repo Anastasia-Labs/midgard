@@ -20,7 +20,7 @@ export type { InventoryRow } from "./availability-operation-journal-inventory.pr
 export type { InventoryFamily } from "./availability-operation-journal-inventory.schema.js";
 export { AvailabilityJournalInventoryError } from "./availability-operation-journal-inventory.schema.js";
 
-export type AvailabilityJournalInventoryLimits = Readonly<{
+type AvailabilityJournalInventoryLimits = Readonly<{
   pageRows: number;
   totalRows: number;
   outputBytes: number;
@@ -46,7 +46,7 @@ export type AvailabilityJournalInventoryPage = Readonly<{
   family: InventoryFamily;
   rows: readonly InventoryRow[];
 }>;
-export type AvailabilityJournalInventoryFooter = Readonly<{
+type AvailabilityJournalInventoryFooter = Readonly<{
   event: "availability_journal_inventory_complete";
   schema: 3;
   scope: "stored_journal_rows";
@@ -57,7 +57,7 @@ export type AvailabilityJournalInventoryFooter = Readonly<{
   pages: number;
   familyRows: Readonly<Record<InventoryFamily, number>>;
 }>;
-export interface AvailabilityJournalInventory {
+interface AvailabilityJournalInventory {
   /** All pages share one private SQLite read transaction; cursors cannot be resumed. */
   nextPage():
     | AvailabilityJournalInventoryPage

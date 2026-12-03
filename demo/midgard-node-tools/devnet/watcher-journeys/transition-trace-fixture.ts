@@ -28,7 +28,7 @@ import {
  * attached stack it always extends the live tail, signing as operator-2 and
  * publishing through the stack's own committee.
  */
-export const createTransitionTraceJourneyFixture = ({
+const createTransitionTraceJourneyFixture = ({
   liveTail,
 }: {
   liveTail: boolean;

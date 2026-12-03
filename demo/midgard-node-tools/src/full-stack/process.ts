@@ -17,7 +17,7 @@ import {
 } from "./node-tls.js";
 
 /** Build tools see only the host toolchain; stack commands also see the stack environment. */
-export type CommandScope = "stack" | "host";
+type CommandScope = "stack" | "host";
 /** The per-command lock's conflict code, distinct from any command's own failure. */
 export const COMMAND_LOCK_CONFLICT_EXIT_CODE = 75;
 /** The command never ran: another stack command held the per-command lock. */

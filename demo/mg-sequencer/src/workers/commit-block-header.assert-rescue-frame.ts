@@ -1,4 +1,3 @@
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -35,7 +34,6 @@ export const assertExactCommitRescueDaFrame = (input: {
   readonly processed: Effect.Effect.Success<ReturnType<typeof processMpfs>>;
   readonly parent: SDKStateQueue.StateQueueUTxO | undefined;
   readonly lucid: Lucid;
-  readonly profile: MidgardConsensusProfile;
   readonly endTimeMs: number;
   readonly blockTimeMs: number;
   readonly slotConfig: L1SlotConfig;
@@ -62,7 +60,6 @@ export const assertExactCommitRescueDaFrame = (input: {
     const deposit = yield* resolveDepositsRoot(built.includedDepositEntries);
     const forced = yield* resolveForcedTransactionsRoot(
       built.includedForcedTransactionEntries,
-      input.profile,
     );
     const withdrawal = yield* resolveWithdrawalsRoot(
       built.includedWithdrawalEntries,

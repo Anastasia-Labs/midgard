@@ -2,19 +2,13 @@ export {
   E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
   type HostProcessServiceSpec,
   type HttpProbeSample,
-  parseHttpProbeSample,
-  parsePidFileObservation,
-  parseServiceErrorClassification,
   type PidFileObservation,
   type ServiceAttemptSummary,
   type ServiceErrorClass,
   type ServiceErrorClassification,
   type ServiceSupervisorSummary,
 } from "./service-supervisor.parse-http-probe-sample.js";
-export {
-  classifyServiceError,
-  parseServiceSupervisorSummary,
-} from "./service-supervisor.parse-service-supervisor-summary.js";
+export { classifyServiceError } from "./service-supervisor.parse-service-supervisor-summary.js";
 export {
   inspectPidFile,
   probeHttpEndpoint,

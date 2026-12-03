@@ -7,6 +7,7 @@
 import { MIDGARD_BOUNDED_ITEM_CHUNK_BYTES } from "@al-ft/midgard-core";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../src/proof-fit/van-rossem.js";
 import { ownerAmongManyNativeScript } from "./helpers/native-script-shapes.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { phaseDrive } from "./support/validation-trace-dispute-one-step-phase-drive.js";
@@ -14,9 +15,7 @@ import { phaseDrive } from "./support/validation-trace-dispute-one-step-phase-dr
 /** 130 signatures beside the owner's take the script past one chunk. */
 const SCRIPT = ownerAmongManyNativeScript(130);
 
-/** The ledger's transaction size limit, and the reserve a move keeps under
- * it. */
-const MAX_TX_SIZE = 16_384;
+/** The reserve a move keeps under the transaction size limit. */
 const SIZE_RESERVE = 512;
 
 const LABELS = [
@@ -65,7 +64,7 @@ describe("validation-trace dispute runner: driving a thread at the native script
     await drive.awards();
     for (const label of LABELS)
       expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-        MAX_TX_SIZE - SIZE_RESERVE,
+        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
       );
     expect(drive.bytesOf("Verify nativeScripts 1")).toBeGreaterThan(
       MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,

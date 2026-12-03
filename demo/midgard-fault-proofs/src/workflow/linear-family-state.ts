@@ -42,7 +42,7 @@ const stageStep = (
 };
 
 /** Strictly admits a raw-derived stage before it can control workflow dispatch. */
-export const admitLinearFamilyStage = ({
+const admitLinearFamilyStage = ({
   spec,
   headerHash,
   provenance,

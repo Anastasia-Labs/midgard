@@ -165,10 +165,10 @@ describe("Blockfrost URL defaulting", () => {
 });
 
 describe("midgard-user address", () => {
-  it("derives Preprod and Mainnet addresses from --seed-env and --seed-file", async () => {
+  it("derives Preprod and Mainnet addresses from --wallet-seed-phrase-env and --wallet-seed-phrase-file", async () => {
     const preprod = await runCli([
       "address",
-      "--seed-env",
+      "--wallet-seed-phrase-env",
       "USER_SEED",
       "--network",
       "preprod",
@@ -181,7 +181,7 @@ describe("midgard-user address", () => {
     const seedFile = writeSeedFile(seedDir, SENDER_SEED);
     const mainnetJson = await runCli([
       "address",
-      "--seed-file",
+      "--wallet-seed-phrase-file",
       seedFile,
       "--network",
       "Mainnet",
@@ -201,27 +201,19 @@ describe("midgard-user address", () => {
     });
   });
 
-  it("refuses missing network/manifest and conflicting seed flags", async () => {
-    const noNetwork = await runCli(["address", "--seed-env", "USER_SEED"]);
-    expect(noNetwork.code).toBe(1);
-    expect(noNetwork.stderr).toContain("--network");
-
-    const both = await runCli([
+  it("refuses missing network/manifest", async () => {
+    const noNetwork = await runCli([
       "address",
-      "--seed-env",
-      "USER_SEED",
       "--wallet-seed-phrase-env",
       "USER_SEED",
-      "--network",
-      "Preprod",
     ]);
-    expect(both.code).toBe(1);
-    expect(both.stderr).toContain("not both");
+    expect(noNetwork.code).toBe(1);
+    expect(noNetwork.stderr).toContain("--network");
   });
 });
 
 describe("midgard-user balance", () => {
-  it("prints total lovelace, native assets, and txHash#index outRefs for --address and --seed-env", async () => {
+  it("prints total lovelace, native assets, and txHash#index outRefs for --address and --wallet-seed-phrase-env", async () => {
     const utxos = [
       l2Output(PREPROD_SENDER.address, 0xa1, 5_000_000n),
       l2OutputWithAssets(PREPROD_SENDER.address, 0xa2, {
@@ -258,7 +250,7 @@ describe("midgard-user balance", () => {
         "balance",
         "--node-endpoint",
         "http://127.0.0.1:9/unused",
-        "--seed-env",
+        "--wallet-seed-phrase-env",
         "USER_SEED",
         "--json",
       ],
@@ -304,7 +296,7 @@ describe("midgard-user balance", () => {
       "http://127.0.0.1:9/unused",
       "--address",
       PREPROD_SENDER.address,
-      "--seed-env",
+      "--wallet-seed-phrase-env",
       "USER_SEED",
     ]);
     expect(both.code).toBe(1);
@@ -326,7 +318,7 @@ describe("midgard-user send", () => {
         "send",
         "--node-endpoint",
         "http://127.0.0.1:9/unused",
-        "--seed-env",
+        "--wallet-seed-phrase-env",
         "USER_SEED",
         "--to",
         PREPROD_RECIPIENT.address,
@@ -378,7 +370,7 @@ describe("midgard-user send", () => {
         "send",
         "--node-endpoint",
         "http://127.0.0.1:9/unused",
-        "--seed-env",
+        "--wallet-seed-phrase-env",
         "USER_SEED",
         "--to",
         PREPROD_RECIPIENT.address,
@@ -408,7 +400,7 @@ describe("midgard-user send", () => {
         "send",
         "--node-endpoint",
         "http://127.0.0.1:9/unused",
-        "--seed-env",
+        "--wallet-seed-phrase-env",
         "USER_SEED",
         "--to",
         PREPROD_RECIPIENT.address,
@@ -433,7 +425,7 @@ describe("midgard-user send", () => {
         "send",
         "--node-endpoint",
         "http://127.0.0.1:9/unused",
-        "--seed-env",
+        "--wallet-seed-phrase-env",
         "USER_SEED",
         "--to",
         PREPROD_RECIPIENT.address,

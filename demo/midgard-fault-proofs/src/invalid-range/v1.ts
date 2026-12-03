@@ -2,7 +2,7 @@ import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidenc
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { detectInvalidRangeForcedReplay } from "./replay.js";
 
-export type InvalidRangeForcedInput = Readonly<{
+type InvalidRangeForcedInput = Readonly<{
   block: CanonicalBlockEvidence;
 }>;
 export const prepareInvalidRangeForcedPlan = async ({

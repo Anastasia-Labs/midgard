@@ -67,19 +67,8 @@ const proofFor = (key: Buffer, value: Buffer, shape: Shape) =>
         value,
         shape === "forks_leaf" ? "leaf" : "branch",
       );
-const captureSigned = (tag: string, cbor: string) => {
+const captureSigned = (cbor: string) => {
   const m = measureCompleteSignedTransaction(cbor);
-  console.info(
-    "[t255-max-membership]",
-    JSON.stringify({
-      tag,
-      signedSha256: computeHash32(Buffer.from(cbor, "hex")).toString("hex"),
-      bytes: m.completeSignedBytes,
-      memory: m.executionMemory.toString(),
-      cpu: m.executionSteps.toString(),
-      referenceInputs: m.referenceInputCount,
-    }),
-  );
   expect(m.completeSignedBytes).toBeLessThanOrEqual(16_384);
   expect(m.executionMemory).toBeLessThanOrEqual(13_200_000n);
   expect(m.executionSteps).toBeLessThanOrEqual(8_000_000_000n);
@@ -301,8 +290,7 @@ describe("registered maximum event/transition counted membership", () => {
           planned: prepared.fieldPlan,
           publisherAddress: h.proverSigner.proofMaterialsAddress,
           label: tag,
-          beforeSubmit: ({ signed }) =>
-            captureSigned(tag + "-field-publication", signed.toCBOR()),
+          beforeSubmit: ({ signed }) => captureSigned(signed.toCBOR()),
         });
         const certificate = await certifyFieldCarriage({
           lucid: h.proverLucid,
@@ -315,11 +303,10 @@ describe("registered maximum event/transition counted membership", () => {
           chunkUtxos: fieldChunks,
           compactCbor: prepared.source.compactCbor,
           witnessSetCompactCbor: prepared.source.witnessSetCompactCbor,
-          beforeSubmit: ({ signed }) =>
-            captureSigned(tag + "-field-certification", signed.toCBOR()),
+          beforeSubmit: ({ signed }) => captureSigned(signed.toCBOR()),
         });
         const allFieldCarriage = [...fieldChunks, certificate.certificateUtxo];
-        const publish = async (proof: string, label: string) => {
+        const publish = async (proof: string) => {
           const steps = Data.from(proof, SDK.Proof);
           expect(steps).toHaveLength(64);
           const parts = partial
@@ -335,11 +322,7 @@ describe("registered maximum event/transition counted membership", () => {
                   lucid: h.proverLucid,
                   signer: h.proverSigner,
                   proofCbor: part,
-                  beforeSubmit: ({ signed }) =>
-                    captureSigned(
-                      tag + "-" + label + "-proof-publication",
-                      signed.toCBOR(),
-                    ),
+                  beforeSubmit: ({ signed }) => captureSigned(signed.toCBOR()),
                 })
               ).chunks,
             );
@@ -366,15 +349,11 @@ describe("registered maximum event/transition counted membership", () => {
           fraudCategory: category,
           fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
           witnessReferenceScripts: h.witnessReferenceScripts,
-          beforeSubmit: ({ signed }) =>
-            captureSigned(tag + "-init", signed.toCBOR()),
+          beforeSubmit: ({ signed }) => captureSigned(signed.toCBOR()),
         });
         let threadOutRef = `${init.txHash}#${init.firstStepOutputIndex}`;
         for (const stepIndex of [0, 1, 2, 3] as const) {
-          const chunks = await publish(
-            proofs[stepIndex]!,
-            `step${stepIndex + 1}`,
-          );
+          const chunks = await publish(proofs[stepIndex]!);
           const submitted = await captureEmulatorSubmission(h.emulator, () =>
             buildAndSubmit(buildInputExistenceStep, {
               lucid: h.proverLucid,
@@ -401,8 +380,7 @@ describe("registered maximum event/transition counted membership", () => {
               fieldCarriageUtxos: allFieldCarriage,
               certificatePolicyId: cert.policyId,
               publishedProofChunks: chunks,
-              beforeSubmit: ({ signed }) =>
-                captureSigned(tag + `-step${stepIndex + 1}`, signed.toCBOR()),
+              beforeSubmit: ({ signed }) => captureSigned(signed.toCBOR()),
             }),
           );
           threadOutRef = submitted.result.nextThreadOutRef;

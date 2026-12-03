@@ -3,7 +3,7 @@
  *
  * Three journeys, one per sub-variant of the intra-transaction input-set rule
  * (the single-party conversion of the validation machine's InputSets
- * `reject_duplicate_input`):
+ * `DuplicateInput`):
  *
  * - duplicate SPEND inputs, end to end — init → step-01 bind → step-02
  *   conviction/finalize → permanent fraud-proof token → fraudulent-block
@@ -14,11 +14,6 @@
  * Each journey commits its own block on a fresh harness: the thread token's
  * asset name is `categoryId ‖ header_hash`, so one committed header carries
  * exactly one thread of this family.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
 import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -236,34 +231,6 @@ describe("input-set-uniqueness emulator lifecycle", () => {
     for (const [stage, measurement] of Object.entries(proofFit)) {
       expectProofFit({ stage, measurement, maxTxExMem, maxTxExSteps });
     }
-    console.info(
-      `[input-set-uniqueness-accepted] ${JSON.stringify({
-        transactions: Object.keys(proofFit).length,
-        maxBytes: Math.max(
-          ...Object.values(proofFit).map((measurement) =>
-            Number(measurement.completeSignedBytes),
-          ),
-        ),
-        maxMemory: Object.values(proofFit)
-          .reduce(
-            (maximum, measurement) =>
-              measurement.executionMemory > maximum
-                ? measurement.executionMemory
-                : maximum,
-            0n,
-          )
-          .toString(),
-        maxCpu: Object.values(proofFit)
-          .reduce(
-            (maximum, measurement) =>
-              measurement.executionSteps > maximum
-                ? measurement.executionSteps
-                : maximum,
-            0n,
-          )
-          .toString(),
-      })}`,
-    );
 
     // The permanent token is minted and the thread NFT is burned: no step
     // address still holds it.

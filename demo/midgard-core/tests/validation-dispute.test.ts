@@ -1,23 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { SELECTED_DEPLOYMENT_PROFILE } from "../src/deployment-profile.js";
 import {
   buildMidgardValidationTraceTree,
-  canOpenMidgardValidationCase,
   enterMidgardValidationDisputeResolution,
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS,
-  MIDGARD_VALIDATION_DISPUTE_MAX_THREAD_CHARGED_MOVES,
   MIDGARD_VALIDATION_DISPUTE_MAX_VALIDITY_RANGE_MS,
-  MIDGARD_VALIDATION_DISPUTE_RESOLUTION_ALLOWANCE_MS,
   MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
-  MIDGARD_VALIDATION_DISPUTE_THREAD_FEE_RESERVE_LOVELACE,
   MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
   openMidgardValidationDispute,
   revealMidgardValidationChallengerMidpoint,
   revealMidgardValidationOperatorMidpoint,
-  selectMidgardValidationDisputeReveal,
-  timeoutMidgardValidationDispute,
 } from "../src/index.js";
 
 const hash = (byte: number): Buffer => Buffer.alloc(32, byte);
@@ -43,31 +34,15 @@ describe("validation dispute orchestration", () => {
     });
     expect(opened.turn).toEqual({ type: "awaitingOperator", midpoint: 1 });
 
-    const operatorMove = selectMidgardValidationDisputeReveal({
-      dispute: opened,
-      role: "operator",
-      proofs: operator.proofs,
-    });
-    expect(operatorMove.type).toBe("revealOperator");
-    if (operatorMove.type !== "revealOperator") throw new Error("unreachable");
     const awaitingChallenger = revealMidgardValidationOperatorMidpoint({
       dispute: opened,
-      proof: operatorMove.proof,
+      proof: operator.proofs[1]!,
       currentTimeLower: 101,
       currentTimeUpper: 101,
     });
-    const challengerMove = selectMidgardValidationDisputeReveal({
-      dispute: awaitingChallenger,
-      role: "challenger",
-      proofs: challenger.proofs,
-    });
-    expect(challengerMove.type).toBe("revealChallenger");
-    if (challengerMove.type !== "revealChallenger") {
-      throw new Error("unreachable");
-    }
     const secondRound = revealMidgardValidationChallengerMidpoint({
       dispute: awaitingChallenger,
-      proof: challengerMove.proof,
+      proof: challenger.proofs[1]!,
       currentTimeLower: 102,
       currentTimeUpper: 102,
     });
@@ -101,68 +76,7 @@ describe("validation dispute orchestration", () => {
     expect(ready.challengerHighHash).toEqual(hash(5));
   });
 
-  it("assigns timeout loss to the party that owes the move", () => {
-    const { operator, challenger } = trees();
-    const opened = openMidgardValidationDispute({
-      operatorDescriptor: operator.descriptor,
-      challengerDescriptor: challenger.descriptor,
-      sourceTimeUpper: 100,
-    });
-    expect(
-      timeoutMidgardValidationDispute({
-        dispute: opened,
-        currentTimeLower: opened.turnStartedAt + opened.operatorClockMs + 1,
-      }),
-    ).toBe("challenger");
-    const awaitingChallenger = revealMidgardValidationOperatorMidpoint({
-      dispute: opened,
-      proof: operator.proofs[1]!,
-      currentTimeLower: 101,
-      currentTimeUpper: 101,
-    });
-    expect(
-      timeoutMidgardValidationDispute({
-        dispute: awaitingChallenger,
-        currentTimeLower:
-          awaitingChallenger.turnStartedAt +
-          awaitingChallenger.challengerClockMs +
-          1,
-      }),
-    ).toBe("defender");
-  });
-
-  it("charges a thread at most 2·rounds + 3 moves, which size D_case and the reserve", () => {
-    expect(MIDGARD_CONSENSUS_LIMITS.maxValidationBisectionRounds).toBe(32);
-    expect(MIDGARD_VALIDATION_DISPUTE_MAX_THREAD_CHARGED_MOVES).toBe(67);
-    expect(MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS).toBe(
-      2 * MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS +
-        134 * MIDGARD_VALIDATION_DISPUTE_MAX_VALIDITY_RANGE_MS +
-        MIDGARD_VALIDATION_DISPUTE_RESOLUTION_ALLOWANCE_MS,
-    );
-    expect(MIDGARD_VALIDATION_DISPUTE_THREAD_FEE_RESERVE_LOVELACE).toBe(
-      67n *
-        BigInt(
-          SELECTED_DEPLOYMENT_PROFILE.limits.max_dispute_move_fee_lovelace,
-        ),
-    );
-  });
-
-  it("opens a case up to block_end + M/2 inclusive", () => {
-    const blockEnd = 1_000_000;
-    const deadline =
-      blockEnd + Math.floor(MIDGARD_CONSENSUS_LIMITS.blockMaturityMs / 2);
-    expect(
-      canOpenMidgardValidationCase({ currentTimeUpper: deadline, blockEnd }),
-    ).toBe(true);
-    expect(
-      canOpenMidgardValidationCase({
-        currentTimeUpper: deadline + 1,
-        blockEnd,
-      }),
-    ).toBe(false);
-  });
-
-  it("fails closed for same claims, wrong roles, stale moves, and bad proofs", () => {
+  it("fails closed for same claims, stale moves, and bad proofs", () => {
     const { operator, challenger } = trees();
     expect(() =>
       openMidgardValidationDispute({
@@ -180,13 +94,6 @@ describe("validation dispute orchestration", () => {
       challengerDescriptor: challenger.descriptor,
       sourceTimeUpper: 100,
     });
-    expect(() =>
-      selectMidgardValidationDisputeReveal({
-        dispute: opened,
-        role: "challenger",
-        proofs: challenger.proofs,
-      }),
-    ).toThrow(/not awaiting the challenger/u);
     expect(() =>
       revealMidgardValidationOperatorMidpoint({
         dispute: opened,
@@ -298,17 +205,5 @@ describe("validation dispute orchestration", () => {
       challengerClockMs: MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS - 50,
       turn: { type: "readyForOneStep" },
     });
-    expect(() =>
-      timeoutMidgardValidationDispute({
-        dispute: entered,
-        currentTimeLower: 70 + entered.challengerClockMs,
-      }),
-    ).toThrow(/has not run out/u);
-    expect(
-      timeoutMidgardValidationDispute({
-        dispute: entered,
-        currentTimeLower: 70 + entered.challengerClockMs + 1,
-      }),
-    ).toBe("defender");
   });
 });

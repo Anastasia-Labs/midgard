@@ -119,15 +119,6 @@ export const FRAUD_PROOF_CLASSIFICATION_RULES = Object.freeze([
   { category: "bazFooBar", violationIds: [BAZ_VIOLATION_ID] },
 ] as const);
 `,
-  [SOURCES.adapters]: `
-const missingRows: {
-  readonly [Category in FraudProofCatalogueCategoryName]: MissingRow;
-} = {
-  fooBar: { existingSurface: ["foo-bar/workflow.ts"], requiredClosure: "x" },
-  // A helper-call row, as in the real table (transitionTrace: manual([...])).
-  bazFooBar: manual(["baz-foo-bar/workflow.ts, with a comma"]),
-};
-`,
   [SOURCES.catalogueStatus]: `
 | ID         | Category    | Watcher installed |
 | ---------- | ----------- | ----------------- |
@@ -227,7 +218,6 @@ export const DEPLOYMENT_MANIFEST_CONTRACT_NAMES = Object.freeze([
   it("derives a linear family's record from LINEAR_FAMILY_CATEGORIES", () => {
     const result = run(writeTree(completeTree()), "bazFooBar");
     assert.equal(result.code, EXIT_COMPLETE, result.out + result.err);
-    assert.match(result.out, /OK\s+adapter-registration\s+missingRows row;/u);
     assert.match(result.out, /derived record via LINEAR_FAMILY_CATEGORIES/u);
   });
 
@@ -460,21 +450,6 @@ export const DEPLOYMENT_MANIFEST_CONTRACT_NAMES = Object.freeze([
     assert.match(
       result.out,
       /GAP\s+classification-rule\s+FRAUD_PROOF_CLASSIFICATION_RULES row 1 but catalogue position 0/u,
-    );
-  });
-
-  it("fails when the adapter registration row is missing", () => {
-    const tree = edit(
-      completeTree(),
-      SOURCES.adapters,
-      '  fooBar: { existingSurface: ["foo-bar/workflow.ts"], requiredClosure: "x" },\n',
-      "",
-    );
-    const result = run(writeTree(tree), "fooBar");
-    assert.equal(result.code, EXIT_GAPS);
-    assert.match(
-      result.out,
-      /GAP\s+adapter-registration\s+no missingRows row/u,
     );
   });
 

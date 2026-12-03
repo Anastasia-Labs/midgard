@@ -7,17 +7,12 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.route-fault-proof-field-grammar.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { requireManifestBoundReferenceScriptUtxo } from "../workflow/deployment-manifest-binding.js";
-import {
-  PROTECTED_OUTPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-  type ProtectedOutputSignerMissingContracts,
-} from "./contracts.js";
+import { type ProtectedOutputSignerMissingContracts } from "./contracts.js";
 import { type ProtectedOutputSignerMissingEvidence } from "./protected-output-signer-missing.js";
 import { type ProtectedOutputSignerStage } from "./workflow.js";
 
@@ -85,101 +80,17 @@ export type LoadManifestBoundProtectedOutputSignerMissingConfig = Readonly<{
   referenceScripts: ProtectedOutputSignerMissingReferenceScripts;
 }>;
 
-const bindReference = ({
-  binding,
-  contractName,
-  utxo,
-}: {
-  readonly binding: ProtectedOutputSignerMissingDeploymentBinding;
-  readonly contractName: string;
-  readonly utxo: UTxO;
-}): UTxO =>
-  requireManifestBoundReferenceScriptUtxo({ binding, contractName, utxo });
-
-export const bindProtectedOutputSignerMissingReferenceScripts = ({
-  binding,
-  referenceScripts,
-}: {
-  readonly binding: ProtectedOutputSignerMissingDeploymentBinding;
-  readonly referenceScripts: ProtectedOutputSignerMissingReferenceScripts;
-}): ProtectedOutputSignerMissingReferenceScripts => {
-  const names = PROTECTED_OUTPUT_SIGNER_MISSING_MANIFEST_CONTRACTS;
-  return Object.freeze({
-    step01: bindReference({
-      binding,
-      contractName: names.step01,
-      utxo: referenceScripts.step01,
-    }),
-    step02: bindReference({
-      binding,
-      contractName: names.step02,
-      utxo: referenceScripts.step02,
-    }),
-    step03: bindReference({
-      binding,
-      contractName: names.step03,
-      utxo: referenceScripts.step03,
-    }),
-    step04: bindReference({
-      binding,
-      contractName: names.step04,
-      utxo: referenceScripts.step04,
-    }),
-    fieldPreimageCertificateMint: bindReference({
-      binding,
-      contractName: names.fieldPreimageCertificateMint,
-      utxo: referenceScripts.fieldPreimageCertificateMint,
-    }),
-    fieldGrammarCertificateSpend: bindReference({
-      binding,
-      contractName: names.fieldGrammarCertificateSpend,
-      utxo: referenceScripts.fieldGrammarCertificateSpend,
-    }),
-    witnesses: Object.freeze({
-      ...referenceScripts.witnesses,
-      computationThreadMint: bindReference({
-        binding,
-        contractName: names.computationThreadMint,
-        utxo: referenceScripts.witnesses.computationThreadMint,
-      }),
-      fraudProofMint: bindReference({
-        binding,
-        contractName: names.fraudProofMint,
-        utxo: referenceScripts.witnesses.fraudProofMint,
-      }),
-      phasMembershipWithdraw: bindReference({
-        binding,
-        contractName: names.phasMembershipWithdraw,
-        utxo: referenceScripts.witnesses.phasMembershipWithdraw,
-      }),
-    }),
-  });
-};
-
 export const createProtectedOutputSignerMissingBoundConfig = (
   input: LoadManifestBoundProtectedOutputSignerMissingConfig,
   binding: FraudProofWorkflowDeploymentBinding<"protectedOutputSignerMissing">,
+  fieldGrammar: FaultProofFieldGrammarDeployment,
 ): ManifestBoundProtectedOutputSignerMissingConfig => {
   const localContracts = binding.resolvedContracts.contracts as unknown as {
     readonly protectedOutputSignerMissing?: ProtectedOutputSignerMissingContracts;
   };
-  const chain = localContracts.protectedOutputSignerMissing;
-  const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 4) {
-    throw new Error(
-      "protectedOutputSignerMissing deployment changed its four-step topology",
-    );
-  }
-  if (certificate === null) {
-    throw new Error(
-      "protectedOutputSignerMissing deployment omitted field-preimage certificate",
-    );
-  }
-  const referenceScripts = bindProtectedOutputSignerMissingReferenceScripts({
-    binding:
-      binding as unknown as ProtectedOutputSignerMissingDeploymentBinding,
-    referenceScripts: input.referenceScripts,
-  });
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift and a missing certificate.
+  const chain = localContracts.protectedOutputSignerMissing!;
+  const certificate = binding.fieldPreimageCertificate!;
   return Object.freeze({
     schemaVersion: PROTECTED_OUTPUT_SIGNER_MISSING_WORKFLOW,
     lucid: input.lucid,
@@ -187,20 +98,7 @@ export const createProtectedOutputSignerMissingBoundConfig = (
     binding:
       binding as unknown as ProtectedOutputSignerMissingDeploymentBinding,
     contracts: {
-      steps: chain.steps.map((step, index) => {
-        const reference = [
-          referenceScripts.step01,
-          referenceScripts.step02,
-          referenceScripts.step03,
-          referenceScripts.step04,
-        ][index]!;
-        return {
-          ...step,
-          blueprintTitle:
-            PROTECTED_OUTPUT_SIGNER_MISSING_BLUEPRINT_TITLES[index]!,
-          referenceOutRef: `${reference.txHash}#${reference.outputIndex.toString()}`,
-        };
-      }) as unknown as ProtectedOutputSignerMissingContracts["steps"],
+      steps: chain.steps,
       computationThread: binding.resolvedContracts.contracts.computationThread,
       fraudProof: binding.resolvedContracts.contracts.fraudProof,
       hubOraclePolicyId: binding.contractEntries.hubOracleMint!.scriptHash,
@@ -208,13 +106,8 @@ export const createProtectedOutputSignerMissingBoundConfig = (
       fieldPreimageCertificatePolicyId: certificate.policyId,
       fieldPreimageCertificateMintingScript: certificate.mintingScript,
     },
-    referenceScripts,
-    fieldGrammar: resolveFaultProofFieldGrammarDeployment({
-      binding,
-      fieldPreimageCertificatePolicyId: certificate.policyId,
-      referenceScriptUtxo: referenceScripts.fieldGrammarCertificateSpend,
-      label: "protectedOutputSignerMissing",
-    }),
+    referenceScripts: input.referenceScripts,
+    fieldGrammar,
   });
 };
 

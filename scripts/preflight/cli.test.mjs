@@ -193,7 +193,12 @@ test("--list runs nothing and --json reports the plan separately", async () => {
   assert.deepEqual(report.checks, []);
   assert.equal(report.full, true);
   assert.deepEqual(report.fullReasons, ["--full"]);
-  assert.equal(report.planned.length, buildRegistry(cliRoot).checks.length);
+  assert.deepEqual(
+    report.planned.map(({ id }) => id),
+    buildRegistry(cliRoot)
+      .checks.map(({ id }) => id)
+      .filter((id) => id !== "tx-preparation:sdk"),
+  );
 });
 
 test("the kill switch forces a full run and a failed check exits 1 with its fix", async () => {

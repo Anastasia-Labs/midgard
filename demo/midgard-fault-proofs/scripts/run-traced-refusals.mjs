@@ -75,12 +75,12 @@ const plainRecord = (blueprintPath) => {
 };
 
 /**
- * A project's plain blueprint with every handler of one module traced,
- * written next to its traced build. Its build record is the plain one's,
- * rebound to the overlay's bytes: both come from the same sources, compiler
- * and profile.
+ * For one project's plain blueprint, a function that writes that blueprint
+ * with every handler of one module traced, next to its traced build. Its build
+ * record is the plain one's, rebound to the overlay's bytes: both come from
+ * the same sources, compiler and profile.
  */
-const writeOverlay = (plainBlueprint, module) => {
+const prepareOverlays = (plainBlueprint) => {
   const record = plainRecord(plainBlueprint);
   let tracedBlueprint;
   try {
@@ -88,10 +88,6 @@ const writeOverlay = (plainBlueprint, module) => {
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
-  const overlayBlueprint = resolve(
-    dirname(tracedBlueprint),
-    `overlay.${module.replaceAll("/", ".")}.json`,
-  );
   const plain = JSON.parse(readFileSync(plainBlueprint, "utf8"));
   const traced = new Map(
     JSON.parse(readFileSync(tracedBlueprint, "utf8")).validators.map(
@@ -99,28 +95,40 @@ const writeOverlay = (plainBlueprint, module) => {
     ),
   );
   const moduleOf = (title) => title.slice(0, title.indexOf("."));
-  const swapped = plain.validators.filter(
-    (validator) => moduleOf(validator.title) === module,
-  );
-  if (swapped.length === 0) fail(`refusedBy names no validator: ${module}`);
-  for (const validator of swapped) {
-    const replacement = traced.get(validator.title);
-    if (replacement === undefined) {
-      fail(`traced blueprint lacks ${validator.title}`);
+  return (module) => {
+    if (!plain.validators.some(({ title }) => moduleOf(title) === module)) {
+      fail(`refusedBy names no validator: ${module}`);
     }
-    validator.compiledCode = replacement.compiledCode;
-    validator.hash = replacement.hash;
-  }
-  writeFileSync(overlayBlueprint, JSON.stringify(plain, null, 2) + "\n");
-  writeFileSync(
-    buildRecordPath(overlayBlueprint),
-    JSON.stringify(
-      { ...record, blueprintHash: blueprintHash(overlayBlueprint) },
-      null,
-      2,
-    ) + "\n",
-  );
-  return overlayBlueprint;
+    const overlayBlueprint = resolve(
+      dirname(tracedBlueprint),
+      `overlay.${module.replaceAll("/", ".")}.json`,
+    );
+    const validators = plain.validators.map((validator) => {
+      if (moduleOf(validator.title) !== module) return validator;
+      const replacement = traced.get(validator.title);
+      if (replacement === undefined) {
+        fail(`traced blueprint lacks ${validator.title}`);
+      }
+      return {
+        ...validator,
+        compiledCode: replacement.compiledCode,
+        hash: replacement.hash,
+      };
+    });
+    writeFileSync(
+      overlayBlueprint,
+      JSON.stringify({ ...plain, validators }, null, 2) + "\n",
+    );
+    writeFileSync(
+      buildRecordPath(overlayBlueprint),
+      JSON.stringify(
+        { ...record, blueprintHash: blueprintHash(overlayBlueprint) },
+        null,
+        2,
+      ) + "\n",
+    );
+    return overlayBlueprint;
+  };
 };
 
 /** A vitest name filter matching exactly the planned cases. */
@@ -230,7 +238,7 @@ mkdirSync(buildDirectory, { recursive: true });
 writeFileSync(checkedPinsLog, "");
 const runs = [];
 for (const project of projects) {
-  const blueprint = await project.blueprint();
+  const writeOverlay = prepareOverlays(await project.blueprint());
   const modules = new Map();
   for (const site of project.sites) {
     const run = modules.get(site.module) ?? { files: new Set(), sites: [] };
@@ -240,7 +248,7 @@ for (const project of projects) {
   }
   for (const [module, { files: moduleFiles, sites }] of modules) {
     // Only this module is traced, so a traced refusal is its own.
-    const overlay = writeOverlay(blueprint, module);
+    const overlay = writeOverlay(module);
     runs.push({
       label: `${project.name}: ${module}`,
       args: [

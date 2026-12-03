@@ -4,15 +4,12 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   LedgerColumns,
-  phaseAAddressCacheStats,
   RejectCodes,
-  resetPhaseAAddressCache,
   runPhaseAValidation,
   validatePhaseASingle,
 } from "../src/index.js";
@@ -41,48 +38,6 @@ import {
 beforeAll(() => ledgerEd25519SignatureReady());
 
 describe("phase A validation", () => {
-  it("reuses address projections and evicts them at the configured bound", async () => {
-    const firstKey = CML.PrivateKey.generate_ed25519();
-    const secondKey = CML.PrivateKey.generate_ed25519();
-    const firstAddress = CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_pub_key(firstKey.to_public().hash()),
-    ).to_address();
-    const secondAddress = CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_pub_key(secondKey.to_public().hash()),
-    ).to_address();
-    try {
-      resetPhaseAAddressCache(1);
-      const first = makeNativeTx({
-        outputs: [makeOutput(10n, Buffer.from(firstAddress.to_raw_bytes()))],
-      });
-      const second = makeNativeTx({
-        outputs: [makeOutput(10n, Buffer.from(secondAddress.to_raw_bytes()))],
-      });
-      await expectSinglePhaseAAcceptance(first);
-      await expectSinglePhaseAAcceptance(first);
-      expect(phaseAAddressCacheStats()).toMatchObject({
-        size: 1,
-        hits: 1,
-        misses: 1,
-        evictions: 0,
-      });
-      await expectSinglePhaseAAcceptance(second);
-      expect(phaseAAddressCacheStats()).toMatchObject({
-        size: 1,
-        misses: 2,
-        evictions: 1,
-      });
-    } finally {
-      resetPhaseAAddressCache();
-      firstAddress.free();
-      secondAddress.free();
-      firstKey.free();
-      secondKey.free();
-    }
-  });
-
   it("keeps the exported single-tx validator identical to the batch reference", async () => {
     const fixture = makeNativeTx();
     const queued = makeQueued(fixture.txId, fixture.txCbor);
@@ -90,7 +45,6 @@ describe("phase A validation", () => {
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
-      concurrency: 1,
     };
     const single = validatePhaseASingle(queued, config);
     const batch = await Effect.runPromise(

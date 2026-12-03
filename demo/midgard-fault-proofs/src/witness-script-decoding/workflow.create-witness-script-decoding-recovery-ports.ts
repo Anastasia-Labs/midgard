@@ -7,10 +7,7 @@ import type { UTxO } from "@lucid-evolution/lucid";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -157,10 +154,8 @@ export const createWitnessScriptDecodingRecoveryPorts = (
       ),
   );
   const transactions: CursorFamilyTransactionPort<typeof category> = {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category,
     prepare: material.prepare,
-    validatePreparedArtifact: material.validatePreparedArtifact,
     capture: async ({ action, artifact, holder }) => {
       const input = cursorFamilyActionInput({ category, action });
       if (input.stage === "remove")

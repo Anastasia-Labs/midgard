@@ -1,12 +1,8 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import {
-  encodeHeaderCbor,
-  EventKey,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import { encodeProofThreadForcedSourceKey } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   Data,
@@ -36,46 +32,6 @@ const FAMILY = "resolved-output-non-canonical";
 
 const fail = (message: string): never => {
   throw new Error(`${FAMILY}: ${message}`);
-};
-
-/**
- * Off-chain pre-check of the pre-state opening. The validator repeats every
- * binding; this only refuses to sign a transaction the chain would refuse.
- */
-const requirePreStateMaterial = ({
-  evidence,
-  material,
-  fraudulentHeaderHash,
-}: {
-  readonly evidence: ResolvedOutputWorkflowEvidence;
-  readonly material: ResolvedOutputPreStateMaterial;
-  readonly fraudulentHeaderHash: string;
-}): void => {
-  if (
-    computeHash28(encodeHeaderCbor(material.header)).toString("hex") !==
-    fraudulentHeaderHash
-  )
-    fail("pre-state header is not the thread's challenged header");
-  const key = material.eventMembership.key;
-  const { subject } = evidence;
-  const keyNamesSubject =
-    subject.source_kind === 0n
-      ? "L2TransactionEventKey" in key &&
-        key.L2TransactionEventKey.tx_id === subject.transaction_id
-      : "ForcedTransactionEventKey" in key &&
-        encodeProofThreadForcedSourceKey(
-          key.ForcedTransactionEventKey.tx_order_id,
-        ).toString("hex") === subject.source_key;
-  if (!keyNamesSubject) fail("pre-state event is not the subject's event");
-  const step = material.stepMembership.value;
-  if (
-    material.stepMembership.key !== material.eventMembership.value.step_index ||
-    step.step_index !== material.stepMembership.key ||
-    Data.to(step.event_key, EventKey) !== Data.to(key, EventKey)
-  )
-    fail("pre-state step does not apply the subject's event");
-  if (step.pre_utxos_root !== evidence.resolved.priorRoot)
-    fail("event pre-state root differs from the evidence");
 };
 
 /** Binds the thread's pending input to the ledger before its own event. */
@@ -123,11 +79,10 @@ export const buildResolvedOutputNonCanonicalStep01PreState = async ({
     state.input_index !== BigInt(evidence.coordinate.inputIndex)
   )
     fail("pending coordinate differs from thread");
-  requirePreStateMaterial({
-    evidence,
-    material: preState,
-    fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
-  });
+  if (
+    preState.stepMembership.value.pre_utxos_root !== evidence.resolved.priorRoot
+  )
+    fail("event pre-state root differs from the evidence");
   signer.selectWallet(lucid);
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,

@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { Effect, Ref } from "effect";
 import { Level } from "level";
@@ -115,7 +114,6 @@ const route = (path: string): Promise<Response> =>
           ContractDeploymentIdentity,
           ContractDeploymentIdentity.make({
             kind: "derived",
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
         Effect.provide(Globals.Default),

@@ -46,8 +46,6 @@ export type WatcherWorkflowFundingProfileBundle = Readonly<{
   fundingProfileBundleDigest: string;
 }>;
 
-const admittedOverlays = new WeakSet<object>();
-
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
   value !== null &&
@@ -74,8 +72,6 @@ const exact = (
   }
   return value;
 };
-
-const canonicalJson = watcherCanonicalJson;
 
 const sha256 = (value: Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
@@ -152,80 +148,36 @@ export const createWatcherWorkflowFundingProfileBundle = ({
     profiles: normalizedBodies,
   });
   const fundingProfileBundleDigest = sha256(
-    Buffer.from(canonicalJson(fundingProfileBundle), "utf8"),
+    Buffer.from(watcherCanonicalJson(fundingProfileBundle), "utf8"),
   );
   const artifacts = Object.freeze({
     schemaVersion: WATCHER_WORKFLOW_FUNDING_CONFIGURATION,
     fundingProfileBundle,
     fundingProfileBundleDigest,
   });
-  const artifactsBytes = Buffer.from(canonicalJson(artifacts), "utf8");
+  const artifactsBytes = Buffer.from(watcherCanonicalJson(artifacts), "utf8");
   return Object.freeze({
     fundingProfileBundleBytes: artifactsBytes,
     fundingProfileBundleDigest,
   });
 };
 
-export const assertWatcherWorkflowFundingProfileOverlay = (
-  overlay: WatcherWorkflowFundingProfileOverlay,
-): void => {
-  if (!admittedOverlays.has(overlay)) {
-    throw new Error(
-      "production workflow funding profile overlay was not admitted from signed deployment configuration",
-    );
-  }
-};
-
-export const workflowFundingProfileFromOverlay = ({
-  overlay,
-  category,
-}: {
-  readonly overlay: WatcherWorkflowFundingProfileOverlay;
-  readonly category: FraudProofCatalogueCategoryName;
-}): WorkflowFundingRequirements => {
-  assertWatcherWorkflowFundingProfileOverlay(overlay);
-  const profile = overlay.profiles[category];
-  if (profile === undefined) {
-    throw new Error(`${category} has no signed measured funding profile`);
-  }
-  if (
-    profile.scope.kind !== "fraud_proof_category" ||
-    profile.scope.category !== category
-  ) {
-    throw new Error("production funding profile changed overlay identity");
-  }
-  return profile;
-};
-
 /**
- * Admits the signed funding-profile overlay of the deployment: refused when
- * an executing watcher has none or it names another deployment. Nothing at
- * runtime reads its measurements, so a category without one installs.
+ * Refuses an executing watcher without the deployment's signed
+ * funding-profile overlay. Nothing at runtime reads its measurements, so a
+ * category without one installs.
  */
 export const admitWatcherWorkflowFundingProfileOverlay = ({
   overlay,
-  deploymentIdentity,
   allowExecution,
 }: {
   readonly overlay: WatcherWorkflowFundingProfileOverlay | undefined;
-  readonly deploymentIdentity: VerifiedWatcherDeploymentIdentity;
   readonly allowExecution: boolean;
 }): void => {
   if (allowExecution && overlay === undefined) {
     throw new Error(
       "watcher application requires its signed funding-profile overlay",
     );
-  }
-  if (overlay !== undefined) {
-    assertWatcherWorkflowFundingProfileOverlay(overlay);
-    if (
-      overlay.hubOraclePolicyId !== deploymentIdentity.hubOraclePolicyId ||
-      overlay.blueprintHash !== deploymentIdentity.blueprintHash
-    ) {
-      throw new Error(
-        "watcher funding-profile overlay changed deployment identity",
-      );
-    }
   }
 };
 
@@ -256,7 +208,7 @@ export const loadWatcherWorkflowFundingProfileOverlay = async ({
   } catch {
     throw new Error("production funding profile bundle is not JSON");
   }
-  const canonicalBytes = Buffer.from(canonicalJson(value), "utf8");
+  const canonicalBytes = Buffer.from(watcherCanonicalJson(value), "utf8");
   if (!bytes.equals(canonicalBytes)) {
     throw new Error("production funding profile bundle is not canonical JSON");
   }
@@ -280,7 +232,7 @@ export const loadWatcherWorkflowFundingProfileOverlay = async ({
     throw new Error("production funding profile bundle version is unsupported");
   }
   const fundingProfileBundleDigest = sha256(
-    Buffer.from(canonicalJson(fundingProfileBundle), "utf8"),
+    Buffer.from(watcherCanonicalJson(fundingProfileBundle), "utf8"),
   );
   if (artifacts.fundingProfileBundleDigest !== fundingProfileBundleDigest) {
     throw new Error(
@@ -338,6 +290,5 @@ export const loadWatcherWorkflowFundingProfileOverlay = async ({
     bundlePath: canonicalPath,
     profiles,
   });
-  admittedOverlays.add(overlay);
   return overlay;
 };

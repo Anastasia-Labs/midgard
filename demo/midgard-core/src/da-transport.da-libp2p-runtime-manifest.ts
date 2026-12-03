@@ -54,14 +54,6 @@ export const deploymentDaRetentionDays = (
     ? profile.da_transport.retention_days
     : DA_TRANSPORT_LIMITS.minimumRetentionDays;
 
-export type DaTransportTimingOptions = {
-  readonly monotonicNow?: () => number;
-  readonly onStageTiming?: (
-    stage: "submit_request_decode",
-    durationMs: number,
-  ) => void;
-};
-
 export const DaTransportSigningDomain = {
   payloadAnnouncement: "MidgardDALibp2pPayloadAnnouncementV1",
   payloadSubmit: "MidgardDALibp2pPayloadSubmitV1",

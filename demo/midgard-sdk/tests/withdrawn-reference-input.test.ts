@@ -2,16 +2,12 @@ import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
-  WithdrawnReferenceInputStep01Datum,
-  WithdrawnReferenceInputStep02Datum,
   WithdrawnReferenceInputStep02State as Step02StateSchema,
   type WithdrawnReferenceInputStep02State,
   WithdrawnReferenceInputStep03Args as Step03ArgsSchema,
   type WithdrawnReferenceInputStep03Args,
-  WithdrawnReferenceInputStep03Datum,
   WithdrawnReferenceInputStep03State as Step03StateSchema,
   type WithdrawnReferenceInputStep03State,
-  withdrawnReferenceInputStepDatumSchema,
 } from "../src/index.js";
 
 const txId = "aa".repeat(32);
@@ -118,55 +114,5 @@ describe("withdrawn-reference-input v1 codecs", () => {
     const cbor = Data.to(args, Step03ArgsSchema);
     expect(cbor).toBe(expected);
     expect(Data.from(cbor, Step03ArgsSchema)).toEqual(args);
-  });
-
-  it("resolves each step to its own datum schema", () => {
-    // Identity, not presence: a transposed switch arm would still return
-    // "a schema", and the encodings below show the returned schema really is
-    // the one that step's datum is written with.
-    expect(withdrawnReferenceInputStepDatumSchema("step_01")).toBe(
-      WithdrawnReferenceInputStep01Datum,
-    );
-    expect(withdrawnReferenceInputStepDatumSchema("step_02")).toBe(
-      WithdrawnReferenceInputStep02Datum,
-    );
-    expect(withdrawnReferenceInputStepDatumSchema("step_03")).toBe(
-      WithdrawnReferenceInputStep03Datum,
-    );
-
-    // The resolver's return type is the union of all three step schemas, so
-    // the encodings below go through the resolved value narrowed to the
-    // step-02 schema — the narrowing is what the identity assertion above
-    // licenses.
-    const step02Schema = withdrawnReferenceInputStepDatumSchema(
-      "step_02",
-    ) as unknown as typeof WithdrawnReferenceInputStep02Datum;
-    const step02Datum: WithdrawnReferenceInputStep02Datum = {
-      fraud_prover: prover,
-      data: {
-        bad_tx_id: txId,
-        blocks_withdrawals_root: withdrawalsRoot,
-        blocks_withdrawal_count: 2n,
-      },
-    };
-    expect(Data.to(step02Datum, step02Schema)).toBe(
-      `d8799f581c${prover}d8799fd8799f5820${txId}5820${withdrawalsRoot}02ffffff`,
-    );
-    // Step 03 carries an out-ref where step 02 carries a bare transaction id,
-    // so the step-02 schema must refuse a step-03 state rather than silently
-    // accepting the neighbouring step's datum.
-    expect(() =>
-      Data.to(
-        {
-          fraud_prover: prover,
-          data: {
-            missing_reference_input: { tx_id: txId, output_index: 3n },
-            blocks_withdrawals_root: withdrawalsRoot,
-            blocks_withdrawal_count: 2n,
-          },
-        } as unknown as WithdrawnReferenceInputStep02Datum,
-        step02Schema,
-      ),
-    ).toThrow();
   });
 });

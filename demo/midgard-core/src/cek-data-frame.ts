@@ -13,6 +13,5 @@ export {
   hashMidgardCekDataFrame,
   hashMidgardCekDataFrameChild,
   type MidgardCekDataFrame,
-  MidgardCekDataFrameTags,
   validateMidgardCekDataFrame,
 } from "./cek-data-frame.validate-midgard-cek-data-frame.js";

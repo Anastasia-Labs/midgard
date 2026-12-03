@@ -10,6 +10,7 @@ import { MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES } from "@al-ft/midgard-co
 import { Constr, Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../src/proof-fit/van-rossem.js";
 import { nativeMintPreimageCbor } from "./helpers/plutus-execution-seeds.js";
 import { contextStageDrive } from "./support/validation-trace-dispute-one-step-context-drive.js";
 
@@ -32,9 +33,7 @@ const FROM = 33_206 + 2_047;
 /** The operator's last agreed state: the first CEK compute step's. */
 const OPERATOR_FROM = 43_496;
 
-/** The ledger's transaction size limit, and the reserve a move keeps under
- * it. */
-const MAX_TX_SIZE = 16_384;
+/** The reserve a move keeps under the transaction size limit. */
 const SIZE_RESERVE = 512;
 
 const LABELS = [
@@ -80,7 +79,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK context ste
     await drive.awards();
     for (const label of LABELS)
       expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-        MAX_TX_SIZE - SIZE_RESERVE,
+        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
       );
   }, 3_600_000);
 

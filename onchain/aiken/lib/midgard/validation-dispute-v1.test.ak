@@ -68,7 +68,7 @@ fn descriptor4(
     validation_trace_v1.trace_leaf_hash(d),
   )
   validation_trace_v1.ValidationTraceDescriptorV1 {
-    schema_version: validation_trace_v1.descriptor_version,
+    schema_version: 1,
     machine_version: validation_trace_v1.machine_version,
     trace_root: validation_trace_v1.trace_branch_hash(left, right),
     step_count: 3,
@@ -97,7 +97,7 @@ fn descriptor2(
   terminal: ByteArray,
 ) -> validation_trace_v1.ValidationTraceDescriptorV1 {
   validation_trace_v1.ValidationTraceDescriptorV1 {
-    schema_version: validation_trace_v1.descriptor_version,
+    schema_version: 1,
     machine_version: validation_trace_v1.machine_version,
     trace_root: validation_trace_v1.trace_branch_hash(
       validation_trace_v1.trace_leaf_hash(initial),

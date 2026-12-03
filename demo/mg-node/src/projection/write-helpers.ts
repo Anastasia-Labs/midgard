@@ -31,14 +31,14 @@ export type ProjectionWriteStmts = Readonly<{
   pruneDepositsBelowSeq: StatementSync;
   insertAddressHistory?: StatementSync;
   deleteAddressHistoryByHeader?: StatementSync;
-  upsertRetainedPayload?: StatementSync;
-  deleteRetainedPayloadByHeader?: StatementSync;
-  pruneRetainedPayloadsBelowSeq?: StatementSync;
+  upsertRetainedPayload: StatementSync;
+  deleteRetainedPayloadByHeader: StatementSync;
+  pruneRetainedPayloadsBelowSeq: StatementSync;
 }>;
 
 export const prepareWriteStmts = (
   db: DatabaseSync,
-  options: Readonly<{ indexHistory: boolean; retainDaPayloads: boolean }>,
+  options: Readonly<{ indexHistory: boolean }>,
 ): ProjectionWriteStmts => ({
   setMeta: db.prepare(
     "INSERT OR REPLACE INTO projection_meta (key, value) VALUES (?, ?)",
@@ -98,19 +98,15 @@ export const prepareWriteStmts = (
         ),
       }
     : {}),
-  ...(options.retainDaPayloads
-    ? {
-        upsertRetainedPayload: db.prepare(
-          "INSERT OR REPLACE INTO retained_da_payloads (header_hash, payload_sha256, payload_cbor, seq) VALUES (?, ?, ?, ?)",
-        ),
-        deleteRetainedPayloadByHeader: db.prepare(
-          "DELETE FROM retained_da_payloads WHERE header_hash = ?",
-        ),
-        pruneRetainedPayloadsBelowSeq: db.prepare(
-          "DELETE FROM retained_da_payloads WHERE seq <= ?",
-        ),
-      }
-    : {}),
+  upsertRetainedPayload: db.prepare(
+    "INSERT OR REPLACE INTO retained_da_payloads (header_hash, payload_sha256, payload_cbor, seq) VALUES (?, ?, ?, ?)",
+  ),
+  deleteRetainedPayloadByHeader: db.prepare(
+    "DELETE FROM retained_da_payloads WHERE header_hash = ?",
+  ),
+  pruneRetainedPayloadsBelowSeq: db.prepare(
+    "DELETE FROM retained_da_payloads WHERE seq <= ?",
+  ),
 });
 
 export const decodeLiveRow = (

@@ -3,7 +3,7 @@ title: "CLI Reference"
 description: "Operator and tooling command boundaries, with reconciliation subcommands shown explicitly."
 ---
 
-The operator binary is `midgard-node`; the separate `midgard-node-tools` binary
+The operator binary is `mg-sequencer`; the separate `midgard-node-tools` binary
 owns wallet generation, stress workloads and E2E orchestration. From either
 package directory, `node dist/index.js --help` lists that binary's commands.
 Build the relevant package first. Use a command's `--help` for required options.
@@ -14,7 +14,7 @@ operator commands, nested reconciliation commands, and separate tooling.
 
 ## Operator runtime and deployment
 
-Run these through `midgard-node`:
+Run these through `mg-sequencer`:
 
 - `listen`
 - `init` · `export-contract-deployment-info` · `deployment-status`
@@ -46,7 +46,7 @@ and [Server HTTP API](/docs/operators/node/server-http-api).
 - `initialize-payout` · `add-reserve-funds-to-payout` · `conclude-payout`
 - `payout-status` · `reserve-utxos`
 - `address-from-seed` · `utxos` · `l1-utxos` · `l1-provider-preflight`
-- `audit-blocks-immutable` · `mpf-audit` · `mpf-replay` · `reconcile-state`
+- `mpf-audit` · `mpf-replay` · `reconcile-state`
   (read-only comparison of L1, SQL, the native ledger root and the ledger
   cache)
 - `da-libp2p-preflight` · `da-libp2p-generate-manifest`
@@ -82,7 +82,7 @@ An attestation applies only while the pool is `Bonded` and holds at least
 Every `da-bond` command except `witness` takes `--manifest <path>` and reads
 through `--l1 kupmios` or `--l1 blockfrost`; `--l1 node` is refused. A withdrawal is BeginWithdraw, then the
 withdraw delay, then CompleteWithdraw, or CancelWithdraw while it is pending. The
-operator guide, `demo/midgard-node/docs/da-bond-commands.md` in the repository,
+operator guide, `demo/mg-sequencer/docs/da-bond-commands.md` in the repository,
 covers funding, the multi-signer flow, every refusal and the pool alerts.
 
 ## Operator reconciliation

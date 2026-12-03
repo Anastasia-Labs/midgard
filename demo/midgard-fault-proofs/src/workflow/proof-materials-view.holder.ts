@@ -12,10 +12,6 @@ export const workflowProofMaterialsHolder = ({
   readonly workflowId: string;
   readonly identity: FraudProofWorkflowIdentity;
 }): ProofMaterialsHolder => {
-  if (identity.target.kind !== "state_queue_header")
-    throw new Error(
-      `${identity.category} proof materials belong to a header workflow`,
-    );
   return Object.freeze({
     workflowId,
     objective: Object.freeze({

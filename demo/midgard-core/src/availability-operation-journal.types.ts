@@ -30,7 +30,7 @@ export type AvailabilityOperationLease = Readonly<{
 }>;
 
 /** One live challenge workflow row of an actor, as listed for release. */
-export type AvailabilityOperationWorkflow = Readonly<{
+type AvailabilityOperationWorkflow = Readonly<{
   hubOraclePolicyId: string;
   headerHash: string;
   /** The actor's confirmed Opens for this header, oldest first. */
@@ -43,7 +43,7 @@ export type AvailabilityOperationWorkflow = Readonly<{
  * its challenge. The journal checks only its own facts; the L1 evidence is
  * the caller's to verify.
  */
-export type AvailabilityWorkflowReleaseEvidence = Readonly<{
+type AvailabilityWorkflowReleaseEvidence = Readonly<{
   openIntentId: string;
   reason: "header-node-burned" | "challenge-closed";
   txHash: string;

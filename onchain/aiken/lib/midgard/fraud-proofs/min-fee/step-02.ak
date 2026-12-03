@@ -1,4 +1,3 @@
-use cardano/assets.{Lovelace}
 use midgard/computation_thread as ct
 use midgard/fraud_proofs/native_tx/types.{
   ForcedTxCompact, NativeTxWitnessSetCompact,
@@ -26,7 +25,6 @@ use midgard/native_tx_field_access_v1.{FieldCarriageV1}
 pub type State {
   subject: VerdictSubjectV1,
   bad_tx: ForcedTxCompact,
-  bad_tx_body_fee: Lovelace,
   bad_tx_id: MidgardTxId,
   min_fee_a: Int,
   min_fee_b: Int,

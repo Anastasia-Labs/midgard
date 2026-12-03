@@ -44,7 +44,6 @@
  * (`own-landed-orphans.ts`). An order that lands again is ingested again
  * from its own bytes, to the same row.
  */
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import {
   type FactStore,
   type LedgerOutputs,
@@ -114,7 +113,6 @@ export type RunDatabase = <A, E>(
 export type ForcedOrderIngestionOptions = Readonly<{
   store: FactStore;
   config: ForcedOrderConfig;
-  consensusProfile: MidgardConsensusProfile;
   /** Ledger reads; absent leaves only the content sources. */
   ledger?: LedgerOutputs;
   /** By-id content sources, in order. */
@@ -339,7 +337,6 @@ const entryOf = async (
     forcedOrderEntry({
       order: outcome.order,
       fieldPreimages: outcome.preimages,
-      consensusProfile: options.consensusProfile,
     }),
   );
   const label = `${outcome.order.utxo.txHash}#${outcome.order.utxo.outputIndex.toString()}`;

@@ -1,9 +1,5 @@
 import { dirname } from "node:path";
 
-import {
-  isMidgardConsensusProfile,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   canonicalCommittedWithdrawalTransitionEffect,
@@ -138,15 +134,11 @@ export const processMpfs = (
     mempoolTxHashes: Buffer[];
     processedMempoolTxs: readonly Tx.EntryWithTimeStamp[];
     sizeOfProcessedTxs: number;
-    rejectedMempoolTxsCount: number;
     rejectedMempoolTxHashes: readonly Buffer[];
-    includedDepositEntriesCount: number;
     includedDepositEntries: readonly DepositsDB.Entry[];
     includedDepositEventIds: readonly Buffer[];
-    includedForcedTransactionEntriesCount: number;
     includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
     includedForcedTransactionEventIds: readonly Buffer[];
-    includedWithdrawalEntriesCount: number;
     includedWithdrawalEntries: readonly WithdrawalsDB.Entry[];
     includedWithdrawalEventIds: readonly Buffer[];
     transitionTraceBuild: TransitionTraceBuildResult;
@@ -299,7 +291,6 @@ export const processMpfs = (
         effectiveEndTime,
       });
     }
-    const includedDepositEntriesCount = includedDepositEntries.length;
     const includedDepositEventIds = includedDepositEntries.map((entry) =>
       Buffer.from(entry[DepositsDB.Columns.ID]),
     );
@@ -329,8 +320,6 @@ export const processMpfs = (
           effectiveEndTime,
         });
     }
-    const includedForcedTransactionEntriesCount =
-      includedForcedTransactionEntries.length;
     const includedForcedTransactionEventIds =
       includedForcedTransactionEntries.map((entry) =>
         Buffer.from(entry[ForcedTransactionsDB.Columns.TX_ORDER_ID]),
@@ -409,17 +398,6 @@ export const processMpfs = (
     );
     yield* refuseMalformedMempoolCandidates(decodedMempoolTxs);
 
-    const consensusProfile =
-      config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
-    if (!isMidgardConsensusProfile(consensusProfile)) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: ForcedTransactionsDB.tableName,
-          message: "Block construction requires the canonical V1 profile",
-          cause: "non-v1 consensus profile",
-        }),
-      );
-    }
     if (
       (includedForcedTransactionEntries.length > 0 ||
         decodedMempoolTxs.length > 0) &&
@@ -456,7 +434,6 @@ export const processMpfs = (
                 }),
             }),
             blockTime: effectiveBlockTime!,
-            consensusProfile,
             validation: config!.forcedValidation!,
           });
     includedForcedTransactionEntries = classifiedForcedTransactions.map(
@@ -480,26 +457,14 @@ export const processMpfs = (
         })),
       );
     }
-    const forcedLedgerOpsByEventId = new Map(
-      classifiedForcedTransactions.map(({ entry, ledgerOps }) => [
-        entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
-        ledgerOps,
-      ]),
-    );
-    const forcedTransitionEffectsByEventId = new Map(
-      classifiedForcedTransactions.map(({ entry, transitionEffect }) => [
-        entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
-        transitionEffect,
-      ]),
-    );
     const forcedSpentOutRefHexes = new Set(
-      [...forcedLedgerOpsByEventId.values()].flatMap((ops) =>
-        ops.flatMap((op) =>
+      classifiedForcedTransactions.flatMap(({ ledgerOps }) =>
+        ledgerOps.flatMap((op) =>
           op.type === "delete" ? [op.key.toString("hex")] : [],
         ),
       ),
     );
-    const proofNormalLedgerOpsByTxId = new Map<string, readonly MpfBatchOp[]>();
+    const l2TransactionSourceEvents: TransitionTraceSourceEvent[] = [];
 
     const rejectNormalTx = (
       rejection: TxRejectionsDB.EntryNoTimestamp,
@@ -559,8 +524,7 @@ export const processMpfs = (
           withdrawnOutRefHexes.has(outRef.toString("hex")),
         );
         if (withdrawnOutRef !== undefined) {
-          rejectedTxHashes.push(Buffer.from(decoded.txHash));
-          rejectionEntries.push({
+          return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
             [TxRejectionsDB.Columns.REJECT_CODE]:
               COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT,
@@ -569,17 +533,12 @@ export const processMpfs = (
                 "hex",
               )}, which is consumed by a valid withdrawal in the same block window`,
           });
-          yield* Effect.logWarning(
-            `Skipping mempool tx ${txHashHex}: it spends an outref consumed by a due withdrawal event.`,
-          );
-          return;
         }
         const forcedSpentOutRef = decoded.spent.find((outRef) =>
           forcedSpentOutRefHexes.has(outRef.toString("hex")),
         );
         if (forcedSpentOutRef !== undefined) {
-          rejectedTxHashes.push(Buffer.from(decoded.txHash));
-          rejectionEntries.push({
+          return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
             [TxRejectionsDB.Columns.REJECT_CODE]:
               COMMIT_REJECT_CODE_FORCED_TRANSACTION_INPUT,
@@ -588,17 +547,12 @@ export const processMpfs = (
                 "hex",
               )}, which is consumed by a valid forced transaction earlier in the same block`,
           });
-          yield* Effect.logWarning(
-            `Skipping mempool tx ${txHashHex}: it spends an outref consumed by a valid forced transaction.`,
-          );
-          return;
         }
         const sameBlockDepositInput = decoded.spent.find((outRef) =>
           sameBlockDepositOutputsByOutRef.has(outRef.toString("hex")),
         );
         if (sameBlockDepositInput !== undefined) {
-          rejectedTxHashes.push(Buffer.from(decoded.txHash));
-          rejectionEntries.push({
+          return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
             [TxRejectionsDB.Columns.REJECT_CODE]:
               COMMIT_REJECT_CODE_SAME_BLOCK_DEPOSIT_INPUT,
@@ -607,10 +561,6 @@ export const processMpfs = (
                 "hex",
               )}, which is produced by a deposit that executes later in the same block window`,
           });
-          yield* Effect.logWarning(
-            `Skipping mempool tx ${txHashHex}: it spends an outref produced by a due deposit event that executes after L2 transactions.`,
-          );
-          return;
         }
 
         // The block's transaction root value is derived from the
@@ -624,9 +574,7 @@ export const processMpfs = (
           transactionRootValues.set(txHashHex, precomputedRootValue);
         } else {
           const rootValue = () =>
-            Effect.try(() =>
-              encodeTransactionRootValue(decoded.txCbor, consensusProfile),
-            );
+            Effect.try(() => encodeTransactionRootValue(decoded.txCbor));
           const committable = yield* attempt(rootValue());
           if (!committable.ok) {
             return yield* rejectOwnFailure(
@@ -740,8 +688,6 @@ export const processMpfs = (
           expectedNetworkId: validation.expectedNetworkId,
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
-          concurrency: validation.bucketConcurrency,
-          consensusProfile,
         };
         const proofPhaseA: {
           accepted: PhaseAValidatedTx[];
@@ -777,10 +723,9 @@ export const processMpfs = (
               return yield* holdBuild("Phase A", batchPhaseA.cause);
             }
             let isolatedFailure = false;
-            const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
             for (const candidate of queuedPhaseA) {
               const validate = () =>
-                runPhaseAValidation([candidate], singlePhaseAConfig);
+                runPhaseAValidation([candidate], phaseAConfig);
               const validated = yield* attempt(validate());
               if (!validated.ok) {
                 isolatedFailure = true;
@@ -849,7 +794,6 @@ export const processMpfs = (
                   blockSlot,
                   l1SlotConfig: validation.l1SlotConfig,
                   bucketConcurrency: validation.bucketConcurrency,
-                  consensusProfile,
                 }),
             }),
           rejectionEntries,
@@ -895,7 +839,11 @@ export const processMpfs = (
                 },
           ),
         ];
-        proofNormalLedgerOpsByTxId.set(txIdHex, ledgerOps);
+        l2TransactionSourceEvents.push({
+          eventKey: l2TransactionTraceEventKey(decoded.txHash),
+          phase: "L2Transaction",
+          ledgerOps,
+        });
         if (recordInsertedOutputs) {
           for (const row of produced) {
             rawInsertedLedgerOutputsByOutRef.set(
@@ -985,78 +933,13 @@ export const processMpfs = (
         }),
     );
     const forcedTransactionSourceEvents = yield* Effect.forEach(
-      includedForcedTransactionEntries,
-      (entry) =>
+      classifiedForcedTransactions,
+      (classified) =>
         Effect.gen(function* () {
-          const ledgerOps = forcedLedgerOpsByEventId.get(
-            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
-          );
-          const effect = forcedTransitionEffectsByEventId.get(
-            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
-          );
-          if (
-            ForcedTransactionsDB.operatorValidityOfEntry(entry) ===
-              "TxIsValid" &&
-            ledgerOps === undefined
-          ) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: ForcedTransactionsDB.tableName,
-                message:
-                  "Refusing to build a transition trace for an effectful forced transaction before forced transaction ledger deltas are available",
-                cause: `tx_order_id=${entry[
-                  ForcedTransactionsDB.Columns.TX_ORDER_ID
-                ].toString("hex")}`,
-              }),
-            );
-          }
           return {
-            eventKey: yield* forcedTransactionTraceEventKey(entry),
+            eventKey: yield* forcedTransactionTraceEventKey(classified.entry),
             phase: "ForcedTransaction" as const,
-            ledgerOps:
-              effect === undefined
-                ? (ledgerOps ?? [])
-                : transitionEffectToLedgerOps(effect),
-          } satisfies TransitionTraceSourceEvent;
-        }),
-    );
-    const l2TransactionSourceEvents = yield* Effect.forEach(
-      processedMempoolTxs,
-      (entry, index) =>
-        Effect.gen(function* () {
-          const txHash = entry[Tx.Columns.TX_ID];
-          const decoded = decodedByTxHash.get(txHash.toString("hex"));
-          if (decoded === undefined) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: MempoolDB.tableName,
-                message:
-                  "Refusing to build a transition trace because an included transaction is missing decoded ledger deltas",
-                cause: `source_index=${index.toString()},tx_id=${txHash.toString(
-                  "hex",
-                )}`,
-              }),
-            );
-          }
-          const proofLedgerOps = proofNormalLedgerOpsByTxId.get(
-            txHash.toString("hex"),
-          );
-          if (proofLedgerOps === undefined) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: MempoolDB.tableName,
-                message:
-                  "Refusing to build a V1 transition trace because an included transaction is missing its sequentially validated ledger delta",
-                cause: `source_index=${index.toString()},tx_id=${txHash.toString(
-                  "hex",
-                )}`,
-              }),
-            );
-          }
-          return {
-            eventKey: l2TransactionTraceEventKey(decoded.txHash),
-            phase: "L2Transaction" as const,
-            ledgerOps: proofLedgerOps,
+            ledgerOps: classified.ledgerOps,
           } satisfies TransitionTraceSourceEvent;
         }),
     );
@@ -1294,7 +1177,6 @@ export const processMpfs = (
       });
     }
 
-    const includedWithdrawalEntriesCount = includedWithdrawalEntries.length;
     const includedWithdrawalEventIds = includedWithdrawalEntries.map((entry) =>
       Buffer.from(entry[WithdrawalsDB.Columns.ID]),
     );
@@ -1331,15 +1213,11 @@ export const processMpfs = (
       mempoolTxHashes,
       processedMempoolTxs,
       sizeOfProcessedTxs,
-      rejectedMempoolTxsCount: rejectedTxHashes.length,
       rejectedMempoolTxHashes: rejectedTxHashes,
-      includedDepositEntriesCount,
       includedDepositEntries,
       includedDepositEventIds,
-      includedForcedTransactionEntriesCount,
       includedForcedTransactionEntries,
       includedForcedTransactionEventIds,
-      includedWithdrawalEntriesCount,
       includedWithdrawalEntries,
       includedWithdrawalEventIds,
       transitionTraceBuild,

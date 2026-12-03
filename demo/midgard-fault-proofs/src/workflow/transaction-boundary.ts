@@ -161,16 +161,7 @@ export const workflowReferenceScriptsUsedByTransaction = ({
     readonly expectedScript?: Script;
   }[];
 }): readonly FraudProofWorkflowReferenceScript[] => {
-  const referenceInputs = signed.toTransaction().body().reference_inputs();
-  const used = new Set<string>();
-  if (referenceInputs !== undefined) {
-    for (let index = 0; index < referenceInputs.len(); index += 1) {
-      const input = referenceInputs.get(index);
-      used.add(
-        `${input.transaction_id().to_hex()}#${input.index().toString()}`,
-      );
-    }
-  }
+  const used = new Set(workflowTransactionReferenceInputOutRefs(signed));
   return candidates
     .filter(({ utxo }) => utxo !== undefined && used.has(outRef(utxo)))
     .map((candidate) => workflowReferenceScript(candidate));

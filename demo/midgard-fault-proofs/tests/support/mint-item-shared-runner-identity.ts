@@ -294,7 +294,6 @@ export const mintItemSharedRunnerIdentity = async () => {
     throw new Error("unexpected L1 read");
   };
   const l1 = {
-    portVersion: observations.FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category,
     observe,
     observeHeader: unexpected,
@@ -364,7 +363,6 @@ export const mintItemSharedRunnerIdentity = async () => {
       config,
       material: {
         prepare: unexpected,
-        validatePreparedArtifact: unexpected,
         require: () => material,
       },
     } as never,
@@ -394,7 +392,7 @@ export const mintItemSharedRunnerIdentity = async () => {
     schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
     hubOraclePolicyId: binding.hubOraclePolicyId,
     category,
-    target: { kind: "state_queue_header", headerHash },
+    target: { headerHash },
   };
   const workflowId = computeFraudProofWorkflowId(identity);
   const rows: {

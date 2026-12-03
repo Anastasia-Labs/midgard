@@ -9,7 +9,7 @@
  * lost-defense receipt; the case waits for its defense deadline. A process
  * stopped at a resolution move after its broadcast, followed by a fresh
  * process, leaves exactly one move spending that thread. The boundary
- * refuses a PrepareResolution whose resolver index is not its pre-state
+ * refuses a PrepareResolution that pays a resolver other than its pre-state
  * phase's, and the CEK resolver refuses a PrepareSelected whose claimed
  * successor is not ours. */
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
@@ -78,7 +78,6 @@ import {
 } from "./support/validation-trace-dispute-runner.js";
 import {
   defendScripted,
-  reportFit,
   scriptedTrace,
   threadOf,
   threadUnitOf,
@@ -316,17 +315,16 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
     expect(readyThread.low_index).toBe(BigInt(AGREED_UP_TO));
   }, 300_000);
 
-  it("refuses a PrepareResolution whose resolver index is not its pre-state phase's, at the boundary", async () => {
+  it("refuses a PrepareResolution that pays a resolver other than its pre-state phase's, at the boundary", async () => {
     await advanceTo("boundary");
     const before = await place();
     const plan = await ourPlan();
-    // The honest move differs only in its index and the resolver it pays,
-    // the one that index names; the boundary's checks carry no trace of
-    // their own, so the refusal is the validator's.
+    // The honest move differs only in the resolver it pays; the boundary's
+    // checks carry no trace of their own, so the refusal is the validator's.
     await expectOnchainRefusal(
       hopFrom({
         holder: "boundary",
-        plan: { ...plan, resolverIndex: WRONG_RESOLVER_INDEX },
+        plan,
         address:
           scene.chain.prepareResolvers[WRONG_RESOLVER_INDEX]!
             .spendingScriptAddress,
@@ -432,19 +430,4 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
       bounty_claimant: h.proverSigner.paymentKeyHash,
     });
   }, 1_800_000);
-
-  it("fits each one-step move within the transaction limits", () => {
-    const signed = (txHash: string) => scene.l1.signedCbors.get(txHash)!;
-    const resolves = driven.filter(({ stage }) => stage === "resolve");
-    reportFit("EnterResolution", [signed(driven[0]!.txHash)]);
-    for (const [index, label] of [
-      "PrepareResolution",
-      "PrepareSelected",
-      "VerifyCoreStep",
-      "VerifyArm compute",
-      "Settle",
-    ].entries())
-      reportFit(label, [signed(resolves[index]!.txHash)]);
-    reportFit("CloseAwardedThread", [signed(driven.at(-1)!.txHash)]);
-  });
 });

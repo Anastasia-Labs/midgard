@@ -71,14 +71,7 @@ const stageForcedRejection = async (interval: {
     harness.faultProofReferenceScripts.fraudProofInvalidRangeStep02!.utxo,
   ] as const;
   const contracts: InvalidRangeContracts = {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle:
-        index === 0
-          ? "fraud_proofs/invalid_range/step_01.main.spend"
-          : "fraud_proofs/invalid_range/step_02.main.spend",
-      referenceOutRef: `${references[index].txHash}#${references[index].outputIndex}`,
-    })) as unknown as InvalidRangeContracts["steps"],
+    steps: chain.steps as unknown as InvalidRangeContracts["steps"],
     computationThread: harness.contracts.computationThread,
     fraudProof: harness.contracts.fraudProof,
     hubOraclePolicyId: harness.contracts.hubOracle.policyId,
@@ -350,9 +343,6 @@ describe("invalidRange wrongful-rejection real lifecycle", () => {
       expect(measurement.executionMemory).toBeLessThanOrEqual(16_500_000n);
       expect(measurement.executionSteps).toBeLessThanOrEqual(10_000_000_000n);
     }
-    console.info(
-      `[invalid-range-forced-lifecycle] ${JSON.stringify(captures.map(({ measurement }) => ({ bytes: measurement.completeSignedBytes, memory: measurement.executionMemory.toString(), cpu: measurement.executionSteps.toString() })))}`,
-    );
   }, 600_000);
 
   it("refuses a contradiction of an honest rejection at the terminal range check", async () => {

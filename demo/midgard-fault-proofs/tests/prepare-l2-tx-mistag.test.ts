@@ -150,7 +150,7 @@ describe("prepare l2-tx-mistag", () => {
       }),
     ).rejects.toThrow(
       new RegExp(
-        `Requested --tx-id ${honest.nodeTxId} carries validity code 0`,
+        `Requested txId ${honest.nodeTxId} carries validity code 0`,
         "u",
       ),
     );

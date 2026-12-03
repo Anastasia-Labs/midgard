@@ -24,9 +24,7 @@ import {
   submitNativeTransferTx,
 } from "../src/commands/submit-l2-transfer.submit-native-transfer-tx.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
-  launchDeploymentIdentity,
   mkNodeUtxo,
   OTHER_TEST_SEED,
   TEST_SEED,
@@ -81,13 +79,7 @@ describe("submit-l2-transfer program", () => {
         submitL2TransferProgram({
           config,
           resolvedWalletSeedPhrase,
-        }).pipe(
-          Effect.provideService(
-            ContractDeploymentIdentity,
-            launchDeploymentIdentity,
-          ),
-          Effect.provideService(NodeConfig, nodeConfig),
-        ),
+        }).pipe(Effect.provideService(NodeConfig, nodeConfig)),
       ),
     ).rejects.toThrow(
       `Destination address network id ${networkId(destinationNetwork)} does not match configured Midgard node network ${nodeNetwork} (network id ${networkId(nodeNetwork)}).`,
@@ -142,13 +134,7 @@ describe("submit-l2-transfer program", () => {
         prepareL2TransferProgram({
           config,
           resolvedWalletSeedPhrase,
-        }).pipe(
-          Effect.provideService(
-            ContractDeploymentIdentity,
-            launchDeploymentIdentity,
-          ),
-          Effect.provide(NodeConfig.layer),
-        ),
+        }).pipe(Effect.provide(NodeConfig.layer)),
       ),
     ).rejects.toThrow("Failed to fetch Midgard UTxOs");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -228,13 +214,7 @@ describe("submit-l2-transfer program", () => {
         config,
         resolvedWalletSeedPhrase,
         assertWalletAddress,
-      }).pipe(
-        Effect.provideService(
-          ContractDeploymentIdentity,
-          launchDeploymentIdentity,
-        ),
-        Effect.provide(NodeConfig.layer),
-      ),
+      }).pipe(Effect.provide(NodeConfig.layer)),
     );
 
     expect(result.txId).toHaveLength(64);

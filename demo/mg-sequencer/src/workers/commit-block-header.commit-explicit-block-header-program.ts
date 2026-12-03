@@ -212,7 +212,6 @@ export const commitExplicitBlockHeaderProgram = (
       params.depositsRoot,
       params.withdrawalsRoot,
       transitionCommitments,
-      contracts.consensusProfile,
       endTime,
     );
     if ("dueWork" in explicitBuildResult) {

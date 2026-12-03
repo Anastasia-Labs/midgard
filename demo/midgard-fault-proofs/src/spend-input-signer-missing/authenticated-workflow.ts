@@ -1,5 +1,4 @@
 export {
-  bindSpendInputSignerMissingReferenceScripts,
   type LoadManifestBoundSpendInputSignerMissingConfig,
   type ManifestBoundSpendInputSignerMissingConfig,
   SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS,

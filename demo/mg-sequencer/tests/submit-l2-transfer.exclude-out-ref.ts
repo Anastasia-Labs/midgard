@@ -1,6 +1,6 @@
 import "./submit-l2-transfer.submission-journal.js";
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,7 +17,6 @@ import {
   transferSubmissionJournalPath,
 } from "../src/commands/submit-l2-transfer.submission-journal.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   admitted,
   destination,
@@ -28,7 +27,6 @@ import {
   utxosOf,
 } from "./submit-l2-transfer.fake-node.js";
 import {
-  launchDeploymentIdentity,
   mkNodeUtxo,
   TEST_SEED,
 } from "./submit-l2-transfer.submit-l2-transfer-config-helpers.js";
@@ -75,13 +73,7 @@ describe("submit-l2-transfer --exclude-out-ref", () => {
         walletSeedPhraseEnv: DEFAULT_WALLET_SEED_ENV,
         env: {},
       }),
-    }).pipe(
-      Effect.provideService(
-        ContractDeploymentIdentity,
-        launchDeploymentIdentity,
-      ),
-      Effect.provide(NodeConfig.layer),
-    );
+    }).pipe(Effect.provide(NodeConfig.layer));
 
   const run = (excludeOutRefs: readonly string[], journaled = true) =>
     Effect.runPromise(transfer(excludeOutRefs, journaled));
@@ -152,24 +144,5 @@ describe("submit-l2-transfer --exclude-out-ref", () => {
     const result = await run([` ${senderLabel.toUpperCase()} `, senderLabel]);
     expect(resumed.routes()).toEqual(["tx-status"]);
     expect(result.selectedInputs).toEqual([smallerLabel]);
-  });
-
-  it("reads a journal written before the option as excluding nothing", async () => {
-    fakeNode({ utxos: [utxosOf(senderUtxo)], submit: [admitted(202)] });
-    await run([]);
-    const journal = JSON.parse(await readFile(journalPath(), "utf8")) as {
-      intent: Record<string, unknown>;
-    };
-    delete journal.intent.excludedOutRefs;
-    await writeFile(journalPath(), JSON.stringify(journal));
-
-    const refused = fakeNode({});
-    await expect(run([senderLabel])).rejects.toThrow(
-      "belongs to a different transfer",
-    );
-    expect(refused.routes()).toEqual([]);
-
-    fakeNode({ "tx-status": [txStatus("committed")] });
-    expect((await run([])).status).toBe("committed");
   });
 });

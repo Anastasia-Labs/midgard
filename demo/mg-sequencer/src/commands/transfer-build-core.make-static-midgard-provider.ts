@@ -13,10 +13,8 @@ import {
   MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
 } from "@al-ft/midgard-core/codec";
 import {
-  isMidgardConsensusProfile,
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets, CML, type Network } from "@lucid-evolution/lucid";
@@ -24,8 +22,6 @@ import { type Assets, CML, type Network } from "@lucid-evolution/lucid";
 import { type NodeUtxo } from "./command-utils.js";
 
 export type TransferNetworkName = Network;
-
-export type TransferConsensusProfile = MidgardConsensusProfile;
 
 export type PrivateKeyInput =
   | ReturnType<typeof CML.PrivateKey.from_bech32>
@@ -100,7 +96,6 @@ export const makeStaticMidgardProvider = ({
   minFeeA,
   minFeeB,
   maxSubmitTxCborBytes,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly address: string;
   readonly utxos: readonly NodeUtxo[];
@@ -109,7 +104,6 @@ export const makeStaticMidgardProvider = ({
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly maxSubmitTxCborBytes: number;
-  readonly consensusProfile?: TransferConsensusProfile;
 }): MidgardProvider => ({
   getUtxos: async (requestedAddress) =>
     requestedAddress === address ? utxos.map(toMidgardUtxo) : [],
@@ -122,9 +116,6 @@ export const makeStaticMidgardProvider = ({
       )
       .map(toMidgardUtxo)[0],
   getProtocolInfo: async () => {
-    if (!isMidgardConsensusProfile(consensusProfile)) {
-      throw new Error("Unsupported consensus profile");
-    }
     if (
       !Number.isSafeInteger(maxSubmitTxCborBytes) ||
       maxSubmitTxCborBytes <= 0 ||
@@ -141,7 +132,6 @@ export const makeStaticMidgardProvider = ({
       currentSlot: 0n,
       consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-      codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
       protocolFeeParameters: { minFeeA, minFeeB },
       submissionLimits: {
         maxSubmitTxCborBytes,
@@ -177,7 +167,6 @@ export const makeTransferMidgard = async ({
   minFeeA,
   minFeeB,
   maxSubmitTxCborBytes = MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly senderAddress: string;
   readonly signer: PrivateKeyInput;
@@ -187,7 +176,6 @@ export const makeTransferMidgard = async ({
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly maxSubmitTxCborBytes?: number;
-  readonly consensusProfile?: TransferConsensusProfile;
 }): Promise<LucidMidgard> => {
   const midgard = await LucidMidgard.new(
     makeStaticMidgardProvider({
@@ -198,7 +186,6 @@ export const makeTransferMidgard = async ({
       minFeeA,
       minFeeB,
       maxSubmitTxCborBytes,
-      consensusProfile,
     }),
     { network, networkId: Number(networkId) },
   );

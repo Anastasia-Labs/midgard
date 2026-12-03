@@ -79,7 +79,7 @@ export type StackJourneyRole = keyof typeof STACK_JOURNEY_SEED_ENV;
  * the producer identity the committee admits for operator-2's node, which the
  * drill publishes its payloads as. Its value is a secret.
  */
-export const STACK_JOURNEY_DA_PRODUCER_KEY_ENV = "STACK_OPERATOR2_DA_TRANSPORT";
+const STACK_JOURNEY_DA_PRODUCER_KEY_ENV = "STACK_OPERATOR2_DA_TRANSPORT";
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 
@@ -239,8 +239,6 @@ export const resolveStackJourneyLayout = (
     wallets: Object.freeze(wallets),
   });
 };
-
-export type StackJourneyLayout = ReturnType<typeof resolveStackJourneyLayout>;
 
 /**
  * Refuses a deployment whose operator allow-list leaves out either operator

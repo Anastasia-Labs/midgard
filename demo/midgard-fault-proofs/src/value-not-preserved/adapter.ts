@@ -2,8 +2,6 @@ import type { StateQueueMutationLease } from "../remove-fraudulent-block.js";
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
 import { workflowJsonDigest } from "../workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowObservation,
 } from "../workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -42,9 +40,7 @@ export const createValueConservationAdapter = ({
   const key = (context: ActionContext) =>
     `${context.workflowId}\0${context.action.actionId}`;
   return {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: "valueNotPreserved",
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare,
     observe: current,
     preflight: async (context) => {

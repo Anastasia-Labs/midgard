@@ -3,7 +3,6 @@ import {
   encodeMidgardForcedTxCanonical,
   encodeMidgardTxOutput,
   ledgerEd25519SignatureReady,
-  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import {
@@ -56,11 +55,9 @@ it("keeps the late oversized output ordinal ahead of an invalid signature", () =
       createdAt: new Date(0),
     },
     {
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       minFeeA: 0n,
       minFeeB: 0n,
       expectedNetworkId: 0n,
-      concurrency: 1,
     },
   );
   expect(phaseA).toMatchObject({

@@ -57,7 +57,7 @@ const STREAM_CREDIT = Object.freeze({
  * checked for order and carries a receipt that a rollback, a stream failure
  * or close revokes.
  */
-export const startNativeSupervisor = async (
+export const startWatcherNativeChainSync = async (
   input: NativeStreamInput,
 ): Promise<WatcherNativeChainSyncRuntime> => {
   input.signal?.throwIfAborted();

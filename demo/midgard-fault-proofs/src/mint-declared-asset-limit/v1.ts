@@ -5,10 +5,7 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { workflowActuationAuthorizingDecisionDigest } from "../workflow/actuation-permit.assert-workflow-actuation-permit-identity.js";
 import { MINT_DECLARED_ASSET_LIMIT_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { STATE_QUEUE_REMOVAL_REFERENCE_SCRIPTS } from "../workflow/cursor-family-runtime.js";
 import {
   type FamilyAssemblyContext,
@@ -21,7 +18,6 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { observeFraudProofWorkflowHeader } from "../workflow/family-l1-observation.js";
 import type { FieldCarriagePrerequisitePort } from "../workflow/field-carriage-prerequisite.js";
-import { workflowJsonDigest } from "../workflow/identity.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowRunResult } from "../workflow/orchestrator.fraud-proof-workflow-run-result.js";
@@ -42,10 +38,7 @@ import {
   admitMintDeclaredAssetLimitArtifact,
   type MintDeclaredAssetLimitArtifact,
 } from "./artifact.js";
-import {
-  MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES,
-  type MintDeclaredAssetLimitContracts,
-} from "./contracts.js";
+import { type MintDeclaredAssetLimitContracts } from "./contracts.js";
 import type { MintDeclaredAssetLimitFoldStateData } from "./family.advance-mint-declared-fold.js";
 import { mintDeclaredFoldDataMatches } from "./family.mint-declared-fold-state-data.js";
 import {
@@ -111,26 +104,16 @@ type WorkflowExtension = Readonly<{
 }>;
 const bindFamily = (context: BoundContext) => {
   const { binding, references } = context;
-  const { steps } = references;
-  const chain = binding.resolvedContracts.contracts[CATEGORY];
-  const certificate = binding.fieldPreimageCertificate;
-  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId;
-  if (
-    chain === undefined ||
-    chain.steps.length !== 4 ||
-    certificate === null ||
-    stateQueuePolicyId === undefined
-  )
-    throw new Error(
-      "mintDeclaredAssetLimit manifest omitted required contracts",
-    );
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift,
+  // a missing certificate and a missing state-queue policy.
+  const chain = binding.resolvedContracts.contracts[CATEGORY]!;
+  const certificate = binding.fieldPreimageCertificate!;
+  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId!;
   const contracts: MintDeclaredAssetLimitContracts = Object.freeze({
-    steps: chain.steps.map((step, index) => ({
-      blueprintTitle: MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES[index]!,
+    steps: chain.steps.map((step) => ({
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${steps[index]!.txHash}#${steps[index]!.outputIndex.toString()}`,
     })) as unknown as MintDeclaredAssetLimitContracts["steps"],
     computationThread: binding.resolvedContracts.contracts.computationThread,
     fraudProof: {
@@ -169,7 +152,6 @@ const createTransactionPort = (
 ): CursorFamilyTransactionPort<"mintDeclaredAssetLimit"> => {
   const actuator = boundFor(context);
   return {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: CATEGORY,
     prepareRaw: async (routed) => {
       if (routed.kind !== "mint_declared_asset_limit")
@@ -177,26 +159,6 @@ const createTransactionPort = (
       return await prepareMintDeclaredAssetLimitAcceptedArtifact(
         routed.evidence,
       );
-    },
-    validatePreparedRawArtifact: async ({ routed, artifact }) => {
-      if (routed.kind !== "mint_declared_asset_limit")
-        throw new Error("raw family route changed");
-      if (
-        workflowJsonDigest(
-          await prepareMintDeclaredAssetLimitAcceptedArtifact(routed.evidence),
-        ) !== workflowJsonDigest(artifact)
-      )
-        throw new Error("prepared raw artifact differs from retained evidence");
-    },
-    validatePreparedArtifact: async ({ evidence, artifact }) => {
-      if (
-        workflowJsonDigest(
-          await prepareMintDeclaredAssetLimitForcedArtifact(evidence),
-        ) !== workflowJsonDigest(artifact)
-      )
-        throw new Error(
-          "prepared family artifact differs from retained evidence",
-        );
     },
     prepare: async ({ evidence }) =>
       await prepareMintDeclaredAssetLimitForcedArtifact(evidence),

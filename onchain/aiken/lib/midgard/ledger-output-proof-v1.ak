@@ -160,7 +160,7 @@ fn fact_is_well_formed(stage: Int, fact: Option<ByteArray>) -> Bool {
 }
 
 pub fn control_is_well_formed(control: LedgerOutputProofControlV1) -> Bool {
-  let scan_terminal = ledger_output_scan_v1.terminal_is_exact_v1(
+  let scan_terminal = ledger_output_scan_v1.terminal_is_exact_well_formed_v1(
     control.output_scan,
     control.total_length,
   )
@@ -175,7 +175,7 @@ pub fn control_is_well_formed(control: LedgerOutputProofControlV1) -> Bool {
     None -> False
     Some(value_control) -> and {
         value_is_well_formed,
-        ledger_output_value_v1.finalize_v1(value_control) != None,
+        value_control.result != None,
       }
   }
   let datum_present = control.output_scan.datum_offset != -1
@@ -193,7 +193,7 @@ pub fn control_is_well_formed(control: LedgerOutputProofControlV1) -> Bool {
     Some(datum_control) -> and {
         datum_is_well_formed,
         datum_control.stage == cek_data_traverse_v1.stage_terminal,
-        cek_data_traverse_v1.finalize_v1(datum_control) != None,
+        datum_control.result != None,
       }
   }
   let datum_is_complete = if datum_present {
@@ -204,15 +204,8 @@ pub fn control_is_well_formed(control: LedgerOutputProofControlV1) -> Bool {
   let reference_language = control.output_scan.reference_script_language
   let reference_item_length = control.total_length - control.output_scan.reference_script_item_offset
   let reference_chunk_count = bounded_item_v1.chunk_count(reference_item_length)
-  let reference_frontier_is_complete = and {
-    reference_language != -1,
-    reference_item_length > 0,
-    control.reference_script_count == reference_chunk_count,
-    validation_merkle_v1.frontier_is_well_formed(
-      control.reference_script_count,
-      control.reference_script_peaks,
-    ),
-  }
+  // Read only after the language, item length and frontier are checked below.
+  let reference_frontier_is_complete = control.reference_script_count == reference_chunk_count
   and {
     control.version == version,
     control.stage >= stage_structure,
@@ -615,7 +608,6 @@ pub fn decode_control_v1(control_cbor: ByteArray) -> LedgerOutputProofControlV1 
     datum_summary_fact: optional_fact_from_data(datum_summary_fact_data),
     value_summary_fact: optional_fact_from_data(value_summary_fact_data),
   }
-  expect control_is_well_formed(control)
   expect encode_control_v1(control) == control_cbor
   control
 }

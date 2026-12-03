@@ -22,15 +22,15 @@ import {
  */
 export const MIDGARD_PROTOCOL_VERSION = 1 as const;
 export const MIDGARD_TRANSITION_STEP_SCHEMA_VERSION = 1 as const;
-// V1 retains the newest machine semantics: every source constant is
+// V1 machine semantics: every source constant is
 // authenticated through its exact bounded direct witness, context constants
 // are separated from source-program terms, and ByteArray work witnesses use
 // Aiken's exact chunked cbor.serialise representation.
 export const MIDGARD_VALIDATION_MACHINE_VERSION = 1 as const;
 export const MIDGARD_VALIDATION_TRACE_DESCRIPTOR_VERSION = 1 as const;
 export const MIDGARD_VALIDATION_DISPUTE_VERSION = 1 as const;
-export const MIDGARD_DA_INNER_SCHEMA_VERSION = 1 as const;
-export const MIDGARD_CEK_VALUE_SCHEMA_VERSION = 1 as const;
+const MIDGARD_DA_INNER_SCHEMA_VERSION = 1 as const;
+const MIDGARD_CEK_VALUE_SCHEMA_VERSION = 1 as const;
 export const MIDGARD_DEPLOYMENT_MANIFEST_SCHEMA_VERSION =
   "midgard-deployment-manifest-v1" as const;
 export const MIDGARD_PROTOCOL_INFO_API_VERSION = 1 as const;
@@ -71,22 +71,16 @@ const MAX_OUTPUT_VALUE_CBOR_BYTES = 5_000;
  */
 export const MIDGARD_ENVELOPE_MEASUREMENTS = Object.freeze({
   proofItemEnvelopeReliabilityReserveBytes: 512,
-  // Measured by the publication producer (`publishProofItem` ->
-  // `deriveValidationProofItemPublicationV1` ->
-  // `buildUnsignedValidationProofItemPublicationV1Program`):
+  // Measured by the publication producer
+  // (`deriveValidationProofItemPublication`, midgard-sdk):
   //   item 15,072 -> signed 15,871   item 15,073 -> signed 15,872 (= 16,384-512)
   //   item 15,074 -> signed 15,873   item 15,570 -> signed 16,384 (= maxTxSize)
   //   item 15,571 -> signed 16,385
-  // The datum, min-ADA and fee rows below measure the same publication at
-  // item 15,073. The publication carries no script (it is an inline-datum
-  // output to a 28-byte script address), so a blueprint regeneration does not
-  // move these rows.
-  maxExactCompleteItemPublicationBytes: 15_570,
+  // The publication carries no script (it is an inline-datum output to a
+  // 28-byte script address), so a blueprint regeneration does not move these
+  // rows.
   maxReliableCompleteItemPublicationBytes: 15_073,
   maxReliableCompleteItemPublicationTransactionBytes: 15_872,
-  maxReliableCompleteItemPublicationDatumBytes: 15_624,
-  maxReliableCompleteItemPublicationMinAdaLovelace: 68_231_610,
-  maxReliableCompleteItemPublicationFeeLovelace: 853_925,
   // The direct route. The canonical-decode item semantic is transition-only,
   // so the item preimage rides the OBSERVE door, not the AUTHENTICATE
   // redeemer: prepare-selected and authenticate are item-size-independent.
@@ -132,41 +126,21 @@ export const MIDGARD_ENVELOPE_MEASUREMENTS = Object.freeze({
   // Reference route, measured at that route's own frontier: item 14,336, the
   // measured tier-1 stageability boundary (14,336 stages, 14,337 refuses as
   // tier-2 carriage). The `...ProofTransaction` row names the transaction
-  // that carries the proof with the item resolved by reference; the observe
-  // door is that transaction, so it and the observation row are one and the
-  // same 1,903-byte measurement, and its two reference inputs are its own
-  // reference script plus the published proof item. Measured reference-input
-  // counts across the six-transaction reference leg (publication,
-  // authenticate, source, observe, proof, settle): [0, 1, 1, 2, 1, 1]. The
-  // item itself rides the 15,107-byte section 8 publication, pinned by the
+  // that carries the proof with the item resolved by reference. The item
+  // itself rides the 15,107-byte section 8 publication, pinned by the
   // publication rows above.
   referenceCompleteItemProofTransactionBytes: 1_903,
-  referenceCompleteItemAuthenticationTransactionBytes: 2_600,
-  referenceCompleteItemObservationTransactionBytes: 1_903,
-  referenceCompleteItemProofReferenceInputCount: 2,
-  maxGeneralFieldResolverArgumentsBytes: 14_082,
-  maxLedgerOutputResolverArgumentsBytes: 13_459,
-  maxScriptEnvelopeResolverArgumentsBytes: 7_546,
   concreteConwayProofArgumentBytes: 14_546,
   concreteConwayProofTransactionFramingBytes: 395,
   concreteConwayProofTransactionBytes: 14_941,
-  maxFieldPublicationDatumBytes: 4_574,
   maxFieldPublicationUnsignedTransactionBytes: 4_675,
-  maxProgramMaterialPublicationDatumBytes: 4_268,
-  maxProgramMaterialPublicationUnsignedTransactionBytes: 4_369,
   maxFieldChunkReceiptPublicationMemoryUnits: 3_398_228,
   maxFieldChunkReceiptPublicationCpuUnits: 1_209_745_039,
   canonicalReceiptOrderVerificationMemoryUnits: 1_233_800,
-  canonicalReceiptOrderVerificationCpuUnits: 432_521_347,
-  maxDirectBlsFinalVerificationMemoryUnits: 10_031_847,
-  maxDirectBlsFinalVerificationCpuUnits: 7_530_426_553,
   maxBlsFinalBuiltinTransitionMemoryUnits: 10_557_458,
   maxBlsFinalBuiltinTransitionCpuUnits: 7_723_985_480,
-  runtimeTypeFailureTransitionMemoryUnits: 887_982,
-  runtimeTypeFailureTransitionCpuUnits: 331_669_040,
   secpNonResidueFailureTransitionMemoryUnits: 7_619_429,
   secpNonResidueFailureTransitionCpuUnits: 2_661_184_546,
-  firstRejectedBlsFinalVerificationMemoryUnits: 11_692_648,
   firstRejectedBlsFinalVerificationCpuUnits: 8_853_636_332,
 });
 
@@ -184,14 +158,14 @@ const MAX_REQUIRED_OBSERVER_COUNT = MAX_TX_SIZE_DERIVED_COLLECTION_ITEM_COUNT;
 // The target network's `coins_per_utxo_byte` protocol
 // parameter, the only free parameter of the minimum-Ada floor
 // `coins_per_utxo_byte * (160 + serialized canonical output bytes)`
-// (`minAdaLovelaceV1`/`outputMeetsMinAdaV1` in
+// (`minAdaLovelace`/`outputMeetsMinAda` in
 // demo/midgard-validation/src/value-accounting.ts, and their Aiken twin
 // `min_ada_lovelace_v1`/`output_meets_min_ada_v1` in
 // onchain/aiken/lib/midgard/validation-machine/).
 //
 // Provenance: the target-parameter snapshot, preprod epoch 303, pinned as
-// `PREPROD_EPOCH_303_BOUNDARY_PARAMETERS_V1.coinsPerUtxoByte === 4_310n`
-// (demo/midgard-validation/tests/helpers/ordered-collection-boundary.ts).
+// `PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.coinsPerUtxoByte === 4_310n`
+// (demo/midgard-validation/tests/helpers/ordered-collection/parameters.ts).
 // That helper is a test corpus; this is the production pin the validator half
 // mirrors, and its Aiken counterpart is `env.coins_per_utxo_byte`, held
 // identical in onchain/aiken/env/default.ak and onchain/aiken/env/testnet.ak.
@@ -335,7 +309,7 @@ export const MIDGARD_CONSENSUS_FEATURES = Object.freeze([
   "invalid_forced_transactions",
 ] as const);
 
-export const MIDGARD_REQUIRED_PROOF_FAMILIES = Object.freeze([
+const MIDGARD_REQUIRED_PROOF_FAMILIES = Object.freeze([
   "validation-trace-endpoint",
   "validation-trace-bisection",
   "validation-machine-one-step",

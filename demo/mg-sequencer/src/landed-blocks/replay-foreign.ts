@@ -29,7 +29,6 @@
  */
 import { outRefToCbor } from "@al-ft/lucid-midgard";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { reconstructMidgardTransaction } from "@al-ft/midgard-core/consensus-validation";
 import {
   attributeWithdrawalClassificationFault,
@@ -222,7 +221,6 @@ export const foreignReplayMaterial = (
         const encoded =
           yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
             nativeTxCbor: canonicalTransactionCbor,
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             verdict:
               rejection === undefined
                 ? "ForcedTxValid"

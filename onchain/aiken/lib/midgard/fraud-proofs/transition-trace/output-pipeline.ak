@@ -20,9 +20,10 @@ use midgard/ledger_output_scan_v1 as scan
 use midgard/ledger_output_value_v1 as value
 use midgard/validation_merkle_v1
 
-/// Advance the output scan by at most `remaining` stages, tracking the byte
-/// span of the Value: `start` is the cursor after the required fields and
-/// `end` the cursor where the optional fields begin.
+/// Advance the output scan of a control known to be well formed by at most
+/// `remaining` stages, tracking the byte span of the Value: `start` is the
+/// cursor after the required fields and `end` the cursor where the optional
+/// fields begin.
 pub fn scan_batch(
   control: scan.LedgerOutputScanControlV1,
   bytes: ByteArray,
@@ -31,13 +32,18 @@ pub fn scan_batch(
   remaining: Int,
 ) -> (scan.LedgerOutputScanControlV1, Int, Int) {
   let length = bytearray.length(bytes)
-  if remaining == 0 || scan.terminal_is_exact_v1(control, length) {
+  if remaining == 0 || scan.terminal_is_exact_well_formed_v1(control, length) {
     (control, start, end)
   } else {
-    let next = when scan.finish_v1(control, length) is {
+    let next = when scan.finish_well_formed_v1(control, length) is {
       Some(finished) -> finished
       None -> {
-        expect Some(next) = scan.step_v1(control, length, bytes, control.cursor)
+        expect Some(next) = scan.step_well_formed_v1(
+          control,
+          length,
+          bytes,
+          control.cursor,
+        )
         next
       }
     }
@@ -70,7 +76,7 @@ pub fn scan_whole(bytes: ByteArray) -> (scan.LedgerOutputScanControlV1, Int) {
     length,
     0,
   )
-  expect scan.terminal_is_exact_v1(facts, length)
+  expect scan.terminal_is_exact_well_formed_v1(facts, length)
   (facts, value_start)
 }
 
@@ -83,10 +89,15 @@ fn scan_to_terminal(
   if control.stage == scan.stage_terminal {
     (control, value_start)
   } else {
-    let next = when scan.finish_v1(control, length) is {
+    let next = when scan.finish_well_formed_v1(control, length) is {
       Some(finished) -> finished
       None -> {
-        expect Some(next) = scan.step_v1(control, length, bytes, control.cursor)
+        expect Some(next) = scan.step_well_formed_v1(
+          control,
+          length,
+          bytes,
+          control.cursor,
+        )
         next
       }
     }

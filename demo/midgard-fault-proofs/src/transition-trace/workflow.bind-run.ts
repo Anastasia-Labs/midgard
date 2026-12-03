@@ -4,10 +4,7 @@ import { Data } from "@lucid-evolution/lucid";
 import { fetchUtxoByOutRef, parseOutRef } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -172,7 +169,6 @@ const bindRun = (context: TransitionContext) => {
     });
   };
   const transactions: CursorFamilyTransactionPort<"transitionTrace"> = {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: "transitionTrace",
     prepare: async ({ evidence, classification }) => {
       const prepared = cell.prepared?.get(classification.selected.detectionId);

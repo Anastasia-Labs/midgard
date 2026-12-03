@@ -31,7 +31,7 @@ export type AcceptanceNativeRunBinding = Readonly<{
 }>;
 
 export type AcceptanceNativeReadConfig = Readonly<{
-  native: typeof import("./native-chain-sync.js");
+  native: typeof import("./native-chain-sync.start-native-supervisor.js");
   watcher: typeof import("mg-challenger");
   watcherConfig: WatcherConfig;
   /** The run's loopback Ogmios endpoint, from its run.env port. */
@@ -49,7 +49,7 @@ export const loadAcceptanceNativeReadConfig = async (
   scope.assertCurrent();
   const [watcher, native] = await Promise.all([
     import("mg-challenger"),
-    import("./native-chain-sync.js"),
+    import("./native-chain-sync.start-native-supervisor.js"),
   ]);
   scope.assertCurrent();
   if (

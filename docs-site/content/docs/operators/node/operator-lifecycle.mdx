@@ -85,7 +85,7 @@ fraud proof or duplicate-registration slash.
 
 ## Commands
 
-All commands run as `node dist/index.js <command>` from `demo/midgard-node`
+All commands run as `node dist/index.js <command>` from `demo/mg-sequencer`
 against the wallet configured by the node's seed phrase. Every command that
 locks or spends value first runs a funding preflight and, on a shortfall,
 prints the exact amount missing and exits without building a transaction.
@@ -308,7 +308,7 @@ that is by design.
 
 ## Verification
 
-Emulator drills for every path above live in `demo/midgard-node/tests`:
+Emulator drills for every path above live in `demo/mg-sequencer/tests`:
 
 - `operator-lifecycle-emulator.test.ts`: register, ordered activation, deregister.
 - `operator-exit-emulator.test.ts`: voluntary and forced retirement, voluntary

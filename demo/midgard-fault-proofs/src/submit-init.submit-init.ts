@@ -14,7 +14,7 @@ import {
   resolveFaultProofDeploymentContracts,
   resolveProverSigner,
 } from "./runtime.js";
-import { rejectUnadmittedSubmissionRoute } from "./submission-route-admission.js";
+import { rejectUnadmittedSubmitInitCategory } from "./submission-route-admission.js";
 import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import {
   fraudCategoryLabel,
@@ -143,10 +143,7 @@ export const buildInit = async ({
 export const submitInitFromFiles = async (
   config: SubmitInitCliConfig,
 ): Promise<SubmitInitResult> => {
-  rejectUnadmittedSubmissionRoute({
-    command: "submit-init",
-    fraudCategory: config.fraudCategory,
-  });
+  rejectUnadmittedSubmitInitCategory(config.fraudCategory);
   const [blueprint, deploymentInfo, lucid] = await Promise.all([
     readJsonFile(config.blueprintPath),
     readJsonFile(config.deploymentInfoPath),

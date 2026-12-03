@@ -56,7 +56,7 @@ export const machineState = (
   rejectionCodeHash: MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
 });
 
-export const sideOf = (tree: MidgardValidationTraceTree): TraceSide => ({
+const sideOf = (tree: MidgardValidationTraceTree): TraceSide => ({
   descriptor: tree.descriptor,
   proofAt: (stateIndex) => {
     const proof = tree.proofs[stateIndex];

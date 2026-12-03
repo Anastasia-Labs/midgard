@@ -2,7 +2,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
@@ -63,7 +62,6 @@ export const fixture = async (
   const encoded = await Effect.runPromise(
     encodeForcedInclusionValueV1({
       nativeTxCbor: cbor,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       verdict: { ForcedTxInvalid: { reason } },
     }),
   );
@@ -207,7 +205,6 @@ const imported = (
             );
             const encoded = yield* encodeForcedInclusionValueV1({
               nativeTxCbor: canonicalTransactionCbor,
-              consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               verdict:
                 rejection === undefined
                   ? "ForcedTxValid"

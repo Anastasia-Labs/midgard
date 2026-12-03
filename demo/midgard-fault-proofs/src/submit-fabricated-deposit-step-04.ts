@@ -43,7 +43,6 @@ import { prepareFabricatedCompletedFraud } from "./fabricated-completed-fraud.js
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
@@ -402,6 +401,7 @@ export const buildFabricatedDepositStep04 = async ({
 
 export const submitFabricatedDepositStep04FromFiles = async (
   config: SubmitFabricatedDepositStep04CliConfig & {
+    readonly lucid: LucidEvolution;
     readonly contracts: FabricatedDepositContracts;
     readonly referenceScriptUtxo: UTxO;
     readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts & {
@@ -409,12 +409,11 @@ export const submitFabricatedDepositStep04FromFiles = async (
     };
   },
 ): Promise<SubmitFabricatedDepositStep04Result> => {
-  const lucid = await makeLucidForSubmit(config);
   const signer = resolveProverSigner(config);
   return await submitFaultProofTurns(
     buildFabricatedDepositStep04,
     {
-      lucid,
+      lucid: config.lucid,
       contracts: config.contracts,
       signer,
       threadOutRef: config.threadOutRef,

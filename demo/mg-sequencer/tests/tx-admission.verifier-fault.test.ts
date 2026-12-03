@@ -1,6 +1,6 @@
 /**
  * L2 transaction admission under a fault of this node's Ed25519 verifier:
- * the check `/submit` and `/peer/txs` run answers 503, the sender's cue to
+ * the check `/submit` and peer gossip run answers 503, the sender's cue to
  * retry, and does not refuse the tx as an invalid signature, so the same tx
  * passes once the fault clears. With no fault, a wrong witness is still
  * refused as one.

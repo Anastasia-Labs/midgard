@@ -9,7 +9,6 @@
  */
 import { createHash } from "node:crypto";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { yieldToEventLoop } from "@al-ft/midgard-fault-proofs/block-replay";
 import { decodeMidgardLedgerTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
@@ -74,7 +73,6 @@ export const rebuildAndEvaluate = (
 ): Effect.Effect<ImportCheckVerdict> =>
   Effect.gen(function* () {
     const replay = yield* replayValidationVerdictEvent({
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: material.transactionCbor,
       ledgerWitnessEntries: material.outputs,
       ...material.context,

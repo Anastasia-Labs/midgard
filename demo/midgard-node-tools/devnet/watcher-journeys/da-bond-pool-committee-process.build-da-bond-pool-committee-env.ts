@@ -209,7 +209,7 @@ export const daBondPoolCommitteeExpectedView = (
 const SHORT_REASON =
   /^da_bond_pool_backing_short: backing=(\d+), required=(\d+), checkedAt=(\S+)$/u;
 
-export const WITHDRAWING_REASON =
+const WITHDRAWING_REASON =
   /^da_bond_pool_withdrawing: unlockAt=(\d+|unknown), checkedAt=(\S+)$/u;
 
 /** The `checkedAt` of each pool reason, as POSIX ms. */

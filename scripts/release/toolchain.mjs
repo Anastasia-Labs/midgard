@@ -85,10 +85,11 @@ export const ENROLLED = [
   })),
   // CI builds the transport with setup-go and every job takes Node from
   // .nvmrc; the test databases its jobs start are not a build input.
-  ...[
-    ".github/workflows/midgard-node-ci.yml",
-    ".github/workflows/midgard-watcher-ci.yml",
-  ].map((path) => ({ path, pins: goVersions, tools: ["go"] })),
+  {
+    path: ".github/workflows/midgard-node-ci.yml",
+    pins: goVersions,
+    tools: ["go"],
+  },
   // The module and the full-stack prerequisite build name the same Go.
   {
     path: "demo/l1-node-transport/native/go.mod",

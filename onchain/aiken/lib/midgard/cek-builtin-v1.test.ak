@@ -1230,7 +1230,6 @@ test one_word_constr_data_index_cannot_fail_from_memory() fail {
   constr_data_fails(semantic_integer(-1), [semantic_integer_node(-1)], [])
 }
 
-// The old aggregate remains the oracle while physical core hops are introduced.
 fn verify_direct_with_split_parity(
   tag: Int,
   arguments: List<cek_builtin_v1.ValueWitnessV1>,

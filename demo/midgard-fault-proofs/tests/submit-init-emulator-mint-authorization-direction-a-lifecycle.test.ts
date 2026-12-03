@@ -16,9 +16,7 @@
  *
  * Each journey commits its own block on a fresh harness: the thread token's
  * asset name is `categoryId ‖ header_hash`, so one committed header carries
- * exactly one thread of this family. Lives in its own file because
- * `@lucid-evolution/uplc` never reclaims wasm linear memory and vitest
- * isolates per FILE.
+ * exactly one thread of this family.
  */
 import {
   decodeMidgardLedgerOutputCommitment,

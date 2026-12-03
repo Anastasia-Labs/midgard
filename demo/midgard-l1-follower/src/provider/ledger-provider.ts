@@ -31,7 +31,6 @@ import { decodeLedgerUtxos, type LedgerUtxo } from "../decode/utxo.js";
 import type { OutputSummary, OutRef } from "../types.js";
 import {
   fromTransportError,
-  L1AwaitTxTimeoutError,
   L1LedgerScopeError,
   L1LocalEvaluationOnlyError,
   L1ProviderRequestError,
@@ -48,6 +47,7 @@ import {
   lucidUtxo,
   outputCount,
   outRefKey,
+  pollLanded,
   poolBech32,
   transactionId,
 } from "./ledger-answers.js";
@@ -84,10 +84,10 @@ export type LedgerTip = Readonly<{
 export type LedgerPointStatus = "on_chain" | "not_on_chain" | "immutable";
 
 /** The pin window that stands in for one build step (class comment). */
-export const DEFAULT_LEDGER_PIN_POINT_MS = 5_000;
+const DEFAULT_LEDGER_PIN_POINT_MS = 5_000;
 /** The ledger state query takes at most this many items per request. */
 export const MAX_QUERY_ITEMS = 4_096;
-export const DEFAULT_AWAIT_TX_TIMEOUT_MS = 160_000;
+const DEFAULT_AWAIT_TX_TIMEOUT_MS = 160_000;
 export const DEFAULT_CHECK_INTERVAL_MS = 3_000;
 /** Output indices probed for a tx this provider did not submit. */
 const UNKNOWN_OUTPUT_PROBE = 32;
@@ -322,41 +322,23 @@ export class LedgerProvider implements Provider {
 
   /**
    * Resolves true once any of the tx's outputs is in the ledger at the tip;
-   * throws {@link L1AwaitTxTimeoutError} after the configured bound. A
+   * throws `L1AwaitTxTimeoutError` after the configured bound. A
    * transient transport failure is waited out within the bound.
    */
   async awaitTx(
     txHash: TxHash,
     checkInterval = DEFAULT_CHECK_INTERVAL_MS,
   ): Promise<boolean> {
-    // Monotonic: a wall-clock step neither cuts the wait short nor stretches it.
-    const deadline = performance.now() + this.awaitTxTimeoutMs;
-    let lastSeen: "in_mempool" | "absent" | "unknown" = "unknown";
-    for (;;) {
-      try {
-        if (await this.#landed(txHash)) {
-          this.clearPin();
-          return true;
-        }
-        lastSeen = (await this.node(() => this.transport.hasTx(txHash)))
-          ? "in_mempool"
-          : "absent";
-      } catch (error) {
-        if (!(error instanceof L1ProviderTransientError)) throw error;
-        lastSeen = "unknown";
-      }
-      const remaining = deadline - performance.now();
-      if (remaining <= 0)
-        throw new L1AwaitTxTimeoutError(
-          txHash,
-          this.awaitTxTimeoutMs,
-          lastSeen,
-          "the node's ledger",
-        );
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(checkInterval, remaining)),
-      );
-    }
+    await pollLanded(
+      txHash,
+      this.awaitTxTimeoutMs,
+      checkInterval,
+      () => this.#landed(txHash),
+      () => this.node(() => this.transport.hasTx(txHash)),
+      "the node's ledger",
+    );
+    this.clearPin();
+    return true;
   }
 
   /**

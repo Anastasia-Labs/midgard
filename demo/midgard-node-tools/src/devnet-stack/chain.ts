@@ -168,7 +168,7 @@ const writeHostCardanoConfig = (layout: Layout) => {
   writeDurableJson(layout.hostCardanoConfig, rewritten);
 };
 
-export type OgmiosHealth = {
+type OgmiosHealth = {
   readonly networkSynchronization: number;
   readonly lastKnownTip?: { readonly slot: number };
   readonly connectionStatus: string;
@@ -248,7 +248,7 @@ export const readDevnetCustomNetwork = (layout: Layout) => {
 };
 
 /** The Shelley genesis fields that bound how long the pool can forge. */
-export type KesGenesis = {
+type KesGenesis = {
   readonly systemStart: string;
   readonly slotLength: number;
   readonly slotsPerKESPeriod: number;
@@ -256,7 +256,7 @@ export type KesGenesis = {
 };
 
 /** The first slot at which the pool's one KES key can no longer forge. */
-export type KesHorizon = KesGenesis & { readonly endSlot: number };
+type KesHorizon = KesGenesis & { readonly endSlot: number };
 
 /** A run must forge for at least this long without an opcert reissue. */
 export const KES_HORIZON_MINIMUM_DAYS = 3_650;
@@ -328,7 +328,7 @@ export const readKesHorizon = (layout: Layout): KesHorizon => {
   return kesHorizon(genesis, opcertKesPeriod(opcert.cborHex));
 };
 
-export type L1Liveness = {
+type L1Liveness = {
   readonly tipSlot: number;
   readonly wallSlot: number;
   readonly kesEndSlot: number;

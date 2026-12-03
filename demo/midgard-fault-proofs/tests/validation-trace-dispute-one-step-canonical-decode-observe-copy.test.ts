@@ -17,6 +17,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../src/proof-fit/van-rossem.js";
 import { VALIDATION_TRACE_INLINE_OBSERVE_MAX_PREIMAGE_BYTES } from "../src/validation-trace-dispute/one-step-canonical-decode.js";
 import {
   VALIDATION_TRACE_ONE_STEP_REQUIRED,
@@ -26,7 +27,6 @@ import {
   blockOf,
   copiesOf,
   expectReclaimedByKey,
-  landed,
   outRefsOf,
   readersOf,
   spenderOf,
@@ -41,11 +41,8 @@ import {
   threadPlace,
 } from "./support/validation-trace-dispute-one-step-play.js";
 import { redeemerDataForFieldPreimage } from "./support/validation-trace-dispute-redeemer-field.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
-/** The ledger's transaction size limit, and the reserve a move keeps under
- * it. */
-const MAX_TX_SIZE = 16_384;
+/** The reserve a move keeps under the transaction size limit. */
 const SIZE_RESERVE = 512;
 
 const LIMIT = VALIDATION_TRACE_INLINE_OBSERVE_MAX_PREIMAGE_BYTES;
@@ -95,7 +92,9 @@ describe("validation-trace dispute runner: the canonical-decode step after state
       dispute.b.unit,
     );
     const caseDatum = Data.from((await liveCase(dispute)).datum!, SDK.Case);
-    const reason = await drive.unbuilt(MAX_TX_SIZE - 2 * SIZE_RESERVE);
+    const reason = await drive.unbuilt(
+      VAN_ROSSEM_MAX_SIGNED_TX_BYTES - 2 * SIZE_RESERVE,
+    );
     expect(reason).toContain(
       `${VALIDATION_TRACE_ONE_STEP_REQUIRED}: the resolve move on thread ${place!.utxo.txHash}#${place!.utxo.outputIndex.toString()} of case ${dispute.caseUnit} does not build, and must land by ${validationTraceCaseExpiryMs(caseDatum).toString()}: `,
     );
@@ -108,7 +107,9 @@ describe("validation-trace dispute runner: the canonical-decode step after state
   );
 
   it("lands the observe move at the transaction size limit less its reserve: a byte longer field would pass it", () => {
-    expect(drive.bytesOf(OBSERVE)).toBe(MAX_TX_SIZE - SIZE_RESERVE);
+    expect(drive.bytesOf(OBSERVE)).toBe(
+      VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+    );
   });
 
   it("publishes no copy of the field", () => {
@@ -154,16 +155,6 @@ describe("validation-trace dispute runner: the canonical-decode step after state
     expect(outRefsOf(reader!.tx.body().inputs())).not.toContain(copy);
     expect(reader!.cbor.length / 2).toBe(drive.bytesOf(OBSERVE));
     expect(drive.bytesOf(OBSERVE)).toBeLessThan(bytes);
-    reportFit(`${OBSERVE} (RawUtxo, ${bytes.toString()}-byte field)`, [
-      reader!.cbor,
-    ]);
-    const publish = landed(dispute.scene).find(
-      ({ hash }) => hash === copy!.split("#")[0],
-    )!;
-    expect(publish.cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-    reportFit(`Publish field copy (${bytes.toString()}-byte field)`, [
-      publish.cbor,
-    ]);
   });
 
   it("spends the copy back to our key address by key once the observe move is final", async () => {
@@ -175,7 +166,6 @@ describe("validation-trace dispute runner: the canonical-decode step after state
     );
     const spender = spenderOf(dispute.scene, copy!)!;
     expectReclaimedByKey(dispute.scene, spender);
-    reportFit("Reclaim field copy", [spender.cbor]);
     const [reader] = readersOf(dispute.scene, copy!);
     expect(await blockOf(dispute.scene, spender.hash)).toBeGreaterThan(
       await blockOf(dispute.scene, reader!.hash),

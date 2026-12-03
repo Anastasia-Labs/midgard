@@ -208,7 +208,7 @@ export const contextOf = (
   ({
     identity: {
       category: "doubleSpend",
-      target: { kind: "state_queue_header", headerHash },
+      target: { headerHash },
     },
     workflowId,
     artifact: {},

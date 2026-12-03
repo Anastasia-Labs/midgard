@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
@@ -149,7 +148,6 @@ const onNode = <A, E>(
           ContractDeploymentIdentity,
           ContractDeploymentIdentity.make({
             kind: "derived",
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
         Effect.provide(Globals.Default),

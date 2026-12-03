@@ -54,14 +54,12 @@ export const mergeDurationTimer = Metric.timer(
 );
 
 export type MergeErrorCode =
-  | "E_MERGE_LAYOUT_DERIVATION_FAILED"
-  | "E_MERGE_REDEEMER_INDEX_MISMATCH"
   | "E_MERGE_MISSING_BLOCK_TXS"
   | "E_MERGE_BLOCK_TX_DECODE_FAILED"
   | "E_MERGE_UPLC_EVAL_FAILED";
 
 type MissingBlockTxsDiagnosis = {
-  readonly reason: "IMMUTABLE_DB_TX_LOOKUP_INCOMPLETE";
+  readonly reason: "DA_PAYLOAD_TX_PREIMAGES_INCOMPLETE";
   readonly txHashesFound: number;
   readonly txsResolved: number;
 };
@@ -72,7 +70,7 @@ export const diagnoseMissingBlockTxs = (
 ): MissingBlockTxsDiagnosis | undefined => {
   if (txsResolved !== txHashesFound) {
     return {
-      reason: "IMMUTABLE_DB_TX_LOOKUP_INCOMPLETE",
+      reason: "DA_PAYLOAD_TX_PREIMAGES_INCOMPLETE",
       txHashesFound,
       txsResolved,
     };

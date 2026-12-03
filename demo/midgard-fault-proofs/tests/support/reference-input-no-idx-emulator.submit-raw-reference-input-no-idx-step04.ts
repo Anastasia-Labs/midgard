@@ -41,7 +41,7 @@ import { publishFieldCarriage } from "./submit-steps.js";
 
 /**
  * A raw step-04 finalize: the honest submitter's thread-burn/token-mint
- * transaction with the local `isReferenceInputNoIdxViolationV1` twin removed,
+ * transaction with the local `isReferenceInputNoIdxViolation` twin removed,
  * so a challenged index that genuinely EXISTS in the producing transaction
  * reaches the validator's own
  * `bad_reference_input_output_index >= field_item_count(outputs_view)`.

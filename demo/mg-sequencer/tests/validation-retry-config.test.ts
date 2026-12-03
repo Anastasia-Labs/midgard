@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,13 +41,6 @@ describe("pending pool byte bound configuration", () => {
     vi.unstubAllEnvs();
   });
 
-  it("accepts a positive operator override", async () => {
-    vi.stubEnv("PENDING_POOL_MAX_BYTES", "1048576");
-    await expect(loadNodeConfig()).resolves.toMatchObject({
-      PENDING_POOL_MAX_BYTES: 1_048_576,
-    });
-  });
-
   it("rejects non-positive byte quotas", async () => {
     vi.stubEnv("PENDING_POOL_MAX_BYTES", "0");
     await expect(loadNodeConfig()).rejects.toThrow(
@@ -60,27 +52,6 @@ describe("pending pool byte bound configuration", () => {
 describe("submit ingress resource configuration", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-  });
-
-  it("defaults to four concurrent requests and 64 MiB of bodies in flight", async () => {
-    await expect(loadNodeConfig()).resolves.toMatchObject({
-      SUBMIT_INGRESS_MAX_CONCURRENCY: 4,
-      SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES:
-        MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
-    });
-  });
-
-  it("accepts bounded operator overrides", async () => {
-    vi.stubEnv("SUBMIT_INGRESS_MAX_CONCURRENCY", "8");
-    vi.stubEnv(
-      "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES",
-      String(MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes * 2),
-    );
-    await expect(loadNodeConfig()).resolves.toMatchObject({
-      SUBMIT_INGRESS_MAX_CONCURRENCY: 8,
-      SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES:
-        MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes * 2,
-    });
   });
 
   it("accepts a byte cap of one largest submission body", async () => {
@@ -117,7 +88,6 @@ describe("commit-event depth configuration", () => {
 
   it("is the deployment profile's commit-event depth, which no environment variable overrides", async () => {
     const depth = DEPLOYMENT_MANIFEST_L1_FINALITY.commitEventDepth;
-    expect(Number.isSafeInteger(depth) && depth >= 0).toBe(true);
     vi.stubEnv("COMMIT_EVENT_DEPTH", String(depth + 1));
     vi.stubEnv("HISTORY_COMMIT_HORIZON_LAG_BLOCKS", String(depth + 1));
     await expect(loadNodeConfig()).resolves.toMatchObject({

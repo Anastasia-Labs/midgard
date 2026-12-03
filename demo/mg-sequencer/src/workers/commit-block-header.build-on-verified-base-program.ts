@@ -41,7 +41,7 @@ import {
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import { planAdditiveCommitDa } from "./commit-block-header.plan-additive-da.js";
 import {
-  commitEventLimitsFromConsensusProfile,
+  COMMIT_EVENT_LIMITS,
   planHistoryCommitEventWindow,
 } from "./commit-block-header.plan-event-window.js";
 import { recordSuccessfulBuildCalibration as recordBuildCalibration } from "./commit-block-header.record-successful-build-calibration.js";
@@ -374,9 +374,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       ),
       schedulerWindowStartTimeMs: currentSchedulerWindow?.startTimeMs,
       schedulerWindowEndTimeMs: schedulerAwareCommitSelection.blockEndTimeCapMs,
-      limits: commitEventLimitsFromConsensusProfile(
-        deploymentIdentity.consensusProfile,
-      ),
+      limits: COMMIT_EVENT_LIMITS,
     }).pipe(Effect.provideService(Lucid, lucidForEventPlan));
     if (eventPlan.kind === "clock_hold") {
       yield* Effect.logInfo(
@@ -477,7 +475,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       window: eventPlan.window,
       candidates: candidateSelection.candidateTxs,
       material: txDeltas.material,
-      profile: deploymentIdentity.consensusProfile,
       maxInnerBytes: daFrameInnerLimit,
     });
     if (additivePlan.kind === "frame_hold") {
@@ -544,7 +541,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         : undefined,
       txDeltas,
       baseLedger: commitBase.ledger,
-      consensusProfile: deploymentIdentity.consensusProfile,
       forcedValidation: {
         expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: nodeConfig.MIN_FEE_A,
@@ -571,7 +567,6 @@ export const buildOnVerifiedCommitBaseProgram = (
     });
     yield* verifyAdditiveCommitDaFrame({
       processed,
-      profile: deploymentIdentity.consensusProfile,
       nodeConfig,
       additivePlan,
       latestBlockForSchedulerPlanning,
@@ -599,14 +594,10 @@ export const buildOnVerifiedCommitBaseProgram = (
       transitionStepCount,
       validationTraceCount,
       ledgerDelta,
-      rejectedMempoolTxsCount,
-      includedDepositEntriesCount,
       includedDepositEntries,
       includedDepositEventIds,
-      includedForcedTransactionEntriesCount,
       includedForcedTransactionEntries,
       includedForcedTransactionEventIds,
-      includedWithdrawalEntriesCount,
       includedWithdrawalEntries,
       includedWithdrawalEventIds,
       nativeMpfReplay,
@@ -659,28 +650,27 @@ export const buildOnVerifiedCommitBaseProgram = (
       );
     }
 
-    if (rejectedMempoolTxsCount > 0) {
+    if (processed.rejectedMempoolTxHashes.length > 0) {
       yield* Effect.logWarning(
-        `Rejected ${rejectedMempoolTxsCount} malformed tx(s) during commitment preprocessing.`,
+        `Rejected ${processed.rejectedMempoolTxHashes.length} malformed tx(s) during commitment preprocessing.`,
       );
     }
-    if (includedDepositEntriesCount > 0) {
+    if (includedDepositEntries.length > 0) {
       yield* Effect.logInfo(
-        `🔹 Commitment pre-state includes ${includedDepositEntriesCount} due deposit UTxO(s).`,
+        `🔹 Commitment pre-state includes ${includedDepositEntries.length} due deposit UTxO(s).`,
       );
     }
-    if (includedWithdrawalEntriesCount > 0) {
+    if (includedWithdrawalEntries.length > 0) {
       yield* Effect.logInfo(
-        `🔹 Commitment pre-state includes ${includedWithdrawalEntriesCount} due withdrawal event(s).`,
+        `🔹 Commitment pre-state includes ${includedWithdrawalEntries.length} due withdrawal event(s).`,
       );
     }
-    if (includedForcedTransactionEntriesCount > 0) {
+    if (includedForcedTransactionEntries.length > 0) {
       yield* Effect.logInfo(
-        `🔹 Commitment source set includes ${includedForcedTransactionEntriesCount} due tx-order event(s).`,
+        `🔹 Commitment source set includes ${includedForcedTransactionEntries.length} due tx-order event(s).`,
       );
     }
 
-    const mempoolTxsCount = processedMempoolTxs.length;
     const optEndTime = establishEndTimeFromTxRequests(processedMempoolTxs);
     const submissionContracts = yield* MidgardContracts;
     const submissionLucid = yield* acquireCommitLucidOnce;
@@ -715,7 +705,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       const deferred = yield* deferProcessedCommitPayloadUntilConfirmation({
         processedMempoolTxs,
         mempoolTxHashes,
-        mempoolTxsCount,
         sizeOfProcessedTxs,
       });
       const output: WorkerOutput =
@@ -741,7 +730,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         );
         const output = yield* submitDepositOnlyCommit({
           contracts: submissionContracts,
-          consensusProfile: deploymentIdentity.consensusProfile,
           deploymentIdentity,
           hubOraclePolicyId,
           latestBlock,
@@ -781,7 +769,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         yield* Effect.logInfo("🔹 Checking for user events...");
         const output = yield* submitTxBackedCommit({
           contracts: submissionContracts,
-          consensusProfile: deploymentIdentity.consensusProfile,
           deploymentIdentity,
           hubOraclePolicyId,
           latestBlock,

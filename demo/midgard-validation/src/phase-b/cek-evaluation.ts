@@ -313,16 +313,6 @@ export const evaluateTxScriptsNativeBatch = (
         }
         return true;
       };
-      if (midgardIndices.length === 0) {
-        return (await runGroup("PlutusV3", plutusIndices))
-          ? results
-          : undefined;
-      }
-      if (plutusIndices.length === 0) {
-        return (await runGroup("MidgardV1", midgardIndices))
-          ? results
-          : undefined;
-      }
       const [plutusOk, midgardOk] = await Promise.all([
         runGroup("PlutusV3", plutusIndices),
         runGroup("MidgardV1", midgardIndices),

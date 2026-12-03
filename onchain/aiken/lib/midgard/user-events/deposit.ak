@@ -16,5 +16,4 @@ pub type SpendRedeemer {
   settlement_ref_input_index: Int,
   mint_redeemer_index: Int,
   membership_proof: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
 }

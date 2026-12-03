@@ -1,6 +1,7 @@
 import { Lucid, type Script, type UTxO } from "@lucid-evolution/lucid";
 
 import { chunkedVerifyWithdrawalScript } from "../../../src/proof-chunk-carriage.js";
+import { type RemoveFraudulentBlockReferenceScriptName } from "../../../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { getCompiledScript } from "../../../src/runtime.js";
 import { PEXCLUDES_EXCLUSION_WITHDRAW_TITLE } from "../../../src/step-support.js";
 import { PHAS_MEMBERSHIP_WITHDRAW_TITLE } from "../../../src/step-support.js";
@@ -84,20 +85,13 @@ export const publishFaultProofWitnessReferenceScripts = async ({
 };
 
 // The validators `remove-fraudulent-block` needs, in the same roster order as
-// `REFERENCE_SCRIPT_NAMES` in `src/remove-fraudulent-block.ts`. Every one of
+// `REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES` in
+// `src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.ts`. Every one of
 // these is also a production reference-script publication target (see
 // `mg-sequencer/src/transactions/reference-scripts.ts`), so sourcing them from
 // reference inputs is the deployed shape, not a test-only shortcut.
 export type RemovalReferenceScriptName =
-  | "correctionLockSpend"
-  | "stateQueueSpend"
-  | "stateQueueMint"
-  | "stateQueueFraudRemovalWithdraw"
-  | "activeOperatorsSpend"
-  | "activeOperatorsMint"
-  | "retiredOperatorsSpend"
-  | "retiredOperatorsMint"
-  | "schedulerSpend";
+  RemoveFraudulentBlockReferenceScriptName;
 
 export type RemovalReferenceScriptPublications = Readonly<
   Record<RemovalReferenceScriptName, UTxO>

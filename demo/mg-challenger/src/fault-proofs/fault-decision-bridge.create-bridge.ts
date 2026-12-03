@@ -16,7 +16,6 @@ import {
   authenticatedHeaderObservation,
   type BridgeApplication,
   type BridgeDependencies,
-  exactInstalledScope,
   FAULT_TARGET_CHANGED,
   MAXIMUM_CLASSIFICATION_CONCURRENCY,
   observationPreservesTarget,
@@ -29,6 +28,7 @@ import {
   WatcherFaultDecisionRetired,
   type WatcherFaultDecisionTarget,
 } from "./fault-decision-bridge.selected-target.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.js";
 
 export const createBridge = (input: {
@@ -36,7 +36,7 @@ export const createBridge = (input: {
   readonly maximumClassificationConcurrency: number;
   readonly dependencies: BridgeDependencies;
 }): WatcherFaultDecisionBridge => {
-  const scope = exactInstalledScope(input.application.installedCategories);
+  const scope = WATCHER_INSTALLED_WORKFLOW_CATEGORIES;
   if (
     !Number.isSafeInteger(input.maximumClassificationConcurrency) ||
     input.maximumClassificationConcurrency < 1 ||
@@ -110,20 +110,6 @@ export const createBridge = (input: {
         candidate,
         new Set(merged.keys()),
       )) ?? new Set<string>();
-    for (const headerHash of pendingAvailability) {
-      const header = candidate.finalizedHeaders.find(
-        (header) => header.headerHash === headerHash,
-      );
-      if (
-        header === undefined ||
-        (header.availabilityChallenge !== null &&
-          "Published" in header.availabilityChallenge)
-      ) {
-        throw new Error(
-          "pending availability classification lacks an authenticated challengeable header",
-        );
-      }
-    }
     const token = ++classificationEpoch;
     assertExactFinalizedHeaderOrder(candidate);
     if (

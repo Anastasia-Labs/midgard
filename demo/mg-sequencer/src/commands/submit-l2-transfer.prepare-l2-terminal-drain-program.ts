@@ -3,7 +3,6 @@ import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   networkIdFromName,
   type ResolvedWalletSeedPhrase,
@@ -42,14 +41,9 @@ export const prepareL2TerminalDrainProgram = ({
   readonly maxFeeIterations?: number;
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
-}): Effect.Effect<
-  PreparedL2TerminalDrain,
-  Error,
-  NodeConfigService | ContractDeploymentIdentity
-> =>
+}): Effect.Effect<PreparedL2TerminalDrain, Error, NodeConfigService> =>
   Effect.gen(function* () {
     const nodeConfig = yield* NodeConfigService;
-    const deploymentIdentity = yield* ContractDeploymentIdentity;
     const nodeNetworkId = networkIdFromName(nodeConfig.NETWORK);
     if (networkId !== nodeNetworkId)
       return yield* Effect.fail(
@@ -95,7 +89,6 @@ export const prepareL2TerminalDrainProgram = ({
           networkId,
           minFeeA: nodeConfig.MIN_FEE_A,
           minFeeB: nodeConfig.MIN_FEE_B,
-          consensusProfile: deploymentIdentity.consensusProfile,
           ...(feeCap === undefined ? {} : { feeCap }),
           ...(maxFeeIterations === undefined ? {} : { maxFeeIterations }),
         }),
@@ -125,11 +118,7 @@ export const submitL2TransferProgram = ({
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
   readonly apiSubmitRetryPolicy?: NativeTransferSubmitRetryPolicy;
-}): Effect.Effect<
-  SubmitL2TransferResult,
-  Error,
-  NodeConfigService | ContractDeploymentIdentity
-> =>
+}): Effect.Effect<SubmitL2TransferResult, Error, NodeConfigService> =>
   Effect.gen(function* () {
     const prepared = yield* prepareL2TransferProgram({
       config,

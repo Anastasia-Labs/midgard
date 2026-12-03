@@ -130,7 +130,7 @@ fn verify_canonical_decode_empty(
     control.field_index,
   )
   and {
-    canonical_decode_control_is_bound(pre, witness, control, verified),
+    canonical_decode_control_is_bound(pre, witness, control),
     expected_field_commitment == native_tx_field_access_v1.empty_field_commitment,
     control.item_index == 0,
     control.chunk_index == 0,
@@ -569,7 +569,7 @@ pub fn verify_compact_binding(
     field_preimage_lengths_cbor_data,
   )
   let context_cbor = builtin.un_b_data(context_cbor_data)
-  let Pair(verified_source, _) = verify_tx_proof_source_v1(
+  expect _ = verify_tx_proof_source_v1(
     pre.source_kind,
     transaction_id,
     compact_cbor,
@@ -577,7 +577,6 @@ pub fn verify_compact_binding(
     field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     transaction_id == pre.transaction_id,
     commitment == pre.transaction_commitment,
     commitment == tx_proof_commitment_v1(

@@ -72,7 +72,7 @@ describe("receive-purpose-language genuine-Init verticals", () => {
       shape: receiving(plutusScript(3), { redeemer: true }),
       source: { kind: "normal" },
     });
-    const { run, outcome } = await convictAndCheck(harness, scenario, "A-N");
+    const { run, outcome } = await convictAndCheck(harness, scenario);
     expect(claimKind(run.prepared.final.claim)).toBe("RedeemerPresent");
     expect(
       SDK.receivePurposeLanguageFactCoordinate(run.prepared.final.claim),
@@ -138,7 +138,7 @@ describe("receive-purpose-language genuine-Init verticals", () => {
     ],
   ] as const)(
     "R-F: convicts an admissible forced transaction's rejection recording the arm at %s",
-    async (label, shape, verdict, claim, coordinate) => {
+    async (_label, shape, verdict, claim, coordinate) => {
       expect(
         screenMidgardForcedTxAdmission(
           buildMissingRedeemerSubject(shape).nativeTx,
@@ -155,7 +155,7 @@ describe("receive-purpose-language genuine-Init verticals", () => {
       expect(scenario.material.bound.subject.source_kind).toBe(
         SDK.PROOF_THREAD_SOURCE_KIND_FORCED,
       );
-      const { run } = await convictAndCheck(harness, scenario, `R-F ${label}`);
+      const { run } = await convictAndCheck(harness, scenario);
       expect(claimKind(run.prepared.final.claim)).toBe(claim);
       expect(
         SDK.receivePurposeLanguageFactCoordinate(run.prepared.final.claim),

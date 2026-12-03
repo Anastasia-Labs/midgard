@@ -12,8 +12,6 @@ import {
   type FraudProofWorkflowTerminal,
 } from "../src/workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowTerminalVerifier,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -202,9 +200,7 @@ export const makeAdapter = (
 ): FraudProofFamilyWorkflowAdapter => {
   const chain = controls.chain ?? createFixtureChain();
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: "doubleSpend",
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     // The family's L1 view of our threads: none of ours on the header.
     observeOwnThreads: vi.fn(async () => ({ spends: [] })),
     prepare: vi.fn(

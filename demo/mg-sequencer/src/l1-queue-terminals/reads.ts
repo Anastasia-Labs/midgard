@@ -130,15 +130,3 @@ export const pruneFinalQueueTerminals = (
       "Failed to prune final queue-terminal rows",
     ),
   );
-
-/**
- * The height of the follower's covered tip (its cursor), which depths are
- * counted from, or null before the follower has a tip.
- */
-export const followerCoveredTipHeight = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ readonly height: number | string }>`
-    SELECT height FROM l1_follower_cursor LIMIT 1`;
-  const row = rows[0];
-  return row === undefined ? null : Number(row.height);
-});

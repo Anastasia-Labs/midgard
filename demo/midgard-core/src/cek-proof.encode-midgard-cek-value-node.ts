@@ -106,7 +106,7 @@ export const encodeMidgardCekValueNode = (
 export const hashMidgardCekValueNode = (node: MidgardCekValueNode): Hash32 =>
   hash32(VALUE_NODE_DOMAIN, encodeMidgardCekValueNode(node));
 
-export type MidgardCekBlsExpressionNode =
+type MidgardCekBlsExpressionNode =
   | {
       readonly kind: "millerLoop";
       readonly g1Value: Bytes;
@@ -118,7 +118,7 @@ export type MidgardCekBlsExpressionNode =
       readonly right: Bytes;
     };
 
-export const encodeMidgardCekBlsExpressionNode = (
+const encodeMidgardCekBlsExpressionNode = (
   node: MidgardCekBlsExpressionNode,
 ): Buffer => {
   switch (node.kind) {
@@ -186,7 +186,7 @@ export const hashMidgardCekSequenceNode = (node: {
   readonly length: bigint;
 }): Hash32 => hash32(SEQUENCE_NODE_DOMAIN, encodeMidgardCekSequenceNode(node));
 
-export const encodeMidgardCekEnvironmentNode = (node: {
+const encodeMidgardCekEnvironmentNode = (node: {
   readonly value: Bytes;
   readonly tail: Bytes;
   readonly length: bigint;

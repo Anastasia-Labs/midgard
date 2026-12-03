@@ -141,7 +141,12 @@ describe("queue deployment recipes", () => {
     const committeeQueue = await Effect.runPromise(
       SDK.buildStateQueueValidator(input),
     );
-    expect(celestiaQueue.policyId).not.toBe(committeeQueue.policyId);
+    expect(celestiaQueue.spendingScriptHash).not.toBe(
+      committeeQueue.spendingScriptHash,
+    );
+    expect(
+      celestiaQueue.yields.unavailableTimeout.withdrawalScriptHash,
+    ).not.toBe(committeeQueue.yields.unavailableTimeout.withdrawalScriptHash);
     const celestiaLock = await Effect.runPromise(
       SDK.buildCorrectionLockValidator({
         ...input,

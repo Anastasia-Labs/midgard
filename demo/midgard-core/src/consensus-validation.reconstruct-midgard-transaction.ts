@@ -44,7 +44,7 @@ export type MidgardConsensusViolation = {
   readonly detail: string;
 };
 
-export const MIDGARD_TX_FIELD_NAMES = [
+const MIDGARD_TX_FIELD_NAMES = [
   "spend_inputs",
   "reference_inputs",
   "outputs",
@@ -56,9 +56,9 @@ export const MIDGARD_TX_FIELD_NAMES = [
   "redeemers",
 ] as const;
 
-export type MidgardTxFieldName = (typeof MIDGARD_TX_FIELD_NAMES)[number];
+type MidgardTxFieldName = (typeof MIDGARD_TX_FIELD_NAMES)[number];
 
-export type MidgardTxFieldPreimage = {
+type MidgardTxFieldPreimage = {
   readonly fieldIndex: number;
   readonly fieldName: MidgardTxFieldName;
   readonly preimageCbor: Buffer;

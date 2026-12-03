@@ -28,7 +28,6 @@ export {
   normalizeOgmiosHttpUrl,
   ogmiosSlotEvidenceUnavailableCause,
   OgmiosSlotEvidenceUnavailableError,
-  type OgmiosSlotEvidenceUnavailableReason,
   parseOgmiosHealthEvidence,
   parseOgmiosShelleyGenesisSlotConfig,
   parseOgmiosTipSlot,

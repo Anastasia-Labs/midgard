@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { encodeTransactionRootValue as encodeProductionTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
@@ -93,10 +92,7 @@ describe("transaction and forced root V1 golden contract", () => {
     expect(fixture.version).toBe(1);
     for (const entry of fixture.transactions) {
       const canonical = Buffer.from(entry.canonicalTransactionCborHex, "hex");
-      const encoded = encodeProductionTransactionRootValue(
-        canonical,
-        MIDGARD_CONSENSUS_PROFILE,
-      );
+      const encoded = encodeProductionTransactionRootValue(canonical);
       expect(encoded.toString("hex")).toBe(entry.valueCborHex);
       const decoded = Data.from(
         entry.valueCborHex,
@@ -142,7 +138,6 @@ describe("transaction and forced root V1 golden contract", () => {
         encodeForcedInclusionValueV1({
           nativeTxCbor: Buffer.from(entry.canonicalTransactionCborHex, "hex"),
           verdict: decoded.verdict,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       );
       expect(encoded.value.toString("hex")).toBe(entry.valueCborHex);

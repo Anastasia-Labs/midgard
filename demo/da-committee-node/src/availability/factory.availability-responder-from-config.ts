@@ -252,8 +252,8 @@ export const availabilityResponderFromConfig = async (
  * The selection holds no UTxO pin. Collateral is read afresh for every build
  * (`availabilityResponderCollateral`), and Lucid finds the keys to sign with
  * in the wallet's UTxOs. Under a pin taken here, collateral that arrived
- * later (a top-up, or a refill after a phase-2 collateral loss) would be
- * signed without its key, and every step refused until a restart.
+ * later (a top-up) would be signed without its key, and every step refused
+ * until a restart.
  */
 export const selectAvailabilityResponderWallet = async (
   lucid: Pick<LucidEvolution, "selectWallet" | "wallet">,

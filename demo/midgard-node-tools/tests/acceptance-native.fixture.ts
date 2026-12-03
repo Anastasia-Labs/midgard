@@ -17,7 +17,7 @@ import * as watcher from "mg-challenger";
 import { afterAll } from "vitest";
 
 import type { AcceptanceNativeReadConfig } from "../src/devnet-stack/acceptance-native-config.js";
-import * as native from "../src/devnet-stack/native-chain-sync.js";
+import * as native from "../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import {
   config,
   readIdentityFixture,

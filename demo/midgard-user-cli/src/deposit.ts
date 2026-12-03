@@ -17,9 +17,9 @@ import {
   parseOptionalLovelace,
   parseSubmissionId,
 } from "./options.js";
+import { readIntent, requireSameIntent } from "./record-store.js";
 import { resolveSeedPhrase, seedSourceOf, walletOf } from "./seed.js";
 import {
-  existingIntent,
   manifestPathOf,
   recordDirectoryOf,
   runSubmission,
@@ -73,13 +73,15 @@ export const runDeposit = async (
     "Deposit",
     submissionId,
   );
-  await existingIntent(recordDirectory, {
-    kind: "Deposit",
-    submissionId,
-    hubOraclePolicyId: deployment.hubOraclePolicyId,
-    walletAddress,
-    intentHash,
-  });
+  const recorded = await readIntent(recordDirectory);
+  if (recorded !== undefined)
+    requireSameIntent(recorded, {
+      kind: "Deposit",
+      submissionId,
+      hubOraclePolicyId: deployment.hubOraclePolicyId,
+      walletAddress,
+      intentHash,
+    });
   return runSubmission(
     options,
     deps,

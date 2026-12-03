@@ -15,7 +15,6 @@ export {
   type ManifestBoundMintItemNonCanonicalWorkflowConfig,
 } from "./workflow.execute-manifest-bound-mint-item-non-canonical-workflow.js";
 export {
-  bindMintItemNonCanonicalReferenceScripts,
   createMintItemNonCanonicalBoundConfig,
   deriveMintItemNonCanonicalEvidenceFromCanonicalBlock,
   type LoadManifestBoundMintItemNonCanonicalConfig,

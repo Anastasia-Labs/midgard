@@ -6,10 +6,7 @@
 import { prepareMintItemNonCanonicalRecoveryMaterial } from "@al-ft/midgard-fault-proofs/mint-item-non-canonical";
 import { prepareResolvedOutputNonCanonicalRecoveryMaterial } from "@al-ft/midgard-fault-proofs/resolved-output-non-canonical";
 import { prepareTransactionOutputNonCanonicalRecoveryMaterial } from "@al-ft/midgard-fault-proofs/transaction-output-non-canonical";
-import {
-  encodeWorkflowArtifact,
-  requireWorkflowArtifactMatches,
-} from "@al-ft/midgard-fault-proofs/workflow/artifact-codec";
+import { encodeWorkflowArtifact } from "@al-ft/midgard-fault-proofs/workflow/artifact-codec";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
@@ -97,7 +94,7 @@ describe("recording proof material for a wrongful forced rejection whose reason 
         JSON.stringify(encodeWorkflowArtifact(material)),
       );
       const fresh = await prepare(full, detectionId);
-      expect(requireWorkflowArtifactMatches(recorded, fresh)).toBe(fresh);
+      expect(encodeWorkflowArtifact(fresh)).toEqual(recorded);
     },
     120_000,
   );

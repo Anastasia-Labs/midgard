@@ -13,8 +13,6 @@ export {
   type DeploymentContract,
   type DeploymentFamily,
   type DeploymentMember,
-  type DeploymentReference,
-  type DeploymentScriptCommandName,
   type DeploymentScriptPurpose,
   REFERENCE_SCRIPT_COMMAND_NAMES,
   type ReferenceScriptCommandName,

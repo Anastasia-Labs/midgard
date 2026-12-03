@@ -18,7 +18,7 @@
  *
  * The first three surface at the submitters' local guards (the exact on-chain
  * check mirrored off-chain); the last reaches local UPLC evaluation and fails
- * inside the validator. Own file for the wasm-leak isolation its siblings cite.
+ * inside the validator.
  */
 import { midgardFieldCarriageBounds } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";

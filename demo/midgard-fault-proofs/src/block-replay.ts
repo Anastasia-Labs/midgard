@@ -23,7 +23,6 @@
  * `ReplayLocalFault` marked `held`.
  */
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -310,7 +309,6 @@ export const replayBlockEvents = (
           // Script bytes are authenticated by the canonical preimage and ledger;
           // no separately published material participates in the verdict.
           const replay = yield* replayValidationVerdictEvent({
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             canonicalTransactionCbor: cbor,
             ledgerWitnessEntries: [...resolvedOutputs].map(
               ([outRef, output]) => ({

@@ -2,7 +2,7 @@
 //// reads two ways: beside the proven path in the including root, and as the
 //// node the path collapses into in the excluding root. These tests pin a
 //// terminal Leaf or Fork neighbour to its honest shape in every total
-//// mutation and in the resumable fold, in both directions: a tampered terminal
+//// mutation, in both directions: a tampered terminal
 //// Leaf key or skip is refused, and a leaf re-read as a terminal Fork matches
 //// no authenticated root, because leaf and branch node preimages are
 //// disjoint; the honest proofs still give the honest roots. A deletion's terminal Branch
@@ -20,9 +20,7 @@ use aiken/merkle_patricia_forestry/merkling.{
 }
 use aiken/primitive/bytearray
 use midgard/mpf_branch_opening_fixture as node
-use midgard/mpf_proof_fold_v1 as fold
 use midgard/mpf_proof_v1 as proof
-use midgard/validation_merkle_v1 as merkle
 
 // path(a) = 6 4 2 2 ..., path(b) = 6 a 9 5 ...: they share nibble 0, split at
 // nibble 1, and differ again at nibble 2. path(c) = f b 3 d ... splits from
@@ -115,15 +113,8 @@ test mpf_terminal_leaf_with_a_skip_mutates_to_the_honest_roots() {
       only_b(),
     ),
     proof.insert_root_paired_fold(only_b(), a, va, steps) == Some(a_and_b()),
-    proof.insert_root_two_fold(only_b(), a, va, steps) == Some(a_and_b()),
     proof.insert_root(only_b(), a, va, steps) == Some(a_and_b()),
     proof.update_root_paired_fold(a_and_b(), a, va, va_next, steps) == Some(
-      a_and_b_with(va_next),
-    ),
-    proof.update_root_two_fold(a_and_b(), a, va, va_next, steps) == Some(
-      a_and_b_with(va_next),
-    ),
-    proof.update_root(a_and_b(), a, va, va_next, steps) == Some(
       a_and_b_with(va_next),
     ),
   }
@@ -142,7 +133,6 @@ test mpf_terminal_leaf_skip_inflation_is_refused_on_insert() {
   and {
     !proof.does_not_have(only_b(), a, steps),
     proof.insert_root_paired_fold(only_b(), a, va, steps) == None,
-    proof.insert_root_two_fold(only_b(), a, va, steps) == None,
     proof.insert_root(only_b(), a, va, steps) == None,
   }
 }
@@ -208,7 +198,6 @@ test mpf_terminal_leaf_at_an_odd_cursor_mutates_to_the_honest_roots() {
   and {
     proof.does_not_have(b_and_c(), a, steps),
     proof.insert_root_paired_fold(b_and_c(), a, va, steps) == Some(a_b_and_c()),
-    proof.insert_root_two_fold(b_and_c(), a, va, steps) == Some(a_b_and_c()),
     proof.insert_root(b_and_c(), a, va, steps) == Some(a_b_and_c()),
     proof.delete_root_paired_fold(a_b_and_c(), a, va, steps, #"") == Some(
       b_and_c(),
@@ -221,7 +210,6 @@ test mpf_terminal_fork_masquerade_is_refused_on_insert() {
   and {
     !proof.does_not_have(b_and_c(), a, steps),
     proof.insert_root_paired_fold(b_and_c(), a, va, steps) == None,
-    proof.insert_root_two_fold(b_and_c(), a, va, steps) == None,
     proof.insert_root(b_and_c(), a, va, steps) == None,
   }
 }
@@ -236,8 +224,6 @@ test mpf_terminal_fork_masquerade_cannot_prove_a_present_key_absent() {
     ),
   }
 }
-
-// ## The terminal fork's own branching nibble must lie inside the path
 
 // ## A longer skip: the check spans whole bytes and a trailing odd nibble
 
@@ -299,14 +285,10 @@ test mpf_terminal_leaf_tamper_is_refused_across_a_longer_skip() {
     proof.delete_root_paired_fold(a_and_d(), a, va, first_nibble_moved, #"") == None,
     proof.delete_root_paired_fold(a_and_d(), a, va, last_nibble_moved, #"") == None,
     proof.insert_root_paired_fold(only_d(), a, va, inflated) == None,
-    proof.insert_root_two_fold(only_d(), a, va, inflated) == None,
-    fold_steps(a, va, first_nibble_moved, None) == None,
-    fold_steps(a, va, last_nibble_moved, None) == None,
-    fold_steps(a, va, inflated, None) == None,
   }
 }
 
-// ## The two predicates at their edges
+// ## The leaf predicate at its edges
 
 // Every span [cursor, next_cursor - 1) with either end odd or even, against a
 // key that differs from the path at exactly one nibble: the leaf check holds
@@ -335,49 +317,6 @@ test mpf_terminal_leaf_check_compares_exactly_the_skipped_nibbles() {
       )
     },
   )
-}
-
-// A terminal fork prefix is accepted exactly when the neighbour's own branching
-// nibble, at `next_cursor + length`, is at most nibble 63, and its first byte,
-// if any, is a nibble: only the first byte decides whether a node preimage is a
-// branch, so later bytes are not read.
-test mpf_terminal_fork_check_bounds_and_types_the_prefix() {
-  let root = blake2b_256(#"0e")
-  let accepts = fn(next_cursor, prefix) {
-    proof.terminal_fork_neighbor_is_canonical(
-      next_cursor,
-      mpf.Neighbor { nibble: 0, prefix, root },
-    )
-  }
-  let bounded = fn(next_cursor, prefix) {
-    proof.terminal_fork_prefix_ends_inside_the_path(
-      next_cursor,
-      mpf.Neighbor { nibble: 0, prefix, root },
-    )
-  }
-  and {
-    accepts(1, #""),
-    accepts(63, #""),
-    !accepts(64, #""),
-    accepts(32, builtin.replicate_byte(31, 15)),
-    !accepts(32, builtin.replicate_byte(32, 15)),
-    accepts(1, builtin.replicate_byte(32, 0)),
-    accepts(1, #"0f"),
-    accepts(1, #"000010"),
-    accepts(
-      1,
-      #"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0fff",
-    ),
-    !accepts(1, #"10"),
-    !accepts(1, #"ff"),
-    !accepts(1, #"10000000"),
-    bounded(1, #"10"),
-    bounded(1, #"ff"),
-    bounded(63, #""),
-    !bounded(64, #""),
-    bounded(32, builtin.replicate_byte(31, 16)),
-    !bounded(32, builtin.replicate_byte(32, 0)),
-  }
 }
 
 // A fork at cursor 0 with skip 31 whose neighbour prefix is `prefix_length`
@@ -424,155 +363,7 @@ test mpf_terminal_fork_prefix_past_the_path_is_refused() {
     !proof.has(including, a, va, [step]),
     proof.delete_root_paired_fold(including, a, va, [step], #"") == None,
     proof.insert_root_paired_fold(excluding, a, va, [step]) == None,
-    proof.insert_root_two_fold(excluding, a, va, [step]) == None,
     proof.insert_root(excluding, a, va, [step]) == None,
-  }
-}
-
-// ## The resumable fold binds the same terminal frame
-
-fn frame(index: Int, cursor: Int, step: mpf.ProofStep) {
-  let skip = when step is {
-    mpf.Branch { skip, .. } -> skip
-    mpf.Fork { skip, .. } -> skip
-    mpf.Leaf { skip, .. } -> skip
-  }
-  fold.ProofFrameV1 {
-    version: 1,
-    frame_index: index,
-    cursor,
-    next_cursor: cursor + 1 + skip,
-    step,
-  }
-}
-
-// Folds a proof's frames deepest first, returning the completed control or
-// None at the first refused frame.
-fn fold_steps(
-  key: ByteArray,
-  value: ByteArray,
-  steps: List<mpf.ProofStep>,
-  deletion_opening: Option<ByteArray>,
-) -> Option<fold.ProofFoldControlV1> {
-  let frames = build_frames(steps, 0, 0)
-  let hashes = list.map(frames, fold.proof_frame_leaf_hash_v1)
-  expect Some(last) = list.last(frames)
-  let descriptor = fold.ProofDescriptorV1 {
-    version: 1,
-    frame_count: list.length(frames),
-    terminal_cursor: last.next_cursor,
-    peaks: merkle.build_frontier(hashes).peaks,
-  }
-  expect Some(initial) = fold.initial_fold_control_v1(key, value, descriptor)
-  fold_back(
-    key,
-    descriptor,
-    initial,
-    list.reverse(frames),
-    hashes,
-    deletion_opening,
-  )
-}
-
-fn build_frames(
-  steps: List<mpf.ProofStep>,
-  index: Int,
-  cursor: Int,
-) -> List<fold.ProofFrameV1> {
-  when steps is {
-    [] -> []
-    [step, ..rest] -> {
-      let this = frame(index, cursor, step)
-      [this, ..build_frames(rest, index + 1, this.next_cursor)]
-    }
-  }
-}
-
-// The two-frame proofs here have exactly one sibling per frame: the other
-// frame's hash.
-fn fold_back(
-  key: ByteArray,
-  descriptor: fold.ProofDescriptorV1,
-  control: fold.ProofFoldControlV1,
-  frames: List<fold.ProofFrameV1>,
-  hashes: List<ByteArray>,
-  deletion_opening: Option<ByteArray>,
-) -> Option<fold.ProofFoldControlV1> {
-  when frames is {
-    [] -> Some(control)
-    [this, ..rest] -> {
-      let siblings = when hashes is {
-        [_] -> []
-        [first, second] ->
-          if this.frame_index == 0 {
-            [second]
-          } else {
-            [first]
-          }
-        _ -> fail @"fold_back: at most two frames"
-      }
-      when
-        fold.fold_proof_frame_v1(
-          key,
-          descriptor,
-          control,
-          this,
-          siblings,
-          deletion_opening,
-        )
-      is {
-        Some(next) ->
-          fold_back(key, descriptor, next, rest, hashes, deletion_opening)
-        None -> None
-      }
-    }
-  }
-}
-
-test mpf_fold_terminal_leaf_with_a_skip_gives_the_honest_roots() {
-  expect Some(single) = fold_steps(a, va, [honest_leaf_step()], None)
-  expect Some(odd) = fold_steps(
-    a,
-    va,
-    [c_step(), odd_cursor_leaf_step(pb(), vb)],
-    None,
-  )
-  and {
-    fold.fold_is_complete_v1(single),
-    single.including_root == a_and_b(),
-    single.excluding_root == only_b(),
-    fold.fold_is_complete_v1(odd),
-    odd.including_root == a_b_and_c(),
-    odd.excluding_root == b_and_c(),
-  }
-}
-
-test mpf_fold_refuses_a_tampered_terminal_leaf_key() {
-  fold_steps(a, va, [tampered_leaf_step()], None) == None
-}
-
-test mpf_fold_refuses_an_inflated_terminal_leaf_skip() {
-  fold_steps(a, va, [inflated_leaf_step()], None) == None
-}
-
-// Fork's canonical branch-prefix envelope is checked for every fold frame,
-// including insertion, before either root can be made authoritative.
-test mpf_fold_refuses_a_terminal_fork_masquerade() {
-  and {
-    fold_steps(a, va, [masquerading_fork_step()], None) == None,
-    fold_steps(a, va, [c_step(), odd_cursor_fork_masquerade(pb(), vb)], None) == None,
-    fold_steps(a, va, [masquerading_fork_step()], Some(#"")) == None,
-  }
-}
-
-test mpf_fold_bounds_the_terminal_fork_prefix() {
-  let (including, excluding, inside) = deep_fork(31)
-  let (_, _, outside) = deep_fork(32)
-  expect Some(accepted) = fold_steps(a, va, [inside], None)
-  and {
-    accepted.including_root == including,
-    accepted.excluding_root == excluding,
-    fold_steps(a, va, [outside], None) == None,
   }
 }
 
@@ -632,19 +423,6 @@ fn delete_slot(
 fn honest_delete_holds(others: List<Int>, me: Int) -> Bool {
   delete_slot(others, me, honest_opening([me, ..others], me)) == Some(
     slots_root(others),
-  )
-}
-
-fn fold_delete_slot(
-  others: List<Int>,
-  me: Int,
-  deletion_opening: Option<ByteArray>,
-) -> Option<fold.ProofFoldControlV1> {
-  fold_steps(
-    node.slot_key(me),
-    node.slot_key(me),
-    [branch_step([me, ..others], me)],
-    deletion_opening,
   )
 }
 
@@ -858,28 +636,6 @@ test mpf_terminal_branch_refuses_an_opening_below_a_single_slot() {
   }
 }
 
-// The resumable fold binds the rule on a deletion only: an insertion folds
-// the same frames without it, since its excluding side is the authenticated
-// predecessor.
-test mpf_fold_terminal_branch_binds_deletion_only() {
-  expect Some(honest) = fold_delete_slot(
-    [8, 9],
-    5,
-    Some(honest_opening([5, 8, 9], 5)),
-  )
-  expect Some(two_groups) = fold_delete_slot([4, 12], 5, Some(#""))
-  expect Some(inserted) = fold_delete_slot([12], 5, None)
-  and {
-    honest.including_root == slots_root([5, 8, 9]),
-    honest.excluding_root == slots_root([8, 9]),
-    two_groups.excluding_root == slots_root([4, 12]),
-    fold_delete_slot([8, 9], 5, Some(#"")) == None,
-    fold_delete_slot([12], 5, Some(#"")) == None,
-    fold_delete_slot([4], 5, Some(#"")) == None,
-    inserted.including_root == slots_root([5, 12]),
-  }
-}
-
 // A vector the off-chain twin pins byte for byte: slot 5 deleted from a root
 // branch whose other children are slots 10 and 11, the lone n8 group opened at
 // depth 2 (left, then right).
@@ -902,7 +658,7 @@ fn two_frame_root_children(five: ByteArray) -> List<ByteArray> {
   )
 }
 
-test mpf_fold_exempts_a_non_terminal_branch_from_the_two_children_rule() {
+test mpf_delete_exempts_a_non_terminal_branch_from_the_two_children_rule() {
   let k = node.slot_key(5)
   let k2 = #"000a"
   let sub_branch = combine(
@@ -926,14 +682,10 @@ test mpf_fold_exempts_a_non_terminal_branch_from_the_two_children_rule() {
     mpf.Branch { skip: 0, neighbors },
     mpf.Leaf { skip: 0, key: blake2b_256(k2), value: blake2b_256(k2) },
   ]
-  expect Some(done) = fold_steps(k, k, steps, Some(#""))
   and {
     nibble(blake2b_256(k2), 0) == 5,
     !proof.terminal_branch_keeps_two_children(neighbors, #""),
     proof.delete_root_paired_fold(before, k, k, steps, #"") == Some(after),
-    fold.fold_is_complete_v1(done),
-    done.including_root == before,
-    done.excluding_root == after,
     before == #"deea504f5dd62d0f93f1d187a6108222fec6169d866ee5f98beb7f5113c01a0b",
     after == #"9a08e7fa845a1c0024c7e3f9d04b94e507b98b573e48b7b690746c9af9a4ad3c",
     neighbors == #"2ab79ee3f8c7b358e94d8f1fc9cbf21ccf39362e19a522bb89366e5446fde48585c09af929492a871e4fae32d9d5c36e352471cd659bcdb61de08f1722acc3b10eb923b0cbd24df54401d998531feead35a47a99f4deed205de4af81120f97610000000000000000000000000000000000000000000000000000000000000000",

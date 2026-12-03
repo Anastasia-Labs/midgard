@@ -5,15 +5,8 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardSpendInputItem,
   deriveMidgardNativeTxProofSource,
-  EMPTY_CBOR_LIST,
-  EMPTY_NULL_ROOT,
-  encodeCbor,
-  encodeMidgardNativeTxCanonical,
   encodeMidgardNativeTxCompact,
   formatUnknownError,
-  materializeMidgardNativeTxFromCanonical,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxFull,
   type MidgardTxInput,
 } from "@al-ft/midgard-core";
@@ -28,67 +21,9 @@ import {
   type DecodedTransactionMaterial,
   encodeL2TransactionSourceValue,
   type NodeTransactionPayload,
-  transactionInputCbor,
   type TrieView,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { nativeTxFromCoreCompact } from "./step-support.js";
-
-const sampleNativeTx = (
-  inputs: readonly Buffer[],
-  fee: bigint,
-): MidgardNativeTxFull => {
-  const body = {
-    spendInputsPreimageCbor: encodeCbor(inputs),
-    referenceInputsPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    outputsPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    fee,
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    requiredSignersPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    mintPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    scriptIntegrityHash: Buffer.from(EMPTY_NULL_ROOT),
-    auxiliaryDataHash: Buffer.from(EMPTY_NULL_ROOT),
-    networkId: 0n,
-  };
-  const witnessSet = {
-    addrTxWitsPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    scriptTxWitsPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-    redeemerTxWitsPreimageCbor: Buffer.from(EMPTY_CBOR_LIST),
-  };
-  return materializeMidgardNativeTxFromCanonical({
-    version: MIDGARD_NATIVE_TX_VERSION,
-    validity: "TxIsValid",
-    body,
-    witnessSet,
-  });
-};
-
-const payloadFromNativeTx = (
-  tx: MidgardNativeTxFull,
-): NodeTransactionPayload => ({
-  nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-  txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-});
-
-export const makeSampleDoubleSpendTransactions =
-  (): readonly NodeTransactionPayload[] => {
-    const sharedInput = transactionInputCbor("11".repeat(32), 7n);
-    const tx1 = sampleNativeTx(
-      [sharedInput, transactionInputCbor("22".repeat(32), 0n)],
-      1n,
-    );
-    const tx2 = sampleNativeTx(
-      [transactionInputCbor("33".repeat(32), 0n), sharedInput],
-      2n,
-    );
-    const tx3 = sampleNativeTx([transactionInputCbor("44".repeat(32), 0n)], 3n);
-    return [
-      payloadFromNativeTx(tx1),
-      payloadFromNativeTx(tx2),
-      payloadFromNativeTx(tx3),
-    ];
-  };
 
 /**
  * Decodes the §5.3 field-0/1 item form — `82 ‖ 58 20 tx_id(32) ‖ 19

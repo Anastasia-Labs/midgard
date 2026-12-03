@@ -3,10 +3,8 @@ import { CML } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { BLOCK_SUBJECT } from "../src/workflow/detection-subject.js";
-import { FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT } from "../src/workflow/family-l1-observation.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
 import { runFraudProofWorkflow } from "../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
@@ -106,7 +104,6 @@ it.each(categories)(
     const adapter = createCursorFamilyWorkflowAdapter({
       spec: { category, stepCount: 1, successors: { 1: ["proof_token"] } },
       l1: {
-        portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
         category,
         observeHeader: async () => authenticatedHeaderObservation(fixture),
         // The ledger with the node's mempool applied: the sent init
@@ -132,7 +129,6 @@ it.each(categories)(
         },
       },
       transactions: {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category,
         prepare: async () => ({ category, headerHash: fixture.headerHash }),
         capture: async () => ({

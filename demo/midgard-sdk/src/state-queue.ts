@@ -2,7 +2,6 @@ export { StateQueueError } from "./state-queue.build-state-queue-removal-tx.js";
 export {
   collectRemoveSlashingInputs,
   findLinkStateQueueUTxO,
-  requireFraudProverRewardRouting,
   sortStateQueueUTxOs,
 } from "./state-queue.collect-remove-slashing-inputs.js";
 export {

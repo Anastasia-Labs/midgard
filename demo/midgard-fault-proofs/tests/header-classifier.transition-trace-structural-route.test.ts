@@ -30,7 +30,6 @@ import {
   headerDecisionReplayContext,
 } from "../src/workflow/header-classifier.create-header-classifier.js";
 import { TRANSITION_TRACE_STRUCTURAL_ROUTE } from "../src/workflow/header-classifier.transition-trace-structural-route.js";
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "../src/workflow/installed-categories.js";
 import {
   FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
   type FraudProofRawL1SnapshotAuthority,
@@ -407,11 +406,11 @@ describe("pre-union transition trace structural route", replayBudget, () => {
       installed: true,
     });
     expect(installed.classifier.launchScope).toEqual(
-      INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     );
     expect(installed.decision).toMatchObject({
       decision: "healthy",
-      launchScope: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      launchScope: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     });
     const context = headerDecisionReplayContext(installed.decision);
     expect(context?.predecessor).toMatchObject({
@@ -443,7 +442,7 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     });
     expect(decision).toMatchObject({
       decision: "healthy",
-      launchScope: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      launchScope: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     });
   });
 
@@ -485,14 +484,14 @@ describe("pre-union transition trace structural route", replayBudget, () => {
       installed: true,
     });
     expect(classifier.launchScope).toEqual(
-      INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     );
     expect(decision).toMatchObject({
       decision: "fault_detected",
       category: "minFee",
       violationId: "min-fee",
       headerHash: block.headerHash,
-      launchScope: INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
+      launchScope: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
     });
   });
 });

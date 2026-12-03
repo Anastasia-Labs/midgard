@@ -1,15 +1,28 @@
 import { describe, expect, it } from "vitest";
 
+import { type MidgardCekDirectValueWitness } from "../src/cek-builtin.js";
+import { encodeMidgardCekConstantTypeCbor } from "../src/cek-constant.payload-matches-type.js";
+import { encodeMidgardCekCanonicalConstant } from "../src/cek-constant.semantic-uplc-constant.js";
 import { midgardCekSemanticMkCons } from "../src/cek-executor.semantic-constructors.js";
 import {
   MIDGARD_CEK_SEMANTIC_EMPTY_MATERIAL,
   type MidgardCekSemanticArgument,
   type MidgardCekSemanticStep,
 } from "../src/cek-executor.semantic-step.js";
+import {
+  constantParts,
+  listSequenceFromNode,
+} from "../src/cek-machine.verify-case-select.js";
+import {
+  listDataSummary,
+  prependListSequence,
+} from "../src/cek-machine.verify-semantic-builtin-control.js";
+import { verifySemanticList } from "../src/cek-machine.verify-semantic-list.js";
 import { executeMidgardCekStructuralProgram } from "../src/index.js";
-import { constT, UPLCConst } from "../src/uplc-constant.js";
+import { constT, ConstTyTag, UPLCConst } from "../src/uplc-constant.js";
 import { type Data, DataB, DataConstr } from "../src/uplc-data.js";
 import { Builtin, type UPLCTerm } from "../src/uplc-term.js";
+import { listConstructSemanticWitness } from "./cek-machine.list-construct-witness.js";
 import {
   app,
   discard,
@@ -44,6 +57,15 @@ const bytesList = (length: number) =>
   ] as never);
 const textList = (length: number) =>
   UPLCConst.listOf(constT.str)(["x".repeat(length)] as never);
+
+const arrayOf = (element: readonly ConstTyTag[], values: readonly unknown[]) =>
+  new UPLCConst([ConstTyTag.array, ...element], values as never);
+const listOf = (element: readonly ConstTyTag[], values: readonly unknown[]) =>
+  new UPLCConst([ConstTyTag.list, ...element], values as never);
+
+const BYTES = { kind: "bytes" } as const;
+const INT_ARRAY = { kind: "array", element: { kind: "integer" } } as const;
+const BYTES_ARRAY = { kind: "array", element: BYTES } as const;
 
 const mkCons = (item: UPLCTerm, list: UPLCTerm): UPLCTerm =>
   lam(discard(app(force(builtin("mkCons")), item, list)));
@@ -130,25 +152,73 @@ describe("CEK builtin type failures on large arguments", () => {
     },
   );
 
-  it("builds a semantic mkCons only of an item of the list's element type", () => {
+  it.each([
+    ["bytes onto a list of strings", BYTES, { kind: "string" }],
+    ["an integer array onto a list of byte arrays", INT_ARRAY, BYTES_ARRAY],
+  ] as const)("builds no semantic mkCons of %s", (_, itemType, element) => {
     const root = new Uint8Array(32);
     const item: MidgardCekSemanticArgument = {
-      type: { kind: "bytes" },
+      type: itemType,
       root,
       node: { kind: "bytes" } as never,
     };
     const step = { resolve: () => item } as unknown as MidgardCekSemanticStep;
-    const textList = {
-      type: { kind: "list", element: { kind: "string" } },
+    const list = {
+      type: { kind: "list", element },
       root,
       node: { kind: "list", itemsRoot: root, itemsCount: 1n },
     } as unknown as MidgardCekSemanticArgument;
     expect(() =>
-      midgardCekSemanticMkCons(
-        step,
-        textList,
-        MIDGARD_CEK_SEMANTIC_EMPTY_MATERIAL,
-      ),
+      midgardCekSemanticMkCons(step, list, MIDGARD_CEK_SEMANTIC_EMPTY_MATERIAL),
     ).toThrow("CEK semantic mkCons requires an item of the list type");
+  });
+
+  it("verifies a semantic mkCons only of an item of the list's element type", () => {
+    // No program constant holds an array, so the step is built by hand.
+    const constant = (value: UPLCConst): MidgardCekDirectValueWitness => ({
+      kind: "constant",
+      witness: encodeMidgardCekCanonicalConstant(value),
+    });
+    const {
+      arguments: [, source],
+      result,
+      material,
+    } = listConstructSemanticWitness({
+      kind: "executeBuiltinDirect",
+      tag: 32n,
+      arguments: [
+        constant(arrayOf([ConstTyTag.byteStr], [Uint8Array.of(1)])),
+        constant(
+          listOf([ConstTyTag.array, ConstTyTag.byteStr], [[Uint8Array.of(2)]]),
+        ),
+      ],
+      result: constant(
+        listOf(
+          [ConstTyTag.array, ConstTyTag.byteStr],
+          [[Uint8Array.of(1)], [Uint8Array.of(2)]],
+        ),
+      ),
+    } as never);
+    const sequence = listSequenceFromNode(material.dataNodes[0]!)!;
+    const resultParts = constantParts(result)!;
+    const verifies = (itemConstant: UPLCConst) => {
+      const item = constant(itemConstant);
+      const itemParts = constantParts(item)!;
+      const consed: MidgardCekDirectValueWitness = {
+        kind: "semanticConstant",
+        witness: {
+          typeCbor: encodeMidgardCekConstantTypeCbor(resultParts.type),
+          payload: listDataSummary(
+            prependListSequence(itemParts.payload, sequence),
+          ),
+          memory: itemParts.memory + constantParts(source!)!.memory,
+        },
+      };
+      return verifySemanticList(32n, [item, source!], consed, material);
+    };
+    expect(verifies(arrayOf([ConstTyTag.byteStr], [Uint8Array.of(3)]))).toBe(
+      true,
+    );
+    expect(verifies(arrayOf([ConstTyTag.int], [3n]))).toBe(false);
   });
 });

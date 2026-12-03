@@ -120,10 +120,7 @@ fn spend_fixture() -> SpendFixture {
         list.map(inputs, encode_midgard_tx_input),
       ),
       descriptor_cbor: value,
-      membership: RedeemerCarriedMembership {
-        membership_proof: [],
-        membership_proof_script_redeemer_index: 0,
-      },
+      membership: RedeemerCarriedMembership { membership_proof: [] },
     },
     tx: Transaction {
       ..fixture.continue_mid_step_l1_tx_v1(block.tx_id, Void),
@@ -342,13 +339,10 @@ test spend_door_arguments_encode_as_off_chain() {
         carriage: Inline { preimage: #"b2" },
       },
       descriptor_cbor: #"c3",
-      membership: RedeemerCarriedMembership {
-        membership_proof: [],
-        membership_proof_script_redeemer_index: 4,
-      },
+      membership: RedeemerCarriedMembership { membership_proof: [] },
     },
   )
-  cbor.serialise(redeemer) == #"d87a9fd8799f010203d8799f41a1d8799f41b2ffff41c3d8799f8004ffffff"
+  cbor.serialise(redeemer) == #"d87a9fd8799f010203d8799f41a1d8799f41b2ffff41c3d8799f80ffffff"
 }
 
 test selection_door_spend_requires_the_thread_owner() fail {

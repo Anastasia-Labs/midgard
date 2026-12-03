@@ -3,17 +3,14 @@ import {
   EMPTY_NULL_ROOT,
   verifyMidgardNativeScript,
 } from "@al-ft/midgard-core/codec";
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 
 import { carriedPlutusWitnessScriptFault } from "./carried-plutus-script-decoding.js";
 import { type MidgardRawEnvelopePhaseAProjection } from "./ledger-tx/codec.js";
 import type { MidgardLedgerTx } from "./ledger-tx/types.js";
-import {
-  codecErrorDetail,
-  hashHexes,
-  reject,
-} from "./phase-a.validate-input-sets.js";
+import { codecErrorDetail, reject } from "./phase-a.validate-input-sets.js";
 import { RejectCodes, RejectedTx } from "./types.js";
+import { hashHexes } from "./validation-candidate.js";
 
 /**
  * The witness-script phase, in witness item order: a native witness must parse
@@ -106,7 +103,7 @@ export const validateScriptEvaluationPreconditions = (
   if (!tx.requiresPlutusEvaluation) {
     return null;
   }
-  if (Buffer.from(tx.scriptIntegrityHash).equals(EMPTY_NULL_ROOT)) {
+  if (tx.scriptIntegrityHash.equals(EMPTY_NULL_ROOT)) {
     return reject(
       tx.txId,
       RejectCodes.InvalidFieldType,
@@ -137,7 +134,6 @@ export const validateScriptEvaluationPreconditions = (
  */
 export const validateDeclaredExUnits = (
   tx: Pick<MidgardLedgerTx, "txId" | "redeemers">,
-  limits: MidgardConsensusProfile["limits"],
 ): RejectedTx | null => {
   let memory = 0n;
   let steps = 0n;
@@ -145,8 +141,12 @@ export const validateDeclaredExUnits = (
     memory += redeemer.exUnits.memory;
     steps += redeemer.exUnits.steps;
   }
-  const maxMemory = BigInt(limits.minSupportedTransactionExecutionMemoryUnits);
-  const maxSteps = BigInt(limits.minSupportedTransactionExecutionCpuUnits);
+  const maxMemory = BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
+  );
+  const maxSteps = BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionCpuUnits,
+  );
   return memory > maxMemory || steps > maxSteps
     ? reject(
         tx.txId,

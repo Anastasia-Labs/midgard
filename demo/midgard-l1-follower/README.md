@@ -140,7 +140,7 @@ own result.
 
 ```ts
 startFromOrigin({ store, transport, origin, credit }): Promise<OriginStart>
-protocolInitStatus(store, { origin, hubOracleOneShot, recordedOrigin? }, tip): Promise<ProtocolInitStatus>
+protocolInitStatus(store, { origin, hubOracleOneShot }, tip): Promise<ProtocolInitStatus>
 ```
 
 `startFromOrigin` opens chain-sync at `[O]` on a fresh store, takes O's height

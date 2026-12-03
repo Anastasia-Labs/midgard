@@ -1,5 +1,6 @@
 import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { TRANSACTION_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import type { CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.js";
@@ -76,6 +77,10 @@ export const createManifestBoundTransactionOutputNonCanonicalWorkflow = async (
       fieldGrammarCertificateSpend:
         input.referenceScripts.fieldGrammarCertificateSpend,
     },
+    fieldGrammar: requireFaultProofFieldGrammarDeployment(
+      deployment.fieldGrammar,
+      "transactionOutputNonCanonical",
+    ),
   });
   return withManifestBoundFamilyRecovery(
     Object.freeze({

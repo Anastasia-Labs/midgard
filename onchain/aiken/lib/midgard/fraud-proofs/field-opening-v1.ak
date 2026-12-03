@@ -275,22 +275,8 @@ pub fn anchored_native_tx(
   anchor: NativeTxAnchorV1,
 ) -> AnchoredNativeTxV1 {
   when opening is {
-    BodyTxOpening { native_tx_compact_cbor } -> {
-      // 1. The thread anchored a body dispute. A `WitnessAnchor` here would mean
-      //    the family's own step-01 recorded a witness-set anchor and this step
-      //    is opening it without the witness set that anchor names, so the two
-      //    §2.5 halves have to agree before any byte is read.
-      expect BodyAnchor { tx_id, source_kind } = anchor
-      AnchoredNativeTxV1 {
-        verified: verify_tx_compact_cbor_v1(
-          source_kind_of_anchor(source_kind),
-          tx_id,
-          native_tx_compact_cbor,
-        ),
-        witness_set: unread_witness_set(),
-        opens_witness_set_fields: False,
-      }
-    }
+    BodyTxOpening { native_tx_compact_cbor } ->
+      anchored_body_tx(native_tx_compact_cbor, anchor)
     WitnessTxOpening { native_tx_compact_cbor, witness_set } -> {
       // 1. The thread anchored a witness-set dispute. A `BodyAnchor` carries no
       //    `witness_set_hash`, so there would be nothing for check 2 to
@@ -319,10 +305,9 @@ pub fn anchored_native_tx(
   }
 }
 
-/// Exactly `anchored_native_tx` on a `BodyTxOpening`, kept as its own copy so
-/// the steps that already call `anchored_native_tx` compile unchanged. A step
-/// whose thread can only hold a body anchor calls this so the witness-set arm,
-/// which would refuse that anchor, is not linked into it.
+/// anchored_native_tx's BodyTxOpening arm. A step whose thread can only hold a
+/// body anchor calls this so the witness-set arm, which would refuse that
+/// anchor, is not linked into it.
 pub fn anchored_body_tx(
   native_tx_compact_cbor: ByteArray,
   anchor: NativeTxAnchorV1,
@@ -368,10 +353,7 @@ pub fn anchored_native_tx_version(anchored: AnchoredNativeTxV1) -> Int {
 /// the committed value must reach it the way the block committed it, through the
 /// structure its own step-01 was handed.
 ///
-/// It is exposed anyway, and narrowly, because the transition-trace family's
-/// `validity_code == 0` read predates the handle and is unchanged by it — the
-/// alternative to naming the limit here was leaving that call site to obtain the
-/// whole `VerifiedTxSourceView` and take the value off it silently.
+/// It exists for the transition-trace family's `validity_code == 0` read.
 /// That call site is sound for a reason this handle knows nothing about: its
 /// compact bytes come out of a `transactions_root` leaf whose exact bytes it
 /// re-checks, so the value is committed by the *root*, not by the anchor. Any new
@@ -515,8 +497,7 @@ pub fn resume_opened_field_walk(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> Pair<FieldViewV1, FieldWalkCheckpointV1> {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   resume_field_walk_from_commitment(
     anchored.verified,
     anchored.witness_set,
@@ -562,8 +543,7 @@ pub fn opened_whole_field_view(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> FieldViewV1 {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   authenticated_whole_field_view(
     anchored.verified,
     anchored.witness_set,
@@ -583,8 +563,7 @@ pub fn opened_committed_preimage(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> ByteArray {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   authenticated_committed_preimage(
     anchored.verified,
     anchored.witness_set,
@@ -616,8 +595,7 @@ pub fn opened_certified_field(
   certificate_policy_id: PolicyId,
   grammar_certificate_policy_id: PolicyId,
 ) -> Pair<FieldViewV1, CertifiedFieldGrammarV1> {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   let Pair(field_hash, view) = authenticated_resumable_field_view_with_commitment(
     anchored.verified,
     anchored.witness_set,
@@ -661,8 +639,7 @@ pub fn opened_certified_field_item(
   certificate_policy_id: PolicyId,
   grammar_certificate_policy_id: PolicyId,
 ) -> ByteArray {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   let Pair(field_hash, view) = authenticated_field_view_with_commitment_by(
     anchored.verified,
     anchored.witness_set,
@@ -710,8 +687,7 @@ pub fn opened_certified_field_item_count(
   certificate_policy_id: PolicyId,
   grammar_certificate_policy_id: PolicyId,
 ) -> Int {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   let Pair(field_hash, view) = authenticated_field_view_with_commitment_by(
     anchored.verified,
     anchored.witness_set,
@@ -751,8 +727,7 @@ pub fn opened_field_grammar_certification(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> Pair<FieldViewV1, FieldGrammarCheckpointV1> {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   open_field_grammar_certification(
     anchored.verified,
     anchored.witness_set,
@@ -800,8 +775,7 @@ pub fn resume_opened_field_grammar_certification(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> Pair<FieldViewV1, FieldGrammarCheckpointV1> {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   resume_field_grammar_certification_from_commitment(
     anchored.verified,
     anchored.witness_set,
@@ -826,8 +800,7 @@ pub fn opened_certified_field_walk_from_grammar(
   reference_inputs: List<Input>,
   certificate_policy_id: PolicyId,
 ) -> Pair<FieldViewV1, FieldWalkCheckpointV1> {
-  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
-  expect field_pairs_with(anchored, field_index)
+  let anchored = opened_anchored(opening, anchor, field_index)
   open_certified_field_walk_from_grammar_commitment(
     anchored.verified,
     anchored.witness_set,
@@ -856,11 +829,19 @@ pub fn opened_certified_field_walk_from_grammar(
 /// commitment derived from the anchored structures, so every tier reaches the
 /// anchor for every field.
 fn field_pairs_with(anchored: AnchoredNativeTxV1, field_index: Int) -> Bool {
-  expect
-    anchored.opens_witness_set_fields == (
-      field_index >= first_witness_set_field_index
-    )
-  True
+  anchored.opens_witness_set_fields == (
+    field_index >= first_witness_set_field_index
+  )
+}
+
+fn opened_anchored(
+  opening: FieldOpeningV1,
+  anchor: NativeTxAnchorV1,
+  field_index: Int,
+) -> AnchoredNativeTxV1 {
+  let anchored = anchored_native_tx(tx_opening_of(opening), anchor)
+  expect field_pairs_with(anchored, field_index)
+  anchored
 }
 
 /// The carriage-free half of a single-field opening.

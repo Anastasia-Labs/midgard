@@ -1,6 +1,7 @@
 use aiken/builtin
 use aiken/cbor
 use aiken/primitive/bytearray
+use midgard/cek_data_v1
 use midgard/cek_proof_v1
 use midgard/fraud_proofs/native_tx/codec.{
   encode_definite_array_header, encode_definite_bytes,
@@ -163,7 +164,7 @@ pub fn append_chunk_v1(
 ) -> Option<CekBlobFrontierV1> {
   append_chunk_root_v1(
     frontier,
-    cek_proof_v1.hash_blob_chunk_v1(chunk),
+    cek_data_v1.hash_blob_chunk_v1(chunk),
     bytearray.length(chunk),
   )
 }

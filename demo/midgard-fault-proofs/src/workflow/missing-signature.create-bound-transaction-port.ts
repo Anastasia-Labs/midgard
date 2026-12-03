@@ -20,7 +20,6 @@ import {
   stringField,
 } from "./missing-signature.admit-missing-signature-artifact.js";
 import {
-  MISSING_SIGNATURE_TRANSACTION_PORT,
   type MissingSignatureCapturedAction,
   type MissingSignatureTransactionPort,
 } from "./missing-signature-adapter.js";
@@ -45,7 +44,6 @@ export const createBoundTransactionPort = ({
   readonly builders: MissingSignatureBuilderSet;
 }): MissingSignatureTransactionPort => {
   return {
-    portVersion: MISSING_SIGNATURE_TRANSACTION_PORT,
     category: "missingSignature",
     prepare: async ({ evidence, classification }) =>
       await prepareMissingSignatureWorkflowArtifact({

@@ -26,13 +26,13 @@ import type { StagedHistoryEvent } from "./history-events.js";
 import { journeyNetwork } from "./journey-network.js";
 import type { JourneyFaultPreparationInput } from "./staging.js";
 
-export type EventMetadata = {
+type EventMetadata = {
   address: string;
   unit: string;
   inclusionTime: number;
   validTo: number;
 };
-export type HistoryEventCheckpoint = {
+type HistoryEventCheckpoint = {
   hubOraclePolicyId: string;
   request: string;
   signedCbor: string;

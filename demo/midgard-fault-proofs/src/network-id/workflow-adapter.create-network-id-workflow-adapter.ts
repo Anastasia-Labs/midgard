@@ -26,8 +26,6 @@ import type {
   WorkflowJsonObject,
 } from "../workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowObservation,
   type FraudProofWorkflowPreflight,
@@ -138,10 +136,9 @@ export const createNetworkIdWorkflowAdapter = (
         : undefined;
 
   /**
-   * What the *final* step opens. The forced direction opens nothing there any
-   * more: `forced_scan` certifies field 2 in batches and step 02 takes its
-   * terminal state as established, so re-opening the field at finalization
-   * would put back exactly the single-transaction budget the scan escapes.
+   * What the final step opens. Forced finalization opens nothing: forced_scan
+   * certifies field 2 in batches, and re-opening it here would bring back the
+   * single-transaction budget the scan avoids.
    */
   const finalStepOutputsOpeningPlanFor = (
     admitted: AdmittedNetworkIdArtifact,
@@ -539,9 +536,7 @@ export const createNetworkIdWorkflowAdapter = (
   };
 
   return {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({
       evidence,
       classification,

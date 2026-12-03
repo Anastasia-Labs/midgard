@@ -22,8 +22,8 @@ pub fn validate_witness_redeemer(
   expect Some(witness_redeemer_pair) = redeemers
     |> list.at(witness_redeemer_index)
 
-  // Grab the included `Publish` script hash (no validation on `certificate`
-  // index, i.e. `at` field under `Publish`, TODO?).
+  // Grab the included Publish script hash. The certificate index (`at`) is
+  // unconstrained: the certificate type and script credential identify it.
   let present_witness_script_hash = if for_registration {
     expect
         Publish {

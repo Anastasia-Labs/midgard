@@ -13,6 +13,11 @@
 // test names are known, prefer scripts/run-focused-check.mjs, which pins the
 // exact count as well.
 //
+// The selector goes to `aiken check -m` as given. One containing `/`
+// (`midgard/state_queue`) or ending in `.{..}` (`state_queue.{..}`, the only
+// form that reaches a top-level validators module) runs every test in every
+// module whose name contains the part before the `.`.
+//
 // `--all` runs the whole suite (`aiken check` with no `-m`) under the same
 // rules: it prints the collected count and fails on zero, on any failing
 // test, and on a missing report.
@@ -34,10 +39,7 @@ import { runShardInvocation } from "./complete-test-shards.mjs";
 import { SCRIPT_BUDGET_BASIS } from "../../../demo/midgard-core/src/script-budgets.ts";
 import { aikenBinary } from "../../../scripts/lib/aiken.mjs";
 
-const MAX_SELECTOR_COUNT = 64;
-const MAX_SELECTOR_LENGTH = 256;
-const VALID_SELECTOR = /^[a-z0-9_][a-z0-9_/]*$/u;
-const VALID_ENVIRONMENT = /^[a-z0-9_-]+$/u;
+const VALID_SELECTOR = /^[a-z0-9_][a-z0-9_/]*(?:\/[a-z0-9_/]*|\.\{\.\.\})$/u;
 
 export const ALL_MODULES = "--all";
 const ALL_MODULES_LABEL = "(all modules)";
@@ -49,11 +51,7 @@ export const usage =
 export const parseSelectors = (args) => {
   if (
     args.length === 0 ||
-    args.length > MAX_SELECTOR_COUNT ||
-    args.some(
-      (selector) =>
-        selector.length > MAX_SELECTOR_LENGTH || !VALID_SELECTOR.test(selector),
-    )
+    args.some((selector) => !VALID_SELECTOR.test(selector))
   ) {
     throw new Error(usage);
   }
@@ -247,20 +245,15 @@ if (isMain) {
   let exitCode = 1;
   try {
     const args = process.argv.slice(2);
-    const environment = process.env.MIDGARD_AIKEN_ENV;
-    if (environment !== undefined && !VALID_ENVIRONMENT.test(environment)) {
-      throw new Error("MIDGARD_AIKEN_ENV contains an invalid environment name");
-    }
     const context = {
       projectDirectory: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
-      environment,
+      environment: process.env.MIDGARD_AIKEN_ENV,
     };
 
     if (["--plan-shards", "--shard", "--collect-shards"].includes(args[0])) {
       process.stdout.write(
         `${JSON.stringify(runShardInvocation(args, context))}\n`,
       );
-      process.exitCode = 0;
       exitCode = 0;
     } else {
       const selectors = parseInvocation(args);

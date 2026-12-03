@@ -1,5 +1,5 @@
 /** A transaction on L1, at its slot and that slot's time. */
-export type JourneyL1Point = Readonly<{
+type JourneyL1Point = Readonly<{
   txHash: string;
   slot: number;
   atMs: number;

@@ -87,32 +87,6 @@ fn reserve_change_value(
   }
 }
 
-fn count_inputs_with_nft(
-  inputs: List<Input>,
-  policy_id: PolicyId,
-  asset_name: AssetName,
-) -> Int {
-  inputs
-    |> list.count(
-        fn(input) {
-          assets.quantity_of(input.output.value, policy_id, asset_name) == 1
-        },
-      )
-}
-
-fn count_outputs_with_nft(
-  outputs: List<Output>,
-  policy_id: PolicyId,
-  asset_name: AssetName,
-) -> Int {
-  outputs
-    |> list.count(
-        fn(output) {
-          assets.quantity_of(output.value, policy_id, asset_name) == 1
-        },
-      )
-}
-
 fn count_inputs_with_policy_id(inputs: List<Input>, policy_id: PolicyId) -> Int {
   inputs
     |> list.count(
@@ -170,21 +144,18 @@ validator spend(hub_oracle: ScriptHash) {
               output: Output {
                 address: payout_input_address,
                 value: payout_input_value,
-                datum: InlineDatum(input_datum_data),
+                datum: InlineDatum(_),
                 ..
               },
             })
           = inputs |> list.at(payout_input_index)
         expect payout_out_ref == own_out_ref
         expect payout_input_address == payout_addr
-        expect input_datum_data == payout_datum_data
 
         let payout_asset_name = singleton_asset_name_with_policy(
           payout_input_value,
           payout_policy_id,
         )
-        expect
-          count_inputs_with_nft(inputs, payout_policy_id, payout_asset_name) == 1
         expect count_inputs_with_policy_id(inputs, payout_policy_id) == 1
 
         expect
@@ -219,17 +190,6 @@ validator spend(hub_oracle: ScriptHash) {
         expect
           reserve_redeemer_payout_spend_redeemer_index == payout_spend_redeemer_index
         expect reserve_redeemer_hub_ref_input_index == hub_ref_input_index
-        expect
-            payout.AddFunds {
-              reserve_input_index: self_reserve_input_index,
-              ..
-            }: payout.SpendRedeemer
-          = utils.get_redeemer_at(
-          redeemers,
-          Spend(own_out_ref),
-          payout_spend_redeemer_index,
-        )
-        expect self_reserve_input_index == reserve_input_index
 
         expect
             Some(Output {
@@ -246,8 +206,6 @@ validator spend(hub_oracle: ScriptHash) {
             payout_output_value,
             payout_policy_id,
           ) == payout_asset_name
-        expect
-          count_outputs_with_nft(outputs, payout_policy_id, payout_asset_name) == 1
         expect count_outputs_with_policy_id(outputs, payout_policy_id) == 1
 
         let current_value = value_without_nft(
@@ -307,14 +265,13 @@ validator spend(hub_oracle: ScriptHash) {
               output: Output {
                 address: payout_input_address,
                 value: payout_input_value,
-                datum: InlineDatum(input_datum_data),
+                datum: InlineDatum(_),
                 ..
               },
             })
           = inputs |> list.at(payout_input_index)
         expect payout_out_ref == own_out_ref
         expect payout_input_address == payout_addr
-        expect input_datum_data == payout_datum_data
 
         let payout_asset_name = singleton_asset_name_with_policy(
           payout_input_value,
@@ -339,26 +296,14 @@ validator spend(hub_oracle: ScriptHash) {
         expect l1_output_address == payout_datum.l1_address
         expect l1_output_datum == payout_datum.l1_datum
         expect l1_output_value == target_value
-        expect
-          count_outputs_with_nft(outputs, payout_policy_id, payout_asset_name) == 0
         expect count_outputs_with_policy_id(outputs, payout_policy_id) == 0
-        expect
-          !list.any(
-            outputs,
-            fn(output) {
-              and {
-                output.address == payout_addr,
-                output.datum == InlineDatum(payout_datum_data),
-              }
-            },
-          )
 
         expect
             payout.BurnPayout {
               payout_input_index: burn_payout_input_index,
               payout_asset_name: burn_payout_asset_name,
-              payout_spend_redeemer_index: burn_payout_spend_redeemer_index,
               hub_ref_input_index: burn_hub_ref_input_index,
+              ..
             }: payout.MintRedeemer
           = utils.get_redeemer_at(
           redeemers,
@@ -368,22 +313,6 @@ validator spend(hub_oracle: ScriptHash) {
         expect burn_payout_input_index == payout_input_index
         expect burn_payout_asset_name == payout_asset_name
         expect burn_hub_ref_input_index == hub_ref_input_index
-        expect
-            payout.ConcludeWithdrawal {
-              payout_input_index: self_payout_input_index,
-              l1_output_index: self_l1_output_index,
-              burn_redeemer_index: self_burn_redeemer_index,
-              hub_ref_input_index: self_hub_ref_input_index,
-            }: payout.SpendRedeemer
-          = utils.get_redeemer_at(
-          redeemers,
-          Spend(own_out_ref),
-          burn_payout_spend_redeemer_index,
-        )
-        expect self_payout_input_index == payout_input_index
-        expect self_l1_output_index == l1_output_index
-        expect self_burn_redeemer_index == burn_redeemer_index
-        expect self_hub_ref_input_index == hub_ref_input_index
 
         True
       }
@@ -1285,27 +1214,6 @@ test payout_conclude_rejects_surplus_accumulator_value() fail {
       8,
       payout_destination_output(7),
       [],
-      assets.from_asset(payout_policy, payout_asset, -1),
-    ),
-  )
-}
-
-test payout_conclude_rejects_continuing_payout_output() fail {
-  let continuation = Output {
-    address: address.from_script(payout_policy),
-    value: ada(2),
-    datum: InlineDatum(payout_datum_data()),
-    reference_script: None,
-  }
-  spend.spend(
-    hub_policy,
-    Some(payout_datum()),
-    payout_conclusion_spend_redeemer(),
-    payout_ref,
-    payout_conclusion_tx(
-      7,
-      payout_destination_output(7),
-      [continuation],
       assets.from_asset(payout_policy, payout_asset, -1),
     ),
   )

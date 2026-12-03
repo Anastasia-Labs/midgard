@@ -375,9 +375,6 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
         .readsOf(hash)
         .filter((outRef) => live.includes(outRef));
       expect(reads, label).toEqual(label === "Settle core" ? [] : live);
-      console.info(
-        `fee ${label}: ${drive.feeOf(label).toString()} lovelace, ${drive.bytesOf(label).toString()} bytes`,
-      );
     }
   }, 1_200_000);
 

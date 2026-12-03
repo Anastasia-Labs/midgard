@@ -2,8 +2,7 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/validation_resolver_v1.{
-  Datum, PrepareSelectedSpendRedeemer,
-  phase_a_script_preconditions_semantic_resolver_count, prepare_selected,
+  Datum, PrepareSelectedSpendRedeemer, prepare_selected,
 }
 use midgard/validation_trace_v1.{PhaseAScriptPreconditions}
 
@@ -20,7 +19,6 @@ validator main(
     prepare_selected(
       PhaseAScriptPreconditions,
       semantic_resolver_script_hashes,
-      phase_a_script_preconditions_semantic_resolver_count,
       computation_thread_policy_id,
       datum,
       redeemer,

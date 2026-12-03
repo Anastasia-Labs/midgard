@@ -37,7 +37,6 @@ export const parseProtocolInfo = (
       "consensusProfile",
       "hubOraclePolicyId",
       "supportedScriptLanguages",
-      "codecSupportedScriptLanguages",
       "protocolFeeParameters",
       "submissionLimits",
       "validation",
@@ -143,11 +142,6 @@ export const parseProtocolInfo = (
       endpoint,
     ),
     supportedScriptLanguages,
-    codecSupportedScriptLanguages: validateSupportedScriptLanguages(
-      info.codecSupportedScriptLanguages,
-      endpoint,
-      "codecSupportedScriptLanguages",
-    ),
     protocolFeeParameters: {
       minFeeA: parseNonNegativeBigInt(
         protocolFeeParameters.minFeeA,

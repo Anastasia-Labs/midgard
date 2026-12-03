@@ -2,14 +2,12 @@ export { buildMidgardCekDataTraverseTrace } from "./cek-data-traverse.build-midg
 export {
   driveMidgardCekDataTraverse,
   isCanonicalMidgardCekData,
-  type MidgardCekDataTraverseOutcome,
 } from "./cek-data-traverse.drive.js";
 export {
   initialMidgardCekDataTraverseControl,
   isWellFormedMidgardCekDataTraverseControl,
   MIDGARD_CEK_DATA_TRAVERSE_HEAD_BYTES,
   MIDGARD_CEK_DATA_TRAVERSE_MAX_SOURCE_SPAN,
-  MIDGARD_CEK_DATA_TRAVERSE_VERSION,
   type MidgardCekDataTraverseAction,
   type MidgardCekDataTraverseControl,
   type MidgardCekDataTraverseStage,

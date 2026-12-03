@@ -206,7 +206,7 @@ test chunk_root_equals_existing_chunk_hash() {
     [0, 1, 23, 24, 255, 256, 4094, 4095],
     fn(length) {
       let chunk = pattern(length, 3)
-      chunk_root_v1(chunk) == cek_proof_v1.hash_blob_chunk_v1(chunk)
+      chunk_root_v1(chunk) == cek_data_v1.hash_blob_chunk_v1(chunk)
     },
   )
 }

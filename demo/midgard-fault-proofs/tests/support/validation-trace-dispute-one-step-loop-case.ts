@@ -24,7 +24,6 @@ import {
   stagedBytesOf,
   stagedDrive,
 } from "./validation-trace-dispute-one-step-staged-drive.js";
-import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
 import { stagedScript } from "./validation-trace-dispute-staged-scripts.js";
 
 /** The arms of group 5's chain before its stage. */
@@ -150,10 +149,6 @@ export const loopCase = ({
         );
       }
       if (!staging) return;
-      reportFit(
-        "Staging",
-        [...new Set(live.map((outRef) => outRef.split("#")[0]!))].map(signedOf),
-      );
       console.info(
         `staging: ${runs.length.toString()} outputs for ${stagedBytes.join("+")} bytes`,
       );

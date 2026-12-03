@@ -23,7 +23,6 @@ export const FraudProofComputationThreadRedeemerSchema = Data.Enum([
       fraud_category: ScriptHashSchema,
       fraud_category_membership_proof: ProofSchema,
       fraud_proof_catalogue_ref_input_index: Data.Integer(),
-      inclusion_proof_script_redeemer_index: Data.Integer(),
       hub_oracle_ref_input_index: Data.Integer(),
       fraudulent_block_ref_input_index: Data.Integer(),
     }),

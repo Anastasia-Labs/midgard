@@ -1984,7 +1984,7 @@ fn case_constant_root_v1(
   memory: Int,
 ) -> ByteArray {
   cek_proof_v1.hash_constant_value_v1(
-    cek_proof_v1.hash_blob_chunk_v1(type_cbor),
+    cek_data_v1.hash_blob_chunk_v1(type_cbor),
     summary.root,
     summary.cbor_length,
     summary.root,
@@ -3300,7 +3300,7 @@ fn revealed_argument_payload_bytes_v1(arguments: List<ValueWitnessV1>) -> Int {
 /// values, or streaming large-value witnesses remain deliberately closed.
 /// The caller binds `arguments` to the focus value: the machine step derives
 /// the builtin value root from them and checks it against the pre-state focus
-/// (`verify_builtin_direct_step`, cek-machine-v1.ak:1916-1928).
+/// (`verify_builtin_direct_step`, cek-machine-v1.ak).
 pub fn verify_direct_builtin_v1(
   tag: Int,
   arguments: List<ValueWitnessV1>,
@@ -3345,7 +3345,7 @@ pub fn verify_direct_builtin_v1(
 /// nodes. Unsupported semantic operations remain closed until they have a
 /// bounded multi-step proof; callers must never fall back to the direct path.
 /// The caller binds `arguments` to the focus value
-/// (`verify_builtin_semantic_step`, cek-machine-v1.ak:2094-2106).
+/// (`verify_builtin_semantic_step`, cek-machine-v1.ak).
 pub fn verify_semantic_builtin_v1(
   tag: Int,
   arguments: List<ValueWitnessV1>,
@@ -3369,7 +3369,7 @@ pub fn verify_semantic_builtin_v1(
 /// one authenticated top-level node. The witness must contain exactly the
 /// local topology needed to distinguish the failing variant; no whole Data
 /// value is revealed. The caller binds `arguments` to the focus value
-/// (`verify_builtin_semantic_failure_step`, cek-machine-v1.ak:2170-2181).
+/// (`verify_builtin_semantic_failure_step`, cek-machine-v1.ak).
 pub fn verify_semantic_builtin_failure_v1(
   tag: Int,
   arguments: List<ValueWitnessV1>,

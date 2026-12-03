@@ -9,7 +9,7 @@ import {
   terminateChildProcessGroup,
 } from "./process-cleanup.js";
 
-export type LoggedChildProcessResult = {
+type LoggedChildProcessResult = {
   readonly pid: number | null;
   readonly startedAt: string;
   readonly finishedAt: string;
@@ -35,7 +35,7 @@ export type OutputTerminationObservation = {
   readonly at: string;
 };
 
-export type LoggedChildProcessInput = {
+type LoggedChildProcessInput = {
   readonly command: string;
   readonly args?: readonly string[];
   readonly cwd: string;

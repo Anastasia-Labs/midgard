@@ -24,7 +24,7 @@ export type AcceptanceNativePoint = Readonly<{
   blockNo: string;
   slot: string;
 }>;
-export type AcceptanceNativePayoutBoundary = AcceptanceNativeRunBinding &
+type AcceptanceNativePayoutBoundary = AcceptanceNativeRunBinding &
   Readonly<{
     point: AcceptanceNativePoint;
     generation: string;

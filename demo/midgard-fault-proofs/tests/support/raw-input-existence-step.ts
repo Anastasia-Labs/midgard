@@ -23,6 +23,7 @@ import {
   type InputExistenceStepCarriagePlan,
   prepareInputExistenceStepCarriage,
 } from "../../src/input-existence/prepare-step-carriage.js";
+import { forcedInputExistenceMaterial } from "../../src/input-existence/reopen-forced.js";
 import {
   requireLinearFaultReferenceScript,
   requireLinearFaultThreadUtxo,
@@ -209,7 +210,6 @@ export const submitRawInputExistenceStep = async ({
   let queue: UTxO | undefined;
   let eventCarriage: InputExistenceStepCarriagePlan["eventCarriage"];
   let transitionCarriage: InputExistenceStepCarriagePlan["transitionCarriage"];
-  let absenceAddress: string | undefined;
   let absencePublished = false;
   if (stepIndex === 0 && prepared.source.kind === "accepted") {
     if (stateQueueBlockOutRef === undefined)
@@ -249,7 +249,6 @@ export const submitRawInputExistenceStep = async ({
       attach,
       eventCarriage,
       transitionCarriage,
-      absenceAddress,
       absencePublished,
     } = prepareInputExistenceStepCarriage({
       stepIndex,
@@ -388,12 +387,6 @@ export const submitRawInputExistenceStep = async ({
               : {
                   RedeemerCarriedNonMembership: {
                     non_membership_proof: evidence.Absent.proof,
-                    non_membership_proof_script_redeemer_index:
-                      SDK.requireWithdrawalRedeemerIndex(
-                        ctx,
-                        absenceAddress!,
-                        family,
-                      ),
                   },
                 },
           },
@@ -480,3 +473,22 @@ export const submitRawInputExistenceStep = async ({
     selectedInput: prepared.selectedInput,
   };
 };
+
+/** The raw step over a forced rejection, reopening the input the verdict
+ * names in `field` (0 spend inputs, 1 reference inputs). */
+export const submitRawForcedInputExistenceStep = ({
+  prepared,
+  field,
+  ...args
+}: Omit<Parameters<typeof submitRawInputExistenceStep>[0], "prepared"> & {
+  readonly prepared: Parameters<typeof forcedInputExistenceMaterial>[0];
+  readonly field: 0 | 1;
+}) =>
+  submitRawInputExistenceStep({
+    ...args,
+    prepared: forcedInputExistenceMaterial(
+      prepared,
+      field,
+      args.signer.paymentKeyHash,
+    ),
+  });

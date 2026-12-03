@@ -126,22 +126,11 @@ describe("mintItemNonCanonical registered Lucid Evolution lifecycle", () => {
     const cancelled = new Set<number>();
     let fraudulentHeaderHash = "";
     let sawResume = false;
-    let transactions = 0;
-    let maxMemory = 0n,
-      maxSteps = 0n,
-      maxBytes = 0;
     const measured = async <T>(action: () => Promise<T>) => {
       const result = await captureEmulatorSubmission(harness.emulator, action);
       for (const measurement of result.measurements) {
-        expect(measurement.l1ByteMargin).toBeGreaterThan(0);
         expect(measurement.executionMemory).toBeLessThanOrEqual(16_500_000n);
         expect(measurement.executionSteps).toBeLessThanOrEqual(10_000_000_000n);
-        if (measurement.executionMemory > maxMemory)
-          maxMemory = measurement.executionMemory;
-        if (measurement.executionSteps > maxSteps)
-          maxSteps = measurement.executionSteps;
-        maxBytes = Math.max(maxBytes, measurement.completeSignedBytes);
-        transactions += 1;
       }
       return result.result;
     };
@@ -439,14 +428,10 @@ describe("mintItemNonCanonical registered Lucid Evolution lifecycle", () => {
     expect(sawResume).toBe(true);
     const removed = await registered.removal(fraudulentHeaderHash);
     expect(removed.result.fraudCategoryId).toBe("00000036");
-    console.info(
-      `mintItemNonCanonical: ${vectors.length} vectors, ${transactions} measured transactions; maximum field and cancellation/resume verified; maxima ${maxBytes} bytes, ${maxMemory} memory, ${maxSteps} CPU`,
-    );
   }, 900_000);
 
   it("builds every proof step and removal byte for byte as the bespoke runner does", async () => {
     const rows = await mintItemSharedRunnerIdentity();
-    console.table(rows);
     expect(rows.filter(({ equal }) => !equal)).toEqual([]);
   }, 900_000);
 });

@@ -41,6 +41,7 @@ import {
 import type { MidgardCekBuiltinBudget } from "./cek-cost.js";
 import type { MidgardCekCoreStepWitness } from "./cek-machine.js";
 import {
+  isUtf8,
   midgardCekStagedBuiltinFailureBudget,
   schnorrKeyIsValid,
 } from "./cek-staged-builtin.failure.js";
@@ -78,17 +79,6 @@ const MAX_WRITE_BITS_INPUT = 4_096;
 /** integerToByteString's widest output, in bytes and in words. */
 const MAX_INTEGER_TO_BYTES_WIDTH = 8_192n;
 const MAX_INTEGER_TO_BYTES_WORDS = 1_024n;
-
-const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
-const isUtf8 = (bytes: Uint8Array): boolean => {
-  try {
-    utf8.decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /** The offset of the first character of `bytes` that is not UTF-8, or null
  * when all of them are. */

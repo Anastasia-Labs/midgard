@@ -16,11 +16,6 @@
  * 3. **Direction A over a forced source.** `ForcedTxValid` over a payload
  *    the canonical decoder refuses — wrongful acceptance reached through the
  *    forced door rather than the `transactions_root`.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data, toUnit } from "@lucid-evolution/lucid";

@@ -29,14 +29,12 @@ validator mint(
         fraud_category,
         fraud_category_membership_proof,
         fraud_proof_catalogue_ref_input_index,
-        inclusion_proof_script_redeemer_index,
         hub_oracle_ref_input_index,
         fraudulent_block_ref_input_index,
       } -> {
         let
             Transaction {
               outputs,
-              inputs,
               reference_inputs,
               redeemers,
               mint,
@@ -64,7 +62,6 @@ validator mint(
             value: builtin.un_b_data(fraud_category),
             membership_proof: fraud_category_membership_proof,
             redeemers: redeemers,
-            withdraw_redeemer_index: inclusion_proof_script_redeemer_index,
           )
 
         // 3. Transaction must retrieve policy ID of the state queue from the
@@ -209,7 +206,6 @@ fn init_redeemer() -> MintRedeemer {
     fraud_category: fixture.step_script_hash,
     fraud_category_membership_proof: [],
     fraud_proof_catalogue_ref_input_index: 0,
-    inclusion_proof_script_redeemer_index: 0,
     hub_oracle_ref_input_index: 1,
     fraudulent_block_ref_input_index: 2,
   }

@@ -44,12 +44,12 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, Output, OutputReference, Transaction}
 use midgard/common/utils
 use midgard/native_tx_carriage_v1.{
-  Certify, FieldPreimageCertificateMintRedeemerV1, Retire, raw_chunk_bytes,
+  Certify, FieldPreimageCertificateMintRedeemerV1, Retire,
   verify_field_preimage_certificate_v1,
 }
 use midgard/native_tx_field_access_v1.{
   FieldPreimageCertificateV1, field_preimage_certificate_asset_name,
-  max_tier3_chunk_count,
+  raw_carriage_bytes,
 }
 
 validator field_preimage_certificate {
@@ -66,11 +66,7 @@ validator field_preimage_certificate {
         chunk_ref_input_indices,
         output_index,
       } -> {
-        // 1. The certificate output is named positionally, so the index has to
-        //    resolve to a real output. `list.at` is total — it answers `None`
-        //    past the end and for a negative index — so both ends of the range
-        //    are refusals rather than silent misses.
-        expect output_index >= 0
+        // 1. The certificate output is named positionally and must exist.
         expect Some(certificate_output) = list.at(tx.outputs, output_index)
         let Output { address, value, datum, reference_script } = certificate_output
         // 2. §8.5: the certificate is authenticated data, so it lands at this
@@ -95,52 +91,13 @@ validator field_preimage_certificate {
         // 6. §8.6's constant name (branding, not identity: the certificate's
         //    identity is in the datum, which carries the mint-welded
         //    `field_hash`). The `field_index` and tx-id bounds ride the
-        //    content check: step 10 re-derives the tx-id (32 bytes by
+        //    content check: step 9 re-derives the tx-id (32 bytes by
         //    construction) and reads the commitment positionally, which
         //    refuses a `field_index` outside 0..8.
         let asset_name = field_preimage_certificate_asset_name
-        // 7. Exactly one token of this policy in the whole transaction, and it
-        //    is the constant name at quantity 1. Three lines, enforcing two
-        //    different properties — worth separating.
-        //
-        //    **The pair pins the name.** The single-pair destructuring plus
-        //    `minted_name == asset_name` say there is *no other* asset name of
-        //    this policy in the transaction, not merely that this one is
-        //    right. Nothing derives from the name, but an unpinned
-        //    name would let a valid certification carry a second, unexamined
-        //    name of this policy along with it, to land wherever its minter
-        //    liked — and anything that trusts "a token of the certificate
-        //    policy" without asking which one would read it.
-        //
-        //    **The quantity pins one-certificate-per-transaction, and it is the
-        //    only thing that does.** Under the constant name two certificates
-        //    are the same asset: `tx.mint` aggregates them into a *single* pair
-        //    at quantity 2, and the destructuring sees nothing wrong. Steps 1–8
-        //    examine one output — the one `output_index` names — and step 10
-        //    proves one content claim, so the second unit could ride out to a
-        //    second output at this same script address carrying a datum this
-        //    policy never examined. `expect minted_quantity == 1` is the only
-        //    conjunct standing in front of that, which is why it must never be
-        //    relaxed and why it has an isolating negative vector of its own
-        //    (`..._mint_rejects_two_certificates_in_one_transaction` in
-        //    `field-preimage-certificate-handlers.test.ak`).
-        //
-        //    Batching a certify with a retire is refused by the same line, not
-        //    by a second pair: the burn is the same asset, so it nets against
-        //    the mint rather than adding a pair, and a net that is not exactly
-        //    1 is refused — by the quantity check, or by the destructuring
-        //    when the net is zero and the policy leaves `tx.mint` entirely.
-        //
-        //    The no-batching consequence is intended. Every extra certificate
-        //    admitted here would have to be proved here too, and the proof is
-        //    per-certificate: its own tx-id re-derivation, its own witness set,
-        //    its own chunk vector resolved from its own reference inputs. A
-        //    batching form would carry a list of those and fail whole, while
-        //    certification is a once-per-field operation on a permissionless,
-        //    healable object (§8.7) — so the saving would be one transaction's
-        //    overhead, against a policy whose shape is checkable by reading
-        //    four lines. Retirement loses nothing either: `Retire` is a
-        //    separate redeemer and burns batch freely under it.
+        // 7. The single pair pins the name; quantity 1 is the only check
+        //    limiting a transaction to one certificate (and refuses batching a
+        //    certify with a retire).
         expect [Pair(minted_name, minted_quantity)] = tx.mint
           |> assets.tokens(own_policy_id)
           |> dict.to_pairs
@@ -158,17 +115,13 @@ validator field_preimage_certificate {
           |> dict.to_pairs
         expect carried_tokens == [Pair(asset_name, 1)]
 
-        // 9. §8.3 bounds the ladder at three chunks; refusing a longer index
-        //    list up front keeps a redeemer from making the policy resolve
-        //    reference inputs it could never legally need.
-        expect list.length(chunk_ref_input_indices) <= max_tier3_chunk_count
         let chunks = list.map(
           chunk_ref_input_indices,
-          fn(index) { raw_chunk_bytes(tx.reference_inputs, index) },
+          fn(index) { raw_carriage_bytes(tx.reference_inputs, index) },
         )
-        // 10. Everything §8.6 requires of the certificate's content — the tx-id
-        //     binding, the split shape, the digest vector, the reconstruction
-        //     against the positionally-extracted field commitment.
+        // 9. Everything §8.6 requires of the certificate's content — the tx-id
+        //    binding, the split shape, the digest vector, the reconstruction
+        //    against the positionally-extracted field commitment.
         verify_field_preimage_certificate_v1(
           source_kind,
           certificate,
@@ -220,19 +173,8 @@ validator field_preimage_certificate {
     //    does not vary with it.
     let asset_name = field_preimage_certificate_asset_name
 
-    // 5. The token must not survive the transaction. Stated over outputs rather
-    // than over `tx.mint`, because that is the form that cannot be
-    // double-satisfied: a burn count is a sum over the whole transaction, so
-    // two certificates of the same name spent together could each point at the
-    // same single `-1` and let one token survive — and a surviving token is a
-    // certificate whose datum the minting policy never saw, i.e. a forgery. "No
-    // output carries it" is per-token and order-independent: if every input
-    // holding the name is consumed and no output holds it, the ledger's own
-    // value balance says all of them were burnt. That form is what makes the
-    // discipline same-name-safe by construction under the constant name: every
-    // certificate token is the same asset, and a token cannot survive its UTxO
-    // or move onto a fresh datum, because no output of this transaction may
-    // carry the name at all.
+    // 5. No output may hold the token. Stated over outputs, not tx.mint, so
+    //    two certificates spent together cannot share one burn.
     expect
       list.all(
         tx.outputs,

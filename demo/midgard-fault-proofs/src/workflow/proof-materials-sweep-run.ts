@@ -11,8 +11,6 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import type { FraudProofWorkflowTerminal } from "./identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER,
   type FraudProofFamilyWorkflowAdapter,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -39,9 +37,7 @@ export const runProofMaterialsSweep = async ({
   readonly releaseFinality: VerifiedFraudProofReleaseFinalityPolicy;
 }): Promise<FraudProofWorkflowRunResult> => {
   const completed: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: admitted.category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: noFamilyAction,
     observe: async () => ({ kind: "completed", terminal }),
     preflight: noFamilyAction,

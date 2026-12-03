@@ -11,6 +11,8 @@ Browser bundlers (Vite, Next.js, esbuild) import zero `node:*` built-ins, but cu
 
 ## Quickstart
 
+The endpoint is an mg-node, which serves reads, evaluation and submit.
+
 ```ts
 import {
   LucidMidgard,
@@ -19,7 +21,7 @@ import {
 } from "@al-ft/lucid-midgard";
 
 const provider = await MidgardNodeProvider.create({
-  endpoint: "http://127.0.0.1:3000",
+  endpoint: "http://127.0.0.1:3002",
 });
 
 const midgard = await LucidMidgard.new(provider, {
@@ -53,7 +55,6 @@ parameters, and `GET /protocol-info` facts. The canonical V1 profile requires
 the exact V1 consensus limits and exactly `PlutusV3` and `MidgardV1` in
 `supportedScriptLanguages`, as defined by `MIDGARD_SUPPORTED_SCRIPT_LANGUAGES`
 in `@al-ft/midgard-core/codec/script-language-views`.
-`codecSupportedScriptLanguages` must agree with the enabled language set.
 
 `MidgardNodeProvider.create(...)` fails closed when protocol info is unavailable
 or malformed. It has no fallback protocol configuration. Provider diagnostics

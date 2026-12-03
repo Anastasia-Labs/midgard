@@ -21,16 +21,7 @@ export const familyContracts = (
 ): RedeemerCanonicityContracts => {
   const chain = harness.contracts.fraudProofContracts.redeemerCanonicity;
   return {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle: [
-        "fraud_proofs/redeemer_canonicity/step_01.main.spend",
-        "fraud_proofs/redeemer_canonicity/step_02.main.spend",
-        "fraud_proofs/redeemer_canonicity/step_02_data.main.spend",
-        "fraud_proofs/redeemer_canonicity/step_03.main.spend",
-      ][index]!,
-      referenceOutRef: `${"0".repeat(64)}#0`,
-    })) as unknown as RedeemerCanonicityContracts["steps"],
+    steps: chain.steps as unknown as RedeemerCanonicityContracts["steps"],
     computationThread: harness.contracts.computationThread,
     fraudProof: harness.contracts.fraudProof,
     hubOraclePolicyId: harness.contracts.hubOracle.policyId,

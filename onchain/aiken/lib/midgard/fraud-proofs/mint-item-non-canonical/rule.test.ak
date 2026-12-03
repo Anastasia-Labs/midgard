@@ -147,10 +147,6 @@ test incomplete_scan_cannot_finalize() fail {
   )
 }
 
-test malformed_predecessor_cannot_supply_ordering_key() fail {
-  expect _ = rule.previous_policy_v1(#"8240a14005")
-}
-
 test field_cursor_resumes_without_rewalking_prefix() {
   let item = bytearray.concat(prefix, #"a14001")
   let field = encode_field_preimage(list.repeat(item, 65))

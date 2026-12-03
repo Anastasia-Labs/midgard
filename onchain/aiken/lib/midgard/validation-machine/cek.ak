@@ -1042,115 +1042,111 @@ pub fn verify_cek_observer_context_step(
   let observer_commitment = verified_source.tx_compact.body.required_observers_hash
   let empty_observer_commitment = native_tx_field_access_v1.empty_field_commitment
   let midgard_encoding = context_control.language_tag == 128
-  and {
-    verified_source.version == 1,
-    if observer_commitment == empty_observer_commitment {
-      and {
-        auxiliary == NoAuxiliaryWitness,
-        observer_context_is_pristine(context_control),
-        cek_context_successor_is_exact(
-          pre,
-          witness,
-          native_control,
-          CekContextControlV1 {
-            ..context_control,
-            stage: 6,
-            observer_summary: finalize_cek_observer_items_v1(
-              context_control.observer_items,
-              midgard_encoding,
-            ),
-          },
-          execution_cursor,
-          completed_cpu,
-          completed_memory,
-        ),
-      }
-    } else if and {
-      context_control.observer_count > 0,
-      context_control.observer_items.length == context_control.observer_count,
-    } {
-      and {
-        auxiliary == NoAuxiliaryWitness,
-        cek_context_successor_is_exact(
-          pre,
-          witness,
-          native_control,
-          CekContextControlV1 {
-            ..context_control,
-            stage: 6,
-            observer_summary: finalize_cek_observer_items_v1(
-              context_control.observer_items,
-              midgard_encoding,
-            ),
-          },
-          execution_cursor,
-          completed_cpu,
-          completed_memory,
-        ),
-      }
-    } else {
-      expect TransactionFieldChunkWitness { field_index, item_index, carriage }
-        = auxiliary
-      // The CEK observer list is built back to front, so the index this step is
-      // allowed to read is derived from how many items it has already
-      // accumulated. The door is opened at that derived index; `item_index` from
-      // the evidence is checked against it rather than used.
-      let provisional_count = if context_control.observer_count == 0 {
-        field_door.machine_field_count(
-          door,
-          verified_source,
-          cek_observer_witness_set,
-          3,
-          carriage,
-        )
-      } else {
-        context_control.observer_count
-      }
-      let expected_index = provisional_count - context_control.observer_items.length - 1
-      let item = field_door.open_machine_field_item(
+  if observer_commitment == empty_observer_commitment {
+    and {
+      auxiliary == NoAuxiliaryWitness,
+      observer_context_is_pristine(context_control),
+      cek_context_successor_is_exact(
+        pre,
+        witness,
+        native_control,
+        CekContextControlV1 {
+          ..context_control,
+          stage: 6,
+          observer_summary: finalize_cek_observer_items_v1(
+            context_control.observer_items,
+            midgard_encoding,
+          ),
+        },
+        execution_cursor,
+        completed_cpu,
+        completed_memory,
+      ),
+    }
+  } else if and {
+    context_control.observer_count > 0,
+    context_control.observer_items.length == context_control.observer_count,
+  } {
+    and {
+      auxiliary == NoAuxiliaryWitness,
+      cek_context_successor_is_exact(
+        pre,
+        witness,
+        native_control,
+        CekContextControlV1 {
+          ..context_control,
+          stage: 6,
+          observer_summary: finalize_cek_observer_items_v1(
+            context_control.observer_items,
+            midgard_encoding,
+          ),
+        },
+        execution_cursor,
+        completed_cpu,
+        completed_memory,
+      ),
+    }
+  } else {
+    expect TransactionFieldChunkWitness { field_index, item_index, carriage } = auxiliary
+    // The CEK observer list is built back to front, so the index this step is
+    // allowed to read is derived from how many items it has already
+    // accumulated. The door is opened at that derived index; `item_index` from
+    // the evidence is checked against it rather than used.
+    let provisional_count = if context_control.observer_count == 0 {
+      field_door.machine_field_count(
         door,
         verified_source,
         cek_observer_witness_set,
         3,
-        expected_index,
         carriage,
       )
-      let active_count = field_door.machine_field_item_count(item)
-      let observer_hash = field_door.machine_field_item_bytes(item)
-      let next_items = prepend_cek_observer_item_v1(
-        observer_hash,
-        midgard_encoding,
-        context_control.observer_items,
-      )
-      and {
-        active_count > 0,
-        active_count == provisional_count,
-        active_count <= max_tx_size_derived_collection_item_count,
-        expected_index >= 0,
-        field_index == 3,
-        item_index == expected_index,
-        field_door.machine_field_item_length(item) == 28,
-        if context_control.observer_items.length == 0 {
-          context_control.previous_observer == #""
-        } else {
-          bytearray.compare(observer_hash, context_control.previous_observer) == Less
+    } else {
+      context_control.observer_count
+    }
+    let expected_index = provisional_count - context_control.observer_items.length - 1
+    let item = field_door.open_machine_field_item(
+      door,
+      verified_source,
+      cek_observer_witness_set,
+      3,
+      expected_index,
+      carriage,
+    )
+    let active_count = field_door.machine_field_item_count(item)
+    let observer_hash = field_door.machine_field_item_bytes(item)
+    let next_items = prepend_cek_observer_item_v1(
+      observer_hash,
+      midgard_encoding,
+      context_control.observer_items,
+    )
+    and {
+      active_count > 0,
+      active_count == provisional_count,
+      active_count <= max_tx_size_derived_collection_item_count,
+      expected_index >= 0,
+      field_index == 3,
+      item_index == expected_index,
+      field_door.machine_field_item_length(item) == 28,
+      if context_control.observer_items.length == 0 {
+        context_control.previous_observer == #""
+      } else {
+        bytearray.compare(observer_hash, context_control.previous_observer) == Less
+      },
+      cek_context_successor_is_exact(
+        pre,
+        witness,
+        native_control,
+        CekContextControlV1 {
+          ..context_control,
+          observer_count: active_count,
+          observer_items: next_items,
+          previous_observer: observer_hash,
         },
-        cek_context_successor_is_exact(
-          pre,
-          witness,
-          native_control,
-          CekContextControlV1 {
-            ..context_control,
-            observer_count: active_count,
-            observer_items: next_items,
-            previous_observer: observer_hash,
-          },
-          execution_cursor,
-          completed_cpu,
-          completed_memory,
-        ),
-      }
-    },
+        execution_cursor,
+        completed_cpu,
+        completed_memory,
+      ),
+    }
   }
 }
 

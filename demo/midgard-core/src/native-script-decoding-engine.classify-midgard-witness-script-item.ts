@@ -21,7 +21,7 @@ export type MidgardWitnessScriptItemClass =
   | "nodeLimit"
   | "depthLimit";
 
-export type MidgardWitnessScriptItemClassification = {
+type MidgardWitnessScriptItemClassification = {
   readonly itemClass: MidgardWitnessScriptItemClass;
   /** The native scan's initial control, or "" when no native scan binds. */
   readonly initialControlCbor: string;

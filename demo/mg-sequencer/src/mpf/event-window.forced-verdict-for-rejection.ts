@@ -3,7 +3,6 @@ import {
   forcedVerdictForRejection,
 } from "@al-ft/midgard-fault-proofs/workflow/forced-rejection-reason";
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import type { CanonicalTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import type { RejectCode, RejectedTx } from "@al-ft/midgard-validation/types";
 import type {
   ValidationMachineLedgerEntry,
@@ -17,8 +16,6 @@ import { type MpfBatchOp } from "./types.js";
 
 export type ClassifiedForcedTransaction = {
   readonly entry: ForcedTransactionsDB.Entry;
-  /** Byte-exact source effect shared with independent replay consumers. */
-  readonly transitionEffect: CanonicalTransitionEffect;
   /** Consensus MPF operations; insert values are canonical descriptors. */
   readonly ledgerOps: readonly MpfBatchOp[];
   /** Full-output operations used only for Phase B state and DA material. */

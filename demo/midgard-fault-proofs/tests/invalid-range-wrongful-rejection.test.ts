@@ -7,7 +7,7 @@ import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   type InvalidRangeEvidence,
@@ -15,7 +15,6 @@ import {
   invalidRangeFaultForReason,
 } from "../src/invalid-range/family.js";
 import { detectInvalidRangeForcedReplay } from "../src/invalid-range/replay.js";
-import type { InvalidRangeForcedInput } from "../src/invalid-range/v1.js";
 import { INVALID_RANGE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 
@@ -83,8 +82,6 @@ describe("invalidRange wrongful rejection V1", () => {
       }),
     ).toBe(true);
   });
-  it("keeps production authority callback-free", () =>
-    expectTypeOf<keyof InvalidRangeForcedInput>().toEqualTypeOf<"block">());
 
   it("discovers authenticated wrongful rejections through complete replay", async () => {
     const invalid = materializeMidgardForcedTxFromCanonical(

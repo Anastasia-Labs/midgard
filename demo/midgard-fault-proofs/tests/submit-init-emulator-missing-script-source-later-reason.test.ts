@@ -72,7 +72,7 @@ describe("missing-script-source genuine-Init rows under a later recorded reason"
     ],
   ] as const)(
     "reaches a fraud-proof token for a missing source under a recorded %s",
-    async (label, shape, verdict) => {
+    async (_label, shape, verdict) => {
       const harness = await makeDirectWalkHarness(
         MISSING_SCRIPT_SOURCE_DIRECT_WALK,
       );
@@ -81,7 +81,7 @@ describe("missing-script-source genuine-Init rows under a later recorded reason"
         shape,
         source: { kind: "forced", verdict },
       });
-      const { run } = await convictAndCheck(harness, scenario, label);
+      const { run } = await convictAndCheck(harness, scenario);
       const observed = run.prepared.final.context.observed;
       expect(observed?.authenticated.source).toBe(null);
       expect(observed?.authenticated.selection.coordinate).toStrictEqual({

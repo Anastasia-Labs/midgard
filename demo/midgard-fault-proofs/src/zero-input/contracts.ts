@@ -6,17 +6,10 @@ import { buildZeroInputChain } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-export const ZERO_INPUT_BLUEPRINT_TITLES = Object.freeze([
-  "fraud_proofs/zero_input/step_01.main.spend",
-  "fraud_proofs/zero_input/step_02.main.spend",
-] as const);
-
 export type ZeroInputStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 export type ZeroInputContracts = Readonly<{
@@ -73,14 +66,11 @@ export const applyZeroInputScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const titles = Object.values(ZERO_INPUT_BLUEPRINT_TITLES);
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"0".repeat(64)}#0`,
     });
-  return [adapt(steps[0], 0), adapt(steps[1], 1)];
+  return [adapt(steps[0]), adapt(steps[1])];
 };

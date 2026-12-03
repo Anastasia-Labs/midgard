@@ -34,7 +34,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServer } from "@effect/platform";
 import { PgClient } from "@effect/sql-pg";
 import { Deferred, Effect, Exit, Fiber, Logger, Redacted } from "effect";
@@ -191,7 +190,6 @@ const startNode = async (
             ContractDeploymentIdentity,
             ContractDeploymentIdentity.make({
               kind: "derived",
-              consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             }),
           ),
           Effect.provide(Globals.Default),

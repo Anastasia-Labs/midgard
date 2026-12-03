@@ -20,7 +20,6 @@ import {
   type ObserverOrderInvalidStagedPlan,
 } from "../src/observer-order-invalid/staged-plan.js";
 import { advanceFieldSemanticCheckpoint } from "../src/staged-field-walk/semantic-checkpoint.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { submitCapturedTransaction } from "../src/workflow/transaction-boundary.js";
 import { acceptedSuccess } from "./observer-order-invalid-lifecycle.accepted-success.js";
 import {
@@ -60,6 +59,7 @@ import {
 import { makeHarness } from "./observer-order-invalid-lifecycle.make-harness.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import {
   ascendingObservers,
   compactCborHex,

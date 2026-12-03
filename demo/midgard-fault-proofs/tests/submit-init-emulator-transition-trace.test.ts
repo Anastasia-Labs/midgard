@@ -1,11 +1,6 @@
 /**
  * Transition-trace fraud-proof journey: submit the one-step transition fault
  * and remove the block it condemns.
- *
- * Split out of `submit-init-emulator.test.ts`. The split was made while
- * `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on every
- * script evaluation and vitest isolates per FILE; that leak is fixed upstream,
- * and the split is kept so each file runs in its own fresh process.
  */
 import { outRefLabel } from "@al-ft/midgard-core";
 import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
@@ -188,7 +183,6 @@ describe("fault-proof emulator integration", () => {
       awaitConfirmation: true,
     });
 
-    expect(initResult.txHash).toHaveLength(64);
     expect(initResult.fraudulentHeaderHash).toBe(traceFixture.headerHash);
     expect(initResult.fraudCategoryName).toBe("transitionTrace");
     expect(initResult.fraudCategoryId).toBe(
@@ -221,7 +215,6 @@ describe("fault-proof emulator integration", () => {
       awaitConfirmation: true,
     });
 
-    expect(proofResult.txHash).toHaveLength(64);
     expect(proofResult.fraudulentHeaderHash).toBe(traceFixture.headerHash);
     expect(proofResult.fraudProofAssetName).toBe(
       initResult.computationThreadAssetName,

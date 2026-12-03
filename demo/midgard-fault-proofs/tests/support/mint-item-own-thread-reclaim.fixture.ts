@@ -6,7 +6,6 @@ import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-
 import { expect, vi } from "vitest";
 
 import { createMintItemNonCanonicalRecoveryAdapter } from "../../src/mint-item-non-canonical/workflow.execute-manifest-bound-mint-item-non-canonical-workflow.js";
-import { FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT } from "../../src/workflow/family-l1-observation.js";
 import {
   FRAUD_PROOF_WORKFLOW_TERMINAL_SCHEMA_VERSION,
   type FraudProofWorkflowTerminal,
@@ -209,7 +208,6 @@ export const fixture = async ({
       releaseFinality,
     };
     const l1 = {
-      portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
       category,
       observe,
       observeHeader: forbidden,

@@ -1,7 +1,6 @@
-use aiken/collection/list
 use cardano/address.{Address, Script}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{Input, OutputReference, Transaction}
+use cardano/transaction.{OutputReference, Transaction, find_input}
 use midgard/availability_challenge as availability
 use midgard/availability_challenge_validation as validation
 use midgard/availability_challenge_yield as yielding
@@ -13,7 +12,6 @@ fn script_hash(address: Address) -> PolicyId {
 }
 
 validator availability_challenge(
-  hub_oracle_policy_id: PolicyId,
   reference_script_auth_policy_id: PolicyId,
   parameters: availability.ParametersV1,
 ) {
@@ -49,10 +47,6 @@ validator availability_challenge(
     own_ref: OutputReference,
     tx: Transaction,
   ) {
-    expect Some(own_input) = tx.inputs
-      |> list.find(
-          fn(Input { output_reference, .. }) { output_reference == own_ref },
-        )
     when redeemer is {
       availability.AdvanceTranche {
         thread_output_index,
@@ -61,6 +55,7 @@ validator availability_challenge(
       } -> {
         expect Some(datum_data) = datum
         expect current_datum: availability.TrancheDatumV1 = datum_data
+        expect Some(own_input) = find_input(tx.inputs, own_ref)
         validation.validate_advance_tranche(
           parameters,
           script_hash(own_input.output.address),
@@ -82,13 +77,15 @@ validator availability_challenge(
           thread_spend_redeemer_index,
           tx,
         )
-      availability.Coordinate { mint_redeemer_index } ->
+      availability.Coordinate { mint_redeemer_index } -> {
+        expect Some(own_input) = find_input(tx.inputs, own_ref)
         validation.validate_coordinate_spend(
           script_hash(own_input.output.address),
           own_ref,
           mint_redeemer_index,
           tx,
         )
+      }
     }
   }
 

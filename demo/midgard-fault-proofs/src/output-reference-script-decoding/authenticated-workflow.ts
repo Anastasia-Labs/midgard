@@ -1,5 +1,4 @@
 export {
-  bindOutputReferenceScriptDecodingReferenceScripts,
   type LoadManifestBoundOutputReferenceScriptDecodingConfig,
   type ManifestBoundOutputReferenceScriptDecodingConfig,
   OUTPUT_REFERENCE_SCRIPT_DECODING_MANIFEST_CONTRACTS,

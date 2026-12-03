@@ -1,7 +1,7 @@
 import type { Json } from "./journey-values.js";
 
 /** The node's /readyz body, as a long journey wait reports it. */
-export type NodeReadiness = Readonly<{
+type NodeReadiness = Readonly<{
   /** "node ready", or "node not ready: " and each reason, a raised liveness
    * reason with its age, escalation and detail. */
   summary: string;

@@ -125,15 +125,13 @@ fn bounded_payload(
 /// Opening does not re-walk the payload's Data nodes. Facts come only from an
 /// authenticated Order node, and every Order node was produced by `admit`,
 /// which enforces the node bound on the same payload (inline: the immutable
-/// facts; external: the retained datum whose complete hash the facts pin). So
-/// `_max_payload_nodes` is unused here and kept for the callers' parameters.
+/// facts; external: the retained datum whose complete hash the facts pin).
 pub fn open_payload(
   facts: Facts,
   tx: Transaction,
   retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
-  _max_payload_nodes: Int,
   external_reference_index: Option<Int>,
 ) -> Payload {
   let payload = when facts.location is {
@@ -184,13 +182,14 @@ fn payable_datum(datum: Datum) -> Bool {
   }
 }
 
-/// Called after structural insertion/promotion has authenticated the output.
-/// Actual assets are derived from that output, never from a claimed payload.
+/// `node` is the order link that structural insertion/promotion authenticated
+/// at `order_output_index`. Actual assets are derived from that output, never
+/// from a claimed payload.
 pub fn admit(
   kind: Kind,
   tx: Transaction,
   policy: PolicyId,
-  list_address: Address,
+  node: Link<Data>,
   retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
@@ -200,7 +199,6 @@ pub fn admit(
   external_reference_index: Option<Int>,
 ) -> (Facts, Payload, Value) {
   expect Some(output) = list.at(tx.outputs, order_output_index)
-  let node = ordering.authenticate(output, policy, list_address)
   let facts = from_node(node)
   expect funding.node_is_funded(output.value, node)
   expect Some(Input { output_reference, .. }) = list.at(
@@ -346,7 +344,6 @@ pub fn capture(
   target: OutputReference,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
   node_reference_index: Int,
   external_reference_index: Option<Int>,
 ) -> Commitment {
@@ -359,7 +356,6 @@ pub fn capture(
     target,
     inline_limit,
     max_payload_bytes,
-    max_payload_nodes,
     node_reference_index,
     external_reference_index,
   )
@@ -379,7 +375,6 @@ pub fn capture_payload(
   target: OutputReference,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
   node_reference_index: Int,
   external_reference_index: Option<Int>,
 ) -> (Facts, Payload, Value) {
@@ -398,7 +393,6 @@ pub fn capture_payload(
     retention_address,
     inline_limit,
     max_payload_bytes,
-    max_payload_nodes,
     external_reference_index,
   )
   expect matches_kind(payload, kind)
@@ -417,7 +411,6 @@ pub fn capture_open(
   target: OutputReference,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
   node_reference_index: Int,
   external_reference_index: Option<Int>,
 ) -> (Commitment, Payload, Value) {
@@ -430,7 +423,6 @@ pub fn capture_open(
     target,
     inline_limit,
     max_payload_bytes,
-    max_payload_nodes,
     node_reference_index,
     external_reference_index,
   )

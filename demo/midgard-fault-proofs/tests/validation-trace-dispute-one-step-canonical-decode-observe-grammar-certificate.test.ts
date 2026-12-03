@@ -23,7 +23,6 @@ import {
   outRefsOf,
 } from "./support/validation-trace-dispute-observe-copies.js";
 import { canonicalDecodeDrive } from "./support/validation-trace-dispute-one-step-canonical-decode-drive.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
 
 /** The outputs the failing transaction pays past its own: its outputs
  * field holds one more item than this, past the walking route's bound and
@@ -173,10 +172,6 @@ describe("validation-trace dispute runner: the canonical-decode step of the last
         : [];
     });
     expect(routes).toContain(Data.to(new Constr(1, [BigInt(index)])));
-    reportFit(
-      `${OBSERVE} (CertifiedFieldItem, ${ITEMS.toString()}-output field)`,
-      [drive.cborOf(OBSERVE)],
-    );
   });
 
   it(

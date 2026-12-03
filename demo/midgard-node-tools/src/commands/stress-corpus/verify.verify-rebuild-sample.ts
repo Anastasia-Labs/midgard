@@ -13,10 +13,10 @@ import {
   selectRebuildSample,
   sha256File,
 } from "./verify.parse-stress-corpus-index-line.js";
-import { parseStressCorpusVerificationArtifact } from "./verify.parse-stress-corpus-verification-artifact.js";
 import {
   STRESS_CORPUS_REBUILD_SAMPLE_ALGORITHM,
   STRESS_CORPUS_VERIFICATION_SCHEMA_VERSION,
+  type StressCorpusVerificationArtifact,
   type VerifyStressCorpusRebuildSampleOptions,
   type VerifyStressCorpusRebuildSampleResult,
   type VerifyStressCorpusResult,
@@ -117,7 +117,7 @@ export const writeVerificationArtifact = async (
   result: Omit<VerifyStressCorpusResult, "verificationArtifact">,
 ): Promise<{ readonly path: string; readonly sha256: string }> => {
   const absolutePath = resolve(path);
-  const document = parseStressCorpusVerificationArtifact({
+  const document: StressCorpusVerificationArtifact = {
     schemaVersion: STRESS_CORPUS_VERIFICATION_SCHEMA_VERSION,
     verifiedAtIso: new Date().toISOString(),
     corpus: {
@@ -132,7 +132,7 @@ export const writeVerificationArtifact = async (
     chainCount: result.chainCount,
     walletSetIdentity: result.walletSetIdentity,
     rebuildSample: result.rebuildSample,
-  });
+  };
   await writeFile(
     absolutePath,
     `${JSON.stringify(document, null, 2)}\n`,

@@ -72,14 +72,7 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
     harness.faultProofReferenceScripts.fraudProofInvalidSignatureStep02!.utxo,
   ] as const;
   const contracts: InvalidSignatureContracts = {
-    steps: chain.steps.map((step, index) => ({
-      ...step,
-      blueprintTitle:
-        index === 0
-          ? "fraud_proofs/invalid_range/step_01.main.spend"
-          : "fraud_proofs/invalid_range/step_02.main.spend",
-      referenceOutRef: `${references[index].txHash}#${references[index].outputIndex}`,
-    })) as unknown as InvalidSignatureContracts["steps"],
+    steps: chain.steps as unknown as InvalidSignatureContracts["steps"],
     computationThread: harness.contracts.computationThread,
     fraudProof: harness.contracts.fraudProof,
   };

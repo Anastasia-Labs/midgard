@@ -235,9 +235,7 @@ export const planInactivityTakeover = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Strike transaction builder
-// ---------------------------------------------------------------------------
 
 export type StrikeNeglectedUserEvent = {
   readonly kind: NeglectedUserEventKind;

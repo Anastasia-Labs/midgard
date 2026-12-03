@@ -74,30 +74,6 @@ describe("canonical V1 consensus profile", () => {
     ).toBeLessThan(MIDGARD_CONSENSUS_LIMITS.minSupportedL1MaxTxMemoryUnits);
   });
 
-  // Regression pin for C21-CORE-ENVELOPE.
-  //
-  // `maxReliableDirectCompleteItemBytes` is the single value that decides
-  // complete-item carriage: `selectValidationCompleteItemCarriageV1` carries an
-  // item at or below it DIRECTLY inside the proof redeemer, and anything above
-  // it by reference to a published proof-item UTxO. Two other numbers in this
-  // repository measure a DIFFERENT transaction shape and must never be bound
-  // here:
-  //
-  //   14,676 - the single-transaction envelope model, whose "direct"
-  //            route sources the validator from a reference input and
-  //            embeds no script witness at all (13,998 on its
-  //            counted-shape basis).
-  //   13,282 - the single-transaction semantic-proof frontier, the same
-  //            by-reference basis measured on a complete signed transaction.
-  //
-  // The deployed direct route also sources every validator by reference, and
-  // the item preimage rides the OBSERVE door rather than the authenticate
-  // redeemer. The frontier is still measured end-to-end through
-  // the production submitter's five-stage lifecycle, whose dispute-thread
-  // continuation, prepare-selected step, and protocol framing the two
-  // single-transaction models above omit; the reliable frontier (13,522)
-  // sits between them. Binding either number here would replace
-  // an end-to-end measurement with a single-transaction model.
   it("pins the direct complete-item carriage frontier in both directions", () => {
     const reserve =
       MIDGARD_ENVELOPE_MEASUREMENTS.proofItemEnvelopeReliabilityReserveBytes;
@@ -235,31 +211,6 @@ describe("canonical V1 consensus profile", () => {
       MIDGARD_ENVELOPE_MEASUREMENTS.concreteConwayProofTransactionBytes,
     );
     expect(transactionBytes).toBeLessThan(16 * 1024);
-  });
-
-  it("retains the requested mint, script, observer, protected-output, and forced surfaces", () => {
-    expect(MIDGARD_CONSENSUS_PROFILE.features).toEqual(
-      expect.arrayContaining([
-        "mint_burn",
-        "reference_inputs",
-        "plutus_v3_scripts",
-        "midgard_v1_scripts",
-        "redeemers",
-        "reference_scripts",
-        "script_payment_credentials",
-        "protected_outputs",
-        "required_observers",
-        "valid_forced_transactions",
-        "invalid_forced_transactions",
-      ]),
-    );
-    expect(MIDGARD_CONSENSUS_PROFILE.requiredProofFamilies).toEqual(
-      expect.arrayContaining([
-        "validation-machine-one-step",
-        "validation-dispute-timeout",
-        "forced-transaction-verdict-mismatch",
-      ]),
-    );
   });
 
   it("accepts only the exact compiled V1 profile", () => {

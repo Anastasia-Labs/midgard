@@ -4,7 +4,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   InputSetUniquenessStep01SpendRedeemer,
@@ -44,11 +43,9 @@ import {
 import { network as emulatorNetwork } from "./emulator/blueprints.js";
 import { type InputSetUniquenessHarness } from "./input-set-uniqueness-emulator.build-input-set-uniqueness-fixture.js";
 
-// ---------------------------------------------------------------------------
 // Raw builders — the honest submitters' transactions WITHOUT their local
 // fail-closed guards, so the adversarial suite can watch the VALIDATOR refuse
 // (see `expectOnchainRefusal`). Production code never takes these paths.
-// ---------------------------------------------------------------------------
 
 /**
  * A raw step-01 bind: the honest submitter's redeemer-carried inclusion
@@ -168,12 +165,6 @@ export const submitRawInputSetUniquenessBind = async ({
                         txInclusion.l2TransactionSourceCbor,
                       transactions_phas_root: txInclusion.transactionsPhasRoot,
                       tx_membership_proof: txInclusion.txMembershipProof,
-                      inclusion_proof_script_withdraw_redeemer_index:
-                        requireWithdrawalRedeemerIndex(
-                          ctx,
-                          phasRewardAddress,
-                          "raw input-set-uniqueness PHAS membership",
-                        ),
                     },
                   ],
                 },

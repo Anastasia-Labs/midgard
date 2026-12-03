@@ -25,7 +25,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import { HUB_ORACLE_ASSET_NAME } from "@al-ft/midgard-sdk/core";
 import {
@@ -282,12 +281,6 @@ export const buildValueNotPreservedStep01 = async ({
               l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
               transactions_phas_root: txInclusion.transactionsPhasRoot,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  `${STEP_LABEL} PHAS membership`,
-                ),
             },
             claimed_asset: claimedAsset,
             claimed_direction: claimedDirection,

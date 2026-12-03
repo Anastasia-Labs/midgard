@@ -200,18 +200,6 @@ export type CommitteeAvailabilityReads = Readonly<{
     boundary: FollowerReadBoundary,
   ) => Promise<FollowerPointProof | null>;
   intentPins: CommitteeIntentPins;
-  /**
-   * The block a stored transaction `txHash` that failed phase 2 landed in,
-   * as a spend of its collateral: undefined while the follower holds no such
-   * failed transaction. The SDK verifies the spend from its stored bytes.
-   */
-  failedLanding: (txHash: string) => Promise<
-    | Readonly<{
-        transactionId: string;
-        point: Readonly<{ slot: number; blockHash: string }>;
-      }>
-    | undefined
-  >;
   /** The SDK's verified foreign-spend readers over stored spends and txs. */
   foreignSpend: Omit<SDK.DaAvailabilityForeignSpendReaders, "readBoundary">;
 }>;
@@ -314,16 +302,6 @@ export const committeeAvailabilityReads = (
           ...NO_PIN_TARGETS,
           txs: retained(),
         })),
-    },
-    failedLanding: async (txHash) => {
-      const tx = await store.txByHash(Buffer.from(txHash, "hex"));
-      if (tx === null || tx.isValid) return undefined;
-      const block = await blockAt(tx.blockSlot);
-      if (block === null) return undefined;
-      return {
-        transactionId: txHash,
-        point: { slot: block.slot, blockHash: block.hash.toString("hex") },
-      };
     },
     foreignSpend: {
       fetchSpend: async (ref) => {

@@ -1,16 +1,15 @@
 import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
-export const temporaryRoot = process.platform === "win32" ? tmpdir() : "/tmp";
+export const temporaryRoot = "/tmp";
 
 export const run = (
   command,
   args,
-  { env = process.env, input, timeoutMs = 5_000 } = {},
+  { env = process.env, timeoutMs = 5_000 } = {},
 ) =>
   new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -48,6 +47,5 @@ export const run = (
       }
       resolve({ status, signal, stdout, stderr });
     });
-    if (input === undefined) child.stdin.end();
-    else child.stdin.end(input);
+    child.stdin.end();
   });

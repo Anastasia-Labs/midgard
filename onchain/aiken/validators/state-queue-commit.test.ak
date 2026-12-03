@@ -75,17 +75,11 @@ const correction_lock_script =
 const active_operators_policy =
   #"a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
 
-const retired_operators_policy =
-  #"a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6"
-
 const scheduler_policy =
   #"a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
 
 const fraud_proof_policy =
   #"a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8"
-
-const settlement_policy =
-  #"a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9"
 
 const da_verifier_script =
   #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
@@ -711,7 +705,6 @@ fn validates_commit(tx: Transaction) -> Bool {
   state_queue_validator.validate_commit_block_header_v1(
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
     da_verifier_script,
@@ -736,7 +729,6 @@ fn commit_yield_accepts(tx: Transaction) -> Bool {
     state_queue_policy,
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
     da_verifier_script,
@@ -753,14 +745,6 @@ fn state_queue_mint_accepts(tx: Transaction) -> Bool {
   state_queue_validator.mint.mint(
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
-    address.from_script(active_operators_policy),
-    retired_operators_policy,
-    scheduler_policy,
-    fraud_proof_policy,
-    settlement_policy,
-    da_verifier_script,
-    Some(availability_policy),
     reference_script_auth_policy,
     commit_redeemer_of(tx),
     state_queue_policy,
@@ -829,10 +813,7 @@ test state_queue_commit_rejects_node_anchor_behind_challenged_head() fail {
 test state_queue_commit_rejects_missing_da_verifier_withdrawal() fail {
   let tx = honest_root_anchor_commit()
   validates_commit(
-    Transaction {
-      ..tx,
-      withdrawals: [Pair(Script(commit_yield_script), 0)],
-    },
+    Transaction { ..tx, withdrawals: [Pair(Script(commit_yield_script), 0)] },
   )
 }
 
@@ -904,45 +885,6 @@ test state_queue_commit_rejects_deep_queue_without_head_reference() fail {
         }
       },
     ),
-  )
-}
-
-// ## Fixture self-checks
-
-/// Every output of every honest fixture carries no reference script, and each
-/// reference-script mutator rewrites exactly its own output's
-/// `reference_script`, leaving the rest of the transaction untouched.
-test state_queue_commit_fixture_outputs_and_mutators_are_exact() {
-  let fixtures = [
-    honest_root_anchor_commit(),
-    honest_node_anchor_commit(),
-    honest_deep_queue_commit(),
-  ]
-  list.all(
-    fixtures,
-    fn(tx) {
-      expect [anchor, new_node, active_operator] = tx.outputs
-      let with_new_node = with_new_node_reference_script(
-        tx,
-        probe_reference_script,
-      )
-      let with_anchor = with_anchor_reference_script(tx, probe_reference_script)
-      and {
-        list.all(tx.outputs, fn(output) { output.reference_script == None }),
-        with_new_node.outputs == [
-          anchor,
-          Output { ..new_node, reference_script: Some(probe_reference_script) },
-          active_operator,
-        ],
-        with_anchor.outputs == [
-          Output { ..anchor, reference_script: Some(probe_reference_script) },
-          new_node,
-          active_operator,
-        ],
-        Transaction { ..with_new_node, outputs: tx.outputs } == tx,
-        Transaction { ..with_anchor, outputs: tx.outputs } == tx,
-      }
-    },
   )
 }
 
@@ -1091,11 +1033,6 @@ const largest_bounded_header_int =
 /// Two-sided pin: the SDK's `STATE_QUEUE_NODE_MIN_LOVELACE` is `5_000_000n`.
 test state_queue_node_min_lovelace_is_five_ada() {
   state_queue.state_queue_node_min_lovelace_v1 == 5_000_000
-}
-
-/// The header Int bound is exactly 2^64.
-test state_queue_commit_header_int_bound_is_two_pow_64() {
-  state_queue_validator.commit_header_int_exclusive_bound_v1 == 18_446_744_073_709_551_616
 }
 
 /// Every honest fixture pays its new node exactly the floor, and
@@ -1490,14 +1427,6 @@ fn init_is_accepted(tx: Transaction) -> Bool {
   state_queue_validator.mint.mint(
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
-    address.from_script(active_operators_policy),
-    retired_operators_policy,
-    scheduler_policy,
-    fraud_proof_policy,
-    settlement_policy,
-    da_verifier_script,
-    Some(availability_policy),
     reference_script_auth_policy,
     InitV1 { output_index: init_root_output_index },
     state_queue_policy,

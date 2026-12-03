@@ -377,7 +377,6 @@ pub fn verify_resolve_inputs(
   )
   let context = decode_validation_context(control.context_cbor)
   and {
-    verified.version == 1,
     resolve_inputs_control_is_bound(pre, witness, control),
     if control.cursor == 0 {
       and {
@@ -478,7 +477,6 @@ pub fn verify_resolve_inputs_initial_semantics_v1(
   )
   let context = decode_validation_context(control.context_cbor)
   and {
-    verified.version == 1,
     raw_control.control_no_pending_is_bound(pre, witness, control),
     control.cursor == 0,
     if validity_interval_contains_slot(

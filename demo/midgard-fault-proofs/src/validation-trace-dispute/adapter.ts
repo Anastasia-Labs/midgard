@@ -23,8 +23,6 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAdapterContext,
   type FraudProofWorkflowObservation,
@@ -143,11 +141,7 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   const claimHeld = heldClaimBuildAlarm({ lucid, deployment, now });
   // Each block's claim material, as its saved artifact was last validated.
   const materials = new Map<string, ValidationTraceClaimMaterial>();
-  const artifactCheck = validationTraceArtifactCheck({
-    l1SlotConfig,
-    materials,
-    held: claimHeld,
-  });
+  const artifactCheck = validationTraceArtifactCheck({ materials });
   const materialOf = (headerHash: string) => materials.get(headerHash);
   const ownView =
     viewOf ??
@@ -362,9 +356,7 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: CATEGORY,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, replayContext, classification }) =>
       await artifactCheck.prepare(
         { evidence, replayContext, classification },
@@ -375,12 +367,10 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
             classification,
             l1SlotConfig,
             onMaterial: (material) => {
-              artifactCheck.prepared(evidence.headerHash);
               materials.set(evidence.headerHash, material);
             },
           }).catch(claimHeld(evidence.headerHash)),
       ),
-    validatePreparedArtifact: artifactCheck.check,
     observe,
     unfunded: validationTraceUnfunded({ lucid, deadlines, ourCase, ownView }),
     preflight: async (context) => {

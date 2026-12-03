@@ -38,8 +38,6 @@ import { signOverWalletView } from "./utils.wallet-view.js";
 /**
  * Handle the signing and submission of a transaction.
  *
- * @param lucid - The LucidEvolution instance.
- * @param signBuilder - The transaction sign builder.
  * @returns An Effect that resolves when the transaction is signed, submitted, and confirmed.
  * With `intendedStateOnChain`, a lost race resolves instead, unconfirmed.
  */
@@ -199,10 +197,9 @@ export const awaitSubmittedTransactionConfirmation = (
  * Handle the signing and submission of a transaction without waiting for the
  * transaction to be confirmed.
  *
- * @param lucid - The LucidEvolution instance. Here it's only used for logging the signer's address.
- * @param signBuilder - The transaction sign builder.
- * @returns An Effect that resolves when the transaction is signed, submitted, and confirmed.
- * With `intendedStateOnChain`, a lost race resolves too.
+ * @returns An Effect that resolves once the transaction is signed and
+ * submitted, without waiting for confirmation. With `intendedStateOnChain`, a
+ * lost race resolves too.
  */
 export function handleSignSubmitNoConfirmation(
   lucid: LucidEvolution,

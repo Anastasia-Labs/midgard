@@ -62,46 +62,10 @@ requests use their actual TCP peer.
 
 ## Installed actions
 
-Public reads are `GET /healthz`, `/readyz`, `/pipeline-status`, `/protocol-info`,
-`/tx`, `/tx-status`, `/deposit-status`, `/txs`, `/utxo`, `/utxos`, `/block`.
-Readonly batches are `POST /tx-status` and `POST /utxos`.
-`POST /submit` and `/tx/evaluate` have their declared bounded request
-envelopes. Other CLI operations have no HTTP dispatcher.
-
-Peer routes are **POST** `/peer/txs` and `/peer/inventory`, for operators
-sharing accepted L2 transactions (`L2_TX_PEERS`). Each takes
-`Content-Type: application/cbor`, a canonical CBOR array of byte strings
-(transactions, or 32-byte transaction ids), and two headers:
-`X-Midgard-Operator-Key`, the 32-byte Ed25519 operator verification key as
-lowercase hex, and `X-Midgard-Operator-Signature`, its signature over
-SHA-256 of `"midgard/l2-peer/v1\0" || path || "\0" || hub-oracle policy id ||
-body`. A missing or invalid signature returns 401 and a key outside the
-node's on-chain active operator set returns 403. Transactions pass the
-`/submit` checks, including the stateless validation checks below (a refused
-one counts in `refused`), on the same check worker pool as `/submit` and under
-the request's peer permit rather than a `/submit` queue slot, and are admitted
-with source `peer`, a body's transactions all in one step with one answer. A
-503 (full pending pool, a stopping node, or
-`Peer tx check is unavailable; retry later` when no check worker answered) can
-follow the admission of the body's other
-transactions; the sender's next inventory offer finds the ones still
-missing. `/peer/inventory` answers the ids the node neither holds in its
-pending pool nor has judged.
-
-`/tx-status` answers `committed` once a block includes the transaction, with
-that block's `headerHash`, and `committedMeaning` says how the node knows:
-`immutable_db_inclusion_not_confirmed_ledger_merge` when the block is one of
-this node's own, `landed_block_inclusion_not_confirmed_ledger_merge` when it
-is a block another operator committed and this node saw land on L1. Neither
-means the merge is final: `confirmedLedgerFinalized` turns `true` once the
-block is merged into the confirmed ledger and that merge is confirmation-depth
-deep. A rollback that takes the landed block off L1 clears that inclusion,
-and the transaction answers from the row this node still holds for it:
-`pending_commit` from `processed_mempool`, `accepted` from `mempool`. Once no
-rollback can reach the block's merge, the node keeps a landed-block inclusion
-for as long as it keeps its own committed transactions, so the answer stays
-`committed`. `/pipeline-status` lists both meanings, as an
-array, under `finalityVocabulary.txStatusCommittedMeaning`.
+Public reads are `GET /healthz`, `/readyz`, `/pipeline-status` and
+`/protocol-info`. `POST /submit` has its declared bounded request envelope.
+UTxO, tx-status and evaluate queries are served by mg-node (`demo/mg-node`,
+default port 3002). Other CLI operations have no HTTP dispatcher.
 
 Protected reads are `GET /stateQueue`, `/operator/status` and `/admin/session`.
 They require `X-Midgard-Admin-Key`; the session response is not cacheable.
@@ -140,8 +104,7 @@ verifier is not initialised, `/submit` answers 503 with `Retry-After: 5`.
 
 ## Bounds and operator holds
 
-JSON bodies are at most 64 KiB. A proof submission or evaluation body is one V1
-envelope around at most one largest transaction: 295,048 B (the transaction bound
+A `/submit` body is one V1 envelope around at most one largest transaction: 295,048 B (the transaction bound
 plus seven envelope bytes); a larger declared length gets 413 before the body is
 read, and a `/submit` without `Content-Length` gets 411. Every `/submit` refusal
 is counted in `submit_refusal_count{reason}` on `/metrics`; its log line is
@@ -161,7 +124,7 @@ check worker that crashes or stalls is replaced; the requests it held, and any
 that arrive while no worker is running, get 503 `Submit check is unavailable;
 retry later` (reason `submit_check_unavailable`).
 
-The same workers check every `/peer/txs` transaction, and each node checks
+The same workers check every peer gossip transaction, and each node checks
 every transaction of the cluster once (its own users' through `/submit`, the
 rest as its peers forward them), so size `SUBMIT_INGRESS_WORKER_POOL_SIZE` for
 the cluster's TPS, not this node's share. One worker checks, by transaction
@@ -177,16 +140,8 @@ Eight workers check about 11,000 4-in/4-out txs a second. Give the pool one
 more worker than cluster TPS ÷ per-worker rate, on cores the validation
 workers do not need.
 
-A `/peer/txs` body holds at most one largest transaction
-(about 288 KiB) and a `/peer/inventory` body at most 20,000 ids (about 664 KiB); peer
-bodies are read under an ingress pool of their own, apart from `/submit`'s, and a
-peer body of unknown length holds only the larger of those two bounds against the
-shared ingress byte budget. Peers and users never hold each other's permits or
-rate tokens, but their admissions share the pending pool: a peer
-burst that fills it makes `/submit` answer 503 until it drains, and the reverse.
-
 The pending pool holds, in the node's memory, every transaction the node
-acknowledged and has not judged yet. `/submit` and `/peer/txs` answer from it
+acknowledged and has not judged yet. `/submit` answers from it
 with no database work: a 202 means the node took the transaction, not that it
 is stored. Validation takes transactions from the pool oldest first and stores
 each verdict (an accepted transaction in the mempool, a rejected one as a
@@ -195,7 +150,7 @@ is a transaction another operator forwarded that this node's ledger cannot
 judge yet: it leaves the pool with no verdict stored, and the operator offers
 it again. A node that crashes
 or restarts loses the transactions it acknowledged and had not judged, so a
-client that needs certainty resubmits until `/tx-status` shows the
+client that needs certainty resubmits until `/tx-status` on mg-node shows the
 transaction. A graceful stop refuses new transactions with 503 `The node is
 stopping; submit to it again later`, keeps judging what the pool holds for up
 to ten seconds, and logs the id of every transaction it lost.
@@ -206,7 +161,7 @@ The pool is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000:
 the commit material its check derived. Both defaults are provisional until a
 throughput measurement of the node sets them. `/submit` sheds first: it
 answers 503 once the pool reaches 80 % of either bound, and its 503 body names
-that 80 % share as `maxBacklog` or `maxBacklogBytes`. `/peer/txs` keeps
+that 80 % share as `maxBacklog` or `maxBacklogBytes`. Peer gossip keeps
 admitting until the full bound, so transactions other operators forward still
 land while users are shed. `/readyz` reports `queue_depth_exceeded` once the
 pool passes 95 % of `PENDING_POOL_MAX_TXS`, so `/submit` sheds well before
@@ -217,7 +172,7 @@ A duplicate is recognized by its full hash and costs no room, so it still
 answers 200 while the pool is full; the same id with different witnesses
 answers 409. The pool answers this way for the transactions it holds and for
 the last 1,048,576 it judged; the `status` of a duplicate is the one the pool
-knows, so read `/tx-status` for the current one. A transaction the pool no
+knows, so read `/tx-status` on mg-node for the current one. A transaction the pool no
 longer remembers (after a restart, or once newer verdicts displaced it) is
 taken as new: one the node already accepted then answers 409 `E_INPUT_SPENT`
 because its inputs are spent, and one validation rejected is judged and
@@ -232,41 +187,21 @@ nor produced by a pending transaction answers the same 409 with `"reason":
 "not_in_ledger"` (the input is spent, or this node has not seen it yet). The
 duplicate check comes first, so resubmitting a pending transaction still
 answers 200. Before treating a 409 `E_INPUT_SPENT` as a failure, read
-`/tx-status` for the transaction: it may itself be the one that spent the
+`/tx-status` on mg-node for the transaction: it may itself be the one that spent the
 input. The node never evicts or replaces an acknowledged transaction for a
 later spender. A claim stays across a validation retry and goes at the
-verdict. Transactions from
-`/peer/txs` are never refused for their inputs. The check reads the node's
+verdict. Peer gossip transactions are never refused for their inputs. The check reads the node's
 ledger without waiting for validation, and refuses on the ledger only once the
 node has loaded it.
 
-The `peer` rate class (per client: burst 40, 20 a second) has no global
-bucket, because it is charged before the signature is checked. 20 a second
-lets one sending operator forward 5,000 TPS of 4-in/4-out transactions: a full
-`/peer/txs` body holds 347 of them (845 B each), so 14.4 bodies a second, plus
-about 0.75 inventory pages a second (15 pages of 20,000 ids for a 300,000-tx
-backlog, offered on each L1 advance). Targets
-are at most 2 KiB and responses at most 1 MiB.
-Pages use `limit` (default 25, maximum 100) and an exclusive lowercase hex `cursor`;
-`nextCursor` is null at the end. Address-history and block cursors are transaction
-IDs; UTXO cursors are the canonical thirty-eight-byte ledger references. State-queue
-cursors bind both queue order and authenticated follower view; a changed view
-returns 409, requiring a new first page.
-
-SQL reads reserve 64 KiB of each response for JSON framing and out-reference keys,
-leaving 480 KiB of stored payload before hex encoding. A page stops before a byte
-barrier and resumes from the last returned key. An oversized first row or an
-out-reference batch exceeding that payload budget returns
-`E_HTTP_READ_DATA_LIMIT` with status 503; rows are never silently skipped. The
-CLI splits only that explicit batch refusal, sequentially, under its existing
-10,000-reference and sixty-second query limits. A single oversized row remains
-an operator hold. Transaction status reads fetch presence/status metadata rather
-than transaction or proof-material blobs. Public status and submission errors
-preserve authoritative rejection codes and identifiers while suppressing arbitrary
-upstream diagnostic text; explicit testing/private profiles retain that text.
+Targets are at most 2 KiB and responses at most 1 MiB. `/stateQueue` pages use
+`limit` (default 25, maximum 100) and an exclusive lowercase hex `cursor`;
+`nextCursor` is null at the end. Its cursors bind both queue order and
+authenticated follower view; a changed view returns 409, requiring a new first
+page.
 
 Per-client, per-prefix and global rates, concurrent requests and weighted
-bodies are bounded before parsing/evaluation. A client is an IPv4 address or an
+bodies are bounded before parsing. A client is an IPv4 address or an
 IPv6 /56, and a submission is charged per transaction: 50 a second per client
 with a burst of 200, and 500 a second per IPv4 /24 or IPv6 /48. Submissions
 have no global rate; load shedding bounds the total. The public classes keep
@@ -276,14 +211,10 @@ and `Retry-After` in seconds until every refusing bucket has a token again; full
 capacity returns 503 with `Retry-After: 5`. A 429, 503 or 409 keeps the
 connection, so the client can retry on it; other refused POSTs (malformed,
 oversized, unauthorized) close it. Health, readiness and admin routes
-have their own small client table, concurrency budget and database connections, so
+have their own small client table and concurrency budget, so
 public traffic cannot refuse them. Classes, defaults and the
 `HTTP_RATE_LIMIT_*` variables are in the docs-site server HTTP API page; public
 profiles refuse `HTTP_RATE_LIMIT_ENABLED=false`.
-Advisory evaluation never enters the production worker queue, and pools with fewer
-than two workers refuse it. HTTP reads use a separate four-connection database
-pool with fail-fast request quotas, three permits for public reads and one for
-readiness and admin reads, preserving production SQL pools.
 
 ## Full-stack composition
 
@@ -308,11 +239,11 @@ certificate and key and forwards plain HTTP, over keepalive connections, to the
 node's socket. The socket lives in a run-directory folder of mode 0700, owned
 by the host user both containers run as, and mounted only into those two. The
 ingress has a Docker network of its own and no route to the node over TCP; the
-node publishes no API port. The ingress caps `/submit` and `/tx/evaluate`
-bodies at the node's submission limit (295,048 bytes), caps each address at 4
+node publishes no API port. The ingress caps `/submit` bodies at the node's
+submission limit (295,048 bytes), caps each address at 4
 requests in flight, and rate limits only the health, readiness and admin
-routes; the node's limiter decides submit and read routes. On `/submit`,
-`/tx/evaluate` and `/peer/*` it reads the whole body (spooling past its memory
+routes; the node's limiter decides submit and read routes. On `/submit` it
+reads the whole body (spooling past its memory
 buffer to a temp file) before it passes the request on, so a slow upload holds
 no node slot and the node always gets the body's `Content-Length`; a chunked
 body over the cap gets 413 from the ingress. Its own refusals are

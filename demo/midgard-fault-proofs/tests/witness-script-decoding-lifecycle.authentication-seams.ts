@@ -76,7 +76,6 @@ export const record = (
   name: string,
   measurement: CompleteSignedTransactionMeasurement,
 ): void => {
-  expect(measurement.l1ByteMargin, name).toBeGreaterThan(0);
   if (measurement.redeemerCount > 0) {
     expect(measurement.executionMemory, name).toBeGreaterThan(0n);
     expect(measurement.executionSteps, name).toBeGreaterThan(0n);

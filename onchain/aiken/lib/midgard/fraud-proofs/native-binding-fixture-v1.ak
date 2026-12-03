@@ -916,7 +916,6 @@ pub fn native_inclusion_args_v1(
     l2_transaction_source_cbor: fixture.source_cbor,
     transactions_phas_root: fixture.transactions_phas_root,
     tx_membership_proof: [],
-    inclusion_proof_script_withdraw_redeemer_index: 0,
   }
 }
 

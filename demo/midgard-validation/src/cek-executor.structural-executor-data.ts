@@ -7,6 +7,7 @@ import {
   type MidgardCekDecodedProgramBlob,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   commitMidgardCekDataTree,
   type MidgardCekDataSummaryMemo,
@@ -14,7 +15,6 @@ import {
 import {
   type Bytes,
   rootHex,
-  sameBytes,
 } from "./cek-executor.build-midgard-cek-execution-graph.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 import {

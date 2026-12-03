@@ -4,7 +4,7 @@ use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use aiken/math
 use aiken/primitive/bytearray
 use aiken_design_patterns/singular_utxo_indexer
-use cardano/address.{Address, Script, VerificationKey}
+use cardano/address.{Address, Script}
 use cardano/assets.{AssetName, PolicyId, lovelace_of}
 use cardano/transaction.{
   InlineDatum, Input, Mint, Output, OutputReference, Redeemer, ScriptPurpose,
@@ -39,10 +39,9 @@ pub type NativeTxInclusionArgs {
   l2_transaction_source_cbor: ByteArray,
   // Raw transactions MPF root the prover supplies. It is authenticated against
   // the header's counted `transactions_root` before being used for the
-  // membership check (see `verify_native_tx_in_state_queue_node`).
+  // membership check (see `verify_native_tx_in_state_queue_node_with`).
   transactions_phas_root: ByteArray,
   tx_membership_proof: Proof,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
 }
 
 /// The same evidence as [`NativeTxInclusionArgs`](#NativeTxInclusionArgs) with
@@ -85,10 +84,7 @@ pub type NativeTxInclusionCarriage {
 pub type NonMembershipCarriage {
   /// The proof travels in this transaction's redeemers, verified by the
   /// merkelized `pexcludes` validator.
-  RedeemerCarriedNonMembership {
-    non_membership_proof: Proof,
-    non_membership_proof_script_redeemer_index: Int,
-  }
+  RedeemerCarriedNonMembership { non_membership_proof: Proof }
   /// The proof was published beforehand; this transaction names its chunks.
   PublishedChunkNonMembership(PublishedProofCarriage)
 }
@@ -97,10 +93,7 @@ pub type NonMembershipCarriage {
 /// twin of `NonMembershipCarriage`: fitting proofs use the merkelized `phas`
 /// withdrawal and deep proofs use the shared published-chunk verifier.
 pub type MembershipCarriage {
-  RedeemerCarriedMembership {
-    membership_proof: Proof,
-    membership_proof_script_redeemer_index: Int,
-  }
+  RedeemerCarriedMembership { membership_proof: Proof }
   PublishedChunkMembership(PublishedProofCarriage)
 }
 
@@ -112,21 +105,16 @@ pub fn verify_membership_carried(
   merkle_root: ByteArray,
   key_bytes: ByteArray,
   value_bytes: ByteArray,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> Bool {
   when carriage is {
-    RedeemerCarriedMembership {
-      membership_proof,
-      membership_proof_script_redeemer_index,
-    } ->
+    RedeemerCarriedMembership { membership_proof } ->
       plutarch_phas_raw(
         merkle_root: merkle_root,
         key_bytes: key_bytes,
         value_bytes: value_bytes,
         membership_proof: membership_proof,
         redeemers: redeemers,
-        withdraw_redeemer_index: membership_proof_script_redeemer_index,
       )
     PublishedChunkMembership(published) ->
       chunked_inclusion_v1.delegated_chunk_membership(
@@ -146,20 +134,15 @@ pub fn verify_non_membership_carried(
   carriage: NonMembershipCarriage,
   merkle_root: ByteArray,
   key_bytes: ByteArray,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> Bool {
   when carriage is {
-    RedeemerCarriedNonMembership {
-      non_membership_proof,
-      non_membership_proof_script_redeemer_index,
-    } ->
+    RedeemerCarriedNonMembership { non_membership_proof } ->
       plutarch_pexcludes_raw(
         merkle_root: merkle_root,
         key_bytes: key_bytes,
         non_membership_proof: non_membership_proof,
         redeemers: redeemers,
-        withdraw_redeemer_index: non_membership_proof_script_redeemer_index,
       )
     PublishedChunkNonMembership(published) ->
       // Delegated to the merkelized verifier, which reads the published chunks
@@ -181,9 +164,8 @@ pub fn verify_non_membership_carried(
 /// `MidgardTxCompact` values, taking the membership opening by whichever
 /// carriage the prover chose.
 ///
-/// This is the single seam through which all four foundational families reach
-/// published-chunk carriage; the per-family semantics that follow the opening
-/// are untouched by it.
+/// The per-family semantics that follow the opening do not depend on which
+/// carriage the prover chose.
 pub fn pass_native_tx_to_next_step_carried(
   computation_thread_token_policy_id: PolicyId,
   hub_oracle: ScriptHash,
@@ -228,64 +210,31 @@ pub fn pass_native_tx_to_next_step_carried(
             ordered_chunk_reference_input_indices,
           }
         = published_args
-
-      let Transaction { inputs, outputs, reference_inputs, redeemers, .. } = l1_tx
-
-      expect Some(step_datum) = datum
-
-      let
-          own_script_hash,
-          computation_thread_token_asset_name,
-          fraud_prover,
-          m_input_state_data,
-          output_script_hash,
-          output_state_data
-        <- continue(
+      pass_native_tx_with(
         computation_thread_token_policy_id,
-        step_datum,
+        hub_oracle,
+        datum,
         input_index,
         output_index,
-        own_out_ref,
-        inputs,
-        outputs,
-        l1_tx.extra_signatories,
-      )
-
-      let _verified_tx_id, header, native_tx_view <- verify_native_tx_in_state_queue_node_with(
+        hub_ref_input_index,
+        state_queue_node_ref_input_index,
         native_tx_id,
         l2_transaction_source_cbor,
         transactions_phas_root,
-        computation_thread_token_asset_name,
-        hub_oracle,
-        hub_ref_input_index,
-        state_queue_node_ref_input_index,
-        reference_inputs,
+        own_out_ref,
+        l1_tx,
         fn(authenticated_root, key_bytes, value_bytes) {
           chunked_inclusion_v1.delegated_chunk_membership(
             env.mpf_chunked_verify_validator_hash,
-            redeemers,
+            l1_tx.redeemers,
             PublishedProofCarriage { ordered_chunk_reference_input_indices },
             authenticated_root,
             key_bytes,
             value_bytes,
           )
         },
+        validation,
       )
-
-      expect
-        validation(
-          own_script_hash,
-          computation_thread_token_asset_name,
-          fraud_prover,
-          m_input_state_data,
-          output_script_hash,
-          output_state_data,
-          header,
-          native_tx_id,
-          native_tx_view,
-        )
-
-      True
     }
   }
 }
@@ -323,11 +272,62 @@ pub fn pass_native_tx_to_next_step(
         l2_transaction_source_cbor,
         transactions_phas_root,
         tx_membership_proof,
-        inclusion_proof_script_withdraw_redeemer_index,
       }
     = tx_inclusion_args
+  pass_native_tx_with(
+    computation_thread_token_policy_id,
+    hub_oracle,
+    datum,
+    input_index,
+    output_index,
+    hub_ref_input_index,
+    state_queue_node_ref_input_index,
+    native_tx_id,
+    l2_transaction_source_cbor,
+    transactions_phas_root,
+    own_out_ref,
+    l1_tx,
+    fn(authenticated_root, key_bytes, value_bytes) {
+      plutarch_phas_raw(
+        merkle_root: authenticated_root,
+        key_bytes: key_bytes,
+        value_bytes: value_bytes,
+        membership_proof: tx_membership_proof,
+        redeemers: l1_tx.redeemers,
+      )
+    },
+    validation,
+  )
+}
 
-  let Transaction { inputs, outputs, reference_inputs, redeemers, .. } = l1_tx
+fn pass_native_tx_with(
+  computation_thread_token_policy_id: PolicyId,
+  hub_oracle: ScriptHash,
+  datum: Option<ct.StepDatum<input_state>>,
+  input_index: Int,
+  output_index: Int,
+  hub_ref_input_index: Int,
+  state_queue_node_ref_input_index: Int,
+  native_tx_id: ByteArray,
+  l2_transaction_source_cbor: ByteArray,
+  transactions_phas_root: ByteArray,
+  own_out_ref: OutputReference,
+  l1_tx: Transaction,
+  membership_check: fn(ByteArray, ByteArray, ByteArray) -> Bool,
+  validation: fn(
+    ScriptHash,
+    AssetName,
+    VerificationKeyHash,
+    Option<input_state>,
+    ScriptHash,
+    Data<output_state>,
+    HeaderV1,
+    ByteArray,
+    VerifiedTxSourceView,
+  ) ->
+    Bool,
+) -> Bool {
+  let Transaction { inputs, outputs, reference_inputs, .. } = l1_tx
 
   expect Some(step_datum) = datum
 
@@ -349,18 +349,16 @@ pub fn pass_native_tx_to_next_step(
     l1_tx.extra_signatories,
   )
 
-  let _verified_tx_id, header, native_tx_view <- verify_native_tx_in_state_queue_node(
+  let header, native_tx_view <- verify_native_tx_in_state_queue_node_with(
     native_tx_id,
     l2_transaction_source_cbor,
     transactions_phas_root,
-    tx_membership_proof,
     computation_thread_token_asset_name,
     hub_oracle,
     hub_ref_input_index,
     state_queue_node_ref_input_index,
-    inclusion_proof_script_withdraw_redeemer_index,
     reference_inputs,
-    redeemers,
+    membership_check,
   )
 
   expect
@@ -419,7 +417,6 @@ pub fn pass_committed_transactions_leaf_to_next_step(
         l2_transaction_source_cbor: committed_leaf_value,
         transactions_phas_root,
         tx_membership_proof,
-        inclusion_proof_script_withdraw_redeemer_index,
       }
     = tx_inclusion_args
 
@@ -454,7 +451,6 @@ pub fn pass_committed_transactions_leaf_to_next_step(
     hub_oracle,
     hub_ref_input_index,
     state_queue_node_ref_input_index,
-    inclusion_proof_script_withdraw_redeemer_index,
     reference_inputs,
     redeemers,
   )
@@ -516,8 +512,6 @@ pub fn cancel(
   // 3. Transaction must be signed by the fraud prover.
   expect Some(ct.StepDatum { fraud_prover, .. }) = m_datum
   expect fraud_prover |> has_signed(extra_signatories)
-
-  // Done.
   True
 }
 
@@ -740,97 +734,6 @@ pub fn finalize(
   ) ->
     Bool,
 ) -> Bool {
-  finalize_with_value_rule(
-    computation_thread_token_policy_id,
-    fraud_proof_token_policy_id,
-    fraud_proof_address,
-    step_datum,
-    input_index,
-    output_index,
-    fraud_proof_mint_redeemer_index,
-    own_out_ref,
-    inputs,
-    outputs,
-    redeemers,
-    preserve,
-    validation_fn,
-  )
-}
-
-/// The only way a validation-trace thread finalizes. Permissionless.
-///
-/// Identical to [`finalize`](#finalize) except for the value rule. The
-/// fraud-proof output at `output_index` must hold between
-/// `env.fraud_proof_output_lovelace` and that plus
-/// `env.max_dispute_move_fee_lovelace`. The rest of the thread's lovelace goes
-/// to the `fraud_prover` enterprise key address, in an output tagged with
-/// `InlineDatum(own_out_ref)`:
-/// - when `tx.inputs` is exactly the thread input, at least
-///   `in - fp - min(tx.fee, env.max_dispute_move_fee_lovelace)`;
-/// - otherwise at least `in - fp`.
-pub fn finalize_validation_trace(
-  computation_thread_token_policy_id: PolicyId,
-  fraud_proof_token_policy_id: PolicyId,
-  fraud_proof_address: Address,
-  step_datum: ct.StepDatum<input_state>,
-  input_index: Int,
-  output_index: Int,
-  fraud_proof_mint_redeemer_index: Int,
-  own_out_ref: OutputReference,
-  tx: Transaction,
-  validation_fn: fn(
-    ScriptHash,
-    AssetName,
-    VerificationKeyHash,
-    Option<input_state>,
-  ) ->
-    Bool,
-) -> Bool {
-  finalize_with_value_rule(
-    computation_thread_token_policy_id,
-    fraud_proof_token_policy_id,
-    fraud_proof_address,
-    step_datum,
-    input_index,
-    output_index,
-    fraud_proof_mint_redeemer_index,
-    own_out_ref,
-    tx.inputs,
-    tx.outputs,
-    tx.redeemers,
-    thread_finalize(
-      env.max_dispute_move_fee_lovelace,
-      env.fraud_proof_output_lovelace,
-      tx.fee,
-      tx.inputs,
-      tx.outputs,
-      own_out_ref,
-    ),
-    validation_fn,
-  )
-}
-
-fn finalize_with_value_rule(
-  computation_thread_token_policy_id: PolicyId,
-  fraud_proof_token_policy_id: PolicyId,
-  fraud_proof_address: Address,
-  step_datum: ct.StepDatum<input_state>,
-  input_index: Int,
-  output_index: Int,
-  fraud_proof_mint_redeemer_index: Int,
-  own_out_ref: OutputReference,
-  inputs: List<Input>,
-  outputs: List<Output>,
-  redeemers: Pairs<ScriptPurpose, Redeemer>,
-  value_rule: ValueRule,
-  validation_fn: fn(
-    ScriptHash,
-    AssetName,
-    VerificationKeyHash,
-    Option<input_state>,
-  ) ->
-    Bool,
-) -> Bool {
   let
       input_script_hash,
       computation_thread_token_asset_name,
@@ -845,7 +748,7 @@ fn finalize_with_value_rule(
     own_out_ref,
     inputs,
     outputs,
-    value_rule,
+    preserve,
   )
 
   // 1. Output UTxO must:
@@ -916,12 +819,12 @@ fn finalize_with_value_rule(
 /// This is the evidence primitive of the `da-hash-preimage` family: the
 /// very fault it proves is a committed leaf whose
 /// key is not the hash-preimage commitment of its value, so the codec check
-/// performed by [`verify_native_tx_in_state_queue_node`](#verify_native_tx_in_state_queue_node)
+/// performed by [`verify_native_tx_in_state_queue_node_with`](#verify_native_tx_in_state_queue_node_with)
 /// must not be a precondition here. Everything else — hub identity,
 /// state-queue node identity, counted-root authentication and MPF membership —
 /// is identical, so the returned leaf is exactly as trustworthy as the header
 /// commitment.
-pub fn verify_committed_transactions_leaf_in_state_queue_node(
+fn verify_committed_transactions_leaf_in_state_queue_node(
   committed_tx_id: ByteArray,
   committed_leaf_value: ByteArray,
   transactions_phas_root: ByteArray,
@@ -930,9 +833,104 @@ pub fn verify_committed_transactions_leaf_in_state_queue_node(
   hub_oracle: ScriptHash,
   hub_ref_input_index: Int,
   state_queue_node_ref_input_index: Int,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
   reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
+  return: fn(HeaderV1) -> result,
+) -> result {
+  let state_queue_datum <- authenticated_block_header(
+    transactions_phas_root,
+    computation_thread_token_asset_name,
+    hub_oracle,
+    hub_ref_input_index,
+    state_queue_node_ref_input_index,
+    reference_inputs,
+  )
+
+  // MPF membership check runs against the authenticated raw root.
+  expect
+    plutarch_phas_raw(
+      merkle_root: transactions_phas_root,
+      key_bytes: committed_tx_id,
+      value_bytes: committed_leaf_value,
+      membership_proof: tx_membership_proof,
+      redeemers: redeemers,
+    )
+
+  return(state_queue_datum)
+}
+
+/// Authenticates a native transaction source against a committed block.
+///
+/// Everything that makes the evidence trustworthy lives here — the canonical
+/// codec precondition, hub identity, state-queue node identity and the
+/// counted-root authentication that turns a prover-supplied raw root into the
+/// header's own commitment — and the opening itself is delegated to
+/// `membership_check`, which receives `(authenticated root, key, value)`. A
+/// carriage therefore cannot choose what it proves, only where the proof's
+/// bytes travelled.
+pub fn verify_native_tx_in_state_queue_node_with(
+  native_tx_id: ByteArray,
+  l2_transaction_source_cbor: ByteArray,
+  transactions_phas_root: ByteArray,
+  computation_thread_token_asset_name: AssetName,
+  hub_oracle: ScriptHash,
+  hub_ref_input_index: Int,
+  state_queue_node_ref_input_index: Int,
+  reference_inputs: List<Input>,
+  membership_check: fn(ByteArray, ByteArray, ByteArray) -> Bool,
+  return: fn(HeaderV1, VerifiedTxSourceView) -> result,
+) -> result {
+  let source_data <- cbor_deserialise.expect_deserialise(
+    l2_transaction_source_cbor,
+  )
+  expect source: L2TransactionSourceV1 = source_data
+  // Exact leaf grammar: no alternate/trailing CBOR spelling and no key/value
+  // disagreement can reach either the direct or published proof route.
+  expect cbor.serialise(source) == l2_transaction_source_cbor
+  expect source.tx_id == native_tx_id
+  let Pair(native_tx_view, _witness_set) = verify_native_tx_proof_source_v1(
+    native_tx_id,
+    source.source.compact_cbor,
+    source.source.witness_set_compact_cbor,
+    source.source.field_preimage_lengths_cbor,
+  )
+
+  // This helper authenticates the normal transactions-root source and its
+  // exact compact scalar, but deliberately does not impose the scalar's
+  // semantic domain. Most families explicitly require code 0 (accepted) at
+  // their step-01 boundary; `l2-tx-mistag` exists precisely to prove a code-1
+  // source was committed in this root. Putting the gate here would make that
+  // launch-scope fault unprovable.
+  let state_queue_datum <- authenticated_block_header(
+    transactions_phas_root,
+    computation_thread_token_asset_name,
+    hub_oracle,
+    hub_ref_input_index,
+    state_queue_node_ref_input_index,
+    reference_inputs,
+  )
+
+  // MPF membership check runs against the authenticated raw root.
+  expect
+    membership_check(
+      transactions_phas_root,
+      native_tx_id,
+      l2_transaction_source_cbor,
+    )
+
+  return(state_queue_datum, native_tx_view)
+}
+
+/// The header of the state-queue node the thread token names, provided
+/// `transactions_phas_root` is the raw root behind its counted
+/// `transactions_root`.
+fn authenticated_block_header(
+  transactions_phas_root: ByteArray,
+  computation_thread_token_asset_name: AssetName,
+  hub_oracle: ScriptHash,
+  hub_ref_input_index: Int,
+  state_queue_node_ref_input_index: Int,
+  reference_inputs: List<Input>,
   return: fn(HeaderV1) -> result,
 ) -> result {
   let hub.Datum { state_queue: state_queue_policy, .. } = hub.get_datum(
@@ -964,138 +962,7 @@ pub fn verify_committed_transactions_leaf_in_state_queue_node(
       state_queue_datum.l2_transaction_count,
     ) == state_queue_datum.transactions_root
 
-  // MPF membership check runs against the authenticated raw root.
-  expect
-    plutarch_phas_raw(
-      merkle_root: transactions_phas_root,
-      key_bytes: committed_tx_id,
-      value_bytes: committed_leaf_value,
-      membership_proof: tx_membership_proof,
-      redeemers: redeemers,
-      withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
-    )
-
   return(state_queue_datum)
-}
-
-pub fn verify_native_tx_in_state_queue_node(
-  native_tx_id: ByteArray,
-  l2_transaction_source_cbor: ByteArray,
-  transactions_phas_root: ByteArray,
-  tx_membership_proof: Proof,
-  computation_thread_token_asset_name: AssetName,
-  hub_oracle: ScriptHash,
-  hub_ref_input_index: Int,
-  state_queue_node_ref_input_index: Int,
-  inclusion_proof_script_withdraw_redeemer_index: Int,
-  reference_inputs: List<Input>,
-  redeemers: Pairs<ScriptPurpose, Redeemer>,
-  return: fn(ByteArray, HeaderV1, VerifiedTxSourceView) -> result,
-) -> result {
-  verify_native_tx_in_state_queue_node_with(
-    native_tx_id,
-    l2_transaction_source_cbor,
-    transactions_phas_root,
-    computation_thread_token_asset_name,
-    hub_oracle,
-    hub_ref_input_index,
-    state_queue_node_ref_input_index,
-    reference_inputs,
-    fn(authenticated_root, key_bytes, value_bytes) {
-      plutarch_phas_raw(
-        merkle_root: authenticated_root,
-        key_bytes: key_bytes,
-        value_bytes: value_bytes,
-        membership_proof: tx_membership_proof,
-        redeemers: redeemers,
-        withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
-      )
-    },
-    return,
-  )
-}
-
-/// The carriage-agnostic core of
-/// [`verify_native_tx_in_state_queue_node`](#verify_native_tx_in_state_queue_node).
-///
-/// Everything that makes the evidence trustworthy lives here — the canonical
-/// codec precondition, hub identity, state-queue node identity and the
-/// counted-root authentication that turns a prover-supplied raw root into the
-/// header's own commitment — and the opening itself is delegated to
-/// `membership_check`, which receives `(authenticated root, key, value)`. A
-/// carriage therefore cannot choose what it proves, only where the proof's
-/// bytes travelled.
-pub fn verify_native_tx_in_state_queue_node_with(
-  native_tx_id: ByteArray,
-  l2_transaction_source_cbor: ByteArray,
-  transactions_phas_root: ByteArray,
-  computation_thread_token_asset_name: AssetName,
-  hub_oracle: ScriptHash,
-  hub_ref_input_index: Int,
-  state_queue_node_ref_input_index: Int,
-  reference_inputs: List<Input>,
-  membership_check: fn(ByteArray, ByteArray, ByteArray) -> Bool,
-  return: fn(ByteArray, HeaderV1, VerifiedTxSourceView) -> result,
-) -> result {
-  let source_data <- cbor_deserialise.expect_deserialise(
-    l2_transaction_source_cbor,
-  )
-  expect source: L2TransactionSourceV1 = source_data
-  // Exact leaf grammar: no alternate/trailing CBOR spelling and no key/value
-  // disagreement can reach either the direct or published proof route.
-  expect cbor.serialise(source) == l2_transaction_source_cbor
-  expect source.tx_id == native_tx_id
-  let Pair(native_tx_view, _witness_set) = verify_native_tx_proof_source_v1(
-    native_tx_id,
-    source.source.compact_cbor,
-    source.source.witness_set_compact_cbor,
-    source.source.field_preimage_lengths_cbor,
-  )
-
-  // This helper authenticates the normal transactions-root source and its
-  // exact compact scalar, but deliberately does not impose the scalar's
-  // semantic domain. Most families explicitly require code 0 (accepted) at
-  // their step-01 boundary; `l2-tx-mistag` exists precisely to prove a code-1
-  // source was committed in this root. Putting the gate here would make that
-  // launch-scope fault unprovable.
-  let hub.Datum { state_queue: state_queue_policy, .. } = hub.get_datum(
-    reference_inputs,
-    hub_oracle,
-    hub_ref_input_index,
-  )
-
-  let state_queue_datum, state_queue_node_key <- state_queue.get_block_datum_v1(
-    reference_inputs,
-    state_queue_policy,
-    state_queue_node_ref_input_index,
-  )
-
-  expect
-    state_queue_node_key == bytearray.drop(
-      computation_thread_token_asset_name,
-      fraud_proof_catalogue.id_byte_count,
-    )
-
-  // Authenticate the prover-supplied raw phas root against the header's counted
-  // `transactions_root`: only the genuine raw root re-hashes to the committed
-  // value under this block's `l2_transaction_count`. After this check the raw
-  // root is as trustworthy as the header commitment.
-  expect
-    transition_trace.commit_counted_root(
-      transition_trace.TransactionsV1RootDomain,
-      transactions_phas_root,
-      state_queue_datum.l2_transaction_count,
-    ) == state_queue_datum.transactions_root
-
-  // MPF membership check runs against the authenticated raw root.
-  expect
-    membership_check(
-      transactions_phas_root,
-      native_tx_id,
-      l2_transaction_source_cbor,
-    )
-
-  return(native_tx_id, state_queue_datum, native_tx_view)
 }
 
 // ## Internal Helpers
@@ -1158,12 +1025,7 @@ fn validate_input_and_provide_output(
 
   let ct.StepDatum { data: m_input_state_data, fraud_prover } = step_datum
 
-  expect
-    value_rule(
-      lovelace_of(input_value),
-      lovelace_of(output.value),
-      fraud_prover,
-    )
+  expect value_rule(lovelace_of(input_value), lovelace_of(output.value))
 
   validation_fn(
     input_script_hash,
@@ -1175,19 +1037,19 @@ fn validate_input_and_provide_output(
 }
 
 /// How the indexed output's lovelace may relate to the spent thread input's:
-/// `(input lovelace, output lovelace, fraud prover) -> Bool`.
+/// `(input lovelace, output lovelace) -> Bool`.
 ///
 /// A function rather than a sum type, so a family that only ever preserves
 /// value compiles only that comparison (a sum type put every rule into every
 /// family's scripts, about 360 bytes each).
 type ValueRule =
-  fn(Int, Int, VerificationKeyHash) -> Bool
+  fn(Int, Int) -> Bool
 
 /// `out >= in`. Continuations and finalization of every other family are
 /// permissionless, so they cannot spend the prover's thread funding on fees or
 /// redirect it. A higher successor minimum may be funded separately, so top-ups
 /// remain valid.
-fn preserve(input_lovelace: Int, output_lovelace: Int, _: VerificationKeyHash) {
+fn preserve(input_lovelace: Int, output_lovelace: Int) {
   output_lovelace >= input_lovelace
 }
 
@@ -1195,50 +1057,10 @@ fn preserve(input_lovelace: Int, output_lovelace: Int, _: VerificationKeyHash) {
 /// index check in `one_to_one` has already placed it at `input_index`), the
 /// successor may hold up to `min(fee, cap)` less. Otherwise `out >= in`.
 fn thread_fee(cap: Int, fee: Int, inputs: List<Input>) -> ValueRule {
-  fn(input_lovelace, output_lovelace, _) {
+  fn(input_lovelace, output_lovelace) {
     when inputs is {
       [_] -> input_lovelace - output_lovelace <= math.min(fee, cap)
       _ -> output_lovelace >= input_lovelace
-    }
-  }
-}
-
-/// A validation-trace finalize. The fraud-proof output holds between
-/// `fraud_proof_output_lovelace` and that plus `cap`, and an output to the
-/// prover's enterprise key address tagged `InlineDatum(own_out_ref)` returns
-/// the rest: less at most `min(fee, cap)` when `inputs` is exactly the thread
-/// input, and nothing less otherwise.
-fn thread_finalize(
-  cap: Int,
-  fraud_proof_output_lovelace: Int,
-  fee: Int,
-  inputs: List<Input>,
-  outputs: List<Output>,
-  own_out_ref: OutputReference,
-) -> ValueRule {
-  fn(input_lovelace, output_lovelace, fraud_prover) {
-    let remainder_floor = when inputs is {
-      [_] -> input_lovelace - output_lovelace - math.min(fee, cap)
-      _ -> input_lovelace - output_lovelace
-    }
-    let prover_address = Address {
-      payment_credential: VerificationKey(fraud_prover),
-      stake_credential: None,
-    }
-    let tag: Data = own_out_ref
-    and {
-      output_lovelace >= fraud_proof_output_lovelace,
-      output_lovelace <= fraud_proof_output_lovelace + cap,
-      list.any(
-        outputs,
-        fn(remainder) {
-          and {
-            remainder.address == prover_address,
-            remainder.datum == InlineDatum(tag),
-            lovelace_of(remainder.value) >= remainder_floor,
-          }
-        },
-      ),
     }
   }
 }

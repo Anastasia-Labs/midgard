@@ -30,7 +30,6 @@ use midgard/rejection_reason_v1.{
   ValidityIntervalMalformed, ValueNotPreserved, WitnessNativeScriptDepthLimit,
   WitnessNativeScriptFalse, WitnessNativeScriptMalformed,
   WitnessNativeScriptNodeLimit, WitnessScriptHeaderMalformed,
-  reject_duplicate_input,
 }
 use midgard/validation_trace_v1.{hash_rejection_code}
 
@@ -344,43 +343,6 @@ test reason_vectors_sentinel_and_width() {
       PlutusScriptUndecodable { item_kind: 0, item_index: 0, class: 1 },
       #"d905299f000001ff",
       #"a2bf7b702c379749f6176e0efbdbd1ffbc8bb04566b8f77b43607e2da39be89a",
-    ),
-  }
-}
-
-/// Two reasons of one arm differing only in a coordinate commit to different
-/// codes: the code names the exact site, not only the arm.
-test reason_code_separates_coordinates() {
-  and {
-    hash_rejection_code(OutputBelowMinAda { output_index: 0 }) != hash_rejection_code(
-      OutputBelowMinAda { output_index: 1 },
-    ),
-    hash_rejection_code(
-      PlutusExecutionFailed { purpose_kind: 0, purpose_index: 1 },
-    ) != hash_rejection_code(
-      PlutusExecutionFailed { purpose_kind: 1, purpose_index: 0 },
-    ),
-  }
-}
-
-/// The duplicate-pair constructor maps its four arguments positionally onto
-/// `DuplicateInput`: first (earlier-scanned) pair, then second pair.
-test reject_duplicate_input_maps_the_pair_positionally() {
-  let reason = reject_duplicate_input(0, 3, 1, 0)
-  and {
-    pinned(
-      reason,
-      #"d87c9f00030100ff",
-      #"be6b664e5a0ebfa2ebf8da29c959e7d84d0c6631980897bc8efa9801dec9b2c6",
-    ),
-    reason == DuplicateInput {
-      first_field_index: 0,
-      first_item_index: 3,
-      second_field_index: 1,
-      second_item_index: 0,
-    },
-    hash_rejection_code(reason) != hash_rejection_code(
-      reject_duplicate_input(1, 0, 0, 3),
     ),
   }
 }

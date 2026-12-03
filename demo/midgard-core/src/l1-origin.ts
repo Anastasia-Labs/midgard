@@ -81,7 +81,7 @@ export const parseL1OriginRecord = (
 export const formatL1Origin = (origin: L1Origin): string =>
   `${origin.slot}.${origin.blockHash}`;
 
-export type L1OriginOrderCheck =
+type L1OriginOrderCheck =
   | Readonly<{ ok: true }>
   | Readonly<{ ok: false; reason: string }>;
 

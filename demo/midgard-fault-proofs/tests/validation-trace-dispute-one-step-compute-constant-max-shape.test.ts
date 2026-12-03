@@ -74,7 +74,6 @@ import {
 import { BOND_LOVELACE } from "./support/validation-trace-dispute-open-scene.js";
 import {
   liveThread,
-  reportFit,
   threadOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
 
@@ -284,7 +283,7 @@ describe("validation-trace dispute: one-step resolution of a CEK step computing 
           cut,
         ]),
       );
-      const byCut = new Map<string, string[]>();
+      const cuts = new Set<string>();
       for (const { stage, hash, cbor } of prepared) {
         if (!scene.l1.signedCbors.has(hash)) continue;
         const fee = await landedMoveFee(scene, hash);
@@ -296,9 +295,9 @@ describe("validation-trace dispute: one-step resolution of a CEK step computing 
         const cut =
           stage === "resolve" ? cutOf.get(firstOutputAddress(cbor)) : stage;
         if (cut === undefined) throw new Error("a resolve move of no cut");
-        byCut.set(cut, [...(byCut.get(cut) ?? []), cbor]);
+        cuts.add(cut);
       }
-      expect([...byCut.keys()]).toEqual(
+      expect([...cuts]).toEqual(
         expect.arrayContaining([
           "reveal",
           "enter_resolution",
@@ -307,7 +306,6 @@ describe("validation-trace dispute: one-step resolution of a CEK step computing 
           "close",
         ]),
       );
-      for (const [cut, cbors] of byCut) reportFit(cut, cbors);
     },
     TIMEOUT,
   );

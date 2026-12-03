@@ -3,10 +3,7 @@ import {
   deriveMidgardForcedTxFaultEvidenceMaterial,
   type MidgardForcedTxProofSource,
 } from "@al-ft/midgard-core/codec";
-import {
-  isMidgardConsensusProfile,
-  MIDGARD_CONSENSUS_PROFILE_ID,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
@@ -28,7 +25,6 @@ import { insertableParts } from "./utils/statement-size.js";
 export const encodeForcedInclusionValueV1 = ({
   nativeTxCbor,
   verdict,
-  consensusProfile,
 }: ForcedInclusionValueV1Input): Effect.Effect<
   {
     readonly txId: Buffer;
@@ -40,16 +36,6 @@ export const encodeForcedInclusionValueV1 = ({
   DatabaseError
 > =>
   Effect.gen(function* () {
-    if (!isMidgardConsensusProfile(consensusProfile)) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: tableName,
-          message:
-            "Refusing to encode a forced transaction under a non-V1 consensus profile",
-          cause: "non-v1-profile",
-        }),
-      );
-    }
     // The source is read from the §5.1 envelope the tx-order mint
     // authenticated, so an order whose items do not decode still encodes; its
     // verdict is the machine's.

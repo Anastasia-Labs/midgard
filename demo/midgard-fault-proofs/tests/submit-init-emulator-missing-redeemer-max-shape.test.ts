@@ -19,7 +19,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -166,10 +165,6 @@ describe("missing-redeemer consensus-maximum observer shape", () => {
     expect(run.prepared.convicts).toBe(true);
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
     const outcome = await run.terminal();
-    console.log(
-      "MR max-shape conviction",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -206,10 +201,6 @@ describe("missing-redeemer consensus-maximum observer shape", () => {
     });
     expect(run.prepared.convicts).toBe(false);
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(false);
-    console.log(
-      "MR max-shape honest",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {
       refusedBy: "fraud_proofs/direct_script_derivation/claim_terminal",

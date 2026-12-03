@@ -2,18 +2,19 @@ const DEFAULT_CHUNK_CACHE_MAX_ENTRIES = 4;
 const DEFAULT_CHUNK_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const DEFAULT_CHUNK_CACHE_TTL_MS = 15_000;
 
-export type CachedChunkTransfer = {
+type CachedChunkTransfer = {
   readonly headerHashHex: string;
   readonly payloadBytes: Buffer;
-  readonly chunkHashes: (Buffer | undefined)[];
+  readonly chunkHashes: readonly Buffer[];
   readonly expiresAt: number;
 };
 
 /**
- * Short-lived bounded FIFO cache holding recently chunked DA payloads and their
- * precomputed per-chunk SHA-256 hashes across a burst of `payload-chunk` RPCs.
- * Callers must validate store liveness before serving cached chunks so pruned
- * or conflicted rows are never returned.
+ * Short-lived bounded FIFO cache of recently served DA payloads, so a burst of
+ * `payload-chunk` RPCs reads each payload once. An entry stored while answering
+ * a by-header request also keeps that payload's per-chunk SHA-256 manifest;
+ * otherwise its `chunkHashes` is empty. Callers must validate store liveness
+ * before serving cached chunks so pruned or conflicted rows are never returned.
  */
 export class BoundedChunkTransferCache {
   private readonly entries = new Map<string, CachedChunkTransfer>();
@@ -44,9 +45,9 @@ export class BoundedChunkTransferCache {
     headerHashHex: string,
     payloadHashHex: string,
     payloadBytes: Buffer,
-    chunkHashes: readonly (Buffer | undefined)[],
-  ): CachedChunkTransfer | undefined {
-    if (payloadBytes.length > this.maxBytes) return undefined;
+    chunkHashes: readonly Buffer[],
+  ): void {
+    if (payloadBytes.length > this.maxBytes) return;
     const now = Date.now();
     for (const [k, v] of this.entries) {
       if (v.expiresAt <= now) {
@@ -69,15 +70,13 @@ export class BoundedChunkTransferCache {
       this.entries.delete(oldest[0]);
       this.totalBytes -= oldest[1].payloadBytes.length;
     }
-    const entry: CachedChunkTransfer = {
+    this.entries.set(key, {
       headerHashHex,
       payloadBytes,
-      chunkHashes: [...chunkHashes],
+      chunkHashes,
       expiresAt: now + this.ttlMs,
-    };
-    this.entries.set(key, entry);
+    });
     this.totalBytes += payloadBytes.length;
-    return entry;
   }
 
   evictHeader(headerHashHex: string): void {

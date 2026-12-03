@@ -84,7 +84,6 @@ export const verifyWatcherUserEventScriptBinding = (input: {
   readonly blueprintBytes: Uint8Array;
 }): WatcherUserEventScriptBinding => {
   const { deploymentIdentity, blueprintBytes } = input;
-  assertVerifiedWatcherDeploymentIdentity(deploymentIdentity);
   const signed =
     userEventScriptsByDeploymentIdentity.get(deploymentIdentity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.userEventScripts");
@@ -311,7 +310,6 @@ export const readWatcherUserEventScriptBinding = (input: {
   readonly deploymentIdentity: VerifiedWatcherDeploymentIdentity;
 }): WatcherUserEventScriptBindingDescription => {
   const { binding, deploymentIdentity } = input;
-  assertVerifiedWatcherDeploymentIdentity(deploymentIdentity);
   const admitted = userEventScriptBindings.get(binding);
   if (
     admitted === undefined ||
@@ -337,7 +335,6 @@ export const assertVerifiedWatcherDeploymentIdentity = (
 export const watcherDeploymentProtocolScriptAuthority = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): WatcherDeploymentProtocolScriptAuthority => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
   return (
     protocolScriptAuthorityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.protocolScripts")

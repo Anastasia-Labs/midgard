@@ -125,7 +125,7 @@ const mpfSparseChildrenRoot = (
   return Buffer.from(level[0]!);
 };
 
-export type FraudProofCatalogueMpfEntry = {
+type FraudProofCatalogueMpfEntry = {
   readonly path: Buffer;
   readonly valueHash: Buffer;
 };

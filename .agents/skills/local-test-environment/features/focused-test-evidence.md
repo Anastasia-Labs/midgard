@@ -8,7 +8,7 @@
 
 ## How to get to it (user POV)
 
-Use `node scripts/contrib.mjs test --package midgard-node --file tests/validation-worker-pool.test.ts`.
+Use `node scripts/contrib.mjs test --package mg-sequencer --file tests/validation-worker-pool.test.ts`.
 Read the [suite procedure](../references/running-suites.md) before executing.
 
 ## Driving it with contrib

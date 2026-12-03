@@ -1,6 +1,6 @@
 /**
  * The hand-off of a checked transaction to the pending pool. `/submit` and
- * `/peer/txs` both admit through it once `transaction-admission.ts`'s checks
+ * peer gossip both admit through it once `transaction-admission.ts`'s checks
  * passed.
  */
 import { Effect, Either, Option, Runtime } from "effect";

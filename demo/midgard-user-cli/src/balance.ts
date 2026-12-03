@@ -5,11 +5,10 @@
  * `txHash#outputIndex` outRef for use with `withdraw` or inspection.
  */
 import { type MidgardUtxo } from "@al-ft/lucid-midgard";
-import { type Network } from "@lucid-evolution/lucid";
 
 import { type UserCliDeps } from "./deps.js";
-import { loadUserDeployment } from "./manifest.js";
-import { parseAddress, parseNetwork, refuse } from "./options.js";
+import { resolveL2Session } from "./l2.js";
+import { parseAddress, refuse } from "./options.js";
 import {
   hasSeedCliOptions,
   resolveSeedPhrase,
@@ -95,42 +94,12 @@ export const runBalance = async (
   const hasSeed = hasSeedCliOptions(options);
   if (hasAddress === hasSeed)
     refuse(
-      "Give either --address <bech32> or a wallet seed source (--wallet-seed-phrase-env / --seed-env / --wallet-seed-phrase-file / --seed-file), not both.",
+      "Give either --address <bech32> or a wallet seed source (--wallet-seed-phrase-env / --wallet-seed-phrase-file), not both.",
     );
   const seedPhrase = hasSeed
     ? resolveSeedPhrase(seedSourceOf(options), deps.env)
     : undefined;
-  const explicitNetwork =
-    options.network === undefined
-      ? undefined
-      : parseNetwork(options.network, "--network");
-  const deployment =
-    options.manifest !== undefined
-      ? await loadUserDeployment(options.manifest)
-      : undefined;
-  if (
-    explicitNetwork !== undefined &&
-    deployment !== undefined &&
-    deployment.network !== explicitNetwork
-  )
-    refuse(
-      `--network ${explicitNetwork} does not match manifest network ${deployment.network}.`,
-    );
-
-  const provider = await deps.connectL2(options.nodeEndpoint);
-  const protocolInfo = await provider.getProtocolInfo();
-  if (
-    deployment !== undefined &&
-    protocolInfo.hubOraclePolicyId !== deployment.hubOraclePolicyId
-  )
-    refuse(
-      `The node serves hubOraclePolicyId ${protocolInfo.hubOraclePolicyId ?? "(none reported)"}, not this manifest's ${deployment.hubOraclePolicyId}.`,
-    );
-
-  const network: Network =
-    explicitNetwork ??
-    deployment?.network ??
-    parseNetwork(protocolInfo.network, "node protocol-info network");
+  const { provider, network } = await resolveL2Session(options, deps);
   const address =
     options.address !== undefined
       ? parseAddress(options.address, "--address", network)

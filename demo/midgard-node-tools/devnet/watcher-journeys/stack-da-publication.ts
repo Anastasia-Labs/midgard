@@ -107,13 +107,12 @@ export class StackDaRefusalNotObserved extends Error {
 
 /**
  * Committee reject codes about how the payload was delivered rather than
- * what it holds: another deployment, another payload schema, or a payload
- * over the committee's size bound. A refusal on one of them says nothing
+ * what it holds: another deployment or a payload over the committee's size
+ * bound. A refusal on one of them says nothing
  * about the committee's judgement of the family's fault.
  */
 const DELIVERY_REJECT_CODES: ReadonlySet<string> = new Set([
   "deployment_fingerprint_mismatch",
-  "payload_schema_version_mismatch",
   "payload_too_large",
 ]);
 
@@ -216,7 +215,7 @@ export const classifyStackDaRemoval = async (input: {
   };
 };
 
-export type StackDaPublicationPorts = {
+type StackDaPublicationPorts = {
   readTarget(): Promise<StackDaTarget>;
   /**
    * What the block is to the drill. A history block that merged was

@@ -153,8 +153,5 @@ describe("fieldPreimageLengthMismatch forced rejection of a field outside the la
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape out-of-layout field (index 2^63, proof depth ${MAXIMUM_PROOF_STEP_COUNT.toString()}): step-02 mem=${authenticated.measurement.executionMemory.toString()} cpu=${authenticated.measurement.executionSteps.toString()}; step-03 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
   }, 600_000);
 });

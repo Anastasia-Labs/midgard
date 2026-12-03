@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
@@ -184,7 +183,6 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
         kind: "manifest",
         hubOraclePolicyId,
         path: configuredManifest.path,
-        consensusProfile: configuredManifest.manifest.consensusProfile,
         l1Finality: configuredManifest.manifest.l1Finality,
         manifest: configuredManifest.manifest,
       },
@@ -231,7 +229,6 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
     contracts: resolvedContracts,
     identity: {
       kind: "derived",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       l1SlotConfig,
     },
   };
@@ -258,10 +255,7 @@ class MidgardContractRuntime extends Effect.Service<MidgardContractRuntime>()(
 export class MidgardContracts extends Effect.Service<MidgardContracts>()(
   "MidgardContracts",
   {
-    effect: Effect.map(MidgardContractRuntime, ({ contracts, identity }) => ({
-      ...contracts,
-      consensusProfile: identity.consensusProfile,
-    })),
+    effect: Effect.map(MidgardContractRuntime, ({ contracts }) => contracts),
     dependencies: [MidgardContractRuntime.Default],
   },
 ) {}

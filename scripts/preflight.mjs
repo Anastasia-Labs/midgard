@@ -4,9 +4,6 @@
 // the base branch. `--list` prints the checks a change selects; the check
 // registry is scripts/preflight/registry.mjs.
 //
-// usage: node scripts/preflight.mjs [--strict | --pre-push] [--base <ref>]
-//                                   [--full] [--list] [--json]
-//        node scripts/preflight.mjs --run <check-id> [--run <check-id>...] [--list]
 // Exit 0 all passed, 1 a check failed, 2 usage error, 3 a check was skipped
 // for a missing capability and nothing failed.
 

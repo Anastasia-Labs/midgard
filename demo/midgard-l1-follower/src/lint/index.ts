@@ -7,6 +7,5 @@ export {
   declaredTables,
   lintSchema,
   type SchemaLintProblem,
-  TABLE_CLASSES,
   type TableClass,
 } from "../schema/lint.js";

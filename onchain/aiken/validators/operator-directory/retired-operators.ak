@@ -134,7 +134,7 @@ validator mint(
         expect Some(retired_operator_anchor_element_output) = outputs
           |> list.at(retired_operator_anchor_element_output_index)
 
-        // 3. Removal of the retiried operator's node from the linked list
+        // 3. Removal of the retired operator's node from the linked list
         //    must be valid.
         {
           let

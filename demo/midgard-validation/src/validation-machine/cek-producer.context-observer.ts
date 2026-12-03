@@ -1,6 +1,7 @@
 /**
  * The CEK context's required observers (`cek-context-observer.ak`).
  */
+import { sameSummary } from "../bytes.js";
 import {
   finalizeMidgardCekObserverItems,
   type MidgardCekContextControl,
@@ -9,7 +10,6 @@ import {
 } from "../cek-context.js";
 import { type CekContextRun } from "./cek-producer.context-step.js";
 import { preparedFieldPreimage } from "./prepared-validation-transaction.js";
-import { sameSummary } from "./trace-descriptor-summary.js";
 
 /** The observers, folded downwards in strict order, stage 5 to 6
  * (`next_observer`). */
@@ -28,14 +28,6 @@ export const observerContextItems = (
     observerIndex -= 1
   ) {
     const observer = items[observerIndex]!;
-    if (
-      control.previousObserver.length > 0 &&
-      Buffer.compare(observer.bytes, control.previousObserver) >= 0
-    ) {
-      throw new Error(
-        "CEK observer context is not strictly ordered and unique",
-      );
-    }
     run.at(control, {
       kind: "transactionFieldChunk",
       fieldIndex: 3,

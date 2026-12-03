@@ -1,4 +1,4 @@
-import { encodeCbor, MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 
 import { encodeMidgardCekPlutusData } from "../../src/cek-constant.js";
@@ -160,7 +160,6 @@ export const txFuzzScenario = async (seed: number): Promise<TxFuzzScenario> => {
     returnsUnit,
     redeemer,
     event: {
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
       canonicalTransactionCbor: transaction.txCbor,
       ledgerWitnessEntries,

@@ -151,7 +151,7 @@ Transport responsibilities:
 - Store an immutable staging record before any signature is produced.
 - Return deterministic status for duplicate submissions.
 - Reject conflicting bytes for a `header_hash` that this node has already signed.
-- Apply peer scoring, rate limits, and backpressure before expensive validation.
+- Bound inbound streams per peer and request sizes before expensive validation.
 
 ### Public Retained-DA Listener
 
@@ -349,7 +349,6 @@ Coordinator responsibilities:
 - Submit one or more `AddSignatures` transactions until the datum's `attestation_count` reaches the threshold.
 - Submit `ApplyToStateQueue`, reading the DA bond pool (re-fetched for every build) as a reference input, to burn `DAAT || header_hash` and set the state-queue `Attested` commitment hash. While the pool is under-backed, withdrawing, or unreadable, the coordinator backs off: it logs `da_bond_pool_apply_backoff` with the reason, reports the header as not posted, keeps running, and tries again on the next reconcile. A pool outref spent by a top-up or slash between the fetch and submission is a recoverable race and is retried with a fresh build, within the bounded race-recovery retries. An Apply that cannot land before the header's attestation timeout lapses: the block can then be removed as unattested, with no DA slash, and while it is the queue head the state queue refuses every Append until it is removed.
 - Read the DA bond pool after every tick and before every Apply (only with L1 submission enabled; `--once` does not read it). A pool that backs less than one DA bond or is `Withdrawing` cannot back an attestation, so it is a readiness reason and `/readyz` returns 503: `da_bond_pool_backing_short: backing=<lovelace>, required=<da_bond_lovelace>, checkedAt=<iso>` and `da_bond_pool_withdrawing: unlockAt=<posix ms>, checkedAt=<iso>`. Each transition is one JSON event on stderr: `da_bond_pool_backing_short` / `da_bond_pool_backing_restored` and `da_bond_pool_withdrawing` / `da_bond_pool_bonded`, with the string fields `backing`, `required`, `unlockAt` (while withdrawing) and `checkedAt`. The first read reports only a short or withdrawing pool. A failed read emits `da_bond_pool_read_failed` once per run of failures and keeps the last good read's reasons. No metric is exported. Operators top up, and the owner quorum withdraws, with the node's `da-bond` commands ([guide](../../mg-sequencer/docs/da-bond-commands.md)).
-- Gossip the final attestation transaction references through the DA libp2p network.
 
 The coordinator is not trusted for data availability.
 It only transports signatures and submits L1 transactions.
@@ -372,6 +371,7 @@ Required GossipSub topics:
 Required request-response protocols:
 
 ```text
+/midgard/{deployment_fingerprint}/da/capabilities/1
 /midgard/{deployment_fingerprint}/da/payload-submit/1
 /midgard/{deployment_fingerprint}/da/payload-by-header/1
 /midgard/{deployment_fingerprint}/da/payload-chunk/1
@@ -715,18 +715,18 @@ Malformed payload:
 
 Wrong root or header mismatch:
 
-- Store optional forensic record.
+- Keep the payload record with terminal status `root_mismatch` (or `malformed_da`).
 - Do not sign.
 - Expose conflict status for operators and monitors.
 
 Duplicate payload:
 
-- Return the existing metadata and signature if already signed.
+- Return status `duplicate`; the signature is served by `attestations-by-header`.
 - Do not rewrite immutable bytes.
 
 Conflicting payload for same header:
 
-- Mark `conflicting_payload`.
+- Mark the record `conflicted` (`conflicting_bytes`).
 - Continue making any already signed canonical payload retrievable over libp2p.
 - Do not sign a second payload for the same header.
 - Alert operators and watchers.
@@ -756,36 +756,10 @@ Retention expiry:
 
 ## Observability
 
-Required metrics:
-
-- `da_payloads_received_total`.
-- `da_payloads_signed_total`.
-- `da_payloads_rejected_total{reason}`.
-- `da_payload_bytes_stored`.
-- `da_header_reconstruction_seconds`.
-- `da_l1_header_match_seconds`.
-- `da_signature_broadcast_total{target,status}`.
-- `da_libp2p_payload_requests_total{status}`.
-- `da_libp2p_payload_bytes_total`.
-- `da_libp2p_peers_connected`.
-- `da_libp2p_gossip_messages_total{topic,status}`.
-- `da_retention_expiring_payloads`.
-- `da_storage_free_bytes`.
-- `da_signer_available`.
-- `da_ready`.
-
-Required alerts:
-
-- Valid payload cannot be stored.
-- Payload is stored but cannot be retrieved over libp2p.
-- L1 header observed but payload missing.
-- Payload waits too long for L1 header.
-- Reconstructed header does not match L1 header.
-- Conflict for a header hash.
-- Signer key unavailable.
-- Signature broadcast fails repeatedly.
-- Retention deadline is close while block is still in challenge window.
-- Libp2p payload request error rate exceeds threshold.
+The node exports no metrics. Operators act on the `/readyz` reasons (see
+[Readiness reasons](#readiness-reasons)) and on the JSON events on stderr
+named in this document. The retention deadline alert is the opt-in, log-only
+`DA_RETENTION_ALERT_THRESHOLD_MS`.
 
 ## Implementation Status
 
@@ -801,7 +775,6 @@ Production work remains for committee accountability and operations:
 - publish signed deployment manifests and committee operator runbooks;
 - exercise multi-member threshold behavior, failover, rollback, restart, and
   retention in clean preprod acceptance;
-- integrate the full required metric/alert catalogue; retention deadline reporting and the opt-in deadline alert (`DA_RETENTION_ALERT_THRESHOLD_MS`) already exist;
 - define signed incident evidence for unavailable or conflicting data; and
 - verify the independent watcher/challenger consumes retained proof material
   and completes supported workflows before the maturity deadline. The runtime

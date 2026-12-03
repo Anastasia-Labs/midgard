@@ -733,7 +733,7 @@ fn ri_finalize_accepts(
   descriptor_cbor: ByteArray,
   facts_terminal: lop.LedgerOutputProofControlV1,
 ) -> Bool {
-  let (tx, key) = ri_tx_and_key()
+  let (tx, _) = ri_tx_and_key()
   let Pair(pre, pre_cbor) = ri_pre(descriptor_cbor, facts_terminal)
   let proof_source = submitted_source(tx)
   let signer_frontier = signer_frontier_for_tx(tx)

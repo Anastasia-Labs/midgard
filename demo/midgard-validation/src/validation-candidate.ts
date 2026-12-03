@@ -16,40 +16,12 @@ import type {
 import type { PhaseAValidatedTx } from "./types.js";
 import { mintToValueDelta, sumMidgardValues } from "./value-accounting.js";
 
-const DEFAULT_ADDRESS_CACHE_MAX_ENTRIES = 4_096;
+const ADDRESS_CACHE_MAX_ENTRIES = 4_096;
 type AddressProjection = {
   readonly text: string;
   readonly protected: boolean;
 };
 const addressProjectionCache = new Map<string, AddressProjection>();
-let addressCacheMaxEntries = DEFAULT_ADDRESS_CACHE_MAX_ENTRIES;
-let addressCacheHits = 0;
-let addressCacheMisses = 0;
-let addressCacheEvictions = 0;
-
-export const phaseAAddressCacheStats = (): {
-  readonly size: number;
-  readonly maxEntries: number;
-  readonly hits: number;
-  readonly misses: number;
-  readonly evictions: number;
-} => ({
-  size: addressProjectionCache.size,
-  maxEntries: addressCacheMaxEntries,
-  hits: addressCacheHits,
-  misses: addressCacheMisses,
-  evictions: addressCacheEvictions,
-});
-
-export const resetPhaseAAddressCache = (
-  maxEntries = DEFAULT_ADDRESS_CACHE_MAX_ENTRIES,
-): void => {
-  addressProjectionCache.clear();
-  addressCacheMaxEntries = Math.max(1, Math.floor(maxEntries));
-  addressCacheHits = 0;
-  addressCacheMisses = 0;
-  addressCacheEvictions = 0;
-};
 
 const projectAddress = (address: Buffer): AddressProjection => {
   const cacheKey = address.toString("hex");
@@ -57,7 +29,6 @@ const projectAddress = (address: Buffer): AddressProjection => {
   if (cached !== undefined) {
     addressProjectionCache.delete(cacheKey);
     addressProjectionCache.set(cacheKey, cached);
-    addressCacheHits += 1;
     return cached;
   }
 
@@ -73,15 +44,8 @@ const projectAddress = (address: Buffer): AddressProjection => {
         : `foreign-network:${cacheKey}`,
     protected: decoded.protected,
   } satisfies AddressProjection;
-  addressCacheMisses += 1;
-  if (addressProjectionCache.size >= addressCacheMaxEntries) {
-    const oldestKey = addressProjectionCache.keys().next().value as
-      | string
-      | undefined;
-    if (oldestKey !== undefined) {
-      addressProjectionCache.delete(oldestKey);
-      addressCacheEvictions += 1;
-    }
+  if (addressProjectionCache.size >= ADDRESS_CACHE_MAX_ENTRIES) {
+    addressProjectionCache.delete(addressProjectionCache.keys().next().value!);
   }
   addressProjectionCache.set(cacheKey, projection);
   return projection;
@@ -110,13 +74,14 @@ export const midgardOutRefToCborHex = (outRef: MidgardOutRef): string =>
 export const ledgerOutputToCbor = (output: MidgardLedgerOutput): Buffer =>
   encodeMidgardTxOutput(ledgerOutputToTxOutput(output));
 
-const hashHexes = (hashes: readonly Buffer[]): readonly string[] =>
-  hashes.map((hash) => hash.toString("hex"));
+const EMPTY_HASH_HEXES: readonly string[] = [];
+
+export const hashHexes = (hashes: readonly Buffer[]): readonly string[] =>
+  hashes.length === 0
+    ? EMPTY_HASH_HEXES
+    : hashes.map((hash) => hash.toString("hex"));
 
 const mintPolicyHashHexes = (tx: MidgardLedgerTx): readonly string[] => {
-  if (tx.mint.assets.length === 0) {
-    return [];
-  }
   const seen = new Set<string>();
   const policyIds: string[] = [];
   for (const asset of tx.mint.assets) {
@@ -177,7 +142,7 @@ export const buildPhaseAValidatedTx = ({
       sourceKind,
       txCbor,
       arrivalSeq,
-      createdAt: new Date(createdAt.getTime()),
+      createdAt,
     },
     graph: {
       spentOutRefHexes: ledgerTx.spendInputs.map(midgardOutRefToCborHex),

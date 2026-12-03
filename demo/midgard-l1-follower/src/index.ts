@@ -134,19 +134,12 @@ export {
   createIntentReconciler,
   type IntentReconciler,
   type IntentReconcilerOptions,
-  liveAction,
   type ReconcileAction,
   type ReconciledIntent,
   type ReconcileReport,
-  settledAction,
   type SubmitOutcome,
 } from "./intents/reconcile.js";
-export {
-  INTENT_EVENT_KINDS,
-  INTENT_SCHEMA_NAMESPACE,
-  type IntentEventKind,
-  intentSchema,
-} from "./intents/schema.js";
+export { type IntentEventKind, intentSchema } from "./intents/schema.js";
 export {
   deriveIntentStatusesIn,
   deriveIntentStatusIn,
@@ -162,8 +155,6 @@ export {
   type SubmitHoldReason,
 } from "./intents/submit.js";
 export {
-  isLiveStatus,
-  LIVE_INTENT_STATUSES,
   readWalletViewIn,
   type WalletView,
   walletView,
@@ -182,11 +173,11 @@ export {
   intersectionFailure,
   originAnchor,
   type OriginConfig,
-  originMatches,
   type OriginStart,
   type OriginStartOptions,
   type ProtocolInitStatus,
   protocolInitStatus,
+  recordedOriginHold,
   startFromOrigin,
 } from "./origin.js";
 export { openPostgresFactStore, type PostgresConnection } from "./postgres.js";
@@ -221,7 +212,6 @@ export {
 export { armExitDeadline, ROLE_EXIT_DEADLINE_MS } from "./role-exit.js";
 export {
   classifyRoleFailure,
-  CONNECTION_ERRNOS,
   type ConnectionErrno,
   type RoleFailureClass,
 } from "./role-failure.js";
@@ -238,10 +228,7 @@ export {
   FollowerSchemaError,
   type SchemaSet,
 } from "./schema/apply.js";
-export {
-  FOLLOWER_SCHEMA_NAMESPACE,
-  followerSchema,
-} from "./schema/follower-schema.js";
+export { followerSchema } from "./schema/follower-schema.js";
 export {
   type Dialect,
   type DialectName,
@@ -260,7 +247,6 @@ export {
   postgresDialect,
 } from "./sql/postgres-backend.js";
 export {
-  INSTANCE_LOCK_REACQUIRE_BUDGET_MS,
   INSTANCE_LOCK_RECONNECT_INITIAL_MS,
   INSTANCE_LOCK_RECONNECT_MAX_MS,
   InstanceLockFailedError,
@@ -271,11 +257,7 @@ export {
   type PostgresInstanceLockIdentity,
   type PostgresInstanceLockTimers,
 } from "./sql/postgres-instance-lock.js";
-export {
-  openSqliteBackend,
-  sqliteDialect,
-  writerLeasePath,
-} from "./sql/sqlite-backend.js";
+export { openSqliteBackend, writerLeasePath } from "./sql/sqlite-backend.js";
 export { openSqliteFactStore } from "./sqlite.js";
 export type { ApplyRejection, BlockApplied } from "./store/apply.js";
 export type {
@@ -315,7 +297,6 @@ export {
   type PlainOutputsRead,
 } from "./store/plain-outputs.js";
 export {
-  CHECKPOINT_INTERVAL,
   type PruneFloorLag,
   type PruneResult,
   ROLLBACK_LOG_ROWS,
@@ -343,11 +324,7 @@ export {
   type UtxoFilter,
   type UtxoRead,
 } from "./store/reads.js";
-export {
-  RESET_CLASSES,
-  type ResetResult,
-  resetToOrigin,
-} from "./store/reset.js";
+export { type ResetResult, resetToOrigin } from "./store/reset.js";
 export type { RewindNoop, Rewound } from "./store/rewind.js";
 export { type RewindsSince, rewindsSinceIn } from "./store/rewinds-since.js";
 export type { SeedCursorMoved, SeedOutput, SeedResult } from "./store/seed.js";

@@ -1,4 +1,4 @@
-import { encodeCbor, MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -97,7 +97,6 @@ describe("phase B validation", () => {
     const trace = await Effect.runPromise(
       buildDeterministicValidationMachineTrace({
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
         sourceKind: "normal",
         blockTimeMs: 1_750_000_000_000,

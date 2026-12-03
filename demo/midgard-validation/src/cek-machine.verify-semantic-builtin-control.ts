@@ -11,6 +11,8 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
+import { sameConstantType } from "./cek-builtin.argument-kinds.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import {
   type MidgardCekConstantType,
@@ -26,10 +28,7 @@ import {
   mapConversionControlIsWellFormed,
   sameState,
 } from "./cek-machine.midgard-cek-builtin-argument-count.js";
-import {
-  type MidgardCekCoreStepWitness,
-  sameBytes,
-} from "./cek-machine.midgard-cek-core-step-witness.js";
+import { type MidgardCekCoreStepWitness } from "./cek-machine.midgard-cek-core-step-witness.js";
 import {
   constantParts,
   dataNodeSummary,
@@ -192,23 +191,6 @@ export const verifySemanticBuiltinControl = (
     );
   }
   return false;
-};
-
-export const sameConstantType = (
-  left: MidgardCekConstantType,
-  right: MidgardCekConstantType,
-): boolean => {
-  if (left.kind !== right.kind) return false;
-  if (left.kind === "list" && right.kind === "list") {
-    return sameConstantType(left.element, right.element);
-  }
-  if (left.kind === "pair" && right.kind === "pair") {
-    return (
-      sameConstantType(left.first, right.first) &&
-      sameConstantType(left.second, right.second)
-    );
-  }
-  return true;
 };
 
 export const sameDataSummary = (

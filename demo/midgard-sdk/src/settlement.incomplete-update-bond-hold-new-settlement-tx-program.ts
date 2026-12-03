@@ -35,7 +35,7 @@ import {
   UnresolvedError,
   type UpdateBondHoldNewSettlementTxParams,
 } from "./settlement.incomplete-attach-resolution-claim-tx-program.js";
-import { EventSettlementMembershipProof } from "./transition-trace.js";
+import { type RawRootMembershipProof } from "./transition-trace.js";
 import { completeTxWithLocalUPLCEvalProgram } from "./tx-completion.js";
 import {
   requireInputIndex,
@@ -55,13 +55,6 @@ import {
   WithdrawalUTxO,
 } from "./user-events/withdrawal.js";
 
-/**
- * ActiveOperators Node
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
 export const incompleteUpdateBondHoldNewSettlementTxProgram = (
   lucid: LucidEvolution,
   params: UpdateBondHoldNewSettlementTxParams,
@@ -288,7 +281,7 @@ export const fetchUserEventRefUTxO = (
 export type DisproveResolutionClaimParams = {
   settlementAddress: string;
   resolutionClaimOperator: string;
-  membershipProof: EventSettlementMembershipProof;
+  membershipProof: RawRootMembershipProof;
   hubOracleValidator: AuthenticatedValidator;
   schedulerScriptAddress: string;
   schedulerPolicyId: string;

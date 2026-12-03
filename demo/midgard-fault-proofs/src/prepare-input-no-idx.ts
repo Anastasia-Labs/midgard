@@ -25,9 +25,7 @@
  * {@link prepareInputNoIdxFromCanonicalEvidence} routes provenance through
  * `assertSecurityGradeEvidenceV1` and the native inclusion root through
  * `assertNativeInclusionRootAuthenticatedV1`
- * (`src/evidence/prepare-from-evidence.ts`). The `--midgard-node-url` and
- * `--transactions` entry points below are the operator-diagnostic rehearsal
- * routes and are labelled as such; they can never mint a security-grade claim.
+ * (`src/evidence/prepare-from-evidence.ts`).
  *
  * **Valid-block negative.** A transaction input that really exists cannot be
  * prepared: {@link InputNoIdxRejection} `input_exists_in_producing_tx` is
@@ -47,13 +45,7 @@ export {
   type PreparedInputNoIdxProofFit,
 } from "./prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
 export { prepareInputNoIdxFromCanonicalEvidence } from "./prepare-input-no-idx.prepare-input-no-idx-from-canonical-evidence.js";
-export {
-  type PrepareInputNoIdxCliConfig,
-  prepareInputNoIdxFromFile,
-  type PrepareInputNoIdxFromFileConfig,
-  prepareInputNoIdxFromNode,
-  prepareInputNoIdxFromTransactions,
-} from "./prepare-input-no-idx.prepare-input-no-idx-from-transactions.js";
+export { prepareInputNoIdxFromTransactions } from "./prepare-input-no-idx.prepare-input-no-idx-from-transactions.js";
 export {
   INPUT_NO_IDX_EVIDENCE_SCHEMA_VERSION,
   InputNoIdxRejection,

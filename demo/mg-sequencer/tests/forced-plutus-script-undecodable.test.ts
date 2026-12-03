@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import {
   encodeMidgardFieldPreimage,
   encodeMidgardForcedTxCanonical,
@@ -125,7 +124,6 @@ describe.each(SHAPES)(
             LEDGER.map((e) => [e.outRef, e.output] as const),
           ),
           blockTime: new Date(1_750_000_000_000),
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           validation: {
             l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
             expectedNetworkId: 0n,

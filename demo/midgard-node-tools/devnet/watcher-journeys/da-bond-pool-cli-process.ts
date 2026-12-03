@@ -1,5 +1,5 @@
 /**
- * The real `midgard-node da-bond` CLI behind the live pooled DA bond
+ * The real `mg-sequencer da-bond` CLI behind the live pooled DA bond
  * journey's pool transactions. Each transaction is a
  * chain of processes: `da-bond status`, then `da-bond top-up`, or
  * `da-bond withdraw <step> --build-unsigned`, one `da-bond witness` per key
@@ -102,14 +102,14 @@ export class DaBondCliProcessError extends Error {
   }
 }
 
-export type DaBondPoolCliTx = Readonly<{
+type DaBondPoolCliTx = Readonly<{
   txId: string;
   cli: DaBondCliSubmitEvidence;
   /** The submitting process's stdout object. */
   output: Readonly<Record<string, unknown>>;
 }>;
 
-export type DaBondPoolWithdrawKey = Readonly<{ role: string; seed: string }>;
+type DaBondPoolWithdrawKey = Readonly<{ role: string; seed: string }>;
 
 /**
  * The da-bond CLI over one deployment. `confirm` is the adapter's own chain

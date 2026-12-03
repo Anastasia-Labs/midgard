@@ -1,28 +1,14 @@
 /**
- * `native-script-decoding` envelope/frontier measurement suite.
- *
- * This file runs FIRST in the family's §9 build order because its step-02
- * check is the one place the offchain wave can still escalate:
- * the step-02 redeemer is the family's only step whose worst admissible
- * instance stacks three MPF membership openings, a full block header and a
- * forced leaf into one redeemer. If that worst case cannot fit the 16,384-byte
- * L1 fault-proof envelope, the fix is an on-chain format change on the wave
- * branch — a completeness finding to escalate, never something to absorb
- * offchain. Every other chart here feeds the §5.2 segment planner its byte
- * frontiers.
- *
- * Methodology is inherited from `submit-init-emulator-max-proof-fit.test.ts`:
- * measure a real instance at branch depth 0 and at the grinded adversarial
- * depth, derive the constant marginal cost per further branch level from the
- * difference, and turn the envelope into an exact exhaustion depth. The
- * conclusion for work-bounded axes is to record that
- * a 2^128 adversary can exhaust the envelope, do not pretend safety.
- *
- * Everything here is `Data.to` byte measurement plus blueprint arithmetic; no
- * transaction is evaluated, so this file does not pay the wasm UPLC heap tax
- * its emulator siblings isolate against. The redeemer-to-transaction gap is
- * covered by `STEP_TX_OVERHEAD_ALLOWANCE_BYTES` below and re-measured against
- * complete signed transactions by the §8.2(4–7) emulator journeys.
+ * native-script-decoding envelope and frontier charts, in the
+ * native-script-decoding-envelope.step-*.ts files imported below. They are pure
+ * Data.to byte measurement plus blueprint arithmetic; no transaction is
+ * evaluated. Step 02's redeemer stacks three MPF membership openings, a full
+ * block header and a forced leaf: if its worst admissible instance cannot fit
+ * the 16,384-byte L1 envelope, the fix is an on-chain format change, not an
+ * offchain workaround. The other charts give the segment planner its byte
+ * frontiers. On work-bounded axes the charts record that a 2^128 adversary can
+ * exhaust the envelope rather than claim safety. The redeemer-to-transaction
+ * gap is STEP_TX_OVERHEAD_ALLOWANCE_BYTES in the step-01 file.
  */
 
 import "./native-script-decoding-envelope.step-01-redeemer-envelope-chart-both-carriages.js";

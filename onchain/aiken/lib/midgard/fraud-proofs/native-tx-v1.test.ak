@@ -22,8 +22,7 @@ use midgard/fraud_proofs/native_tx/compact.{
   decode_native_tx_witness_set_compact, encode_native_tx_body_compact,
   encode_native_tx_compact_v1, encode_native_tx_field_preimage_lengths_v1,
   encode_native_tx_proof_source_v1, encode_native_tx_witness_set_compact,
-  ledger_tx_size_v1, native_tx_canonical_size_v1, native_tx_compact_view,
-  native_tx_full_hash_v1, native_tx_id_for_version,
+  ledger_tx_size_v1, native_tx_compact_view, native_tx_id_for_version,
   native_tx_proof_commitment_v1, verify_native_tx_compact_cbor_v1,
   verify_native_tx_proof_source_v1,
 }
@@ -76,9 +75,6 @@ const n02_transaction_id =
 
 const n07_proof_commitment =
   #"6098051d537cd423d8ffa675dbbb4ee35f0887f425ac7176538ead2ae0e3aa0f"
-
-const n09_full_hash =
-  #"6ec61742dd40776937e3ac415cf38bd14fcbe812dca95986872fba885e4bd108"
 
 fn sample_compact() -> NativeTxCompact {
   NativeTxCompact {
@@ -182,37 +178,17 @@ test v1_network_id_adjacent_unknown_rejects() fail {
   native_codec.expect_network_id(2) == 2
 }
 
-test v1_n11_validity_code_and_plutus_constructor_bijection_is_exact() {
+test v1_n11_validity_code_bijection_is_exact() {
   and {
     native_codec.validity_from_code(0) == TxIsValid,
     native_codec.validity_from_code(1) == TxIsInvalid,
     native_codec.validity_to_code(TxIsValid) == 0,
     native_codec.validity_to_code(TxIsInvalid) == 1,
-    builtin.serialise_data(native_codec.validity_to_plutus_data(TxIsValid)) == #"d87980",
-    builtin.serialise_data(native_codec.validity_to_plutus_data(TxIsInvalid)) == #"d87a80",
-    native_codec.validity_from_plutus_data(
-      native_codec.expect_deserialise(#"d87980"),
-    ) == TxIsValid,
-    native_codec.validity_from_plutus_data(
-      native_codec.expect_deserialise(#"d87a80"),
-    ) == TxIsInvalid,
   }
 }
 
 test v1_n11_negative_validity_code_rejects() fail {
   native_codec.validity_from_code(-1) == TxIsValid
-}
-
-test v1_n11_adjacent_validity_code_and_constructor_rejects() fail {
-  native_codec.validity_from_plutus_data(
-    native_codec.expect_deserialise(#"d87b80"),
-  ) == TxIsInvalid
-}
-
-test v1_n11_non_nullary_validity_constructor_rejects() fail {
-  native_codec.validity_from_plutus_data(
-    native_codec.expect_deserialise(#"d8798100"),
-  ) == TxIsValid
 }
 
 test v1_n11_noncanonical_compact_validity_code_rejects() fail {
@@ -438,13 +414,11 @@ test v1_n07_n09_proof_source_and_full_hash_exact_vector() {
     ) == n07_proof_commitment,
     ledger_tx_size_v1(verified.tx_compact.body, lengths) == 96,
     encode_native_tx_witness_set_compact(witness_set) == n05_compact_witness_cbor,
-    native_tx_full_hash_v1(n01_canonical_full_cbor) == n09_full_hash,
     native_tx_proof_commitment_v1(
       source.compact_cbor,
       source.witness_set_compact_cbor,
       #"89020101010101010101",
     ) != n07_proof_commitment,
-    native_tx_full_hash_v1(bytearray.concat(n01_canonical_full_cbor, #"00")) != n09_full_hash,
   }
 }
 
@@ -612,10 +586,6 @@ test v1_field_preimage_lengths_encode_scripts_before_address_witnesses() {
 
 test v1_transaction_id_matches_typescript_domain_vector() {
   native_tx_id_for_version(native_tx_version_v1, #"80") == #"7d3e96630caf36e88e59bd85692050f6f69c0be4b28550e1671b9fd1942bdd0c"
-}
-
-test v1_full_transaction_hash_matches_typescript_domain_vector() {
-  native_tx_full_hash_v1(#"80") == #"00039b53f81dc1d7d1e55c12c2369f2cbe7aa4c2943f990ddf7faee2377b3178"
 }
 
 test long_bytearray_serialisation_matches_typescript_chunking() {
@@ -1039,71 +1009,6 @@ test v1_witness_fields_committed_field_preimages_verify() {
       script_preimage,
     ),
   }
-}
-
-test v1_witness_fields_bundle_reveals_all_nine_fields_exactly() {
-  let witnesses = [fixture_addr_witness_1(), fixture_addr_witness_2()]
-  let scripts = [fixture_script_native(), fixture_script_plutus()]
-  let script_preimage = encode_script_witness_preimage(scripts)
-  let addr_preimage = encode_address_witness_preimage(witnesses)
-  let (tx_id, commitment, compact_cbor, witness_set_cbor, lengths_cbor) = fixture_witness_proof_source(
-    witnesses,
-    scripts,
-    bytearray.length(script_preimage),
-    bytearray.length(addr_preimage),
-  )
-  transaction.verify_midgard_transaction_field_preimages_v1(
-    tx_id,
-    commitment,
-    compact_cbor,
-    witness_set_cbor,
-    lengths_cbor,
-    [
-      #"80", #"80", #"80", #"80", #"80", #"80", script_preimage, addr_preimage,
-      #"80",
-    ],
-  )
-}
-
-test v1_mint_empty_map_raw_preimage_rejects() fail {
-  let (tx_id, commitment, compact_cbor, witness_set_cbor, lengths_cbor) = fixture_witness_proof_source(
-    [],
-    [],
-    1,
-    1,
-  )
-  transaction.verify_midgard_transaction_mint_preimage_commitment_v1(
-    tx_id,
-    commitment,
-    compact_cbor,
-    witness_set_cbor,
-    lengths_cbor,
-    #"a0",
-  )
-}
-
-test v1_witness_fields_bundle_with_swapped_witness_fields_rejects() fail {
-  let witnesses = [fixture_addr_witness_1(), fixture_addr_witness_2()]
-  let scripts = [fixture_script_native(), fixture_script_plutus()]
-  let script_preimage = encode_script_witness_preimage(scripts)
-  let addr_preimage = encode_address_witness_preimage(witnesses)
-  let (tx_id, commitment, compact_cbor, witness_set_cbor, lengths_cbor) = fixture_witness_proof_source(
-    witnesses,
-    scripts,
-    bytearray.length(script_preimage),
-    bytearray.length(addr_preimage),
-  )
-  transaction.verify_midgard_transaction_field_preimages_v1(
-    tx_id,
-    commitment,
-    compact_cbor,
-    witness_set_cbor,
-    lengths_cbor,
-    [
-      #"80", #"80", #"80", #"80", #"80", #"80", addr_preimage, script_preimage,
-      #"80",
-    ],
-  )
 }
 
 fn fixture_two_witness_source() -> (

@@ -108,14 +108,6 @@ export const buildTestContracts = async (
     [
       base.hubOracle.policyId,
       correctionLock.spendingScriptHash,
-      base.activeOperators.policyId,
-      activeOperatorsAddressData,
-      base.retiredOperators.policyId,
-      base.scheduler.policyId,
-      base.fraudProof.policyId,
-      base.settlement.policyId,
-      base.daVerifier.withdrawalScriptHash,
-      someAvailabilityPolicy,
       base.scheduler.policyId,
     ],
   );
@@ -137,7 +129,6 @@ export const buildTestContracts = async (
         stateQueueMinting.policyId,
         base.hubOracle.policyId,
         correctionLock.spendingScriptHash,
-        base.activeOperators.policyId,
         activeOperatorsAddressData,
         base.scheduler.policyId,
         base.daVerifier.withdrawalScriptHash,

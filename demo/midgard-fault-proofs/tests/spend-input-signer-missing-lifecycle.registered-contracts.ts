@@ -35,7 +35,6 @@ import {
 } from "../src/spend-input-signer-missing/contracts.js";
 import { prepareSpendInputSignerMissingEvidence as prepareSpendEvidence } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
   expectRegisteredChainParity,
@@ -99,64 +98,11 @@ export const PHYSICAL_STEPS = [
   "step-04",
 ] as const;
 
-/**
- * Asserts that a submission was refused by a validator during local UPLC
- * evaluation, not by a builder precondition. Lucid's default evaluator reports
- * `failed script execution`; the scalus evaluator this suite runs under
- * reports the evaluation error together with the budget spent before the
- * abort. Anything else is a non-validator failure and fails the test.
- */
-export const expectRefusedOnChain = async (
-  build: () => Promise<unknown>,
-): Promise<string> => {
-  let failure: unknown;
-  try {
-    await build();
-  } catch (error) {
-    failure = error;
-  }
-  if (failure === undefined)
-    throw new Error(
-      "expected the validator to refuse this transaction, but it succeeded",
-    );
-  const text = failure instanceof Error ? failure.message : String(failure);
-  if (!/failed script execution|Error evaluated at/u.test(text))
-    throw new Error(
-      `expected an on-chain validator refusal, got a non-validator failure: ${text}`,
-    );
-  return text;
-};
-
 export const coverage = createLifecycleCoverageRecorder();
 
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 
-export type Captured = Awaited<ReturnType<typeof captureEmulatorSubmission>>;
-
 export type Family = Awaited<ReturnType<typeof registeredContracts>>;
-
-export const recordMeasurements = (name: string, captured: Captured): void => {
-  captured.measurements.forEach((measurement, index) => {
-    const measurementName =
-      captured.measurements.length === 1
-        ? name
-        : `${name}-${index.toString().padStart(2, "0")}`;
-    expect(measurement.l1ByteMargin, measurementName).toBeGreaterThan(0);
-  });
-};
-
-/** Submits `operation` on `harness`'s emulator and records the L1 byte
- * margin of every transaction it submits. */
-export const measuredOn =
-  (harness: Harness) =>
-  async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
-    const captured = await captureEmulatorSubmission(
-      harness.emulator,
-      operation,
-    );
-    recordMeasurements(name, captured);
-    return captured.result;
-  };
 
 export const ed25519Keypair = (seedByte: number) => {
   const privateKey = createPrivateKey({

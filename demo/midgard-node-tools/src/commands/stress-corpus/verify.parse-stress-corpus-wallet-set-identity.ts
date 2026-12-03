@@ -2,11 +2,7 @@ import type { Network } from "@lucid-evolution/lucid";
 
 import type { CorpusIndexEntry } from "./assemble.js";
 import { type CorpusFeeParams } from "./build-chain.js";
-import {
-  STRESS_CORPUS_FUNDING_SET_HASH_ALGORITHM,
-  STRESS_CORPUS_WALLET_SET_HASH_ALGORITHM,
-  type StressCorpusWalletSetIdentity,
-} from "./wallet-set-identity.js";
+import { type StressCorpusWalletSetIdentity } from "./wallet-set-identity.js";
 
 export const DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE = 0.001;
 
@@ -233,70 +229,4 @@ export const manifestDigest = (value: unknown, label: string): string => {
     throw new Error(`${label} must be an exact lowercase SHA-256.`);
   }
   return digest;
-};
-
-export const artifactIsoTimestamp = (value: unknown, label: string): string => {
-  const timestamp = manifestString(value, label);
-  const parsed = new Date(timestamp);
-  if (Number.isNaN(parsed.valueOf()) || parsed.toISOString() !== timestamp) {
-    throw new Error(`${label} must be a canonical ISO timestamp.`);
-  }
-  return timestamp;
-};
-
-export const parseStressCorpusWalletSetIdentity = (
-  value: unknown,
-  label = "stress corpus walletSetIdentity",
-): StressCorpusWalletSetIdentity => {
-  const identity = exactObject(value, label, [
-    "walletCount",
-    "fundingRowCount",
-    "uniqueFirstFundingOutrefCount",
-    "walletSetHashAlgorithm",
-    "walletSetSha256",
-    "fundingSetHashAlgorithm",
-    "fundingSetSha256",
-  ]);
-  if (
-    identity.walletSetHashAlgorithm !==
-      STRESS_CORPUS_WALLET_SET_HASH_ALGORITHM ||
-    identity.fundingSetHashAlgorithm !==
-      STRESS_CORPUS_FUNDING_SET_HASH_ALGORITHM
-  ) {
-    throw new Error(`${label} hash algorithm is unsupported.`);
-  }
-  const parsed: StressCorpusWalletSetIdentity = {
-    walletCount: manifestInteger(
-      identity.walletCount,
-      `${label}.walletCount`,
-      1,
-    ),
-    fundingRowCount: manifestInteger(
-      identity.fundingRowCount,
-      `${label}.fundingRowCount`,
-      1,
-    ),
-    uniqueFirstFundingOutrefCount: manifestInteger(
-      identity.uniqueFirstFundingOutrefCount,
-      `${label}.uniqueFirstFundingOutrefCount`,
-      1,
-    ),
-    walletSetHashAlgorithm: STRESS_CORPUS_WALLET_SET_HASH_ALGORITHM,
-    walletSetSha256: manifestDigest(
-      identity.walletSetSha256,
-      `${label}.walletSetSha256`,
-    ),
-    fundingSetHashAlgorithm: STRESS_CORPUS_FUNDING_SET_HASH_ALGORITHM,
-    fundingSetSha256: manifestDigest(
-      identity.fundingSetSha256,
-      `${label}.fundingSetSha256`,
-    ),
-  };
-  if (
-    parsed.fundingRowCount < parsed.walletCount ||
-    parsed.uniqueFirstFundingOutrefCount !== parsed.walletCount
-  ) {
-    throw new Error(`${label} cardinality binding is inconsistent.`);
-  }
-  return parsed;
 };

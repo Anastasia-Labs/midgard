@@ -5,7 +5,7 @@ import { NativeTransactionNotIncludedError } from "mg-challenger/tests/support/p
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { WatcherNativeChainSyncEvent } from "../../src/devnet-stack/native-chain-sync.exact-record.js";
-import type { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.js";
+import type { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import { startJourneyNativeRecorder } from "./native-recorder.js";
 
 const io = vi.hoisted(() => ({
@@ -15,9 +15,12 @@ const io = vi.hoisted(() => ({
   append: vi.fn(async (_path: string, _bytes: string) => undefined),
 }));
 vi.mock("node:fs/promises", () => ({ appendFile: io.append }));
-vi.mock("../../src/devnet-stack/native-chain-sync.js", () => ({
-  startWatcherNativeChainSync: io.start,
-}));
+vi.mock(
+  "../../src/devnet-stack/native-chain-sync.start-native-supervisor.js",
+  () => ({
+    startWatcherNativeChainSync: io.start,
+  }),
+);
 vi.mock("../../src/devnet-stack/native-block-admission.js", () => ({
   admitWatcherNativeRollForwardBlock: io.admit,
 }));

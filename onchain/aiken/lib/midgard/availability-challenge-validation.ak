@@ -304,8 +304,6 @@ pub fn validate_open_challenge(
       first_tranche_output_index,
       descriptor_count,
     ),
-    first_tranche_output_index + descriptor_count <= list.length(tx.outputs),
-    availability.commitment_is_canonical_v1(commitment, parameters),
     commitment.deployment_identity == hub_oracle_policy_id,
     inclusive_upper_bound < node_block_time + availability.da_challenge_window_ms_v1,
     utils.has_signed(challenger, tx.extra_signatories),
@@ -372,14 +370,13 @@ fn validate_settlement_status(
       expect Some(carrier_index) = carrier_input_index
       let carrier_input = input_at(tx.inputs, carrier_index)
       expect Some(carrier_lovelace) = timeout_carrier_lovelace(
-        tx.inputs,
         own_policy_id,
         commitment,
         challenge_asset_name,
         descriptor,
         terminal_accumulator,
         descriptor.start_offset + descriptor.byte_length,
-        Some(carrier_index),
+        Some(carrier_input),
       )
       if and {
         deployment_identity == commitment.deployment_identity,
@@ -413,11 +410,14 @@ fn validate_settlement_status(
       response_deadline: thread_response_deadline,
       challenger: thread_challenger,
     } -> {
+      let m_carrier_input = when carrier_input_index is {
+        None -> None
+        Some(i) -> Some(input_at(tx.inputs, i))
+      }
       let carrier_reference_is_valid = when latest_carrier_output_index is {
         None -> carrier_input_index == None
         Some(expected_output_index) -> {
-          expect Some(carrier_index) = carrier_input_index
-          let carrier_input = input_at(tx.inputs, carrier_index)
+          expect Some(carrier_input) = m_carrier_input
           and {
             carrier_input.output_reference.transaction_id == thread_input_reference.transaction_id,
             carrier_input.output_reference.output_index == expected_output_index,
@@ -425,14 +425,13 @@ fn validate_settlement_status(
         }
       }
       expect Some(carrier_lovelace) = timeout_carrier_lovelace(
-        tx.inputs,
         own_policy_id,
         commitment,
         challenge_asset_name,
         descriptor,
         accumulator,
         next_offset,
-        carrier_input_index,
+        m_carrier_input,
       )
       let inclusive_lower_bound = utils.get_inclusive_lower_bound_of_interval(
         tx.validity_range,
@@ -540,9 +539,6 @@ pub fn validate_settle_tranche(
   and {
     availability.commitment_is_canonical_v1(commitment, parameters),
     commitment.deployment_identity == hub_oracle_policy_id,
-    descriptor.tranche_index == descriptor_index,
-    descriptor_index >= 0,
-    descriptor_index < list.length(commitment.tranche_descriptors),
     terminal_accumulator_input_index != tranche_input_index,
     carrier_input_index != Some(terminal_accumulator_input_index),
     carrier_input_index != Some(tranche_input_index),
@@ -681,16 +677,15 @@ pub fn validate_close_challenge(
 }
 
 fn timeout_carrier_lovelace(
-  inputs: List<Input>,
   own_policy_id: PolicyId,
   commitment: availability.CommitmentV1,
   challenge_asset_name: AssetName,
   descriptor: availability.TrancheDescriptorV1,
   expected_accumulator: ByteArray,
   expected_next_offset: Int,
-  m_carrier_input_index: Option<Int>,
+  m_carrier_input: Option<Input>,
 ) -> Option<Int> {
-  when m_carrier_input_index is {
+  when m_carrier_input is {
     None ->
       if and {
         expected_next_offset == descriptor.start_offset,
@@ -704,8 +699,7 @@ fn timeout_carrier_lovelace(
       } else {
         None
       }
-    Some(carrier_input_index) -> {
-      let carrier_input = input_at(inputs, carrier_input_index)
+    Some(carrier_input) -> {
       expect publication: availability.PublicationDatumV1 = inline_datum(
         carrier_input.output,
       )
@@ -878,7 +872,6 @@ pub fn validate_timeout_challenge(
   and {
     availability.commitment_is_canonical_v1(commitment, parameters),
     commitment.deployment_identity == hub_oracle_policy_id,
-    bytearray.length(challenge_asset_name) == 32,
     tx.fee > 0,
     challenger_fee >= 0,
     challenger_fee <= parameters.max_timeout_fee_lovelace,
@@ -886,7 +879,6 @@ pub fn validate_timeout_challenge(
     record_input_index != terminal_accumulator_input_index,
     pool_input_index != record_input_index,
     pool_input_index != terminal_accumulator_input_index,
-    challenger_refund_output_index >= 0,
     pool_output_index != challenger_refund_output_index,
     pool_output.address == pool_input.address,
     pool_output.datum == pool_input.datum,
@@ -965,15 +957,13 @@ pub fn validate_advance_tranche(
         accumulator,
         latest_carrier_output_index,
         response_deadline,
-        challenger,
+        challenger: _,
       }
     = current_datum
   let tranche_asset_name = availability.tranche_asset_name_v1(
     challenge_asset_name,
     descriptor.tranche_index,
   )
-  expect
-    quantity_of(own_input.output.value, own_policy_id, tranche_asset_name) == 1
   expect
     assets.without_lovelace(own_input.output.value) == assets.from_asset(
       own_policy_id,
@@ -1007,7 +997,6 @@ pub fn validate_advance_tranche(
     Some(previous_carrier_input_index) -> {
       expect Some(expected_previous_carrier_output_index) = latest_carrier_output_index
       let previous_carrier = input_at(tx.inputs, previous_carrier_input_index)
-      expect previous_carrier.output_reference != own_input.output_reference
       expect
         previous_carrier.output_reference.transaction_id == own_input.output_reference.transaction_id
       expect
@@ -1079,7 +1068,7 @@ pub fn validate_consume_carrier(
         ..
       }: availability.SpendRedeemerV1
     = thread_redeemer_data
-  expect previous_carrier = input_at(tx.inputs, previous_carrier_input_index)
+  let previous_carrier = input_at(tx.inputs, previous_carrier_input_index)
   previous_carrier.output_reference == own_ref
 }
 

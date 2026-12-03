@@ -8,14 +8,12 @@ import { describe, expect, it } from "vitest";
 import {
   parseStressCorpusIndexLine,
   parseStressCorpusManifest,
-  parseStressCorpusVerificationArtifact,
   verifyStressCorpus,
 } from "../src/commands/stress-corpus/verify.js";
 import { computeStressCorpusWalletSetIdentity } from "../src/commands/stress-corpus/wallet-set-identity.js";
 import {
   generateStressCorpus,
   parseStressCorpusGenerateConfig,
-  parseStressCorpusGenerationArtifact,
   parseStressCorpusVerifyConfig,
 } from "../src/commands/stress-corpus-generate.js";
 import { parseOpenLoopCorpusLine } from "../src/commands/stress-open-loop.js";
@@ -52,34 +50,9 @@ describe("stress corpus generation", () => {
     );
 
     const result = await generateStressCorpus(config);
-    const generationArtifact = JSON.parse(formatJson(result)) as Record<
-      string,
-      unknown
-    >;
-    const parsedGeneration =
-      parseStressCorpusGenerationArtifact(generationArtifact);
 
     expect(result.plan.chainDepth).toBe(2);
-    expect(parsedGeneration.plan.amountLovelace).toBe("1000000");
-    expect(() =>
-      parseStressCorpusGenerationArtifact({
-        ...generationArtifact,
-        manifestPath: join(outDir, "other-manifest.json"),
-      }),
-    ).toThrow("result binding is inconsistent");
-    expect(() =>
-      parseStressCorpusGenerationArtifact({
-        ...generationArtifact,
-        verified: {
-          ...(generationArtifact.verified as Record<string, unknown>),
-          verificationArtifact: {
-            ...((generationArtifact.verified as Record<string, unknown>)
-              .verificationArtifact as Record<string, unknown>),
-            path: join(outDir, "other-verification.json"),
-          },
-        },
-      }),
-    ).toThrow("result binding is inconsistent");
+    expect(result.plan.amountLovelace).toBe(1_000_000n);
     expect(result.assembled.rowCount).toBe(4);
     expect(result.assembled.chainCount).toBe(2);
     expect(result.verified.rowCount).toBe(4);
@@ -231,9 +204,7 @@ describe("stress corpus generation", () => {
       string,
       unknown
     >;
-    expect(
-      parseStressCorpusVerificationArtifact(verificationArtifact),
-    ).toMatchObject({
+    expect(verificationArtifact).toMatchObject({
       schemaVersion: "midgard-stress-corpus-verification-v1",
       rowCount: 4,
       chainCount: 2,
@@ -251,65 +222,6 @@ describe("stress corpus generation", () => {
     expect(JSON.stringify(result.walletSetIdentity)).not.toContain(
       TEST_SEEDS[0],
     );
-
-    expect(() =>
-      parseStressCorpusGenerationArtifact({
-        ...generationArtifact,
-        schemaVersion: "midgard-stress-corpus-generation-v0",
-      }),
-    ).toThrow("Unsupported stress corpus generation artifact schemaVersion");
-    const { verified: _generationVerified, ...generationWithoutVerified } =
-      generationArtifact;
-    expect(() =>
-      parseStressCorpusGenerationArtifact(generationWithoutVerified),
-    ).toThrow("missing=[verified]");
-    const generationPlan = generationArtifact.plan as Record<string, unknown>;
-    const {
-      amountLovelace: _generationAmountLovelace,
-      ...generationPlanWithoutAmount
-    } = generationPlan;
-    expect(() =>
-      parseStressCorpusGenerationArtifact({
-        ...generationArtifact,
-        plan: generationPlanWithoutAmount,
-      }),
-    ).toThrow("missing=[amountLovelace]");
-    expect(() =>
-      parseStressCorpusGenerationArtifact({
-        ...generationArtifact,
-        plan: { ...generationPlan, extension: "historical" },
-      }),
-    ).toThrow("extra=[extension]");
-
-    expect(() =>
-      parseStressCorpusVerificationArtifact({
-        ...verificationArtifact,
-        schemaVersion: "midgard-stress-corpus-verification-v0",
-      }),
-    ).toThrow("Unsupported stress corpus verification artifact schemaVersion");
-    const verificationCorpus = verificationArtifact.corpus as Record<
-      string,
-      unknown
-    >;
-    const {
-      manifestSha256: _verificationManifestSha256,
-      ...verificationCorpusWithoutManifestSha256
-    } = verificationCorpus;
-    expect(() =>
-      parseStressCorpusVerificationArtifact({
-        ...verificationArtifact,
-        corpus: verificationCorpusWithoutManifestSha256,
-      }),
-    ).toThrow("missing=[manifestSha256]");
-    expect(() =>
-      parseStressCorpusVerificationArtifact({
-        ...verificationArtifact,
-        rebuildSample: {
-          ...(verificationArtifact.rebuildSample as Record<string, unknown>),
-          extension: "historical",
-        },
-      }),
-    ).toThrow("extra=[extension]");
 
     const standaloneVerifyConfig = parseStressCorpusVerifyConfig(
       {

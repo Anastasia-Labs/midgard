@@ -391,7 +391,6 @@ test pointer_continuation_with_same_facts_keeps_timing() {
     protected_until: 200000,
   }
   let successor = Input {
-    ..order,
     output_reference: OutputReference { transaction_id: h32_b, output_index: 7 },
     output: Output { ..order.output, datum: InlineDatum(changed) },
   }

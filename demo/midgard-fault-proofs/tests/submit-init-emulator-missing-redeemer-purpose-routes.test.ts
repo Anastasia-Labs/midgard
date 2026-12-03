@@ -88,7 +88,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, signedSpend(), forced(0n, 0n)),
-      "F-A spend claim",
     );
     expect(run.prepared.final.claim).toHaveProperty("ImpossiblePurpose");
   }, 1_200_000);
@@ -98,7 +97,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, signedSpend(), forced(1n, 0n)),
-      "F-A mint claim",
     );
     expect(run.prepared.final.claim).toHaveProperty("ImpossiblePurpose");
   }, 1_200_000);
@@ -108,7 +106,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, signedSpend(), forced(3n, 0n)),
-      "F-A receive claim",
     );
     expect(run.prepared.final.claim).toHaveProperty("ImpossiblePurpose");
   }, 1_200_000);
@@ -118,7 +115,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, scriptSpend(false), { kind: "normal" }),
-      "F-A spend observed",
     );
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
@@ -129,7 +125,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, referenceMint(false), { kind: "normal" }),
-      "F-A mint observed",
     );
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
@@ -140,7 +135,6 @@ describe("missing-redeemer purpose-route emulator rows", () => {
     const run = await convictAndCheck(
       harness,
       await scenario(harness, referenceReceive(false), { kind: "normal" }),
-      "F-A receive observed",
     );
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);

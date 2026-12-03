@@ -122,7 +122,6 @@ describe("minimum-fee boundary (target-snapshot parameterized)", () => {
       expectedNetworkId: 0n,
       minFeeA,
       minFeeB,
-      concurrency: 1,
     };
 
     // Probe at a fee already in the same CBOR-width bucket (>= 65_536, a

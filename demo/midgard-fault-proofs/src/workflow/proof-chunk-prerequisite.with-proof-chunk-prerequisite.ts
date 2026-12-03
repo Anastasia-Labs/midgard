@@ -2,10 +2,6 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import { WorkflowActionChangedError } from "./action-changed.js";
 import { sameJson } from "./identity.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type {
   FraudProofFamilyWorkflowAdapter,
   FraudProofWorkflowAction,
@@ -14,10 +10,8 @@ import type {
 import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import {
   isPublicationAction,
-  PROOF_CHUNK_PREREQUISITE,
   type ProofChunkPrerequisitePort,
   routeActionIdentity,
-  TX_HASH,
   withDirectFirstProofCarriageRoute,
 } from "./proof-chunk-prerequisite.route-action-identity.js";
 import {
@@ -46,16 +40,7 @@ export const withProofChunkPrerequisite = <
   readonly base: FraudProofFamilyWorkflowAdapter;
   readonly prerequisite: ProofChunkPrerequisitePort<Category>;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    base.adapterVersion !== FRAUD_PROOF_WORKFLOW_ADAPTER ||
-    base.category !== category ||
-    base.safety.evidenceSource !== FRAUD_PROOF_WORKFLOW_SAFETY.evidenceSource ||
-    base.safety.scriptCarriage !== FRAUD_PROOF_WORKFLOW_SAFETY.scriptCarriage ||
-    base.safety.localEvaluation !==
-      FRAUD_PROOF_WORKFLOW_SAFETY.localEvaluation ||
-    prerequisite.portVersion !== PROOF_CHUNK_PREREQUISITE ||
-    prerequisite.category !== category
-  ) {
+  if (base.category !== category || prerequisite.category !== category) {
     throw new Error(
       `${category} proof-chunk prerequisite ports changed identity`,
     );
@@ -72,17 +57,9 @@ export const withProofChunkPrerequisite = <
       }>;
   const prepared = new Map<string, PreparedRoute>();
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -95,10 +72,7 @@ export const withProofChunkPrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (
-        observed.kind !== "action_required" ||
-        context.identity.target.kind !== "state_queue_header"
-      ) {
+      if (observed.kind !== "action_required") {
         return observed;
       }
       const step = {
@@ -118,11 +92,6 @@ export const withProofChunkPrerequisite = <
     },
     preflight: async (context) => {
       if (!isPublicationAction(context.action)) {
-        if (context.identity.target.kind !== "state_queue_header") {
-          throw new Error(
-            `${category} proof prerequisite changed workflow target`,
-          );
-        }
         const inspection = await prerequisite.inspect({
           headerHash: context.identity.target.headerHash,
           workflowId: context.workflowId,
@@ -142,9 +111,6 @@ export const withProofChunkPrerequisite = <
               : "direct",
           run: async () => await base.preflight(context),
         });
-      }
-      if (context.identity.target.kind !== "state_queue_header") {
-        throw new Error(`${category} proof carriage changed workflow target`);
       }
       const observed = await base.observe(context);
       if (observed.kind !== "action_required") {
@@ -199,13 +165,6 @@ export const withProofChunkPrerequisite = <
           action: context.action,
           artifact: context.artifact,
         });
-        if (
-          !TX_HASH.test(captured.transaction.txHash) ||
-          captured.transaction.signed.toHash().toLowerCase() !==
-            captured.transaction.txHash
-        ) {
-          throw new Error(`${category} proof publication body hash is invalid`);
-        }
         requireReferenceOnlyScriptWitnesses({
           transaction: captured.transaction,
           label: `${category} proof publication`,

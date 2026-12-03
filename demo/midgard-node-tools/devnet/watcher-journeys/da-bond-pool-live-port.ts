@@ -12,7 +12,7 @@
  *   builder refuses with `pool-under-backed` or `pool-withdrawing` is reported
  *   as a refusal carrying that reason; every other failure throws;
  * - Open, responses, settlements, Close, Timeout and the follow-up removal:
- *   the availability command flow of `midgard-node availability-challenge`
+ *   the availability command flow of `mg-sequencer availability-challenge`
  *, composed in process from its exported steps: the canonical
  *   source on the node's L1 access (its follower store and local node), the
  *   durable operation journal, reconciliation before
@@ -21,7 +21,7 @@
  *   needed because the CLI entry point resolves only Mainnet, Preprod and
  *   Preview; the devnet is `Custom`;
  * - top-up and the withdrawal quorum (build, one witness per owner and the
- *   fee payer, assemble): the real `midgard-node da-bond` CLI, run as
+ *   fee payer, assemble): the real `mg-sequencer da-bond` CLI, run as
  *   processes bracketed by `da-bond status` processes
  *   (`da-bond-pool-cli-process.ts`); each chain is the step's `cli` evidence,
  *   and its transaction is confirmed by the adapter's own pool read. The
@@ -52,7 +52,7 @@
  * observation's wait for the node to read the pool is bounded by ten of its
  * polls plus twice the ideal time for the release confirmation depth. Its DA runtime manifest and
  * libp2p keys (`da-bond-pool-committee-runtime.ts`) come from the
- * real `midgard-node da-libp2p-generate-manifest --target committee` process
+ * real `mg-sequencer da-libp2p-generate-manifest --target committee` process
  * over fresh keys, before the first transaction; it loads one member's libp2p
  * identity, never that member's DA signing key. If the runtime cannot be
  * produced, or the node's own configuration loader or peer check refuses it,
@@ -89,37 +89,6 @@
  * either, so the long waits (the response deadline and the withdraw delay)
  * need no keep-alive commits.
  */
-import "@al-ft/midgard-core/availability-operation-journal";
-import "@al-ft/midgard-fault-proofs/test-support/transition-trace-retained";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/scalus-uplc";
-import "da-committee-node/config";
-import "effect";
-import "mg-sequencer/commands/availability-challenge";
-import "mg-sequencer/commands/availability-challenge-deployment";
-import "mg-sequencer/commands/da-bond";
-import "mg-sequencer/da/local-signers";
-import "mg-sequencer/l1-external/kupmios-availability-source";
-import "mg-sequencer/l1-external/kupmios-history";
-import "mg-challenger";
-import "mg-challenger/tests/support/published-block-actor";
-import "./artifacts.js";
-import "./da-bond-pool-cli-process.js";
-import "./da-bond-pool-committee-process.js";
-import "./da-bond-pool-committee-runtime.js";
-import "./error-chain.js";
-import "./journey-timing.js";
-import "./ledger-tip.js";
-import "./live-context.js";
-import "./da-bond-pool-live-port.select-da-bond-pool-challenger-coins.js";
-import "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
-import "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
-import "./da-bond-pool-live-port.await-availability-inclusion.js";
-import "./da-bond-pool-live-port.commit-within-ledger-validity.js";
-import "./da-bond-pool-live-port.create-live-da-bond-pool-journey-port.js";
-
-import { errorChainTexts } from "./error-chain.js";
 export {
   availabilityAttemptRecovery,
   availabilitySubmissionToAwait,
@@ -146,7 +115,6 @@ export { createLiveDaBondPoolJourneyPort } from "./da-bond-pool-live-port.create
 export {
   absentBlockStatus,
   attestRefusalResult,
-  awaitTimeBudgetMs,
   DA_BOND_POOL_APPLY_REFUSAL_REASONS,
   type DaBondPoolApplyRefusal,
   daBondPoolApplyRefusal,
@@ -160,7 +128,6 @@ export {
 } from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
 export {
   assertDistinctChallengerKey,
-  DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
   DA_BOND_POOL_CHALLENGER_OPERATING_LOVELACE,
   DA_BOND_POOL_CHALLENGER_SECRET,
   DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE,
@@ -172,7 +139,6 @@ export {
   daBondPoolJourneyDirectory,
   daBondPoolJourneyParamsOf,
   JOURNEY_ACCOUNTS_SECRET,
-  journeyEndpointsFromRunEnv,
   kupoMatchesEverything,
   type LiveJourneyContext,
   planDaBondPoolChallengerFunding,
@@ -191,5 +157,4 @@ export {
   unsettledReconciliationError,
   validityIntervalRefusal,
 } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
-
-export { errorChainTexts };
+export { errorChainTexts } from "./error-chain.js";
