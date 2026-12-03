@@ -372,13 +372,14 @@ describe("submit-ingress load cpu readings", () => {
     // /proc floors user and system time to ticks separately at each reading.
     expect(mainThreadSeconds).toBeGreaterThan(endEarly - startLate - 2 * tick);
     expect(mainThreadSeconds).toBeLessThan(endLate - startEarly + 2 * tick);
-    // The kernel rounds the thread and process totals to ticks separately,
-    // so the process total can trail the main thread's by one tick. Both are
-    // whole ticks, compared as such: in seconds the float products can put
-    // an exact one-tick trail a hair below the bound.
+    // The process total covers the main thread's. Each reading floors user
+    // and system time to ticks separately, for the thread and for the
+    // process, so over the two readings the process total can trail by up
+    // to three ticks. Both are whole ticks, compared as such: in seconds the
+    // float products can put an exact trail a hair below the bound.
     const ticksOf = (seconds: number) => Math.round(seconds / tick);
     expect(
       ticksOf(shares.processCores * shares.seconds),
-    ).toBeGreaterThanOrEqual(ticksOf(mainThreadSeconds) - 1);
+    ).toBeGreaterThanOrEqual(ticksOf(mainThreadSeconds) - 3);
   });
 });
