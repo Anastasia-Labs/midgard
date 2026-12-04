@@ -1,14 +1,10 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
-import { DaError, type DaPublisher } from "@al-ft/midgard-da";
+import { CommitteeDaBackend, type DaPublisher } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import {
-  daLocalSigners,
-  packLocalCommitteeSignatures,
-} from "../../src/da/local-signers.js";
+import { makeCommitteeL1ReadPort } from "../../src/da/da-backend.js";
+import { daLocalSigners } from "../../src/da/local-signers.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./availability-challenge.js";
 
 /**
@@ -24,90 +20,77 @@ export const EMULATOR_DA_COSIGNER_SEED_PHRASE =
   "second salad helmet humble left noise inform person swamp surround twice animal fitness sing laundry saddle stove guess cabin rural kidney reject oil fee";
 
 /**
- * In-process `committee-v1` `DaPublisher` for emulator tests: signs the real
- * availability commitment over `payloadEnvelopeCbor` with the emulator's local
- * 2-of-2 committee keys against the live `da_params` and `da_bond_pool` UTxOs.
+ * The node's `committee-v1` publisher (`CommitteeDaBackend`) for emulator
+ * tests. The emulator has no committee peers, so each of its two local
+ * committee keys stands in for one: it rebuilds the availability commitment
+ * from the submitted payload and signs it as a member does. The commit context
+ * is read from the emulator chain through the node's own L1 read port, so the
+ * proof the `da_verifier` checks is the one the node builds.
  */
 export const createEmulatorCommitteeDaPublisher = ({
   lucid,
   contracts,
   operatorSeedPhrase,
   cosignerSeedPhrase = EMULATOR_DA_COSIGNER_SEED_PHRASE,
-  responseGeometry = TEST_AVAILABILITY_PARAMETERS.response_geometry,
+  availabilityParameters = TEST_AVAILABILITY_PARAMETERS,
 }: {
   readonly lucid: LucidEvolution;
   readonly contracts: SDK.MidgardValidators;
   readonly operatorSeedPhrase: string;
   readonly cosignerSeedPhrase?: string;
-  readonly responseGeometry?: SDKDa.DaAvailabilityResponseGeometry;
+  readonly availabilityParameters?: SDKDa.DaAvailabilityParameters;
 }): DaPublisher => {
-  const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
-  const daParamsUnit = SDKDa.daParamsUnit(committeeContracts.daParamsGovernor);
-  const daBondPoolUnit = SDKDa.daBondPoolUnit(
-    committeeContracts.daBondPool.policyId,
-  );
-  const signers = daLocalSigners({
-    L1_OPERATOR_SEED_PHRASE: operatorSeedPhrase,
-    DA_COSIGNER_SEED_PHRASE: cosignerSeedPhrase,
-    NETWORK: "Preprod",
-  });
-  return {
-    scheme: "committee-v1",
-    deploymentIdentity: contracts.hubOracle.policyId.toLowerCase(),
-    maxEnvelopeBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    maxPayloadInnerBytes: (mode = "zstd") => maxDaPayloadInnerBytes(mode),
-    fetch: async () => {
-      throw new DaError(
-        "unsupported",
-        "Emulator committee DA publisher does not serve foreign block fetches",
-      );
-    },
-    preflight: async () => ({
-      scheme: "committee-v1",
-      ok: true,
-      detail: "in-process emulator committee DA publisher",
+  const deploymentIdentity = contracts.hubOracle.policyId;
+  const geometry = availabilityParameters.response_geometry;
+  // The committee is stored in ascending key order; a witness names its key
+  // by that position.
+  const members = [
+    ...daLocalSigners({
+      L1_OPERATOR_SEED_PHRASE: operatorSeedPhrase,
+      DA_COSIGNER_SEED_PHRASE: cosignerSeedPhrase,
+      NETWORK: "Preprod",
     }),
-    publish: async ({ headerHash, payloadEnvelopeCbor }) => {
-      const [[daParamsUtxo], [daBondPoolUtxo]] = await Promise.all([
-        lucid.utxosAtWithUnit(
-          committeeContracts.daParamsGovernor.spendingScriptAddress,
-          daParamsUnit,
-        ),
-        lucid.utxosAtWithUnit(
-          committeeContracts.daBondPool.spendingScriptAddress,
-          daBondPoolUnit,
-        ),
-      ]);
-      if (daParamsUtxo?.datum == null || daBondPoolUtxo === undefined) {
-        throw new Error(
-          "Missing emulator DA params or DA bond pool UTxO for committee commit proof",
-        );
-      }
-      const daParamsDatum = Data.from(daParamsUtxo.datum, SDKDa.DaParamsDatum);
-      const availabilityCommitment = SDKDa.buildDaAvailabilityCommitment({
-        deploymentIdentity: contracts.hubOracle.policyId,
-        headerHash,
-        payload: payloadEnvelopeCbor,
-        responseGeometry,
-      });
-      const signaturesHex = packLocalCommitteeSignatures(
-        signers,
-        daParamsDatum.committee,
-        SDKDa.daAvailabilityAttestationMessage(availabilityCommitment),
-      );
-      return SDKDa.makeCommitteeDaCommitProof({
-        verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-        availabilityCommitment,
-        daParamsOutRef: {
-          txHash: daParamsUtxo.txHash,
-          outputIndex: daParamsUtxo.outputIndex,
-        },
-        poolOutRef: {
-          txHash: daBondPoolUtxo.txHash,
-          outputIndex: daBondPoolUtxo.outputIndex,
-        },
-        signaturesHex,
-      });
+  ].sort((a, b) => (a.verificationKeyHex < b.verificationKeyHex ? -1 : 1));
+  const held = new Map<string, Buffer>();
+  return new CommitteeDaBackend({
+    deploymentIdentity,
+    verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+    responseGeometry: {
+      chunkByteLength: Number(geometry.chunk_byte_length),
+      trancheByteLength: Number(geometry.tranche_byte_length),
+      maxTrancheCount: Number(geometry.max_tranche_count),
     },
-  };
+    libp2p: {
+      peers: members.map((member, signerIndex) => ({
+        peerId: member.role,
+        signerIndex,
+        daVkeyHex: member.verificationKeyHex,
+      })),
+      submitPayload: async (peer, request) => {
+        const commitment = SDKDa.buildDaAvailabilityCommitment({
+          deploymentIdentity,
+          headerHash: request.headerHash,
+          payload: request.payloadEnvelopeCbor,
+          responseGeometry: geometry,
+        });
+        const signature = members[peer.signerIndex!]!.sign(
+          SDKDa.daAvailabilityAttestationMessage(commitment),
+        );
+        held.set(request.headerHash, request.payloadEnvelopeCbor);
+        return {
+          accepted: true,
+          signatureWitness: Buffer.concat([
+            Buffer.from([peer.signerIndex!]),
+            Buffer.from(signature, "hex"),
+          ]),
+        };
+      },
+      fetchPayload: async (_peer, headerHash) => held.get(headerHash) ?? null,
+    },
+    l1Read: makeCommitteeL1ReadPort(
+      lucid,
+      SDK.requireCommitteeMidgardValidators(contracts),
+      availabilityParameters,
+    ),
+  });
 };

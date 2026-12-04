@@ -218,7 +218,7 @@ const makeCommitteeLibp2pPort = (
   };
 };
 
-const makeCommitteeL1ReadPort = (
+export const makeCommitteeL1ReadPort = (
   lucid: LucidEvolution,
   contracts: {
     readonly daParamsGovernor: SDK.AuthenticatedValidator;
