@@ -31,22 +31,13 @@ import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.pars
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
 
 let publisherOverride: DaPublisher | undefined;
+// Keyed by Lucid: the commit worker builds its Lucid in a scope it can
+// rebuild, and a committee publisher reads L1 through the Lucid it was made
+// with. The environment is read once per process, so it is not a key.
 const cachedPublishersByLucid = new WeakMap<
   LucidEvolution,
-  Map<string, { readonly envKey: string; readonly value: Promise<DaPublisher> }>
+  Map<string, Promise<DaPublisher>>
 >();
-
-const celestiaEnvKey = (env: NodeJS.ProcessEnv): string =>
-  [
-    env.CELESTIA_RPC_URL ?? "",
-    env.CELESTIA_READ_URLS ?? "",
-    env.CELESTIA_AUTH_TOKEN ?? "",
-    env.CELESTIA_AUTH_TOKEN_FILE ?? "",
-    env.CELESTIA_READ_AUTH_TOKEN ?? "",
-    env.CELESTIA_READ_AUTH_TOKEN_FILE ?? "",
-    env.CELESTIA_RPC_TIMEOUT_MS ?? "",
-    env.CELESTIA_GAS_PRICE ?? "",
-  ].join("\0");
 
 /** Test / runtime override hook for injecting a concrete `DaPublisher` (e.g. MockCelestiaServer). */
 export const setSequencerDaPublisherOverride = (
@@ -371,31 +362,24 @@ export const resolveSequencerDaPublisher = async (input: {
     manifest?.da.scheme === "celestia-v1"
       ? `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}`
       : `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}`;
-  const envKey =
-    manifest?.da.scheme === "celestia-v1" ? celestiaEnvKey(env) : "";
   let byKey = cachedPublishersByLucid.get(input.lucid);
   if (byKey === undefined) {
     byKey = new Map();
     cachedPublishersByLucid.set(input.lucid, byKey);
   }
   const existing = byKey.get(slotKey);
-  if (existing !== undefined && existing.envKey === envKey) {
-    return existing.value;
-  }
+  if (existing !== undefined) return existing;
   const created = createSequencerDaPublisherUncached({ ...input, env }).catch(
     (error: unknown) => {
-      if (byKey.get(slotKey)?.value === created) byKey.delete(slotKey);
+      if (byKey.get(slotKey) === created) byKey.delete(slotKey);
       throw error;
     },
   );
-  byKey.set(slotKey, { envKey, value: created });
+  byKey.set(slotKey, created);
   return created;
 };
 
-const celestiaReaderCache = new Map<
-  string,
-  { readonly envKey: string; readonly reader: DaReader }
->();
+const celestiaReaderCache = new Map<string, DaReader>();
 
 /**
  * Resolves a keyless `DaReader` when the deployment uses `celestia-v1` (which
@@ -424,10 +408,9 @@ export const resolveCelestiaDaReader = (
   // Bypass cache when an explicit custom env object is passed (e.g. tests).
   if (env !== undefined) return build();
   const slotKey = `${deploymentIdentity}:${verifierScriptHash}:${da.namespaceHex}:${da.maxBlobBytes.toString()}`;
-  const envKey = celestiaEnvKey(effectiveEnv);
   const cached = celestiaReaderCache.get(slotKey);
-  if (cached !== undefined && cached.envKey === envKey) return cached.reader;
+  if (cached !== undefined) return cached;
   const reader = build();
-  celestiaReaderCache.set(slotKey, { envKey, reader });
+  celestiaReaderCache.set(slotKey, reader);
   return reader;
 };

@@ -7,10 +7,7 @@ import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  resolveCelestiaDaReader,
-  resolveSequencerDaPublisher,
-} from "../src/da/da-backend.js";
+import { resolveSequencerDaPublisher } from "../src/da/da-backend.js";
 import { buildRealDaVerifierValidator } from "../src/services/midgard-contracts.build-real-hub-oracle-validator.js";
 
 const makeRealDaPayloadEnvelope = async () => {
@@ -188,84 +185,6 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
       expect(fetched.payloadInnerCbor.equals(innerBytes)).toBe(true);
       expect(fetched.daCommitment.equals(proof.daCommitment)).toBe(true);
     } finally {
-      await server.close();
-    }
-  });
-
-  it("caches Celestia reader and publisher on process.env and invalidates when CELESTIA_AUTH_TOKEN changes", async () => {
-    const server = new MockCelestiaServer({ authToken: "expected-secret" });
-    await server.start();
-    const prevUrl = process.env.CELESTIA_RPC_URL;
-    const prevToken = process.env.CELESTIA_AUTH_TOKEN;
-    try {
-      const namespaceHex = userNamespaceV0(Buffer.from("midgard2")).toString(
-        "hex",
-      );
-      const deploymentIdentity = {
-        kind: "manifest" as const,
-        hubOraclePolicyId: "44".repeat(28),
-        manifest: {
-          da: {
-            scheme: "celestia-v1" as const,
-            namespaceHex,
-            maxBlobBytes: 1_800_000,
-            envelopeEncoding: "zstd" as const,
-            zstdLevel: 3,
-          },
-          availabilityChallenge: null,
-          contracts: {
-            daVerifierWithdraw: { scriptHash: "55".repeat(28) },
-          },
-        },
-      };
-      const fakeLucid = {} as never;
-      const fakeContracts = {
-        daParamsGovernor: { policyId: "11".repeat(28) } as never,
-        daBondPool: { policyId: "33".repeat(28) } as never,
-        daVerifier: { withdrawalScriptHash: "55".repeat(28) } as never,
-      };
-
-      process.env.CELESTIA_RPC_URL = server.url;
-      process.env.CELESTIA_AUTH_TOKEN = "wrong-secret";
-
-      const badReader1 = resolveCelestiaDaReader(deploymentIdentity as never);
-      const badReader2 = resolveCelestiaDaReader(deploymentIdentity as never);
-      expect(badReader1).toBeDefined();
-      expect(badReader2).toBe(badReader1);
-      expect((await badReader1!.preflight()).ok).toBe(false);
-
-      const badPub1 = await resolveSequencerDaPublisher({
-        contracts: fakeContracts,
-        deploymentIdentity: deploymentIdentity as never,
-        lucid: fakeLucid,
-      });
-      const badPub2 = await resolveSequencerDaPublisher({
-        contracts: fakeContracts,
-        deploymentIdentity: deploymentIdentity as never,
-        lucid: fakeLucid,
-      });
-      expect(badPub2).toBe(badPub1);
-      expect((await badPub1.preflight()).ok).toBe(false);
-
-      process.env.CELESTIA_AUTH_TOKEN = "expected-secret";
-
-      const goodReader = resolveCelestiaDaReader(deploymentIdentity as never);
-      expect(goodReader).toBeDefined();
-      expect(goodReader).not.toBe(badReader1);
-      expect((await goodReader!.preflight()).ok).toBe(true);
-
-      const goodPub = await resolveSequencerDaPublisher({
-        contracts: fakeContracts,
-        deploymentIdentity: deploymentIdentity as never,
-        lucid: fakeLucid,
-      });
-      expect(goodPub).not.toBe(badPub1);
-      expect((await goodPub.preflight()).ok).toBe(true);
-    } finally {
-      if (prevUrl === undefined) delete process.env.CELESTIA_RPC_URL;
-      else process.env.CELESTIA_RPC_URL = prevUrl;
-      if (prevToken === undefined) delete process.env.CELESTIA_AUTH_TOKEN;
-      else process.env.CELESTIA_AUTH_TOKEN = prevToken;
       await server.close();
     }
   });
