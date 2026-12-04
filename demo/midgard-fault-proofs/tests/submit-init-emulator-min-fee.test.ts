@@ -31,12 +31,10 @@ import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 describe("min-fee emulator lifecycle", () => {
   it("cancels both steps, resumes the same thread, rejects malformed evidence, mints, and removes", async () => {
-    pinStepTranscript();
     const harness = await makeHarness();
     const scenario = await setupScenario({
       harness,

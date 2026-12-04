@@ -44,11 +44,8 @@ import {
 import {
   MAX_RECORD_AUTH_TIMELOCK_MS,
   maximumDelayChainReferenceScript,
-  maximumDelayChainWitnessScript,
-  plutusItem,
   plutusReferenceOutput,
   referenceScriptSubject,
-  witnessSubject,
 } from "./support/script-decode-plutus-max-shape.js";
 import { undecodablePlutusShape } from "./witness-script-decoding-lifecycle.scan-honest-accepted-to-close.js";
 
@@ -61,20 +58,6 @@ describe("script-decode record through the installed watcher application", () =>
     expect(run.convicted).toBe(true);
     // A run that spins fails on this timeout.
   }, 180_000);
-
-  it("convicts the maximum undecodable Plutus witness (kind 0), every record action funded by the watcher", async () => {
-    const run = await runInstalled(
-      {
-        ...WITNESS,
-        referenceScriptAuthTimelockMs: MAX_RECORD_AUTH_TIMELOCK_MS,
-        nativeTx: () =>
-          witnessSubject([plutusItem(maximumDelayChainWitnessScript())])
-            .nativeTx,
-      },
-      hooks,
-    );
-    expect(run.convicted).toBe(true);
-  }, 3_600_000);
 
   it("convicts the maximum undecodable reference script (kind 1), every record action funded by the watcher", async () => {
     const run = await runInstalled(

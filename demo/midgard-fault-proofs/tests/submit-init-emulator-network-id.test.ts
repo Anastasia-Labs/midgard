@@ -23,7 +23,6 @@ import {
   NETWORK_ID_EMULATOR_CATEGORY_ID,
   publishNetworkIdReferenceScripts,
 } from "./support/network-id-emulator.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
@@ -42,7 +41,6 @@ describe("network-id real-fault lifecycle", () => {
   ])(
     "mints permanent evidence and removes $label",
     async ({ outputNetworkId, protectedAddress }) => {
-      pinStepTranscript();
       const harness = await makeNetworkIdEmulatorHarness();
       const submitMeasured = async <T>(operation: () => Promise<T>) => {
         const captured = await captureEmulatorSubmission(

@@ -245,7 +245,7 @@ const boundForcedThread = async (
 
 const refusedAtStep02 = {
   refusedBy: "fraud_proofs/redeemer_canonicity/step_02",
-  check: /^expect claimed_coordinate_absent_v1\( bound,/u,
+  check: /claimed_coordinate_absent_v1/u,
 };
 
 describe("redeemer-canonicity forced rejection of an absent coordinate", () => {

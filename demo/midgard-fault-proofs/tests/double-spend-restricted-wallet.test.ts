@@ -10,13 +10,11 @@ import { buildStep04 } from "../src/double-spend/submit-step-04.submit-step04.js
 import { parseSubmitStep01TxInclusion } from "../src/step-support.js";
 import { network } from "./support/emulator/blueprints.js";
 import { restrictedProverWallet } from "./support/restricted-prover-wallet.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { stageDoubleSpendStep04 } from "./support/submit-init/double-spend-staging.js";
 import { submitTurns } from "./support/submit-steps.js";
 
 describe("double-spend steps under the watcher's restricted wallet", () => {
   it("funds step 03 and step 04 and posts their collateral from the coins the restricted wallet offers", async () => {
-    pinStepTranscript();
     let step03Checked = () => 0;
     const staged = await stageDoubleSpendStep04({
       step03Funding: async ({ emulator, proverSigner }) => {

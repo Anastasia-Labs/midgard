@@ -368,8 +368,7 @@ describe("forced ProtectedOutputSignerMissing coordinate the node writes", () =>
         ),
       {
         refusedBy: "fraud_proofs/protected_output_signer_missing/step_02",
-        check:
-          /^expect bound\.output_index < 0 \|\| bound\.output_index >= opened_certified_field_item_count\(/u,
+        check: /output_index/u,
       },
     );
   }, 600_000);

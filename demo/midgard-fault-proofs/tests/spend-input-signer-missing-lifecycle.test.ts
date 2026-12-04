@@ -60,11 +60,9 @@ import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.
 import { transitionTraceOutRef } from "./support/emulator/header-fixtures.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 
 describe("spendInputSignerMissing registered-chain lifecycle", () => {
   it("runs the accepted 318-witness maximum from Init through proof mint, cancelling every physical step", async () => {
-    pinStepTranscript();
     const harness = await newHarness();
     const family = await registeredContracts(harness);
     const paymentCredential = Buffer.alloc(28, 0x51).toString("hex");

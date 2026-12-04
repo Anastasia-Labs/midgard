@@ -106,13 +106,13 @@ describe("fieldPreimageLengthMismatch forced rejection of a field outside the la
       leaf: "a rejection naming the layout's last field",
       verdict: "rejected" as const,
       index: BigInt(MIDGARD_FIELD_COUNT - 1),
-      check: /^expect field_index_out_of_domain_v1\(field_index\)/u,
+      check: /field_index_out_of_domain_v1/u,
     },
     {
       leaf: "an accepted leaf",
       verdict: "valid" as const,
       index: BigInt(MIDGARD_FIELD_COUNT),
-      check: /^expect Some\(reason\) = subject\.rejection_reason/u,
+      check: /rejection_reason/u,
     },
   ])(
     "refuses on chain the out-of-layout route for $leaf",

@@ -44,7 +44,6 @@ import { publishRemovalReferenceScripts } from "./support/emulator/reference-scr
 import { publishFraudProofChainReferenceScripts } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
@@ -52,7 +51,6 @@ import { publishTransitionTraceYields } from "./support/transition-trace-yields.
 
 describe("fault-proof emulator integration", () => {
   it("submits and removes a tail transition-trace fraud proof end to end", async () => {
-    pinStepTranscript();
     const realBlueprint = readBlueprint(realBlueprintPath);
     const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
     const funder = generateEmulatorAccount({ lovelace: 40_000_000_000n });

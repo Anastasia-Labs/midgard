@@ -19,13 +19,11 @@ import {
   publishFinalFamilyReferenceScripts,
 } from "./support/final-catalogue-emulator.build-min-ada-tx-emulator-fixture.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 describe("min-ada standalone emulator lifecycle", () => {
   it("proves the transaction polarity, cancels and resumes, removes the header, and retains the permanent proof", async () => {
-    pinStepTranscript();
     const harness = await makeMinAdaEmulatorHarness();
     const refs = await publishFinalFamilyReferenceScripts({
       lucid: harness.proverLucid,

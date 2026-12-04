@@ -11,7 +11,6 @@ import {
   buildWithdrawalMistagStep03,
   buildWithdrawalMistagStep04,
 } from "../src/withdrawal-mistag/submit-withdrawal-mistag-steps.submit-withdrawal-mistag-intermediate-step.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import { makeWithdrawalMistagEmulatorHarness } from "./support/withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 import {
@@ -23,7 +22,6 @@ import {
 
 describe("withdrawal-mistag cancel and resume", () => {
   it("burns a cancelled thread, re-initialises, and resumes from only its committed out-ref", async () => {
-    pinStepTranscript();
     const harness = await makeWithdrawalMistagEmulatorHarness();
     const scenario = await setupWithdrawalMistagScenario({
       harness,

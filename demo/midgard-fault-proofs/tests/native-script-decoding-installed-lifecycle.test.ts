@@ -31,7 +31,6 @@ import {
   publishDecodingReferenceScripts,
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 
 const maximumItem = encodeCbor([
   0n,
@@ -54,7 +53,6 @@ describe("nativeScriptDecoding installed cursor actuator", () => {
   ])(
     "captures and restarts $name through proof mint and removal",
     async (scenario) => {
-      pinStepTranscript();
       const h = await makeDecodingEmulatorHarness();
       const operator = getAddressDetails(
         await h.funderLucid.wallet().address(),

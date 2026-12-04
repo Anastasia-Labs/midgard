@@ -27,7 +27,6 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./direct-walk-emulator.js";
-import type { DirectWalkScene } from "./direct-walk-transcript.js";
 import { expectSingleUtxoWithUnit } from "./emulator/emulator-context.js";
 import { singleLedgerAt } from "./predecessor-ledger.js";
 
@@ -87,6 +86,15 @@ export const inputsOf = (shape: {
   readonly reference?: readonly LedgerEntry[];
 }) => [...(shape.spend ?? []), ...(shape.reference ?? [])];
 
+/** The block a direct-walk family's installed lifecycle stands up. */
+type DirectWalkSceneScenario = Readonly<{
+  setup: Readonly<{ headerHash: string }>;
+  block: Readonly<{
+    header: Parameters<typeof authenticatedHeaderObservation>[0]["header"];
+    reconstruction: Readonly<{ payloadEnvelopeCbor: Uint8Array }>;
+  }>;
+}>;
+
 /** The family's complete replay of the scenario's block over a predecessor
  * ledger holding `entries`. */
 export const replayOverPredecessor = async (
@@ -94,7 +102,7 @@ export const replayOverPredecessor = async (
     family: Readonly<{ label: string }>;
     replay: CompleteCanonicalReplay;
   }>,
-  scenario: DirectWalkScene["scenario"],
+  scenario: DirectWalkSceneScenario,
   entries: readonly LedgerEntry[],
 ) => {
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({

@@ -37,7 +37,6 @@ import {
   publishMintAuthorizationReferenceScripts,
   setupMintAuthorizationScenario,
 } from "./support/mint-authorization-emulator.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 const ACCUSED_POLICY_INDEX = 0n;
@@ -46,7 +45,6 @@ const DIRECTION_SCRIPT_UNSATISFIED =
 
 describe("mint-authorization direction-B emulator lifecycle", () => {
   it("proves an unsatisfied native mint policy end to end and removes the fraudulent commitment", async () => {
-    pinStepTranscript();
     const harness = await makeMintAuthorizationEmulatorHarness();
     const {
       realBlueprint,

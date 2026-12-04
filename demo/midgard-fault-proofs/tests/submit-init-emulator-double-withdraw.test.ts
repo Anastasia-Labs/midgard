@@ -38,12 +38,10 @@ import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
 describe("double-withdraw emulator lifecycle", () => {
   it("proves the payable duplicate, resumes from step-02, and removes the fraudulent block", async () => {
-    pinStepTranscript();
     const harness = await makeHarness();
     const block = await setupBlock({ harness, secondInfo: PAYABLE_INFO });
     const refs = await publishStepReferences({

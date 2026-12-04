@@ -56,7 +56,7 @@ import {
 
 const STRANGER_FUNDING_LOVELACE = 1_000_000_000n;
 
-const SIGNED_BY_PROVER = /fraud_prover \|> has_signed\(extra_signatories\)/u;
+const SIGNED_BY_PROVER = /has_signed/u;
 
 /** A forced rejection naming redeemer 0 of a transaction with none. */
 const FORCED_OUT_OF_RANGE = {

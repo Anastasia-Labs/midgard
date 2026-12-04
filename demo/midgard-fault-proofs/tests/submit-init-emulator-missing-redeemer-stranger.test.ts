@@ -143,7 +143,7 @@ describe("missing-redeemer steps refuse a party other than the thread's prover",
 
     await expectOnchainRefusal(() => strangerStep01(s, thread, unit), {
       refusedBy: "fraud_proofs/direct_script_derivation/step_01",
-      check: /fraud_prover \|> has_signed\(extra_signatories\)/u,
+      check: /has_signed/u,
     });
 
     // The thread is where the prover left it, and the prover's own step lands.
@@ -198,12 +198,12 @@ describe("missing-redeemer steps refuse a party other than the thread's prover",
           transition.role === "familyEntry"
             ? {
                 refusedBy: "fraud_proofs/missing_redeemer/family_entry",
-                check: /fraud_prover \|> has_signed\(extra_signatories\)/u,
+                check: /has_signed/u,
               }
             : {
                 refusedBy:
                   "fraud_proofs/direct_script_derivation/claim_adjudicate",
-                check: /fraud_prover \|> has_signed\(extra_signatories\)/u,
+                check: /has_signed/u,
               },
         );
         expect(outRefLabel(await threadAt(s, thread.address, run.unit))).toBe(

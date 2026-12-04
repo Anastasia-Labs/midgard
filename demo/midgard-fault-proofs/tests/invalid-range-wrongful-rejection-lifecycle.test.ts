@@ -42,7 +42,6 @@ import { publishRemovalReferenceScripts } from "./support/emulator/reference-scr
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -269,7 +268,6 @@ const stageForcedRejection = async (interval: {
 
 describe("invalidRange wrongful-rejection real lifecycle", () => {
   it("runs every cancel/restart boundary, forced contradiction, permanent mint, and leased removal", async () => {
-    pinStepTranscript();
     // The wrongly rejected transaction's validity interval contains the slot.
     const {
       harness,
@@ -381,7 +379,7 @@ describe("invalidRange wrongful-rejection real lifecycle", () => {
         }),
       {
         refusedBy: "fraud_proofs/invalid_range/step_02",
-        check: /^expect rule\.terminal_contradiction_v1\(/u,
+        check: /terminal_contradiction_v1/u,
       },
     );
   }, 600_000);

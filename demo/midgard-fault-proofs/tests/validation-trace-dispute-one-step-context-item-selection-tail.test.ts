@@ -2,22 +2,12 @@
  * bind stage: a selection scan's step that opens the item's tail, which finishes the scan,
  * driven through its redeemer item step and resolution to the award
  * (support/validation-trace-dispute-one-step-context-item-drive.ts). */
-import { beforeAll, describe, it } from "vitest";
+import { it } from "vitest";
 
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { contextItemDrive } from "./support/validation-trace-dispute-one-step-context-item-drive.js";
+import { describeContextItemStep } from "./support/validation-trace-dispute-one-step-context-item-drive.js";
 
-const drive = contextItemDrive(96);
-
-describe("validation-trace dispute runner: driving a thread at the CEK context item step after state 96", () => {
-  beforeAll(drive.setUp, 1_800_000);
-
-  it(
-    "routes the step to the item bind stage and its item step to its route",
-    drive.routes,
-    300_000,
-  );
-
+describeContextItemStep(96, (drive) => {
   it("refuses a pending item step other than the one the stage binds, at the stage", async () => {
     const refused = await drive.unboundControl();
     await expectOnchainRefusal(refused.build, {
@@ -26,15 +16,4 @@ describe("validation-trace dispute runner: driving a thread at the CEK context i
     });
     await refused.unmoved();
   }, 600_000);
-
-  it(
-    "moves the thread through the item step and the context step's resolution to the award, and closes it",
-    drive.awards,
-    1_800_000,
-  );
-
-  it(
-    "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
-    drive.pays,
-  );
 });
