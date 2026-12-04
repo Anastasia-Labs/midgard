@@ -54,7 +54,7 @@ export const WATCHER_FAULT_PROOF_SOURCE_ID_PREFIX =
   "midgard-local-chain-follower-source-v2:";
 
 /** The depth a snapshot's boundary sits at for each observation depth. */
-export const observationMinimumDepth = (
+const observationMinimumDepth = (
   releaseFinality: VerifiedFraudProofReleaseFinalityPolicy,
   observationDepth: FraudProofL1ObservationDepth,
 ): number =>

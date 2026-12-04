@@ -4,10 +4,10 @@ import type { WatcherOperationsSink } from "../runtime/operations-observability.
 import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
 
 /** The error-level log reason of a ledger root the store stopped holding. */
-export const WATCHER_REPLAYED_LEDGER_ROOT_LOST = "replayed_ledger_root_lost";
+const WATCHER_REPLAYED_LEDGER_ROOT_LOST = "replayed_ledger_root_lost";
 
 /** The one `replayed_ledger_root_lost` alert subject of a watcher. */
-export const WATCHER_REPLAYED_LEDGER_ROOT_LOST_SUBJECT = createHash("sha256")
+const WATCHER_REPLAYED_LEDGER_ROOT_LOST_SUBJECT = createHash("sha256")
   .update("midgard-watcher-replayed-ledger-root-lost-alert-v1")
   .digest("hex");
 

@@ -46,7 +46,7 @@ export type WatcherFaultProofExecutionAdmission = Readonly<{
   startedLate?: WatcherFaultProofDeadline;
 }>;
 
-export type WatcherFaultProofExecutionOutcome =
+type WatcherFaultProofExecutionOutcome =
   | Readonly<{ kind: "completed" | "terminal_included"; result: unknown }>
   /** The header was removed against a record this objective's run did not
    * create, with every transaction the run sent settled: the objective is

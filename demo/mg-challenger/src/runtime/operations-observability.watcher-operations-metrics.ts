@@ -205,7 +205,7 @@ export type WatcherOperationsDiagnostic =
   | WatcherL1SourceDiagnostic
   | WatcherAlertDiagnostic;
 
-export type WatcherOperationsL1Degradation = Readonly<{
+type WatcherOperationsL1Degradation = Readonly<{
   reason: string;
   count: string;
   detail: string;
@@ -399,7 +399,7 @@ export const natural = (value: string, label: string): bigint => {
   return BigInt(value);
 };
 
-export const verificationSubject = (
+const verificationSubject = (
   value: Readonly<{
     subjectDigest: string;
     headerHash?: string;

@@ -36,7 +36,7 @@ const held = (error: unknown): error is WatcherStartupStageHeld =>
   error instanceof WatcherStartupStageHeld;
 
 /** What a stage's action is handed. */
-export type WatcherStartupStage = Readonly<{
+type WatcherStartupStage = Readonly<{
   /**
    * Runs one read again through L1 transients, reporting each wait as
    * `pending` on this stage. Only for a read that is safe to repeat and

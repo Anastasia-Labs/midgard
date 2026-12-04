@@ -95,7 +95,7 @@ export type BridgeApplication = Pick<
   "classifyHeader" | "hubOraclePolicyId"
 >;
 
-export type WatcherUnverifiedHeaderWarning = Readonly<{
+type WatcherUnverifiedHeaderWarning = Readonly<{
   event: "unverified_merged" | "unverified_removed";
   headerHash: string;
   /** The merge or removal transaction. */
@@ -111,7 +111,7 @@ export type WatcherUnverifiedHeaderWarning = Readonly<{
  * the header left the queue); `unproven`: L1 holds no record of the
  * correction; `observing`: this watcher only observes and starts nothing.
  */
-export type WatcherProvenRemovalStart =
+type WatcherProvenRemovalStart =
   | Readonly<{ kind: "unproven" | "finished" | "observing" }>
   | Readonly<{
       kind: "proven";

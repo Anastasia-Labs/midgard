@@ -64,7 +64,7 @@ export const watcherFaultProofSourceId = ({
  * may pay (its spending validators' addresses) and embed (any applied
  * script).
  */
-export const watcherWorkflowTransactionRoster = (
+const watcherWorkflowTransactionRoster = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): WorkflowTransactionRoster => {
   const applied = Object.entries(

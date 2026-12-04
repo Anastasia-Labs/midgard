@@ -86,7 +86,7 @@ export const prepareWatcherRuntimeAuthority = async (
  * availability actor select it. Address derivation only: the runtime never
  * holds a live signer from it.
  */
-export const resolveWatcherRuntimeWalletAddress = (
+const resolveWatcherRuntimeWalletAddress = (
   input: Readonly<{ config: WatcherProcessConfig }>,
   secret: string,
 ): string =>

@@ -32,7 +32,7 @@ const JOURNAL = "fault_proof_objectives" satisfies WatcherJournalName;
 
 export const MAX_OPEN_OBJECTIVES = 2_048;
 
-export type WatcherProofObjectiveState = "open" | "completed" | "marked";
+type WatcherProofObjectiveState = "open" | "completed" | "marked";
 
 /** A completion verified beyond rollback recovery. It binds the removal
  * transaction the chain shows; a row written before that binding names a
@@ -54,7 +54,7 @@ export type WatcherProofVerifiedCompletion = Readonly<{
   confirmationDepth: number;
 }>;
 
-export type WatcherProofObjectiveRow = Readonly<{
+type WatcherProofObjectiveRow = Readonly<{
   objective: WatcherProofObjective;
   state: WatcherProofObjectiveState;
   marker: WatcherProofCompletionMarker | null;

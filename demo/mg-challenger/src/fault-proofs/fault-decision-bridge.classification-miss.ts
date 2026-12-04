@@ -50,7 +50,7 @@ class WatcherReplayLocalFaultWaiting extends Error {
  *   classified prefix and retries this header and the rest of the queue on
  *   a later wake, and the pass then fails with the error.
  */
-export type WatcherClassificationMiss = "defer" | "skip" | "fail";
+type WatcherClassificationMiss = "defer" | "skip" | "fail";
 
 /** Operator warning, once per header and kind, never once per attempt. */
 export type WatcherClassificationWarning = Readonly<

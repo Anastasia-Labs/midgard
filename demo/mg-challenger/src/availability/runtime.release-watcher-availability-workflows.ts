@@ -237,7 +237,7 @@ export const WATCHER_AVAILABILITY_MAX_COLLATERAL_INPUTS = 3;
  * path, or one plain-ADA `preparation-input` large enough to prepare the
  * exact challenger coin.
  */
-export type WatcherAvailabilityShortfall =
+type WatcherAvailabilityShortfall =
   | "collateral"
   | "working-capital"
   | "preparation-input";

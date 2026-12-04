@@ -50,7 +50,7 @@ export type WatcherAgeAnchor = Readonly<{
 }>;
 
 /** What the sink recorded, read-only, as the operations view serves it. */
-export type WatcherOperationsRecord = Readonly<{
+type WatcherOperationsRecord = Readonly<{
   hubOraclePolicyId: string;
   /** The wall clock in milliseconds; it throws rather than go negative. */
   nowMs: () => bigint;

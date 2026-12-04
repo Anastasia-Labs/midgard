@@ -16,11 +16,11 @@ import {
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 
-export const WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE =
+const WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE =
   "midgard-watcher-production-workflow-funding-profile-bundle-v1" as const;
-export const WATCHER_WORKFLOW_FUNDING_CONFIGURATION =
+const WATCHER_WORKFLOW_FUNDING_CONFIGURATION =
   "midgard-watcher-workflow-funding-configuration-v1" as const;
-export const WATCHER_WORKFLOW_FUNDING_PROFILE_OVERLAY =
+const WATCHER_WORKFLOW_FUNDING_PROFILE_OVERLAY =
   "midgard-watcher-production-workflow-funding-profile-overlay-v1" as const;
 
 export type WatcherWorkflowFundingProfileOverlay = Readonly<{
@@ -41,7 +41,7 @@ export type WatcherWorkflowFundingProfileBody = Omit<
   "hubOraclePolicyId"
 >;
 
-export type WatcherWorkflowFundingProfileBundle = Readonly<{
+type WatcherWorkflowFundingProfileBundle = Readonly<{
   fundingProfileBundleBytes: Uint8Array;
   fundingProfileBundleDigest: string;
 }>;

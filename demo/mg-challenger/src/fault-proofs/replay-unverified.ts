@@ -3,7 +3,7 @@ import type { ReplayedLedgerUnverified } from "@al-ft/midgard-fault-proofs/repla
 import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
 
 /** The warn-level log reason of a confirmed block passed without a replay. */
-export const WATCHER_REPLAYED_LEDGER_CONFIRMED_UNVERIFIED =
+const WATCHER_REPLAYED_LEDGER_CONFIRMED_UNVERIFIED =
   "replayed_ledger_confirmed_unverified";
 
 /**

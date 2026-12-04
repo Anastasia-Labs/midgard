@@ -17,7 +17,7 @@ import {
 export const WATCHER_COMMAND_FAILURE_EXIT_CODE = 70;
 export type WatcherCommand = "replay" | "start";
 
-export type WatcherCommandIo = Readonly<{
+type WatcherCommandIo = Readonly<{
   writeOutput: (text: string) => void;
   writeError: (text: string) => void;
 }>;

@@ -74,7 +74,7 @@ type Objective = {
  * our removal final (its verified completion), landed short of final, not
  * ours or absent, or not readable now (asked again by the next
  * observation). */
-export type WatcherProofDeparture =
+type WatcherProofDeparture =
   | Readonly<{ kind: "final"; verified: WatcherProofVerifiedCompletion }>
   | Readonly<{ kind: "landed" | "absent" | "unknown" }>;
 

@@ -238,7 +238,7 @@ export const parseProgramCommitments = (
   );
 };
 
-export type WatcherRuleBundleFeature = Readonly<{
+type WatcherRuleBundleFeature = Readonly<{
   featureId: (typeof MIDGARD_CONSENSUS_FEATURES)[number];
   enabled: true;
 }>;

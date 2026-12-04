@@ -16,10 +16,10 @@ import type { WatcherFaultProofDeadline } from "./fault-proof-supervisor.validat
  * supervisor stops driving it (its header merged, was removed, or matured
  * and is held by name).
  */
-export const WATCHER_FAULT_PROOF_STARTED_LATE = "fault_proof_started_late";
+const WATCHER_FAULT_PROOF_STARTED_LATE = "fault_proof_started_late";
 
 /** One alert subject per code and proof objective. */
-export const watcherProofObjectiveAlertSubject = (
+const watcherProofObjectiveAlertSubject = (
   code: WatcherAlertCode,
   { category, headerHash }: WatcherProofObjective,
 ): string =>

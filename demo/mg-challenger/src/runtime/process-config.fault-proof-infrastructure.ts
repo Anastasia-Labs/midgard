@@ -124,7 +124,7 @@ export const assertDistinctSources = (
   }
 };
 
-export type WatcherProcessAvailabilityConfig = Readonly<{
+type WatcherProcessAvailabilityConfig = Readonly<{
   keySource: WatcherWalletKeySource;
   journalPath: string;
   minimumFundingLovelace: string;

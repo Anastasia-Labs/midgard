@@ -48,7 +48,7 @@ export const quarantineCause = (error: unknown): string | undefined =>
       : String(error);
 
 /** Whether `objective` is held in quarantine. */
-export const isWatcherFaultProofQuarantined = (
+const isWatcherFaultProofQuarantined = (
   holds: Holds,
   objective: WatcherProofObjective,
 ): boolean =>

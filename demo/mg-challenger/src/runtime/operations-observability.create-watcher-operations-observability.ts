@@ -18,7 +18,7 @@ import {
   type WatcherOperationsStatus,
 } from "./operations-observability.watcher-operations-metrics.js";
 
-export type WatcherOperationsViewInput = Readonly<{
+type WatcherOperationsViewInput = Readonly<{
   supervisor: WatcherFaultProofSupervisor;
   launchScopeStatus: () => Readonly<{
     installedCategoryCount: number;

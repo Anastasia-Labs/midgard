@@ -23,7 +23,7 @@ export type WatcherDecisionHold = Readonly<{
  *   safe start but before maturity it still runs, late.) Its detail is
  *   `<category>/<headerHash>`.
  */
-export type WatcherObjectiveHoldReadiness = "fault_proof_start_deadline_passed";
+type WatcherObjectiveHoldReadiness = "fault_proof_start_deadline_passed";
 
 /** The readiness reason a hold names. */
 export const watcherDecisionHoldReason = (
