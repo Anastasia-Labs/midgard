@@ -34,11 +34,11 @@ const goBuild = (target: string, output: string): void => {
 
 /**
  * Compiles the sidecar (or takes the guarded `contrib native` binary named by
- * MIDGARD_L1_NODE_TRANSPORT_BINARY) and the mock N2C node.
+ * L1_NODE_TRANSPORT_BINARY_PATH) and the mock N2C node.
  */
 export default function setup(project: TestProject): void {
   mkdirSync(outputDirectory, { recursive: true });
-  const override = process.env.MIDGARD_L1_NODE_TRANSPORT_BINARY?.trim();
+  const override = process.env.L1_NODE_TRANSPORT_BINARY_PATH?.trim();
   const sidecarBinary =
     override === undefined || override === ""
       ? `${outputDirectory}/midgard-l1-node-transport`

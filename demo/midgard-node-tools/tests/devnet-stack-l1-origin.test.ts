@@ -305,10 +305,8 @@ describe("the devnet committee environment", () => {
         l1Origin: recordedL1Origin(layout, oneShot),
       });
       expect(env.L1_ORIGIN).toBe(`41.${"cd".repeat(32)}`);
-      expect(env.CARDANO_LOCAL_NODE_SOCKET_PATH).toBe(layout.cardanoSocket);
-      expect(env.CARDANO_L1_NODE_TRANSPORT_BINARY_PATH).toBe(
-        artifacts.transportBinary,
-      );
+      expect(env.L1_NODE_SOCKET_PATH).toBe(layout.cardanoSocket);
+      expect(env.L1_NODE_TRANSPORT_BINARY_PATH).toBe(artifacts.transportBinary);
       expect(
         Object.keys(env).filter((name) =>
           /KUPO|OGMIOS|PROVIDER_URL|L1_SOURCE_MODE|CHAIN_SYNC_(URL|CURSOR)/u.test(

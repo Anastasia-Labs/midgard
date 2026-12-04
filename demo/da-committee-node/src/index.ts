@@ -376,8 +376,8 @@ Usage:
 Required configuration follows demo/da-committee-node/docs/da-committee-node-architecture.md in the repository.
 Availability challenge response requires AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
 The committee reads L1 through its own chain follower on the local node:
-L1_ORIGIN, the native ledger (CARDANO_LOCAL_NODE_SOCKET_PATH,
-CARDANO_LOCAL_NODE_CONFIG_PATH and CARDANO_L1_NODE_TRANSPORT_BINARY_PATH) and
+L1_ORIGIN, the native ledger (L1_NODE_SOCKET_PATH,
+L1_NODE_CONFIG_PATH and L1_NODE_TRANSPORT_BINARY_PATH) and
 the deployment's hubOracleOneShot. Until all are set it stays unready with
 l1_follower_unconfigured. The availability responder reads and submits
 through the same follower; no chain index (Kupo, Ogmios) is configured.

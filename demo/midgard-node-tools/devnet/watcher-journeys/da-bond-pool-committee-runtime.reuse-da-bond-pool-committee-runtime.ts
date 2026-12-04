@@ -273,9 +273,9 @@ export const daBondPoolCommitteeSettings = (input: {
   ...(input.nativeLedger === undefined
     ? {}
     : {
-        CARDANO_LOCAL_NODE_SOCKET_PATH: input.nativeLedger.socket,
-        CARDANO_LOCAL_NODE_CONFIG_PATH: input.nativeLedger.config,
-        CARDANO_L1_NODE_TRANSPORT_BINARY_PATH: input.nativeLedger.binary,
+        L1_NODE_SOCKET_PATH: input.nativeLedger.socket,
+        L1_NODE_CONFIG_PATH: input.nativeLedger.config,
+        L1_NODE_TRANSPORT_BINARY_PATH: input.nativeLedger.binary,
       }),
 });
 

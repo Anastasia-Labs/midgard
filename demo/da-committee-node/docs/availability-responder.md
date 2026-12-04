@@ -51,9 +51,9 @@ unready (`origin_after_protocol_init`). For a manifest without `l1Origin`,
 three paths:
 
 ```sh
-CARDANO_LOCAL_NODE_SOCKET_PATH=/run/cardano/node.socket
-CARDANO_LOCAL_NODE_CONFIG_PATH=/etc/cardano/config.json
-CARDANO_L1_NODE_TRANSPORT_BINARY_PATH=/opt/midgard/midgard-l1-node-transport
+L1_NODE_SOCKET_PATH=/run/cardano/node.socket
+L1_NODE_CONFIG_PATH=/etc/cardano/config.json
+L1_NODE_TRANSPORT_BINARY_PATH=/opt/midgard/midgard-l1-node-transport
 ```
 
 The binary is the node transport sidecar; build it with
