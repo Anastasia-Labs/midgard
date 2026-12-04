@@ -8,7 +8,6 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 
-import { writeSharedFrameChunks } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
   type DaEnvelopeCapabilityMode,
   type DaEnvelopeCapabilityPeerResult,
@@ -161,5 +160,3 @@ export const probeDaEnvelopeCapabilities = async ({
     }),
   );
 };
-
-export const writeSharedDaFrameChunksForTest = writeSharedFrameChunks;

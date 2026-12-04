@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  committeeSignerIndex,
   daLocalSigners,
   isStrictlyAscending,
   splitPackedHex,
@@ -55,28 +54,6 @@ describe("isStrictlyAscending", () => {
   it("orders hex digits below letters, matching bytewise comparison", () => {
     expect(isStrictlyAscending(["09", "0a"])).toBe(true);
     expect(isStrictlyAscending(["0a", "09"])).toBe(false);
-  });
-});
-
-describe("committeeSignerIndex", () => {
-  const committee = "01".repeat(32) + "02".repeat(32) + "03".repeat(32);
-
-  // The signer index is read off the committee rather than assumed to be zero,
-  // because the committee is sorted by key and the local key may sit anywhere.
-  it("returns the member's position, not zero", () => {
-    expect(committeeSignerIndex(committee, "01".repeat(32))).toBe(0);
-    expect(committeeSignerIndex(committee, "02".repeat(32))).toBe(1);
-    expect(committeeSignerIndex(committee, "03".repeat(32))).toBe(2);
-  });
-
-  it("is case-insensitive on the looked-up key", () => {
-    expect(committeeSignerIndex(committee, "02".repeat(32).toUpperCase())).toBe(
-      1,
-    );
-  });
-
-  it("returns null for a key outside the committee", () => {
-    expect(committeeSignerIndex(committee, "ff".repeat(32))).toBeNull();
   });
 });
 

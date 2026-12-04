@@ -23,6 +23,7 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it } from "vitest";
 
+import { writeSharedFrameChunks } from "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
   closeDaLibp2pPublicationTransport,
   createDaLibp2pProducerProbeTransport,
@@ -30,14 +31,13 @@ import {
   type DaProducerProbeTransport,
   type DaProducerStream,
   type DaProducerTransport,
-  getDaPublicationTransportForTest,
   parseDaProducerPublicationManifest,
   probeDaEnvelopeCapabilities,
   publishDaPayloadInsert,
   runDaLibp2pPreflight,
   runDaLibp2pPreflightFromEnv,
-  writeSharedDaFrameChunksForTest,
 } from "../src/da/libp2p-producer.js";
+import { getPublicationTransport } from "../src/da/libp2p-producer.publication-transport.js";
 import { DaPayloadsDB } from "../src/database/index.js";
 import {
   callRetainedPayloadHandler,
@@ -449,7 +449,7 @@ describe("DA payload libp2p producer publication", () => {
         drains += 1;
       },
     };
-    await writeSharedDaFrameChunksForTest(stream, frame, 5);
+    await writeSharedFrameChunks(stream, frame, 5);
     expect(Buffer.concat(chunks)).toEqual(frame);
     expect(chunks.map((chunk) => chunk.length)).toEqual([5, 5, 5, 1]);
     expect(drains).toBe(1);
@@ -694,12 +694,12 @@ describe("DA payload libp2p producer publication", () => {
       throw new Error("expected valid retry manifest");
     }
     await expect(
-      getDaPublicationTransportForTest({
+      getPublicationTransport({
         ...valid,
         localPrivateKeySource: "seed:not-hex",
       }),
     ).rejects.toThrow();
-    const recovered = await getDaPublicationTransportForTest(valid);
+    const recovered = await getPublicationTransport(valid);
     expect(await recovered.localPeerId()).toBe(identity.peerId);
     await closeDaLibp2pPublicationTransport();
   });
