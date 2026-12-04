@@ -11,7 +11,6 @@ import { type MpfPathHydrationDiagnostics } from "./engine-config.js";
 import { MpfError } from "./errors.js";
 import { MidgardMpf } from "./store.js";
 import {
-  eventKeyFingerprint,
   type RetainedEventToStepMember,
   type RetainedTransitionTraceMember,
   type TransitionTraceSourceEvent,
@@ -108,27 +107,6 @@ export const buildTransactionsSourceRoot = (
   nativeClient?: NativeMpfOwnerClient,
 ): Effect.Effect<string, MpfError> =>
   countedRootFromEncodedEntries(domain, entries, nativeClient);
-
-export const assertUniqueTransitionSourceEvents = (
-  sourceEvents: readonly TransitionTraceSourceEvent[],
-): Effect.Effect<void, MpfError> =>
-  Effect.gen(function* () {
-    const seen = new Set<string>();
-    for (const [index, event] of sourceEvents.entries()) {
-      const fingerprint = yield* eventKeyFingerprint(event.eventKey);
-      if (seen.has(fingerprint)) {
-        return yield* Effect.fail(
-          MpfError.rootBuild(
-            "transition trace",
-            new Error(
-              `Duplicate source event key at source index ${index.toString()}: ${fingerprint}`,
-            ),
-          ),
-        );
-      }
-      seen.add(fingerprint);
-    }
-  });
 
 export const assertCanonicalTransitionPhaseOrder = (
   sourceEvents: readonly TransitionTraceSourceEvent[],

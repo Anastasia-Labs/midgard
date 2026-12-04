@@ -1,9 +1,6 @@
 import { Config } from "effect";
 
-import {
-  positiveFiniteNumber,
-  positiveSafeInteger,
-} from "../artifact-schema.js";
+import { positiveSafeInteger } from "../artifact-schema.js";
 
 /**
  * The value shapes the node settings tables share. Each reads one setting and
@@ -34,15 +31,6 @@ export const nonNegativeSafeIntegerConfig = (
       }
       return value;
     }),
-  );
-
-export const positiveFiniteNumberConfig = (
-  name: string,
-  defaultValue: number,
-) =>
-  Config.number(name).pipe(
-    Config.withDefault(defaultValue),
-    Config.mapAttempt((value) => positiveFiniteNumber(value, name)),
   );
 
 /** An integer setting refused above `max`. */

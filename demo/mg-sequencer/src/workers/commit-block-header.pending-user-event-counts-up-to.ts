@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, pipe, type Scope } from "effect";
+import { Context, Data, Effect, Layer, type Scope } from "effect";
 
 import { ConfigError, NodeConfig } from "../services/config.make-config.js";
 import { Database, DatabaseInitializationError } from "../services/database.js";
@@ -57,17 +57,6 @@ export const commitBlockWorkerServicesLayer = (
     Layer.provide(IntentJournalLive, base),
   );
 };
-
-/**
- * The commit program's services. `chainParameters` is what a derived
- * contract bundle reads its slot mapping through: the local node's ledger
- * in the worker thread `listen` starts, a tool access in a probe or command.
- */
-export const provideCommitBlockWorkerServices = <A, E>(
-  effect: Effect.Effect<A, E, CommitBlockWorkerServices>,
-  chainParameters: Layer.Layer<L1ChainParameters>,
-): Effect.Effect<A, E | ConfigError | DatabaseInitializationError, never> =>
-  pipe(effect, Effect.provide(commitBlockWorkerServicesLayer(chainParameters)));
 
 /**
  * The Lucid a commit program builds and submits with. There is no default:

@@ -60,10 +60,6 @@ const MAX_UNSETTLED_OWN_LEASES = 64;
  * a retry can only end that lease, never a later holder's. */
 const unsettledOwnLeases = new Map<string, LeaseSettlement>();
 
-export const unsettledOwnLeaseTokens = (): readonly string[] => [
-  ...unsettledOwnLeases.keys(),
-];
-
 const settleOnce = (token: string, settlement: LeaseSettlement) =>
   settlement.kind === "released"
     ? release(token)

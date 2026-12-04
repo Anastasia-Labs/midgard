@@ -19,10 +19,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  countForeignLandedOrphans,
-  countJournalOrphans,
   countOrphansAwaitingRecovery,
-  countOwnLandedOrphans,
   deleteUnheldOrphans,
   describeOrphansAwaitingRecovery,
 } from "../src/database/follower-orphan-repair.js";
@@ -135,17 +132,10 @@ const overDead = <A, E, R>(
   );
 
 const deleteOrphans = overDead(deleteUnheldOrphans);
-const journalOrphans = overDead(countJournalOrphans);
 const awaitingRecovery = overDead(countOrphansAwaitingRecovery);
 
-const kinds = Effect.gen(function* () {
-  return {
-    journal: yield* journalOrphans,
-    ownLanded: yield* overDead(countOwnLandedOrphans),
-    foreignLanded: yield* overDead(countForeignLandedOrphans),
-    awaiting: yield* awaitingRecovery,
-  };
-});
+const journalWait = (count: number) =>
+  `${count.toString()} orphaned event admission(s) wait for their block journal's disposition or the landed-block rebase`;
 
 const arrange = async (rows: readonly Withdrawal[]) => {
   const globals = await processOf(freshNative());
@@ -169,7 +159,6 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
       status: "awaiting",
       validity: null,
     });
-    expect(await run(globals, journalOrphans)).toBe(0);
     expect(await run(globals, awaitingRecovery)).toBe(0);
   });
 
@@ -198,14 +187,9 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
       "projected",
     );
     // Its header is no landed block: journal orphans, which hold the gate.
-    expect(await run(globals, kinds)).toEqual({
-      journal: 2,
-      ownLanded: 0,
-      foreignLanded: 0,
-      awaiting: 2,
-    });
+    expect(await run(globals, awaitingRecovery)).toBe(2);
     expect(await run(globals, describeOrphansAwaitingRecovery(2))).toBe(
-      "2 orphaned event admission(s) wait for their block journal's disposition or the landed-block rebase",
+      journalWait(2),
     );
   });
 
@@ -235,21 +219,11 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
     ];
     const own = await arrange(orphans);
     await land(own, { headerHash: HEADER.toString("hex"), kind: "own" });
-    expect(await run(own, kinds)).toEqual({
-      journal: 0,
-      ownLanded: 2,
-      foreignLanded: 0,
-      awaiting: 0,
-    });
+    expect(await run(own, awaitingRecovery)).toBe(0);
 
     const foreign = await arrange(orphans);
     await land(foreign, { headerHash: HEADER.toString("hex") });
-    expect(await run(foreign, kinds)).toEqual({
-      journal: 0,
-      ownLanded: 0,
-      foreignLanded: 2,
-      awaiting: 2,
-    });
+    expect(await run(foreign, awaitingRecovery)).toBe(2);
     // The hold names the foreign header: it includes events no longer on
     // L1, so the node does not build on it until it leaves the landed queue.
     expect(await run(foreign, describeOrphansAwaitingRecovery(2))).toBe(
@@ -279,7 +253,10 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
     await run(globals, insertJournalMember("member"));
     expect(await run(globals, deleteOrphans)).toBe(0);
     expect((await run(globals, rowsOf)).size).toBe(1);
-    expect(await run(globals, journalOrphans)).toBe(1);
+    expect(await run(globals, awaitingRecovery)).toBe(1);
+    expect(await run(globals, describeOrphansAwaitingRecovery(1))).toBe(
+      journalWait(1),
+    );
 
     // Its signed commit's intent is pruned: its block can no longer land.
     await run(
@@ -293,6 +270,6 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
     );
     expect(await run(globals, deleteOrphans)).toBe(1);
     expect((await run(globals, rowsOf)).size).toBe(0);
-    expect(await run(globals, journalOrphans)).toBe(0);
+    expect(await run(globals, awaitingRecovery)).toBe(0);
   });
 });

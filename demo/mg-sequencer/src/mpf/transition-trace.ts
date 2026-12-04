@@ -17,4 +17,3 @@ export {
   type NativeRootProbeResult,
 } from "./transition-trace.build-native-transition-trace-result.js";
 export { buildTransitionTraceResult } from "./transition-trace.build-transition-trace-result.js";
-export { buildEventToStepMembersFromTrace } from "./transition-trace.validate-transition-trace-source-events.js";

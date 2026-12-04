@@ -63,7 +63,6 @@ export {
 } from "./ledger-delta.js";
 export {
   computeLedgerMpfRootFromLedgerEntries,
-  deleteMpfStore,
   encodeTransactionRootValue,
 } from "./ledger-hydration.js";
 export {
@@ -85,7 +84,6 @@ export {
 } from "./trace-events.js";
 export {
   applyTraceLedgerOpsToMpf,
-  buildEventToStepMembersFromTrace,
   buildNativeRootProbe,
   buildNativeTransitionTraceResult,
   buildTransactionsSourceRoot,

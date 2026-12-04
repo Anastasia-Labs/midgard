@@ -10,20 +10,20 @@ import {
   type NodeUtxo,
 } from "mg-sequencer/commands/command-utils";
 import { buildTransferTxWithMinFee } from "mg-sequencer/commands/transfer-build-core";
+import { sha256Hex } from "mg-sequencer/sha256";
+
+import type { OpenLoopCorpusRow } from "../stress-open-loop.js";
 import {
   type CorpusFundingUtxo,
   nodeUtxoFromCorpusFunding,
   outRefCborHex,
-} from "mg-sequencer/open-loop-corpus-format";
-import { sha256Hex } from "mg-sequencer/sha256";
-
-import type { OpenLoopCorpusRow } from "../stress-open-loop.js";
+} from "./open-loop-corpus-format.js";
 import { requirePositiveSafeInteger } from "./plan.js";
 
 export {
   type CorpusFundingUtxo,
   nodeUtxoFromCorpusFunding,
-} from "mg-sequencer/open-loop-corpus-format";
+} from "./open-loop-corpus-format.js";
 
 export type CorpusFeeParams = {
   readonly minFeeA: bigint;

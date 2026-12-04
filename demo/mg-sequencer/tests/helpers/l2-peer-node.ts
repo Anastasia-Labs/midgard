@@ -36,10 +36,6 @@ import {
   handleL2PeerTxsFrame,
 } from "../../src/l2-peer/libp2p-handlers.js";
 import {
-  type StandaloneL2PeerLibp2pServer,
-  startStandaloneL2PeerLibp2pServer,
-} from "../../src/l2-peer/libp2p-transport.js";
-import {
   l2PeerInventoryProtocolId,
   l2PeerTxsProtocolId,
 } from "../../src/l2-peer/protocol.js";
@@ -73,6 +69,10 @@ import {
   type TestOperator,
 } from "./l2-peer-client.js";
 import { withPostgresDb } from "./l2-peer-database.js";
+import {
+  type StandaloneL2PeerLibp2pServer,
+  startStandaloneL2PeerLibp2pServer,
+} from "./l2-peer-libp2p-server.js";
 import { fetchLocalUtxos } from "./local-l2-transfer.js";
 import { knownTxs } from "./pending-pool.js";
 

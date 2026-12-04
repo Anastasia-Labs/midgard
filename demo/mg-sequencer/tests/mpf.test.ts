@@ -15,7 +15,6 @@ import {
   buildTransitionTraceResult,
   configureMpfArenaLimits,
   configureMpfPathHydration,
-  deleteMpfStore,
   encodeEventToStepValueCbor,
   encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
@@ -35,6 +34,7 @@ import {
   verifyKeyValuePhasMembershipProof,
   verifyKeyValuePhasNonMembershipProof,
 } from "../src/mpf/index.js";
+import { deleteMpfStore } from "./helpers/delete-mpf-store.js";
 import {
   BATCH_PERSIST_DB,
   buildDeepSharedMpfDag,

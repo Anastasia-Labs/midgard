@@ -91,7 +91,6 @@ import {
   commitTxDeltaCacheHitCounter,
   commitTxDeltaFallbackDecodedCounter,
 } from "../src/mpf/commit-rejection.js";
-import { deleteMpfStore } from "../src/mpf/ledger-hydration.js";
 import { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import type { NodeConfigDep } from "../src/services/config.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -166,6 +165,7 @@ import {
   submitDepositWithDiagnostics,
 } from "./deposit-flow-emulator-shared.submit-with-wallet.js";
 import { TEST_AVAILABILITY_CHALLENGE } from "./helpers/availability-challenge.js";
+import { deleteMpfStore } from "./helpers/delete-mpf-store.js";
 import { EMULATOR_DA_COSIGNER_SEED_PHRASE } from "./helpers/emulator-committee-da-publisher.js";
 import {
   emulatorStateQueueSnapshot,

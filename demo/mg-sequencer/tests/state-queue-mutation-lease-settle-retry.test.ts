@@ -108,7 +108,6 @@ describe("state-queue mutation lease settlement", () => {
           const [row] = yield* rowsOf("transient");
           expect(row?.status).toBe(Leases.Status.Released);
           expect(elapsedMs).toBeLessThan(10_000);
-          expect(Leases.unsettledOwnLeaseTokens()).toEqual([]);
           expect(
             logs.filter((line) => line.includes("released write failed")),
           ).toHaveLength(2);
@@ -151,12 +150,10 @@ describe("state-queue mutation lease settlement", () => {
           );
           expect(first._tag).toBe("Ran");
           expect(failures.remaining).toBe(0);
-          const token = first._tag === "Ran" ? first.value : "";
           // Every attempt failed: the default ten-minute lease is still held.
           expect((yield* rowsOf("stranded"))[0]?.status).toBe(
             Leases.Status.Active,
           );
-          expect(Leases.unsettledOwnLeaseTokens()).toEqual([token]);
 
           const next = yield* Leases.tryAcquire({ holder: "next" });
 
@@ -164,7 +161,6 @@ describe("state-queue mutation lease settlement", () => {
           expect((yield* rowsOf("stranded"))[0]?.status).toBe(
             Leases.Status.Released,
           );
-          expect(Leases.unsettledOwnLeaseTokens()).toEqual([]);
           if (next._tag === "Acquired") yield* Leases.release(next.token);
         }),
       ),
@@ -211,12 +207,10 @@ describe("state-queue mutation lease settlement", () => {
           );
           expect(successor._tag).toBe("Acquired");
           expect(failures.remaining).toBe(0);
-          expect(Leases.unsettledOwnLeaseTokens()).toHaveLength(1);
 
           const contender = yield* Leases.tryAcquire({ holder: "contender" });
 
           expect(contender._tag).toBe("Busy");
-          expect(Leases.unsettledOwnLeaseTokens()).toEqual([]);
           expect((yield* Leases.retrieveActive())?.holder).toBe("successor");
           expect((yield* rowsOf("expiring"))[0]?.status).toBe(
             Leases.Status.Failed,

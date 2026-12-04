@@ -309,6 +309,24 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
         status: "projected",
         headLevel: "safe",
       });
+      expect((await fetch(`${baseUrl}/deposit-status`)).status).toBe(400);
+      expect(
+        (await fetch(`${baseUrl}/deposit-status?eventId=deadbeef`)).status,
+      ).toBe(400);
+
+      // Batch outref lookup needs the explicit selector and distinct outrefs
+      const postOutRefs = (query: string, body: unknown) =>
+        fetch(`${baseUrl}/utxos${query}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const dep1Label = `${dep1Tx}#0`;
+      expect((await postOutRefs("", [dep1Label])).status).toBe(400);
+      expect(
+        (await postOutRefs("?by-outrefs", [dep1Label, dep1Label])).status,
+      ).toBe(400);
+      expect((await postOutRefs("?by-outrefs", [dep1Label])).status).toBe(200);
       expect((await fetch(`${baseUrl}/txs?address=${ALICE_ADDR}`)).status).toBe(
         501,
       );

@@ -23,7 +23,6 @@ export {
 export {
   type CommitLucidFactory,
   followerCommitLucidFactory,
-  provideCommitBlockWorkerServices,
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 export {
   captureCommitWorkerFailure,

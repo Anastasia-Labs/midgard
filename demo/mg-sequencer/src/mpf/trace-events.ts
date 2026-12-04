@@ -112,8 +112,3 @@ export const eventKeyCbor = (
         new Error("Failed to encode transition event key", { cause }),
       ),
   });
-
-export const eventKeyFingerprint = (
-  eventKey: SDK.EventKey,
-): Effect.Effect<string, MpfError> =>
-  eventKeyCbor(eventKey).pipe(Effect.map((encoded) => encoded.toString("hex")));
