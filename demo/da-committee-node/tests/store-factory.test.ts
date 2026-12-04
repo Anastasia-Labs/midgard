@@ -10,10 +10,10 @@ import type {
   DaSignatureRecord,
   DaSignatureRecordV1,
   DaStoredConflictEvidenceRecord,
-} from "../src/domain.js";
-import { decisionEffectId } from "../src/store.js";
+} from "../src/domain.da-payload-record.js";
+import { decisionEffectId } from "../src/store.parse-decision-outbox-record.js";
 import { openCommitteeStore } from "../src/store/factory.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import {
   closeTestCommitteeStore,
   openTestCommitteeStore,

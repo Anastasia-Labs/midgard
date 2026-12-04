@@ -2,7 +2,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { L1_STATE_QUEUE_UNHEALTHY } from "../../src/committee-service.l1-tick.js";
-import { daPayloadSha256 } from "../../src/da/payload.js";
+import { daPayloadSha256 } from "../../src/da/payload.verify-da-payload-against-header.js";
 import { nodeDatum, queueOutput } from ".././l1-follower/queue-sim.js";
 import { CD, commit, type Harness, harness, readyTick } from "./l1-harness.js";
 

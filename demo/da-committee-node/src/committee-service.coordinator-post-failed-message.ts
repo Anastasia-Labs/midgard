@@ -1,5 +1,8 @@
 import type { AttestationCoordinator } from "./coordinator/coordinator.js";
-import type { DaSignatureRecord, StateQueueHeaderRecord } from "./domain.js";
+import type {
+  DaSignatureRecord,
+  StateQueueHeaderRecord,
+} from "./domain.da-payload-record.js";
 export const coordinatorPostFailedMessage = (
   coordinator: AttestationCoordinator | undefined,
   record: Pick<DaSignatureRecord, "headerHash" | "signerIndex">,

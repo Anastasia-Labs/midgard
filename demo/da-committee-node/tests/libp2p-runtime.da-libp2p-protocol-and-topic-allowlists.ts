@@ -10,7 +10,7 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it, vi } from "vitest";
 
-import type { PublicRetainedDaConfig } from "../src/config.js";
+import type { PublicRetainedDaConfig } from "../src/config.committee-config.js";
 import { DaGossip } from "../src/da/libp2p/DaGossip.js";
 import { createDaProtocolAllowlist } from "../src/da/libp2p/DaProtocols.js";
 import { createDaTopicAllowlist } from "../src/da/libp2p/DaTopics.js";

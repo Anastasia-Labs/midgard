@@ -2,9 +2,9 @@ import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import { COMMITTEE_DECISION_PRUNE_FAILED } from "../src/committee-service.decision-pruning.js";
-import { CommitteeService } from "../src/committee-service.js";
-import { daPayloadSha256 } from "../src/da/payload.js";
+import { daPayloadSha256 } from "../src/da/payload.verify-da-payload-against-header.js";
 import { loadDaSigner, validateDaSignerMembership } from "../src/signer.js";
 import { bytesToHex } from "../src/utils/hex.js";
 import {

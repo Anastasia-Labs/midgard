@@ -1,8 +1,8 @@
 import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import { retentionReadinessFromDeadlines } from "../src/committee-service.js";
-import type { StateQueueHeaderStatus } from "../src/domain.js";
+import { retentionReadinessFromDeadlines } from "../src/committee-service.ingest-da-conflict-evidence.js";
+import type { StateQueueHeaderStatus } from "../src/domain.da-payload-record.js";
 import {
   pruneExpiredDaPayloads,
   retentionCandidates,

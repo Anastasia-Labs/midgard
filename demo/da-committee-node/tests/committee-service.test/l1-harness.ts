@@ -21,8 +21,8 @@ import { credentialToAddress, getAddressDetails } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { expect } from "vitest";
 
-import { CommitteeService } from "../../src/committee-service.js";
-import type { Header } from "../../src/domain.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
+import type { Header } from "../../src/domain.da-payload-record.js";
 import { committeeAvailabilityReads } from "../../src/l1/follower/availability-reads.js";
 import { committeeTracked } from "../../src/l1/follower/committee-follower-config.js";
 import { committeeL1Source } from "../../src/l1/follower/l1-follower.js";

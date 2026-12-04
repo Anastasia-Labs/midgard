@@ -1,5 +1,8 @@
-import { type CommitteeConfig, l1SourceAuthorityDigest } from "../config.js";
-import type { CommitteeStore } from "../store.js";
+import {
+  type CommitteeConfig,
+  l1SourceAuthorityDigest,
+} from "../config.committee-config.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 
 /**
  * The chain authority every responder transaction needs: the committee

@@ -8,13 +8,14 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 
 import { committeePromiseProfileRequired } from "./availability/promise-profile-selection.js";
 import type { CommitteeServiceDeps } from "./committee-service.ingest-da-conflict-evidence.js";
-import type { PreCommitPayloadSignResult } from "./da/libp2p/payload-protocols.js";
-import {
-  DaPayloadValidationError,
-  decodeDaPayloadStrict,
-  verifyDaPayloadAgainstHeader,
-} from "./da/payload.js";
-import type { DaSignatureRecord, StateQueueHeaderRecord } from "./domain.js";
+import type { PreCommitPayloadSignResult } from "./da/libp2p/payload-protocols.validate-limits.js";
+import { DaPayloadValidationError } from "./da/payload.da-payload-validation-error.js";
+import { decodeDaPayloadStrict } from "./da/payload.validate-proof-trace-coverage.js";
+import { verifyDaPayloadAgainstHeader } from "./da/payload.verify-da-payload-against-header.js";
+import type {
+  DaSignatureRecord,
+  StateQueueHeaderRecord,
+} from "./domain.da-payload-record.js";
 import {
   classifyDaLocalSigningCommitment,
   deriveExpectedDaAvailabilityCommitment,

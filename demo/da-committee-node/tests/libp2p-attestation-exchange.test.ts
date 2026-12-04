@@ -9,14 +9,14 @@ import {
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
+import { DaLibp2pAttestationExchange } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
 import {
   type DaAttestationExchange,
   daAttestationGossipFromRecord,
-  DaLibp2pAttestationExchange,
   StoreBackedDaAttestationProtocol,
-} from "../src/da/libp2p/attestations.js";
+} from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
-import type { DaSignatureRecordV1 } from "../src/domain.js";
+import type { DaSignatureRecordV1 } from "../src/domain.da-payload-record.js";
 import { PeerSignaturePoller } from "../src/peer/poller.js";
 import { validateDaSignatureRecord } from "../src/peer/signatures.js";
 import {
@@ -24,7 +24,7 @@ import {
   signDaAttestation,
   validateDaCommittee,
 } from "../src/signer.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { bytesToHex } from "../src/utils/hex.js";
 import { makePayloadFixture } from "./helpers.js";
 import {

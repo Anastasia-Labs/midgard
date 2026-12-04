@@ -7,13 +7,13 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 
 import type { CommitteeTickResult } from "./committee-service.ingest-da-conflict-evidence.js";
-import type { CommitteeConfig } from "./config.js";
-import type { StateQueueHeaderRecord } from "./domain.js";
+import type { CommitteeConfig } from "./config.committee-config.js";
+import type { StateQueueHeaderRecord } from "./domain.da-payload-record.js";
 import type { OnChainDaParams } from "./l1/da-attestation-reader.js";
 import type { LandedQueueNode } from "./l1/follower/landed-queue.js";
 import type { CommitteeView, QueueExit } from "./l1/follower/projection.js";
 import { stateQueueNodeOf } from "./l1/follower/queue-derivation.js";
-import type { CommitteeStore } from "./store.js";
+import type { CommitteeStore } from "./store.committee-store.js";
 
 /** The committee read the header from its L1 follower's facts. */
 export const L1_FOLLOWER_SOURCE = "l1_follower";

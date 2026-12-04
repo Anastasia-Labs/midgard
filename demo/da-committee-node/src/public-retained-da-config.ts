@@ -6,10 +6,8 @@ import {
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
-import {
-  parsePublicRetainedDaEnvironment,
-  type PublicRetainedDaRuntimeConfig,
-} from "./config.js";
+import { type PublicRetainedDaRuntimeConfig } from "./config.committee-config.js";
+import { parsePublicRetainedDaEnvironment } from "./config.parse-public-retained-da-environment.js";
 
 type Env = Record<string, string | undefined>;
 

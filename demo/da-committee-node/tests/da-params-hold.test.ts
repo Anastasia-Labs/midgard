@@ -1,12 +1,12 @@
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import {
   L1_DA_PARAMS_MISMATCH,
   L1_DA_PARAMS_UNAVAILABLE,
 } from "../src/committee-service.l1-tick.js";
-import { daPayloadSha256 } from "../src/da/payload.js";
+import { daPayloadSha256 } from "../src/da/payload.verify-da-payload-against-header.js";
 import type {
   DaAttestationChainReader,
   OnChainDaParams,

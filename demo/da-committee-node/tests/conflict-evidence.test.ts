@@ -12,7 +12,7 @@ import {
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { StoreBackedDaAttestationProtocol } from "../src/da/libp2p/attestations.js";
+import { StoreBackedDaAttestationProtocol } from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import {
   buildDaSignatureConflictEvidence,
   classifyDaLocalSigningCommitment,

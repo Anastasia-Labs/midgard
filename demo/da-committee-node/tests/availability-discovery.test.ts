@@ -2,10 +2,8 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  type AvailabilityResponderSkippedRecord,
-  discoverAvailabilityResponderChallenges,
-} from "../src/availability/factory.js";
+import { type AvailabilityResponderSkippedRecord } from "../src/availability/factory.availability-responder-operations.js";
+import { discoverAvailabilityResponderChallenges } from "../src/availability/factory.discover-availability-responder-challenges.js";
 
 // Wrapped, not replaced: the live-state authentication is the SDK's own and is
 // exercised there. These tests pin how the responder finds challenge records

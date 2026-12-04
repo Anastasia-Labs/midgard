@@ -10,7 +10,7 @@ import {
   type FollowerPoint,
   sameBoundary,
 } from "../src/l1/follower/availability-reads.js";
-import type { CommitteeStore } from "../src/store.js";
+import type { CommitteeStore } from "../src/store.committee-store.js";
 import {
   openTestCommitteeStore,
   saveHealthyL1SourceState,

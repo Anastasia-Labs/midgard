@@ -11,7 +11,7 @@ import {
   COMMITTEE_QUEUE_TABLE_SPEC,
   committeeSchema,
 } from "../src/l1/follower/queue-table.js";
-import type { CommitteeStoreReadinessCounts } from "../src/store.js";
+import type { CommitteeStoreReadinessCounts } from "../src/store.committee-store.js";
 import {
   COMMITTEE_STORE_TABLES_SQL,
   initializeCommitteeSchema,

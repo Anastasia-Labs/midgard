@@ -3,8 +3,8 @@ import type { PoolClient } from "pg";
 import {
   type DaPayloadRecord,
   type DaStoredPayloadRecord,
-  parseDaStoredPayloadRecord,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
+import { parseDaStoredPayloadRecord } from "../domain.parse-da-stored-payload-record.js";
 import { daPayloadBytes, hasPayloadBytes } from "../store.committee-store.js";
 import { withDerivedPayloadFetchStatus } from "../store.parse-decision-outbox-record.js";
 import {

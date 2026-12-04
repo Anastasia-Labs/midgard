@@ -1,4 +1,4 @@
-import type { DaStoredPayloadRecord } from "./domain.js";
+import type { DaStoredPayloadRecord } from "./domain.da-payload-record.js";
 
 export const libp2pSubmittedDaPayloadRecord = (args: {
   readonly deploymentFingerprint: string;

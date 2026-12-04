@@ -12,15 +12,13 @@ import {
 } from "@al-ft/midgard-l1-follower/testing";
 import { expect } from "vitest";
 
-import {
-  CommitteeService,
-  type CommitteeServiceDeps,
-} from "../../src/committee-service.js";
-import type { CommitteeConfig } from "../../src/config.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
+import { type CommitteeServiceDeps } from "../../src/committee-service.ingest-da-conflict-evidence.js";
+import type { CommitteeConfig } from "../../src/config.committee-config.js";
 import { committeeL1Source } from "../../src/l1/follower/l1-follower.js";
 import type { SlotTime } from "../../src/l1/follower/obligations.js";
 import { committeeProjection } from "../../src/l1/follower/projection.js";
-import type { PostgresCommitteeStore } from "../../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../../src/store/postgres.postgres-committee-store.js";
 import { minimalConfig, tempDir } from "../helpers.js";
 import { openTestCommitteeStore } from "../helpers/committee-store.js";
 import { postgresTestDatabases } from "../helpers/postgres-database.js";

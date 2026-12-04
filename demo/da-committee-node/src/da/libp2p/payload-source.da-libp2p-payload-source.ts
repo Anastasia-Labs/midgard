@@ -9,7 +9,7 @@ import {
   encodeDaPayloadChunkRequestCbor,
 } from "@al-ft/midgard-core/da-transport";
 
-import type { Libp2pDaTransportLimits } from "../../config.js";
+import type { Libp2pDaTransportLimits } from "../../config.committee-config.js";
 import { hexToBytes } from "../../utils/hex.js";
 import type {
   DaPayloadCandidate,

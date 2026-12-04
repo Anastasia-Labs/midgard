@@ -5,14 +5,14 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { CommitteeConfig } from "../config.js";
+import type { CommitteeConfig } from "../config.committee-config.js";
 import { parseSignatureWitness } from "../coordinator/witnesses.js";
 import type {
   DaPayloadRecord,
   DaSignatureRecord,
   DaStoredConflictEvidenceRecord,
-} from "../domain.js";
-import { parseDaSignatureRecord } from "../domain.js";
+} from "../domain.da-payload-record.js";
+import { parseDaSignatureRecord } from "../domain.parse-da-signature-record.js";
 import {
   type DaCommitteeValidation,
   verifyDaSignatureWitness,

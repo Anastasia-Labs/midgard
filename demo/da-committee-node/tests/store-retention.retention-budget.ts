@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 
-import type { CommitteeStore } from "../src/store.js";
+import type { CommitteeStore } from "../src/store.committee-store.js";
 import {
   RETENTION_ALERT_ENTRY_LIMIT,
   type RetentionDeadlineOptions,

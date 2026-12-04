@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { assertCommitteePromiseEnrollment } from "../src/availability/promise-profile-selection.js";
-import { CommitteeService } from "../src/committee-service.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import { signPreCommitCommitteePayload } from "../src/committee-service.sign-pre-commit-payload.js";
 import { committeePromiseAdoptionConfig } from "../src/config.promise-admission.js";
-import { daPayloadSha256 } from "../src/da/payload.js";
+import { daPayloadSha256 } from "../src/da/payload.verify-da-payload-against-header.js";
 import { makePayloadFixture } from "./helpers.js";
 import { retentionFixture } from "./helpers/committee-retirement.js";
 import { promiseAdmissionFixture } from "./helpers/promise-admission.js";

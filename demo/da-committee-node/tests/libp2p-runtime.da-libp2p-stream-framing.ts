@@ -8,14 +8,14 @@ import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { multiaddr } from "@multiformats/multiaddr";
 import { describe, expect, it } from "vitest";
 
-import type { Libp2pDaTransportConfig } from "../src/config.js";
+import type { Libp2pDaTransportConfig } from "../src/config.committee-config.js";
+import { createDaConnectionGater } from "../src/da/libp2p/DaConnectionGater.js";
 import { DaLibp2pNode } from "../src/da/libp2p/DaLibp2pNode.js";
 import {
   DaPeerRegistry,
   peerIdFromMultiaddrString,
 } from "../src/da/libp2p/DaPeerRegistry.js";
-import { createDaConnectionGater } from "../src/da/libp2p/index.js";
-import { DaLibp2pPayloadSource } from "../src/da/libp2p/payload-source.js";
+import { DaLibp2pPayloadSource } from "../src/da/libp2p/payload-source.da-libp2p-payload-source.js";
 
 export const DEPLOYMENT_FINGERPRINT = "ab".repeat(28);
 

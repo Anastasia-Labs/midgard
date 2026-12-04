@@ -6,7 +6,7 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createCommitteePromiseAdmissionSource } from "../src/availability/create-promise-admission-source.js";
-import type { PostgresCommitteeStore } from "../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import { followerBoundary } from "./helpers/follower-boundary.js";
 import { promiseAdmissionFixture } from "./helpers/promise-admission.js";

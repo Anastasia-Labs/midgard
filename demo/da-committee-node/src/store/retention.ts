@@ -8,12 +8,15 @@ import {
 } from "@al-ft/midgard-core";
 import { isFinal } from "@al-ft/midgard-l1-follower";
 
-import type { CommitteeConfig } from "../config.js";
+import type { CommitteeConfig } from "../config.committee-config.js";
 import type {
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
-} from "../domain.js";
-import type { CommitteeStore, DaPayloadRetentionRecord } from "../store.js";
+} from "../domain.da-payload-record.js";
+import type {
+  CommitteeStore,
+  DaPayloadRetentionRecord,
+} from "../store.committee-store.js";
 import { retentionBlockTimeMs } from "./retention.block-time.js";
 
 /**

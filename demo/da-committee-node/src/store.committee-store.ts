@@ -9,7 +9,7 @@ import type {
   DaStoredConflictEvidenceRecord,
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
-} from "./domain.js";
+} from "./domain.da-payload-record.js";
 import type { SignedHeader } from "./l1/follower/obligations.js";
 import type { CommitteePinTargets } from "./l1/follower/retention-pins.js";
 import type {

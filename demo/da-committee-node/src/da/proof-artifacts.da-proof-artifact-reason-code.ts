@@ -9,9 +9,12 @@ import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { hexToBytes } from "../utils/hex.js";
-import { type DaPayloadCountSet, type DaPayloadRootSet } from "./payload.js";
+import {
+  type DaPayloadCountSet,
+  type DaPayloadRootSet,
+} from "./payload.da-payload-validation-error.js";
 
 export type DataSchema = Parameters<typeof LucidData.Nullable>[0];
 

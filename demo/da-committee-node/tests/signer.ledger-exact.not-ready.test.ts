@@ -2,7 +2,7 @@ import { DaGossipTopic } from "@al-ft/midgard-core/da-transport";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { ingestDaConflictEvidence } from "../src/committee-service.js";
+import { ingestDaConflictEvidence } from "../src/committee-service.ingest-da-conflict-evidence.js";
 import { validateDaSignatureRecord } from "../src/peer/signatures.js";
 import { loadDaSigner, verifyDaSignatureWitness } from "../src/signer.js";
 import {

@@ -2,7 +2,7 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { statusIdentityMismatch } from "../src/committee-service.l1-tick.js";
-import type { StateQueueHeaderRecord } from "../src/domain.js";
+import type { StateQueueHeaderRecord } from "../src/domain.da-payload-record.js";
 
 const OUT_REF = `${"34".repeat(32)}#0`;
 const hash = (byte: string) => byte.repeat(32);

@@ -2,7 +2,7 @@ import type {
   CommitteeL1View,
   CommitteeRetentionReadinessSnapshot,
   CommitteeTickResult,
-} from "./committee-service.js";
+} from "./committee-service.ingest-da-conflict-evidence.js";
 import type { RetentionL1View } from "./store/retention.js";
 
 /**

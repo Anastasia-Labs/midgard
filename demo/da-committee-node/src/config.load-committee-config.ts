@@ -21,7 +21,7 @@ import {
   assertLibp2pDaRetentionDays,
   deploymentFingerprintConfig,
 } from "./config.parse-libp2p-da-committee-peers.js";
-import { parseMidgardNodeDeploymentInfo } from "./l1/deployment.js";
+import { parseMidgardNodeDeploymentInfo } from "./l1/deployment.parse-midgard-node-deployment-info.js";
 import { normalizeHex } from "./utils/hex.js";
 
 export const loadCommitteeConfig = async (

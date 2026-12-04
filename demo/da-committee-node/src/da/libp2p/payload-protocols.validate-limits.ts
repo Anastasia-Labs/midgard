@@ -7,8 +7,11 @@ import {
   encodeDaPayloadSubmitResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 
-import type { DaPayloadRecord, PayloadRootSet } from "../../domain.js";
-import { type CommitteeStore } from "../../store.js";
+import type {
+  DaPayloadRecord,
+  PayloadRootSet,
+} from "../../domain.da-payload-record.js";
+import { type CommitteeStore } from "../../store.committee-store.js";
 import { hexToBytes } from "../../utils/hex.js";
 
 export type DaPayloadStatusSummary = {

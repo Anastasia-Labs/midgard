@@ -8,13 +8,13 @@ import {
   type DecisionPruneInputs,
   decisionsToPrune,
 } from "../../src/committee-service.decision-pruning.js";
-import type { CommitteeConfig } from "../../src/config.js";
+import type { CommitteeConfig } from "../../src/config.committee-config.js";
 import type {
   Obligation,
   SlotTime,
 } from "../../src/l1/follower/obligations.js";
 import { loadDaSigner, signDaAttestation } from "../../src/signer.js";
-import type { PostgresCommitteeStore } from "../../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../../src/store/postgres.postgres-committee-store.js";
 import { retentionCycleOptions } from "../../src/store/retention.js";
 import { runRetentionCycle } from "../../src/store/retention.scan.js";
 import {

@@ -5,7 +5,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { CommitteeReadinessSnapshot } from "../committee-service.js";
+import type { CommitteeReadinessSnapshot } from "../committee-service.ingest-da-conflict-evidence.js";
 import { jsonBigIntStringReplacer } from "../json.js";
 
 export type CommitteeApiServer = {

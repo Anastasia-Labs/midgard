@@ -11,11 +11,14 @@ import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 
-import type { CommitteeConfig } from "../config.js";
-import type { StateQueueHeaderRecord, ValidationSummary } from "../domain.js";
+import type { CommitteeConfig } from "../config.committee-config.js";
+import type {
+  StateQueueHeaderRecord,
+  ValidationSummary,
+} from "../domain.da-payload-record.js";
 import { validateDaSignatureRecord } from "../peer/signatures.js";
 import type { DaSignerValidation } from "../signer.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import {
   committeePromiseAdmissionDecision,
   committeePromisePolicyEnvelope,

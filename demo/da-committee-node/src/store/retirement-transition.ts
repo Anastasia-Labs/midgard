@@ -1,7 +1,7 @@
 import { depth, isFinal } from "@al-ft/midgard-l1-follower";
 
 import type { PromiseCapacityPoint } from "../availability/promise-capacity-evidence.js";
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import type { StoreData } from "../store.committee-store.js";
 import { jsonReplacer } from "../store.parse-stored-record-map.js";
 import { storedHeaderBlockTimeMs } from "./retention.block-time.js";

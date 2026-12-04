@@ -8,17 +8,15 @@ import {
 import { Effect } from "effect";
 
 import type { AvailabilityResponseLoopEnforcement } from "../availability-response-loop.js";
-import { type CommitteeL1ClientConfig } from "../config.js";
-import {
-  correctionLockValidatorFromDeploymentInfo,
-  daAttestationValidatorsFromDeployment,
-} from "../l1/deployment.js";
+import { type CommitteeL1ClientConfig } from "../config.committee-config.js";
+import { correctionLockValidatorFromDeploymentInfo } from "../l1/deployment.deployment-contract.js";
+import { daAttestationValidatorsFromDeployment } from "../l1/deployment.parse-midgard-node-deployment-info.js";
 import { committeeAvailabilityReads } from "../l1/follower/availability-reads.js";
 import { ownWalletAddress } from "../l1/follower/committee-follower-config.js";
 import { committeeL1Clock, committeeL1NowMs } from "../l1/follower/l1-clock.js";
 import type { CommitteeL1Follower } from "../l1/follower/l1-follower.js";
-import { selectL1KeySourceWallet } from "../l1/submitter.js";
-import type { CommitteeStore } from "../store.js";
+import { selectL1KeySourceWallet } from "../l1/submitter.prune-in-flight-spends.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { createCommitteePromiseAdmissionSource } from "./create-promise-admission-source.js";
 import {
   availabilityParametersFromConfig,

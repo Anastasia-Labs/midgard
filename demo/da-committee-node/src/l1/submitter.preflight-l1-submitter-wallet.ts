@@ -1,6 +1,9 @@
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import type { CommitteeConfig, CommitteeL1ClientConfig } from "../config.js";
+import type {
+  CommitteeConfig,
+  CommitteeL1ClientConfig,
+} from "../config.committee-config.js";
 import {
   type L1SubmitterPreflightLucid,
   type L1SubmitterPreflightOptions,

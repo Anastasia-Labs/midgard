@@ -4,8 +4,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { committeeFollowerRetirementReads } from "../src/availability/promise-retirement-runtime.js";
 import { COMMITTEE_QUEUE_TABLE } from "../src/l1/follower/queue-table.js";
 import { NO_PIN_TARGETS } from "../src/l1/follower/retention-pins.js";
-import { type CommitteeStore } from "../src/store.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type CommitteeStore } from "../src/store.committee-store.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { committeeRetirementSource } from "../src/store/retirement-source.js";
 import {
   horizonMs,

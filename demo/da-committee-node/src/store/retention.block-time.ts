@@ -3,7 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type {
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
 import { stateQueueNodeOf } from "../l1/follower/queue-derivation.js";
 
 /** A known header uses its stored L1 node; only an unobserved payload uses receipt time. */

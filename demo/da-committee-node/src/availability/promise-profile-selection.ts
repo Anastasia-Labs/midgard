@@ -1,5 +1,5 @@
-import type { CommitteeConfig } from "../config.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeConfig } from "../config.committee-config.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import type { CommitteePromiseAdmission } from "./promise-admission.js";
 
 /** The adopted-only singleton survives missing policy configuration on restart. */

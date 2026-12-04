@@ -17,7 +17,7 @@ import {
   rejectUrlShapedLibp2pDaConfig,
   requiredMultiaddrList,
 } from "./config.parse-libp2p-da-committee-peers.js";
-import type { DaCommitteeMember } from "./domain.js";
+import type { DaCommitteeMember } from "./domain.da-payload-record.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
 import { isRecord } from "./utils/record.js";
 

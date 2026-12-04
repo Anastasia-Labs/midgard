@@ -16,10 +16,8 @@ import {
 } from "@al-ft/midgard-l1-follower/testing";
 import { afterAll, describe, expect, it } from "vitest";
 
-import {
-  CommitteeService,
-  retentionReadinessFromDeadlines,
-} from "../../src/committee-service.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
+import { retentionReadinessFromDeadlines } from "../../src/committee-service.ingest-da-conflict-evidence.js";
 import { committeeL1Source } from "../../src/l1/follower/l1-follower.js";
 import {
   type SlotTime,

@@ -12,16 +12,17 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { computeDaPayloadRoots, daPayloadSha256 } from "../src/da/payload.js";
 import {
-  DaProofArtifactDeriver,
-  type DaProofArtifactStore,
-} from "../src/da/proof-artifacts.js";
+  computeDaPayloadRoots,
+  daPayloadSha256,
+} from "../src/da/payload.verify-da-payload-against-header.js";
+import { DaProofArtifactDeriver } from "../src/da/proof-artifacts.da-proof-artifact-deriver.js";
+import { type DaProofArtifactStore } from "../src/da/proof-artifacts.da-proof-artifact-reason-code.js";
 import type {
   DaPayloadRecord,
   DaStoredPayloadRootSet,
   StateQueueHeaderRecord,
-} from "../src/domain.js";
+} from "../src/domain.da-payload-record.js";
 import { makePayloadFixture } from "./helpers.js";
 
 const deploymentFingerprint = "01".repeat(28);

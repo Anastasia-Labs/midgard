@@ -11,8 +11,8 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { DaPayloadRecord } from "../../domain.js";
-import { hasPayloadBytes } from "../../store.js";
+import type { DaPayloadRecord } from "../../domain.da-payload-record.js";
+import { hasPayloadBytes } from "../../store.committee-store.js";
 import { hexToBytes, normalizeHex } from "../../utils/hex.js";
 import {
   type DaLibp2pPayloadProtocolStore,

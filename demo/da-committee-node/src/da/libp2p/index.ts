@@ -1,11 +1,8 @@
-export * from "./attestations.js";
-export * from "./DaConnectionGater.js";
-export * from "./DaGossip.js";
-export * from "./DaLibp2pNode.js";
-export * from "./DaPeerRegistry.js";
-export * from "./DaProtocols.js";
-export * from "./DaTopics.js";
-export * from "./payload-protocols.js";
-export * from "./payload-source.js";
-export * from "./proof-protocols.js";
-export * from "./PublicRetainedDaListener.js";
+export { DaLibp2pNode } from "./DaLibp2pNode.js";
+export { DaPeerRegistry } from "./DaPeerRegistry.js";
+export { createDaLibp2pPayloadRequestHandlers } from "./payload-source.create-da-libp2p-payload-request-handlers.js";
+export {
+  DaPayloadSubmitAdmission,
+  processWideDaPayloadSubmitAdmission,
+} from "./payload-source.da-libp2p-payload-source.js";
+export { PublicRetainedDaListener } from "./PublicRetainedDaListener.js";

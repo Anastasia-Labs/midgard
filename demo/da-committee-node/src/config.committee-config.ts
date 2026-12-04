@@ -5,8 +5,8 @@ import { type DeploymentManifestAvailabilityChallenge } from "@al-ft/midgard-cor
 import { type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
 import type { CommitteePromiseAdoptionConfig } from "./config.promise-admission.js";
-import type { DaCommitteeMember } from "./domain.js";
-import { type MidgardNodeDeployment } from "./l1/deployment.js";
+import type { DaCommitteeMember } from "./domain.da-payload-record.js";
+import { type MidgardNodeDeployment } from "./l1/deployment.deployment-contract.js";
 
 export type DaParamsConfig = {
   readonly committeeHex: string;

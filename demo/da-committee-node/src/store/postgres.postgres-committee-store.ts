@@ -9,9 +9,9 @@ import {
   type DaSignatureRecordV1,
   type DaStoredConflictEvidenceRecord,
   type DaStoredPayloadRecord,
-  parseDaSignatureRecord,
   type StateQueueHeaderRecord,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
+import { parseDaSignatureRecord } from "../domain.parse-da-signature-record.js";
 import type { SignedHeader } from "../l1/follower/obligations.js";
 import {
   type CommitteeDeploymentRecord,
@@ -22,7 +22,7 @@ import {
   InFlightDecisionAttempts,
   type L1SourceState,
   type RetainedPayloadPruneRequest,
-} from "../store.js";
+} from "../store.committee-store.js";
 import {
   prunePostgresSignedDecisionsUnlessRetiring as pruneSignedDecisions,
   releasePostgresHeaderRows,

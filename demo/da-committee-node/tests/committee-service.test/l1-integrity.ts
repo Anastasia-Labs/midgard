@@ -2,7 +2,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
-import { CommitteeService } from "../../src/committee-service.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
 import { STORE_INTEGRITY } from "../../src/committee-service.l1-tick.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import { createCommitteeTickRunner } from "../../src/tick-runner.js";

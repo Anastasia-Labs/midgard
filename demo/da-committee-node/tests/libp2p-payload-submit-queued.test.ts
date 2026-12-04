@@ -6,13 +6,11 @@ import {
 import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Libp2pDaTransportConfig } from "../src/config.js";
+import type { Libp2pDaTransportConfig } from "../src/config.committee-config.js";
 import { DaLibp2pNode } from "../src/da/libp2p/DaLibp2pNode.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
-import {
-  createDaLibp2pPayloadRequestHandlers,
-  DaPayloadSubmitAdmission,
-} from "../src/da/libp2p/payload-source.js";
+import { createDaLibp2pPayloadRequestHandlers } from "../src/da/libp2p/payload-source.create-da-libp2p-payload-request-handlers.js";
+import { DaPayloadSubmitAdmission } from "../src/da/libp2p/payload-source.da-libp2p-payload-source.js";
 import { makePayloadFixture } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import {

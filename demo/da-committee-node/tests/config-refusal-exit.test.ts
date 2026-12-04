@@ -8,7 +8,7 @@
 import { NON_FOLLOWER_L1_ENV_KEYS } from "@al-ft/midgard-l1-follower";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadCommitteeConfig } from "../src/config.js";
+import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
 import {
   COMMITTEE_CONFIG_REFUSAL_EXIT_CODE,
   COMMITTEE_CONFIG_REFUSED,

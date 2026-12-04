@@ -33,7 +33,7 @@ import {
   terminalRecordOf,
 } from "./committee-service.l1-tick.js";
 import { signPreCommitCommitteePayload } from "./committee-service.sign-pre-commit-payload.js";
-import { l1SourceAuthorityDigest } from "./config.js";
+import { l1SourceAuthorityDigest } from "./config.committee-config.js";
 import {
   type DaBondPoolCheck,
   daBondPoolReadinessReasons,
@@ -42,7 +42,7 @@ import type {
   DaPayloadRecord,
   DaSignatureRecord,
   StateQueueHeaderRecord,
-} from "./domain.js";
+} from "./domain.da-payload-record.js";
 import { committeeL1InterventionReason } from "./l1/follower/l1-follower.js";
 import {
   buildDaSignatureConflictEvidence,
@@ -51,11 +51,11 @@ import {
   validateDaSignatureRecord,
 } from "./peer/signatures.js";
 import {
-  decisionEffectId,
   DecisionEffectInFlightError,
   type DecisionOutboxRecord,
   type L1ObservedDecision,
-} from "./store.js";
+} from "./store.committee-store.js";
+import { decisionEffectId } from "./store.parse-decision-outbox-record.js";
 
 type VerifiedCommitmentEntry = Readonly<{
   payloadSha256: string;

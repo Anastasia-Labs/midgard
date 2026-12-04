@@ -16,7 +16,7 @@ import {
 import { expect, vi } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError } from "../../src/availability/awaiting-scan-error.js";
-import { availabilityResponderOperations } from "../../src/availability/factory.js";
+import { availabilityResponderOperations } from "../../src/availability/factory.availability-responder-operations.js";
 import { AvailabilityResponder } from "../../src/availability/responder.js";
 import { committeeL1NowMs } from "../../src/l1/follower/l1-clock.js";
 import { followerBoundary } from "./follower-boundary.js";

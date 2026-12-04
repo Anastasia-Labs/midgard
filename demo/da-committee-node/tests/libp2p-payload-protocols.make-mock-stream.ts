@@ -9,9 +9,12 @@ import type {
   DaLibp2pStream,
   DaLibp2pStreamHandler,
 } from "../src/da/libp2p/DaLibp2pNode.js";
-import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.js";
-import type { DaStoredPayloadRootSet, Header } from "../src/domain.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.da-libp2p-payload-protocol-handlers.js";
+import type {
+  DaStoredPayloadRootSet,
+  Header,
+} from "../src/domain.da-payload-record.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 
 export const deploymentFingerprint = "01".repeat(28);

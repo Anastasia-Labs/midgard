@@ -1,6 +1,6 @@
 import { depth, isFinal } from "@al-ft/midgard-l1-follower";
 
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import {
   type PromiseCapacityEvidence,
   promiseCapacityEvidenceKey,

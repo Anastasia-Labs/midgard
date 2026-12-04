@@ -16,7 +16,7 @@ import type {
   CommitteePromiseAdmission,
   CommitteePromiseAdmissionPolicyStatus,
 } from "./availability/promise-admission.js";
-import { type CommitteeConfig } from "./config.js";
+import { type CommitteeConfig } from "./config.committee-config.js";
 import type { AttestationCoordinator } from "./coordinator/coordinator.js";
 import type {
   DaGossipMessageHandler,
@@ -27,7 +27,7 @@ import type { DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
 import type {
   DaSignatureRecord,
   DaStoredConflictEvidenceRecord,
-} from "./domain.js";
+} from "./domain.da-payload-record.js";
 import type { DaAttestationChainReader } from "./l1/da-attestation-reader.js";
 import type { CommitteeL1Source } from "./l1/follower/l1-follower.js";
 import {
@@ -38,7 +38,7 @@ import {
 import {
   type CommitteeStore,
   type CommitteeStoreReadinessCounts,
-} from "./store.js";
+} from "./store.committee-store.js";
 import type { RetentionDeadlineReport } from "./store/retention.js";
 
 export type CommitteeServiceDeps = {

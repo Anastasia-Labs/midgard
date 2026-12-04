@@ -4,7 +4,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { availabilityResponderOperations } from "../src/availability/factory.js";
+import { availabilityResponderOperations } from "../src/availability/factory.availability-responder-operations.js";
 import { committeeClaimReconciliation } from "../src/availability/promise-claim-reconciliation.js";
 import type { CommitteeAvailabilityReads } from "../src/l1/follower/availability-reads.js";
 import {

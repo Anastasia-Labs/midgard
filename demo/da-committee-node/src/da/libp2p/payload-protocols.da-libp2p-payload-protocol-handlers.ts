@@ -20,11 +20,9 @@ import {
   normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
 
-import type { DaPayloadRecord } from "../../domain.js";
-import {
-  hasPayloadBytes,
-  libp2pSubmittedDaPayloadRecord,
-} from "../../store.js";
+import type { DaPayloadRecord } from "../../domain.da-payload-record.js";
+import { hasPayloadBytes } from "../../store.committee-store.js";
+import { libp2pSubmittedDaPayloadRecord } from "../../store.libp2p-submitted-da-payload-record.js";
 import {
   chunkManifestFor,
   containsHash,

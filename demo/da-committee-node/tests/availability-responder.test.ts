@@ -9,7 +9,7 @@ import {
   availabilityResponderReportLine,
 } from "../src/availability/responder.js";
 import { retainedAvailabilityPayload } from "../src/availability/retained-payload.js";
-import type { DaPayloadRecord } from "../src/domain.js";
+import type { DaPayloadRecord } from "../src/domain.da-payload-record.js";
 import {
   challengeFixture,
   commitment,

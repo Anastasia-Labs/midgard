@@ -15,7 +15,7 @@ import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2pOptions } from "libp2p";
 
-import type { Libp2pDaTransportConfig } from "../../config.js";
+import type { Libp2pDaTransportConfig } from "../../config.committee-config.js";
 import { createDaConnectionGater } from "./DaConnectionGater.js";
 import {
   DaGossip,

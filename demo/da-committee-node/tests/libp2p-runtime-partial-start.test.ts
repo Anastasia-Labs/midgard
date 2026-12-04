@@ -7,7 +7,7 @@ import { createLibp2p } from "libp2p";
 import { version as libp2pVersion } from "libp2p/version";
 import { describe, expect, it } from "vitest";
 
-import type { Libp2pDaTransportConfig } from "../src/config.js";
+import type { Libp2pDaTransportConfig } from "../src/config.committee-config.js";
 import {
   DaLibp2pNode,
   type DaLibp2pRuntimeNode,

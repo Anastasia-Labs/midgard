@@ -5,11 +5,11 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { retryStartup } from "../src/startup.js";
 import {
-  decisionEffectId,
   type DecisionOutboxRecord,
   type L1SourceState,
-} from "../src/store.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+} from "../src/store.committee-store.js";
+import { decisionEffectId } from "../src/store.parse-decision-outbox-record.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";
 
 const databases = postgresTestDatabases("committee_lock_outage");

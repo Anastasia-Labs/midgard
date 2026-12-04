@@ -2,13 +2,13 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import { DaLibp2pProofProtocolHandlers } from "../src/da/libp2p/proof-protocols.js";
-import { computeDaPayloadRoots } from "../src/da/payload.js";
+import { computeDaPayloadRoots } from "../src/da/payload.verify-da-payload-against-header.js";
 import type {
   DaStoredPayloadRootSet,
   Header,
   StateQueueHeaderRecord,
-} from "../src/domain.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+} from "../src/domain.da-payload-record.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 
 export const deploymentFingerprint = "01".repeat(28);

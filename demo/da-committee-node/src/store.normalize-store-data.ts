@@ -2,11 +2,9 @@ import {
   parsePromiseCapacityEvidence,
   promiseCapacityEvidenceKey,
 } from "./availability/promise-capacity-evidence.js";
-import {
-  parseDaSignatureRecord,
-  parseDaStoredConflictEvidenceRecord,
-  parseDaStoredPayloadRecord,
-} from "./domain.js";
+import { parseDaSignatureRecord } from "./domain.parse-da-signature-record.js";
+import { parseDaStoredConflictEvidenceRecord } from "./domain.parse-da-stored-conflict-evidence-record.js";
+import { parseDaStoredPayloadRecord } from "./domain.parse-da-stored-payload-record.js";
 import {
   conflictEvidenceKey,
   signatureKey,

@@ -2,9 +2,12 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import type { Header } from "../domain.js";
+import type { Header } from "../domain.da-payload-record.js";
 import { normalizeHex } from "../utils/hex.js";
-import { type DaPayloadCountSet, type DaPayloadRootSet } from "./payload.js";
+import {
+  type DaPayloadCountSet,
+  type DaPayloadRootSet,
+} from "./payload.da-payload-validation-error.js";
 import { eventKeyFingerprint } from "./payload.source-event-fingerprints.js";
 import {
   buildCountedRoot,

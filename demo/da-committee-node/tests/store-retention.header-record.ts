@@ -6,9 +6,9 @@ import type {
   DaPayloadRecord,
   StateQueueHeaderRecord,
   StateQueueHeaderStatus,
-} from "../src/domain.js";
-import { type CommitteeStore } from "../src/store.js";
-import type { PostgresCommitteeStore } from "../src/store/postgres.js";
+} from "../src/domain.da-payload-record.js";
+import { type CommitteeStore } from "../src/store.committee-store.js";
+import type { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { fixtureHeaderBase } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 

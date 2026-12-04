@@ -1,4 +1,4 @@
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import {
   nearestAlertingEntries,
   pageCandidates,

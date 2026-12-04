@@ -9,7 +9,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { committeeSchema } from "../src/l1/follower/queue-table.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { PostgresPublicRetainedDaStore } from "../src/store/public-retained-da.js";
 import {
   type PostgresTestDatabase,

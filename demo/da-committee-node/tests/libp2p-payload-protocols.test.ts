@@ -26,18 +26,16 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it } from "vitest";
 
-import {
-  DaLibp2pAttestationExchange,
-  StoreBackedDaAttestationProtocol,
-} from "../src/da/libp2p/attestations.js";
+import { DaLibp2pAttestationExchange } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
+import { StoreBackedDaAttestationProtocol } from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
-import { DaLibp2pPayloadProtocolError } from "../src/da/libp2p/payload-protocols.js";
+import { DaLibp2pPayloadProtocolError } from "../src/da/libp2p/payload-protocols.validate-limits.js";
+import { createDaLibp2pPayloadRequestHandlers } from "../src/da/libp2p/payload-source.create-da-libp2p-payload-request-handlers.js";
 import {
-  createDaLibp2pPayloadRequestHandlers,
   DaPayloadSubmitAdmission,
   processWideDaPayloadSubmitAdmission,
-} from "../src/da/libp2p/payload-source.js";
-import type { DaSignatureRecord } from "../src/domain.js";
+} from "../src/da/libp2p/payload-source.da-libp2p-payload-source.js";
+import type { DaSignatureRecord } from "../src/domain.da-payload-record.js";
 import { makePayloadFixture } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import {

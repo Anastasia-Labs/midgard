@@ -8,11 +8,11 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
+import { decodeDaPayloadStrict } from "../src/da/payload.validate-proof-trace-coverage.js";
 import {
   computeDaPayloadRoots,
-  decodeDaPayloadStrict,
   verifyDaPayloadAgainstHeader,
-} from "../src/da/payload.js";
+} from "../src/da/payload.verify-da-payload-against-header.js";
 import {
   makePayloadFixture,
   withBuiltValidationTracePair,

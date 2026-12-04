@@ -1,6 +1,6 @@
 import type { DaGossipTopic as DaGossipTopicName } from "@al-ft/midgard-core/da-transport";
 
-import type { Libp2pDaTransportConfig } from "../../config.js";
+import type { Libp2pDaTransportConfig } from "../../config.committee-config.js";
 import type { DaTopicAllowlist } from "./DaTopics.js";
 
 export type DaPubsubService = {

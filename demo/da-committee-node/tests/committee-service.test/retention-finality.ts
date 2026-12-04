@@ -2,8 +2,8 @@ import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { expect, it } from "vitest";
 
-import { CommitteeService } from "../../src/committee-service.js";
-import { daPayloadSha256 } from "../../src/da/payload.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
+import { daPayloadSha256 } from "../../src/da/payload.verify-da-payload-against-header.js";
 import { obligations } from "../../src/l1/follower/obligations.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import { retentionCycleOptions } from "../../src/store/retention.js";

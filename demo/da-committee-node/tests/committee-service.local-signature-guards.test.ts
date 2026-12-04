@@ -2,16 +2,16 @@ import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
-import { daPayloadSha256 } from "../src/da/payload.js";
-import type { DaSignatureRecord } from "../src/domain.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
+import { daPayloadSha256 } from "../src/da/payload.verify-da-payload-against-header.js";
+import type { DaSignatureRecord } from "../src/domain.da-payload-record.js";
 import { deriveExpectedDaAvailabilityCommitment } from "../src/peer/signatures.js";
 import {
   loadDaSigner,
   signDaAttestation,
   validateDaSignerMembership,
 } from "../src/signer.js";
-import type { PostgresCommitteeStore } from "../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { bytesToHex } from "../src/utils/hex.js";
 import {
   makeObservedNode,

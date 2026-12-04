@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { loadCommitteeConfig } from "../src/config.js";
+import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
 import { committeeL1FollowerPlan } from "../src/l1/follower/committee-follower-config.js";
 import { tempDir } from "./helpers.js";
 import {

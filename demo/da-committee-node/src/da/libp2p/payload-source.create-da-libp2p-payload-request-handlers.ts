@@ -5,14 +5,12 @@ import {
 } from "@al-ft/midgard-core/da-stream-codec";
 import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 
-import type { Libp2pDaTransportLimits } from "../../config.js";
-import type { CommitteeStore } from "../../store.js";
+import type { Libp2pDaTransportLimits } from "../../config.committee-config.js";
+import type { CommitteeStore } from "../../store.committee-store.js";
 import type { DaLibp2pStreamHandler } from "./DaLibp2pNode.js";
 import { createDaProtocolAllowlist } from "./DaProtocols.js";
-import {
-  DaLibp2pPayloadProtocolHandlers,
-  type DaLibp2pPublicRetainedDaPayloadStore,
-} from "./payload-protocols.js";
+import { DaLibp2pPayloadProtocolHandlers } from "./payload-protocols.da-libp2p-payload-protocol-handlers.js";
+import { type DaLibp2pPublicRetainedDaPayloadStore } from "./payload-protocols.validate-limits.js";
 import {
   DaPayloadSubmitAdmission,
   processWideDaPayloadSubmitAdmission,

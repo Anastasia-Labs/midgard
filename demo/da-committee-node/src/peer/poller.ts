@@ -3,11 +3,11 @@ import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import type {
   DaAttestationExchange,
   DaAttestationPeer,
-} from "../da/libp2p/attestations.js";
+} from "../da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import { isVerifiedPayload } from "../da/libp2p/attestations.store-backed-da-attestation-protocol.js";
-import type { DaSignatureRecord } from "../domain.js";
+import type { DaSignatureRecord } from "../domain.da-payload-record.js";
 import type { DaCommitteeValidation } from "../signer.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import {
   buildDaSignatureConflictEvidence,
   validateDaSignatureRecord,

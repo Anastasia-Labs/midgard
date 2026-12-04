@@ -15,6 +15,11 @@
     "reason": "The suite shares scratch repository creation, command execution, cleanup and red/green classification assertions. Splitting individual cases requires an explicit common fixture harness rather than moving independent top-level declarations."
   },
   {
+    "file": "da-committee-node/src/availability/promise-admission.ts",
+    "max": 502,
+    "reason": "The promise-admission module is frozen pending the owner's promise-profile decision; importing from the defining modules instead of the removed facades added two lines."
+  },
+  {
     "file": "da-committee-node/src/committee-service.committee-service.ts",
     "max": 1411,
     "reason": "CommitteeService is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."

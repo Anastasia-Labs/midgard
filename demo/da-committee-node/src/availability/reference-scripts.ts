@@ -9,7 +9,7 @@ import {
 import type {
   MidgardDeploymentContract,
   MidgardNodeDeployment,
-} from "../l1/deployment.js";
+} from "../l1/deployment.deployment-contract.js";
 
 /** Resolve the release's exact role outrefs before permitting responder actions. */
 export const availabilityResponderReferenceScripts = async (

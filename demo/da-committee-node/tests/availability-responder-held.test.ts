@@ -14,7 +14,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { availabilityResponderOperations } from "../src/availability/factory.js";
+import { availabilityResponderOperations } from "../src/availability/factory.availability-responder-operations.js";
 import {
   AvailabilityResponder,
   type AvailabilityResponderReport,

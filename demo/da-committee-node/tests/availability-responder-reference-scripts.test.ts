@@ -3,7 +3,7 @@ import { Emulator, Lucid, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { availabilityResponderReferenceScripts } from "../src/availability/reference-scripts.js";
-import type { MidgardDeploymentContract } from "../src/l1/deployment.js";
+import type { MidgardDeploymentContract } from "../src/l1/deployment.deployment-contract.js";
 import { loadDaDeploymentFixture } from "./helpers/deployment-fixture.js";
 
 /**

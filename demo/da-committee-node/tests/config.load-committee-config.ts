@@ -14,9 +14,9 @@ import {
   LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
   LIBP2P_DA_MIN_RETENTION_DAYS,
   LIBP2P_DA_TRANSPORT_LIMITS,
-  loadCommitteeConfig,
-} from "../src/config.js";
-import { parseMidgardNodeDeploymentInfo } from "../src/l1/deployment.js";
+} from "../src/config.committee-config.js";
+import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
+import { parseMidgardNodeDeploymentInfo } from "../src/l1/deployment.parse-midgard-node-deployment-info.js";
 import { loadPublicRetainedDaRuntimeConfig } from "../src/public-retained-da-config.js";
 import { retentionCycleOptions } from "../src/store/retention.js";
 import { writeDaContractDeploymentFixture } from "./config.contract-deployment-fixture.js";

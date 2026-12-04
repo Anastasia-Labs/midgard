@@ -1,6 +1,9 @@
 import type { PoolClient } from "pg";
 
-import type { InFlightDecisionAttempts, L1SourceState } from "../store.js";
+import type {
+  InFlightDecisionAttempts,
+  L1SourceState,
+} from "../store.committee-store.js";
 import {
   decodeRow,
   encodeRecord,

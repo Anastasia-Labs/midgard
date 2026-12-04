@@ -1,7 +1,7 @@
 import { blake2b } from "@noble/hashes/blake2.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { DaPayloadRecord } from "../src/domain.js";
+import type { DaPayloadRecord } from "../src/domain.da-payload-record.js";
 import { PeerSignatureCoordinator } from "../src/peer/coordinator.js";
 import {
   loadDaSigner,

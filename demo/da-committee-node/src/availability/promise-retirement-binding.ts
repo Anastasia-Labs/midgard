@@ -1,6 +1,9 @@
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 
-import { type CommitteeConfig, l1SourceAuthorityDigest } from "../config.js";
+import {
+  type CommitteeConfig,
+  l1SourceAuthorityDigest,
+} from "../config.committee-config.js";
 import { ownWalletAddress } from "../l1/follower/committee-follower-config.js";
 import type { CommitteeRetirementBinding } from "../store/retirement-model.js";
 

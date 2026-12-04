@@ -5,13 +5,13 @@ import {
   AvailabilityResponder,
   availabilityResponderReportLine,
 } from "../src/availability/responder.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import {
   type CommitteeL1View,
   type CommitteeRetentionReadinessSnapshot,
-  CommitteeService,
-} from "../src/committee-service.js";
+} from "../src/committee-service.ingest-da-conflict-evidence.js";
 import { loadDaSigner } from "../src/signer.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import type { RetentionL1View } from "../src/store/retention.js";
 import {
   createCommitteeTickRunner,

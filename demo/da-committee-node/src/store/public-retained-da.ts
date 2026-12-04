@@ -2,10 +2,13 @@ import { Pool } from "pg";
 
 import {
   type DaStoredPayloadRecord,
-  parseDaStoredPayloadRecord,
   type StateQueueHeaderRecord,
-} from "../domain.js";
-import { type CommitteeStore, hasPayloadBytes } from "../store.js";
+} from "../domain.da-payload-record.js";
+import { parseDaStoredPayloadRecord } from "../domain.parse-da-stored-payload-record.js";
+import {
+  type CommitteeStore,
+  hasPayloadBytes,
+} from "../store.committee-store.js";
 import {
   daPayloadMetadataRow,
   hydrateDaPayloadRecord,

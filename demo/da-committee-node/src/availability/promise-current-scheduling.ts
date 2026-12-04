@@ -6,7 +6,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import { storedHeaderBlockTimeMs } from "../store/retention.block-time.js";
 import type { PromiseCapacityPoint } from "./promise-capacity-evidence.js";
 import type { PromiseCanonicalPointReader } from "./promise-cutoff-source.js";

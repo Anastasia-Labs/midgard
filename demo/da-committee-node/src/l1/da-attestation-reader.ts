@@ -2,8 +2,8 @@ import type { FactStore, StoredOutput } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, getAddressDetails } from "@lucid-evolution/lucid";
 
-import type { CommitteeConfig } from "../config.js";
-import type { ChainPoint } from "../domain.js";
+import type { CommitteeConfig } from "../config.committee-config.js";
+import type { ChainPoint } from "../domain.da-payload-record.js";
 
 export type OnChainDaParams = {
   readonly outRef: string;

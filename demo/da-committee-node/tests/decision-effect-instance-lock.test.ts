@@ -2,19 +2,17 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   type CommitteeStore,
-  decisionEffectId,
   DecisionEffectInFlightError,
   type DecisionOutboxRecord,
   type L1SourceState,
-} from "../src/store.js";
+} from "../src/store.committee-store.js";
+import { decisionEffectId } from "../src/store.parse-decision-outbox-record.js";
+import { type PostgresCommitteeStoreOptions } from "../src/store/postgres.assert-postgres-decision-retry.js";
 import {
   INSTANCE_LOCK_RECONNECT_MAX_MS,
   isInstanceLockHeldElsewhere,
 } from "../src/store/postgres.instance-lock.js";
-import {
-  PostgresCommitteeStore,
-  type PostgresCommitteeStoreOptions,
-} from "../src/store/postgres.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import {
   postgresTestDatabases,
   terminateInstanceLockSessions,

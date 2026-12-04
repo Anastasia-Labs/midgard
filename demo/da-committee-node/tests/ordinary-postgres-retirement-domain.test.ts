@@ -2,7 +2,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 
-import type { StateQueueHeaderRecord } from "../src/domain.js";
+import type { StateQueueHeaderRecord } from "../src/domain.da-payload-record.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { makePayloadFixture } from "./helpers.make-payload-fixture.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";

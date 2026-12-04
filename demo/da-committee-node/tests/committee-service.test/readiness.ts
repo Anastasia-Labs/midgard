@@ -8,8 +8,8 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { expect, it, vi } from "vitest";
 
-import { availabilityParametersFromConfig } from "../../src/availability/factory.js";
-import { CommitteeService } from "../../src/committee-service.js";
+import { availabilityParametersFromConfig } from "../../src/availability/factory.availability-responder-operations.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
 import {
   createDaBondPoolMonitor,
   createDaBondPoolWiring,

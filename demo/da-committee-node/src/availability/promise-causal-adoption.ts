@@ -10,7 +10,7 @@ import type { ProtocolParameters, SlotConfig } from "@lucid-evolution/lucid";
 import {
   type CommitteeL1ClientConfig,
   l1SourceAuthorityDigest,
-} from "../config.js";
+} from "../config.committee-config.js";
 import { protocolParametersDigest } from "../l1/follower/availability-reads.js";
 import { loadTrustedPromiseEvidence } from "./promise-adoption-evidence.js";
 import {

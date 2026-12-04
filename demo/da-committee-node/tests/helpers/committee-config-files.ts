@@ -13,7 +13,7 @@ import {
   LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
   LIBP2P_DA_MIN_RETENTION_DAYS,
   LIBP2P_DA_TRANSPORT_LIMITS,
-} from "../../src/config.js";
+} from "../../src/config.committee-config.js";
 import { readDaDeploymentFixture } from "./deployment-fixture.js";
 
 export const LIBP2P_PEER_ID_A =
