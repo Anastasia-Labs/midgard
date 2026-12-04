@@ -10,7 +10,10 @@ import type { CommitteeStore } from "../../store.committee-store.js";
 import type { DaLibp2pStreamHandler } from "./DaLibp2pNode.js";
 import { createDaProtocolAllowlist } from "./DaProtocols.js";
 import { DaLibp2pPayloadProtocolHandlers } from "./payload-protocols.da-libp2p-payload-protocol-handlers.js";
-import { type DaLibp2pPublicRetainedDaPayloadStore } from "./payload-protocols.validate-limits.js";
+import {
+  type DaLibp2pPublicRetainedDaPayloadStore,
+  type PreCommitPayloadSigner,
+} from "./payload-protocols.validate-limits.js";
 import {
   DaPayloadSubmitAdmission,
   processWideDaPayloadSubmitAdmission,
@@ -20,11 +23,13 @@ export const createDaLibp2pPayloadRequestHandlers = ({
   deploymentFingerprint,
   store,
   limits,
+  preCommitSigner,
   payloadSubmitAdmission = processWideDaPayloadSubmitAdmission,
 }: {
   readonly deploymentFingerprint: string;
   readonly store: Pick<CommitteeStore, "getDaPayload" | "saveDaPayload">;
   readonly limits: Libp2pDaTransportLimits;
+  readonly preCommitSigner?: PreCommitPayloadSigner;
   readonly payloadSubmitAdmission?: DaPayloadSubmitAdmission;
 }): ReadonlyMap<string, DaLibp2pStreamHandler> => {
   const protocolIds = createDaProtocolAllowlist(deploymentFingerprint);
@@ -32,6 +37,7 @@ export const createDaLibp2pPayloadRequestHandlers = ({
     deploymentFingerprint,
     store,
     limits,
+    ...(preCommitSigner === undefined ? {} : { preCommitSigner }),
   });
   const handlerMap = new Map<string, DaLibp2pStreamHandler>();
   const addHandler = (

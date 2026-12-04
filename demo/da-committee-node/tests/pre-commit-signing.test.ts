@@ -1,6 +1,13 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
+  encodeDaStreamFrame,
+  readSingleDaStreamFrame,
+} from "@al-ft/midgard-core/da-stream-codec";
+import {
   computeDaSha256Hash,
+  DA_TRANSPORT_LIMITS,
+  DaRequestResponseProtocol,
+  daRequestResponseProtocolId,
   decodeDaPayloadSubmitResponseCbor,
   encodeDaPayloadSubmitRequestCbor,
 } from "@al-ft/midgard-core/da-transport";
@@ -9,7 +16,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { CommitteeService } from "../src/committee-service.committee-service.js";
-import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.da-libp2p-payload-protocol-handlers.js";
+import { createDaLibp2pPayloadRequestHandlers } from "../src/da/libp2p/payload-source.create-da-libp2p-payload-request-handlers.js";
 import {
   loadDaSigner,
   validateDaSignerMembership,
@@ -19,10 +26,14 @@ import { bytesToHex } from "../src/utils/hex.js";
 import { openTestCommitteeStore } from "./committee-service.test/fixtures.js";
 import { makePayloadFixture, minimalConfig, tempDir } from "./helpers.js";
 import { fakeL1Source } from "./helpers/fake-l1-source.js";
+import {
+  invokePayloadSubmitHandler,
+  makeMockStream,
+} from "./libp2p-payload-protocols.make-mock-stream.js";
 
 beforeAll(() => ledgerEd25519SignatureReady());
 
-describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
+describe("a payload submitted to a signing committee member", () => {
   it("verifies payload against embedded header, persists payload + signature, and returns 65-byte witness + CommitmentV1 CBOR", async () => {
     const dir = await tempDir();
     const signerSeed = `${"00".repeat(31)}42`;
@@ -61,11 +72,33 @@ describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
       signerValidation,
     });
 
-    const handlers = new DaLibp2pPayloadProtocolHandlers({
+    // The submit protocol as the node serves it to a producer.
+    const served = createDaLibp2pPayloadRequestHandlers({
       deploymentFingerprint: config.deploymentFingerprint,
       store,
+      limits: DA_TRANSPORT_LIMITS,
       preCommitSigner: (input) => service.signPreCommitPayload(input),
-    });
+    }).get(
+      daRequestResponseProtocolId(
+        config.deploymentFingerprint,
+        DaRequestResponseProtocol.payloadSubmit,
+      ),
+    )!;
+    const submit = async (request: Buffer) => {
+      const mock = makeMockStream(
+        (async function* () {
+          yield encodeDaStreamFrame(request, {
+            maxFrameBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+          });
+        })(),
+      );
+      await invokePayloadSubmitHandler(served, mock.stream);
+      return decodeDaPayloadSubmitResponseCbor(
+        await readSingleDaStreamFrame(mock.state.sent, {
+          maxFrameBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+        }),
+      );
+    };
 
     const fixture = await makePayloadFixture();
     const headerHashBuf = Buffer.from(fixture.headerHash, "hex");
@@ -80,9 +113,7 @@ describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
       chunkManifest: null,
     });
 
-    const response1 = decodeDaPayloadSubmitResponseCbor(
-      await handlers.handlePayloadSubmit(requestCbor),
-    );
+    const response1 = await submit(requestCbor);
     expect(response1.status).toBe("accepted");
     expect(response1.signatureWitness).not.toBeNull();
     expect(response1.signatureWitness?.length).toBe(65);
@@ -115,9 +146,7 @@ describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
     expect(storedSigs).toHaveLength(1);
 
     // Re-submitting identical bytes returns status="duplicate" WITH the exact same witness idempotently.
-    const response2 = decodeDaPayloadSubmitResponseCbor(
-      await handlers.handlePayloadSubmit(requestCbor),
-    );
+    const response2 = await submit(requestCbor);
     expect(response2.status).toBe("duplicate");
     expect(response2.signatureWitness?.toString("hex")).toBe(
       response1.signatureWitness?.toString("hex"),
@@ -137,9 +166,7 @@ describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
       payloadBytes: fixture.payloadCbor,
       chunkManifest: null,
     });
-    const badResp = decodeDaPayloadSubmitResponseCbor(
-      await handlers.handlePayloadSubmit(badReq),
-    );
+    const badResp = await submit(badReq);
     expect(badResp.status).toBe("rejected");
     expect(badResp.signatureWitness).toBeNull();
   });
