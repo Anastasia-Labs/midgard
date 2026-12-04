@@ -13,7 +13,8 @@ existing branch, then runs `setup` in it. The worktree root is
 directory holding the main checkout; no path is built in.
 
 `setup` is everything a fresh checkout needs before its suites run, under the
-checkout's workspace lease: `pnpm install --frozen-lockfile` in `demo/`, a
+checkout's workspace lease: `pnpm install --frozen-lockfile` in `demo/`, the
+test Postgres started when a package needs it and it does not answer, a
 ready blueprint (copied from a checkout whose build matches this tree, else
 built), and every stale prerequisite dist of the named package, or of every
 tested package without `--package`. A brief needs no setup steps of its own;

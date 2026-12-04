@@ -3,10 +3,12 @@ import {
   packageTestTask,
   taskEnvironment,
 } from "../../demo/scripts/package-tasks.mjs";
+import { execFile } from "node:child_process";
 import { existsSync, readdirSync, realpathSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { promisify } from "node:util";
 
 import { probePostgres } from "../preflight/probes.mjs";
 import { blueprintReadiness, ensureBlueprint } from "./blueprint.mjs";
@@ -184,22 +186,45 @@ const requireOwnBlueprint = (root, env) => {
     );
 };
 
+/**
+ * The shared test Postgres on 5433 stops with the machine. Its start script
+ * reuses a live server and otherwise starts the durable one, so a run starts
+ * it instead of failing.
+ */
+export const ensureTestPostgres = async (root, { env = process.env } = {}) => {
+  if (
+    env.POSTGRES_HOST &&
+    !["127.0.0.1", "localhost"].includes(env.POSTGRES_HOST)
+  )
+    throw new Error("guarded tests require the local test Postgres on 5433");
+  if ((await probePostgres({ env })).status === "available") return;
+  try {
+    await promisify(execFile)(
+      "bash",
+      [resolve(root, "scripts/start-test-postgres.sh"), "start"],
+      {
+        env: { ...env, PGHOST: "127.0.0.1", PGPORT: "5433" },
+        timeout: 120_000,
+      },
+    );
+  } catch (error) {
+    throw new Error(
+      `the test Postgres is down and scripts/start-test-postgres.sh start failed: ${(error.stderr || error.message).trim()}`,
+    );
+  }
+  const postgres = await probePostgres({ env });
+  if (postgres.status !== "available")
+    throw new Error(`${postgres.detail}; ${postgres.fix}`);
+};
+
 export const prepare = async (
   root,
   name,
   { signal, env = process.env, sourceOnly = false } = {},
 ) => {
   const plan = declaredPreparation(root, name, { sourceOnly });
-  if (plan.postgres && env.MIDGARD_SKIP_DB_TESTS !== "1") {
-    if (
-      env.POSTGRES_HOST &&
-      !["127.0.0.1", "localhost"].includes(env.POSTGRES_HOST)
-    )
-      throw new Error("guarded tests require the local test Postgres on 5433");
-    const postgres = await probePostgres({ env });
-    if (postgres.status !== "available")
-      throw new Error(`${postgres.detail}; ${postgres.fix}`);
-  }
+  if (plan.postgres && env.MIDGARD_SKIP_DB_TESTS !== "1")
+    await ensureTestPostgres(root, { env });
   const { blueprintAction } = await prepareArtifacts(root, [name], {
     signal,
     env,

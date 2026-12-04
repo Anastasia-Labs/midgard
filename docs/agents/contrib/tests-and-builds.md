@@ -48,7 +48,7 @@ that also selects other files; the receipt then requires the report to cover
 exactly the files run. The runner derives the
 package's declared build prerequisites, makes its declared blueprint ready
 (copied from a checkout with identical inputs and profile, else built with
-`deployment:build`), requires the local test Postgres and native outputs declared by the package, and assigns an invocation-specific disposable database family,
+`deployment:build`), starts the local test Postgres when it does not answer (`scripts/start-test-postgres.sh start`), prepares the native outputs declared by the package, and assigns an invocation-specific disposable database family,
 dropped when the run ends. It names the native outputs it prepared in
 `MIDGARD_CONTRIB_PREPARED_NATIVE` (a JSON list of paths), so a suite's own
 setup skips rebuilding them. File order uses the recorded seed; tests within a

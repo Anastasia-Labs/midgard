@@ -5,11 +5,12 @@ import { basename, dirname, resolve } from "node:path";
 import { listCheckouts } from "./blueprint.mjs";
 import { runDirectory } from "./build.mjs";
 import { checkoutDatabasePrefixes, dropTestDatabases } from "./databases.mjs";
-import { workspacePackages } from "./files.mjs";
+import { packageByName, workspacePackages } from "./files.mjs";
+import { packageNeedsPostgres } from "../preflight/derive.mjs";
 import { runProcess } from "./process.mjs";
 import { pinnedPnpm } from "./pnpm.mjs";
 import { withResource } from "./resources.mjs";
-import { prepareArtifacts } from "./tests.mjs";
+import { ensureTestPostgres, prepareArtifacts } from "./tests.mjs";
 
 // One way to start and finish a lane's checkout. `create` adds a linked
 // worktree and sets it up; `setup` installs the workspace, readies the
@@ -50,9 +51,7 @@ export const worktreeRoot = (root, env = process.env) => {
 
 /** Every workspace package with a test script. */
 const testedPackages = (root) =>
-  workspacePackages(root)
-    .filter((pkg) => pkg.scripts?.test)
-    .map((pkg) => pkg.name);
+  workspacePackages(root).filter((pkg) => pkg.scripts?.test);
 
 export const setupWorktree = async (
   root,
@@ -71,9 +70,17 @@ export const setupWorktree = async (
         throw new Error(
           `pnpm install --frozen-lockfile failed; log: ${install.logPath}`,
         );
+      const packages = packageName
+        ? [packageByName(root, packageName)]
+        : testedPackages(root);
+      if (
+        env.MIDGARD_SKIP_DB_TESTS !== "1" &&
+        packages.some((pkg) => packageNeedsPostgres(root, pkg))
+      )
+        await ensureTestPostgres(root, { env: ownedEnv });
       const prepared = await prepareArtifacts(
         root,
-        packageName ? [packageName] : testedPackages(root),
+        packages.map((pkg) => pkg.name),
         { signal, env: ownedEnv },
       );
       return { schema: "midgard-worktree-setup/v1", root, ...prepared };

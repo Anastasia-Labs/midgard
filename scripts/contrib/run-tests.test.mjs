@@ -20,7 +20,7 @@ import { packageNeedsPostgres } from "../preflight/derive.mjs";
 import { atomicJson, workspacePackages } from "./files.mjs";
 import { fixture } from "./fixture.test-support.mjs";
 import { gateExitCode, runGate } from "./gates.mjs";
-import { preparationPlan, runTests, testCommand } from "./tests.mjs";
+import { prepare, preparationPlan, runTests, testCommand } from "./tests.mjs";
 import {
   failures,
   declaredTestCommand,
@@ -1296,4 +1296,30 @@ test("ordinary preludes inherit the caller environment, run for focused selectio
   assert.deepEqual(calls().slice(count), [
     { prelude: "test:first", NODE_ENV: "caller", flag: "step" },
   ]);
+});
+
+test("a run starts the test Postgres when it does not answer, and reports why it could not", async (t) => {
+  const root = realpathSync(fixture(t));
+  const manifest = resolve(root, "demo/example/package.json");
+  const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+  pkg.midgardTasks.test = {
+    command: ["vitest", "run"],
+    prerequisites: [{ kind: "postgres" }],
+  };
+  atomicJson(manifest, pkg);
+  const calls = resolve(root, "start-calls");
+  mkdirSync(resolve(root, "scripts"));
+  writeFileSync(
+    resolve(root, "scripts/start-test-postgres.sh"),
+    `echo "$1" >> ${JSON.stringify(calls)}\necho "error: no postgres binaries found" >&2\nexit 1\n`,
+  );
+  // An ambient port the probe refuses stands in for a server that is down:
+  // the shared server on 5433 must stay up for every other run.
+  await assert.rejects(
+    prepare(root, "example", {
+      env: { ...process.env, POSTGRES_PORT: "5434" },
+    }),
+    /no postgres binaries found/u,
+  );
+  assert.equal(readFileSync(calls, "utf8"), "start\n");
 });
