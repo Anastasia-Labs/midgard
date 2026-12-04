@@ -13,7 +13,6 @@ import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 import { readStackJourneyTiming } from "./journey-timing.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import type { StackJourneyContext } from "./stack-context.js";
-import { stackJourneyDa } from "./stack-journey-da.js";
 import {
   stackLateShiftGate,
   stackUserEventPublicationGate,
@@ -66,18 +65,17 @@ export const stackTraceShiftWorkMs = (
 };
 
 /**
- * The transition trace's attached stack: the stack committee attests its
- * blocks, it holds operator-2's shift for `stackTraceShiftWorkMs`, its trace
- * deposit, which only the fault delivers, waits for the publication floor
- * (`stackUserEventPublicationGate`), and its fault commits in the late-shift
- * window. Refuses, before any L1 work, when
+ * The transition trace's attached stack: the stack committee signs each
+ * block's commit proof, it holds operator-2's shift for
+ * `stackTraceShiftWorkMs`, its trace deposit, which only the fault delivers,
+ * waits for the publication floor (`stackUserEventPublicationGate`), and its
+ * fault commits in the late-shift window. Refuses, before any L1 work, when
  * the late-shift lead is unset or too short, or when no shift holds the
  * trace.
  */
 export const stackTraceAttachedStack = async (
   context: StackJourneyContext,
-  input: Pick<JourneyFixtureStage, "readConfirmedTransaction" | "onStage"> &
-    Readonly<{ directory: string; checkpointPath: string }>,
+  input: Pick<JourneyFixtureStage, "onStage"> & Readonly<{ directory: string }>,
 ): Promise<PublishedDepositTraceAttachedStack> => {
   const { onStage } = input;
   const timing = await readStackJourneyTiming(
@@ -109,15 +107,9 @@ export const stackTraceAttachedStack = async (
     eventHistoryProtectionMs: Number(recipe.protectionDurationMs),
     operatorShiftMs: Number(SDK.SHIFT_DURATION_MS),
   });
-  const da = stackJourneyDa(context, {
-    readConfirmedTransaction: input.readConfirmedTransaction,
-    onStage,
-  });
   return {
-    attest: (block) =>
-      da.publish(block, { role: "history", expectation: "attestation" }, [
-        input.checkpointPath,
-      ]),
+    daCommitProof: (block) =>
+      context.daProducer.commitProof(block, context.deployment),
     shiftWorkMs,
     beforeFaultCommit,
     beforeTraceDeposit: (operatorVkey, tailEndTimeMs) =>

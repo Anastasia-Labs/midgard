@@ -47,14 +47,7 @@ const createTransitionTraceJourneyFixture = ({
       eventHistoryProtectionMs: eventHistoryProtectionMs.deposit,
       operatorShiftMs: profile.operator_shift_ms,
     }),
-  async stage({
-    context,
-    ledgerAt,
-    directory,
-    retain,
-    readConfirmedTransaction,
-    onStage,
-  }) {
+  async stage({ context, ledgerAt, directory, retain, onStage }) {
     const checkpointPath = join(directory, "staged.json");
     const resume = existsSync(checkpointPath)
       ? await readJourneyArtifact<PublishedDepositTraceCheckpoint>(
@@ -63,12 +56,7 @@ const createTransitionTraceJourneyFixture = ({
       : undefined;
     // Refuses, before any L1 work, a stack the trace cannot stage on.
     const stack = isStackJourneyContext(context)
-      ? await stackTraceAttachedStack(context, {
-          readConfirmedTransaction,
-          onStage,
-          directory,
-          checkpointPath,
-        })
+      ? await stackTraceAttachedStack(context, { onStage, directory })
       : undefined;
     // On a stack the replay is brought to the tail before operator-2's shift.
     const stage =

@@ -3,7 +3,12 @@ import { join } from "node:path";
 
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import type { DaCommitProof } from "@al-ft/midgard-da";
+import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
+import { makeCommitteeDaPublisher } from "mg-sequencer/da/da-backend";
 import {
   createDaLibp2pProducerTransport,
   type DaProducerPublicationManifest,
@@ -16,6 +21,14 @@ import type { DaPayloadsDB } from "mg-sequencer/database/index";
 
 import type { JourneyBlock } from "./fixture.js";
 import type { OperatorPause } from "./operator-pause.js";
+
+/** What a commit proof reads of the stack's deployment. */
+export type StackCommitDeployment = Readonly<{
+  manifest: Pick<DeploymentManifest, "da" | "availabilityChallenge">;
+  contracts: SDKCore.MidgardValidators;
+  /** Operator-2's L1 view, which reads the DA params and the bond pool. */
+  operatorLucid: LucidEvolution;
+}>;
 
 /** The producer's publication row for a block, exactly as a node stores it. */
 export const stackDaPayloadInsert = (
@@ -136,29 +149,66 @@ export const stackDaProducerPublisher =
  */
 export const stackDaProducer = (
   manifest: DaProducerPublicationManifest,
-  openTransport?: (
+  openTransport: (
     manifest: DaProducerPublicationManifest,
-  ) => Promise<DaProducerTransport>,
+  ) => Promise<DaProducerTransport> = (value) =>
+    createDaLibp2pProducerTransport(value, { mode: "dial-only" }),
 ) => {
   const publishOnce = stackDaProducerPublisher(manifest, openTransport);
   let hold: Pick<OperatorPause, "assertStopped"> | undefined;
+  const proveStopped = async () => {
+    try {
+      if (hold === undefined)
+        throw new Error("no session holds operator-2's node");
+      await hold.assertStopped();
+    } catch (cause) {
+      throw new Error(
+        `Operator-2's node is not proven stopped; refusing to publish as operator-2's DA producer: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause },
+      );
+    }
+  };
   return Object.freeze({
     manifest,
     guard: (value: Pick<OperatorPause, "assertStopped">) => {
       hold = value;
     },
     publish: async (insert: DaPayloadsDB.InsertInput) => {
-      try {
-        if (hold === undefined)
-          throw new Error("no session holds operator-2's node");
-        await hold.assertStopped();
-      } catch (cause) {
-        throw new Error(
-          `Operator-2's node is not proven stopped; refusing to publish as operator-2's DA producer: ${cause instanceof Error ? cause.message : String(cause)}`,
-          { cause },
-        );
-      }
+      await proveStopped();
       return await publishOnce(insert);
+    },
+    /**
+     * A block's commit proof from the stack's committee: its payload
+     * submitted through the node's own committee publisher, over a fresh
+     * dial-only transport, as operator-2's node submits it before a commit.
+     */
+    commitProof: async (
+      block: Readonly<{ headerHash: string; payloadEnvelopeCbor: Uint8Array }>,
+      deployment: StackCommitDeployment,
+    ): Promise<DaCommitProof> => {
+      await proveStopped();
+      const { da, availabilityChallenge } = deployment.manifest;
+      if (da.scheme !== "committee-v1")
+        throw new Error(
+          `The stack's DA scheme is ${da.scheme}; operator-2's commit proof is taken from a committee`,
+        );
+      const transport = await openTransport(manifest);
+      try {
+        return await makeCommitteeDaPublisher({
+          deploymentIdentity: deployment.contracts.hubOracle.policyId,
+          contracts: deployment.contracts,
+          availabilityChallenge,
+          maxEnvelopeBytes: da.transportProfile.limits.maxPayloadBytes,
+          producerManifest: manifest,
+          transport,
+          lucid: deployment.operatorLucid,
+        }).publish({
+          headerHash: block.headerHash,
+          payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
+        });
+      } finally {
+        await transport.close?.();
+      }
     },
   });
 };

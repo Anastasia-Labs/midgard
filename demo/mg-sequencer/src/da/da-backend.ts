@@ -27,6 +27,10 @@ import { Effect } from "effect";
 
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
 import { fetchDaParamsUtxo } from "./da-params.js";
+import type {
+  DaProducerPublicationManifest,
+  DaProducerTransport,
+} from "./libp2p-producer.parse-committee-peers.js";
 import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
 
@@ -258,6 +262,72 @@ export const makeCommitteeL1ReadPort = (
   },
 });
 
+/**
+ * The `committee-v1` publisher over a producer manifest's committee peers and
+ * an open producer transport: a node's own, or a drill's that commits as an
+ * operator of the same deployment.
+ */
+export const makeCommitteeDaPublisher = (input: {
+  readonly deploymentIdentity: string;
+  readonly contracts: Pick<
+    SDK.MidgardValidators,
+    "daParamsGovernor" | "daBondPool" | "daVerifier"
+  >;
+  readonly availabilityChallenge: NonNullable<
+    ContractDeploymentIdentityValue["manifest"]
+  >["availabilityChallenge"];
+  readonly maxEnvelopeBytes: number;
+  readonly producerManifest: DaProducerPublicationManifest;
+  readonly transport: DaProducerTransport;
+  readonly lucid: LucidEvolution;
+}): CommitteeDaBackend => {
+  const { producerManifest, transport } = input;
+  const avail = input.availabilityChallenge;
+  if (avail === null) {
+    throw new Error(
+      "committee-v1 deployment manifest is missing availabilityChallenge parameters",
+    );
+  }
+  const { daParamsGovernor, daBondPool } = input.contracts;
+  if (daParamsGovernor === undefined || daBondPool === undefined) {
+    throw new Error(
+      "committee-v1 DA publisher requires daParamsGovernor and daBondPool validators",
+    );
+  }
+  const availabilityParameters = SDKDa.daAvailabilityParameters({
+    responseGeometry: SDKDa.availabilityResponseGeometry(
+      avail.responseGeometry,
+    ),
+    daBondLovelace: BigInt(avail.daBondLovelace),
+    daSlashPenaltyLovelace: BigInt(avail.daSlashPenaltyLovelace),
+    daBondMinTopUpLovelace: BigInt(avail.daBondMinTopUpLovelace),
+    daBondPoolFloorLovelace: BigInt(avail.daBondPoolFloorLovelace),
+    challengeRecordLovelace: BigInt(avail.challengeRecordLovelace),
+    challengerBondLovelace: BigInt(avail.challengerBondLovelace),
+    maxOpenFeeLovelace: BigInt(avail.maxOpenFeeLovelace),
+    maxPublicationFeeLovelace: BigInt(avail.maxPublicationFeeLovelace),
+    maxSettlementFeeLovelace: BigInt(avail.maxSettlementFeeLovelace),
+    maxCloseFeeLovelace: BigInt(avail.maxCloseFeeLovelace),
+    maxTimeoutFeeLovelace: BigInt(avail.maxTimeoutFeeLovelace),
+  });
+  return new CommitteeDaBackend({
+    deploymentIdentity: input.deploymentIdentity,
+    verifierScriptHash: input.contracts.daVerifier.withdrawalScriptHash,
+    responseGeometry: avail.responseGeometry,
+    maxEnvelopeBytes: input.maxEnvelopeBytes,
+    libp2p: makeCommitteeLibp2pPort(
+      producerManifest.deploymentFingerprint,
+      producerManifest,
+      transport,
+    ),
+    l1Read: makeCommitteeL1ReadPort(
+      input.lucid,
+      { daParamsGovernor, daBondPool },
+      availabilityParameters,
+    ),
+  });
+};
+
 const createSequencerDaPublisherUncached = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
@@ -296,50 +366,14 @@ const createSequencerDaPublisherUncached = async (input: {
   }
 
   const producerManifest = await loadDaProducerPublicationManifestFromEnv(env);
-  const transport = await getPublicationTransport(producerManifest);
-  const avail = manifest.availabilityChallenge;
-  if (avail === null) {
-    throw new Error(
-      "committee-v1 deployment manifest is missing availabilityChallenge parameters",
-    );
-  }
-  const { daParamsGovernor, daBondPool } = input.contracts;
-  if (daParamsGovernor === undefined || daBondPool === undefined) {
-    throw new Error(
-      "committee-v1 DA publisher requires daParamsGovernor and daBondPool validators",
-    );
-  }
-  const availabilityParameters = SDKDa.daAvailabilityParameters({
-    responseGeometry: SDKDa.availabilityResponseGeometry(
-      avail.responseGeometry,
-    ),
-    daBondLovelace: BigInt(avail.daBondLovelace),
-    daSlashPenaltyLovelace: BigInt(avail.daSlashPenaltyLovelace),
-    daBondMinTopUpLovelace: BigInt(avail.daBondMinTopUpLovelace),
-    daBondPoolFloorLovelace: BigInt(avail.daBondPoolFloorLovelace),
-    challengeRecordLovelace: BigInt(avail.challengeRecordLovelace),
-    challengerBondLovelace: BigInt(avail.challengerBondLovelace),
-    maxOpenFeeLovelace: BigInt(avail.maxOpenFeeLovelace),
-    maxPublicationFeeLovelace: BigInt(avail.maxPublicationFeeLovelace),
-    maxSettlementFeeLovelace: BigInt(avail.maxSettlementFeeLovelace),
-    maxCloseFeeLovelace: BigInt(avail.maxCloseFeeLovelace),
-    maxTimeoutFeeLovelace: BigInt(avail.maxTimeoutFeeLovelace),
-  });
-  return new CommitteeDaBackend({
+  return makeCommitteeDaPublisher({
     deploymentIdentity,
-    verifierScriptHash,
-    responseGeometry: avail.responseGeometry,
+    contracts: input.contracts,
+    availabilityChallenge: manifest.availabilityChallenge,
     maxEnvelopeBytes: manifest.da.transportProfile.limits.maxPayloadBytes,
-    libp2p: makeCommitteeLibp2pPort(
-      producerManifest.deploymentFingerprint,
-      producerManifest,
-      transport,
-    ),
-    l1Read: makeCommitteeL1ReadPort(
-      input.lucid,
-      { daParamsGovernor, daBondPool },
-      availabilityParameters,
-    ),
+    producerManifest,
+    transport: await getPublicationTransport(producerManifest),
+    lucid: input.lucid,
   });
 };
 

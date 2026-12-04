@@ -112,9 +112,7 @@ export const stagePublishedDepositTrace = async (
       ? { daSignerConfig }
       : {
           sharedScheduler: attachedTraceShiftWork(attachedStack),
-          ...(attachedStack.signDaCommit === undefined
-            ? {}
-            : { signDaCommit: attachedStack.signDaCommit }),
+          daCommitProof: attachedStack.daCommitProof,
         }),
     onStage,
   });
@@ -467,7 +465,7 @@ export const stagePublishedDepositTrace = async (
     head: (await readQueueEnds()).first?.utxo,
   });
   const attest = async (block: PublishedWatcherBlock) => {
-    const outcome = await (attachedStack ?? actor).attest(block);
+    const outcome = await actor.attest(block);
     if (outcome.kind !== "attested")
       throw new Error(
         `Deposit trace block ${block.headerHash} was corrected before its DA attestation applied`,

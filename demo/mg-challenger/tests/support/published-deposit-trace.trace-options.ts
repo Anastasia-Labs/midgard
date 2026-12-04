@@ -1,7 +1,7 @@
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type { DaCommitProof } from "@al-ft/midgard-da";
 import type { DaLocalSignerConfig } from "mg-sequencer/da/local-signers";
 
-import type { PublishedWatcherBlock } from "./published-block-actor.js";
+import type { PublishedCommitBlock } from "./published-block-actor.create-published-watcher-block-actor.js";
 import { sharedShiftWork } from "./published-block-actor.operator-shift.js";
 import { readPublishedDepositHistory } from "./published-deposit-history.js";
 import type { PublishedDepositTraceCheckpoint } from "./published-deposit-trace.published-deposit-trace-checkpoint.js";
@@ -9,13 +9,8 @@ import type { PublishedDepositTraceLiveTail } from "./published-deposit-trace.qu
 
 /** The DA path of a trace staged on an attached stack. */
 export type PublishedDepositTraceAttachedStack = Readonly<{
-  /** Follow a committed block's payload to the stack committee's answer. */
-  attest(block: PublishedWatcherBlock): Promise<{ readonly kind: string }>;
-  /** Sign a pre-commit DA availability commitment through the stack's committee. */
-  signDaCommit?: (
-    message: Uint8Array,
-    committee: SDKDa.DaParamsDatum["committee"],
-  ) => Promise<string> | string;
+  /** A block's commit proof from the stack's committee, taken before its commit. */
+  daCommitProof(block: PublishedCommitBlock): Promise<DaCommitProof>;
   /**
    * The trace's work in operator-2's shift, from its shift wait to the end
    * of its fault's commit; derived from the stack's timing.

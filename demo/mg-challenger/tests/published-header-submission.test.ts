@@ -186,7 +186,14 @@ const fixture = async () => {
   const actor = await createPublishedWatcherBlockActor({
     deployment,
     lucid,
-    signDaCommit: () => "",
+    // The commit program is replaced below; no validator reads this proof.
+    daCommitProof: async () => ({
+      scheme: "committee-v1",
+      daCommitment: Buffer.alloc(32),
+      verifierScriptHash: policy,
+      extraRefInputs: [],
+      encodeVerifierRedeemer: () => "",
+    }),
   });
   const block = {
     header: { endTime: 120_000n },

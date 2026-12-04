@@ -1,5 +1,6 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import type { DaCommitProof } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
   CML,
@@ -49,12 +50,18 @@ import {
   reconcilePublishedDaTargetConsumption,
 } from "./published-da-target-consumption.js";
 
+/** A block as its commit takes it: its header and the payload its DA proof binds. */
+export type PublishedCommitBlock = Pick<
+  PublishedWatcherBlock,
+  "header" | "headerHash"
+> & { payloadEnvelopeCbor: Uint8Array };
+
 /** A real operator's registration, header commitments and DA attestations. */
 export const createPublishedWatcherBlockActor = async ({
   deployment,
   lucid,
   daSignerConfig,
-  signDaCommit,
+  daCommitProof: committeeDaCommitProof,
   readConfirmedTransaction,
   readHeaderConsumptions,
   sharedScheduler,
@@ -64,11 +71,11 @@ export const createPublishedWatcherBlockActor = async ({
   lucid: LucidEvolution;
   /** The committee keys `commit` signs with; absent where a committee signs. */
   daSignerConfig?: DaLocalSignerConfig;
-  /** External committee commit-signing callback for attached-stack fixtures. */
-  signDaCommit?: (
-    message: Uint8Array,
-    committee: SDK.DaParamsDatum["committee"],
-  ) => Promise<string> | string;
+  /**
+   * A block's commit proof from the deployment's own committee, which signs
+   * only a payload submitted to it, as on an attached stack.
+   */
+  daCommitProof?: (block: PublishedCommitBlock) => Promise<DaCommitProof>;
   readConfirmedTransaction?: (txHash: string) => Promise<{ cbor: string }>;
   /** Indexed spends of outputs carrying a unit; hints the reconciliation authenticates. */
   readHeaderConsumptions?: (
@@ -353,9 +360,7 @@ export const createPublishedWatcherBlockActor = async ({
     await chain.awaitLedgerTime(Number(schedulerStart) + 1);
   };
   const commit = async (
-    block: Pick<PublishedWatcherBlock, "header" | "headerHash"> & {
-      payloadEnvelopeCbor: Uint8Array;
-    },
+    block: PublishedCommitBlock,
     anchor: UTxO,
     head?: UTxO,
     onSigned?: (transaction: {
@@ -391,43 +396,11 @@ export const createPublishedWatcherBlockActor = async ({
       block.header.endTime +
         BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
     );
-    const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
-    const [daParamsUtxo, daBondPoolUtxo] = await Promise.all([
-      one(
-        committeeContracts.daParamsGovernor.spendingScriptAddress,
-        SDK.daParamsUnit(committeeContracts.daParamsGovernor),
-      ),
-      one(
-        committeeContracts.daBondPool.spendingScriptAddress,
-        SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId),
-      ),
-    ]);
-    const daParamsDatum = Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum);
-    const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
-      deploymentIdentity: contracts.hubOracle.policyId,
-      headerHash: block.headerHash,
-      payload: block.payloadEnvelopeCbor,
-      responseGeometry: SDK.availabilityResponseGeometry(
-        deployment.manifest.availabilityChallenge!.responseGeometry,
-      ),
-    });
-    const signaturesHex = await (signDaCommit ?? defaultSignDaCommit)(
-      SDK.daAvailabilityAttestationMessage(availabilityCommitment),
-      daParamsDatum.committee,
-    );
-    const daCommitProof = SDK.makeCommitteeDaCommitProof({
-      verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-      availabilityCommitment,
-      daParamsOutRef: {
-        txHash: daParamsUtxo.txHash,
-        outputIndex: daParamsUtxo.outputIndex,
-      },
-      poolOutRef: {
-        txHash: daBondPoolUtxo.txHash,
-        outputIndex: daBondPoolUtxo.outputIndex,
-      },
-      signaturesHex,
-    });
+    const daReferences = await readDaReferences();
+    const daCommitProof =
+      committeeDaCommitProof === undefined
+        ? localDaCommitProof(block, daReferences)
+        : await committeeDaCommitProof(block);
     const builder = await Effect.runPromise(
       SDK.incompleteEmulatorCommitBlockHeaderTxProgram(
         lucid,
@@ -443,7 +416,7 @@ export const createPublishedWatcherBlockActor = async ({
           daCommitProof,
           daVerifierScript: contracts.daVerifier.withdrawalScript,
           daVerifierScriptRef: reference("daVerifierWithdraw"),
-          daVerifierExtraRefInputs: [daParamsUtxo, daBondPoolUtxo],
+          daVerifierExtraRefInputs: daReferences,
           // The on-chain node lovelace floor, which the node's commit pays.
           headerNodeLovelace: SDK.STATE_QUEUE_NODE_MIN_LOVELACE,
           additionalInputs: [await plain()],
@@ -628,20 +601,60 @@ export const createPublishedWatcherBlockActor = async ({
     // Under pre-commit DA, CommitBlockHeader already attached da_commitment.
     return { kind: "attested", txHash: output.txHash };
   };
+  /** The DA params and bond pool outputs a commit proof is checked against. */
+  const readDaReferences = () => {
+    const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
+    return Promise.all([
+      one(
+        committeeContracts.daParamsGovernor.spendingScriptAddress,
+        SDK.daParamsUnit(committeeContracts.daParamsGovernor),
+      ),
+      one(
+        committeeContracts.daBondPool.spendingScriptAddress,
+        SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId),
+      ),
+    ]);
+  };
   let cachedSigners: readonly DaLocalSigner[] | undefined;
-  const defaultSignDaCommit = (
-    message: Uint8Array,
-    committee: SDK.DaParamsDatum["committee"],
-  ): string => {
+  /** A commit proof signed with the committee keys this actor holds. */
+  const localDaCommitProof = (
+    block: PublishedCommitBlock,
+    [daParamsUtxo, daBondPoolUtxo]: readonly [UTxO, UTxO],
+  ) => {
+    const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
+      deploymentIdentity: contracts.hubOracle.policyId,
+      headerHash: block.headerHash,
+      payload: block.payloadEnvelopeCbor,
+      responseGeometry: SDK.availabilityResponseGeometry(
+        deployment.manifest.availabilityChallenge!.responseGeometry,
+      ),
+    });
     cachedSigners ??= daLocalSigners(requireDaSignerConfig(daSignerConfig));
-    return packLocalCommitteeSignatures(cachedSigners, committee, message);
+    return SDK.makeCommitteeDaCommitProof({
+      verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+      availabilityCommitment,
+      daParamsOutRef: {
+        txHash: daParamsUtxo.txHash,
+        outputIndex: daParamsUtxo.outputIndex,
+      },
+      poolOutRef: {
+        txHash: daBondPoolUtxo.txHash,
+        outputIndex: daBondPoolUtxo.outputIndex,
+      },
+      signaturesHex: packLocalCommitteeSignatures(
+        cachedSigners,
+        Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum).committee,
+        SDK.daAvailabilityAttestationMessage(availabilityCommitment),
+      ),
+    });
   };
   return {
     address,
     operatorVkey,
     operatorActive,
     onboardOperator,
-    signDaCommit: defaultSignDaCommit,
+    daCommitProof: async (block: PublishedCommitBlock) =>
+      localDaCommitProof(block, await readDaReferences()),
     commit,
     attest,
     awaitConfirmed,
