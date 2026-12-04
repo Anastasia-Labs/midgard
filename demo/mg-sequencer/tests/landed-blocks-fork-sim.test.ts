@@ -229,8 +229,9 @@ const runScenario = (
     lateFor: number;
     mergeHeavy: boolean;
   }> = {
-    // Every third scenario starts with the node down.
-    offlineFor: label.length % 3 === 0 ? 8 : 0,
+    // Corpus scenarios 0-9 start with the node down. The rule ignores the
+    // engine name: both engines must run the same inputs.
+    offlineFor: /:corpus:\d$/.test(label) ? 8 : 0,
     lateFor: 6,
     mergeHeavy: false,
   },
