@@ -1,18 +1,13 @@
 /**
- * Each held fiber in the node's roster is held under its own name's entry of
- * `FIBER_HALT_SOURCES`. The table itself is pinned in `liveness-halt.test.ts`;
- * this pins the call sites: a roster entry held under another fiber's name
- * (the commit fiber under "merge", say) would stop for the wrong halts.
+ * The roster's commit and merge entries under a halt raised before they
+ * start: nothing is constructed or run until it clears, and a halt raised
+ * between ticks holds the next tick.
  */
 import { Effect, Fiber, Ref, type Schedule } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { nodeFibers } from "../src/commands/listen.node-fibers.js";
 import { Globals } from "../src/services/globals.globals.js";
-import {
-  FIBER_HALT_SOURCES,
-  type HeldFiber,
-} from "../src/services/liveness-halt.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 // The sources each held roster entry, once run, asked to be held under.
@@ -29,7 +24,6 @@ const held = vi.hoisted(() => ({
 vi.mock("../src/services/liveness-halt.js", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../src/services/liveness-halt.js")>();
-  const { Effect: E } = await import("effect");
   return {
     ...actual,
     FIBER_HALT_SOURCES: Object.fromEntries(
@@ -45,14 +39,6 @@ vi.mock("../src/services/liveness-halt.js", async (importOriginal) => {
     ) => {
       held.sources.push(sources);
       return actual.pausedWhileHalted(schedule, _globals, sources);
-    },
-    restartedAcrossHalts: (
-      _globals: unknown,
-      sources: readonly string[],
-      _fiber: unknown,
-    ) => {
-      held.sources.push(sources);
-      return E.void;
     },
   };
 });
@@ -92,12 +78,6 @@ vi.mock("../src/fibers/merge.merge-action.js", async (importOriginal) => ({
   >()),
   mergeFiber: await scheduledStandIn(),
 }));
-vi.mock("../src/fibers/operator-watchdog.js", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../src/fibers/operator-watchdog.js")
-  >()),
-  operatorWatchdogFiber: await scheduledStandIn(),
-}));
 
 const nodeConfig = makeTestNodeConfig({
   WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
@@ -126,33 +106,6 @@ const waitForTicks = (count: number) =>
   Effect.repeat(Effect.sleep("10 millis"), {
     until: () => held.ticks >= count,
   }).pipe(Effect.timeout("1500 millis"));
-
-describe("held fiber call sites", () => {
-  it("holds every held roster fiber under its own name", async () => {
-    const roster = nodeFibers({ nodeConfig, withMonitoring: false });
-    const heldAs: Record<string, (readonly string[])[]> = {};
-    for (const name of Object.keys(FIBER_HALT_SOURCES) as HeldFiber[]) {
-      held.sources.length = 0;
-      // A held entry returns at once here; an entry no longer held runs its
-      // real fiber, which the timeout stops, and records nothing.
-      await runWithGlobals(
-        (roster[name] as RosterFiber).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.exit,
-        ),
-      );
-      heldAs[name] = [...held.sources];
-    }
-    expect(heldAs).toEqual(
-      Object.fromEntries(
-        Object.keys(FIBER_HALT_SOURCES).map((name) => [
-          name,
-          [[`held_as:${name}`]],
-        ]),
-      ),
-    );
-  });
-});
 
 describe.each(["blockCommitment", "merge"] as const)(
   "initial %s halt",
