@@ -17,15 +17,6 @@ build/
 !/.claude/settings.json
 node_modules/
 deploymentInfo/
-demo/midgard-node/docs/FAULT_PROOF_DECISION_RECOMMENDATIONS.md
-demo/midgard-node/docs/FAULT_PROOF_SUPPORT_IMPLEMENTATION_APPROACH.md
-demo/midgard-node/docs/MPF_MIGRATION_PLAN.md
-demo/midgard-node/docs/PREPROD_DEPOSIT_SEND_WITHDRAW_BLOCKER_FIX_PLAN.md
-demo/midgard-node/docs/PREPROD_DOUBLE_SPEND_FAULT_PROOF_GAP_REPORT.md
-demo/midgard-node/docs/tasks/MPF_MIGRATION_A_WRAPPER_PERSISTENCE.md
-demo/midgard-node/docs/tasks/MPF_MIGRATION_B_ROOT_REGISTRY_TX_ID.md
-demo/midgard-node/docs/tasks/MPF_MIGRATION_C_NODE_INTEGRATION.md
-demo/midgard-node/docs/tasks/MPF_MIGRATION_D_ACCEPTANCE_TESTS.md
 
 # Point-in-time local review artifacts (durable policy/status docs stay tracked)
 /docs/DOCUMENTATION_AUDIT_*.md

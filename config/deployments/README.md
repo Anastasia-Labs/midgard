@@ -191,7 +191,7 @@ with `MIDGARD_DEPLOYMENT_PROFILE=local-devnet-dispute-testing` and
 ### Interactive emulator tests
 
 `preprod-emulator-testing` is selected only by the interactive Vitest projects
-in `midgard-fault-proofs` and `midgard-watcher`. It uses 72-hour block maturity
+in `midgard-fault-proofs` and `mg-challenger`. It uses 72-hour block maturity
 and bounded testing economics. Its event wait,
 DA challenge window and bond withdrawal delay satisfy the full profile checks.
 Emulator tests advance the ledger clock directly; 72 hours of protocol time

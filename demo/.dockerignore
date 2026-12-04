@@ -13,10 +13,9 @@ midgard-validation/vendor
 **/.env.*
 **/*.seed
 
-midgard-node/.env
-midgard-node/.env.*
-midgard-node/cardano
-midgard-node/db
-midgard-node/deploymentInfo
-midgard-node/logs
-midgard-node/tempo-data
+# Runtime state a service writes next to its package (see each .gitignore).
+*/cardano
+*/db
+*/deploymentInfo
+*/logs
+*/tempo-data
