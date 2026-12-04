@@ -486,7 +486,6 @@
     "tests/transaction-output-visibility.test.ts": 1.8,
     "tests/transaction-root.test.ts": 1.9,
     "tests/transactions-utils.test.ts": 2.2,
-    "tests/transition-roots.test.ts": 2,
     "tests/transition-trace-builder.test.ts": 2.2,
     "tests/tx-admission.verifier-fault.test.ts": 3,
     "tests/tx-order-material-chain.test.ts": 1.6,

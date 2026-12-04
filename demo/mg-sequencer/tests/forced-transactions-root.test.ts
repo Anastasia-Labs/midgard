@@ -12,18 +12,15 @@ import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { it } from "@effect/vitest";
 import { Data } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import type { DatabaseError } from "../src/database/utils/common.js";
 import { resolveForcedTransactionsRoot } from "../src/workers/commit-block-header/event-roots.js";
-import {
-  buildAuthenticatedRootFromEncodedEntries,
-  buildRootMembershipProof,
-} from "../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
-import { verifyRootMembershipProof } from "../src/workers/commit-block-header/transition-roots.verify-indexed-trace-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
 import { keyValuePhasProof } from "../src/workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
+import { verifyKeyValuePhasMembershipProof } from "../src/workers/utils/mpf/phas.traverse-phas-proof.js";
 import { deterministicFixtureTxHash } from "./utils.js";
 
 const h32 = (label: string): string =>
@@ -166,32 +163,20 @@ describe("forced transaction source roots", () => {
         },
         inclusionTime: new Date("2026-06-12T00:00:03.000Z"),
       });
+      const entry = ForcedTransactionsDB.toRootKeyValue(invalid);
       const built = yield* buildAuthenticatedRootFromEncodedEntries(
         SDK.ROOT_DOMAINS.forcedTransactionsV1,
-        [ForcedTransactionsDB.toRootKeyValue(invalid)],
+        [entry],
       );
+      const root = yield* resolveForcedTransactionsRoot([invalid]);
       const decodedValue = Data.from(
         invalid[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE].toString(
           "hex",
         ),
         SDK.ForcedInclusionTxV1,
       ) as SDK.ForcedInclusionTxV1;
-      const membership = yield* buildRootMembershipProof({
-        root: {
-          ...built,
-          typedEntries: [
-            {
-              key: txOrderId,
-              value: decodedValue,
-            },
-          ],
-        },
-        key: txOrderId,
-        value: decodedValue,
-        keySchema: SDK.OutputReferenceSchema,
-        valueSchema: SDK.ForcedInclusionTxV1Schema,
-      });
 
+      expect(entry.key).toEqual(outputReferenceCbor(txOrderId));
       expect(decodedValue.verdict).toEqual({
         ForcedTxInvalid: {
           reason: { InputNotFound: { source_kind: 0n, input_index: 0n } },
@@ -203,15 +188,13 @@ describe("forced transaction source roots", () => {
       expect(decodedValue.tx_id).toBe(
         invalid[ForcedTransactionsDB.Columns.TX_ID].toString("hex"),
       );
-      yield* verifyRootMembershipProof({
-        witness: membership,
-        keySchema: SDK.OutputReferenceSchema,
-        valueSchema: SDK.ForcedInclusionTxV1Schema,
-        options: {
-          expectedDomain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-          expectedRoot: built.root,
-          expectedCount: 1n,
-        },
+      expect(root).toEqual(Option.some(built.root));
+      expect(built.count).toBe(1n);
+      yield* verifyKeyValuePhasMembershipProof({
+        root: built.phasRoot,
+        key: entry.key,
+        value: entry.value,
+        proof: yield* keyValuePhasProof([entry.key], [entry.value], entry.key),
       });
     }),
   );
