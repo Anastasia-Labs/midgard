@@ -353,12 +353,15 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     await seedFrontier(globals);
     await run(globals, admitPending([m1!, m2!, m3!]));
     await sqlRun(globals, () =>
-      TxUtils.insertEntries(
-        ProcessedMempoolDB.tableName,
-        [p1!, p2!].map((tx) => ({
-          [TxUtils.Columns.TX_ID]: tx.id,
-          [TxUtils.Columns.TX]: tx.cbor!,
-        })),
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) =>
+          sql`INSERT INTO ${sql(ProcessedMempoolDB.tableName)} ${sql.insert(
+            [p1!, p2!].map((tx) => ({
+              [TxUtils.Columns.TX_ID]: tx.id,
+              [TxUtils.Columns.TX]: tx.cbor!,
+            })),
+          )}`,
       ),
     );
     await processLanded(globals, {

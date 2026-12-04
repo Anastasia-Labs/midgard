@@ -624,10 +624,10 @@ export const registerLedgerTests = () => {
       (_) =>
         isolatedDb(
           Effect.gen(function* () {
-            yield* TxUtils.insertEntries(ProcessedMempoolDB.tableName, [
-              txEntry1,
-              txEntry2,
-            ]);
+            const sql = yield* SqlClient.SqlClient;
+            yield* sql`INSERT INTO ${sql(ProcessedMempoolDB.tableName)} ${sql.insert(
+              [txEntry1, txEntry2],
+            )}`;
 
             // retrieve tx cbor by hash
             const gotOne =
@@ -665,9 +665,9 @@ export const registerLedgerTests = () => {
             const afterClearAll = yield* ProcessedMempoolDB.retrieve;
             expect(afterClearAll.length).toEqual(0);
 
-            yield* TxUtils.insertEntries(ProcessedMempoolDB.tableName, [
+            yield* sql`INSERT INTO ${sql(ProcessedMempoolDB.tableName)} ${sql.insert(
               txEntry1,
-            ]);
+            )}`;
             const afterInsertOne = yield* ProcessedMempoolDB.retrieve;
             expect(
               afterInsertOne.map((e) => removeTimestampFromTxEntry(e)),

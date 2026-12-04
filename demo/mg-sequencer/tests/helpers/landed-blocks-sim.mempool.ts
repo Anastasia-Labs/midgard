@@ -194,12 +194,12 @@ export const admitPending = (txs: readonly SimPendingTx[]) =>
     yield* withFollowerWrite(
       Effect.gen(function* () {
         for (const tx of txs) {
-          yield* TxUtils.insertEntry(MempoolDB.tableName, {
+          yield* sql`INSERT INTO ${sql(MempoolDB.tableName)} ${sql.insert({
             [TxUtils.Columns.TX_ID]: tx.id,
             [TxUtils.Columns.TX]:
               tx.cbor ?? Buffer.from("a1".repeat(16), "hex"),
             [TxUtils.Columns.TIMESTAMPTZ]: tx.at,
-          });
+          })}`;
           for (const outRef of tx.spent)
             yield* sql`DELETE FROM mempool_ledger WHERE outref = ${outRef}`;
           for (const entry of tx.produced)

@@ -7,7 +7,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./common.js";
-import { byteaArray, insertableParts } from "./statement-size.js";
+import { byteaArray } from "./statement-size.js";
 
 /**
  * Table adapter for transaction-by-id storage.
@@ -55,60 +55,6 @@ export const delMultiple = (
     sqlErrorToDatabaseError(
       tableName,
       "Failed to remove the given transactions",
-    ),
-  );
-
-/**
- * Upserts one transaction row so the latest serialized body wins for a given
- * transaction id.
- */
-export const insertEntry = (
-  tableName: string,
-  txPair: Entry,
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(`${tableName} db: attempt to insertTX`);
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(
-      txPair,
-    )} ON CONFLICT (${sql(Columns.TX_ID)}) DO UPDATE SET ${sql(Columns.TX)} = ${txPair.tx}`;
-  }).pipe(
-    Effect.withLogSpan(`insertTX ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "insertTX", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to insert the given transaction",
-    ),
-  );
-
-/**
- * Bulk-inserts transactions while leaving already-present rows unchanged.
- */
-export const insertEntries = (
-  tableName: string,
-  pairs: Entry[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(`${tableName} db: attempt to insertTXs`);
-    const sql = yield* SqlClient.SqlClient;
-    if (pairs.length <= 0) {
-      yield* Effect.logDebug("No pairs provided, skipping insertion.");
-      return;
-    }
-    for (const part of insertableParts(pairs))
-      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(
-        part,
-      )} ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING`;
-  }).pipe(
-    Effect.withLogSpan(`insertTXs ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "insertTXs", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to insert the given transactions",
     ),
   );
 
