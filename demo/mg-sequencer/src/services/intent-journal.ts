@@ -2,9 +2,7 @@
  * The node's intent journal: every node L1 family journals
  * the exact signed bytes of a transaction in `l1_intents` before its first
  * submission, in the node database, through the follower's
- * `recordIntentIn`. The attestation-timeout correction is not a family: each
- * tick reads the state queue and the correction lock, builds the step they
- * call for and submits it without a journal row. Status is never written: it is derived from the
+ * `recordIntentIn`. Status is never written: it is derived from the
  * follower's facts (`deriveIntentStatusesIn`, or `deriveIntentStatusIn` for
  * one transaction), and S6 (the node follower's
  * intent reconciler, `l1-follower.intents.ts`) resubmits the journaled bytes

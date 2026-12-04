@@ -11,11 +11,11 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import {
-  committeeSignerIndex,
+  type DaLocalSigner,
   type DaLocalSignerConfig,
   daLocalSigners,
+  packLocalCommitteeSignatures,
 } from "mg-sequencer/da/local-signers";
-import { availabilityParametersFromManifest } from "mg-sequencer/services/midgard-contracts.load-reference-script-auth-validator";
 import {
   activateOperatorProgram,
   registerOperatorProgram,
@@ -390,18 +390,17 @@ export const createPublishedWatcherBlockActor = async ({
         BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
     );
     const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
-    const daParamsUtxo = await one(
-      committeeContracts.daParamsGovernor.spendingScriptAddress,
-      SDK.daParamsUnit(committeeContracts.daParamsGovernor),
-    );
-    const daBondPoolUtxo = await one(
-      committeeContracts.daBondPool.spendingScriptAddress,
-      SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId),
-    );
+    const [daParamsUtxo, daBondPoolUtxo] = await Promise.all([
+      one(
+        committeeContracts.daParamsGovernor.spendingScriptAddress,
+        SDK.daParamsUnit(committeeContracts.daParamsGovernor),
+      ),
+      one(
+        committeeContracts.daBondPool.spendingScriptAddress,
+        SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId),
+      ),
+    ]);
     const daParamsDatum = Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum);
-    const availabilityParameters = availabilityParametersFromManifest(
-      deployment.manifest.availabilityChallenge!,
-    );
     const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
       deploymentIdentity: contracts.hubOracle.policyId,
       headerHash: block.headerHash,
@@ -411,45 +410,27 @@ export const createPublishedWatcherBlockActor = async ({
         block.payloadEnvelopeCbor.length > 0
           ? block.payloadEnvelopeCbor
           : new Uint8Array([0x01]),
-      responseGeometry: availabilityParameters.response_geometry,
+      responseGeometry: SDK.availabilityResponseGeometry(
+        deployment.manifest.availabilityChallenge!.responseGeometry,
+      ),
     });
-    const daCommitmentHex = SDK.daAvailabilityCommitmentHash(
-      availabilityCommitment,
-    );
-    const message = SDK.daAvailabilityAttestationMessage(
-      availabilityCommitment,
-    );
     const signaturesHex = await (signDaCommit ?? defaultSignDaCommit)(
-      message,
+      SDK.daAvailabilityAttestationMessage(availabilityCommitment),
       daParamsDatum.committee,
     );
-    const daCommitProof: SDK.DaCommitProof = {
-      scheme: "committee-v1",
-      daCommitment: Buffer.from(daCommitmentHex, "hex"),
+    const daCommitProof = SDK.makeCommitteeDaCommitProof({
       verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-      extraRefInputs: [
-        { txHash: daParamsUtxo.txHash, outputIndex: daParamsUtxo.outputIndex },
-        {
-          txHash: daBondPoolUtxo.txHash,
-          outputIndex: daBondPoolUtxo.outputIndex,
-        },
-      ],
-      encodeVerifierRedeemer: ({ refInputIndexOf }) =>
-        SDK.encodeCommitteeDaVerifierRedeemer({
-          headerHash: block.headerHash,
-          daCommitmentHex,
-          availabilityCommitment,
-          daParamsRefInputIndex: refInputIndexOf({
-            txHash: daParamsUtxo.txHash,
-            outputIndex: daParamsUtxo.outputIndex,
-          }),
-          poolRefInputIndex: refInputIndexOf({
-            txHash: daBondPoolUtxo.txHash,
-            outputIndex: daBondPoolUtxo.outputIndex,
-          }),
-          signaturesHex,
-        }),
-    };
+      availabilityCommitment,
+      daParamsOutRef: {
+        txHash: daParamsUtxo.txHash,
+        outputIndex: daParamsUtxo.outputIndex,
+      },
+      poolOutRef: {
+        txHash: daBondPoolUtxo.txHash,
+        outputIndex: daBondPoolUtxo.outputIndex,
+      },
+      signaturesHex,
+    });
     const builder = await Effect.runPromise(
       SDK.incompleteEmulatorCommitBlockHeaderTxProgram(
         lucid,
@@ -650,28 +631,14 @@ export const createPublishedWatcherBlockActor = async ({
     // Under pre-commit DA, CommitBlockHeader already attached da_commitment.
     return { kind: "attested", txHash: output.txHash };
   };
+  let cachedSigners: readonly DaLocalSigner[] | undefined;
   const defaultSignDaCommit = (
     message: Uint8Array,
     committee: SDK.DaParamsDatum["committee"],
-  ): string =>
-    daLocalSigners(requireDaSignerConfig(daSignerConfig))
-      .map((signer) => {
-        const signerIndex = committeeSignerIndex(
-          committee,
-          signer.verificationKeyHex,
-        );
-        if (signerIndex === null)
-          throw new Error(
-            "Fixture signer is absent from the deployed DA committee",
-          );
-        return { signerIndex, signatureHex: signer.sign(message) };
-      })
-      .sort((a, b) => a.signerIndex - b.signerIndex)
-      .map(
-        ({ signerIndex, signatureHex }) =>
-          signerIndex.toString(16).padStart(2, "0") + signatureHex,
-      )
-      .join("");
+  ): string => {
+    cachedSigners ??= daLocalSigners(requireDaSignerConfig(daSignerConfig));
+    return packLocalCommitteeSignatures(cachedSigners, committee, message);
+  };
   return {
     address,
     operatorVkey,

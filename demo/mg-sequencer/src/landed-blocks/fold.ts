@@ -29,6 +29,7 @@ import type { Database } from "../services/database.js";
 import {
   ConfirmedLedgerBaseMismatch,
   foldMerge,
+  type MergeLink,
   type MergePoint,
   pruneMerges,
   retainedAncestors,
@@ -215,39 +216,50 @@ export const settleMerges = <R>(
   Effect.gen(function* () {
     if ((yield* Frontier.retrieve)?.headerHash === root.headerHash) {
       const links = yield* retrieveMergeLinks;
-      const stale =
-        [...links.values()].some((link) => link.merge === null) ||
-        (links.has(root.headerHash) &&
-          links.get(root.headerHash)?.merge?.outRef !== point.outRef);
+      const chain: MergeLink[] = [];
+      const seen = new Set<string>();
+      let stale = false;
+      let prevSlot = point.slot;
+      for (
+        let link = links.get(root.headerHash);
+        link !== undefined && !seen.has(link.headerHash);
+        link = links.get(link.parentHeaderHash)
+      ) {
+        seen.add(link.headerHash);
+        chain.push(link);
+        if (
+          link.merge === null ||
+          (link.headerHash === root.headerHash &&
+            link.merge.outRef !== point.outRef) ||
+          link.merge.slot > prevSlot
+        ) {
+          stale = true;
+        } else {
+          prevSlot = link.merge.slot;
+        }
+      }
       if (stale) {
         const walked = yield* history;
         // Walk from the live root back through its retained ancestors so a
         // fold whose merge history was already pruned keeps its recorded merge
         // point instead of moving forward to `point`, and an ancestor's merge
         // slot is bounded from above by its descendant's (keeping prune
-        // prefix-monotone).
+        // prefix-monotone). Write only changed rows.
         const points = new Map<string, MergePoint>();
         let bound = point;
-        for (
-          let hash: string | undefined = root.headerHash;
-          hash !== undefined && !points.has(hash);
-
-        ) {
-          const link = links.get(hash);
-          if (link === undefined) break;
+        for (const link of chain) {
           const candidate =
-            hash === root.headerHash
+            link.headerHash === root.headerHash
               ? point
-              : (walked.roots.get(hash) ?? link.merge ?? bound);
+              : (walked.roots.get(link.headerHash) ?? link.merge ?? bound);
           const resolved = candidate.slot <= bound.slot ? candidate : bound;
-          points.set(hash, resolved);
+          if (
+            link.merge?.slot !== resolved.slot ||
+            link.merge.outRef !== resolved.outRef
+          ) {
+            points.set(link.headerHash, resolved);
+          }
           bound = resolved;
-          hash = link.parentHeaderHash;
-        }
-        for (const [hash, link] of links) {
-          if (points.has(hash)) continue;
-          const candidate = walked.roots.get(hash) ?? link.merge ?? bound;
-          points.set(hash, candidate.slot <= bound.slot ? candidate : bound);
         }
         yield* viewChecked(ports, view, setMergePoints(points));
       }

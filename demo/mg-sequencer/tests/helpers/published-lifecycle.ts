@@ -1,9 +1,9 @@
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { expect, vi } from "vitest";
 
 import { setSequencerDaPublisherOverride } from "../../src/da/da-backend.js";
-import { availabilityParametersFromManifest } from "../../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   configureEmulatorDaRuntimeManifest,
@@ -52,9 +52,9 @@ export const openPublishedLifecycle = async (
       contracts,
       operatorSeedPhrase: accounts.operator.seedPhrase,
       cosignerSeedPhrase: accounts.cosigner.seedPhrase,
-      responseGeometry: availabilityParametersFromManifest(
-        manifest.availabilityChallenge,
-      ).response_geometry,
+      responseGeometry: SDKDa.availabilityResponseGeometry(
+        manifest.availabilityChallenge!.responseGeometry,
+      ),
     }),
   );
   const identity = ContractDeploymentIdentity.make({

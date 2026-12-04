@@ -107,7 +107,7 @@ export const intentStageScenarios =
     ]);
     const first = simHeader(1, GENESIS);
     const firstHash = SDKStateQueue.stateQueueHeaderHash(first);
-    await chain.forward([
+    const [appendTx] = await chain.forward([
       {
         inputs: [{ txHash: rootTx!, index: 0 }],
         outputs: [
@@ -117,10 +117,12 @@ export const intentStageScenarios =
         nonce: nonce(),
       },
     ]);
+    const root: OutRef = { txHash: appendTx!, index: 0 };
+    const head: OutRef = { txHash: appendTx!, index: 1 };
     const spare = (i: number): OutRef => ({ txHash: rootTx!, index: 1 + i });
-    /** An own transaction spending `input` back to the tracked address. */
-    const spend = (input: OutRef): SimTx => ({
-      inputs: [input],
+    /** An own transaction spending `inputs` back to the tracked address. */
+    const spend = (input: OutRef | readonly OutRef[]): SimTx => ({
+      inputs: Array.isArray(input) ? [...input] : [input],
       outputs: [plain],
       nonce: nonce(),
     });
@@ -175,6 +177,8 @@ export const intentStageScenarios =
       nonce,
       first,
       firstHash,
+      root,
+      head,
       spare,
       spend,
       record,

@@ -260,14 +260,14 @@ describe("the node's commit predicate over the follower's projections", () => {
     expect(await s.verdict(await commitOn(s, challenged))).toBe(false);
   });
 
-  it("an Attested head allows the append past the unattested timeout boundary", async () => {
+  it("a Published head allows the append", async () => {
     const s = await open();
     await ownShift(s);
-    const attested = await restatusHead(s, {
-      Attested: { commitment_hash: COMMITMENT },
+    const published = await restatusHead(s, {
+      Published: { terminal_commitment: COMMITMENT },
     });
     expect(
-      await s.verdict(await commitOn(s, attested, LAST_APPEND_SLOT + 1)),
+      await s.verdict(await commitOn(s, published, LAST_APPEND_SLOT + 1)),
     ).toBe(true);
   });
 

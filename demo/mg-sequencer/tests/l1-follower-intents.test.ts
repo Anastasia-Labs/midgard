@@ -70,11 +70,17 @@ describe.each(["sqlite", "postgres"] as const)(
         "01".repeat(36),
         "reserve_payout:test:add_funds",
       );
-      const attest = await s.record("attest", s.spend(s.spare(1)), s.firstHash);
-      const merge = await s.record(
+      const liveMerge = await s.record(
+        "merge",
+        s.spend([s.root, s.head]),
+        s.firstHash,
+        "merge:live",
+      );
+      const staleMerge = await s.record(
         "merge",
         s.spend(s.spare(2)),
         "ee".repeat(28),
+        "merge:stale",
       );
       const commit = await s.record("commit", s.spend(s.spare(3)));
       s.transport.mempool.add(txId(commit));
@@ -83,20 +89,20 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(await stage.run()).toEqual([]);
       const sent = s.transport.sent.map((bytes) => bytes.toString("hex"));
       expect(sent.sort()).toEqual(
-        [funding, attest].map((bytes) => bytes.toString("hex")).sort(),
+        [funding, liveMerge].map((bytes) => bytes.toString("hex")).sort(),
       );
       const actions = new Map(
         stage
           .lastReport()!
-          .intents.map((entry) => [entry.intent.family, entry.action]),
+          .intents.map((entry) => [entry.intent.workflowKey, entry.action]),
       );
       expect(Object.fromEntries(actions)).toEqual({
-        reserve_payout: "resubmit",
-        attest: "resubmit",
-        merge: "abandon",
-        commit: "wait_in_mempool",
+        "reserve_payout:test:add_funds": "resubmit",
+        "merge:live": "resubmit",
+        "merge:stale": "abandon",
+        "commit:test": "wait_in_mempool",
       });
-      expect(await s.events(merge)).toEqual(["signed", "abandoned"]);
+      expect(await s.events(staleMerge)).toEqual(["signed", "abandoned"]);
       expect(s.logs.some((line) => line.startsWith("abandon merge"))).toBe(
         true,
       );
@@ -105,8 +111,9 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(await stage.run()).toEqual([]);
       expect(s.transport.sent).toHaveLength(2);
       expect(
-        stage.lastReport()!.intents.find((e) => e.intent.family === "merge")!
-          .action,
+        stage
+          .lastReport()!
+          .intents.find((e) => e.intent.workflowKey === "merge:stale")!.action,
       ).toBe("dead");
 
       // A new tip: the still-live intents get the same bytes once more.
@@ -149,7 +156,11 @@ describe.each(["sqlite", "postgres"] as const)(
 
     it("holds instead of abandoning when the queue is unhealthy or the mempool read fails", async () => {
       const s = await openScenario(dialect);
-      const attest = await s.record("attest", s.spend(s.spare(0)), s.firstHash);
+      const merge = await s.record(
+        "merge",
+        s.spend([s.root, s.head]),
+        s.firstHash,
+      );
       const orphan = simHeader(2, GENESIS);
       await s.chain.forward([
         {
@@ -169,7 +180,7 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(holds[0]!.reason).toBe(INTENT_RECONCILE_TRANSIENT);
       expect(holds[0]!.detail).toContain("unhealthy (orphan_node)");
       expect(s.transport.sent).toEqual([]);
-      expect(await s.events(attest)).toEqual(["signed"]);
+      expect(await s.events(merge)).toEqual(["signed"]);
 
       const register = await s.record("register", s.spend(s.spare(1)));
       s.transport.failMempool = true;

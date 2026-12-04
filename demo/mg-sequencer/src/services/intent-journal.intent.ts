@@ -15,7 +15,6 @@ export const NODE_INTENT_FAMILIES = [
   "commit",
   "scheduler_refresh",
   "merge",
-  "attest",
   "register",
   "activate",
   "deregister",
@@ -40,7 +39,6 @@ export type NodeIntentFamily = (typeof NODE_INTENT_FAMILIES)[number];
 export const CONTENT_REF_FAMILIES: ReadonlySet<NodeIntentFamily> = new Set([
   "commit",
   "merge",
-  "attest",
   "reserve_payout",
   "settlement",
 ]);

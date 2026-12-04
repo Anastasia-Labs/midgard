@@ -1,11 +1,13 @@
-import { type DaPublisher, InMemoryDaBackend } from "@al-ft/midgard-da";
+import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import { DaError, type DaPublisher } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
 
 import {
-  committeeSignerIndex,
   daLocalSigners,
+  packLocalCommitteeSignatures,
 } from "../../src/da/local-signers.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./availability-challenge.js";
 
@@ -13,11 +15,10 @@ import { TEST_AVAILABILITY_PARAMETERS } from "./availability-challenge.js";
  * Dev/emulator DA cosigner seed.
  *
  * The emulator's DA params carry a 2-of-2 committee (the governed floor for two
- * members), so an attestation needs two genuine signatures. There is
- * no committee peer in the emulator, so the harness holds the second key itself
- * and passes it as `DA_COSIGNER_SEED_PHRASE`; the node then signs once per
- * locally held key. The same seed must reach both the bootstrap that writes the
- * committee and the node config that attests against it.
+ * members), so a commit proof needs two genuine signatures. There is no
+ * committee peer in the emulator, so the harness holds the second key itself
+ * and passes it as `DA_COSIGNER_SEED_PHRASE`. The same seed must reach both the
+ * bootstrap that writes the committee and the publisher that signs against it.
  */
 export const EMULATOR_DA_COSIGNER_SEED_PHRASE =
   "second salad helmet humble left noise inform person swamp surround twice animal fitness sing laundry saddle stove guess cabin rural kidney reject oil fee";
@@ -40,30 +41,43 @@ export const createEmulatorCommitteeDaPublisher = ({
   readonly cosignerSeedPhrase?: string;
   readonly responseGeometry?: SDKDa.DaAvailabilityResponseGeometry;
 }): DaPublisher => {
-  const backend = new InMemoryDaBackend({
-    scheme: "committee-v1",
-    deploymentIdentity: contracts.hubOracle.policyId,
-    verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-    verifyEmbeddedHeader: false,
+  const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
+  const daParamsUnit = SDKDa.daParamsUnit(committeeContracts.daParamsGovernor);
+  const daBondPoolUnit = SDKDa.daBondPoolUnit(
+    committeeContracts.daBondPool.policyId,
+  );
+  const signers = daLocalSigners({
+    L1_OPERATOR_SEED_PHRASE: operatorSeedPhrase,
+    DA_COSIGNER_SEED_PHRASE: cosignerSeedPhrase,
+    NETWORK: "Preprod",
   });
   return {
     scheme: "committee-v1",
-    deploymentIdentity: backend.deploymentIdentity,
-    maxEnvelopeBytes: backend.maxEnvelopeBytes,
-    maxPayloadInnerBytes: (mode) => backend.maxPayloadInnerBytes(mode),
-    fetch: (ref, opts) => backend.fetch(ref, opts),
-    preflight: () => backend.preflight(),
+    deploymentIdentity: contracts.hubOracle.policyId.toLowerCase(),
+    maxEnvelopeBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+    maxPayloadInnerBytes: (mode = "zstd") => maxDaPayloadInnerBytes(mode),
+    fetch: async () => {
+      throw new DaError(
+        "unsupported",
+        "Emulator committee DA publisher does not serve foreign block fetches",
+      );
+    },
+    preflight: async () => ({
+      scheme: "committee-v1",
+      ok: true,
+      detail: "in-process emulator committee DA publisher",
+    }),
     publish: async ({ headerHash, payloadEnvelopeCbor }) => {
-      const committeeContracts =
-        SDK.requireCommitteeMidgardValidators(contracts);
-      const [daParamsUtxo] = await lucid.utxosAtWithUnit(
-        committeeContracts.daParamsGovernor.spendingScriptAddress,
-        SDKDa.daParamsUnit(committeeContracts.daParamsGovernor),
-      );
-      const [daBondPoolUtxo] = await lucid.utxosAtWithUnit(
-        committeeContracts.daBondPool.spendingScriptAddress,
-        SDKDa.daBondPoolUnit(committeeContracts.daBondPool.policyId),
-      );
+      const [[daParamsUtxo], [daBondPoolUtxo]] = await Promise.all([
+        lucid.utxosAtWithUnit(
+          committeeContracts.daParamsGovernor.spendingScriptAddress,
+          daParamsUnit,
+        ),
+        lucid.utxosAtWithUnit(
+          committeeContracts.daBondPool.spendingScriptAddress,
+          daBondPoolUnit,
+        ),
+      ]);
       if (daParamsUtxo?.datum == null || daBondPoolUtxo === undefined) {
         throw new Error(
           "Missing emulator DA params or DA bond pool UTxO for committee commit proof",
@@ -76,65 +90,24 @@ export const createEmulatorCommitteeDaPublisher = ({
         payload: payloadEnvelopeCbor,
         responseGeometry,
       });
-      const daCommitmentHex = SDKDa.daAvailabilityCommitmentHash(
-        availabilityCommitment,
+      const signaturesHex = packLocalCommitteeSignatures(
+        signers,
+        daParamsDatum.committee,
+        SDKDa.daAvailabilityAttestationMessage(availabilityCommitment),
       );
-      const message = SDKDa.daAvailabilityAttestationMessage(
-        availabilityCommitment,
-      );
-      const signaturesHex = daLocalSigners({
-        L1_OPERATOR_SEED_PHRASE: operatorSeedPhrase,
-        DA_COSIGNER_SEED_PHRASE: cosignerSeedPhrase,
-        NETWORK: "Preprod",
-      })
-        .map((signer) => {
-          const signerIndex = committeeSignerIndex(
-            daParamsDatum.committee,
-            signer.verificationKeyHex,
-          );
-          if (signerIndex === null) {
-            throw new Error(
-              "Emulator DA signer is absent from the deployed DA committee",
-            );
-          }
-          return { signerIndex, signatureHex: signer.sign(message) };
-        })
-        .sort((a, b) => a.signerIndex - b.signerIndex)
-        .map(
-          ({ signerIndex, signatureHex }) =>
-            signerIndex.toString(16).padStart(2, "0") + signatureHex,
-        )
-        .join("");
-      return {
-        scheme: "committee-v1",
-        daCommitment: Buffer.from(daCommitmentHex, "hex"),
+      return SDKDa.makeCommitteeDaCommitProof({
         verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-        extraRefInputs: [
-          {
-            txHash: daParamsUtxo.txHash,
-            outputIndex: daParamsUtxo.outputIndex,
-          },
-          {
-            txHash: daBondPoolUtxo.txHash,
-            outputIndex: daBondPoolUtxo.outputIndex,
-          },
-        ],
-        encodeVerifierRedeemer: ({ refInputIndexOf }) =>
-          SDKDa.encodeCommitteeDaVerifierRedeemer({
-            headerHash,
-            daCommitmentHex,
-            availabilityCommitment,
-            daParamsRefInputIndex: refInputIndexOf({
-              txHash: daParamsUtxo.txHash,
-              outputIndex: daParamsUtxo.outputIndex,
-            }),
-            poolRefInputIndex: refInputIndexOf({
-              txHash: daBondPoolUtxo.txHash,
-              outputIndex: daBondPoolUtxo.outputIndex,
-            }),
-            signaturesHex,
-          }),
-      };
+        availabilityCommitment,
+        daParamsOutRef: {
+          txHash: daParamsUtxo.txHash,
+          outputIndex: daParamsUtxo.outputIndex,
+        },
+        poolOutRef: {
+          txHash: daBondPoolUtxo.txHash,
+          outputIndex: daBondPoolUtxo.outputIndex,
+        },
+        signaturesHex,
+      });
     },
   };
 };

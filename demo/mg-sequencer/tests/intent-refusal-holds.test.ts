@@ -203,7 +203,7 @@ describe("intent-journal refusal holds", () => {
   it("a hold clears once another landed tx spends the refused tx's input; an unrelated landing and elapsed time do not", async () => {
     const s = await open();
     await withJournals(async ({ worker, main, sql }) => {
-      await record(worker, "attest", s.spend([s.spare(0), s.spare(1)]));
+      await record(worker, "merge", s.spend([s.spare(0), s.spare(1)]));
       expect(await reasons(main)).toEqual([INTENT_CONTENT_REF_MISSING]);
 
       // An unrelated landed tx, and a hold a day old: it stands.
@@ -229,7 +229,7 @@ describe("intent-journal refusal holds", () => {
       // Trailing bytes: the follower's decoder refuses them, CML reads the tx.
       const refused = await record(
         worker,
-        "attest",
+        "merge",
         { cbor: `${tx.cbor}00`, txHash: tx.txHash },
         Buffer.alloc(28, 7),
       );
@@ -250,7 +250,7 @@ describe("intent-journal refusal holds", () => {
       const ref = Buffer.alloc(28, 7);
       const refused = await record(
         worker,
-        "attest",
+        "merge",
         { cbor: "ff", txHash: "00".repeat(32) },
         ref,
       );
@@ -261,7 +261,7 @@ describe("intent-journal refusal holds", () => {
       expect(await reasons(main)).toEqual([INTENT_UNDECODABLE]);
       expect(
         Either.isRight(
-          await record(worker, "attest", s.spend([s.spare(1)]), ref),
+          await record(worker, "merge", s.spend([s.spare(1)]), ref),
         ),
       ).toBe(true);
       expect(await reasons(main)).toEqual([]);
@@ -289,10 +289,8 @@ describe("intent-journal refusal holds", () => {
     await withJournals(async ({ worker, main }) => {
       const ref = Buffer.alloc(28, 7);
       const tx = s.spend([s.spare(0)]);
-      expect(Either.isRight(await record(worker, "attest", tx, ref))).toBe(
-        true,
-      );
-      const refused = await record(worker, "attest", otherBytes(tx), ref);
+      expect(Either.isRight(await record(worker, "merge", tx, ref))).toBe(true);
+      const refused = await record(worker, "merge", otherBytes(tx), ref);
       expect(Either.isLeft(refused) && refused.left).toMatchObject({
         reason: INTENT_BYTES_MISMATCH,
       });
@@ -315,10 +313,8 @@ describe("intent-journal refusal holds", () => {
       const ref = Buffer.alloc(28, 7);
       // Valid below the next block's slot only: that block expires it.
       const tx = s.spend([s.spare(0)], { invalidAfter: s.nextSlot() });
-      expect(Either.isRight(await record(worker, "attest", tx, ref))).toBe(
-        true,
-      );
-      await record(worker, "attest", otherBytes(tx), ref);
+      expect(Either.isRight(await record(worker, "merge", tx, ref))).toBe(true);
+      await record(worker, "merge", otherBytes(tx), ref);
       expect(await reasons(main)).toEqual([INTENT_BYTES_MISMATCH]);
       await s.land([s.spare(1)]);
       expect(await reasons(main)).toEqual([]);
@@ -333,8 +329,8 @@ describe("intent-journal refusal holds", () => {
         Effect.either(
           worker.record(
             journaledIntent(
-              "attest",
-              `attest:${tx.txHash}`,
+              "merge",
+              `merge:${tx.txHash}`,
               {
                 kind: "none",
                 reason: INTENT_JOURNAL_UNAVAILABLE,

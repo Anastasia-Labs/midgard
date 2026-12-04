@@ -297,24 +297,19 @@ it("does not conceal a collateral-only DA apply behind the valid competing remov
   );
 });
 
-it("waits for exact retained DA reconciliation before constructing replacement work", async () => {
+it("waits for exact retained DA reconciliation before inspecting the state-queue node", async () => {
   const walletAddress = credentialToAddress("Preprod", {
     type: "Key",
     hash: "dd".repeat(28),
   });
-  let attested = false;
-  const newTx = vi.fn(() => {
-    throw new Error("replacement built before retained attempt settled");
-  });
   const read = vi.fn(async (_address: string, unit: string) =>
     unit === stateQueueUnit
-      ? [attested ? nodeOutput("ee".repeat(32)) : nodeOutput()]
+      ? [nodeOutput("ee".repeat(32))]
       : [{ ...nodeOutput(), assets: { lovelace: 2_000_000n } }],
   );
   const lucid = {
     wallet: () => ({ address: async () => walletAddress }),
     utxosAtWithUnit: read,
-    newTx,
   } as unknown as LucidEvolution;
   const deployment = {
     publisherLucid: lucid,
@@ -327,11 +322,6 @@ it("waits for exact retained DA reconciliation before constructing replacement w
       },
       activeOperators: { policyId: "aa".repeat(28) },
       scheduler: { policyId: "bb".repeat(28) },
-      daParamsGovernor: {
-        policyId: "cc".repeat(28),
-        spendingScriptAddress: stateQueueAddress,
-      },
-      daAttestation: { policyId: "dd".repeat(28) },
     },
   } as unknown as PublishedWatcherDeployment;
   const actor = await createPublishedWatcherBlockActor({
@@ -370,11 +360,9 @@ it("waits for exact retained DA reconciliation before constructing replacement w
   });
   await enteredPromise;
   expect(reconcileSubmitted).toHaveBeenCalledWith(record);
-  expect(newTx).not.toHaveBeenCalled();
-  attested = true;
+  expect(read).not.toHaveBeenCalled();
   finish();
   await expect(outcome).resolves.toMatchObject({ kind: "attested" });
-  expect(newTx).not.toHaveBeenCalled();
   expect(
     read.mock.calls.filter(([, unit]) => unit === stateQueueUnit),
   ).toHaveLength(1);

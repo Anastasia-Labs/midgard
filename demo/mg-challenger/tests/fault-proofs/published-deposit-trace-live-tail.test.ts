@@ -1,6 +1,5 @@
 import { memoryLedger } from "@al-ft/midgard-fault-proofs/test-support/fixture-ledger";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
@@ -140,10 +139,7 @@ it("stages the transition trace on an attached stack through its committee", asy
       answered.push(block.headerHash);
       return committee.attest(block);
     },
-    signDaCommit: (
-      message: Uint8Array,
-      members: SDKDa.DaParamsDatum["committee"],
-    ) => committee.signDaCommit(message, members),
+    signDaCommit: committee.signDaCommit,
     // The trace's span under the emulator profile, and the wait below.
     shiftWorkMs:
       Number(SDK.MAX_EVENT_VALIDITY_RANGE_LENGTH_MS) +

@@ -62,24 +62,6 @@ describe("the node's family predicates over the follower's projections", () => {
     expect(await s.verdict(headOnly)).toBe(false);
   });
 
-  it("attest: wanted while its header is landed", async () => {
-    const s = await open();
-    const landed = await s.record(
-      "attest",
-      `attest:${s.firstHash}:apply`,
-      s.spend([s.spare(0)]),
-      Buffer.from(s.firstHash, "hex"),
-    );
-    expect(await s.verdict(landed)).toBe(true);
-    const absent = await s.record(
-      "attest",
-      "attest:absent:apply",
-      s.spend([s.spare(1)]),
-      Buffer.alloc(28, 0xee),
-    );
-    expect(await s.verdict(absent)).toBe(false);
-  });
-
   it("payout absorb/initialize: wanted while the event is listed and not retired", async () => {
     const s = await open();
     const deposit = eventIdOf(0x51);

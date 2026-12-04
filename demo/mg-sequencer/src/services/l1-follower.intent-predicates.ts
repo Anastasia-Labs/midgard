@@ -55,9 +55,6 @@ import { IntentPredicateWait } from "./l1-follower.intents.js";
 
 export type { NodeFamilyPredicateDeps } from "./l1-follower.intent-predicates.read.js";
 
-const queueNode = (queue: LandedStateQueue, headerHash: string) =>
-  queue.nodes.find((node) => node.headerHash === headerHash);
-
 /**
  * A commit's anchor is canonical but the follower tip is fewer than d blocks
  * above it (a rewind shortened the chain above it): the commit waits for the
@@ -113,7 +110,7 @@ const awaitAnchorDepth = (
  * has no head to check. The head's header validity is the walk's decode (a
  * node of another protocol version is not a queue node).
  */
-const headAllowsAppend = (_read: Read, queue: LandedStateQueue): boolean => {
+const headAllowsAppend = (queue: LandedStateQueue): boolean => {
   const head = queue.nodes[0];
   if (head === undefined) return true;
   const node = Effect.runSync(
@@ -156,7 +153,7 @@ const commit = async (read: Read): Promise<boolean> => {
   const queue = await read.queue();
   if (landedTail(queue)?.outRef !== tail || !spends(read.state, tail))
     return false;
-  if (!headAllowsAppend(read, queue)) return false;
+  if (!headAllowsAppend(queue)) return false;
   if (!schedulerOurs(read, await read.operators())) return false;
   awaitAnchorDepth(read, header, anchorHeight);
   return true;
@@ -173,9 +170,6 @@ const merge = async (read: Read): Promise<boolean> => {
     spends(read.state, queue.root.outRef)
   );
 };
-
-const attest = async (read: Read): Promise<boolean> =>
-  queueNode(await read.queue(), contentRefHex(read.state)) !== undefined;
 
 const registeredOf = (set: OperatorSet, operator: string) =>
   set.registered.filter(
@@ -246,7 +240,6 @@ const PREDICATES: Readonly<
   commit,
   scheduler_refresh: operatorTransition,
   merge,
-  attest,
   register: operatorTransition,
   activate: operatorTransition,
   deregister: operatorTransition,

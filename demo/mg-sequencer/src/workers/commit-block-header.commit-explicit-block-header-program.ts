@@ -4,7 +4,6 @@ import { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Option, Schedule } from "effect";
 
-import { resolveSequencerDaPublisher } from "../da/da-backend.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -28,12 +27,9 @@ import {
   EXPLICIT_COMMIT_CONFIRMATION_TIMEOUT_MS,
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import { buildUnsignedCommitTx } from "./commit-block-header/build-unsigned-tx.js";
-import {
-  assembleDaPayload,
-  type DaPayloadSections,
-  encodeStoredDaPayload,
-} from "./commit-block-header/da-payload.build-da-payload-insert.js";
+import type { DaPayloadSections } from "./commit-block-header/da-payload.build-da-payload-insert.js";
 import { fetchLatestCommittedBlockLocal } from "./commit-block-header/state-queue.js";
+import { publishCommitDaPayload } from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { makeEventCommitments } from "./commit-block-header/transition-commitments.js";
 import type { CommitPlanningNotice } from "./commit-planning-notice.js";
 import {
@@ -240,64 +236,26 @@ export const commitExplicitBlockHeaderProgram = (
       undefined,
       undefined,
       ({ headerHash, header }) =>
-        Effect.gen(function* () {
-          const daPayloadCbor = yield* encodeStoredDaPayload(
-            assembleDaPayload({
-              headerHash,
-              header,
-              counts: {
-                withdrawalCount: header.withdrawalCount,
-                forcedTransactionCount: header.forcedTransactionCount,
-                l2TransactionCount: header.l2TransactionCount,
-                depositCount: header.depositCount,
-                totalEventCount: header.totalEventCount,
-                transitionStepCount: header.transitionStepCount,
-                validationTraceCount: header.validationTraceCount,
-              },
-              sections: EMPTY_DA_PAYLOAD_SECTIONS,
-            }),
-          ).pipe(
-            Effect.mapError(
-              (cause) =>
-                new SDKStateQueue.StateQueueError({
-                  message:
-                    "Failed to encode DA payload envelope for explicit block commit",
-                  cause,
-                }),
-            ),
-          );
-          const daPublisher = yield* Effect.tryPromise({
-            try: () =>
-              resolveSequencerDaPublisher({
-                contracts,
-                ...(Option.isSome(deploymentIdentity)
-                  ? { deploymentIdentity: deploymentIdentity.value }
-                  : {}),
-                hubOraclePolicyId: contracts.hubOracle.policyId,
-                lucid,
-              }),
-            catch: (cause) =>
-              new SDKStateQueue.StateQueueError({
-                message:
-                  "Failed to resolve DA publisher for explicit block commit",
-                cause,
-              }),
-          });
-          const daCommitProof = yield* Effect.tryPromise({
-            try: () =>
-              daPublisher.publish({
-                headerHash,
-                payloadEnvelopeCbor: daPayloadCbor,
-              }),
-            catch: (cause) =>
+        publishCommitDaPayload({
+          contracts,
+          ...(Option.isSome(deploymentIdentity)
+            ? { deploymentIdentity: deploymentIdentity.value }
+            : {}),
+          hubOraclePolicyId: contracts.hubOracle.policyId,
+          headerHash,
+          header,
+          counts: header,
+          sections: EMPTY_DA_PAYLOAD_SECTIONS,
+        }).pipe(
+          Effect.mapError(
+            (cause) =>
               new SDKStateQueue.StateQueueError({
                 message:
                   "Failed to publish DA payload for explicit block commit",
                 cause,
               }),
-          });
-          return { daCommitProof, daPayloadCbor };
-        }),
+          ),
+        ),
     );
     if ("dueWork" in explicitBuildResult) {
       return yield* Effect.fail(

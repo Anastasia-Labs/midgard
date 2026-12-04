@@ -87,16 +87,12 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
       ...args: Parameters<typeof actual.buildUnsignedCommitTx>
     ) =>
       Effect.gen(function* () {
-        const prepareDaCommitProof = args[10];
-        const prepared =
-          prepareDaCommitProof === undefined
-            ? undefined
-            : yield* prepareDaCommitProof({
-                headerHash: "33".repeat(28),
-                header,
-                blockEndTimeMs: Number(header.endTime),
-                blockTimeMs: Number(header.endTime),
-              });
+        const prepared = yield* args[10]({
+          headerHash: "33".repeat(28),
+          header,
+          blockEndTimeMs: Number(header.endTime),
+          blockTimeMs: Number(header.endTime),
+        });
         return {
           newHeaderHash: "33".repeat(28),
           newHeader: header,
@@ -104,7 +100,7 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
           blockEndTimeMs: Number(header.endTime),
           signAndSubmitProgram: Effect.die("must not sign"),
           txSize: 1,
-          daPayloadCbor: prepared?.daPayloadCbor,
+          daPayloadCbor: prepared.daPayloadCbor,
         };
       }),
   };

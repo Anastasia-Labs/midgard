@@ -16,7 +16,6 @@ import {
   type CommitteeL1ReadPort,
   type CommitteeLibp2pPort,
   createCelestiaDaBackendFromEnv,
-  type DaCommitProof,
   type DaPublisher,
   type DaReader,
   InMemoryDaBackend,
@@ -402,16 +401,16 @@ const celestiaReaderCache = new Map<
 >();
 
 /**
- * Resolves a keyless `DaReader` when an override is installed or the deployment
- * uses `celestia-v1` (which needs no Cardano L1 provider to read blobs).
+ * Resolves a keyless `DaReader` when the deployment uses `celestia-v1` (which
+ * needs no Cardano L1 provider to read blobs).
  */
 export const resolveCelestiaDaReader = (
   identity: ContractDeploymentIdentityValue,
   env?: NodeJS.ProcessEnv,
 ): DaReader | undefined => {
-  if (publisherOverride !== undefined) return publisherOverride;
   const manifest = identity.manifest;
   if (manifest?.da.scheme !== "celestia-v1") return undefined;
+  if (publisherOverride?.scheme === "celestia-v1") return publisherOverride;
   const da = manifest.da;
   const deploymentIdentity = identity.hubOraclePolicyId ?? "00".repeat(28);
   const verifierScriptHash = manifest.contracts.daVerifierWithdraw.scriptHash;
@@ -434,26 +433,4 @@ export const resolveCelestiaDaReader = (
   const reader = build();
   celestiaReaderCache.set(slotKey, { envKey, reader });
   return reader;
-};
-
-/** Build a fallback structural `DaCommitProof` for explicit/emulator callers without a payload envelope. */
-export const fallbackEmulatorDaCommitProof = (
-  verifierScriptHash: string,
-  headerHash: string,
-): DaCommitProof => {
-  const daCommitment = SDK.encodeCelestiaDaCommitment(
-    1n,
-    Buffer.from(headerHash.padEnd(64, "0").slice(0, 64), "hex"),
-  );
-  return {
-    scheme: "celestia-v1",
-    daCommitment,
-    verifierScriptHash,
-    extraRefInputs: [],
-    encodeVerifierRedeemer: () =>
-      SDK.encodeCelestiaDaVerifierRedeemer({
-        headerHash,
-        daCommitmentHex: daCommitment.toString("hex"),
-      }),
-  };
 };

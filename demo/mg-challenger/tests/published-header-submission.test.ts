@@ -1,10 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
-import {
-  daBondManifestAmounts,
-  SELECTED_DEPLOYMENT_PROFILE,
-} from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
   CML,
@@ -145,26 +141,11 @@ const fixture = async () => {
     manifest: {
       referenceScriptDeployAddress: address,
       availabilityChallenge: {
-        responseClasses: {
-          smallPayloadMaxBytes: 65_536,
-          smallResponseWindowMs:
-            SELECTED_DEPLOYMENT_PROFILE.timing.da_small_response_window_ms,
-          fullPayloadMaxBytes: 67_108_864,
-          fullResponseWindowMs:
-            SELECTED_DEPLOYMENT_PROFILE.timing.da_full_response_window_ms,
-        },
         responseGeometry: {
           chunkByteLength: 14_020,
           trancheByteLength: 4_194_304,
           maxTrancheCount: 16,
         },
-        ...daBondManifestAmounts(),
-        challengerBondLovelace: 10_000_000_000,
-        maxOpenFeeLovelace: 500_000,
-        maxPublicationFeeLovelace: 500_000,
-        maxSettlementFeeLovelace: 500_000,
-        maxCloseFeeLovelace: 1_000_000,
-        maxTimeoutFeeLovelace: 1_200_000,
       },
     },
     publisherLucid: lucid,
@@ -210,7 +191,6 @@ const fixture = async () => {
   const block = {
     header: { endTime: 120_000n },
     headerHash: "de".repeat(28),
-    payloadEnvelopeCbor: new Uint8Array([0x01]),
   } as PublishedWatcherBlock;
   const headerUnit = toUnit(
     policy,

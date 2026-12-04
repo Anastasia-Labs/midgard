@@ -4,7 +4,6 @@ import type { SqlClient } from "@effect/sql";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { fallbackEmulatorDaCommitProof } from "../../da/da-backend.js";
 import { NodeConfig } from "../../services/config.make-config.js";
 import {
   HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -75,9 +74,9 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   withdrawalsRoot: string,
   transitionCommitments: SDK.HeaderTransitionCommitments,
   endDate: Date,
-  maximumEndTimeMs?: number,
-  fixedBlockTimeMs?: number,
-  prepareDaCommitProof?: PrepareDaCommitProofFn<DaE, DaR>,
+  maximumEndTimeMs: number | undefined,
+  fixedBlockTimeMs: number | undefined,
+  prepareDaCommitProof: PrepareDaCommitProofFn<DaE, DaR>,
 ): Effect.Effect<
   CommitBuildResult,
   | SDKStateQueue.StateQueueError
@@ -311,21 +310,12 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
 
       const newHeaderHash = yield* hashBlockHeaderLocal(newHeader);
       yield* Effect.logInfo(`🔹 New header hash is: ${newHeaderHash}`);
-      const { daCommitProof, daPayloadCbor } =
-        prepareDaCommitProof !== undefined
-          ? yield* prepareDaCommitProof({
-              headerHash: newHeaderHash,
-              header: newHeader,
-              blockEndTimeMs,
-              blockTimeMs,
-            })
-          : {
-              daCommitProof: fallbackEmulatorDaCommitProof(
-                contracts.daVerifier.withdrawalScriptHash,
-                newHeaderHash,
-              ),
-              daPayloadCbor: undefined,
-            };
+      const { daCommitProof, daPayloadCbor } = yield* prepareDaCommitProof({
+        headerHash: newHeaderHash,
+        header: newHeader,
+        blockEndTimeMs,
+        blockTimeMs,
+      });
       const daVerifierExtraRefInputs =
         daCommitProof.extraRefInputs.length === 0
           ? []

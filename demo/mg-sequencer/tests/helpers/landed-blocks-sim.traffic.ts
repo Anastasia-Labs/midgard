@@ -27,7 +27,7 @@ import {
   type SimUniverse,
 } from "./landed-blocks-sim.universe.js";
 import {
-  hex32,
+  nextAvailabilityChallenge,
   NODE_PREFIX,
   nodeDatum,
   queueOutput,
@@ -290,15 +290,6 @@ export const landedBlocksTraffic = (
       // The oldest first half the time, so challenged heads publish and merge.
       const node =
         mergeHeavy || rng.chance(0.5) ? updatable[0]! : rng.pick(updatable);
-      const nextStatus =
-        node.status === null
-          ? { Challenged: { challenge_asset_name: hex32(nonce) } }
-          : {
-              daCommitment: hex32(nonce),
-              availabilityChallenge: {
-                Published: { terminal_commitment: hex32(nonce) },
-              } as const,
-            };
       return spend(
         [node],
         {
@@ -306,7 +297,11 @@ export const landedBlocksTraffic = (
           outputs: [
             queueOutput(
               node.assetName,
-              nodeDatum(node.header!, nextStatus, node.link),
+              nodeDatum(
+                node.header!,
+                nextAvailabilityChallenge(node.status, nonce),
+                node.link,
+              ),
             ),
           ],
           nonce,

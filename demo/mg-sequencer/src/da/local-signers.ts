@@ -153,3 +153,37 @@ export const committeeSignerIndex = (
   const index = members.indexOf(verificationKeyHex.trim().toLowerCase());
   return index < 0 ? null : index;
 };
+
+/**
+ * Signs `message` with each local committee key and packs `(index || sig)`
+ * entries in strictly ascending committee-index order for `da_verifier.committee`.
+ */
+export const packLocalCommitteeSignatures = (
+  signers: readonly DaLocalSigner[],
+  committeeHex: string,
+  message: Uint8Array,
+): string => {
+  const members = splitPackedHex(
+    committeeHex,
+    VERIFICATION_KEY_HEX_LENGTH,
+    "DA committee",
+  );
+  return signers
+    .map((signer) => {
+      const signerIndex = members.indexOf(
+        signer.verificationKeyHex.trim().toLowerCase(),
+      );
+      if (signerIndex < 0) {
+        throw new Error(
+          `DA local signer (${signer.role}) is absent from the deployed DA committee`,
+        );
+      }
+      return { signerIndex, signatureHex: signer.sign(message) };
+    })
+    .sort((a, b) => a.signerIndex - b.signerIndex)
+    .map(
+      ({ signerIndex, signatureHex }) =>
+        signerIndex.toString(16).padStart(2, "0") + signatureHex,
+    )
+    .join("");
+};

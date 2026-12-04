@@ -19,7 +19,6 @@ import { replayedLedgerChain } from "@al-ft/midgard-fault-proofs/test-support/re
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -41,16 +40,11 @@ import {
   RELEASE_DEPTH,
   SOURCE_ID,
 } from "../support/l1-follower-store-reset.js";
+import {
+  chainDaBinding,
+  testAvailabilityAuthority,
+} from "./fault-decision-bridge.da-fetchers-fixture.js";
 import { observation } from "./fault-decision-bridge.observation.js";
-
-const availabilityAuthority = () => ({
-  deploymentIdentity: "c7".repeat(28),
-  responseGeometry: SDKDa.availabilityResponseGeometry({
-    chunkByteLength: 4096,
-    trancheByteLength: 64 * 1024,
-    maxTrancheCount: 1024,
-  }),
-});
 
 const FAULT = "the script evaluator failed locally";
 
@@ -123,24 +117,12 @@ const scene = async () => {
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         };
       },
-      daBinding: async (headerHash) => ({
-        daCommitment:
-          headerHash === block.headerHash
-            ? SDKDa.daAvailabilityCommitmentHash(
-                SDKDa.buildDaAvailabilityCommitment({
-                  ...availabilityAuthority(),
-                  headerHash,
-                  payload: block.payloadEnvelopeCbor,
-                }),
-              )
-            : "00".repeat(32),
-        availabilityChallenge: null,
-      }),
+      daBinding: chainDaBinding([block]),
       checkpointDurable: () => undefined,
       close: () => undefined,
     },
     l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    availabilityAuthority,
+    availabilityAuthority: testAvailabilityAuthority,
     store,
     nowMs: () => state.nowMs,
   });

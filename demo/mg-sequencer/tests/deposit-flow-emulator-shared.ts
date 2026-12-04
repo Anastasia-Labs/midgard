@@ -166,6 +166,7 @@ import {
   submitDepositWithDiagnostics,
 } from "./deposit-flow-emulator-shared.submit-with-wallet.js";
 import { TEST_AVAILABILITY_CHALLENGE } from "./helpers/availability-challenge.js";
+import { EMULATOR_DA_COSIGNER_SEED_PHRASE } from "./helpers/emulator-committee-da-publisher.js";
 import {
   emulatorStateQueueSnapshot,
   ingestEmulatorEventsUnowned,
@@ -240,8 +241,6 @@ export const EMULATOR_DA_SECOND_COMMITTEE_PEER_ID =
 export const EMULATOR_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
 
 export const TEST_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
-
-import { EMULATOR_DA_COSIGNER_SEED_PHRASE } from "./helpers/emulator-committee-da-publisher.js";
 
 export { EMULATOR_DA_COSIGNER_SEED_PHRASE };
 

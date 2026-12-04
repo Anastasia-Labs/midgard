@@ -34,7 +34,7 @@ import {
 import { stateQueueProjection } from "../../src/l1-state-queue/projection.js";
 import {
   GENESIS_HASH,
-  hex32,
+  nextAvailabilityChallenge,
   NODE_PREFIX,
   nodeDatum,
   OTHER_POLICY,
@@ -207,15 +207,6 @@ const queueTraffic =
     );
     if (roll < 0.7 && updatable.length > 0) {
       const node = rng.pick(updatable);
-      const nextStatus =
-        node.status === null
-          ? { Challenged: { challenge_asset_name: hex32(nonce) } }
-          : {
-              daCommitment: hex32(nonce),
-              availabilityChallenge: {
-                Published: { terminal_commitment: hex32(nonce) },
-              } as const,
-            };
       return spend(
         [node],
         {
@@ -223,7 +214,11 @@ const queueTraffic =
           outputs: [
             queueOutput(
               node.assetName,
-              nodeDatum(node.header!, nextStatus, node.link),
+              nodeDatum(
+                node.header!,
+                nextAvailabilityChallenge(node.status, nonce),
+                node.link,
+              ),
             ),
           ],
           nonce,

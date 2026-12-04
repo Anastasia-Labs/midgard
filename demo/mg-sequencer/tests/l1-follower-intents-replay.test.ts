@@ -212,7 +212,12 @@ const chainWithIntents = async (store: FactStore) => {
       nonce: chain.nonce(),
     },
   ]);
-  const record = async (family: string, index: number, contentRef: string) => {
+  const record = async (
+    family: string,
+    workflowKey: string,
+    index: number,
+    contentRef: string,
+  ) => {
     const txCbor = encodeSimTx({
       inputs: [{ txHash: rootTx!, index }],
       outputs: [plain],
@@ -221,7 +226,7 @@ const chainWithIntents = async (store: FactStore) => {
     const result = await store.transaction("write", async (tx) =>
       recordIntentIn(tx, store.dialect, {
         family,
-        workflowKey: `${family}:test`,
+        workflowKey,
         txCbor,
         isOwnOutput: () => false,
         builtAt: (await currentViewIn(tx, store.dialect))!,
@@ -231,9 +236,14 @@ const chainWithIntents = async (store: FactStore) => {
     expect(result.kind).toBe("recorded");
     return txCbor;
   };
-  const attest = await record("attest", 1, firstHash);
-  const merge = await record("merge", 2, "ee".repeat(28));
-  return { events, attest, merge };
+  const wanted = await record(
+    "reserve_payout",
+    "reserve_payout:test:add_funds",
+    1,
+    "01".repeat(36),
+  );
+  const stale = await record("merge", "merge:test", 2, "ee".repeat(28));
+  return { events, wanted, stale };
 };
 
 const eventKinds = async (store: FactStore, txCbor: Buffer) =>
@@ -250,7 +260,7 @@ describe.each(["sqlite", "postgres"] as const)(
       const open = await opener(dialect);
       const before = await open(EMPTY);
       await started(before);
-      const { events, attest, merge } = await chainWithIntents(before);
+      const { events, wanted, stale } = await chainWithIntents(before);
       await closeOne(before);
 
       // The tracked set gained an address: the start resets and replays.
@@ -261,7 +271,7 @@ describe.each(["sqlite", "postgres"] as const)(
       const init = await store.initialize(SIM_ORIGIN);
       expect(init.kind).toBe("initialized");
       // The replay re-applies block 1 only: the queue holds no node yet, so
-      // the attestation's header is not a fact at this view.
+      // the merge's header is not a fact at this view.
       await apply(store, events[0]!);
 
       const sink = transport();
@@ -271,8 +281,8 @@ describe.each(["sqlite", "postgres"] as const)(
         FOLLOWER_TRACKED_SET_CHANGED,
       ]);
       expect(sink.sent).toEqual([]);
-      expect(await eventKinds(store, attest)).toEqual(["signed"]);
-      expect(await eventKinds(store, merge)).toEqual(["signed"]);
+      expect(await eventKinds(store, wanted)).toEqual(["signed"]);
+      expect(await eventKinds(store, stale)).toEqual(["signed"]);
 
       // A pass that a reset overtook: the store reported no replay at its
       // start, and replays at the predicate reads.
@@ -296,20 +306,20 @@ describe.each(["sqlite", "postgres"] as const)(
         FOLLOWER_TRACKED_SET_CHANGED,
       ]);
       expect(sink.sent).toEqual([]);
-      expect(await eventKinds(store, attest)).toEqual(["signed"]);
-      expect(await eventKinds(store, merge)).toEqual(["signed"]);
+      expect(await eventKinds(store, wanted)).toEqual(["signed"]);
+      expect(await eventKinds(store, stale)).toEqual(["signed"]);
       overtaken.close();
 
       // The replay reaches the node tip; the follow loop clears the flag.
       await apply(store, events[1]!);
       expect(await store.endTrackedSetReplay()).toBe("ended");
       expect(await stage.run()).toEqual([]);
-      expect(sink.sent).toEqual([attest]);
-      expect(await eventKinds(store, attest)).toEqual([
+      expect(sink.sent).toEqual([wanted]);
+      expect(await eventKinds(store, wanted)).toEqual([
         "signed",
         "submit_attempt",
       ]);
-      expect(await eventKinds(store, merge)).toEqual(["signed", "abandoned"]);
+      expect(await eventKinds(store, stale)).toEqual(["signed", "abandoned"]);
       stage.close();
     });
   },

@@ -158,3 +158,12 @@ export const queueOutput = (assetName: string, datum: Buffer): SimOutput => ({
   assets: new Map([[QUEUE_POLICY, new Map([[assetName, 1n]])]]),
   datum,
 });
+
+/** Next simulated availability-challenge status (`null -> Challenged -> Published`). */
+export const nextAvailabilityChallenge = (
+  status: SDK.DaAvailabilityChallengeStatus | null,
+  nonce: number,
+): SDK.DaAvailabilityChallengeStatus =>
+  status === null
+    ? { Challenged: { challenge_asset_name: hex32(nonce) } }
+    : { Published: { terminal_commitment: hex32(nonce) } };

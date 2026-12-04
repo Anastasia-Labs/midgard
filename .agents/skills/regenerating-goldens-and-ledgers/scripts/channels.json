@@ -418,7 +418,7 @@
     {
       "id": "da-bond-pool-v1",
       "kind": "golden",
-      "summary": "Pooled DA bond vectors: DaBondPoolDatum (Bonded, Withdrawing at 0 / small / POSIX ms / 2^63-1), the InitPool mint redeemer and all five pool spend redeemers, StateQueueStatusV1 in all four arms, and ParametersV1 at max_tranche_count 1, 16 and 64 with the preprod-testing da_bond amounts: JSON fixture plus a whole generated Aiken module. demo/midgard-sdk/tests/da-golden-vectors.test.ts reproduces this fixture and the da-commitment-v1 one with the SDK codecs.",
+      "summary": "Pooled DA bond vectors: DaBondPoolDatum (Bonded, Withdrawing at 0 / small / POSIX ms / 2^63-1), the InitPool mint redeemer and all five pool spend redeemers, AvailabilityChallengeStatus in both arms, and ParametersV1 at max_tranche_count 1, 16 and 64 with the preprod-testing da_bond amounts: JSON fixture plus a whole generated Aiken module. demo/midgard-sdk/tests/da-golden-vectors.test.ts reproduces this fixture and the da-commitment-v1 one with the SDK codecs.",
       "generators": [
         "demo/midgard-sdk/scripts/generate-da-bond-pool-v1-goldens.mjs",
         "demo/midgard-sdk/scripts/generate-da-bond-pool-v1-goldens.render-vector.mjs"

@@ -373,6 +373,69 @@ export const assertCommitInputsWithinBlockEndTime = ({
     }
   });
 
+/** Encodes a block's canonical DA payload envelope and publishes its pre-commit DA proof. */
+export const publishCommitDaPayload = (input: {
+  readonly contracts: Pick<
+    SDKCore.MidgardValidators,
+    "daParamsGovernor" | "daBondPool" | "daVerifier"
+  >;
+  readonly deploymentIdentity?: ContractDeploymentIdentityValue;
+  readonly hubOraclePolicyId?: string;
+  readonly headerHash: string;
+  readonly header: SDKCore.Header;
+  readonly counts: PayloadCountSet;
+  readonly sections: DaPayloadSections;
+}): Effect.Effect<
+  {
+    readonly daCommitProof: SDKCore.DaCommitProof;
+    readonly daPayloadCbor: Buffer;
+  },
+  DatabaseError,
+  Lucid | NodeConfig
+> =>
+  Effect.gen(function* () {
+    const lucid = yield* Lucid;
+    const daPayloadCbor = yield* commitDaPayloadCbor({
+      headerHash: input.headerHash,
+      header: input.header,
+      counts: input.counts,
+      sections: input.sections,
+    });
+    const daPublisher = yield* Effect.tryPromise({
+      try: () =>
+        resolveSequencerDaPublisher({
+          contracts: input.contracts,
+          ...(input.deploymentIdentity === undefined
+            ? {}
+            : { deploymentIdentity: input.deploymentIdentity }),
+          ...(input.hubOraclePolicyId === undefined
+            ? {}
+            : { hubOraclePolicyId: input.hubOraclePolicyId }),
+          lucid: lucid.api,
+        }),
+      catch: (cause) =>
+        new DatabaseError({
+          table: PendingBlockFinalizationsDB.tableName,
+          message: "Failed to resolve DA publisher before commit",
+          cause,
+        }),
+    });
+    const daCommitProof = yield* Effect.tryPromise({
+      try: () =>
+        daPublisher.publish({
+          headerHash: input.headerHash,
+          payloadEnvelopeCbor: daPayloadCbor,
+        }),
+      catch: (cause) =>
+        new DatabaseError({
+          table: PendingBlockFinalizationsDB.tableName,
+          message: "Failed to publish DA payload before L1 commit",
+          cause,
+        }),
+    });
+    return { daCommitProof, daPayloadCbor };
+  });
+
 export const makePrepareDaCommitProof =
   <FrameErr = never, FrameR = never, HookErr = never>(input: {
     readonly contracts: SDKCore.MidgardValidators;
@@ -394,7 +457,6 @@ export const makePrepareDaCommitProof =
   > =>
   ({ headerHash, header, blockEndTimeMs }) =>
     Effect.gen(function* () {
-      const lucid = yield* Lucid;
       const frameCheck = assertPreSubmitDaPayloadSize({
         headerHash,
         header,
@@ -418,43 +480,17 @@ export const makePrepareDaCommitProof =
           input.includedForcedTransactionEntries,
         includedWithdrawalEntries: input.includedWithdrawalEntries,
       });
-      const daPayloadCbor = yield* commitDaPayloadCbor({
+      return yield* publishCommitDaPayload({
+        contracts: input.contracts,
+        ...(input.deploymentIdentity === undefined
+          ? {}
+          : { deploymentIdentity: input.deploymentIdentity }),
+        ...(input.hubOraclePolicyId === undefined
+          ? {}
+          : { hubOraclePolicyId: input.hubOraclePolicyId }),
         headerHash,
         header,
         counts: input.counts,
         sections: input.sections,
       });
-      const daPublisher = yield* Effect.tryPromise({
-        try: () =>
-          resolveSequencerDaPublisher({
-            contracts: input.contracts,
-            ...(input.deploymentIdentity === undefined
-              ? {}
-              : { deploymentIdentity: input.deploymentIdentity }),
-            ...(input.hubOraclePolicyId === undefined
-              ? {}
-              : { hubOraclePolicyId: input.hubOraclePolicyId }),
-            lucid: lucid.api,
-          }),
-        catch: (cause) =>
-          new DatabaseError({
-            table: PendingBlockFinalizationsDB.tableName,
-            message: "Failed to resolve DA publisher before commit",
-            cause,
-          }),
-      });
-      const daCommitProof = yield* Effect.tryPromise({
-        try: () =>
-          daPublisher.publish({
-            headerHash,
-            payloadEnvelopeCbor: daPayloadCbor,
-          }),
-        catch: (cause) =>
-          new DatabaseError({
-            table: PendingBlockFinalizationsDB.tableName,
-            message: "Failed to publish DA payload before L1 commit",
-            cause,
-          }),
-      });
-      return { daCommitProof, daPayloadCbor };
     });
