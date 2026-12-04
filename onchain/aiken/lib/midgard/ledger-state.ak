@@ -108,44 +108,6 @@ pub fn genesis_confirmed_state_v1(genesis_time: Int) -> Option<ConfirmedState> {
   }
 }
 
-/// Authenticate either the exact genesis sentinel or an ordinary confirmed V1
-/// state and return the protocol version required for its next ordinary
-/// header. The sentinel's zero cannot leak into any committed header.
-pub fn confirmed_state_next_header_protocol_version_v1(
-  confirmed_state: ConfirmedState,
-) -> Option<Int> {
-  let
-      ConfirmedState {
-        header_hash,
-        prev_header_hash,
-        utxo_root,
-        start_time,
-        end_time,
-        protocol_version,
-      }
-    = confirmed_state
-  let is_genesis = and {
-    protocol_version == genesis_protocol_version,
-    header_hash == genesis_header_hash,
-    prev_header_hash == genesis_header_hash,
-    utxo_root == genesis_utxo_root,
-    start_time >= 0,
-    start_time == end_time,
-  }
-  if is_genesis {
-    Some(protocol_version_v1)
-  } else if and {
-    protocol_version == protocol_version_v1,
-    header_hash != genesis_header_hash,
-    start_time >= 0,
-    start_time <= end_time,
-  } {
-    Some(protocol_version_v1)
-  } else {
-    None
-  }
-}
-
 /// Seven-day maturity for the canonical V1 deployment.
 pub const block_maturity_duration_v1: Int = env.block_maturity_duration_v1
 

@@ -34,7 +34,7 @@ const settlement_policy =
 const other_mint_policy =
   #"22222222222222222222222222222222222222222222222222222222"
 
-fn canonical_header() -> state_queue.HeaderView {
+fn canonical_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     prev_utxos_root: canonical_root,
     utxos_root: canonical_root,
@@ -64,7 +64,7 @@ fn canonical_header() -> state_queue.HeaderView {
   }
 }
 
-fn empty_material_header() -> state_queue.HeaderView {
+fn empty_material_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     ..canonical_header(),
     withdrawals_root: env.empty_merkle_tree_root,
@@ -84,7 +84,7 @@ fn empty_material_header() -> state_queue.HeaderView {
   }
 }
 
-fn single_withdrawal_header() -> state_queue.HeaderView {
+fn single_withdrawal_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     ..empty_material_header(),
     withdrawals_root: canonical_root,
@@ -96,7 +96,7 @@ fn single_withdrawal_header() -> state_queue.HeaderView {
   }
 }
 
-fn single_forced_transaction_header() -> state_queue.HeaderView {
+fn single_forced_transaction_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     ..empty_material_header(),
     forced_transactions_root: canonical_root,
@@ -110,7 +110,7 @@ fn single_forced_transaction_header() -> state_queue.HeaderView {
   }
 }
 
-fn single_l2_transaction_header() -> state_queue.HeaderView {
+fn single_l2_transaction_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     ..empty_material_header(),
     transactions_root: canonical_root,
@@ -124,7 +124,7 @@ fn single_l2_transaction_header() -> state_queue.HeaderView {
   }
 }
 
-fn single_deposit_header() -> state_queue.HeaderView {
+fn single_deposit_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     ..empty_material_header(),
     deposits_root: canonical_root,

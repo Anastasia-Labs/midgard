@@ -4,12 +4,6 @@ use cardano/transaction.{OutputReference}
 use midgard/ledger_state
 use midgard/state_queue
 
-const ordinary_header_hash =
-  #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-
-const non_genesis_root =
-  #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-
 fn sample_header_v1() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
     prev_utxos_root: #"0101010101010101010101010101010101010101010101010101010101010101",
@@ -127,7 +121,7 @@ fn confirmed_state(
   }
 }
 
-test genesis_protocol_sentinel_and_first_ordinary_v1_are_distinct() {
+test genesis_confirmed_state_is_the_exact_sentinel() {
   let exact_genesis = confirmed_state(
     ledger_state.genesis_header_hash,
     ledger_state.genesis_header_hash,
@@ -136,93 +130,9 @@ test genesis_protocol_sentinel_and_first_ordinary_v1_are_distinct() {
     10,
     ledger_state.genesis_protocol_version,
   )
-  let ordinary_v1 = confirmed_state(
-    ordinary_header_hash,
-    ledger_state.genesis_header_hash,
-    non_genesis_root,
-    10,
-    11,
-    ledger_state.protocol_version_v1,
-  )
   and {
     ledger_state.genesis_confirmed_state_v1(10) == Some(exact_genesis),
     ledger_state.genesis_confirmed_state_v1(-1) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(exact_genesis) == Some(
-      ledger_state.protocol_version_v1,
-    ),
-    ledger_state.confirmed_state_next_header_protocol_version_v1(ordinary_v1) == Some(
-      ledger_state.protocol_version_v1,
-    ),
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_utxo_root,
-        10,
-        10,
-        ledger_state.protocol_version_v1,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ordinary_header_hash,
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_utxo_root,
-        10,
-        10,
-        ledger_state.genesis_protocol_version,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ledger_state.genesis_header_hash,
-        ordinary_header_hash,
-        ledger_state.genesis_utxo_root,
-        10,
-        10,
-        ledger_state.genesis_protocol_version,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_header_hash,
-        non_genesis_root,
-        10,
-        10,
-        ledger_state.genesis_protocol_version,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_header_hash,
-        ledger_state.genesis_utxo_root,
-        10,
-        11,
-        ledger_state.genesis_protocol_version,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ordinary_header_hash,
-        ledger_state.genesis_header_hash,
-        non_genesis_root,
-        11,
-        10,
-        ledger_state.protocol_version_v1,
-      ),
-    ) == None,
-    ledger_state.confirmed_state_next_header_protocol_version_v1(
-      confirmed_state(
-        ordinary_header_hash,
-        ledger_state.genesis_header_hash,
-        non_genesis_root,
-        10,
-        11,
-        2,
-      ),
-    ) == None,
   }
 }
 

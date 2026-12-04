@@ -88,9 +88,9 @@ pub type EventPreStateV1 {
 /// already authenticated carriage, not from a prover-labelled verified value.
 ///
 /// An accepted source's header is the state-queue node datum the carriage
-/// read: `state_queue.get_block_datum_v1` decodes it with
-/// `decode_header_view` (protocol version), and the carriage binds that
-/// node's key, the commit-time hash of this header, to the thread name. Only
+/// read through `state_queue.get_block_datum_v1`, validated when the node
+/// was committed, and the carriage binds that node's key, the commit-time
+/// hash of this header, to the thread name. Only
 /// the accepted scalar is checked here. A forced source's header is supplied
 /// by the prover, so its thread binding is checked before its leaf is opened;
 /// the committed header it names was decoded at commit.

@@ -51,27 +51,6 @@ fn header_hash(header: ledger_state.HeaderV1) -> ByteArray {
   utils.serialise_and_hash_28(header_data)
 }
 
-test state_queue_header_decoder_accepts_exactly_protocol_v1() {
-  let header = empty_header()
-  state_queue.decode_header_view(header) == header
-}
-
-test state_queue_header_decoder_rejects_the_genesis_protocol_sentinel() fail {
-  let header = ledger_state.HeaderV1 {
-    ..empty_header(),
-    protocol_version: ledger_state.genesis_protocol_version,
-  }
-  state_queue.decode_header_view(header) == header
-}
-
-test state_queue_header_decoder_rejects_an_unknown_future_protocol() fail {
-  let header = ledger_state.HeaderV1 {
-    ..empty_header(),
-    protocol_version: ledger_state.protocol_version_v1 + 1,
-  }
-  state_queue.decode_header_view(header) == header
-}
-
 test committed_header_identity_binds_each_admission_count_and_root() {
   let header = empty_header()
   let expected_hash = header_hash(header)
@@ -623,4 +602,42 @@ test da_core_close_rejects_a_later_block_time() fail {
 
 test da_core_close_rejects_an_earlier_block_time() fail {
   da_core_close(with_block_time_shifted(-1))
+}
+
+// ## The DA core pins the committed header
+//
+// The node key is checked against the header hash once, at commit
+// (`validate_commit_block_header_v1`). Open and Close keep the NFT, so they
+// must also keep the header the key was derived from.
+
+/// Rewrite the output node's header to a non-V1 one, keeping its NFT.
+fn with_header_protocol_rewritten(output: Output) -> Output {
+  expect InlineDatum(datum_data) = output.datum
+  expect
+      linked_list.Element { data: linked_list.Node { data: node }, link }: state_queue.Datum
+    = datum_data
+  let rewritten: state_queue.Datum = linked_list.Element {
+    data: linked_list.Node(
+      state_queue.StateQueueNode {
+        ..node,
+        header: ledger_state.HeaderV1 { ..node.header, protocol_version: 2 },
+      },
+    ),
+    link,
+  }
+  Output { ..output, datum: InlineDatum(rewritten) }
+}
+
+/// Control: `da_core_controls_accept_node_output_without_reference_script`.
+/// Refused by `expect output_block.header == input_block.header` in
+/// `da_availability_status_transition`, reached through Open.
+test da_core_open_rejects_a_rewritten_header() fail {
+  da_core_open(with_header_protocol_rewritten) == da_core_block_time
+}
+
+/// Control: `da_core_controls_accept_node_output_without_reference_script`.
+/// Refused by `expect output_block.header == input_block.header` in
+/// `da_availability_status_transition`, reached through Close.
+test da_core_close_rejects_a_rewritten_header() fail {
+  da_core_close(with_header_protocol_rewritten)
 }

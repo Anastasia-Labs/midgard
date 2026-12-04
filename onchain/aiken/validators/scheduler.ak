@@ -642,8 +642,7 @@ fn validate_operator_inactivity_and_get_its_link(
         }
         Some(_) -> {
           expect state_queue.StateQueueNode { header, .. } = confirmed_state_or_header_data
-          let header_view = state_queue.decode_header_view(header)
-          header_view.end_time
+          header.end_time
         }
       }
 
