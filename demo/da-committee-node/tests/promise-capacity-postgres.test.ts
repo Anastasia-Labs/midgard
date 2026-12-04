@@ -4,8 +4,8 @@ import {
   type PromiseCapacityEvidence,
   promiseCapacityEvidenceKey,
 } from "../src/availability/promise-capacity-evidence.js";
-import type { L1SourceState } from "../src/store.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import type { L1SourceState } from "../src/store.committee-store.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";
 
 const databases = postgresTestDatabases("codex_rel_promise_capacity");

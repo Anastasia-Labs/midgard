@@ -7,7 +7,7 @@ import type {
   PayloadCountSet,
   PayloadRootSet,
   ValidationSummary,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
 import { normalizeHex } from "../utils/hex.js";
 
 export type DataSchema = Parameters<typeof LucidData.Nullable>[0];

@@ -6,7 +6,7 @@ import { Cause, Runtime } from "effect";
 import type {
   DaBondPoolJourneyBlockStatus,
   DaBondPoolJourneyCommitResult,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import {
   type DaBondJourneyHeldKey,
   DaBondJourneySigningMaterialError,

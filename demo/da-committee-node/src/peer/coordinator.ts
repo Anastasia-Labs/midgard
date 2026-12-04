@@ -2,10 +2,13 @@ import type { AttestationCoordinator } from "../coordinator/coordinator.js";
 import type {
   DaAttestationExchange,
   DaAttestationPeer,
-} from "../da/libp2p/attestations.js";
-import type { DaPeerBroadcastRecord, DaSignatureRecord } from "../domain.js";
+} from "../da/libp2p/attestations.store-backed-da-attestation-protocol.js";
+import type {
+  DaPeerBroadcastRecord,
+  DaSignatureRecord,
+} from "../domain.da-payload-record.js";
 import type { DaSigner, DaSignerValidation } from "../signer.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import {
   PeerSignaturePoller,
   recordPeerFailure,

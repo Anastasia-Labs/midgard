@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { collectGroundTruthMetricsFromSql } from "../src/commands/stress-db-metrics.js";
-import { collectStressStageMetricSourcesFromSql } from "../src/commands/stress-stage-metrics.js";
+import { collectStressStageMetricSourcesFromSql } from "../src/commands/stress-stage-metrics.build-full-finality-metric.js";
 
 const dbEnabled = process.env.MIDGARD_SKIP_DB_TESTS !== "1";
 

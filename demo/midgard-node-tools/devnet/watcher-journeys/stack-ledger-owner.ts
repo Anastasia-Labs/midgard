@@ -19,10 +19,8 @@ import {
 } from "../../src/full-stack/journey.js";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyLedgerPredecessor } from "./journey-ledger.js";
-import {
-  readStackJourneyTiming,
-  stackAbsorbWithinMs,
-} from "./journey-timing.js";
+import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
+import { stackAbsorbWithinMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import type { OperatorPause } from "./operator-pause.js";
 import type { StackJourneyContext } from "./stack-context.js";

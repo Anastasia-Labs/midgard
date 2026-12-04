@@ -3,7 +3,7 @@ import { USER_EVENT_TX_TTL_MS } from "@al-ft/midgard-sdk/users";
 import { expect, it } from "vitest";
 
 import { DEPLOYMENT_PARAMETERS } from "../../src/devnet-stack/node-env.js";
-import { genericJourneyTiming } from "./journey-timing.js";
+import { genericJourneyTiming } from "./journey-timing.journey-timing-for-plan.js";
 
 const preprod = {
   slotLengthSeconds: 1,

@@ -1,9 +1,9 @@
+import { checkDaBondCliSubmitEvidence } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
 import {
-  checkDaBondCliSubmitEvidence,
   type DaBondCliExpectation,
   type DaBondCliSubmitEvidence,
   type DaBondPoolProcessRun,
-} from "./da-bond-pool-process-evidence.js";
+} from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 export const OLD_TX = "11".repeat(32);
 

@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 
 import {
+  type DaBondPoolJourneyAlerts,
+  type DaBondPoolJourneyCliTx,
+  type DaBondPoolJourneyPort,
+  type DaBondPoolJourneySnapshot,
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
+import {
   type Block,
   CHALLENGER_REMAINING,
   type Faults,
@@ -8,14 +14,8 @@ import {
   RESPONSE_WINDOW_MS,
   TX_MS,
 } from "./da-bond-pool-journey.faults.test-support.js";
-import {
-  type DaBondPoolJourneyAlerts,
-  type DaBondPoolJourneyCliTx,
-  type DaBondPoolJourneyPort,
-  type DaBondPoolJourneySnapshot,
-  planDaBondPoolSlash,
-} from "./da-bond-pool-journey.js";
-import type { DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.js";
+import { planDaBondPoolSlash } from "./da-bond-pool-journey.stage-context.js";
+import type { DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 /** An in-memory chain that follows the pool and availability rules. */
 export const fakePort = (

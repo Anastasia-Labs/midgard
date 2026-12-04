@@ -10,15 +10,15 @@ vi.mock("@al-ft/midgard-core/deployment-manifest-identity", async (load) => ({
   ...(await load<object>()),
   verifyFinalizedDeploymentManifest: (value: unknown) => value,
 }));
-import type { E2EStateCorrectionAcceptance } from "../src/commands/e2e-state-correction-acceptance.js";
+import type { E2EStateCorrectionAcceptance } from "../src/commands/e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
 import {
   E2E_AUTHENTICATED_L1_TX_OBSERVATION_SCHEMA_VERSION,
   E2E_STATE_CORRECTION_FINAL_SNAPSHOT_SCHEMA_VERSION,
   E2E_STATE_CORRECTION_RECOVERY_OBSERVATION_SCHEMA_VERSION,
-  reconcileStateCorrectionIndependentEvidence,
   type StateCorrectionIndependentAuthority,
   type StateCorrectionIndependentSourcePaths,
-} from "../src/commands/e2e-state-correction-reconciliation.js";
+} from "../src/commands/e2e-state-correction-reconciliation.final-snapshot.js";
+import { reconcileStateCorrectionIndependentEvidence } from "../src/commands/e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.js";
 
 const sha256 = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");

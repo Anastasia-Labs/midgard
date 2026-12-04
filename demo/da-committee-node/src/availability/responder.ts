@@ -1,7 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { UTxO } from "@lucid-evolution/lucid";
 
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { AvailabilityResponderAwaitingScanError } from "./awaiting-scan-error.js";
 import { retainedAvailabilityPayload } from "./retained-payload.js";
 import { AvailabilityResponderValidityDeferredError } from "./validity-deferred-error.js";

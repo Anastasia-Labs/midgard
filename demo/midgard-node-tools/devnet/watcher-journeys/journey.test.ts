@@ -5,18 +5,18 @@ import { selectJourneyFixtures } from "./catalogue.js";
 import { selectJourneyDeploymentSource } from "./deployment-source.js";
 import { spendsOwnerOutput } from "./family-owner-requirement.js";
 import { journeyFamilyDeadline } from "./journey-family-deadline.js";
-import { runAutonomousWatcherJourney } from "./journey-runner.js";
+import { runAutonomousWatcherJourney } from "./journey-runner.run-autonomous-watcher-journey.js";
+import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
+import { openJourneySession } from "./journey-session.open-journey-session.js";
 import {
   type AttachedJourneySession,
   type JourneySession,
-  openAttachedJourneySession,
-  openJourneySession,
-} from "./journey-session.js";
+} from "./journey-session.types.js";
 import {
   readJourneyExecutionTiming,
   readStackJourneyTimeoutMs,
-  stackRunTimeoutsMs,
-} from "./journey-timing.js";
+} from "./journey-timing.read-journey-timing-tip.js";
+import { stackRunTimeoutsMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { proverDisputeTopUpBeforeFamily } from "./prover-dispute-top-up.js";
 import { readStackJourneyTimingPaths } from "./stack-context.js";

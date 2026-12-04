@@ -1,5 +1,5 @@
 import type { Obligation, SignedHeader } from "./l1/follower/obligations.js";
-import type { CommitteeStore } from "./store.js";
+import type { CommitteeStore } from "./store.committee-store.js";
 
 /** Signed decisions deleted per tick at most, so a backlog spreads out. */
 export const DECISION_PRUNE_BATCH = 256;

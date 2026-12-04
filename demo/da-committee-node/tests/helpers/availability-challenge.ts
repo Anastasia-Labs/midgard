@@ -3,7 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type { UTxO } from "@lucid-evolution/lucid";
 
 import type { AvailabilityResponderChallenge } from "../../src/availability/responder.js";
-import type { DaPayloadRecord } from "../../src/domain.js";
+import type { DaPayloadRecord } from "../../src/domain.da-payload-record.js";
 
 export const deploymentIdentity = "11".repeat(28);
 export const deploymentFingerprint = "22".repeat(28);

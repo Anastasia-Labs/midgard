@@ -1,13 +1,13 @@
 import { afterEach } from "vitest";
 
-import { DaLibp2pAttestationExchange } from "../src/da/libp2p/attestations.js";
+import { DaLibp2pAttestationExchange } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
 import { DaLibp2pNode } from "../src/da/libp2p/DaLibp2pNode.js";
 import type {
   DaStoredPayloadRootSet,
   Header,
   StateQueueHeaderRecord,
-} from "../src/domain.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+} from "../src/domain.da-payload-record.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { stateQueueNodeDatumCbor } from "./helpers.make-payload-fixture.js";
 import {
   openTestCommitteeStore,

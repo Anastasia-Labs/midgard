@@ -4,7 +4,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import type { PayloadCountSet } from "../domain.js";
+import type { PayloadCountSet } from "../domain.da-payload-record.js";
 import { normalizeHex } from "../utils/hex.js";
 import {
   DaPayloadValidationError,

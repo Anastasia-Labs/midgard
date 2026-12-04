@@ -7,7 +7,10 @@ import {
   encodeDaAttestationsByHeaderResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 
-import type { DaPayloadRecord, DaSignatureRecord } from "../../domain.js";
+import type {
+  DaPayloadRecord,
+  DaSignatureRecord,
+} from "../../domain.da-payload-record.js";
 import {
   buildDaSignatureConflictEvidence,
   type DaAvailabilityCommitmentAuthority,
@@ -15,7 +18,7 @@ import {
   validateDaSignatureRecord,
 } from "../../peer/signatures.js";
 import type { DaCommitteeValidation } from "../../signer.js";
-import type { CommitteeStore } from "../../store.js";
+import type { CommitteeStore } from "../../store.committee-store.js";
 
 export type DaAttestationPeer = {
   readonly peerId: string;

@@ -5,16 +5,16 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { stressEvidenceFromSummary } from "../src/commands/e2e-finalize-summary.js";
+import { stressEvidenceFromSummary } from "../src/commands/e2e-finalize-summary.stress-evidence-from-summary.js";
+import { transactionEvidenceFromStepSummaries } from "../src/e2e/summary.build-final-functional-gates.js";
+import { createE2ERunSummary } from "../src/e2e/summary.parse-e2-erun-summary.js";
+import { E2E_SUMMARY_SCHEMA_VERSION } from "../src/e2e/summary.parse-step-retry-summary.js";
 import {
-  createE2ERunSummary,
-  E2E_SUMMARY_SCHEMA_VERSION,
   renderSummaryMarkdown,
-  transactionEvidenceFromStepSummaries,
   updateE2ERunSummary,
   writeSummaryJsonAtomic,
   writeSummaryMarkdownAtomic,
-} from "../src/e2e/summary.js";
+} from "../src/e2e/summary.render-summary-markdown.js";
 import { registerRequiredGateFailureScenarios } from "./e2e-summary.required-gate-failures.js";
 import {
   makeTempDir,

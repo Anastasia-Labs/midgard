@@ -14,7 +14,7 @@ import {
 import { CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import type { DaParamsConfig } from "./config.js";
+import type { DaParamsConfig } from "./config.committee-config.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
 
 export type DaSigner = {

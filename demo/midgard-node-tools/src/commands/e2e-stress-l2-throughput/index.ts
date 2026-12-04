@@ -1,7 +1,5 @@
-export {
-  type E2EL2StressConfigArtifact,
-  parseE2EL2StressConfig,
-} from "./config.js";
+export { parseE2EL2StressConfig } from "./config.parse-e2-el2-stress-config.js";
+export { type E2EL2StressConfigArtifact } from "./config.raw-artifact-config.js";
 export { parseE2EL2StressConfigArtifact } from "./config-artifact.js";
 export {
   E2E_L2_STRESS_CONFIG_SCHEMA_VERSION,
@@ -14,7 +12,7 @@ export {
   nodeRouteClientSpread,
 } from "./route.js";
 export { runE2EL2StressThroughput } from "./run.js";
-export { parseE2EL2StressSummary } from "./summary-artifact.js";
+export { parseE2EL2StressSummary } from "./summary-artifact.parse-e2-el2-stress-summary.js";
 export {
   type CanonicalEngineArtifactPaths,
   type CanonicalEngineRunResult,

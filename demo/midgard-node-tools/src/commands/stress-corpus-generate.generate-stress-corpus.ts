@@ -23,8 +23,8 @@ import {
 import {
   STRESS_CORPUS_MANIFEST_SCHEMA_VERSION,
   STRESS_CORPUS_REBUILD_SAMPLE_ALGORITHM,
-  verifyStressCorpus,
-} from "./stress-corpus/verify.js";
+} from "./stress-corpus/verify.parse-stress-corpus-wallet-set-identity.js";
+import { verifyStressCorpus } from "./stress-corpus/verify.verify-stress-corpus.js";
 import { computeStressCorpusWalletSetIdentity } from "./stress-corpus/wallet-set-identity.js";
 import {
   corpusSliceId,

@@ -11,7 +11,7 @@ import {
   positiveInteger,
 } from "mg-sequencer/artifact-schema";
 
-import { type E2EL2StressConfigArtifact } from "./config.js";
+import { type E2EL2StressConfigArtifact } from "./config.raw-artifact-config.js";
 import { E2E_L2_STRESS_CONFIG_SCHEMA_VERSION } from "./constants.js";
 import { assertRouteEvidence } from "./route.js";
 

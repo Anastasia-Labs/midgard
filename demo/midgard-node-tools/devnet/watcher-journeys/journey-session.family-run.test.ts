@@ -11,8 +11,8 @@ import {
   runningStackWatcher,
 } from "./attached-journey-session.test-support.js";
 import type { JourneyFixtureStage } from "./fixture.js";
-import { runAutonomousWatcherJourney } from "./journey-runner.js";
-import { openAttachedJourneySession } from "./journey-session.js";
+import { runAutonomousWatcherJourney } from "./journey-runner.run-autonomous-watcher-journey.js";
+import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
 
 afterAll(removeStackDirectories);
 afterEach(closeStackWatchers);

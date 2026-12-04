@@ -1,4 +1,4 @@
-import type { DaSignatureRecord } from "../domain.js";
+import type { DaSignatureRecord } from "../domain.da-payload-record.js";
 
 export interface AttestationCoordinator {
   lastPublishError?(

@@ -4,19 +4,19 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   type DaAttestationExchange,
   StoreBackedDaAttestationProtocol,
-} from "../src/da/libp2p/attestations.js";
+} from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import type {
   DaPayloadRecord,
   DaSignatureRecordV1,
   DaStoredPayloadRootSet,
   Header,
   StateQueueHeaderRecord,
-} from "../src/domain.js";
+} from "../src/domain.da-payload-record.js";
 import {
   type DaAvailabilityCommitmentAuthority,
   deriveExpectedDaAvailabilityCommitment,
 } from "../src/peer/signatures.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { stateQueueNodeDatumCbor } from "./helpers.make-payload-fixture.js";
 
 export const availabilityCommitmentAuthority: DaAvailabilityCommitmentAuthority =

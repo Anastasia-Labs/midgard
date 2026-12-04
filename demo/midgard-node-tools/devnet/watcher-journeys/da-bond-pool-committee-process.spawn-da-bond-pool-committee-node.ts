@@ -10,8 +10,8 @@ import {
   type DaBondPoolReadyzRead,
   reasonCheckedAt,
 } from "./da-bond-pool-committee-process.build-da-bond-pool-committee-env.js";
-import type { DaBondPoolJourneyStep } from "./da-bond-pool-journey.js";
-import { parseDaBondPoolReadyz } from "./da-bond-pool-process-evidence.js";
+import type { DaBondPoolJourneyStep } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
+import { parseDaBondPoolReadyz } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
 import { isTransientTransportError } from "./transport-failure.js";
 
 /**

@@ -11,7 +11,7 @@ import { paymentCredentialOf, type UTxO } from "@lucid-evolution/lucid";
 import type {
   AttachedJourneySession,
   JourneySession,
-} from "./journey-session.js";
+} from "./journey-session.types.js";
 
 /**
  * The plain coins the run's actor funding pays the devnet prover, once per

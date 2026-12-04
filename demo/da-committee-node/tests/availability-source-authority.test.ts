@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { assertAvailabilityResponderSourceHealthy } from "../src/availability/source-authority.js";
-import { l1SourceAuthorityDigest } from "../src/config.js";
-import type { CommitteeStore, L1SourceState } from "../src/store.js";
+import { l1SourceAuthorityDigest } from "../src/config.committee-config.js";
+import type {
+  CommitteeStore,
+  L1SourceState,
+} from "../src/store.committee-store.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 
 const nativeLedger = {

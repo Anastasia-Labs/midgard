@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { currentPromiseScheduling } from "../src/availability/promise-current-scheduling.js";
 import { promiseSchedulingSource } from "../src/availability/promise-scheduling-source.js";
-import type { StateQueueHeaderRecord } from "../src/domain.js";
+import type { StateQueueHeaderRecord } from "../src/domain.da-payload-record.js";
 import { makePayloadFixture } from "./helpers.js";
 import { followerBoundary } from "./helpers/follower-boundary.js";
 

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError as AwaitingScan } from "../../src/availability/awaiting-scan-error.js";
 import { deferredAvailabilityResponder } from "../../src/availability/deferred-responder.js";
-import { daPayloadSha256 } from "../../src/da/payload.js";
-import type { DaSignatureRecord } from "../../src/domain.js";
+import { daPayloadSha256 } from "../../src/da/payload.verify-da-payload-against-header.js";
+import type { DaSignatureRecord } from "../../src/domain.da-payload-record.js";
 import {
   CD,
   commit,

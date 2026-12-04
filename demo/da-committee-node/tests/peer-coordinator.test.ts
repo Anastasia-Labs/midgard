@@ -5,15 +5,15 @@ import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
+import { DaLibp2pAttestationExchange } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
 import {
   type DaAttestationExchange,
-  DaLibp2pAttestationExchange,
   decodeDaAttestationGossip,
   encodeDaAttestationGossip,
   StoreBackedDaAttestationProtocol,
-} from "../src/da/libp2p/attestations.js";
+} from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
-import type { DaSignatureRecordV1 } from "../src/domain.js";
+import type { DaSignatureRecordV1 } from "../src/domain.da-payload-record.js";
 import { PeerSignatureCoordinator } from "../src/peer/coordinator.js";
 import { PeerSignaturePoller } from "../src/peer/poller.js";
 import { validateDaSignatureRecord } from "../src/peer/signatures.js";

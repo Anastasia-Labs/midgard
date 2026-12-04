@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { L1SubmitterPreflightResult } from "../src/l1/submitter.js";
+import type { L1SubmitterPreflightResult } from "../src/l1/submitter.classify-l1-submitter-utxos.js";
 import { AutoFundPaymentUnsettledError } from "../src/l1/submitter.prune-in-flight-spends.js";
 import {
   createL1SubmitterPreflightMonitor,

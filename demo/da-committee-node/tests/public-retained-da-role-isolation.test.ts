@@ -9,17 +9,20 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { committeeSchema } from "../src/l1/follower/queue-table.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
-import {
-  PostgresPublicRetainedDaStore,
-  PUBLIC_RETAINED_DA_TABLES,
-} from "../src/store/public-retained-da.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
+import { PostgresPublicRetainedDaStore } from "../src/store/public-retained-da.js";
 import {
   type PostgresTestDatabase,
   postgresTestDatabases,
 } from "./helpers/postgres-database.js";
 
 const databases = postgresTestDatabases("committee_public_reader");
+
+/** The only tables an operator grants the public reader's role. */
+const PUBLIC_RETAINED_DA_TABLES = [
+  "committee_da_payloads",
+  "committee_state_queue_headers",
+];
 
 /**
  * The committee's store and the L1 follower's tables share one database.
@@ -106,8 +109,7 @@ describe("public retained-DA reader role isolation", () => {
         ).resolves.toBeDefined();
       const reachable: string[] = [];
       for (const table of tables) {
-        if ((PUBLIC_RETAINED_DA_TABLES as readonly string[]).includes(table))
-          continue;
+        if (PUBLIC_RETAINED_DA_TABLES.includes(table)) continue;
         const refused = await client
           .query(`SELECT 1 FROM ${table} LIMIT 0`)
           .then(

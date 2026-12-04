@@ -16,10 +16,8 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  computeDaPayloadRoots,
-  decodeDaPayloadStrict,
-} from "../src/da/payload.js";
+import { decodeDaPayloadStrict } from "../src/da/payload.validate-proof-trace-coverage.js";
+import { computeDaPayloadRoots } from "../src/da/payload.verify-da-payload-against-header.js";
 import { makePayloadFixture } from "./helpers.js";
 import { fixtureValidationTrace } from "./helpers.validation-trace.js";
 

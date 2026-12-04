@@ -1,4 +1,7 @@
-import { type StepSummary, type TxObservation } from "./runner.js";
+import {
+  type StepSummary,
+  type TxObservation,
+} from "./runner.parse-child-process-cleanup.js";
 import {
   type CleanRunGate,
   type E2ERunSummary,

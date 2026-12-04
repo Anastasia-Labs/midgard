@@ -8,8 +8,8 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
-import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
+import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.da-libp2p-payload-protocol-handlers.js";
 import {
   loadDaSigner,
   validateDaSignerMembership,

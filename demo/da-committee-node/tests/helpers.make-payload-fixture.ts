@@ -23,8 +23,11 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { inject } from "vitest";
 
-import { computeDaPayloadRoots } from "../src/da/payload.js";
-import type { Header, ObservedStateQueueNode } from "../src/domain.js";
+import { computeDaPayloadRoots } from "../src/da/payload.verify-da-payload-against-header.js";
+import type {
+  Header,
+  ObservedStateQueueNode,
+} from "../src/domain.da-payload-record.js";
 import type {} from "./global-setup.js";
 import { fixtureValidationTrace } from "./helpers.validation-trace.js";
 

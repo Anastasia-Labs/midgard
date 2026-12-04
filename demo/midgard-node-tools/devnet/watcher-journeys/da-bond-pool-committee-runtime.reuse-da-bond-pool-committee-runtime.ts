@@ -241,7 +241,7 @@ export const reuseDaBondPoolCommitteeRuntime = (input: {
 // ---------------------------------------------------------------------------
 
 /**
- * The deployment, network and L1 source variables of the committee node's
+ * The deployment and L1 source variables of the committee node's
  * environment, from the pair of manifests it loads. The committee's L1
  * follower reads the local node from `l1Origin`; no chain index is
  * configured.
@@ -249,12 +249,10 @@ export const reuseDaBondPoolCommitteeRuntime = (input: {
 export const daBondPoolCommitteeSettings = (input: {
   readonly runtimeManifestPath: string;
   readonly deploymentManifestPath: string;
-  readonly network: string;
   /** Required for `Custom`; omitted for a named network. */
   readonly networkMagic?: number;
   /** The deployment manifest's recorded origin, proven by `deriveL1Origin`. */
   readonly l1Origin: L1Origin;
-  readonly finalityDepth: number;
   readonly nativeLedger?: Readonly<{
     socket: string;
     config: string;
@@ -263,13 +261,11 @@ export const daBondPoolCommitteeSettings = (input: {
 }): Readonly<Record<string, string>> => ({
   MIDGARD_DEPLOYMENT_MANIFEST_PATH: input.runtimeManifestPath,
   MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: input.deploymentManifestPath,
-  MIDGARD_NETWORK: input.network,
   ...(input.networkMagic === undefined
     ? {}
     : { CARDANO_NETWORK_MAGIC: input.networkMagic.toString() }),
   CARDANO_LOCAL_NODE_AUTHORITY_ID: "local-cardano-node",
   L1_ORIGIN: formatL1Origin(input.l1Origin),
-  CARDANO_FINALITY_DEPTH: input.finalityDepth.toString(),
   ...(input.nativeLedger === undefined
     ? {}
     : {

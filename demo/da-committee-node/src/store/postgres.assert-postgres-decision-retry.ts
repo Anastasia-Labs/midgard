@@ -1,22 +1,19 @@
 import { type PoolClient } from "pg";
 
 import {
-  type DaPayloadRecord,
-  type DaSignatureRecord,
   type DaSignatureRecordV1,
-  type DaStoredConflictEvidenceRecord,
   type DaStoredPayloadRecord,
-  parseDaStoredPayloadRecord,
   type StateQueueHeaderRecord,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
 import {
   type DecisionOutboxRecord,
-  jsonReplacer,
   type L1SourceState,
-  mergeL1SourceState,
-  parseL1SourceState,
-  parseStoredJson,
-} from "../store.js";
+} from "../store.committee-store.js";
+import {
+  jsonReplacer,
+  reviveStoredJson,
+} from "../store.parse-stored-record-map.js";
+import { mergeL1SourceState } from "../store.persisted-decision-transition.js";
 import type { PostgresStoreInstanceLockEvents } from "./postgres.instance-lock.js";
 import type { CommitteeStoreOpenChecks } from "./postgres.open-checks.js";
 import { storedHeaderBlockTimeMs } from "./retention.block-time.js";
@@ -58,11 +55,11 @@ export const lockL1SourceState = async (
   const result = await client.query<JsonRecordRow>(
     "SELECT record FROM committee_l1_source_state WHERE id = 1 FOR UPDATE",
   );
-  const decoded = decodeRow<unknown>(result.rows[0]);
-  if (decoded === undefined) {
+  const state = decodeRow<L1SourceState>(result.rows[0]);
+  if (state === undefined) {
     throw new Error("decision outbox lacks durable L1 source state");
   }
-  return parseL1SourceState(decoded);
+  return state;
 };
 
 export const mergeLockedL1SourceState = async (
@@ -97,50 +94,38 @@ export const upsertRecordWithClient = async <T>(
   );
 };
 
+/** A stored payload row as its record, with the binary payload column put back. */
 export const hydrateDaPayloadRecord = (
   record: unknown,
   payloadCbor?: Buffer | Uint8Array | null,
   options?: { readonly includeHex?: boolean },
 ): DaStoredPayloadRecord => {
-  const decoded = decodeRecord<unknown>(record);
+  const decoded = decodeRecord<DaStoredPayloadRecord>(record);
   if (
-    payloadCbor !== undefined &&
-    payloadCbor !== null &&
-    payloadCbor.length > 0 &&
-    decoded !== null &&
-    typeof decoded === "object"
-  ) {
-    const view = Buffer.isBuffer(payloadCbor)
-      ? payloadCbor
-      : Buffer.from(
-          payloadCbor.buffer,
-          payloadCbor.byteOffset,
-          payloadCbor.byteLength,
-        );
-    return parseDaStoredPayloadRecord(
-      options?.includeHex === true
-        ? {
-            ...(decoded as Record<string, unknown>),
-            payloadCborHex: view.toString("hex"),
-          }
-        : {
-            ...(decoded as Record<string, unknown>),
-            payloadCbor: view,
-          },
-    );
-  }
-  return parseDaStoredPayloadRecord(decoded);
+    payloadCbor === undefined ||
+    payloadCbor === null ||
+    payloadCbor.length === 0
+  )
+    return decoded;
+  const view = Buffer.isBuffer(payloadCbor)
+    ? payloadCbor
+    : Buffer.from(
+        payloadCbor.buffer,
+        payloadCbor.byteOffset,
+        payloadCbor.byteLength,
+      );
+  return options?.includeHex === true
+    ? { ...decoded, payloadCborHex: view.toString("hex") }
+    : { ...decoded, payloadCbor: view };
 };
 
-export const parseDaPayloadMetadataRow = (
+export const daPayloadMetadataRow = (
   row:
     | {
-        readonly header_hash?: string;
         readonly record: unknown;
         readonly payload_byte_length: string | number | null;
       }
     | undefined,
-  expectedHeaderHash: string,
 ):
   | {
       readonly record: DaStoredPayloadRecord;
@@ -148,17 +133,14 @@ export const parseDaPayloadMetadataRow = (
     }
   | undefined => {
   if (row === undefined) return undefined;
-  const parsed = parseDaStoredPayloadRecord(decodeRecord<unknown>(row.record));
-  if (parsed.headerHash !== expectedHeaderHash) {
-    throw new Error(
-      `committee_da_payloads row key ${expectedHeaderHash} does not match record identity`,
-    );
-  }
   const payloadByteLength = Number(row.payload_byte_length ?? 0);
   if (!Number.isSafeInteger(payloadByteLength) || payloadByteLength < 0) {
     return undefined;
   }
-  return { record: parsed, payloadByteLength };
+  return {
+    record: decodeRecord<DaStoredPayloadRecord>(row.record),
+    payloadByteLength,
+  };
 };
 
 const VALID_PAYLOAD_STATUSES: ReadonlySet<string> = new Set([
@@ -314,11 +296,9 @@ export const queryOne = async <T>(
   client: PoolClient,
   query: string,
   values: readonly unknown[],
-  parseRecord: (record: unknown) => T,
-  validateRow: (row: JsonRecordRow, record: T) => void,
 ): Promise<T | undefined> => {
   const result = await client.query<JsonRecordRow>(query, [...values]);
-  return decodeParsedRow(result.rows[0], parseRecord, validateRow);
+  return decodeRow<T>(result.rows[0]);
 };
 
 export const encodeRecord = (record: unknown): string =>
@@ -326,85 +306,6 @@ export const encodeRecord = (record: unknown): string =>
 
 export const decodeRow = <T>(row: JsonRecordRow | undefined): T | undefined =>
   row === undefined ? undefined : decodeRecord<T>(row.record);
-
-export const decodeParsedRow = <T>(
-  row: JsonRecordRow | undefined,
-  parseRecord: (record: unknown) => T,
-  validateRow: (row: JsonRecordRow, record: T) => void,
-): T | undefined =>
-  row === undefined
-    ? undefined
-    : validateParsedRow(row, parseRecord, validateRow);
-
-const validateParsedRow = <T>(
-  row: JsonRecordRow,
-  parseRecord: (record: unknown) => T,
-  validateRow: (row: JsonRecordRow, record: T) => void,
-): T => {
-  const record = parseRecord(decodeRecord<unknown>(row.record));
-  validateRow(row, record);
-  return record;
-};
-
-export const assertPayloadRowIdentity = (
-  row: JsonRecordRow,
-  record: DaPayloadRecord,
-): void => {
-  if (row.header_hash !== record.headerHash) {
-    throw new Error(
-      "Postgres DA stored payload row key does not match record identity",
-    );
-  }
-};
-
-export const assertSignatureRowIdentity = (
-  row: JsonRecordRow,
-  record: DaSignatureRecord,
-): void => {
-  if (
-    row.header_hash !== record.headerHash ||
-    row.commitment_digest !== record.availabilityCommitmentDigest ||
-    row.signer_index !== record.signerIndex
-  ) {
-    throw new Error(
-      "Postgres DA signature row key does not match record identity",
-    );
-  }
-};
-
-export const assertConflictEvidenceRowIdentity = (
-  row: JsonRecordRow,
-  record: DaStoredConflictEvidenceRecord,
-): void => {
-  if (
-    row.deployment_fingerprint !== record.deploymentFingerprint ||
-    row.evidence_hash !== record.evidenceHash ||
-    row.header_hash !== record.headerHash ||
-    row.commitment_digest !== record.commitmentDigest ||
-    record.conflictingHeaderHash !== record.headerHash ||
-    row.conflicting_commitment_digest !== record.conflictingCommitmentDigest ||
-    row.signer_index !== record.signerIndex ||
-    row.reporter_peer_id !== record.reporterPeerId
-  ) {
-    throw new Error(
-      "Postgres DA conflict evidence row key does not match record identity",
-    );
-  }
-};
-
-export const assertDecisionOutboxRowIdentity = (
-  row: JsonRecordRow,
-  record: DecisionOutboxRecord,
-): void => {
-  if (
-    row.effect_id !== record.effectId ||
-    row.header_hash !== record.headerHash
-  ) {
-    throw new Error(
-      "Postgres decision outbox row key does not match record identity",
-    );
-  }
-};
 
 export const assertPostgresDecisionRetry = (
   existing: DecisionOutboxRecord | undefined,
@@ -466,5 +367,6 @@ export const assertPostgresDecisionSignature = (
   }
 };
 
+/** A JSONB record as pg returned it, with its bigints revived in place. */
 export const decodeRecord = <T>(record: unknown): T =>
-  parseStoredJson(JSON.stringify(record)) as T;
+  reviveStoredJson(record) as T;

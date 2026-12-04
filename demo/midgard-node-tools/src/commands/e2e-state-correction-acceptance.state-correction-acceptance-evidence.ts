@@ -4,7 +4,7 @@ import type {
   DbEvidence,
   RawEvidenceRef,
   TransactionEvidence,
-} from "../e2e/summary.js";
+} from "../e2e/summary.parse-step-retry-summary.js";
 import {
   type E2EStateCorrectionAcceptance,
   REQUIRED_STATE_CORRECTION_GATE_LABELS,

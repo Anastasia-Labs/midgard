@@ -9,9 +9,12 @@ import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { hexToBytes } from "../utils/hex.js";
-import { type DaPayloadCountSet, type DaPayloadRootSet } from "./payload.js";
+import {
+  type DaPayloadCountSet,
+  type DaPayloadRootSet,
+} from "./payload.da-payload-validation-error.js";
 
 export type DataSchema = Parameters<typeof LucidData.Nullable>[0];
 
@@ -232,9 +235,6 @@ const decodeData = <A>(hex: string, schema: DataSchema): A => {
   }
   return value;
 };
-
-export const eventKeyFingerprint = (eventKey: SDK.EventKey): string =>
-  LucidData.to(eventKey as never, SDK.EventKeySchema as never);
 
 const canonicalizeKeyValuePhasEntries = (
   entries: readonly KeyValuePhasEntry[],

@@ -1,9 +1,10 @@
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { CommitteeL1ClientConfig } from "../config.js";
+import type { CommitteeL1ClientConfig } from "../config.committee-config.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { signatureKey } from "../store.committee-store.js";
-import type { CommitteeStore } from "../store.js";
-import { decisionEffectId, jsonReplacer } from "../store.js";
+import { decisionEffectId } from "../store.parse-decision-outbox-record.js";
+import { jsonReplacer } from "../store.parse-stored-record-map.js";
 import type { CommitteePromiseAdmissionCandidate } from "./promise-admission.js";
 
 /** Upper bound for successful fresh signature/outbox serialization and its

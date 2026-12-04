@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import { deriveExpectedDaAvailabilityCommitment } from "../src/peer/signatures.js";
 import { retainedSignedPayload } from "./committee-service.test/fixtures.js";
 import { promiseAdmissionFixture as fixture } from "./helpers/promise-admission.js";

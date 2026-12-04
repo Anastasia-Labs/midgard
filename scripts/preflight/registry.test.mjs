@@ -577,7 +577,7 @@ test("workspace lint and its helper tests cover source, rules, and baseline move
   for (const path of [
     baseline,
     "demo/eslint.config.mjs",
-    "demo/midgard-node-tools/src/commands/stress-wallets/terminal-drain.ts",
+    "demo/midgard-node-tools/src/commands/stress-wallets/terminal-drain.terminal-drain-stress-wallets.ts",
   ]) {
     assert.ok(
       selectedIds([path]).includes("demo-lint"),

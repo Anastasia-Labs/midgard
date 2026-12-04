@@ -6,23 +6,20 @@ import {
   type Env,
   type Libp2pDaTransportConfig,
 } from "./config.committee-config.js";
-import {
-  positiveInt,
-  signerIndex,
-} from "./config.l1-submitter-preflight-config.js";
+import { signerIndex } from "./config.l1-submitter-preflight-config.js";
 import {
   optionalNonEmpty,
   splitList,
 } from "./config.operational-provider-identity.js";
 import {
-  isRecord,
   parseLibp2pDaCommitteePeers,
   rejectLibp2pDaUrlEnvOverrides,
   rejectUrlShapedLibp2pDaConfig,
   requiredMultiaddrList,
 } from "./config.parse-libp2p-da-committee-peers.js";
-import type { DaCommitteeMember } from "./domain.js";
+import type { DaCommitteeMember } from "./domain.da-payload-record.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
+import { isRecord } from "./utils/record.js";
 
 export const libp2pDaTransportConfig = ({
   env,
@@ -156,10 +153,7 @@ export const validateLibp2pCommitteeMatchesDaParams = (
   }
 };
 
-// @midgard-no-http-da-transport:end
-
 export const daParamsConfig = (
-  env: Env,
   runtimeManifest: DaLibp2pRuntimeManifest,
   daCommitteeMembers: readonly DaCommitteeMember[],
 ): DaParamsConfig => {
@@ -170,36 +164,10 @@ export const daParamsConfig = (
   if (committeeHex.length === 0 || committeeHex.length % 64 !== 0) {
     throw new Error("DA committee must be packed 32-byte verification keys");
   }
-  if (
-    env.DA_COMMITTEE_HEX !== undefined &&
-    normalizeHex(env.DA_COMMITTEE_HEX, {
-      fieldName: "DA_COMMITTEE_HEX",
-    }) !== committeeHex
-  ) {
-    throw new Error("DA_COMMITTEE_HEX must exactly match da_committee.members");
-  }
-  const computedCommitteeHash = bytesToHex(
+  const committeeSignersHash = bytesToHex(
     blake2b(hexToBytes(committeeHex, "DA committee"), { dkLen: 32 }),
   );
-  if (
-    env.DA_COMMITTEE_SIGNERS_HASH !== undefined &&
-    normalizeHex(env.DA_COMMITTEE_SIGNERS_HASH, {
-      fieldName: "DA_COMMITTEE_SIGNERS_HASH",
-      byteLength: 32,
-    }) !== computedCommitteeHash
-  ) {
-    throw new Error(
-      "DA_COMMITTEE_SIGNERS_HASH must exactly match da_committee.members",
-    );
-  }
-  const committeeSignersHash = computedCommitteeHash;
   const threshold = runtimeManifest.da_committee.threshold;
-  if (
-    env.DA_THRESHOLD !== undefined &&
-    positiveInt(env.DA_THRESHOLD, "DA_THRESHOLD") !== threshold
-  ) {
-    throw new Error("DA_THRESHOLD must exactly match da_committee.threshold");
-  }
   return { committeeHex, committeeSignersHash, threshold };
 };
 

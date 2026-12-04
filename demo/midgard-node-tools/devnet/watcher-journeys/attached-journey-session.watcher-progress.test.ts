@@ -12,7 +12,7 @@ import {
   runningStackWatcher,
 } from "./attached-journey-session.test-support.js";
 import { createJourneyRunPolls } from "./journey-runner.polls.js";
-import { openAttachedJourneySession } from "./journey-session.js";
+import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
 
 const directories: string[] = [];
 afterAll(async () => {

@@ -13,15 +13,15 @@ import {
 } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import { verifyDaPayloadAgainstHeader } from "../../src/da/payload.js";
-import type { StateQueueHeaderRecord } from "../../src/domain.js";
+import { verifyDaPayloadAgainstHeader } from "../../src/da/payload.verify-da-payload-against-header.js";
+import type { StateQueueHeaderRecord } from "../../src/domain.da-payload-record.js";
 import { deriveExpectedDaAvailabilityCommitment } from "../../src/peer/signatures.js";
 import { loadDaSigner, signDaAttestation } from "../../src/signer.js";
 import {
   type CommitteeStore,
-  decisionEffectId,
   type L1SourceState,
-} from "../../src/store.js";
+} from "../../src/store.committee-store.js";
+import { decisionEffectId } from "../../src/store.parse-decision-outbox-record.js";
 import {
   committeeRetirementSource,
   type CommitteeRetirementSourceDependencies,

@@ -6,11 +6,14 @@ import {
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
-import type { DbEvidence, RawEvidenceRef } from "../e2e/summary.js";
+import type {
+  DbEvidence,
+  RawEvidenceRef,
+} from "../e2e/summary.parse-step-retry-summary.js";
 import {
   type E2EStateCorrectionAcceptance,
   REQUIRED_STATE_CORRECTION_GATE_LABELS,
-} from "./e2e-state-correction-acceptance.js";
+} from "./e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
 import {
   deriveAuthenticatedL1Observation,
   parseAuthenticatedL1Observation,

@@ -12,7 +12,7 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it } from "vitest";
 
-import { createDaLibp2pPublicRetainedDaPayloadRequestHandlers } from "../src/da/libp2p/payload-source.js";
+import { createDaLibp2pPublicRetainedDaPayloadRequestHandlers } from "../src/da/libp2p/payload-source.create-da-libp2p-payload-request-handlers.js";
 import { fakePool, openWith } from "./helpers/public-retained-da-pool.js";
 import { makeMockStream } from "./libp2p-payload-protocols.make-mock-stream.js";
 

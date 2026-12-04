@@ -12,7 +12,7 @@ import {
   positiveInteger,
 } from "mg-sequencer/artifact-schema";
 
-import { roundMetric } from "../stress-stage-metrics.js";
+import { roundMetric } from "../stress-stage-metrics.compute-metric-window.js";
 import { assertMeasurementEvidence } from "./config-artifact.js";
 import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "./constants.js";
 import { measurementPolicyForConfig } from "./policy.js";

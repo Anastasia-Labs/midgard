@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type L1SourceState } from "../src/store.js";
+import { type L1SourceState } from "../src/store.committee-store.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 
 const sourceState: L1SourceState = {

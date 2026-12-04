@@ -11,9 +11,9 @@ import {
   COMMITTEE_QUEUE_TABLE_SPEC,
   committeeSchema,
 } from "../src/l1/follower/queue-table.js";
-import type { CommitteeStoreReadinessCounts } from "../src/store.js";
+import type { CommitteeStoreReadinessCounts } from "../src/store.committee-store.js";
 import {
-  committeeStoreSchema,
+  COMMITTEE_STORE_TABLES_SQL,
   initializeCommitteeSchema,
 } from "../src/store/postgres.schema.js";
 import {
@@ -21,6 +21,11 @@ import {
   openTestCommitteeStore,
   testStoreDatabase,
 } from "./helpers/committee-store.js";
+
+const committeeStoreSchema = {
+  namespace: "committee-store",
+  sql: COMMITTEE_STORE_TABLES_SQL,
+};
 
 const withClient = async <T>(
   url: string,

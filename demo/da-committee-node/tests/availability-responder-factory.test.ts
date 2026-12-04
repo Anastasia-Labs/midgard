@@ -9,11 +9,9 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  availabilityResponderCollateral,
-  availabilityResponderFromConfig,
-} from "../src/availability/factory.js";
-import type { CommitteeL1ClientConfig } from "../src/config.js";
+import { availabilityResponderFromConfig } from "../src/availability/factory.availability-responder-from-config.js";
+import { availabilityResponderCollateral } from "../src/availability/factory.availability-responder-operations.js";
+import type { CommitteeL1ClientConfig } from "../src/config.committee-config.js";
 import { minimalConfig, tempDir } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 

@@ -12,15 +12,17 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Libp2pDaTransportConfig } from "../src/config.js";
+import type { Libp2pDaTransportConfig } from "../src/config.committee-config.js";
+import { createDaLibp2pAttestationGossipHandlers } from "../src/da/libp2p/attestations.create-da-libp2p-attestation-gossip-handlers.js";
 import {
-  createDaLibp2pAttestationGossipHandlers,
   createDaLibp2pAttestationRequestHandlers,
-  daAttestationGossipFromRecord,
   DaLibp2pAttestationExchange,
+} from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
+import {
+  daAttestationGossipFromRecord,
   encodeDaAttestationGossip,
   StoreBackedDaAttestationProtocol,
-} from "../src/da/libp2p/attestations.js";
+} from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import {
   DaLibp2pNode,
   type DaLibp2pRuntimeNode,
@@ -31,7 +33,7 @@ import type {
   DaSignatureRecord,
   DaSignatureRecordV1,
   Header,
-} from "../src/domain.js";
+} from "../src/domain.da-payload-record.js";
 import {
   type DaAvailabilityCommitmentAuthority,
   deriveExpectedDaAvailabilityCommitment,
@@ -44,7 +46,7 @@ import {
   signDaAttestation,
   validateDaCommittee,
 } from "../src/signer.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { bytesToHex } from "../src/utils/hex.js";
 import { makePayloadFixture } from "./helpers.js";
 import {

@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
 vi.mock("../../../../scripts/lib/source-facets.mjs", () => ({
   sourceFacetPaths: () => state.sessionSources,
 }));
-vi.mock("./journey-timing.js", () => ({
+vi.mock("./journey-timing.read-journey-timing-tip.js", () => ({
   readJourneyTiming: async () => ({ allowances: {} }),
 }));
 vi.mock("./live-context.js", async (original) => ({

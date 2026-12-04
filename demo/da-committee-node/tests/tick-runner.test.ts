@@ -12,7 +12,7 @@ import type {
   CommitteeL1View,
   CommitteeRetentionReadinessSnapshot,
   CommitteeTickResult,
-} from "../src/committee-service.js";
+} from "../src/committee-service.ingest-da-conflict-evidence.js";
 import {
   createCommitteeTickRunner,
   L1ViewUnavailableError,

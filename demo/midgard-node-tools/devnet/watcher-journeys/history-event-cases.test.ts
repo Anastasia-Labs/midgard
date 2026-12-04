@@ -40,15 +40,19 @@ import {
   type StagedLocalHistoryEvent,
 } from "./history-event-local-staging.js";
 import {
-  buildJourneyFabricatedDeposit,
   buildJourneyRepeatedDeposit,
   buildJourneyRepeatedWithdrawal,
+} from "./history-events.build-journey-repeated-deposit.js";
+import {
   buildJourneyWithdrawalEvent,
   buildJourneyWithdrawnTransaction,
+  journeyWithdrawalBody,
+} from "./history-events.build-journey-withdrawn-transaction.js";
+import {
+  buildJourneyFabricatedDeposit,
   captureStagedHistoryEvent,
   type HistoryEventBlockInput,
-  journeyWithdrawalBody,
-} from "./history-events.js";
+} from "./history-events.retain-journey-withdrawals.js";
 import { classifyLocalHistoryEventFixture } from "./journey-classification.test-support.js";
 import { depositEventsRetainedBlock } from "./journey-fixture-ledger.test-support.js";
 import { stackNodeFeeSchedule } from "./stack-fee-schedule.test-support.js";

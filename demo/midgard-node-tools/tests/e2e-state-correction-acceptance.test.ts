@@ -1,14 +1,14 @@
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
+import { parseE2EStateCorrectionAcceptance } from "../src/commands/e2e-state-correction-acceptance.parse-e2-estate-correction-acceptance.js";
 import {
   E2E_STATE_CORRECTION_ACCEPTANCE_SCHEMA_VERSION,
   type E2EStateCorrectionAcceptance,
-  parseE2EStateCorrectionAcceptance,
   REQUIRED_STATE_CORRECTION_GATE_LABELS,
   REQUIRED_STATE_CORRECTION_RECOVERY_DRILL_IDS,
-  stateCorrectionAcceptanceEvidence,
-} from "../src/commands/e2e-state-correction-acceptance.js";
+} from "../src/commands/e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
+import { stateCorrectionAcceptanceEvidence } from "../src/commands/e2e-state-correction-acceptance.state-correction-acceptance-evidence.js";
 
 const hash = (index: number): string => index.toString(16).padStart(64, "0");
 

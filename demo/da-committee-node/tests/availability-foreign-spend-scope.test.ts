@@ -5,7 +5,7 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError } from "../src/availability/awaiting-scan-error.js";
-import { availabilityResponderOperations } from "../src/availability/factory.js";
+import { availabilityResponderOperations } from "../src/availability/factory.availability-responder-operations.js";
 import type { CommitteeAvailabilityReads } from "../src/l1/follower/availability-reads.js";
 import { committeeL1NowMs } from "../src/l1/follower/l1-clock.js";
 import {

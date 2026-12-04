@@ -3,6 +3,13 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  attestRefusalResult,
+  DA_BOND_POOL_APPLY_REFUSAL_REASONS,
+  daBondPoolApplyRefusal,
+  planDaBondOwnerQuorum,
+  requireJourneySeed,
+} from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
+import {
   ADA,
   challenger,
   coin,
@@ -10,18 +17,13 @@ import {
 } from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.test-support.js";
 import {
   assertDistinctChallengerKey,
-  attestRefusalResult,
-  DA_BOND_POOL_APPLY_REFUSAL_REASONS,
   DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE,
   DaBondJourneySigningMaterialError,
-  daBondPoolApplyRefusal,
   daBondPoolChallengerFundingShortfall,
   daBondPoolJourneyParamsOf,
-  planDaBondOwnerQuorum,
   planDaBondPoolChallengerFunding,
-  requireJourneySeed,
   selectDaBondPoolChallengerCoins,
-} from "./da-bond-pool-live-port.js";
+} from "./da-bond-pool-live-port.select-da-bond-pool-challenger-coins.js";
 
 describe("DA bond pool live port: parameters and funding", () => {
   it("maps the manifest amounts and timing to the journey parameters", () => {

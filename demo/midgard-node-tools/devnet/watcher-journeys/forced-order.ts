@@ -15,12 +15,12 @@ import { Effect } from "effect";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyCategory } from "./fixture.js";
 import { reconcileSignedCommit } from "./signed-commit-reconciliation.js";
+import { createPreparedJourneyFixture } from "./staging.create-transaction-journey-fixture.js";
 import {
-  createPreparedJourneyFixture,
   type JourneyFaultBuildInput,
   type JourneyFaultPreparationInput,
   type JourneyPreparedFault,
-} from "./staging.js";
+} from "./staging.decode-journey-retained-block.js";
 
 type ForcedOrderCheckpoint = {
   hubOraclePolicyId: string;

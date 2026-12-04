@@ -5,32 +5,30 @@ import {
 import type { DaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 
 import { deferredAvailabilityResponder } from "./availability/deferred-responder.js";
-import {
-  availabilityParametersFromConfig,
-  availabilityResponderFromConfig,
-} from "./availability/factory.js";
+import { availabilityResponderFromConfig } from "./availability/factory.availability-responder-from-config.js";
+import { availabilityParametersFromConfig } from "./availability/factory.availability-responder-operations.js";
 import { committeePromiseAdmission } from "./availability/promise-admission.js";
 import { assertCommitteePromiseEnrollment } from "./availability/promise-profile-selection.js";
 import { configuredRetirementBinding } from "./availability/promise-retirement-binding.js";
 import type { AvailabilityResponderReport } from "./availability/responder.js";
 import type { AvailabilityResponseLoopEnforcement } from "./availability-response-loop.js";
-import { CommitteeService } from "./committee-service.js";
-import type { LoadedCommitteeConfig } from "./config.js";
+import { CommitteeService } from "./committee-service.committee-service.js";
+import type { LoadedCommitteeConfig } from "./config.committee-config.js";
 import {
   createDaBondPoolChecker,
   createDaBondPoolWiring,
 } from "./coordinator/pool-monitor.js";
+import { createDaLibp2pAttestationGossipHandlers } from "./da/libp2p/attestations.create-da-libp2p-attestation-gossip-handlers.js";
 import {
-  createDaLibp2pAttestationGossipHandlers,
   createDaLibp2pAttestationRequestHandlers,
-  createDaLibp2pPayloadRequestHandlers,
-  createDaLibp2pProofRequestHandlers,
   DaLibp2pAttestationExchange,
-  DaLibp2pNode,
-  type DaPeerRegistry,
-  type PreCommitPayloadSigner,
-  StoreBackedDaAttestationProtocol,
-} from "./da/libp2p/index.js";
+} from "./da/libp2p/attestations.da-signature-record-from-attestation.js";
+import { StoreBackedDaAttestationProtocol } from "./da/libp2p/attestations.store-backed-da-attestation-protocol.js";
+import { DaLibp2pNode } from "./da/libp2p/DaLibp2pNode.js";
+import { type DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
+import { type PreCommitPayloadSigner } from "./da/libp2p/payload-protocols.validate-limits.js";
+import { createDaLibp2pPayloadRequestHandlers } from "./da/libp2p/payload-source.create-da-libp2p-payload-request-handlers.js";
+import { createDaLibp2pProofRequestHandlers } from "./da/libp2p/proof-protocols.js";
 import { followerDaAttestationReader } from "./l1/da-attestation-reader.js";
 import {
   type CommitteeL1Readiness,

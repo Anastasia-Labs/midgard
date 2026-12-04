@@ -25,12 +25,12 @@ import {
 } from "mg-challenger/tests/support/history-predecessor-hold";
 import { expect, it } from "vitest";
 
+import { buildJourneyRepeatedWithdrawal } from "./history-events.build-journey-repeated-deposit.js";
+import { buildJourneyWithdrawalEvent } from "./history-events.build-journey-withdrawn-transaction.js";
 import {
   buildJourneyFabricatedDeposit,
-  buildJourneyRepeatedWithdrawal,
-  buildJourneyWithdrawalEvent,
   captureStagedHistoryEvent,
-} from "./history-events.js";
+} from "./history-events.retain-journey-withdrawals.js";
 import { checkedFixtureBlock } from "./journey-fixture-ledger.test-support.js";
 
 // Pure content fixtures: these checks do not claim a deployed chain, a new L1

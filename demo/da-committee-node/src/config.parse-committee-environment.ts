@@ -29,9 +29,7 @@ import {
 import { committeePromiseAdoptionConfig } from "./config.promise-admission.js";
 
 /**
- * The committee settings its environment alone fixes. `finalityDepth` is the
- * configured value; `loadCommitteeConfig` requires it to equal the
- * deployment manifest's.
+ * The committee settings its environment alone fixes.
  */
 export type CommitteeEnvironmentConfig = Pick<
   CommitteeConfig,
@@ -39,7 +37,6 @@ export type CommitteeEnvironmentConfig = Pick<
   | "contractDeploymentInfoPath"
   | "nativeLedger"
   | "l1Origin"
-  | "finalityDepth"
   | "libp2pPrivateKeySource"
   | "signerIndex"
   | "signerKeySource"
@@ -123,10 +120,6 @@ export const parseCommitteeEnvironment = (
     l1SubmitterKeySource,
   });
   const maybeSigner = optionalSignerConfig(env);
-  const finalityDepth = nonNegativeInt(
-    requireEnv(env, "CARDANO_FINALITY_DEPTH"),
-    "CARDANO_FINALITY_DEPTH",
-  );
   const pollIntervalMs = positiveInt(
     env.DA_COMMITTEE_POLL_INTERVAL_MS ?? "15000",
     "DA_COMMITTEE_POLL_INTERVAL_MS",
@@ -147,7 +140,6 @@ export const parseCommitteeEnvironment = (
     contractDeploymentInfoPath,
     ...(nativeLedger === undefined ? {} : { nativeLedger }),
     ...(l1Origin === undefined ? {} : { l1Origin }),
-    finalityDepth,
     libp2pPrivateKeySource,
     ...maybeSigner,
     l1SubmitterKeySource,

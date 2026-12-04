@@ -12,7 +12,7 @@ import { OutputReference, TxOrderEvent } from "@al-ft/midgard-sdk/core";
 import { TxOrderDatum } from "@al-ft/midgard-sdk/users";
 import { CML, Data } from "@lucid-evolution/lucid";
 
-import type { WatcherStateQueueHeaderObservation } from "../state-queue/authenticated-state-queue-observation.js";
+import type { WatcherStateQueueHeaderObservation } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   type WatcherUserEvent,
   type WatcherUserEventAdmission,

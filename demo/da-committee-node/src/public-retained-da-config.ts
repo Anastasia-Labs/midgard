@@ -6,10 +6,8 @@ import {
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
-import {
-  parsePublicRetainedDaEnvironment,
-  type PublicRetainedDaRuntimeConfig,
-} from "./config.js";
+import { type PublicRetainedDaRuntimeConfig } from "./config.committee-config.js";
+import { parsePublicRetainedDaEnvironment } from "./config.parse-public-retained-da-environment.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -47,14 +45,6 @@ export const loadPublicRetainedDaRuntimeConfig = async (
   if (runtimeManifest.network !== contractDeployment.network) {
     throw new Error(
       "public retained-DA runtime manifest network must match contract deployment manifest network",
-    );
-  }
-  if (
-    env.MIDGARD_NETWORK !== undefined &&
-    env.MIDGARD_NETWORK !== runtimeManifest.network
-  ) {
-    throw new Error(
-      `MIDGARD_NETWORK must exactly match runtime manifest network ${runtimeManifest.network}`,
     );
   }
   if (

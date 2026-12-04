@@ -7,7 +7,7 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 
 import { RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY } from "../src/commands/e2e-release-finality-policy.js";
-import { createLocalKupmiosStateCorrectionSource } from "../src/commands/e2e-state-correction-local-authority.js";
+import { createLocalKupmiosStateCorrectionSource } from "../src/commands/e2e-state-correction-local-authority.create-local-kupmios-state-correction-source.js";
 import {
   economicsPolicy,
   hash,

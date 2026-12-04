@@ -6,8 +6,8 @@ import {
 } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import { retentionReadinessFromDeadlines } from "../src/committee-service.js";
-import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../src/config.js";
+import { retentionReadinessFromDeadlines } from "../src/committee-service.ingest-da-conflict-evidence.js";
+import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../src/config.committee-config.js";
 import { retentionCycleOptions } from "../src/store/retention.js";
 import { runRetentionCycle } from "../src/store/retention.scan.js";
 import {

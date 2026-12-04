@@ -17,15 +17,17 @@ import {
   DaBondPoolCommitteeRuntimeError,
   daBondPoolCommitteeRuntimeOptions,
   type DaBondPoolCommitteeRuntimePlan,
-  daBondPoolCommitteeSettings,
   planDaBondPoolCommitteeRuntime,
-  produceDaBondPoolCommitteeRuntime,
   readWorktreePortOffset,
+} from "./da-bond-pool-committee-runtime.plan-da-bond-pool-committee-runtime.js";
+import {
+  daBondPoolCommitteeSettings,
+  produceDaBondPoolCommitteeRuntime,
   reuseDaBondPoolCommitteeRuntime,
   spawnDaBondPoolRuntimeProcess,
   verifyDaBondPoolCommitteeRuntime,
   writeFreshDaLibp2pKey,
-} from "./da-bond-pool-committee-runtime.js";
+} from "./da-bond-pool-committee-runtime.reuse-da-bond-pool-committee-runtime.js";
 import {
   CLI_BIN,
   deploymentOf,
@@ -177,13 +179,11 @@ describe("the committee node accepts the generated runtime", () => {
           runDirectory,
           "deploymentInfo/manifest.json",
         ),
-        network: deployment.manifest.network,
         // A Custom network names its magic, as the live port's settings do.
         ...(deployment.manifest.network === "Custom"
           ? { networkMagic: JOURNEY_DEVNET_NETWORK_MAGIC }
           : {}),
         l1Origin: { slot: 100, blockHash: "ab".repeat(32) },
-        finalityDepth: deployment.manifest.l1Finality.confirmationDepth,
       }),
       l1Submitter: { source: await secret("l1.seed"), keyHash: "aa" },
       availabilitySubmitter: {

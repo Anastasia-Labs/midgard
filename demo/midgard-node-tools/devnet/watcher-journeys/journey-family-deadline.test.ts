@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { journeyFamilyDeadline } from "./journey-family-deadline.js";
 import { MAX_TIMER_MS } from "./journey-timing.journey-timing-for-plan.js";
-import {
-  journeyExecutionTiming,
-  journeyTimingForCategory,
-} from "./journey-timing.js";
+import { journeyTimingForCategory } from "./journey-timing.journey-timing-for-plan.js";
+import { journeyExecutionTiming } from "./journey-timing.read-journey-timing-tip.js";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

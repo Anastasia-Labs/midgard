@@ -8,7 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError } from "../src/availability/awaiting-scan-error.js";
-import { availabilityResponderOperations } from "../src/availability/factory.js";
+import { availabilityResponderOperations } from "../src/availability/factory.availability-responder-operations.js";
 import { AvailabilityResponder } from "../src/availability/responder.js";
 import { ownWallets } from "../src/l1/follower/committee-follower-config.js";
 import {

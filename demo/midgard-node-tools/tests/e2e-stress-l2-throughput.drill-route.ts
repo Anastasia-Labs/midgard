@@ -3,13 +3,11 @@ import { readFile } from "node:fs/promises";
 import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 import { describe, expect, it } from "vitest";
 
-import {
-  E2E_L2_STRESS_ROUTE_LABELS,
-  parseE2EL2StressConfig,
-  parseE2EL2StressConfigArtifact,
-  parseE2EL2StressSummary,
-  runE2EL2StressThroughput,
-} from "../src/commands/e2e-stress-l2-throughput/index.js";
+import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/config.parse-e2-el2-stress-config.js";
+import { parseE2EL2StressConfigArtifact } from "../src/commands/e2e-stress-l2-throughput/config-artifact.js";
+import { E2E_L2_STRESS_ROUTE_LABELS } from "../src/commands/e2e-stress-l2-throughput/route.js";
+import { runE2EL2StressThroughput } from "../src/commands/e2e-stress-l2-throughput/run.js";
+import { parseE2EL2StressSummary } from "../src/commands/e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.js";
 import {
   fakeUtxo,
   makeClock,

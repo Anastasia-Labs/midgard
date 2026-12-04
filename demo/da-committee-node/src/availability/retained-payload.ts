@@ -1,7 +1,7 @@
 import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 
 /** Read the exact retained envelope that the committee committed to signing. */
 export const retainedAvailabilityPayload = async (args: {

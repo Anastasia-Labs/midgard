@@ -20,12 +20,14 @@ import {
   DaBondPoolCommitteeRuntimeError,
   daBondPoolCommitteeRuntimeOptions,
   type DaBondPoolCommitteeRuntimePlan,
-  type DaBondPoolRuntimeProcessRunner,
   planDaBondPoolCommitteeRuntime,
-  produceDaBondPoolCommitteeRuntime,
   readWorktreePortOffset,
+} from "./da-bond-pool-committee-runtime.plan-da-bond-pool-committee-runtime.js";
+import {
+  type DaBondPoolRuntimeProcessRunner,
+  produceDaBondPoolCommitteeRuntime,
   writeFreshDaLibp2pKey,
-} from "./da-bond-pool-committee-runtime.js";
+} from "./da-bond-pool-committee-runtime.reuse-da-bond-pool-committee-runtime.js";
 
 export const REPOSITORY_ROOT = fileURLToPath(
   new URL("../../../../", import.meta.url),

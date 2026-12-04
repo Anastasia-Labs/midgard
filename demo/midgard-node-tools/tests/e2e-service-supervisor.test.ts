@@ -10,12 +10,12 @@ import {
 } from "@al-ft/midgard-test-support/temp-files";
 import { describe, expect, it } from "vitest";
 
+import { classifyServiceError } from "../src/e2e/service-supervisor.parse-service-supervisor-summary.js";
 import {
-  classifyServiceError,
   inspectPidFile,
   probeHttpEndpoint,
   superviseHostProcess,
-} from "../src/e2e/service-supervisor.js";
+} from "../src/e2e/service-supervisor.supervise-host-process.js";
 
 const makeTempDir = createTrackedTempDirFactory("midgard-e2e-supervisor-");
 

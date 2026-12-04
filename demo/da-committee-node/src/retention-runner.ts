@@ -1,8 +1,8 @@
 import {
   type CommitteeRetentionReadinessSnapshot,
   retentionReadinessFromDeadlines,
-} from "./committee-service.js";
-import type { CommitteeStore } from "./store.js";
+} from "./committee-service.ingest-da-conflict-evidence.js";
+import type { CommitteeStore } from "./store.committee-store.js";
 import {
   retentionCycleOptions,
   type RetentionL1View,

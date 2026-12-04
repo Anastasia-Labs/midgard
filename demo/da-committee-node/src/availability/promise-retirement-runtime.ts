@@ -2,15 +2,13 @@ import type { AvailabilityOperationJournal } from "@al-ft/midgard-core/availabil
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import type { CommitteeL1ClientConfig } from "../config.js";
+import type { CommitteeL1ClientConfig } from "../config.committee-config.js";
 import type {
   CommitteeAvailabilityReads,
   FollowerReadBoundary,
 } from "../l1/follower/availability-reads.js";
-import {
-  type CommitteeStore,
-  retirementMetadataGrowthReserve,
-} from "../store.js";
+import { type CommitteeStore } from "../store.committee-store.js";
+import { retirementMetadataGrowthReserve } from "../store/retirement-model.js";
 import {
   committeeRetirementSource,
   type CommitteeRetirementSourceDependencies,

@@ -3,7 +3,7 @@ import { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { createCommitteeApiServer } from "../src/api/server.js";
-import type { CommitteeReadinessSnapshot } from "../src/committee-service.js";
+import type { CommitteeReadinessSnapshot } from "../src/committee-service.ingest-da-conflict-evidence.js";
 
 const readinessSnapshot = (
   ready: boolean,

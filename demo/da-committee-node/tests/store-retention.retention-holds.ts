@@ -3,9 +3,9 @@ import "./store-retention.retention-deadline-report-v1.js";
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../src/config.js";
-import { assertLibp2pDaRetentionDays } from "../src/config.js";
-import type { StateQueueHeaderRecord } from "../src/domain.js";
+import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../src/config.committee-config.js";
+import { assertLibp2pDaRetentionDays } from "../src/config.parse-libp2p-da-committee-peers.js";
+import type { StateQueueHeaderRecord } from "../src/domain.da-payload-record.js";
 import { finalityHeldHeaderHashes } from "../src/store/retention.js";
 
 describe("finality-held header hashes", () => {

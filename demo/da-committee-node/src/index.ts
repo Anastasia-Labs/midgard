@@ -6,15 +6,16 @@ import { FOLLOWER_TRANSIENT_EXHAUSTED } from "@al-ft/midgard-l1-follower";
 
 import { createCommitteeApiServer } from "./api/server.js";
 import { createAvailabilityResponseLoop } from "./availability-response-loop.js";
-import { loadCommitteeConfig, type LoadedCommitteeConfig } from "./config.js";
+import { type LoadedCommitteeConfig } from "./config.committee-config.js";
+import { loadCommitteeConfig } from "./config.load-committee-config.js";
 import { committeeFailureExit } from "./config-refusal-exit.js";
-import { DaPeerRegistry } from "./da/libp2p/index.js";
+import { DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
 import {
   committeeL1InterventionReason,
   type CommitteeL1Readiness,
 } from "./l1/follower/l1-follower.js";
 import { untilCommitteeL1SourceReady } from "./l1/follower/source-wait.js";
-import { l1SubmitterWalletPreflightFromConfig } from "./l1/submitter.js";
+import { l1SubmitterWalletPreflightFromConfig } from "./l1/submitter.preflight-l1-submitter-wallet.js";
 import { createL1SubmitterPreflightMonitor } from "./l1-submitter-preflight-monitor.js";
 import {
   type CommitteeNodeLocalSetup,

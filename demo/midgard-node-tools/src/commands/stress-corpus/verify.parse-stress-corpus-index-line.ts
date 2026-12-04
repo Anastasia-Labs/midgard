@@ -4,10 +4,8 @@ import { open, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { type OpenLoopCorpusRow } from "../stress-open-loop.js";
-import {
-  parseStressWalletRecord,
-  type StressWalletRecord,
-} from "../stress-wallets/index.js";
+import { parseStressWalletRecord } from "../stress-wallets/records.js";
+import { type StressWalletRecord } from "../stress-wallets/types.js";
 import type { CorpusIndexEntry } from "./assemble.js";
 import { type CorpusFundingUtxo } from "./build-chain.js";
 import {

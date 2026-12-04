@@ -12,11 +12,11 @@ import {
 } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { selectAvailabilityResponderWallet } from "../src/availability/factory.availability-responder-from-config.js";
 import {
   availabilityResponderCollateral,
   availabilityResponderOperations,
-  selectAvailabilityResponderWallet,
-} from "../src/availability/factory.js";
+} from "../src/availability/factory.availability-responder-operations.js";
 import {
   emulatorCommitteeConfig,
   emulatorFollower,

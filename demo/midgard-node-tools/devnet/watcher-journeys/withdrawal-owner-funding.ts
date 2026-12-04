@@ -21,7 +21,7 @@ import {
 import {
   ownedOutputWithdrawalBody,
   withdrawnRetainedSpend,
-} from "./history-events.js";
+} from "./history-events.build-journey-withdrawn-transaction.js";
 import { buildAtJourneyMinFee } from "./journey-fee.js";
 import {
   ascendingByLovelace,

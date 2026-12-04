@@ -22,7 +22,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Cause, Effect, Exit } from "effect";
 
-import type { WatcherLedgerSnapshotPeer } from "./da/index.js";
+import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
 import { isWatcherL1TransientFailure } from "./l1/transient-failure.js";
 
 /** Explicit L1+DA head finality levels (`U1` in l1-architecture-plan.md). */

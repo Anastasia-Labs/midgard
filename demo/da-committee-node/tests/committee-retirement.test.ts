@@ -1,8 +1,8 @@
 import { Client } from "pg";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { type CommitteeStore } from "../src/store.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type CommitteeStore } from "../src/store.committee-store.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import {
   descendantPoint,
   expiryPoint,

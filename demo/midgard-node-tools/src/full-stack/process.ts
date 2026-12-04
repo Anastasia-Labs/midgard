@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
 
-import { runCommandStep } from "../e2e/runner.js";
+import { runCommandStep } from "../e2e/runner.run-command-step.js";
 import { l1KupmiosEnvironment } from "../environment.js";
 import { deriveL1Origin } from "../l1-origin.js";
 import type { StackConfig } from "./config.js";

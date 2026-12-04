@@ -22,7 +22,7 @@ import {
   type StressFullFinalityDrainProof,
   type StressMetrics,
   type StressStageMetricDbSources,
-} from "../stress-stage-metrics.js";
+} from "../stress-stage-metrics.compute-metric-window.js";
 import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "./constants.js";
 import {
   type E2EL2StressRoute,

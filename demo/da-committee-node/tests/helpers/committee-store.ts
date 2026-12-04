@@ -1,10 +1,8 @@
 import { afterAll, afterEach, expect } from "vitest";
 
-import type { L1SourceState } from "../../src/store.js";
-import {
-  PostgresCommitteeStore,
-  type PostgresCommitteeStoreOptions,
-} from "../../src/store/postgres.js";
+import type { L1SourceState } from "../../src/store.committee-store.js";
+import { type PostgresCommitteeStoreOptions } from "../../src/store/postgres.assert-postgres-decision-retry.js";
+import { PostgresCommitteeStore } from "../../src/store/postgres.postgres-committee-store.js";
 import {
   type PostgresTestDatabase,
   postgresTestDatabases,

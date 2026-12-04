@@ -1,4 +1,4 @@
-import type { CommitteeStore } from "../../src/store.js";
+import type { CommitteeStore } from "../../src/store.committee-store.js";
 import {
   pageCandidates,
   type RetentionCandidate,

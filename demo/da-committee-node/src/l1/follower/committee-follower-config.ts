@@ -9,8 +9,8 @@ import {
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 
-import type { LoadedCommitteeConfig } from "../../config.js";
-import { readL1SubmitterKeySource } from "../submitter.js";
+import type { LoadedCommitteeConfig } from "../../config.committee-config.js";
+import { readL1SubmitterKeySource } from "../submitter.prune-in-flight-spends.js";
 import type { CommitteeTracked } from "./projection.js";
 
 export type CommitteeL1FollowerPlan =

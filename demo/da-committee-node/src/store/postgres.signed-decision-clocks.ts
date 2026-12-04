@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import type { SignedHeader } from "../l1/follower/obligations.js";
 import { decodeRecord } from "./postgres.assert-postgres-decision-retry.js";
 import { storedHeaderBlockTimeMs } from "./retention.block-time.js";

@@ -12,7 +12,7 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { Libp2pDaTransportLimits } from "../../config.js";
+import type { Libp2pDaTransportLimits } from "../../config.committee-config.js";
 import type {
   DaSignatureRecord,
   DaStoredPayloadCountSet,
@@ -20,10 +20,10 @@ import type {
   DaStoredValidationSummary,
   PayloadRootSet,
   StateQueueHeaderRecord,
-} from "../../domain.js";
+} from "../../domain.da-payload-record.js";
 import { validateDaSignatureRecord } from "../../peer/signatures.js";
 import type { DaCommitteeValidation } from "../../signer.js";
-import type { CommitteeStore } from "../../store.js";
+import type { CommitteeStore } from "../../store.committee-store.js";
 import {
   type DaAttestationExchange,
   type DaAttestationPeer,

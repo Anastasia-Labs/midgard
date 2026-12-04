@@ -1,10 +1,10 @@
 import type { JourneyFixture } from "./fixture.js";
 import { runJourney } from "./journey-runner.run-journey.js";
+import { openJourneySession } from "./journey-session.open-journey-session.js";
 import {
   type AttachedJourneySession,
   type JourneySession,
-  openJourneySession,
-} from "./journey-session.js";
+} from "./journey-session.types.js";
 
 /**
  * One process-driven acceptance path for every non-interactive family, run

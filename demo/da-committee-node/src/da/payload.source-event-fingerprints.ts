@@ -3,7 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import type { PayloadCountSet } from "../domain.js";
+import type { PayloadCountSet } from "../domain.da-payload-record.js";
 import { bytesToHex, normalizeHex } from "../utils/hex.js";
 import {
   DaPayloadValidationError,

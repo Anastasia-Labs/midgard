@@ -42,7 +42,7 @@ Use the existing credential format for each variable; their prefixes differ:
   `cardano-seed-file:` followed by its file path, or the other supported Cardano
   and raw Ed25519 sources in [src/signer.ts](src/signer.ts).
 - `L1_SUBMITTER_KEY_SOURCE` uses `seed:` for a mnemonic or `private-key:` for
-  a Bech32 private key; see [src/l1/submitter.ts](src/l1/submitter.ts) for its
+  a Bech32 private key; see [src/l1/submitter.prune-in-flight-spends.ts](src/l1/submitter.prune-in-flight-spends.ts) for its
   complete source formats.
 - Libp2p identity sources authenticate transport peers. They are separate from
   committee signing credentials and must match the appropriate runtime

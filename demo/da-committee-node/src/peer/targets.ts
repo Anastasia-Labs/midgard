@@ -1,5 +1,5 @@
-import type { Libp2pDaPeerConfig } from "../config.js";
-import type { DaAttestationPeer } from "../da/libp2p/attestations.js";
+import type { Libp2pDaPeerConfig } from "../config.committee-config.js";
+import type { DaAttestationPeer } from "../da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 
 export type DaAttestationTargetPeer = Pick<
   Libp2pDaPeerConfig,

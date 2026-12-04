@@ -2,7 +2,7 @@ import type {
   DbEvidence,
   RawEvidenceRef,
   TransactionEvidence,
-} from "../e2e/summary.js";
+} from "../e2e/summary.parse-step-retry-summary.js";
 
 export const E2E_AUTHENTICATED_L1_TX_OBSERVATION_SCHEMA_VERSION =
   "midgard-e2e-authenticated-l1-tx-observation-v1" as const;

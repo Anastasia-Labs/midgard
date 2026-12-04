@@ -5,7 +5,7 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
 
-import { createWatcherLedgerSnapshotBootstrap } from "./da/index.js";
+import { createWatcherLedgerSnapshotBootstrap } from "./da/ledger-snapshot-bootstrap.js";
 import {
   type EagerLandedTipDriver,
   type EagerLandedTipHandlers,

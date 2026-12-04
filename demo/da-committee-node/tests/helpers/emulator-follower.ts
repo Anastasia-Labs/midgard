@@ -17,10 +17,8 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import {
-  loadCommitteeConfig,
-  type LoadedCommitteeConfig,
-} from "../../src/config.js";
+import { type LoadedCommitteeConfig } from "../../src/config.committee-config.js";
+import { loadCommitteeConfig } from "../../src/config.load-committee-config.js";
 import {
   committeeAvailabilityReads,
   type FollowerPoint,

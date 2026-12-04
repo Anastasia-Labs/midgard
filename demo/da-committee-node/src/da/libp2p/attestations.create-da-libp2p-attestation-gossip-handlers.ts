@@ -1,7 +1,7 @@
 import { DaGossipTopic } from "@al-ft/midgard-core/da-transport";
 
 import type { DaCommitteeValidation } from "../../signer.js";
-import type { CommitteeStore } from "../../store.js";
+import type { CommitteeStore } from "../../store.committee-store.js";
 import { daSignatureRecordFromAttestation } from "./attestations.da-signature-record-from-attestation.js";
 import {
   decodeDaAttestationGossip,

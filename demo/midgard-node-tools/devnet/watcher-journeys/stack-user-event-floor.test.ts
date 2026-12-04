@@ -17,7 +17,7 @@ import {
 import {
   journeyTimingForCategory,
   stackStagingShiftWorkMs,
-} from "./journey-timing.js";
+} from "./journey-timing.journey-timing-for-plan.js";
 import {
   type StackLateShiftCommit,
   stackLateShiftFaultCommit,

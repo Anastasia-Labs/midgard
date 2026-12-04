@@ -15,16 +15,22 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
-import type { DaPayloadRecord, StateQueueHeaderRecord } from "../domain.js";
+import type {
+  DaPayloadRecord,
+  StateQueueHeaderRecord,
+} from "../domain.da-payload-record.js";
 import { hexToBytes, normalizeHex } from "../utils/hex.js";
 import {
-  computeDaPayloadRoots,
   type DaPayloadRootSet,
-  daPayloadSha256,
-  decodeDaPayloadStrict,
   headerCommittedCounts,
   headerCommittedRoots,
-} from "./payload.js";
+} from "./payload.da-payload-validation-error.js";
+import { eventKeyFingerprint } from "./payload.source-event-fingerprints.js";
+import { decodeDaPayloadStrict } from "./payload.validate-proof-trace-coverage.js";
+import {
+  computeDaPayloadRoots,
+  daPayloadSha256,
+} from "./payload.verify-da-payload-against-header.js";
 import {
   type DaProofArtifactDerivation,
   type DaProofArtifactDeriverOptions,
@@ -32,7 +38,6 @@ import {
   type DaProofArtifactStore,
   decodeCanonicalEventKey,
   encodeProofBundle,
-  eventKeyFingerprint,
   type ProofRootSetInput,
   rejectedProofBundleResponse,
   type VerifiedPayloadResolution,

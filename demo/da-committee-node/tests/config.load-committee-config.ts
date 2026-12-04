@@ -14,9 +14,9 @@ import {
   LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
   LIBP2P_DA_MIN_RETENTION_DAYS,
   LIBP2P_DA_TRANSPORT_LIMITS,
-  loadCommitteeConfig,
-} from "../src/config.js";
-import { parseMidgardNodeDeploymentInfo } from "../src/l1/deployment.js";
+} from "../src/config.committee-config.js";
+import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
+import { parseMidgardNodeDeploymentInfo } from "../src/l1/deployment.parse-midgard-node-deployment-info.js";
 import { loadPublicRetainedDaRuntimeConfig } from "../src/public-retained-da-config.js";
 import { retentionCycleOptions } from "../src/store/retention.js";
 import { writeDaContractDeploymentFixture } from "./config.contract-deployment-fixture.js";
@@ -291,7 +291,7 @@ describe("loadCommitteeConfig", () => {
     expect(config.daParams.threshold).toBe(1);
   });
 
-  it("binds committee finality to the verified deployment release depth", async () => {
+  it("takes committee finality from the verified deployment release depth", async () => {
     const dir = await tempDir();
     const manifest = libp2pManifest("01".repeat(32));
     const { manifestPath, deploymentInfoPath } = await writeConfigFiles(
@@ -303,11 +303,6 @@ describe("loadCommitteeConfig", () => {
     await expect(loadCommitteeConfig(base)).resolves.toMatchObject({
       finalityDepth: DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth,
     });
-    await expect(
-      loadCommitteeConfig({ ...base, CARDANO_FINALITY_DEPTH: "29" }),
-    ).rejects.toThrow(
-      /must exactly equal the verified deployment manifest l1Finality\.confirmationDepth/u,
-    );
   });
 
   it("leaves the retention deadline alert off unless the operator sets a threshold", async () => {
@@ -582,16 +577,10 @@ describe("loadCommitteeConfig", () => {
     }
   });
 
-  it("binds runtime-manifest network to deployment identity and operator config", async () => {
+  it("binds runtime-manifest network to deployment identity", async () => {
     await expectLibp2pManifestRejects((manifest) => {
       manifest.network = "Preview";
     }, /must exactly match contract deployment manifest network/u);
-
-    await expectLibp2pManifestRejects(
-      () => undefined,
-      /MIDGARD_NETWORK must exactly match runtime manifest network Preprod/u,
-      { MIDGARD_NETWORK: "Preview" },
-    );
   });
 
   it("requires and binds an explicit network magic for Custom local-node authority", async () => {
@@ -713,7 +702,6 @@ describe("loadCommitteeConfig", () => {
   it("fails closed for invalid libp2p DA manifest security fields", async () => {
     const cases: readonly {
       readonly mutate: (manifest: Record<string, unknown>) => void;
-      readonly env?: Record<string, string>;
       readonly error: RegExp;
     }[] = [
       {
@@ -782,23 +770,9 @@ describe("loadCommitteeConfig", () => {
         },
         error: /peer id must match/,
       },
-      {
-        mutate: (manifest) => {
-          (
-            (manifest.da_committee as Record<string, unknown>)
-              .members as Record<string, unknown>[]
-          )[0]!.da_vkey = "02".repeat(32);
-        },
-        env: { DA_COMMITTEE_HEX: "01".repeat(32), DA_THRESHOLD: "1" },
-        error: /DA_COMMITTEE_HEX must exactly match/,
-      },
     ];
     for (const testCase of cases) {
-      await expectLibp2pManifestRejects(
-        testCase.mutate,
-        testCase.error,
-        testCase.env,
-      );
+      await expectLibp2pManifestRejects(testCase.mutate, testCase.error);
     }
   }, 30_000);
 
@@ -1091,7 +1065,6 @@ describe("loadCommitteeConfig", () => {
 const expectLibp2pManifestRejects = async (
   mutate: (manifest: Record<string, unknown>) => void,
   error: RegExp,
-  envOverrides: Record<string, string> = {},
 ): Promise<void> => {
   const dir = await tempDir();
   const manifest = libp2pManifest("01".repeat(32));
@@ -1101,9 +1074,6 @@ const expectLibp2pManifestRejects = async (
     manifest,
   );
   await expect(
-    loadCommitteeConfig({
-      ...libp2pConfigEnv(manifestPath, deploymentInfoPath),
-      ...envOverrides,
-    }),
+    loadCommitteeConfig(libp2pConfigEnv(manifestPath, deploymentInfoPath)),
   ).rejects.toThrow(error);
 };

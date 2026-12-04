@@ -2,7 +2,7 @@ import type {
   ReplicaAppliedBlock,
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
-} from "../../src/index.js";
+} from "../../src/landed-tip-replay.js";
 
 /** Minimal in-memory projection + undo log matching mg-node's rollback contract. */
 export const createProjectedState = () => {

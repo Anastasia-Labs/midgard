@@ -3,7 +3,7 @@ import {
   type OpenLoopPlacementProof,
   type OpenLoopSubmitSummary,
 } from "../stress-open-loop.js";
-import { type StressMetrics } from "../stress-stage-metrics.js";
+import { type StressMetrics } from "../stress-stage-metrics.compute-metric-window.js";
 import { appendEvent } from "./artifact-files.js";
 import { errorMessage } from "./runtime.js";
 import {

@@ -42,9 +42,8 @@ git grep -n -F -e '<package>/src/<old-path-without-.ts>' -e '<old-basename>'
 - **Tests and scripts that read source as text.**
   `demo/mg-sequencer/tests/da-payload-libp2p-producer.test.ts` reads every
   module under `demo/mg-sequencer/src/commands/http/` and asserts what they do
-  _not_ contain; `demo/da-committee-node/scripts/check-no-http-da-transport.mjs`
-  lists its source files and directories by path. When the named file is deleted they fail loudly;
-  when it survives holding less code, they pass while checking less. Point
+  _not_ contain. When a named file is deleted it fails loudly;
+  when it survives holding less code, it passes while checking less. Point
   them at every module that now holds the code. Tests that load
   a module by path, such as
   `demo/midgard-core/tests/availability-operation-journal.test.ts`, fail

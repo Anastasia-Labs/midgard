@@ -8,12 +8,12 @@ import {
   LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
   LIBP2P_DA_MIN_RETENTION_DAYS,
   LIBP2P_DA_TRANSPORT_LIMITS,
-} from "../src/config.js";
+} from "../src/config.committee-config.js";
 import type { DaPayloadSource } from "../src/da/source.js";
 import type {
   MidgardAuthenticatedDeployment,
   MidgardNodeDeployment,
-} from "../src/l1/deployment.js";
+} from "../src/l1/deployment.deployment-contract.js";
 import type {} from "./global-setup.js";
 
 const minimalAuthenticatedDeployment = ({

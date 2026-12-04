@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { loadCommitteeConfig, parseNativeLedgerConfig } from "../src/config.js";
+import { parseNativeLedgerConfig } from "../src/config.l1-submitter-preflight-config.js";
+import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
 import { tempDir } from "./helpers.js";
 import {
   libp2pConfigEnv,

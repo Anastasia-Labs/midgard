@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   type L1ObservedDecision,
   type L1SourceState,
-  mergeL1SourceState,
-  parseL1SourceState,
-} from "../src/store.js";
+} from "../src/store.committee-store.js";
+import { parseL1SourceState } from "../src/store.parse-l1-source-state.js";
+import { mergeL1SourceState } from "../src/store.persisted-decision-transition.js";
 
 const decided: L1ObservedDecision = {
   headerHash: "11".repeat(28),

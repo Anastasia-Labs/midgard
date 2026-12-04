@@ -5,13 +5,11 @@ import { join } from "node:path";
 import type { Network } from "@lucid-evolution/lucid";
 
 import type { CorpusFundingUtxo } from "./stress-corpus/build-chain.js";
-import { DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE } from "./stress-corpus/verify.js";
+import { DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE } from "./stress-corpus/verify.parse-stress-corpus-wallet-set-identity.js";
 import { type StressCorpusGenerateConfig } from "./stress-corpus-generate.stress-corpus-generate-config.js";
-import {
-  DEFAULT_STRESS_WALLET_DIR,
-  parseStressWalletRecord,
-  type StressWalletRecord,
-} from "./stress-wallets/index.js";
+import { DEFAULT_STRESS_WALLET_DIR } from "./stress-wallets/constants.js";
+import { parseStressWalletRecord } from "./stress-wallets/records.js";
+import { type StressWalletRecord } from "./stress-wallets/types.js";
 
 const parsePositiveNumber = (value: unknown, fieldName: string): number => {
   const parsed =

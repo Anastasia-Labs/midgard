@@ -4,22 +4,12 @@
   "description": "Keyless Midgard L2 replica, bounded rollback-safe SQLite read projection, public HTTP RPC, local Rust UPLC evaluator, multi-operator submit router, and libp2p DA/snapshot peer server",
   "private": true,
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "bin": {
     "mg-node": "./dist/cli.js"
   },
   "files": [
     "dist"
   ],
-  "exports": {
-    ".": {
-      "midgard-source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    }
-  },
   "scripts": {
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/mg-node",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
@@ -61,7 +51,6 @@
         {
           "command": [
             "tsup",
-            "src/index.ts",
             "src/cli.ts",
             "--format",
             "esm",

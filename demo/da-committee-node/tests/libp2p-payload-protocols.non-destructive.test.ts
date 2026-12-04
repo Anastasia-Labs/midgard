@@ -18,13 +18,11 @@ import { describe, expect, it } from "vitest";
 
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
 import { createDaProtocolAllowlist } from "../src/da/libp2p/DaProtocols.js";
-import {
-  DaLibp2pPayloadProtocolError,
-  DaLibp2pPayloadProtocolHandlers,
-} from "../src/da/libp2p/payload-protocols.js";
-import { DaLibp2pPayloadSource } from "../src/da/libp2p/payload-source.js";
-import type { DaPayloadRecord } from "../src/domain.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { DaLibp2pPayloadProtocolHandlers } from "../src/da/libp2p/payload-protocols.da-libp2p-payload-protocol-handlers.js";
+import { DaLibp2pPayloadProtocolError } from "../src/da/libp2p/payload-protocols.validate-limits.js";
+import { DaLibp2pPayloadSource } from "../src/da/libp2p/payload-source.da-libp2p-payload-source.js";
+import type { DaPayloadRecord } from "../src/domain.da-payload-record.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { makePayloadFixture } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import {

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 
+import { isRecord } from "../../src/e2e/runner.parse-e2-estep.js";
 import { JourneyTransportError } from "./transport-failure.js";
 
 /** Where the stack's watcher Compose service mounts its process configuration. */
@@ -127,9 +128,6 @@ export const composeWatcherEvidenceExec =
         },
       );
     });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const DECISIONS = new Set(["healthy", "unprovable", "fault_detected"]);
 

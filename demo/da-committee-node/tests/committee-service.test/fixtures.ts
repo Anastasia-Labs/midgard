@@ -3,7 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import { afterAll } from "vitest";
 
 import { retainedAvailabilityPayload } from "../../src/availability/retained-payload.js";
-import { type CommitteeConfig } from "../../src/config.js";
+import { type CommitteeConfig } from "../../src/config.committee-config.js";
 import {
   type DaPayloadCandidate,
   type DaPayloadSource,
@@ -12,12 +12,12 @@ import {
   type DaStoredPayloadCountSet,
   type DaStoredPayloadRootSet,
   type Header,
-} from "../../src/domain.js";
+} from "../../src/domain.da-payload-record.js";
 import {
   type DaAvailabilityCommitmentAuthority,
   deriveExpectedDaAvailabilityCommitment,
 } from "../../src/peer/signatures.js";
-import { type CommitteeStore } from "../../src/store.js";
+import { type CommitteeStore } from "../../src/store.committee-store.js";
 import { postgresTestDatabases } from ".././helpers/postgres-database.js";
 
 export {

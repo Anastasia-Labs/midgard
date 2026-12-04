@@ -1,4 +1,4 @@
-import { flattenStressMetricRows } from "../stress-stage-metrics.js";
+import { flattenStressMetricRows } from "../stress-stage-metrics.build-full-finality-metric.js";
 import { type E2EL2StressSummary } from "./types.js";
 
 const formatMetricValue = (value: number | null): string =>

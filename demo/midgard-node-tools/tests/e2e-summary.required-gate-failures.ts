@@ -1,9 +1,7 @@
 import { expect, it } from "vitest";
 
-import {
-  createE2ERunSummary,
-  updateE2ERunSummary,
-} from "../src/e2e/summary.js";
+import { createE2ERunSummary } from "../src/e2e/summary.parse-e2-erun-summary.js";
+import { updateE2ERunSummary } from "../src/e2e/summary.render-summary-markdown.js";
 import { step } from "./e2e-summary.stress-summary.js";
 
 export const registerRequiredGateFailureScenarios = () => {

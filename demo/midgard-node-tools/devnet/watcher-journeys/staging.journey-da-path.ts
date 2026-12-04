@@ -23,7 +23,7 @@ import type {
   JourneySuccessor,
 } from "./fixture.js";
 import { journeyDaSignerConfig } from "./journey-network.js";
-import { readStackJourneyTiming } from "./journey-timing.js";
+import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import {
   isStackJourneyContext,

@@ -18,11 +18,6 @@
 MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/config/committee.json"
 # The finalized contract deployment manifest written by `init`.
 MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json"
-# Must equal the manifest's L1 confirmation depth: 30 on preprod-public
-# (profile l1_finality.confirmation_depth).
-CARDANO_FINALITY_DEPTH: "30"
-# Optional cross-check: refused unless it equals the manifest's network.
-MIDGARD_NETWORK: "Preprod"
 
 # --- Local Cardano node (required; all three or none) -----------------------
 # The node's socket, its node config and the native L1 transport binary. Each
@@ -53,9 +48,6 @@ DA_SIGNER_INDEX: "0"
 # Persistent libp2p transport identity matching the runtime manifest's peer id
 # (`seed:<32-byte hex>`, `hex:<protobuf key>` or `file:<path>`):
 # DA_LIBP2P_PRIVATE_KEY_SOURCE: "file:/run/secrets/da-transport"
-# Optional cross-check: refused unless it equals the runtime manifest's
-# committee threshold.
-# DA_THRESHOLD: "2"
 
 # --- L1 submission (the submitting member only) -----------------------------
 # Whether this member submits attestations to L1. Defaults to true when

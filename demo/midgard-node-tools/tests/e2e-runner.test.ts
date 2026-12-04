@@ -7,15 +7,12 @@ import {
   writeScript,
 } from "@al-ft/midgard-test-support/temp-files";
 import { formatJson } from "mg-sequencer/commands/command-utils";
+import { redactEnvKeys } from "mg-sequencer/e2e/env";
 import { describe, expect, it } from "vitest";
 
-import {
-  E2E_STEP_SCHEMA_VERSION,
-  parseE2EStep,
-  redactArg,
-  redactEnvKeys,
-  runCommandStep,
-} from "../src/e2e/runner.js";
+import { E2E_STEP_SCHEMA_VERSION } from "../src/e2e/runner.parse-child-process-cleanup.js";
+import { parseE2EStep, redactArg } from "../src/e2e/runner.parse-e2-estep.js";
+import { runCommandStep } from "../src/e2e/runner.run-command-step.js";
 
 const makeTempDir = createTrackedTempDirFactory("midgard-e2e-runner-");
 

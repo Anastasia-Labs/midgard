@@ -48,7 +48,7 @@ import type {
   DaBondPoolJourneyParams,
   DaBondPoolJourneyPort,
   DaBondPoolJourneySnapshot,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 
 export const createDaBondPoolEmulatorPort = async (
   options: DaBondPoolEmulatorPortOptions = {},

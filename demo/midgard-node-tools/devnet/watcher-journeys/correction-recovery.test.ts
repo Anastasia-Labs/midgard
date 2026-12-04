@@ -7,11 +7,9 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { expect, it, vi } from "vitest";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
-import {
-  finalizePendingJourneyEvidence,
-  type JourneyChainCorrection,
-  verifyJourneyComputationThreadAbsent,
-} from "./correction.js";
+import { type JourneyChainCorrection } from "./correction.chain-correction.js";
+import { finalizePendingJourneyEvidence } from "./correction.finalize-pending-journey-evidence.js";
+import { verifyJourneyComputationThreadAbsent } from "./correction.verify-journey-computation-thread-absent.js";
 
 const computationThreadFixture = () => {
   const policy = "ab".repeat(28);

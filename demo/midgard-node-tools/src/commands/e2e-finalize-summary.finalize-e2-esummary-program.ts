@@ -6,12 +6,12 @@ import { Effect, Runtime } from "effect";
 import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
 import type { Database } from "mg-sequencer/services/database";
 
+import { createE2ERunSummary } from "../e2e/summary.parse-e2-erun-summary.js";
 import {
-  createE2ERunSummary,
   updateE2ERunSummary,
   writeSummaryJsonAtomic,
   writeSummaryMarkdownAtomic,
-} from "../e2e/summary.js";
+} from "../e2e/summary.render-summary-markdown.js";
 import {
   collectorStep,
   countValue,
@@ -22,7 +22,6 @@ import {
   isReady,
   loadStateCorrectionAcceptance,
   loadStressSummary,
-  timestampForPath,
 } from "./e2e-finalize-summary.collector-step.js";
 import { collectDbCounts } from "./e2e-finalize-summary.db-counts.js";
 import {
@@ -38,12 +37,11 @@ import {
 } from "./e2e-finalize-summary.stack-database.js";
 import { readStackRun } from "./e2e-finalize-summary.stack-run.js";
 import { stressEvidenceFromSummary } from "./e2e-finalize-summary.stress-evidence-from-summary.js";
-import { stateCorrectionAcceptanceEvidence } from "./e2e-state-correction-acceptance.js";
-import {
-  createLocalKupmiosStateCorrectionAuthority,
-  loadLocalAuthorityDeployment,
-} from "./e2e-state-correction-local-authority.js";
-import { reconcileStateCorrectionIndependentEvidence } from "./e2e-state-correction-reconciliation.js";
+import { stateCorrectionAcceptanceEvidence } from "./e2e-state-correction-acceptance.state-correction-acceptance-evidence.js";
+import { createLocalKupmiosStateCorrectionAuthority } from "./e2e-state-correction-local-authority.create-local-kupmios-state-correction-authority.js";
+import { loadLocalAuthorityDeployment } from "./e2e-state-correction-local-authority.load-local-authority-deployment.js";
+import { reconcileStateCorrectionIndependentEvidence } from "./e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.js";
+import { timestampForPath } from "./e2e-stress-l2-throughput/runtime.js";
 
 export const finalizeE2ESummaryProgram = (
   options: FinalizeSummaryOptions,

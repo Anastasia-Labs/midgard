@@ -21,7 +21,7 @@ import {
   assertLibp2pDaRetentionDays,
   deploymentFingerprintConfig,
 } from "./config.parse-libp2p-da-committee-peers.js";
-import { parseMidgardNodeDeploymentInfo } from "./l1/deployment.js";
+import { parseMidgardNodeDeploymentInfo } from "./l1/deployment.parse-midgard-node-deployment-info.js";
 import { normalizeHex } from "./utils/hex.js";
 
 export const loadCommitteeConfig = async (
@@ -61,11 +61,6 @@ export const loadCommitteeConfig = async (
       `DA runtime manifest network must exactly match contract deployment manifest network: runtime=${network}, contract=${contractDeploymentNetwork}`,
     );
   }
-  if (env.MIDGARD_NETWORK !== undefined && env.MIDGARD_NETWORK !== network) {
-    throw new Error(
-      `MIDGARD_NETWORK must exactly match runtime manifest network ${network}`,
-    );
-  }
   const midgardNodeDeployment = parseMidgardNodeDeploymentInfo(
     contractDeploymentInfo,
     network,
@@ -99,21 +94,17 @@ export const loadCommitteeConfig = async (
     vkey: member.daVkey,
     canSubmitL1: member.roles.includes("coordinator"),
   }));
-  const daParams = daParamsConfig(env, runtimeManifest, daCommitteeMembers);
+  const daParams = daParamsConfig(runtimeManifest, daCommitteeMembers);
   validateLibp2pCommitteeMatchesDaParams(libp2pDaTransport, daParams);
   const l1SubmitterSignerIndexes = parseL1SubmitterSignerIndexes(
     env,
     daCommitteeMembers,
   );
-  if (settings.finalityDepth !== manifestFinalityDepth) {
-    throw new Error(
-      `CARDANO_FINALITY_DEPTH must exactly equal the verified deployment manifest l1Finality.confirmationDepth: runtime=${settings.finalityDepth.toString()}, manifest=${manifestFinalityDepth.toString()}`,
-    );
-  }
 
   return {
     ...settings,
     network,
+    finalityDepth: manifestFinalityDepth,
     cardanoL1Source,
     deploymentFingerprint,
     deploymentManifestSha256,

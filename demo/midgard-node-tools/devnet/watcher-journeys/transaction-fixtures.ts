@@ -1,6 +1,6 @@
 import { createForcedTransactionJourneyFixture } from "./forced-order.js";
 import { prepareJourneyForcedTransaction } from "./forced-transaction.js";
-import { createTransactionJourneyFixture } from "./staging.js";
+import { createTransactionJourneyFixture } from "./staging.create-transaction-journey-fixture.js";
 import {
   buildJourneyTransactionFault,
   JOURNEY_TRANSACTION_CATEGORIES,

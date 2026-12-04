@@ -5,19 +5,17 @@ import { Data } from "@lucid-evolution/lucid";
 import { Client } from "pg";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import {
   RETIREMENT_FLOOR_BREACHED,
   retirementFloorHold,
 } from "../src/committee-service.l1-tick.js";
 import { signPreCommitCommitteePayload } from "../src/committee-service.sign-pre-commit-payload.js";
-import { daPayloadSha256 } from "../src/da/payload.js";
+import { daPayloadSha256 } from "../src/da/payload.verify-da-payload-against-header.js";
 import { validateDaSignerMembership } from "../src/signer.js";
-import {
-  type CommitteeStore,
-  retirementMetadataGrowthReserve,
-} from "../src/store.js";
-import { PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type CommitteeStore } from "../src/store.committee-store.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
+import { retirementMetadataGrowthReserve } from "../src/store/retirement-model.js";
 import { makePayloadFixture, minimalConfig, tempDir } from "./helpers.js";
 import {
   descendantPoint,

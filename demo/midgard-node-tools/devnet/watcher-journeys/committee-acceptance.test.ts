@@ -32,12 +32,14 @@ import {
   JOURNEY_HISTORY_TRANSACTION_CATEGORIES,
 } from "./history-cases.js";
 import {
-  buildJourneyFabricatedDeposit,
   buildJourneyWithdrawalEvent,
   buildJourneyWithdrawnTransaction,
   journeyWithdrawalBody,
+} from "./history-events.build-journey-withdrawn-transaction.js";
+import {
+  buildJourneyFabricatedDeposit,
   type StagedHistoryEvent,
-} from "./history-events.js";
+} from "./history-events.retain-journey-withdrawals.js";
 import {
   checkedFixtureBlock,
   depositEventsRetainedBlock,

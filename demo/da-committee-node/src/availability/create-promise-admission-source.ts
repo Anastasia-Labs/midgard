@@ -4,9 +4,9 @@ import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-prof
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import type { CommitteeL1ClientConfig } from "../config.js";
+import type { CommitteeL1ClientConfig } from "../config.committee-config.js";
 import type { CommitteeAvailabilityReads } from "../l1/follower/availability-reads.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { storedHeaderBlockTimeMs } from "../store/retention.block-time.js";
 import { terminalRecoveryFinal } from "../store/retention.js";
 import type { CommitteeRetirementPort } from "../store/retirement-model.js";

@@ -49,7 +49,12 @@ export const jsonReviver = (_key: string, value: unknown): unknown => {
   return value;
 };
 
-const reviveStoredJson = (value: unknown): unknown => {
+/**
+ * Applies `jsonReviver` to an already parsed value, bottom-up and in place,
+ * as `JSON.parse(text, jsonReviver)` would. pg hands JSONB columns over
+ * parsed, so a row's record needs no second serialize-and-parse.
+ */
+export const reviveStoredJson = (value: unknown): unknown => {
   if (typeof value === "object" && value !== null) {
     if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index += 1) {
@@ -72,14 +77,3 @@ const reviveStoredJson = (value: unknown): unknown => {
   }
   return jsonReviver("", value);
 };
-
-/**
- * `JSON.parse(text, jsonReviver)` without the reviver parse path. Passing a
- * reviver makes V8 keep every value's source text for the reviver context,
- * several times the plain parse cost, and stores re-read whole files and rows
- * on every operation. The walk applies the same reviver bottom-up in the same
- * key order and redefines only the values it changes, as JSON.parse's own
- * internalization does, so results and refusals are identical.
- */
-export const parseStoredJson = (text: string): unknown =>
-  reviveStoredJson(JSON.parse(text));

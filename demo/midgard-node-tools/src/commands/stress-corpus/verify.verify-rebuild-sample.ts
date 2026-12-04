@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { parseOpenLoopCorpusLine } from "../stress-open-loop.js";
-import { type StressWalletRecord } from "../stress-wallets/index.js";
+import { type StressWalletRecord } from "../stress-wallets/types.js";
 import type { CorpusIndexEntry } from "./assemble.js";
 import { buildCorpusChain } from "./build-chain.js";
 import {

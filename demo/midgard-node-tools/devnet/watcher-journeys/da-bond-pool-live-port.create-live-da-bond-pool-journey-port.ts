@@ -66,21 +66,23 @@ import {
   worktreeDerivedPort,
 } from "./da-bond-pool-committee-process.js";
 import {
+  planDaBondPoolCommitteeRuntime,
+  readWorktreePortOffset,
+} from "./da-bond-pool-committee-runtime.plan-da-bond-pool-committee-runtime.js";
+import {
   type DaBondPoolCommitteeRuntimeEvidence,
   daBondPoolCommitteeSettings,
-  planDaBondPoolCommitteeRuntime,
   produceDaBondPoolCommitteeRuntime,
-  readWorktreePortOffset,
   reuseDaBondPoolCommitteeRuntime,
   spawnDaBondPoolRuntimeProcess,
   verifyDaBondPoolCommitteeRuntime,
-} from "./da-bond-pool-committee-runtime.js";
+} from "./da-bond-pool-committee-runtime.reuse-da-bond-pool-committee-runtime.js";
 import type {
   DaBondPoolJourneyAlerts,
   DaBondPoolJourneyResume,
   DaBondPoolJourneySnapshot,
   DaBondPoolJourneyStep,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import {
   availabilityAttemptRecovery,
   awaitAvailabilityInclusion,
@@ -146,7 +148,7 @@ import {
 } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 import { describeErrorChain } from "./error-chain.js";
 import { journeyLucid } from "./journey-lucid.js";
-import { readJourneyCadence } from "./journey-timing.js";
+import { readJourneyCadence } from "./journey-timing.read-journey-timing-tip.js";
 import {
   OGMIOS_MAX_TRANSPORT_OUTAGE_MS,
   readOgmiosTipSlot,
@@ -602,10 +604,8 @@ export const createLiveDaBondPoolJourneyPort = async (
     settings: daBondPoolCommitteeSettings({
       runtimeManifestPath,
       deploymentManifestPath: manifestPath,
-      network: manifest.network,
       networkMagic: customNetwork.networkMagic,
       l1Origin: committeeL1Origin,
-      finalityDepth: manifest.l1Finality.confirmationDepth,
       nativeLedger: nativeLedgerPaths,
     }),
     l1Submitter,

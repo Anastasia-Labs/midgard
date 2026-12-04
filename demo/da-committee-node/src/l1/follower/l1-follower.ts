@@ -23,7 +23,7 @@ import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
 import { Lucid, type LucidEvolution } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import type { LoadedCommitteeConfig } from "../../config.js";
+import type { LoadedCommitteeConfig } from "../../config.committee-config.js";
 import {
   addressBytes,
   type CommitteeL1FollowerPlan,

@@ -16,16 +16,16 @@ import {
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { type WatcherLedgerSnapshotPeer } from "../src/da/ledger-snapshot-fetch.js";
+import { createEagerLandedTipDriver } from "../src/landed-tip-driver.js";
 import {
-  createEagerLandedTipDriver,
-  openReplicaLedgerStore,
   type ReplicaAppliedBlock,
   type ReplicaCanonicalChainState,
   type ReplicaChainSource,
   type ReplicaHeadLevelChange,
   type ReplicaRollbackEvent,
-  type WatcherLedgerSnapshotPeer,
-} from "../src/index.js";
+} from "../src/landed-tip-replay.js";
+import { openReplicaLedgerStore } from "../src/native-ledger-store.js";
 import {
   createProjectedState,
   sortedHexMap,

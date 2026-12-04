@@ -9,10 +9,9 @@ import {
   type DaSignatureRecordV1,
   type DaStoredConflictEvidenceRecord,
   type DaStoredPayloadRecord,
-  parseDaSignatureRecord,
-  parseDaStoredConflictEvidenceRecord,
   type StateQueueHeaderRecord,
-} from "../domain.js";
+} from "../domain.da-payload-record.js";
+import { parseDaSignatureRecord } from "../domain.parse-da-signature-record.js";
 import type { SignedHeader } from "../l1/follower/obligations.js";
 import {
   type CommitteeDeploymentRecord,
@@ -22,23 +21,17 @@ import {
   type DecisionOutboxStatus,
   InFlightDecisionAttempts,
   type L1SourceState,
-  parseDecisionOutboxRecord,
-  parseL1SourceState,
   type RetainedPayloadPruneRequest,
-} from "../store.js";
+} from "../store.committee-store.js";
 import {
   prunePostgresSignedDecisionsUnlessRetiring as pruneSignedDecisions,
   releasePostgresHeaderRows,
 } from "./decision-pruning-postgres.js";
 import {
-  assertConflictEvidenceRowIdentity,
-  assertDecisionOutboxRowIdentity,
-  assertPayloadRowIdentity,
   assertPostgresDecisionRetry,
   assertPostgresDecisionSignature,
   assertPostgresDecisionSourceState,
-  assertSignatureRowIdentity,
-  decodeParsedRow,
+  daPayloadMetadataRow,
   decodeRecord,
   decodeRow,
   encodeRecord,
@@ -46,7 +39,6 @@ import {
   type JsonRecordRow,
   lockL1SourceState,
   mergeLockedL1SourceState,
-  parseDaPayloadMetadataRow,
   parseDaPayloadStatusRow,
   type PostgresCommitteeStoreOptions,
   queryOne,
@@ -262,40 +254,33 @@ export class PostgresCommitteeStore implements CommitteeStore {
     const result = await this.pool.query<JsonRecordRow>(
       "SELECT record FROM committee_l1_source_state WHERE id = 1",
     );
-    const decoded = decodeRow<unknown>(result.rows[0]);
-    return decoded === undefined ? undefined : parseL1SourceState(decoded);
+    return decodeRow<L1SourceState>(result.rows[0]);
   }
 
   async saveL1SourceState(state: L1SourceState): Promise<void> {
-    const canonical = parseL1SourceState(state);
     await this.withClient(async (client) => {
-      await mergeLockedL1SourceState(client, canonical);
+      await mergeLockedL1SourceState(client, state);
     });
   }
 
   async getDecisionOutbox(
     effectId: string,
   ): Promise<DecisionOutboxRecord | undefined> {
-    return this.getParsedRecord(
-      "SELECT effect_id, header_hash, record FROM committee_decision_outbox WHERE effect_id = $1",
+    return this.getRecord<DecisionOutboxRecord>(
+      "SELECT record FROM committee_decision_outbox WHERE effect_id = $1",
       [effectId],
-      parseDecisionOutboxRecord,
-      assertDecisionOutboxRowIdentity,
     );
   }
 
   async listDecisionOutbox(
     headerHash?: string,
   ): Promise<readonly DecisionOutboxRecord[]> {
-    return this.listParsedRecords(
+    return this.listRecords<DecisionOutboxRecord>(
       headerHash === undefined
-        ? `SELECT effect_id, header_hash, record FROM committee_decision_outbox
-           ORDER BY effect_id`
-        : `SELECT effect_id, header_hash, record FROM committee_decision_outbox
+        ? `SELECT record FROM committee_decision_outbox ORDER BY effect_id`
+        : `SELECT record FROM committee_decision_outbox
            WHERE header_hash = $1 ORDER BY effect_id`,
       headerHash === undefined ? [] : [headerHash],
-      parseDecisionOutboxRecord,
-      assertDecisionOutboxRowIdentity,
     );
   }
 
@@ -304,15 +289,15 @@ export class PostgresCommitteeStore implements CommitteeStore {
     readonly sourceState: L1SourceState;
     readonly signature?: DaSignatureRecord;
   }): Promise<void> {
-    const effect = parseDecisionOutboxRecord(args.effect);
-    const proposedSourceState = parseL1SourceState(args.sourceState);
-    if (effect.status !== "pending") {
-      throw new Error("decision outbox begin requires pending status");
-    }
+    const { effect, sourceState: proposedSourceState } = args;
+    // The signature's wider caller type narrows to the stored V1 record here.
     const signature =
       args.signature === undefined
         ? undefined
         : parseDaSignatureRecord(args.signature);
+    if (effect.status !== "pending") {
+      throw new Error("decision outbox begin requires pending status");
+    }
     assertPostgresDecisionSignature(effect, signature);
     this.instanceLock.assertHeld();
     let claimed = false;
@@ -323,12 +308,10 @@ export class PostgresCommitteeStore implements CommitteeStore {
           proposedSourceState,
         );
         assertPostgresDecisionSourceState(effect, sourceState);
-        const current = await queryOne(
+        const current = await queryOne<DecisionOutboxRecord>(
           client,
-          "SELECT effect_id, header_hash, record FROM committee_decision_outbox WHERE effect_id = $1 FOR UPDATE",
+          "SELECT record FROM committee_decision_outbox WHERE effect_id = $1 FOR UPDATE",
           [effect.effectId],
-          parseDecisionOutboxRecord,
-          assertDecisionOutboxRowIdentity,
         );
         assertPostgresDecisionRetry(current, effect);
         // A pending attempt from the previous lock holder is now ours.
@@ -382,12 +365,10 @@ export class PostgresCommitteeStore implements CommitteeStore {
   }): Promise<void> {
     await this.withClient(async (client) => {
       const sourceState = await lockL1SourceState(client);
-      const existing = await queryOne(
+      const existing = await queryOne<DecisionOutboxRecord>(
         client,
-        "SELECT effect_id, header_hash, record FROM committee_decision_outbox WHERE effect_id = $1 FOR UPDATE",
+        "SELECT record FROM committee_decision_outbox WHERE effect_id = $1 FOR UPDATE",
         [args.effectId],
-        parseDecisionOutboxRecord,
-        assertDecisionOutboxRowIdentity,
       );
       if (existing === undefined) {
         throw new Error(`decision outbox effect ${args.effectId} is missing`);
@@ -406,14 +387,13 @@ export class PostgresCommitteeStore implements CommitteeStore {
           ? undefined
           : parseDaSignatureRecord(args.signature);
       assertPostgresDecisionSignature(existing, signature);
-      const completed = parseDecisionOutboxRecord({
-        ...existing,
+      const { lastError: _previousError, ...attempt } = existing;
+      const completed: DecisionOutboxRecord = {
+        ...attempt,
         status: args.status,
         updatedAt: args.updatedAt,
-        ...(args.lastError === undefined
-          ? { lastError: undefined }
-          : { lastError: args.lastError }),
-      });
+        ...(args.lastError === undefined ? {} : { lastError: args.lastError }),
+      };
       await client.query(
         `UPDATE committee_decision_outbox
            SET record = $2::jsonb, updated_at = NOW()
@@ -519,9 +499,7 @@ export class PostgresCommitteeStore implements CommitteeStore {
     );
     const row = result.rows[0];
     if (row === undefined) return undefined;
-    const parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
-    assertPayloadRowIdentity(row, parsed);
-    return parsed;
+    return hydrateDaPayloadRecord(row.record, row.payload_cbor);
   }
 
   async getDaPayloadMetadata(headerHash: string): Promise<
@@ -538,7 +516,7 @@ export class PostgresCommitteeStore implements CommitteeStore {
       "SELECT record, COALESCE(octet_length(payload_cbor), length(record->>'payloadCborHex') / 2) AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1",
       [headerHash],
     );
-    return parseDaPayloadMetadataRow(result.rows[0], headerHash);
+    return daPayloadMetadataRow(result.rows[0]);
   }
 
   async getDaPayloadStatus(headerHash: string): Promise<
@@ -618,9 +596,8 @@ export class PostgresCommitteeStore implements CommitteeStore {
     (client) => this.instanceLock.assertHeldAtServer(client),
   );
   async saveDaSignature(record: DaSignatureRecord): Promise<void> {
-    const canonicalRecord = parseDaSignatureRecord(record);
     await this.withClient(async (client) => {
-      await upsertSignatureWithClient(client, canonicalRecord);
+      await upsertSignatureWithClient(client, parseDaSignatureRecord(record));
     });
   }
   async getDaSignature(args: {
@@ -628,36 +605,29 @@ export class PostgresCommitteeStore implements CommitteeStore {
     readonly availabilityCommitmentDigest: string;
     readonly signerIndex: number;
   }): Promise<DaSignatureRecordV1 | undefined> {
-    return this.getParsedRecord(
-      `SELECT header_hash, commitment_digest, signer_index, record FROM committee_da_signatures
+    return this.getRecord<DaSignatureRecordV1>(
+      `SELECT record FROM committee_da_signatures
        WHERE header_hash = $1 AND commitment_digest = $2 AND signer_index = $3`,
       [args.headerHash, args.availabilityCommitmentDigest, args.signerIndex],
-      parseDaSignatureRecord,
-      assertSignatureRowIdentity,
     );
   }
   async listDaSignatures(
     headerHash?: string,
   ): Promise<readonly DaSignatureRecordV1[]> {
-    return this.listParsedRecords(
+    return this.listRecords<DaSignatureRecordV1>(
       headerHash === undefined
-        ? `SELECT header_hash, commitment_digest, signer_index, record
-           FROM committee_da_signatures
+        ? `SELECT record FROM committee_da_signatures
            ORDER BY header_hash, commitment_digest, signer_index`
-        : `SELECT header_hash, commitment_digest, signer_index, record
-           FROM committee_da_signatures
+        : `SELECT record FROM committee_da_signatures
            WHERE header_hash = $1
            ORDER BY header_hash, commitment_digest, signer_index`,
       headerHash === undefined ? [] : [headerHash],
-      parseDaSignatureRecord,
-      assertSignatureRowIdentity,
     );
   }
   async saveDaConflictEvidence(
     record: DaStoredConflictEvidenceRecord,
   ): Promise<boolean> {
     return this.withClient(async (client) => {
-      const canonicalRecord = parseDaStoredConflictEvidenceRecord(record);
       const result = await client.query(
         `INSERT INTO committee_da_conflict_evidence (
          deployment_fingerprint,
@@ -673,14 +643,14 @@ export class PostgresCommitteeStore implements CommitteeStore {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, NOW())
        ON CONFLICT (deployment_fingerprint, evidence_hash) DO NOTHING`,
         [
-          canonicalRecord.deploymentFingerprint,
-          canonicalRecord.evidenceHash,
-          canonicalRecord.headerHash,
-          canonicalRecord.commitmentDigest,
-          canonicalRecord.conflictingCommitmentDigest,
-          canonicalRecord.signerIndex,
-          canonicalRecord.reporterPeerId,
-          encodeRecord(canonicalRecord),
+          record.deploymentFingerprint,
+          record.evidenceHash,
+          record.headerHash,
+          record.commitmentDigest,
+          record.conflictingCommitmentDigest,
+          record.signerIndex,
+          record.reporterPeerId,
+          encodeRecord(record),
         ],
       );
       return result.rowCount === 1;
@@ -689,24 +659,14 @@ export class PostgresCommitteeStore implements CommitteeStore {
   async listDaConflictEvidence(
     headerHash?: string,
   ): Promise<readonly DaStoredConflictEvidenceRecord[]> {
-    return this.listParsedRecords(
+    return this.listRecords<DaStoredConflictEvidenceRecord>(
       headerHash === undefined
-        ? `SELECT deployment_fingerprint, evidence_hash, header_hash,
-                  commitment_digest,
-                  conflicting_commitment_digest, signer_index, reporter_peer_id,
-                  record
-           FROM committee_da_conflict_evidence
+        ? `SELECT record FROM committee_da_conflict_evidence
            ORDER BY header_hash, signer_index, evidence_hash`
-        : `SELECT deployment_fingerprint, evidence_hash, header_hash,
-                  commitment_digest,
-                  conflicting_commitment_digest, signer_index, reporter_peer_id,
-                  record
-           FROM committee_da_conflict_evidence
+        : `SELECT record FROM committee_da_conflict_evidence
            WHERE header_hash = $1
            ORDER BY header_hash, signer_index, evidence_hash`,
       headerHash === undefined ? [] : [headerHash],
-      parseDaStoredConflictEvidenceRecord,
-      assertConflictEvidenceRowIdentity,
     );
   }
   async savePeerBroadcast(record: DaPeerBroadcastRecord): Promise<void> {
@@ -824,34 +784,12 @@ export class PostgresCommitteeStore implements CommitteeStore {
     const result = await this.pool.query<JsonRecordRow>(query, [...values]);
     return decodeRow<T>(result.rows[0]);
   }
-  private async getParsedRecord<T>(
-    query: string,
-    values: readonly unknown[],
-    parseRecord: (record: unknown) => T,
-    validateRow: (row: JsonRecordRow, record: T) => void,
-  ): Promise<T | undefined> {
-    const result = await this.pool.query<JsonRecordRow>(query, [...values]);
-    return decodeParsedRow(result.rows[0], parseRecord, validateRow);
-  }
   private async listRecords<T>(
     query: string,
     values: readonly unknown[] = [],
   ): Promise<readonly T[]> {
     const result = await this.pool.query<JsonRecordRow>(query, [...values]);
     return result.rows.map((row) => decodeRecord<T>(row.record));
-  }
-  private async listParsedRecords<T>(
-    query: string,
-    values: readonly unknown[],
-    parseRecord: (record: unknown) => T,
-    validateRow: (row: JsonRecordRow, record: T) => void,
-  ): Promise<readonly T[]> {
-    const result = await this.pool.query<JsonRecordRow>(query, [...values]);
-    return result.rows.map((row) => {
-      const record = parseRecord(decodeRecord<unknown>(row.record));
-      validateRow(row, record);
-      return record;
-    });
   }
   private async withClient<T>(
     action: (client: PoolClient) => Promise<T>,

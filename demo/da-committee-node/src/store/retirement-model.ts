@@ -6,7 +6,7 @@ import { type DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 import { stateQueueHeaderHash } from "@al-ft/midgard-sdk/state-queue";
 
 import type { PromiseCapacityPoint } from "../availability/promise-capacity-evidence.js";
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import type { StoreData } from "../store.committee-store.js";
 
 export type CommitteeRetirementBinding = Readonly<{

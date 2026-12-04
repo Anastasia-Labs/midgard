@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   type CommitteeConfig,
   LIBP2P_DA_MIN_RETENTION_DAYS,
-} from "../src/config.js";
+} from "../src/config.committee-config.js";
 import { loadDaSigner, signDaAttestation } from "../src/signer.js";
-import type { PostgresCommitteeStore } from "../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { retentionCycleOptions } from "../src/store/retention.js";
 import { runRetentionCycle } from "../src/store/retention.scan.js";
 import {

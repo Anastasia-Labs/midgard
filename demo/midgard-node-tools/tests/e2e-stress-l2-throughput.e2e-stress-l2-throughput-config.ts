@@ -18,7 +18,7 @@ import type { NodeUtxo } from "mg-sequencer/commands/command-utils";
 import { sha256Hex } from "mg-sequencer/sha256";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/index.js";
+import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/config.parse-e2-el2-stress-config.js";
 import { type OpenLoopCorpusRow } from "../src/commands/stress-open-loop.js";
 
 export const TEST_SEED =

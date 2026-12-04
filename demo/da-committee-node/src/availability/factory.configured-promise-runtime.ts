@@ -3,13 +3,13 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { AvailabilityResponseLoopEnforcement } from "../availability-response-loop.js";
-import type { CommitteeL1ClientConfig } from "../config.js";
+import type { CommitteeL1ClientConfig } from "../config.committee-config.js";
 import type { CommitteeAvailabilityReads } from "../l1/follower/availability-reads.js";
 import {
   type CommitteeL1Clock,
   committeeL1NowMs,
 } from "../l1/follower/l1-clock.js";
-import type { CommitteeStore } from "../store.js";
+import type { CommitteeStore } from "../store.committee-store.js";
 import { createCommitteePromiseAdmissionSource } from "./create-promise-admission-source.js";
 import {
   availabilityResponderCollateral,

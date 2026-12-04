@@ -1,22 +1,26 @@
 import { readFile } from "node:fs/promises";
 
-import { E2E_STEP_SCHEMA_VERSION, type StepSummary } from "../e2e/runner.js";
-import { type RunVerdict, type TransactionEvidence } from "../e2e/summary.js";
-import type { StackRunInputs } from "./e2e-finalize-summary.stack-inputs.js";
 import {
-  type E2EStateCorrectionAcceptance,
-  parseE2EStateCorrectionAcceptance,
-} from "./e2e-state-correction-acceptance.js";
+  E2E_STEP_SCHEMA_VERSION,
+  type StepSummary,
+} from "../e2e/runner.parse-child-process-cleanup.js";
+import {
+  type RunVerdict,
+  type TransactionEvidence,
+} from "../e2e/summary.parse-step-retry-summary.js";
+import type { StackRunInputs } from "./e2e-finalize-summary.stack-inputs.js";
+import { parseE2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.parse-e2-estate-correction-acceptance.js";
+import { type E2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
 import {
   type StateCorrectionIndependentAuthority,
   type StateCorrectionIndependentSourcePaths,
-} from "./e2e-state-correction-reconciliation.js";
+} from "./e2e-state-correction-reconciliation.final-snapshot.js";
+import { parseE2EL2StressSummary } from "./e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.js";
 import {
   type E2EL2StressSummary,
   type E2EL2StressTransaction,
-  parseE2EL2StressSummary,
-} from "./e2e-stress-l2-throughput/index.js";
-import type { StressMetricWindow } from "./stress-stage-metrics.js";
+} from "./e2e-stress-l2-throughput/types.js";
+import type { StressMetricWindow } from "./stress-stage-metrics.compute-metric-window.js";
 
 export type FinalizeSummaryOptions = {
   /** The `e2e-stack` run whose records and database the summary reads. */
@@ -57,12 +61,6 @@ export type CountRow = {
   readonly label: string;
   readonly count: number | bigint | string;
 };
-
-export const timestampForPath = (date = new Date()): string =>
-  date
-    .toISOString()
-    .replaceAll(/[-:]/g, "")
-    .replace(/\.\d{3}Z$/, "Z");
 
 export const countValue = (
   value: number | bigint | string | undefined,

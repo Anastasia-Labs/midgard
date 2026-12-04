@@ -16,11 +16,12 @@ import {
   encodeDaTraceStepByIndexResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 
-import type { Libp2pDaRole, Libp2pDaTransportLimits } from "../../config.js";
-import {
-  DaProofArtifactDeriver,
-  type DaProofArtifactStore,
-} from "../proof-artifacts.js";
+import type {
+  Libp2pDaRole,
+  Libp2pDaTransportLimits,
+} from "../../config.committee-config.js";
+import { DaProofArtifactDeriver } from "../proof-artifacts.da-proof-artifact-deriver.js";
+import { type DaProofArtifactStore } from "../proof-artifacts.da-proof-artifact-reason-code.js";
 import type { DaLibp2pStreamHandler } from "./DaLibp2pNode.js";
 import type { DaPeerRegistry } from "./DaPeerRegistry.js";
 import { createDaProtocolAllowlist } from "./DaProtocols.js";

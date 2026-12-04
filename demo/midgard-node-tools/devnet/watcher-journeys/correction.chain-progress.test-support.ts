@@ -1,9 +1,7 @@
 import { expect, vi } from "vitest";
 
-import {
-  type JourneyChainCorrection,
-  verifyJourneyCorrection,
-} from "./correction.js";
+import { type JourneyChainCorrection } from "./correction.chain-correction.js";
+import { verifyJourneyCorrection } from "./correction.verify-journey-correction.js";
 import type { JourneyWatcherStartStatus } from "./correction.watcher-start-deadline.js";
 
 type CorrectionInput = Parameters<typeof verifyJourneyCorrection>[0];

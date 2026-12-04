@@ -2,7 +2,7 @@ import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
 import { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { StateQueueHeaderStatus } from "../src/domain.js";
+import type { StateQueueHeaderStatus } from "../src/domain.da-payload-record.js";
 import { runRetentionCycle } from "../src/store/retention.scan.js";
 import {
   openTestCommitteeStore,

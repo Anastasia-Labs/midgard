@@ -37,7 +37,7 @@ import {
 import {
   captureStagedHistoryEvent,
   type StagedHistoryEvent,
-} from "./history-events.js";
+} from "./history-events.retain-journey-withdrawals.js";
 import { journeyDaSignerConfig } from "./journey-network.js";
 
 /** A published event together with the inclusion time its datum authenticates. */

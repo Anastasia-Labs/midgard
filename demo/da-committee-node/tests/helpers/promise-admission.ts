@@ -10,10 +10,10 @@ import {
   committeePromiseAdmission,
   type CommitteePromiseAdmissionSnapshot,
 } from "../../src/availability/promise-admission.js";
-import { CommitteeService } from "../../src/committee-service.js";
-import { daPayloadSha256 } from "../../src/da/payload.js";
+import { CommitteeService } from "../../src/committee-service.committee-service.js";
+import { daPayloadSha256 } from "../../src/da/payload.verify-da-payload-against-header.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
-import type { PostgresCommitteeStore } from "../../src/store/postgres.js";
+import type { PostgresCommitteeStore } from "../../src/store/postgres.postgres-committee-store.js";
 import {
   makeObservedNode,
   makePayloadFixture,

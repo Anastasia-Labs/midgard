@@ -1,4 +1,4 @@
-import type { DaStoredPayloadRecord } from "./domain.js";
+import type { DaStoredPayloadRecord } from "./domain.da-payload-record.js";
 import {
   type CommitteeDeploymentRecord,
   type DecisionOutboxRecord,

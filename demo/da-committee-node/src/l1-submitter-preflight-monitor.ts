@@ -1,8 +1,6 @@
-import type { CommitteeL1SubmitterPreflightSnapshot } from "./committee-service.js";
-import {
-  type L1SubmitterPreflightResult,
-  l1SubmitterPreflightResultToJson,
-} from "./l1/submitter.js";
+import type { CommitteeL1SubmitterPreflightSnapshot } from "./committee-service.ingest-da-conflict-evidence.js";
+import { type L1SubmitterPreflightResult } from "./l1/submitter.classify-l1-submitter-utxos.js";
+import { l1SubmitterPreflightResultToJson } from "./l1/submitter.preflight-l1-submitter-wallet.js";
 import { AutoFundPaymentUnsettledError } from "./l1/submitter.prune-in-flight-spends.js";
 
 /** First wait before re-trying a preflight that could not be evaluated. */

@@ -8,19 +8,19 @@ import {
   type E2EEnvInheritance,
   type E2EEnvProvenance,
 } from "mg-sequencer/e2e/env";
+import { redactEnvKeys } from "mg-sequencer/e2e/env";
 import { sleep } from "mg-sequencer/sleep";
 
-import {
-  redactArg,
-  type RedactedCommand,
-  redactEnvKeys,
-} from "../e2e/runner.js";
+import { type RedactedCommand } from "../e2e/runner.parse-child-process-cleanup.js";
+import { redactArg } from "../e2e/runner.parse-e2-estep.js";
 import {
   type HttpProbeSample,
-  inspectPidFile,
   type PidFileObservation,
+} from "../e2e/service-supervisor.parse-http-probe-sample.js";
+import {
+  inspectPidFile,
   probeHttpEndpoint,
-} from "../e2e/service-supervisor.js";
+} from "../e2e/service-supervisor.supervise-host-process.js";
 
 export const E2E_MANAGED_SERVICE_SCHEMA_VERSION =
   "midgard-e2e-managed-service-v1";

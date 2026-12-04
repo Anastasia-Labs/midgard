@@ -3,13 +3,13 @@ import {
   type DbEvidence,
   type RawEvidenceRef,
   type TransactionEvidence,
-} from "../e2e/summary.js";
+} from "../e2e/summary.parse-step-retry-summary.js";
 import {
   fullFinalityDrainRequested,
   stressMetricDetails,
   stressTxPhaseToEvidenceStatus,
 } from "./e2e-finalize-summary.collector-step.js";
-import { type E2EL2StressSummary } from "./e2e-stress-l2-throughput/index.js";
+import { type E2EL2StressSummary } from "./e2e-stress-l2-throughput/types.js";
 
 export const stressEvidenceFromSummary = ({
   stressSummary,

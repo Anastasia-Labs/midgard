@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { readStackRun } from "../src/commands/e2e-finalize-summary.js";
-import type { DbEvidence } from "../src/e2e/summary.js";
+import { readStackRun } from "../src/commands/e2e-finalize-summary.stack-run.js";
+import type { DbEvidence } from "../src/e2e/summary.parse-step-retry-summary.js";
 import {
   HEADER_HASH,
   honestRun,

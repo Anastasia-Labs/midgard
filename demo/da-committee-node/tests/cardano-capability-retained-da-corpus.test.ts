@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { buildStrictRetainedDaPairFixture } from "../../midgard-fault-proofs/tests/helpers/cardano-capability-retained-da.js";
-import { verifyDaPayloadAgainstHeader } from "../src/da/payload.js";
+import { verifyDaPayloadAgainstHeader } from "../src/da/payload.verify-da-payload-against-header.js";
 
 type CapabilityCorpusEntry = {
   readonly label: string;

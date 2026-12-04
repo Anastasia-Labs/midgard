@@ -4,7 +4,7 @@ import type {
   Libp2pDaPeerConfig,
   Libp2pDaRole,
   Libp2pDaTransportConfig,
-} from "../../config.js";
+} from "../../config.committee-config.js";
 
 export type DaPeerRegistryEntry = {
   readonly peerId: string;

@@ -13,8 +13,8 @@ import { expect, it } from "vitest";
 import {
   verifyJourneyCorrectedScheduler,
   verifyJourneyCorrectedTail,
-  verifyJourneyProverReward,
-} from "./correction.js";
+} from "./correction.verify-journey-corrected-scheduler.js";
+import { verifyJourneyProverReward } from "./correction.verify-journey-correction.js";
 
 const headerHash = "a1".repeat(28);
 const successorHash = "b2".repeat(28);

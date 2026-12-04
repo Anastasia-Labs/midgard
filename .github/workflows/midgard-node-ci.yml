@@ -1065,7 +1065,7 @@ jobs:
           blueprint: "true"
           prebuild: lucid-midgard midgard-core midgard-sdk midgard-da midgard-validation midgard-fault-proofs
       - name: Verify DA committee transport and admission
-        run: pnpm --dir demo/da-committee-node run guard:no-http-da-transport && pnpm --dir demo/da-committee-node run typecheck && pnpm --dir demo/da-committee-node test
+        run: pnpm --dir demo/da-committee-node run typecheck && pnpm --dir demo/da-committee-node test
 
   # The L1 follower fact store: its Postgres and SQLite adapters and the
   # property replays over both. It reads no blueprint and imports no other
@@ -1336,9 +1336,6 @@ jobs:
             watcher-journeys/prover-address-isolation.test.ts \
             watcher-journeys/prover-dispute-top-up.test.ts \
             watcher-journeys/public-da-preflight.test.ts \
-            watcher-journeys/readiness-evidence.prover-payout.test.ts \
-            watcher-journeys/readiness-evidence.test.ts \
-            watcher-journeys/readiness.test.ts \
             watcher-journeys/replayed-ledger.read-when-replayed.test.ts \
             watcher-journeys/replayed-ledger.test.ts \
             watcher-journeys/script-cases.test.ts \

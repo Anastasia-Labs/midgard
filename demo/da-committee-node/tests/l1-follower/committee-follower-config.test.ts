@@ -22,7 +22,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import type { LoadedCommitteeConfig } from "../../src/config.js";
+import type { LoadedCommitteeConfig } from "../../src/config.committee-config.js";
 import {
   committeeL1FollowerPlan,
   committeeTracked,

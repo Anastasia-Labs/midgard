@@ -1,12 +1,12 @@
 import { identityFromSeedHex } from "@al-ft/midgard-core/da-libp2p-identity";
 import { describe, expect, it, vi } from "vitest";
 
-import type { availabilityResponderFromConfig } from "../src/availability/factory.js";
+import type { availabilityResponderFromConfig } from "../src/availability/factory.availability-responder-from-config.js";
 import { AvailabilityResponder } from "../src/availability/responder.js";
 import type { CommitteeL1Readiness } from "../src/l1/follower/l1-follower.js";
 import { openCommitteeNodeRuntime } from "../src/node-runtime.js";
 import { loadDaSigner } from "../src/signer.js";
-import type { CommitteeStore } from "../src/store.js";
+import type { CommitteeStore } from "../src/store.committee-store.js";
 import { promiseAdmissionFixture } from "./helpers/promise-admission.js";
 
 const seam = vi.hoisted(() => ({
@@ -27,17 +27,23 @@ vi.mock("../src/l1/follower/l1-follower.js", async (original) => ({
   ...(await original<typeof import("../src/l1/follower/l1-follower.js")>()),
   startCommitteeL1Follower: seam.follower,
 }));
-vi.mock("../src/availability/factory.js", async (original) => ({
-  ...(await original<typeof import("../src/availability/factory.js")>()),
-  availabilityResponderFromConfig: seam.factory,
-}));
+vi.mock(
+  "../src/availability/factory.availability-responder-from-config.js",
+  async (original) => ({
+    ...(await original<
+      typeof import("../src/availability/factory.availability-responder-from-config.js")
+    >()),
+    availabilityResponderFromConfig: seam.factory,
+  }),
+);
 vi.mock("../src/peer/coordinator.js", () => ({
   PeerSignatureCoordinator: class {
     publishSignature = seam.published;
   },
 }));
-vi.mock("../src/da/libp2p/index.js", async (original) => {
-  const real = await original<typeof import("../src/da/libp2p/index.js")>();
+vi.mock("../src/da/libp2p/DaLibp2pNode.js", async (original) => {
+  const real =
+    await original<typeof import("../src/da/libp2p/DaLibp2pNode.js")>();
   return {
     ...real,
     DaLibp2pNode: class {

@@ -10,7 +10,7 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { PromiseCapacityPoint } from "../availability/promise-capacity-evidence.js";
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import { FollowerPointBeyondRetentionError } from "../l1/follower/availability-reads.js";
 import type { CommitteeStore, StoreData } from "../store.committee-store.js";
 import { storedHeaderBlockTimeMs } from "./retention.block-time.js";

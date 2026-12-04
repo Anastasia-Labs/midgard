@@ -3,11 +3,11 @@ import { credentialToAddress } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import { RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY } from "../src/commands/e2e-release-finality-policy.js";
+import { createLocalKupmiosStateCorrectionAuthority } from "../src/commands/e2e-state-correction-local-authority.create-local-kupmios-state-correction-authority.js";
 import {
-  createLocalKupmiosStateCorrectionAuthority,
   type LocalKupmiosStateCorrectionSource,
   stateCorrectionValueDigest,
-} from "../src/commands/e2e-state-correction-local-authority.js";
+} from "../src/commands/e2e-state-correction-local-authority.fetch-json.js";
 
 /** The compiled deployment profile's release depth (10 live testing, 30 public). */
 export const RELEASE_DEPTH = DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth;

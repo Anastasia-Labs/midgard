@@ -5,7 +5,10 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { sha256 } from "@noble/hashes/sha2.js";
 
-import type { PayloadCountSet, PayloadRootSet } from "../domain.js";
+import type {
+  PayloadCountSet,
+  PayloadRootSet,
+} from "../domain.da-payload-record.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "../utils/hex.js";
 import {
   type DaPayloadCountSet,

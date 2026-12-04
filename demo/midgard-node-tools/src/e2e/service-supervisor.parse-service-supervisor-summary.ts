@@ -1,6 +1,7 @@
 import { type E2EEnvProvenance } from "mg-sequencer/e2e/env";
 
-import { redactArg, type RedactedCommand } from "./runner.js";
+import { type RedactedCommand } from "./runner.parse-child-process-cleanup.js";
+import { redactArg } from "./runner.parse-e2-estep.js";
 import {
   type HostProcessServiceSpec,
   type ServiceErrorClassification,

@@ -8,13 +8,13 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { vi } from "vitest";
 
-import { createDaConflictEvidenceGossipHandler } from "../src/committee-service.js";
-import type { Libp2pDaTransportConfig } from "../src/config.js";
+import { createDaConflictEvidenceGossipHandler } from "../src/committee-service.ingest-da-conflict-evidence.js";
+import type { Libp2pDaTransportConfig } from "../src/config.committee-config.js";
 import { DaGossip, type DaPubsubMessage } from "../src/da/libp2p/DaGossip.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
 import { createDaTopicAllowlist } from "../src/da/libp2p/DaTopics.js";
 import { loadDaSigner, signDaAttestation } from "../src/signer.js";
-import { type PostgresCommitteeStore } from "../src/store/postgres.js";
+import { type PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 
 export const DEPLOYMENT_FINGERPRINT = "ab".repeat(28);
 

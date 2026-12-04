@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 
 import { publishJourneyForcedOrder } from "./forced-order.js";
-import type { JourneyFaultPreparationInput } from "./staging.js";
+import type { JourneyFaultPreparationInput } from "./staging.decode-journey-retained-block.js";
 
 it.each([false, true])(
   "checkpoints and resumes a forced order with published mint reference=%s",

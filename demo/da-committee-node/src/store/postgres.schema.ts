@@ -1,4 +1,3 @@
-import type { SchemaSet } from "@al-ft/midgard-l1-follower";
 import type { Pool } from "pg";
 
 import type { PostgresStoreInstanceLock } from "./postgres.instance-lock.js";
@@ -255,16 +254,6 @@ BEGIN
 END
 $$;
 `;
-
-/**
- * The committee store schema as a schema set, for the schema lint
- * (`lintSchema`). The store does not run it through the follower's
- * `applySchemas`; see `COMMITTEE_STORE_TABLES_SQL`.
- */
-export const committeeStoreSchema: SchemaSet = {
-  namespace: "committee-store",
-  sql: COMMITTEE_STORE_TABLES_SQL,
-};
 
 /**
  * Creates the committee store schema. One multi-statement query runs in one

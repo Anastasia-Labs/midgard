@@ -3,10 +3,8 @@ import { makeFinalizedDeploymentManifestFixture } from "mg-sequencer/tests/helpe
 import { describe, expect, it, vi } from "vitest";
 
 import { RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY } from "../src/commands/e2e-release-finality-policy.js";
-import {
-  createLocalKupmiosStateCorrectionAuthority,
-  releaseEconomicsPolicyFromDeploymentManifest,
-} from "../src/commands/e2e-state-correction-local-authority.js";
+import { createLocalKupmiosStateCorrectionAuthority } from "../src/commands/e2e-state-correction-local-authority.create-local-kupmios-state-correction-authority.js";
+import { releaseEconomicsPolicyFromDeploymentManifest } from "../src/commands/e2e-state-correction-local-authority.fetch-json.js";
 import {
   acceptedTip,
   economicsPolicy,

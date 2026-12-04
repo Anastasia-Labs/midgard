@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { promiseSignatureResourceReserve } from "../src/availability/promise-signature-resource-reserve.js";
-import { CommitteeService } from "../src/committee-service.js";
+import { CommitteeService } from "../src/committee-service.committee-service.js";
 import type { AttestationCoordinator } from "../src/coordinator/coordinator.js";
-import type { DaSignatureRecord } from "../src/domain.js";
+import type { DaSignatureRecord } from "../src/domain.da-payload-record.js";
 import { loadDaSigner } from "../src/signer.js";
 import { promiseAdmissionFixture } from "./helpers/promise-admission.js";
 

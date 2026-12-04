@@ -12,13 +12,15 @@ import {
   GENERIC_JOURNEY_PLAN,
   genericJourneyTiming,
   healthyJourneyReplayTiming,
-  journeyExecutionTiming,
   journeyTimingForCategory,
-  readJourneyExecutionTiming,
-  readJourneyTiming,
   stackStagingShiftCover,
   stackStagingShiftWorkMs,
-} from "./journey-timing.js";
+} from "./journey-timing.journey-timing-for-plan.js";
+import {
+  journeyExecutionTiming,
+  readJourneyExecutionTiming,
+  readJourneyTiming,
+} from "./journey-timing.read-journey-timing-tip.js";
 
 const preprod = {
   slotLengthSeconds: 1,

@@ -18,7 +18,7 @@ import { redactDaBondPoolEnv } from "./da-bond-pool-committee-process.js";
 import type {
   DaBondCliSubmitEvidence,
   DaBondPoolProcessRun,
-} from "./da-bond-pool-process-evidence.js";
+} from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 /** The variable `da-bond top-up --wallet-seed-env` names. */
 export const DA_BOND_JOURNEY_WALLET_ENV = "DA_BOND_JOURNEY_WALLET_SEED";

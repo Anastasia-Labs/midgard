@@ -6,7 +6,7 @@ import {
 } from "@al-ft/midgard-core/deployment-profile";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { stackAbsorbWithinMs } from "./journey-timing.js";
+import { stackAbsorbWithinMs } from "./journey-timing.stack-limit.js";
 import { ensureStackVerifiedPredecessor } from "./stack-verified-predecessor.js";
 import {
   drillDirectories,

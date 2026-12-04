@@ -1,6 +1,6 @@
 import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 
-import type { StateQueueHeaderRecord } from "../domain.js";
+import type { StateQueueHeaderRecord } from "../domain.da-payload-record.js";
 import type {
   CommitteeRetirementGuard,
   CommitteeRetirementPort,
