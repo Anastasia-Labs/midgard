@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseWatcherConfig } from "../../src/runtime/config.js";
+import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { WatcherPermanentRefusalError } from "../../src/runtime/permanent-refusal.js";
 import { createWatcherStartupProgress } from "../../src/runtime/startup-progress.js";
 import { prepareWatcherRuntimeAuthority } from "../../src/runtime/watcher-runtime.prepare-authority.js";

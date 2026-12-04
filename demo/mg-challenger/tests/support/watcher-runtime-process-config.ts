@@ -7,10 +7,10 @@ import { h32 } from "@al-ft/midgard-test-support/hex";
 
 import { WATCHER_CONFIG_SCHEMA_VERSION } from "../../src/runtime/config.watcher-config.js";
 import {
-  parseWatcherProcessConfig,
   WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
   type WatcherProcessConfig,
-} from "../../src/runtime/process-config.js";
+} from "../../src/runtime/process-config.fault-proof-infrastructure.js";
+import { parseWatcherProcessConfig } from "../../src/runtime/process-config.parse-watcher-process-config.js";
 import {
   computeWatcherRuleBundleCommitment,
   makeWatcherCanonicalRuleBundle,

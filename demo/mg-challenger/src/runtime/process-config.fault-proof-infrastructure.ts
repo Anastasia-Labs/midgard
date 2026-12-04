@@ -5,7 +5,10 @@ import {
   recordKeyMismatch,
 } from "@al-ft/midgard-core/narrowing";
 
-import { type WatcherConfig, type WatcherWalletKeySource } from "./config.js";
+import {
+  type WatcherConfig,
+  type WatcherWalletKeySource,
+} from "./config.watcher-config.js";
 
 export const WATCHER_PROCESS_CONFIG_SCHEMA_VERSION =
   "midgard-watcher-production-process-config-v1" as const;

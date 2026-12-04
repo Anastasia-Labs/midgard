@@ -17,11 +17,11 @@ import {
   type BridgeDependencies,
   type WatcherFaultDecisionBridge,
 } from "./fault-decision-bridge.selected-target.js";
+import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.create-journal.js";
 import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
-import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.js";
 import { assertWatcherFaultProofApplication } from "./fault-proof-application.build-common-infrastructure.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import type { WatcherFaultProofApplication } from "./fault-proof-application.production-dependencies.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import {
   watcherFaultProofDeadline,
   type WatcherFaultProofSupervisor,

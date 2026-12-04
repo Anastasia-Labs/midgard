@@ -10,7 +10,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { WatcherProcessConfig } from "../runtime/process-config.js";
+import type { WatcherProcessConfig } from "../runtime/process-config.fault-proof-infrastructure.js";
 import type { WatcherAvailabilityAction } from "./action.js";
 import { minimumWatcherAvailabilityChange } from "./runtime.protocol-parameter-refresh.js";
 import {

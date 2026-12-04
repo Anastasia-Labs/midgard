@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 
 import { createOwnThreadCanceller } from "@al-ft/midgard-fault-proofs/own-thread-cancel";
 
-import type { WatcherConfig } from "../runtime/config.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { watcherDeploymentAppliedScriptHashes } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import {
   bindWatcherDeploymentAuthority,

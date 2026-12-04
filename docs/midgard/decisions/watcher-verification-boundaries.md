@@ -67,9 +67,9 @@ and review are not acceptance artifacts.
 
 ## Implementation anchors
 
-- [Runtime composition](../../../demo/mg-challenger/src/runtime/watcher-runtime.ts)
-  and [configuration](../../../demo/mg-challenger/src/runtime/config.ts).
+- [Runtime composition](../../../demo/mg-challenger/src/runtime/watcher-runtime.create-watcher-runtime.ts)
+  and [configuration](../../../demo/mg-challenger/src/runtime/config.parse-watcher-config.ts).
 - [L1 follower runtime](../../../demo/midgard-replica/src/l1-follower/follower-runtime.ts);
   it replaced the trusted-head authority and the rollback engine, both deleted.
-- [Workflow installation](../../../demo/mg-challenger/src/fault-proofs/fault-proof-application.ts).
+- [Workflow installation](../../../demo/mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts).
 - [Slash/reward checks](../../../onchain/aiken/lib/midgard/operator-directory.ak).

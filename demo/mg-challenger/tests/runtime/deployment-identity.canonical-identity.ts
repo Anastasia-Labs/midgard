@@ -26,7 +26,7 @@ import {
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { validatorToScriptHash } from "@lucid-evolution/lucid";
 
-import { type WatcherDeploymentIdentityPolicy } from "../../src/runtime/deployment-identity.js";
+import { type WatcherDeploymentIdentityPolicy } from "../../src/runtime/deployment-identity.catalogue-category-to-contract.js";
 import {
   canonicalFraudProofCatalogueFixture,
   positionalContractScriptCbor,

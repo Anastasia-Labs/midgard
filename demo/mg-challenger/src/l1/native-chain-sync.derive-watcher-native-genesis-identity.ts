@@ -3,7 +3,7 @@ import {
   readNativeLedgerGenesis,
 } from "@al-ft/midgard-l1-follower/native-reward-account";
 
-import type { WatcherConfig } from "../runtime/config.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 
 export type WatcherNativeNodeConfig = Pick<
   WatcherConfig,

@@ -11,7 +11,7 @@ import type {
   WatcherProofCompletionMarker,
   WatcherProofVerifiedCompletion,
 } from "./fault-proof-objective-table.js";
-import type { WatcherFaultProofDeadline } from "./fault-proof-supervisor.js";
+import type { WatcherFaultProofDeadline } from "./fault-proof-supervisor.validate-job.js";
 import type { WatcherDecisionHold } from "./watcher-decision-hold.js";
 
 export type WatcherFaultProofProgressRequest = Readonly<{

@@ -10,7 +10,7 @@ import { assertWatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica
 import { Header, StateQueueNode } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";
 import type { WatcherProofCleanupFailure } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";

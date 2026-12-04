@@ -10,7 +10,7 @@ import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
 import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import { createWatcherProofObjectiveCleanup } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
 import {
@@ -52,7 +52,7 @@ export type {
 } from "./fault-proof-progress-authority.types.js";
 import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
-import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.js";
+import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.create-journal.js";
 
 type Objective = {
   decision: HeaderFaultDecision;

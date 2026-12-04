@@ -10,15 +10,11 @@ import {
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
-import {
-  loadWatcherSecretText,
-  type WatcherProcessConfig,
-} from "../runtime/process-config.js";
-import {
-  bindWatcherL1AvailabilityPayloadSource,
-  createWatcherRetainedDaRuntime,
-} from "../storage/retained-da-runtime.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
+import { type WatcherProcessConfig } from "../runtime/process-config.fault-proof-infrastructure.js";
+import { loadWatcherSecretText } from "../runtime/process-config.parse-watcher-process-config.js";
+import { createWatcherRetainedDaRuntime } from "../storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
+import { bindWatcherL1AvailabilityPayloadSource } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import {
   orderWatcherAvailabilityActions,
   selectWatcherAvailabilityActions,

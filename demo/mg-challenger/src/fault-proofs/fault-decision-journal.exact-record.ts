@@ -7,7 +7,7 @@ import {
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 
 export const WATCHER_FAULT_DECISION_JOURNAL_SCHEMA_VERSION =
   "midgard-watcher-production-fault-decision-journal-v1" as const;

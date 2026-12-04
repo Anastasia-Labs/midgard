@@ -1,7 +1,7 @@
 import { isFinal } from "@al-ft/midgard-l1-follower/heads";
 
 import { MAX_RECORDS as MAX_DECISIONS } from "./fault-decision-journal.exact-record.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
 import {
   WatcherJournalCapacityError,

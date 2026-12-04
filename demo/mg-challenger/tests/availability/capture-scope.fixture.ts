@@ -3,7 +3,7 @@ import type * as SDK from "@al-ft/midgard-sdk/da";
 import { beforeEach, vi } from "vitest";
 
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
 import {
   availabilityFollowerIo,
   availabilityFollowerL1,
@@ -22,9 +22,12 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
 vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation: () => undefined,
 }));
-vi.mock("../../src/runtime/deployment-identity.js", () => ({
-  assertVerifiedWatcherDeploymentIdentity: () => undefined,
-}));
+vi.mock(
+  "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js",
+  () => ({
+    assertVerifiedWatcherDeploymentIdentity: () => undefined,
+  }),
+);
 
 export const io = { ...availabilityFollowerIo(), snapshot: sdk.snapshot };
 export const l1 = availabilityFollowerL1(io);

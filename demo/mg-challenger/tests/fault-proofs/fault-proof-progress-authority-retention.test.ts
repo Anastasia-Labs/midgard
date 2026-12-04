@@ -20,19 +20,22 @@ import {
 // release calls are under test.
 const journalState = vi.hoisted(() => ({ headers: [] as string[] }));
 const digestOf = (headerHash: string): string => headerHash.padEnd(64, "d");
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", () => ({
-  openWatcherFaultDecisionJournal: async () => ({
-    readAll: async () =>
-      journalState.headers.map((headerHash) => ({
-        decision: {
-          decision: "fault_detected",
-          category: "doubleSpend",
-          headerHash,
-          decisionDigest: digestOf(headerHash),
-        },
-      })),
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  () => ({
+    openWatcherFaultDecisionJournal: async () => ({
+      readAll: async () =>
+        journalState.headers.map((headerHash) => ({
+          decision: {
+            decision: "fault_detected",
+            category: "doubleSpend",
+            headerHash,
+            decisionDigest: digestOf(headerHash),
+          },
+        })),
+    }),
   }),
-}));
+);
 const hubOraclePolicyId = "ab".repeat(28);
 /** A verified completion of the objective at `confirmationDepth`. */
 const doneAt = (headerHash: string, confirmationDepth: number) => ({

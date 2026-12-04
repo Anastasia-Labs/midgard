@@ -34,12 +34,15 @@ import { progressObservation } from "../support/fault-proof-progress-observation
 import { landedRemoval } from "../support/landed-removal.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
 
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => ({
-  ...(await load<
-    typeof import("../../src/fault-proofs/fault-proof-application.js")
-  >()),
-  WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-}));
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => ({
+    ...(await load<
+      typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+    >()),
+    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+  }),
+);
 
 const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => {

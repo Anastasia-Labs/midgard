@@ -32,10 +32,8 @@ import {
   closeWatcherJournalDatabase,
   WATCHER_JOURNAL_DATABASE_FILE,
 } from "../../src/fault-proofs/watcher-journal-database.js";
-import {
-  parseWatcherProcessConfig,
-  WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
-} from "../../src/runtime/process-config.js";
+import { WATCHER_PROCESS_CONFIG_SCHEMA_VERSION } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
+import { parseWatcherProcessConfig } from "../../src/runtime/process-config.parse-watcher-process-config.js";
 import type { WatcherRuntime } from "../../src/runtime/watcher-runtime.launch-checks.js";
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
 import { createEmulatorChainTransport } from "../support/emulator-chain-transport.js";

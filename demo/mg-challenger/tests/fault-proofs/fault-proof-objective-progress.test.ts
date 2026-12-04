@@ -19,7 +19,7 @@ import {
 import { WORKFLOW_RUNNER_FACTORIES } from "@al-ft/midgard-fault-proofs/workflow/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.js";
+import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.create-journal.js";
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { createWatcherFaultProofExecution } from "../../src/fault-proofs/fault-proof-execution.js";
 import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-objective-table.js";
@@ -49,33 +49,39 @@ import { registerLateStartTests } from "./fault-proof-objective-progress.late-st
 const finishControl = vi.hoisted(() => ({
   beforeDecisionRead: async (): Promise<void> => undefined,
 }));
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-decision-journal.js")
-    >();
-  return {
-    ...actual,
-    openWatcherFaultDecisionJournal: async (
-      input: Parameters<typeof actual.openWatcherFaultDecisionJournal>[0],
-    ) => {
-      const journal = await actual.openWatcherFaultDecisionJournal(input);
-      return {
-        ...journal,
-        readAll: async () => {
-          await finishControl.beforeDecisionRead();
-          return await journal.readAll();
-        },
-      };
-    },
-  };
-});
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => ({
-  ...(await load<
-    typeof import("../../src/fault-proofs/fault-proof-application.js")
-  >()),
-  WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-}));
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  async (load) => {
+    const actual =
+      await load<
+        typeof import("../../src/fault-proofs/fault-decision-journal.create-journal.js")
+      >();
+    return {
+      ...actual,
+      openWatcherFaultDecisionJournal: async (
+        input: Parameters<typeof actual.openWatcherFaultDecisionJournal>[0],
+      ) => {
+        const journal = await actual.openWatcherFaultDecisionJournal(input);
+        return {
+          ...journal,
+          readAll: async () => {
+            await finishControl.beforeDecisionRead();
+            return await journal.readAll();
+          },
+        };
+      },
+    };
+  },
+);
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => ({
+    ...(await load<
+      typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+    >()),
+    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+  }),
+);
 const releases: (() => void)[] = [];
 const deferred = () => {
   let resolve!: () => void;

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import {
-  parseWatcherConfig,
   parseWatcherConfigJson,
   parseWatcherStrictJsonValue,
+} from "../../src/runtime/config.strict-json-reader.js";
+import {
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
-} from "../../src/runtime/config.js";
+} from "../../src/runtime/config.watcher-config.js";
 import {
   PEER_A,
   rejected,

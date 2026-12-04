@@ -1,4 +1,4 @@
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 
 /**
  * A proof objective the watcher holds by name: it takes no new work, the

@@ -45,14 +45,14 @@ import {
 } from "@lucid-evolution/lucid";
 
 import type { WatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
-import type { WatcherConfig } from "../runtime/config.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 import type { VerifiedWatcherDeploymentAuthority } from "../runtime/deployment-authority.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import type { WatcherDecisionReadiness } from "../runtime/watcher-runtime.decision-driver.js";
 import type {
   WatcherRetainedDaRuntimeOptions,
   WatcherRetainedDaTransportStatus,
-} from "../storage/retained-da-runtime.js";
+} from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import type { WatcherFaultDetectorAlert } from "./fault-detector-isolation.js";
 import type { WatcherProofMaterialsViews } from "./proof-materials-views.js";
 import type { WatcherReplayedLedger } from "./replayed-ledger.js";

@@ -5,7 +5,7 @@ import type {
 } from "@al-ft/midgard-replica/state-queue";
 import type { DaAvailabilityChallengeStatus } from "@al-ft/midgard-sdk/core";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import {
   createWatcherOperationsObservability,
   type WatcherVerificationDiagnostic,

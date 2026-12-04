@@ -8,11 +8,11 @@ import { h28 } from "@al-ft/midgard-test-support/hex";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { WatcherPermanentRefusalError } from "../../src/runtime/permanent-refusal.js";
+import { WATCHER_PROCESS_CONFIG_SCHEMA_VERSION } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 import {
   loadWatcherProcessConfigFile,
   parseWatcherProcessConfig,
-  WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
-} from "../../src/runtime/process-config.js";
+} from "../../src/runtime/process-config.parse-watcher-process-config.js";
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
 import { freeOperationsEndpoint } from "../support/free-port.js";
 import {

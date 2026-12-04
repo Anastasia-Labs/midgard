@@ -5,7 +5,7 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import type {
   WatcherFaultProofExecution,
   WatcherFaultProofExecutionAdmission,

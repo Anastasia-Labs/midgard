@@ -5,8 +5,8 @@ import type {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createWatcherAvailabilityRuntime } from "../../src/availability/runtime.create-watcher-availability-runtime.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
-import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
+import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 
 // The same isolation as runtime.test.ts: real serialized reconciliation, no
 // wallet, source admission or chain I/O.
@@ -40,19 +40,28 @@ vi.mock("@lucid-evolution/lucid", async (original) => ({
 vi.mock("@lucid-evolution/scalus-uplc", () => ({
   createScalusEvaluator: () => ({}),
 }));
-vi.mock("../../src/runtime/process-config.js", () => ({
-  loadWatcherSecretText: async () => "seed",
-}));
+vi.mock(
+  "../../src/runtime/process-config.parse-watcher-process-config.js",
+  () => ({
+    loadWatcherSecretText: async () => "seed",
+  }),
+);
 vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation() {},
 }));
-vi.mock("../../src/storage/retained-da-runtime.js", () => ({
-  createWatcherRetainedDaRuntime: async () => ({
-    sources: [{ sourceId: "public", fetchPayloadByHeaderHash: io.payload }],
-    async close() {},
+vi.mock(
+  "../../src/storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js",
+  () => ({
+    createWatcherRetainedDaRuntime: async () => ({
+      sources: [{ sourceId: "public", fetchPayloadByHeaderHash: io.payload }],
+      async close() {},
+    }),
   }),
-  bindWatcherL1AvailabilityPayloadSource: () => ({ close() {} }),
-}));
+);
+vi.mock(
+  "../../src/storage/retained-da-runtime.retained-da-request-permits.js",
+  () => ({ bindWatcherL1AvailabilityPayloadSource: () => ({ close() {} }) }),
+);
 vi.mock("../../src/availability/deployment.js", async () => {
   const support = await import("../support/availability-challenge-fixture.js");
   return {

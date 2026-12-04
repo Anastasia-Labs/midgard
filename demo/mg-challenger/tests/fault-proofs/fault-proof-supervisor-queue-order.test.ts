@@ -8,16 +8,19 @@ import { unsafeCreateWatcherFaultProofSupervisorForTest } from "../../src/fault-
 import { waitForFaultProofSupervisorIdle } from "../support/fault-proof-supervisor-idle.js";
 
 // The installed scope is narrowed to one family for this file only.
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-proof-application.js")
-    >();
-  return {
-    ...actual,
-    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-  };
-});
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => {
+    const actual =
+      await load<
+        typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+      >();
+    return {
+      ...actual,
+      WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+    };
+  },
+);
 
 const latestSafeStartOffsetMs =
   MIDGARD_RETENTION_WINDOW.maturityMs -

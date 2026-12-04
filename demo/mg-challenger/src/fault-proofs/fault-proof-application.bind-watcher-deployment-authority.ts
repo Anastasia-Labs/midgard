@@ -9,8 +9,8 @@ import { type LucidEvolution } from "@lucid-evolution/lucid";
 import type {
   WatcherConfig,
   WatcherWalletKeySource,
-} from "../runtime/config.js";
-import { type WatcherWorkflowInfrastructure } from "../storage/retained-da-runtime.js";
+} from "../runtime/config.watcher-config.js";
+import { type WatcherWorkflowInfrastructure } from "../storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
 import {
   canonicalAbsolutePath,
   exactKeys,

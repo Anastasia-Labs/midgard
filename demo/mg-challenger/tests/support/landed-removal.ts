@@ -19,8 +19,8 @@ import {
   type FraudProofRawL1Snapshot,
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 
-import type { WatcherFaultProofApplication } from "../../src/fault-proofs/fault-proof-application.js";
-import { watcherDeploymentReleaseEconomicsAuthority } from "../../src/runtime/deployment-identity.js";
+import type { WatcherFaultProofApplication } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
+import { watcherDeploymentReleaseEconomicsAuthority } from "../../src/runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import {
   type classifiedDoubleSpend,
   deploymentIdentity,

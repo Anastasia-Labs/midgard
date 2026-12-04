@@ -28,8 +28,8 @@ import {
   WatcherFaultDecisionRetired,
   type WatcherFaultDecisionTarget,
 } from "./fault-decision-bridge.selected-target.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
-import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
+import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.validate-job.js";
 
 export const createBridge = (input: {
   readonly application: BridgeApplication;

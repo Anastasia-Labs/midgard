@@ -3,7 +3,7 @@ import { RetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/t
 import { FraudProofL1RefusedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { describe, expect, it } from "vitest";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import { harness as anyTimeHarness } from "./fault-decision-bridge.harness.js";
 import {

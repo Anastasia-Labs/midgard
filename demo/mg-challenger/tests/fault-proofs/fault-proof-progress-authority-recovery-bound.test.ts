@@ -30,22 +30,25 @@ const decisionOf = (headerHash: string) => ({
   headerHash,
   decisionDigest: digestOf(headerHash),
 });
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", () => ({
-  openWatcherFaultDecisionJournal: async () => ({
-    readAll: async () =>
-      journalState.headers.map((headerHash) => ({
-        decision: decisionOf(headerHash),
-      })),
-    read: async (digest: string) => {
-      const headerHash = journalState.headers.find(
-        (header) => digestOf(header) === digest,
-      );
-      return headerHash === undefined
-        ? undefined
-        : { decision: decisionOf(headerHash) };
-    },
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  () => ({
+    openWatcherFaultDecisionJournal: async () => ({
+      readAll: async () =>
+        journalState.headers.map((headerHash) => ({
+          decision: decisionOf(headerHash),
+        })),
+      read: async (digest: string) => {
+        const headerHash = journalState.headers.find(
+          (header) => digestOf(header) === digest,
+        );
+        return headerHash === undefined
+          ? undefined
+          : { decision: decisionOf(headerHash) };
+      },
+    }),
   }),
-}));
+);
 
 const hubOraclePolicyId = "ab".repeat(28);
 /** The deployment's k comes from the follower behind the retention. */

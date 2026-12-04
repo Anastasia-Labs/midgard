@@ -28,9 +28,9 @@ import { createWorkflowObjectiveWallet } from "@al-ft/midgard-fault-proofs/workf
 import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { describe, expect, it, vi } from "vitest";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
 import {
   createWatcherOperationsObservability,
   type WatcherOperationsSink,

@@ -1,6 +1,6 @@
 import { expect, vi } from "vitest";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 
 export const waitForFaultProofSupervisorIdle = async (
   supervisor: WatcherFaultProofSupervisor,

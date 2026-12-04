@@ -57,14 +57,17 @@ vi.mock("@al-ft/midgard-fault-proofs", async (importOriginal) => ({
   assertWorkflowActuationPermitIdentity: ({ permit }: { permit: object }) =>
     permit,
 }));
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", () => ({
-  openWatcherFaultDecisionJournal: async () => ({
-    readAll: async () =>
-      journalState.headers.map((headerHash) => ({
-        decision: decisionOf(headerHash),
-      })),
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  () => ({
+    openWatcherFaultDecisionJournal: async () => ({
+      readAll: async () =>
+        journalState.headers.map((headerHash) => ({
+          decision: decisionOf(headerHash),
+        })),
+    }),
   }),
-}));
+);
 const hubOraclePolicyId = "ab".repeat(28);
 const decisionOf = (headerHash: string) => ({
   decision: "fault_detected",

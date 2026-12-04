@@ -11,8 +11,8 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/identity";
 import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";
 import {
   isBeyondWatcherRollbackRecovery,

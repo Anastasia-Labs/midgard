@@ -29,7 +29,7 @@ import { validatorToScriptHash } from "@lucid-evolution/lucid";
 import {
   type WatcherDeploymentIdentityPolicy,
   type WatcherDeploymentTrustRoot,
-} from "../../src/runtime/deployment-identity.js";
+} from "../../src/runtime/deployment-identity.catalogue-category-to-contract.js";
 import {
   canonicalFraudProofCatalogueFixture,
   positionalContractScriptCbor,

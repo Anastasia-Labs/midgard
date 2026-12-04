@@ -10,10 +10,8 @@ import {
   refusePermanently,
   WatcherPermanentRefusalError,
 } from "./permanent-refusal.js";
-import {
-  loadWatcherSecretText,
-  type WatcherProcessConfig,
-} from "./process-config.js";
+import { type WatcherProcessConfig } from "./process-config.fault-proof-infrastructure.js";
+import { loadWatcherSecretText } from "./process-config.parse-watcher-process-config.js";
 import { createWatcherStartupProgress } from "./startup-progress.js";
 import {
   prepareJournalDirectory,

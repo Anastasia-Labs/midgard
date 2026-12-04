@@ -16,7 +16,7 @@ import type { WatcherOperationsSink } from "../runtime/operations-observability.
 import type {
   WatcherCompletedFaultProofVerification,
   WatcherFaultProofApplication,
-} from "./fault-proof-application.js";
+} from "./fault-proof-application.production-dependencies.js";
 import {
   holdWatcherFaultProofOnReplay,
   l1RefusalOf,
@@ -36,7 +36,7 @@ import {
 import type {
   WatcherFaultProofDeadline,
   WatcherFaultProofJob,
-} from "./fault-proof-supervisor.js";
+} from "./fault-proof-supervisor.validate-job.js";
 import { isWatcherProofDecisionMissingError } from "./watcher-decision-hold.js";
 
 /** Chosen by the supervisor for one run. */

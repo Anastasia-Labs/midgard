@@ -203,8 +203,8 @@ The nested watcher configuration uses `midgard-watcher-config-v1`. A nested
 configuration by itself is not a complete CLI process configuration.
 
 The exact schemas and validation rules live in
-[src/runtime/process-config.ts](src/runtime/process-config.ts) and
-[src/runtime/config.ts](src/runtime/config.ts). Unknown/missing fields fail
+[src/runtime/process-config.parse-watcher-process-config.ts](src/runtime/process-config.parse-watcher-process-config.ts) and
+[src/runtime/config.parse-watcher-config.ts](src/runtime/config.parse-watcher-config.ts). Unknown/missing fields fail
 closed. Process configuration binds deployment identity, durable storage,
 transports, proof funding, and operational endpoints.
 Keep secrets in the supported environment/file references.
@@ -527,10 +527,10 @@ measurement does not establish a public-network deadline guarantee. See the
 ## Source and verification map
 
 - [CLI](src/cli.ts) and [command lifecycle](src/runtime/scaffold.ts).
-- [Runtime composition](src/runtime/watcher-runtime.ts).
+- [Runtime composition](src/runtime/watcher-runtime.create-watcher-runtime.ts).
 - [Installed proof categories](../midgard-fault-proofs/src/workflow/family-application-registry.ts):
   the family application registry's keys are the installed set. The
-  [watcher application](src/fault-proofs/fault-proof-application.ts) derives
+  [watcher application](src/fault-proofs/fault-proof-application.production-dependencies.ts) derives
   `WATCHER_INSTALLED_WORKFLOW_CATEGORIES` from them in catalogue order and
   names no family itself. Installation is source scope only, not live
   acceptance.

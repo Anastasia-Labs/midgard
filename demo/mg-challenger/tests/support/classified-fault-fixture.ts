@@ -21,9 +21,9 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { CML } from "@lucid-evolution/lucid";
 
-import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.js";
+import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.create-journal.js";
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
-import { watcherDeploymentReleaseFinalityAuthority } from "../../src/runtime/deployment-identity.js";
+import { watcherDeploymentReleaseFinalityAuthority } from "../../src/runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import { makeWatcherDeploymentAuthorityFixture } from "./deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 import { testStorageRoot } from "./test-storage-root.js";
 

@@ -32,7 +32,7 @@ import {
 import {
   createWatcherRetainedDaRuntimeOwner,
   createWatcherWorkflowRuntimeLoader,
-} from "../storage/retained-da-runtime.js";
+} from "../storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
 import {
   admitInfrastructure,
   bindWatcherDeploymentAuthority,

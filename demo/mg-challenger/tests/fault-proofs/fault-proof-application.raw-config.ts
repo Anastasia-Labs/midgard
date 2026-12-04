@@ -13,13 +13,13 @@ import {
 } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
-import {
-  type WatcherFaultProofApplicationDependencies,
-  type WatcherFaultProofInfrastructureAuthority,
-} from "../../src/fault-proofs/fault-proof-application.js";
 import type {
   WatcherFaultProofL1,
   WatcherFaultProofStartupInvocation,
+} from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
+import {
+  type WatcherFaultProofApplicationDependencies,
+  type WatcherFaultProofInfrastructureAuthority,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { WATCHER_CONFIG_SCHEMA_VERSION } from "../../src/runtime/config.watcher-config.js";

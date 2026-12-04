@@ -1,4 +1,4 @@
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofJob } from "./fault-proof-supervisor.validate-job.js";
 
 /**

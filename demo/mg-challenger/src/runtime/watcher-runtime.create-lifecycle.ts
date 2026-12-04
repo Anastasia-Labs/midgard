@@ -1,12 +1,12 @@
 import { FOLLOWER_TRANSIENT_EXHAUSTED } from "@al-ft/midgard-l1-follower";
 import { type WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 
-import { type WatcherAvailabilityRuntime } from "../availability/runtime.js";
+import { type WatcherAvailabilityRuntime } from "../availability/runtime.release-watcher-availability-workflows.js";
 import {
   type WatcherFaultProofApplication,
   type WatcherFaultProofStartupReadiness,
-} from "../fault-proofs/fault-proof-application.js";
-import { type WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
+} from "../fault-proofs/fault-proof-application.production-dependencies.js";
+import { type WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import { type WatcherOperationsHttpServer } from "./operations-http.js";
 import { type WatcherDecisionDriver } from "./watcher-runtime.decision-driver.js";
 import {

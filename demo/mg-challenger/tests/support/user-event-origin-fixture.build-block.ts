@@ -8,7 +8,7 @@ import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import { decodeBlock } from "@al-ft/midgard-l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
-import { type WatcherUserEventScriptBinding } from "../../src/runtime/deployment-identity.js";
+import { type WatcherUserEventScriptBinding } from "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
   type MadeOriginDeployment,
   makeConfig,

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
 import { deriveWatcherDaBondPoolObservation } from "../../src/availability/pool-observation.js";
 import { createWatcherL1AvailabilityPayloadSource } from "../../src/availability/published-payload.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
 import {
   DA_BOND_POOL_ADDRESS,
   DA_BOND_POOL_POLICY_ID,
@@ -40,9 +40,12 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
 vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation: () => undefined,
 }));
-vi.mock("../../src/runtime/deployment-identity.js", () => ({
-  assertVerifiedWatcherDeploymentIdentity: () => undefined,
-}));
+vi.mock(
+  "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js",
+  () => ({
+    assertVerifiedWatcherDeploymentIdentity: () => undefined,
+  }),
+);
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 const identity = {

@@ -7,16 +7,19 @@ import { makeWatcherDeploymentAuthorityFixture } from "../support/deployment-aut
 
 // The jobs here are double spends, so the installed
 // scope is narrowed to that family for this file only.
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-proof-application.js")
-    >();
-  return {
-    ...actual,
-    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-  };
-});
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => {
+    const actual =
+      await load<
+        typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+      >();
+    return {
+      ...actual,
+      WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+    };
+  },
+);
 
 const directories: string[] = [];
 afterEach(async () => {

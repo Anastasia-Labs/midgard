@@ -7,7 +7,7 @@ import { CML, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WatcherDaBondPoolObservation } from "../../src/availability/pool-observation.js";
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import {
   createWatcherOperationsObservability,
   watcherDaBondPoolReadFailureReporter,

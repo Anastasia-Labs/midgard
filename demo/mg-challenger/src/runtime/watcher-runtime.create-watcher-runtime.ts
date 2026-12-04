@@ -17,8 +17,8 @@ import type {
 import { createWatcherFaultDecisionBridge } from "../fault-proofs/fault-decision-bridge.create-watcher-fault-decision-bridge.js";
 import type { WatcherFaultDecisionBridge } from "../fault-proofs/fault-decision-bridge.selected-target.js";
 import { validateWatcherFaultDecisionJournalConfiguration } from "../fault-proofs/fault-decision-journal.create-journal.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.js";
 import type { WatcherFaultProofApplication } from "../fault-proofs/fault-proof-application.production-dependencies.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.production-dependencies.js";
 import { createWatcherFaultProofExecution } from "../fault-proofs/fault-proof-execution.js";
 import {
   createWatcherFaultProofSupervisor,
@@ -35,15 +35,15 @@ import {
   watcherComputationThreadPolicyId,
   watcherFollowedScripts,
 } from "../l1-follower/deployment-follower.js";
-import { bindWatcherRetainedDaOperations } from "../storage/retained-da-runtime.js";
 import type { WatcherRetainedDaOperationsBinding } from "../storage/retained-da-runtime.retained-da-request-permits.js";
+import { bindWatcherRetainedDaOperations } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import { assertWatcherL1SlotConfigMatchesDeployment } from "./custom-network.js";
 import {
   readWatcherUserEventScriptBinding,
   verifyWatcherUserEventScriptBinding,
-  watcherDeploymentAvailabilityChallengeAuthorityOptional,
-} from "./deployment-identity.js";
+} from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDeploymentProtocolScriptAuthority } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
+import { watcherDeploymentAvailabilityChallengeAuthorityOptional } from "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import {
   watcherDeploymentAppliedScriptHashes,
   watcherDeploymentReleaseFinalityPolicy,
@@ -59,7 +59,7 @@ import {
   refusePermanently,
   WatcherPermanentRefusalError,
 } from "./permanent-refusal.js";
-import type { WatcherProcessConfig } from "./process-config.js";
+import type { WatcherProcessConfig } from "./process-config.fault-proof-infrastructure.js";
 import type { WatcherStartupOperations } from "./startup-operations.js";
 import type { WatcherStartup } from "./startup-progress.js";
 import { closeWatcherAllocatedResources } from "./watcher-runtime.close-allocated-resources.js";

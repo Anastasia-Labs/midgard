@@ -35,7 +35,7 @@ import {
   readWatcherOwnThreadPage,
   type WatcherOwnThread,
 } from "../l1-follower/own-thread-reads.js";
-import type { WatcherFaultProofApplication } from "./fault-proof-application.js";
+import type { WatcherFaultProofApplication } from "./fault-proof-application.production-dependencies.js";
 
 /** A thread of ours due for reclaim whose latest cancel did not go out. */
 export const FAULT_PROOF_OWN_THREAD_UNRECLAIMED =

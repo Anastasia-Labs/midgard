@@ -1,7 +1,7 @@
-import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import { NO_WATCHER_REPLAY_REFUSALS } from "../fault-proofs/replay-refusals.js";
 import { watcherDecisionHoldReason } from "../fault-proofs/watcher-decision-hold.js";
-import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.js";
+import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import { countWatcherReadinessReasons } from "./operations-observability.count-readiness-reasons.js";
 import { handleWatcherOperationsHttpRequest } from "./operations-observability.handle-http-request.js";
 import {

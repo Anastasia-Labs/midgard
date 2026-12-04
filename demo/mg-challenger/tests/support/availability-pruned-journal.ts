@@ -18,7 +18,7 @@ import { CML } from "@lucid-evolution/lucid";
 
 import { reconcileWatcherAvailabilityJournal } from "../../src/availability/journal-pins.js";
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
 import {
   type harness,
   okValue,

@@ -1,7 +1,7 @@
 import type {
   WatcherFaultProofSupervisor,
   WatcherFaultProofSupervisorStatus,
-} from "../../src/fault-proofs/fault-proof-supervisor.js";
+} from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 
 export const supervisor = () => {
   let status: WatcherFaultProofSupervisorStatus = Object.freeze({

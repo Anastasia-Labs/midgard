@@ -18,7 +18,7 @@ import {
   type WatcherPersistedFaultDecisionRecord,
 } from "./fault-decision-journal.exact-record.js";
 import { parseDecision } from "./fault-decision-journal.parse-decision.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import {
   isWatcherJournalIntegrityError,
   isWatcherJournalUnavailableError,
