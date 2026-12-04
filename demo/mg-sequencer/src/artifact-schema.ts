@@ -274,10 +274,3 @@ export const positiveSafeInteger = (value: unknown, label: string): number => {
   }
   return value as number;
 };
-
-export const positiveFiniteNumber = (value: unknown, label: string): number => {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    throw new Error(`${label} must be a positive finite number`);
-  }
-  return value;
-};

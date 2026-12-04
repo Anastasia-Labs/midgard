@@ -7,7 +7,6 @@
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import {
@@ -79,31 +78,6 @@ export const latestMergedHeader = (
  */
 export const removedHeader = (sql: SqlClient.SqlClient, headerColumn: string) =>
   sql`COALESCE(${newestTerminalOutcome(sql, headerColumn)} = 'removed', FALSE)`;
-
-/**
- * The SQL condition under which the DA payload aliased `payload` is still owed
- * to committee peers and announcements. It is not once a landed tx removed
- * its header from the state queue (the newest terminal row is a removal), or
- * while its header is one of `dead`, the dead own journals
- * (`deadJournals`) the caller read in its transaction. A rollback of the
- * removal deletes the terminal row, and a dead block that lands after all
- * is no longer dead, so the payload is owed again.
- * `hubOraclePolicyId` is the verified deployment's hub-oracle policy id; a
- * node running a derived contract bundle consults only the dead journals.
- */
-export const owedPayload = (
-  sql: SqlClient.SqlClient,
-  hubOraclePolicyId: string | undefined,
-  dead: readonly Buffer[],
-) => {
-  const removed =
-    hubOraclePolicyId === undefined
-      ? sql`FALSE`
-      : removedHeader(sql, "payload.header_hash");
-  return sql`NOT ${removed} AND NOT payload.header_hash = ANY(${(
-    sql as PgClient
-  ).array(dead.map((header) => `\\x${header.toString("hex")}`))}::bytea[])`;
-};
 
 /**
  * Deletes the terminal rows the node no longer reads: final (at or below
