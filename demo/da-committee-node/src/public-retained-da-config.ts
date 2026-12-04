@@ -50,14 +50,6 @@ export const loadPublicRetainedDaRuntimeConfig = async (
     );
   }
   if (
-    env.MIDGARD_NETWORK !== undefined &&
-    env.MIDGARD_NETWORK !== runtimeManifest.network
-  ) {
-    throw new Error(
-      `MIDGARD_NETWORK must exactly match runtime manifest network ${runtimeManifest.network}`,
-    );
-  }
-  if (
     runtimeManifest.deployment.fingerprint !==
     contractDeployment.hubOraclePolicyId
   ) {

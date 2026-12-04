@@ -67,7 +67,6 @@ export const fakeClock = (start = T0) => {
 describe("the journey committee node's environment", () => {
   const base = {
     settings: {
-      MIDGARD_NETWORK: "Custom",
       CARDANO_NETWORK_MAGIC: "42",
     },
     l1Submitter: { source: "file:/run/secrets/l1.key", keyHash: "aa" },
@@ -105,7 +104,7 @@ describe("the journey committee node's environment", () => {
       MIDGARD_DOTENV_MODE: "disabled",
       PATH: "/usr/bin",
       HOME: "/home/journey",
-      MIDGARD_NETWORK: "Custom",
+      CARDANO_NETWORK_MAGIC: "42",
     });
     expect(
       Object.keys(env).filter((name) =>

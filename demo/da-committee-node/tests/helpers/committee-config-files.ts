@@ -5,7 +5,6 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  DEPLOYMENT_MANIFEST_L1_FINALITY,
   type DeploymentManifest,
   deploymentManifestHubOraclePolicyId,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
@@ -140,9 +139,6 @@ export const libp2pConfigEnv = (
 ): Record<string, string> => ({
   MIDGARD_DEPLOYMENT_MANIFEST_PATH: manifestPath,
   MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: deploymentInfoPath,
-  CARDANO_FINALITY_DEPTH: String(
-    DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth,
-  ),
   DA_LIBP2P_PRIVATE_KEY_SOURCE: LIBP2P_PRIVATE_KEY_SOURCE,
   DA_COMMITTEE_DATABASE_URL: "postgresql://unused.invalid/committee",
 });

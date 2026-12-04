@@ -72,9 +72,7 @@ export async function generateDaServices(processes: StackProcesses) {
   const directory = join(config.runDirectory, "services");
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const manifestPath = stackPaths(processes).manifest;
-  const manifest = verifyFinalizedDeploymentManifest(
-    await readJsonIfPresent(manifestPath),
-  );
+  verifyFinalizedDeploymentManifest(await readJsonIfPresent(manifestPath));
   // A public contract manifest the DA containers read as their own user.
   await shareWithContainers(manifestPath);
   const threshold = Number(env.DA_THRESHOLD);
@@ -201,17 +199,14 @@ export async function generateDaServices(processes: StackProcesses) {
     await chmod(memberManifest, 0o644);
     const envFile = join(directory, `committee-${member.signerIndex}.env`);
     await writePrivateEnv(envFile, {
-      MIDGARD_NETWORK: "Preprod",
       MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/config/committee.json",
       MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json",
       CARDANO_LOCAL_NODE_AUTHORITY_ID: "local-cardano-node",
       L1_ORIGIN: committeeL1Origin,
       ...containerNativeLedger(processes).env,
-      CARDANO_FINALITY_DEPTH: String(manifest.l1Finality.confirmationDepth),
       DA_LIBP2P_PRIVATE_KEY_SOURCE: member.libp2pPrivateKeySource,
       DA_SIGNER_INDEX: String(member.signerIndex),
       DA_SIGNER_KEY_SOURCE: `cardano-seed:${env[member.seedEnv]}`,
-      DA_THRESHOLD: String(threshold),
       DA_L1_SUBMISSION_ENABLED: String(member.signerIndex === 0),
       // The submitting member also answers availability challenges, from a
       // wallet of its own; its journal lives on the state volume.
@@ -253,7 +248,6 @@ export async function generateDaServices(processes: StackProcesses) {
   }
   const publicEnv = join(directory, "retained.env");
   await writePrivateEnv(publicEnv, {
-    MIDGARD_NETWORK: "Preprod",
     MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/config/committee.json",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json",
     DA_PUBLIC_RETAINED_DA_ENABLED: "true",

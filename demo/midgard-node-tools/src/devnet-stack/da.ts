@@ -2,7 +2,6 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { formatL1Origin, type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
 import { psql } from "./chain.js";
@@ -228,7 +227,6 @@ const memberEnvironment = (
   return {
     MIDGARD_CONFIG_MODE: "disabled",
     MIDGARD_DOTENV_MODE: "disabled",
-    MIDGARD_NETWORK: "Custom",
     MIDGARD_DEPLOYMENT_MANIFEST_PATH: layout.committeeManifest(index),
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: layout.contractManifest,
     CARDANO_LOCAL_NODE_AUTHORITY_ID: LOCAL_AUTHORITY_ID,
@@ -237,11 +235,6 @@ const memberEnvironment = (
     L1_NODE_CONFIG_PATH: layout.hostCardanoConfig,
     L1_NODE_TRANSPORT_BINARY_PATH: transportBinary,
     CARDANO_NETWORK_MAGIC: String(run.networkMagic),
-    // The committee refuses any value but its manifest's confirmation depth,
-    // which is the compiled deployment profile's.
-    CARDANO_FINALITY_DEPTH: String(
-      DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth,
-    ),
     DA_SIGNER_INDEX: String(member.index),
     DA_SIGNER_KEY_SOURCE: `cardano-seed:${member.seed}`,
     DA_L1_SUBMISSION_ENABLED: "true",
@@ -283,7 +276,6 @@ export const publicRetainedDaEnvironment = (input: {
   return {
     MIDGARD_CONFIG_MODE: "disabled",
     MIDGARD_DOTENV_MODE: "disabled",
-    MIDGARD_NETWORK: "Custom",
     DA_PUBLIC_RETAINED_DA_ENABLED: "true",
     DA_PUBLIC_RETAINED_DA_HEALTH_HOST: "127.0.0.1",
     DA_PUBLIC_RETAINED_DA_HEALTH_PORT: String(

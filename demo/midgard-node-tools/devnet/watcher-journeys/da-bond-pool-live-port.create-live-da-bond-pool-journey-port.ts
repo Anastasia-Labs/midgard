@@ -602,10 +602,8 @@ export const createLiveDaBondPoolJourneyPort = async (
     settings: daBondPoolCommitteeSettings({
       runtimeManifestPath,
       deploymentManifestPath: manifestPath,
-      network: manifest.network,
       networkMagic: customNetwork.networkMagic,
       l1Origin: committeeL1Origin,
-      finalityDepth: manifest.l1Finality.confirmationDepth,
       nativeLedger: nativeLedgerPaths,
     }),
     l1Submitter,
