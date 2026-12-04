@@ -24,7 +24,18 @@ midgard-user deposit  --submission-id ID --l2-address ADDR --lovelace N [options
 midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX|--all [--max N] \
                       --l1-address ADDR --node-endpoint URL [options]
 midgard-user status   --submission-id ID --kind deposit|withdrawal [options]
+midgard-user address  (--manifest PATH | --network NETWORK) SEED [--json]
+midgard-user balance  --node-endpoint URL (--address ADDR | SEED) [--json]
+midgard-user send     --node-endpoint URL --to ADDR --lovelace N SEED [--wait] [--json]
 ```
+
+`SEED` is one seed source (below). `address` prints the wallet's Cardano
+address, where to fund it on L1 or receive L2 transfers. `balance` asks the
+node (`GET /utxos`) for an address's L2 lovelace, native assets and outputs,
+each as the `txHash#index` that `withdraw --l2-out-ref` takes. `send` builds,
+signs and submits an ordinary L2 transfer (`--asset` adds native assets;
+`--submit-endpoint` names another `/submit`), and with `--wait` polls
+`/tx-status` until the node accepts or commits it. These three keep no record.
 
 `status` only reads. It prints the recorded attempts, each transaction's L1
 status, the indexer's slot and one of four verdicts:

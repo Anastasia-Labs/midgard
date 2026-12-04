@@ -63,6 +63,7 @@ This is the only live acceptance flow; the operating runbook is
 | `create-l2-wallet`, `stress-wallets:*`           | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                               |
 | `stress-corpus-generate`, `stress-corpus-verify` | Signed NDJSON transaction corpus for repeatable benchmarks                                           |
 | `celestia-devnet`                                | Start, inspect, or stop a local Celestia DA instance (`mock` or `celestia-appd` + `celestia` bridge) |
+| `sign-deployment-release`                        | Sign a finalized deployment into a new release directory that public `listen` and the watcher verify |
 
 `e2e-stack` records every command it runs through the structured step runner
 in its run directory's `attempts/`. `e2e-start-service` supervises
@@ -170,6 +171,25 @@ source and is not in any build.
 
 The stack fault drill funds its ledger owner itself, before any family's
 timer starts.
+
+## Devnet stack
+
+`dist/devnet-stack.js` (`pnpm run devnet <verb>`) runs a whole Midgard
+deployment, node, DA committee and watcher, on a private isolated chain in one
+absolute run directory. Every verb takes `--run-dir`.
+
+| Verb                 | Purpose                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `up`                 | Build what is stale, generate, fund, deploy and start everything; resumes a partial run           |
+| `supervise`          | Run and keep alive every service of a deployed run (`up` starts it)                               |
+| `status`             | Print the supervisor, each service's liveness and readiness, DA status and every endurance reason |
+| `journey`            | Run the user journey (deposits, L2 transfers, withdrawals to L1 payout); resumes from its journal |
+| `drill`              | Inject faults one at a time and check each recovers with no manual step                           |
+| `acceptance`         | Run the fresh full journey and the run's finite drills                                            |
+| `acceptance-payouts` | Read and verify four exact canonical payouts at one fresh native boundary, within explicit bounds |
+| `join-node`          | Start a further operator's node (see below)                                                       |
+| `recover-service`    | Request one validation attempt for a refused service (see below)                                  |
+| `down`               | Stop the services; the chain, deployment and all state are kept                                   |
 
 ## Devnet wallet fee runway
 

@@ -3,6 +3,32 @@
 Verified against the tree as of 2026-09-25. Paths are from the repository root
 unless a block says otherwise.
 
+## Devnet stack
+
+`demo/midgard-node-tools/dist/devnet-stack.js` (built by `pnpm build` in that
+package; `pnpm run devnet <verb>` there) runs a whole deployment on its own
+isolated chain: it generates the chain, funds every role once, deploys, and
+supervises the node, the DA committee (or a local Celestia with
+`--da-backend celestia`) and the watcher. One absolute `--run-dir` holds all
+of it; every verb takes it.
+
+| Step                      | Command                                                    |
+| ------------------------- | ---------------------------------------------------------- |
+| Create or resume a run    | `node dist/devnet-stack.js up --run-dir DIR`               |
+| Readiness of each service | `node dist/devnet-stack.js status --run-dir DIR`           |
+| Stop, keeping all state   | `node dist/devnet-stack.js down --run-dir DIR`             |
+| Exercise it               | `journey`, `drill`, `acceptance`, `acceptance-payouts`     |
+| More operators            | `up --further-nodes N` on the first `up`, then `join-node` |
+| A service refused (78)    | `recover-service` with the `refusalId` from `status`       |
+
+- `up` rebuilds what is stale and resumes a partial run; it never replaces a
+  run's identity.
+- `up` refuses to rebuild the run's code while a further node's supervisor
+  runs.
+- The verbs, Celestia mode and further nodes are described in
+  [`demo/midgard-node-tools/README.md`](../../../../demo/midgard-node-tools/README.md)
+  ("Devnet stack" and the sections after it).
+
 ## Isolated-chain devnet
 
 A private Cardano chain (one pool, network magic 424242 by default) with
