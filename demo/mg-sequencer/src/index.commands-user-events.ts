@@ -16,7 +16,6 @@ import {
 } from "./commands/cli-runtime.js";
 import {
   DEFAULT_WALLET_SEED_ENV,
-  defaultMidgardNodeEndpoint,
   type ResolvedWalletSeedPhrase,
   resolveWalletSeedPhrase,
 } from "./commands/command-utils.js";
@@ -64,10 +63,9 @@ export const registerUserEventCommands = (program: Command): void => {
       "Environment variable containing the seed phrase for the wallet that should sign the Midgard transfer",
       DEFAULT_WALLET_SEED_ENV,
     )
-    .option(
+    .requiredOption(
       "--endpoint <url>",
-      "mg-node HTTP endpoint used for /utxos, /tx-status and /submit; the default is the local sequencer, which serves only /submit",
-      defaultMidgardNodeEndpoint(),
+      "mg-node public HTTP API serving this deployment (/utxos, /tx-status and /submit)",
     )
     .option(
       "--exclude-out-ref <txHash#outputIndex>",

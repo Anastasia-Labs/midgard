@@ -41,7 +41,9 @@ and [Server HTTP API](/docs/operators/node/server-http-api).
 ## Operator database, user events and settlement
 
 - `db:backfill-da-payloads`
-- `submit-l2-transfer` · `withdrawal-status`
+- `submit-l2-transfer --endpoint <mg-node URL>`: a key-signed L2 transfer
+  through an mg-node's public HTTP API (required; the sequencer serves only
+  `/submit`) · `withdrawal-status`
 - `resolve-event-settlement-proof` · `absorb-confirmed-deposit-to-reserve`
 - `initialize-payout` · `add-reserve-funds-to-payout` · `conclude-payout`
 - `payout-status` · `reserve-utxos`

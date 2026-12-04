@@ -597,6 +597,7 @@ pnpm build
 export TRANSFER_SUBMISSION_ID="transfer-$(node -p 'crypto.randomUUID()')"
 node dist/index.js submit-l2-transfer \
   --submission-id "$TRANSFER_SUBMISSION_ID" \
+  --endpoint "$MIDGARD_NODE_URL" \
   --l2-address <destination-l2-address> \
   --lovelace 5000000
 ```
@@ -608,6 +609,7 @@ Useful options:
 # Override the default USER_WALLET seed source.
 node dist/index.js submit-l2-transfer \
   --submission-id "$TRANSFER_SUBMISSION_ID" \
+  --endpoint "$MIDGARD_NODE_URL" \
   --l2-address <destination-l2-address> \
   --lovelace 5000000 \
   --wallet-seed-phrase-env USER_WALLET
@@ -618,7 +620,7 @@ node dist/index.js submit-l2-transfer \
   --l2-address <destination-l2-address> \
   --lovelace 5000000 \
   --wallet-seed-phrase "<seed phrase>" \
-  --endpoint http://127.0.0.1:3000 \
+  --endpoint "$MIDGARD_NODE_URL" \
   0123456789abcdef0123456789abcdef0123456789abcdef01234567.4d4944:3
 ```
 
@@ -631,10 +633,9 @@ Notes:
   operator, merge, or reference-script wallets. Use a distinct user wallet for
   deposit and L2 transfer flows.
 - The command queries `/utxos`, builds a balanced Midgard-native transaction
-  with explicit change, and submits it to `/submit`. Pass an `mg-node` as
-  `--endpoint`: it serves `/utxos` and `/tx-status` and forwards `/submit` to
-  its sequencers. The default is the local sequencer, which serves only
-  `/submit`.
+  with explicit change, and submits it to `/submit`. `--endpoint` is required:
+  pass an `mg-node` public HTTP API (`MIDGARD_NODE_URL` above), which serves
+  `/utxos` and `/tx-status` and forwards `/submit` to its sequencers.
 - With `--submission-id`, the signed transaction is written to a local journal
   before it is submitted. If the command fails or is killed, rerun it with the
   same ID and the same arguments: it never selects inputs or signs again. When
