@@ -26,9 +26,7 @@
   "include": [
     "src",
     "tests",
-    "bench",
     "vitest.config.ts",
-    "vitest.bench.config.ts",
     "../mg-sequencer/src/types"
   ],
   "exclude": ["dist", "node_modules"]

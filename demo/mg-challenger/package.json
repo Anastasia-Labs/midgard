@@ -26,7 +26,6 @@
     "README.md"
   ],
   "scripts": {
-    "bench": "vitest run --config vitest.bench.config.ts",
     "build": "node ../../scripts/contrib.mjs build --package mg-challenger",
     "clean": "rimraf dist",
     "replay": "env MALLOC_MMAP_THRESHOLD_=131072 node dist/cli.js replay",
