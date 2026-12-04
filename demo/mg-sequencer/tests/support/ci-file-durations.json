@@ -121,7 +121,6 @@
     "tests/deposit-flow-emulator-input-resolution.test.ts": 42.3,
     "tests/deposit-flow-emulator-merge-payout.test.ts": 148.4,
     "tests/deposit-flow-emulator-submission.test.ts": 22.4,
-    "tests/deposit-status.test.ts": 1.4,
     "tests/derived-contract-slot-mapping.test.ts": 2.7,
     "tests/duration-shards.test.ts": 0.5,
     "tests/e2e-env.test.ts": 0.1,

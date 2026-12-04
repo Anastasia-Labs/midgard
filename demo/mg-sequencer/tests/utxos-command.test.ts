@@ -8,13 +8,7 @@ import {
   parseTxOutRefCborHex,
   parseTxOutRefLabel,
 } from "../src/commands/command-utils.js";
-import {
-  decodeStoredUtxo,
-  encodeStoredUtxo,
-  parseTxOutRefsRequest,
-  requireByOutRefsSelector,
-  sumAssets,
-} from "../src/commands/utxos.js";
+import { decodeStoredUtxo, sumAssets } from "../src/commands/utxos.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -91,28 +85,6 @@ describe("utxos command helpers", () => {
     );
   });
 
-  it("parses POST /utxos txOutRef lists and rejects duplicates", () => {
-    const first = `${"33".repeat(32)}#0`;
-    const second = `${"44".repeat(32)}#1`;
-
-    const parsed = parseTxOutRefsRequest([first, second]);
-    expect(parsed).toStrictEqual([
-      txOutRefCbor("33", 0n),
-      txOutRefCbor("44", 1n),
-    ]);
-
-    expect(() => parseTxOutRefsRequest([first, first])).toThrow(
-      "Duplicate txOutRef provided at txOutRefs[1].",
-    );
-  });
-
-  it("requires the by-outrefs query selector for batch lookup", () => {
-    expect(() => requireByOutRefsSelector({})).toThrow(
-      "POST /utxos requires the `?by-outrefs` query selector.",
-    );
-    expect(() => requireByOutRefsSelector({ "by-outrefs": "" })).not.toThrow();
-  });
-
   it("sums assets across UTxOs", () => {
     expect(
       sumAssets([
@@ -138,18 +110,6 @@ describe("utxos command helpers", () => {
     ).toEqual({
       lovelace: 4_000_000n,
       [`${"aa".repeat(28)}${"bb".repeat(2)}`]: 10n,
-    });
-  });
-
-  it("encodes stored UTxOs for the HTTP API", () => {
-    expect(
-      encodeStoredUtxo({
-        outref: Buffer.from("abcd", "hex"),
-        output: Buffer.from("0123", "hex"),
-      }),
-    ).toEqual({
-      outref: "abcd",
-      outputCbor: "0123",
     });
   });
 

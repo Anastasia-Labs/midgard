@@ -11,7 +11,6 @@ import { Data as EffectData, Effect } from "effect";
 import * as MempoolLedgerDB from "../database/mempoolLedger.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Database } from "../services/database.js";
-import { parseTxOutRefLabel } from "./command-utils.js";
 
 /**
  * Tagged error for the `utxos` command path.
@@ -32,14 +31,6 @@ export type StoredUtxoRecord = {
 };
 
 /**
- * Stable JSON shape exposed by the HTTP UTxO endpoints.
- */
-export type EncodedStoredUtxo = {
-  readonly outref: string;
-  readonly outputCbor: string;
-};
-
-/**
  * Structured result returned by the `utxos` command.
  */
 export type UtxosCommandResult = {
@@ -47,47 +38,6 @@ export type UtxosCommandResult = {
   readonly utxoCount: number;
   readonly totals: Readonly<Assets>;
   readonly utxos: readonly UTxO[];
-};
-
-/**
- * Parses a POST /utxos request body containing a JSON array of
- * `txHash#outputIndex` strings.
- */
-export const parseTxOutRefsRequest = (body: unknown): readonly Buffer[] => {
-  if (!Array.isArray(body)) {
-    throw new Error(
-      "Request body must be a JSON array of `txHash#outputIndex` strings.",
-    );
-  }
-
-  if (body.length === 0 || body.length > 100)
-    throw new Error("txOutRefs must contain 1 to 100 references");
-  const seen = new Set<string>();
-  return body.map((item, index) => {
-    const outRef = parseTxOutRefLabel(
-      item,
-      `txOutRefs[${index.toString()}]`,
-    ).cbor;
-    const outRefHex = outRef.toString("hex");
-    if (seen.has(outRefHex)) {
-      throw new Error(
-        `Duplicate txOutRef provided at txOutRefs[${index.toString()}].`,
-      );
-    }
-    seen.add(outRefHex);
-    return outRef;
-  });
-};
-
-/**
- * Requires the explicit `?by-outrefs` selector for batch outref lookups.
- */
-export const requireByOutRefsSelector = (
-  params: Readonly<Record<string, unknown>>,
-): void => {
-  if (!Object.hasOwn(params, "by-outrefs")) {
-    throw new Error("POST /utxos requires the `?by-outrefs` query selector.");
-  }
 };
 
 /**
@@ -134,16 +84,6 @@ export const sumAssets = (utxos: readonly UTxO[]): Readonly<Assets> => {
   }
   return totals;
 };
-
-/**
- * Encodes one ledger entry into the stable HTTP response shape.
- */
-export const encodeStoredUtxo = (
-  entry: StoredUtxoRecord,
-): EncodedStoredUtxo => ({
-  outref: entry.outref.toString("hex"),
-  outputCbor: entry.output.toString("hex"),
-});
 
 /**
  * Reads, decodes, orders, and summarizes mempool-ledger UTxOs for an address.

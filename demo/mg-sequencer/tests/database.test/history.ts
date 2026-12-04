@@ -3,10 +3,6 @@ import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
 import {
-  DepositStatusCommandError,
-  resolveDepositStatusProgram,
-} from "../../src/commands/deposit-status.js";
-import {
   DepositsDB,
   MempoolLedgerDB,
   WithdrawalsDB,
@@ -55,16 +51,8 @@ export const registerHistoryTests = () => {
             );
             expect(moved._tag).toBe("Left");
             expect(
-              yield* resolveDepositStatusProgram({
-                cardanoTxHash: admissionHash,
-              }),
-            ).toEqual(unassociated(deposit));
-            expect(
-              yield* resolveDepositStatusProgram({
-                cardanoTxHash: admissionHash,
-                eventId: deposit[DepositsDB.Columns.ID],
-              }),
-            ).toEqual(unassociated(deposit));
+              yield* DepositsDB.retrieveByCardanoTxHash(admissionHash),
+            ).toEqual([unassociated(deposit)]);
             expect(
               yield* DepositsDB.retrieveByCardanoTxHash(movedHash),
             ).toEqual([]);
@@ -486,88 +474,6 @@ export const registerHistoryTests = () => {
             ).toEqual(true);
             expect(
               retrieved[1]?.[DepositsDB.Columns.ID].equals(
-                second[DepositsDB.Columns.ID],
-              ),
-            ).toEqual(true);
-          }),
-        ),
-    );
-
-    it.effect(
-      "rejects ambiguous cardanoTxHash lookups and requires eventId to disambiguate",
-      (_) =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const sharedCardanoTxHash = databaseTxHash(
-              "deposits.shared-cardano-tx.ambiguous-status",
-            );
-            yield* insertDeposits([
-              makeDepositEntry({
-                [DepositsDB.Columns.ID]: databaseOutputReferenceId(
-                  "deposits.ambiguous.first",
-                  0,
-                ),
-                [DepositsDB.Columns.DEPOSIT_L1_TX_HASH]: sharedCardanoTxHash,
-              }),
-              makeDepositEntry({
-                [DepositsDB.Columns.ID]: databaseOutputReferenceId(
-                  "deposits.ambiguous.second",
-                  1,
-                ),
-                [DepositsDB.Columns.DEPOSIT_L1_TX_HASH]: sharedCardanoTxHash,
-              }),
-            ]);
-
-            const result = yield* Effect.either(
-              resolveDepositStatusProgram({
-                cardanoTxHash: sharedCardanoTxHash,
-              }),
-            );
-
-            expect(result._tag).toEqual("Left");
-            if (result._tag !== "Left") {
-              throw new Error("expected ambiguous lookup to fail");
-            }
-            expect(result.left).toBeInstanceOf(DepositStatusCommandError);
-            if (!(result.left instanceof DepositStatusCommandError)) {
-              throw new Error("expected DepositStatusCommandError");
-            }
-            expect(result.left.status).toEqual(409);
-          }),
-        ),
-    );
-
-    it.effect(
-      "allows eventId to disambiguate a shared cardanoTxHash lookup",
-      (_) =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const sharedCardanoTxHash = databaseTxHash(
-              "deposits.shared-cardano-tx.event-id-disambiguates",
-            );
-            const first = makeDepositEntry({
-              [DepositsDB.Columns.ID]: databaseOutputReferenceId(
-                "deposits.disambiguates.first",
-                0,
-              ),
-              [DepositsDB.Columns.DEPOSIT_L1_TX_HASH]: sharedCardanoTxHash,
-            });
-            const second = makeDepositEntry({
-              [DepositsDB.Columns.ID]: databaseOutputReferenceId(
-                "deposits.disambiguates.second",
-                1,
-              ),
-              [DepositsDB.Columns.DEPOSIT_L1_TX_HASH]: sharedCardanoTxHash,
-            });
-            yield* insertDeposits([first, second]);
-
-            const resolved = yield* resolveDepositStatusProgram({
-              eventId: second[DepositsDB.Columns.ID],
-              cardanoTxHash: sharedCardanoTxHash,
-            });
-
-            expect(
-              resolved[DepositsDB.Columns.ID].equals(
                 second[DepositsDB.Columns.ID],
               ),
             ).toEqual(true);
