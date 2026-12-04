@@ -441,7 +441,6 @@
     "tests/submit-init-emulator-transition-trace-final-forced.test.ts": 10.6,
     "tests/submit-init-emulator-transition-trace-final-forged-steps.test.ts": 25.7,
     "tests/submit-init-emulator-transition-trace-final-many-assets.test.ts": 61,
-    "tests/submit-init-emulator-transition-trace-final-maximum-lifecycle-honest.test.ts": 353.7,
     "tests/submit-init-emulator-transition-trace-final-maximum-lifecycle.test.ts": 351.9,
     "tests/submit-init-emulator-transition-trace-final-maximum-shape.test.ts": 18.7,
     "tests/submit-init-emulator-transition-trace-final-output-step.test.ts": 25.7,
