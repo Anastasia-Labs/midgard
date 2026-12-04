@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   advanceMidgardCekSourceBlob,
-  buildMidgardCekSourceBlobTrace,
   commitMidgardCekBlob,
   encodeMidgardCekSourceBlobControl,
   finalizeMidgardCekSourceBlob,
@@ -12,6 +11,7 @@ import {
   MidgardCekSourceBlobStages,
   nextMidgardCekSourceBlobSpan,
 } from "../src/index.js";
+import { buildMidgardCekSourceBlobTrace } from "./cek-traces.js";
 
 describe("authenticated CEK source blob V1", () => {
   it.each([0, 1, 127, 128, 4_095, 4_096, 8_191, 16_384])(

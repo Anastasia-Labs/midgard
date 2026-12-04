@@ -48,7 +48,8 @@ re-exports everything from `src/index.ts`. The most important entry points:
 | `./phase-a`           | `phase-a.ts`           | `runPhaseAValidation`, stateless per-tx validation.                 |
 | `./phase-b`           | `phase-b.ts`           | `runPhaseBValidationWithPatch`, dependency-aware ledger validation. |
 | `./ledger`            | `ledger.ts`            | `LedgerEntry` / `ProcessedTx` UTxO row model.                       |
-| `./ledger-tx`         | `ledger-tx/`           | Semantic `MidgardLedgerTx` types and canonical CBOR codec.          |
+| `./ledger-tx/types`   | `ledger-tx/types.ts`   | Semantic `MidgardLedgerTx` types.                                   |
+| `./ledger-tx/codec`   | `ledger-tx/codec.ts`   | Canonical CBOR codec for `MidgardLedgerTx`.                         |
 | `./script-context`    | `script-context.ts`    | Builds Plutus V3 / Midgard V1 script contexts.                      |
 | `./script-source`     | `script-source.ts`     | Resolves inline and reference script sources.                       |
 | `./midgard-redeemers` | `midgard-redeemers.ts` | Redeemer decoding and script-purpose data.                          |

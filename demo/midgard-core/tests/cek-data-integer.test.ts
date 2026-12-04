@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   advanceMidgardCekDataInteger,
-  buildMidgardCekDataIntegerTrace,
   commitMidgardCekBlob,
   encodeMidgardCekDataIntegerControl,
   finalizeMidgardCekDataInteger,
@@ -17,6 +16,7 @@ import {
   parseMidgardCekDataIntegerSyntax,
   parseMidgardCekDataLargeConstructorSyntax,
 } from "../src/index.js";
+import { buildMidgardCekDataIntegerTrace } from "./cek-traces.js";
 
 const integerCases = [
   {

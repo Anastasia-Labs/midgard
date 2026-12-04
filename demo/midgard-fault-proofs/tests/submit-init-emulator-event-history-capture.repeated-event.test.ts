@@ -14,6 +14,7 @@ import {
 } from "./submit-init-emulator-event-history-capture.build-capture.js";
 import {
   blueprint,
+  captureWindow,
   deployment,
   familyIndex,
   fetchWitness,
@@ -78,12 +79,10 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
       h.emulator.awaitSlot(
         Number((captureFrom - BigInt(h.emulator.now()) + 999n) / 1000n),
       );
-    const window = SDKUsers.eventHistoryCaptureWindow({
+    const window = captureWindow({
       now: BigInt(h.emulator.now()),
       headerEnd: p.headerEnd,
-      mergeDeadline: p.headerEnd + SDK.MATURITY_DURATION_MS,
       protectedUntil: w.anchor.node.protected_until,
-      timing,
     });
     const built = await buildCapture(h, p, w, window);
     const hash = await h.submit(`${kind}-capture-repeated-event`, built.tx);
@@ -129,12 +128,10 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
     h.emulator.awaitSlot(Number(SDK.MATURITY_DURATION_MS / 1000n));
     const headerEnd = BigInt(h.emulator.now()) - 200_000n;
     const p = await setupProof(h, kind, id, headerEnd);
-    const window = SDKUsers.eventHistoryCaptureWindow({
+    const window = captureWindow({
       now: BigInt(h.emulator.now()),
       headerEnd,
-      mergeDeadline: headerEnd + SDK.MATURITY_DURATION_MS,
       protectedUntil: absence.anchor.node.protected_until,
-      timing,
     });
     const built = await buildCapture(h, p, absence, window);
     expect(built.captured).toBeUndefined();

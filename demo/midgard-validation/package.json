@@ -36,12 +36,6 @@
       "import": "./dist/ledger.js",
       "require": "./dist/ledger.cjs"
     },
-    "./ledger-tx": {
-      "midgard-source": "./src/ledger-tx.ts",
-      "types": "./dist/ledger-tx.d.ts",
-      "import": "./dist/ledger-tx.js",
-      "require": "./dist/ledger-tx.cjs"
-    },
     "./ledger-tx/codec": {
       "midgard-source": "./src/ledger-tx/codec.ts",
       "types": "./dist/ledger-tx/codec.d.ts",
@@ -125,12 +119,6 @@
       "types": "./dist/script-context.d.ts",
       "import": "./dist/script-context.js",
       "require": "./dist/script-context.cjs"
-    },
-    "./script-context-proof": {
-      "midgard-source": "./src/script-context-proof.ts",
-      "types": "./dist/script-context-proof.d.ts",
-      "import": "./dist/script-context-proof.js",
-      "require": "./dist/script-context-proof.cjs"
     },
     "./script-source": {
       "midgard-source": "./src/script-source.ts",
@@ -308,16 +296,6 @@
           "default": "./dist/ledger.cjs"
         }
       },
-      "./ledger-tx": {
-        "import": {
-          "types": "./dist/ledger-tx.d.ts",
-          "default": "./dist/ledger-tx.js"
-        },
-        "require": {
-          "types": "./dist/ledger-tx.d.cts",
-          "default": "./dist/ledger-tx.cjs"
-        }
-      },
       "./ledger-tx/codec": {
         "import": {
           "types": "./dist/ledger-tx/codec.d.ts",
@@ -456,16 +434,6 @@
         "require": {
           "types": "./dist/script-context.d.cts",
           "default": "./dist/script-context.cjs"
-        }
-      },
-      "./script-context-proof": {
-        "import": {
-          "types": "./dist/script-context-proof.d.ts",
-          "default": "./dist/script-context-proof.js"
-        },
-        "require": {
-          "types": "./dist/script-context-proof.d.cts",
-          "default": "./dist/script-context-proof.cjs"
         }
       },
       "./script-source": {
@@ -817,7 +785,6 @@
             "src/cek-program.ts",
             "src/ledger.ts",
             "src/ledger-output-descriptor.ts",
-            "src/ledger-tx.ts",
             "src/ledger-tx/codec.ts",
             "src/ledger-tx/types.ts",
             "src/midgard-redeemers.ts",
@@ -825,7 +792,6 @@
             "src/phase-b.ts",
             "src/plutus-data.ts",
             "src/script-context.ts",
-            "src/script-context-proof.ts",
             "src/script-source.ts",
             "src/tx-out-ref.ts",
             "src/types.ts",

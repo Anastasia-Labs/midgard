@@ -5,10 +5,7 @@ import {
   advanceMidgardCekDataBytes,
   advanceMidgardCekDataInteger,
   advanceMidgardCekSourceBlob,
-  buildMidgardBlake2b256Trace,
   buildMidgardCekDataBytesTrace,
-  buildMidgardCekDataIntegerTrace,
-  buildMidgardCekSourceBlobTrace,
   digestMidgardBlake2b256Trace,
   encodeMidgardBlake2b256TraceControl,
   encodeMidgardCekDataBytesControl,
@@ -47,6 +44,11 @@ import {
   tamperHash,
   tamperPadding,
 } from "./cek-nested-control-tamper.js";
+import {
+  buildMidgardBlake2b256Trace,
+  buildMidgardCekDataIntegerTrace,
+  buildMidgardCekSourceBlobTrace,
+} from "./cek-traces.js";
 
 /**
  * Every exported entry point that accepts a nested control must refuse a

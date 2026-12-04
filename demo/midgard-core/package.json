@@ -160,12 +160,6 @@
       "import": "./dist/cek-proof.js",
       "require": "./dist/cek-proof.cjs"
     },
-    "./cek-semantic": {
-      "midgard-source": "./src/cek-semantic.ts",
-      "types": "./dist/cek-semantic.d.ts",
-      "import": "./dist/cek-semantic.js",
-      "require": "./dist/cek-semantic.cjs"
-    },
     "./codec/cbor": {
       "midgard-source": "./src/codec/cbor.ts",
       "types": "./dist/codec/cbor.d.ts",
@@ -220,12 +214,6 @@
       "import": "./dist/codec/address.js",
       "require": "./dist/codec/address.cjs"
     },
-    "./codec/datum": {
-      "midgard-source": "./src/codec/datum.ts",
-      "types": "./dist/codec/datum.d.ts",
-      "import": "./dist/codec/datum.js",
-      "require": "./dist/codec/datum.cjs"
-    },
     "./codec/errors": {
       "midgard-source": "./src/codec/errors.ts",
       "types": "./dist/codec/errors.d.ts",
@@ -250,35 +238,11 @@
       "import": "./dist/codec/native.js",
       "require": "./dist/codec/native.cjs"
     },
-    "./codec/native-constants": {
-      "midgard-source": "./src/codec/native-constants.ts",
-      "types": "./dist/codec/native-constants.d.ts",
-      "import": "./dist/codec/native-constants.js",
-      "require": "./dist/codec/native-constants.cjs"
-    },
     "./codec/native-script": {
       "midgard-source": "./src/codec/native-script.ts",
       "types": "./dist/codec/native-script.d.ts",
       "import": "./dist/codec/native-script.js",
       "require": "./dist/codec/native-script.cjs"
-    },
-    "./codec/output": {
-      "midgard-source": "./src/codec/output.ts",
-      "types": "./dist/codec/output.d.ts",
-      "import": "./dist/codec/output.js",
-      "require": "./dist/codec/output.cjs"
-    },
-    "./codec/script-language-views": {
-      "midgard-source": "./src/codec/script-language-views.ts",
-      "types": "./dist/codec/script-language-views.d.ts",
-      "import": "./dist/codec/script-language-views.js",
-      "require": "./dist/codec/script-language-views.cjs"
-    },
-    "./codec/value": {
-      "midgard-source": "./src/codec/value.ts",
-      "types": "./dist/codec/value.d.ts",
-      "import": "./dist/codec/value.js",
-      "require": "./dist/codec/value.cjs"
     },
     "./codec/versioned-script": {
       "midgard-source": "./src/codec/versioned-script.ts",
@@ -629,16 +593,6 @@
           "default": "./dist/cek-proof.cjs"
         }
       },
-      "./cek-semantic": {
-        "import": {
-          "types": "./dist/cek-semantic.d.ts",
-          "default": "./dist/cek-semantic.js"
-        },
-        "require": {
-          "types": "./dist/cek-semantic.d.cts",
-          "default": "./dist/cek-semantic.cjs"
-        }
-      },
       "./codec/cbor": {
         "import": {
           "types": "./dist/codec/cbor.d.ts",
@@ -719,16 +673,6 @@
           "default": "./dist/codec/address.cjs"
         }
       },
-      "./codec/datum": {
-        "import": {
-          "types": "./dist/codec/datum.d.ts",
-          "default": "./dist/codec/datum.js"
-        },
-        "require": {
-          "types": "./dist/codec/datum.d.cts",
-          "default": "./dist/codec/datum.cjs"
-        }
-      },
       "./codec/errors": {
         "import": {
           "types": "./dist/codec/errors.d.ts",
@@ -769,16 +713,6 @@
           "default": "./dist/codec/native.cjs"
         }
       },
-      "./codec/native-constants": {
-        "import": {
-          "types": "./dist/codec/native-constants.d.ts",
-          "default": "./dist/codec/native-constants.js"
-        },
-        "require": {
-          "types": "./dist/codec/native-constants.d.cts",
-          "default": "./dist/codec/native-constants.cjs"
-        }
-      },
       "./codec/native-script": {
         "import": {
           "types": "./dist/codec/native-script.d.ts",
@@ -787,36 +721,6 @@
         "require": {
           "types": "./dist/codec/native-script.d.cts",
           "default": "./dist/codec/native-script.cjs"
-        }
-      },
-      "./codec/output": {
-        "import": {
-          "types": "./dist/codec/output.d.ts",
-          "default": "./dist/codec/output.js"
-        },
-        "require": {
-          "types": "./dist/codec/output.d.cts",
-          "default": "./dist/codec/output.cjs"
-        }
-      },
-      "./codec/script-language-views": {
-        "import": {
-          "types": "./dist/codec/script-language-views.d.ts",
-          "default": "./dist/codec/script-language-views.js"
-        },
-        "require": {
-          "types": "./dist/codec/script-language-views.d.cts",
-          "default": "./dist/codec/script-language-views.cjs"
-        }
-      },
-      "./codec/value": {
-        "import": {
-          "types": "./dist/codec/value.d.ts",
-          "default": "./dist/codec/value.js"
-        },
-        "require": {
-          "types": "./dist/codec/value.d.cts",
-          "default": "./dist/codec/value.cjs"
         }
       },
       "./codec/versioned-script": {
@@ -1110,7 +1014,6 @@
             "src/bounded-collection.ts",
             "src/bounded-item.ts",
             "src/cek-proof.ts",
-            "src/cek-semantic.ts",
             "src/cek-source-blob.ts",
             "src/cek-staged-integer.ts",
             "src/cek-staged-runs.ts",
@@ -1156,19 +1059,14 @@
             "src/codec/index.ts",
             "src/codec/address.ts",
             "src/codec/cbor.ts",
-            "src/codec/datum.ts",
             "src/codec/errors.ts",
             "src/codec/hash.ts",
             "src/codec/native.ts",
             "src/codec/forced.ts",
-            "src/codec/native-constants.ts",
             "src/codec/native-tx-carriage.ts",
             "src/codec/native-tx-field-access.ts",
             "src/codec/native-tx-field-items.ts",
             "src/codec/native-script.ts",
-            "src/codec/output.ts",
-            "src/codec/script-language-views.ts",
-            "src/codec/value.ts",
             "src/codec/versioned-script.ts",
             "--external",
             "#sodium-native",

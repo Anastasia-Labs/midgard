@@ -46,8 +46,6 @@ const CONNECTION_ERRNOS = [
   "EHOSTDOWN",
 ] as const;
 
-export type ConnectionErrno = (typeof CONNECTION_ERRNOS)[number];
-
 /**
  * The table. A key is an exact code: an errno, optionally with its
  * `syscall`; a SQLSTATE, or its two-character class; a node:sqlite primary

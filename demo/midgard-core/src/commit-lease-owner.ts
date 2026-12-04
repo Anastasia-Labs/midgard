@@ -25,8 +25,5 @@ const leaseOwner = (kind: CommitLeaseOwnerKind, uuid: string): string => {
   return owner;
 };
 
-export const commitLeaseOwner = (uuid: string): string =>
-  leaseOwner("commit", uuid);
-
 export const nodeProcessCommitLeaseOwner = (uuid: string): string =>
   leaseOwner("node-commit", uuid);

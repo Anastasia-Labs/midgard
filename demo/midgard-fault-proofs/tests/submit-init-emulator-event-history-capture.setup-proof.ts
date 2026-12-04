@@ -24,11 +24,33 @@ export const blueprint = SDK.parseFaultProofBlueprint(
 export const protectionDurationMs = 120_000n;
 
 export const timing = {
-  visibilityBudgetMs: 20_000n,
   submissionBudgetMs: 40_000n,
-  remainingProofBudgetMs: 80_000n,
   slotLengthMs: 1000n,
 };
+
+/** The capture transaction's validity window. It opens one slot after the
+ * accused interval ends (at most a minute back) and closes after the
+ * submission budget plus one slot of rounding slack. `protected` says whether
+ * the referenced history node stays protected for the whole window. */
+export const captureWindow = ({
+  now,
+  headerEnd,
+  protectedUntil,
+}: {
+  readonly now: bigint;
+  readonly headerEnd: bigint;
+  readonly protectedUntil: bigint;
+}) => {
+  const earliest = headerEnd + timing.slotLengthMs;
+  const validTo = now + timing.submissionBudgetMs + timing.slotLengthMs;
+  return {
+    validFrom: now - 60_000n > earliest ? now - 60_000n : earliest,
+    validTo,
+    protected: validTo <= protectedUntil,
+  };
+};
+
+export type CaptureWindow = ReturnType<typeof captureWindow>;
 
 export type Harness = Awaited<ReturnType<typeof setupHistoryPair>>;
 
