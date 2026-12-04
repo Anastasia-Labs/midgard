@@ -369,11 +369,15 @@ describe("CommitteeDaBackend over internal ports", () => {
     expect(fromL1.source).toBe("committee:l1-published-carriers");
     expect(fromL1.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
 
-    // 4. Quorum not reached -> typed error.
+    // 4. Quorum not reached -> typed error naming why each peer did not sign.
     onlineSigners = new Set([0]);
     await expect(
       backend.publish({ headerHash, payloadEnvelopeCbor: envelopeCbor }),
-    ).rejects.toMatchObject({ code: "quorum_not_reached", retryable: true });
+    ).rejects.toMatchObject({
+      code: "quorum_not_reached",
+      retryable: true,
+      message: expect.stringContaining("committee:peer-1: peer offline"),
+    });
 
     // 5. Pool under-backed -> typed error before contacting peers.
     onlineSigners = new Set([0, 2]);

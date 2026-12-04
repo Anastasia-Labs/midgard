@@ -249,7 +249,9 @@ export class CommitteeDaBackend implements DaPublisher {
     if (validCount < context.daThreshold) {
       throw new DaError(
         "quorum_not_reached",
-        `Committee DA quorum not reached for ${verified.headerHash}: got ${validCount.toString()} valid witness(es), need ${context.daThreshold.toString()}`,
+        `Committee DA quorum not reached for ${verified.headerHash}: got ${validCount.toString()} valid witness(es), need ${context.daThreshold.toString()}${attempts
+          .map((attempt) => `; ${attempt.source}: ${attempt.detail}`)
+          .join("")}`,
         { retryable: true, attempts },
       );
     }
