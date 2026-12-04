@@ -1,4 +1,3 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
@@ -50,6 +49,7 @@ import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additi
 import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
 import { getLatestBlockDatumEndTime } from "./commit-block-header/state-queue.js";
 import { deferProcessedCommitPayloadUntilConfirmation } from "./commit-block-header/submission.defer-processed-commit-payload.js";
+import { resolveCommitDaPublisher } from "./commit-block-header/submission.resolve-commit-da-publisher.js";
 import { submitDepositOnlyCommit } from "./commit-block-header/submission.submit-deposit-only-commit.js";
 import { submitTxBackedCommit } from "./commit-block-header/submission.submit-tx-backed-commit.js";
 import { COMMIT_PLANNING_STARTED_NOTICE } from "./commit-planning-notice.js";
@@ -332,21 +332,21 @@ export const buildOnVerifiedCommitBaseProgram = (
             msPerTxEwma: calibration.msPerTxEwma,
             safetyFactor: nodeConfig.COMMIT_BUILD_EWMA_SAFETY_FACTOR,
           });
-    const daFrameInnerLimit = maxDaPayloadInnerBytes(
-      nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-    );
-    const commitBatchBudgetLimits = {
-      ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
-      maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
-      maxLedgerOpCount: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
-      maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
-      blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
-      maxDaPayloadBytes: daFrameInnerLimit,
-      estimatedCommitBuildMsPerTx,
-    };
+    const { innerLimit: daFrameInnerLimit } = yield* resolveCommitDaPublisher({
+      contracts: yield* MidgardContracts,
+      deploymentIdentity,
+    }).pipe(Effect.provideService(Lucid, yield* acquireCommitLucidOnce));
     const budgetedCommitSelection = planCommitBatchBudgets({
       candidateSelection: schedulerAwareCommitSelection.candidateSelection,
-      limits: commitBatchBudgetLimits,
+      limits: {
+        ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+        maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+        maxLedgerOpCount: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
+        maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
+        blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
+        maxDaPayloadBytes: daFrameInnerLimit,
+        estimatedCommitBuildMsPerTx,
+      },
     });
     const batchSelectedAtMs = Date.now();
     if (
