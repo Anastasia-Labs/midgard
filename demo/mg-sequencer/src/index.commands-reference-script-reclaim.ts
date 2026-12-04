@@ -232,7 +232,7 @@ export const registerReferenceScriptReclaimCommands = (
     )
     .option(
       "--wallet <role>",
-      "Target wallet: operator | merge | settlement | all (default: operator)",
+      "Target wallet: operator | merge | settlement | all",
       "operator",
     )
     .option(
