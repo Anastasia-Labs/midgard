@@ -29,20 +29,24 @@ const inject = vi.hoisted(() => ({
   phaseB: undefined as (() => unknown) | undefined,
   thrown: 0,
 }));
+// Replay enters Phase A through either entry: on the transaction's bytes, or
+// on the decode it already holds.
 vi.mock("@al-ft/midgard-validation/phase-a", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@al-ft/midgard-validation/phase-a")>();
-  return {
-    ...actual,
-    validatePhaseASingle: (
-      ...args: Parameters<typeof actual.validatePhaseASingle>
-    ) => {
+  const armed =
+    <Args extends unknown[], R>(entry: (...args: Args) => R) =>
+    (...args: Args): R => {
       if (inject.phaseA !== undefined) {
         inject.thrown += 1;
         throw inject.phaseA();
       }
-      return actual.validatePhaseASingle(...args);
-    },
+      return entry(...args);
+    };
+  return {
+    ...actual,
+    validatePhaseASingle: armed(actual.validatePhaseASingle),
+    validatePhaseASingleDecoded: armed(actual.validatePhaseASingleDecoded),
   };
 });
 vi.mock("@al-ft/midgard-validation/phase-b", async (importOriginal) => {
