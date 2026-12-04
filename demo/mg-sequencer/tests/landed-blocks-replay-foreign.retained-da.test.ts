@@ -13,6 +13,10 @@ import { payloadOf } from "../src/landed-blocks/replay-foreign.payload.js";
 import { computeDaPayloadRoots } from "../src/workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 import { db } from "./helpers/forced-orders-node-store.js";
 import {
+  attested,
+  AVAILABILITY,
+} from "./landed-blocks-replay-foreign.availability.js";
+import {
   forcedAndL2Block,
   inNode,
   retain,
@@ -43,6 +47,7 @@ it("retains a fetched block with forced and L2 events under its body's validatio
       headerHash,
       header,
       header.endTime,
+      { ...(await attested(block)), authority: () => AVAILABILITY },
     ),
   );
   if (acquired === undefined) throw new Error("the payload was not fetched");

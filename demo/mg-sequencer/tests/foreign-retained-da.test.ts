@@ -54,12 +54,18 @@ const identity = ContractDeploymentIdentity.make({
   kind: "manifest",
   hubOraclePolicyId: manifest.deploymentFingerprint,
 });
-const acquire = (payload: SDKDa.DaPayload) =>
+/** The binding of `payload`'s queue node: every committed node carries one. */
+const bindingOf = async (payload: SDKDa.DaPayload) => ({
+  ...(await attested(payload)),
+  authority: () => AVAILABILITY,
+});
+const acquire = async (payload: SDKDa.DaPayload) =>
   Effect.runPromise(
     Effect.either(
       fetchForeignRetainedDa(
         payload.block_body.header_hash,
         payload.block_body.header,
+        { binding: await bindingOf(payload) },
       ),
     ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
   );
@@ -219,10 +225,15 @@ it("backs off a header whose fetch failed, asking no peer before its next attemp
   let serve = false;
   const t = transport(() => (serve ? bytes : undefined));
   const fetchDa = foreignDaFetchMemo();
+  const binding = await bindingOf(payload);
   const fetch = () =>
     Effect.runPromise(
       Effect.either(
-        fetchDa(payload.block_body.header_hash, payload.block_body.header),
+        fetchDa(
+          payload.block_body.header_hash,
+          payload.block_body.header,
+          binding,
+        ),
       ).pipe(
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.withClock(fixedClock),
@@ -270,12 +281,7 @@ it("asks the next peer within the fetch when a body differs from the attested co
       fetchForeignRetainedDa(
         payload.block_body.header_hash,
         payload.block_body.header,
-        {
-          binding: {
-            ...(await attested(payload)),
-            authority: () => AVAILABILITY,
-          },
-        },
+        { binding: await bindingOf(payload) },
       ),
     ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
   );
@@ -290,14 +296,19 @@ it("starts a header's next fetch at the peer after one whose copy was refused", 
   const bytes = await envelope(payload);
   const t = transport(() => bytes);
   const fetchDa = foreignDaFetchMemo();
+  const binding = await bindingOf(payload);
   const fetch = () =>
     Effect.runPromise(
-      fetchDa(payload.block_body.header_hash, payload.block_body.header).pipe(
+      fetchDa(
+        payload.block_body.header_hash,
+        payload.block_body.header,
+        binding,
+      ).pipe(
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.withClock(fixedClock),
       ),
     );
-  expect(await fetch()).toMatchObject({ bound: false, peer: 0 });
+  expect(await fetch()).toMatchObject({ peer: 0 });
   fetchDa.refuse(payload.block_body.header_hash, 0);
   expect(await fetch()).toMatchObject({ peer: 1 });
   fetchDa.refuse(payload.block_body.header_hash, 1);
