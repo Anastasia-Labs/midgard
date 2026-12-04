@@ -32,7 +32,6 @@ import { PendingPool } from "../services/pending-pool.js";
 import {
   mergeBlockCounter,
   mergeDurationTimer,
-  mergeLandingPendingSkipCounter,
 } from "../transactions/state-queue/merge-to-confirmed-state.merge-options.js";
 import {
   recordMergeTickIdleness,
@@ -184,7 +183,6 @@ const mergeLandingPendingSkip = (globals: Globals) =>
       return undefined;
     }
     const reason = `awaiting_landing_tx=${awaiting.txHash}`;
-    yield* Metric.increment(mergeLandingPendingSkipCounter);
     yield* Effect.logInfo(
       `🔸 Skipping scheduled merge while this node's previous merge awaits landing (${reason},headerHash=${awaiting.headerHash}).`,
     );

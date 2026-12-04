@@ -82,11 +82,6 @@ export const noteHoldBudget = (
   return { ...activity, waiters };
 };
 
-export const l1ControlPlaneHoldBudgetGauge = Metric.gauge(
-  "l1_control_plane_hold_budget_ms",
-  { description: "Hold budget of the latest L1 control-plane hold, by scope" },
-);
-
 export const l1ControlPlaneWedgedGauge = Metric.gauge(
   "l1_control_plane_wedged",
   {

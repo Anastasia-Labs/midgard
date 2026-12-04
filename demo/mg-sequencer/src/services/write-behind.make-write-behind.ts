@@ -1,14 +1,5 @@
 import { SqlClient } from "@effect/sql";
-import {
-  Chunk,
-  Clock,
-  Duration,
-  Effect,
-  Layer,
-  Metric,
-  Queue,
-  Ref,
-} from "effect";
+import { Chunk, Clock, Duration, Effect, Layer, Queue, Ref } from "effect";
 
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
 import {
@@ -18,13 +9,8 @@ import {
 import { NodeConfig } from "./config.js";
 import { BatchSql } from "./database.js";
 import {
-  mempoolPersistDeltasDurationTimer,
-  recordWriteBehindTransactionTelemetry,
   WriteBehind,
   type WriteBehindDepths,
-  writeBehindFlushDurationTimer,
-  writeBehindInlineFallbackCounter,
-  writeBehindQueueDepthGauge,
   type WriteBehindService,
 } from "./write-behind.summarize-write-behind-telemetry.js";
 import {
@@ -59,51 +45,24 @@ export const makeWriteBehind = Effect.gen(function* () {
     };
   });
 
-  const reportDepth = Effect.gen(function* () {
-    const current = yield* depths;
-    yield* writeBehindQueueDepthGauge(Effect.succeed(current.totalDepth));
-  });
-
   const persistChunks = (
     chunks: readonly DeltaChunk[],
   ): Effect.Effect<void, DatabaseError> =>
     writeLock
       .withPermits(1)(
-        Effect.gen(function* () {
-          const transactionStartedAt = performance.now();
-          const rowCount = yield* batchSql.withTransaction(
-            Effect.gen(function* () {
-              const deltas = chunks.flat();
-              const currentRowCount = deltas.length;
-              if (currentRowCount === 0) {
-                return 0;
-              }
+        batchSql.withTransaction(
+          Effect.gen(function* () {
+            const deltas = chunks.flat();
+            if (deltas.length === 0) return;
 
-              // Derived projection: tx deltas have a decode fallback. Avoid
-              // making their deferred flush wait for its own WAL sync; the
-              // authoritative accepted mempool/ledger transaction remains
-              // synchronous.
-              yield* batchSql`SET LOCAL synchronous_commit = off`;
-              const flushStartedAt = Date.now();
-              const startedAt = Date.now();
-              yield* MempoolTxDeltasDB.upsertMany(deltas);
-              yield* mempoolPersistDeltasDurationTimer(
-                Effect.succeed(Duration.millis(Date.now() - startedAt)),
-              );
-              yield* writeBehindFlushDurationTimer(
-                Effect.succeed(Duration.millis(Date.now() - flushStartedAt)),
-              );
-              return currentRowCount;
-            }).pipe(Effect.provideService(SqlClient.SqlClient, batchSql)),
-          );
-          if (rowCount === 0) {
-            return;
-          }
-          yield* recordWriteBehindTransactionTelemetry(
-            rowCount,
-            performance.now() - transactionStartedAt,
-          );
-        }),
+            // Derived projection: tx deltas have a decode fallback. Avoid
+            // making their deferred flush wait for its own WAL sync; the
+            // authoritative accepted mempool/ledger transaction remains
+            // synchronous.
+            yield* batchSql`SET LOCAL synchronous_commit = off`;
+            yield* MempoolTxDeltasDB.upsertMany(deltas);
+          }).pipe(Effect.provideService(SqlClient.SqlClient, batchSql)),
+        ),
       )
       .pipe(
         sqlErrorToDatabaseError(
@@ -140,7 +99,6 @@ export const makeWriteBehind = Effect.gen(function* () {
         Queue.unsafeOffer(wakeup, undefined);
       }
       if (reservedCount < requestedRows) {
-        yield* Metric.increment(writeBehindInlineFallbackCounter);
         for (const chunk of chunkDeltas(
           deltas.slice(reservedCount),
           nodeConfig.WRITE_BEHIND_MAX_BATCH,
@@ -151,7 +109,6 @@ export const makeWriteBehind = Effect.gen(function* () {
           );
         }
       }
-      yield* reportDepth;
     });
 
   const takeFirstPendingBatch = Ref.modify(pending, (chunks) => {
@@ -213,7 +170,6 @@ export const makeWriteBehind = Effect.gen(function* () {
         return yield* Effect.fail(result.left);
       }
       yield* completePersistedBatch(batch);
-      yield* reportDepth;
     },
   );
 
@@ -226,7 +182,6 @@ export const makeWriteBehind = Effect.gen(function* () {
         yield* flushOnePendingBatch;
         yield* appendQueuedItemsToPending;
       }
-      yield* reportDepth;
     }),
   );
 

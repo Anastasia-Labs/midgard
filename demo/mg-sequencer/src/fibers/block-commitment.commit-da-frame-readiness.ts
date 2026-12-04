@@ -9,23 +9,9 @@ import {
 } from "../services/liveness-halt.js";
 import { type CommitDaFrameNotice } from "../workers/utils/commit-block-planner.commit-da-frame-notice.js";
 
-const commitDaFrameLimitGauge = Metric.gauge(
-  "midgard_commit_da_frame_effective_inner_limit_bytes",
-);
-const commitDaFrameBytesGauge = Metric.gauge(
-  "midgard_commit_da_frame_inner_bytes_upper_bound",
-);
 export const commitDaFrameStageGauge = Metric.gauge(
   "midgard_commit_da_frame_stage_percent",
 );
-const commitDaFrameObservedAtGauge = Metric.gauge(
-  "midgard_commit_da_frame_observed_at_ms",
-);
-// Zero bytes/stage is unavailable when this bounded kind's measured gauge is zero.
-const commitDaFrameMeasuredGauge = Metric.gauge(
-  "midgard_commit_da_frame_measured",
-);
-
 /**
  * Projects a commit worker's DA frame notice onto readiness. A block the frame
  * cannot admit raises a reason under `COMMIT_DA_FRAME_SOURCE`; a notice that
@@ -47,37 +33,13 @@ export const applyCommitDaFrameNotice = (
         globals.COMMIT_DA_FRAME_PRESSURE,
         pressure === null ? null : { ...pressure, observedAtMs },
       );
-      yield* Metric.set(
-        commitDaFrameLimitGauge,
-        pressure?.effectiveInnerLimit ?? 0,
-      );
-      yield* Metric.set(
-        commitDaFrameObservedAtGauge,
-        pressure === null ? 0 : observedAtMs,
-      );
-      for (const [kind, bytes, stage] of [
-        [
-          "candidate",
-          pressure?.candidateInnerBytesUpperBound,
-          pressure?.candidateStagePercent,
-        ],
-        [
-          "required_work",
-          pressure?.requiredWorkInnerBytesUpperBound,
-          pressure?.requiredWorkStagePercent,
-        ],
+      for (const [kind, stage] of [
+        ["candidate", pressure?.candidateStagePercent],
+        ["required_work", pressure?.requiredWorkStagePercent],
       ] as const) {
-        yield* Metric.set(
-          Metric.tagged(commitDaFrameBytesGauge, "kind", kind),
-          bytes ?? 0,
-        );
         yield* Metric.set(
           Metric.tagged(commitDaFrameStageGauge, "kind", kind),
           stage ?? 0,
-        );
-        yield* Metric.set(
-          Metric.tagged(commitDaFrameMeasuredGauge, "kind", kind),
-          bytes == null ? 0 : 1,
         );
       }
       if (

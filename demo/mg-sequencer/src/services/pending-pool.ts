@@ -13,7 +13,7 @@
  * duplicate check, the bounds, the input claims and the registration of one
  * admit cannot interleave with another caller's.
  */
-import { Context, Data, Effect, Either, Layer, Metric } from "effect";
+import { Context, Data, Effect, Either, Layer } from "effect";
 
 import {
   type AdmissionInputClaimStats,
@@ -188,15 +188,6 @@ export class PendingPool extends Context.Tag("PendingPool")<
   PendingPoolService
 >() {}
 
-const pendingPoolRefusalCounter = Metric.counter(
-  "admission_backlog_reject_total",
-  {
-    description: "Txs the pending pool refused because a bound was full",
-    bigint: true,
-    incremental: true,
-  },
-);
-
 export const makePendingPool = (
   options: PendingPoolOptions,
 ): PendingPoolService => {
@@ -260,7 +251,6 @@ export const makePendingPool = (
     backlog: number,
     maxBacklog: number,
   ): AdmissionResult => {
-    pendingPoolRefusalCounter.unsafeUpdate(1n, []);
     return Either.left(
       new TxAdmissionBacklogFullError({
         backlog,
@@ -436,18 +426,6 @@ export const makePendingPool = (
   };
 };
 
-export const pendingPoolBytesGauge = Metric.gauge("pending_pool_bytes", {
-  description:
-    "Bytes of the txs in the pending pool and of their commit material",
-  bigint: true,
-});
-
-const pendingPoolLostCounter = Metric.counter("pending_pool_lost_total", {
-  description: "Acknowledged txs the pending pool still held when it stopped",
-  bigint: true,
-  incremental: true,
-});
-
 /**
  * The node's pool, bounded by `PENDING_POOL_MAX_TXS` and
  * `PENDING_POOL_MAX_BYTES`.
@@ -469,7 +447,6 @@ export const PendingPoolLive = Layer.scoped(
         pool.stopAccepting();
         const lost = pool.held().map((tx) => tx.txIdHex);
         if (lost.length === 0) return;
-        yield* Metric.incrementBy(pendingPoolLostCounter, BigInt(lost.length));
         yield* Effect.logError(
           `The pending pool stopped holding ${lost.length.toString()} acknowledged txs that were not judged; their senders must submit them again.`,
         ).pipe(Effect.annotateLogs({ lostTxIds: lost }));

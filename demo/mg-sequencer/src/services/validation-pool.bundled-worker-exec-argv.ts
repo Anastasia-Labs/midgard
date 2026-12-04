@@ -2,7 +2,7 @@ import { Worker } from "node:worker_threads";
 
 import type { MidgardCekVerdictRequest } from "@al-ft/midgard-validation/phase-b";
 import type { LocalScriptEvalResult } from "@al-ft/midgard-validation/types";
-import { Context, Data, Effect, Metric } from "effect";
+import { Context, Data, Effect } from "effect";
 
 import {
   type ValidationJobRequest,
@@ -140,36 +140,6 @@ export type WorkerSlot = {
    * by that lane until its replacement is up. */
   heldLane: ImportCheckLane | null;
 };
-
-export const poolSizeGauge = Metric.gauge("validation_pool_size", {
-  description: "Configured long-lived validation worker count",
-});
-
-export const busyWorkersGauge = Metric.gauge("validation_pool_busy_workers", {
-  description: "Validation workers with an in-flight job",
-});
-
-export const queueDepthGauge = Metric.gauge("validation_pool_queue_depth", {
-  description: "Validation jobs waiting for a worker",
-});
-
-export const restartCounter = Metric.counter(
-  "validation_worker_restart_count",
-  {
-    description: "Validation worker restarts after failure",
-    bigint: true,
-    incremental: true,
-  },
-);
-
-export const timeoutCounter = Metric.counter(
-  "validation_worker_job_timeout_count",
-  {
-    description: "Validation worker jobs terminated after timeout",
-    bigint: true,
-    incremental: true,
-  },
-);
 
 /**
  * A bundled worker entry starts with no Node arguments of its own.

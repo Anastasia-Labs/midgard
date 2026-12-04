@@ -79,41 +79,6 @@ export const selectValidationBatchSize = (
   return maxBatchSize;
 };
 
-export const sampleValidationQueueWaits = (
-  waits: readonly number[],
-  limit = 64,
-): readonly number[] => {
-  const sampleLimit = Math.max(1, Math.floor(limit));
-  if (waits.length <= sampleLimit) {
-    return waits;
-  }
-  if (sampleLimit === 1) {
-    return [Math.max(...waits)];
-  }
-
-  const indices = new Set<number>();
-  for (let sample = 0; sample < sampleLimit; sample += 1) {
-    indices.add(Math.floor((sample * (waits.length - 1)) / (sampleLimit - 1)));
-  }
-  let maxIndex = 0;
-  for (let index = 1; index < waits.length; index += 1) {
-    if (waits[index]! > waits[maxIndex]!) maxIndex = index;
-  }
-  indices.add(maxIndex);
-  if (indices.size > sampleLimit) {
-    const protectedIndices = new Set([0, waits.length - 1, maxIndex]);
-    for (const index of [...indices].sort((left, right) => right - left)) {
-      if (!protectedIndices.has(index)) {
-        indices.delete(index);
-        break;
-      }
-    }
-  }
-  return [...indices]
-    .sort((left, right) => left - right)
-    .map((index) => waits[index]!);
-};
-
 /**
  * Runs one queue-processing tick, draining queued payloads and validating an
  * effective batch against the current mempool-ledger pre-state.

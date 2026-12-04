@@ -27,7 +27,6 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { sampleValidationQueueWaits } from "../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
 import { poolImportCheckEvaluator } from "../src/import-check/evaluator.js";
 import { resolveImportCheckBacklogWorkers } from "../src/services/config.import-check.js";
 import {
@@ -67,19 +66,6 @@ const testAddress = CML.EnterpriseAddress.new(
 const EMPTY_CBOR_LIST = Buffer.from([0x80]);
 const EMPTY_CBOR_NULL = Buffer.from([0xf6]);
 const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
-
-describe("validation queue-wait metric sampling", () => {
-  it("keeps a bounded uniform sample with endpoints and the exact max", () => {
-    const waits = Array.from({ length: 2_048 }, (_, index) => index);
-    waits[123] = 99_999;
-    const sampled = sampleValidationQueueWaits(waits);
-    expect(sampled).toHaveLength(64);
-    expect(sampled).toContain(waits[0]);
-    expect(sampled).toContain(waits.at(-1));
-    expect(sampled).toContain(99_999);
-    expect(sampleValidationQueueWaits([3, 1, 2])).toEqual([3, 1, 2]);
-  });
-});
 
 const encodeByteList = (items: readonly Uint8Array[]): Buffer =>
   Buffer.from(encodeCbor(items.map((item) => Buffer.from(item))));

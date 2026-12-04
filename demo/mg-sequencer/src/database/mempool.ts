@@ -1,5 +1,5 @@
 import { SqlClient } from "@effect/sql";
-import { Duration, Effect, Metric } from "effect";
+import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import { ProcessedTx } from "../utils.js";
@@ -15,19 +15,6 @@ import * as Ledger from "./utils/ledger.js";
 import * as Tx from "./utils/tx.js";
 
 export const tableName = "mempool";
-
-const mempoolRetrievePageDurationTimer = Metric.timer(
-  "mempool_retrieve_page_duration",
-  "Duration of oldest-first mempool page retrieval",
-);
-
-const mempoolRetrievePageRowsGauge = Metric.gauge(
-  "mempool_retrieve_page_rows",
-  {
-    description: "Rows returned by the latest mempool page retrieval",
-    bigint: true,
-  },
-);
 
 export const toTxDelta = (
   processedTx: ProcessedTx,
@@ -111,7 +98,6 @@ export const retrievePage = ({
 }): Effect.Effect<MempoolPage, DatabaseError, Database> =>
   Effect.gen(function* () {
     yield* Effect.logDebug(`${tableName} db: attempt to retrieve page`);
-    const startedAt = Date.now();
     const sql = yield* SqlClient.SqlClient;
     const pageLimit = Math.max(1, Math.floor(limit));
     const afterTime = after?.timeStampTz ?? null;
@@ -136,10 +122,6 @@ export const retrievePage = ({
       [Tx.Columns.TX]: row[Tx.Columns.TX],
       [Tx.Columns.TIMESTAMPTZ]: row[Tx.Columns.TIMESTAMPTZ],
     }));
-    yield* mempoolRetrievePageDurationTimer(
-      Effect.succeed(Duration.millis(Date.now() - startedAt)),
-    );
-    yield* mempoolRetrievePageRowsGauge(Effect.succeed(BigInt(entries.length)));
     const last = rows.at(-1);
     return {
       entries,

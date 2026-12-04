@@ -6,7 +6,7 @@ import {
   encodeCborBytes,
 } from "@al-ft/midgard-core/codec";
 import { SqlClient } from "@effect/sql";
-import { Duration, Effect, Metric } from "effect";
+import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import {
@@ -42,16 +42,6 @@ export type TxDelta = {
    * that passed Phase A in this node process. */
   readonly material?: Buffer;
 };
-
-export const mempoolTxDeltasPreparationDurationTimer = Metric.timer(
-  "mempool_tx_deltas_preparation_duration",
-  "Duration of deterministic tx-delta row preparation and CBOR encoding",
-);
-
-export const mempoolTxDeltasSqlDurationTimer = Metric.timer(
-  "mempool_tx_deltas_sql_duration",
-  "Duration of the tx-delta upsert SQL statement",
-);
 
 const encodeSpentCbor = (spent: readonly Buffer[]): Buffer =>
   encodeCborArrayRaw(spent.map(encodeCborBytes));
@@ -113,21 +103,13 @@ export const upsertMany = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    const preparationStartedAt = performance.now();
     const entries = deltas.map(toEntry);
-    yield* mempoolTxDeltasPreparationDurationTimer(
-      Effect.succeed(Duration.millis(performance.now() - preparationStartedAt)),
-    );
-    const sqlStartedAt = performance.now();
     for (const part of insertableParts(entries))
       yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.TX_ID)}) DO UPDATE SET
         ${sql(Columns.SPENT_CBOR)} = EXCLUDED.${sql(Columns.SPENT_CBOR)},
         ${sql(Columns.PRODUCED_CBOR)} = EXCLUDED.${sql(Columns.PRODUCED_CBOR)},
         ${sql(Columns.MATERIAL)} = EXCLUDED.${sql(Columns.MATERIAL)}`;
-    yield* mempoolTxDeltasSqlDurationTimer(
-      Effect.succeed(Duration.millis(performance.now() - sqlStartedAt)),
-    );
   }).pipe(
     Effect.withLogSpan(`upsertMany ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

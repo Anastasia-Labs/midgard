@@ -1,7 +1,5 @@
 import { Worker } from "node:worker_threads";
 
-import { Effect, Metric } from "effect";
-
 import {
   type ValidationJobRequest,
   type ValidationWorkerResponse,
@@ -19,8 +17,6 @@ import {
   type BackgroundJob,
   BUNDLED_WORKER_EXEC_ARGV,
   type PendingJob,
-  restartCounter,
-  timeoutCounter,
   ValidationJobTimeoutError,
   ValidationWorkerError,
   ValidationWorkerStoppedError,
@@ -278,7 +274,6 @@ export class FixedValidationWorkerPool {
     slot.lane = lane;
     slot.inFlightStartedAt = Date.now();
     slot.timeout = setTimeout(() => {
-      void Metric.increment(timeoutCounter).pipe(Effect.runPromise);
       this.failSlot(
         slot,
         new ValidationJobTimeoutError(job.request.jobId, timeoutMs),
@@ -356,7 +351,6 @@ export class FixedValidationWorkerPool {
       replacement.restartAttempt = slot.restartAttempt;
       this.slots[slot.index] = replacement;
       if (reserved === null) {
-        void Metric.increment(restartCounter).pipe(Effect.runPromise);
         this.dispatch();
         return;
       }
