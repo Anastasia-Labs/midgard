@@ -160,11 +160,11 @@ export const generateDevnet = async (
 
 export const acceptancePlan = (root, path) => {
   const config = json(path);
+  const celestia = config.da?.scheme === "celestia-v1";
   if (
     !config.runDirectory ||
     !config.nodeRoot ||
-    !config.da?.ports ||
-    !Array.isArray(config.da.members)
+    (!celestia && (!config.da?.ports || !Array.isArray(config.da.members)))
   )
     throw new Error(
       "acceptance requires the existing e2e-stack config schema; read midgard-node-tools/docs/PREPROD_STACK.md",
@@ -176,26 +176,30 @@ export const acceptancePlan = (root, path) => {
     throw new Error(
       "acceptance nodeRoot must belong to the selected checkout; select that checkout with --root",
     );
-  const ports = [config.da.ports.database, config.da.ports.retainedTransport];
-  for (let index = 0; index < config.da.members.length; index += 1)
-    ports.push(
-      config.da.ports.committeeApiBase + index,
-      config.da.ports.committeeTransportBase + index,
-    );
-  if (
-    !config.da.members.length ||
-    new Set(ports).size !== ports.length ||
-    ports.some(
-      (port) =>
-        !Number.isSafeInteger(port) ||
-        port < 1024 ||
-        port > 65535 ||
-        port === 5433,
+  const ports = celestia
+    ? []
+    : [config.da.ports.database, config.da.ports.retainedTransport];
+  if (!celestia) {
+    for (let index = 0; index < config.da.members.length; index += 1)
+      ports.push(
+        config.da.ports.committeeApiBase + index,
+        config.da.ports.committeeTransportBase + index,
+      );
+    if (
+      !config.da.members.length ||
+      new Set(ports).size !== ports.length ||
+      ports.some(
+        (port) =>
+          !Number.isSafeInteger(port) ||
+          port < 1024 ||
+          port > 65535 ||
+          port === 5433,
+      )
     )
-  )
-    throw new Error(
-      "acceptance ports must be distinct nonprivileged ports outside the shared test database",
-    );
+      throw new Error(
+        "acceptance ports must be distinct nonprivileged ports outside the shared test database",
+      );
+  }
   return {
     configSha256: sha256(JSON.stringify(config)),
     runDirectory: resolve(config.runDirectory),

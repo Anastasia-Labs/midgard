@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { atomicJson } from "./files.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import { generateDevnet } from "./operations.mjs";
+import { acceptancePlan, generateDevnet } from "./operations.mjs";
 import { verifyReceipt } from "./receipts.mjs";
 
 test("devnet generation supplies a private fresh run directory and verifies produced assets", async (t) => {
@@ -56,4 +56,19 @@ test("devnet generation supplies a private fresh run directory and verifies prod
     () => verifyReceipt(root, receipt.path),
     /retained generator artifact changed/u,
   );
+});
+
+test("acceptancePlan admits celestia-v1 stack configs without committee ports", (t) => {
+  const root = fixture(t);
+  const nodeRoot = resolve(root, "demo/mg-sequencer");
+  mkdirSync(nodeRoot, { recursive: true });
+  const configPath = resolve(root, "celestia-stack.json");
+  atomicJson(configPath, {
+    nodeRoot,
+    runDirectory: resolve(root, "run"),
+    da: { scheme: "celestia-v1" },
+  });
+  const plan = acceptancePlan(root, configPath);
+  assert.deepEqual(plan.ports, []);
+  assert.equal(plan.runDirectory, resolve(root, "run"));
 });

@@ -37,12 +37,15 @@ const PATH_KEYS = [
   "releaseDirectory",
 ] as const;
 
-/** Every field of the `public` section. */
+/** Every field of the `public` section (omitting `retainedDaHost` under `celestia-v1`). */
 export const PUBLIC_INPUT_KEYS = [
   ...PATH_KEYS,
   "ingressHostPort",
   "retainedDaHost",
 ] as const;
+
+export const publicInputKeys = (celestia: boolean): readonly string[] =>
+  celestia ? [...PATH_KEYS, "ingressHostPort"] : PUBLIC_INPUT_KEYS;
 
 export function parsePublicStackInputs(
   value: unknown,
@@ -65,10 +68,7 @@ export function parsePublicStackInputs(
       "public.retainedDaHost is required: the public DNS name the stack's retained DA is announced at",
     );
   }
-  const expectedKeys =
-    options.celestia === true
-      ? [...PATH_KEYS, "ingressHostPort"]
-      : [...PUBLIC_INPUT_KEYS];
+  const expectedKeys = publicInputKeys(options.celestia === true);
   if (Object.keys(input).sort().join() !== [...expectedKeys].sort().join())
     throw new Error(
       `public needs exactly these fields: ${expectedKeys.join(", ")}`,

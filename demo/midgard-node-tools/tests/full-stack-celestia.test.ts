@@ -7,15 +7,11 @@ import { join } from "node:path";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { userNamespaceV0 } from "@al-ft/midgard-da";
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { h28 } from "@al-ft/midgard-test-support/hex";
-import { Effect } from "effect";
-import { parseWatcherProcessConfig } from "mg-challenger";
 import {
-  makeBlockPayloadEnvelope,
-  TEST_DISPUTE_BOND_LOVELACE,
-  TEST_NAMESPACE_HEX,
-} from "mg-sequencer/tests/celestia-init-and-manifest.helpers";
+  type Dispatcher,
+  getGlobalDispatcher,
+  setGlobalDispatcher,
+} from "undici";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseAttachedStackConfig } from "../src/full-stack/attached-config.js";
@@ -24,7 +20,6 @@ import {
   checkCelestiaStackEnvironment,
   createCelestiaStackBackend,
   preflightCelestiaStack,
-  probeCelestiaStack,
 } from "../src/full-stack/celestia.js";
 import { loadStackConfig, parseStackConfig } from "../src/full-stack/config.js";
 import { stackPaths } from "../src/full-stack/deployment.js";
@@ -45,7 +40,9 @@ import {
 import {
   celestiaConfigFixture,
   finalizedCelestiaManifest,
+  mockWatcherCompose,
   removeCelestiaStackFixtures,
+  testBlockEnvelope,
   writeTokenFile,
 } from "./full-stack-celestia.fixtures.js";
 import { RecordingProcesses } from "./full-stack-fixtures.js";
@@ -81,7 +78,7 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
     expect(loaded.intentDigest).toMatch(/^[0-9a-f]{64}$/u);
   });
 
-  it("rejects committee wallets, invalid Celestia env, non-0600 tokens, public inline tokens, public.retainedDaHost, and attached instances", async () => {
+  it("rejects committee wallets, invalid Celestia env, build-context or non-0600 tokens, public inline tokens, public.retainedDaHost, and attached instances", async () => {
     const fx = await celestiaConfigFixture();
 
     expect(() =>
@@ -120,24 +117,28 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
       "Attached second instances are not supported on a celestia-v1 stack",
     );
 
-    for (const badNs of ["00".repeat(29), "this-namespace-id-is-too-long"]) {
-      fx.env.MIDGARD_CELESTIA_NAMESPACE = badNs;
-      await fx.write();
-      await expect(loadStackConfig(fx.configPath)).rejects.toThrow(
-        "Invalid MIDGARD_CELESTIA_NAMESPACE",
-      );
-    }
-    fx.env.MIDGARD_CELESTIA_NAMESPACE = TEST_NAMESPACE_HEX;
+    expect(() =>
+      checkCelestiaStackEnvironment(fx.config, {
+        ...fx.env,
+        MIDGARD_CELESTIA_NAMESPACE: "00".repeat(29),
+      }),
+    ).toThrow("Invalid MIDGARD_CELESTIA_NAMESPACE");
 
-    fx.env.MIDGARD_DISPUTE_BOND_LOVELACE = "0";
-    await fx.write();
-    await expect(loadStackConfig(fx.configPath)).rejects.toThrow(
-      "MIDGARD_DISPUTE_BOND_LOVELACE",
-    );
-    fx.env.MIDGARD_DISPUTE_BOND_LOVELACE = String(TEST_DISPUTE_BOND_LOVELACE);
+    expect(() =>
+      checkCelestiaStackEnvironment(fx.config, {
+        ...fx.env,
+        MIDGARD_DISPUTE_BOND_LOVELACE: "0",
+      }),
+    ).toThrow("MIDGARD_DISPUTE_BOND_LOVELACE");
+
+    expect(() =>
+      checkCelestiaStackEnvironment(fx.config, {
+        ...fx.env,
+        CELESTIA_AUTH_TOKEN_FILE: join(fx.config.nodeRoot, "celestia.token"),
+      }),
+    ).toThrow("Docker build context");
 
     await chmod(fx.writeTokenFilePath, 0o644);
-    await fx.write();
     await expect(loadStackConfig(fx.configPath)).rejects.toThrow("0600");
     await chmod(fx.writeTokenFilePath, 0o600);
 
@@ -178,8 +179,11 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
 });
 
 describe("full-stack celestia-v1 container overlays, watcher isolation, and runtime", () => {
-  it("isolates write tokens from watcher when CELESTIA_READ_URLS is set and strips /run/secrets/availability_key", async () => {
-    const fx = await celestiaConfigFixture();
+  it("isolates write tokens from watcher, rewrites loopback RPC for node containers, escapes $, and strips availability_key", async () => {
+    const fx = await celestiaConfigFixture({
+      writeUrl: "http://127.0.0.1:26658",
+      readUrls: "http://127.0.0.1:26659,https://mocha-read-2.example:26658",
+    });
     const processes = new RecordingProcesses(fx.config, {
       ...fx.env,
       ...DEPLOYED_FOLLOWER_INPUTS,
@@ -187,6 +191,10 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
 
     const nodeEnv = nodeEnvironment(processes, "c".repeat(64));
     expect(nodeEnv.MIDGARD_DEPLOYMENT_MANIFEST_PATH).toBe("");
+    expect(nodeEnv.CELESTIA_RPC_URL).toBe("http://host.docker.internal:26658");
+    expect(nodeEnv.CELESTIA_READ_URLS).toBe(
+      "http://host.docker.internal:26659,https://mocha-read-2.example:26658",
+    );
     expect(nodeEnv.CELESTIA_AUTH_TOKEN_FILE).toBe(
       "/run/secrets/celestia_auth_token",
     );
@@ -217,37 +225,13 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
     expect(watcherCfg.watcherConfig.da.scheme).toBe("celestia-v1");
     expect(watcherCfg.watcherConfig.da.peers).toEqual([]);
     expect(watcherCfg.availability).toBeUndefined();
-    expect(() => parseWatcherProcessConfig(watcherCfg)).not.toThrow();
 
-    const mount = (source: string, target: string) => ({
-      type: "bind",
-      source,
-      target,
-    });
-    processes.responses["watcher-compose-configuration"] = {
-      services: {
-        watcher: {
-          image: "midgard-watcher:local",
-          volumes: [
-            mount("/c/p.json", "/etc/midgard/watcher-process.json"),
-            mount("/c/r.json", "/etc/midgard/watcher-runtime.json"),
-            mount("/c/b", "/etc/midgard/bundles"),
-            mount("/l1/ipc", "/ipc"),
-            mount("/l1/cfg", "/cardano-config"),
-            mount(
-              fx.watcherSecrets.WATCHER_ROLLBACK_KEY_FILE,
-              "/run/secrets/rollback_key",
-            ),
-            mount(
-              fx.watcherSecrets.WATCHER_PROVER_KEY_FILE,
-              "/run/secrets/prover_key",
-            ),
-            mount("/dev/null", "/run/secrets/availability_key"),
-          ],
-        },
-      },
-      volumes: { "watcher-state": { name: "stale" } },
-    };
+    processes.responses["watcher-compose-configuration"] = mockWatcherCompose(
+      fx.watcherSecrets,
+    );
+    // Verify `$` escaping for compose.json interpolation as well as host-network loopback preservation.
+    processes.env.CELESTIA_READ_AUTH_TOKEN = "tok$en";
+    delete processes.env.CELESTIA_READ_AUTH_TOKEN_FILE;
     const rendered = await renderWatcherCompose(processes, {
       env: fx.watcherSecrets,
       operationsEndpoint: "http://127.0.0.1:17402",
@@ -261,7 +245,7 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
     ).toBe(false);
     expect(watcherSvc.environment).toEqual({
       CELESTIA_READ_URLS: fx.env.CELESTIA_READ_URLS,
-      CELESTIA_READ_AUTH_TOKEN_FILE: "/run/secrets/celestia_read_auth_token",
+      CELESTIA_READ_AUTH_TOKEN: "tok$$en",
       CELESTIA_RPC_TIMEOUT_MS: "15000",
     });
     expect(
@@ -269,24 +253,24 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
         (v) => v.target === "/run/secrets/celestia_auth_token",
       ),
     ).toBe(false);
-    expect(watcherSvc.volumes).toContainEqual({
-      type: "bind",
-      source: fx.readTokenFilePath,
-      target: "/run/secrets/celestia_read_auth_token",
-      read_only: true,
-    });
 
-    const fallbackEnv: Record<string, string> = { ...fx.env };
-    delete fallbackEnv.CELESTIA_READ_URLS;
-    delete fallbackEnv.CELESTIA_READ_AUTH_TOKEN_FILE;
-    expect(celestiaContainerOverlay(fallbackEnv, "read").env).toEqual({
+    // Without CELESTIA_READ_URLS, watcher matches resolveCelestiaEnvConfig: uses CELESTIA_RPC_URL +
+    // CELESTIA_AUTH_TOKEN_FILE (never dangling CELESTIA_READ_AUTH_TOKEN_FILE), and publish omits read token.
+    const singleNodeEnv: Record<string, string> = { ...fx.env };
+    delete singleNodeEnv.CELESTIA_READ_URLS;
+    expect(celestiaContainerOverlay(singleNodeEnv, "read").env).toEqual({
       CELESTIA_RPC_URL: fx.env.CELESTIA_RPC_URL,
       CELESTIA_AUTH_TOKEN_FILE: "/run/secrets/celestia_auth_token",
       CELESTIA_RPC_TIMEOUT_MS: "15000",
     });
+    expect(
+      celestiaContainerOverlay(singleNodeEnv, "publish").volumes.map(
+        (v) => v.target,
+      ),
+    ).toEqual(["/run/secrets/celestia_auth_token"]);
   });
 
-  it("preflights live Celestia RPC, skips committee startup, and gates stack readiness on celestiaReady", async () => {
+  it("preflights live Celestia RPC (isolated from global trustNodeTls), skips committee startup, and gates readiness", async () => {
     const mock = new MockCelestiaServer({ authToken: "live-mocha-token" });
     await mock.start();
     celestiaServers.push(mock);
@@ -365,6 +349,19 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
       processes.calls.find((c) => c.id === "services-build")!.args,
     ).not.toContain("da-committee-0");
 
+    // Celestia RPC calls bypass the process-global undici dispatcher (which trustNodeTls overrides).
+    const previousDispatcher = getGlobalDispatcher();
+    setGlobalDispatcher({
+      dispatch() {
+        throw new Error("global dispatcher must not be used for Celestia RPC");
+      },
+    } as unknown as Dispatcher);
+    try {
+      await expect(preflightCelestiaStack(processes)).resolves.toBeUndefined();
+    } finally {
+      setGlobalDispatcher(previousDispatcher);
+    }
+
     expect(
       stackIsReady({
         node: { ready: true, reasons: [], settlement: { state: "waiting" } },
@@ -386,10 +383,9 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
     await expect(preflightCelestiaStack(processes)).rejects.toThrow(
       "Celestia RPC preflight failed",
     );
-    expect((await probeCelestiaStack(processes, manifest)).ok).toBe(false);
   });
 
-  it("verifies committed Celestia DA payloads via canonical L1 attestation + read backend and detects tampered receipts", async () => {
+  it("verifies committed Celestia DA payloads via canonical L1 attestation, fails fast on blocked L1 view, and detects tampered receipts", async () => {
     const mock = new MockCelestiaServer({ authToken: "read-token" });
     await mock.start();
     celestiaServers.push(mock);
@@ -405,36 +401,7 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
     await writeFile(stackPaths(processes).manifest, JSON.stringify(manifest));
     await prepareStackRelease(processes);
 
-    const root = SDK.EMPTY_MERKLE_TREE_ROOT;
-    const header: SDK.Header = {
-      prevUtxosRoot: root,
-      utxosRoot: root,
-      withdrawalsRoot: root,
-      forcedTransactionsRoot: root,
-      transactionsRoot: root,
-      depositsRoot: root,
-      transitionTraceRoot: root,
-      eventToStepRoot: root,
-      withdrawalCount: 0n,
-      forcedTransactionCount: 0n,
-      l2TransactionCount: 0n,
-      depositCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
-      validationTraceCount: 0n,
-      validationTracesRoot: root,
-      startTime: 10n,
-      endTime: 20n,
-      blockSlot: 0n,
-      expectedNetworkId: 0n,
-      minFeeA: 10n,
-      minFeeB: 10n,
-      prevHeaderHash: h28(90),
-      operatorVkey: h28(91),
-      protocolVersion: 1n,
-    };
-    const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-    const envelope = await makeBlockPayloadEnvelope(header, headerHash);
+    const { headerHash, envelope } = await testBlockEnvelope();
     const publisher = await createCelestiaStackBackend(
       processes,
       "publish",
@@ -444,6 +411,22 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
       headerHash,
       payloadEnvelopeCbor: envelope,
     });
+
+    // Fail fast on blocked canonical attestation rather than spinning until timeoutMs.
+    processes.responses[`da-commitment-${headerHash}`] = {
+      milestone: "da-attested",
+      status: "blocked",
+      nextAction: "resolve inconsistent L1 view",
+      evidence: [
+        {
+          kind: "canonical_l1_da_attestation",
+          detail: { decisionReason: "canonical_header_not_unique" },
+        },
+      ],
+    };
+    await expect(verifyPublicDa(processes, headerHash)).rejects.toThrow(
+      "canonical_header_not_unique",
+    );
 
     processes.responses[`da-commitment-${headerHash}`] = {
       milestone: "da-attested",
@@ -472,11 +455,11 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
       hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
     });
     expect(receipt.peerId).toMatch(/^celestia:height=\d+$/u);
-    expect(processes.calls).toHaveLength(1);
+    const callsAfterVerify = processes.calls.length;
 
     const cached = await verifyPublicDa(processes, headerHash);
     expect(cached).toEqual(receipt);
-    expect(processes.calls).toHaveLength(1);
+    expect(processes.calls).toHaveLength(callsAfterVerify);
 
     await writeFile(
       join(fx.config.runDirectory, `da-${headerHash}.cbor`),

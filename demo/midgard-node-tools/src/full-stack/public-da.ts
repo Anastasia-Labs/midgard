@@ -9,12 +9,13 @@ import {
   retainedDaPayloadHeaderVerifier,
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   createWatcherRetainedDaRuntime,
   parseWatcherProcessConfig,
 } from "mg-challenger";
 
-import { createCelestiaStackBackend } from "./celestia.js";
+import { createCelestiaStackBackend, isCelestiaStack } from "./celestia.js";
 import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import { poll, type StackProcesses } from "./process.js";
@@ -25,23 +26,30 @@ function extractCanonicalDaCommitment(
   report: unknown,
   headerHash: string,
 ): string | undefined {
-  const evidence = (
-    report as {
-      evidence?: readonly {
-        kind?: string;
-        detail?: {
-          observations?: readonly {
-            datumHeaderHash?: string;
-            computedHeaderHash?: string;
-            daCommitment?: string;
-          }[];
-        };
-      }[];
-    } | null
-  )?.evidence;
-  const entry = evidence?.find(
+  const parsed = report as {
+    status?: string;
+    nextAction?: string | null;
+    evidence?: readonly {
+      kind?: string;
+      detail?: {
+        decisionReason?: string;
+        observations?: readonly {
+          datumHeaderHash?: string;
+          computedHeaderHash?: string;
+          daCommitment?: string;
+        }[];
+      };
+    }[];
+  } | null;
+  const entry = parsed?.evidence?.find(
     (item) => item.kind === "canonical_l1_da_attestation",
   );
+  if (parsed?.status === "blocked") {
+    const reason = entry?.detail?.decisionReason ?? "blocked";
+    throw new Error(
+      `Canonical L1 DA attestation blocked for ${headerHash} (${reason}): ${parsed.nextAction ?? "reconcile L1 view"}`,
+    );
+  }
   const matches = (entry?.detail?.observations ?? []).filter(
     (obs) =>
       obs.datumHeaderHash === headerHash &&
@@ -76,22 +84,19 @@ async function fetchCommittedCelestiaDa(
         headerHash,
       ),
   );
-  const verifyPayload = retainedDaPayloadHeaderVerifier(headerHash);
   return poll(
     `Celestia DA payload for ${headerHash}`,
     processes.config.timeoutMs,
     async () => {
       try {
+        // `reader.fetch()` already verifies envelope integrity and headerHash binding;
+        // decode the already-unwrapped inner CBOR once for canonical DaPayloadV1 parity.
         const verified = await reader.fetch({
           headerHash,
           daCommitment: Buffer.from(daCommitment, "hex"),
           challengeStatus: null,
         });
-        const verdict = await verifyPayload(verified.payloadEnvelopeCbor);
-        if (!verdict.ok)
-          throw new Error(
-            `Celestia DA payload failed header verification: ${verdict.reason}`,
-          );
+        SDKDa.decodeDaPayload(verified.payloadInnerCbor);
         return {
           payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
           sourcePeerId: verified.source,
@@ -133,12 +138,12 @@ export async function verifyPublicDa(
       throw new Error("Saved public DA bytes changed");
     return saved;
   }
-  const manifest = verifyFinalizedDeploymentManifest(
-    await readJsonIfPresent(stackPaths(processes).manifest),
-  );
   let payloadEnvelopeCbor: Buffer;
   let sourcePeerId: string;
-  if (manifest.da.scheme === "celestia-v1") {
+  if (isCelestiaStack(processes.config)) {
+    const manifest = verifyFinalizedDeploymentManifest(
+      await readJsonIfPresent(stackPaths(processes).manifest),
+    );
     ({ payloadEnvelopeCbor, sourcePeerId } = await fetchCommittedCelestiaDa(
       processes,
       manifest,

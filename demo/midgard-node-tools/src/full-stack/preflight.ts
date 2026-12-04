@@ -17,8 +17,8 @@ import { configureStackCommittee } from "./committee.js";
 import type { StackConfig } from "./config.js";
 import { deriveStackWallets } from "./wallets.js";
 
-const WATCHER_IDENTITY_KEY_FILES = (celestia: boolean) =>
-  celestia
+export const watcherKeyFileEnvs = (config: StackConfig) =>
+  isCelestiaStack(config)
     ? (["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"] as const)
     : ([
         "WATCHER_ROLLBACK_KEY_FILE",
@@ -232,7 +232,7 @@ export async function stackIntentDigest(
       bind(key, env[key] ?? "");
   }
   const watcherSecrets = parse(await readFile(config.watcher.composeEnvFile));
-  for (const key of WATCHER_IDENTITY_KEY_FILES(celestia))
+  for (const key of watcherKeyFileEnvs(config))
     bind(key, await readFile(watcherSecrets[key]!));
   if (config.watcher.releaseInput) {
     const release = JSON.parse(

@@ -10,10 +10,9 @@ import {
 import { assertNodeFollowerEnvironment } from "../l1-origin.js";
 import {
   celestiaContainerOverlay,
-  celestiaRuntimeInputFiles,
+  createCelestiaStackBackend,
   isCelestiaStack,
   preflightCelestiaStack,
-  probeCelestiaStack,
 } from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import {
@@ -83,7 +82,7 @@ export async function runtimeInputDigest(processes: StackProcesses) {
     ...(config.watcher.releaseInput ? [config.watcher.releaseInput] : []),
     ...publicRuntimeInputs(config),
     ...(isCelestiaStack(config)
-      ? celestiaRuntimeInputFiles(processes.env)
+      ? celestiaContainerOverlay(processes.env, "publish").labelFiles
       : []),
   ]) {
     const bytes = await readFile(path).catch((error: NodeJS.ErrnoException) => {
@@ -197,13 +196,14 @@ async function runtimeReadinessReader(processes: StackProcesses) {
     stackPaths(processes).manifest,
   )) as DeploymentManifest;
   const hubOraclePolicyId = deploymentManifestHubOraclePolicyId(manifest);
+  // Reuse one backend across poll ticks to avoid re-reading token files and to keep sticky failover.
+  const celestiaBackend = committeeDa
+    ? undefined
+    : await createCelestiaStackBackend(processes, "publish", manifest);
   return async () => {
     // An unready node answers 503 and still says why (see nodeIsReady).
     const node = await getReadiness(`${processes.config.endpoint}/readyz`);
     const watcher = await getJson(`${runtime.operationsEndpoint}/v1/status`);
-    const celestiaProbe = committeeDa
-      ? undefined
-      : await probeCelestiaStack(processes, manifest);
     const committees = committeeDa
       ? await Promise.all(
           committeeDa.members.map((_, index) =>
@@ -220,16 +220,21 @@ async function runtimeReadinessReader(processes: StackProcesses) {
         committees,
         hubOraclePolicyId,
         committeePeerIds: committee?.peerIds ?? [],
-        celestiaReady: celestiaProbe?.ok,
+        celestiaReady: celestiaBackend ? true : undefined,
       })
     )
       return undefined;
-    return {
-      node,
-      watcher,
-      committees,
-      ...(celestiaProbe === undefined ? {} : { celestia: celestiaProbe }),
-    };
+    if (!celestiaBackend) return { node, watcher, committees };
+    // Skip remote Celestia RPC probes until local node and watcher are ready.
+    const report = await celestiaBackend.preflight();
+    return report.ok
+      ? {
+          node,
+          watcher,
+          committees,
+          celestia: { ok: report.ok, detail: report.detail },
+        }
+      : undefined;
   };
 }
 export async function confirmRuntimeReadiness(processes: StackProcesses) {

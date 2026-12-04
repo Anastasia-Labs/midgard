@@ -11,8 +11,12 @@ import {
 } from "@al-ft/midgard-core/deployment-profile";
 import { parse } from "dotenv";
 
-import { checkCelestiaStackEnvironment, isCelestiaStack } from "./celestia.js";
-import { checkStackEnvironment, stackIntentDigest } from "./preflight.js";
+import { isCelestiaStack } from "./celestia.js";
+import {
+  checkStackEnvironment,
+  stackIntentDigest,
+  watcherKeyFileEnvs,
+} from "./preflight.js";
 import {
   parsePublicStackInputs,
   type PublicStackInputs,
@@ -81,6 +85,19 @@ export type CelestiaStackConfig = StackConfigBase & {
 };
 
 export type StackConfig = CommitteeStackConfig | CelestiaStackConfig;
+
+/** Host ports reserved by a stack's DA services (empty under `celestia-v1`). */
+export const stackDaPorts = (config: StackConfig): number[] =>
+  isCelestiaStack(config)
+    ? []
+    : [
+        config.da.ports.database,
+        config.da.ports.retainedTransport,
+        ...config.da.members.flatMap((_, index) => [
+          config.da.ports.committeeApiBase + index,
+          config.da.ports.committeeTransportBase + index,
+        ]),
+      ];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -413,9 +430,7 @@ export async function loadStackConfig(path: string) {
       throw new Error(`Set exact ${key} in the node environment`);
   for (const wallet of Object.values(config.wallets))
     if (!env[wallet.seedEnv]) throw new Error(`Missing ${wallet.seedEnv}`);
-  if (isCelestiaStack(config)) {
-    checkCelestiaStackEnvironment(config, env);
-  } else {
+  if (!isCelestiaStack(config)) {
     for (const key of [
       config.da.producerTransportEnv,
       config.da.retainedTransportEnv,
@@ -449,14 +464,7 @@ export async function loadStackConfig(path: string) {
   )
     throw new Error("User funding budget must cover all deposits and fees");
   const watcherSecrets = parse(await readFile(config.watcher.composeEnvFile));
-  const watcherKeyFiles = isCelestiaStack(config)
-    ? ["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"]
-    : [
-        "WATCHER_ROLLBACK_KEY_FILE",
-        "WATCHER_PROVER_KEY_FILE",
-        "WATCHER_AVAILABILITY_KEY_FILE",
-      ];
-  for (const key of watcherKeyFiles) {
+  for (const key of watcherKeyFileEnvs(config)) {
     const path = watcherSecrets[key];
     if (!path || !isAbsolute(path))
       throw new Error(`Set absolute ${key} in watcher Compose environment`);

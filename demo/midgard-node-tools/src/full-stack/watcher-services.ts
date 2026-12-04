@@ -11,12 +11,17 @@ import {
 } from "mg-challenger";
 
 import { buildWatcherConfig } from "../watcher-config.js";
-import { celestiaContainerOverlay, isCelestiaStack } from "./celestia.js";
+import {
+  type CelestiaContainerOverlay,
+  celestiaContainerOverlay,
+  isCelestiaStack,
+} from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
-import { localUrl } from "./config.js";
+import { localUrl, stackDaPorts } from "./config.js";
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import { runL1Origin } from "./origin.js";
+import { watcherKeyFileEnvs } from "./preflight.js";
 import type { StackProcesses } from "./process.js";
 import { prepareStackRelease } from "./release.js";
 
@@ -44,14 +49,7 @@ export async function generateWatcherServices(
   // Refuses a release whose signature covers another deployment manifest.
   await prepareStackRelease(processes);
   const env = parse(await readFile(watcher.composeEnvFile));
-  const requiredKeys = celestia
-    ? ["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"]
-    : [
-        "WATCHER_ROLLBACK_KEY_FILE",
-        "WATCHER_PROVER_KEY_FILE",
-        "WATCHER_AVAILABILITY_KEY_FILE",
-      ];
-  for (const key of requiredKeys)
+  for (const key of watcherKeyFileEnvs(processes.config))
     if (!env[key])
       throw new Error(`Missing ${key} in watcher Compose environment`);
   await mkdir(watcher.configDirectory, { recursive: true, mode: 0o700 });
@@ -85,6 +83,7 @@ export async function generateWatcherServices(
     env,
     operationsEndpoint: processConfig.operationsEndpoint,
     l1Directory,
+    celestiaOverlay,
   });
   // A changed generated configuration recreates the watcher's container.
   const service = source.services.watcher!;
@@ -184,6 +183,7 @@ export async function renderWatcherCompose(
     env: Record<string, string>;
     operationsEndpoint: string;
     l1Directory: string;
+    celestiaOverlay?: CelestiaContainerOverlay | undefined;
   },
 ) {
   const { config } = processes;
@@ -193,16 +193,7 @@ export async function renderWatcherCompose(
   };
   const taken = [
     Number(new URL(config.endpoint).port),
-    ...(celestia
-      ? []
-      : [
-          config.da.ports.database,
-          config.da.ports.retainedTransport,
-          ...config.da.members.flatMap((_, index) => [
-            config.da.ports.committeeApiBase + index,
-            config.da.ports.committeeTransportBase + index,
-          ]),
-        ]),
+    ...stackDaPorts(config),
   ];
   if (taken.includes(Number(ports.WATCHER_OPERATIONS_PORT)))
     throw new Error(
@@ -277,11 +268,19 @@ export async function renderWatcherCompose(
         `Watcher ${target} is not ${key} from ${config.watcher.composeEnvFile}`,
       );
   if (celestia) {
-    const overlay = celestiaContainerOverlay(processes.env, "read");
+    const overlay =
+      input.celestiaOverlay ?? celestiaContainerOverlay(processes.env, "read");
     if (Object.keys(overlay.env).length > 0) {
+      // Compose interpolates `$VAR` inside compose.json values, so escape `$` literals.
+      const escaped = Object.fromEntries(
+        Object.entries(overlay.env).map(([k, v]) => [
+          k,
+          v.replaceAll("$", () => "$$"),
+        ]),
+      );
       watcherService.environment = {
         ...watcherService.environment,
-        ...overlay.env,
+        ...escaped,
       };
     }
     watcherService.volumes.push(...overlay.volumes);

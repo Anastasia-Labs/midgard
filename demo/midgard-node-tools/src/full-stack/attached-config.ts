@@ -19,7 +19,7 @@ import {
   checkAttachedPublicInputs,
   withStackNodeSecrets,
 } from "./attached-public.js";
-import { isCelestiaStack, requireCommitteeDa } from "./celestia.js";
+import { isCelestiaStack } from "./celestia.js";
 import {
   type CommitteeStackConfig,
   localUrl,
@@ -165,7 +165,7 @@ export function parseAttachedStackConfig(
     ),
     timeoutMs: input.timeoutMs,
     wallets: nodeWallets,
-    da: { ...requireCommitteeDa(primary), producerTransportEnv },
+    da: { ...primary.da, producerTransportEnv },
     // The stack's release, images and TLS, read-only, and never an ingress:
     // its node API stays on the loopback.
     ...(isPublic
@@ -324,17 +324,15 @@ export async function loadAttachedStackConfig(path: string) {
         `Operator-2's ${role} wallet shares a payment key with the stack's ${shared[0]} wallet`,
       );
   }
-  const da = requireCommitteeDa(config);
-  const primaryDa = requireCommitteeDa(primary);
-  const transport = env[da.producerTransportEnv] ?? "";
+  const transport = env[config.da.producerTransportEnv] ?? "";
   if (transport === "" || transport.startsWith("file:"))
     throw new Error(
-      `Set ${da.producerTransportEnv} to a persistent seed/hex transport identity`,
+      `Set ${config.da.producerTransportEnv} to a persistent seed/hex transport identity`,
     );
   // The committee accepts payloads from the peers its configuration admits.
   const { peerId } = await loadDaLibp2pIdentity(transport);
   const admittedProducer = `${ATTACHED_PRODUCER_PREFIX}${hostPort(config, env, "MIDGARD_NODE_DA_HOST_PORT")}/p2p/${peerId}`;
-  if (!(primaryDa.admittedProducers ?? []).includes(admittedProducer))
+  if (!(config.da.admittedProducers ?? []).includes(admittedProducer))
     throw new Error(
       `The stack's committee does not admit this node: add ${admittedProducer} to da.admittedProducers in ${attachTo} and run that stack again`,
     );
@@ -348,7 +346,7 @@ export async function loadAttachedStackConfig(path: string) {
 
 /** Binds the deployment this instance joins and its identities. */
 function attachedIntentDigest(
-  config: StackConfig,
+  config: CommitteeStackConfig,
   env: Record<string, string>,
 ) {
   const hash = createHash("sha256");
@@ -364,9 +362,6 @@ function attachedIntentDigest(
   bind("attached runDirectory", config.attachedTo!.runDirectory);
   for (const [role, wallet] of Object.entries(config.wallets).sort())
     bind(`wallet ${role}`, env[wallet.seedEnv]!);
-  bind(
-    "producer transport",
-    env[requireCommitteeDa(config).producerTransportEnv]!,
-  );
+  bind("producer transport", env[config.da.producerTransportEnv]!);
   return hash.digest("hex");
 }

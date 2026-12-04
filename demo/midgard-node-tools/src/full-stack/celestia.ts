@@ -1,4 +1,4 @@
-import { isAbsolute } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
@@ -13,6 +13,7 @@ import {
   parseUserNamespaceV0Hex,
   resolveCelestiaEnvConfig,
 } from "@al-ft/midgard-da";
+import { Agent, fetch as undiciFetch } from "undici";
 
 import type {
   CelestiaStackConfig,
@@ -27,6 +28,30 @@ import type { StackProcesses } from "./process.js";
 const CONTAINER_CELESTIA_AUTH_TOKEN = "/run/secrets/celestia_auth_token";
 const CONTAINER_CELESTIA_READ_AUTH_TOKEN =
   "/run/secrets/celestia_read_auth_token";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+// Isolated dispatcher using system CAs + per-URL SNI so `trustNodeTls` (which
+// overrides Node's global undici dispatcher for the public node's private CA)
+// never breaks HTTPS Celestia RPC calls.
+const celestiaHttpAgent = new Agent();
+const celestiaFetch: typeof globalThis.fetch = (input, init) =>
+  undiciFetch(input as never, {
+    ...(init as Record<string, unknown>),
+    dispatcher: celestiaHttpAgent,
+  }) as unknown as Promise<Response>;
+
+const inside = (path: string, directory: string) => {
+  const offset = relative(directory, path);
+  return offset === "" || (!offset.startsWith("..") && offset !== path);
+};
+
+/** Rewrites loopback URLs to `host.docker.internal` for bridged containers (`midgard-node`). */
+const rewriteLoopbackForContainer = (rawUrl: string): string => {
+  const parsed = new URL(rawUrl);
+  if (!LOOPBACK_HOSTS.has(parsed.hostname)) return rawUrl;
+  parsed.hostname = "host.docker.internal";
+  return parsed.toString().replace(/\/$/u, "");
+};
 
 export const isCelestiaStack = (
   config: StackConfig,
@@ -83,13 +108,19 @@ export function checkCelestiaStackEnvironment(
         `MIDGARD_CELESTIA_MAX_BLOB_BYTES must be a positive integer <= ${DA_TRANSPORT_LIMITS.maxPayloadBytes}`,
       );
   }
+  const buildContext = resolve(config.nodeRoot, "..");
+  const ignoredLogs = join(config.nodeRoot, "logs");
   for (const key of [
     "CELESTIA_AUTH_TOKEN_FILE",
     "CELESTIA_READ_AUTH_TOKEN_FILE",
   ] as const) {
     const value = env[key]?.trim();
-    if (value && !isAbsolute(value))
-      throw new Error(`${key} must be an absolute path`);
+    if (!value) continue;
+    if (!isAbsolute(value)) throw new Error(`${key} must be an absolute path`);
+    if (inside(value, buildContext) && !inside(value, ignoredLogs))
+      throw new Error(
+        `${key} is inside the Docker build context ${buildContext}; use a path under ${ignoredLogs} or outside the checkout`,
+      );
   }
   if (config.public !== undefined) {
     for (const key of [
@@ -102,8 +133,8 @@ export function checkCelestiaStackEnvironment(
         );
   }
   // Validates URL schemes, token-file 0600 mode, mutual exclusivity, timeout & gas price.
+  // `"publish"` covers both write and read pool validation in a single pass.
   resolveCelestiaEnvConfig(env, { role: "publish" });
-  resolveCelestiaEnvConfig(env, { role: "read" });
 }
 
 /** Deployment-identifying Celestia settings bound into `stackIntentDigest`. */
@@ -127,16 +158,6 @@ export function celestiaIntentFields(
   ];
 }
 
-/** Host token files hashed into `runtimeInputDigest` so token rotation recreates containers. */
-export function celestiaRuntimeInputFiles(
-  env: Record<string, string>,
-): string[] {
-  return [
-    env.CELESTIA_AUTH_TOKEN_FILE?.trim(),
-    env.CELESTIA_READ_AUTH_TOKEN_FILE?.trim(),
-  ].filter((value): value is string => Boolean(value));
-}
-
 export type CelestiaContainerOverlay = {
   readonly env: Record<string, string>;
   readonly volumes: {
@@ -150,8 +171,9 @@ export type CelestiaContainerOverlay = {
 
 /**
  * Container env overrides + bind mounts for `midgard-node` (`publish`) or `watcher` (`read`).
- * Rewrites host `*_FILE` paths to container `/run/secrets/*` bind mounts and enforces
- * write-token isolation on `watcher` when `CELESTIA_READ_URLS` is configured.
+ * Rewrites host `*_FILE` paths to `/run/secrets/*` bind mounts, rewrites loopback RPC URLs
+ * to `host.docker.internal` for bridged `midgard-node`, and isolates write tokens from `watcher`
+ * whenever `CELESTIA_READ_URLS` is configured (matching `resolveCelestiaEnvConfig` 1:1).
  */
 export function celestiaContainerOverlay(
   env: Record<string, string>,
@@ -160,6 +182,7 @@ export function celestiaContainerOverlay(
   const outEnv: Record<string, string> = {};
   const volumes: CelestiaContainerOverlay["volumes"] = [];
   const labelFiles: string[] = [];
+  const hasReadUrls = Boolean(env.CELESTIA_READ_URLS?.trim());
 
   const mountToken = (
     envKey: "CELESTIA_AUTH_TOKEN_FILE" | "CELESTIA_READ_AUTH_TOKEN_FILE",
@@ -169,20 +192,36 @@ export function celestiaContainerOverlay(
     if (!hostPath) return;
     outEnv[envKey] = target;
     volumes.push({ type: "bind", source: hostPath, target, read_only: true });
-    labelFiles.push(hostPath);
+    if (!labelFiles.includes(hostPath)) labelFiles.push(hostPath);
   };
 
   if (role === "publish") {
+    const writeUrl = env.CELESTIA_RPC_URL?.trim();
+    if (writeUrl) {
+      const containerWriteUrl = rewriteLoopbackForContainer(writeUrl);
+      if (containerWriteUrl !== writeUrl)
+        outEnv.CELESTIA_RPC_URL = containerWriteUrl;
+    }
+    if (hasReadUrls) {
+      const rawReadUrls = env.CELESTIA_READ_URLS!.trim();
+      const rewritten = rawReadUrls
+        .split(",")
+        .map((url) => url.trim())
+        .filter(Boolean)
+        .map(rewriteLoopbackForContainer)
+        .join(",");
+      if (rewritten !== rawReadUrls) outEnv.CELESTIA_READ_URLS = rewritten;
+    }
     mountToken("CELESTIA_AUTH_TOKEN_FILE", CONTAINER_CELESTIA_AUTH_TOKEN);
-    mountToken(
-      "CELESTIA_READ_AUTH_TOKEN_FILE",
-      CONTAINER_CELESTIA_READ_AUTH_TOKEN,
-    );
+    if (hasReadUrls)
+      mountToken(
+        "CELESTIA_READ_AUTH_TOKEN_FILE",
+        CONTAINER_CELESTIA_READ_AUTH_TOKEN,
+      );
     return { env: outEnv, volumes, labelFiles };
   }
 
-  // Watcher (`read` role): forward only the env vars its Celestia reader needs.
-  const hasReadUrls = Boolean(env.CELESTIA_READ_URLS?.trim());
+  // Watcher (`read` role, `network_mode: host`): matches `resolveCelestiaEnvConfig(..., { role: "read" })`.
   if (hasReadUrls) {
     outEnv.CELESTIA_READ_URLS = env.CELESTIA_READ_URLS!.trim();
     if (env.CELESTIA_READ_AUTH_TOKEN?.trim())
@@ -194,18 +233,9 @@ export function celestiaContainerOverlay(
   } else {
     if (env.CELESTIA_RPC_URL?.trim())
       outEnv.CELESTIA_RPC_URL = env.CELESTIA_RPC_URL.trim();
-    if (env.CELESTIA_READ_AUTH_TOKEN?.trim()) {
-      outEnv.CELESTIA_READ_AUTH_TOKEN = env.CELESTIA_READ_AUTH_TOKEN.trim();
-    } else if (env.CELESTIA_READ_AUTH_TOKEN_FILE?.trim()) {
-      mountToken(
-        "CELESTIA_READ_AUTH_TOKEN_FILE",
-        CONTAINER_CELESTIA_READ_AUTH_TOKEN,
-      );
-    } else if (env.CELESTIA_AUTH_TOKEN?.trim()) {
+    if (env.CELESTIA_AUTH_TOKEN?.trim())
       outEnv.CELESTIA_AUTH_TOKEN = env.CELESTIA_AUTH_TOKEN.trim();
-    } else {
-      mountToken("CELESTIA_AUTH_TOKEN_FILE", CONTAINER_CELESTIA_AUTH_TOKEN);
-    }
+    mountToken("CELESTIA_AUTH_TOKEN_FILE", CONTAINER_CELESTIA_AUTH_TOKEN);
   }
   if (env.CELESTIA_RPC_TIMEOUT_MS?.trim())
     outEnv.CELESTIA_RPC_TIMEOUT_MS = env.CELESTIA_RPC_TIMEOUT_MS.trim();
@@ -239,28 +269,16 @@ export async function createCelestiaStackBackend(
     maxEnvelopeBytes: finalized.da.maxBlobBytes,
     env: processes.env,
     role,
+    fetchImpl: celestiaFetch,
   });
-}
-
-/** Runs `preflight()` over the stack's Celestia publish + read RPC endpoints. */
-export async function probeCelestiaStack(
-  processes: StackProcesses,
-  manifest?: DeploymentManifest,
-): Promise<{ readonly ok: boolean; readonly detail: string }> {
-  const backend = await createCelestiaStackBackend(
-    processes,
-    "publish",
-    manifest,
-  );
-  const report = await backend.preflight();
-  return { ok: report.ok, detail: report.detail };
 }
 
 /** Pre-startup online check for `celestia-v1` / Mocha RPC write + read endpoints. */
 export async function preflightCelestiaStack(
   processes: StackProcesses,
 ): Promise<void> {
-  const report = await probeCelestiaStack(processes);
+  const backend = await createCelestiaStackBackend(processes, "publish");
+  const report = await backend.preflight();
   if (!report.ok)
     throw new Error(
       `Celestia RPC preflight failed before starting services: ${report.detail}`,

@@ -1,11 +1,11 @@
 import { generateKeyPairSync } from "node:crypto";
 import {
   chmod,
-  copyFile,
   mkdir,
   mkdtemp,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,12 +16,15 @@ import {
   DEPLOYMENT_MANIFEST_L1_FINALITY,
   type DeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { h28 } from "@al-ft/midgard-test-support/hex";
 import { mintingPolicyToId, scriptFromNative } from "@lucid-evolution/lucid";
 import { entropyToMnemonic } from "bip39";
 import { Effect } from "effect";
 import {
   buildFinalizedCelestiaTestManifest,
+  makeBlockPayloadEnvelope,
   TEST_DISPUTE_BOND_LOVELACE,
   TEST_NAMESPACE_HEX,
 } from "mg-sequencer/tests/celestia-init-and-manifest.helpers";
@@ -70,7 +73,6 @@ export async function celestiaConfigFixture(options?: {
   readonly readUrls?: string;
   readonly writeToken?: string;
   readonly readToken?: string;
-  readonly writeTokenMode?: number;
 }) {
   const dir = await mkdtemp(join(tmpdir(), "midgard-celestia-stack-"));
   dirs.push(dir);
@@ -86,7 +88,7 @@ export async function celestiaConfigFixture(options?: {
     join(nodeRoot, "scripts/operator-compose.mjs"),
     `export { OPERATOR_HOST_PORTS } from ${JSON.stringify(OPERATOR_COMPOSE)};\n`,
   );
-  await copyFile(BLUEPRINT_SOURCE, join(dir, "onchain/aiken/plutus.json"));
+  await symlink(BLUEPRINT_SOURCE, join(dir, "onchain/aiken/plutus.json"));
 
   const sample = JSON.parse(
     await readFile(
@@ -152,7 +154,6 @@ export async function celestiaConfigFixture(options?: {
   const writeTokenFilePath = await writeTokenFile(
     join(dir, "celestia-write.token"),
     options?.writeToken ?? "mocha-write-token",
-    options?.writeTokenMode ?? 0o600,
   );
   const readTokenFilePath = await writeTokenFile(
     join(dir, "celestia-read.token"),
@@ -245,4 +246,73 @@ export async function finalizedCelestiaManifest(): Promise<DeploymentManifest> {
     initTxHash: "bb".repeat(32),
   });
   return cachedCelestiaManifest;
+}
+
+export function mockWatcherCompose(watcherSecrets: {
+  readonly WATCHER_ROLLBACK_KEY_FILE: string;
+  readonly WATCHER_PROVER_KEY_FILE: string;
+}) {
+  const mount = (source: string, target: string) => ({
+    type: "bind",
+    source,
+    target,
+  });
+  return {
+    services: {
+      watcher: {
+        image: "midgard-watcher:local",
+        volumes: [
+          mount("/c/p.json", "/etc/midgard/watcher-process.json"),
+          mount("/c/r.json", "/etc/midgard/watcher-runtime.json"),
+          mount("/c/b", "/etc/midgard/bundles"),
+          mount("/l1/ipc", "/ipc"),
+          mount("/l1/cfg", "/cardano-config"),
+          mount(
+            watcherSecrets.WATCHER_ROLLBACK_KEY_FILE,
+            "/run/secrets/rollback_key",
+          ),
+          mount(
+            watcherSecrets.WATCHER_PROVER_KEY_FILE,
+            "/run/secrets/prover_key",
+          ),
+          mount("/dev/null", "/run/secrets/availability_key"),
+        ],
+      },
+    },
+    volumes: { "watcher-state": { name: "stale" } },
+  };
+}
+
+export async function testBlockEnvelope() {
+  const root = SDK.EMPTY_MERKLE_TREE_ROOT;
+  const header: SDK.Header = {
+    prevUtxosRoot: root,
+    utxosRoot: root,
+    withdrawalsRoot: root,
+    forcedTransactionsRoot: root,
+    transactionsRoot: root,
+    depositsRoot: root,
+    transitionTraceRoot: root,
+    eventToStepRoot: root,
+    withdrawalCount: 0n,
+    forcedTransactionCount: 0n,
+    l2TransactionCount: 0n,
+    depositCount: 1n,
+    totalEventCount: 1n,
+    transitionStepCount: 1n,
+    validationTraceCount: 0n,
+    validationTracesRoot: root,
+    startTime: 10n,
+    endTime: 20n,
+    blockSlot: 0n,
+    expectedNetworkId: 0n,
+    minFeeA: 10n,
+    minFeeB: 10n,
+    prevHeaderHash: h28(90),
+    operatorVkey: h28(91),
+    protocolVersion: 1n,
+  };
+  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  const envelope = await makeBlockPayloadEnvelope(header, headerHash);
+  return { headerHash, envelope };
 }

@@ -23,9 +23,9 @@ import { resolveValidationWorkerPoolSize } from "mg-sequencer/services/config.va
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
 import { isCelestiaStack } from "./celestia.js";
-import type { StackConfig } from "./config.js";
+import { type StackConfig, stackDaPorts } from "./config.js";
 import { publicOriginHost } from "./node-tls.js";
-import { PUBLIC_INPUT_KEYS } from "./public-inputs.js";
+import { publicInputKeys } from "./public-inputs.js";
 import { readOperatorProvenance, stackRegistryPath } from "./release.js";
 
 /** Settings the stack derives for the public node; the .env must not set them. */
@@ -236,7 +236,7 @@ export async function checkPublicInputs(
   const inputs = config.public;
   if (inputs === undefined)
     throw new Error(
-      `A ${SELECTED_DEPLOYMENT_PROFILE.name} stack needs the public section: ${PUBLIC_INPUT_KEYS.join(", ")}`,
+      `A ${SELECTED_DEPLOYMENT_PROFILE.name} stack needs the public section: ${publicInputKeys(isCelestiaStack(config)).join(", ")}`,
     );
   if (new URL(config.endpoint).protocol !== "https:")
     throw new Error(
@@ -311,16 +311,7 @@ export async function checkPublicInputs(
   if (inputs.ingressHostPort !== null) {
     const taken = [
       Number(new URL(config.endpoint).port),
-      ...(isCelestiaStack(config)
-        ? []
-        : [
-            config.da.ports.database,
-            config.da.ports.retainedTransport,
-            ...config.da.members.flatMap((_, index) => [
-              config.da.ports.committeeApiBase + index,
-              config.da.ports.committeeTransportBase + index,
-            ]),
-          ]),
+      ...stackDaPorts(config),
     ];
     if (taken.includes(inputs.ingressHostPort))
       throw new Error(
