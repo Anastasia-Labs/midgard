@@ -19,6 +19,8 @@ export type WatcherConfigMode = "development" | "acceptance";
 
 export type WatcherTargetNetwork = "Mainnet" | "Preprod" | "Preview" | "Custom";
 
+export type WatcherDaScheme = "committee-v1" | "celestia-v1";
+
 /** The watcher's L1 source: its own cardano-node, read through the follower. */
 export type WatcherL1SourceConfig = Readonly<{
   sourceMode: "local_node";
@@ -67,6 +69,8 @@ export type WatcherConfig = Readonly<{
   customNetwork?: WatcherCustomNetwork;
   l1: WatcherL1Config;
   da: Readonly<{
+    /** Optional explicit DA scheme; `"celestia-v1"` requires `peers: []`. */
+    scheme?: WatcherDaScheme;
     peers: readonly WatcherDaPeerConfig[];
     requestTimeoutMs: number;
     maxConcurrency: number;

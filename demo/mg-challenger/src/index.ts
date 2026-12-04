@@ -54,6 +54,7 @@ export {
   WatcherConfigError,
   type WatcherConfigErrorCode,
   type WatcherConfigMode,
+  type WatcherDaScheme,
   type WatcherL1SourceConfig,
   type WatcherTargetNetwork,
   type WatcherWalletKeySource,

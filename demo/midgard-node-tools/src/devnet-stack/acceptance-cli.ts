@@ -18,7 +18,7 @@ export const registerFinalAcceptance = (
   program
     .command("acceptance")
     .description(
-      "Run the fresh full journey and twelve finite drills; exact canonical payout verification remains required",
+      "Run the fresh full journey and the run's finite drills; exact canonical payout verification remains required",
     )
     .requiredOption("--run-dir <path>", "Absolute run directory")
     .requiredOption(

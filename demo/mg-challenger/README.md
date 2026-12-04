@@ -333,9 +333,10 @@ Under `committee-v1`, a withheld challenged header anywhere in the queue can be
 timed out via `RemoveUnavailableBlockAfterTimeout` once its response deadline
 passes. Its Timeout slashes the DA bond pool, prunes any descendants, and
 removes the timed-out header. While the queue head is `Challenged`, it cannot
-merge to confirmed state until its challenge is closed or timed out. Under
-`celestia-v1`, the watcher runs with a no-op availability runtime and requires
-no availability wallet.
+merge to confirmed state until its challenge is closed or timed out. longer be challenged. Under `celestia-v1`, the watcher configures
+`da.scheme: "celestia-v1"` with `da.peers: []`, reads Celestia via
+`CELESTIA_RPC_URL` / `CELESTIA_AUTH_TOKEN_FILE`, runs with a no-op availability
+runtime, and requires no availability wallet.
 
 Timeout is permissionless, so several watchers can race the same header. When
 another transaction consumes a pending intent's inputs first, reconciliation

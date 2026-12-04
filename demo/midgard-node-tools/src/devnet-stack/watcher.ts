@@ -14,6 +14,7 @@ import {
 } from "../watcher-config.js";
 import { readDevnetCustomNetwork } from "./chain.js";
 import { LOCAL_AUTHORITY_ID } from "./da.js";
+import { celestiaServiceEnv, isCelestiaBackend } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN, recordedL1Origin } from "./deployment-origin.js";
 import { writeDurableFile, writeOnceFile } from "./durable.js";
@@ -39,12 +40,16 @@ const SECRETS = {
 const hex32 = () => randomBytes(32).toString("hex");
 
 /**
- * The watcher's three secrets, one regular 0600 file each, no trailing
- * newline, written once. The wallet seeds are the run's own funded
- * `watcherProver` / `watcherAvailability` identities; the rollback key is
- * random and belongs to this run only.
+ * The watcher's secrets (rollback, prover, and under `committee-v1` availability),
+ * one regular 0600 file each, no trailing newline, written once. The wallet seeds
+ * are the run's own funded identities; the rollback key is random and belongs to
+ * this run only.
  */
-const ensureSecrets = (context: DeployContext, allowMissing: boolean) => {
+const ensureSecrets = (
+  context: DeployContext,
+  allowMissing: boolean,
+  celestia: boolean,
+) => {
   const { layout, identities } = context;
   const random = (name: string): SecretSource => {
     const path = layout.watcherSecret(name);
@@ -69,10 +74,14 @@ const ensureSecrets = (context: DeployContext, allowMissing: boolean) => {
   const secrets = {
     rollback: random(SECRETS.rollback),
     prover: fixed(SECRETS.prover, identities.seeds.watcherProver),
-    availability: fixed(
-      SECRETS.availability,
-      identities.seeds.watcherAvailability,
-    ),
+    ...(celestia
+      ? {}
+      : {
+          availability: fixed(
+            SECRETS.availability,
+            identities.seeds.watcherAvailability,
+          ),
+        }),
   };
   const values = Object.values(secrets).map((source) =>
     readFileSync(source.path, "utf8"),
@@ -113,20 +122,27 @@ const secretSources = (layout: Layout) =>
 type DeploymentFacts = {
   readonly origin: L1Origin | undefined;
   readonly confirmationDepth: number;
-  readonly retainedDaPeer: { identity: string; multiaddr: string };
+  readonly retainedDaPeer?: { identity: string; multiaddr: string };
 };
 
 /**
  * Shape-only stand-ins for the deployment's facts, so the preflight can run
  * the watcher's parsers before the deployment exists. Never written.
  */
-const PREFLIGHT_DEPLOYMENT_FACTS = (run: RunEnv): DeploymentFacts => ({
+const PREFLIGHT_DEPLOYMENT_FACTS = (
+  run: RunEnv,
+  celestia: boolean,
+): DeploymentFacts => ({
   origin: PREFLIGHT_L1_ORIGIN,
   confirmationDepth: DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth,
-  retainedDaPeer: {
-    identity: "devnet-public-retained-da",
-    multiaddr: `/ip4/127.0.0.1/tcp/${servicePorts(run).retainedLibp2p}/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN`,
-  },
+  ...(celestia
+    ? {}
+    : {
+        retainedDaPeer: {
+          identity: "devnet-public-retained-da",
+          multiaddr: `/ip4/127.0.0.1/tcp/${servicePorts(run).retainedLibp2p}/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN`,
+        },
+      }),
 });
 
 /**
@@ -137,6 +153,7 @@ const watcherConfigs = (
   context: Pick<DeployContext, "layout" | "run" | "artifacts">,
   watcher: WatcherModule,
   deployment: DeploymentFacts,
+  celestia: boolean,
 ) => {
   const { layout, run, artifacts } = context;
   const secrets = secretSources(layout);
@@ -161,7 +178,9 @@ const watcherConfigs = (
     },
     origin: deployment.origin,
     finalityDepth: deployment.confirmationDepth,
-    daPeers: [deployment.retainedDaPeer],
+    ...(celestia
+      ? { daScheme: "celestia-v1" as const, daPeers: [] }
+      : { daPeers: [deployment.retainedDaPeer!] }),
     // A custom devnet already admits its local peers.
     stackLoopbackPeers: false,
     storagePath: join(layout.watcherData, "watcher.sqlite"),
@@ -179,11 +198,15 @@ const watcherConfigs = (
     l1NodeTransportBinaryPath: artifacts.transportBinary,
     operationsEndpoint: operationsEndpoint(run),
     decisionJournalDirectory: join(layout.watcherData, "workflows"),
-    availability: {
-      keySource: secrets.availability,
-      journalPath: join(layout.watcherData, "availability.sqlite"),
-      minimumFundingLovelace: "100000000",
-    },
+    ...(celestia
+      ? {}
+      : {
+          availability: {
+            keySource: secrets.availability,
+            journalPath: join(layout.watcherData, "availability.sqlite"),
+            minimumFundingLovelace: "100000000",
+          },
+        }),
     faultProofInfrastructure: {
       manifestPath: paths.manifest,
       blueprintPath: paths.blueprint,
@@ -204,10 +227,16 @@ const watcherConfigs = (
  * service. `up` passes the watcher's built dist (`loadWatcherModule`).
  */
 export const preflightWatcherConfigs = (
-  context: Pick<DeployContext, "layout" | "run" | "artifacts">,
+  context: Pick<DeployContext, "layout" | "run" | "artifacts" | "daBackend">,
   watcher: WatcherModule,
 ): void => {
-  watcherConfigs(context, watcher, PREFLIGHT_DEPLOYMENT_FACTS(context.run));
+  const celestia = isCelestiaBackend(context);
+  watcherConfigs(
+    context,
+    watcher,
+    PREFLIGHT_DEPLOYMENT_FACTS(context.run, celestia),
+    celestia,
+  );
 };
 
 const configText = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
@@ -242,18 +271,29 @@ export const ensureWatcherRelease = async (
     .verifyForWorkflow({
       hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
     });
-  const { watcherInput, processInput } = watcherConfigs(context, watcher, {
-    // The follower starts at the run's recorded origin.
-    origin: recordedL1Origin(layout, oneShot),
-    confirmationDepth: manifest.l1Finality.confirmationDepth,
-    retainedDaPeer: retainedDaPeer(layout),
-  });
+  const celestia = isCelestiaBackend(context);
+  const expectedScheme = celestia ? "celestia-v1" : "committee-v1";
+  if (manifest.da.scheme !== expectedScheme)
+    throw new Error(
+      `${layout.contractManifest} uses DA scheme "${manifest.da.scheme}", not "${expectedScheme}"`,
+    );
+  const { watcherInput, processInput } = watcherConfigs(
+    context,
+    watcher,
+    {
+      // The follower starts at the run's recorded origin.
+      origin: recordedL1Origin(layout, oneShot),
+      confirmationDepth: manifest.l1Finality.confirmationDepth,
+      ...(celestia ? {} : { retainedDaPeer: retainedDaPeer(layout) }),
+    },
+    celestia,
+  );
   const fresh = ![
     layout.watcherRuntimeConfig,
     layout.watcherProcessConfig,
     layout.watcherData,
   ].some(existsSync);
-  ensureSecrets(context, fresh);
+  ensureSecrets(context, fresh, celestia);
   mkdirSync(layout.watcherData, { recursive: true, mode: 0o700 });
   writeOnceFile(layout.watcherRuntimeConfig, configText(watcherInput));
   writeOnceFile(layout.watcherProcessConfig, configText(processInput));
@@ -271,7 +311,7 @@ const WATCHER_ENV = {
  * start grace.
  */
 export const watcherServiceSpecs = (
-  context: Pick<DeployContext, "layout" | "run">,
+  context: Pick<DeployContext, "layout" | "run" | "daBackend">,
 ): ServiceSpec[] => {
   const { layout, run } = context;
   const cli = join(layout.watcherRoot, "dist/cli.js");
@@ -282,7 +322,10 @@ export const watcherServiceSpecs = (
       command: process.execPath,
       args: [cli, "start", "--config", layout.watcherProcessConfig],
       cwd: layout.watcherRoot,
-      env: { ...WATCHER_ENV },
+      env: {
+        ...WATCHER_ENV,
+        ...(isCelestiaBackend(context) ? celestiaServiceEnv(layout, run) : {}),
+      },
       healthUrl: `${operations}/v1/status`,
       readyUrl: `${operations}/readyz`,
       startGraceMs: 60 * 60_000,

@@ -212,6 +212,25 @@ protocol-cost changes shorten this conditional runway.
 The stack funds its role wallets once; it schedules no online treasury
 transfers to them.
 
+## Devnet Celestia DA backend
+
+Pass `--da-backend celestia` on a run's first `devnet-stack up` to deploy and run
+against Celestia (`celestia-v1`) instead of the local DA committee:
+
+```sh
+node dist/devnet-stack.js up --run-dir /absolute/run --da-backend celestia \
+  [--celestia-mode mock|local-node] [--celestia-namespace midgard] [--celestia-bin-dir /path/to/bin]
+```
+
+The backend choice (`committee-v1` or `celestia-v1`), mode, and namespace are
+persisted in `stack/da-backend.json` and fixed for the run. Under `celestia-v1`,
+`up` skips committee databases, libp2p DA manifests, committee/public-retained-DA
+processes, and DA bond pool backing, starts local Celestia (`midgard-celestia-mock`
+or `celestia-appd` + `celestia bridge`) under `stack/celestia`, wires
+`CELESTIA_RPC_URL` and the `0600` `CELESTIA_AUTH_TOKEN_FILE` into `node` and
+`watcher`, reports Celestia status under `status`, and stops local Celestia on
+`down`.
+
 ## Devnet further nodes
 
 A `devnet-stack` run has one node, the stack's own (node 1). `up

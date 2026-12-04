@@ -16,6 +16,11 @@ import {
   validateEnvironment,
 } from "./build.js";
 import {
+  type DevnetDaBackend,
+  parseUpDaBackendOptions,
+  stopMockCelestiaBeforeRebuild,
+} from "./da-backend.js";
+import {
   codeStamp,
   requireFreshDists,
   runtimeDistTargets,
@@ -319,15 +324,24 @@ export const upDeps = (layout: Layout, resume: UpDeps["resume"]): UpDeps => {
     // A further node runs the dists like a journey does; `down` stops it.
     runUsers: () => [...liveRunUsers(locks), ...liveFurtherNodes(layout)],
     runningSupervisor: () => runningSupervisor(layout),
-    stopSupervisor: () => stopSupervisor(layout, SUPERVISOR_STOP_MS),
-    sweepOrphans: () =>
-      sweepOrphans(supervisorPaths({ layout }), DEFAULT_POLICY, (event) => {
-        mkdirSync(dirname(layout.supervisorEvents), { recursive: true });
-        appendFileSync(
-          layout.supervisorEvents,
-          `${JSON.stringify({ at: new Date().toISOString(), by: "up", ...event })}\n`,
-        );
-      }),
+    stopSupervisor: async () => {
+      await stopSupervisor(layout, SUPERVISOR_STOP_MS);
+      await stopMockCelestiaBeforeRebuild(layout);
+    },
+    sweepOrphans: async () => {
+      await sweepOrphans(
+        supervisorPaths({ layout }),
+        DEFAULT_POLICY,
+        (event) => {
+          mkdirSync(dirname(layout.supervisorEvents), { recursive: true });
+          appendFileSync(
+            layout.supervisorEvents,
+            `${JSON.stringify({ at: new Date().toISOString(), by: "up", ...event })}\n`,
+          );
+        },
+      );
+      await stopMockCelestiaBeforeRebuild(layout);
+    },
     requireFreshDists: () => requireFreshDists(layout, "up"),
     resume,
   };
@@ -339,6 +353,8 @@ export type UpOptions = {
   readonly readyTimeoutMs: number;
   /** `--further-nodes`; absent, the run keeps what it recorded. */
   readonly furtherNodes?: number;
+  /** `--da-backend` / `--celestia-*`; absent, the run keeps what it recorded (default: committee-v1). */
+  readonly daBackend?: DevnetDaBackend;
 };
 
 /**
@@ -371,12 +387,32 @@ export const registerUp = (
       "--further-nodes <count>",
       "Further operators' nodes the run can start with join-node; fixed when the run is created",
     )
+    .option(
+      "--da-backend <backend>",
+      "DA backend: committee (default) or celestia; fixed when the run is created",
+    )
+    .option(
+      "--celestia-mode <mode>",
+      "Local Celestia launcher mode when --da-backend celestia: mock (default) or local-node",
+    )
+    .option(
+      "--celestia-namespace <namespace>",
+      "Celestia v0 namespace (58-hex or 1..10-byte UTF-8 id; default: midgard)",
+    )
+    .option(
+      "--celestia-bin-dir <dir>",
+      "Directory containing celestia-appd and celestia binaries (only with --celestia-mode local-node)",
+    )
     .action(
       async (options: {
         runDir: string;
         build: boolean;
         readyTimeout: string;
         furtherNodes?: string;
+        daBackend?: string;
+        celestiaMode?: string;
+        celestiaNamespace?: string;
+        celestiaBinDir?: string;
       }) => {
         const furtherNodes =
           options.furtherNodes === undefined
@@ -387,11 +423,13 @@ export const registerUp = (
           (!Number.isSafeInteger(furtherNodes) || furtherNodes < 0)
         )
           throw new Error("--further-nodes must be a whole number");
+        const daBackend = parseUpDaBackendOptions(options);
         const up: UpOptions = {
           runDir: options.runDir,
           build: options.build,
           readyTimeoutMs: Number(options.readyTimeout) * 1000,
           ...(furtherNodes === undefined ? {} : { furtherNodes }),
+          ...(daBackend === undefined ? {} : { daBackend }),
         };
         const { deps, launch } = wire(up);
         exit(await runUp(up.build, deps, launch));

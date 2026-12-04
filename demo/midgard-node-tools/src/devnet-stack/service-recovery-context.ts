@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { readDevnetDaBackend } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { readJsonIfPresent } from "./durable.js";
 import {
@@ -60,5 +61,6 @@ export const readServiceRecoveryContext = (layout: Layout): DeployContext => {
         .digest("hex"),
       transportBinary,
     },
+    daBackend: readDevnetDaBackend(layout),
   };
 };

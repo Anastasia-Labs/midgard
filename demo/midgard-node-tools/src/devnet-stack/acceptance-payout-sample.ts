@@ -75,20 +75,26 @@ export const sampleAcceptancePayouts = async (
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line) as DrillRecord);
+  const expectedServices =
+    manifest.da.scheme === "celestia-v1"
+      ? ["node", "watcher"]
+      : [
+          "node",
+          "da-committee-0",
+          "da-committee-1",
+          "public-retained-da",
+          "watcher",
+        ];
+  const expectedCatalogue = drillCatalogue(expectedServices);
+  const offeredDrills = new Set(expectedCatalogue.map((d) => d.name));
   requireInjectedDrills(
     selectDrills(
-      drillCatalogue([
-        "node",
-        "da-committee-0",
-        "da-committee-1",
-        "public-retained-da",
-        "watcher",
-      ]),
+      expectedCatalogue,
       [
         ...ACCEPTANCE_FIRST_DRILLS,
         ...Object.values(ACCEPTANCE_PHASE_DRILLS),
         ...ACCEPTANCE_LAST_DRILLS,
-      ],
+      ].filter((name) => offeredDrills.has(name)),
     ),
     drills,
   );

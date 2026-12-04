@@ -9,6 +9,12 @@ import {
   assertNodeFollowerEnvironment,
   L1OriginUndeterminedError,
 } from "../l1-origin.js";
+import {
+  celestiaServiceEnv,
+  DEFAULT_DEVNET_DISPUTE_BOND_LOVELACE,
+  type DevnetDaBackend,
+  resolveDevnetDaBackend,
+} from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN } from "./deployment-origin.js";
 import type { Identities } from "./identities.js";
@@ -24,11 +30,14 @@ import {
  * Event-history bounds and protection are the values the devnet journeys run
  * with; availability-challenge values are the operator example's.
  */
-export const DEPLOYMENT_PARAMETERS = {
+const EVENT_HISTORY_PARAMETERS = {
   MIDGARD_EVENT_HISTORY_INLINE_LIMIT_BYTES: "512",
   MIDGARD_EVENT_HISTORY_MAX_PAYLOAD_BYTES: "5000",
   MIDGARD_EVENT_HISTORY_MAX_PAYLOAD_NODES: "512",
   MIDGARD_EVENT_HISTORY_PROTECTION_DURATION_MS: "2000",
+} as const;
+
+const COMMITTEE_AVAILABILITY_PARAMETERS = {
   MIDGARD_DA_AVAILABILITY_CHUNK_BYTE_LENGTH: "14020",
   MIDGARD_DA_AVAILABILITY_TRANCHE_BYTE_LENGTH: "4194304",
   MIDGARD_DA_AVAILABILITY_MAX_TRANCHE_COUNT: "16",
@@ -38,6 +47,11 @@ export const DEPLOYMENT_PARAMETERS = {
   MIDGARD_DA_AVAILABILITY_MAX_SETTLEMENT_FEE_LOVELACE: "500000",
   MIDGARD_DA_AVAILABILITY_MAX_CLOSE_FEE_LOVELACE: "1000000",
   MIDGARD_DA_AVAILABILITY_MAX_TIMEOUT_FEE_LOVELACE: "1200000",
+} as const;
+
+export const DEPLOYMENT_PARAMETERS = {
+  ...EVENT_HISTORY_PARAMETERS,
+  ...COMMITTEE_AVAILABILITY_PARAMETERS,
 } as const;
 
 export const DA_THRESHOLD = 2;
@@ -64,6 +78,7 @@ export const nodeEnvironment = (input: {
   readonly run: RunEnv;
   readonly identities: Identities;
   readonly artifacts: Artifacts;
+  readonly daBackend?: DevnetDaBackend;
   readonly oneShot?: HubOracleOneShot;
   /** The run's recorded L1 origin (deployment-origin.ts); `listen` needs it. */
   readonly l1Origin?: L1Origin;
@@ -93,11 +108,19 @@ export const nodeEnvironment = (input: {
           nodeHttp: furtherNodePorts(run, input.furtherNode).http,
           nodeMetrics: furtherNodePorts(run, input.furtherNode).metrics,
         };
+  const da = resolveDevnetDaBackend(input);
+  const celestia = da.scheme === "celestia-v1";
   const contractManifest = existsSync(layout.contractManifest)
     ? layout.contractManifest
     : undefined;
+  // Under celestia-v1 no libp2p producer manifest exists; leaving it unset lets
+  // `listen` skip libp2p cleanly instead of retrying on a missing manifest.
   const deploymentManifest =
-    role === "listen" ? layout.producerManifest : contractManifest;
+    role === "listen"
+      ? celestia
+        ? undefined
+        : layout.producerManifest
+      : contractManifest;
   const env: Record<string, string> = {
     MIDGARD_DOTENV_MODE: "disabled",
     NETWORK: "Custom",
@@ -129,12 +152,22 @@ export const nodeEnvironment = (input: {
           L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS:
             input.referenceScriptDeployAddress,
         }),
-    ...(input.furtherNode === undefined
-      ? { DA_COSIGNER_SEED_PHRASE: identities.seeds.daCosigner }
-      : {}),
-    DA_THRESHOLD: String(DA_THRESHOLD),
-    DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
-    ...DEPLOYMENT_PARAMETERS,
+    ...(celestia
+      ? {
+          ...EVENT_HISTORY_PARAMETERS,
+          MIDGARD_DA_SCHEME: "celestia-v1",
+          MIDGARD_CELESTIA_NAMESPACE: da.namespace,
+          MIDGARD_DISPUTE_BOND_LOVELACE: DEFAULT_DEVNET_DISPUTE_BOND_LOVELACE,
+          ...celestiaServiceEnv(layout, run),
+        }
+      : {
+          ...(input.furtherNode === undefined
+            ? { DA_COSIGNER_SEED_PHRASE: identities.seeds.daCosigner }
+            : {}),
+          DA_THRESHOLD: String(DA_THRESHOLD),
+          DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
+          ...DEPLOYMENT_PARAMETERS,
+        }),
     POSTGRES_HOST: "127.0.0.1",
     POSTGRES_PORT: String(run.postgresPort),
     POSTGRES_USER: run.postgresUser,

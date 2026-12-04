@@ -4,7 +4,10 @@ import { resolveProverSigner } from "@al-ft/midgard-fault-proofs";
 
 import { loadWatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
 import { loadWatcherVerifiedDeploymentAuthority } from "./deployment-authority.js";
-import { watcherDeploymentReleaseFinalityPolicy } from "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
+import {
+  watcherDeploymentDaConfig,
+  watcherDeploymentReleaseFinalityPolicy,
+} from "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import {
   refusePermanently,
   WatcherPermanentRefusalError,
@@ -103,6 +106,16 @@ export const prepareWatcherRuntimeAuthority = async (
       "finality_policy",
       new Error(
         "watcher production finality differs from the verified release",
+      ),
+    );
+  }
+  const manifestDaScheme = watcherDeploymentDaConfig(deploymentIdentity).scheme;
+  const configuredDaScheme = watcherConfig.da.scheme ?? "committee-v1";
+  if (configuredDaScheme !== manifestDaScheme) {
+    throw new WatcherPermanentRefusalError(
+      "da_configuration",
+      new Error(
+        `watcher config DA scheme (${configuredDaScheme}) does not match verified deployment manifest DA scheme (${manifestDaScheme})`,
       ),
     );
   }

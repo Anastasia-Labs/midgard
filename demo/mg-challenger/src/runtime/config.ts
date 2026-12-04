@@ -12,6 +12,7 @@ export {
   type WatcherConfigErrorCode,
   type WatcherConfigMode,
   type WatcherDaPeerConfig,
+  type WatcherDaScheme,
   type WatcherL1Config,
   type WatcherL1SourceConfig,
   type WatcherRollbackAuthorityKeySource,

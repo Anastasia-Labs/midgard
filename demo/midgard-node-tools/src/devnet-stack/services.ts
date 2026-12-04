@@ -12,6 +12,10 @@ import {
   preflightCommitteeConfigs,
   publicRetainedDaEnvironment,
 } from "./da.js";
+import {
+  preflightCelestiaBackend,
+  resolveDevnetDaBackend,
+} from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { recordedL1Origin } from "./deployment-origin.js";
 import { codeStamp, runtimeDistTargets } from "./dist-freshness.js";
@@ -73,84 +77,98 @@ export const serviceSpecs = (
   context: DeployContext,
   oneShot: HubOracleOneShot,
 ): ServiceSpec[] => {
-  const { layout, run, identities, artifacts } = context;
+  const daBackend = resolveDevnetDaBackend(context);
+  const resolved =
+    context.daBackend === undefined ? { ...context, daBackend } : context;
+  const { layout, run, identities, artifacts } = resolved;
   const ports = servicePorts(run);
+  const celestia = daBackend.scheme === "celestia-v1";
   // Every committee follower and the node start from the run's recorded
   // origin; without one no service is specified.
   const l1Origin = recordedL1Origin(layout, oneShot);
-  const committees: ServiceSpec[] = Array.from(
-    { length: COMMITTEE_SIZE },
-    (_, index) => {
-      const base = `http://127.0.0.1:${ports.committeeApi(index)}`;
-      return {
-        name: `da-committee-${index}`,
-        command: process.execPath,
-        args: [join(layout.daRoot, "dist/index.js")],
-        cwd: layout.daRoot,
-        env: committeeEnvironment({
-          layout,
-          run,
-          identities,
-          transportBinary: artifacts.transportBinary,
-          index,
-          l1Origin,
+  const committeeServices: ServiceSpec[] = celestia
+    ? []
+    : [
+        ...Array.from({ length: COMMITTEE_SIZE }, (_, index) => {
+          const base = `http://127.0.0.1:${ports.committeeApi(index)}`;
+          return {
+            name: `da-committee-${index}`,
+            command: process.execPath,
+            args: [join(layout.daRoot, "dist/index.js")],
+            cwd: layout.daRoot,
+            env: committeeEnvironment({
+              layout,
+              run,
+              identities,
+              transportBinary: artifacts.transportBinary,
+              index,
+              l1Origin,
+            }),
+            healthUrl: `${base}/healthz`,
+            readyUrl: `${base}/readyz`,
+          };
         }),
-        healthUrl: `${base}/healthz`,
-        readyUrl: `${base}/readyz`,
-      };
-    },
-  );
+        {
+          name: "public-retained-da",
+          command: process.execPath,
+          args: [join(layout.daRoot, "dist/public-retained-da.js")],
+          cwd: layout.daRoot,
+          env: publicRetainedDaEnvironment({ layout, run, identities }),
+          healthUrl: `http://127.0.0.1:${ports.publicRetainedDaHealth}/healthz`,
+          readyUrl: `http://127.0.0.1:${ports.publicRetainedDaHealth}/readyz`,
+          // Its tables exist once member 0 has created its store.
+          prestart: () => grantPublicReader(layout, run, identities),
+        },
+      ];
   const node = `http://127.0.0.1:${ports.nodeHttp}`;
   return roleProcessesFailClosed([
-    ...committees,
-    {
-      name: "public-retained-da",
-      command: process.execPath,
-      args: [join(layout.daRoot, "dist/public-retained-da.js")],
-      cwd: layout.daRoot,
-      env: publicRetainedDaEnvironment({ layout, run, identities }),
-      healthUrl: `http://127.0.0.1:${ports.publicRetainedDaHealth}/healthz`,
-      readyUrl: `http://127.0.0.1:${ports.publicRetainedDaHealth}/readyz`,
-      // Its tables exist once member 0 has created its store.
-      prestart: () => grantPublicReader(layout, run, identities),
-    },
+    ...committeeServices,
     {
       name: "node",
       command: process.execPath,
       args: [join(layout.nodeRoot, "dist/index.js"), "listen"],
       cwd: layout.nodeRoot,
       env: nodeEnvironment({
-        ...context,
+        ...resolved,
         oneShot,
         l1Origin,
         role: "listen",
-        txPeers: otherNodeMultiaddrs(context, 1),
+        txPeers: celestia ? [] : otherNodeMultiaddrs(resolved, 1),
       }),
       healthUrl: `${node}/healthz`,
       readyUrl: `${node}/readyz`,
       startGraceMs: NODE_START_GRACE_MS,
     },
-    ...watcherServiceSpecs(context),
+    ...watcherServiceSpecs(resolved),
   ]);
 };
 
 /**
  * Runs every service's own configuration parsers over this run's
- * configurations before L1 starts: the watcher's, the node's, and the DA
- * committee's and its public reader's. Facts only the deployment fixes are
- * stand-ins; each service parses the real ones again when it starts.
+ * configurations before L1 starts: the watcher's, the node's, and (for
+ * `committee-v1`) the DA committee's and its public reader's. Facts only the
+ * deployment fixes are stand-ins; each service parses the real ones again when
+ * it starts.
  */
 export const preflightServiceConfigs = async (
   context: DeployContext,
   parsers: {
     readonly watcher: WatcherModule;
-    readonly committee: CommitteeConfigModule;
+    readonly committee?: CommitteeConfigModule;
   },
 ): Promise<void> => {
-  preflightWatcherConfigs(context, parsers.watcher);
-  await preflightNodeConfig(context);
-  await preflightFurtherNodeConfigs(context);
-  preflightCommitteeConfigs(context, parsers.committee);
+  const daBackend = resolveDevnetDaBackend(context);
+  const resolved =
+    context.daBackend === undefined ? { ...context, daBackend } : context;
+  preflightCelestiaBackend(daBackend);
+  preflightWatcherConfigs(resolved, parsers.watcher);
+  await preflightNodeConfig(resolved);
+  await preflightFurtherNodeConfigs(resolved);
+  if (daBackend.scheme === "committee-v1") {
+    if (parsers.committee === undefined)
+      throw new Error("committee-v1 preflight requires the committee parser");
+    preflightCommitteeConfigs(resolved, parsers.committee);
+  }
 };
 
 /**

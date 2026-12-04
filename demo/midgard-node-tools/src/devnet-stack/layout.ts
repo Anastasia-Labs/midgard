@@ -45,6 +45,8 @@ export const makeLayout = (runDir: string) => {
     state,
     identities: join(state, "identities.json"),
     journal: join(state, "journal.json"),
+    daBackendConfig: join(state, "da-backend.json"),
+    celestiaHome: join(state, "celestia"),
     lock: join(state, "controller.lock"),
     logs: join(state, "logs"),
     stepLogs: join(state, "logs/steps"),
@@ -144,6 +146,9 @@ export const servicePorts = (run: RunEnv) => {
     retainedLibp2p: 39003 + run.portOffset,
     watcherOperations: 7402 + run.portOffset,
     publicRetainedDaHealth: 7406 + run.portOffset,
+    celestiaBridge: 26758 + run.portOffset,
+    celestiaRpc: 26757 + run.portOffset,
+    celestiaGrpc: 9190 + run.portOffset,
   };
   const allocated = [
     ports.nodeHttp,
@@ -156,6 +161,9 @@ export const servicePorts = (run: RunEnv) => {
     ports.retainedLibp2p,
     ports.watcherOperations,
     ports.publicRetainedDaHealth,
+    ports.celestiaBridge,
+    ports.celestiaRpc,
+    ports.celestiaGrpc,
     run.ogmiosPort,
     run.kupoPort,
     run.postgresPort,

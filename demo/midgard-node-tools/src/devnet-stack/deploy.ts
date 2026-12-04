@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { DevnetDaBackend } from "./da-backend.js";
 import { ensureL1Origin } from "./deployment-origin.js";
 import { readJsonIfPresent, writeDurableFile } from "./durable.js";
 import { execLogged, requireSuccess } from "./exec.js";
@@ -62,6 +63,8 @@ export type DeployContext = {
   readonly run: RunEnv;
   readonly identities: Identities;
   readonly artifacts: Artifacts;
+  /** Persisted DA backend choice (defaults to `committee-v1` when omitted). */
+  readonly daBackend?: DevnetDaBackend;
   /** Set when the context is a further node's (further-nodes.ts). */
   readonly furtherNode?: number;
   /**

@@ -278,6 +278,11 @@ export const createRuntimeFromAdmittedConfig = async (
       "production retained-DA watcher network differs from the verified deployment",
     );
   }
+  if (config.da.peers.length === 0) {
+    throw new Error(
+      "production retained-DA runtime requires at least one DA peer",
+    );
+  }
   const lifetime = new AbortController();
   const permits = new RetainedDaRequestPermits(config.da.maxConcurrency);
   const transport =

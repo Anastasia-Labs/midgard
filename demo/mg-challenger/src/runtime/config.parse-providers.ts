@@ -8,6 +8,7 @@ import {
   IDENTITY_PATTERN,
   WATCHER_CONFIG_BOUNDS,
   type WatcherDaPeerConfig,
+  type WatcherDaScheme,
   type WatcherTargetNetwork,
 } from "./config.watcher-config.js";
 
@@ -118,7 +119,12 @@ export const parseDaPeers = (
   value: unknown,
   network: WatcherTargetNetwork,
   stackLoopbackPeers = false,
+  daScheme?: WatcherDaScheme,
 ): readonly WatcherDaPeerConfig[] => {
+  if (daScheme === "celestia-v1") {
+    boundedArray(value, "$.da.peers", { min: 0, max: 0 });
+    return Object.freeze([]);
+  }
   const values = boundedArray(
     value,
     "$.da.peers",

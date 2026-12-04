@@ -53,6 +53,7 @@ type WatcherConfigFacts = Readonly<{
    */
   origin: L1Origin | undefined;
   finalityDepth: number;
+  daScheme?: WatcherConfig["da"]["scheme"];
   daPeers: readonly Readonly<{ identity: string; multiaddr: string }>[];
   /**
    * Only a preprod-testing stack's own watcher: admits its loopback retained
@@ -96,6 +97,7 @@ export const buildWatcherConfig = (
       finality: { depth: facts.finalityDepth },
     },
     da: {
+      ...(facts.daScheme === undefined ? {} : { scheme: facts.daScheme }),
       peers: facts.daPeers.map(({ identity, multiaddr }) => ({
         identity,
         multiaddr,

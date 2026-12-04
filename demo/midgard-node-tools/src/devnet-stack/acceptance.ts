@@ -44,11 +44,15 @@ export const runAcceptanceSequence = async (
   batch: (names: readonly string[]) => Promise<readonly DrillRecord[]>,
   scenario: () => Promise<void> = () =>
     runScenario(journey, { idleMs: 300_000 }),
+  batches: {
+    readonly first: readonly string[];
+    readonly last: readonly string[];
+  } = { first: ACCEPTANCE_FIRST_DRILLS, last: ACCEPTANCE_LAST_DRILLS },
 ) => {
-  const records = [...(await batch(ACCEPTANCE_FIRST_DRILLS))];
+  const records = [...(await batch(batches.first))];
   await scenario();
   records.push(...journey.drillRecords);
-  records.push(...(await batch(ACCEPTANCE_LAST_DRILLS)));
+  records.push(...(await batch(batches.last)));
   return records;
 };
 
@@ -131,15 +135,21 @@ export const runFinalAcceptance = async (
       throw new Error(
         "final acceptance refuses prior drill/observation evidence; preserve this attempt",
       );
-    // Validate the full catalogue before the first injection.
+    // Validate the full catalogue before the first injection (committee drills apply only when present).
+    const offered = new Set(catalogue.map((drill) => drill.name));
+    const firstDrills = ACCEPTANCE_FIRST_DRILLS.filter((n) => offered.has(n));
+    const lastDrills = ACCEPTANCE_LAST_DRILLS.filter((n) => offered.has(n));
     const expected = selectDrills(catalogue, [
-      ...ACCEPTANCE_FIRST_DRILLS,
+      ...firstDrills,
       "kill-node-on-admission",
       "kill-node-on-block-submitted",
       "kill-node-on-settlement",
-      ...ACCEPTANCE_LAST_DRILLS,
+      ...lastDrills,
     ]);
-    const records = await runAcceptanceSequence(journey, batch);
+    const records = await runAcceptanceSequence(journey, batch, undefined, {
+      first: firstDrills,
+      last: lastDrills,
+    });
     requireInjectedDrills(expected, records);
     if (journey.journal.get("phase:holdings") !== "done")
       throw new Error("final acceptance full journey did not complete");

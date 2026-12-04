@@ -99,20 +99,22 @@ export const parseWatcherConfig = (value: unknown): WatcherConfig => {
     WATCHER_CONFIG_BOUNDS.requestTimeoutMs,
   );
 
+  const daRaw = plainRecord(root.da, "$.da");
+  const hasScheme = Object.prototype.hasOwnProperty.call(daRaw, "scheme");
   const daFields = ["peers", "requestTimeoutMs", "maxConcurrency"];
-  const da = exactRecord(
-    root.da,
-    "$.da",
-    Object.prototype.hasOwnProperty.call(
-      plainRecord(root.da, "$.da"),
-      "stackLoopbackPeers",
-    )
-      ? [...daFields, "stackLoopbackPeers"]
-      : daFields,
-  );
+  if (hasScheme) daFields.push("scheme");
+  if (Object.prototype.hasOwnProperty.call(daRaw, "stackLoopbackPeers"))
+    daFields.push("stackLoopbackPeers");
+  const da = exactRecord(root.da, "$.da", daFields);
+  const daScheme = hasScheme
+    ? enumValue(da.scheme, "$.da.scheme", [
+        "committee-v1",
+        "celestia-v1",
+      ] as const)
+    : undefined;
   const stackLoopbackPeers = da.stackLoopbackPeers !== undefined;
   if (stackLoopbackPeers) {
-    if (da.stackLoopbackPeers !== true)
+    if (da.stackLoopbackPeers !== true || daScheme === "celestia-v1")
       fail("invalid_value", "$.da.stackLoopbackPeers");
     // A production deployment's watcher only ever dials public DA peers.
     if (isProductionDeploymentProfileName(SELECTED_DEPLOYMENT_PROFILE.name))
@@ -223,7 +225,13 @@ export const parseWatcherConfig = (value: unknown): WatcherConfig => {
       finality: Object.freeze({ depth: finalityDepth }),
     }),
     da: Object.freeze({
-      peers: parseDaPeers(da.peers, targetNetwork, stackLoopbackPeers),
+      ...(daScheme === undefined ? {} : { scheme: daScheme }),
+      peers: parseDaPeers(
+        da.peers,
+        targetNetwork,
+        stackLoopbackPeers,
+        daScheme,
+      ),
       requestTimeoutMs: daRequestTimeoutMs,
       maxConcurrency: boundedInteger(
         da.maxConcurrency,

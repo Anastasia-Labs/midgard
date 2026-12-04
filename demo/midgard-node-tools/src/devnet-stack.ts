@@ -26,11 +26,15 @@ import {
   STABLE_WINDOW_MS,
   waitStablyReady,
 } from "./devnet-stack/chaos-stable.js";
+import { loadCommitteeConfigModule } from "./devnet-stack/da.js";
 import {
-  ensureCommitteeDatabases,
-  ensureDaManifests,
-  loadCommitteeConfigModule,
-} from "./devnet-stack/da.js";
+  daStatusFields,
+  loadDevnetDaBackend,
+  preflightCelestiaBackend,
+  prepareDaAndWatcherForUp,
+  readDevnetDaBackend,
+  stopStackCelestia,
+} from "./devnet-stack/da-backend.js";
 import {
   type DeployContext,
   ensureArtifacts,
@@ -45,6 +49,7 @@ import {
   runLockPaths,
   startRunUser,
   upDeps,
+  type UpOptions,
 } from "./devnet-stack/fresh-controller.js";
 import type { FundingRecord } from "./devnet-stack/funding.js";
 import { ensureFunded } from "./devnet-stack/funding.js";
@@ -76,9 +81,6 @@ import {
   supervisorPaths,
 } from "./devnet-stack/services.js";
 import {
-  backBondPoolOnce,
-  bondStatus,
-  devnetBondPool,
   ensureSupervisor,
   recordedOneShot,
   recordSupervisorSpecs,
@@ -90,7 +92,6 @@ import {
   supervisorRuns,
 } from "./devnet-stack/stack.js";
 import { superviseWithMaintainers } from "./devnet-stack/supervisor.js";
-import { ensureWatcherRelease } from "./devnet-stack/watcher.js";
 import { loadWatcherModule } from "./devnet-stack/watcher-release.js";
 
 const layoutFor = (runDir: string) => {
@@ -109,37 +110,50 @@ const positiveInteger = (option: string, value: string) => {
   return parsed;
 };
 
+const abortOnSignal = () => {
+  const abort = new AbortController();
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, () => abort.abort());
+  return abort;
+};
+
 /** `up` after the build: only ever run by a controller that did not build. */
 const resumeUp = async (
   layout: Layout,
-  readyTimeoutMs: number,
+  options: UpOptions,
   code: LoadedCode,
-  furtherNodes?: number,
 ) => {
+  if (options.daBackend !== undefined)
+    preflightCelestiaBackend(options.daBackend);
   const run = await ensureChainGenerated(layout);
   holdRunForResume(layout, code);
+  const daBackend = loadDevnetDaBackend(layout, options.daBackend);
   const journal = new Journal(layout.journal);
   const further = loadFurtherNodes(
     layout,
-    furtherNodes === undefined
+    options.furtherNodes === undefined
       ? undefined
       : {
-          count: furtherNodes,
+          count: options.furtherNodes,
           runFunded: journal.get("funding") !== undefined,
         },
   );
   const identities = loadIdentities(layout);
   const wallets = walletInfos(identities);
-  const artifacts = ensureArtifacts(layout);
-  const context: DeployContext = { layout, run, identities, artifacts };
-  // Before anything touches L1: a configuration mistake fails in seconds,
-  // not after funding and deploy.
+  const context: DeployContext = {
+    layout,
+    run,
+    identities,
+    artifacts: ensureArtifacts(layout),
+    daBackend,
+  };
   await preflightServiceConfigs(context, {
     watcher: await loadWatcherModule(layout),
-    committee: await loadCommitteeConfigModule(layout),
+    committee:
+      daBackend.scheme === "celestia-v1"
+        ? undefined
+        : await loadCommitteeConfigModule(layout),
   });
-  // A drill run killed mid-outage left an L1 container stopped or paused; a
-  // live drill run restores its own.
   if (lockOwner(runLockPaths(layout).drill) === undefined) {
     const owed = await finishOwedRestore(
       composeDeps(layout, run),
@@ -166,19 +180,7 @@ const resumeUp = async (
     `deploy: complete (hub oracle ${oneShot.txHash}#${oneShot.outputIndex})`,
   );
   await provisionReserveFloat(layout, run, journal);
-  await ensureCommitteeDatabases(layout, run);
-  await ensureDaManifests(context, oneShot);
-  await ensureWatcherRelease(context, oneShot);
-  console.log(`watcher: release ready under ${layout.watcher}`);
-  const bond = await backBondPoolOnce(
-    devnetBondPool(context, oneShot),
-    journal,
-  );
-  console.log(
-    bond.belowBond
-      ? `da-bond: the pool backs only ${bond.backing} of ${bond.requiredBacking} lovelace; Apply waits until a DA operator tops it up (da-bond top-up)`
-      : `da-bond: backed ${bond.backing} of ${bond.requiredBacking} lovelace`,
-  );
+  await prepareDaAndWatcherForUp(context, oneShot, journal);
   const specs = serviceSpecs(context, oneShot);
   const supervisor = await ensureSupervisor({
     running: () => runningSupervisor(layout),
@@ -186,8 +188,7 @@ const resumeUp = async (
     stop: () => stopSupervisor(layout, SUPERVISOR_STOP_MS),
     start: async () => startSupervisor(layout),
   });
-  // Ready and then stable: a service in a restart loop answers ready between restarts.
-  await waitStablyReady(context, oneShot, readyTimeoutMs, {
+  await waitStablyReady(context, oneShot, options.readyTimeoutMs, {
     supervisorPid: supervisor,
   });
   const names = specs.map((spec) => spec.name);
@@ -200,13 +201,17 @@ const resumeUp = async (
 /** Everything a running stack needs, read from the run's records only. */
 const runningContext = (layout: Layout) => {
   const run = readRunEnv(layout);
-  const identities = loadIdentities(layout);
-  const artifacts = ensureArtifacts(layout);
   const oneShot = recordedOneShot(layout);
   if (oneShot === undefined)
     throw new Error(`${layout.runDir} has no deployment yet; run up first`);
   return {
-    context: { layout, run, identities, artifacts } as DeployContext,
+    context: {
+      layout,
+      run,
+      identities: loadIdentities(layout),
+      artifacts: ensureArtifacts(layout),
+      daBackend: readDevnetDaBackend(layout),
+    },
     oneShot,
   };
 };
@@ -238,9 +243,7 @@ const supervise = async (options: { runDir: string; node?: string }) => {
       ? serviceSpecs(context, oneShot)
       : roleProcessesFailClosed([one.spec]);
   recordSupervisorSpecs(layout, specs);
-  const abort = new AbortController();
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
-    process.on(signal, () => abort.abort());
+  const abort = abortOnSignal();
   try {
     await superviseWithMaintainers(
       specs,
@@ -257,19 +260,21 @@ const supervise = async (options: { runDir: string; node?: string }) => {
 const status = async (options: { runDir: string }) => {
   const layout = layoutFor(options.runDir);
   const { context, oneShot } = runningContext(layout);
-  const bond = await bondStatus(context, oneShot).catch((error: unknown) =>
-    String(error),
-  );
-  const endurance = await enduranceReport(context);
-  const services = await serviceReports(layout, serviceSpecs(context, oneShot));
-  const furtherNodes = await furtherNodeReports(runningContext, layout);
+  const specs = serviceSpecs(context, oneShot);
+  const [daReport, endurance, services, furtherNodes] = await Promise.all([
+    daStatusFields(context, oneShot),
+    enduranceReport(context),
+    serviceReports(layout, specs),
+    furtherNodeReports(runningContext, layout),
+  ]);
   console.log(
     JSON.stringify(
       {
+        daBackend: context.daBackend.scheme,
         supervisor: runningSupervisor(layout) ?? null,
         services,
         ...(furtherNodes.length === 0 ? {} : { furtherNodes }),
-        daBond: bond,
+        ...daReport,
         endurance,
       },
       null,
@@ -283,9 +288,9 @@ const down = async (options: { runDir: string; l1: boolean }) => {
   await stopFurtherNodes(layout);
   const stopped = await stopSupervisor(layout, SUPERVISOR_STOP_MS);
   console.log(stopped ? "services: stopped" : "services: not running");
+  await stopStackCelestia(layout);
   if (options.l1) {
     const run = readRunEnv(layout);
-    // `stop`, never `down -v`: the chain and its databases are the run.
     requireSuccess(
       await compose(layout, run, ["stop"], "l1-stop"),
       "stopping the L1 containers",
@@ -348,9 +353,7 @@ const drill = async (options: DrillOptions) => {
       : positiveInteger("--rounds", options.rounds);
   if (rounds === Number.POSITIVE_INFINITY && options.untilJourneyDone !== true)
     throw new Error("--rounds forever needs --until-journey-done");
-  const abort = new AbortController();
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
-    process.on(signal, () => abort.abort());
+  const abort = abortOnSignal();
   const summary = await runDrills({
     drills,
     runDir: layout.runDir,
@@ -380,15 +383,13 @@ const drill = async (options: DrillOptions) => {
 const program = new Command()
   .name("midgard-devnet-stack")
   .description(
-    "Create, resume and run a private Midgard devnet: chain, deployment, node, DA committee and watcher",
+    "Create, resume and run a private Midgard devnet: chain, deployment, node, DA backend (committee or Celestia) and watcher",
   );
 
 registerUp(program, (options) => {
   const layout = layoutFor(options.runDir);
   return {
-    deps: upDeps(layout, (code) =>
-      resumeUp(layout, options.readyTimeoutMs, code, options.furtherNodes),
-    ),
+    deps: upDeps(layout, (code) => resumeUp(layout, options, code)),
     launch: {
       execPath: process.execPath,
       execArgv: process.execArgv,
@@ -416,7 +417,7 @@ registerJoinNode(program, layoutFor, runningContext);
 program
   .command("status")
   .description(
-    "Print the supervisor, each service's liveness and readiness, the DA bond and every endurance reason",
+    "Print the supervisor, each service's liveness and readiness, DA status (bond or Celestia) and every endurance reason",
   )
   .requiredOption("--run-dir <path>", "Absolute run directory")
   .action(status);
