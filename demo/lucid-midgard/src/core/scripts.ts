@@ -6,8 +6,6 @@ import type { OutRef } from "./out-ref.js";
 import type { PlutusDataLike, ScriptRefLike } from "./output.js";
 
 export type ScriptLanguage = "NativeCardano" | ScriptLanguageName;
-export type ScriptPurpose = "spend" | "mint" | "observe" | "receive";
-export type SupportedValidatorLanguage = "PlutusV3" | "MidgardV1";
 
 export type PlutusV3Validator = {
   readonly language: "PlutusV3";

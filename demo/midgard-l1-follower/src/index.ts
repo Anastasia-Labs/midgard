@@ -211,11 +211,7 @@ export {
   type TxContentSource,
 } from "./resolve/outputs.js";
 export { armExitDeadline, ROLE_EXIT_DEADLINE_MS } from "./role-exit.js";
-export {
-  classifyRoleFailure,
-  type ConnectionErrno,
-  type RoleFailureClass,
-} from "./role-failure.js";
+export { classifyRoleFailure, type RoleFailureClass } from "./role-failure.js";
 export {
   assertRoleL1Env,
   NON_FOLLOWER_L1_ENV_KEYS,

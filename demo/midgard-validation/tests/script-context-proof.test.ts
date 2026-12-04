@@ -6,8 +6,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { commitMidgardCekDataTree } from "../src/cek-data-tree.js";
-import { scriptContextTxOutData } from "../src/script-context.js";
-import { commitMidgardScriptContextTxInInfo } from "../src/script-context-proof.js";
+import {
+  scriptContextTxInInfoData,
+  scriptContextTxOutData,
+} from "../src/script-context.js";
 
 const OUTPUT_CBOR =
   "a400581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" +
@@ -81,15 +83,11 @@ describe("V1 script-context output commitments", () => {
 
   it("matches the Aiken TxInInfo roots from bounded input and output preimages", () => {
     const output = decodeMidgardTxOutput(Buffer.from(OUTPUT_CBOR, "hex"));
-    const cardano = commitMidgardScriptContextTxInInfo(
-      INPUT_CBOR,
-      output,
-      "cardano",
+    const cardano = commitMidgardCekDataTree(
+      scriptContextTxInInfoData({ outRefHex: INPUT_CBOR, output }, "cardano"),
     );
-    const midgard = commitMidgardScriptContextTxInInfo(
-      INPUT_CBOR,
-      output,
-      "midgard",
+    const midgard = commitMidgardCekDataTree(
+      scriptContextTxInInfoData({ outRefHex: INPUT_CBOR, output }, "midgard"),
     );
     expect(Buffer.from(cardano.root).toString("hex")).toBe(
       "a2be4f66f683151c175713c30809198758c71485bbd424f4acf903e692b733fa",
