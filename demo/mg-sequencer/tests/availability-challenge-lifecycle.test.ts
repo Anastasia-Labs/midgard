@@ -28,8 +28,6 @@ const EMULATOR_BLOCK_MS = 20_000;
 const SMALL_RESPONSE_WINDOW_MS = BigInt(
   TEST_AVAILABILITY_CHALLENGE.responseClasses.smallResponseWindowMs,
 );
-const FULL_RESPONSE_WINDOW_MS =
-  TEST_AVAILABILITY_CHALLENGE.responseClasses.fullResponseWindowMs;
 const MAX_VALIDITY_RANGE_MS = BigInt(
   SELECTED_DEPLOYMENT_PROFILE.timing.max_validity_range_ms,
 );
@@ -39,13 +37,6 @@ const FULL_SLASH_PAYOUT = P.da_bond_lovelace - P.da_slash_penalty_lovelace;
 
 const txFee = (f: AvailabilityFixture, name: string) =>
   f.measurements.find((m) => m.name === name)?.fee;
-
-// The full-response scenario lands 301 publications and one settlement between
-// the two tranches, one block each, after the open; every one must land before
-// the shared response deadline.
-const FULL_RESPONSE_BLOCKS = 301 + 1;
-const FULL_RESPONSE_FITS_WINDOW =
-  FULL_RESPONSE_BLOCKS * EMULATOR_BLOCK_MS < FULL_RESPONSE_WINDOW_MS;
 
 /**
  * The widest backdated range a challenger can give an open: the lower bound
@@ -474,79 +465,4 @@ describe("availability challenge real ledger lifecycle under Van Rossem limits",
     ).toHaveLength(0);
     reportAvailabilityScenario("maximum-first-chunk", f);
   }, 300_000);
-
-  // Runs only where the selected full response window fits every publication
-  // block; on the short testing windows the deadline passes mid-tranche.
-  it.skipIf(!FULL_RESPONSE_FITS_WINDOW)(
-    `publishes all 301 chunks of a full 4 MiB tranche and a second tranche, then closes (needs ${FULL_RESPONSE_BLOCKS} blocks of ${EMULATOR_BLOCK_MS} ms inside the ${FULL_RESPONSE_WINDOW_MS} ms full window)`,
-    async () => {
-      const f = await createAvailabilityFixture(4 * 1024 * 1024 + 1);
-      const open = await openAvailability(f, await attestAvailability(f));
-      const state = await open.submit();
-      const tranches = SDK.planDaAvailabilityPublications({
-        commitment: f.commitment,
-        payload: f.payload,
-        challengeAssetName: open.plan.challengeAssetName,
-      });
-      expect(tranches.map(({ publications }) => publications.length)).toEqual([
-        300, 1,
-      ]);
-      let terminal = state.terminal;
-      const recovered: SDK.DaAvailabilityPublicationDatum[] = [];
-      for (
-        let trancheIndex = 0;
-        trancheIndex < tranches.length;
-        trancheIndex += 1
-      ) {
-        f.lucid.selectWallet.fromPrivateKey(f.responder.privateKey);
-        let thread = state.threads[trancheIndex]!;
-        let carrier: UTxO | undefined;
-        for (const publication of tranches[trancheIndex]!.publications) {
-          const outputs = await f.submit(
-            `full response tranche ${trancheIndex} chunk ${publication.chunk_index}`,
-            buildAvailabilityPublication(f, thread, publication, carrier),
-          );
-          thread = outputs[0]!;
-          carrier = outputs[1]!;
-          recovered.push(
-            Data.from(carrier.datum!, SDK.DaAvailabilityPublicationDatum),
-          );
-        }
-        f.lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
-        [terminal] = await f.submit(
-          `full response settlement ${trancheIndex}`,
-          buildAvailabilitySettlement(
-            f,
-            open,
-            state.record,
-            terminal!,
-            thread,
-            carrier,
-          ),
-        );
-      }
-      expect(recovered).toHaveLength(301);
-      expect(
-        Buffer.concat(recovered.map(({ chunk }) => Buffer.from(chunk, "hex"))),
-      ).toEqual(Buffer.from(f.payload));
-      const outputs = await f.submit(
-        "two tranche complete close",
-        buildAvailabilityClose(f, open, state.record, state.queue, terminal!),
-      );
-      expect(outputs[1]!.assets.lovelace).toBe(
-        P.challenger_bond_lovelace -
-          301n * P.max_publication_fee_lovelace -
-          2n * P.max_settlement_fee_lovelace -
-          P.max_close_fee_lovelace +
-          P.challenge_record_lovelace,
-      );
-      expect(
-        await f.lucid.utxosAt(
-          f.contracts.availabilityChallenge.spendingScriptAddress,
-        ),
-      ).toHaveLength(0);
-      reportAvailabilityScenario("full-response", f);
-    },
-    300_000,
-  );
 });

@@ -580,11 +580,6 @@
     "reason": "Test registration “operational availability commands” (505 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "mg-sequencer/tests/availability-challenge-lifecycle.test.ts",
-    "max": 554,
-    "reason": "Test registration “availability challenge real ledger lifecycle under Van Rossem limits” (488 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "mg-sequencer/tests/availability-challenge-operation.test.ts",
     "max": 625,
     "reason": "Test registration “availability operation signed recovery” (562 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
