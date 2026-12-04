@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 import { MG_NODE_HELP_TEXT, parseMgNodeCliArgs } from "./cli-args.js";
 import {
@@ -112,6 +112,8 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       cfg.schedulerPolicyId,
     ]),
   ];
+  // The follower's store is the first file opened in the data directory.
+  mkdirSync(opts.dataDir, { recursive: true });
   const follower = openWatcherFollowerRuntime({
     deployment: {
       ...cfg.deployment,
