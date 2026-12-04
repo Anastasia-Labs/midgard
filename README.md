@@ -71,8 +71,12 @@ Commands run from the repository root.
 | Test every package                  | `pnpm --dir demo test`                                                                            |
 | Lint / format / typecheck           | `pnpm --dir demo lint` / `pnpm --dir demo format` / `pnpm --dir demo typecheck`                   |
 | Checks before pushing               | `node scripts/preflight.mjs`                                                                      |
+| Test the contracts (one module)     | `cd onchain/aiken && ../../scripts/aiken check -m MODULE`                                         |
 | Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
+| Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up` (then `status`, `journey`, `down`)    |
+| Run the Preprod stack               | `pnpm --dir demo --filter midgard-node-tools run e2e-stack`                                       |
+| Deposit, transfer, withdraw         | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw --help`                           |
 | Build the technical specification   | `make spec`, then open `technical-spec/midgard.pdf`                                               |
 
 `pnpm --dir demo deployment:build` also writes the `plutus.json.deployment.json`

@@ -294,7 +294,9 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
   submitOptions(
     root
       .command("withdraw")
-      .description("Withdraw one committed L2 output to L1.")
+      .description(
+        "Withdraw committed L2 outputs to L1: one by outRef, or all of the wallet's.",
+      )
       .exitOverride(),
   )
     .option("--l2-out-ref <txHash#index>", "the L2 output to withdraw")
