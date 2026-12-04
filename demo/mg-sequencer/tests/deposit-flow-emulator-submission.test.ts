@@ -88,7 +88,11 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       await h.synchronize();
 
       const rawUtxosAfterBackgroundProjection = await runNodeDatabaseEffect(
-        MempoolLedgerDB.retrieveByAddress(l2Address),
+        MempoolLedgerDB.retrieve,
+      ).then((rows) =>
+        rows.filter(
+          (row) => row[MempoolLedgerDB.Columns.ADDRESS] === l2Address,
+        ),
       );
       expect(rawUtxosAfterBackgroundProjection).toHaveLength(1);
 

@@ -2,12 +2,8 @@ import { SqlClient } from "@effect/sql";
 import { Duration, Effect, Metric } from "effect";
 
 import { Database } from "../services/database.js";
-import { withFollowerWrite } from "../services/follower-write-gate.js";
-import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
 import { ProcessedTx } from "../utils.js";
-import * as DepositsDB from "./deposits.js";
 import * as MempoolInclusionsDB from "./mempoolInclusions.js";
-import * as MempoolLedgerDB from "./mempoolLedger.js";
 import * as MempoolTxDeltasDB from "./mempoolTxDeltas.js";
 import {
   clearTable,
@@ -19,21 +15,6 @@ import * as Ledger from "./utils/ledger.js";
 import * as Tx from "./utils/tx.js";
 
 export const tableName = "mempool";
-
-const mempoolPersistTxRowsDurationTimer = Metric.timer(
-  "mempool_persist_tx_rows_duration",
-  "Duration of accepted transaction row inserts into mempool",
-);
-
-const mempoolPersistProducedDurationTimer = Metric.timer(
-  "mempool_persist_produced_duration",
-  "Duration of accepted produced UTxO inserts into mempool_ledger",
-);
-
-const mempoolPersistSpentDurationTimer = Metric.timer(
-  "mempool_persist_spent_duration",
-  "Duration of accepted spent-input deletion from mempool_ledger",
-);
 
 const mempoolRetrievePageDurationTimer = Metric.timer(
   "mempool_retrieve_page_duration",
@@ -83,84 +64,6 @@ export const compactLedgerEffects = (
     ),
   };
 };
-
-export const enqueueAcceptedWriteBehind = (
-  processedTxs: readonly ProcessedTx[],
-): Effect.Effect<void, DatabaseError, WriteBehind> =>
-  Effect.gen(function* () {
-    if (processedTxs.length === 0) {
-      return;
-    }
-    const writeBehind = yield* WriteBehind;
-    yield* writeBehind.enqueueTxDeltas(processedTxs.map(toTxDelta));
-  });
-
-export const insertMultipleCore = (
-  processedTxs: readonly ProcessedTx[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (processedTxs.length === 0) {
-      return;
-    }
-    const txEntries = processedTxs.map((v) => ({
-      tx_id: v.txId,
-      tx: v.txCbor,
-    }));
-    const txRowsStartedAt = Date.now();
-    yield* Tx.insertEntries(tableName, txEntries);
-    yield* mempoolPersistTxRowsDurationTimer(
-      Effect.succeed(Duration.millis(Date.now() - txRowsStartedAt)),
-    );
-
-    yield* applyLedgerEffectsCore(processedTxs);
-  });
-
-export const applyLedgerEffectsCore = (
-  processedTxs: readonly ProcessedTx[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (processedTxs.length === 0) {
-      return;
-    }
-
-    // Phase B may accept dependency chains in one batch. Persist only the net
-    // ledger transition: intermediate outputs do not need to be inserted and
-    // immediately deleted inside the same transaction.
-    const { produced, spent } = compactLedgerEffects(processedTxs);
-
-    const producedStartedAt = Date.now();
-    yield* MempoolLedgerDB.insert(produced);
-    yield* mempoolPersistProducedDurationTimer(
-      Effect.succeed(Duration.millis(Date.now() - producedStartedAt)),
-    );
-
-    const spentStartedAt = Date.now();
-    const consumedDepositEventIds = yield* MempoolLedgerDB.clearUTxOs(spent);
-    yield* DepositsDB.markConsumedByEventIds(consumedDepositEventIds);
-    yield* mempoolPersistSpentDurationTimer(
-      Effect.succeed(Duration.millis(Date.now() - spentStartedAt)),
-    );
-  });
-
-export const insertMultiple = (
-  processedTxs: readonly ProcessedTx[],
-): Effect.Effect<void, DatabaseError, Database | WriteBehind> =>
-  Effect.gen(function* () {
-    if (processedTxs.length === 0) {
-      return;
-    }
-    yield* withFollowerWrite(insertMultipleCore(processedTxs));
-    yield* enqueueAcceptedWriteBehind(processedTxs);
-  }).pipe(
-    Effect.withLogSpan(`insert ${tableName}`),
-    Effect.tapError((e) => logDatabaseError(tableName, "insert", e)),
-    sqlErrorToDatabaseError(tableName, "Failed to insert mempool transactions"),
-  );
-
-export const insert = (
-  processedTx: ProcessedTx,
-): Effect.Effect<void, DatabaseError, Database | WriteBehind> =>
-  insertMultiple([processedTx]);
 
 /**
  * Retrieves pending mempool transaction CBOR by transaction hash (a row a

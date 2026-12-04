@@ -107,16 +107,14 @@ export const registerRejectionTests = () => {
           Effect.gen(function* () {
             const successful = makeScriptProofSubmitTx(76);
             const conflicting = makeScriptProofSubmitTx(77);
-            for (const attempt of [successful, conflicting]) {
-              yield* MempoolDB.insertMultipleCore([
-                {
+            yield* accept(
+              [successful, conflicting].map((attempt) =>
+                withoutEffects({
                   txId: attempt.txId,
                   txCbor: attempt.txCanonicalCbor,
-                  spent: [],
-                  produced: [],
-                },
-              ]);
-            }
+                }),
+              ),
+            );
             const rejectionFor = (txId: Buffer, detail: string) => ({
               [TxRejectionsDB.Columns.TX_ID]: txId,
               [TxRejectionsDB.Columns.REJECT_CODE]:
@@ -260,12 +258,9 @@ export const registerRejectionTests = () => {
               [childOut],
             );
             const unrelated = pendingTx(0x04, [unrelatedInput], [unrelatedOut]);
-            yield* MempoolDB.insertMultipleCore([rejected, unrelated]);
-            yield* ProcessedMempoolDB.insertTx({
-              [TxUtils.Columns.TX_ID]: child.txId,
-              [TxUtils.Columns.TX]: child.txCbor,
-            });
-            yield* MempoolDB.applyLedgerEffectsCore([child]);
+            yield* accept([rejected, unrelated]);
+            yield* accept([child]);
+            yield* ProcessedMempoolDB.moveFromMempool([child.txId]);
             yield* MempoolTxDeltasDB.upsertMany(
               [rejected, child, unrelated].map(({ txId, spent, produced }) => ({
                 txId,

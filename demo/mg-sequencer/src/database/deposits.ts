@@ -167,21 +167,6 @@ export const retrievePendingHeaderEntriesUpTo = (
 ): Effect.Effect<readonly Entry[], DatabaseError, Database> =>
   projectedEventAdapter.retrievePendingHeaderEntriesUpTo(endTime);
 
-export const retrieveProjectedEntries = (): Effect.Effect<
-  readonly Entry[],
-  DatabaseError,
-  Database
-> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
-      WHERE ${sql(Columns.STATUS)} = ${Status.Projected}
-      ORDER BY ${sql(Columns.INCLUSION_TIME)} ASC, ${sql(Columns.ID)} ASC`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveProjectedEntries ${tableName}`),
-    sqlErrorToDatabaseError(tableName, "Failed to retrieve projected deposits"),
-  );
-
 export const markAwaitingAsProjected = (
   ids: readonly Buffer[],
 ): Effect.Effect<void, DatabaseError, Database> =>

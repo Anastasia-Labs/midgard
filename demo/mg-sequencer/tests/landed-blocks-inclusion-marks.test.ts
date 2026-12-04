@@ -353,7 +353,8 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     await seedFrontier(globals);
     await run(globals, admitPending([m1!, m2!, m3!]));
     await sqlRun(globals, () =>
-      ProcessedMempoolDB.insertTxs(
+      TxUtils.insertEntries(
+        ProcessedMempoolDB.tableName,
         [p1!, p2!].map((tx) => ({
           [TxUtils.Columns.TX_ID]: tx.id,
           [TxUtils.Columns.TX]: tx.cbor!,
