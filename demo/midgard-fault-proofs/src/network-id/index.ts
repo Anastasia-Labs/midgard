@@ -11,6 +11,6 @@ export * from "./submit-network-id-forced-scan.js";
 export * from "./submit-network-id-forced-step-01.js";
 export * from "./submit-network-id-init.js";
 export * from "./submit-network-id-step-01.js";
-export * from "./submit-network-id-step-02.js";
+export { buildNetworkIdStep02 } from "./submit-network-id-step-02.submit-network-id-step02.js";
 export * from "./workflow-adapter.js";
 export * from "./wrongful-rejection.js";
