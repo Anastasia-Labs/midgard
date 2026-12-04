@@ -225,7 +225,7 @@ export const captureCommitWorkerFailure = <E, R>(
     Effect.catchAllCause((cause) =>
       Effect.succeed({
         type: "FailureOutput",
-        error: `Block commitment worker failure: ${Cause.pretty(cause)}`,
+        error: `Block commitment worker failure: ${Cause.pretty(cause, { renderErrorCause: true })}`,
         ...localFaultOf([...Cause.failures(cause), ...Cause.defects(cause)]),
       } satisfies WorkerOutput),
     ),

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
 import { TxUtils as TxTable } from "../src/database/index.js";
+import { DatabaseError } from "../src/database/utils/common.js";
 import type { EntryWithTimeStamp } from "../src/database/utils/tx.js";
 import { processMpfs } from "../src/mpf/index.js";
 import type { NativeMpfBuildContext } from "../src/mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
@@ -375,5 +376,27 @@ describe("commit worker DA frame notices", () => {
     expect(run.output).toEqual({ type: "NothingToCommitOutput" });
     expect(run.builds).toEqual([]);
     expect(run.daFrameNotices).toEqual([COMMIT_DA_FRAME_IDLE_NOTICE]);
+  });
+});
+
+describe("a commit attempt that fails", () => {
+  it("reports the fault under the stage that failed", async () => {
+    const output = await Effect.runPromise(
+      captureCommitWorkerFailure(
+        Effect.fail(
+          new DatabaseError({
+            table: "pending_block_finalizations",
+            message: "Failed to publish DA payload before L1 commit",
+            cause: new Error("Committee DA quorum not reached: got 0, need 2"),
+          }),
+        ),
+      ),
+    );
+    expect(output).toMatchObject({
+      type: "FailureOutput",
+      error: expect.stringContaining(
+        "Committee DA quorum not reached: got 0, need 2",
+      ),
+    });
   });
 });
