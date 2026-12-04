@@ -1026,6 +1026,119 @@ test state_queue_commit_rejects_zero_event_block() fail {
   )
 }
 
+// ## The new node's key is its header's hash, and the header is V1-valid
+//
+// The commit is the only arm that mints a block NFT; every other arm that
+// outputs a node keeps its NFT and header. So this is the one place a node
+// whose key is not its header's hash, or whose header is not a valid V1
+// header, could enter the queue, and the read sites do not re-check it. Each
+// negative is tried through the root anchor and the node anchor.
+
+/// `honest_node_anchor_commit` with its new header passed through `rewrite`.
+/// The new node's key, NFT and the anchor's link follow the rewritten header.
+fn node_anchor_commit_with_header(
+  rewrite: fn(HeaderV1) -> HeaderV1,
+) -> Transaction {
+  let head = head_header()
+  commit_transaction(
+    node_output(head, None, None),
+    rewrite(header_after(head)),
+    [root_output(Some(header_hash(head)))],
+    Some(confirmed_state_ref_input_index),
+    None,
+  )
+}
+
+/// Re-key the new node: its NFT, the mint and the anchor's link name `key`,
+/// while the header is unchanged. The DA verifier redeemer still names the
+/// header's real hash, so only the key check can refuse it.
+fn with_new_node_key(tx: Transaction, key: ByteArray) -> Transaction {
+  let rekeyed = with_output_at(
+    tx,
+    new_block_output_index,
+    fn(output) {
+      Output {
+        ..output,
+        value: assets.from_lovelace(node_lovelace)
+          |> assets.add(state_queue_policy, node_asset_name(key), 1),
+      }
+    },
+  )
+    |> with_output_at(
+        continued_anchor_output_index,
+        fn(output) { relink(output, Some(key)) },
+      )
+  Transaction {
+    ..rekeyed,
+    mint: assets.from_asset(state_queue_policy, node_asset_name(key), 1),
+  }
+}
+
+/// A 28-byte key that is not the hash of any fixture header.
+const unrelated_key =
+  #"e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9"
+
+/// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused by
+/// `expect output_header_key == output_header_hash` in
+/// `validate_commit_block_header_v1`.
+test state_queue_commit_rejects_node_key_not_header_hash_on_root_anchor() fail {
+  validates_commit(
+    with_new_node_key(honest_root_anchor_commit(), unrelated_key),
+  )
+}
+
+/// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused by
+/// `expect output_header_key == output_header_hash` in
+/// `validate_commit_block_header_v1`.
+test state_queue_commit_rejects_node_key_not_header_hash_on_node_anchor() fail {
+  validates_commit(
+    with_new_node_key(honest_node_anchor_commit(), unrelated_key),
+  )
+}
+
+fn with_protocol_version_two(header: HeaderV1) -> HeaderV1 {
+  HeaderV1 { ..header, protocol_version: 2 }
+}
+
+/// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused by
+/// `header.protocol_version == protocol_version_v1` in `header_v1_is_valid`,
+/// reached through `commit_block_header_output_is_valid_v1`.
+test state_queue_commit_rejects_non_v1_header_on_root_anchor() fail {
+  validates_commit(root_anchor_commit_with_header(with_protocol_version_two))
+}
+
+/// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused by
+/// `header.protocol_version == protocol_version_v1` in `header_v1_is_valid`,
+/// reached through `commit_block_header_output_is_valid_v1`.
+test state_queue_commit_rejects_non_v1_header_on_node_anchor() fail {
+  validates_commit(node_anchor_commit_with_header(with_protocol_version_two))
+}
+
+/// A header whose total event count disagrees with its per-kind counts.
+fn with_inconsistent_event_count(header: HeaderV1) -> HeaderV1 {
+  HeaderV1 { ..header, total_event_count: header.total_event_count + 1 }
+}
+
+/// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused by
+/// `header.total_event_count == header.withdrawal_count + ...` in
+/// `header_v1_is_valid`, reached through
+/// `commit_block_header_output_is_valid_v1`.
+test state_queue_commit_rejects_invalid_header_on_root_anchor() fail {
+  validates_commit(
+    root_anchor_commit_with_header(with_inconsistent_event_count),
+  )
+}
+
+/// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused by
+/// `header.total_event_count == header.withdrawal_count + ...` in
+/// `header_v1_is_valid`, reached through
+/// `commit_block_header_output_is_valid_v1`.
+test state_queue_commit_rejects_invalid_header_on_node_anchor() fail {
+  validates_commit(
+    node_anchor_commit_with_header(with_inconsistent_event_count),
+  )
+}
+
 /// The largest value each bounded header Int may take.
 const largest_bounded_header_int =
   state_queue_validator.commit_header_int_exclusive_bound_v1 - 1

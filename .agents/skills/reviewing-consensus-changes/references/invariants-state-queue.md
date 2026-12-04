@@ -50,29 +50,39 @@ equality leaves every off-chain test green.
 
 ## SQ2. The node key is the hash of the serialised header
 
-Status: PARTIAL (no validator-level test pins the derivation).
+Status: VERIFIED.
 
-Rule: a state-queue node's key is `blake2b_224` of the serialised header, the
-same derivation at commit and at every reader.
+Rule: a state-queue node's key is `blake2b_224` of the serialised header, and
+the header is a valid V1 header.
 
-Enforced: the commit arm and every reader in `validators/state-queue.ak` and
-`lib/midgard/state-queue.ak` `[review]`.
+Enforced: once, at commit (`validate_commit_block_header_v1` in
+`validators/state-queue.ak`), the only arm that mints a block NFT. Every other
+arm that outputs a node keeps its NFT and header (append and remove anchors,
+DA Open/Close, the completed-fraud record), so readers take the authenticated
+header as it is and do not re-hash it
+`[aiken-test: state-queue-commit.test/]` (`state_queue_commit_rejects_node_key_not_header_hash_*`,
+`state_queue_commit_rejects_non_v1_header_*`,
+`state_queue_commit_rejects_invalid_header_*`) and
+`[aiken-test: midgard/state-queue.test/]` (`da_core_*_rejects_a_rewritten_header`).
+A header that arrives in a redeemer is not authenticated by this, and its
+re-hash stays.
 
-Blind spot: a new reader that hashes a different encoding of the header (for
-example, `un_b_data` applied to a constructor) would pass every existing
-test.
+Blind spot: a new arm that rewrites a node's header, or mints a block NFT
+outside the commit, breaks every reader at once; check that any new
+node-output arm keeps the header and NFT.
 
 ## SQ3. Appends continue the previous head exactly
 
 Status: VERIFIED.
 
-Rule: an appended header carries the previous head's hash, its UTxO root, a
-`start_time` equal to the previous `end_time`, and the same protocol version.
-The genesis protocol sentinel is never copied into an ordinary header.
+Rule: an appended header carries the previous head's hash, its UTxO root and a
+`start_time` equal to the previous `end_time`. The new header is held to V1
+by SQ2, so the genesis protocol sentinel is never copied into an ordinary
+header.
 
 Enforced: `validators/state-queue.ak`
-`[aiken-test: state-queue/]` (`previous_header_control_and_independent_mutations`, `confirmed_genesis_control_and_independent_mutations`, `confirmed_ordinary_control_and_independent_mutations`); sentinel refusal in `lib/midgard/state-queue.test.ak`
-`[aiken-test: midgard/state-queue.test/]`.
+`[aiken-test: state-queue/]` (`previous_header_control_and_independent_mutations`, `confirmed_genesis_control_and_independent_mutations`, `confirmed_ordinary_control_and_independent_mutations`); the V1 refusal is
+`header_shape_control_and_protocol_mutations`.
 
 ## SQ4. Merge takes only a matured, available, unproven head
 

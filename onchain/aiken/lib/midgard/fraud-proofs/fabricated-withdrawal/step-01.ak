@@ -175,7 +175,7 @@ pub fn verify_challenged_header_v1(
     hub_datum.state_queue,
     state_queue_node_ref_input_index,
   )
-  let header = state_queue.decode_header_view(node.header)
+  let header = node.header
 
   // 3. The node must be the block the thread token names.
   expect

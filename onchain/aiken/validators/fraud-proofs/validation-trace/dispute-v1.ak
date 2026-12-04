@@ -92,7 +92,7 @@ validator main(
               state_queue_policy,
               state_queue_node_ref_input_index,
               fn(node, header_hash) {
-                let header = state_queue.decode_header_view(node.header)
+                let header = node.header
                 let expected_state: Data = validation_game_v1.PendingValidationClaimV1 {
                   challenged_header_hash: header_hash,
                   challenged_header: header,

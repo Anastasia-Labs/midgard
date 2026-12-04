@@ -20,8 +20,7 @@ use midgard/fraud_proof
 use midgard/hub_oracle as hub
 use midgard/ledger_state.{
   ConfirmedState, HeaderV1, block_maturity_duration_v1,
-  confirmed_state_next_header_protocol_version_v1, genesis_confirmed_state_v1,
-  header_v1_is_valid, protocol_version_v1,
+  genesis_confirmed_state_v1, header_v1_is_valid, protocol_version_v1,
 }
 use midgard/operator_directory.{SlashOperatorForBadState}
 use midgard/operator_directory/active_operators
@@ -31,16 +30,15 @@ use midgard/script_context_v1.{L1SlotConfigV1}
 use midgard/settlement
 use midgard/state_queue.{
   AvailabilityStatusUpdate, BlockRemovalApproach, CommitBlockHeader, Deinit,
-  DescendantOfValidationTraceConviction, HeaderView, InitV1, LinkedListMutation,
+  DescendantOfValidationTraceConviction, InitV1, LinkedListMutation,
   MergeToConfirmedStateV1, MintRedeemer, OperatorAlreadySlashed,
   PruneUnavailableBlockDescendant, RemoveFraudulentBlockHeader,
   RemoveFraudulentBlocksLink, RemoveLastFraudulentBlock,
   RemoveLastUnavailableBlock, RemoveUnavailableBlockAfterTimeout,
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
   StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
-  confirmed_state_asset_name, decode_header_view,
-  element_output_has_no_reference_script, finalize_linked_list,
-  get_confirmed_state_root, get_state_queue_node,
+  confirmed_state_asset_name, element_output_has_no_reference_script,
+  finalize_linked_list, get_confirmed_state_root, get_state_queue_node,
   state_queue_node_min_lovelace_v1,
 }
 use midgard/state_queue_yield
@@ -111,35 +109,30 @@ pub fn commit_block_header_carries_previous_block_v1(
     output_header.prev_header_hash == previous_header_hash,
     output_header.prev_utxos_root == previous_header.utxos_root,
     output_header.start_time == previous_header.end_time,
-    output_header.protocol_version == previous_header.protocol_version,
   }
 }
 
 /// Exact carry-over required when the linked-list anchor is the confirmed
-/// state. `confirmed_state_next_header_protocol_version_v1` distinguishes the
-/// sole genesis sentinel from authenticated ordinary V1 states.
+/// state. The protocol version is not carried: the new header is held to V1 by
+/// `header_v1_is_valid`, so the genesis root's version zero never reaches it.
 pub fn commit_block_header_carries_confirmed_state_v1(
   output_header: HeaderV1,
   confirmed_state: ConfirmedState,
 ) -> Bool {
-  when confirmed_state_next_header_protocol_version_v1(confirmed_state) is {
-    Some(next_protocol_version) -> and {
-        output_header.prev_header_hash == confirmed_state.header_hash,
-        output_header.prev_utxos_root == confirmed_state.utxo_root,
-        output_header.start_time == confirmed_state.end_time,
-        output_header.protocol_version == next_protocol_version,
-      }
-    None -> False
+  and {
+    output_header.prev_header_hash == confirmed_state.header_hash,
+    output_header.prev_utxos_root == confirmed_state.utxo_root,
+    output_header.start_time == confirmed_state.end_time,
   }
 }
 
 /// Append fence. Every committed block already carries an upfront verified
 /// `da_commitment`. A queue head accepts descendants unless it has proven fraud
-/// or an active unresolved `Availability challenge`.
+/// or an active unresolved `Availability challenge`. The head's header is not
+/// re-validated: an authenticated node's header was validated when it was
+/// committed and no transition changes it.
 pub fn state_queue_head_allows_append_v1(head: StateQueueNode) -> Bool {
-  let header = decode_header_view(head.header)
   and {
-    header_v1_is_valid(header),
     head.proven_fraud == None,
     when head.availability_challenge is {
       None -> True
@@ -152,7 +145,9 @@ pub fn state_queue_head_allows_append_v1(head: StateQueueNode) -> Bool {
 /// Resolve the current head observed by a non-empty append. The append helper
 /// has already authenticated `append_anchor_data` as the consumed tail. The
 /// singleton root decides whether that tail is also the head; a deeper queue
-/// must supply the separately authenticated head node.
+/// must supply the separately authenticated head node. Either way the head is
+/// the node whose authenticated key is the root's link, and a node's key is the
+/// hash of its header from the commit that minted it.
 pub fn authenticated_queue_head_for_append_v1(
   reference_inputs: List<Input>,
   state_queue_policy_id: PolicyId,
@@ -165,14 +160,12 @@ pub fn authenticated_queue_head_for_append_v1(
     reference_inputs,
     state_queue_policy_id,
     confirmed_state_ref_input_index,
-    fn(confirmed_state, head_link) {
-      expect
-        confirmed_state_next_header_protocol_version_v1(confirmed_state) != None
+    fn(_confirmed_state, head_link) {
       expect Some(head_header_hash) = head_link
       head_header_hash
     },
   )
-  let head_node = if head_header_hash == append_anchor_header_hash {
+  if head_header_hash == append_anchor_header_hash {
     expect m_head_state_queue_node_ref_input_index == None
     expect authenticated_head: StateQueueNode = append_anchor_data
     authenticated_head
@@ -188,9 +181,6 @@ pub fn authenticated_queue_head_for_append_v1(
       },
     )
   }
-  let head_header_data: Data = head_node.header
-  expect head_header_hash == utils.serialise_and_hash_28(head_header_data)
-  head_node
 }
 
 /// Reward exclusivity: within
@@ -239,7 +229,7 @@ pub type MergeCommitments {
 
 pub fn merge_commitments_match_header(
   commitments: MergeCommitments,
-  header: HeaderView,
+  header: HeaderV1,
 ) -> Bool {
   and {
     commitments.withdrawals_root == header.withdrawals_root,
@@ -260,7 +250,7 @@ pub fn merge_commitments_match_header(
 }
 
 pub fn merge_settlement_binding_matches_header(
-  header: HeaderView,
+  header: HeaderV1,
   header_node_key: ByteArray,
   m_settlement_id: Option<ByteArray>,
 ) -> Bool {
@@ -291,7 +281,7 @@ pub fn merge_settlement_id_at_route(
   }
 }
 
-fn header_carries_l2_material(header: HeaderView) -> Bool {
+fn header_carries_l2_material(header: HeaderV1) -> Bool {
   or {
     header.transactions_root != env.empty_merkle_tree_root,
     header.deposits_root != env.empty_merkle_tree_root,
@@ -337,7 +327,7 @@ fn merge_to_confirmed_state(
     expect input_header_node_key == header_node_key
     expect
         StateQueueNode {
-          header: input_header_data,
+          header: input_header,
           block_time: input_block_time,
           availability_challenge,
           proven_fraud,
@@ -352,9 +342,9 @@ fn merge_to_confirmed_state(
         Some(availability.Challenged { .. }) -> False
       }
 
-    let input_header = decode_header_view(input_header_data)
-    expect input_header.protocol_version == protocol_version_v1
-    expect header_v1_is_valid(input_header)
+    // The header is not re-validated: the node is authenticated by its NFT,
+    // and the commit that minted it validated the header and keyed the node
+    // by its hash.
     expect merge_commitments_match_header(commitments, input_header)
 
     let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
@@ -364,17 +354,13 @@ fn merge_to_confirmed_state(
       inclusive_tx_lower_bound >= input_block_time + block_maturity_duration_v1
 
     expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
-    expect
-      Some(protocol_version_v1) == confirmed_state_next_header_protocol_version_v1(
-        input_confirmed_state,
-      )
     let expected_output_confirmed_state_data: Data = ConfirmedState {
       header_hash: header_node_key,
       prev_header_hash: input_confirmed_state.header_hash,
       utxo_root: input_header.utxos_root,
       start_time: input_confirmed_state.start_time,
       end_time: input_header.end_time,
-      protocol_version: input_header.protocol_version,
+      protocol_version: protocol_version_v1,
     }
     expect output_confirmed_state_data == expected_output_confirmed_state_data
 
@@ -537,9 +523,7 @@ pub fn remove_fraudulent_blocks_link_v1(
     // lovelace. It may gain the removed node's, which the SDK builder folds in.
     expect fraudulent_header_lovelace_change >= 0
     expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
-    let removed_header_view = decode_header_view(removed_node_header)
-    expect removed_header_view.protocol_version == protocol_version_v1
-    expect removed_header_view.operator_vkey == fraudulent_operator
+    expect removed_node_header.operator_vkey == fraudulent_operator
     True
   }
     |> finalize_linked_list(state_queue_policy_id)
@@ -584,31 +568,14 @@ pub fn remove_last_fraudulent_block_v1(
     // lovelace. It may gain the removed node's, which the SDK builder folds in.
     expect anchor_lovelace_change >= 0
     expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
-    let removed_header_view = decode_header_view(removed_node_header)
-    expect removed_header_view.operator_vkey == fraudulent_operator
+    expect removed_node_header.operator_vkey == fraudulent_operator
     removed_node_link == None
   }
     |> finalize_linked_list(state_queue_policy_id)
 }
 
-/// Linked-list authentication supplies the NFT key and datum. Check their
-/// protocol identity before continuing the predecessor during removal.
-fn removal_predecessor_is_valid_v1(key: Option<ByteArray>, data: Data) -> Bool {
-  when key is {
-    None -> {
-      expect confirmed_state: ConfirmedState = data
-      confirmed_state_next_header_protocol_version_v1(confirmed_state) != None
-    }
-    Some(header_hash) -> {
-      expect node: StateQueueNode = data
-      and {
-        header_hash == crypto.blake2b_224(builtin.serialise_data(node.header)),
-        header_v1_is_valid(decode_header_view(node.header)),
-      }
-    }
-  }
-}
-
+/// `authenticated_header_hash` is the node's NFT key, which the commit that
+/// minted the node derived from its header.
 fn unavailable_target_matches_v1(
   unavailable_header_hash: ByteArray,
   authenticated_header_hash: ByteArray,
@@ -617,15 +584,11 @@ fn unavailable_target_matches_v1(
 ) -> Bool {
   and {
     authenticated_header_hash == unavailable_header_hash,
-    authenticated_header_hash == crypto.blake2b_224(
-      builtin.serialise_data(node.header),
-    ),
     // The challenge name is minted once, by the open that wrote this marker
     // together with the record holding the commitment behind `da_commitment`.
     node.availability_challenge == Some(
       availability.Challenged { challenge_asset_name },
     ),
-    header_v1_is_valid(decode_header_view(node.header)),
   }
 }
 
@@ -654,7 +617,7 @@ pub fn prune_unavailable_block_descendant_v1(
         _removed_input,
         _removed_lovelace,
         _removed_header_hash,
-        removed_node_data,
+        _removed_node_data,
         _removed_link
       <- linked_list.remove(
       anchor_input_outref: unavailable_node_input_outref,
@@ -674,8 +637,6 @@ pub fn prune_unavailable_block_descendant_v1(
         challenge_asset_name,
         anchor_node,
       )
-    expect removed_node: StateQueueNode = removed_node_data
-    expect _ = decode_header_view(removed_node.header)
     True
   }
     |> finalize_linked_list(state_queue_policy_id)
@@ -701,7 +662,7 @@ pub fn remove_last_unavailable_block_v1(
         _predecessor_input,
         predecessor_lovelace_change,
         predecessor_key,
-        predecessor_data,
+        _predecessor_data,
         _removed_input,
         _removed_lovelace,
         authenticated_header_hash,
@@ -713,7 +674,6 @@ pub fn remove_last_unavailable_block_v1(
       inputs: inputs,
       tx_mint: mint,
     )
-    expect removal_predecessor_is_valid_v1(predecessor_key, predecessor_data)
     expect
       when predecessor_key is {
         None -> True
@@ -851,15 +811,14 @@ pub fn validate_commit_block_header_v1(
         da_commitment,
       )
 
-    // 5. New element's data must be `HeaderV1` with a valid time range,
-    //    bound to the commit time.
-    let output_header = decode_header_view(output_header_data)
-    let output_operator_vkey = output_header.operator_vkey
-    expect commit_block_header_output_is_valid_v1(output_header)
-    expect commit_block_header_width_is_bounded_v1(output_header)
+    // 5. New element's data must be a valid V1 header with a valid time
+    //    range, bound to the commit time.
+    let output_operator_vkey = output_header_data.operator_vkey
+    expect commit_block_header_output_is_valid_v1(output_header_data)
+    expect commit_block_header_width_is_bounded_v1(output_header_data)
     expect
       commit_bound_header_time_is_valid(
-        output_header,
+        output_header_data,
         output_block_time,
         l1_slot_config,
         validity_range,
@@ -921,12 +880,10 @@ pub fn validate_commit_block_header_v1(
 
         // 10a. New block must properly carry over data from previous
         //      block.
-        expect StateQueueNode { header: anchor_header_data, .. }: StateQueueNode
-          = anchor_data
-        let anchor_header = decode_header_view(anchor_header_data)
+        expect StateQueueNode { header: anchor_header, .. }: StateQueueNode = anchor_data
         expect
           commit_block_header_carries_previous_block_v1(
-            output_header,
+            output_header_data,
             header_hash,
             anchor_header,
           )
@@ -945,7 +902,7 @@ pub fn validate_commit_block_header_v1(
         expect confirmed: ConfirmedState = anchor_data
         expect
           commit_block_header_carries_confirmed_state_v1(
-            output_header,
+            output_header_data,
             confirmed,
           )
 
@@ -1687,11 +1644,6 @@ test previous_header_control_and_independent_mutations() {
       sample_header_hash_b,
       previous,
     ),
-    !commit_block_header_carries_previous_block_v1(
-      HeaderV1 { ..output, protocol_version: 2 },
-      sample_header_hash_b,
-      previous,
-    ),
   }
 }
 
@@ -1705,10 +1657,6 @@ test confirmed_genesis_control_and_independent_mutations() {
   let malformed_header_hash = ConfirmedState {
     ..genesis,
     header_hash: sample_header_hash_a,
-  }
-  let malformed_prev_hash = ConfirmedState {
-    ..genesis,
-    prev_header_hash: sample_header_hash_a,
   }
   let malformed_utxo_root = ConfirmedState {
     ..genesis,
@@ -1737,20 +1685,11 @@ test confirmed_genesis_control_and_independent_mutations() {
       genesis,
     ),
     !commit_block_header_carries_confirmed_state_v1(
-      HeaderV1 { ..output, protocol_version: 2 },
-      genesis,
-    ),
-    !commit_block_header_carries_confirmed_state_v1(
       output,
       malformed_header_hash,
     ),
-    !commit_block_header_carries_confirmed_state_v1(output, malformed_prev_hash),
     !commit_block_header_carries_confirmed_state_v1(output, malformed_utxo_root),
     !commit_block_header_carries_confirmed_state_v1(output, malformed_interval),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      ConfirmedState { ..genesis, protocol_version: protocol_version_v1 },
-    ),
   }
 }
 
@@ -1779,19 +1718,7 @@ test confirmed_ordinary_control_and_independent_mutations() {
     ),
     !commit_block_header_carries_confirmed_state_v1(
       output,
-      ConfirmedState { ..ordinary, start_time: -1 },
-    ),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      ConfirmedState { ..ordinary, start_time: ordinary.end_time + 1 },
-    ),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      ConfirmedState { ..ordinary, protocol_version: 0 },
-    ),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      ConfirmedState { ..ordinary, protocol_version: 2 },
+      ConfirmedState { ..ordinary, end_time: ordinary.end_time + 1 },
     ),
   }
 }

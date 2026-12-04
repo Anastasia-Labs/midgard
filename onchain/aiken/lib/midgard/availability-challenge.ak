@@ -7,7 +7,6 @@ use cardano/assets.{AssetName}
 use cardano/transaction.{OutputReference}
 use env
 use midgard/common/utils
-use midgard/da_bond_profile
 use midgard/ledger_state.{HeaderHash}
 use midgard/validation_merkle_v1
 
@@ -24,9 +23,6 @@ pub const full_response_window_ms_v1: Int = env.full_response_window_ms_v1
 /// An open must land before `block_time + da_challenge_window_ms_v1` of
 /// the node it challenges.
 pub const da_challenge_window_ms_v1: Int = env.da_challenge_window_ms_v1
-
-/// Hard safety ceilings only. Activated geometry remains signed release data.
-pub const max_response_chunk_safety_bytes_v1: Int = 15_148
 
 pub const max_tranche_count_safety_v1: Int = 64
 
@@ -332,54 +328,6 @@ pub fn response_deadline_v1(
   }
 }
 
-pub fn response_geometry_is_canonical_v1(geometry: ResponseGeometryV1) -> Bool {
-  and {
-    geometry.chunk_byte_length > 0,
-    geometry.chunk_byte_length <= max_response_chunk_safety_bytes_v1,
-    geometry.tranche_byte_length >= small_payload_max_bytes_v1,
-    geometry.tranche_byte_length <= full_payload_max_bytes_v1,
-    geometry.max_tranche_count > 0,
-    geometry.max_tranche_count <= max_tranche_count_safety_v1,
-    ceil_div(full_payload_max_bytes_v1, geometry.tranche_byte_length) <= geometry.max_tranche_count,
-  }
-}
-
-pub fn parameters_are_canonical_v1(parameters: ParametersV1) -> Bool {
-  let geometry = parameters.response_geometry
-  let full_tranches = full_payload_max_bytes_v1 / geometry.tranche_byte_length
-  let remainder = full_payload_max_bytes_v1 % geometry.tranche_byte_length
-  let publications_per_full_tranche = ceil_div(
-    geometry.tranche_byte_length,
-    geometry.chunk_byte_length,
-  )
-  let maximum_publications = full_tranches * publications_per_full_tranche + if remainder == 0 {
-    0
-  } else {
-    ceil_div(remainder, geometry.chunk_byte_length)
-  }
-  and {
-    response_geometry_is_canonical_v1(geometry),
-    parameters.da_bond_lovelace > 0,
-    da_bond_profile.slash_penalty_is_bounded_v1(
-      parameters.da_slash_penalty_lovelace,
-      parameters.da_bond_lovelace,
-    ),
-    da_bond_profile.pool_amounts_are_positive_v1(
-      parameters.da_bond_min_top_up_lovelace,
-      parameters.da_bond_pool_floor_lovelace,
-      parameters.challenge_record_lovelace,
-    ),
-    parameters.max_open_fee_lovelace > 0,
-    parameters.max_publication_fee_lovelace > 0,
-    parameters.max_settlement_fee_lovelace > 0,
-    parameters.max_close_fee_lovelace > 0,
-    parameters.max_timeout_fee_lovelace > 0,
-    maximum_publications * parameters.max_publication_fee_lovelace + geometry.max_tranche_count * parameters.max_settlement_fee_lovelace + terminal_accumulator_reserve_lovelace_v1(
-      parameters,
-    ) < parameters.challenger_bond_lovelace,
-  }
-}
-
 fn descriptors_are_canonical_v1(
   descriptors: List<TrancheDescriptorV1>,
   payload_byte_length: Int,
@@ -427,7 +375,6 @@ pub fn commitment_is_canonical_v1(
     bytearray.length(commitment.deployment_identity) == 28,
     bytearray.length(commitment.header_hash) == 28,
     response_window_ms_v1(commitment.payload_byte_length) != None,
-    parameters_are_canonical_v1(authenticated_parameters),
     commitment.response_geometry == authenticated_parameters.response_geometry,
     descriptors_are_canonical_v1(
       commitment.tranche_descriptors,

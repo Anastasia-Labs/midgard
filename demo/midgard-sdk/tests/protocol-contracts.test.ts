@@ -10,11 +10,13 @@ import {
   buildAvailabilityChallengeValidator,
   buildCelestiaDaVerifierValidator,
   buildCommitteeDaVerifierValidator,
+  buildDaBondPoolValidator,
   buildDaParamsGovernorValidator,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
   DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
   DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
   DA_VERIFIER_SCRIPT_TITLES,
+  DaAvailabilityCommitmentError,
   daAvailabilityParameters,
   encodeDaAvailabilityParameters,
   makeMintingPolicy,
@@ -213,5 +215,123 @@ describe("public protocol deployment recipes", () => {
         validator.title.startsWith("availability_challenge_yields.bond."),
       ),
     ).toEqual([]);
+  });
+
+  // The on-chain scripts trust their availability parameters, so these
+  // builders are the only place a bad geometry or fee reserve is refused.
+  // Under the candidate geometry a full response costs 4,800
+  // publications, so a 10,000 ADA challenger bond funds a 2,081,416 publication
+  // fee and not 2,081,417, and with 500,000 fees the bond floor is exactly
+  // 2,409,200,000.
+  const withParameters = (
+    overrides: Partial<typeof PARAMETERS>,
+  ): typeof PARAMETERS => ({ ...PARAMETERS, ...overrides });
+  const geometry = PARAMETERS.response_geometry;
+
+  it.each([
+    [
+      "an unfunded publication fee",
+      { max_publication_fee_lovelace: 2_081_417n },
+    ],
+    [
+      "a challenger bond at the fee floor",
+      { challenger_bond_lovelace: 2_409_200_000n },
+    ],
+    ["a zero timeout fee ceiling", { max_timeout_fee_lovelace: 0n }],
+    [
+      "a slash penalty of the whole DA bond",
+      { da_slash_penalty_lovelace: PARAMETERS.da_bond_lovelace },
+    ],
+    ["a zero slash penalty", { da_slash_penalty_lovelace: 0n }],
+    ["a zero minimum top-up", { da_bond_min_top_up_lovelace: 0n }],
+    ["a zero pool floor", { da_bond_pool_floor_lovelace: 0n }],
+    ["a zero challenge-record amount", { challenge_record_lovelace: 0n }],
+    [
+      "a zero chunk",
+      { response_geometry: { ...geometry, chunk_byte_length: 0n } },
+    ],
+    [
+      "a tranche below the small class",
+      {
+        response_geometry: {
+          ...geometry,
+          tranche_byte_length: 64n * 1024n - 1n,
+        },
+      },
+    ],
+    [
+      "too few tranches for the full class",
+      { response_geometry: { ...geometry, max_tranche_count: 15n } },
+    ],
+  ] as const)("refuses to build the DA scripts with %s", (_, overrides) => {
+    const parameters = withParameters(overrides);
+    expect(() =>
+      buildCommitteeDaVerifierValidator(
+        blueprint,
+        {
+          daParamsGovernor: { policyId: DA_PARAMS_POLICY_ID },
+          hubOracle: { policyId: HUB_ORACLE_POLICY_ID },
+          daBondPool: { policyId: DA_BOND_POOL_POLICY_ID },
+        },
+        parameters,
+      ),
+    ).toThrow(DaAvailabilityCommitmentError);
+    expect(() =>
+      buildAvailabilityChallengeValidator(
+        blueprint,
+        NETWORK,
+        HUB_ORACLE_POLICY_ID,
+        REFERENCE_SCRIPT_AUTH_POLICY_ID,
+        DA_BOND_POOL_POLICY_ID,
+        parameters,
+      ),
+    ).toThrow(DaAvailabilityCommitmentError);
+  });
+
+  it("refuses to build the DA bond pool with an unfunded publication fee", () => {
+    expect(() =>
+      buildDaBondPoolValidator(
+        blueprint,
+        NETWORK,
+        { txHash: "55".repeat(32), outputIndex: 0 },
+        HUB_ORACLE_POLICY_ID,
+        DA_PARAMS_POLICY_ID,
+        withParameters({ max_publication_fee_lovelace: 2_081_417n }),
+      ),
+    ).toThrow(DaAvailabilityCommitmentError);
+  });
+
+  it.each([
+    [
+      "the last funded publication fee",
+      { max_publication_fee_lovelace: 2_081_416n },
+    ],
+    [
+      "a challenger bond one above the fee floor",
+      { challenger_bond_lovelace: 2_409_200_001n },
+    ],
+  ] as const)("builds the DA scripts with %s", (_, overrides) => {
+    const parameters = withParameters(overrides);
+    expect(
+      buildCommitteeDaVerifierValidator(
+        blueprint,
+        {
+          daParamsGovernor: { policyId: DA_PARAMS_POLICY_ID },
+          hubOracle: { policyId: HUB_ORACLE_POLICY_ID },
+          daBondPool: { policyId: DA_BOND_POOL_POLICY_ID },
+        },
+        parameters,
+      ).withdrawalScriptHash,
+    ).toMatch(/^[0-9a-f]{56}$/);
+    expect(
+      buildAvailabilityChallengeValidator(
+        blueprint,
+        NETWORK,
+        HUB_ORACLE_POLICY_ID,
+        REFERENCE_SCRIPT_AUTH_POLICY_ID,
+        DA_BOND_POOL_POLICY_ID,
+        parameters,
+      ).policyId,
+    ).toMatch(/^[0-9a-f]{56}$/);
   });
 });

@@ -14,7 +14,6 @@ use midgard/ledger_state.{
   ConfirmedState, DepositsRoot, EventToStepRoot, ForcedTransactionsRoot,
   HeaderHash, HeaderV1, MidgardTxsRoot, TransitionTraceRoot,
   ValidationTracesRoot, WithdrawalsRoot, block_maturity_duration_v1,
-  protocol_version_v1,
 }
 use midgard/script_context_v1.{L1SlotConfigV1, slot_to_posix_time_v1}
 
@@ -48,14 +47,6 @@ pub type StateQueueNode {
   availability_challenge: Option<availability.ChallengeStatus>,
   /// Completed fraud, never proof initiation. The marked header cannot merge.
   proven_fraud: Option<AssetName>,
-}
-
-pub type HeaderView =
-  HeaderV1
-
-pub fn decode_header_view(header: HeaderV1) -> HeaderView {
-  expect header.protocol_version == protocol_version_v1
-  header
 }
 
 /// Bind a new block's commit time and covered interval to the L1
@@ -332,8 +323,7 @@ pub fn get_block_datum_v1(
     state_queue_policy,
     state_queue_node_ref_input_index,
     fn(state_queue_node, header_hash) {
-      let header = decode_header_view(state_queue_node.header)
-      return(header, header_hash)
+      return(state_queue_node.header, header_hash)
     },
   )
 }
@@ -488,8 +478,6 @@ fn da_availability_status_transition(
 
   expect input_header_hash == expected_header_hash
   expect output_header_hash == expected_header_hash
-  let input_header_data: Data = input_block.header
-  expect input_header_hash == utils.serialise_and_hash_28(input_header_data)
   expect output_link == input_link
   expect input_block.da_commitment == expected_commitment_hash
   expect input_block.availability_challenge == expected_input_challenge
@@ -527,14 +515,12 @@ pub fn validate_completed_fraud_record(
     output,
     state_queue_policy,
   )
-  let header_data: Data = before.header
   let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
     tx.validity_range,
   )
   and {
     bytearray.length(proof_asset) == 32,
     (fraud_proof.asset_name_to_header_hash(proof_asset) == header_hash)?,
-    header_hash == utils.serialise_and_hash_28(header_data),
     (before.proven_fraud == None)?,
     before.block_time < lower,
     (upper < before.block_time + block_maturity_duration_v1)?,
@@ -588,7 +574,6 @@ pub fn require_completed_fraud_witness(
   }
   let _, header_hash, node, _ <- get_node_info(output, state_queue_policy)
   expect Some(recorded_proof) = node.proven_fraud
-  let header_data: Data = node.header
   let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
     tx.validity_range,
   )
@@ -597,7 +582,6 @@ pub fn require_completed_fraud_witness(
     bytearray.length(recorded_proof) == 32,
     fraud_proof.asset_name_to_header_hash(terminal_proof_asset) == header_hash,
     fraud_proof.asset_name_to_header_hash(recorded_proof) == header_hash,
-    header_hash == utils.serialise_and_hash_28(header_data),
     !newly_recorded || recorded_proof == terminal_proof_asset,
     node.block_time < lower,
     upper < node.block_time + block_maturity_duration_v1,
