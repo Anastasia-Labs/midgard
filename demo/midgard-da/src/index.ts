@@ -30,7 +30,6 @@ export {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
   parseUserNamespaceV0Hex,
-  shareCommitment,
   shareCommitmentV0,
   userNamespaceV0,
   validateUserNamespace,

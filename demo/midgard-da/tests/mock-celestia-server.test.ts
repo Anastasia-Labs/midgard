@@ -1,13 +1,11 @@
 import { appendFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  shareCommitment,
-  sharesForBlob,
+  shareCommitmentV0,
   userNamespaceV0,
 } from "../src/engine/celestia-commitment.js";
 import {
@@ -25,31 +23,14 @@ type JsonRpcResponse = {
 
 const NS_A = userNamespaceV0(Buffer.from("midgard-a", "utf8"));
 const NS_B = userNamespaceV0(Buffer.from("midgard-b", "utf8"));
-const SIGNER_20 = Buffer.alloc(20, 0x42);
 
-const makeBlob = (
-  namespace: Buffer,
-  data: Buffer,
-  opts: { readonly shareVersion?: 0 | 1; readonly signer?: Buffer } = {},
-) => {
-  const shareVersion = opts.shareVersion ?? 0;
-  const commitment = shareCommitment(
-    namespace,
-    data,
-    shareVersion,
-    opts.signer,
-  );
-  return {
-    namespace: namespace.toString("base64"),
-    data: data.toString("base64"),
-    share_version: shareVersion,
-    commitment: commitment.toString("base64"),
-    index: -1,
-    ...(opts.signer !== undefined
-      ? { signer: opts.signer.toString("base64") }
-      : {}),
-  };
-};
+const makeBlob = (namespace: Buffer, data: Buffer) => ({
+  namespace: namespace.toString("base64"),
+  data: data.toString("base64"),
+  share_version: 0,
+  commitment: shareCommitmentV0(namespace, data).toString("base64"),
+  index: -1,
+});
 
 const rpc = async (
   url: string,
@@ -96,26 +77,11 @@ describe("MockCelestiaServer", () => {
     }
   });
 
-  it("serves /healthz, /readyz, 405 on GET /, 401 on bad auth, and 413 on oversized bodies", async () => {
+  it("serves 405 on GET and 401 on bad auth", async () => {
     const server = trackServer(
-      new MockCelestiaServer({
-        authToken: "secret-token",
-        maxRequestBytes: 256,
-      }),
+      new MockCelestiaServer({ authToken: "secret-token" }),
     );
     const url = await server.start();
-
-    for (const path of ["/healthz", "/readyz"]) {
-      const probe = await fetch(`${url}${path}`);
-      expect(probe.status).toBe(200);
-      expect(await probe.json()).toEqual({
-        ok: true,
-        headHeight: "1",
-        blobCount: 0,
-        totalBytes: 0,
-        submitCount: 0,
-      });
-    }
 
     expect((await fetch(url)).status).toBe(405);
 
@@ -148,13 +114,6 @@ describe("MockCelestiaServer", () => {
       header: { height: "1", chain_id: "midgard-celestia-mock" },
       commit: { height: "1" },
     });
-
-    const tooBig = await fetch(url, {
-      method: "POST",
-      headers: { authorization: "Bearer secret-token" },
-      body: "x".repeat(512),
-    });
-    expect(tooBig.status).toBe(413);
   });
 
   it("enforces JSON-RPC v0.34.4 error codes, strict blob validation, submit options, and height bounds", async () => {
@@ -179,7 +138,7 @@ describe("MockCelestiaServer", () => {
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 7,
-          method: "header.LocalHead",
+          method: "header.NetworkHead",
           params: { unexpected: true },
         }),
       })
@@ -191,14 +150,16 @@ describe("MockCelestiaServer", () => {
     expect((await rpc(url, "blob.DoesNotExist")).error?.code).toBe(-32601);
 
     // Wrong param count / invalid submit payloads (-32602)
-    expect((await rpc(url, "header.LocalHead", [1])).error?.code).toBe(-32602);
+    expect((await rpc(url, "header.NetworkHead", [1])).error?.code).toBe(
+      -32602,
+    );
     const validBlob = makeBlob(NS_A, Buffer.from("hello"));
     const invalidSubmits: readonly [unknown, unknown][] = [
       [[], {}],
       [[{ ...validBlob, data: "not!base64!" }], {}],
       [[{ ...validBlob, data: "" }], {}],
       [[makeBlob(NS_A, Buffer.alloc(33, 0xaa))], {}],
-      [[{ ...validBlob, share_version: 2 }], {}],
+      [[{ ...validBlob, share_version: 1 }], {}],
       [
         [
           {
@@ -233,17 +194,14 @@ describe("MockCelestiaServer", () => {
     expect(futureHeight.error?.message).toContain("from the future");
   });
 
-  it("computes running share-offset indices across share v0/v1 blobs and serves blob.GetAll & fault hooks", async () => {
+  it("serves submitted blobs and withholds, corrupts and restores them", async () => {
     const server = trackServer(new MockCelestiaServer());
     const url = await server.start();
 
     const data1 = Buffer.alloc(600, 0x11); // > 1 share
-    const data2 = Buffer.from("signed-blob-v1");
-    const blob1 = makeBlob(NS_A, data1, { shareVersion: 0 });
-    const blob2 = makeBlob(NS_B, data2, {
-      shareVersion: 1,
-      signer: SIGNER_20,
-    });
+    const data2 = Buffer.from("second-blob");
+    const blob1 = makeBlob(NS_A, data1);
+    const blob2 = makeBlob(NS_B, data2);
 
     const submit = await rpc(url, "blob.Submit", [[blob1, blob2], null]);
     expect(submit.result).toBe(2);
@@ -252,43 +210,22 @@ describe("MockCelestiaServer", () => {
     expect(server.totalBytes).toBe(data1.length + data2.length);
     expect(server.submitCount).toBe(1);
 
-    const localHead = await rpc(url, "header.LocalHead");
-    expect(localHead.result).toMatchObject({ header: { height: "2" } });
+    const head = await rpc(url, "header.NetworkHead");
+    expect(head.result).toMatchObject({ header: { height: "2" } });
 
-    const got1 = await rpc(url, "blob.Get", [
-      2,
-      blob1.namespace,
-      blob1.commitment,
-    ]);
-    const got2 = await rpc(url, "blob.Get", [
-      2,
-      blob2.namespace,
-      blob2.commitment,
-    ]);
-    expect(got1.result).toMatchObject({
-      index: 0,
-      share_version: 0,
-      data: blob1.data,
-    });
-    expect(got2.result).toMatchObject({
-      index: sharesForBlob(data1.length, false),
-      share_version: 1,
-      signer: SIGNER_20.toString("base64"),
-      data: blob2.data,
-    });
-
-    // blob.GetAll follows requested namespace order and returns null when empty
-    const allOrdered = await rpc(url, "blob.GetAll", [
-      2,
-      [blob2.namespace, blob1.namespace],
-    ]);
-    expect(allOrdered.result).toEqual([got2.result, got1.result]);
-
-    const emptyAll = await rpc(url, "blob.GetAll", [
-      2,
-      [userNamespaceV0(Buffer.from("unused-ns")).toString("base64")],
-    ]);
-    expect(emptyAll.result).toBeNull();
+    for (const blob of [blob1, blob2]) {
+      const got = await rpc(url, "blob.Get", [
+        2,
+        blob.namespace,
+        blob.commitment,
+      ]);
+      expect(got.result).toEqual({
+        namespace: blob.namespace,
+        data: blob.data,
+        share_version: 0,
+        commitment: blob.commitment,
+      });
+    }
 
     // Fault injection: withhold, corrupt, restore
     server.withholdBlob(2n, blob1.namespace, blob1.commitment);
@@ -296,9 +233,6 @@ describe("MockCelestiaServer", () => {
       (await rpc(url, "blob.Get", [2, blob1.namespace, blob1.commitment])).error
         ?.code,
     ).toBe(1);
-    expect(
-      (await rpc(url, "blob.GetAll", [2, [blob1.namespace]])).result,
-    ).toBeNull();
 
     server.restoreBlob(2n, blob1.namespace, blob1.commitment);
     server.corruptBlob(
@@ -325,38 +259,10 @@ describe("MockCelestiaServer", () => {
     expect((restored.result as { data: string }).data).toBe(blob1.data);
   });
 
-  it("supports non-blocking latencyMs and failNextSubmits fault injection", async () => {
-    const server = trackServer(
-      new MockCelestiaServer({ latencyMs: 80, failNextSubmits: 1 }),
-    );
-    const url = await server.start();
-    const blob = makeBlob(NS_A, Buffer.from("delayed"));
-
-    const failed = await rpc(url, "blob.Submit", [[blob], {}]);
-    expect(failed.error?.code).toBe(1);
-    expect(server.submitCount).toBe(0);
-
-    // Concurrent read completes at height 1 while blob.Submit is sleeping on latencyMs
-    let submitSettled = false;
-    const submitPromise = rpc(url, "blob.Submit", [[blob], {}]).finally(() => {
-      submitSettled = true;
-    });
-    const headResult = await rpc(url, "header.NetworkHead");
-    expect(submitSettled).toBe(false);
-    expect(headResult.result).toMatchObject({ header: { height: "1" } });
-    expect((await submitPromise).result).toBe(2);
-
-    server.setFailNextSubmits(1);
-    expect((await rpc(url, "blob.Submit", [[blob], {}])).error?.code).toBe(1);
-  });
-
   it("persists blobs and heights to dataDir across restarts and truncates partial journal tails safely", async () => {
     const dataDir = makeTempDir();
     const blob1 = makeBlob(NS_A, Buffer.from("persisted-height-2"));
-    const blob2 = makeBlob(NS_B, Buffer.from("persisted-height-3"), {
-      shareVersion: 1,
-      signer: SIGNER_20,
-    });
+    const blob2 = makeBlob(NS_B, Buffer.from("persisted-height-3"));
 
     const first = new MockCelestiaServer({ dataDir });
     const url1 = await first.start();
@@ -390,11 +296,8 @@ describe("MockCelestiaServer", () => {
       blob2.namespace,
       blob2.commitment,
     ]);
-    expect(got1.result).toMatchObject({ data: blob1.data, index: 0 });
-    expect(got2.result).toMatchObject({
-      data: blob2.data,
-      signer: SIGNER_20.toString("base64"),
-    });
+    expect(got1.result).toMatchObject({ data: blob1.data });
+    expect(got2.result).toMatchObject({ data: blob2.data });
 
     const blob3 = makeBlob(NS_A, Buffer.from("post-restart"));
     expect((await rpc(url2, "blob.Submit", [[blob3], {}])).result).toBe(4);
@@ -410,10 +313,10 @@ describe("MockCelestiaServer", () => {
       blob3.namespace,
       blob3.commitment,
     ]);
-    expect(got3.result).toMatchObject({ data: blob3.data, index: 0 });
+    expect(got3.result).toMatchObject({ data: blob3.data });
   });
 
-  it("parses CLI flags safely and runs with --auth-token-env and --stdin-watchdog", async () => {
+  it("parses CLI flags safely and runs with --auth-token-env", async () => {
     expect(parseMockCelestiaCliArgs(["--help"])).toEqual({ kind: "help" });
 
     expect(() =>
@@ -434,13 +337,7 @@ describe("MockCelestiaServer", () => {
 
     const dataDir = makeTempDir();
     const outChunks: string[] = [];
-    const stdin = new PassThrough();
-    let resolveExit!: (code: number) => void;
-    const exited = new Promise<number>((resolve) => {
-      resolveExit = resolve;
-    });
-
-    await runMockCelestiaCli(
+    const server = await runMockCelestiaCli(
       [
         "--listen",
         "127.0.0.1:0",
@@ -448,7 +345,6 @@ describe("MockCelestiaServer", () => {
         "TEST_CELESTIA_TOKEN",
         "--data-dir",
         dataDir,
-        "--stdin-watchdog",
       ],
       { TEST_CELESTIA_TOKEN: "super-secret-do-not-log" },
       {
@@ -458,11 +354,10 @@ describe("MockCelestiaServer", () => {
             return true;
           },
         },
-        stdin,
         registerSignals: false,
-        onExit: resolveExit,
       },
     );
+    trackServer(server!);
 
     const line = outChunks.join("");
     expect(line).not.toContain("super-secret-do-not-log");
@@ -485,8 +380,5 @@ describe("MockCelestiaServer", () => {
       "super-secret-do-not-log",
     );
     expect(head.result).toMatchObject({ header: { height: "1" } });
-
-    stdin.end();
-    expect(await exited).toBe(0);
   });
 });

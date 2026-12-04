@@ -10,10 +10,8 @@ export type MockCelestiaCliConfig = {
   readonly host: string;
   readonly port: number;
   readonly authToken?: string;
-  readonly latencyMs: number;
   readonly maxBlobBytes: number;
   readonly dataDir?: string;
-  readonly stdinWatchdog: boolean;
 };
 
 export type MockCelestiaCliParseResult =
@@ -28,10 +26,8 @@ Usage:
 Options:
   --listen <host:port>       Address to bind (default: 127.0.0.1:26658)
   --auth-token-env <VAR>     Env var holding required Bearer token (never pass token on argv)
-  --latency-ms <n>           Artificial delay added to blob.Submit in ms (default: 0)
   --max-blob-bytes <n>       Maximum blob payload size in bytes (default: ${DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES.toString()})
   --data-dir <path>          Persist blobs and height index to disk across restarts
-  --stdin-watchdog           Exit cleanly when stdin closes (parent process watchdog)
   -h, --help                 Show this help message
 `;
 
@@ -66,13 +62,11 @@ export const parseMockCelestiaCliArgs = (
       help: { type: "boolean", short: "h", default: false },
       listen: { type: "string", default: "127.0.0.1:26658" },
       "auth-token-env": { type: "string" },
-      "latency-ms": { type: "string", default: "0" },
       "max-blob-bytes": {
         type: "string",
         default: DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES.toString(),
       },
       "data-dir": { type: "string" },
-      "stdin-watchdog": { type: "boolean", default: false },
     },
     strict: true,
     allowPositionals: false,
@@ -81,7 +75,6 @@ export const parseMockCelestiaCliArgs = (
   if (values.help) return { kind: "help" };
 
   const { host, port } = parseHostPort(values.listen);
-  const latencyMs = parseNonNegativeInt(values["latency-ms"], "--latency-ms");
   const maxBlobBytes = parseNonNegativeInt(
     values["max-blob-bytes"],
     "--max-blob-bytes",
@@ -121,17 +114,14 @@ export const parseMockCelestiaCliArgs = (
       host,
       port,
       authToken,
-      latencyMs,
       maxBlobBytes,
       dataDir,
-      stdinWatchdog: values["stdin-watchdog"],
     },
   };
 };
 
 export type MockCelestiaCliIo = {
   readonly stdout?: Pick<NodeJS.WriteStream, "write">;
-  readonly stdin?: NodeJS.ReadableStream;
   readonly registerSignals?: boolean;
   readonly onExit?: (code: number) => void;
 };
@@ -142,7 +132,6 @@ export const runMockCelestiaCli = async (
   io: MockCelestiaCliIo = {},
 ): Promise<MockCelestiaServer | undefined> => {
   const stdout = io.stdout ?? process.stdout;
-  const stdin = io.stdin ?? process.stdin;
   const registerSignals = io.registerSignals ?? true;
   const onExit = io.onExit ?? ((code: number) => process.exit(code));
 
@@ -154,7 +143,6 @@ export const runMockCelestiaCli = async (
   const { config } = parsed;
   const server = new MockCelestiaServer({
     authToken: config.authToken,
-    latencyMs: config.latencyMs,
     maxBlobBytes: config.maxBlobBytes,
     dataDir: config.dataDir,
   });
@@ -164,7 +152,6 @@ export const runMockCelestiaCli = async (
       event: "listening",
       url,
       auth: config.authToken !== undefined,
-      latencyMs: config.latencyMs,
       maxBlobBytes: config.maxBlobBytes,
       persisted: config.dataDir !== undefined,
       headHeight: server.headHeight.toString(),
@@ -183,11 +170,6 @@ export const runMockCelestiaCli = async (
   if (registerSignals) {
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
-  }
-  if (config.stdinWatchdog) {
-    stdin.resume();
-    stdin.once("end", shutdown);
-    stdin.once("close", shutdown);
   }
   return server;
 };
