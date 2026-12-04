@@ -41,7 +41,6 @@
     "fixtures:native-ordinary:sync": "MIDGARD_SYNC_FIXTURES=1 vitest run tests/native-ordinary-fixture.test.ts",
     "fixtures:native-compact": "node scripts/generate-native-compact-aiken-goldens.mjs",
     "fixtures:native-compact:check": "node scripts/generate-native-compact-aiken-goldens.mjs --check",
-    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "node ../scripts/package-test.mjs",
@@ -63,7 +62,7 @@
     "directory": "demo/lucid-midgard"
   },
   "engines": {
-    "node": ">=22.15.0"
+    "node": ">=22.16.0"
   },
   "dependencies": {
     "@al-ft/midgard-core": "workspace:*",

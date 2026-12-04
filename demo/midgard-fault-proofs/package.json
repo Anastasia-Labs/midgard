@@ -525,7 +525,6 @@
     "fixtures:withdrawal-mistag-agreement:check": "node scripts/generate-withdrawal-mistag-agreement-goldens.mjs --check",
     "clean": "rimraf dist",
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-fault-proofs",
-    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "node ../scripts/package-test.mjs",

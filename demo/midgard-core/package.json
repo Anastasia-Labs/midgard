@@ -1044,7 +1044,6 @@
     "fixtures:forced-tx-admission-v1:sync": "node scripts/generate-forced-tx-admission-v1-goldens.mjs",
     "fixtures:rejection-reason-v1:check": "node scripts/generate-rejection-reason-v1-vectors.mjs --check",
     "fixtures:rejection-reason-v1:sync": "node scripts/generate-rejection-reason-v1-vectors.mjs",
-    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "node ../scripts/package-test.mjs",
@@ -1066,7 +1065,7 @@
     "directory": "demo/midgard-core"
   },
   "engines": {
-    "node": ">=22.15.0"
+    "node": ">=22.16.0"
   },
   "dependencies": {
     "@libp2p/crypto": "5.1.20",

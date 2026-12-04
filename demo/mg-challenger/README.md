@@ -550,7 +550,8 @@ measurement does not establish a public-network deadline guarantee. See the
   document describes the run. The interactive
   `validationTraceDispute` family is installed and covered by emulator tests,
   not by a live journey.
-- `pnpm run typecheck`, `pnpm run lint`, and `pnpm test` check this package.
+- `pnpm run typecheck` and `pnpm test` check this package; lint and format
+  run workspace-wide (`pnpm --dir demo lint`, `pnpm --dir demo format-check`).
   The tests drive a scripted fake node transport; the sidecar itself is tested
   in `demo/l1-node-transport`.
   The journey harness runs the built `dist`; rebuild before a live run or the

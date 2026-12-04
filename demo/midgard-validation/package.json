@@ -710,7 +710,6 @@
   "scripts": {
     "clean": "rimraf dist vendor",
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-validation",
-    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "fixtures:ordered-collection-boundary-aiken:sync": "pnpm run build && node scripts/generate-ordered-collection-boundary-aiken-goldens.mjs",
@@ -773,7 +772,7 @@
     "directory": "demo/midgard-validation"
   },
   "engines": {
-    "node": ">=22.15.0"
+    "node": ">=22.16.0"
   },
   "dependencies": {
     "@al-ft/midgard-core": "workspace:*",

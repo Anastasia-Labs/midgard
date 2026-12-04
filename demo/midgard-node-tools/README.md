@@ -149,7 +149,6 @@ benchmark scripts they feed, in
 ```sh
 cd demo/midgard-node-tools
 pnpm run typecheck
-pnpm run lint
 pnpm test
 ```
 

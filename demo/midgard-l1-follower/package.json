@@ -63,7 +63,6 @@
     "clean": "rimraf dist",
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-l1-follower",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
-    "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/events",
     "test": "node ../scripts/package-test.mjs",
     "test:fork-sim": "vitest run tests/fork-sim"
@@ -86,9 +85,6 @@
     "rimraf": "^6.0.1",
     "tsup": "^8.4.0",
     "vitest": "^5.0.3"
-  },
-  "engines": {
-    "node": ">=22.16.0"
   },
   "midgardTasks": {
     "build": {

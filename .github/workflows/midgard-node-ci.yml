@@ -614,9 +614,6 @@ jobs:
           pnpm --dir demo/l1-node-transport run build
           pnpm --dir demo/l1-node-transport run typecheck
           pnpm --dir demo/l1-node-transport test
-      - name: Format check the transport package
-        if: ${{ !cancelled() }}
-        run: pnpm --dir demo/l1-node-transport run format-check
 
   midgard-core:
     name: midgard-core
@@ -807,12 +804,11 @@ jobs:
         if: ${{ !cancelled() && steps.traced.outputs.run == 'true' }}
         run: pnpm --dir demo/midgard-fault-proofs run test:traced-refusals --project ${{ matrix.shard == 1 && 'interactive-emulator' || 'testing-profile' }}
 
-  # The watcher's typecheck and format check, once per run rather than on
-  # every shard below. The typecheck resolves workspace packages from source
-  # and needs no dist. Its eslint pass is the workspace-wide one in the
-  # `lint` job.
+  # The watcher's typecheck, once per run rather than on every shard below.
+  # It resolves workspace packages from source and needs no dist. Its eslint
+  # and prettier passes are the workspace-wide ones in the `lint` job.
   midgard-watcher-typecheck:
-    name: midgard-watcher typecheck and format-check
+    name: midgard-watcher typecheck
     needs: [aiken-fork, blueprint]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -823,9 +819,6 @@ jobs:
           blueprint: "true"
       - name: Typecheck Midgard watcher
         run: pnpm --dir demo/mg-challenger run typecheck
-      - name: Format-check Midgard watcher
-        if: ${{ !cancelled() }}
-        run: pnpm --dir demo/mg-challenger run format-check
 
   # The watcher suite. Its compose stack and image are covered by
   # midgard-watcher-ci.yml; its node reads go through the node transport,
