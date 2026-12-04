@@ -827,8 +827,7 @@ follower's reasons `[review]`.
   runtime, so the process exits non-zero and the restart policy applies. If
   it lasts on a running watcher, read the log for the failure.
 - `recovery_incomplete`: the supervisor has not yet rebuilt its proof work
-  from the journals, at startup or after a `journal_busy` requeue. Wait; it
-  clears once the rebuild or the next progress admission succeeds.
+  from the journals at startup. Wait; it clears once the rebuild succeeds.
 - `launch_scope_incomplete`: fewer fault-proof categories are installed than
   the catalogue names; `launchScope` in `/v1/status` gives both counts. A
   deployment that installs every category never shows it; check the
@@ -844,10 +843,9 @@ follower's reasons `[review]`.
 - `active_alert`: a non-informational alert is active (`activeAlerts` in
   `/v1/status`); a DA fetch failure counts only for 180 s unless repeated.
   The DA bond pool and rollback alerts never hold readiness.
-- `journal_integrity`, `journal_unavailable`, `journal_busy`,
-  `journal_capacity`: the watcher's fault-proof journals refused a record,
-  could not be opened, met a lock, or reached the objective cap. The watcher
-  stays up.
+- `journal_integrity`, `journal_unavailable`, `journal_capacity`: the
+  watcher's fault-proof journals refused a record, could not be opened, or
+  reached the objective cap. The watcher stays up.
   Read the journal paragraphs of `demo/mg-challenger/README.md` (Runtime
   and commands) before moving journals aside or restarting.
 - `fault_proof_start_deadline_passed`: an objective's header matured with

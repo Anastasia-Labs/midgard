@@ -54,7 +54,7 @@ UTxOs, Midgard native transaction submission, transaction status, protocol fee
 parameters, and `GET /protocol-info` facts. The canonical V1 profile requires
 the exact V1 consensus limits and exactly `PlutusV3` and `MidgardV1` in
 `supportedScriptLanguages`, as defined by `MIDGARD_SUPPORTED_SCRIPT_LANGUAGES`
-in `@al-ft/midgard-core/codec/script-language-views`.
+in `@al-ft/midgard-core/codec`.
 
 `MidgardNodeProvider.create(...)` fails closed when protocol info is unavailable
 or malformed. It has no fallback protocol configuration. Provider diagnostics
