@@ -154,13 +154,6 @@ pub type VerifiedTxSourceView {
   tx_compact: TxCompactView,
 }
 
-/// Immutable forced-submission material has no validity claim.
-pub type SubmittedForcedTransaction {
-  version: Int,
-  body: MidgardTransactionBody,
-  witness_set: MidgardTransactionWitnessSet,
-}
-
 pub type ForcedTxCompact {
   body: NativeTxBodyCompact,
   witness_set_hash: ByteArray,
