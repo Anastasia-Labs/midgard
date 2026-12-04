@@ -12,6 +12,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  type CaptureWindow,
   deployment,
   type Harness,
   type Proof,
@@ -21,7 +22,7 @@ export const buildCapture = async (
   h: Harness,
   p: Proof,
   w: SDKUsers.EventHistoryWitness,
-  window: SDKUsers.EventHistoryCaptureWindow,
+  window: CaptureWindow,
 ) => {
   const refs = [
     h.hub,

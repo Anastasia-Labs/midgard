@@ -233,7 +233,6 @@
     "src/reserve-payout/references.ts",
     "src/reserve-payout/reserve-inputs.ts",
     "src/user-events/contracts.ts",
-    "src/user-events/history-capture.ts",
     "src/user-events/history-contracts-from-manifest.ts",
     "src/user-events/history-reclaim.ts",
     "src/user-events/index.ts",

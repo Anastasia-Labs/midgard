@@ -15,6 +15,7 @@ import {
 } from "./submit-init-emulator-event-history-capture.build-capture.js";
 import {
   blueprint,
+  captureWindow,
   deployment,
   familyIndex,
   fetchWitness,
@@ -193,7 +194,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
       });
     for (const presence of [false, true])
       it(`captures ${presence ? "Order facts" : "arbitrary-ID absence"} after targeted churn and continues without a live history pointer`, async () => {
-        SDK.requireEventHistoryCaptureProtection(protectionDurationMs, timing);
         const h = await setupHistoryPair({
           blueprint,
           protectionDurationMs,
@@ -212,65 +212,62 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
           BigInt(h.emulator.now()) - SDK.MATURITY_DURATION_MS + 700_000n;
         const p = await setupProof(h, kind, id, headerEnd);
         const mergeDeadline = headerEnd + SDK.MATURITY_DURATION_MS;
-        let conflicts = 0;
-        const successful = await SDK.captureEventHistoryWithRetry<{
-          thread: UTxO;
-          captured:
-            | ReturnType<typeof SDK.captureEventHistoryWitness>
-            | undefined;
-          witness: SDK.EventHistoryWitness;
-        }>({
-          now: () => BigInt(h.emulator.now()),
-          headerEnd,
-          mergeDeadline,
-          timing,
-          maxAttempts: 4,
-          fetch: () => fetchWitness(h, kind, id),
-          submit: async (w, window, attempt) => {
-            const built = await buildCapture(h, p, w, window);
-            if (attempt <= 3) {
-              // Deliberately violate the declared inclusion bound on attempts 2/3:
-              // allow protection to expire, then submit the attack first.
-              waitForMutation(h, w);
-              const key = await nextChurnKey(w, id);
-              await h.submit(
-                `${kind}-targeted-pointer-churn-${attempt}`,
-                await buildChurn(h, kind, w, key, [p.fee]),
-              );
-              expect(await h.lucid.utxosByOutRef([w.anchor.utxo])).toHaveLength(
-                0,
-              );
-              const signed = await built.tx.sign.withWallet().complete();
-              await expect(signed.submit()).rejects.toThrow(
-                attempt === 1
-                  ? /does not exist or was already spent/
-                  : /Upper bound .* not in slot range/,
-              );
-              expect(await h.lucid.utxosByOutRef([p.fee])).toHaveLength(1);
-              expect(await h.lucid.utxosByOutRef([p.thread])).toHaveLength(1);
-              conflicts++;
-              return { kind: "ReferenceConflict" };
+        // Attempts 1-3 lose their reference to targeted churn and refetch;
+        // attempt 4 captures inside the refreshed protection.
+        let successful:
+          | {
+              thread: UTxO;
+              captured:
+                | ReturnType<typeof SDK.captureEventHistoryWitness>
+                | undefined;
+              witness: SDK.EventHistoryWitness;
             }
-            expect(window.protected).toBe(true);
-            // A second immediate mutation cannot take the refreshed reference away.
-            await expect(
-              buildChurn(h, kind, w, await nextChurnKey(w, id), [p.fee]),
-            ).rejects.toThrow();
-            const hash = await h.submit(
-              `${kind}-capture-protected-${presence ? "present" : "absent"}`,
-              built.tx,
+          | undefined;
+        for (let attempt = 1; successful === undefined; attempt++) {
+          const w = await fetchWitness(h, kind, id);
+          const window = captureWindow({
+            now: BigInt(h.emulator.now()),
+            headerEnd,
+            protectedUntil: w.anchor.node.protected_until,
+          });
+          const built = await buildCapture(h, p, w, window);
+          if (attempt <= 3) {
+            // Deliberately violate the declared inclusion bound on attempts 2/3:
+            // allow protection to expire, then submit the attack first.
+            waitForMutation(h, w);
+            const key = await nextChurnKey(w, id);
+            await h.submit(
+              `${kind}-targeted-pointer-churn-${attempt}`,
+              await buildChurn(h, kind, w, key, [p.fee]),
             );
-            const thread = (
-              await h.lucid.utxosByOutRef([{ txHash: hash, outputIndex: 0 }])
-            )[0]!;
-            expect(thread.datum).toBe(built.datum);
-            return {
-              kind: "Captured",
-              value: { thread, captured: built.captured, witness: w },
-            };
-          },
-        });
-        expect(conflicts).toBe(3);
+            expect(await h.lucid.utxosByOutRef([w.anchor.utxo])).toHaveLength(
+              0,
+            );
+            const signed = await built.tx.sign.withWallet().complete();
+            await expect(signed.submit()).rejects.toThrow(
+              attempt === 1
+                ? /does not exist or was already spent/
+                : /Upper bound .* not in slot range/,
+            );
+            expect(await h.lucid.utxosByOutRef([p.fee])).toHaveLength(1);
+            expect(await h.lucid.utxosByOutRef([p.thread])).toHaveLength(1);
+            continue;
+          }
+          expect(window.protected).toBe(true);
+          // A second immediate mutation cannot take the refreshed reference away.
+          await expect(
+            buildChurn(h, kind, w, await nextChurnKey(w, id), [p.fee]),
+          ).rejects.toThrow();
+          const hash = await h.submit(
+            `${kind}-capture-protected-${presence ? "present" : "absent"}`,
+            built.tx,
+          );
+          const thread = (
+            await h.lucid.utxosByOutRef([{ txHash: hash, outputIndex: 0 }])
+          )[0]!;
+          expect(thread.datum).toBe(built.datum);
+          successful = { thread, captured: built.captured, witness: w };
+        }
         // Content classification does not depend on churn after capture.
         waitForMutation(h, successful.witness);
         await h.submit(
@@ -353,12 +350,10 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
       h.emulator.awaitSlot(
         Number((captureFrom - BigInt(h.emulator.now()) + 999n) / 1000n),
       );
-    const window = SDK.eventHistoryCaptureWindow({
+    const window = captureWindow({
       now: BigInt(h.emulator.now()),
       headerEnd: p.headerEnd,
-      mergeDeadline: p.headerEnd + SDK.MATURITY_DURATION_MS,
       protectedUntil: w.anchor.node.protected_until,
-      timing,
     });
     const built = await buildCapture(h, p, w, window);
     const hash = await h.submit(`${kind}-capture-honest-eligible`, built.tx);
@@ -407,12 +402,10 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
         protected: false,
       }),
     ).rejects.toThrow();
-    const window = SDK.eventHistoryCaptureWindow({
+    const window = captureWindow({
       now: BigInt(h.emulator.now()),
       headerEnd,
-      mergeDeadline,
       protectedUntil: w.anchor.node.protected_until,
-      timing,
     });
     const built = await buildCapture(h, p, w, window);
     const hash = await h.submit(`${kind}-capture-before-deadline`, built.tx);
