@@ -1,81 +1,11 @@
 import { join } from "node:path";
 
 import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
-import {
-  openWatcherDeploymentFollower,
-  watcherFollowedScripts,
-} from "mg-challenger";
-
-import type { JourneyContext } from "./fixture.js";
-import { journeyNetwork } from "./journey-network.js";
+import { openWatcherDeploymentFollower } from "mg-challenger";
 
 const CATCH_UP_TIMEOUT_MS = 10 * 60_000;
 
 type FollowerInput = Parameters<typeof openWatcherDeploymentFollower>[0];
-
-/** The follower authority of a journey's deployment manifest. */
-export const journeyFollowerAuthority = (
-  manifest: JourneyContext["deployment"]["manifest"],
-): FollowerInput["authority"] => {
-  const contracts = manifest.contracts;
-  return {
-    network: manifest.network,
-    hubOracleOneShotOutRef: manifest.hubOracleOneShot.outRef,
-    protocolScriptHashes: {
-      hubOracleMint: contracts.hubOracleMint.scriptHash,
-      stateQueueSpend: contracts.stateQueueSpend.scriptHash,
-      stateQueueMint: contracts.stateQueueMint.scriptHash,
-      correctionLockSpend: contracts.correctionLockSpend.scriptHash,
-      fraudProofSpend: contracts.fraudProofSpend.scriptHash,
-      fraudProofMint: contracts.fraudProofMint.scriptHash,
-      referenceScriptAuthMint: contracts.referenceScriptAuthMint.scriptHash,
-      daVerifierWithdraw: contracts.daVerifierWithdraw.scriptHash,
-      ...(contracts.availabilityChallengeSpend === undefined
-        ? {}
-        : {
-            availabilityChallengeSpend:
-              contracts.availabilityChallengeSpend.scriptHash,
-            availabilityChallengeMint:
-              contracts.availabilityChallengeMint.scriptHash,
-            daBondPoolSpend: contracts.daBondPoolSpend.scriptHash,
-            daBondPoolMint: contracts.daBondPoolMint.scriptHash,
-            availabilityChallengeOpenWithdraw:
-              contracts.availabilityChallengeOpenWithdraw.scriptHash,
-            availabilityChallengeSettleWithdraw:
-              contracts.availabilityChallengeSettleWithdraw.scriptHash,
-            availabilityChallengeCloseWithdraw:
-              contracts.availabilityChallengeCloseWithdraw.scriptHash,
-            availabilityChallengeTimeoutWithdraw:
-              contracts.availabilityChallengeTimeoutWithdraw.scriptHash,
-          }),
-    },
-  };
-};
-
-/** The scripts a journey deployment's follower follows, as the watcher's do. */
-export const journeyFollowedScripts = (
-  deployment: Pick<JourneyContext["deployment"], "manifest" | "blueprintJson">,
-): readonly string[] =>
-  watcherFollowedScripts({
-    contractScriptHashes: Object.fromEntries(
-      Object.entries(deployment.manifest.contracts).map(([name, contract]) => [
-        name,
-        contract.scriptHash,
-      ]),
-    ),
-    blueprint: JSON.parse(deployment.blueprintJson),
-  });
-
-/** The run's devnet node, as the journey reaches it. */
-export const journeyFollowerNode = (
-  context: Pick<JourneyContext, "runDirectory">,
-): FollowerInput["node"] => ({
-  binaryPath: join(context.runDirectory, "work/midgard-l1-node-transport"),
-  socketPath: join(context.runDirectory, "cardano/ipc/node.socket"),
-  networkMagic: journeyNetwork().magic,
-  // The bound the journey session configures for the run watcher's l1.
-  requestTimeoutMs: 30_000,
-});
 
 /**
  * A journey's own watcher follower over the run's devnet node: the

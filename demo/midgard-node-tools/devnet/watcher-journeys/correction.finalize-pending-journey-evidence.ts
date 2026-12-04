@@ -19,8 +19,7 @@ export interface JourneyPendingEvidenceStamp {
   readonly finalityDepth: number;
 }
 
-export interface JourneyFinalizedEvidenceStamp
-  extends JourneyPendingEvidenceStamp {
+interface JourneyFinalizedEvidenceStamp extends JourneyPendingEvidenceStamp {
   readonly anchoredAt: string;
   readonly nativeEvidencePath: string;
   /** The correction as the chain held it at the release depth. */

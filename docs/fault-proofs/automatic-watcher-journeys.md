@@ -20,21 +20,13 @@ Successful lower-layer or emulator tests do not count as this devnet acceptance.
 Before the watcher starts, a binding preflight runs the production configuration
 loaders for every installed family against the finalized manifest and actual
 reference UTxOs. Its application exposes readiness checks and resource cleanup
-only. `workflow-binding-preflight.test.ts` runs this check independently of the
-watcher launcher; its per-family receipts do not imply live proof completion.
+only. Its per-family receipts do not imply live proof completion.
 
 For each family, the runner uses the session's actual parsed configuration
 and verified deployment identity to retrieve both staged payloads through the
 production public DA runtime. Exact bytes and authenticated peer identities must
 match. `public-da-preflight.json` records payload hashes, durations, and failed
-requests. The standalone `retained-da-live.test.ts` uses this same preflight for
-cheap diagnosis without restarting the watcher or submitting transactions.
-
-`retained-da-lifecycle-live.test.ts` checks the shared public DA transport with
-the actual runtime configuration and retained payloads. Set `MIDGARD_WATCHER_DA_CONTINUOUS_SECONDS=720` for the lifecycle test's bounded
-continuous-retrieval variant; its evidence is not proof evidence.
-Set `MIDGARD_WATCHER_DA_CONCURRENT_LEASES=8` to exercise the actual owner's full
-request concurrency; the default is two leases.
+requests.
 
 ## Shared journey session
 

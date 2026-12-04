@@ -104,7 +104,7 @@ const assertJourneyVerifiedHeader = (
 };
 
 /** The successor's parent: a resumed proof may have adopted a later head. */
-export const readJourneySuccessorPredecessor = async (
+const readJourneySuccessorPredecessor = async (
   directory: string,
   predecessor: JourneyBlock,
 ): Promise<JourneyBlock> => {

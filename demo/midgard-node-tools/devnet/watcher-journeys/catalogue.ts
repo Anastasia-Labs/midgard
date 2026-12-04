@@ -72,7 +72,7 @@ export const JOURNEY_CATEGORIES: readonly JourneyCategory[] =
 
 // Registration is separate from assignment: an assigned family is not evidence
 // that its fixture or automatic live journey has passed.
-export const JOURNEY_FIXTURES: readonly JourneyFixture[] = [
+const JOURNEY_FIXTURES: readonly JourneyFixture[] = [
   transitionTraceJourneyFixture,
   ...JOURNEY_SCRIPT_FIXTURES,
   ...JOURNEY_LOCALLY_VERIFIED_TRANSACTION_FIXTURES,

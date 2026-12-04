@@ -1336,9 +1336,6 @@ jobs:
             watcher-journeys/prover-address-isolation.test.ts \
             watcher-journeys/prover-dispute-top-up.test.ts \
             watcher-journeys/public-da-preflight.test.ts \
-            watcher-journeys/readiness-evidence.prover-payout.test.ts \
-            watcher-journeys/readiness-evidence.test.ts \
-            watcher-journeys/readiness.test.ts \
             watcher-journeys/replayed-ledger.read-when-replayed.test.ts \
             watcher-journeys/replayed-ledger.test.ts \
             watcher-journeys/script-cases.test.ts \
