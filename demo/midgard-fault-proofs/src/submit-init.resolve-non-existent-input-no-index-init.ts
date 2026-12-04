@@ -13,29 +13,14 @@ import { parseContractDeploymentInfo } from "./inspect-contracts.parse-contract-
 import {
   encodePhasMembershipProofRedeemer,
   faultProofCategoryLabel,
-  type ProverSignerConfig,
   type ResolvedProverSigner,
   resolveInputNoIdxDeploymentContracts,
-  type SubmitProviderConfig,
   type SupportedFaultProofCategoryName,
 } from "./runtime.js";
 import { type FaultProofWitnessReferenceScripts } from "./witness-reference-scripts.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export const PHAS_MEMBERSHIP_WITHDRAW_TITLE = "phas.membership.withdraw";
-
-export type SubmitInitCliConfig = SubmitProviderConfig &
-  ProverSignerConfig & {
-    readonly blueprintPath: string;
-    readonly deploymentInfoPath: string;
-    readonly fraudCategory?: SubmitInitFraudCategory;
-    readonly fraudulentBlockOutRef: string;
-    readonly fraudulentHeaderHash?: string;
-    readonly awaitConfirmation?: boolean;
-  };
 
 export type SubmitInitFraudCategory = SupportedFaultProofCategoryName;
 
@@ -56,8 +41,6 @@ export type InitBuild = {
   readonly fraudCategory: string;
   readonly fraudProofCatalogueRoot: string;
 };
-
-export type SubmitInitResult = OutsideWorkflowSubmission<InitBuild>;
 
 export const requireFraudProofCatalogue = (
   deploymentInfo: ContractDeploymentInfo,

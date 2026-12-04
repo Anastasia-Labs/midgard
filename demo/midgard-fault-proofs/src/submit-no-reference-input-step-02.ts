@@ -5,8 +5,3 @@ export const submitNoReferenceInputStep02 = createInputExistenceDeploymentStep(
   1,
   1,
 );
-
-import { createInputExistenceFileSubmitter } from "./input-existence/submit-from-files.js";
-
-export const submitNoReferenceInputStep02FromFiles =
-  createInputExistenceFileSubmitter(1, 1);

@@ -130,11 +130,6 @@
     "reason": "Test registration “Midgard native v1 codec” (598 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-fault-proofs/src/bin.main.ts",
-    "max": 817,
-    "reason": "main is the dominant indivisible declaration. Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The cap is the exact current line count."
-  },
-  {
     "file": "midgard-fault-proofs/src/input-set-uniqueness/submit-input-set-uniqueness-step-02.submit-input-set-uniqueness-step02.ts",
     "max": 516,
     "reason": "buildInputSetUniquenessStep02 is the dominant indivisible declaration (477 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."

@@ -34,14 +34,11 @@ import { Effect } from "effect";
 
 import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
-import { parseHex, readJsonFile, requireRecord } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -49,11 +46,9 @@ import {
   FABRICATED_DEPOSIT_CATEGORY_LABEL,
   type FabricatedDepositContracts,
 } from "./submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
   workflowReferenceScript,
 } from "./workflow/transaction-boundary.js";
 
@@ -166,37 +161,6 @@ export const deriveFabricatedDepositStep03Handoff = async ({
   return { opening, openingCbor: retainedCbor, fault, step04State };
 };
 
-export type SubmitFabricatedDepositStep03CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly authenticContentPath?: string;
-  readonly awaitConfirmation?: boolean;
-};
-
-export type SubmitFabricatedDepositAuthenticContent = {
-  readonly openingCbor: string | null;
-};
-
-export const parseSubmitFabricatedDepositAuthenticContent = (
-  value: unknown,
-): SubmitFabricatedDepositAuthenticContent => {
-  const record = requireRecord(value, "fabricated-deposit authentic content");
-  if (Object.keys(record).length !== 1 || !("openingCbor" in record))
-    throw new Error("Authentic content requires exactly openingCbor");
-  return {
-    openingCbor:
-      record["openingCbor"] === null
-        ? null
-        : parseHex(
-            record["openingCbor"],
-            "fabricated-deposit authentic content openingCbor",
-          ),
-  };
-};
-
 export type FabricatedDepositStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -212,9 +176,6 @@ export type FabricatedDepositStep03Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitFabricatedDepositStep03Result =
-  OutsideWorkflowSubmission<FabricatedDepositStep03Build>;
 
 type FabricatedDepositStep03Layout = {
   readonly inputIndex: bigint;
@@ -360,37 +321,4 @@ export const buildFabricatedDepositStep03 = async ({
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
   };
-};
-
-export const submitFabricatedDepositStep03FromFiles = async (
-  config: SubmitFabricatedDepositStep03CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedDepositContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedDepositStep03Result> => {
-  const authenticContentJson =
-    config.authenticContentPath === undefined
-      ? undefined
-      : await readJsonFile(config.authenticContentPath);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedDepositStep03,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      signer,
-      threadOutRef: config.threadOutRef,
-      openingCbor:
-        authenticContentJson === undefined
-          ? undefined
-          : (parseSubmitFabricatedDepositAuthenticContent(authenticContentJson)
-              .openingCbor ?? undefined),
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-deposit-step03",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

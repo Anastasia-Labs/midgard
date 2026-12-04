@@ -34,7 +34,6 @@ export {
   requireFaultProofFieldGrammarDeployment,
   resolveFaultProofFieldGrammarDeployment,
 } from "./field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
-export { resolveFaultProofFieldGrammarFromDeploymentInfo } from "./field-grammar-certificate.resolve-fault-proof-field-grammar-from-deployment-info.js";
 export {
   certifiedFieldGrammarRoute,
   type FaultProofFieldGrammarDeployment,

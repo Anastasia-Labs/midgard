@@ -38,10 +38,9 @@ module function, writing the result to stdout as JSON. Passing `--help` or `-h`
 prints the usage block and exits.
 
 The command inventory lives in the `usage` template (`src/bin.parsed-args.ts`)
-and the dispatch branches (`src/bin.main.ts`). Every submission route must be
-on the allow-list in `src/submission-route-admission.ts`; an unadmitted route
-or `submit-init` category fails before any provider or wallet access. Help is
-not a list of executable authenticated workflows.
+and the dispatch branches (`src/bin.main.ts`). Help is not a list of
+executable authenticated workflows: the watcher drives every category's steps
+through its workflow, and the CLI has no per-step commands.
 
 The main operational groups are:
 
@@ -50,7 +49,7 @@ The main operational groups are:
 | Workflow                | `workflow-readiness`                                 | Runs and resumes belong to the watcher supervisor.                    |
 | Retained-DA preparation | `prepare-transition-trace`                           | Reconstructs a pinned header and records which evidence is buildable. |
 | Deployment inspection   | `inspect-contracts`                                  | Reads the blueprint and deployment; does not submit.                  |
-| Category steps          | Supported `submit-*` routes                          | Each has its own evidence, thread, and reference-script requirements. |
+| Transition-trace proof  | `submit-transition-trace-proof`                      | Submits a prepared transition fault proof against a thread.           |
 | Correction              | `remove-fraudulent-block`, `remove-unattested-block` | Distinct proof-backed and attestation-timeout state transitions.      |
 
 The older REST/file/sample preparation routes are rejected by the executable.
@@ -71,14 +70,13 @@ for workflow operation.
 
 `workflow-readiness` reports which categories have an executable runner.
 The CLI cannot run or resume a workflow: a run needs an admitted decision, its
-actuation permit and the objective wallet from the watcher's supervisor. The low-level step commands drive individual proof
-stages; they are not an inventory of installed workflows.
+actuation permit and the objective wallet from the watcher's supervisor.
 Category-specific state machines and their token lifecycles are described by
 the [Protocol Spec](/docs/fault-proofs/protocol-spec) and the current catalogue.
 
 ## Providers, wallets, and networks
 
-Supported low-level submit/remove commands use the L1 wiring in `src/runtime.ts`
+The submit and remove commands use the L1 wiring in `src/runtime.ts`
 (whereas workflow commands load their versioned infrastructure configuration):
 
 - **Provider**: `--provider Blockfrost` (default) or `--provider Kupmios`.
@@ -89,15 +87,14 @@ Supported low-level submit/remove commands use the L1 wiring in `src/runtime.ts`
 - **Prover wallet**: one of `--wallet-seed-phrase`, `--wallet-seed-phrase-env`,
   `--wallet-private-key`, or `--wallet-private-key-env`. With none supplied,
   `resolveProverSigner` falls back to the `USER_WALLET` seed-phrase env var.
-- **Contracts**: supported low-level submission and inspection routes require
+- **Contracts**: the submission, removal and inspection commands require
   `--blueprint <path>` and `--deployment-info <path>`. Workflow and retained-DA
   preparation commands have different inputs; use their current schemas.
 
 <Callout type="warn" title="Manual tooling">
-  These commands submit real L1 transactions and sign with a real wallet. They
-  include low-level building blocks as well as workflow commands. Run
+  These commands submit real L1 transactions and sign with a real wallet. Run
   `inspect-contracts` first to confirm your blueprint and deployment agree
-  before initializing a thread.
+  before submitting.
 </Callout>
 
 ## Help inventory
@@ -106,39 +103,14 @@ The commands in the help template are listed below. This inventory includes
 category-dependent entry points; the boundary column describes routing, not
 deployment acceptance.
 
-| Command                                 | Routing boundary                                                              |
-| --------------------------------------- | ----------------------------------------------------------------------------- |
-| `workflow-readiness`                    | Readiness report; concrete runner admission still required.                   |
-| `inspect-contracts`                     | Read-only deployment inspection.                                              |
-| `prepare-transition-trace`              | Pinned-header retained-DA preparation.                                        |
-| `submit-transition-trace-proof`         | Category-specific evidence or correction route; consult current schema.       |
-| `submit-init`                           | Rejected without an explicit admitted category.                               |
-| `submit-fabricated-deposit-step-01`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-deposit-step-02`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-deposit-step-03`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-deposit-step-04`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-withdrawal-step-01`  | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-withdrawal-step-02`  | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-withdrawal-step-03`  | Category-specific evidence or correction route; consult current schema.       |
-| `submit-fabricated-withdrawal-step-04`  | Category-specific evidence or correction route; consult current schema.       |
-| `submit-da-hash-preimage-step-01`       | Category-specific evidence or correction route; consult current schema.       |
-| `submit-da-hash-preimage-step-02`       | Category-specific evidence or correction route; consult current schema.       |
-| `submit-input-no-idx-step-01`           | Category-specific evidence or correction route; consult current schema.       |
-| `submit-input-no-idx-step-02`           | Category-specific evidence or correction route; consult current schema.       |
-| `submit-input-no-idx-step-03`           | Category-specific evidence or correction route; consult current schema.       |
-| `submit-input-no-idx-step-04`           | Category-specific evidence or correction route; consult current schema.       |
-| `submit-no-reference-input-step-01`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-no-reference-input-step-02`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-no-reference-input-step-03`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-no-reference-input-step-04`     | Category-specific evidence or correction route; consult current schema.       |
-| `submit-reference-input-no-idx-step-01` | Category-specific evidence or correction route; consult current schema.       |
-| `submit-reference-input-no-idx-step-02` | Category-specific evidence or correction route; consult current schema.       |
-| `submit-reference-input-no-idx-step-03` | Category-specific evidence or correction route; consult current schema.       |
-| `submit-reference-input-no-idx-step-04` | Category-specific evidence or correction route; consult current schema.       |
-| `submit-invalid-signature-step-01`      | Category-specific evidence or correction route; consult current schema.       |
-| `submit-invalid-signature-step-02`      | Category-specific evidence or correction route; consult current schema.       |
-| `remove-fraudulent-block`               | Category-specific evidence or correction route; consult current schema.       |
-| `remove-unattested-block`               | Category-specific evidence or correction route; consult current schema.       |
+| Command                         | Routing boundary                                                        |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `workflow-readiness`            | Readiness report; concrete runner admission still required.             |
+| `inspect-contracts`             | Read-only deployment inspection.                                        |
+| `prepare-transition-trace`      | Pinned-header retained-DA preparation.                                  |
+| `submit-transition-trace-proof` | Category-specific evidence or correction route; consult current schema. |
+| `remove-fraudulent-block`       | Category-specific evidence or correction route; consult current schema. |
+| `remove-unattested-block`       | Category-specific evidence or correction route; consult current schema. |
 
 ## Next steps
 
@@ -151,7 +123,7 @@ deployment acceptance.
   <Card
     title="Submitting steps"
     href="/docs/fault-proofs/submitting-steps"
-    description="Walk a computation thread from submit-init through the per-category steps to a minted fraud-proof token."
+    description="How the watcher walks a computation thread through the per-category steps to a minted fraud-proof token."
   />
   <Card
     title="Removing blocks"

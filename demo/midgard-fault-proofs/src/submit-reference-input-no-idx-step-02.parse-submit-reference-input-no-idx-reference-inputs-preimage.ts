@@ -7,15 +7,8 @@ import {
   parseSafeNonNegativeInteger,
   requireRecord,
 } from "./json-file.js";
-import {
-  outRefLabel,
-  type ResolvedProverSigner,
-  type SubmitProviderConfig,
-} from "./runtime.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { outRefLabel, type ResolvedProverSigner } from "./runtime.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Prepared reference-inputs preimage produced by `prepare-reference-input-no-idx`. */
 export type SubmitReferenceInputNoIdxReferenceInputsPreimage = {
@@ -78,24 +71,6 @@ export const parseSubmitReferenceInputNoIdxReferenceInputsPreimage = ({
   };
 };
 
-export type SubmitReferenceInputNoIdxStep02CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly referenceInputsPreimagePath: string;
-  /**
-   * JSON `{ "nativeTxCompactCbor": "<hex>" }` — the disputed transaction's
-   * compact structure. The door authenticates field 1 against it.
-   */
-  readonly nativeTxCompactPath: string;
-  readonly badReferenceInputIndex?: string | number;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type ReferenceInputNoIdxStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -120,9 +95,6 @@ export type ReferenceInputNoIdxStep02Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitReferenceInputNoIdxStep02Result =
-  OutsideWorkflowSubmission<ReferenceInputNoIdxStep02Build>;
 
 export type ReferenceInputNoIdxStep02Layout = {
   readonly inputIndex: bigint;

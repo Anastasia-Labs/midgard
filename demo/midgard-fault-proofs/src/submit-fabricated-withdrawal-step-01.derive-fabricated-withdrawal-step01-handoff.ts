@@ -18,11 +18,7 @@ import { Effect } from "effect";
 
 import { type FabricatedHistoryEnvironment } from "./fabricated-history-witness.js";
 import { parseHex, requireRecord } from "./json-file.js";
-import { type SubmitProviderConfig } from "./runtime.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Human-readable family label used in every local failure message. */
 export const FABRICATED_WITHDRAWAL_CATEGORY_LABEL = "fabricated-withdrawal";
@@ -199,17 +195,6 @@ export const deriveFabricatedWithdrawalStep01Handoff = async ({
   return { committedWithdrawal, step02State };
 };
 
-export type SubmitFabricatedWithdrawalStep01CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly stateQueueBlockOutRef: string;
-  readonly withdrawalInclusionPath: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedWithdrawalStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -233,9 +218,6 @@ export type FabricatedWithdrawalStep01Build = {
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
 };
-
-export type SubmitFabricatedWithdrawalStep01Result =
-  OutsideWorkflowSubmission<FabricatedWithdrawalStep01Build>;
 
 export type FabricatedWithdrawalStep01Layout = {
   readonly inputIndex: bigint;

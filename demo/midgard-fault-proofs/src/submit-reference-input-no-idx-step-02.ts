@@ -22,10 +22,5 @@
 export {
   parseSubmitReferenceInputNoIdxReferenceInputsPreimage,
   type SubmitReferenceInputNoIdxReferenceInputsPreimage,
-  type SubmitReferenceInputNoIdxStep02CliConfig,
-  type SubmitReferenceInputNoIdxStep02Result,
 } from "./submit-reference-input-no-idx-step-02.parse-submit-reference-input-no-idx-reference-inputs-preimage.js";
-export {
-  buildReferenceInputNoIdxStep02,
-  submitReferenceInputNoIdxStep02FromFiles,
-} from "./submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";
+export { buildReferenceInputNoIdxStep02 } from "./submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";

@@ -21,10 +21,5 @@
 export {
   parseSubmitInputNoIdxInputsPreimage,
   type SubmitInputNoIdxInputsPreimage,
-  type SubmitInputNoIdxStep02CliConfig,
-  type SubmitInputNoIdxStep02Result,
 } from "./submit-input-no-idx-step-02.parse-submit-input-no-idx-inputs-preimage.js";
-export {
-  buildInputNoIdxStep02,
-  submitInputNoIdxStep02FromFiles,
-} from "./submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
+export { buildInputNoIdxStep02 } from "./submit-input-no-idx-step-02.submit-input-no-idx-step02.js";

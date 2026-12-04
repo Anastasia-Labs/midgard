@@ -17,11 +17,7 @@ import { Effect } from "effect";
 
 import { type FabricatedHistoryEnvironment } from "./fabricated-history-witness.js";
 import { parseHex, requireRecord } from "./json-file.js";
-import { type SubmitProviderConfig } from "./runtime.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Human-readable family label used in every local failure message. */
 export const FABRICATED_DEPOSIT_CATEGORY_LABEL = "fabricated-deposit";
@@ -176,17 +172,6 @@ export const deriveFabricatedDepositStep01Handoff = async ({
   return { committedDeposit, step02State };
 };
 
-export type SubmitFabricatedDepositStep01CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly stateQueueBlockOutRef: string;
-  readonly depositInclusionPath: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedDepositStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -210,9 +195,6 @@ export type FabricatedDepositStep01Build = {
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
 };
-
-export type SubmitFabricatedDepositStep01Result =
-  OutsideWorkflowSubmission<FabricatedDepositStep01Build>;
 
 export type FabricatedDepositStep01Layout = {
   readonly inputIndex: bigint;

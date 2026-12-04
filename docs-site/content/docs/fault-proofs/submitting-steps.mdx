@@ -1,6 +1,6 @@
 ---
 title: "Submitting Proof Workflows"
-description: "Chain-derived fraud-proof execution, admitted manual routes, and the computation-thread lifecycle."
+description: "Chain-derived fraud-proof execution and the computation-thread lifecycle."
 ---
 
 A supported fraud-proof workflow authenticates evidence, opens a computation
@@ -22,13 +22,12 @@ retained-DA/L1 authority, funding and signer infrastructure. Follow the
 [challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md)
 for the full versioned configuration and readiness checks.
 
-## Admitted manual routes
+## No per-step commands
 
-Every submission route must be on the allow-list in
-`submission-route-admission.ts`. `submit-init` is admitted only with an
-admitted category. Anything else fails with `SUBMISSION_ROUTE_NOT_ADMITTED`,
-raised before provider or wallet access. Other low-level routes, including transition-trace, have their own
-authenticated inputs and category-specific steps. Use their current help/schema together with the installed runner.
+The CLI has no per-step submission commands: the watcher drives every
+category's steps through its workflow. `submit-transition-trace-proof` and
+`remove-fraudulent-block` remain as diagnostic routes with their own
+authenticated inputs.
 
 ## Thread and proof lifecycle
 
