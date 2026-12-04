@@ -6,7 +6,7 @@ import { default as path } from "node:path";
 
 import { it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import { superviseHostProcess } from "midgard-node-tools/e2e/service-supervisor";
+import { superviseHostProcess } from "midgard-node-tools/e2e/service-supervisor.supervise-host-process";
 import { describe, expect } from "vitest";
 
 import {

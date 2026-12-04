@@ -74,7 +74,7 @@ export const expectDaCommitteeAcceptsPersistedPayload = async ({
 }: {
   readonly headerHash: string;
   readonly l1Header: SDK.Header;
-}) => {
+}): ReturnType<typeof verifyDaPayloadAgainstHeader> => {
   const row = await runNodeDatabaseEffect(
     DaPayloadsDB.retrieveByHeaderHash(Buffer.from(headerHash, "hex")),
   );
