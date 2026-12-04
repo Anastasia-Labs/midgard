@@ -63,18 +63,6 @@ type MidgardCekDataIntegerSummary = {
   readonly memory: bigint;
 };
 
-type MidgardCekDataIntegerTraceStep = {
-  readonly control: MidgardCekDataIntegerControl;
-  readonly sourceBytes: Buffer | null;
-  readonly next: MidgardCekDataIntegerControl;
-};
-
-type MidgardCekDataIntegerTrace = {
-  readonly initial: MidgardCekDataIntegerControl;
-  readonly steps: readonly MidgardCekDataIntegerTraceStep[];
-  readonly terminal: MidgardCekDataIntegerControl;
-};
-
 const exactSourceCoordinate = (value: number, field: string): number => {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error(`Invalid V1 CEK Data integer ${field}`);
@@ -372,59 +360,5 @@ export const finalizeValidatedMidgardCekDataInteger = (
     ),
     cborLength: BigInt(control.sourceLength),
     memory: control.memory,
-  });
-};
-
-export const buildMidgardCekDataIntegerTrace = ({
-  sourceStart,
-  source,
-}: {
-  readonly sourceStart: number;
-  readonly source: Uint8Array;
-}): MidgardCekDataIntegerTrace => {
-  const bytes = Buffer.from(source);
-  const initial = initialMidgardCekDataIntegerControl({
-    sourceStart,
-    sourceLength: bytes.length,
-  });
-  const steps: MidgardCekDataIntegerTraceStep[] = [];
-  let control = initial;
-  // Every control here is the validated initial control or a successor that
-  // passed the check below.
-  while (control.stage !== MidgardCekDataIntegerStages.Terminal) {
-    const span = nextValidatedMidgardCekDataIntegerSpan(
-      control,
-      sourceStart + bytes.length,
-    );
-    const sourceBytes =
-      span === null
-        ? null
-        : bytes.subarray(
-            span.absoluteStart - sourceStart,
-            span.absoluteStart - sourceStart + span.length,
-          );
-    const next = advanceValidatedMidgardCekDataInteger({
-      control,
-      sourceBytes,
-      sourceEnd: sourceStart + bytes.length,
-    });
-    // A Measure-stage successor is returned unchecked by the machine, so the
-    // integer fields are re-checked here; every successor's blob is an initial
-    // blob, unchanged, or the blob machine's exit-checked successor.
-    if (
-      next === null ||
-      !isWellFormedMidgardCekDataIntegerControlWithValidatedBlob(next)
-    ) {
-      throw new Error("V1 CEK Data integer trace failed closed");
-    }
-    steps.push({ control, sourceBytes, next });
-    control = next;
-  }
-  if (control.sourceLength !== bytes.length)
-    throw new Error("V1 CEK Data integer trace failed closed: trailing bytes");
-  return Object.freeze({
-    initial,
-    steps: Object.freeze(steps),
-    terminal: control,
   });
 };

@@ -49,18 +49,6 @@ export type MidgardCekSourceBlobSpan = {
   readonly length: number;
 };
 
-type MidgardCekSourceBlobTraceStep = {
-  readonly control: MidgardCekSourceBlobControl;
-  readonly sourceBytes: Buffer | null;
-  readonly next: MidgardCekSourceBlobControl;
-};
-
-type MidgardCekSourceBlobTrace = {
-  readonly initial: MidgardCekSourceBlobControl;
-  readonly steps: readonly MidgardCekSourceBlobTraceStep[];
-  readonly terminal: MidgardCekSourceBlobControl;
-};
-
 const BLOB_CHUNK_DOMAIN = Buffer.from("MidgardCekBlobChunkV1", "ascii");
 
 const exactNonNegativeSafeInteger = (value: number, field: string): number => {
@@ -396,45 +384,3 @@ export const finalizeValidatedMidgardCekSourceBlob = (
   control.stage === MidgardCekSourceBlobStages.Terminal
     ? finalizeMidgardCekBlobFrontier(control.frontier)
     : null;
-
-export const buildMidgardCekSourceBlobTrace = ({
-  sourceStart,
-  source,
-}: {
-  readonly sourceStart: number;
-  readonly source: Uint8Array;
-}): MidgardCekSourceBlobTrace => {
-  const bytes = Buffer.from(source);
-  const initial = initialMidgardCekSourceBlobControl({
-    sourceStart,
-    sourceLength: bytes.length,
-  });
-  const steps: MidgardCekSourceBlobTraceStep[] = [];
-  let control = initial;
-  // Every control here is the validated initial control or a successor that
-  // passed the machine's exit check.
-  while (control.stage !== MidgardCekSourceBlobStages.Terminal) {
-    const span = nextValidatedMidgardCekSourceBlobSpan(control);
-    const sourceBytes =
-      span === null
-        ? null
-        : bytes.subarray(
-            span.absoluteStart - sourceStart,
-            span.absoluteStart - sourceStart + span.length,
-          );
-    const next = advanceValidatedMidgardCekSourceBlob({
-      control,
-      sourceBytes,
-    });
-    if (next === null) {
-      throw new Error("V1 CEK source blob trace failed closed");
-    }
-    steps.push({ control, sourceBytes, next });
-    control = next;
-  }
-  return Object.freeze({
-    initial,
-    steps: Object.freeze(steps),
-    terminal: control,
-  });
-};

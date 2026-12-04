@@ -38,12 +38,6 @@ export type MidgardBlake2b256TraceControl = {
   readonly round: number;
 };
 
-type MidgardBlake2b256TraceStep = {
-  readonly control: MidgardBlake2b256TraceControl;
-  readonly block: Buffer | null;
-  readonly next: MidgardBlake2b256TraceControl;
-};
-
 // Callers bind a non-empty domain/framing prefix before any streamed content.
 // The parameter-mixed IV is fixed, so it is encoded once. Well-formedness
 // checks compare against it on every cursor-0 step; fresh controls get a copy.
@@ -242,27 +236,3 @@ export const digestMidgardBlake2b256Trace = (
   control.stage === MidgardBlake2b256TraceStages.Terminal
     ? control.chainingValue.subarray(0, MIDGARD_BLAKE2B_256_DIGEST_BYTES)
     : null;
-
-export const buildMidgardBlake2b256Trace = (
-  message: Uint8Array,
-): readonly MidgardBlake2b256TraceStep[] => {
-  const bytes = Buffer.from(message);
-  let control = initialMidgardBlake2b256TraceControl(bytes.length);
-  const steps: MidgardBlake2b256TraceStep[] = [];
-  while (control.stage !== MidgardBlake2b256TraceStages.Terminal) {
-    const block =
-      control.stage === MidgardBlake2b256TraceStages.Ready
-        ? bytes.subarray(
-            control.cursor,
-            control.cursor + MIDGARD_BLAKE2B_256_BLOCK_BYTES,
-          )
-        : null;
-    const next = advanceMidgardBlake2b256Trace({ control, block });
-    if (next === null || !isWellFormedMidgardBlake2b256TraceControl(next)) {
-      throw new Error("V1 BLAKE2b-256 trace failed closed");
-    }
-    steps.push({ control, block, next });
-    control = next;
-  }
-  return steps;
-};

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   advanceMidgardBlake2b256Trace,
-  buildMidgardBlake2b256Trace,
   digestMidgardBlake2b256Trace,
   encodeCbor,
   encodeMidgardBlake2b256TraceControl,
@@ -12,6 +11,7 @@ import {
   MIDGARD_BLAKE2B_256_BLOCK_BYTES,
   MIDGARD_BLAKE2B_256_ROUNDS,
 } from "../src/index.js";
+import { buildMidgardBlake2b256Trace } from "./cek-traces.js";
 
 const referenceDigest = (message: Uint8Array): Buffer =>
   Buffer.from(blake2b(message, { dkLen: 32 }));

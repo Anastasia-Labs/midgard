@@ -12,7 +12,6 @@ export * from "./cek-data-frame.js";
 // pre-validated variants that must stay off the package surface.
 export {
   advanceMidgardCekDataInteger,
-  buildMidgardCekDataIntegerTrace,
   encodeMidgardCekDataIntegerControl,
   finalizeMidgardCekDataInteger,
   initialMidgardCekDataIntegerControl,
@@ -32,7 +31,6 @@ export * from "./cek-proof.js";
 export * from "./cek-semantic.js";
 export {
   advanceMidgardCekSourceBlob,
-  buildMidgardCekSourceBlobTrace,
   encodeMidgardCekSourceBlobControl,
   finalizeMidgardCekSourceBlob,
   initialMidgardCekSourceBlobControl,
