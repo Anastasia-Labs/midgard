@@ -44,7 +44,6 @@ export const watcherSupervisorReadyz = (
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
   });
   return async () => {

@@ -140,7 +140,7 @@ head is published. Ordinary event-history restart restores its authenticated
 semantic validation and corroborates the exact current native head. Full replay
 remains an explicit recovery operation.
 
-The fault decision, proof queue and proof objective journals are tables in
+The fault decision and proof objective journals are tables in
 `watcher-journals.sqlite` inside `decisionJournalDirectory`. Each record is
 one row, and a persist writes only the rows it changes. Each row carries a MAC
 under the rollback key, because SQLite checksums its WAL frames but not the
@@ -155,8 +155,8 @@ different schema is such a refusal (`schema`): delete the journals file and
 start again. If the journals cannot be opened at
 all (a busy, locked or unreadable file), the watcher stays up, `/readyz`
 reports `journal_unavailable` and `supervisor.journalUnavailable` names the
-failure, while the watcher retries the open, backing off from 1 s to 30 s; the
-reason clears without a restart once an open succeeds. If a write to an open
+failure; the next use of the journals opens them again, and the reason clears
+without a restart once an open succeeds. If a write to an open
 watcher SQLite file meets another connection's lock past the busy timeout
 (SQLITE_BUSY or SQLITE_LOCKED), the write commits nothing and the watcher
 stays up: `/readyz` reports `journal_busy` and `supervisor.journalBusy` names
@@ -172,8 +172,7 @@ running or awaiting a retry in this process. A final completion is cleaned up
 once an observation no longer queues its header. An objective no admitted
 fault names any more is driven by nothing; once its header leaves the queue
 it is released, and a thread of ours it leaves standing is reclaimed by the
-own-thread sweep. Queue rows a previous
-process left queued or active do not defer the cleanup. A removal that fails
+own-thread sweep. A removal that fails
 keeps the rows, is retried by every admission, and is listed in
 `supervisor.objectiveCleanupFailures` in `/v1/status`, and `/readyz` reports
 `fault_proof_objective_cleanup_failed` until the removal succeeds. Only open objectives count toward the cap of 2,048; at the cap the

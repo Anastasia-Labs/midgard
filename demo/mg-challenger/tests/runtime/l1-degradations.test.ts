@@ -57,10 +57,6 @@ const watcher = (
       installedCategoryCount: 32,
       requiredCategoryCount: 32,
     }),
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 1,
-      oldestQueuedAtMs: "99000",
-    }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     l1Readiness: l1.read,
     l1Degradations: () => [...l1.degradations(), ...beside()],

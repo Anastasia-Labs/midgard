@@ -468,10 +468,6 @@ describe("production retained-DA runtime V1", () => {
           installedCategoryCount: 54,
           requiredCategoryCount: 54,
         }),
-        durableProofQueueStatus: () => ({
-          queuedJobCount: 0,
-          oldestQueuedAtMs: null,
-        }),
         retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
         nowMs: () => BigInt(wall),
         monotonicNowMs: () => monotonic,

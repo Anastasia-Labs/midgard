@@ -5,10 +5,6 @@ import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-de
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-objective-table.js";
 import { createWatcherFaultProofProgressAuthority } from "../../src/fault-proofs/fault-proof-progress-authority.js";
-import {
-  openWatcherFaultProofQueueJournal,
-  watcherFaultProofQueueIdentityDigest,
-} from "../../src/fault-proofs/fault-proof-queue-journal.js";
 import { watcherFaultProofDeadline } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { openWatcherJournalDatabase } from "../../src/fault-proofs/watcher-journal-database.js";
 import {
@@ -32,6 +28,8 @@ afterEach(async () => {
 const setup = async () => {
   const fixture = await setupClassifiedFaultFixture();
   const hubOraclePolicyId = deploymentIdentity.hubOraclePolicyId;
+  // Whether a job of the objective is queued or running in this process.
+  const job = { inProcess: false };
   const start = () =>
     createWatcherFaultProofProgressAuthority({
       journalRoot: fixture.journalRoot,
@@ -39,6 +37,7 @@ const setup = async () => {
       categories: installedLaunchScope(fixture.old.launchScope),
       authenticationKey: TEST_JOURNAL_KEY,
       retention: storelessProofRetention,
+      jobInProcess: () => job.inProcess,
     });
   const authority = start();
   const observation = progressObservation({
@@ -90,6 +89,7 @@ const setup = async () => {
     decisions,
     objectiveRows,
     faultOf,
+    job,
   };
 };
 
@@ -152,23 +152,12 @@ describe("proof progress authority supersede", () => {
 
   it("holds while a job of the objective is queued or active, and supersedes once it finishes", async () => {
     const harness = await setup();
-    const { fixture, hubOraclePolicyId } = harness;
-    const queue = await openWatcherFaultProofQueueJournal({
-      journalRoot: fixture.journalRoot,
-      hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
-    });
-    const identity = {
-      ...harness.objective,
-      decisionDigest: fixture.old.decisionDigest,
-      rollbackGeneration: "2",
-    };
-    // The job is this process's: registered after the authority started.
+    const { fixture } = harness;
     await harness.authority.admit({
       observation: harness.observation,
       rollbackGeneration: "2",
     });
-    await queue.register(identity, "1");
+    harness.job.inProcess = true;
     const supersede = () =>
       harness.authority.supersede({
         observation: harness.observation,
@@ -179,17 +168,8 @@ describe("proof progress authority supersede", () => {
       kind: "held",
       reason: "job_pending",
     });
-    const digest = watcherFaultProofQueueIdentityDigest({
-      hubOraclePolicyId,
-      identity,
-    });
-    await queue.markStarted(digest, "2");
-    await expect(supersede()).resolves.toMatchObject({
-      kind: "held",
-      reason: "job_pending",
-    });
     expect(await harness.decisions()).toContain(fixture.old.decisionDigest);
-    await queue.markFinished(digest, "3");
+    harness.job.inProcess = false;
     await expect(supersede()).resolves.toEqual({ kind: "superseded" });
     expect(await harness.decisions()).toEqual([fixture.fresh.decisionDigest]);
   });

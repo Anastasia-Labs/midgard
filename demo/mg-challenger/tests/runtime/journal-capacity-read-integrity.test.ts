@@ -67,7 +67,6 @@ describe("readiness over a capacity read that meets corruption", () => {
         requiredCategoryCount: 54,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => supervisor.durableQueueStatus(),
       nowMs: () => 100_000n,
     });
     const readyz = async () => {
@@ -77,8 +76,6 @@ describe("readiness over a capacity read that meets corruption", () => {
       );
       return { status: response.status, body: await response.json() };
     };
-    // The queue journal opens at construction; the capacity read needs it.
-    await vi.waitFor(() => supervisor.durableQueueStatus());
     expect(await readyz()).toMatchObject({ status: 503 }); // no L1 source yet
     expect(supervisor.status().journalIntegrity).toBeNull();
 

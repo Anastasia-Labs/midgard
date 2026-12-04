@@ -66,7 +66,6 @@ const startSupervisor = (journalRoot: string) => {
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
     monotonicNowMs: () => 1_000,
     l1FreshnessMaximumAgeMs: 10_000,
@@ -119,10 +118,6 @@ const expectHeldUnready = async (
       ready: false,
       reasons: expect.arrayContaining(["journal_integrity"]),
     },
-  });
-  expect(await get("/v1/metrics")).toEqual({
-    status: 503,
-    body: { error: "journal_integrity" },
   });
   const live = await get("/v1/status");
   expect(live.status).toBe(200);
@@ -216,8 +211,7 @@ describe("watcher journal open failures", () => {
     // A directory where the database file belongs: SQLite cannot open it.
     const path = join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE);
     mkdirSync(path);
-    const { supervisor, operations, get, failure } =
-      startSupervisor(journalRoot);
+    const { supervisor, operations, failure } = startSupervisor(journalRoot);
     await expect(
       supervisor.requestProgress({
         observation: progressObservation({ hubOraclePolicyId: DEPLOYMENT }),
@@ -235,28 +229,12 @@ describe("watcher journal open failures", () => {
     expect(operations.api.status().readinessReasons).toContain(
       "journal_unavailable",
     );
-    expect(await get("/v1/metrics")).toEqual({
-      status: 503,
-      body: { error: "journal_unavailable" },
-    });
 
-    // The cause clears. SQLite could not open the file, which no wait
-    // fixes, so no timer reopens it (the first would run after 1 s); the
-    // next use does, and recovers the journals in this same process.
+    // The cause clears. The next use opens the journals again and recovers
+    // them in this same process.
     rmdirSync(path);
-    await pause(1_500);
-    expect(supervisor.status().journalUnavailable).toEqual(
-      expect.stringContaining("unable to open database file"),
-    );
-    // A status read is a use: it opens the queue journal again.
-    const opened = () => {
-      try {
-        supervisor.durableQueueStatus();
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    // A status read is a use: it opens the journals again.
+    const opened = () => supervisor.status().journalUnavailable === null;
     for (let waited = 0; !opened() && waited < 5_000; waited += 50)
       await pause(50);
     expect(supervisor.status()).toMatchObject({
@@ -267,10 +245,6 @@ describe("watcher journal open failures", () => {
     expect(operations.api.status().readinessReasons).not.toContain(
       "journal_unavailable",
     );
-    expect(supervisor.durableQueueStatus()).toEqual({
-      queuedJobCount: 0,
-      oldestQueuedAtMs: null,
-    });
     expect(failure()).toBeUndefined();
     await supervisor.close();
   });

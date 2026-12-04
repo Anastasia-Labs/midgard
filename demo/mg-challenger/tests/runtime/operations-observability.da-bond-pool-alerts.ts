@@ -22,10 +22,6 @@ describe("DA bond pool alerts", () => {
         installedCategoryCount: 32,
         requiredCategoryCount: 32,
       }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "99000",
-      }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
       nowMs: () => 100_000n,
     });

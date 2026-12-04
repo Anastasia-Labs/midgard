@@ -705,10 +705,6 @@ describe("the DA bond pool is read every reconciliation and never blocks", () =>
         installedCategoryCount: 1,
         requiredCategoryCount: 1,
       }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 0,
-        oldestQueuedAtMs: null,
-      }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     });
     operations.sink.recordL1Source({

@@ -1,19 +1,13 @@
 /**
  * The watcher journals' timer retries, by failure class (retry only
- * what is transient). The background reopen of an
- * open that could not complete runs only while its cause is transient
- * (SQLite busy or locked); a file SQLite cannot open is opened again only by
- * the next use. The `journal_busy` requeue runs again on its backoff only
- * when it met a busy database again; any other failure keeps the hold,
+ * what is transient). The `journal_busy` requeue runs again on its backoff
+ * only when it met a busy database again; any other failure keeps the hold,
  * named, with no timer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createWatcherJournalBusyHold } from "../../src/fault-proofs/watcher-journal-busy.js";
-import {
-  isTransientJournalFailure,
-  watcherJournalOpener,
-} from "../../src/fault-proofs/watcher-journal-database.opener.js";
+import { isTransientJournalFailure } from "../../src/fault-proofs/watcher-journal-database.opener.js";
 import { WatcherJournalUnavailableError } from "../../src/fault-proofs/watcher-journal-database.types.js";
 
 const sqlite = (errcode: number, message: string) =>
@@ -37,43 +31,6 @@ describe("isTransientJournalFailure", () => {
     ["unclassified", new Error("boom"), false],
   ])("%s", (_name, error, transient) => {
     expect(isTransientJournalFailure(error)).toBe(transient);
-  });
-});
-
-/** An opener whose first `failures` opens fail with `cause`. */
-const opener = (cause: () => Error, failures: number) => {
-  let opens = 0;
-  const handle = watcherJournalOpener(
-    async () => {
-      opens += 1;
-      if (opens > 50) throw new Error("retried without bound");
-      if (opens <= failures) throw new WatcherJournalUnavailableError(cause());
-      return "journals";
-    },
-    { retryInBackground: true },
-  );
-  return { handle, opens: () => opens };
-};
-
-describe("the journals' background reopen, by failure class", () => {
-  it("reopens a transient failure on its timer, with no use", async () => {
-    const { handle, opens } = opener(busy, 2);
-    await expect(handle.open()).rejects.toThrow("unavailable");
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(opens()).toBe(3);
-    await expect(handle.open()).resolves.toBe("journals");
-    expect(opens()).toBe(3);
-    handle.close();
-  });
-
-  it("leaves a failure no wait fixes to the next use", async () => {
-    const { handle, opens } = opener(cannotOpen, 1);
-    await expect(handle.open()).rejects.toThrow("unable to open");
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(opens()).toBe(1);
-    await expect(handle.open()).resolves.toBe("journals");
-    expect(opens()).toBe(2);
-    handle.close();
   });
 });
 

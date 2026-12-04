@@ -21,10 +21,6 @@ describe("production operations HTTP V1", () => {
         requiredCategoryCount: 54,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "99000",
-      }),
       nowMs: () => {
         statusReads += 1;
         return 100_000n;

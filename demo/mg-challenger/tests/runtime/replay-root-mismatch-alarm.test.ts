@@ -79,10 +79,6 @@ const watcher = async (follower: WatcherFollowerReplaySource) => {
       installedCategoryCount: 32,
       requiredCategoryCount: 32,
     }),
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 1,
-      oldestQueuedAtMs: "99000",
-    }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     replayRefusals: refusals.status,
   });

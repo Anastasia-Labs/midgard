@@ -9,6 +9,7 @@ export const supervisor = () => {
     recovered: true,
     unfinishedObjectiveCount: 1,
     queuedJobCount: 1,
+    oldestQueuedAtMs: "99000",
     activeJob: null,
     blockedJob: null,
     deadlineHealth: "safe",

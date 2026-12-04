@@ -8,7 +8,6 @@
 /** The journals, each a table of its own. */
 export const WATCHER_JOURNALS = [
   "fault_decisions",
-  "fault_proof_queue",
   "fault_proof_objectives",
   "unproven_fault_merges",
 ] as const;
@@ -19,13 +18,12 @@ export const WATCHER_JOURNAL_TABLES: Readonly<
   Record<WatcherJournalName, string>
 > = Object.freeze({
   fault_decisions: "watcher_fault_decisions",
-  fault_proof_queue: "watcher_fault_proof_queue",
   fault_proof_objectives: "watcher_fault_proof_objectives",
   unproven_fault_merges: "watcher_unproven_fault_merges",
 });
 
-/** The row scope that ties a decision, a queued job and an objective to one
- * proof objective, so pruning the objective prunes all three. */
+/** The row scope that ties a decision and an objective to one proof
+ * objective, so pruning the objective prunes both. */
 export const watcherObjectiveScope = (
   category: string,
   headerHash: string,
@@ -65,9 +63,6 @@ CREATE TABLE watcher_journal_heads (
 ${rowTable(
   WATCHER_JOURNAL_TABLES.fault_decisions,
   "one row per fault_detected decision, pruned with its objective once that objective's completion is verified at least k deep",
-)}${rowTable(
-  WATCHER_JOURNAL_TABLES.fault_proof_queue,
-  "one row per scheduled job identity; a newer identity of the same objective replaces it, and the row is pruned with its objective",
 )}${rowTable(
   WATCHER_JOURNAL_TABLES.fault_proof_objectives,
   "one row per proof objective; a completion verified at least k deep marks it, and the next start prunes it",

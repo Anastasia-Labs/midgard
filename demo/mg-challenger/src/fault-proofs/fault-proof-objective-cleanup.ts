@@ -1,10 +1,7 @@
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
-import {
-  forgetWatcherProofObjective,
-  watcherProofJobPending,
-} from "./fault-proof-objective-table.js";
+import { forgetWatcherProofObjective } from "./fault-proof-objective-table.js";
 import type { WatcherJournalDatabase } from "./watcher-journal-database.js";
 
 /** An objective whose rows a release or a final completion could not
@@ -16,9 +13,6 @@ export type WatcherProofCleanupFailure = Readonly<{
 }>;
 
 export type WatcherProofObjectiveCleanup = Readonly<{
-  /** Marks an objective whose queue rows a previous process left queued or
-   * active: no job of this process owns them, so they never defer it. */
-  markStale(objective: WatcherProofObjective): void;
   /**
    * Forgets an objective no longer driven once no job of it is queued or
    * active: a final completion's decisions go with its rows. A departed
@@ -31,8 +25,7 @@ export type WatcherProofObjectiveCleanup = Readonly<{
     objective: WatcherProofObjective,
     how: Readonly<{ final: boolean; departed: boolean; decision?: string }>,
   ): Promise<void>;
-  /** Whether a job of the objective is queued or active in this process,
-   * or queued or active in its rows and not left by an earlier process. */
+  /** Whether a job of the objective is queued or active in this process. */
   pending(objective: WatcherProofObjective): boolean;
   /** Retries every deferred or failed objective that is not open again. */
   retry(
@@ -64,13 +57,10 @@ export const createWatcherProofObjectiveCleanup = (input: {
     failure?: WatcherProofCleanupFailure;
   };
   const entries = new Map<string, Entry>();
-  const stale = new Set<string>();
   const keyOf = ({ category, headerHash }: WatcherProofObjective): string =>
     `${category}:${headerHash}`;
   const pending = (objective: WatcherProofObjective): boolean =>
-    input.jobInProcess?.(objective) === true ||
-    (!stale.has(keyOf(objective)) &&
-      watcherProofJobPending(input.database(), objective));
+    input.jobInProcess?.(objective) === true;
   const settle = (entry: Entry): void => {
     const { objective } = entry;
     if (pending(objective)) return;
@@ -80,7 +70,6 @@ export const createWatcherProofObjectiveCleanup = (input: {
         ...(entry.decision === undefined ? {} : { decision: entry.decision }),
       });
       entries.delete(keyOf(objective));
-      stale.delete(keyOf(objective));
       input.onRemoved?.(objective);
     } catch (error) {
       entry.failure = Object.freeze({
@@ -93,7 +82,6 @@ export const createWatcherProofObjectiveCleanup = (input: {
     }
   };
   return Object.freeze({
-    markStale: (objective) => void stale.add(keyOf(objective)),
     pending,
     forget: async (objective, how) => {
       const previous = entries.get(keyOf(objective));

@@ -92,7 +92,7 @@ export type WatcherFaultProofJob = Readonly<{
   decisionDigest: string;
   rollbackGeneration: string;
   deadline: WatcherFaultProofDeadline | null;
-  /** Wake-up revision, not part of the durable execution or queue identity. */
+  /** Wake-up revision, not part of the durable execution identity. */
   observationRevision?: string;
 }>;
 
@@ -107,6 +107,8 @@ export type WatcherFaultProofSupervisorStatus = Readonly<{
   recovered: boolean;
   unfinishedObjectiveCount: number;
   queuedJobCount: number;
+  /** When the longest-waiting queued job was queued, or null. */
+  oldestQueuedAtMs: string | null;
   activeJob: WatcherFaultProofJob | null;
   blockedJob: WatcherFaultProofJob | null;
   deadlineHealth: "safe" | "at_risk" | "unsafe";
@@ -149,10 +151,6 @@ export type WatcherFaultProofSupervisor = Readonly<{
   ): Promise<WatcherDecisionSupersession>;
   revokeAuthority(reason: string): void;
   status(): WatcherFaultProofSupervisorStatus;
-  durableQueueStatus(): Readonly<{
-    queuedJobCount: number;
-    oldestQueuedAtMs: string | null;
-  }>;
   close(): Promise<void>;
 }>;
 

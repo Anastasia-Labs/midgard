@@ -319,7 +319,6 @@ export const startWatcherRuntime = async (
           faultProofApplication.installedCategories.length,
         requiredCategoryCount: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
       }),
-      durableProofQueueStatus: activeSupervisor.durableQueueStatus,
       retainedDaTransportStatus:
         faultProofApplication.retainedDaTransportStatus,
       l1Readiness: () => [...l1.read(), ...execution.readiness()],

@@ -62,7 +62,6 @@ const observe = (
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
     monotonicNowMs: () => 1_000,
     l1FreshnessMaximumAgeMs: 10_000,

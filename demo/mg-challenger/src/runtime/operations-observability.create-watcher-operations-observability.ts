@@ -24,11 +24,6 @@ export type WatcherOperationsViewInput = Readonly<{
     installedCategoryCount: number;
     requiredCategoryCount: number;
   }>;
-  /** Must be read from the same durable EDF queue as supervisor.status(). */
-  durableProofQueueStatus: () => Readonly<{
-    queuedJobCount: number;
-    oldestQueuedAtMs: string | null;
-  }>;
   /** Live state of the application's shared retained-DA transport. */
   retainedDaTransportStatus: () => WatcherRetainedDaTransportStatus;
   /** The L1 follower's and decision driver's named reasons, read
@@ -146,25 +141,15 @@ export const createWatcherOperationsView = (
     const observedAt = record.nowMs();
     const supervisor = input.supervisor.status();
     const recorded = record.metrics();
-    const durableQueue = input.durableProofQueueStatus();
-    if (
-      !Number.isSafeInteger(durableQueue.queuedJobCount) ||
-      durableQueue.queuedJobCount < 0 ||
-      durableQueue.queuedJobCount !== supervisor.queuedJobCount ||
-      (durableQueue.queuedJobCount === 0) !==
-        (durableQueue.oldestQueuedAtMs === null)
-    ) {
-      throw new Error("durable proof queue status differs from supervisor");
-    }
-    if (durableQueue.oldestQueuedAtMs === null) queueAge = null;
-    else if (queueAge?.origin !== durableQueue.oldestQueuedAtMs) {
-      queueAge = record.anchorAge(durableQueue.oldestQueuedAtMs);
+    if (supervisor.oldestQueuedAtMs === null) queueAge = null;
+    else if (queueAge?.origin !== supervisor.oldestQueuedAtMs) {
+      queueAge = record.anchorAge(supervisor.oldestQueuedAtMs);
     }
     const queuedAge = queueAge === null ? null : record.ageMs(queueAge);
     return Object.freeze({
       schemaVersion: WATCHER_OPERATIONS_OBSERVABILITY,
       observedAtMs: observedAt.toString(),
-      queuedProofCount: durableQueue.queuedJobCount.toString(),
+      queuedProofCount: supervisor.queuedJobCount.toString(),
       oldestQueuedProofAgeMs: queuedAge?.toString() ?? null,
       verificationLatencyMs: recorded.verificationLatencyMs,
       daLatencyMs: recorded.daLatencyMs,

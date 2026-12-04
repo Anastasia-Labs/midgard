@@ -260,8 +260,8 @@ export const matchingWatcherProofMarker = (
 };
 
 /**
- * Deletes the objective's row and its queued jobs in one commit; a prune
- * also deletes its fault decisions, a supersede the one `decision` row.
+ * Deletes the objective's row in one commit; a prune also deletes its fault
+ * decisions, a supersede the one `decision` row.
  */
 export const forgetWatcherProofObjective = (
   database: WatcherJournalDatabase,
@@ -271,7 +271,6 @@ export const forgetWatcherProofObjective = (
   const scope = watcherObjectiveScope(objective.category, objective.headerHash);
   const journals: WatcherJournalName[] = [
     JOURNAL,
-    "fault_proof_queue",
     ...(options.decisions ? (["fault_decisions"] as const) : []),
   ];
   database.transaction((tx) => {
@@ -285,32 +284,6 @@ export const forgetWatcherProofObjective = (
     if (decision?.scope === scope) tx.delete("fault_decisions", decision.key);
   });
 };
-
-/** Whether a job of this objective is active: running in this process, or
- * interrupted by a crash, whose next run settles it. Startup pruning leaves
- * such an objective's rows alone, so the job's finish always finds its row. */
-export const watcherProofJobActive = (
-  database: WatcherJournalDatabase,
-  objective: WatcherProofObjective,
-): boolean =>
-  database.rows("fault_proof_queue", {
-    scope: watcherObjectiveScope(objective.category, objective.headerHash),
-    state: "active",
-  }).length > 0;
-
-/** Whether a job of this objective is queued or active. Its next queue
- * transition needs its row, so a release leaves the objective's rows to it. */
-export const watcherProofJobPending = (
-  database: WatcherJournalDatabase,
-  objective: WatcherProofObjective,
-): boolean =>
-  (["queued", "active"] as const).some(
-    (state) =>
-      database.rows("fault_proof_queue", {
-        scope: watcherObjectiveScope(objective.category, objective.headerHash),
-        state,
-      }).length > 0,
-  );
 
 /** Whether a journal holds its cap of live rows: unready, never an exit. */
 export const watcherJournalCapacityReached = (

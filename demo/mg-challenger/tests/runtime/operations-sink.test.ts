@@ -35,10 +35,6 @@ describe("the watcher operations sink", () => {
         installedCategoryCount: 32,
         requiredCategoryCount: 32,
       }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "4000",
-      }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     });
 

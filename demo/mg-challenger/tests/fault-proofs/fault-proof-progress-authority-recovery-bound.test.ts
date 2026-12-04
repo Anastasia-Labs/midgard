@@ -145,26 +145,6 @@ describe("proof progress restart over the objective table", () => {
     expect(database.count("fault_decisions")).toBe(2);
   });
 
-  it("forgets the rows of an objective a crash left active once its header has left the queue", async () => {
-    const restart = await restartOver(2, "open");
-    const headerHash = journalState.headers[0]!;
-    const scope = watcherObjectiveScope("doubleSpend", headerHash);
-    restart.database().transaction((tx) =>
-      tx.put("fault_proof_queue", {
-        key: "77".repeat(32),
-        scope,
-        state: "active",
-        body: { identity: { category: "doubleSpend", headerHash } },
-      }),
-    );
-    // No job of this process owns the row, and nothing was signed.
-    await restart.admit();
-    const database = restart.database();
-    expect(database.row("fault_proof_objectives", scope)).toBeUndefined();
-    expect(database.row("fault_proof_queue", "77".repeat(32))).toBeUndefined();
-    expect(restart.authority.cleanupFailures()).toEqual([]);
-  });
-
   it("restarts over more open objectives than the cap without throwing, and forgetting them frees the cap", async () => {
     const restart = await restartOver(MAX_OPEN_OBJECTIVES + 1, "open");
     expect(watcherJournalCapacityReached(restart.database())).toBe(true);

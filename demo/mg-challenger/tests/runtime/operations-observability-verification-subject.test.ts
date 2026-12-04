@@ -12,10 +12,6 @@ const observability = () =>
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 1,
-      oldestQueuedAtMs: "1000",
-    }),
   });
 
 const verification = {

@@ -17,15 +17,11 @@ import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";
 import {
   isBeyondWatcherRollbackRecovery,
+  openWatcherProofObjective,
   watcherJournalCapacityReached,
   type WatcherProofVerifiedCompletion,
 } from "./fault-proof-objective-table.js";
 import { createWatcherFaultProofProgressAuthority } from "./fault-proof-progress-authority.js";
-import {
-  openWatcherFaultProofQueueJournal,
-  watcherFaultProofQueueIdentityDigest,
-  type WatcherFaultProofQueueJournal,
-} from "./fault-proof-queue-journal.js";
 import {
   admitWatcherProofRunnerCompletion,
   runnerOutcomeKind,
@@ -63,7 +59,6 @@ import {
   watcherJournalIntegrityFailure,
   watcherJournalUnavailable,
 } from "./watcher-journal-database.js";
-import { watcherJournalOpener } from "./watcher-journal-database.opener.js";
 
 /** Completion checks that found our removal on the chain, short of the
  * depth that makes it final. */
@@ -136,21 +131,7 @@ export const createSupervisor = (input: {
     );
   }
   // An open that could not complete (journal_unavailable) is retried by
-  // every use, a status read included, and in the background only while
-  // transient (`isTransientJournalFailure`); an integrity failure latches.
-  let openedQueueJournal: WatcherFaultProofQueueJournal | null = null;
-  const openQueue = () =>
-    watcherJournalOpener(
-      async () =>
-        (openedQueueJournal = await openWatcherFaultProofQueueJournal({
-          journalRoot: input.journalRoot,
-          hubOraclePolicyId: input.hubOraclePolicyId,
-          authenticationKey: input.queueAuthenticationKey,
-        })),
-      { retryInBackground: true },
-    );
-  let queueOpener = openQueue();
-  const queueJournal = () => queueOpener.open();
+  // every use, a status read included; an integrity failure latches.
   const categories = Object.freeze([...input.dependencies.categories]);
   const journals = () =>
     openWatcherJournalDatabase({
@@ -165,9 +146,7 @@ export const createSupervisor = (input: {
     isRevoked: input.dependencies.isActuationRevokedError,
   });
   const jobInProcess = (objective: Objective): boolean =>
-    [jobs, registering, transportRetries].some((held) =>
-      held.has(objectiveKey(objective)),
-    );
+    [jobs, transportRetries].some((held) => held.has(objectiveKey(objective)));
   const createAuthority = () =>
     createWatcherFaultProofProgressAuthority({
       journalRoot: input.journalRoot,
@@ -240,16 +219,13 @@ export const createSupervisor = (input: {
     );
   }
   let phase: WatcherFaultProofSupervisorStatus["phase"] = "accepting";
-  void queueJournal().catch(() => undefined); // each use reports the refusal
   let recovered = false;
   let recovery: Promise<number> | undefined;
-  let queuedJobCount = 0;
   let activeJob: WatcherFaultProofJob | null = null;
   let activeInvocationPermit: WorkflowActuationPermit | null = null;
   let blockedJob: WatcherFaultProofJob | null = null;
   type PendingJob = Readonly<{
     job: WatcherFaultProofJob;
-    jobIdentityDigest: string;
     queuedAtMs: string;
     actuationPermit: WorkflowActuationPermit | null;
     completion: Promise<unknown>;
@@ -260,8 +236,6 @@ export const createSupervisor = (input: {
   let pump: Promise<void> = Promise.resolve();
   let pumping = false;
   const jobs = new Map<string, PendingJob>();
-  // Objectives whose job is being registered, a handover included.
-  const registering = new Set<string>();
   // Authority generations are context for one objective, never another owner.
   type Update = Readonly<{
     job: WatcherFaultProofJob;
@@ -397,14 +371,9 @@ export const createSupervisor = (input: {
           jobs.clear();
           pendingUpdates.clear();
           processedContexts.clear();
-          queuedJobCount = 0;
           activeJob = null;
           activeInvocationPermit = null;
           recovered = false;
-          queueOpener.close();
-          openedQueueJournal = null;
-          queueOpener = openQueue();
-          void queueJournal().catch(() => undefined);
           progressAuthority = createAuthority();
         });
       });
@@ -427,15 +396,6 @@ export const createSupervisor = (input: {
     const { job, actuationPermit } = entry;
     if (phase === "blocked") {
       entry.reject(new Error("watcher fault-proof supervisor is blocked"));
-      return;
-    }
-    try {
-      await (
-        await queueJournal()
-      ).markStarted(entry.jobIdentityDigest, now().toString());
-      queuedJobCount -= 1;
-    } catch (error) {
-      entry.reject(block(error, job));
       return;
     }
     activeJob = job;
@@ -534,25 +494,10 @@ export const createSupervisor = (input: {
       } else {
         failure = block(error, job);
       }
-    } finally {
-      // A failed run blocks the supervisor (exit failed closed), or, on a
-      // busy database, holds it until the in-process requeue. Its queue
-      // registration stays active so the next process, or that requeue,
-      // requeues the job rather than read a finish never journaled.
-      if (failure === undefined) {
-        try {
-          await (
-            await queueJournal()
-          ).markFinished(entry.jobIdentityDigest, now().toString());
-          busy.committed();
-        } catch (error) {
-          failure = block(error, job);
-        }
-      }
     }
-    // Completion releases the in-memory deduplication entry. Keep it owned
-    // until the durable finish is committed so an unchanged fault cannot
-    // restart a completed runner before its finish is recorded.
+    // A failed run blocks the supervisor (exit failed closed), or, on a busy
+    // database, holds it until the in-process requeue.
+    if (failure === undefined) busy.committed();
     await serializeSchedule(async () => {
       activeJob = null;
       activeInvocationPermit = null;
@@ -680,34 +625,22 @@ export const createSupervisor = (input: {
       retry.update = { job, actuationPermit };
       return { completion: Promise.resolve(undefined) };
     }
-    const identity = Object.freeze({
-      category: job.category,
-      headerHash: job.headerHash,
-      decisionDigest: job.decisionDigest,
-      rollbackGeneration: job.rollbackGeneration,
-    });
-    const jobIdentityDigest = watcherFaultProofQueueIdentityDigest({
-      hubOraclePolicyId: input.hubOraclePolicyId,
-      identity,
-    });
-    // Queue completion records scheduling only; the run is admitted inside
-    // the worker, after it acquires ownership of this objective. At its cap of open objectives the journal refuses a new one: status
-    // reports journal_capacity and a later observation retries.
-    registering.add(key);
-    const registration = await (async () => {
-      try {
-        return await (
-          await queueJournal()
-        ).register(identity, now().toString());
-      } catch (error) {
-        registering.delete(key);
-        if (isWatcherJournalCapacityError(error)) return null;
-        throw error;
-      }
-    })();
-    if (registration === null)
-      return { completion: Promise.resolve(undefined) };
-    queuedJobCount += 1;
+    // Queueing records the objective as open; the run is admitted inside
+    // the worker, after it acquires ownership of this objective. At its cap
+    // of open objectives the journal refuses a new one: status reports
+    // journal_capacity and a later observation retries.
+    try {
+      journals().transaction((tx) =>
+        openWatcherProofObjective(tx, {
+          category: job.category,
+          headerHash: job.headerHash,
+        }),
+      );
+    } catch (error) {
+      if (isWatcherJournalCapacityError(error))
+        return { completion: Promise.resolve(undefined) };
+      throw error;
+    }
     let resolve!: (value: unknown) => void;
     let reject!: (error: Error) => void;
     const completion = new Promise<unknown>((resolvePromise, rejectPromise) => {
@@ -716,15 +649,13 @@ export const createSupervisor = (input: {
     });
     const entry: PendingJob = Object.freeze({
       job,
-      jobIdentityDigest,
-      queuedAtMs: registration.queuedAtMs,
+      queuedAtMs: now().toString(),
       actuationPermit,
       completion,
       resolve,
       reject,
     });
     jobs.set(key, entry);
-    registering.delete(key);
     queue.push(entry);
     ensurePump();
     return Object.freeze({ completion });
@@ -949,12 +880,13 @@ export const createSupervisor = (input: {
       // this same status reports journal_integrity.
       let journalCapacity = false;
       try {
-        journalCapacity =
-          openedQueueJournal !== null &&
-          watcherJournalIntegrityFailure(input.journalRoot) === null &&
-          watcherJournalCapacityReached(journals());
+        journalCapacity = watcherJournalCapacityReached(journals());
       } catch (error) {
-        if (!isWatcherJournalIntegrityError(error)) throw error;
+        if (
+          !isWatcherJournalIntegrityError(error) &&
+          !isWatcherJournalUnavailableError(error)
+        )
+          throw error;
       }
       const journalIntegrity = watcherJournalIntegrityFailure(
         input.journalRoot,
@@ -963,7 +895,14 @@ export const createSupervisor = (input: {
         phase,
         recovered,
         unfinishedObjectiveCount: progressAuthority.unfinishedCount(),
-        queuedJobCount,
+        queuedJobCount: queue.length,
+        oldestQueuedAtMs:
+          queue.length === 0
+            ? null
+            : queue
+                .map(({ queuedAtMs }) => BigInt(queuedAtMs))
+                .reduce((oldest, at) => (at < oldest ? at : oldest))
+                .toString(),
         activeJob,
         blockedJob,
         deadlineHealth,
@@ -982,21 +921,9 @@ export const createSupervisor = (input: {
         journalBusy: busy.reason(),
       });
     },
-    durableQueueStatus: () => {
-      if (openedQueueJournal === null) {
-        // A read is a use and opens the queue journal again. A journal
-        // failure answers as itself, never as a bad request: this throws
-        // the latched integrity failure or the failed open.
-        void queueJournal().catch(() => undefined);
-        journals();
-        throw new Error("fault-proof durable queue recovery is incomplete");
-      }
-      return openedQueueJournal.status();
-    },
     close: async () => {
       if (phase === "closed") return;
       if (phase === "accepting") phase = "closing";
-      queueOpener.close();
       busy.close();
       for (const retry of transportRetries.values())
         if (retry.timer !== undefined) clearTimeout(retry.timer);

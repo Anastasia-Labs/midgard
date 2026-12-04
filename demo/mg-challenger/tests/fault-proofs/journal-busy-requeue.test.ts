@@ -13,6 +13,7 @@ import {
   closeWatcherJournalDatabase,
   openWatcherJournalDatabase,
 } from "../../src/fault-proofs/watcher-journal-database.js";
+import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import {
   cleanupClassifiedFaultFixtures,
   deploymentIdentity,
@@ -41,38 +42,7 @@ import {
 
 const finishControl = vi.hoisted(() => ({
   beforeDecisionRead: async (): Promise<void> => undefined,
-  beforeStart: async (): Promise<void> => undefined,
-  beforeFinish: async (): Promise<void> => undefined,
 }));
-vi.mock("../../src/fault-proofs/fault-proof-queue-journal.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-proof-queue-journal.js")
-    >();
-  return {
-    ...actual,
-    openWatcherFaultProofQueueJournal: async (
-      input: Parameters<typeof actual.openWatcherFaultProofQueueJournal>[0],
-    ) => {
-      const journal = await actual.openWatcherFaultProofQueueJournal(input);
-      return {
-        ...journal,
-        markStarted: async (
-          ...args: Parameters<typeof journal.markStarted>
-        ) => {
-          await finishControl.beforeStart();
-          await journal.markStarted(...args);
-        },
-        markFinished: async (
-          ...args: Parameters<typeof journal.markFinished>
-        ) => {
-          await finishControl.beforeFinish();
-          await journal.markFinished(...args);
-        },
-      };
-    },
-  };
-});
 vi.mock("../../src/fault-proofs/fault-decision-journal.js", async (load) => {
   const actual =
     await load<
@@ -104,8 +74,6 @@ vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => ({
 const closers: (() => Promise<void> | void)[] = [];
 beforeEach(() => {
   finishControl.beforeDecisionRead = async () => undefined;
-  finishControl.beforeStart = async () => undefined;
-  finishControl.beforeFinish = async () => undefined;
 });
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
@@ -116,7 +84,7 @@ const setup = async () => {
   const fixture = await setupClassifiedFaultFixture({
     headerEndTime: BigInt(Date.now()),
   });
-  // Open with neither a queue row nor a decision of its own: the progress
+  // Open with no decision of its own: the progress
   // authority's startup forgets it, a write.
   recordObjectives(
     fixture.journalRoot,
@@ -190,22 +158,20 @@ const setup = async () => {
     },
   };
 
-  const states = (table: "fault_proof_queue" | "fault_proof_objectives") =>
+  const objectiveStates = () =>
     openWatcherJournalDatabase({
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       authenticationKey: TEST_JOURNAL_KEY,
     })
-      .rows(table)
+      .rows("fault_proof_objectives")
       .map(({ state }) => state)
       .sort();
-  const queueStates = () => states("fault_proof_queue");
   // What a resume after the busy settles to: comparable across fixtures.
   const outcome = (supervisor: ReturnType<typeof start>["supervisor"]) => ({
     runs: runOrResume.mock.calls.length,
     verifications: verifyCompleted.mock.calls.length,
-    queue: queueStates(),
-    objectives: states("fault_proof_objectives"),
+    objectives: objectiveStates(),
     unfinished: supervisor.status().unfinishedObjectiveCount,
     holds: supervisor.status().journalDecisionMissing.length,
     alerts: setAlert.mock.calls.filter(
@@ -218,7 +184,7 @@ const setup = async () => {
     fixture,
     start,
     request,
-    queueStates,
+    objectiveStates,
     outcome,
     runOrResume,
     setBeforeRun: (callback: () => Promise<void>) => {
@@ -227,14 +193,9 @@ const setup = async () => {
   };
 };
 
-// Where the busy meets the work, and the queue rows it leaves durable.
-const HELD_QUEUE_STATE = {
-  initialize: [],
-  markStarted: ["queued"],
-  midRun: ["active"],
-  markFinished: ["active"],
-} as const;
-type Busy = keyof typeof HELD_QUEUE_STATE;
+// Where the busy meets the work.
+const BUSY_POINTS = ["initialize", "midRun"] as const;
+type Busy = (typeof BUSY_POINTS)[number];
 
 /** Arms one busy at `busy`; returns the lock's release once it was taken. */
 const armBusy = (
@@ -252,14 +213,6 @@ const armBusy = (
   };
   if (busy === "initialize")
     finishControl.beforeDecisionRead = async () => {
-      take();
-    };
-  else if (busy === "markStarted")
-    finishControl.beforeStart = async () => {
-      take();
-    };
-  else if (busy === "markFinished")
-    finishControl.beforeFinish = async () => {
       take();
     };
   else
@@ -308,13 +261,11 @@ const resumeInProcess = async (busy: Busy) => {
   expect(readiness.reasons).toContain("journal_busy");
   expect(watcher.supervisor.status().phase).toBe("accepting");
   expect(watcher.failed()).toBeUndefined();
-  expect(test.queueStates()).toEqual(HELD_QUEUE_STATE[busy]);
   expect(wakes).not.toHaveBeenCalled();
   // The decision driver keeps dispatching while held; each pass is a no-op.
   await watcher.supervisor.requestProgress(test.request);
   expect(watcher.supervisor.status().journalBusy).toBeTruthy();
   expect(runs(test)).toBe(runsWhenHeld);
-  expect(test.queueStates()).toEqual(HELD_QUEUE_STATE[busy]);
 
   // Once the lock is gone, the next requeue after the backoff succeeds;
   // then the decision driver is woken and dispatches again.
@@ -322,7 +273,7 @@ const resumeInProcess = async (busy: Busy) => {
   await vi.waitFor(() => expect(wakes).toHaveBeenCalledOnce(), {
     timeout: 40_000,
   });
-  await vi.waitFor(() => expect(test.queueStates()).toEqual(["finished"]), {
+  await vi.waitFor(() => expect(test.objectiveStates()).toEqual(["marked"]), {
     timeout: 20_000,
   });
   await waitForFaultProofSupervisorIdle(watcher.supervisor);
@@ -340,13 +291,12 @@ const resumeAfterRestart = async (busy: Busy) => {
   const first = test.start();
   await first.supervisor.requestProgress(test.request);
   await untilHeld(first);
-  expect(test.queueStates()).toEqual(HELD_QUEUE_STATE[busy]);
   await first.supervisor.close();
   lock.release();
   closeWatcherJournalDatabase(test.fixture.journalRoot);
   const second = test.start();
   await second.supervisor.requestProgress(test.request);
-  await vi.waitFor(() => expect(test.queueStates()).toEqual(["finished"]), {
+  await vi.waitFor(() => expect(test.objectiveStates()).toEqual(["marked"]), {
     timeout: 20_000,
   });
   await waitForFaultProofSupervisorIdle(second.supervisor);
@@ -355,25 +305,49 @@ const resumeAfterRestart = async (busy: Busy) => {
 };
 
 describe("journal_busy holds the watcher and requeues its work in process", () => {
-  for (const busy of Object.keys(HELD_QUEUE_STATE) as Busy[])
+  for (const busy of BUSY_POINTS)
     it(`a busy database at ${busy} resumes as a restart does`, async () => {
       const inProcess = await resumeInProcess(busy);
       const restart = await resumeAfterRestart(busy);
       expect(inProcess).toEqual(restart);
-      expect(inProcess.queue).toEqual(["finished"]);
       expect(inProcess.alerts).toBe(0);
-      // A busy startup or start runs once; a busy run runs again; a busy
-      // finish takes the marker its verification wrote as final and does
-      // not verify the completed run again. Each reaches the durable finish
-      // and the objective marker.
+      // A busy startup runs once; a busy run runs again. Each reaches the
+      // objective marker.
       expect(inProcess).toMatchObject(
         {
           initialize: { runs: 1, verifications: 1 },
-          markStarted: { runs: 1, verifications: 1 },
           midRun: { runs: 2, verifications: 1 },
-          markFinished: { runs: 1, verifications: 1 },
         }[busy],
       );
       expect(inProcess.objectives).toEqual(["marked"]);
     }, 120_000);
+});
+
+describe("the proof-queue metrics after a requeue", () => {
+  it("count the jobs queued in process once the requeue dropped them", async () => {
+    const test = await setup();
+    const lock = armBusy(test, "midRun");
+    const wakes = vi.fn();
+    // The woken decision driver dispatches nothing: the objective waits.
+    const watcher = test.start(wakes);
+    const operations = createWatcherOperationsObservability({
+      hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
+      supervisor: watcher.supervisor,
+      launchScopeStatus: () => ({
+        installedCategoryCount: 54,
+        requiredCategoryCount: 54,
+      }),
+      retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
+      nowMs: () => 100_000n,
+    });
+    await watcher.supervisor.requestProgress(test.request);
+    await untilHeld(watcher);
+    lock.release();
+    await vi.waitFor(() => expect(wakes).toHaveBeenCalledOnce(), {
+      timeout: 40_000,
+    });
+    const metrics = operations.api.metrics();
+    expect(metrics.queuedProofCount).toBe("0");
+    expect(metrics.oldestQueuedProofAgeMs).toBeNull();
+  }, 120_000);
 });

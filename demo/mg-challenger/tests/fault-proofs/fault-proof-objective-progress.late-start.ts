@@ -44,7 +44,6 @@ export const registerLateStartTests = (setupScenario: typeof setup): void => {
         requiredCategoryCount: 1,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => supervisor.durableQueueStatus(),
       l1Readiness: test.readiness,
     });
     forward.sink = operations.sink;
@@ -135,7 +134,6 @@ export const registerLateStartTests = (setupScenario: typeof setup): void => {
         requiredCategoryCount: 1,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => supervisor.durableQueueStatus(),
       l1Readiness: test.readiness,
     });
     forward.sink = operations.sink;
@@ -191,7 +189,6 @@ export const registerLateStartTests = (setupScenario: typeof setup): void => {
             requiredCategoryCount: 1,
           }),
           retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-          durableProofQueueStatus: () => supervisor.durableQueueStatus(),
           l1Readiness: test.readiness,
         });
         forward.sink = operations.sink;

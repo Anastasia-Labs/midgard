@@ -51,10 +51,6 @@ const watcher = () => {
       installedCategoryCount: 54,
       requiredCategoryCount: 54,
     }),
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 0,
-      oldestQueuedAtMs: null,
-    }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
   });
   let sequence = 0;
