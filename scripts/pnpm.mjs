@@ -3,6 +3,11 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { pinnedPnpm } from "./contrib/pnpm.mjs";
 
+if (process.env.MIDGARD_PNPM_NO_SHIM === "1") {
+  console.error("Refusing recursive scripts/bin/pnpm invocation");
+  process.exit(1);
+}
+
 // Select the project before Corepack resolves packageManager. This also works
 // for bare pnpm calls inside registered generator and nested build recipes.
 const args = process.argv.slice(2);
