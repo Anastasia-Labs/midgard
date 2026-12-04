@@ -623,6 +623,16 @@
           "default": "./dist/da-stream-codec.cjs"
         }
       },
+      "./soft-feed": {
+        "import": {
+          "types": "./dist/soft-feed.d.ts",
+          "default": "./dist/soft-feed.js"
+        },
+        "require": {
+          "types": "./dist/soft-feed.d.cts",
+          "default": "./dist/soft-feed.cjs"
+        }
+      },
       "./da-compression": {
         "import": {
           "types": "./dist/da-compression.d.ts",
