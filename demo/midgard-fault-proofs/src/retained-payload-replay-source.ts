@@ -29,6 +29,7 @@ import type {
   RetainedDaPayloadSource,
   RetainedDaPayloadVerifier,
 } from "./transition-trace/fetch.admit-retained-da-provenance.js";
+import { DaLibp2pRetainedDaSource } from "./transition-trace/fetch.da-libp2p-retained-da-source.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
 import {
   isRetainedDaPayloadUnavailableError,
@@ -49,12 +50,17 @@ export type RetainedPayloadAvailability = Readonly<{
 
 const refuse = (reason: string) => ({ ok: false as const, reason });
 
-const admittedDaReaderSources = new WeakSet<RetainedDaPayloadSource>();
+const publicReplaySources = new WeakSet<RetainedDaPayloadSource>();
 
-/** True only for sources produced by `retainedPayloadReplaySource` over a modular `DaReader`. */
-export const isAdmittedDaReaderSource = (
+/**
+ * True for a concrete public libp2p source, and for a source produced by
+ * `retainedPayloadReplaySource` that reads only through a modular `DaReader`
+ * or through public sources.
+ */
+export const isPublicRetainedDaSource = (
   source: RetainedDaPayloadSource,
-): boolean => admittedDaReaderSources.has(source);
+): boolean =>
+  source instanceof DaLibp2pRetainedDaSource || publicReplaySources.has(source);
 
 const toDaChallengeStatus = (
   status: SDKCore.DaAvailabilityChallengeStatus | null,
@@ -243,8 +249,11 @@ export const retainedPayloadReplaySource = ({
       }
     },
   };
-  if (daReader !== undefined) {
-    admittedDaReaderSources.add(source);
+  if (
+    daReader !== undefined ||
+    (sources.length > 0 && sources.every(isPublicRetainedDaSource))
+  ) {
+    publicReplaySources.add(source);
   }
   return {
     sources: [source],

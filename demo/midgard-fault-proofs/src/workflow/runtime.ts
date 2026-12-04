@@ -1,8 +1,7 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
-import { isAdmittedDaReaderSource } from "../retained-payload-replay-source.js";
+import { isPublicRetainedDaSource } from "../retained-payload-replay-source.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "../transition-trace/fetch.da-libp2p-retained-da-source.js";
 import { bindWorkflowRunActuation } from "./actuation-permit.js";
 import type {
   WorkflowAdapterReadinessInput,
@@ -52,14 +51,7 @@ export type WorkflowRuntimeLoader = (input: {
 const admitPublicDaSources = (
   sources: readonly RetainedDaPayloadSource[],
 ): readonly RetainedDaPayloadSource[] => {
-  if (
-    sources.length === 0 ||
-    sources.some(
-      (source) =>
-        !(source instanceof DaLibp2pRetainedDaSource) &&
-        !isAdmittedDaReaderSource(source),
-    )
-  ) {
+  if (sources.length === 0 || !sources.every(isPublicRetainedDaSource)) {
     throw new Error(
       "production workflow runtime requires concrete public retained-DA libp2p sources",
     );
