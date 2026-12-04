@@ -97,7 +97,6 @@ export const createWatcherOperationsView = (
       reasons.push("fault_proof_objective_cleanup_failed");
     const holds = supervisor.journalDecisionMissing;
     reasons.push(...new Set(holds.map(watcherDecisionHoldReason)));
-    if (supervisor.journalBusy !== null) reasons.push("journal_busy");
     if (sourceReason !== null) reasons.push(sourceReason);
     const l1Readiness = Object.freeze(
       (input.l1Readiness?.() ?? []).map(({ reason, detail }) =>

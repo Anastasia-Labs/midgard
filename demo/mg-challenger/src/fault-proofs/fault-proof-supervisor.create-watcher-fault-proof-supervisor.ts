@@ -16,7 +16,6 @@ import type {
   UnsafeWatcherFaultProofSupervisorForTest,
   WatcherFaultProofJob,
   WatcherFaultProofSupervisor,
-  WatcherJournalBusyRequeue,
 } from "./fault-proof-supervisor.validate-job.js";
 
 /** A deadline alert's headroom: the longest single-stage deadline. */
@@ -49,9 +48,6 @@ export const createWatcherFaultProofSupervisor = (input: {
     >;
   /** The follower-store pins that hold open objectives' L1 history. */
   readonly proofRetention: WatcherProofRetention;
-  /** A decision-driver pass after the in-process requeue after
-   * journal_busy; the runtime always passes it. */
-  readonly journalBusyRequeue?: WatcherJournalBusyRequeue;
   /** The pass over our own threads each admitted observation is followed by. */
   readonly ownThreadSweep?: () => Promise<void>;
   /** The process's proof-materials roster. */
@@ -69,9 +65,6 @@ export const createWatcherFaultProofSupervisor = (input: {
     nowMs: Date.now,
     exposeUnsafeRunnerForTest: false,
     proofRetention: input.proofRetention,
-    ...(input.journalBusyRequeue === undefined
-      ? {}
-      : { journalBusyRequeue: input.journalBusyRequeue }),
     ...(input.ownThreadSweep === undefined
       ? {}
       : { ownThreadSweep: input.ownThreadSweep }),

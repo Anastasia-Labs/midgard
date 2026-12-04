@@ -130,15 +130,6 @@ export type WatcherFaultProofSupervisorStatus = Readonly<{
    * (their rows stay): every admission retries the removal, and readiness
    * reports fault_proof_objective_cleanup_failed until it succeeds. */
   objectiveCleanupFailures: readonly WatcherProofCleanupFailure[];
-  /** A busy or locked database the supervisor holds on, or null: readiness
-   * reports journal_busy until the in-process requeue after its backoff. */
-  journalBusy: string | null;
-}>;
-
-/** What the runtime does after the in-process requeue after journal_busy. */
-export type WatcherJournalBusyRequeue = Readonly<{
-  /** Asks the decision driver for a pass, which dispatches the work again. */
-  wake(): void;
 }>;
 
 export type WatcherFaultProofSupervisor = Readonly<{

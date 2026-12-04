@@ -9,7 +9,6 @@ import {
   computeFraudProofWorkflowId,
   FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
 } from "@al-ft/midgard-fault-proofs/workflow/identity";
-import { isSqliteBusyError } from "@al-ft/midgard-fault-proofs/workflow/sqlite-busy";
 import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
@@ -47,10 +46,8 @@ import {
   type WatcherFaultProofJob,
   type WatcherFaultProofSupervisor,
   type WatcherFaultProofSupervisorStatus,
-  type WatcherJournalBusyRequeue,
 } from "./fault-proof-supervisor.validate-job.js";
 import { isWatcherProofDecisionMissingError } from "./watcher-decision-hold.js";
-import { createWatcherJournalBusyHold } from "./watcher-journal-busy.js";
 import {
   isWatcherJournalCapacityError,
   isWatcherJournalIntegrityError,
@@ -104,8 +101,6 @@ export const createSupervisor = (input: {
   readonly exposeUnsafeRunnerForTest: boolean;
   /** Holds each open objective's L1 history past k. */
   readonly proofRetention?: WatcherProofRetention;
-  /** What a fresh process does after requeueing work after journal_busy. */
-  readonly journalBusyRequeue?: WatcherJournalBusyRequeue;
   /** A bounded pass over our own threads, run by the pump once the jobs an
    * admitted observation queued are drained; its failure is its own. */
   readonly ownThreadSweep?: () => Promise<void>;
@@ -147,64 +142,62 @@ export const createSupervisor = (input: {
   });
   const jobInProcess = (objective: Objective): boolean =>
     [jobs, transportRetries].some((held) => held.has(objectiveKey(objective)));
-  const createAuthority = () =>
-    createWatcherFaultProofProgressAuthority({
-      journalRoot: input.journalRoot,
-      hubOraclePolicyId: input.hubOraclePolicyId,
-      categories,
-      authenticationKey: input.queueAuthenticationKey,
-      retention: input.proofRetention,
-      // Its header left the queue: whether our removal landed is the chain's
-      // to say (the completion check of `observeAtMaturity`).
-      departure: async ({ decision, actuationPermit, rollbackGeneration }) => {
-        const job = {
-          mode: "resume",
-          category: decision.category as WatcherInstalledWorkflowCategory,
-          headerHash: decision.headerHash,
-          decisionDigest: decision.decisionDigest,
-          rollbackGeneration,
-          deadline: null,
-        } as const;
-        const verification = await verifyCompleted({ job, actuationPermit });
-        if (verification.kind === "applicable") {
-          const { terminal } = verification;
-          if (terminal !== undefined)
-            sweeps.verified({ job, actuationPermit, terminal });
-          return {
-            kind: "final",
-            verified: verifiedCompletion(
-              input.hubOraclePolicyId,
-              job,
-              verification,
-            ),
-          };
-        }
-        if (verification.kind === "retryable") return { kind: "unknown" };
-        if (LANDED_AWAITING_FINALITY.has(verification.reason))
-          return { kind: "landed" };
+  const progressAuthority = createWatcherFaultProofProgressAuthority({
+    journalRoot: input.journalRoot,
+    hubOraclePolicyId: input.hubOraclePolicyId,
+    categories,
+    authenticationKey: input.queueAuthenticationKey,
+    retention: input.proofRetention,
+    // Its header left the queue: whether our removal landed is the chain's
+    // to say (the completion check of `observeAtMaturity`).
+    departure: async ({ decision, actuationPermit, rollbackGeneration }) => {
+      const job = {
+        mode: "resume",
+        category: decision.category as WatcherInstalledWorkflowCategory,
+        headerHash: decision.headerHash,
+        decisionDigest: decision.decisionDigest,
+        rollbackGeneration,
+        deadline: null,
+      } as const;
+      const verification = await verifyCompleted({ job, actuationPermit });
+      if (verification.kind === "applicable") {
+        const { terminal } = verification;
+        if (terminal !== undefined)
+          sweeps.verified({ job, actuationPermit, terminal });
         return {
-          kind: NOT_LANDED.has(verification.reason) ? "absent" : "unknown",
+          kind: "final",
+          verified: verifiedCompletion(
+            input.hubOraclePolicyId,
+            job,
+            verification,
+          ),
         };
-      },
-      onDepartureStep: (decision, rollbackGeneration, step) => {
-        if (step === "completed") sweeps.completed(decision);
-        input.dependencies.departureStep?.({
-          category: decision.category as WatcherInstalledWorkflowCategory,
-          headerHash: decision.headerHash,
-          decisionDigest: decision.decisionDigest,
-          rollbackGeneration,
-          step,
-        });
-      },
-      onObjectiveSettled: (objective) => {
-        openDeadlines.settled(objective, progressAuthority.decisionHolds());
-        dropRetry(objectiveKey(objective)); // nothing drives it again
-        input.dependencies.objectiveSettled?.(objective);
-      },
-      proofMaterials: input.dependencies.proofMaterials,
-      jobInProcess,
-    });
-  let progressAuthority = createAuthority();
+      }
+      if (verification.kind === "retryable") return { kind: "unknown" };
+      if (LANDED_AWAITING_FINALITY.has(verification.reason))
+        return { kind: "landed" };
+      return {
+        kind: NOT_LANDED.has(verification.reason) ? "absent" : "unknown",
+      };
+    },
+    onDepartureStep: (decision, rollbackGeneration, step) => {
+      if (step === "completed") sweeps.completed(decision);
+      input.dependencies.departureStep?.({
+        category: decision.category as WatcherInstalledWorkflowCategory,
+        headerHash: decision.headerHash,
+        decisionDigest: decision.decisionDigest,
+        rollbackGeneration,
+        step,
+      });
+    },
+    onObjectiveSettled: (objective) => {
+      openDeadlines.settled(objective, progressAuthority.decisionHolds());
+      dropRetry(objectiveKey(objective)); // nothing drives it again
+      input.dependencies.objectiveSettled?.(objective);
+    },
+    proofMaterials: input.dependencies.proofMaterials,
+    jobInProcess,
+  });
   let progressSerial: Promise<unknown> = Promise.resolve();
   let authorityEpoch = 0;
   if (
@@ -329,11 +322,11 @@ export const createSupervisor = (input: {
   // validation failure from becoming an unhandled rejection before mounting.
   void done.catch(() => undefined);
 
-  // A refused journal (`journal_integrity`), one that could not be opened
-  // (`journal_unavailable`) or a busy database (`journal_busy`) holds the
-  // watcher unready and never fails the process, as does an objective past
-  // its maturity with nothing landed (`fault_proof_start_deadline_passed`);
-  // every other failure blocks it.
+  // A refused journal (`journal_integrity`) or one that could not be opened
+  // (`journal_unavailable`) holds the watcher unready and never fails the
+  // process, as does an objective past its maturity with nothing landed
+  // (`fault_proof_start_deadline_passed`); every other failure, a busy
+  // database included, blocks it and the process exits.
   const block = (error: unknown, job: WatcherFaultProofJob | null): Error => {
     const normalized =
       error instanceof Error ? error : new Error(String(error));
@@ -343,10 +336,6 @@ export const createSupervisor = (input: {
       isWatcherProofDecisionMissingError(error)
     )
       return normalized;
-    if (isSqliteBusyError(error)) {
-      if (phase === "accepting") busy.hold(normalized);
-      return normalized;
-    }
     if (phase !== "blocked" && phase !== "closed") {
       phase = "blocked";
       blockedJob = job;
@@ -354,35 +343,6 @@ export const createSupervisor = (input: {
     }
     return normalized;
   };
-  // The statement that met a busy database committed nothing. Rebuild from
-  // durable state as a fresh process does: drop in-memory entries, reopen the
-  // queue and authority, sweep funding while no job runs, then dispatch.
-  const busy = createWatcherJournalBusyHold({
-    requeue: async () => {
-      const reset = progressSerial.then(async () => {
-        await pump;
-        await serializeSchedule(async () => {
-          authorityEpoch += 1;
-          for (const entry of queue.splice(0))
-            entry.reject(
-              new Error("fault-proof job requeued after journal_busy"),
-            );
-          for (const key of transportRetries.keys()) dropRetry(key);
-          jobs.clear();
-          pendingUpdates.clear();
-          processedContexts.clear();
-          activeJob = null;
-          activeInvocationPermit = null;
-          recovered = false;
-          progressAuthority = createAuthority();
-        });
-      });
-      progressSerial = reset.catch(() => undefined);
-      await reset;
-    },
-    resumed: () => input.journalBusyRequeue?.wake(),
-  });
-
   const now = supervisorClock(input.nowMs);
   const remainingSafeStartMs = (job: WatcherFaultProofJob): bigint =>
     BigInt(job.deadline!.latestSafeStartAtMs) - BigInt(now());
@@ -495,9 +455,7 @@ export const createSupervisor = (input: {
         failure = block(error, job);
       }
     }
-    // A failed run blocks the supervisor (exit failed closed), or, on a busy
-    // database, holds it until the in-process requeue.
-    if (failure === undefined) busy.committed();
+    // A failed run blocks the supervisor (exit failed closed).
     await serializeSchedule(async () => {
       activeJob = null;
       activeInvocationPermit = null;
@@ -557,17 +515,12 @@ export const createSupervisor = (input: {
     pump = Promise.resolve().then(async () => {
       try {
         for (;;) {
-          while (queue.length > 0 && busy.reason() === null) {
+          while (queue.length > 0) {
             queue.sort(comparePending);
             const entry = queue.shift()!;
             await runPending(entry);
           }
-          if (
-            !(sweepDue || tipDue) ||
-            queue.length > 0 ||
-            busy.reason() !== null
-          )
-            break;
+          if (!(sweepDue || tipDue) || queue.length > 0) break;
           const atTip = tipDue;
           sweepDue = tipDue = false;
           if (phase === "accepting")
@@ -594,9 +547,6 @@ export const createSupervisor = (input: {
       categories,
       !input.exposeUnsafeRunnerForTest,
     );
-    // Held work is requeued from durable state once the hold clears.
-    if (busy.reason() !== null)
-      return { completion: Promise.resolve(undefined) };
     const key = objectiveKey(job);
     const existing = jobs.get(key);
     if (existing !== undefined) {
@@ -790,7 +740,7 @@ export const createSupervisor = (input: {
       const operation = progressSerial.then(async () => {
         if (phase === "blocked" || phase === "closed")
           throw new Error(`watcher fault-proof supervisor is ${phase}`);
-        if (epoch !== authorityEpoch || busy.reason() !== null) return;
+        if (epoch !== authorityEpoch) return;
         try {
           const contexts = await progressAuthority.admit(request);
           if (epoch !== authorityEpoch) return;
@@ -823,9 +773,7 @@ export const createSupervisor = (input: {
           ensurePump();
         } catch (error) {
           if (input.dependencies.isActuationRevokedError(error)) return;
-          const failure = block(error, null);
-          if (busy.reason() !== null && isSqliteBusyError(error)) return;
-          throw failure;
+          throw block(error, null);
         }
       });
       progressSerial = operation.catch(() => undefined);
@@ -918,13 +866,11 @@ export const createSupervisor = (input: {
           ...progressAuthority.decisionHolds(),
         ]),
         objectiveCleanupFailures: progressAuthority.cleanupFailures(),
-        journalBusy: busy.reason(),
       });
     },
     close: async () => {
       if (phase === "closed") return;
       if (phase === "accepting") phase = "closing";
-      busy.close();
       for (const retry of transportRetries.values())
         if (retry.timer !== undefined) clearTimeout(retry.timer);
       await progressSerial;

@@ -20,7 +20,6 @@ export const supervisor = () => {
     journalCapacity: false,
     journalDecisionMissing: [],
     objectiveCleanupFailures: [],
-    journalBusy: null,
   });
   return {
     runtime: Object.freeze({

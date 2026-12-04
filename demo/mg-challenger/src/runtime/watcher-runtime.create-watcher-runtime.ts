@@ -281,7 +281,6 @@ export const startWatcherRuntime = async (
       queueAuthenticationKey: rollbackAuthenticationKey,
       execution,
       proofRetention: activeFollower.proofRetention,
-      journalBusyRequeue: { wake: () => decisionDriver?.wake() },
       ownThreadSweep: ownThreads.pass,
       proofMaterials: faultProofApplication.proofMaterials,
       sweepProofMaterials: async ({ job, ...sweep }) =>

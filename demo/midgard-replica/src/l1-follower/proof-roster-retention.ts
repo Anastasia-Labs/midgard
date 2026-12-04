@@ -31,8 +31,7 @@ export type WatcherProofRosterRetention = Readonly<{
  * A pass is at tip when an admission reaches its final return while the
  * follower reports `atTip`, over an observation whose block is at or above
  * the height where the follower first reported `atTip` in this process. The
- * floor is then lifted and stays lifted for the process, whatever authority
- * admits later: a journal-busy requeue re-creates the authority, never this.
+ * floor is then lifted and stays lifted for the process.
  * Process memory only: a restart holds the floor again until its own first
  * pass at tip. Its lag is a follower degradation while it holds.
  */

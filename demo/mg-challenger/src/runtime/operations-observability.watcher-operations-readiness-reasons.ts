@@ -32,10 +32,6 @@ export const WATCHER_OPERATIONS_READINESS_REASONS = Object.freeze([
    * `supervisor.objectiveCleanupFailures` lists each with its failure. Every
    * admission retries; clears once the removal succeeds. */
   "fault_proof_objective_cleanup_failed",
-  /** A journal database was busy or locked past its timeout;
-   * `supervisor.journalBusy` names the failure. The work is requeued in
-   * process from durable state after a 1-30 s backoff; clears then. */
-  "journal_busy",
 ] as const);
 
 export type WatcherOperationsReadinessReason =

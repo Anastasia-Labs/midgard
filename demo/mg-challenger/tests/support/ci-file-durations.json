@@ -75,8 +75,6 @@
     "tests/fault-proofs/fault-proof-supervisor-runner-completion.test.ts": 0.8,
     "tests/fault-proofs/fault-proof-supervisor.test.ts": 1.5,
     "tests/fault-proofs/fault-reconciliation-recovery.test.ts": 0.9,
-    "tests/fault-proofs/journal-busy-requeue.test.ts": 69.5,
-    "tests/fault-proofs/journal-retry-failure-class.test.ts": 0.1,
     "tests/fault-proofs/published-deposit-trace-live-tail.test.ts": 24.8,
     "tests/fault-proofs/replayed-ledger-local-fault-bound.test.ts": 1.8,
     "tests/fault-proofs/replayed-ledger.test.ts": 0.9,

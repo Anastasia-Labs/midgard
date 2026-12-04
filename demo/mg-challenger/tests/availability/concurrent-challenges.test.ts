@@ -697,7 +697,6 @@ describe("the DA bond pool is read every reconciliation and never blocks", () =>
           journalIntegrity: null,
           journalUnavailable: null,
           journalDecisionMissing: [],
-          journalBusy: null,
           objectiveCleanupFailures: [],
         }),
       } as unknown as WatcherFaultProofSupervisor,

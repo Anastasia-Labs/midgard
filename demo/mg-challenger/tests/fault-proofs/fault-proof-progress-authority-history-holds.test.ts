@@ -12,10 +12,7 @@ import {
   createWatcherProofRetention,
   type WatcherProofRetention,
 } from "@al-ft/midgard-replica/l1-follower";
-import {
-  createWatcherProofRosterRetention,
-  WATCHER_PROOF_ROSTER_FLOOR,
-} from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherProofRosterRetention } from "@al-ft/midgard-replica/l1-follower";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-objective-table.js";
@@ -39,7 +36,7 @@ import {
   type Removed,
   removedHeader,
 } from "../support/proof-retention-removed-header.js";
-import { advance, floorLagsOf, reportAtTip } from "../support/proof-roster.js";
+import { reportAtTip } from "../support/proof-roster.js";
 import {
   journalDirectory,
   recordObjectives,
@@ -209,35 +206,6 @@ describe("startup forgets the rows and releases no hold", () => {
     expect([...((await captured(r)) ?? [])].sort()).toEqual(
       [r.commitHash, r.removalHash].sort(),
     );
-  });
-
-  it("re-created mid-process (a journal-busy requeue), initializes again releasing nothing, and the floor stays lifted", async () => {
-    const r = await removedHeader({
-      pin: true,
-      resolveAtIngest: true,
-      roster: createWatcherProofRosterRetention(),
-    });
-    const journalRoot = await journalOver(r);
-    // The first pass at tip lifts the floor; the removal is one block deep,
-    // so the hold nothing owns any more is kept.
-    expect(
-      await admitAtTip(r, authorityOver(journalRoot, r.retention)),
-    ).toEqual([]);
-    expect(r.roster.lifted()).toBe(true);
-    expect(await r.retention.pinned()).toEqual([r.target]);
-
-    const requeued = authorityOver(journalRoot, r.retention);
-    expect(await admitOffChain(requeued)).toEqual([]);
-    expect(await r.retention.pinned()).toEqual([r.target]);
-    expect(r.roster.lifted()).toBe(true);
-    expect((await floorLagsOf(r)).map(({ floor }) => floor)).not.toContain(
-      WATCHER_PROOF_ROSTER_FLOOR,
-    );
-
-    // Its own pass at tip releases the hold once the departure is deep.
-    await advance(r, K + 1);
-    expect(await admitAtTip(r, requeued)).toEqual([]);
-    expect(await r.retention.pinned()).toEqual([]);
   });
 });
 
