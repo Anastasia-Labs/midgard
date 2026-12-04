@@ -79,7 +79,7 @@ describe("buildMgNodeConfigFromManifest", () => {
     writeFileSync(
       daManifestPath,
       JSON.stringify({
-        deployment_fingerprint: "ab".repeat(32),
+        deployment: { fingerprint: hash28("01") },
         public_retained_da: {
           peer_id: "12D3KooWExample",
           announce_multiaddrs: ["/ip4/127.0.0.1/tcp/7100/p2p/12D3KooWExample"],
@@ -126,7 +126,6 @@ describe("buildMgNodeConfigFromManifest", () => {
       hubOracleOneShotTxHash: "dd".repeat(32),
       hubOracleOneShotIndex: 1,
     });
-    expect(cfg.deploymentFingerprint).toBe("ab".repeat(32));
     expect(cfg.daPeers).toEqual([
       {
         identity: "public-retained-da",

@@ -54,7 +54,6 @@ export type MgNodeConfigFile = Readonly<{
   minFeeA?: string | number;
   minFeeB?: string | number;
   maxSubmitTxCborBytes?: number;
-  deploymentFingerprint?: string;
   da?: DeploymentManifestDa;
   celestiaRpcUrl?: string;
   celestiaAuthToken?: string;
@@ -219,21 +218,13 @@ export const readNetworkMagicFromNodeConfig = (
 
 export const readDaManifestPeers = (
   daManifestPath: string,
-): {
-  readonly deploymentFingerprint?: string;
-  readonly daPeers: readonly ReplicaPublicDaPeer[];
-} => {
+): readonly ReplicaPublicDaPeer[] => {
   const raw = JSON.parse(readFileSync(daManifestPath, "utf8")) as {
-    deployment_fingerprint?: unknown;
     public_retained_da?: {
       peer_id?: unknown;
       announce_multiaddrs?: readonly unknown[];
     };
   };
-  const deploymentFingerprint =
-    typeof raw.deployment_fingerprint === "string"
-      ? raw.deployment_fingerprint
-      : undefined;
   const daPeers: ReplicaPublicDaPeer[] = [];
   const multiaddr = raw.public_retained_da?.announce_multiaddrs?.find(
     (entry): entry is string => typeof entry === "string" && entry.length > 0,
@@ -245,8 +236,5 @@ export const readDaManifestPeers = (
         : peerIdFromMultiaddr(multiaddr);
     daPeers.push({ identity: "public-retained-da", peerId, multiaddr });
   }
-  return {
-    ...(deploymentFingerprint === undefined ? {} : { deploymentFingerprint }),
-    daPeers,
-  };
+  return daPeers;
 };

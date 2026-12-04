@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { parseL1Origin } from "@al-ft/midgard-core/l1-origin";
-import type { ReplicaPublicDaPeer } from "@al-ft/midgard-replica";
 import type { Network } from "@lucid-evolution/lucid";
 
 import {
@@ -245,11 +244,10 @@ export const buildMgNodeConfigFromManifest = (
 
   const daManifestPath =
     overrides.daManifestPath ?? env.MIDGARD_DEPLOYMENT_MANIFEST_PATH;
-  const fromDaManifest = daManifestPath
-    ? readDaManifestPeers(daManifestPath)
-    : { daPeers: [] as readonly ReplicaPublicDaPeer[] };
-  const explicitPeers = (overrides.daPeers ?? []).map(parseDaPeerSpec);
-  const daPeers = [...explicitPeers, ...fromDaManifest.daPeers];
+  const daPeers = [
+    ...(overrides.daPeers ?? []).map(parseDaPeerSpec),
+    ...(daManifestPath ? readDaManifestPeers(daManifestPath) : []),
+  ];
   const celestiaRpcUrl =
     overrides.celestiaRpcUrl ??
     env.CELESTIA_RPC_URL ??
@@ -349,9 +347,6 @@ export const buildMgNodeConfigFromManifest = (
       : {}),
     ...(minFeeA === undefined ? {} : { minFeeA }),
     ...(minFeeB === undefined ? {} : { minFeeB }),
-    ...(fromDaManifest.deploymentFingerprint === undefined
-      ? {}
-      : { deploymentFingerprint: fromDaManifest.deploymentFingerprint }),
     ...(raw.da === undefined ? {} : { da: raw.da }),
     ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),
