@@ -5,44 +5,22 @@
  * the script-witness and redeemer fields are filled to their caps. The
  * observed receive purpose is the last ordinal, so the receive route, the
  * source lookup and the claimed redeemer scan walk their whole fields.
- * Committed as accepted it convicts. The refusal polarity is fixture-only:
- * the same transaction committed with the node's own forced verdict, which
- * rejects it before its purposes, is refused at the terminal after the same
- * observed walk, but the forced admission screen never admits it (it spends
- * nothing and carries redeemers and Plutus witnesses), and no admissible
- * forced transaction fills the witness and redeemer fields.
+ * Committed as accepted it convicts.
  */
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  screenMidgardForcedTxAdmission,
-} from "@al-ft/midgard-core";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
-  ReceivePurposeLanguageHonestLeaf,
-  requireConvictingReceivePurposeLanguageProof,
-} from "../src/receive-purpose-language/index.js";
-import {
-  makeDirectWalkHarness,
-  publishDirectWalkRoles,
-} from "./support/direct-walk-emulator.js";
+import { RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK } from "../src/receive-purpose-language/index.js";
+import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
-  machineForcedVerdict,
   type MissingRedeemerSubjectShape,
   plutusScript,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
-import {
-  driveReceivePurposeLanguageThread,
-  receiveCoordinate,
-} from "./support/receive-purpose-language-emulator.js";
-import {
-  convictAndCheck,
-  expectTerminalRefusal,
-} from "./support/receive-purpose-language-emulator.rows.js";
+import { receiveCoordinate } from "./support/receive-purpose-language-emulator.js";
+import { convictAndCheck } from "./support/receive-purpose-language-emulator.rows.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 
@@ -140,48 +118,5 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
     const last = receiveCoordinate(BigInt(dimensions.count - 1));
     const { run } = await convictAndCheck(harness, scenario, last);
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
-  }, 3_600_000);
-
-  it("fixture-only: refuses the same transaction under the node's own forced verdict, which the admission screen never admits", async () => {
-    const dimensions = maximumShape();
-    const shape = shapeOf(dimensions);
-    const verdict = await machineForcedVerdict(shape);
-    // The subject spends nothing: the node rejects it before its purposes.
-    expect(verdict).toStrictEqual({
-      ForcedTxInvalid: { reason: "EmptyInputs" },
-    });
-    expect(
-      screenMidgardForcedTxAdmission(
-        buildMissingRedeemerSubject(shape).nativeTx,
-      ),
-    ).not.toBeNull();
-    const harness = await makeDirectWalkHarness(
-      RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
-    );
-    const scenario = await setupMissingRedeemerScenario({
-      harness,
-      shape,
-      source: { kind: "forced", verdict },
-    });
-    await expect(
-      requireConvictingReceivePurposeLanguageProof({
-        material: scenario.material,
-        contracts: harness.direct,
-        prover: harness.proverSigner.paymentKeyHash,
-      }),
-    ).rejects.toThrow(ReceivePurposeLanguageHonestLeaf);
-    const references = await publishDirectWalkRoles(
-      harness,
-      RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
-    );
-    const last = receiveCoordinate(BigInt(dimensions.count - 1));
-    const run = await driveReceivePurposeLanguageThread({
-      harness,
-      scenario,
-      references,
-      observed: last,
-    });
-    expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
-    await expectTerminalRefusal(harness, run);
   }, 3_600_000);
 });

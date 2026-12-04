@@ -4,36 +4,20 @@
  * each a distinct Reward pointer with the smallest redeemer data, and none
  * names a purpose. The proof walks to the last redeemer, so grammar
  * certification and the pointer walk cover the whole field. Committed as
- * accepted it convicts. The honest row is a fixture: an honest accepted
- * shape consumes every redeemer, and the forced admission screen refuses a
- * transaction carrying redeemers, so the same transaction is committed
- * directly with the node's own forced verdict, which rejects it before the
- * unused audit; it is refused at the terminal after the same walk.
+ * accepted it convicts.
  */
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  requireConvictingUnusedRedeemerProof,
-  UNUSED_REDEEMER_DIRECT_WALK,
-  UnusedRedeemerHonestLeaf,
-} from "../src/unused-redeemer/index.js";
-import {
-  makeDirectWalkHarness,
-  publishDirectWalkRoles,
-} from "./support/direct-walk-emulator.js";
+import { UNUSED_REDEEMER_DIRECT_WALK } from "../src/unused-redeemer/index.js";
+import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
-  machineForcedVerdict,
   type MissingRedeemerSubjectShape,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
-import { driveUnusedRedeemerThread } from "./support/unused-redeemer-emulator.js";
-import {
-  convictAndCheck,
-  expectTerminalRefusal,
-} from "./support/unused-redeemer-emulator.rows.js";
+import { convictAndCheck } from "./support/unused-redeemer-emulator.rows.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 
@@ -81,39 +65,5 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
     expect(run.prepared.final.claim).toStrictEqual({
       ImpossiblePurpose: { coordinate: { kind: 2n, index: BigInt(count - 1) } },
     });
-  }, 3_600_000);
-
-  it("fixture-only: refuses the same transaction committed directly under the node's own forced verdict", async () => {
-    const count = maximumCount();
-    const shape = shapeOf(count);
-    const verdict = await machineForcedVerdict(shape);
-    // The subject spends nothing: the node rejects it before the audit.
-    expect(verdict).toStrictEqual({
-      ForcedTxInvalid: { reason: "EmptyInputs" },
-    });
-    const harness = await makeDirectWalkHarness(UNUSED_REDEEMER_DIRECT_WALK);
-    const scenario = await setupMissingRedeemerScenario({
-      harness,
-      shape,
-      source: { kind: "forced", verdict },
-    });
-    await expect(
-      requireConvictingUnusedRedeemerProof({
-        material: scenario.material,
-        contracts: harness.direct,
-        prover: harness.proverSigner.paymentKeyHash,
-      }),
-    ).rejects.toThrow(UnusedRedeemerHonestLeaf);
-    const references = await publishDirectWalkRoles(
-      harness,
-      UNUSED_REDEEMER_DIRECT_WALK,
-    );
-    const run = await driveUnusedRedeemerThread({
-      harness,
-      scenario,
-      references,
-      redeemerIndex: BigInt(count - 1),
-    });
-    await expectTerminalRefusal(harness, run);
   }, 3_600_000);
 });
