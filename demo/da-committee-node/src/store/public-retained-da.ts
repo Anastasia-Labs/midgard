@@ -46,16 +46,6 @@ type StoredRecordRow = {
   readonly payload_cbor?: Buffer | Uint8Array | null;
 };
 
-/**
- * The only tables the public reader's role may read. It must hold no
- * privilege on any other table in the database, the L1 follower's and the
- * committee's private tables included.
- */
-export const PUBLIC_RETAINED_DA_TABLES = Object.freeze([
-  "committee_da_payloads",
-  "committee_state_queue_headers",
-] as const);
-
 export type PublicRetainedDaPoolClient = {
   query<T extends Record<string, unknown> = Record<string, unknown>>(
     query: string,
