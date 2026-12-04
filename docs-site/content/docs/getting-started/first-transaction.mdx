@@ -23,9 +23,10 @@ which is the deposit's validity upper bound plus the profile's `event_wait_ms`
 address and supply your funded user seed through `USER_SEED_PHRASE`; do not
 use an operator or reference-script wallet for this tutorial. If the command is
 interrupted or exits 75 (pending), rerun it with the same
-`DEPOSIT_SUBMISSION_ID`: the rerun follows the transaction already signed. The
-loop waits at most 20 minutes for the node to report the deposit projected, and
-the last line fails if it never does. These reads are served by mg-node,
+`DEPOSIT_SUBMISSION_ID`: the rerun follows the transaction already signed.
+`--wait` then polls the node's `/deposit-status` for up to 20 minutes until it
+reports the deposit projected; if it never does, the command exits 75 and a
+rerun with the same id waits again. These reads are served by mg-node,
 started from `demo/mg-sequencer` with
 `docker compose --profile mg-node up -d mg-node` and `MG_NODE_CONFIG_FILE`
 pointing at an mg-node config JSON. From `demo/mg-sequencer`:
@@ -41,18 +42,9 @@ DEPOSIT_EVENT_ID="$(node ../midgard-user-cli/dist/cli.js deposit --json \
   --l2-address "$USER_L2_ADDRESS" \
   --lovelace 10000000 \
   --wallet-seed-phrase-env USER_SEED_PHRASE \
+  --wait --node-endpoint http://127.0.0.1:3002 \
   | jq -r '.eventId // empty')"
 test -n "$DEPOSIT_EVENT_ID"
-DEPOSIT_STATUS=""
-for attempt in $(seq 1 80); do
-  DEPOSIT_STATUS="$(curl -fsS \
-    "http://127.0.0.1:3002/deposit-status?eventId=$DEPOSIT_EVENT_ID" \
-    | jq -r '.status')" || DEPOSIT_STATUS=""
-  case "$DEPOSIT_STATUS" in projected | consumed) break ;; esac
-  sleep 15
-done
-echo "deposit status: $DEPOSIT_STATUS"
-case "$DEPOSIT_STATUS" in projected | consumed) ;; *) false ;; esac
 ```
 
 Before building a spend, wait for the deposit block to be committed and merged;

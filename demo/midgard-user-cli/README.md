@@ -73,6 +73,15 @@ runs out, the transaction in flight stays recorded and the command exits 75.
 | `--asset <policyId.assetName:amount>` | an additional asset; repeat for more (hex policy and name) |
 | `--l2-datum <cbor>`                   | Plutus data CBOR attached to the L2 output                 |
 | `--structural-lovelace <n>`           | ADA kept apart from the deposited value; quoted if omitted |
+| `--wait`                              | then wait until the node reports the deposit projected     |
+| `--node-endpoint <url>`               | with `--wait`, an mg-node public HTTP API                  |
+| `--wait-timeout-ms <ms>`              | with `--wait`, how long to wait; default 20 minutes        |
+
+With `--wait`, once the deposit lands the tool polls the node's
+`GET /deposit-status` every 15 s until it reports the deposit `projected` (or
+already `consumed`), and adds `depositStatus` to the printed outcome. When
+the wait runs out it exits 75; a rerun with the same `--submission-id`
+follows the landed deposit and waits again.
 
 ### `withdraw`
 

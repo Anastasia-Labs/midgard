@@ -229,6 +229,74 @@ describe("midgard-user deposit", () => {
   );
 });
 
+describe("midgard-user deposit --wait", () => {
+  /** A node whose `/deposit-status` answers each poll with the next of
+   * `answers` (a status, or an HTTP error code), repeating the last. */
+  const depositStatusNode = (answers: readonly (string | number)[]) => {
+    const requested: string[] = [];
+    const fetch = (async (url: URL) => {
+      requested.push(url.toString());
+      const answer = answers[Math.min(requested.length, answers.length) - 1];
+      return typeof answer === "number"
+        ? new Response("{}", { status: answer })
+        : Response.json({ status: answer });
+    }) as unknown as typeof globalThis.fetch;
+    return { requested, fetch };
+  };
+  const waitArgs = (submissionId: string) => [
+    ...depositArgs(submissionId),
+    "--wait",
+    "--node-endpoint",
+    "http://node.test:3002/",
+    "--wait-timeout-ms",
+    "60000",
+  ];
+
+  it(
+    "lands the deposit, then polls the node until it reports it projected",
+    async () => {
+      const node = depositStatusNode([404, "awaiting", "projected"]);
+      const result = await harness.run(waitArgs("wait"), {
+        recordDir: tempDirectory("deposit-wait"),
+        overrides: { fetch: node.fetch },
+      });
+      expect(result.stderr).not.toContain("midgard-user:");
+      expect(result.code).toBe(0);
+      const printed = printedJson(result.stdout) as { eventId: string };
+      expect(printed).toMatchObject({ depositStatus: "projected" });
+      expect(node.requested).toEqual(
+        Array(3).fill(
+          `http://node.test:3002/deposit-status?eventId=${printed.eventId}`,
+        ),
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "exits 75 when the node never projects it, and a rerun waits again",
+    async () => {
+      const root = tempDirectory("deposit-wait-timeout");
+      const pending = await harness.run(waitArgs("wait-timeout"), {
+        recordDir: root,
+        overrides: { fetch: depositStatusNode(["awaiting"]).fetch },
+      });
+      expect(pending.code).toBe(75);
+      expect(pending.stderr).toContain("projected within 60000 ms");
+      const rerun = await harness.run(waitArgs("wait-timeout"), {
+        recordDir: root,
+        overrides: { fetch: depositStatusNode(["consumed"]).fetch },
+      });
+      expect(rerun.code).toBe(0);
+      expect(printedOutcome(rerun.stdout)).toMatchObject({
+        attempts: 1,
+        depositStatus: "consumed",
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describe("midgard-user deposit through Kupmios", () => {
   let server: Server;
   let kupoUrl: string;

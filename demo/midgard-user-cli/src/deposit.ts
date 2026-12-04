@@ -1,9 +1,13 @@
-/** `midgard-user deposit`: one deposit, landed or resumed by submission id. */
+/**
+ * `midgard-user deposit`: one deposit, landed or resumed by submission id;
+ * with `--wait`, then until the node reports it in the L2 ledger.
+ */
 import {
   type SubmitDepositConfig,
   submitDepositProgram,
   userSubmissionIntentHash,
   type UserSubmissionOutcome,
+  UserSubmissionPending,
 } from "@al-ft/midgard-sdk/users";
 
 import { type UserCliDeps } from "./deps.js";
@@ -15,7 +19,9 @@ import {
   parseLovelace,
   parseOptionalDataHex,
   parseOptionalLovelace,
+  parsePositiveMs,
   parseSubmissionId,
+  refuse,
 } from "./options.js";
 import { readIntent, requireSameIntent } from "./record-store.js";
 import { resolveSeedPhrase, seedSourceOf, walletOf } from "./seed.js";
@@ -32,6 +38,49 @@ export type DepositOptions = SubmitOptions & {
   readonly asset: readonly string[];
   readonly l2Datum?: string;
   readonly structuralLovelace?: string;
+  readonly wait?: boolean;
+  readonly nodeEndpoint?: string;
+  readonly waitTimeoutMs?: string;
+};
+
+const DEPOSIT_STATUS_POLL_MS = 15_000;
+const DEFAULT_DEPOSIT_WAIT_MS = 20 * 60_000;
+
+/** `--wait`: polls the node's `GET /deposit-status` until it reports the
+ * deposit `projected` (or already `consumed`); at the deadline the command
+ * exits 75, and a rerun with the same --submission-id waits again. */
+export const waitForDepositProjection = async (
+  options: DepositOptions,
+  eventId: string,
+  deps: UserCliDeps,
+): Promise<string> => {
+  const endpoint =
+    options.nodeEndpoint ?? refuse("--wait needs --node-endpoint.");
+  const timeoutMs =
+    options.waitTimeoutMs === undefined
+      ? DEFAULT_DEPOSIT_WAIT_MS
+      : parsePositiveMs(options.waitTimeoutMs, "--wait-timeout-ms");
+  const url = new URL("deposit-status", endpoint.replace(/\/*$/u, "/"));
+  url.searchParams.set("eventId", eventId);
+  const deadline = deps.now() + timeoutMs;
+  let last = "no answer";
+  for (;;) {
+    try {
+      const response = await deps.fetch(url);
+      last = response.ok
+        ? String(((await response.json()) as { status?: unknown }).status)
+        : `HTTP ${response.status.toString()}`;
+      if (last === "projected" || last === "consumed") return last;
+    } catch (cause) {
+      last = cause instanceof Error ? cause.message : String(cause);
+    }
+    const remaining = deadline - deps.now();
+    if (remaining <= 0)
+      throw new UserSubmissionPending({
+        message: `The node did not report deposit ${eventId} projected within ${timeoutMs.toString()} ms (last: ${last}).`,
+      });
+    await deps.sleep(Math.min(DEPOSIT_STATUS_POLL_MS, remaining));
+  }
 };
 
 export const runDeposit = async (

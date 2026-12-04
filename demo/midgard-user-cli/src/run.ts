@@ -13,7 +13,11 @@ import { Command, CommanderError, Option } from "commander";
 
 import { type AddressOptions, formatAddress, runAddress } from "./address.js";
 import { type BalanceOptions, formatBalance, runBalance } from "./balance.js";
-import { type DepositOptions, runDeposit } from "./deposit.js";
+import {
+  type DepositOptions,
+  runDeposit,
+  waitForDepositProjection,
+} from "./deposit.js";
 import { type UserCliDeps } from "./deps.js";
 import {
   type ForcedOrderOptions,
@@ -123,6 +127,7 @@ const printOutcome = (
   submissionId: string,
   outcome: UserSubmissionOutcome,
   json: boolean | undefined,
+  { depositStatus }: { readonly depositStatus?: string } = {},
 ) => {
   const result = {
     kind: outcome.kind,
@@ -134,11 +139,12 @@ const printOutcome = (
       : { publicationTxHash: outcome.publicationTxHash }),
     slot: outcome.slot,
     attempts: outcome.attempts,
+    ...(depositStatus === undefined ? {} : { depositStatus }),
   };
   deps.stdout(
     json === true
       ? `${JSON.stringify(result)}\n`
-      : `${outcome.kind} confirmed: admission ${outcome.admissionTxHash}${outcome.publicationTxHash === undefined ? "" : ` (publication ${outcome.publicationTxHash})`}, event id ${outcome.eventId}, attempt ${outcome.attempts.toString()}\n`,
+      : `${outcome.kind} confirmed: admission ${outcome.admissionTxHash}${outcome.publicationTxHash === undefined ? "" : ` (publication ${outcome.publicationTxHash})`}, event id ${outcome.eventId}, attempt ${outcome.attempts.toString()}${depositStatus === undefined ? "" : `; the node reports it ${depositStatus}`}\n`,
   );
 };
 
@@ -262,13 +268,27 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "--structural-lovelace <n>",
       "ADA kept apart from the deposited value (quoted when omitted)",
     )
+    .option(
+      "--wait",
+      "then wait for the node's /deposit-status to report it projected",
+    )
+    .option(
+      "--node-endpoint <url>",
+      "with --wait, an mg-node public HTTP API serving this deployment",
+    )
+    .option(
+      "--wait-timeout-ms <ms>",
+      "with --wait, how long to wait for projection (default 20 minutes)",
+    )
     .action(async (options: DepositOptions) => {
-      printOutcome(
-        deps,
-        options.submissionId,
-        await runDeposit(options, deps),
-        options.json,
-      );
+      const outcome = await runDeposit(options, deps);
+      const depositStatus =
+        options.wait === true
+          ? await waitForDepositProjection(options, outcome.eventId, deps)
+          : undefined;
+      printOutcome(deps, options.submissionId, outcome, options.json, {
+        depositStatus,
+      });
       setExit(EXIT_CONFIRMED);
     });
   submitOptions(
