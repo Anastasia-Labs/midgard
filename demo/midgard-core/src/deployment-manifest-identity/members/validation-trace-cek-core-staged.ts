@@ -12,7 +12,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged bytes",
         token: "V1VtCekCoreStaByt",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_bytes.main.spend",
       familyPaths: [["cekCoreStages", "stagedBytes"]],
@@ -23,7 +22,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged integer",
         token: "V1VtCekCoreStaInt",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_integer.main.spend",
       familyPaths: [["cekCoreStages", "stagedInteger"]],
@@ -35,7 +33,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged product",
         token: "V1VtCekCoreStaPro",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_product.main.spend",
       familyPaths: [["cekCoreStages", "stagedProduct"]],
@@ -48,7 +45,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core semantic serialise loop",
         token: "V1VtCekCoreSemSerLoo",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_semantic_serialise_loop.main.spend",
       familyPaths: [["cekCoreStages", "semanticSerialiseLoop"]],
@@ -61,7 +57,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged failure",
         token: "V1VtCekCoreStaFai",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_failure.main.spend",
       familyPaths: [["cekCoreStages", "stagedFailure"]],
@@ -74,7 +69,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged conversion",
         token: "V1VtCekCoreStaCon",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_conversion.main.spend",
       familyPaths: [["cekCoreStages", "stagedConversion"]],
@@ -87,7 +81,6 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK core staged write bits loop",
         token: "V1VtCekCoreStaWriBitLoo",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/cek_core_staged_write_bits_loop.main.spend",
       familyPaths: [["cekCoreStages", "stagedWriteBitsLoop"]],

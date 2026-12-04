@@ -1,13 +1,24 @@
 #!/usr/bin/env node
 
-import "./index.registration.js";
-import "./index.registration-2.js";
-import "./index.registration-3.js";
-import "./index.registration-4.js";
-import "./index.registration-5.js";
-import "./index.registration-6.js";
-import "./index.registration-7.js";
-import "./index.registration-8.js";
-import "./index.registration-9.js";
-import "./index.registration-10.js";
-import "./index.registration-11.js";
+// index.cli.js loads the runtime dotenv; it is imported (and so evaluated)
+// before every command module.
+import { program } from "./index.cli.js";
+import { registerDaCommands } from "./index.commands-da.js";
+import { registerDaBondCommands } from "./index.commands-da-bond.js";
+import { registerDeployCommands } from "./index.commands-deploy.js";
+import { registerNodeCommands } from "./index.commands-node.js";
+import { registerOperatorCommands } from "./index.commands-operator.js";
+import { registerReconcileCommands } from "./index.commands-reconcile.js";
+import { registerReferenceScriptCommands } from "./index.commands-reference-scripts.js";
+import { registerUserEventCommands } from "./index.commands-user-events.js";
+
+registerNodeCommands(program);
+registerDeployCommands(program);
+registerReferenceScriptCommands(program);
+registerOperatorCommands(program);
+registerUserEventCommands(program);
+registerReconcileCommands(program);
+registerDaCommands(program);
+registerDaBondCommands(program);
+
+program.parse(process.argv);

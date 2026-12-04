@@ -203,8 +203,8 @@ starts there, so finding the tx proves the recorded origin is on the node's
 chain and precedes the tx's block; the JSON then carries the recorded origin
 as `l1Origin` and `origin`. It excludes `--from`.
 
-`--socket` defaults to `CARDANO_NODE_SOCKET_PATH`, `--sidecar` to
-`MIDGARD_L1_NODE_TRANSPORT_BINARY`. Exit codes: 0 found, 1 failed, 2 usage, 3
+`--socket` defaults to `L1_NODE_SOCKET_PATH`, `--sidecar` to
+`L1_NODE_TRANSPORT_BINARY_PATH`. Exit codes: 0 found, 1 failed, 2 usage, 3
 not found (absent after the start point, the start point not on the chain, or
 the tx in the chain's first block), 5 not ready (the node transport was not
 ready within 60 s; stderr names the reason: `sidecar_unavailable`, the

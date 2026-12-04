@@ -21,10 +21,21 @@ command line, the file record and the provider setup.
 
 ```sh
 midgard-user deposit  --submission-id ID --l2-address ADDR --lovelace N [options]
-midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX \
+midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX|--all [--max N] \
                       --l1-address ADDR --node-endpoint URL [options]
 midgard-user status   --submission-id ID --kind deposit|withdrawal [options]
+midgard-user address  (--manifest PATH | --network NETWORK) SEED [--json]
+midgard-user balance  --node-endpoint URL (--address ADDR | SEED) [--json]
+midgard-user send     --node-endpoint URL --to ADDR --lovelace N SEED [--wait] [--json]
 ```
+
+`SEED` is one seed source (below). `address` prints the wallet's Cardano
+address, where to fund it on L1 or receive L2 transfers. `balance` asks the
+node (`GET /utxos`) for an address's L2 lovelace, native assets and outputs,
+each as the `txHash#index` that `withdraw --l2-out-ref` takes. `send` builds,
+signs and submits an ordinary L2 transfer (`--asset` adds native assets;
+`--submit-endpoint` names another `/submit`), and with `--wait` polls
+`/tx-status` until the node accepts or commits it. These three keep no record.
 
 `status` only reads. It prints the recorded attempts, each transaction's L1
 status, the indexer's slot and one of four verdicts:
@@ -73,12 +84,23 @@ runs out, the transaction in flight stays recorded and the command exits 75.
 | `--asset <policyId.assetName:amount>` | an additional asset; repeat for more (hex policy and name) |
 | `--l2-datum <cbor>`                   | Plutus data CBOR attached to the L2 output                 |
 | `--structural-lovelace <n>`           | ADA kept apart from the deposited value; quoted if omitted |
+| `--wait`                              | then wait until the node reports the deposit projected     |
+| `--node-endpoint <url>`               | with `--wait`, an mg-node public HTTP API                  |
+| `--wait-timeout-ms <ms>`              | with `--wait`, how long to wait; default 20 minutes        |
+
+With `--wait`, once the deposit lands the tool polls the node's
+`GET /deposit-status` every 15 s until it reports the deposit `projected` (or
+already `consumed`), and adds `depositStatus` to the printed outcome. When
+the wait runs out it exits 75; a rerun with the same `--submission-id`
+follows the landed deposit and waits again.
 
 ### `withdraw`
 
 | Option                        | Meaning                                                          |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `--l2-out-ref <txHash#index>` | the L2 output to withdraw                                        |
+| `--all`                       | withdraw every committed output at the wallet's address instead  |
+| `--max <n>`                   | with `--all`, withdraw at most this many outputs                 |
 | `--l1-address <address>`      | the L1 payout address                                            |
 | `--l1-datum <cbor>`           | Plutus data CBOR for the payout                                  |
 | `--refund-address <address>`  | where a refused withdrawal's ADA returns; default `--l1-address` |
@@ -95,6 +117,13 @@ On the first run the tool checks, through the node, that:
 
 It then records the output's value. A rerun uses the recorded value and does
 not contact the node.
+
+`--all` lists the outputs at the wallet's address through the node, keeps
+those whose producing transaction is committed, and withdraws them one at a
+time in out-ref order, each under the submission id `ID/TXHASH#INDEX` and each
+checked as above. It prints one outcome per withdrawal. If it stops (a refusal
+or exit 75), rerun it with the same `--submission-id`: withdrawals already
+recorded resume instead of signing again.
 
 ## Operator rehearsal commands
 

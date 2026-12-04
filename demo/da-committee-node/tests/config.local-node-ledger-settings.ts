@@ -10,18 +10,17 @@ import {
 
 describe("local node ledger settings", () => {
   const nativeLedgerEnv = {
-    CARDANO_LOCAL_NODE_SOCKET_PATH: "/run/cardano/node.socket",
-    CARDANO_LOCAL_NODE_CONFIG_PATH: "/etc/cardano/config.json",
-    CARDANO_L1_NODE_TRANSPORT_BINARY_PATH:
-      "/opt/midgard/midgard-l1-node-transport",
+    L1_NODE_SOCKET_PATH: "/run/cardano/node.socket",
+    L1_NODE_CONFIG_PATH: "/etc/cardano/config.json",
+    L1_NODE_TRANSPORT_BINARY_PATH: "/opt/midgard/midgard-l1-node-transport",
   } as const;
 
   it("is absent when none of the settings is present", () => {
     expect(parseNativeLedgerConfig({})).toBeUndefined();
     expect(
       parseNativeLedgerConfig({
-        CARDANO_LOCAL_NODE_SOCKET_PATH: " ",
-        CARDANO_LOCAL_NODE_CONFIG_PATH: "",
+        L1_NODE_SOCKET_PATH: " ",
+        L1_NODE_CONFIG_PATH: "",
       }),
     ).toBeUndefined();
   });
@@ -29,28 +28,27 @@ describe("local node ledger settings", () => {
   it("is all-or-none and names every missing setting", () => {
     expect(() =>
       parseNativeLedgerConfig({
-        CARDANO_LOCAL_NODE_SOCKET_PATH:
-          nativeLedgerEnv.CARDANO_LOCAL_NODE_SOCKET_PATH,
+        L1_NODE_SOCKET_PATH: nativeLedgerEnv.L1_NODE_SOCKET_PATH,
       }),
     ).toThrow(
-      /all-or-none; missing CARDANO_LOCAL_NODE_CONFIG_PATH, CARDANO_L1_NODE_TRANSPORT_BINARY_PATH$/u,
+      /all-or-none; missing L1_NODE_CONFIG_PATH, L1_NODE_TRANSPORT_BINARY_PATH$/u,
     );
     expect(() =>
       parseNativeLedgerConfig({
         ...nativeLedgerEnv,
-        CARDANO_LOCAL_NODE_CONFIG_PATH: undefined,
+        L1_NODE_CONFIG_PATH: undefined,
       }),
-    ).toThrow(/all-or-none; missing CARDANO_LOCAL_NODE_CONFIG_PATH$/u);
+    ).toThrow(/all-or-none; missing L1_NODE_CONFIG_PATH$/u);
   });
 
   it("requires absolute canonical paths", () => {
     for (const [name, value] of [
-      ["CARDANO_LOCAL_NODE_SOCKET_PATH", "node.socket"],
-      ["CARDANO_LOCAL_NODE_SOCKET_PATH", "./run/node.socket"],
-      ["CARDANO_LOCAL_NODE_CONFIG_PATH", "/etc/cardano/../cardano/config.json"],
-      ["CARDANO_LOCAL_NODE_CONFIG_PATH", "/etc//cardano/config.json"],
-      ["CARDANO_L1_NODE_TRANSPORT_BINARY_PATH", "/opt/midgard/./chain-sync"],
-      ["CARDANO_L1_NODE_TRANSPORT_BINARY_PATH", "/opt/midgard/"],
+      ["L1_NODE_SOCKET_PATH", "node.socket"],
+      ["L1_NODE_SOCKET_PATH", "./run/node.socket"],
+      ["L1_NODE_CONFIG_PATH", "/etc/cardano/../cardano/config.json"],
+      ["L1_NODE_CONFIG_PATH", "/etc//cardano/config.json"],
+      ["L1_NODE_TRANSPORT_BINARY_PATH", "/opt/midgard/./chain-sync"],
+      ["L1_NODE_TRANSPORT_BINARY_PATH", "/opt/midgard/"],
     ] as const) {
       expect(() =>
         parseNativeLedgerConfig({ ...nativeLedgerEnv, [name]: value }),
@@ -97,14 +95,14 @@ describe("local node ledger settings", () => {
     ).resolves.toMatchObject({
       nativeLedger: {
         authorityNodeId: "local-cardano-node",
-        socketPath: nativeLedgerEnv.CARDANO_LOCAL_NODE_SOCKET_PATH,
+        socketPath: nativeLedgerEnv.L1_NODE_SOCKET_PATH,
       },
     });
     await expect(
       loadCommitteeConfig({
         ...baseEnv,
-        CARDANO_L1_NODE_TRANSPORT_BINARY_PATH:
-          nativeLedgerEnv.CARDANO_L1_NODE_TRANSPORT_BINARY_PATH,
+        L1_NODE_TRANSPORT_BINARY_PATH:
+          nativeLedgerEnv.L1_NODE_TRANSPORT_BINARY_PATH,
       }),
     ).rejects.toThrow(/all-or-none/u);
   });

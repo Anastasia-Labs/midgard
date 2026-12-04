@@ -8,15 +8,9 @@ import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { collectScriptDescriptors } from "../src/commands/contract-deployment-info.build-reference-script-out-ref-map.js";
-import {
-  manifestDeployableScripts,
-  REFERENCE_SCRIPT_COMMAND_NAMES,
-} from "../src/deployable-scripts.js";
+import { manifestDeployableScripts } from "../src/deployable-scripts.js";
 import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
-import {
-  nodeRuntimeReferenceScriptTargets,
-  referenceScriptTargetsByCommand,
-} from "../src/transactions/reference-scripts.js";
+import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 
@@ -125,21 +119,6 @@ describe("deployable-script catalogue", () => {
       const contract = CONTRACT_BY_ROLE[target.name];
       expect(contract).toBeDefined();
       expect(descriptorByName.get(contract!)?.script).toEqual(target.script);
-    }
-  });
-
-  it("derives every command subset from the node-runtime order", () => {
-    const byCommand = referenceScriptTargetsByCommand(real);
-    const nodeRuntime = byCommand["node-runtime"];
-    expect(nodeRuntime).toEqual(nodeRuntimeReferenceScriptTargets(real));
-    for (const commandName of REFERENCE_SCRIPT_COMMAND_NAMES) {
-      const names = byCommand[commandName].map(({ name }) => name);
-      expect(names.length).toBeGreaterThan(0);
-      expect(names).toEqual(
-        nodeRuntime
-          .map(({ name }) => name)
-          .filter((name) => names.includes(name)),
-      );
     }
   });
 });

@@ -17,13 +17,14 @@ For an acceptance rerun at one pinned commit (devnet-stack stages, isolated-chai
 hand-written stage scripts; it builds once, freezes the blueprint, bounds and
 logs each stage, and resumes.
 
-A local devnet is **three stacks**, and the first job is naming which one you
+A local devnet is **four stacks**, and the first job is naming which one you
 mean. Live Preprod acceptance is a different job: use
 [midgard-e2e-acceptance](../midgard-e2e-acceptance/SKILL.md) for it, and do
 not repeat its runbook here. [review]
 
 | Stack                  | Chain                                   | Entry point                                                             |
 | ---------------------- | --------------------------------------- | ----------------------------------------------------------------------- |
+| Devnet stack           | Isolated chain plus node, DA, watcher   | `node demo/midgard-node-tools/dist/devnet-stack.js up --run-dir DIR`    |
 | Isolated-chain devnet  | Private `Custom` chain, one pool        | `demo/midgard-node-tools/devnet/isolated-chain/scripts/*.sh`            |
 | Watcher-journey devnet | Same generator, host paths for watcher  | `demo/midgard-node-tools/devnet/watcher-journeys/scripts/generate.sh`   |
 | Demo-node Docker stack | Follows `NETWORK` (Preprod) via Mithril | `demo/mg-sequencer/docker-compose.yaml` + `docker-compose.kupmios.yaml` |

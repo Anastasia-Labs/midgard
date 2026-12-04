@@ -122,10 +122,11 @@ vi.mock("../src/commands/cli-runtime.js", async (importOriginal) => {
   };
 });
 
-import "../src/index.registration-2.js";
-
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerNodeCommands } from "../src/index.commands-node.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+
+registerNodeCommands(program);
 
 const L1_SETTINGS = [
   "L1_ACCESS",

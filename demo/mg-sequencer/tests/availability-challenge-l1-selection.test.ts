@@ -9,7 +9,10 @@
 import { generateSeedPhrase } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerDaCommands } from "../src/index.commands-da.js";
+
+registerDaCommands(program);
 
 const MANIFEST = "/availability-l1-selection/missing-manifest.json";
 

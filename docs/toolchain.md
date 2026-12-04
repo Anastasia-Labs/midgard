@@ -53,9 +53,9 @@ From `demo`:
 As in the images, each Midgard app's output carries its native binaries, each
 with a `.sha256`, under `native/`, and its wrapper sets only the environment
 its Dockerfile sets. Name those paths in the app's own configuration:
-`L1_NODE_TRANSPORT_BINARY_PATH`, `MPF_NATIVE_OWNER_BINARY_PATH` and
-`MPF_NATIVE_OWNER_BINARY_SHA256` for the node,
-`CARDANO_L1_NODE_TRANSPORT_BINARY_PATH` for the DA committee, and
+`L1_NODE_TRANSPORT_BINARY_PATH` for the node and the DA committee,
+`MPF_NATIVE_OWNER_BINARY_PATH` and `MPF_NATIVE_OWNER_BINARY_SHA256` for the
+node, and
 `l1NodeTransportBinaryPath` in the watcher's process file. Like the images,
 the apps take the contract blueprint as an input: run them from the
 repository root after building it, or set `MIDGARD_REAL_BLUEPRINT_PATH`.

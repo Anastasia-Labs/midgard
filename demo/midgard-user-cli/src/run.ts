@@ -13,7 +13,11 @@ import { Command, CommanderError, Option } from "commander";
 
 import { type AddressOptions, formatAddress, runAddress } from "./address.js";
 import { type BalanceOptions, formatBalance, runBalance } from "./balance.js";
-import { type DepositOptions, runDeposit } from "./deposit.js";
+import {
+  type DepositOptions,
+  runDeposit,
+  waitForDepositProjection,
+} from "./deposit.js";
 import { type UserCliDeps } from "./deps.js";
 import {
   type ForcedOrderOptions,
@@ -21,6 +25,7 @@ import {
   runForcedOrder,
 } from "./forced-order.js";
 import { FORCED_ORDER_SHAPE_NAMES, FORCED_ORDER_SHAPES } from "./l2-shapes.js";
+import { refuse } from "./options.js";
 import {
   formatPlutusTx,
   type PlutusTxOptions,
@@ -28,7 +33,11 @@ import {
 } from "./plutus-tx.js";
 import { formatSend, runSend, type SendOptions } from "./send.js";
 import { formatStatusReport, runStatus, type StatusOptions } from "./status.js";
-import { runWithdraw, type WithdrawOptions } from "./withdraw.js";
+import {
+  runWithdraw,
+  runWithdrawAll,
+  type WithdrawAllOptions,
+} from "./withdraw.js";
 
 export const EXIT_CONFIRMED = 0;
 export const EXIT_REFUSED = 1;
@@ -118,6 +127,7 @@ const printOutcome = (
   submissionId: string,
   outcome: UserSubmissionOutcome,
   json: boolean | undefined,
+  { depositStatus }: { readonly depositStatus?: string } = {},
 ) => {
   const result = {
     kind: outcome.kind,
@@ -129,11 +139,12 @@ const printOutcome = (
       : { publicationTxHash: outcome.publicationTxHash }),
     slot: outcome.slot,
     attempts: outcome.attempts,
+    ...(depositStatus === undefined ? {} : { depositStatus }),
   };
   deps.stdout(
     json === true
       ? `${JSON.stringify(result)}\n`
-      : `${outcome.kind} confirmed: admission ${outcome.admissionTxHash}${outcome.publicationTxHash === undefined ? "" : ` (publication ${outcome.publicationTxHash})`}, event id ${outcome.eventId}, attempt ${outcome.attempts.toString()}\n`,
+      : `${outcome.kind} confirmed: admission ${outcome.admissionTxHash}${outcome.publicationTxHash === undefined ? "" : ` (publication ${outcome.publicationTxHash})`}, event id ${outcome.eventId}, attempt ${outcome.attempts.toString()}${depositStatus === undefined ? "" : `; the node reports it ${depositStatus}`}\n`,
   );
 };
 
@@ -257,13 +268,27 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "--structural-lovelace <n>",
       "ADA kept apart from the deposited value (quoted when omitted)",
     )
+    .option(
+      "--wait",
+      "then wait for the node's /deposit-status to report it projected",
+    )
+    .option(
+      "--node-endpoint <url>",
+      "with --wait, an mg-node public HTTP API serving this deployment",
+    )
+    .option(
+      "--wait-timeout-ms <ms>",
+      "with --wait, how long to wait for projection (default 20 minutes)",
+    )
     .action(async (options: DepositOptions) => {
-      printOutcome(
-        deps,
-        options.submissionId,
-        await runDeposit(options, deps),
-        options.json,
-      );
+      const outcome = await runDeposit(options, deps);
+      const depositStatus =
+        options.wait === true
+          ? await waitForDepositProjection(options, outcome.eventId, deps)
+          : undefined;
+      printOutcome(deps, options.submissionId, outcome, options.json, {
+        depositStatus,
+      });
       setExit(EXIT_CONFIRMED);
     });
   submitOptions(
@@ -272,7 +297,12 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       .description("Withdraw one committed L2 output to L1.")
       .exitOverride(),
   )
-    .requiredOption("--l2-out-ref <txHash#index>", "the L2 output to withdraw")
+    .option("--l2-out-ref <txHash#index>", "the L2 output to withdraw")
+    .option(
+      "--all",
+      "withdraw every committed output at the wallet's address, each as <submission-id>/<txHash#index>",
+    )
+    .option("--max <n>", "with --all, withdraw at most this many outputs")
     .requiredOption("--l1-address <address>", "the L1 payout address")
     .option("--l1-datum <cbor>", "Plutus data CBOR for the L1 payout")
     .option(
@@ -285,15 +315,36 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "--node-endpoint <url>",
       "an mg-node public HTTP API serving this deployment",
     )
-    .action(async (options: WithdrawOptions) => {
-      printOutcome(
-        deps,
-        options.submissionId,
-        await runWithdraw(options, deps),
-        options.json,
-      );
-      setExit(EXIT_CONFIRMED);
-    });
+    .action(
+      async (
+        options: WithdrawAllOptions & {
+          readonly l2OutRef?: string;
+          readonly all?: boolean;
+        },
+      ) => {
+        if ((options.all === true) === (options.l2OutRef !== undefined))
+          refuse("pass exactly one of --l2-out-ref or --all.");
+        if (options.max !== undefined && options.all !== true)
+          refuse("--max needs --all.");
+        const withdrawn =
+          options.l2OutRef === undefined
+            ? await runWithdrawAll(options, deps)
+            : [
+                {
+                  submissionId: options.submissionId,
+                  outcome: await runWithdraw(
+                    { ...options, l2OutRef: options.l2OutRef },
+                    deps,
+                  ),
+                },
+              ];
+        if (withdrawn.length === 0 && options.json !== true)
+          deps.stdout("no committed L2 output at the wallet's address\n");
+        for (const { submissionId, outcome } of withdrawn)
+          printOutcome(deps, submissionId, outcome, options.json);
+        setExit(EXIT_CONFIRMED);
+      },
+    );
   l1AccessOptions(
     l2Options(
       root

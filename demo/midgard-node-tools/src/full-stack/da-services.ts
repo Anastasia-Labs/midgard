@@ -15,7 +15,11 @@ import { configureStackCommittee } from "./committee.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent } from "./journal.js";
-import { containerChainSync, shareWithContainers } from "./native-ledger.js";
+import {
+  containerChainSync,
+  containerNativeLedger,
+  shareWithContainers,
+} from "./native-ledger.js";
 import { runL1Origin } from "./origin.js";
 import type { StackProcesses } from "./process.js";
 
@@ -202,9 +206,7 @@ export async function generateDaServices(processes: StackProcesses) {
       MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json",
       CARDANO_LOCAL_NODE_AUTHORITY_ID: "local-cardano-node",
       L1_ORIGIN: committeeL1Origin,
-      CARDANO_LOCAL_NODE_SOCKET_PATH: "/ipc/node.socket",
-      CARDANO_LOCAL_NODE_CONFIG_PATH: "/cardano-config/config.json",
-      CARDANO_L1_NODE_TRANSPORT_BINARY_PATH: containerChainSync(processes).path,
+      ...containerNativeLedger(processes).env,
       CARDANO_FINALITY_DEPTH: String(manifest.l1Finality.confirmationDepth),
       DA_LIBP2P_PRIVATE_KEY_SOURCE: member.libp2pPrivateKeySource,
       DA_SIGNER_INDEX: String(member.signerIndex),

@@ -20,8 +20,8 @@ the block holding the tx, as JSON on stdout. --from is a known point before
 that block (default: genesis). --recorded is the l1Origin the deployment
 recorded before it signed the tx: find-origin scans from it to the tx's block
 and prints it as l1Origin, or exits 3 when it is not on the node's chain or
-does not precede that block. --socket defaults to CARDANO_NODE_SOCKET_PATH,
---sidecar to MIDGARD_L1_NODE_TRANSPORT_BINARY (the compiled
+does not precede that block. --socket defaults to L1_NODE_SOCKET_PATH,
+--sidecar to L1_NODE_TRANSPORT_BINARY_PATH (the compiled
 midgard-l1-node-transport). find-origin exits 5 when the node transport is not
 ready within 60 s: the sidecar binary does not start (sidecar_unavailable) or
 the node socket does not accept (node_unreachable).
@@ -46,9 +46,9 @@ const FIND_ORIGIN_READY_TIMEOUT_MS = 60_000;
 const notReadyHint = (reason: string): string => {
   switch (reason) {
     case "sidecar_unavailable":
-      return "check that --sidecar (or MIDGARD_L1_NODE_TRANSPORT_BINARY) names the midgard-l1-node-transport binary";
+      return "check that --sidecar (or L1_NODE_TRANSPORT_BINARY_PATH) names the midgard-l1-node-transport binary";
     case "node_unreachable":
-      return "check that the cardano-node is running and that --socket (or CARDANO_NODE_SOCKET_PATH) names its socket";
+      return "check that the cardano-node is running and that --socket (or L1_NODE_SOCKET_PATH) names its socket";
     default:
       return "check the cardano-node and the node transport";
   }
@@ -108,8 +108,8 @@ const parseFindOrigin = (
   const magicText = take("--network-magic");
   if (!/^(?:0|[1-9][0-9]*)$/u.test(magicText))
     throw new UsageError("--network-magic must be a natural number");
-  const socketPath = take("--socket", env.CARDANO_NODE_SOCKET_PATH);
-  const binaryPath = take("--sidecar", env.MIDGARD_L1_NODE_TRANSPORT_BINARY);
+  const socketPath = take("--socket", env.L1_NODE_SOCKET_PATH);
+  const binaryPath = take("--sidecar", env.L1_NODE_TRANSPORT_BINARY_PATH);
   const fromText = flags.get("--from");
   const recordedText = flags.get("--recorded");
   flags.delete("--from");

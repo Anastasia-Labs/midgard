@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit",
     "lint:fix": "eslint . --fix",
     "e2e-stack": "pnpm run build && node dist/index.js e2e-stack",
+    "devnet": "node dist/devnet-stack.js",
     "journey-replay:warm-up": "node devnet/watcher-journeys/run-journey-source.mjs devnet/watcher-journeys/journey-replay-warm-up.main.ts",
     "quick-test": "pnpm run build && node dist/index.js --help",
     "create-l2-wallet": "pnpm run build && node dist/index.js create-l2-wallet",

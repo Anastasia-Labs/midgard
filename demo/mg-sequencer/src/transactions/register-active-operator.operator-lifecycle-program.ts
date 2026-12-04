@@ -21,7 +21,7 @@ import {
   requireOperatorFundingProgram,
 } from "./operators/funding-preflight.js";
 import {
-  referenceScriptTargetsByCommand,
+  referenceScriptTargetsForFamily,
   resolveReferenceScriptTargetsProgram,
 } from "./reference-scripts.js";
 import {
@@ -184,15 +184,15 @@ const operatorLifecycleAttempt = (
     // scripts that `register-only` established, otherwise activation can build
     // against a different reference-input layout than registration prepared.
     const operatorReferenceTargets = [
-      ...referenceScriptTargetsByCommand(contracts)["registered-operators"],
-      ...referenceScriptTargetsByCommand(contracts)["active-operators"],
+      ...referenceScriptTargetsForFamily(contracts, "registered-operators"),
+      ...referenceScriptTargetsForFamily(contracts, "active-operators"),
     ] as const;
     const operatorReferenceScriptRefs =
       mode === "deregister-only"
         ? yield* resolveReferenceScriptTargetsProgram(
             referenceScriptsLucid,
             "registered-operators",
-            referenceScriptTargetsByCommand(contracts)["registered-operators"],
+            referenceScriptTargetsForFamily(contracts, "registered-operators"),
             contracts.referenceScriptAuth,
             referenceScriptsAddress,
           )

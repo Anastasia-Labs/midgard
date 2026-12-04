@@ -9,7 +9,6 @@ export const validationTraceCekContextItemsMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK context item entry",
         token: "V1VtCekCtxIteEnt",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_envelope.main.spend",
       familyPaths: [
@@ -23,7 +22,6 @@ export const validationTraceCekContextItemsMembers = defineDeploymentFamily(
         role: "V1 validation-trace CEK context item settlement",
         token: "V1VtCekCtxIteSet",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_settlement.main.spend",
       familyPaths: [

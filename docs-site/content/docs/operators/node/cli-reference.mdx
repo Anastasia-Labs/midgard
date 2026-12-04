@@ -21,8 +21,8 @@ Run these through `mg-sequencer`:
 - `prepare-hub-oracle-one-shot-nonce`
 - `reference-script-wallet-status` · `sweep-reference-script-wallet` ·
   `strip-operator-wallet-script-refs`
-- `deploy-reference-script-<name>`: generated publication commands; use the
-  binary's help for the configured list.
+- `deploy-reference-script-node-runtime`: publishes every reference script the
+  node runtime needs.
 - `register-operator` · `activate-operator` · `register-active-operator`
 - `operator-status` · `retire-operator` (`deactivate-operator`) ·
   `recover-operator-bond` (`unlock-operator`) · `deregister-operator`
@@ -41,7 +41,9 @@ and [Server HTTP API](/docs/operators/node/server-http-api).
 ## Operator database, user events and settlement
 
 - `db:backfill-da-payloads`
-- `submit-l2-transfer` · `withdrawal-status`
+- `submit-l2-transfer --endpoint <mg-node URL>`: a key-signed L2 transfer
+  through an mg-node's public HTTP API (required; the sequencer serves only
+  `/submit`) · `withdrawal-status`
 - `resolve-event-settlement-proof` · `absorb-confirmed-deposit-to-reserve`
 - `initialize-payout` · `add-reserve-funds-to-payout` · `conclude-payout`
 - `payout-status` · `reserve-utxos`
@@ -116,6 +118,10 @@ Run these through `midgard-node-tools`:
 - `e2e-stress-l2-throughput`
 - `sign-deployment-release`
 - `celestia-devnet` (`up`, `status`, `down`), for local Celestia DA (`mock` or `local-node`)
+- the separate `dist/devnet-stack.js` binary (`up`, `supervise`, `status`,
+  `journey`, `drill`, `acceptance`, `acceptance-payouts`, `join-node`,
+  `recover-service`, `down`), which runs a whole deployment on a private
+  local chain
 
 See [Benchmarks & Stress Testing](/docs/operators/node/benchmarks) and
 [End-to-End Testing Flow](/docs/operators/node/e2e-testing-flow).
@@ -126,6 +132,8 @@ Users submit their own deposits and withdrawals with the separate `midgard-user`
 binary (`demo/midgard-user-cli`): `midgard-user deposit`, `midgard-user
 withdraw` and the read-only `midgard-user status`. It signs with the user's
 wallet, reads L1 only through the user's own indexer and resumes an
-interrupted submission by its `--submission-id`. Its `forced-order` and
-`plutus-tx` commands are operator rehearsals. See
+interrupted submission by its `--submission-id`. `midgard-user address`
+prints the wallet's address, `midgard-user balance` its L2 outputs as a node
+serves them, and `midgard-user send` submits an L2 transfer. Its
+`forced-order` and `plutus-tx` commands are operator rehearsals. See
 [Deposits &amp; Withdrawals](/docs/operators/node/deposits-withdrawals).

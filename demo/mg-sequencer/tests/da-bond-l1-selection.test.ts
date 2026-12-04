@@ -7,7 +7,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerDaBondCommands } from "../src/index.commands-da-bond.js";
+
+registerDaBondCommands(program);
 
 const MANIFEST = "/da-bond-l1-selection/missing-manifest.json";
 

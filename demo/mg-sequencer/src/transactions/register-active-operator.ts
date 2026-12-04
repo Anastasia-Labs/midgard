@@ -4,11 +4,6 @@
  * composes the shared layout and clock helpers.
  */
 
-export type { ReferenceScriptCommandName } from "./reference-scripts.js";
-export {
-  deployReferenceScriptCommandProgram,
-  REFERENCE_SCRIPT_COMMAND_NAMES,
-} from "./reference-scripts.js";
 export {
   activateOperatorProgram,
   activateRegisteredOperatorProgram,

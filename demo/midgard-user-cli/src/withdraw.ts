@@ -7,6 +7,10 @@
  * its owner must be the signing wallet's key. The output's value is recorded
  * as CBOR in the intent, so a rerun rebuilds the identical signed body without
  * contacting the node.
+ *
+ * `--all` withdraws every output at the wallet's address whose producer has
+ * committed, each under the submission id `<--submission-id>/<txHash#index>`,
+ * so a rerun with the same --submission-id resumes each one.
  */
 import { decodeMidgardAddressText } from "@al-ft/midgard-core/codec";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
@@ -235,4 +239,45 @@ export const runWithdraw = async (
     },
     SDKUsers.submitWithdrawalProgram,
   );
+};
+
+export type WithdrawAllOptions = Omit<WithdrawOptions, "l2OutRef"> & {
+  readonly max?: string;
+};
+
+/** Withdraws the wallet's committed outputs, in out-ref order, at most
+ * `--max` of them; resolves with each submission id and its outcome. */
+export const runWithdrawAll = async (
+  options: WithdrawAllOptions,
+  deps: UserCliDeps,
+) => {
+  const submissionId = parseSubmissionId(options.submissionId);
+  const max =
+    options.max === undefined
+      ? Infinity
+      : /^[1-9]\d*$/u.test(options.max)
+        ? Number(options.max)
+        : refuse("--max must be a positive integer.");
+  const deployment = await loadUserDeployment(manifestPathOf(options, deps));
+  const wallet = walletOf(
+    resolveSeedPhrase(seedSourceOf(options), deps.env),
+    deployment.network,
+  );
+  const node = await deps.connectNode(options.nodeEndpoint);
+  const committed: string[] = [];
+  for (const { txHash, outputIndex } of await node.outRefsAt(wallet.address)) {
+    const status = await node.txStatus(txHash);
+    if (status === "committed" || status === "not_found")
+      committed.push(`${txHash}#${outputIndex.toString()}`);
+  }
+  const withdrawn = [];
+  for (const l2OutRef of committed.sort().slice(0, max)) {
+    const id = `${submissionId}/${l2OutRef}`;
+    const outcome = await runWithdraw(
+      { ...options, submissionId: id, l2OutRef },
+      deps,
+    );
+    withdrawn.push({ submissionId: id, outcome });
+  }
+  return withdrawn;
 };

@@ -149,8 +149,8 @@ describe("midgard-l1-follower find-origin", SCAN_BOUND, () => {
     const result = await run(
       ["find-origin", "--tx", PREPARE_ID, "--network-magic", "42"],
       {
-        CARDANO_NODE_SOCKET_PATH: join(sidecar, "..", "node.socket"),
-        MIDGARD_L1_NODE_TRANSPORT_BINARY: sidecar,
+        L1_NODE_SOCKET_PATH: join(sidecar, "..", "node.socket"),
+        L1_NODE_TRANSPORT_BINARY_PATH: sidecar,
       },
     );
     expect(result.stderr).toBe("");
@@ -207,8 +207,8 @@ describe("midgard-l1-follower find-origin", SCAN_BOUND, () => {
             ...extra,
           ],
           {
-            CARDANO_NODE_SOCKET_PATH: join(sidecar, "..", "node.socket"),
-            MIDGARD_L1_NODE_TRANSPORT_BINARY: sidecar,
+            L1_NODE_SOCKET_PATH: join(sidecar, "..", "node.socket"),
+            L1_NODE_TRANSPORT_BINARY_PATH: sidecar,
           },
         ),
       };

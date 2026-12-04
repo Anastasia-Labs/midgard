@@ -12,31 +12,6 @@ export type DeploymentFamily =
   | "protocol";
 export type DeploymentScriptPurpose = "spend" | "mint" | "withdraw";
 
-export const REFERENCE_SCRIPT_COMMAND_NAMES = [
-  "node-runtime",
-  "protocol-init",
-  "reference-script-auth",
-  "hub-oracle",
-  "da",
-  "state-queue",
-  "scheduler",
-  "registered-operators",
-  "active-operators",
-  "retired-operators",
-  "deposit",
-  "withdrawal",
-  "settlement",
-  "phas-membership",
-  "reserve",
-  "payout",
-] as const;
-export type ReferenceScriptCommandName =
-  (typeof REFERENCE_SCRIPT_COMMAND_NAMES)[number];
-type DeploymentScriptCommandName = Exclude<
-  ReferenceScriptCommandName,
-  "node-runtime"
->;
-
 /** A published member's reference-script role and its auth-token name. */
 type DeploymentReference = Readonly<{ role: string; token: string }>;
 
@@ -45,7 +20,6 @@ export type DeploymentMember = Readonly<{
   purpose: DeploymentScriptPurpose;
   /** Null for the few members the deployment applies but never publishes. */
   reference: DeploymentReference | null;
-  commands: readonly DeploymentScriptCommandName[];
   /** Null only for the native reference-script authorization policy. */
   validatorTitle: string | null;
   /** Additional compiler titles valid for this slot under alternate deployment modes (e.g. `celestia-v1`). */
@@ -79,7 +53,6 @@ export const defineDeploymentFamily = <
           family,
           reference:
             member.reference === null ? null : Object.freeze(member.reference),
-          commands: Object.freeze(member.commands),
           familyPaths: Object.freeze(
             member.familyPaths.map((path) => Object.freeze(path)),
           ),

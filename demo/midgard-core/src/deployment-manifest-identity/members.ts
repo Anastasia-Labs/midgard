@@ -5,7 +5,6 @@ import {
   type DeploymentContract,
   type DeploymentFamily,
   type DeploymentMember,
-  REFERENCE_SCRIPT_COMMAND_NAMES,
 } from "./members.types.js";
 
 export { DEPLOYMENT_MEMBERS } from "./members.data.js";
@@ -14,8 +13,6 @@ export {
   type DeploymentFamily,
   type DeploymentMember,
   type DeploymentScriptPurpose,
-  REFERENCE_SCRIPT_COMMAND_NAMES,
-  type ReferenceScriptCommandName,
 } from "./members.types.js";
 
 /** Admission compares the rows against the independently maintained contract set. */
@@ -62,13 +59,6 @@ export const verifyDeploymentMembers = (
       (contract === "referenceScriptAuthMint")
     )
       throw new Error(`Missing deployment blueprint title for ${contract}`);
-    if (
-      new Set(member.commands).size !== member.commands.length ||
-      member.commands.some(
-        (command) => !REFERENCE_SCRIPT_COMMAND_NAMES.includes(command),
-      )
-    )
-      throw new Error(`Invalid deployment commands for ${contract}`);
     for (const path of member.familyPaths) {
       // One path may carry one member of each purpose.
       const key = JSON.stringify([member.family, path, member.purpose]);

@@ -109,7 +109,7 @@ CMD ["dist/index.js"]
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE}
 WORKDIR /app
 COPY --from=build --chown=node:node /prod/da ./
-# CARDANO_L1_NODE_TRANSPORT_BINARY_PATH. The full stack mounts its own host
+# L1_NODE_TRANSPORT_BINARY_PATH. The full stack mounts its own host
 # build over another path instead (midgard-node-tools full-stack/native-ledger.ts).
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
 RUN mkdir -p /var/lib/midgard-da && chown node:node /var/lib/midgard-da

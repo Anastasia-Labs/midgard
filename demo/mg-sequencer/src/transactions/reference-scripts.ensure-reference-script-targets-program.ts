@@ -9,7 +9,6 @@ import {
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { type ReferenceScriptCommandName } from "../deployable-scripts.js";
 import {
   findSubmitOutcomeUnknown,
   isRetryableProviderError,
@@ -29,7 +28,6 @@ import { deploymentInitializationNonceOutRefKeys } from "./reference-scripts.dep
 import {
   ensureReferenceScriptWalletWorkingCapital,
   nodeRuntimeReferenceScriptTargets,
-  referenceScriptTargetsByCommand,
   resolveExistingReferenceScriptPublication,
 } from "./reference-scripts.ensure-reference-script-wallet-working-capital.js";
 import {
@@ -318,37 +316,9 @@ export const ensureReferenceScriptTargetsProgram = (
     );
   });
 
-export const deployReferenceScriptCommandProgram = (
+export const planNodeRuntimeReferenceScriptsProgram = (
   referenceScriptsLucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
-  commandName: ReferenceScriptCommandName,
-  authPolicy: ReferenceScriptAuthMintingPolicy,
-  fundingLucid: LucidEvolution = referenceScriptsLucid,
-  referenceScriptsAddress?: string,
-): Effect.Effect<
-  readonly ReferenceScriptResolved[],
-  | SDK.StateQueueError
-  | SDKCore.LucidError
-  | TxConfirmError
-  | TxExpiredError
-  | TxSignError
-  | TxSubmitError,
-  IntentJournal
-> =>
-  ensureReferenceScriptTargetsProgram(
-    referenceScriptsLucid,
-    commandName,
-    referenceScriptTargetsByCommand(contracts)[commandName],
-    authPolicy,
-    fundingLucid,
-    referenceScriptsAddress,
-    deploymentInitializationNonceOutRefKeys(contracts),
-  );
-
-export const planReferenceScriptCommandProgram = (
-  referenceScriptsLucid: LucidEvolution,
-  contracts: SDKCore.MidgardValidators,
-  commandName: ReferenceScriptCommandName,
   authPolicy: ReferenceScriptAuthMintingPolicy,
   referenceScriptsAddress?: string,
 ): Effect.Effect<
@@ -361,18 +331,19 @@ export const planReferenceScriptCommandProgram = (
       try: () => referenceScriptsLucid.wallet().address(),
       catch: (cause) =>
         new SDK.StateQueueError({
-          message: `Failed to resolve reference-script wallet address while planning ${commandName} reference scripts`,
+          message:
+            "Failed to resolve reference-script wallet address while planning node-runtime reference scripts",
           cause,
         }),
     });
     const resolvedReferenceScriptsAddress =
       referenceScriptsAddress ?? walletAddress;
-    const targets = referenceScriptTargetsByCommand(contracts)[commandName];
+    const targets = nodeRuntimeReferenceScriptTargets(contracts);
     const referenceScriptUtxos = yield* fetchReferenceScriptUtxosAt(
       referenceScriptsLucid,
       resolvedReferenceScriptsAddress,
-      `${commandName} reference-script deployment plan UTxO fetch at ${resolvedReferenceScriptsAddress}`,
-      `Failed to fetch reference-script UTxOs while planning ${commandName}`,
+      `node-runtime reference-script deployment plan UTxO fetch at ${resolvedReferenceScriptsAddress}`,
+      "Failed to fetch reference-script UTxOs while planning node-runtime",
     );
     const existingPublications = yield* Effect.forEach(targets, (target) =>
       resolveExistingReferenceScriptPublication(
@@ -391,11 +362,12 @@ export const planReferenceScriptCommandProgram = (
         .map(({ name }) => name),
     );
     const walletUtxos = yield* awaitWalletViewUtxos(referenceScriptsLucid, {
-      scopeName: `${commandName} reference-script deployment plan`,
-      failureMessage: `Failed to fetch wallet UTxOs while planning ${commandName} reference scripts`,
+      scopeName: "node-runtime reference-script deployment plan",
+      failureMessage:
+        "Failed to fetch wallet UTxOs while planning node-runtime reference scripts",
     });
     return buildReferenceScriptDeploymentPlan({
-      scopeName: commandName,
+      scopeName: "node-runtime",
       targets,
       existingTargetNames,
       walletUtxos,

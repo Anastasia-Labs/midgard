@@ -27,9 +27,9 @@ MIDGARD_NETWORK: "Preprod"
 # --- Local Cardano node (required; all three or none) -----------------------
 # The node's socket, its node config and the native L1 transport binary. Each
 # must be an absolute canonical path.
-CARDANO_LOCAL_NODE_SOCKET_PATH: "/ipc/node.socket"
-CARDANO_LOCAL_NODE_CONFIG_PATH: "/cardano-config/config.json"
-CARDANO_L1_NODE_TRANSPORT_BINARY_PATH: "/app/native-ledger/midgard-l1-node-transport"
+L1_NODE_SOCKET_PATH: "/ipc/node.socket"
+L1_NODE_CONFIG_PATH: "/cardano-config/config.json"
+L1_NODE_TRANSPORT_BINARY_PATH: "/app/native-ledger/midgard-l1-node-transport"
 # Optional name for this node in L1 evidence (default local-cardano-node).
 CARDANO_LOCAL_NODE_AUTHORITY_ID: "local-cardano-node"
 
