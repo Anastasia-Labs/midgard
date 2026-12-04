@@ -96,7 +96,7 @@ describe("node schema", () => {
         expect(record?.checksum).toBe(NodeSchema.SCHEMA_CHECKSUM);
         const [seed] = yield* sql<{
           readonly count: string;
-        }>`SELECT count(*)::text AS count FROM commit_build_calibration`;
+        }>`SELECT count(*)::text AS count FROM node_follower_write_gate`;
         expect(seed?.count).toBe("1");
 
         const unlogged = yield* sql<{

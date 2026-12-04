@@ -8,7 +8,6 @@ import {
   cappedPositiveSafeIntegerConfig,
   integerConfig,
   nonNegativeSafeIntegerConfig,
-  positiveFiniteNumberConfig,
   positiveSafeIntegerConfig,
 } from "./config.parse.js";
 
@@ -85,25 +84,6 @@ export const commitConfig = Config.all({
     "COMMIT_MAX_TRANSITION_STEP_COUNT",
     MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
     MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
-  ),
-  COMMIT_BUILD_COST_MODEL: Config.literal(
-    "static",
-    "ewma",
-  )("COMMIT_BUILD_COST_MODEL").pipe(Config.withDefault("static")),
-  COMMIT_BUILD_EWMA_ALPHA: positiveFiniteNumberConfig(
-    "COMMIT_BUILD_EWMA_ALPHA",
-    0.2,
-  ).pipe(
-    Config.mapAttempt((value) => {
-      if (value > 1) {
-        throw new Error("COMMIT_BUILD_EWMA_ALPHA must be <= 1");
-      }
-      return value;
-    }),
-  ),
-  COMMIT_BUILD_EWMA_SAFETY_FACTOR: positiveFiniteNumberConfig(
-    "COMMIT_BUILD_EWMA_SAFETY_FACTOR",
-    1.5,
   ),
 }).pipe(
   Config.mapAttempt(

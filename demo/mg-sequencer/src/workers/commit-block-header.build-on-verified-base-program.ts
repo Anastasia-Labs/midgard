@@ -4,7 +4,6 @@ import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
 import {
-  CommitBuildCalibrationDB,
   MempoolDB,
   MpfEngineStateDB,
   ProcessedMempoolDB,
@@ -44,7 +43,6 @@ import {
   COMMIT_EVENT_LIMITS,
   planHistoryCommitEventWindow,
 } from "./commit-block-header.plan-event-window.js";
-import { recordSuccessfulBuildCalibration as recordBuildCalibration } from "./commit-block-header.record-successful-build-calibration.js";
 import { resolveCommitBase } from "./commit-block-header.resolve-commit-base.js";
 import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additive-da.js";
 import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
@@ -65,7 +63,6 @@ import {
   nothingToCommitWithNoWork,
 } from "./utils/commit-block-planner.commit-da-frame-notice.js";
 import {
-  calibratedCommitBuildMsPerTx,
   type CommitSchedulerStateQueueEvidence,
   type CurrentOperatorSchedulerWindow,
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -321,17 +318,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         `🔹 Scheduler-aware commit planner will not cap to current scheduler window (${schedulerAwareCommitSelection.reason}).`,
       );
     }
-    const calibration =
-      nodeConfig.COMMIT_BUILD_COST_MODEL === "ewma"
-        ? yield* CommitBuildCalibrationDB.retrieve
-        : undefined;
-    const estimatedCommitBuildMsPerTx =
-      calibration === undefined
-        ? DEFAULT_COMMIT_BATCH_BUDGET_LIMITS.estimatedCommitBuildMsPerTx
-        : calibratedCommitBuildMsPerTx({
-            msPerTxEwma: calibration.msPerTxEwma,
-            safetyFactor: nodeConfig.COMMIT_BUILD_EWMA_SAFETY_FACTOR,
-          });
     const daFrameInnerLimit = maxDaPayloadInnerBytes(
       nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
     );
@@ -342,7 +328,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
       blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
       maxDaPayloadBytes: daFrameInnerLimit,
-      estimatedCommitBuildMsPerTx,
     };
     const budgetedCommitSelection = planCommitBatchBudgets({
       candidateSelection: schedulerAwareCommitSelection.candidateSelection,
@@ -633,17 +618,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         : candidateSelection.sourceTable === "mempool"
           ? MempoolDB.tableName
           : "none";
-    const recordSuccessfulBuildCalibration = (output: WorkerOutput) =>
-      recordBuildCalibration({
-        calibration,
-        processedTxCount: processedMempoolTxs.length,
-        measuredBuildMs: Math.max(
-          0,
-          mpfProcessingFinishedAtMs - mpfProcessingStartedAtMs,
-        ),
-        alpha: nodeConfig.COMMIT_BUILD_EWMA_ALPHA,
-        output,
-      });
     if (candidateSelection.sourceTable === "processed_mempool") {
       yield* Effect.logWarning(
         `🔹 Prioritizing ${processedPendingTxs.length.toString()} deferred processed tx(s) before newer mempool tx(s).`,
@@ -711,7 +685,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         deferred.type === "SkippedSubmissionOutput"
           ? { ...deferred, candidate }
           : deferred;
-      yield* recordSuccessfulBuildCalibration(output);
       return output;
     } else {
       yield* Effect.logInfo(
@@ -803,7 +776,6 @@ export const buildOnVerifiedCommitBaseProgram = (
           afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
           nativeMpfReplay,
         }).pipe(Effect.provideService(Lucid, submissionLucid));
-        yield* recordSuccessfulBuildCalibration(output);
         return attachNativeMpfPromotion(output);
       }
     }

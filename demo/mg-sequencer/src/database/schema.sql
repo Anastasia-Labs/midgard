@@ -23,16 +23,6 @@ BEGIN
 END;
 $$;
 
-CREATE TABLE public.commit_build_calibration (
-    id smallint NOT NULL,
-    ms_per_tx_ewma double precision NOT NULL,
-    sample_count bigint DEFAULT 0 NOT NULL,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT commit_build_calibration_id_check CHECK ((id = 1)),
-    CONSTRAINT commit_build_calibration_ms_per_tx_ewma_check CHECK ((ms_per_tx_ewma > (0)::double precision)),
-    CONSTRAINT commit_build_calibration_sample_count_check CHECK ((sample_count >= 0))
-);
-
 CREATE TABLE public.confirmed_ledger (
     tx_id bytea NOT NULL,
     outref bytea NOT NULL,
@@ -762,9 +752,6 @@ CREATE TABLE public.withdrawal_utxos (
 );
 
 
-ALTER TABLE ONLY public.commit_build_calibration
-    ADD CONSTRAINT commit_build_calibration_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.confirmed_ledger
     ADD CONSTRAINT confirmed_ledger_pkey PRIMARY KEY (outref);
 
@@ -1034,7 +1021,4 @@ ALTER TABLE ONLY public.tx_rejection_causes
     ADD CONSTRAINT tx_rejection_causes_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES public.tx_rejections(tx_id) ON DELETE CASCADE;
 
 -- Singleton seed rows.
-INSERT INTO public.commit_build_calibration (id, ms_per_tx_ewma, sample_count)
-VALUES (1, 1.0, 0);
-
 INSERT INTO public.node_follower_write_gate (singleton) VALUES (true);

@@ -1,6 +1,4 @@
 export {
-  calibratedCommitBuildMsPerTx,
-  clampCommitBuildMsPerTx,
   type CommitBatchBudgetLimits,
   type CommitBatchPlan,
   type CommitBatchStopReason,
@@ -16,10 +14,7 @@ export {
   EARLIEST_COMMIT_SCHEDULER_PLANNER_VERSION,
   type EarliestCommitSchedulerPlan,
   type ExUnitsBudget,
-  MAX_COMMIT_BUILD_MS_PER_TX,
-  MIN_COMMIT_BUILD_MS_PER_TX,
   type PlannedCommitBatchSelection,
-  updateCommitBuildEwma,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 export { declaredTxExUnits } from "./commit-block-planner.declared-ex-units.js";
 export {

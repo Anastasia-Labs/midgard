@@ -7,7 +7,6 @@ import { makeTestNodeConfig } from "./test-node-config.js";
 export const nodeConfig = makeTestNodeConfig({
   MPF_RECORD_CORPUS: "",
   MEMPOOL_RETRIEVE_PAGE_SIZE: 100,
-  COMMIT_BUILD_COST_MODEL: "static",
   COMMIT_MAX_L2_TX_COUNT: 100,
   COMMIT_MAX_LEDGER_OP_COUNT: 1_000,
   COMMIT_MAX_TRANSITION_STEP_COUNT: 1_000,

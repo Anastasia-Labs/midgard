@@ -90,17 +90,6 @@ describe.skipIf(!dbEnabled)("stack storage queries against Postgres", () => {
         });
       }),
     ));
-  it("accepts the calibration seed only with its seeded values", () =>
-    onNewDatabase((sql) =>
-      Effect.gen(function* () {
-        yield* sql.unsafe(
-          "UPDATE commit_build_calibration SET sample_count = sample_count + 1",
-        );
-        expect(yield* failure(sql, FRESH_STORAGE_QUERY)).toContain(
-          "Fresh deployment requires empty local storage: commit_build_calibration",
-        );
-      }),
-    ));
   it("accepts the L1 follower's writer seed only before a follower has run", () =>
     onNewDatabase((sql) =>
       Effect.gen(function* () {

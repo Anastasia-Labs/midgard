@@ -109,56 +109,6 @@ export const DEFAULT_COMMIT_BATCH_BUDGET_LIMITS: CommitBatchBudgetLimits = {
   blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
 };
 
-export const MIN_COMMIT_BUILD_MS_PER_TX = 0.05;
-
-export const MAX_COMMIT_BUILD_MS_PER_TX = 50;
-
-export const clampCommitBuildMsPerTx = (value: number): number =>
-  Math.min(
-    MAX_COMMIT_BUILD_MS_PER_TX,
-    Math.max(MIN_COMMIT_BUILD_MS_PER_TX, value),
-  );
-
-export const updateCommitBuildEwma = ({
-  previousMsPerTx,
-  measuredBuildMs,
-  processedTxCount,
-  alpha,
-}: {
-  readonly previousMsPerTx: number;
-  readonly measuredBuildMs: number;
-  readonly processedTxCount: number;
-  readonly alpha: number;
-}): number => {
-  if (
-    !Number.isFinite(alpha) ||
-    alpha <= 0 ||
-    alpha > 1 ||
-    !Number.isFinite(measuredBuildMs) ||
-    measuredBuildMs < 0 ||
-    !Number.isSafeInteger(processedTxCount) ||
-    processedTxCount <= 0
-  ) {
-    return clampCommitBuildMsPerTx(previousMsPerTx);
-  }
-  const sample = clampCommitBuildMsPerTx(measuredBuildMs / processedTxCount);
-  return clampCommitBuildMsPerTx(
-    alpha * sample + (1 - alpha) * previousMsPerTx,
-  );
-};
-
-export const calibratedCommitBuildMsPerTx = ({
-  msPerTxEwma,
-  safetyFactor,
-}: {
-  readonly msPerTxEwma: number;
-  readonly safetyFactor: number;
-}): number =>
-  clampCommitBuildMsPerTx(
-    msPerTxEwma *
-      (Number.isFinite(safetyFactor) && safetyFactor > 0 ? safetyFactor : 1),
-  );
-
 /**
  * The local operator's current scheduler shift. The shift is half-open,
  * `[start_time, start_time + shift_duration)`: the next shift's refresh may
