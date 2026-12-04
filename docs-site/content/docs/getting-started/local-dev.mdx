@@ -41,7 +41,8 @@ The root `Makefile` wraps the everyday ones; `make help` lists them all:
 
 ```sh
 make doctor          # check toolchain, hooks, and local test prerequisites
-make build           # build all TypeScript workspace packages
+make build           # build everything: Aiken contracts, Rust/Go native binaries, and TS packages
+make build-ts        # build TypeScript workspace packages only
 make test            # run every workspace package's tests
 make test-aiken      # run on-chain Aiken tests via scripts/aiken
 make lint            # ESLint
