@@ -910,11 +910,6 @@
     "reason": "Test registration “detects an invalid commitment, confirms correction, and classifies the honest successor as healthy” (729 lines): one journey whose stages share suite-local fixtures, spies and cleanup. Dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "mg-challenger/tests/runtime/config.strict-watcher-configuration.ts",
-    "max": 523,
-    "reason": "Test registration “strict watcher configuration” (729 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "mg-challenger/tests/runtime/deployment-identity.test.ts",
     "max": 679,
     "reason": "Test registration “watcher deployment identity” (749 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; modular DA cutover added 1 line for DA config binding."
