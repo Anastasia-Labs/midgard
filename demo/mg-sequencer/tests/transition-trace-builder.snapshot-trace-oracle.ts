@@ -4,12 +4,13 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
-import type {
-  RetainedTransitionTraceMember,
-  TransitionTraceSourceEvent,
+import {
+  eventKeyCbor,
+  type RetainedEventToStepMember,
+  type RetainedTransitionTraceMember,
+  type TransitionTraceSourceEvent,
 } from "../src/mpf/trace-events.js";
 import { buildTransitionTraceResult as buildTransitionTraceResultFromMpf } from "../src/mpf/transition-trace.build-transition-trace-result.js";
-import { buildEventToStepMembersFromTrace } from "../src/mpf/transition-trace.validate-transition-trace-source-events.js";
 import type { MpfBatchOp, UtxoPayloadEntry } from "../src/mpf/types.js";
 import {
   keyValuePhasRoot,
@@ -170,10 +171,19 @@ const snapshotTraceOracle = ({
         value,
       });
     }
-    const eventToStepMembers = yield* buildEventToStepMembersFromTrace({
-      sourceEvents,
-      transitionTraceMembers,
-    });
+    const eventToStepMembers: RetainedEventToStepMember[] = [];
+    for (const { value: step } of transitionTraceMembers) {
+      const value: SDK.EventToStepValue = {
+        step_index: step.step_index,
+        phase: step.phase,
+      };
+      eventToStepMembers.push({
+        eventKey: step.event_key,
+        keyCbor: yield* eventKeyCbor(step.event_key),
+        valueCbor: encodePlutusData(value, SDK.EventToStepValueSchema),
+        value,
+      });
+    }
     return {
       finalUtxosRoot: yield* utxoRootFromMap(workingUtxos),
       transitionTraceRoot: yield* countedRootFromEncodedEntries(

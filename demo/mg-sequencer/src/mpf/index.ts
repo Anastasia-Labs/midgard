@@ -85,7 +85,6 @@ export {
 } from "./trace-events.js";
 export {
   applyTraceLedgerOpsToMpf,
-  buildEventToStepMembersFromTrace,
   buildNativeRootProbe,
   buildNativeTransitionTraceResult,
   buildTransactionsSourceRoot,

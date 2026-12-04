@@ -5,7 +5,6 @@ import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 
 import {
-  buildEventToStepMembersFromTrace,
   buildTransitionTraceResult as buildTransitionTraceResultFromMpf,
   deleteMpfStore,
   MidgardMpf,
@@ -610,41 +609,6 @@ describe("transition trace builder", () => {
       }).pipe(Effect.either);
 
       expect(result._tag).toBe("Left");
-    }),
-  );
-
-  it.effect("rejects duplicate trace event keys", () =>
-    Effect.gen(function* () {
-      const sourceEvents = [
-        noOpEvent("Withdrawal", withdrawalEventKey(1)),
-        noOpEvent("Deposit", depositEventKey(2)),
-      ];
-      const result = yield* buildTransitionTraceResult({
-        initialUtxos: [],
-        sourceEvents,
-        withdrawalCount: 1,
-        forcedTransactionCount: 0,
-        l2TransactionCount: 0,
-        depositCount: 1,
-      });
-      const duplicateTraceMembers = [
-        result.transitionTraceMembers[0]!,
-        {
-          ...result.transitionTraceMembers[1]!,
-          value: {
-            ...result.transitionTraceMembers[1]!.value,
-            event_key: result.transitionTraceMembers[0]!.value.event_key,
-            phase: result.transitionTraceMembers[0]!.value.phase,
-          },
-        },
-      ];
-
-      const duplicate = yield* buildEventToStepMembersFromTrace({
-        sourceEvents,
-        transitionTraceMembers: duplicateTraceMembers,
-      }).pipe(Effect.either);
-
-      expect(duplicate._tag).toBe("Left");
     }),
   );
 
