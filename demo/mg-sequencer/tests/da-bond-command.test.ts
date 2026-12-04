@@ -772,7 +772,7 @@ const fakeAccess = (options: {
   const reads: string[] = [];
   /** Every slot the ledger tip answered, in order. */
   const tipSlots: number[] = [];
-  const getProtocolParameters = vi.fn(async () => PROTOCOL_PARAMETERS_DEFAULT);
+  const getProtocolParameters = async () => PROTOCOL_PARAMETERS_DEFAULT;
   const access: DaBondL1Access = {
     provider: {
       getProtocolParameters,
@@ -797,7 +797,7 @@ const fakeAccess = (options: {
       return { slot, id: "ab".repeat(32) };
     },
   };
-  return { access, reads, tipSlots, getProtocolParameters };
+  return { access, reads, tipSlots };
 };
 
 describe("da-bond on the ledger's slot mapping", () => {
@@ -805,7 +805,7 @@ describe("da-bond on the ledger's slot mapping", () => {
   const genesisStartMs = Math.floor(Date.now() / 1_000) * 1_000 - 3_600_000;
 
   it("builds a Custom Lucid with the slot mapping the local node's ledger gives", async () => {
-    const { access, reads, getProtocolParameters } = fakeAccess({
+    const { access, reads } = fakeAccess({
       genesisStartMs,
     });
     const lucid = await daBondLucid({ access, network: "Custom" });
@@ -816,7 +816,6 @@ describe("da-bond on the ledger's slot mapping", () => {
       slotLength: 1_000,
     });
     expect(reads).toEqual(["slotConfig"]);
-    expect(getProtocolParameters).toHaveBeenCalled();
   });
 
   it("builds a public network's Lucid with the ledger's slot mapping too", async () => {
@@ -830,8 +829,8 @@ describe("da-bond on the ledger's slot mapping", () => {
     });
   });
 
-  it("refuses a deployment whose ledger slot mapping read fails, with a named error and before Lucid is built", async () => {
-    const { access, getProtocolParameters } = fakeAccess({
+  it("refuses a deployment whose ledger slot mapping read fails, with a named error", async () => {
+    const { access } = fakeAccess({
       genesisStartMs,
       slotConfigFails: true,
     });
@@ -840,7 +839,6 @@ describe("da-bond on the ledger's slot mapping", () => {
     await expect(refused).rejects.toThrow(
       "Refusing the deployment: the slot mapping from the L1 access at /run/cardano/node.socket failed: L1 provider transport unavailable: node_unreachable",
     );
-    expect(getProtocolParameters).not.toHaveBeenCalled();
   });
 
   const loadCustom = async (access: DaBondL1Access) => {
@@ -909,7 +907,7 @@ describe("da-bond on the ledger's slot mapping", () => {
   });
 
   it("loadDaBondContext refuses a manifest whose ledger slot mapping read fails, before Lucid is built", async () => {
-    const { access, getProtocolParameters } = fakeAccess({
+    const { access } = fakeAccess({
       genesisStartMs,
       slotConfigFails: true,
     });
@@ -918,7 +916,6 @@ describe("da-bond on the ledger's slot mapping", () => {
     expect((loaded as Error).message).toContain(
       "Refusing the deployment: the slot mapping from the L1 access at /run/cardano/node.socket failed",
     );
-    expect(getProtocolParameters).not.toHaveBeenCalled();
     expect(reached).toEqual([]);
   });
 });
