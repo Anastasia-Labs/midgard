@@ -16,6 +16,11 @@ import {
   softFeedGossipTopic,
   type SoftFeedSigner,
 } from "@al-ft/midgard-core/soft-feed";
+import {
+  ALICE_ADDR_BYTES,
+  buildTestBlock,
+  queuedFrom,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
@@ -23,13 +28,10 @@ import { startMgNodeRuntime } from "../src/runtime.js";
 import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
 import {
   ALICE_ADDR,
-  ALICE_ADDR_BYTES,
   BOB_ADDR,
   BOB_ADDR_BYTES,
-  buildTestBlock,
   HUB_ORACLE_POLICY_ID,
   MutableTestChainSource,
-  queuedFrom,
 } from "./support/chain-fixture.js";
 import {
   CONFIRMED_GENESIS,

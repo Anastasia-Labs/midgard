@@ -46,6 +46,9 @@
       "import": "./dist/state-queue/index.js",
       "default": "./dist/state-queue/index.js"
     },
+    "./tests/test-block-builder": {
+      "midgard-source": "./tests/support/test-block-builder.ts"
+    },
     "./user-event": {
       "midgard-source": "./src/user-event.ts",
       "types": "./dist/user-event.d.ts",

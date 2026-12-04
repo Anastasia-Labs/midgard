@@ -20,18 +20,20 @@ import {
   watcherLedgerSnapshotPeers,
   WatcherPublicDaLibp2pTransport,
 } from "@al-ft/midgard-replica";
+import {
+  ALICE_ADDR_BYTES,
+  buildTestBlock,
+  queuedFrom,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
 import { startMgNodeRuntime } from "../src/runtime.js";
 import {
-  ALICE_ADDR_BYTES,
-  buildTestBlock,
   HUB_ORACLE_POLICY_ID,
   makeOutRef,
   MutableTestChainSource,
-  queuedFrom,
 } from "./support/chain-fixture.js";
 
 describe("mg-node libp2p peer server (#1004)", () => {
