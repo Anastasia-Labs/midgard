@@ -1,4 +1,5 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { exactRecord } from "@al-ft/midgard-core/narrowing";
 import { isSafe } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -157,26 +158,6 @@ export const assertWatcherStateQueueHeaderObservation = (
       "state-queue HeaderV1 observation was not admitted by the production source",
     );
   }
-};
-
-export const exactRecord = (
-  value: unknown,
-  keys: readonly string[],
-): Record<string, unknown> | null => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    return null;
-  }
-  const actual = Reflect.ownKeys(value);
-  const expected = new Set(keys);
-  return actual.length === keys.length &&
-    actual.every((key) => typeof key === "string" && expected.has(key))
-    ? (value as Record<string, unknown>)
-    : null;
 };
 
 export const parseQueueNodes = (

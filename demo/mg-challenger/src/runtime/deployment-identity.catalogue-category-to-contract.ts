@@ -2,6 +2,10 @@ import {
   DEPLOYMENT_MANIFEST_FRAUD_PROOF_CONTRACT_BY_CATEGORY,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
 
 export {
   DEPLOYMENT_RELEASE_SIGNATURE_DOMAIN as WATCHER_DEPLOYMENT_IDENTITY_SIGNATURE_DOMAIN,
@@ -65,18 +69,8 @@ export const fail = (
 type JsonRecord = Record<string, unknown>;
 
 export const plainRecord = (value: unknown, path: string): JsonRecord => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    fail("invalid_field", path);
-  }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    fail("invalid_field", path);
-  }
-  const record = value as JsonRecord;
-  if (Reflect.ownKeys(record).length !== Object.keys(record).length) {
-    fail("invalid_field", path);
-  }
-  return record;
+  if (!isPlainRecord(value)) fail("invalid_field", path);
+  return value as JsonRecord;
 };
 
 export const exactRecord = (
@@ -85,17 +79,9 @@ export const exactRecord = (
   requiredKeys: readonly string[],
 ): JsonRecord => {
   const record = plainRecord(value, path);
-  const allowed = new Set(requiredKeys);
-  for (const key of Object.keys(record)) {
-    if (!allowed.has(key)) {
-      fail("unknown_field", `${path}.${key}`);
-    }
-  }
-  for (const key of requiredKeys) {
-    if (!Object.prototype.hasOwnProperty.call(record, key)) {
-      fail("missing_field", `${path}.${key}`);
-    }
-  }
+  const { missing, unknown } = recordKeyMismatch(record, requiredKeys);
+  if (unknown.length > 0) fail("unknown_field", `${path}.${unknown[0]}`);
+  if (missing.length > 0) fail("missing_field", `${path}.${missing[0]}`);
   return record;
 };
 

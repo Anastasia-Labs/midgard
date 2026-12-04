@@ -3,6 +3,10 @@ import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
 import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
+import {
   createWorkflowFundingRequirements,
   type WorkflowFundingRequirements,
   type WorkflowFundingRequirementsInput,
@@ -46,30 +50,15 @@ type WatcherWorkflowFundingProfileBundle = Readonly<{
   fundingProfileBundleDigest: string;
 }>;
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" &&
-  value !== null &&
-  !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype ||
-    Object.getPrototypeOf(value) === null) &&
-  Reflect.ownKeys(value).length === Object.keys(value).length;
-
 const exact = (
   value: unknown,
   keys: readonly string[],
   field: string,
 ): Record<string, unknown> => {
-  if (!isPlainObject(value)) {
-    throw new Error(`${field} must be a plain object`);
-  }
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
+  if (!isPlainRecord(value)) throw new Error(`${field} must be a plain object`);
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
     throw new Error(`${field} has an unexpected field set`);
-  }
   return value;
 };
 

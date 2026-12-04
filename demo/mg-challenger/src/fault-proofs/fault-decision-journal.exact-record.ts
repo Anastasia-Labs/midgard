@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 
@@ -62,35 +66,12 @@ export const exactRecord = (
   keys: readonly string[],
   label: string,
 ): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
+  if (!isPlainRecord(value))
     throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  const record = value as Readonly<Record<string, unknown>>;
-  const actual = Object.keys(record).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
     throw new Error(`${label} has unknown or missing fields`);
-  }
-  for (const key of actual) {
-    const descriptor = Object.getOwnPropertyDescriptor(record, key);
-    if (
-      descriptor === undefined ||
-      descriptor.get !== undefined ||
-      descriptor.set !== undefined
-    ) {
-      throw new Error(`${label} must not contain accessors`);
-    }
-  }
-  return record;
+  return value;
 };
 
 export const exactString = (

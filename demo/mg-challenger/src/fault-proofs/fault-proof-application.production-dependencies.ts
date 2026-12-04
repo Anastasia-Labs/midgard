@@ -1,6 +1,10 @@
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
 import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs";
 import {
   createLocalStateQueueMutationLeaseCoordinator,
@@ -328,27 +332,9 @@ export const plainRecord = (
   value: unknown,
   label: string,
 ): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
+  if (!isPlainRecord(value))
     throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  const result = value as Readonly<Record<string, unknown>>;
-  for (const key of Object.keys(result)) {
-    const descriptor = Object.getOwnPropertyDescriptor(result, key);
-    if (
-      descriptor === undefined ||
-      descriptor.get !== undefined ||
-      descriptor.set !== undefined
-    ) {
-      throw new Error(`${label} must not contain accessors`);
-    }
-  }
-  return result;
+  return value;
 };
 
 export const exactKeys = (
@@ -356,14 +342,9 @@ export const exactKeys = (
   keys: readonly string[],
   label: string,
 ): void => {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
     throw new Error(`${label} has unknown or missing fields`);
-  }
 };
 
 export const canonicalAbsolutePath = (

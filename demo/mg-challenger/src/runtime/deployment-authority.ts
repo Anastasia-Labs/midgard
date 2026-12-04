@@ -1,5 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 
+import { exactRecord } from "@al-ft/midgard-core/narrowing";
+
 import type { LoadedWatcherRuleBundle } from "../verification/rule-bundle.canonical-json-value.js";
 import { loadWatcherRuleBundle } from "../verification/rule-bundle.parse-watcher-rule-bundle.js";
 import { parseWatcherStrictJsonValue } from "./config.strict-json-reader.js";
@@ -23,34 +25,6 @@ export const assertWatcherVerifiedDeploymentAuthority = (
       "watcher deployment and rule-bundle authority is not admitted",
     );
   }
-};
-
-const exactRecord = (
-  value: unknown,
-  keys: readonly string[],
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    (Object.getPrototypeOf(value) !== Object.prototype &&
-      Object.getPrototypeOf(value) !== null) ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error("watcher deployment authority is not an exact object");
-  }
-  const record = value as Readonly<Record<string, unknown>>;
-  const actual = Object.keys(record).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(
-      "watcher deployment authority has unknown or missing fields",
-    );
-  }
-  return record;
 };
 
 const read: ReadDeploymentAuthorityFile = async (path) => {
@@ -95,6 +69,10 @@ export const loadWatcherVerifiedDeploymentAuthority = async (input: {
     "policy",
     "trustRoots",
   ]);
+  if (authority === null)
+    throw new Error(
+      "watcher deployment authority has unknown or missing fields",
+    );
   if (!Array.isArray(authority.trustRoots)) {
     throw new Error("watcher deployment authority trust roots are invalid");
   }

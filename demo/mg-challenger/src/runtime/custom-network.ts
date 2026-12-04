@@ -1,10 +1,9 @@
-import { isProxy } from "node:util/types";
-
 import {
   type L1SlotConfig,
   l1SlotConfigMismatch,
   NAMED_NETWORK_L1_SLOT_CONFIGS,
 } from "@al-ft/midgard-core/l1-slot-config";
+import { exactRecord } from "@al-ft/midgard-core/narrowing";
 import type { SlotConfig } from "@lucid-evolution/lucid";
 
 export type WatcherCustomNetwork = Readonly<{
@@ -13,23 +12,12 @@ export type WatcherCustomNetwork = Readonly<{
 }>;
 
 const record = (value: unknown, keys: readonly string[]) => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    isProxy(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== keys.length ||
-    keys.some((key) => {
-      const property = Object.getOwnPropertyDescriptor(value, key);
-      return (
-        property === undefined || !("value" in property) || !property.enumerable
-      );
-    })
-  )
+  const exact = exactRecord(value, keys);
+  if (exact === null)
     throw new Error(
       "Custom network metadata must contain exactly its declared fields",
     );
-  return value as Record<string, unknown>;
+  return exact;
 };
 
 /** Explicit private chain identity; native startup verifies it against genesis. */

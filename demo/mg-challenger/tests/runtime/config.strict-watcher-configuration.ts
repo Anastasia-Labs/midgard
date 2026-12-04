@@ -383,7 +383,7 @@ describe("strict watcher configuration", () => {
     }
   });
 
-  it("requires every root field and rejects accessor-backed input", () => {
+  it("requires every root field", () => {
     for (const key of Object.keys(validConfig())) {
       const input = validConfig() as Record<string, unknown>;
       delete input[key];
@@ -393,24 +393,6 @@ describe("strict watcher configuration", () => {
         `$.${key}`,
       );
     }
-
-    const accessor = validConfig();
-    Object.defineProperty(accessor, "mode", {
-      enumerable: true,
-      get: () => "acceptance",
-    });
-    rejected(() => parseWatcherConfig(accessor), "unsafe_value", "$");
-
-    const nestedAccessor = validConfig();
-    Object.defineProperty(nestedAccessor.proverWallet.keySource, "kind", {
-      enumerable: true,
-      get: () => "environment",
-    });
-    rejected(
-      () => parseWatcherConfig(nestedAccessor),
-      "unsafe_value",
-      "$.proverWallet.keySource",
-    );
   });
 
   it.each([

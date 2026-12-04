@@ -1,4 +1,8 @@
 import { type L1Origin } from "@al-ft/midgard-core/l1-origin";
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
 
 import { type WatcherCustomNetwork } from "./custom-network.js";
 
@@ -101,7 +105,6 @@ export type WatcherConfigErrorCode =
   | "invalid_value"
   | "malformed_json"
   | "missing_required_field"
-  | "non_string_key"
   | "out_of_bounds"
   | "production_profile_refused"
   | "provider_alias"
@@ -146,24 +149,8 @@ export const plainRecord = (
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     fail("invalid_value", path);
   }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    fail("unsafe_value", path);
-  }
+  if (!isPlainRecord(value)) fail("unsafe_value", path);
   const record = value as Record<string, unknown>;
-  if (Reflect.ownKeys(record).length !== Object.keys(record).length) {
-    fail("non_string_key", path);
-  }
-  for (const key of Object.keys(record)) {
-    const descriptor = Object.getOwnPropertyDescriptor(record, key);
-    if (
-      descriptor === undefined ||
-      descriptor.get !== undefined ||
-      descriptor.set !== undefined
-    ) {
-      fail("unsafe_value", path);
-    }
-  }
   rejectInlineSecretFields(record, path);
   return record;
 };
@@ -174,15 +161,10 @@ export const exactRecord = (
   keys: readonly string[],
 ): Record<string, unknown> => {
   const record = plainRecord(value, path);
-  const allowed = new Set(keys);
-  if (Object.keys(record).some((key) => !allowed.has(key))) {
-    fail("unknown_field", path);
-  }
-  for (const key of keys) {
-    if (!Object.prototype.hasOwnProperty.call(record, key)) {
-      fail("missing_required_field", `${path}.${key}`);
-    }
-  }
+  const { missing, unknown } = recordKeyMismatch(record, keys);
+  if (unknown.length > 0) fail("unknown_field", path);
+  if (missing.length > 0)
+    fail("missing_required_field", `${path}.${missing[0]}`);
   return record;
 };
 
