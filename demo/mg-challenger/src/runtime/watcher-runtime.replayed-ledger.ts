@@ -23,9 +23,9 @@ import {
   createWatcherReplayedLedger,
   watcherReplayAvailabilityAuthority,
 } from "../fault-proofs/replayed-ledger.js";
-import { registerWatcherDaFetcher } from "../storage/retained-da-runtime.js";
+import { registerWatcherDaFetcher } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import type { VerifiedWatcherDeploymentAuthority } from "./deployment-authority.js";
-import { readWatcherUserEventScriptBinding } from "./deployment-identity.js";
+import { readWatcherUserEventScriptBinding } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDeploymentProtocolScriptAuthority } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
   watcherDeploymentDaConfig,

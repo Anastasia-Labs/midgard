@@ -5,7 +5,7 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import type {
   WatcherFaultProofExecution,
   WatcherFaultProofExecutionAdmission,
@@ -16,7 +16,6 @@ import type {
   UnsafeWatcherFaultProofSupervisorForTest,
   WatcherFaultProofJob,
   WatcherFaultProofSupervisor,
-  WatcherJournalBusyRequeue,
 } from "./fault-proof-supervisor.validate-job.js";
 
 /** A deadline alert's headroom: the longest single-stage deadline. */
@@ -39,7 +38,6 @@ export const createWatcherFaultProofSupervisor = (input: {
   readonly journalRoot: string;
   readonly hubOraclePolicyId: string;
   readonly deadlineAlertHeadroomMs: number;
-  readonly queueAuthenticationKey: Uint8Array;
   readonly execution: Pick<
     WatcherFaultProofExecution,
     "verifyCompleted" | "execute"
@@ -49,9 +47,6 @@ export const createWatcherFaultProofSupervisor = (input: {
     >;
   /** The follower-store pins that hold open objectives' L1 history. */
   readonly proofRetention: WatcherProofRetention;
-  /** A decision-driver pass after the in-process requeue after
-   * journal_busy; the runtime always passes it. */
-  readonly journalBusyRequeue?: WatcherJournalBusyRequeue;
   /** The pass over our own threads each admitted observation is followed by. */
   readonly ownThreadSweep?: () => Promise<void>;
   /** The process's proof-materials roster. */
@@ -65,13 +60,9 @@ export const createWatcherFaultProofSupervisor = (input: {
     journalRoot: input.journalRoot,
     hubOraclePolicyId: input.hubOraclePolicyId,
     deadlineAlertHeadroomMs: input.deadlineAlertHeadroomMs,
-    queueAuthenticationKey: input.queueAuthenticationKey,
     nowMs: Date.now,
     exposeUnsafeRunnerForTest: false,
     proofRetention: input.proofRetention,
-    ...(input.journalBusyRequeue === undefined
-      ? {}
-      : { journalBusyRequeue: input.journalBusyRequeue }),
     ...(input.ownThreadSweep === undefined
       ? {}
       : { ownThreadSweep: input.ownThreadSweep }),
@@ -136,7 +127,6 @@ export const unsafeCreateWatcherFaultProofSupervisorForTest = (input: {
   readonly hubOraclePolicyId: string;
   readonly deadlineAlertHeadroomMs?: number;
   readonly unsafeNowMsForTest?: () => number;
-  readonly unsafeQueueAuthenticationKeyForTest?: Uint8Array;
   readonly run: (
     job: WatcherFaultProofJob,
     admission: WatcherFaultProofExecutionAdmission,
@@ -160,9 +150,6 @@ export const unsafeCreateWatcherFaultProofSupervisorForTest = (input: {
     deadlineAlertHeadroomMs:
       input.deadlineAlertHeadroomMs ??
       Math.min(3_600_000, MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs),
-    queueAuthenticationKey:
-      input.unsafeQueueAuthenticationKeyForTest ??
-      Uint8Array.from({ length: 32 }, () => 0xa5),
     nowMs: input.unsafeNowMsForTest ?? (() => 0),
     exposeUnsafeRunnerForTest: true,
     dependencies: Object.freeze({

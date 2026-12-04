@@ -3,7 +3,7 @@ import type { Socket } from "node:net";
 
 import type { WatcherOperationsObservability } from "./operations-observability.js";
 
-export const WATCHER_OPERATIONS_HTTP =
+const WATCHER_OPERATIONS_HTTP =
   "midgard-watcher-production-operations-http-v1" as const;
 
 const MAXIMUM_REQUEST_TARGET_BYTES = 2_048;

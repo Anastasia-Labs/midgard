@@ -70,7 +70,7 @@ export const isPublicDaPeerHostname = (hostname: string): boolean =>
   hostname.includes(".") &&
   isPublicHostname(hostname);
 
-export const DA_MULTIADDR_PATTERN =
+const DA_MULTIADDR_PATTERN =
   /^\/dns(4|6)\/([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\/tcp\/([1-9][0-9]{0,4})\/p2p\/([1-9A-HJ-NP-Za-km-z]{20,128})$/u;
 
 const parseDaMultiaddr = (

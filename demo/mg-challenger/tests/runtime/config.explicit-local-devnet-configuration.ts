@@ -41,10 +41,6 @@ export const validConfig = () => ({
   storage: {
     driver: "sqlite",
     path: "/var/lib/midgard-watcher/watcher.sqlite",
-    rollbackAuthorityKeySource: {
-      kind: "environment",
-      variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-    },
   },
   proverWallet: {
     keySource: {

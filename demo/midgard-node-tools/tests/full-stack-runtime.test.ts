@@ -357,7 +357,7 @@ describe("runtime services step", () => {
     ).toMatchObject({ status: "complete" });
     await writeFile(
       join(directory, "watcher.env"),
-      `WATCHER_ROLLBACK_KEY_FILE=${join(directory, "rollback-key")}\nOTHER=1\n`,
+      `WATCHER_PROVER_KEY_FILE=${join(directory, "prover-key")}\nOTHER=1\n`,
     );
     const complete = { status: "complete" as const, attempts: 1 };
     expect(
@@ -412,7 +412,7 @@ describe("runtime services step", () => {
     committeeDa.ports.database -= 1;
     await writeFile(
       join(directory, "watcher.env"),
-      `WATCHER_ROLLBACK_KEY_FILE=${join(directory, "rollback-key")}\nOTHER=1\n`,
+      `WATCHER_PROVER_KEY_FILE=${join(directory, "prover-key")}\nOTHER=1\n`,
     );
     expect(await configuration.reconcile(complete)).toEqual({
       status: "retry",

@@ -1,7 +1,7 @@
-import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import { NO_WATCHER_REPLAY_REFUSALS } from "../fault-proofs/replay-refusals.js";
 import { watcherDecisionHoldReason } from "../fault-proofs/watcher-decision-hold.js";
-import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.js";
+import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import { countWatcherReadinessReasons } from "./operations-observability.count-readiness-reasons.js";
 import { handleWatcherOperationsHttpRequest } from "./operations-observability.handle-http-request.js";
 import {
@@ -18,16 +18,11 @@ import {
   type WatcherOperationsStatus,
 } from "./operations-observability.watcher-operations-metrics.js";
 
-export type WatcherOperationsViewInput = Readonly<{
+type WatcherOperationsViewInput = Readonly<{
   supervisor: WatcherFaultProofSupervisor;
   launchScopeStatus: () => Readonly<{
     installedCategoryCount: number;
     requiredCategoryCount: number;
-  }>;
-  /** Must be read from the same durable EDF queue as supervisor.status(). */
-  durableProofQueueStatus: () => Readonly<{
-    queuedJobCount: number;
-    oldestQueuedAtMs: string | null;
   }>;
   /** Live state of the application's shared retained-DA transport. */
   retainedDaTransportStatus: () => WatcherRetainedDaTransportStatus;
@@ -102,7 +97,6 @@ export const createWatcherOperationsView = (
       reasons.push("fault_proof_objective_cleanup_failed");
     const holds = supervisor.journalDecisionMissing;
     reasons.push(...new Set(holds.map(watcherDecisionHoldReason)));
-    if (supervisor.journalBusy !== null) reasons.push("journal_busy");
     if (sourceReason !== null) reasons.push(sourceReason);
     const l1Readiness = Object.freeze(
       (input.l1Readiness?.() ?? []).map(({ reason, detail }) =>
@@ -146,25 +140,15 @@ export const createWatcherOperationsView = (
     const observedAt = record.nowMs();
     const supervisor = input.supervisor.status();
     const recorded = record.metrics();
-    const durableQueue = input.durableProofQueueStatus();
-    if (
-      !Number.isSafeInteger(durableQueue.queuedJobCount) ||
-      durableQueue.queuedJobCount < 0 ||
-      durableQueue.queuedJobCount !== supervisor.queuedJobCount ||
-      (durableQueue.queuedJobCount === 0) !==
-        (durableQueue.oldestQueuedAtMs === null)
-    ) {
-      throw new Error("durable proof queue status differs from supervisor");
-    }
-    if (durableQueue.oldestQueuedAtMs === null) queueAge = null;
-    else if (queueAge?.origin !== durableQueue.oldestQueuedAtMs) {
-      queueAge = record.anchorAge(durableQueue.oldestQueuedAtMs);
+    if (supervisor.oldestQueuedAtMs === null) queueAge = null;
+    else if (queueAge?.origin !== supervisor.oldestQueuedAtMs) {
+      queueAge = record.anchorAge(supervisor.oldestQueuedAtMs);
     }
     const queuedAge = queueAge === null ? null : record.ageMs(queueAge);
     return Object.freeze({
       schemaVersion: WATCHER_OPERATIONS_OBSERVABILITY,
       observedAtMs: observedAt.toString(),
-      queuedProofCount: durableQueue.queuedJobCount.toString(),
+      queuedProofCount: supervisor.queuedJobCount.toString(),
       oldestQueuedProofAgeMs: queuedAge?.toString() ?? null,
       verificationLatencyMs: recorded.verificationLatencyMs,
       daLatencyMs: recorded.daLatencyMs,

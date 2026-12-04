@@ -1,13 +1,19 @@
 import { isAbsolute, normalize } from "node:path";
 
-import { type WatcherConfig, type WatcherWalletKeySource } from "./config.js";
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
+
+import {
+  type WatcherConfig,
+  type WatcherWalletKeySource,
+} from "./config.watcher-config.js";
 
 export const WATCHER_PROCESS_CONFIG_SCHEMA_VERSION =
   "midgard-watcher-production-process-config-v1" as const;
 
 const ENVIRONMENT_VARIABLE = /^[A-Z][A-Z0-9_]{0,127}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
@@ -16,30 +22,14 @@ export const exactRecord = (
   keys: readonly string[],
   label: string,
 ): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    (Object.getPrototypeOf(value) !== Object.prototype &&
-      Object.getPrototypeOf(value) !== null) ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
+  if (!isPlainRecord(value))
     throw new Error(`${label} is not an exact plain object`);
-  }
-  const record = value as Readonly<Record<string, unknown>>;
-  const actual = Object.keys(record).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    const missing = expected.filter((key) => !actual.includes(key));
-    const unknown = actual.filter((key) => !expected.includes(key));
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
     throw new Error(
-      `${label} has unknown or missing fields: missing=${JSON.stringify(missing)} unknown=${JSON.stringify(unknown)}`,
+      `${label} has unknown or missing fields: missing=${JSON.stringify([...missing].sort())} unknown=${JSON.stringify([...unknown].sort())}`,
     );
-  }
-  return record;
+  return value;
 };
 
 export const canonicalPath = (value: unknown, label: string): string => {
@@ -126,7 +116,7 @@ export const assertDistinctSources = (
   }
 };
 
-export type WatcherProcessAvailabilityConfig = Readonly<{
+type WatcherProcessAvailabilityConfig = Readonly<{
   keySource: WatcherWalletKeySource;
   journalPath: string;
   minimumFundingLovelace: string;

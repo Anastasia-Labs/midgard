@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import {
-  parseWatcherConfig,
   parseWatcherConfigJson,
   parseWatcherStrictJsonValue,
+} from "../../src/runtime/config.strict-json-reader.js";
+import {
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
-} from "../../src/runtime/config.js";
+} from "../../src/runtime/config.watcher-config.js";
 import {
   PEER_A,
   rejected,
@@ -29,10 +31,6 @@ describe("strict watcher configuration", () => {
       storage: {
         driver: "sqlite",
         path: "/var/lib/midgard-watcher/watcher.sqlite",
-        rollbackAuthorityKeySource: {
-          kind: "environment",
-          variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-        },
       },
     });
     expect(parseWatcherConfig(parsed)).toBe(parsed);
@@ -42,9 +40,6 @@ describe("strict watcher configuration", () => {
     expect(Object.isFrozen(parsed.l1.source.chainSync)).toBe(true);
     expect(Object.isFrozen(parsed.l1.finality)).toBe(true);
     expect(Object.isFrozen(parsed.proverWallet.keySource)).toBe(true);
-    expect(Object.isFrozen(parsed.storage.rollbackAuthorityKeySource)).toBe(
-      true,
-    );
   });
 
   it("parses the exact JSON language and an indirect file key source", () => {
@@ -60,51 +55,6 @@ describe("strict watcher configuration", () => {
       kind: "file",
       path: "/run/secrets/midgard-watcher-prover.skey",
     });
-  });
-
-  it("requires a separate durable rollback-authority key source", () => {
-    const missing = validConfig();
-    delete (missing.storage as Record<string, unknown>)
-      .rollbackAuthorityKeySource;
-    rejected(
-      () => parseWatcherConfig(missing),
-      "missing_required_field",
-      "$.storage.rollbackAuthorityKeySource",
-    );
-
-    const inline = validConfig();
-    inline.storage.rollbackAuthorityKeySource =
-      "inline-secret" as unknown as typeof inline.storage.rollbackAuthorityKeySource;
-    rejected(
-      () => parseWatcherConfig(inline),
-      "inline_secret_forbidden",
-      "$.storage.rollbackAuthorityKeySource",
-    );
-
-    const reusedEnvironment = validConfig();
-    reusedEnvironment.storage.rollbackAuthorityKeySource = {
-      ...reusedEnvironment.proverWallet.keySource,
-    };
-    rejected(
-      () => parseWatcherConfig(reusedEnvironment),
-      "secret_source_alias",
-      "$.storage.rollbackAuthorityKeySource",
-    );
-
-    const reusedFile = validConfig();
-    reusedFile.storage.rollbackAuthorityKeySource = {
-      kind: "file",
-      path: "/run/secrets/shared.skey",
-    } as unknown as typeof reusedFile.storage.rollbackAuthorityKeySource;
-    reusedFile.proverWallet.keySource = {
-      kind: "file",
-      path: "/run/secrets/shared.skey",
-    } as unknown as typeof reusedFile.proverWallet.keySource;
-    rejected(
-      () => parseWatcherConfig(reusedFile),
-      "secret_source_alias",
-      "$.storage.rollbackAuthorityKeySource",
-    );
   });
 
   it("accepts every adjacent numeric boundary", () => {
@@ -435,7 +385,7 @@ describe("strict watcher configuration", () => {
     }
   });
 
-  it("requires every root field and rejects accessor-backed input", () => {
+  it("requires every root field", () => {
     for (const key of Object.keys(validConfig())) {
       const input = validConfig() as Record<string, unknown>;
       delete input[key];
@@ -445,24 +395,6 @@ describe("strict watcher configuration", () => {
         `$.${key}`,
       );
     }
-
-    const accessor = validConfig();
-    Object.defineProperty(accessor, "mode", {
-      enumerable: true,
-      get: () => "acceptance",
-    });
-    rejected(() => parseWatcherConfig(accessor), "unsafe_value", "$");
-
-    const nestedAccessor = validConfig();
-    Object.defineProperty(nestedAccessor.proverWallet.keySource, "kind", {
-      enumerable: true,
-      get: () => "environment",
-    });
-    rejected(
-      () => parseWatcherConfig(nestedAccessor),
-      "unsafe_value",
-      "$.proverWallet.keySource",
-    );
   });
 
   it.each([

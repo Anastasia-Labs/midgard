@@ -180,8 +180,7 @@ export const readJourneyCanonicalTransactions = async (path: string) => {
   return { transactions, blocks, tip };
 };
 
-/** Audit the persisted decisions read-only; opening the production writer
- * needs the watcher's journal key. */
+/** Audit the persisted decisions read-only, beside the running watcher. */
 export const readDecisions = async (
   runDirectory: string,
   fingerprint: string,

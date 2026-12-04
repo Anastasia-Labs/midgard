@@ -2,7 +2,7 @@ import { type WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower"
 
 import { createWatcherFaultDetectorAlert } from "../fault-proofs/fault-detector-isolation.js";
 import { createWatcherFaultProofApplication } from "../fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.production-dependencies.js";
 import {
   WATCHER_STARTUP_READINESS_HEADER_HASH,
   type WatcherFaultProofApplication,
@@ -12,7 +12,7 @@ import {
 import type { WatcherReplayedLedger } from "../fault-proofs/replayed-ledger.js";
 import { createWatcherValidationTraceReplayStuckAlert } from "../fault-proofs/validation-trace-replay-stuck-alert.js";
 import { type WatcherOperationsSink } from "./operations-observability.watcher-operations-metrics.js";
-import { type WatcherProcessConfig } from "./process-config.js";
+import { type WatcherProcessConfig } from "./process-config.fault-proof-infrastructure.js";
 import {
   createWatcherStartupProgress,
   WatcherStartupStageHeld,

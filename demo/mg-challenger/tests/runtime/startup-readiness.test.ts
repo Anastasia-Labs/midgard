@@ -9,7 +9,7 @@ import { L1ProviderTransientError } from "@al-ft/midgard-l1-follower/provider";
 import { generatePrivateKey } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
+import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 import { WatcherStartupHeldError } from "../../src/runtime/startup-operations.js";
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
 import { freeOperationsEndpoint } from "../support/free-port.js";
@@ -26,16 +26,21 @@ const nodeDown = () =>
 
 // Everything past the operations server that needs a deployed chain is
 // replaced; the startup stages, their retries and the server are real.
-vi.mock("../../src/runtime/deployment-identity.js", async (load) => ({
-  ...(await load<typeof import("../../src/runtime/deployment-identity.js")>()),
-  verifyWatcherUserEventScriptBinding: () => ({}),
-  readWatcherUserEventScriptBinding: () => ({
-    eventProjection: {},
-    deposit: { policyId: "" },
-    withdrawal: { policyId: "" },
-    forcedOrder: { policyId: "", addressHex: "" },
+vi.mock(
+  "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js",
+  async (load) => ({
+    ...(await load<
+      typeof import("../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js")
+    >()),
+    verifyWatcherUserEventScriptBinding: () => ({}),
+    readWatcherUserEventScriptBinding: () => ({
+      eventProjection: {},
+      deposit: { policyId: "" },
+      withdrawal: { policyId: "" },
+      forcedOrder: { policyId: "", addressHex: "" },
+    }),
   }),
-}));
+);
 vi.mock(
   "../../src/funding/workflow-funding-profile-overlay.js",
   async (load) => ({
@@ -111,7 +116,6 @@ afterEach(async () => {
 const processConfig = async (): Promise<WatcherProcessConfig> => {
   const directory = await mkdtemp("/var/tmp/midgard-watcher-startup-ready-");
   directories.push(directory);
-  vi.stubEnv("MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY", "11".repeat(32));
   vi.stubEnv("MIDGARD_WATCHER_PROVER_KEY", generatePrivateKey());
   vi.stubEnv("WATCHER_AVAILABILITY_KEY", generatePrivateKey());
   return {

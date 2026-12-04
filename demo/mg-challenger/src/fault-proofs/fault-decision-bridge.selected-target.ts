@@ -25,7 +25,7 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
 import type { WatcherClassificationWarning } from "./fault-decision-bridge.classification-miss.js";
-import { type WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.js";
+import { type WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.exact-record.js";
 import {
   type WatcherFaultProofApplication,
   type WatcherInstalledWorkflowCategory,
@@ -35,7 +35,7 @@ import type {
   WatcherDecisionSupersession,
   WatcherFaultProofProgressRequest,
 } from "./fault-proof-progress-authority.js";
-import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.js";
+import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.validate-job.js";
 import type { PerHeaderAlert } from "./per-header-alert.js";
 import type { WatcherUnprovenFaultMerges } from "./watcher-unproven-fault-merges.js";
 
@@ -95,7 +95,7 @@ export type BridgeApplication = Pick<
   "classifyHeader" | "hubOraclePolicyId"
 >;
 
-export type WatcherUnverifiedHeaderWarning = Readonly<{
+type WatcherUnverifiedHeaderWarning = Readonly<{
   event: "unverified_merged" | "unverified_removed";
   headerHash: string;
   /** The merge or removal transaction. */
@@ -111,7 +111,7 @@ export type WatcherUnverifiedHeaderWarning = Readonly<{
  * the header left the queue); `unproven`: L1 holds no record of the
  * correction; `observing`: this watcher only observes and starts nothing.
  */
-export type WatcherProvenRemovalStart =
+type WatcherProvenRemovalStart =
   | Readonly<{ kind: "unproven" | "finished" | "observing" }>
   | Readonly<{
       kind: "proven";

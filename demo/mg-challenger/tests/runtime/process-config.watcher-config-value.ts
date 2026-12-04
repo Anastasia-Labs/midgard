@@ -10,10 +10,10 @@ import {
   type WatcherConfig,
 } from "../../src/runtime/config.watcher-config.js";
 import {
-  parseWatcherProcessConfig,
   WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
   type WatcherProcessConfig,
-} from "../../src/runtime/process-config.js";
+} from "../../src/runtime/process-config.fault-proof-infrastructure.js";
+import { parseWatcherProcessConfig } from "../../src/runtime/process-config.parse-watcher-process-config.js";
 
 export const directories: string[] = [];
 
@@ -55,10 +55,6 @@ export const watcherConfigValue = () => ({
   storage: {
     driver: "sqlite",
     path: "/var/lib/midgard-watcher/watcher.sqlite",
-    rollbackAuthorityKeySource: {
-      kind: "environment",
-      variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-    },
   },
   proverWallet: {
     keySource: {

@@ -335,17 +335,14 @@ describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
       const secrets = readdirSync(dirname(layout.watcherSecret("x"))).map(
         (name) => layout.watcherSecret(name),
       );
-      expect(secrets).toHaveLength(3);
+      expect(secrets).toHaveLength(2);
       const values = secrets.map((path) => {
         expect(statSync(path).mode & 0o777).toBe(0o600);
         const text = readFileSync(path, "utf8");
         expect(text.endsWith("\n")).toBe(false);
         return text;
       });
-      expect(new Set(values).size).toBe(3);
-      expect(
-        readFileSync(layout.watcherSecret("rollback-authority.key"), "utf8"),
-      ).toMatch(/^[0-9a-f]{64}$/u);
+      expect(new Set(values).size).toBe(2);
       expect(readFileSync(layout.watcherSecret("prover.seed"), "utf8")).toBe(
         context.identities.seeds.watcherProver,
       );
@@ -379,7 +376,7 @@ describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
     }, 300_000);
 
     it("never regenerates an established watcher's missing secret", async () => {
-      const path = layout.watcherSecret("rollback-authority.key");
+      const path = layout.watcherSecret("prover.seed");
       const original = readFileSync(path);
       rmSync(path);
       try {

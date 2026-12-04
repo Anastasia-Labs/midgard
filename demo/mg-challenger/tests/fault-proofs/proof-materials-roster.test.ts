@@ -22,7 +22,6 @@ import {
 } from "../support/classified-fault-fixture.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 afterEach(cleanupClassifiedFaultFixtures);
 
@@ -115,7 +114,6 @@ describe("proof-materials needs of an objective whose header leaves the queue", 
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId,
       categories: installedLaunchScope(fixture.old.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
       retention: storelessProofRetention,
       proofMaterials: views,
     });

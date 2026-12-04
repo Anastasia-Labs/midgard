@@ -8,7 +8,7 @@ import type { createWatcherAvailabilityReadAttempt } from "./runtime.read-attemp
 
 /** A signed intent gets current limits from its own bounded canonical read,
  * including after restart. No unsigned attempt or mutable base provider owns it. */
-export const watcherAvailabilityRecoveryLimits = (input: {
+const watcherAvailabilityRecoveryLimits = (input: {
   initial: SDK.DaAvailabilityOperationLimits;
   parameters: SDK.DaAvailabilityParameters;
   observation: WatcherAuthenticatedStateQueueObservation;

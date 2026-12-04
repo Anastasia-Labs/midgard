@@ -21,7 +21,7 @@ import {
 import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { watcherLedgerSnapshotPeers } from "@al-ft/midgard-replica/da";
 
-import { type WatcherConfig } from "../runtime/config.js";
+import { type WatcherConfig } from "../runtime/config.watcher-config.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDaFetchAlertSubject } from "../runtime/operations-observability.alert-book.js";
 import {

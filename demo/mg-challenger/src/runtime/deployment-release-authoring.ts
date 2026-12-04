@@ -37,7 +37,7 @@ import { matchesWatcherSignedDeploymentManifest } from "./deployment-identity.wa
 import { verifyDeploymentReleaseParameterRegistry } from "./deployment-release-parameter-registry.js";
 
 /** Where a release's artifacts live; the watcher process config names them. */
-export type WatcherDeploymentReleasePaths = Readonly<{
+type WatcherDeploymentReleasePaths = Readonly<{
   authority: string;
   rules: string;
   funding: string;
@@ -51,7 +51,7 @@ export type WatcherDeploymentReleasePaths = Readonly<{
 }>;
 
 /** Durable file writes; `create` fails with EEXIST instead of replacing. */
-export type WatcherDeploymentReleaseWriter = Readonly<{
+type WatcherDeploymentReleaseWriter = Readonly<{
   replace: (path: string, contents: string | Uint8Array) => Promise<void>;
   create: (path: string, contents: string | Uint8Array) => Promise<void>;
 }>;

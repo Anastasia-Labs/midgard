@@ -5,10 +5,6 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  openWatcherFaultProofQueueJournal,
-  watcherFaultProofQueueIdentityDigest,
-} from "../../src/fault-proofs/fault-proof-queue-journal.js";
-import {
   closeWatcherJournalDatabase,
   isWatcherJournalConfigurationError,
   isWatcherJournalIntegrityError,
@@ -19,17 +15,15 @@ import {
   watcherJournalIntegrityFailure,
   watcherJournalUnavailable,
 } from "../../src/fault-proofs/watcher-journal-database.js";
-import { watcherObjectiveScope } from "../../src/fault-proofs/watcher-journal-schema.js";
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
   TEST_JOURNAL_POLICY_ID,
 } from "../support/watcher-journal-fixture.js";
 
 afterEach(removeJournalDirectories);
 
-const QUEUE = "watcher_fault_proof_queue";
+const DECISIONS = "watcher_fault_decisions";
 const open = (
   journalRoot: string,
   hubOraclePolicyId: string = TEST_JOURNAL_POLICY_ID,
@@ -37,12 +31,11 @@ const open = (
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   });
 
 const put = (database: WatcherJournalDatabase, key: string, state: string) =>
   database.transaction((tx) =>
-    tx.put("fault_proof_queue", {
+    tx.put("fault_decisions", {
       key,
       scope: `doubleSpend:${key}`,
       state,
@@ -74,6 +67,10 @@ const edit = (root: string, sql: string, ...params: string[]): void => {
   }
 };
 
+/** Row b's body stops parsing, as a flipped bit inside it would leave it. */
+const corruptB = (root: string): void =>
+  edit(root, `UPDATE ${DECISIONS} SET body = '{"key":' WHERE row_key = 'b'`);
+
 const restart = (root: string) => () => open(root);
 
 const thrown = (run: () => unknown): unknown => {
@@ -89,54 +86,26 @@ describe("watcher journal database integrity at startup", () => {
   it("opens an untouched journal and serves its rows", async () => {
     const root = await seeded();
     const database = open(root);
-    expect(database.head("fault_proof_queue")).toEqual({
+    expect(database.head("fault_decisions")).toEqual({
       revision: 4,
       liveRows: 3,
     });
-    expect(database.row("fault_proof_queue", "a")?.state).toBe("active");
+    expect(database.row("fault_decisions", "a")?.state).toBe("active");
   });
 
   it("refuses a row body the disk corrupted", async () => {
     const root = await seeded();
-    edit(
-      root,
-      `UPDATE ${QUEUE} SET body = ? WHERE row_key = 'b'`,
-      JSON.stringify({ key: "b", state: "finished" }),
-    );
-    expect(restart(root)).toThrow("row b MAC differs");
-  });
-
-  it("refuses a row state the disk corrupted", async () => {
-    const root = await seeded();
-    edit(root, `UPDATE ${QUEUE} SET state = 'finished' WHERE row_key = 'b'`);
-    expect(restart(root)).toThrow("row b MAC differs");
+    corruptB(root);
+    expect(restart(root)).toThrow("row b body is malformed");
   });
 
   it("refuses a head counter corrupted behind its rows", async () => {
     const root = await seeded();
     edit(
       root,
-      "UPDATE watcher_journal_heads SET revision = 3 WHERE journal = 'fault_proof_queue'",
+      "UPDATE watcher_journal_heads SET revision = 3 WHERE journal = 'fault_decisions'",
     );
     expect(restart(root)).toThrow("row a is newer than the head");
-  });
-
-  it("refuses a key the journals were not written under as configuration, not corruption", async () => {
-    const root = await seeded();
-    const failure = thrown(() =>
-      openWatcherJournalDatabase({
-        journalRoot: root,
-        hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-        authenticationKey: Uint8Array.from({ length: 32 }, () => 0x5a),
-      }),
-    );
-    expect(isWatcherJournalConfigurationError(failure)).toBe(true);
-    expect(String(failure)).toContain(
-      "the journals were written under another authentication key",
-    );
-    expect(watcherJournalIntegrityFailure(root)).toBeNull();
-    // The right key still opens them.
-    expect(open(root).head("fault_proof_queue").liveRows).toBe(3);
   });
 
   it("refuses another deployment's hub-oracle policy id at open, even when empty, without latching corruption", async () => {
@@ -157,31 +126,6 @@ describe("watcher journal database integrity at startup", () => {
     expect(String(second)).toContain("already open under another deployment");
   });
 
-  it("refuses a malformed key and a second key for an open root as configuration", async () => {
-    const root = await seeded();
-    expect(
-      isWatcherJournalConfigurationError(
-        thrown(() =>
-          openWatcherJournalDatabase({
-            journalRoot: root,
-            hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-            authenticationKey: new Uint8Array(31),
-          }),
-        ),
-      ),
-    ).toBe(true);
-    open(root);
-    const second = thrown(() =>
-      openWatcherJournalDatabase({
-        journalRoot: root,
-        hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-        authenticationKey: Uint8Array.from({ length: 32 }, () => 0x5a),
-      }),
-    );
-    expect(isWatcherJournalConfigurationError(second)).toBe(true);
-    expect(String(second)).toContain("already open under another key");
-  });
-
   it("refuses a journal directory that is not canonical and durable as configuration", () => {
     for (const journalRoot of ["relative/journals", "/tmp/journals", "/"])
       expect(
@@ -190,7 +134,6 @@ describe("watcher journal database integrity at startup", () => {
             openWatcherJournalDatabase({
               journalRoot,
               hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-              authenticationKey: TEST_JOURNAL_KEY,
             }),
           ),
         ),
@@ -232,40 +175,42 @@ describe("watcher journal database integrity at startup", () => {
   it("throws the latched failure from every later call, even one that would succeed", async () => {
     const root = await seeded();
     const database = open(root);
-    // A row edited under the open connection fails its MAC when read.
-    edit(root, `UPDATE ${QUEUE} SET state = 'finished' WHERE row_key = 'b'`);
-    expect(() => database.row("fault_proof_queue", "b")).toThrow(
-      "row b MAC differs",
+    // A row corrupted under the open connection is refused when read.
+    corruptB(root);
+    expect(() => database.row("fault_decisions", "b")).toThrow(
+      "row b body is malformed",
     );
     // Row a is untouched, yet the refused journals throw the first failure.
-    expect(() => database.row("fault_proof_queue", "a")).toThrow(
-      "row b MAC differs",
+    expect(() => database.row("fault_decisions", "a")).toThrow(
+      "row b body is malformed",
     );
-    expect(() => open(root)).toThrow("row b MAC differs");
+    expect(() => open(root)).toThrow("row b body is malformed");
   });
 });
 
 describe("watcher journal counts", () => {
-  it("authenticates the stored row a staged write replaces", async () => {
+  it("checks the stored row a staged write replaces", async () => {
     const root = await seeded();
     const database = open(root);
-    edit(root, `UPDATE ${QUEUE} SET state = 'finished' WHERE row_key = 'b'`);
+    corruptB(root);
     // The count itself must refuse, before any commit reads the row.
     let counted: unknown;
     thrown(() =>
       database.transaction((tx) => {
-        tx.put("fault_proof_queue", {
+        tx.put("fault_decisions", {
           key: "b",
           scope: "doubleSpend:b",
           state: "active",
           body: { key: "b", state: "active" },
         });
-        counted = thrown(() => tx.count("fault_proof_queue", "active"));
+        counted = thrown(() => tx.count("fault_decisions", "active"));
         throw new Error("rolled back");
       }),
     );
     expect(counted).toSatisfy(isWatcherJournalIntegrityError);
-    expect(watcherJournalIntegrityFailure(root)).toContain("row b MAC differs");
+    expect(watcherJournalIntegrityFailure(root)).toContain(
+      "row b body is malformed",
+    );
   });
 });
 
@@ -283,92 +228,7 @@ describe("watcher journal database open failures", () => {
     expect(watcherJournalIntegrityFailure(root)).toBeNull();
     // Once the cause clears, the next open succeeds: no restart.
     rmdirSync(path);
-    expect(open(root).head("fault_proof_queue").revision).toBe(0);
+    expect(open(root).head("fault_decisions").revision).toBe(0);
     expect(watcherJournalUnavailable(root)).toBeNull();
   });
-});
-
-describe("watcher journal growth under retries", () => {
-  it("keeps one objective's tables at their live rows over 10,000 retry cycles, and restarts", async () => {
-    const journalRoot = await journalDirectory("midgard-journal-growth", {
-      memory: true,
-    });
-    const hubOraclePolicyId = "11".repeat(28);
-    const input = {
-      journalRoot,
-      hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
-    };
-    const journal = await openWatcherFaultProofQueueJournal(input);
-    const identity = (generation: number) => ({
-      category: "doubleSpend",
-      headerHash: "22".repeat(28),
-      decisionDigest: "33".repeat(32),
-      rollbackGeneration: generation.toString(),
-    });
-    const pages = (): number => {
-      const raw = new DatabaseSync(
-        join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
-        { readOnly: true },
-      );
-      try {
-        const count = raw.prepare("PRAGMA page_count").get() as {
-          page_count: number;
-        };
-        const free = raw.prepare("PRAGMA freelist_count").get() as {
-          freelist_count: number;
-        };
-        return Number(count.page_count) - Number(free.freelist_count);
-      } finally {
-        raw.close();
-      }
-    };
-    // Each cycle is one retry: the job is queued under a newer rollback
-    // generation, started, and finished without completing the objective.
-    const cycle = async (generation: number) => {
-      const digest = watcherFaultProofQueueIdentityDigest({
-        hubOraclePolicyId,
-        identity: identity(generation),
-      });
-      await journal.register(identity(generation), "1000");
-      await journal.markStarted(digest, "1001");
-      await journal.markFinished(digest, "1002");
-    };
-    for (let generation = 0; generation < 1_000; generation += 1)
-      await cycle(generation);
-    const database = open(journalRoot);
-    const pagesAfterWarmup = pages();
-    for (let generation = 1_000; generation < 10_000; generation += 1)
-      await cycle(generation);
-
-    for (const name of ["fault_proof_queue", "fault_proof_objectives"] as const)
-      expect(database.head(name).liveRows).toBe(1);
-    expect(database.head("fault_proof_queue").revision).toBe(30_000);
-    const raw = new DatabaseSync(
-      join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
-      { readOnly: true },
-    );
-    const rowsOf = (sql: string): number =>
-      Number((raw.prepare(sql).get() as { n: number }).n);
-    expect(rowsOf(`SELECT count(*) AS n FROM ${QUEUE}`)).toBe(1);
-    expect(
-      rowsOf("SELECT count(*) AS n FROM watcher_fault_proof_objectives"),
-    ).toBe(1);
-    raw.close();
-    // The file holds no more live pages than after the first thousand.
-    expect(pages()).toBeLessThanOrEqual(pagesAfterWarmup * 2);
-
-    closeWatcherJournalDatabase(journalRoot);
-    const restarted = await openWatcherFaultProofQueueJournal(input);
-    expect(restarted.status()).toEqual({
-      queuedJobCount: 0,
-      oldestQueuedAtMs: null,
-    });
-    expect(
-      open(journalRoot).row(
-        "fault_proof_objectives",
-        watcherObjectiveScope("doubleSpend", "22".repeat(28)),
-      )?.state,
-    ).toBe("open");
-  }, 600_000);
 });

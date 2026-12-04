@@ -21,7 +21,6 @@ import {
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
-  type WatcherWalletKeySource,
 } from "./config.watcher-config.js";
 import { parseWatcherCustomNetwork } from "./custom-network.js";
 
@@ -126,11 +125,7 @@ export const parseWatcherConfig = (value: unknown): WatcherConfig => {
     WATCHER_CONFIG_BOUNDS.requestTimeoutMs,
   );
 
-  const storage = exactRecord(root.storage, "$.storage", [
-    "driver",
-    "path",
-    "rollbackAuthorityKeySource",
-  ]);
+  const storage = exactRecord(root.storage, "$.storage", ["driver", "path"]);
   if (storage.driver !== "sqlite") {
     fail("invalid_value", "$.storage.driver");
   }
@@ -174,34 +169,10 @@ export const parseWatcherConfig = (value: unknown): WatcherConfig => {
   if (proofSubmitMs < l1RequestTimeoutMs) {
     fail("out_of_bounds", "$.deadlines.proofSubmitMs");
   }
-  const rollbackAuthorityKeySource = parseKeySource(
-    storage.rollbackAuthorityKeySource,
-    "$.storage.rollbackAuthorityKeySource",
-  );
   const proverWalletKeySource = parseKeySource(
     proverWallet.keySource,
     "$.proverWallet.keySource",
   );
-  if (
-    rollbackAuthorityKeySource.kind === proverWalletKeySource.kind &&
-    (rollbackAuthorityKeySource.kind === "environment"
-      ? rollbackAuthorityKeySource.variable ===
-        (
-          proverWalletKeySource as Extract<
-            WatcherWalletKeySource,
-            { readonly kind: "environment" }
-          >
-        ).variable
-      : rollbackAuthorityKeySource.path ===
-        (
-          proverWalletKeySource as Extract<
-            WatcherWalletKeySource,
-            { readonly kind: "file" }
-          >
-        ).path)
-  ) {
-    fail("secret_source_alias", "$.storage.rollbackAuthorityKeySource");
-  }
 
   const source = parseL1Source(l1.source);
   const customNetwork =
@@ -243,7 +214,6 @@ export const parseWatcherConfig = (value: unknown): WatcherConfig => {
     storage: Object.freeze({
       driver: "sqlite",
       path: requireAbsoluteFilePath(storage.path, "$.storage.path", true),
-      rollbackAuthorityKeySource,
     }),
     proverWallet: Object.freeze({
       keySource: proverWalletKeySource,

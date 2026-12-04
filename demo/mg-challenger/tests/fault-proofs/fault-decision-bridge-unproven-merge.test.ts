@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WatcherPersistedFaultDecisionRecord } from "../../src/fault-proofs/fault-decision-journal.js";
+import type { WatcherPersistedFaultDecisionRecord } from "../../src/fault-proofs/fault-decision-journal.exact-record.js";
 import {
   closeWatcherJournalDatabase,
   openWatcherJournalDatabase,
@@ -16,7 +16,6 @@ import { watcherUnprovenFaultMergedAlertSubject } from "../../src/runtime/operat
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 import { harness } from "./fault-decision-bridge.harness.js";
 import {
@@ -49,7 +48,6 @@ const merges = (journalRoot: string) =>
     openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId: DEPLOYMENT,
-      authenticationKey: TEST_JOURNAL_KEY,
     }),
   );
 

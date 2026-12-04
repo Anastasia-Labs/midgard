@@ -119,14 +119,7 @@ export async function prepareStackPrerequisites(processes: StackProcesses) {
   }
   await processes.compose("base-compose-check", ["config", "--quiet"]);
   const { checkFreshReleaseInput } = await import("./release.js");
-  const { loadWatcherSecretText, decodeWatcherAuthenticationKey32 } =
-    await import("mg-challenger");
-  decodeWatcherAuthenticationKey32(
-    await loadWatcherSecretText({
-      kind: "file",
-      path: watcherEnv.WATCHER_ROLLBACK_KEY_FILE!,
-    }),
-  );
+  const { loadWatcherSecretText } = await import("mg-challenger");
   const { walletFromSeed } = await import("@lucid-evolution/lucid");
   const watcherWalletPairs = isCelestiaStack(processes.config)
     ? [["prover", "WATCHER_PROVER_KEY_FILE"]]

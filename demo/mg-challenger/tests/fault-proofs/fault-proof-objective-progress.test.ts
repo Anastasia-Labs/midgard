@@ -19,7 +19,7 @@ import {
 import { WORKFLOW_RUNNER_FACTORIES } from "@al-ft/midgard-fault-proofs/workflow/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.js";
+import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.create-journal.js";
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { createWatcherFaultProofExecution } from "../../src/fault-proofs/fault-proof-execution.js";
 import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-objective-table.js";
@@ -45,67 +45,43 @@ import {
   recordingProofRetention as recordingRetention,
   storelessProofRetention,
 } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 import { registerLateStartTests } from "./fault-proof-objective-progress.late-start.js";
 const finishControl = vi.hoisted(() => ({
-  beforeFinish: async (): Promise<void> => undefined,
-  beforeRegister: async (): Promise<void> => undefined,
   beforeDecisionRead: async (): Promise<void> => undefined,
 }));
-vi.mock("../../src/fault-proofs/fault-proof-queue-journal.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-proof-queue-journal.js")
-    >();
-  return {
-    ...actual,
-    openWatcherFaultProofQueueJournal: async (
-      input: Parameters<typeof actual.openWatcherFaultProofQueueJournal>[0],
-    ) => {
-      const journal = await actual.openWatcherFaultProofQueueJournal(input);
-      return {
-        ...journal,
-        register: async (...args: Parameters<typeof journal.register>) => {
-          await finishControl.beforeRegister();
-          return await journal.register(...args);
-        },
-        markFinished: async (
-          ...args: Parameters<typeof journal.markFinished>
-        ) => {
-          await finishControl.beforeFinish();
-          await journal.markFinished(...args);
-        },
-      };
-    },
-  };
-});
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-decision-journal.js")
-    >();
-  return {
-    ...actual,
-    openWatcherFaultDecisionJournal: async (
-      input: Parameters<typeof actual.openWatcherFaultDecisionJournal>[0],
-    ) => {
-      const journal = await actual.openWatcherFaultDecisionJournal(input);
-      return {
-        ...journal,
-        readAll: async () => {
-          await finishControl.beforeDecisionRead();
-          return await journal.readAll();
-        },
-      };
-    },
-  };
-});
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => ({
-  ...(await load<
-    typeof import("../../src/fault-proofs/fault-proof-application.js")
-  >()),
-  WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-}));
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  async (load) => {
+    const actual =
+      await load<
+        typeof import("../../src/fault-proofs/fault-decision-journal.create-journal.js")
+      >();
+    return {
+      ...actual,
+      openWatcherFaultDecisionJournal: async (
+        input: Parameters<typeof actual.openWatcherFaultDecisionJournal>[0],
+      ) => {
+        const journal = await actual.openWatcherFaultDecisionJournal(input);
+        return {
+          ...journal,
+          readAll: async () => {
+            await finishControl.beforeDecisionRead();
+            return await journal.readAll();
+          },
+        };
+      },
+    };
+  },
+);
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => ({
+    ...(await load<
+      typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+    >()),
+    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+  }),
+);
 const releases: (() => void)[] = [];
 const deferred = () => {
   let resolve!: () => void;
@@ -117,8 +93,6 @@ const deferred = () => {
 };
 const supervisors: ReturnType<typeof createWatcherFaultProofSupervisor>[] = [];
 beforeEach(() => {
-  finishControl.beforeFinish = async () => undefined;
-  finishControl.beforeRegister = async () => undefined;
   finishControl.beforeDecisionRead = async () => undefined;
 });
 afterEach(async () => {
@@ -247,7 +221,6 @@ export const setup = async (
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: new Uint8Array(32).fill(0xa5),
       execution,
       sweepProofMaterials,
       ...more,
@@ -344,7 +317,6 @@ const objectiveRows = (journalRoot: string): readonly string[] =>
     openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }),
     ["doubleSpend"],
   ).map(({ objective }) => `${objective.category}/${objective.headerHash}`);
@@ -352,12 +324,11 @@ const objectiveRows = (journalRoot: string): readonly string[] =>
 /** The states of a journal's rows. */
 const journalStates = (
   journalRoot: string,
-  journal: "fault_proof_queue" | "fault_decisions",
+  journal: "fault_decisions",
 ): readonly string[] =>
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   })
     .rows(journal)
     .map(({ state }) => state);
@@ -548,7 +519,6 @@ describe("proof objective progress with journals", () => {
       openWatcherJournalDatabase({
         journalRoot: root,
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
       ["doubleSpend"],
     );
@@ -795,7 +765,7 @@ describe("proof objective progress with journals", () => {
   });
 
   // A crash during a job (journals failing mid-run stand in for it) leaves
-  // its queue row active; nothing in a later process finishes it.
+  // its objective open; nothing in a later process finishes it.
   const crashMidJob = async (test: Awaited<ReturnType<typeof setup>>) => {
     const { pinned, retention } = recordingRetention({ atTip: true });
     test.setBeforeRun(async () => {
@@ -805,9 +775,6 @@ describe("proof objective progress with journals", () => {
     await test.request(crashed, 2).accepted;
     await test.idle(crashed);
     await crashed.close();
-    expect(
-      journalStates(test.fixture.journalRoot, "fault_proof_queue"),
-    ).toEqual(["active"]);
     test.setBeforeRun(async () => undefined);
     return { pinned, restarted: test.createSupervisor(retention) };
   };
@@ -824,45 +791,6 @@ describe("proof objective progress with journals", () => {
     });
     expect([...pinned]).toEqual([]);
     expect(objectiveRows(test.fixture.journalRoot)).toEqual([]);
-    expect(
-      journalStates(test.fixture.journalRoot, "fault_proof_queue"),
-    ).toEqual([]);
-    expect(test.runOrResume).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the row of a job a crash left active while its header is queued with no fault naming it, and releases it once the header leaves", async () => {
-    const test = await setup();
-    const { pinned, restarted } = await crashMidJob(test);
-    // While its header is queued the row stays: a live fault requeues it.
-    await restarted.requestProgress({
-      observation: progressObservation({
-        hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        header: test.fixture.fixture,
-        revision: 3,
-      }),
-      rollbackGeneration: "3",
-    });
-    await test.idle(restarted);
-    const objective = `doubleSpend/${test.fixture.fresh.headerHash}`;
-    expect(objectiveRows(test.fixture.journalRoot)).toEqual([objective]);
-    expect(
-      journalStates(test.fixture.journalRoot, "fault_proof_queue"),
-    ).toEqual(["active"]);
-    // The header is still queued, so the pass at tip keeps its hold.
-    expect([...pinned]).toEqual([objective]);
-    await test.request(restarted, 4, test.fixture.fresh, false).accepted;
-    await test.idle(restarted);
-    expect(restarted.status()).toMatchObject({
-      phase: "accepting",
-      unfinishedObjectiveCount: 0,
-      objectiveCleanupFailures: [],
-    });
-    // Out of the queue, nothing owns it: the pass releases it.
-    expect([...pinned]).toEqual([]);
-    expect(objectiveRows(test.fixture.journalRoot)).toEqual([]);
-    expect(
-      journalStates(test.fixture.journalRoot, "fault_proof_queue"),
-    ).toEqual([]);
     expect(test.runOrResume).toHaveBeenCalledOnce();
   });
 
@@ -940,45 +868,9 @@ describe("proof objective progress with journals", () => {
     });
     expect([...pinned]).toEqual([]);
     expect(objectiveRows(root)).toEqual([]);
-    expect(journalStates(root, "fault_proof_queue")).toEqual([]);
     expect(journalStates(root, "fault_decisions")).toHaveLength(0);
     expect(test.runOrResume).toHaveBeenCalledOnce();
     expect(test.verifyCompleted).toHaveBeenCalledOnce();
-  });
-
-  it("leaves a final completion's rows to the job handed over after its finish", async () => {
-    const test = await setup();
-    const entered = deferred(),
-      release = deferred();
-    test.setBeforeRun(async () => {
-      entered.resolve();
-      await release.promise;
-    });
-    test.setAfterRun(async () => {
-      test.landRemoval();
-      return test.completed();
-    });
-    const supervisor = test.createSupervisor();
-    // A pass runs after the first job's durable finish, while the update that
-    // arrived during its run is being registered.
-    let registrations = 0;
-    finishControl.beforeRegister = async () => {
-      if (++registrations !== 2) return;
-      await test.request(supervisor, 3, test.fixture.fresh, false).accepted;
-    };
-    await test.request(supervisor, 1, test.fixture.old).accepted;
-    await Promise.race([entered.promise, supervisor.done]);
-    await test.request(supervisor, 2).accepted;
-    release.resolve();
-    await Promise.race([test.completionVerified, supervisor.done]);
-    await test.idle(supervisor);
-    expect(registrations).toBe(2);
-    expect(supervisor.status().phase).toBe("accepting");
-    // The handed-over job met the completion, not a fresh objective.
-    expect(test.runOrResume).toHaveBeenCalledOnce();
-    await test.request(supervisor, 4, test.fixture.fresh, false).accepted;
-    await test.idle(supervisor);
-    expect(objectiveRows(test.fixture.journalRoot)).toEqual([]);
   });
 
   it.each([
@@ -1120,7 +1012,6 @@ describe("proof objective progress with journals", () => {
     openWatcherJournalDatabase({
       journalRoot: test.fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }).transaction((tx) => {
       for (const row of tx.rows("fault_decisions"))
         tx.delete("fault_decisions", row.key);
@@ -1140,7 +1031,6 @@ describe("proof objective progress with journals", () => {
       directory: test.fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       launchScope: installedLaunchScope(test.fixture.old.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
     });
     await writer.appendLiveDecision(test.fixture.old);
     await writer.appendLiveDecision(test.fixture.fresh);
@@ -1190,28 +1080,6 @@ describe("proof objective progress with journals", () => {
     expect(test.runOrResume.mock.calls[1]![0].decisionDigest).toBe(
       test.fixture.fresh.decisionDigest,
     );
-  });
-
-  it("retains a new observation arriving while the finished queue record is being persisted", async () => {
-    const test = await setup();
-    const finishing = deferred(),
-      release = deferred();
-    let held = false;
-    finishControl.beforeFinish = async () => {
-      if (!held) {
-        held = true;
-        finishing.resolve();
-        await release.promise;
-      }
-    };
-    const supervisor = test.createSupervisor();
-    await test.request(supervisor, 1, test.fixture.old).accepted;
-    await Promise.race([finishing.promise, supervisor.done]);
-    await test.request(supervisor, 2).accepted;
-    release.resolve();
-    await Promise.race([test.secondRunStarted, supervisor.done]);
-    await test.idle(supervisor);
-    expect(test.runOrResume).toHaveBeenCalledTimes(2);
   });
 
   it("drains a public request accepted before close while admission is still reading its journal", async () => {

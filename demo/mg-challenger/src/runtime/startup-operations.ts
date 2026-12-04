@@ -33,7 +33,7 @@ type HttpObservability = Pick<
 >;
 
 /** The startup stage most recently begun, and its latest report. */
-export type WatcherStartupStatus = Readonly<{
+type WatcherStartupStatus = Readonly<{
   stage: string;
   outcome: WatcherStartupProgress["outcome"];
   error?: string;

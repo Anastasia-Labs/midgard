@@ -17,7 +17,7 @@ import {
 } from "./fault-proof-l1-source.js";
 import { createWatcherPendingRead } from "./pending-read.js";
 
-export type WatcherDeploymentFollower = WatcherFollowerRuntime &
+type WatcherDeploymentFollower = WatcherFollowerRuntime &
   Readonly<{
     /**
      * The fault-proof families' L1: follower sources and a provider over

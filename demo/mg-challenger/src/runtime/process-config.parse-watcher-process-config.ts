@@ -15,7 +15,6 @@ import {
   canonicalPath,
   exactRecord,
   faultProofInfrastructure,
-  HEX_32,
   loopbackEndpoint,
   secretSource,
   WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
@@ -110,7 +109,6 @@ export const parseWatcherProcessConfig = (
     });
   }
   assertDistinctSources([
-    watcherConfig.storage.rollbackAuthorityKeySource,
     watcherConfig.proverWallet.keySource,
     ...(availability === undefined ? [] : [availability.keySource]),
   ]);
@@ -175,15 +173,6 @@ export const loadWatcherSecretText = async (
     throw new Error("production secret text is non-canonical or out of bounds");
   }
   return value;
-};
-
-export const decodeWatcherAuthenticationKey32 = (value: string): Uint8Array => {
-  if (!HEX_32.test(value)) {
-    throw new Error(
-      "production authentication key must be 32-byte lowercase hex",
-    );
-  }
-  return Uint8Array.from(Buffer.from(value, "hex"));
 };
 
 const configFile = async (path: string): Promise<unknown> => {

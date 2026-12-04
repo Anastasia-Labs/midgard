@@ -15,7 +15,6 @@ export const readyzReasons = async (
       requiredCategoryCount: 1,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
   });
   const response = await handleWatcherOperationsHttpRequest(

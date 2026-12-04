@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 
 import { createWatcherL1AvailabilityPayloadSource } from "../../src/availability/published-payload.js";
 import { createWatcherAvailabilityReadAttempt } from "../../src/availability/runtime.read-attempt.js";
-import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
+import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 import { watcherRetainedDaReadScope } from "../../src/storage/retained-da-runtime.read-scope.js";
 import {
   deferred,

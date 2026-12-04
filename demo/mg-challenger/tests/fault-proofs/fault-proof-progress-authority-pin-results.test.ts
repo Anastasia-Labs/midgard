@@ -15,7 +15,6 @@ import {
 } from "../support/classified-fault-fixture.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 // Admitting a fault pins its objective and keeps the pin's result: a pin
 // pruning beat leaves the objective open and is retried on every new
@@ -48,7 +47,6 @@ const newFaultWith = async (retention: WatcherProofRetention) => {
     journalRoot: fixture.journalRoot,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
     categories: installedLaunchScope(fixture.old.launchScope),
-    authenticationKey: TEST_JOURNAL_KEY,
     retention,
   });
   const header = {

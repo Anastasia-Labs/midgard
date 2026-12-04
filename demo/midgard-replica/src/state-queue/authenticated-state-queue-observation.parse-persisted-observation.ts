@@ -1,4 +1,5 @@
 import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import { exactRecord } from "@al-ft/midgard-core/narrowing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { CML, coreToTxOutput, Data } from "@lucid-evolution/lucid";
@@ -10,7 +11,6 @@ import {
 import {
   admittedHeaders,
   admittedObservations,
-  exactRecord,
   HEX_28,
   HEX_32,
   NATURAL,

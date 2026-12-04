@@ -5,7 +5,7 @@ import type {
 } from "@al-ft/midgard-replica/state-queue";
 import type { DaAvailabilityChallengeStatus } from "@al-ft/midgard-sdk/core";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import {
   createWatcherOperationsObservability,
   type WatcherVerificationDiagnostic,
@@ -32,17 +32,12 @@ export const operations = () =>
         earliestDeadlineJob: null,
         remainingSafeStartMs: "1000",
         journalDecisionMissing: [],
-        journalBusy: null,
         objectiveCleanupFailures: [],
       }),
     } as unknown as WatcherFaultProofSupervisor,
     launchScopeStatus: () => ({
       installedCategoryCount: 54,
       requiredCategoryCount: 54,
-    }),
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 0,
-      oldestQueuedAtMs: null,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
   });

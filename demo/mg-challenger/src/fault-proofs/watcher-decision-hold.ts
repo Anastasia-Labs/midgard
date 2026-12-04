@@ -1,4 +1,4 @@
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 
 /**
  * A proof objective the watcher holds by name: it takes no new work, the
@@ -23,7 +23,7 @@ export type WatcherDecisionHold = Readonly<{
  *   safe start but before maturity it still runs, late.) Its detail is
  *   `<category>/<headerHash>`.
  */
-export type WatcherObjectiveHoldReadiness = "fault_proof_start_deadline_passed";
+type WatcherObjectiveHoldReadiness = "fault_proof_start_deadline_passed";
 
 /** The readiness reason a hold names. */
 export const watcherDecisionHoldReason = (

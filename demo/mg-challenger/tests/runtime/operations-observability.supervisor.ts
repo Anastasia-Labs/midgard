@@ -1,7 +1,7 @@
 import type {
   WatcherFaultProofSupervisor,
   WatcherFaultProofSupervisorStatus,
-} from "../../src/fault-proofs/fault-proof-supervisor.js";
+} from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 
 export const supervisor = () => {
   let status: WatcherFaultProofSupervisorStatus = Object.freeze({
@@ -9,6 +9,7 @@ export const supervisor = () => {
     recovered: true,
     unfinishedObjectiveCount: 1,
     queuedJobCount: 1,
+    oldestQueuedAtMs: "99000",
     activeJob: null,
     blockedJob: null,
     deadlineHealth: "safe",
@@ -19,7 +20,6 @@ export const supervisor = () => {
     journalCapacity: false,
     journalDecisionMissing: [],
     objectiveCleanupFailures: [],
-    journalBusy: null,
   });
   return {
     runtime: Object.freeze({

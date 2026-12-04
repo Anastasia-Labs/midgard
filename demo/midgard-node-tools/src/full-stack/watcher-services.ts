@@ -141,7 +141,6 @@ export function stackWatcherProcessConfig(
           }),
       stackLoopbackPeers: celestia ? false : run.stackLoopbackPeers,
       storagePath: base.storage.path,
-      rollbackAuthorityKeySource: base.storage.rollbackAuthorityKeySource,
       proverKeySource: base.proverWallet.keySource,
       limits: base,
     },
@@ -163,7 +162,6 @@ export function stackWatcherProcessConfig(
 }
 
 const SECRET_MOUNTS = {
-  "/run/secrets/rollback_key": "WATCHER_ROLLBACK_KEY_FILE",
   "/run/secrets/prover_key": "WATCHER_PROVER_KEY_FILE",
   "/run/secrets/availability_key": "WATCHER_AVAILABILITY_KEY_FILE",
 } as const;

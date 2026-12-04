@@ -7,8 +7,8 @@ import {
 import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
-import type { WatcherConfig } from "../runtime/config.js";
-import { type WatcherRetainedDaRuntimeOwner } from "../storage/retained-da-runtime.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
+import { type WatcherRetainedDaRuntimeOwner } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import {
   WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
   type WatcherFaultProofApplication,

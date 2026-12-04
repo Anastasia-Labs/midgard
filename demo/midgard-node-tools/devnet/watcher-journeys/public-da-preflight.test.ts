@@ -61,10 +61,6 @@ const watcherConfig = parseWatcherConfig({
   storage: {
     driver: "sqlite",
     path: "/var/lib/midgard-watcher/watcher.sqlite",
-    rollbackAuthorityKeySource: {
-      kind: "environment",
-      variable: "MIDGARD_TEST_ROLLBACK_KEY",
-    },
   },
   proverWallet: {
     keySource: { kind: "environment", variable: "MIDGARD_TEST_PROVER_KEY" },

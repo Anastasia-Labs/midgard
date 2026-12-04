@@ -16,7 +16,6 @@ import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // Restart cost and the objective cap follow live rows only,
@@ -31,22 +30,25 @@ const decisionOf = (headerHash: string) => ({
   headerHash,
   decisionDigest: digestOf(headerHash),
 });
-vi.mock("../../src/fault-proofs/fault-decision-journal.js", () => ({
-  openWatcherFaultDecisionJournal: async () => ({
-    readAll: async () =>
-      journalState.headers.map((headerHash) => ({
-        decision: decisionOf(headerHash),
-      })),
-    read: async (digest: string) => {
-      const headerHash = journalState.headers.find(
-        (header) => digestOf(header) === digest,
-      );
-      return headerHash === undefined
-        ? undefined
-        : { decision: decisionOf(headerHash) };
-    },
+vi.mock(
+  "../../src/fault-proofs/fault-decision-journal.create-journal.js",
+  () => ({
+    openWatcherFaultDecisionJournal: async () => ({
+      readAll: async () =>
+        journalState.headers.map((headerHash) => ({
+          decision: decisionOf(headerHash),
+        })),
+      read: async (digest: string) => {
+        const headerHash = journalState.headers.find(
+          (header) => digestOf(header) === digest,
+        );
+        return headerHash === undefined
+          ? undefined
+          : { decision: decisionOf(headerHash) };
+      },
+    }),
   }),
-}));
+);
 
 const hubOraclePolicyId = "ab".repeat(28);
 /** The deployment's k comes from the follower behind the retention. */
@@ -65,7 +67,6 @@ const restartOver = async (count: number, state: Seeded) => {
   const database = openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   });
   database.transaction((tx) => {
     for (const headerHash of journalState.headers) {
@@ -105,7 +106,6 @@ const restartOver = async (count: number, state: Seeded) => {
     journalRoot,
     hubOraclePolicyId,
     categories: ["doubleSpend"],
-    authenticationKey: TEST_JOURNAL_KEY,
     retention: storelessProofRetention,
   });
   return {
@@ -115,7 +115,6 @@ const restartOver = async (count: number, state: Seeded) => {
       openWatcherJournalDatabase({
         journalRoot,
         hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
     admit: () =>
       authority.admit({
@@ -143,26 +142,6 @@ describe("proof progress restart over the objective table", () => {
     expect(database.count("fault_proof_objectives")).toBe(0);
     // Its decision stays: a live fault queues the objective again.
     expect(database.count("fault_decisions")).toBe(2);
-  });
-
-  it("forgets the rows of an objective a crash left active once its header has left the queue", async () => {
-    const restart = await restartOver(2, "open");
-    const headerHash = journalState.headers[0]!;
-    const scope = watcherObjectiveScope("doubleSpend", headerHash);
-    restart.database().transaction((tx) =>
-      tx.put("fault_proof_queue", {
-        key: "77".repeat(32),
-        scope,
-        state: "active",
-        body: { identity: { category: "doubleSpend", headerHash } },
-      }),
-    );
-    // No job of this process owns the row, and nothing was signed.
-    await restart.admit();
-    const database = restart.database();
-    expect(database.row("fault_proof_objectives", scope)).toBeUndefined();
-    expect(database.row("fault_proof_queue", "77".repeat(32))).toBeUndefined();
-    expect(restart.authority.cleanupFailures()).toEqual([]);
   });
 
   it("restarts over more open objectives than the cap without throwing, and forgetting them frees the cap", async () => {

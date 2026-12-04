@@ -274,7 +274,7 @@ watcher refuses that setting by name.
 | `watcherConfig.l1.finality.depth`                                                                   | Must equal the profile's `l1_finality.confirmation_depth` (30).                                              |
 | `watcherConfig.l1.requestTimeoutMs`, `maxConcurrency`                                               | L1 read limits.                                                                                              |
 | `watcherConfig.da`                                                                                  | DA read limits; the stack sets the peer.                                                                     |
-| `watcherConfig.storage`                                                                             | SQLite store and the rollback key file (`/run/secrets/rollback_key`).                                        |
+| `watcherConfig.storage`                                                                             | The SQLite store path.                                                                                       |
 | `watcherConfig.proverWallet.keySource`                                                              | The prover seed file (`/run/secrets/prover_key`).                                                            |
 | `watcherConfig.deadlines`                                                                           | DA fetch and publish, proof construction and submission deadlines.                                           |
 | `watcherRuntimeConfigPath`, `deploymentAuthorityPath`, `ruleBundlePath`, `fundingProfileBundlePath` | Signed watcher release files, from the stack's watcher `releaseDirectory`.                                   |

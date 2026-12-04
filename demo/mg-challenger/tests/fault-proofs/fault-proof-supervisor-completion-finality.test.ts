@@ -7,20 +7,22 @@ import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-o
 import { unsafeCreateWatcherFaultProofSupervisorForTest } from "../../src/fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
 import { openWatcherJournalDatabase } from "../../src/fault-proofs/watcher-journal-database.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 // The double-spend classifier fixture launches one family, so the installed
 // scope is narrowed to that family for this file only.
-vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => {
-  const actual =
-    await load<
-      typeof import("../../src/fault-proofs/fault-proof-application.js")
-    >();
-  return {
-    ...actual,
-    WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
-  };
-});
+vi.mock(
+  "../../src/fault-proofs/fault-proof-application.production-dependencies.js",
+  async (load) => {
+    const actual =
+      await load<
+        typeof import("../../src/fault-proofs/fault-proof-application.production-dependencies.js")
+      >();
+    return {
+      ...actual,
+      WATCHER_INSTALLED_WORKFLOW_CATEGORIES: Object.freeze(["doubleSpend"]),
+    };
+  },
+);
 
 // A marker write that fails once, as a database error leaves it: the next
 // job for the same objective verifies it again.
@@ -97,7 +99,6 @@ const complete = async (confirmationDepth: number, rounds: number) => {
       openWatcherJournalDatabase({
         journalRoot: root,
         hubOraclePolicyId: "dd".repeat(28),
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
       ["doubleSpend"],
     ).map(({ state, marker }) => ({

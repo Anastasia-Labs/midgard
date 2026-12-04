@@ -61,7 +61,6 @@ type WatcherConfigFacts = Readonly<{
    */
   stackLoopbackPeers: boolean;
   storagePath: string;
-  rollbackAuthorityKeySource: WatcherWalletKeySource;
   proverKeySource: WatcherWalletKeySource;
   limits: WatcherLimits;
 }>;
@@ -109,7 +108,6 @@ export const buildWatcherConfig = (
     storage: {
       driver: "sqlite",
       path: facts.storagePath,
-      rollbackAuthorityKeySource: facts.rollbackAuthorityKeySource,
     },
     proverWallet: { keySource: facts.proverKeySource },
     deadlines: {

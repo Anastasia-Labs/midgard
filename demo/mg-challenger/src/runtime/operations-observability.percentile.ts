@@ -19,9 +19,7 @@ export const policyId = (value: string, label: string): string => {
 };
 
 /** The DA bond pool alerts' subject: one per deployment. */
-export const watcherDaBondPoolAlertSubject = (
-  hubOraclePolicyId: string,
-): string =>
+const watcherDaBondPoolAlertSubject = (hubOraclePolicyId: string): string =>
   createHash("sha256")
     .update("midgard-watcher-da-bond-pool-alert-v1\u0000")
     .update(hubOraclePolicyId)

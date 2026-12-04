@@ -3,21 +3,13 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 
-import {
-  createWatcherJournalCodec,
-  sameHex,
-} from "./watcher-journal-database.codec.js";
-import {
-  prepareWatcherJournalDirectory,
-  watcherJournalsWrittenUnderAnotherKey,
-} from "./watcher-journal-database.configuration.js";
+import { prepareWatcherJournalDirectory } from "./watcher-journal-database.configuration.js";
 import { ensureWatcherJournalSchema } from "./watcher-journal-database.create-schema.js";
 import { type WatcherJournalRefuse } from "./watcher-journal-database.refusal.js";
 import {
   type Staged,
   type StoredRow,
   WATCHER_JOURNAL_DATABASE_FILE,
-  WatcherJournalConfigurationError,
   type WatcherJournalDatabase,
   type WatcherJournalRow,
   type WatcherJournalRowFilter,
@@ -40,10 +32,8 @@ type RowFilter = WatcherJournalRowFilter & Readonly<{ afterRevision?: number }>;
 export const createWatcherJournalDatabase = (
   journalRoot: string,
   hubOraclePolicyId: string,
-  authenticationKey: Uint8Array,
   refuse: WatcherJournalRefuse,
 ): Omit<WatcherJournalDatabase, "refuse"> => {
-  const codec = createWatcherJournalCodec(authenticationKey);
   const directory = prepareWatcherJournalDirectory(journalRoot);
   const path = join(directory, WATCHER_JOURNAL_DATABASE_FILE);
 
@@ -86,8 +76,7 @@ export const createWatcherJournalDatabase = (
     return name;
   };
 
-  // A journal's revision counter; the head's key is read only to tell a
-  // wrong key from corruption (watcherJournalsWrittenUnderAnotherKey).
+  // A journal's revision counter.
   const readRevision = (journal: WatcherJournalName): number => {
     const stored = prepare(
       "SELECT revision FROM watcher_journal_heads WHERE journal = ?",
@@ -100,12 +89,8 @@ export const createWatcherJournalDatabase = (
     stored: StoredRow,
   ): WatcherJournalRow => {
     const revision = Number(stored.revision);
-    if (
-      !Number.isSafeInteger(revision) ||
-      revision < 1 ||
-      !sameHex(stored.mac, codec.rowMac(journal, { ...stored, revision }))
-    )
-      refuse(journal, `row ${stored.row_key} MAC differs`);
+    if (!Number.isSafeInteger(revision) || revision < 1)
+      refuse(journal, `row ${stored.row_key} revision is invalid`);
     let body: unknown;
     try {
       body = JSON.parse(stored.body);
@@ -126,7 +111,7 @@ export const createWatcherJournalDatabase = (
     key: string,
   ): StoredRow | undefined =>
     prepare(
-      `SELECT row_key, scope, state, revision, body, mac FROM ${table(journal)} WHERE row_key = ?`,
+      `SELECT row_key, scope, state, revision, body FROM ${table(journal)} WHERE row_key = ?`,
     ).get(key) as StoredRow | undefined;
 
   const selectRows = (
@@ -148,7 +133,7 @@ export const createWatcherJournalDatabase = (
       params.push(filter.afterRevision);
     }
     return prepare(
-      `SELECT row_key, scope, state, revision, body, mac FROM ${table(journal)}${
+      `SELECT row_key, scope, state, revision, body FROM ${table(journal)}${
         clauses.length === 0 ? "" : ` WHERE ${clauses.join(" AND ")}`
       } ORDER BY revision, row_key`,
     ).all(...params) as StoredRow[];
@@ -179,28 +164,20 @@ export const createWatcherJournalDatabase = (
         continue;
       }
       prepare(
-        `INSERT INTO ${table(journal)} (row_key, scope, state, revision, body, mac)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO ${table(journal)} (row_key, scope, state, revision, body)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (row_key) DO UPDATE SET scope = excluded.scope,
            state = excluded.state, revision = excluded.revision,
-           body = excluded.body, mac = excluded.mac`,
-      ).run(
-        key,
-        write.scope,
-        write.state,
-        revision,
-        write.body,
-        codec.rowMac(journal, { row_key: key, ...write, revision }),
-      );
+           body = excluded.body`,
+      ).run(key, write.scope, write.state, revision, write.body);
       changed = true;
     }
     if (!changed) return;
     prepare(
-      `INSERT INTO watcher_journal_heads (journal, revision, key_id)
-       VALUES (?, ?, ?)
-       ON CONFLICT (journal) DO UPDATE SET revision = excluded.revision,
-         key_id = excluded.key_id`,
-    ).run(journal, revision, codec.keyId);
+      `INSERT INTO watcher_journal_heads (journal, revision)
+       VALUES (?, ?)
+       ON CONFLICT (journal) DO UPDATE SET revision = excluded.revision`,
+    ).run(journal, revision);
   };
 
   const verify = (): void =>
@@ -309,10 +286,6 @@ export const createWatcherJournalDatabase = (
       inTransaction,
       hubOraclePolicyId,
     );
-    if (watcherJournalsWrittenUnderAnotherKey(prepare, codec))
-      throw new WatcherJournalConfigurationError(
-        "the journals were written under another authentication key",
-      );
     verify();
   } catch (error) {
     database.close();

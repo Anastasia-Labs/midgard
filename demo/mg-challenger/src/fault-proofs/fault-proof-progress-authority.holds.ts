@@ -45,7 +45,7 @@ export const pruneCachedDecisions = (
     decisions.delete(digest);
 };
 
-export type PinsInFlight = Readonly<{
+type PinsInFlight = Readonly<{
   /** Runs `write` (a pin) with `key` counted as owned. */
   track<T>(key: string, write: () => Promise<T>): Promise<T>;
   has(key: string): boolean;

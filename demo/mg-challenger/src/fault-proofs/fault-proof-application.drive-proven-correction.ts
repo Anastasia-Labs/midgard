@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 
 import { driveProvenCorrectionRemoval } from "@al-ft/midgard-fault-proofs/proven-correction-removal";
 
-import type { WatcherConfig } from "../runtime/config.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import {
   bindWatcherDeploymentAuthority,
   readSecret,

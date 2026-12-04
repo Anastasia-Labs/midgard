@@ -25,11 +25,7 @@ beforeEach(async () => {
   state.replayLedgerStoreDirectories = [];
   state.watcherState = { state: "running", exitCode: null };
   await mkdir(join(state.runDirectory, "secrets"));
-  for (const name of [
-    "watcher-rollback.key",
-    "watcher-prover.seed",
-    "watcher-availability.seed",
-  ])
+  for (const name of ["watcher-prover.seed", "watcher-availability.seed"])
     await writeFile(join(state.runDirectory, "secrets", name), "secret");
   await mkdir(join(state.runDirectory, "work/journeys/runtime"), {
     recursive: true,

@@ -633,7 +633,7 @@
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts": {
-      "reason": "Kept on the root because mg-challenger/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Not yet narrowed to the declaring subpaths; no test stubs these on the root entry any more, so narrowing is an import-only change.",
       "sites": [
         "import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from \"@al-ft/midgard-fault-proofs\";",
         "} from \"@al-ft/midgard-fault-proofs\";",
@@ -651,12 +651,6 @@
     "mg-challenger/src/fault-proofs/fault-proof-progress-authority.ts": {
       "reason": "Kept on the root because midgard-node-tools/devnet/watcher-journeys/readiness-evidence.test.ts, mg-challenger/tests/fault-proofs/fault-proof-progress-authority-recovery-bound.test.ts, mg-challenger/tests/fault-proofs/fault-proof-progress-authority-retention.test.ts stub createWorkflowReconciliationPermitController, validateFraudProofWorkflowJournal on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
-    },
-    "mg-challenger/src/runtime/watcher-runtime.prepare-authority.ts": {
-      "reason": "Kept on the root because mg-challenger/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
-      "sites": [
-        "import { resolveProverSigner } from \"@al-ft/midgard-fault-proofs\";"
-      ]
     },
     "mg-challenger/tests/availability/completion-refresh.fixture.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`vi.importActual<typeof SDK>`); narrowing it is a test-body change.",
@@ -677,10 +671,6 @@
     "mg-challenger/tests/published-header-submission.test.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`importOriginal<typeof SDK>()` in its `/state-queue` mock); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "mg-challenger/tests/runtime/secret-distinctness.test.ts": {
-      "reason": "The test stubs resolveProverSigner on the fault-proofs root (vi.mock with a spread of the actual module) and imports that root to observe the stub; narrowing it is a test change.",
-      "sites": ["import * as FaultProofs from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/tests/support/published-block-actor.create-published-watcher-block-actor.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",

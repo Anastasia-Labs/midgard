@@ -3,17 +3,17 @@ import { mkdir, readFile, realpath } from "node:fs/promises";
 import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import { type WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 
-import { type WatcherAvailabilityRuntime } from "../availability/runtime.js";
+import { type WatcherAvailabilityRuntime } from "../availability/runtime.release-watcher-availability-workflows.js";
 import {
   type WatcherFaultProofApplication,
   type WatcherFaultProofStartupReadiness,
 } from "../fault-proofs/fault-proof-application.production-dependencies.js";
-import { type WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
+import { type WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import { parseWatcherConfigJson } from "./config.strict-json-reader.js";
 import type { WatcherConfig } from "./config.watcher-config.js";
 import { type VerifiedWatcherDeploymentAuthority } from "./deployment-authority.js";
 import { type WatcherOperationsObservability } from "./operations-observability.js";
-import { type WatcherProcessConfig } from "./process-config.js";
+import { type WatcherProcessConfig } from "./process-config.fault-proof-infrastructure.js";
 import {
   type WatcherDecisionDriver,
   type WatcherDecisionReadiness,

@@ -14,13 +14,13 @@ import {
   scriptHashToCredential,
 } from "@lucid-evolution/lucid";
 
-import type { WatcherConfig } from "../runtime/config.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import {
   matchesWatcherSignedDeploymentManifest,
   watcherDeploymentAppliedScriptHashes,
 } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
-import type { WatcherWorkflowInfrastructure } from "../storage/retained-da-runtime.js";
+import type { WatcherWorkflowInfrastructure } from "../storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
 import {
   bindWatcherDeploymentAuthority,
   readSecret,
@@ -64,7 +64,7 @@ export const watcherFaultProofSourceId = ({
  * may pay (its spending validators' addresses) and embed (any applied
  * script).
  */
-export const watcherWorkflowTransactionRoster = (
+const watcherWorkflowTransactionRoster = (
   identity: VerifiedWatcherDeploymentIdentity,
 ): WorkflowTransactionRoster => {
   const applied = Object.entries(

@@ -7,7 +7,7 @@ import { CML, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WatcherDaBondPoolObservation } from "../../src/availability/pool-observation.js";
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import {
   createWatcherOperationsObservability,
   watcherDaBondPoolReadFailureReporter,
@@ -697,17 +697,12 @@ describe("the DA bond pool is read every reconciliation and never blocks", () =>
           journalIntegrity: null,
           journalUnavailable: null,
           journalDecisionMissing: [],
-          journalBusy: null,
           objectiveCleanupFailures: [],
         }),
       } as unknown as WatcherFaultProofSupervisor,
       launchScopeStatus: () => ({
         installedCategoryCount: 1,
         requiredCategoryCount: 1,
-      }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 0,
-        oldestQueuedAtMs: null,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     });

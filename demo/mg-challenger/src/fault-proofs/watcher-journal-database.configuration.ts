@@ -1,19 +1,7 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { isAbsolute, normalize } from "node:path";
-import type { StatementSync } from "node:sqlite";
 
-import {
-  sameHex,
-  type WatcherJournalCodec,
-} from "./watcher-journal-database.codec.js";
-import {
-  type StoredRow,
-  WatcherJournalConfigurationError,
-} from "./watcher-journal-database.types.js";
-import {
-  WATCHER_JOURNAL_TABLES,
-  WATCHER_JOURNALS,
-} from "./watcher-journal-schema.js";
+import { WatcherJournalConfigurationError } from "./watcher-journal-database.types.js";
 
 /**
  * Creates the journals' directory, refusing one that is not canonical, sits
@@ -48,34 +36,4 @@ export const prepareWatcherJournalDirectory = (journalRoot: string): string => {
       "the journal directory traverses a symlink",
     );
   return journalRoot;
-};
-
-/**
- * A wrong key, told from corruption: every head names one other key and no
- * stored row carries a MAC under this key.
- */
-export const watcherJournalsWrittenUnderAnotherKey = (
-  prepare: (sql: string) => StatementSync,
-  codec: WatcherJournalCodec,
-): boolean => {
-  const keys = new Set(
-    (
-      prepare("SELECT key_id FROM watcher_journal_heads").all() as {
-        key_id: string;
-      }[]
-    ).map(({ key_id }) => key_id),
-  );
-  if (keys.size !== 1 || keys.has(codec.keyId)) return false;
-  return !WATCHER_JOURNALS.some((journal) => {
-    const stored = prepare(
-      `SELECT row_key, scope, state, revision, body, mac FROM ${WATCHER_JOURNAL_TABLES[journal]} LIMIT 1`,
-    ).get() as StoredRow | undefined;
-    return (
-      stored !== undefined &&
-      sameHex(
-        stored.mac,
-        codec.rowMac(journal, { ...stored, revision: Number(stored.revision) }),
-      )
-    );
-  });
 };

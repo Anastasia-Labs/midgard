@@ -10,8 +10,8 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
-import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
+import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
   recoverWatcherAttestedCommitment,
   watcherRawTransactionCbor,

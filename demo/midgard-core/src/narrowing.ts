@@ -46,6 +46,33 @@ export const isPlainRecord = (
 };
 
 /**
+ * How a record's own keys differ from `keys`: the required keys it lacks and
+ * the keys it has beyond them, each in order. Both are empty when they match.
+ */
+export const recordKeyMismatch = (
+  record: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): Readonly<{ missing: readonly string[]; unknown: readonly string[] }> => {
+  const expected = new Set(keys);
+  return {
+    missing: keys.filter(
+      (key) => !Object.prototype.hasOwnProperty.call(record, key),
+    ),
+    unknown: Object.keys(record).filter((key) => !expected.has(key)),
+  };
+};
+
+/** `value` when it is a plain record whose own keys are exactly `keys`. */
+export const exactRecord = (
+  value: unknown,
+  keys: readonly string[],
+): Record<string, unknown> | null => {
+  if (!isPlainRecord(value)) return null;
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  return missing.length === 0 && unknown.length === 0 ? value : null;
+};
+
+/**
  * `JSON.parse` is declared to return `any`. Decoded JSON is untrusted input and
  * has to be validated regardless, so `unknown` is the honest result type.
  */

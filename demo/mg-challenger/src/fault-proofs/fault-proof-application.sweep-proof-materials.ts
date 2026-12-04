@@ -5,7 +5,7 @@ import {
   createWorkflowRun,
 } from "@al-ft/midgard-fault-proofs/workflow/workflow-run";
 
-import { watcherDeploymentReleaseFinalityAuthority } from "../runtime/deployment-identity.js";
+import { watcherDeploymentReleaseFinalityAuthority } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import { buildCommonInfrastructure } from "./fault-proof-application.build-common-infrastructure.js";
 import type { WatcherFaultProofApplication } from "./fault-proof-application.production-dependencies.js";
 

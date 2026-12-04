@@ -52,7 +52,6 @@ export async function configFixture(example = "preprod-stack.example.json") {
   sample.watcher.releaseDirectory = join(directory, "logs/run/release");
   await writeFile(sample.watcher.processTemplate, "{}");
   const secretNames = [
-    "WATCHER_ROLLBACK_KEY_FILE",
     "WATCHER_PROVER_KEY_FILE",
     "WATCHER_AVAILABILITY_KEY_FILE",
   ];

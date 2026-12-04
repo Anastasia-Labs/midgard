@@ -170,7 +170,6 @@ async function watcherStack(name: string) {
     blockHash: "cd".repeat(32),
   });
   const keys = {
-    WATCHER_ROLLBACK_KEY_FILE: join(stack.checkout, "rollback.key"),
     WATCHER_PROVER_KEY_FILE: join(stack.checkout, "prover.key"),
     WATCHER_AVAILABILITY_KEY_FILE: join(stack.checkout, "availability.key"),
   };
@@ -202,7 +201,6 @@ async function watcherStack(name: string) {
           bind("/c/bundles", "/etc/midgard/bundles"),
           bind("/c/ipc", "/ipc"),
           bind("/c/cardano", "/cardano-config"),
-          bind(keys.WATCHER_ROLLBACK_KEY_FILE, "/run/secrets/rollback_key"),
           bind(keys.WATCHER_PROVER_KEY_FILE, "/run/secrets/prover_key"),
           bind(
             keys.WATCHER_AVAILABILITY_KEY_FILE,

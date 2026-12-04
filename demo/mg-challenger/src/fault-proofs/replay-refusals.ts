@@ -25,23 +25,21 @@ export const WATCHER_REPLAY_REFUSAL_PHASES = Object.freeze([
   "classification",
 ] as const);
 
-export type WatcherReplayRefusalKind =
-  (typeof WATCHER_REPLAY_REFUSAL_KINDS)[number];
+type WatcherReplayRefusalKind = (typeof WATCHER_REPLAY_REFUSAL_KINDS)[number];
 export type WatcherReplayRefusalPhase =
   (typeof WATCHER_REPLAY_REFUSAL_PHASES)[number];
 
 /** The error-level log reason of a confirmed head that does not open its root. */
-export const WATCHER_REPLAYED_LEDGER_ROOT_MISMATCH =
-  "replayed_ledger_root_mismatch";
+const WATCHER_REPLAYED_LEDGER_ROOT_MISMATCH = "replayed_ledger_root_mismatch";
 /** The warn-level log reason of every other newly observed refusal. */
-export const WATCHER_REPLAYED_LEDGER_REFUSED = "replayed_ledger_refused";
+const WATCHER_REPLAYED_LEDGER_REFUSED = "replayed_ledger_refused";
 
 /** How many distinct refusals `recent` keeps. */
-export const WATCHER_REPLAY_REFUSALS_REPORTED = 16;
+const WATCHER_REPLAY_REFUSALS_REPORTED = 16;
 
 const DETAIL_BYTES = 512;
 
-export type WatcherReplayRefusalObservation = Readonly<{
+type WatcherReplayRefusalObservation = Readonly<{
   phase: WatcherReplayRefusalPhase;
   kind: WatcherReplayRefusalKind;
   headerHash: string;
@@ -84,7 +82,7 @@ const zeroTotals = () =>
   >;
 
 /** One `root_mismatch` alert subject per confirmed head. */
-export const watcherRootMismatchAlertSubject = (headerHash: string): string =>
+const watcherRootMismatchAlertSubject = (headerHash: string): string =>
   createHash("sha256")
     .update("midgard-watcher-replayed-ledger-root-mismatch-alert-v1\u0000")
     .update(headerHash.toLowerCase())

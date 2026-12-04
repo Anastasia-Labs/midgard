@@ -11,15 +11,15 @@ import {
 import { RELEASE_L1_FINALITY_POLICY } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import { describe, expect, it } from "vitest";
 
+import { WatcherDeploymentIdentityError } from "../../src/runtime/deployment-identity.catalogue-category-to-contract.js";
+import { verifyWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.verify-watcher-deployment-identity.js";
+import { watcherDeploymentProtocolScriptAuthority } from "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
-  verifyWatcherDeploymentIdentity,
   watcherDeploymentAvailabilityChallengeAuthority,
-  WatcherDeploymentIdentityError,
-  watcherDeploymentProtocolScriptAuthority,
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
   watcherDeploymentReleaseFinalityPolicy,
-} from "../../src/runtime/deployment-identity.js";
+} from "../../src/runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import {
   BLUEPRINT_HASH,
   makeTrustRoot,

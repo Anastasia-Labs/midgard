@@ -13,7 +13,6 @@ import { createWatcherOperationsObservability } from "../../src/runtime/operatio
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 afterEach(removeJournalDirectories);
@@ -35,7 +34,6 @@ const atCapacity = async (): Promise<string> => {
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId: DEPLOYMENT,
-    authenticationKey: TEST_JOURNAL_KEY,
   }).transaction((tx) => {
     for (let index = 0; index < MAX_OPEN_OBJECTIVES; index += 1) {
       const scope = watcherObjectiveScope("doubleSpend", header(index));
@@ -62,7 +60,6 @@ const observe = (
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
     monotonicNowMs: () => 1_000,
     l1FreshnessMaximumAgeMs: 10_000,

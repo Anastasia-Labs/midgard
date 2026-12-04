@@ -6,7 +6,7 @@ import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-r
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import { harness } from "./fault-decision-bridge.harness.js";
 import {
@@ -344,10 +344,6 @@ describe("production fault decision bridge", () => {
         launchScopeStatus: () => ({
           installedCategoryCount: 54,
           requiredCategoryCount: 54,
-        }),
-        durableProofQueueStatus: () => ({
-          queuedJobCount: 0,
-          oldestQueuedAtMs: null,
         }),
         retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
         nowMs: () => wall,

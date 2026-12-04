@@ -10,7 +10,7 @@ import { assertWatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica
 import { Header, StateQueueNode } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";
 import type { WatcherProofCleanupFailure } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
@@ -92,7 +92,7 @@ export type WatcherFaultProofJob = Readonly<{
   decisionDigest: string;
   rollbackGeneration: string;
   deadline: WatcherFaultProofDeadline | null;
-  /** Wake-up revision, not part of the durable execution or queue identity. */
+  /** Wake-up revision, not part of the durable execution identity. */
   observationRevision?: string;
 }>;
 
@@ -107,6 +107,8 @@ export type WatcherFaultProofSupervisorStatus = Readonly<{
   recovered: boolean;
   unfinishedObjectiveCount: number;
   queuedJobCount: number;
+  /** When the longest-waiting queued job was queued, or null. */
+  oldestQueuedAtMs: string | null;
   activeJob: WatcherFaultProofJob | null;
   blockedJob: WatcherFaultProofJob | null;
   deadlineHealth: "safe" | "at_risk" | "unsafe";
@@ -128,15 +130,6 @@ export type WatcherFaultProofSupervisorStatus = Readonly<{
    * (their rows stay): every admission retries the removal, and readiness
    * reports fault_proof_objective_cleanup_failed until it succeeds. */
   objectiveCleanupFailures: readonly WatcherProofCleanupFailure[];
-  /** A busy or locked database the supervisor holds on, or null: readiness
-   * reports journal_busy until the in-process requeue after its backoff. */
-  journalBusy: string | null;
-}>;
-
-/** What the runtime does after the in-process requeue after journal_busy. */
-export type WatcherJournalBusyRequeue = Readonly<{
-  /** Asks the decision driver for a pass, which dispatches the work again. */
-  wake(): void;
 }>;
 
 export type WatcherFaultProofSupervisor = Readonly<{
@@ -149,10 +142,6 @@ export type WatcherFaultProofSupervisor = Readonly<{
   ): Promise<WatcherDecisionSupersession>;
   revokeAuthority(reason: string): void;
   status(): WatcherFaultProofSupervisorStatus;
-  durableQueueStatus(): Readonly<{
-    queuedJobCount: number;
-    oldestQueuedAtMs: string | null;
-  }>;
   close(): Promise<void>;
 }>;
 

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +17,7 @@ import { LOCAL_AUTHORITY_ID } from "./da.js";
 import { celestiaServiceEnv, daBackendOf } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN, recordedL1Origin } from "./deployment-origin.js";
-import { writeDurableFile, writeOnceFile } from "./durable.js";
+import { writeOnceFile } from "./durable.js";
 import { type Layout, type RunEnv, servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import type { ServiceSpec } from "./supervisor.js";
@@ -32,33 +32,18 @@ import {
 type SecretSource = { readonly kind: "file"; readonly path: string };
 
 const SECRETS = {
-  rollback: "rollback-authority.key",
   prover: "prover.seed",
   availability: "availability.seed",
 } as const;
 
-const hex32 = () => randomBytes(32).toString("hex");
-
 /**
- * The watcher's secrets (rollback, prover, and under `committee-v1` availability),
- * one regular 0600 file each, no trailing newline, written once. The wallet seeds
- * are the run's own funded identities; the rollback key is random and belongs to
- * this run only.
+ * The watcher's wallet secrets (prover, and under `committee-v1` availability),
+ * one regular 0600 file each, no trailing newline, written once: the run's own
+ * funded identities.
  */
 const ensureSecrets = (context: DeployContext, allowMissing: boolean) => {
   const { layout, identities } = context;
   const celestia = daBackendOf(context).scheme === "celestia-v1";
-  const random = (name: string): SecretSource => {
-    const path = layout.watcherSecret(name);
-    if (!existsSync(path)) {
-      if (!allowMissing)
-        throw new Error(
-          "established watcher secret is missing; it is never regenerated",
-        );
-      writeDurableFile(path, hex32(), 0o600);
-    }
-    return { kind: "file", path };
-  };
   const fixed = (name: string, value: string): SecretSource => {
     const path = layout.watcherSecret(name);
     if (!existsSync(path) && !allowMissing)
@@ -69,7 +54,6 @@ const ensureSecrets = (context: DeployContext, allowMissing: boolean) => {
     return { kind: "file", path };
   };
   const secrets = {
-    rollback: random(SECRETS.rollback),
     prover: fixed(SECRETS.prover, identities.seeds.watcherProver),
     ...(celestia
       ? {}
@@ -181,7 +165,6 @@ const watcherConfigs = (
     // A custom devnet already admits its local peers.
     stackLoopbackPeers: false,
     storagePath: join(layout.watcherData, "watcher.sqlite"),
-    rollbackAuthorityKeySource: secrets.rollback,
     proverKeySource: secrets.prover,
     limits: DEVNET_WATCHER_LIMITS,
   });

@@ -35,7 +35,7 @@ import {
   readWatcherOwnThreadPage,
   type WatcherOwnThread,
 } from "../l1-follower/own-thread-reads.js";
-import type { WatcherFaultProofApplication } from "./fault-proof-application.js";
+import type { WatcherFaultProofApplication } from "./fault-proof-application.production-dependencies.js";
 
 /** A thread of ours due for reclaim whose latest cancel did not go out. */
 export const FAULT_PROOF_OWN_THREAD_UNRECLAIMED =
@@ -45,9 +45,9 @@ export const FAULT_PROOF_OWN_THREAD_UNCANCELLABLE =
   "fault_proof_own_thread_uncancellable" as const;
 
 /** The live outputs under the computation-thread policy one pass reads. */
-export const OWN_THREAD_PAGE_LIMIT = 64;
+const OWN_THREAD_PAGE_LIMIT = 64;
 /** The cancels one pass sends at most. */
-export const OWN_THREAD_CANCELS_PER_PASS = 2;
+const OWN_THREAD_CANCELS_PER_PASS = 2;
 /** The threads a degradation's detail names before it counts the rest. */
 const DETAIL_THREADS = 8;
 /**
@@ -60,13 +60,13 @@ const FAILURES_REPORTED = 2;
 
 type Held = Readonly<{ lovelace: bigint; reason: string; failures: number }>;
 
-export type WatcherOwnThreadSweep = Readonly<{
+type WatcherOwnThreadSweep = Readonly<{
   /** One pass: read a page of our threads and cancel those due, bounded. */
   pass(): Promise<void>;
   degradations(): readonly WatcherL1Degradation[];
 }>;
 
-export type WatcherOwnThreadCancellerSource = () => Promise<
+type WatcherOwnThreadCancellerSource = () => Promise<
   | Readonly<{ kind: "cancelling"; canceller: OwnThreadCanceller }>
   | Readonly<{ kind: "observing" }>
 >;

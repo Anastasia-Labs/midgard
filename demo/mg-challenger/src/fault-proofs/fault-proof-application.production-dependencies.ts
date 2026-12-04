@@ -1,6 +1,10 @@
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
 import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs";
 import {
   createLocalStateQueueMutationLeaseCoordinator,
@@ -41,14 +45,14 @@ import {
 } from "@lucid-evolution/lucid";
 
 import type { WatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
-import type { WatcherConfig } from "../runtime/config.js";
+import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 import type { VerifiedWatcherDeploymentAuthority } from "../runtime/deployment-authority.js";
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import type { WatcherDecisionReadiness } from "../runtime/watcher-runtime.decision-driver.js";
 import type {
   WatcherRetainedDaRuntimeOptions,
   WatcherRetainedDaTransportStatus,
-} from "../storage/retained-da-runtime.js";
+} from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import type { WatcherFaultDetectorAlert } from "./fault-detector-isolation.js";
 import type { WatcherProofMaterialsViews } from "./proof-materials-views.js";
 import type { WatcherReplayedLedger } from "./replayed-ledger.js";
@@ -328,27 +332,9 @@ export const plainRecord = (
   value: unknown,
   label: string,
 ): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
+  if (!isPlainRecord(value))
     throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  const result = value as Readonly<Record<string, unknown>>;
-  for (const key of Object.keys(result)) {
-    const descriptor = Object.getOwnPropertyDescriptor(result, key);
-    if (
-      descriptor === undefined ||
-      descriptor.get !== undefined ||
-      descriptor.set !== undefined
-    ) {
-      throw new Error(`${label} must not contain accessors`);
-    }
-  }
-  return result;
+  return value;
 };
 
 export const exactKeys = (
@@ -356,14 +342,9 @@ export const exactKeys = (
   keys: readonly string[],
   label: string,
 ): void => {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
     throw new Error(`${label} has unknown or missing fields`);
-  }
 };
 
 export const canonicalAbsolutePath = (

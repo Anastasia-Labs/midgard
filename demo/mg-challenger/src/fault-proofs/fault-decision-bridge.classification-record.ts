@@ -11,7 +11,7 @@ import { Data } from "@lucid-evolution/lucid";
 import { watcherOutcomeSettlesHeader } from "../runtime/operations-observability.alert-book.js";
 import type { WatcherVerificationDiagnostic } from "../runtime/operations-observability.js";
 import type { BridgeDependencies } from "./fault-decision-bridge.selected-target.js";
-import type { WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.js";
+import type { WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.exact-record.js";
 
 const observationKey = (
   decision: Pick<

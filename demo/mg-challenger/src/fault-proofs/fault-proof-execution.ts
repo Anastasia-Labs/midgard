@@ -16,7 +16,7 @@ import type { WatcherOperationsSink } from "../runtime/operations-observability.
 import type {
   WatcherCompletedFaultProofVerification,
   WatcherFaultProofApplication,
-} from "./fault-proof-application.js";
+} from "./fault-proof-application.production-dependencies.js";
 import {
   holdWatcherFaultProofOnReplay,
   l1RefusalOf,
@@ -36,7 +36,7 @@ import {
 import type {
   WatcherFaultProofDeadline,
   WatcherFaultProofJob,
-} from "./fault-proof-supervisor.js";
+} from "./fault-proof-supervisor.validate-job.js";
 import { isWatcherProofDecisionMissingError } from "./watcher-decision-hold.js";
 
 /** Chosen by the supervisor for one run. */
@@ -46,7 +46,7 @@ export type WatcherFaultProofExecutionAdmission = Readonly<{
   startedLate?: WatcherFaultProofDeadline;
 }>;
 
-export type WatcherFaultProofExecutionOutcome =
+type WatcherFaultProofExecutionOutcome =
   | Readonly<{ kind: "completed" | "terminal_included"; result: unknown }>
   /** The header was removed against a record this objective's run did not
    * create, with every transaction the run sent settled: the objective is
@@ -332,8 +332,8 @@ export const createWatcherFaultProofExecution = (dependencies: {
           record("cancelled");
           return { kind: "authority_revoked", error };
         }
-        // The supervisor holds the objective by name, or
-        // holds on a busy database and requeues it (journal_busy).
+        // The supervisor holds the objective by name, or blocks on a busy
+        // database and the process exits.
         if (
           isWatcherProofDecisionMissingError(error) ||
           isSqliteBusyError(error)

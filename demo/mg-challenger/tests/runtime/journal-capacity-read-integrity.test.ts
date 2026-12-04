@@ -8,7 +8,6 @@ import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // The capacity read is the first to meet a damaged journal: it refuses the
@@ -48,7 +47,6 @@ describe("readiness over a capacity read that meets corruption", () => {
       hubOraclePolicyId: DEPLOYMENT,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: TEST_JOURNAL_KEY,
       proofRetention: storelessProofRetention,
       execution: {
         verifyCompleted: async () => {
@@ -67,7 +65,6 @@ describe("readiness over a capacity read that meets corruption", () => {
         requiredCategoryCount: 54,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => supervisor.durableQueueStatus(),
       nowMs: () => 100_000n,
     });
     const readyz = async () => {
@@ -77,8 +74,6 @@ describe("readiness over a capacity read that meets corruption", () => {
       );
       return { status: response.status, body: await response.json() };
     };
-    // The queue journal opens at construction; the capacity read needs it.
-    await vi.waitFor(() => supervisor.durableQueueStatus());
     expect(await readyz()).toMatchObject({ status: 503 }); // no L1 source yet
     expect(supervisor.status().journalIntegrity).toBeNull();
 

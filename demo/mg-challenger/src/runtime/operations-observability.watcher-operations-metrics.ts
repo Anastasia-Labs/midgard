@@ -4,9 +4,9 @@ import {
 } from "@al-ft/midgard-replica/state-queue";
 
 import type { WatcherDaBondPoolObservation } from "../availability/pool-observation.js";
-import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
+import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import type { WatcherReplayRefusalsStatus } from "../fault-proofs/replay-refusals.js";
-import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.js";
+import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import type { WatcherOperationsReadinessReason } from "./operations-observability.watcher-operations-readiness-reasons.js";
 
 export const WATCHER_OPERATIONS_OBSERVABILITY =
@@ -205,7 +205,7 @@ export type WatcherOperationsDiagnostic =
   | WatcherL1SourceDiagnostic
   | WatcherAlertDiagnostic;
 
-export type WatcherOperationsL1Degradation = Readonly<{
+type WatcherOperationsL1Degradation = Readonly<{
   reason: string;
   count: string;
   detail: string;
@@ -399,7 +399,7 @@ export const natural = (value: string, label: string): bigint => {
   return BigInt(value);
 };
 
-export const verificationSubject = (
+const verificationSubject = (
   value: Readonly<{
     subjectDigest: string;
     headerHash?: string;

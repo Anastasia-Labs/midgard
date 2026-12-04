@@ -10,19 +10,15 @@ describe("production operations observability V1", () => {
   it("ages known observations monotonically and keeps future-origin ages unknown", () => {
     let wall = 100_000n;
     let monotonic = 1000;
-    let queuedAt = "99000";
+    const proofSupervisor = supervisor();
     const observability = createWatcherOperationsObservability({
       hubOraclePolicyId: "11".repeat(28),
-      supervisor: supervisor().runtime,
+      supervisor: proofSupervisor.runtime,
       launchScopeStatus: () => ({
         installedCategoryCount: 54,
         requiredCategoryCount: 54,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: queuedAt,
-      }),
       nowMs: () => wall,
       monotonicNowMs: () => monotonic,
       l1FreshnessMaximumAgeMs: 10_000,
@@ -78,7 +74,7 @@ describe("production operations observability V1", () => {
       l1Sources: { maximumFreshnessAgeMs: "11500" },
     });
     wall = 80_000n;
-    queuedAt = "90000";
+    proofSupervisor.setStatus({ oldestQueuedAtMs: "90000" });
     observability.sink.recordL1Source({ ...source, observedAtMs: "90000" });
     observability.sink.recordEvent({ ...event, inclusionAtMs: "90000" });
     expect(observability.api.metrics()).toMatchObject({
@@ -96,6 +92,7 @@ describe("production operations observability V1", () => {
 
   it("reports bounded secret-safe status, metrics, and alerts", async () => {
     const proofSupervisor = supervisor();
+    proofSupervisor.setStatus({ oldestQueuedAtMs: "97000" });
     let now = 100_000n;
     const observability = createWatcherOperationsObservability({
       hubOraclePolicyId: "11".repeat(28),
@@ -105,10 +102,6 @@ describe("production operations observability V1", () => {
         requiredCategoryCount: 32,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "97000",
-      }),
       nowMs: () => now,
       monotonicNowMs: () => Number(now),
       l1FreshnessMaximumAgeMs: 10_000,
@@ -271,10 +264,6 @@ describe("production operations observability V1", () => {
         requiredCategoryCount: 32,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "99000",
-      }),
       nowMs: () => 100_000n,
     });
 
@@ -315,22 +304,6 @@ describe("production operations observability V1", () => {
         updatedAtMs: "100001",
       }),
     ).not.toThrow();
-    expect(() =>
-      createWatcherOperationsObservability({
-        hubOraclePolicyId: "11".repeat(28),
-        supervisor: proofSupervisor.runtime,
-        launchScopeStatus: () => ({
-          installedCategoryCount: 32,
-          requiredCategoryCount: 32,
-        }),
-        retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-        durableProofQueueStatus: () => ({
-          queuedJobCount: 2,
-          oldestQueuedAtMs: "99000",
-        }),
-        nowMs: () => 100_000n,
-      }).api.metrics(),
-    ).toThrow("differs from supervisor");
   });
 
   it("reports a failed retained-DA transport start as a readiness reason, and an unstarted transport as healthy", () => {
@@ -345,10 +318,6 @@ describe("production operations observability V1", () => {
         launchScopeStatus: () => ({
           installedCategoryCount: 32,
           requiredCategoryCount: 32,
-        }),
-        durableProofQueueStatus: () => ({
-          queuedJobCount: 0,
-          oldestQueuedAtMs: null,
         }),
         retainedDaTransportStatus: transport,
         nowMs: () => 100_000n,
@@ -389,10 +358,6 @@ describe("production operations observability V1", () => {
       launchScopeStatus: () => ({
         installedCategoryCount: 32,
         requiredCategoryCount: 32,
-      }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 0,
-        oldestQueuedAtMs: null,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
       nowMs: () => 100_000n,

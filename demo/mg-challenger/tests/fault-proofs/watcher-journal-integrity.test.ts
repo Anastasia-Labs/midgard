@@ -20,10 +20,8 @@ import { progressObservation } from "../support/fault-proof-progress-observation
 import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   journalDirectory,
-  recordObjectives,
   recordRawObjectiveRow,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 /** The fields of an operations response these probes read. */
@@ -43,7 +41,6 @@ const startSupervisor = (journalRoot: string) => {
     journalRoot,
     hubOraclePolicyId: DEPLOYMENT,
     deadlineAlertHeadroomMs: MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-    queueAuthenticationKey: TEST_JOURNAL_KEY,
     proofRetention: storelessProofRetention,
     execution: {
       verifyCompleted: async () => {
@@ -66,7 +63,6 @@ const startSupervisor = (journalRoot: string) => {
       requiredCategoryCount: 54,
     }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-    durableProofQueueStatus: () => supervisor.durableQueueStatus(),
     nowMs: () => 100_000n,
     monotonicNowMs: () => 1_000,
     l1FreshnessMaximumAgeMs: 10_000,
@@ -120,10 +116,6 @@ const expectHeldUnready = async (
       reasons: expect.arrayContaining(["journal_integrity"]),
     },
   });
-  expect(await get("/v1/metrics")).toEqual({
-    status: 503,
-    body: { error: "journal_integrity" },
-  });
   const live = await get("/v1/status");
   expect(live.status).toBe(200);
   expect(live.body.supervisor?.journalIntegrity).toContain(detail);
@@ -140,31 +132,7 @@ describe("watcher journal integrity", () => {
     await expectHeldUnready(journalRoot, "file is not a database");
   });
 
-  it("holds the watcher live and unready on an objective row whose MAC differs", async () => {
-    const journalRoot = await journalDirectory("midgard-journal-integrity");
-    const objective = { category: "doubleSpend" as const, headerHash: h28(1) };
-    recordObjectives(journalRoot, [objective], DEPLOYMENT);
-    closeWatcherJournalDatabase(journalRoot);
-    const key = watcherObjectiveScope(objective.category, objective.headerHash);
-    const raw = new DatabaseSync(
-      join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
-    );
-    const { mac } = raw
-      .prepare(
-        "SELECT mac FROM watcher_fault_proof_objectives WHERE row_key = ?",
-      )
-      .get(key) as { mac: string };
-    raw
-      .prepare(
-        "UPDATE watcher_fault_proof_objectives SET mac = ? WHERE row_key = ?",
-      )
-      .run(`${mac[0] === "0" ? "1" : "0"}${mac.slice(1)}`, key);
-    raw.close();
-
-    await expectHeldUnready(journalRoot, `row ${key} MAC differs`);
-  });
-
-  it("holds the watcher live and unready on an authenticated objective body that does not parse", async () => {
+  it("holds the watcher live and unready on an objective body that does not parse", async () => {
     const journalRoot = await journalDirectory("midgard-journal-integrity");
     recordRawObjectiveRow(
       journalRoot,
@@ -200,7 +168,6 @@ describe("watcher journal open failures", () => {
     openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId: DEPLOYMENT,
-      authenticationKey: TEST_JOURNAL_KEY,
     });
     closeWatcherJournalDatabase(journalRoot);
     const database = new DatabaseSync(
@@ -216,8 +183,7 @@ describe("watcher journal open failures", () => {
     // A directory where the database file belongs: SQLite cannot open it.
     const path = join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE);
     mkdirSync(path);
-    const { supervisor, operations, get, failure } =
-      startSupervisor(journalRoot);
+    const { supervisor, operations, failure } = startSupervisor(journalRoot);
     await expect(
       supervisor.requestProgress({
         observation: progressObservation({ hubOraclePolicyId: DEPLOYMENT }),
@@ -235,28 +201,12 @@ describe("watcher journal open failures", () => {
     expect(operations.api.status().readinessReasons).toContain(
       "journal_unavailable",
     );
-    expect(await get("/v1/metrics")).toEqual({
-      status: 503,
-      body: { error: "journal_unavailable" },
-    });
 
-    // The cause clears. SQLite could not open the file, which no wait
-    // fixes, so no timer reopens it (the first would run after 1 s); the
-    // next use does, and recovers the journals in this same process.
+    // The cause clears. The next use opens the journals again and recovers
+    // them in this same process.
     rmdirSync(path);
-    await pause(1_500);
-    expect(supervisor.status().journalUnavailable).toEqual(
-      expect.stringContaining("unable to open database file"),
-    );
-    // A status read is a use: it opens the queue journal again.
-    const opened = () => {
-      try {
-        supervisor.durableQueueStatus();
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    // A status read is a use: it opens the journals again.
+    const opened = () => supervisor.status().journalUnavailable === null;
     for (let waited = 0; !opened() && waited < 5_000; waited += 50)
       await pause(50);
     expect(supervisor.status()).toMatchObject({
@@ -267,10 +217,6 @@ describe("watcher journal open failures", () => {
     expect(operations.api.status().readinessReasons).not.toContain(
       "journal_unavailable",
     );
-    expect(supervisor.durableQueueStatus()).toEqual({
-      queuedJobCount: 0,
-      oldestQueuedAtMs: null,
-    });
     expect(failure()).toBeUndefined();
     await supervisor.close();
   });

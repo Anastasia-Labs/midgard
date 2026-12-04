@@ -10,7 +10,7 @@ import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
 import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import { createWatcherProofObjectiveCleanup } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
 import {
@@ -18,8 +18,6 @@ import {
   completeWatcherProofObjective,
   listWatcherProofObjectives,
   matchingWatcherProofMarker,
-  watcherProofJobActive,
-  watcherProofJobPending,
   watcherProofMarkerMatches,
   type WatcherProofVerifiedCompletion,
 } from "./fault-proof-objective-table.js";
@@ -54,7 +52,7 @@ export type {
 } from "./fault-proof-progress-authority.types.js";
 import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
-import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.js";
+import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.create-journal.js";
 
 type Objective = {
   decision: HeaderFaultDecision;
@@ -66,7 +64,7 @@ type Objective = {
   currentDecisionDigest?: string;
   /** Left open by an earlier process: kept only if its header has left the
    * queue, for the chain to say whether our removal landed. */
-  restored?: Readonly<{ settled: boolean }>;
+  restored?: true;
   /** Since its header left the queue the chain showed our removal landed,
    * short of final, and its proof step was told `confirmed`. */
   landed?: true;
@@ -76,7 +74,7 @@ type Objective = {
  * our removal final (its verified completion), landed short of final, not
  * ours or absent, or not readable now (asked again by the next
  * observation). */
-export type WatcherProofDeparture =
+type WatcherProofDeparture =
   | Readonly<{ kind: "final"; verified: WatcherProofVerifiedCompletion }>
   | Readonly<{ kind: "landed" | "absent" | "unknown" }>;
 
@@ -96,7 +94,6 @@ const createProgressAuthority = (
     readonly journalRoot: string;
     readonly hubOraclePolicyId: string;
     readonly categories: readonly WatcherInstalledWorkflowCategory[];
-    readonly authenticationKey: Uint8Array;
     readonly retention?: WatcherProofRetention; // holds open objectives' L1 history
     /** What the chain shows of the objective's removal once its header left
      * the queue, asked under `actuationPermit` (its reconciliation permit).
@@ -120,7 +117,6 @@ const createProgressAuthority = (
     openWatcherJournalDatabase({
       journalRoot: input.journalRoot,
       hubOraclePolicyId: input.hubOraclePolicyId,
-      authenticationKey: input.authenticationKey,
     });
   const cleanup = createWatcherProofObjectiveCleanup({
     database,
@@ -131,16 +127,13 @@ const createProgressAuthority = (
   });
   // A journal failure is retried by the next use.
   const openDecisions: () => Promise<WatcherFaultDecisionJournal> =
-    watcherJournalOpener(
-      () =>
-        openWatcherFaultDecisionJournal({
-          directory: input.journalRoot,
-          hubOraclePolicyId: input.hubOraclePolicyId,
-          launchScope: input.categories,
-          authenticationKey: input.authenticationKey,
-        }),
-      { retryInBackground: false },
-    ).open;
+    watcherJournalOpener(() =>
+      openWatcherFaultDecisionJournal({
+        directory: input.journalRoot,
+        hubOraclePolicyId: input.hubOraclePolicyId,
+        launchScope: input.categories,
+      }),
+    );
   const k = input.retention?.securityParameter; // markers are made k deep
   const objectives = new Map<string, Objective>();
   // Objectives held by name (past their maturity with nothing landed): they
@@ -153,9 +146,7 @@ const createProgressAuthority = (
   // A retry is safe: initialization reads the journals before it changes any
   // state, so a latched journal throws again at its first read, and an open
   // that could not complete changed nothing.
-  const initializeOnce = watcherJournalOpener(() => initialize(), {
-    retryInBackground: false,
-  }).open;
+  const initializeOnce = watcherJournalOpener(() => initialize());
   let epoch = 0;
   // Open objectives whose L1 history pruning removed before a pin held it,
   // by the admission that tried: the retention names them
@@ -218,16 +209,12 @@ const createProgressAuthority = (
     }
   };
   // An objective left by an earlier process that nothing drives again: its
-  // rows go as at startup (at once if its header has left the queue) and
-  // its hold stays for a pass at tip.
-  const forgetRestored = async (
-    key: string,
-    departed: boolean,
-  ): Promise<void> => {
+  // rows go as at startup and its hold stays for a pass at tip.
+  const forgetRestored = async (key: string): Promise<void> => {
     const objective = objectives.get(key)!;
     objectives.delete(key);
     unheld.delete(key);
-    await cleanup.forget(objective.decision, { final: false, departed });
+    await cleanup.forget(objective.decision, { final: false, departed: true });
   };
   const initialize = async (): Promise<void> => {
     const latest = new Map<string, HeaderFaultDecision>();
@@ -245,22 +232,17 @@ const createProgressAuthority = (
     const rows = listWatcherProofObjectives(database(), input.categories);
     for (const row of rows) {
       const target = row.objective;
-      // No job of this process owns a queued or active row left by the last
-      // one; a later run of the objective registers its job again.
-      if (watcherProofJobPending(database(), target)) cleanup.markStale(target);
-      // Rows of an active job are left to that job's own finish.
-      const settled = !watcherProofJobActive(database(), target);
       const final =
         row.marker !== null && watcherProofMarkerMatches(row.marker, k);
       const decision = final ? undefined : latest.get(keyOf(target));
       // Its pin stays, owned again while it is kept.
       if (decision !== undefined) {
-        objectives.set(keyOf(target), { decision, restored: { settled } });
+        objectives.set(keyOf(target), { decision, restored: true });
         continue;
       }
       // Its hold stays: only a pass at tip releases a hold nothing owns.
-      if (final && settled) await input.retention?.release(target); // a crash can leave the pin
-      await cleanup.forget(target, { final, departed: settled });
+      if (final) await input.retention?.release(target); // a crash can leave the pin
+      await cleanup.forget(target, { final, departed: true });
     }
     pruneDecisions();
   };
@@ -423,7 +405,7 @@ const createProgressAuthority = (
             // Left by an earlier process and named by no live fault: it is
             // forgotten as at startup; a live fault admits it again.
             if (objective.restored !== undefined) {
-              await forgetRestored(key, objective.restored.settled);
+              await forgetRestored(key);
               if (epoch !== startedEpoch) return [];
             }
             continue;
@@ -466,7 +448,7 @@ const createProgressAuthority = (
           // One left by an earlier process is forgotten as at startup: its
           // hold stays until a pass at tip finds the departure k deep.
           if (departure.kind === "absent" && objective.restored !== undefined) {
-            await forgetRestored(key, true);
+            await forgetRestored(key);
             if (epoch !== startedEpoch) return [];
             continue;
           }

@@ -16,7 +16,7 @@ import {
   IDENTIFIER,
   NATURAL,
 } from "./fault-decision-journal.exact-record.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 
 export const parseDecision = (
   value: unknown,

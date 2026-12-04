@@ -17,11 +17,11 @@ import {
   type BridgeDependencies,
   type WatcherFaultDecisionBridge,
 } from "./fault-decision-bridge.selected-target.js";
+import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.create-journal.js";
 import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
-import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.js";
 import { assertWatcherFaultProofApplication } from "./fault-proof-application.build-common-infrastructure.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import type { WatcherFaultProofApplication } from "./fault-proof-application.production-dependencies.js";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import {
   watcherFaultProofDeadline,
   type WatcherFaultProofSupervisor,
@@ -39,8 +39,6 @@ export const createWatcherFaultDecisionBridge = async (input: {
   readonly supervisor: WatcherFaultProofSupervisor;
   readonly stateQueueSource: WatcherQueueHeaderSource;
   readonly journalDirectory: string;
-  /** The 32-byte key the fault-proof journals' rows are authenticated with. */
-  readonly authenticationKey: Uint8Array;
   readonly maximumClassificationConcurrency: number;
   readonly operationsSink?: WatcherOperationsSink;
   /** The per-header alerts raised outside the bridge, every one of them. */
@@ -63,13 +61,11 @@ export const createWatcherFaultDecisionBridge = async (input: {
       directory: input.journalDirectory,
       hubOraclePolicyId: input.application.hubOraclePolicyId,
       launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-      authenticationKey: input.authenticationKey,
     }));
   const unprovenFaultMerges = watcherUnprovenFaultMerges(() =>
     openWatcherJournalDatabase({
       journalRoot: input.journalDirectory,
       hubOraclePolicyId: input.application.hubOraclePolicyId,
-      authenticationKey: input.authenticationKey,
     }),
   );
   return createBridge({

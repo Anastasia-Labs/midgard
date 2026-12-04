@@ -10,7 +10,7 @@ import {
 } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
-import type { WatcherAvailabilityRuntime } from "../availability/runtime.js";
+import type { WatcherAvailabilityRuntime } from "../availability/runtime.release-watcher-availability-workflows.js";
 import {
   type WatcherFaultDecisionBridge,
   WatcherFaultDecisionRetired,

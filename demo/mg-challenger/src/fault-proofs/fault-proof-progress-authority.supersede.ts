@@ -5,7 +5,7 @@ import {
 import type { HeaderFaultDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.js";
+import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
 import type { WatcherProofObjectiveCleanup } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
 import type {

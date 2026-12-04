@@ -865,9 +865,14 @@
     "reason": "Concurrent challenge registrations share the imported hoisted mock fixture; further division needs a fixture lifetime refactor."
   },
   {
+    "file": "mg-challenger/tests/availability/runtime.test.ts",
+    "max": 504,
+    "reason": "Hoisted Vitest mocks own this test file’s import/evaluation boundary and target the defining modules, so the retained-DA mock is two registrations; moving them changes mock timing."
+  },
+  {
     "file": "mg-challenger/tests/availability/source-capture.test.ts",
-    "max": 556,
-    "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures. Modular DA cutover added 1 line."
+    "max": 559,
+    "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures. Mocks target the defining modules, whose longer paths wrap."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-decision-bridge.test.ts",

@@ -1,13 +1,15 @@
+import { createHash } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 
-import { sha256Hex } from "./watcher-journal-database.codec.js";
 import {
   WatcherJournalConfigurationError,
   WatcherJournalIntegrityError,
 } from "./watcher-journal-database.types.js";
 import { WATCHER_JOURNAL_SCHEMA_SQL } from "./watcher-journal-schema.js";
 
-const SCHEMA_CHECKSUM = sha256Hex(WATCHER_JOURNAL_SCHEMA_SQL);
+const SCHEMA_CHECKSUM = createHash("sha256")
+  .update(WATCHER_JOURNAL_SCHEMA_SQL)
+  .digest("hex");
 
 /** Creates the journals' schema in an empty file and binds it to
  * `hubOraclePolicyId`. A file created by another schema text is an integrity

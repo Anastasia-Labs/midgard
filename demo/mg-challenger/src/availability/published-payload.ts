@@ -13,8 +13,8 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
+import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
   observationPoint,
   readAtPoint,

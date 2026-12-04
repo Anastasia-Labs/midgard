@@ -114,11 +114,8 @@ export const openJourneySession = async (runDirectory: string) => {
       ),
     });
     onClose(retainedDa.close);
-    const {
-      rollback: rollbackKey,
-      prover: proverKey,
-      availability: availabilityKey,
-    } = journeyWatcherKeySources(context.runDirectory);
+    const { prover: proverKey, availability: availabilityKey } =
+      journeyWatcherKeySources(context.runDirectory);
     const nativeQuery = await journeyNativeNodeQuery(context.runDirectory);
     if (nativeQuery.watcherConfig.l1.source.sourceMode !== "local_node")
       throw new Error("Native node source required");
@@ -152,7 +149,6 @@ export const openJourneySession = async (runDirectory: string) => {
         daPeers: [retainedDa.peer],
         stackLoopbackPeers: false,
         storagePath: join(runtimeDirectory, "watcher.sqlite"),
-        rollbackAuthorityKeySource: rollbackKey,
         proverKeySource: proverKey,
         limits: DEVNET_WATCHER_LIMITS,
       },
@@ -296,7 +292,6 @@ export const openJourneySession = async (runDirectory: string) => {
           configPath,
           nativeQuery.binaryPath,
           process.execPath,
-          rollbackKey.path,
           proverKey.path,
           availabilityKey.path,
         ].map((path) => ({

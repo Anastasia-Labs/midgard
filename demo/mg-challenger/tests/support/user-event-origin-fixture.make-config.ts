@@ -69,10 +69,6 @@ export const makeConfig = (NODE_CONFIG_PATH: string) =>
     storage: Object.freeze({
       driver: "sqlite",
       path: "/var/lib/midgard-watcher/watcher.sqlite",
-      rollbackAuthorityKeySource: Object.freeze({
-        kind: "environment",
-        variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-      }),
     }),
     proverWallet: Object.freeze({
       keySource: Object.freeze({

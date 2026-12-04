@@ -127,7 +127,7 @@ lost peel against a fresh authenticated L1 view until the removal confirms. The
 watcher never talks to a Midgard node and holds no node credentials.
 
 Committed rollback snapshots bind completed validation to its schema, policy,
-deployment, blueprint, and authentication key. Restart authenticates that saved
+deployment, and blueprint. Restart authenticates that saved
 result and its independently protected head without replaying retained history.
 Changed bindings or unusable persisted state fail closed for explicit recovery.
 Forward progress validates new evidence and state transitions before committing.
@@ -140,14 +140,13 @@ head is published. Ordinary event-history restart restores its authenticated
 semantic validation and corroborates the exact current native head. Full replay
 remains an explicit recovery operation.
 
-The fault decision, proof queue and proof objective journals are tables in
+The fault decision and proof objective journals are tables in
 `watcher-journals.sqlite` inside `decisionJournalDirectory`. Each record is
-one row, and a persist writes only the rows it changes. Each row carries a MAC
-under the rollback key, because SQLite checksums its WAL frames but not the
-records in its pages: a row the disk corrupted is refused, not acted on.
-Startup checks every row, and so does any later read of a row that fails its
-MAC, does not parse, or differs from its key. Rows deleted, replayed or
-restored by hand are not detected. A refusal holds for the rest of the process:
+one row, and a persist writes only the rows it changes. Startup checks every
+row, and so does any later read: a row whose body does not parse or whose
+revision passes its journal's counter is refused, as is a file SQLite finds
+malformed. Rows edited, deleted, replayed or restored by hand are not
+detected. A refusal holds for the rest of the process:
 the watcher stays up, `/readyz` reports `journal_integrity`, and `/v1/status`
 names the failure in `supervisor.journalIntegrity` until an operator repairs
 the journals (below) and restarts the watcher. A journals file created by a
@@ -155,16 +154,13 @@ different schema is such a refusal (`schema`): delete the journals file and
 start again. If the journals cannot be opened at
 all (a busy, locked or unreadable file), the watcher stays up, `/readyz`
 reports `journal_unavailable` and `supervisor.journalUnavailable` names the
-failure, while the watcher retries the open, backing off from 1 s to 30 s; the
-reason clears without a restart once an open succeeds. If a write to an open
-watcher SQLite file meets another connection's lock past the busy timeout
-(SQLITE_BUSY or SQLITE_LOCKED), the write commits nothing and the watcher
-stays up: `/readyz` reports `journal_busy` and `supervisor.journalBusy` names
-the failure. After the same 1 s to 30 s backoff the watcher drops its
-in-memory proof work, rebuilds it from the journals as a restart would, and
-lets the next decision pass dispatch it again; the reason clears then. A journal directory
-that cannot be used, or a rollback key the journals were not written under, is
-a configuration error: the watcher exits before the operations server binds.
+failure; the next use of the journals opens them again, and the reason clears
+without a restart once an open succeeds. The watcher is the only
+writer of its journals. A write that meets another connection's lock past the
+busy timeout (SQLITE_BUSY or SQLITE_LOCKED) commits nothing and exits the
+process; the restart rebuilds its proof work from the journals. A journal directory
+that cannot be used, or one written for another deployment, is a configuration
+error: the watcher exits before the operations server binds.
 An objective that is released (its header left the finalized state queue)
 or whose completion is final is cleaned up in process: the watcher forgets
 its rows in `watcher-journals.sqlite` once no job of the objective is queued,
@@ -172,8 +168,7 @@ running or awaiting a retry in this process. A final completion is cleaned up
 once an observation no longer queues its header. An objective no admitted
 fault names any more is driven by nothing; once its header leaves the queue
 it is released, and a thread of ours it leaves standing is reclaimed by the
-own-thread sweep. Queue rows a previous
-process left queued or active do not defer the cleanup. A removal that fails
+own-thread sweep. A removal that fails
 keeps the rows, is retried by every admission, and is listed in
 `supervisor.objectiveCleanupFailures` in `/v1/status`, and `/readyz` reports
 `fault_proof_objective_cleanup_failed` until the removal succeeds. Only open objectives count toward the cap of 2,048; at the cap the
@@ -208,8 +203,8 @@ The nested watcher configuration uses `midgard-watcher-config-v1`. A nested
 configuration by itself is not a complete CLI process configuration.
 
 The exact schemas and validation rules live in
-[src/runtime/process-config.ts](src/runtime/process-config.ts) and
-[src/runtime/config.ts](src/runtime/config.ts). Unknown/missing fields fail
+[src/runtime/process-config.parse-watcher-process-config.ts](src/runtime/process-config.parse-watcher-process-config.ts) and
+[src/runtime/config.parse-watcher-config.ts](src/runtime/config.parse-watcher-config.ts). Unknown/missing fields fail
 closed. Process configuration binds deployment identity, durable storage,
 transports, proof funding, and operational endpoints.
 Keep secrets in the supported environment/file references.
@@ -493,11 +488,10 @@ Prerequisites on the host:
 - `bundles/` holding the six release artifacts the process config names:
   deployment authority, rule bundle, funding profiles, deployment manifest,
   blueprint and contract deployment info.
-- The rollback key, prover key and availability key as regular files (the
-  loader refuses a symlinked secret, so compose `secrets:` are not used),
-  without a trailing newline and pairwise distinct. Startup refuses a shared
-  value, and two secrets that resolve to one wallet, before the operations
-  server binds; no restart clears that. Copy
+- The prover key and availability key as regular files (the loader refuses a
+  symlinked secret, so compose `secrets:` are not used), without a trailing
+  newline. Startup refuses two secrets that resolve to one wallet before the
+  operations server binds; no restart clears that. Copy
   [.env.example](.env.example) to `.env` and point each variable at its file.
 
 Then `docker compose up -d`. The service restarts `unless-stopped`: restarting
@@ -533,10 +527,10 @@ measurement does not establish a public-network deadline guarantee. See the
 ## Source and verification map
 
 - [CLI](src/cli.ts) and [command lifecycle](src/runtime/scaffold.ts).
-- [Runtime composition](src/runtime/watcher-runtime.ts).
+- [Runtime composition](src/runtime/watcher-runtime.create-watcher-runtime.ts).
 - [Installed proof categories](../midgard-fault-proofs/src/workflow/family-application-registry.ts):
   the family application registry's keys are the installed set. The
-  [watcher application](src/fault-proofs/fault-proof-application.ts) derives
+  [watcher application](src/fault-proofs/fault-proof-application.production-dependencies.ts) derives
   `WATCHER_INSTALLED_WORKFLOW_CATEGORIES` from them in catalogue order and
   names no family itself. Installation is source scope only, not live
   acceptance.

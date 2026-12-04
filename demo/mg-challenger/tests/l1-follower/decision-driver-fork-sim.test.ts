@@ -323,10 +323,6 @@ describe("decision driver over the follower: rollbacks", () => {
         requiredCategoryCount: 1,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 0,
-        oldestQueuedAtMs: null,
-      }),
       l1Readiness: () => watcher.l1.read(),
     });
     const server = await startWatcherOperationsHttpServer({
@@ -407,11 +403,6 @@ describe("decision driver over the follower: rollbacks", () => {
         requiredCategoryCount: 1,
       }),
       retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      // As the supervisor stub reports, so /v1/metrics reads.
-      durableProofQueueStatus: () => ({
-        queuedJobCount: 1,
-        oldestQueuedAtMs: "0",
-      }),
       l1Readiness: () => watcher.l1.read(),
       l1Degradations: () => watcher.l1.degradations(),
     });

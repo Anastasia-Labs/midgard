@@ -18,7 +18,7 @@ import {
   type WatcherPersistedFaultDecisionRecord,
 } from "./fault-decision-journal.exact-record.js";
 import { parseDecision } from "./fault-decision-journal.parse-decision.js";
-import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
+import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import {
   isWatcherJournalIntegrityError,
   isWatcherJournalUnavailableError,
@@ -41,8 +41,6 @@ type JournalInput = Readonly<{
   directory: string;
   hubOraclePolicyId: string;
   launchScope: readonly WatcherInstalledWorkflowCategory[];
-  /** The 32-byte key the journal rows are authenticated with. */
-  authenticationKey: Uint8Array;
 }>;
 
 // A fault decision shares its objective's scope, so pruning the objective
@@ -97,7 +95,6 @@ const createJournal = (
   const database = openWatcherJournalDatabase({
     journalRoot: input.directory,
     hubOraclePolicyId,
-    authenticationKey: input.authenticationKey,
   });
   // The admitted rows, refreshed from the rows written since the cached
   // revision; a prune elsewhere (a changed row count) reloads them all.
@@ -209,7 +206,6 @@ export const validateWatcherFaultDecisionJournalConfiguration = (
     openWatcherJournalDatabase({
       journalRoot: input.directory,
       hubOraclePolicyId: input.hubOraclePolicyId,
-      authenticationKey: input.authenticationKey,
     });
   } catch (error) {
     if (

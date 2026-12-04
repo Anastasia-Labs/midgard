@@ -55,10 +55,6 @@ export const config = (): WatcherConfig =>
     storage: Object.freeze({
       driver: "sqlite",
       path: "/var/lib/midgard-watcher/watcher.sqlite",
-      rollbackAuthorityKeySource: Object.freeze({
-        kind: "environment",
-        variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-      }),
     }),
     proverWallet: Object.freeze({
       keySource: Object.freeze({

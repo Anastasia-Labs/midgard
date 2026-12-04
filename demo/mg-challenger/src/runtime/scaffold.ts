@@ -7,7 +7,7 @@ import {
   ROLE_EXIT_DEADLINE_MS,
 } from "@al-ft/midgard-l1-follower";
 
-import type { WatcherAvailabilityStatusTransition } from "../availability/runtime.js";
+import type { WatcherAvailabilityStatusTransition } from "../availability/runtime.release-watcher-availability-workflows.js";
 import { WATCHER_PACKAGE_NAME } from "./package-name.js";
 import {
   WATCHER_STARTUP_FAILED,
@@ -17,7 +17,7 @@ import {
 export const WATCHER_COMMAND_FAILURE_EXIT_CODE = 70;
 export type WatcherCommand = "replay" | "start";
 
-export type WatcherCommandIo = Readonly<{
+type WatcherCommandIo = Readonly<{
   writeOutput: (text: string) => void;
   writeError: (text: string) => void;
 }>;
@@ -90,8 +90,8 @@ const productionDependencies: WatcherCommandDependencies = Object.freeze({
   ) => {
     const [{ loadWatcherProcessConfigFile }, { createWatcherRuntime }] =
       await Promise.all([
-        import("./process-config.js"),
-        import("./watcher-runtime.js"),
+        import("./process-config.parse-watcher-process-config.js"),
+        import("./watcher-runtime.startup-hold.js"),
       ]);
     return await createWatcherRuntime({
       config: await loadWatcherProcessConfigFile(configPath),

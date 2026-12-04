@@ -84,10 +84,6 @@ const servedFamilies = async (): Promise<ReadonlySet<string>> => {
       requiredCategoryCount: 32,
     }),
     // The supervisor fixture reports one queued job.
-    durableProofQueueStatus: () => ({
-      queuedJobCount: 1,
-      oldestQueuedAtMs: "97000",
-    }),
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
     replayRefusals: createWatcherReplayRefusals({ log: () => undefined })
       .status,

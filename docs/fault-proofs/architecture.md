@@ -86,9 +86,9 @@ Typed transport failures use capped exponential backoff, and temporary funding
 unavailability waits for another observation. Corrupt records and
 authentication failures remain actionable hard failures.
 
-The chain is authoritative for proof progress. The queue journal records
-scheduling activity: a finished queue entry never proves completion of the
-objective. No separate persistent objective state machine is introduced.
+The chain is authoritative for proof progress. The proof queue lives in
+memory: a restart rebuilds it from the open objectives and the next
+observation. No separate persistent objective state machine is introduced.
 
 ## Catalogue and deployment identity
 

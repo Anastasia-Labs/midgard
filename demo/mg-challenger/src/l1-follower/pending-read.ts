@@ -33,14 +33,14 @@ import {
  */
 
 /** The follower's view is not at the node's tip: the read retries. */
-export class WatcherFollowerNotAtNodeTipError extends FraudProofL1CheckpointChangedError {
+class WatcherFollowerNotAtNodeTipError extends FraudProofL1CheckpointChangedError {
   constructor(detail: string) {
     super(detail);
     this.name = "WatcherFollowerNotAtNodeTipError";
   }
 }
 
-export type WatcherPendingAtTip = Readonly<{
+type WatcherPendingAtTip = Readonly<{
   /** The follower's view, at the node's tip. */
   view: View;
   /** The node's mempool transactions the facts do not show applied, in mempool order. */

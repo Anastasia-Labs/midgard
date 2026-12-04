@@ -50,7 +50,7 @@ import {
 const THREAD_ASSET_NAME_BYTES = 32;
 const CATEGORY_ID_BYTES = 4;
 
-export type WatcherOwnThreadDisposition = "workflow" | "settling" | "reclaim";
+type WatcherOwnThreadDisposition = "workflow" | "settling" | "reclaim";
 
 export type WatcherOwnThread = Readonly<{
   outRef: string;
@@ -66,7 +66,7 @@ export type WatcherOwnThread = Readonly<{
   disposition: WatcherOwnThreadDisposition;
 }>;
 
-export type WatcherOwnThreadScope = Readonly<{
+type WatcherOwnThreadScope = Readonly<{
   /** The computation-thread minting policy (hex). */
   policyId: string;
   /** Our payment key hash: a thread is ours when its `fraud_prover` is this. */
@@ -75,7 +75,7 @@ export type WatcherOwnThreadScope = Readonly<{
   finalDepth: number;
 }>;
 
-export type WatcherOwnThreadPage =
+type WatcherOwnThreadPage =
   | Readonly<{ kind: "unready"; reason: string }>
   | Readonly<{
       kind: "page";

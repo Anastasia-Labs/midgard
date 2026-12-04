@@ -9,8 +9,8 @@ import {
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
-import type { WatcherProcessConfig } from "../runtime/process-config.js";
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
+import type { WatcherProcessConfig } from "../runtime/process-config.fault-proof-infrastructure.js";
 import { withWatcherRetainedDaReadScope } from "../storage/retained-da-runtime.read-scope.js";
 import type { WatcherAvailabilityL1 } from "./follower-reads.js";
 import { createWatcherAvailabilityObservation } from "./observation.js";

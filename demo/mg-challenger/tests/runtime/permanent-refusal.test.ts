@@ -23,10 +23,8 @@ import {
   refusePermanently,
   WatcherPermanentRefusalError,
 } from "../../src/runtime/permanent-refusal.js";
-import {
-  loadWatcherProcessConfigFile,
-  type WatcherProcessConfig,
-} from "../../src/runtime/process-config.js";
+import { type WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
+import { loadWatcherProcessConfigFile } from "../../src/runtime/process-config.parse-watcher-process-config.js";
 import {
   WATCHER_STARTUP_FAILED,
   WatcherStartupHeldError,
