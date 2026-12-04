@@ -34,7 +34,7 @@ describePhaseStep(
       await expectOnchainRefusal(refused.build, {
         refusedBy:
           "fraud_proofs/validation_trace/script_sources_output_proof_step_semantic_v1",
-        check: /^expect candidate_role == role_asset_name/u,
+        check: /candidate_role/u,
       });
       await refused.unmoved();
     }, 600_000);

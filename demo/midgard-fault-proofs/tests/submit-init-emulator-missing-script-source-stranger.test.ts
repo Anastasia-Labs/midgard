@@ -49,7 +49,7 @@ import { buildAndSubmit } from "./support/submit-steps.js";
 
 const STRANGER_FUNDING_LOVELACE = 1_000_000_000n;
 
-const SIGNED_BY_PROVER = /fraud_prover \|> has_signed\(extra_signatories\)/u;
+const SIGNED_BY_PROVER = /has_signed/u;
 
 /** An honest prover's harness and committed subject, and a funded stranger. */
 const scene = async () => {

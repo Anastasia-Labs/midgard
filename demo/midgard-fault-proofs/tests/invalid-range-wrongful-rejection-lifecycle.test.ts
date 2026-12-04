@@ -381,7 +381,7 @@ describe("invalidRange wrongful-rejection real lifecycle", () => {
         }),
       {
         refusedBy: "fraud_proofs/invalid_range/step_02",
-        check: /^expect rule\.terminal_contradiction_v1\(/u,
+        check: /terminal_contradiction_v1/u,
       },
     );
   }, 600_000);

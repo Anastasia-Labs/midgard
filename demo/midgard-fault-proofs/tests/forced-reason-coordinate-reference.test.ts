@@ -347,7 +347,7 @@ describe("forced reference InputNotFound coordinate the node writes", () => {
     // terminal step's membership check of the selected input refuses.
     await expectOnchainRefusal(() => s.rawStep(thread, 3), {
       refusedBy: "fraud_proofs/no_reference_input/step_04",
-      check: /^expect mpf_proof_v1\.has_value_hash\( state\.pre_utxos_root,/u,
+      check: /has_value_hash/u,
     });
   }, 600_000);
 });

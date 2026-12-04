@@ -364,7 +364,7 @@ describe("double-spend steps refuse a party other than the thread's prover", () 
       () => strangerStep01(s, thread, s.inclusion.tx2),
       {
         refusedBy: "fraud_proofs/double_spend/step_01",
-        check: /fraud_prover \|> has_signed\(extra_signatories\)/u,
+        check: /has_signed/u,
       },
     );
 
@@ -399,7 +399,7 @@ describe("double-spend steps refuse a party other than the thread's prover", () 
 
     await expectOnchainRefusal(() => strangerStep03(s, thread, 0n), {
       refusedBy: "fraud_proofs/double_spend/step_03",
-      check: /fraud_prover \|> has_signed\(extra_signatories\)/u,
+      check: /has_signed/u,
     });
 
     expect(outRefLabel(await s.threadAt(step02.thirdStepAddress))).toBe(

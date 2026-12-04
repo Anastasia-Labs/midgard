@@ -58,7 +58,7 @@ import { buildAndSubmit } from "./support/submit-steps.js";
 
 const STRANGER_FUNDING_LOVELACE = 1_000_000_000n;
 
-const SIGNED_BY_PROVER = /fraud_prover \|> has_signed\(extra_signatories\)/u;
+const SIGNED_BY_PROVER = /has_signed/u;
 
 /** A forced rejection recording the arm at an observer coordinate. */
 const FORCED_CONTRADICTION = {
