@@ -8,7 +8,6 @@ import {
 import { daPayloadBytes, hasPayloadBytes } from "../store.committee-store.js";
 import { withDerivedPayloadFetchStatus } from "../store.parse-decision-outbox-record.js";
 import {
-  assertPayloadRowIdentity,
   hydrateDaPayloadRecord,
   type JsonRecordRow,
   updateDaPayloadMetadataOnlyWithClient,
@@ -101,7 +100,6 @@ export const saveDaPayloadWithClient = async (
       }
     }
     existing = hydrateDaPayloadRecord(row.record, existingBytes);
-    assertPayloadRowIdentity(row, existing);
   }
   const saved = resolveDaPayloadSave(existing, canonical);
   if (existing !== undefined && saved === existing) return saved;

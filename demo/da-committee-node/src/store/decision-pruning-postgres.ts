@@ -1,7 +1,6 @@
 import type { PoolClient } from "pg";
 
-import type { InFlightDecisionAttempts } from "../store.js";
-import { parseL1SourceState } from "../store.parse-l1-source-state.js";
+import type { InFlightDecisionAttempts, L1SourceState } from "../store.js";
 import {
   decodeRow,
   encodeRecord,
@@ -36,9 +35,8 @@ const dropObservations = async (
   const result = await client.query<JsonRecordRow>(
     "SELECT record FROM committee_l1_source_state WHERE id = 1 FOR UPDATE",
   );
-  const decoded = decodeRow<unknown>(result.rows[0]);
-  if (decoded === undefined) return;
-  const state = parseL1SourceState(decoded);
+  const state = decodeRow<L1SourceState>(result.rows[0]);
+  if (state === undefined) return;
   const observations = state.observations.filter(
     ({ headerHash }) => !headerHashes.has(headerHash),
   );

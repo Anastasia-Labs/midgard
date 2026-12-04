@@ -1,15 +1,24 @@
 import { Pool } from "pg";
 
-import type {
-  DaStoredPayloadRecord,
-  StateQueueHeaderRecord,
+import {
+  type DaStoredPayloadRecord,
+  parseDaStoredPayloadRecord,
+  type StateQueueHeaderRecord,
 } from "../domain.js";
 import { type CommitteeStore, hasPayloadBytes } from "../store.js";
 import {
+  daPayloadMetadataRow,
   hydrateDaPayloadRecord,
-  parseDaPayloadMetadataRow,
   parseDaPayloadStatusRow,
 } from "./postgres.assert-postgres-decision-retry.js";
+
+// This reader runs as its own process over rows the committee wrote, so it
+// parses every record it serves.
+const parseStoredPayload = (
+  record: unknown,
+  payloadCbor: Buffer | Uint8Array | null | undefined,
+): DaStoredPayloadRecord =>
+  parseDaStoredPayloadRecord(hydrateDaPayloadRecord(record, payloadCbor));
 
 /** The complete storage authority of the standalone public listener. */
 export type PublicRetainedDaStore = Pick<
@@ -119,7 +128,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
       );
       let row = result.rows[0];
       if (row?.record === undefined) return undefined;
-      let parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+      let parsed = parseStoredPayload(row.record, row.payload_cbor);
       // Handle rolling upgrade where committee adds `payload_cbor` after this
       // read-only listener opened.
       if (
@@ -133,7 +142,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
         );
         row = result.rows[0];
         if (row?.record === undefined) return undefined;
-        parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+        parsed = parseStoredPayload(row.record, row.payload_cbor);
       }
       if (parsed.headerHash !== headerHash) {
         throw new Error(
@@ -182,7 +191,15 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
           : "SELECT record, length(record->>'payloadCborHex') / 2 AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1",
         [headerHash],
       );
-      return parseDaPayloadMetadataRow(result.rows[0], headerHash);
+      const metadata = daPayloadMetadataRow(result.rows[0]);
+      if (metadata === undefined) return undefined;
+      const record = parseDaStoredPayloadRecord(metadata.record);
+      if (record.headerHash !== headerHash) {
+        throw new Error(
+          `committee_da_payloads row key ${headerHash} does not match record identity`,
+        );
+      }
+      return { record, payloadByteLength: metadata.payloadByteLength };
     });
   }
 
