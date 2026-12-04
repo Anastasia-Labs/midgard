@@ -1,4 +1,4 @@
-import "./da-bond-pool-committee-process.the-committee-node-2.js";
+import "./da-bond-pool-committee-process.the-committee-node-2.test-support.js";
 
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import {
   type DaBondPoolCommitteeProcess,
   spawnDaBondPoolCommitteeNode,
 } from "./da-bond-pool-committee-process.js";
-import { answer } from "./da-bond-pool-committee-process.the-journey-committee-node.js";
+import { answer } from "./da-bond-pool-committee-process.the-journey-committee-node.test-support.js";
 
 describe("the real committee node process's output capture", () => {
   it("reads the responder's stderr reports and its stdout action reports from a spawned child", async () => {

@@ -1,4 +1,4 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-header-commit-validity.js";
+import "./da-bond-pool-live-port.da-bond-pool-live-port-header-commit-validity.test-support.js";
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

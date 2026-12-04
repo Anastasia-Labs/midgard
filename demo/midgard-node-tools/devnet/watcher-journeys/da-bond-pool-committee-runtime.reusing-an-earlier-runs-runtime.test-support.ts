@@ -31,7 +31,7 @@ import {
   deploymentOf,
   freshDirectory,
   REPOSITORY_ROOT,
-} from "./da-bond-pool-committee-runtime.the-committee-runtime-plan.js";
+} from "./da-bond-pool-committee-runtime.the-committee-runtime-plan.test-support.js";
 
 describe("reusing an earlier run's runtime (resumed journey)", () => {
   /** A plan, its keys and manifest as a finished run left them, and runtime.json. */

@@ -7,7 +7,7 @@ import {
   PARAMS,
   RESPONSE_WINDOW_MS,
   TX_MS,
-} from "./da-bond-pool-journey.faults.js";
+} from "./da-bond-pool-journey.faults.test-support.js";
 import {
   type DaBondPoolJourneyAlerts,
   type DaBondPoolJourneyCliTx,

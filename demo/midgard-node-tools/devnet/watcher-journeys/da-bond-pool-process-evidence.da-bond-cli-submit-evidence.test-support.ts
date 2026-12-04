@@ -16,7 +16,7 @@ import {
   TOP_UP,
   topUpEvidence,
   withdrawEvidence,
-} from "./da-bond-pool-process-evidence.withdraw-evidence.js";
+} from "./da-bond-pool-process-evidence.withdraw-evidence.test-support.js";
 
 describe("da-bond CLI submit evidence", () => {
   it("accepts an honest top-up chain and names every check", () => {

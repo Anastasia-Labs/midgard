@@ -1,4 +1,4 @@
-import "./da-bond-pool-process-evidence.da-bond-cli-submit-evidence.js";
+import "./da-bond-pool-process-evidence.da-bond-cli-submit-evidence.test-support.js";
 
 import { describe, expect, it } from "vitest";
 

@@ -1,4 +1,4 @@
-import "./da-bond-pool-committee-process.the-committee-node.js";
+import "./da-bond-pool-committee-process.the-committee-node.test-support.js";
 
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +19,7 @@ import {
   type L1Source,
   ROLLBACK_BEYOND_K,
   shortReason,
-} from "./da-bond-pool-committee-process.the-journey-committee-node.js";
+} from "./da-bond-pool-committee-process.the-journey-committee-node.test-support.js";
 import { DA_BOND_POOL_JOURNEY_CHRONOLOGY } from "./da-bond-pool-journey.js";
 
 describe("the committee node's lifecycle", () => {

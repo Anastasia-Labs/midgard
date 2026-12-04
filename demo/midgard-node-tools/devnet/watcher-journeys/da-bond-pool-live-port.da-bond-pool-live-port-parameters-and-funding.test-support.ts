@@ -7,7 +7,7 @@ import {
   challenger,
   coin,
   parameters,
-} from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.js";
+} from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.test-support.js";
 import {
   assertDistinctChallengerKey,
   attestRefusalResult,

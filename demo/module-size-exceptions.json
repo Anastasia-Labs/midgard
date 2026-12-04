@@ -440,7 +440,7 @@
     "reason": "createDaBondPoolEmulatorPort is the dominant indivisible declaration (541 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-journey.fake-port.ts",
+    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-journey.fake-port.test-support.ts",
     "max": 578,
     "reason": "fakePort is the dominant indivisible declaration (560 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
@@ -460,12 +460,12 @@
     "reason": "createLiveDaBondPoolJourneyPort is the dominant indivisible declaration (1473 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The journey is a tool, so the availability command flow reads through the Kupmios adapter (anchor, status and the Open commitment's unit history from Kupo and Ogmios) and the CLI it spawns selects the node-ledger access; no role store is opened."
   },
   {
-    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.ts",
+    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.test-support.ts",
     "max": 594,
     "reason": "Test registration “DA bond pool live port: availability validity and lapses” (569 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-process-evidence.da-bond-cli-submit-evidence.ts",
+    "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-process-evidence.da-bond-cli-submit-evidence.test-support.ts",
     "max": 575,
     "reason": "Test registration “da-bond CLI submit evidence” (556 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },

@@ -7,5 +7,5 @@
 
 import "./da-bond-pool-committee-process.js";
 import "./da-bond-pool-committee-runtime.js";
-import "./da-bond-pool-committee-runtime.the-committee-runtime-plan.js";
-import "./da-bond-pool-committee-runtime.reusing-an-earlier-runs-runtime.js";
+import "./da-bond-pool-committee-runtime.the-committee-runtime-plan.test-support.js";
+import "./da-bond-pool-committee-runtime.reusing-an-earlier-runs-runtime.test-support.js";

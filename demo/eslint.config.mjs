@@ -4,7 +4,6 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 import moduleSizeExceptions from "./module-size-exceptions.json" with { type: "json" };
-import testModuleFacets from "./module-test-facets.json" with { type: "json" };
 import { faultProofRestrictedSyntaxConfigs } from "./scripts/lib/eslint-fault-proof-restricted-syntax.mjs";
 import midgard, {
   loadBaseline,
@@ -201,7 +200,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/tests/**/*.ts", "**/*.test.ts", ...testModuleFacets],
+    files: ["**/tests/**/*.ts", "**/*.test.ts", "**/*.test-support.{ts,mjs}"],
     rules: {
       // Test fixtures deliberately inspect malformed/untyped external data and
       // Vitest assertions routinely reference methods without invoking them.
