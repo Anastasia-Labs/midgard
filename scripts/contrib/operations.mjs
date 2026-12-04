@@ -1,4 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { createServer } from "node:net";
 
@@ -93,17 +94,38 @@ export const generateDevnet = async (
   { signal, env = process.env } = {},
 ) => {
   const plan = devnetPlan(root, runId);
-  const ports = Object.values(plan.env).slice(1).map(Number);
+  const {
+    MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT,
+    MIDGARD_ISOLATED_CHAIN_KUPO_PORT,
+    MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT,
+  } = plan.env;
+  const ports = [
+    MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT,
+    MIDGARD_ISOLATED_CHAIN_KUPO_PORT,
+    MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT,
+  ].map(Number);
+  // The run's assets outlive the contributor run registry, which purges old
+  // runs; the receipt and log stay in the registry.
+  const devnetRoot = resolve(env.HOME ?? homedir(), ".midgard-devnet");
+  const devnetDirectory = resolve(
+    devnetRoot,
+    plan.env.MIDGARD_ISOLATED_CHAIN_RUN_ID,
+  );
+  if (existsSync(devnetDirectory))
+    throw new Error(
+      `devnet run directory ${devnetDirectory} already exists; choose another --run-id or remove it`,
+    );
   const pkg = packageByName(root, "midgard-node-tools");
   return withPorts(
     ports,
     async (ownedEnv) => {
       const directory = runDirectory();
+      mkdirSync(devnetRoot, { recursive: true });
       const allocation = {
         ...plan,
         env: {
           ...plan.env,
-          MIDGARD_ISOLATED_CHAIN_RUN_DIR: resolve(directory, "devnet"),
+          MIDGARD_ISOLATED_CHAIN_RUN_DIR: devnetDirectory,
         },
       };
       const allocationPath = resolve(directory, "allocation.json");
@@ -136,7 +158,10 @@ export const generateDevnet = async (
         },
       ];
       if (receipt.exitCode === 0) {
-        const outputs = outputIdentity(directory, "devnet");
+        const outputs = outputIdentity(
+          devnetRoot,
+          plan.env.MIDGARD_ISOLATED_CHAIN_RUN_ID,
+        );
         if (!Object.keys(outputs.files).length) {
           receipt.status = "failed";
           receipt.exitCode = 1;
@@ -145,8 +170,8 @@ export const generateDevnet = async (
           receipt.retainedArtifacts = [
             {
               name: "devnet-assets",
-              root: directory,
-              directory: "devnet",
+              root: devnetRoot,
+              directory: plan.env.MIDGARD_ISOLATED_CHAIN_RUN_ID,
               outputs,
             },
           ];

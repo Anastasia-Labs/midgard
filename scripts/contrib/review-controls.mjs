@@ -79,10 +79,11 @@ const controls = [
     file: "operations.mjs",
     change: (text) =>
       text.replace(
-        '          MIDGARD_ISOLATED_CHAIN_RUN_DIR: resolve(directory, "devnet"),\n',
+        "          MIDGARD_ISOLATED_CHAIN_RUN_DIR: devnetDirectory,\n",
         "",
       ),
-    match: "devnet generation supplies a private fresh run directory",
+    match:
+      "devnet generation keeps each run id's assets in a durable directory",
     failure: /AssertionError/u,
     testFile: "operations.test.mjs",
   },

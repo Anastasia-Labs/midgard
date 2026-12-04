@@ -71,7 +71,7 @@ export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs boundary --package NAME
   node scripts/contrib.mjs diagnose --snapshot FILE [--package NAME]
   node scripts/contrib.mjs diagnose --url LOCAL_URL [--output FILE]
-  node scripts/contrib.mjs devnet plan | generate --run-id ID
+  node scripts/contrib.mjs devnet plan|generate --run-id ID
   node scripts/contrib.mjs devnet campaign run --input CAMPAIGN_JSON [--plan]
   node scripts/contrib.mjs acceptance --input STACK_CONFIG [--plan]
 Global: --root CHECKOUT, --output JSON_FILE. Exit 0 passed/planned, 1 failed,

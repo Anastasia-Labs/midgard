@@ -14,9 +14,11 @@ node scripts/contrib.mjs diagnose --snapshot observation.json
 Read the existing devnet and acceptance skills before operating services.
 Devnet allocations bind checkout and run ID to compose identity and three
 ports. Generation checks/leases those ports and invokes the existing isolated
-generator with a fresh private run directory under the contributor registry.
-The saved allocation records that path; ambient run-directory variables do not
-select an existing deployment. Its receipt binds the generated asset bytes.
+generator with the run directory `~/.midgard-devnet/<identity>-<run-id>`,
+which survives the contributor registry's purge of old runs; a run ID whose
+directory exists is refused. The saved allocation records that path; ambient
+run-directory variables do not select an existing deployment. Its receipt
+binds the generated asset bytes.
 It launches no chain and resets no state. Hash collisions or ports
 occupied by another application are explicit refusals; choose a different run
 ID. A generated allocation is not a persistent reservation after generation.

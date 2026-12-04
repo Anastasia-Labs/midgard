@@ -8,8 +8,9 @@ import { fixture } from "./fixture.test-support.mjs";
 import { acceptancePlan, generateDevnet } from "./operations.mjs";
 import { verifyReceipt } from "./receipts.mjs";
 
-test("devnet generation supplies a private fresh run directory and verifies produced assets", async (t) => {
+test("devnet generation keeps each run id's assets in a durable directory under the home and verifies them", async (t) => {
   const root = fixture(t);
+  const home = resolve(root, "home");
   const path = "demo/example/package.json";
   const pkg = JSON.parse(readFileSync(resolve(root, path)));
   pkg.name = "midgard-node-tools";
@@ -33,7 +34,11 @@ test("devnet generation supplies a private fresh run directory and verifies prod
     runId = `directory-check-${attempt.toString()}`;
     try {
       receipt = await generateDevnet(root, runId, {
-        env: { ...process.env, MIDGARD_ISOLATED_CHAIN_RUN_DIR: root },
+        env: {
+          ...process.env,
+          HOME: home,
+          MIDGARD_ISOLATED_CHAIN_RUN_DIR: root,
+        },
       });
     } catch (error) {
       if (attempt >= 20 || !/is unavailable: EADDRINUSE/u.test(error.message))
@@ -47,10 +52,20 @@ test("devnet generation supplies a private fresh run directory and verifies prod
     root,
     "ambient run directories must not select an existing deployment",
   );
+  assert.ok(
+    directory.startsWith(`${resolve(home, ".midgard-devnet")}/`),
+    `${directory} is not under the durable devnet root`,
+  );
+  assert.ok(directory.endsWith(`-${runId}`));
+  assert.equal(
+    readFileSync(resolve(directory, "config.json"), "utf8"),
+    "config",
+  );
   assert.equal(verifyReceipt(root, receipt.path).status, "passed");
-  const again = await generateDevnet(root, runId);
-  assert.equal(again.status, "passed", again.reason);
-  assert.notEqual(again.allocation.env.MIDGARD_ISOLATED_CHAIN_RUN_DIR, directory);
+  await assert.rejects(
+    generateDevnet(root, runId, { env: { ...process.env, HOME: home } }),
+    /already exists; choose another --run-id/u,
+  );
   writeFileSync(resolve(directory, "config.json"), "tampered");
   assert.throws(
     () => verifyReceipt(root, receipt.path),
