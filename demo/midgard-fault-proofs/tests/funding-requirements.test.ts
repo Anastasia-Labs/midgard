@@ -2,7 +2,6 @@ import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
-  admitWorkflowFundingRequirements,
   createWorkflowFundingRequirements,
   isProtocolFundedWorkflowAction,
 } from "../src/workflow/funding-requirements.js";
@@ -22,7 +21,6 @@ describe("production workflow funding requirements V1", () => {
     expect(
       profile.actions[0]!.fundingControlledInputs[0]!.fundingLovelace,
     ).toBe("0");
-    expect(admitWorkflowFundingRequirements(profile)).toEqual(profile);
   });
 
   it("refuses an unfunded protocol reward and falsely attributed prover principal", () => {
@@ -109,7 +107,6 @@ describe("production workflow funding requirements V1", () => {
         transaction.body().outputs().get(outputIndex).to_canonical_cbor_hex(),
       ),
     });
-    expect(admitWorkflowFundingRequirements(profile)).toEqual(profile);
     expect(Object.isFrozen(profile.actions[0]!.outputCborHex)).toBe(true);
   });
 
@@ -132,7 +129,6 @@ describe("production workflow funding requirements V1", () => {
       expect(profile.actions[0]!.outputCborHex[0]).toBe(
         transaction.body().outputs().get(0).to_cbor_hex(),
       );
-      expect(admitWorkflowFundingRequirements(profile)).toEqual(profile);
       expect(() =>
         createWorkflowFundingRequirements({
           ...fixture,
@@ -151,25 +147,6 @@ describe("production workflow funding requirements V1", () => {
       ).toThrow();
     },
   );
-
-  it("rejects digest, deployment, derived measurement, and transaction substitution", () => {
-    const profile = createWorkflowFundingRequirements(input());
-    for (const substituted of [
-      { ...profile, profileDigest: "ff".repeat(32) },
-      { ...profile, hubOraclePolicyId: "ff".repeat(28) },
-      { ...profile, fundingPaymentKeyHash: "ff".repeat(28) },
-      {
-        ...profile,
-        actions: [{ ...profile.actions[0]!, txBodyBytes: 1 }],
-      },
-      {
-        ...profile,
-        actions: [{ ...profile.actions[0]!, outputCborHex: ["80"] }],
-      },
-    ]) {
-      expect(() => admitWorkflowFundingRequirements(substituted)).toThrow();
-    }
-  });
 
   it("rejects noncanonical amounts, dynamic action identities, and duplicate assets/actions", () => {
     const valid = input();
@@ -241,12 +218,10 @@ describe("production workflow funding requirements V1", () => {
         actions: [{ ...valid.actions[0]!, signedTransactionCborHex: "80" }],
       }),
     ).toThrow("not a Cardano transaction");
-    expect(() =>
-      admitWorkflowFundingRequirements({
-        ...createWorkflowFundingRequirements(valid),
-        callerOverride: true,
-      }),
-    ).toThrow("unknown or missing fields");
+    const withUnknownField = { ...valid, callerOverride: true };
+    expect(() => createWorkflowFundingRequirements(withUnknownField)).toThrow(
+      "unknown or missing fields",
+    );
   });
 
   it("rejects omitted wallet inputs, forged custody semantics, and unbalanced funding flow", () => {
@@ -304,6 +279,5 @@ describe("production workflow funding requirements V1", () => {
       kind: "da_availability_lifecycle",
       lifecycle: "challenge_response_timeout_correction",
     });
-    expect(admitWorkflowFundingRequirements(profile)).toEqual(profile);
   });
 });

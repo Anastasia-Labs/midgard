@@ -328,10 +328,6 @@
       "midgard-source": "./src/workflow/forced-rejection-reason.ts",
       "import": "./dist/workflow/forced-rejection-reason.js"
     },
-    "./workflow/funding-measurements": {
-      "midgard-source": "./src/workflow/funding-measurements.ts",
-      "import": "./dist/workflow/funding-measurements.js"
-    },
     "./workflow/funding-pause-reason": {
       "midgard-source": "./src/workflow/funding-pause-reason.ts",
       "import": "./dist/workflow/funding-pause-reason.js"
@@ -496,10 +492,6 @@
       "midgard-source": "./src/transition-trace/reconstruct.ts",
       "types": "./src/transition-trace/reconstruct.ts"
     },
-    "./test-support/funding-measurement": {
-      "midgard-source": "./tests/support/funding-measurement.ts",
-      "types": "./tests/support/funding-measurement.ts"
-    },
     "./test-support/validation-trace-defender-scene": {
       "midgard-source": "./tests/support/validation-trace-defender-scene.ts",
       "types": "./tests/support/validation-trace-defender-scene.ts"
@@ -658,7 +650,6 @@
             "src/workflow/family-application-registry.ts",
             "src/workflow/family-application.ts",
             "src/workflow/forced-rejection-reason.ts",
-            "src/workflow/funding-measurements.ts",
             "src/workflow/funding-pause-reason.ts",
             "src/workflow/funding-requirements.ts",
             "src/workflow/header-classifier.ts",

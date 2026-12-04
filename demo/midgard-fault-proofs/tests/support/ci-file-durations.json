@@ -115,7 +115,6 @@
     "tests/forced-tx-admission-mint.test.ts": 5.8,
     "tests/fraud-proof-record-selection.test.ts": 0.9,
     "tests/frontier-peak-strictness.test.ts": 0.7,
-    "tests/funding-measurements-emulator.test.ts": 20.5,
     "tests/funding-requirements.test.ts": 1,
     "tests/funding-wallet-emulator.test.ts": 0.7,
     "tests/header-classifier.min-ada-current-only.test.ts": 1,
