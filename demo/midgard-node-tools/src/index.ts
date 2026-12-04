@@ -11,11 +11,21 @@
  * per-module dist for anything else to resolve.
  */
 
-import "./index.registration.js";
-import "./index.registration-2.js";
-import "./index.registration-3.js";
-import "./index.registration-4.js";
-import "./index.registration-5.js";
-import "./index.registration-6.js";
-import "./index.registration-7.js";
-import "./index.registration-8.js";
+import { program } from "./index.cli.js";
+import { registerCelestiaDevnetCommands } from "./index.commands-celestia-devnet.js";
+import { registerE2eCommands } from "./index.commands-e2e.js";
+import { registerStressCorpusCommands } from "./index.commands-stress-corpus.js";
+import { registerStressThroughputCommand } from "./index.commands-stress-throughput.js";
+import { registerStressWalletConsolidateCommand } from "./index.commands-stress-wallet-consolidate.js";
+import { registerStressWalletFundingCommands } from "./index.commands-stress-wallet-funding.js";
+import { registerStressWalletTerminalDrainCommand } from "./index.commands-stress-wallet-terminal-drain.js";
+
+registerStressWalletFundingCommands(program);
+registerStressWalletConsolidateCommand(program);
+registerStressWalletTerminalDrainCommand(program);
+registerStressCorpusCommands(program);
+registerStressThroughputCommand(program);
+registerE2eCommands(program);
+registerCelestiaDevnetCommands(program);
+
+program.parse(process.argv);

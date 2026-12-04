@@ -6,9 +6,6 @@
  * error. The service layers are empty stand-ins (a NodeConfig with fees for
  * the drain), since no service is reached before the verifier.
  */
-import "../src/index.registration-4.js";
-import "../src/index.registration-5.js";
-
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +13,12 @@ import { join } from "node:path";
 import { LEDGER_ED25519_READY_TIMEOUT_MS } from "@al-ft/midgard-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerStressWalletConsolidateCommand } from "../src/index.commands-stress-wallet-consolidate.js";
+import { registerStressWalletTerminalDrainCommand } from "../src/index.commands-stress-wallet-terminal-drain.js";
+
+registerStressWalletConsolidateCommand(program);
+registerStressWalletTerminalDrainCommand(program);
 
 vi.mock(
   "../../midgard-core/node_modules/libsodium-wrappers-sumo",

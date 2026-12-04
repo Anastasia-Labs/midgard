@@ -127,13 +127,16 @@ vi.mock("../src/commands/cli-runtime.js", async (importOriginal) => {
   };
 });
 
-import "../src/index.registration-4.js";
-
 import {
   createDeploymentRunState,
   writeDeploymentRunStateAtomic,
 } from "../src/e2e/run-state.parse-deployment-run-state.js";
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerDeployCommands } from "../src/index.commands-deploy.js";
+import { registerReconcileCommands } from "../src/index.commands-reconcile.js";
+
+registerDeployCommands(program);
+registerReconcileCommands(program);
 
 /** A run state for hub-oracle nonce `txHash` with `ORIGIN` recorded. */
 const writeRunState = (path: string, txHash: string) =>

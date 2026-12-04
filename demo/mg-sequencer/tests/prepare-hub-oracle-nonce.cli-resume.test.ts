@@ -105,10 +105,11 @@ vi.mock("../src/commands/cli-runtime.js", async (importOriginal) => {
   };
 });
 
-import "../src/index.registration-6.js";
-
-import { program } from "../src/index.registration.js";
+import { program } from "../src/index.cli.js";
+import { registerDeployCommands } from "../src/index.commands-deploy.js";
 import { signedNonceTx } from "./helpers/signed-hub-oracle-nonce-tx.js";
+
+registerDeployCommands(program);
 
 /** The operator's wallet; after the broadcast, the chain holds the nonce. */
 const wallet = (broadcast: boolean) => {

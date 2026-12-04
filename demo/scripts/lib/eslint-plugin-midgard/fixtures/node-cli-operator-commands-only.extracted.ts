@@ -1,4 +1,4 @@
-// fixture-path: mg-sequencer/src/index.registration.ts
+// fixture-path: mg-sequencer/src/index.commands-node.ts
 declare const program: { command(name: string): void };
 
 // ruleid: midgard/node-cli-operator-commands-only
