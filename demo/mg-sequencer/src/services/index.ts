@@ -2,7 +2,7 @@
  * Public service surface for the Midgard node runtime.
  */
 export * from "./admission-input-claims.js";
-export * from "./always-succeeds.js";
+export * from "./always-succeeds.always-succeeds-contract.js";
 export * from "./config.js";
 export * from "./database.js";
 export * from "./globals.js";

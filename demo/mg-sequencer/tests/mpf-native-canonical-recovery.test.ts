@@ -8,11 +8,11 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Level } from "level";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import type { NativeMpfOwnerServiceOptions } from "../src/services/mpf-native-owner/index.js";
 import {
   NativeMpfRestoreReadFailed,
   NativeMpfRootNotRetained,
 } from "../src/services/mpf-native-owner/protocol.js";
-import type { NativeMpfOwnerServiceOptions } from "../src/services/mpf-native-owner/service.js";
 import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {
