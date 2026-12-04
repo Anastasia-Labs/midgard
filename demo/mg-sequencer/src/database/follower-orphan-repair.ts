@@ -123,53 +123,6 @@ const sumOf = (
     (rows) => Number(rows[0]?.count ?? 0),
   );
 
-/** The held deposit and withdrawal orphans `where` selects (alias `o`), counted. */
-const countHeld =
-  (
-    where: (sql: SqlClient.SqlClient) => ReturnType<typeof onLandedBlock>,
-    forced: boolean,
-    message: string,
-  ) =>
-  (dead: DeadHeaders) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const counts = [
-        ...ORPHAN_TABLES.map(
-          ({ table, kind }) => sql`(SELECT count(*) FROM ${sql(table)} o
-          WHERE ${orphanedAdmission(sql, "o", kind)} AND ${held(sql, dead)}
-            AND ${where(sql)})`,
-        ),
-        ...(forced
-          ? [
-              sql`(SELECT count(*) FROM forced_transaction_utxos f
-              WHERE ${orphanedForcedAdmission(sql, "f", dead)})`,
-            ]
-          : []),
-      ];
-      return yield* sumOf(sql, counts);
-    }).pipe(sqlErrorToDatabaseError(table, message));
-
-/**
- * Own-landed orphans: held deposits and withdrawals assigned to a processed
- * own landed block.
- */
-export const countOwnLandedOrphans = countHeld(
-  (sql) => onLandedBlock(sql, "o", "own"),
-  false,
-  "Failed to count own-landed orphans",
-);
-
-/**
- * Foreign-landed orphans: held deposits and withdrawals assigned to a
- * processed foreign landed block; held until the header leaves the landed
- * queue.
- */
-export const countForeignLandedOrphans = countHeld(
-  (sql) => onLandedBlock(sql, "o", "foreign"),
-  false,
-  "Failed to count foreign-landed orphans",
-);
-
 /**
  * The detail of the orphan-recovery hold (`l1_events_orphan_recovery`) for
  * `held` orphans awaiting recovery: the foreign landed headers that hold
@@ -218,17 +171,6 @@ export const describeOrphansAwaitingRecovery = (held: number) =>
       "Failed to describe the orphans awaiting recovery",
     ),
   );
-
-/**
- * Journal orphans: every other held orphan, forced ones included (see the
- * module doc).
- */
-export const countJournalOrphans = countHeld(
-  (sql) =>
-    sql`NOT ${onLandedBlock(sql, "o", "own")} AND NOT ${onLandedBlock(sql, "o", "foreign")}`,
-  true,
-  "Failed to count journal orphans",
-);
 
 /**
  * Every orphan the recompute holds the follower write gate for: all of them
