@@ -2,7 +2,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { readActiveOperatorSchedule } from "../src/index.js";
+import { readActiveOperatorSchedule } from "../src/active-operator.js";
 
 const OPERATOR_VKEY = "11".repeat(28);
 

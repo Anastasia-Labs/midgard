@@ -16,7 +16,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
-import { assertWatcherStateQueueObservation } from "../state-queue/authenticated-state-queue-observation.js";
+import { assertWatcherStateQueueObservation } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherStateQueueHeaderObservation,

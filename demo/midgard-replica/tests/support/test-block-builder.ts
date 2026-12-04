@@ -28,7 +28,7 @@ import {
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { ReplicaQueuedBlock } from "../../src/index.js";
+import type { ReplicaQueuedBlock } from "../../src/landed-tip-replay.js";
 
 export const ALICE_KEY = CML.PrivateKey.from_normal_bytes(
   Buffer.alloc(32, 0x42),

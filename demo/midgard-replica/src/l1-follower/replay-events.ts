@@ -6,7 +6,7 @@ import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data } from "@lucid-evolution/lucid";
 
-import type { WatcherStateQueueHeaderObservation } from "../state-queue/authenticated-state-queue-observation.js";
+import type { WatcherStateQueueHeaderObservation } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import type { WatcherUserEventKind } from "../user-event.js";
 import { WATCHER_UNIT_HISTORY_TABLE } from "./tables.js";
 import type { WatcherUserEventScripts } from "./user-events.js";
