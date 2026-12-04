@@ -15,14 +15,16 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import {
+  INPUT_NO_IDX_SUBJECT,
+  REFERENCE_INPUT_NO_IDX_SUBJECT,
+} from "../src/input-no-idx-subject.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { buildInputNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
 import { buildInputNoIdxStep02 } from "../src/submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
-import { buildInputNoIdxStep03 } from "../src/submit-input-no-idx-step-03.js";
+import { buildNoIdxStep03 } from "../src/submit-input-no-idx-step-03.js";
 import { buildInputNoIdxStep04 } from "../src/submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
-import { buildReferenceInputNoIdxStep01 } from "../src/submit-reference-input-no-idx-step-01.js";
 import { buildReferenceInputNoIdxStep02 } from "../src/submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";
-import { buildReferenceInputNoIdxStep03 } from "../src/submit-reference-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep04 } from "../src/submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import {
   type CanonicalBlockClassification,
@@ -210,7 +212,8 @@ const convictWithNoIdxRoute = async ({
         classification,
       }),
     );
-    const step01 = await buildAndSubmit(buildInputNoIdxStep01, {
+    const step01 = await buildAndSubmit(buildNoIdxStep01, {
+      subject: INPUT_NO_IDX_SUBJECT,
       ...common,
       referenceScriptUtxo: steps[0]!,
       witnessReferenceScripts: h.witnessReferenceScripts,
@@ -225,7 +228,8 @@ const convictWithNoIdxRoute = async ({
       inputsPreimage: admitted.inputs,
       nativeTxCompactCbor: admitted.badInclusion.nativeTxCompactCbor,
     });
-    const step03 = await buildAndSubmit(buildInputNoIdxStep03, {
+    const step03 = await buildAndSubmit(buildNoIdxStep03, {
+      subject: INPUT_NO_IDX_SUBJECT,
       ...common,
       referenceScriptUtxo: steps[2]!,
       witnessReferenceScripts: h.witnessReferenceScripts,
@@ -248,7 +252,8 @@ const convictWithNoIdxRoute = async ({
         classification,
       }),
     );
-    const step01 = await buildAndSubmit(buildReferenceInputNoIdxStep01, {
+    const step01 = await buildAndSubmit(buildNoIdxStep01, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       ...common,
       referenceScriptUtxo: steps[0]!,
       witnessReferenceScripts: h.witnessReferenceScripts,
@@ -263,7 +268,8 @@ const convictWithNoIdxRoute = async ({
       referenceInputsPreimage: admitted.referenceInputs,
       nativeTxCompactCbor: admitted.badInclusion.nativeTxCompactCbor,
     });
-    const step03 = await buildAndSubmit(buildReferenceInputNoIdxStep03, {
+    const step03 = await buildAndSubmit(buildNoIdxStep03, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       ...common,
       referenceScriptUtxo: steps[2]!,
       witnessReferenceScripts: h.witnessReferenceScripts,

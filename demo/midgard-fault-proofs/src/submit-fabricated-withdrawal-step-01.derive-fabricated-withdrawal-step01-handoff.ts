@@ -9,7 +9,6 @@ import {
   WithdrawalInfo,
 } from "@al-ft/midgard-sdk/core";
 import {
-  committedWithdrawalKeyBytes,
   type FabricatedWithdrawalStep02State,
   withdrawalContentCommitmentCbor,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -153,13 +152,6 @@ export const deriveFabricatedWithdrawalStep01Handoff = async ({
     inclusion.committedWithdrawalInfoCbor,
     WithdrawalInfo,
   );
-  if (
-    committedWithdrawalKeyBytes(key) !== inclusion.committedWithdrawalIdCbor
-  ) {
-    throw new Error(
-      `--withdrawal-inclusion.committedWithdrawalIdCbor is not in serialiseData form: the on-chain membership check will hash ${committedWithdrawalKeyBytes(key)}, not ${inclusion.committedWithdrawalIdCbor}.`,
-    );
-  }
   if (
     aikenSerialisedPlutusDataCborPreservingMapOrder(
       inclusion.committedWithdrawalInfoCbor,

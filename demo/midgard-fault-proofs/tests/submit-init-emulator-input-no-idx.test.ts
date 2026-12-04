@@ -36,12 +36,13 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { INPUT_NO_IDX_SUBJECT } from "../src/input-no-idx-subject.js";
 import { midgardTxOutputFromCanonicalCbor } from "../src/prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { buildInputNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
 import { buildInputNoIdxStep02 } from "../src/submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
-import { buildInputNoIdxStep03 } from "../src/submit-input-no-idx-step-03.js";
+import { buildNoIdxStep03 } from "../src/submit-input-no-idx-step-03.js";
 import { buildInputNoIdxStep04 } from "../src/submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
 import {
   buildInputNoIdxBlockFixture,
@@ -147,7 +148,8 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     );
 
     // ## step-01: bind the bad transaction to the committed header
-    const step01Result = await buildAndSubmit(buildInputNoIdxStep01, {
+    const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+      subject: INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       referenceScriptUtxo:
         harness.faultProofReferenceScripts.fraudProofNonExistentInputNoIndex!
@@ -224,7 +226,8 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     });
 
     // ## step-03: bind the producing transaction from the same block
-    const step03Result = await buildAndSubmit(buildInputNoIdxStep03, {
+    const step03Result = await buildAndSubmit(buildNoIdxStep03, {
+      subject: INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       referenceScriptUtxo:
         harness.faultProofReferenceScripts
@@ -539,7 +542,8 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
 
     // Steps 01-03 carry no verdict: a valid block advances just as far, which
     // is why the family's adjudication lives in step 04.
-    const step01Result = await buildAndSubmit(buildInputNoIdxStep01, {
+    const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+      subject: INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       referenceScriptUtxo:
         harness.faultProofReferenceScripts.fraudProofNonExistentInputNoIndex!
@@ -605,7 +609,8 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
       step02Result.thirdStepAddress,
       initResult.computationThreadUnit,
     );
-    const step03Result = await buildAndSubmit(buildInputNoIdxStep03, {
+    const step03Result = await buildAndSubmit(buildNoIdxStep03, {
+      subject: INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       referenceScriptUtxo:
         harness.faultProofReferenceScripts

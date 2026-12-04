@@ -9,7 +9,15 @@
  * rejection recording another reason convicts when a witness is unused and
  * that reason ranks after the witness's phase-8 audit position. */
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
+import { Data } from "@lucid-evolution/lucid";
 
+import {
+  type AllPurposesWalk,
+  type AllPurposesWalkBatch,
+  allPurposesWalkTransitions,
+  isAllPurposesPagedRole,
+} from "../direct-purpose-family/all-purposes-walk.js";
+import { allPurposesFieldPlans } from "../direct-purpose-family/all-purposes-walk.support.js";
 import type { DirectPurposeTransition } from "../direct-purpose-family/custody.js";
 import type {
   DirectPurposeContracts,
@@ -36,13 +44,6 @@ import {
   UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
   unusedScriptWitnessContractRoles,
 } from "./contracts.js";
-import { unusedScriptWitnessFieldPlans } from "./custody.js";
-import {
-  isUnusedScriptWitnessPagedRole,
-  type UnusedScriptWitnessWalk,
-  type UnusedScriptWitnessWalkBatch,
-  unusedScriptWitnessWalkTransitions,
-} from "./walk.js";
 import {
   unusedScriptWitnessFieldWalk,
   unusedScriptWitnessHashAt,
@@ -128,14 +129,14 @@ const chooseWitness = (
 
 export type UnusedScriptWitnessProofPlan = {
   readonly evidence: DirectPurposeSourceEvidence;
-  readonly plan: ReturnType<typeof unusedScriptWitnessFieldPlans>;
+  readonly plan: ReturnType<typeof allPurposesFieldPlans>;
   readonly scriptIndex: bigint;
   /** The bind and source custody as the shared kit plans it, for paging. */
   readonly source: readonly DirectPurposeTransition[];
   /** Every custody transition from `bindEvent` to the terminal's input. */
   readonly transitions: readonly DirectPurposeTransition[];
   /** The all-purposes walk, paged from any thread datum it holds. */
-  readonly walk: UnusedScriptWitnessWalk;
+  readonly walk: AllPurposesWalk;
   /** The completed witness walk the terminal reads. */
   readonly final: SDK.UnusedScriptWitnessWalkState;
   /** The source selected for the witness's script hash, with its proof;
@@ -157,11 +158,15 @@ export const prepareUnusedScriptWitnessProof = async ({
   readonly prover: string;
   /** The witness to walk; the first convicting one otherwise. */
   readonly scriptIndex?: bigint;
-  readonly batch?: UnusedScriptWitnessWalkBatch;
+  readonly batch?: AllPurposesWalkBatch;
 }): Promise<UnusedScriptWitnessProofPlan> => {
   const roles = unusedScriptWitnessContractRoles(contracts);
   const evidence = await buildDirectSourceIndexEvidence(material);
-  const plan = unusedScriptWitnessFieldPlans(material, prover);
+  const plan = allPurposesFieldPlans(
+    UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
+    material,
+    prover,
+  );
   const chosen =
     scriptIndex ??
     chooseWitness(material, evidence)?.scriptIndex ??
@@ -184,13 +189,21 @@ export const prepareUnusedScriptWitnessProof = async ({
     }),
   ];
   const hash = unusedScriptWitnessHashAt(material.fields[6]!, chosen);
-  const walk = await unusedScriptWitnessWalkTransitions({
+  const probe = hash ?? "";
+  const walk = await allPurposesWalkTransitions({
+    label: UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
     material,
     evidence,
     prover,
     plan,
     spendScriptHash: roles.allPurposesSpend.spendingScriptHash,
-    probe: hash ?? "",
+    probe,
+    entryRedeemer: ({ indices, open }) =>
+      Data.to(
+        { Continue: [{ ...indices, probe, opening: open(0) }] },
+        SDK.UnusedScriptWitnessEntryRedeemer,
+      ),
+    exit: "witnessEntry",
     ...(batch === undefined ? {} : { batch }),
   });
   const field = unusedScriptWitnessFieldWalk({
@@ -289,10 +302,7 @@ export const unusedScriptWitnessPaging = (
     datum: string,
   ): DirectPurposeTransition => {
     if (sourceRoles.has(role)) return source.transitionAt(role, datum);
-    if (
-      isUnusedScriptWitnessPagedRole(role) ||
-      role === "allPurposesSpendResolve"
-    )
+    if (isAllPurposesPagedRole(role) || role === "allPurposesSpendResolve")
       return proof.walk.transitionAt(role, datum);
     const matches = proof.transitions.filter(
       (transition, index) =>
@@ -310,7 +320,7 @@ export const unusedScriptWitnessPaging = (
   };
   return withDirectPurposeWalkPages({
     source,
-    walk: { isPaged: isUnusedScriptWitnessPagedRole, page: proof.walk.page },
+    walk: { isPaged: isAllPurposesPagedRole, page: proof.walk.page },
     transitionAt,
   });
 };

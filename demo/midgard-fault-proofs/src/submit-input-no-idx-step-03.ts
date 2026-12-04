@@ -1,16 +1,17 @@
 /**
- * `input-no-idx` step-03 submitter.
+ * Step-03 submitter for the no-index families, `input-no-idx` and
+ * `reference-input-no-idx`; the subject names the family.
  *
  * This step forwards the *producing* transaction's §2.5 anchor to step-04,
  * which opens its field 2 through the §8.8 door. See
  * `docs/fault-proofs/decisions/0001-reference-input-field-evidence.md`.
  *
- * Re-enters the block binding for the **producing** transaction of the input
- * step 02 forwarded. Nothing in the prepared file is trusted: the counted
- * `transactions_root` is re-derived from the on-chain header, the producing
- * transaction is re-decoded from its canonical compact CBOR, and its canonical
- * id must equal the `bad_input_tx_id` read back from the on-chain step-02
- * datum. Only that transaction's id is forwarded.
+ * Re-enters the block binding for the **producing** transaction of the
+ * (reference) input step 02 forwarded. Nothing in the prepared file is
+ * trusted: the counted `transactions_root` is re-derived from the on-chain
+ * header, the producing transaction is re-decoded from its canonical compact
+ * CBOR, and its canonical id must equal the challenged item's tx id read back
+ * from the on-chain step-02 datum. Only that transaction's id is forwarded.
  */
 import {
   commitCountedRootProgram,
@@ -24,14 +25,8 @@ import {
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
 import {
-  InputNoIdxStep03Datum,
-  InputNoIdxStep03SpendRedeemer,
-  InputNoIdxStep04Datum,
-} from "@al-ft/midgard-sdk/fraud-proof";
-import {
   type BuildTxWithRedeemer,
   credentialToAddress,
-  Data,
   type LucidEvolution,
   type Network,
   scriptHashToCredential,
@@ -40,6 +35,10 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import {
+  type NoIdxStep03Datum,
+  type NoIdxSubject,
+} from "./input-no-idx-subject.js";
 import { prepareNativeTxInclusionCarriage } from "./native-inclusion-carriage.js";
 import { type PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
@@ -49,7 +48,6 @@ import {
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
-  resolveInputNoIdxDeploymentContracts,
 } from "./runtime.js";
 import { completeStep, fundStep } from "./step-completion.js";
 import { finishStep } from "./step-completion.js";
@@ -65,7 +63,7 @@ import {
 } from "./witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
-export type InputNoIdxStep03Build = {
+export type NoIdxStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
   readonly proverAddress: string;
@@ -84,6 +82,7 @@ export type InputNoIdxStep03Build = {
    * transaction's id. Step-04 opens its field 2 through the §8.8 door from it.
    */
   readonly producingTxId: string;
+  /** The output index of the challenged (reference) input. */
   readonly badInputOutputIndex: number;
   readonly inputIndex: number;
   readonly outputIndex: number;
@@ -91,42 +90,42 @@ export type InputNoIdxStep03Build = {
   readonly stateQueueNodeRefInputIndex: number;
 };
 
-type InputNoIdxStep03Layout = {
+type NoIdxStep03Layout = {
   readonly inputIndex: bigint;
   readonly outputIndex: bigint;
   readonly hubOracleRefInputIndex: bigint;
   readonly stateQueueNodeRefInputIndex: bigint;
 };
 
-type InputNoIdxStep03DatumWithState = InputNoIdxStep03Datum & {
-  readonly data: NonNullable<InputNoIdxStep03Datum["data"]>;
-};
-
-const requireStep03Datum = ({
+const requireBadItem = ({
+  subject,
   threadUtxo,
   signer,
 }: {
+  readonly subject: NoIdxSubject;
   readonly threadUtxo: UTxO;
   readonly signer: ResolvedProverSigner;
-}): InputNoIdxStep03DatumWithState => {
+}): NonNullable<NoIdxStep03Datum["badItem"]> => {
   if (threadUtxo.datum == null) {
     throw new Error(`Thread UTxO ${outRefLabel(threadUtxo)} is missing datum.`);
   }
-  const datum = Data.from(threadUtxo.datum, InputNoIdxStep03Datum);
-  if (datum.fraud_prover !== signer.paymentKeyHash) {
+  const { fraudProver, badItem } = subject.readStep03Datum(threadUtxo.datum);
+  if (fraudProver !== signer.paymentKeyHash) {
     throw new Error(
-      `Thread UTxO fraud_prover ${datum.fraud_prover} does not match prover signer ${signer.paymentKeyHash}.`,
+      `Thread UTxO fraud_prover ${fraudProver} does not match prover signer ${signer.paymentKeyHash}.`,
     );
   }
-  if (datum.data === null) {
+  if (badItem === null) {
+    const label = subject.label[0].toUpperCase() + subject.label.slice(1);
     throw new Error(
-      "Input-no-idx step 03 input datum must carry the challenged input.",
+      `${label} step 03 input datum must carry the challenged ${subject.item}.`,
     );
   }
-  return datum as InputNoIdxStep03DatumWithState;
+  return badItem;
 };
 
-export const buildInputNoIdxStep03 = async ({
+export const buildNoIdxStep03 = async ({
+  subject,
   lucid,
   blueprint,
   deploymentInfo,
@@ -139,6 +138,7 @@ export const buildInputNoIdxStep03 = async ({
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
+  readonly subject: NoIdxSubject;
   readonly lucid: LucidEvolution;
   readonly blueprint: unknown;
   readonly deploymentInfo: unknown;
@@ -152,23 +152,21 @@ export const buildInputNoIdxStep03 = async ({
   readonly referenceScriptUtxo?: UTxO;
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
-}): Promise<InputNoIdxStep03Build> => {
-  const resolvedDeployment = await resolveInputNoIdxDeploymentContracts({
-    blueprint,
-    deploymentInfo,
-    network,
-    requireStateQueueMint: true,
-  });
-  const { nonExistentInputNoIndexCategory, hubOraclePolicyId, contracts } =
-    resolvedDeployment;
-  const chain = contracts.nonExistentInputNoIndex;
-  const stateQueuePolicyId = resolvedDeployment.stateQueuePolicyId!;
+}): Promise<NoIdxStep03Build> => {
+  const {
+    categoryId,
+    hubOraclePolicyId,
+    stateQueuePolicyId,
+    computationThreadPolicyId,
+    chain,
+  } = await subject.resolveDeployment({ blueprint, deploymentInfo, network });
+  const { label } = subject;
 
   const [threadUtxo, hubOracleUtxo, stateQueueBlockUtxo] = await Promise.all([
     fetchUtxoByOutRef({
       lucid,
       outRef: parseOutRef(threadOutRef, "--thread-out-ref"),
-      label: "input-no-idx step-03 computation-thread UTxO",
+      label: `${label} step-03 computation-thread UTxO`,
     }),
     requireSingletonUtxo({
       lucid,
@@ -187,16 +185,16 @@ export const buildInputNoIdxStep03 = async ({
   ]);
   if (threadUtxo.address !== chain.steps[2].spendingScriptAddress) {
     throw new Error(
-      `Thread UTxO ${outRefLabel(threadUtxo)} is not locked at input-no-idx step 03.`,
+      `Thread UTxO ${outRefLabel(threadUtxo)} is not locked at ${label} step 03.`,
     );
   }
   const threadToken = requireComputationThreadToken({
     utxo: threadUtxo,
-    computationThreadPolicyId: contracts.computationThread.policyId,
-    categoryId: nonExistentInputNoIndexCategory.categoryId,
-    categoryLabel: "input-no-idx",
+    computationThreadPolicyId,
+    categoryId,
+    categoryLabel: label,
   });
-  const inputDatum = requireStep03Datum({ threadUtxo, signer });
+  const badItem = requireBadItem({ subject, threadUtxo, signer });
   const stateQueueHeaderHash = resolveFraudulentHeaderHash({
     stateQueuePolicyId,
     fraudulentBlockUtxo: stateQueueBlockUtxo,
@@ -227,15 +225,14 @@ export const buildInputNoIdxStep03 = async ({
   }
 
   requireNativeTxMatchesCompactCbor(txInclusion);
-  if (txInclusion.nativeTxId !== inputDatum.data.bad_input_tx_id) {
+  if (txInclusion.nativeTxId !== badItem.txId) {
     throw new Error(
-      `--tx-inclusion is transaction ${txInclusion.nativeTxId}, but the thread challenges an input produced by ${inputDatum.data.bad_input_tx_id}.`,
+      `--tx-inclusion is transaction ${txInclusion.nativeTxId}, but the thread challenges ${subject.challenged} produced by ${badItem.txId}.`,
     );
   }
   // §2.5's anchor for the producing transaction, read off the compact structure
   // the block's `transactions_root` committed.
   const producingTxId = txInclusion.nativeTxId;
-  const badInputOutputIndex = inputDatum.data.bad_input_output_index;
 
   const chunks = publishedProofChunks ?? [];
   const funding = await fundStep(lucid, {
@@ -245,7 +242,7 @@ export const buildInputNoIdxStep03 = async ({
   const stepScriptCarriage = witnessSpendingValidatorCarriage({
     script: chain.steps[2].spendingScript,
     referenceUtxo: referenceScriptUtxo,
-    label: "input-no-idx step 03 validator",
+    label: `${label} step 03 validator`,
   });
   const inclusionCarriage = prepareNativeTxInclusionCarriage({
     blueprint,
@@ -253,63 +250,52 @@ export const buildInputNoIdxStep03 = async ({
     txInclusion,
     publishedProofChunks: chunks,
     witnessReferenceScripts,
-    label: "input-no-idx step 03",
+    label: `${label} step 03`,
     baseReferenceInputs: [
       hubOracleUtxo,
       stateQueueBlockUtxo,
       ...stepScriptCarriage.referenceInputs,
     ],
   });
-  const step04Datum = Data.to(
-    {
-      fraud_prover: signer.paymentKeyHash,
-      data: {
-        producing_tx_id: producingTxId,
-        bad_input_output_index: badInputOutputIndex,
-      },
-    },
-    InputNoIdxStep04Datum,
+  const step04Datum = subject.step04Datum(
+    signer.paymentKeyHash,
+    badItem,
+    producingTxId,
   );
   const step04OutputMatches = computationThreadOutputPredicate({
     address: chain.steps[3].spendingScriptAddress,
     datum: step04Datum,
     unit: threadToken.unit,
   });
-  let resolvedLayout: InputNoIdxStep03Layout | undefined;
+  let resolvedLayout: NoIdxStep03Layout | undefined;
   const redeemer = ((ctx) => {
-    requireOwnSpendPurpose(ctx, threadUtxo, "input-no-idx step 03");
-    const layout: InputNoIdxStep03Layout = {
-      inputIndex: requireInputIndex(ctx, threadUtxo, "input-no-idx step 03"),
+    requireOwnSpendPurpose(ctx, threadUtxo, `${label} step 03`);
+    const layout: NoIdxStep03Layout = {
+      inputIndex: requireInputIndex(ctx, threadUtxo, `${label} step 03`),
       outputIndex: requireUniqueOutputIndex(
         ctx.outputs,
         step04OutputMatches,
-        "input-no-idx step 03 output",
+        `${label} step 03 output`,
       ),
       hubOracleRefInputIndex: requireReferenceInputIndex(
         ctx,
         hubOracleUtxo,
-        "input-no-idx step 03 hub oracle",
+        `${label} step 03 hub oracle`,
       ),
       stateQueueNodeRefInputIndex: requireReferenceInputIndex(
         ctx,
         stateQueueBlockUtxo,
-        "input-no-idx step 03 state-queue node",
+        `${label} step 03 state-queue node`,
       ),
     };
     resolvedLayout = layout;
-    return Data.to(
-      {
-        Continue: [
-          inclusionCarriage.redeemer(ctx, {
-            input_index: layout.inputIndex,
-            output_index: layout.outputIndex,
-            hub_ref_input_index: layout.hubOracleRefInputIndex,
-            state_queue_node_ref_input_index:
-              layout.stateQueueNodeRefInputIndex,
-          }),
-        ],
-      },
-      InputNoIdxStep03SpendRedeemer,
+    return subject.step03Redeemer(
+      inclusionCarriage.redeemer(ctx, {
+        input_index: layout.inputIndex,
+        output_index: layout.outputIndex,
+        hub_ref_input_index: layout.hubOracleRefInputIndex,
+        state_queue_node_ref_input_index: layout.stateQueueNodeRefInputIndex,
+      }),
     );
   }) satisfies BuildTxWithRedeemer;
   const threadAssets = {
@@ -332,16 +318,15 @@ export const buildInputNoIdxStep03 = async ({
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {
     throw new Error(
-      "BuildTxWithRedeemer did not resolve input-no-idx step 03 layout.",
+      `BuildTxWithRedeemer did not resolve ${label} step 03 layout.`,
     );
   }
   const transaction = finishStep(signed, {
     referenceScriptCandidates: [
       {
-        role: "V1 fraud-proof non-existent-input-no-index step-03",
+        role: `V1 fraud-proof ${subject.scriptRole} step-03`,
         utxo: referenceScriptUtxo,
-        expectedScript:
-          contracts.nonExistentInputNoIndex.steps[2].spendingScript,
+        expectedScript: chain.steps[2].spendingScript,
       },
       ...inclusionCarriage.referenceScriptCandidates,
     ],
@@ -356,13 +341,13 @@ export const buildInputNoIdxStep03 = async ({
     nextThreadOutRef: `${transaction.txHash}#${resolvedLayout.outputIndex.toString()}`,
     stateQueueBlockOutRef,
     fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
-    computationThreadPolicyId: contracts.computationThread.policyId,
+    computationThreadPolicyId,
     computationThreadAssetName: threadToken.assetName,
     computationThreadUnit: threadToken.unit,
     thirdStepAddress: chain.steps[2].spendingScriptAddress,
     fourthStepAddress: chain.steps[3].spendingScriptAddress,
     producingTxId,
-    badInputOutputIndex: Number(badInputOutputIndex),
+    badInputOutputIndex: Number(badItem.outputIndex),
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
     hubOracleRefInputIndex: Number(resolvedLayout.hubOracleRefInputIndex),

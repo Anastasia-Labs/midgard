@@ -6,11 +6,12 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
+import { INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { buildInit } from "../submit-init.submit-init.js";
-import { buildInputNoIdxStep01 } from "../submit-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../submit-input-no-idx-step-01.js";
 import { buildInputNoIdxStep02 } from "../submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
-import { buildInputNoIdxStep03 } from "../submit-input-no-idx-step-03.js";
+import { buildNoIdxStep03 } from "../submit-input-no-idx-step-03.js";
 import { buildInputNoIdxStep04 } from "../submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
 import { INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
@@ -153,9 +154,15 @@ const createTransactionPort = (
                 witnessReferenceScripts: config.referenceScripts.witnesses,
               } as const;
               if (input.stage === "step_01") {
-                return await buildInputNoIdxStep01(common);
+                return await buildNoIdxStep01({
+                  subject: INPUT_NO_IDX_SUBJECT,
+                  ...common,
+                });
               } else {
-                return await buildInputNoIdxStep03(common);
+                return await buildNoIdxStep03({
+                  subject: INPUT_NO_IDX_SUBJECT,
+                  ...common,
+                });
               }
             })(),
             `input-no-idx ${input.stage}`,

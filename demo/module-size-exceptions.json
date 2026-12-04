@@ -276,7 +276,7 @@
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-input-no-idx.test.ts",
-    "max": 690,
+    "max": 695,
     "reason": "Test registration “input-no-idx fault-proof emulator lifecycle” (784 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -311,7 +311,7 @@
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-reference-input-no-idx-lifecycle.test.ts",
-    "max": 811,
+    "max": 818,
     "reason": "Test registration “reference-input-no-idx fault-proof emulator lifecycle” (915 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {

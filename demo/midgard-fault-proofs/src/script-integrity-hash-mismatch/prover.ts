@@ -12,6 +12,13 @@ import { decodeMidgardNativeTxWitnessSetCompact } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import {
+  type AllPurposesWalk,
+  type AllPurposesWalkBatch,
+  allPurposesWalkTransitions,
+  isAllPurposesPagedRole,
+} from "../direct-purpose-family/all-purposes-walk.js";
+import { allPurposesFieldPlans } from "../direct-purpose-family/all-purposes-walk.support.js";
 import type { DirectPurposeTransition } from "../direct-purpose-family/custody.js";
 import type {
   DirectPurposeContracts,
@@ -39,13 +46,6 @@ import {
   SCRIPT_INTEGRITY_HASH_MISMATCH_FAMILY,
   scriptIntegrityHashMismatchContractRoles,
 } from "./contracts.js";
-import { scriptIntegrityHashMismatchFieldPlans } from "./custody.js";
-import {
-  isScriptIntegrityHashMismatchPagedRole,
-  type ScriptIntegrityHashMismatchWalk,
-  type ScriptIntegrityHashMismatchWalkBatch,
-  scriptIntegrityHashMismatchWalkTransitions,
-} from "./walk.js";
 
 export class ScriptIntegrityHashMismatchHonestLeaf extends Error {
   constructor(message: string) {
@@ -135,13 +135,13 @@ const walkedLanguageBitmap = (
 
 export type ScriptIntegrityHashMismatchProofPlan = {
   readonly evidence: DirectPurposeSourceEvidence;
-  readonly plan: ReturnType<typeof scriptIntegrityHashMismatchFieldPlans>;
+  readonly plan: ReturnType<typeof allPurposesFieldPlans>;
   /** Every custody transition from `bindEvent` to the terminal's input. */
   readonly transitions: readonly DirectPurposeTransition[];
   /** The completed walk the terminal reads. */
   readonly final: SDK.DirectAllPurposesState;
   /** The all-purposes walk, paged from any thread datum it holds. */
-  readonly walk: ScriptIntegrityHashMismatchWalk;
+  readonly walk: AllPurposesWalk;
   readonly committed: string;
   readonly expected: string;
   readonly mismatch: boolean;
@@ -157,11 +157,15 @@ export const prepareScriptIntegrityHashMismatchProof = async ({
   readonly material: DirectScriptMaterial;
   readonly contracts: DirectPurposeContracts;
   readonly prover: string;
-  readonly batch?: ScriptIntegrityHashMismatchWalkBatch;
+  readonly batch?: AllPurposesWalkBatch;
 }): Promise<ScriptIntegrityHashMismatchProofPlan> => {
   const roles = scriptIntegrityHashMismatchContractRoles(contracts);
   const evidence = await buildDirectSourceIndexEvidence(material);
-  const plan = scriptIntegrityHashMismatchFieldPlans(material, prover);
+  const plan = allPurposesFieldPlans(
+    SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,
+    material,
+    prover,
+  );
   const source = [
     ...directPurposeBindTransitions(material, prover),
     ...directPurposeSourceTransitions({
@@ -173,12 +177,20 @@ export const prepareScriptIntegrityHashMismatchProof = async ({
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
     }),
   ];
-  const walk = await scriptIntegrityHashMismatchWalkTransitions({
+  const walk = await allPurposesWalkTransitions({
+    label: SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,
     material,
     evidence,
     prover,
     plan,
     spendScriptHash: roles.allPurposesSpend.spendingScriptHash,
+    probe: null,
+    entryRedeemer: ({ indices, open }) =>
+      Data.to(
+        { Continue: [{ ...indices, opening: open(0) }] },
+        SDK.ScriptIntegrityHashMismatchEntryRedeemer,
+      ),
+    exit: "terminal",
     ...(batch === undefined ? {} : { batch }),
   });
   return {
@@ -241,10 +253,7 @@ export const scriptIntegrityHashMismatchPaging = (
     role: DirectPurposeRole,
     datum: string,
   ): DirectPurposeTransition => {
-    if (
-      isScriptIntegrityHashMismatchPagedRole(role) ||
-      role === "allPurposesSpendResolve"
-    )
+    if (isAllPurposesPagedRole(role) || role === "allPurposesSpendResolve")
       return proof.walk.transitionAt(role, datum);
     const matches = proof.transitions.filter(
       (transition, index) =>
@@ -263,7 +272,7 @@ export const scriptIntegrityHashMismatchPaging = (
   return withDirectPurposeWalkPages({
     source: null,
     walk: {
-      isPaged: isScriptIntegrityHashMismatchPagedRole,
+      isPaged: isAllPurposesPagedRole,
       page: proof.walk.page,
     },
     transitionAt,

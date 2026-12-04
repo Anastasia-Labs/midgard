@@ -4,13 +4,14 @@ import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certific
 import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
+import { REFERENCE_INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
-import { buildReferenceInputNoIdxStep01 } from "../submit-reference-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../submit-input-no-idx-step-01.js";
+import { buildNoIdxStep03 } from "../submit-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep02 } from "../submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";
-import { buildReferenceInputNoIdxStep03 } from "../submit-reference-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep04 } from "../submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import type { FieldPreimageCertificateBinding } from "./family-definition.js";
@@ -227,9 +228,15 @@ export const createTransactionPort = (
                 witnessReferenceScripts: config.referenceScripts.witnesses,
               } as const;
               if (input.stage === "step_01") {
-                return await buildReferenceInputNoIdxStep01(common);
+                return await buildNoIdxStep01({
+                  subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
+                  ...common,
+                });
               } else {
-                return await buildReferenceInputNoIdxStep03(common);
+                return await buildNoIdxStep03({
+                  subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
+                  ...common,
+                });
               }
             })(),
             `reference-input-no-idx ${input.stage}`,

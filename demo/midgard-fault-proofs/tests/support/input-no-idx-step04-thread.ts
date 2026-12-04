@@ -7,8 +7,9 @@ import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
+import { INPUT_NO_IDX_SUBJECT } from "../../src/input-no-idx-subject.js";
 import { buildInputNoIdxStep02 } from "../../src/submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
-import { buildInputNoIdxStep03 } from "../../src/submit-input-no-idx-step-03.js";
+import { buildNoIdxStep03 } from "../../src/submit-input-no-idx-step-03.js";
 import type { buildInputNoIdxStep04 } from "../../src/submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
 import type {
   InputNoIdxBlockFixture,
@@ -57,7 +58,8 @@ export const advanceInputNoIdxToStep04 = async (
     step02.thirdStepAddress,
     initResult.computationThreadUnit,
   );
-  const step03 = await buildAndSubmit(buildInputNoIdxStep03, {
+  const step03 = await buildAndSubmit(buildNoIdxStep03, {
+    subject: INPUT_NO_IDX_SUBJECT,
     lucid: harness.proverLucid,
     referenceScriptUtxo:
       harness.faultProofReferenceScripts
