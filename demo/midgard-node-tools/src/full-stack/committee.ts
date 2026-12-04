@@ -2,6 +2,7 @@ import { CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { deriveOperatorDaParams } from "mg-sequencer/transactions/initialization.derive-operator-da-params";
 
+import { requireCommitteeDa } from "./celestia.js";
 import type { StackConfig } from "./config.js";
 
 /** Use the same sorted signer indexes in initialization and every service. */
@@ -9,7 +10,8 @@ export async function configureStackCommittee(
   config: StackConfig,
   env: Record<string, string>,
 ) {
-  const members = config.da.members
+  const da = requireCommitteeDa(config);
+  const members = da.members
     .map((member) => {
       const wallet = walletFromSeed(env[member.seedEnv]!, {
         network: "Preprod",

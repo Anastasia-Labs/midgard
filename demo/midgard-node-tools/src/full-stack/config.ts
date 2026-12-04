@@ -11,6 +11,7 @@ import {
 } from "@al-ft/midgard-core/deployment-profile";
 import { parse } from "dotenv";
 
+import { checkCelestiaStackEnvironment, isCelestiaStack } from "./celestia.js";
 import { checkStackEnvironment, stackIntentDigest } from "./preflight.js";
 import {
   parsePublicStackInputs,
@@ -18,33 +19,41 @@ import {
 } from "./public-inputs.js";
 import { checkPublicInputs } from "./public-node.js";
 
-export type StackConfig = {
+export type StackCommitteeDaConfig = {
+  readonly scheme?: "committee-v1";
+  ports: {
+    database: number;
+    committeeApiBase: number;
+    committeeTransportBase: number;
+    retainedTransport: number;
+  };
+  members: { seedEnv: string; transportEnv: string }[];
+  producerTransportEnv: string;
+  retainedTransportEnv: string;
+  submitterSeedEnv: string;
+  databasePasswordEnv: string;
+  readerPasswordEnv: string;
+  /**
+   * Further producers the committee admits, such as a second operator's
+   * node: each by the public multiaddr it listens on, ending in
+   * `/p2p/<peer id>`, never by its key.
+   */
+  admittedProducers?: string[];
+};
+
+export type StackCelestiaDaConfig = {
+  readonly scheme: "celestia-v1";
+};
+
+export type StackDaConfig = StackCommitteeDaConfig | StackCelestiaDaConfig;
+
+type StackConfigBase = {
   nodeRoot: string;
   envFile: string;
   runDirectory: string;
   endpoint: string;
   timeoutMs: number;
   wallets: Record<string, { seedEnv: string; minimumLovelace: string }>;
-  da: {
-    ports: {
-      database: number;
-      committeeApiBase: number;
-      committeeTransportBase: number;
-      retainedTransport: number;
-    };
-    members: { seedEnv: string; transportEnv: string }[];
-    producerTransportEnv: string;
-    retainedTransportEnv: string;
-    submitterSeedEnv: string;
-    databasePasswordEnv: string;
-    readerPasswordEnv: string;
-    /**
-     * Further producers the committee admits, such as a second operator's
-     * node: each by the public multiaddr it listens on, ending in
-     * `/p2p/<peer id>`, never by its key.
-     */
-    admittedProducers?: string[];
-  };
   watcher: {
     processTemplate: string;
     releaseDirectory: string;
@@ -62,6 +71,16 @@ export type StackConfig = {
   /** The running stack a second instance attaches to (attached-config.ts). */
   attachedTo?: StackConfig;
 };
+
+export type CommitteeStackConfig = StackConfigBase & {
+  da: StackCommitteeDaConfig;
+};
+
+export type CelestiaStackConfig = StackConfigBase & {
+  da: StackCelestiaDaConfig;
+};
+
+export type StackConfig = CommitteeStackConfig | CelestiaStackConfig;
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -156,19 +175,39 @@ export function parseStackConfig(value: unknown): StackConfig {
       ];
     }),
   );
-  for (const role of [
+  const daRaw = record(input.da, "DA configuration");
+  const hasScheme = Object.prototype.hasOwnProperty.call(daRaw, "scheme");
+  const scheme = hasScheme ? daRaw.scheme : "committee-v1";
+  if (scheme !== "committee-v1" && scheme !== "celestia-v1")
+    throw new Error(
+      `DA scheme must be "committee-v1" or "celestia-v1", got ${JSON.stringify(scheme)}`,
+    );
+  const celestia = scheme === "celestia-v1";
+  const baseWalletRoles = [
     "operator",
     "merge",
     "reference",
     "settlement",
     "user",
     "recipient",
-    "daSubmitter",
     "prover",
+  ] as const;
+  const committeeOnlyRoles = [
+    "daSubmitter",
     "availability",
     "daResponder",
-  ])
+  ] as const;
+  const requiredRoles = celestia
+    ? baseWalletRoles
+    : [...baseWalletRoles, ...committeeOnlyRoles];
+  for (const role of requiredRoles)
     if (!wallets[role]) throw new Error(`Missing ${role} wallet budget`);
+  if (celestia)
+    for (const role of committeeOnlyRoles)
+      if (wallets[role])
+        throw new Error(
+          `Wallet ${role} belongs only to committee-v1 stacks; remove it for celestia-v1`,
+        );
   for (const [role, seedEnv] of Object.entries({
     operator: "L1_OPERATOR_SEED_PHRASE",
     merge: "L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX",
@@ -177,75 +216,88 @@ export function parseStackConfig(value: unknown): StackConfig {
   }))
     if (wallets[role]!.seedEnv !== seedEnv)
       throw new Error(`Wallet ${role} must use ${seedEnv}`);
-  const daFields = [
-    "ports",
-    "members",
-    "producerTransportEnv",
-    "retainedTransportEnv",
-    "submitterSeedEnv",
-    "databasePasswordEnv",
-    "readerPasswordEnv",
-  ];
-  const da = exact(
-    input.da,
-    Object.prototype.hasOwnProperty.call(
-      record(input.da, "DA configuration"),
-      "admittedProducers",
+
+  let parsedDa: StackDaConfig;
+  if (celestia) {
+    exact(input.da, ["scheme"], "DA configuration");
+    parsedDa = { scheme: "celestia-v1" };
+  } else {
+    const daFields = [
+      ...(hasScheme ? ["scheme"] : []),
+      "ports",
+      "members",
+      "producerTransportEnv",
+      "retainedTransportEnv",
+      "submitterSeedEnv",
+      "databasePasswordEnv",
+      "readerPasswordEnv",
+      ...(Object.prototype.hasOwnProperty.call(daRaw, "admittedProducers")
+        ? ["admittedProducers"]
+        : []),
+    ];
+    const da = exact(input.da, daFields, "DA configuration");
+    let admittedProducers: string[] | undefined;
+    if (da.admittedProducers !== undefined) {
+      if (!Array.isArray(da.admittedProducers))
+        throw new Error("DA admittedProducers must be a list");
+      admittedProducers = da.admittedProducers.map((value: unknown) =>
+        text(value, "DA admitted producer"),
+      );
+    }
+    if (
+      !Array.isArray(da.members) ||
+      da.members.length === 0 ||
+      da.members.length > 256
     )
-      ? [...daFields, "admittedProducers"]
-      : daFields,
-    "DA configuration",
-  );
-  let admittedProducers: string[] | undefined;
-  if (da.admittedProducers !== undefined) {
-    if (!Array.isArray(da.admittedProducers))
-      throw new Error("DA admittedProducers must be a list");
-    admittedProducers = da.admittedProducers.map((value: unknown) =>
-      text(value, "DA admitted producer"),
+      throw new Error("Configure between one and 256 DA members");
+    const members = da.members.map((raw) => {
+      const member = exact(raw, ["seedEnv", "transportEnv"], "DA member");
+      return {
+        seedEnv: envName(member.seedEnv),
+        transportEnv: envName(member.transportEnv),
+      };
+    });
+    const rawPorts = exact(
+      da.ports,
+      [
+        "database",
+        "committeeApiBase",
+        "committeeTransportBase",
+        "retainedTransport",
+      ],
+      "DA ports",
     );
-  }
-  if (
-    !Array.isArray(da.members) ||
-    da.members.length === 0 ||
-    da.members.length > 256
-  )
-    throw new Error("Configure between one and 256 DA members");
-  const members = da.members.map((raw) => {
-    const member = exact(raw, ["seedEnv", "transportEnv"], "DA member");
-    return {
-      seedEnv: envName(member.seedEnv),
-      transportEnv: envName(member.transportEnv),
+    const ports = Object.fromEntries(
+      Object.entries(rawPorts).map(([name, raw]) => [
+        name,
+        positive(raw, `DA port ${name}`),
+      ]),
+    ) as StackCommitteeDaConfig["ports"];
+    const usedPorts = [
+      ports.database,
+      ports.retainedTransport,
+      ...members.flatMap((_, index) => [
+        ports.committeeApiBase + index,
+        ports.committeeTransportBase + index,
+      ]),
+    ];
+    if (
+      usedPorts.some((port) => port > 65535) ||
+      new Set(usedPorts).size !== usedPorts.length
+    )
+      throw new Error("DA ports must be distinct TCP ports");
+    parsedDa = {
+      ...(hasScheme ? { scheme: "committee-v1" as const } : {}),
+      ports,
+      members,
+      producerTransportEnv: envName(da.producerTransportEnv),
+      retainedTransportEnv: envName(da.retainedTransportEnv),
+      submitterSeedEnv: envName(da.submitterSeedEnv),
+      databasePasswordEnv: envName(da.databasePasswordEnv),
+      readerPasswordEnv: envName(da.readerPasswordEnv),
+      ...(admittedProducers === undefined ? {} : { admittedProducers }),
     };
-  });
-  const rawPorts = exact(
-    da.ports,
-    [
-      "database",
-      "committeeApiBase",
-      "committeeTransportBase",
-      "retainedTransport",
-    ],
-    "DA ports",
-  );
-  const ports = Object.fromEntries(
-    Object.entries(rawPorts).map(([name, raw]) => [
-      name,
-      positive(raw, `DA port ${name}`),
-    ]),
-  ) as StackConfig["da"]["ports"];
-  const usedPorts = [
-    ports.database,
-    ports.retainedTransport,
-    ...members.flatMap((_, index) => [
-      ports.committeeApiBase + index,
-      ports.committeeTransportBase + index,
-    ]),
-  ];
-  if (
-    usedPorts.some((port) => port > 65535) ||
-    new Set(usedPorts).size !== usedPorts.length
-  )
-    throw new Error("DA ports must be distinct TCP ports");
+  }
   const watcher = exact(
     input.watcher,
     [
@@ -269,7 +321,7 @@ export function parseStackConfig(value: unknown): StackConfig {
   const transferLovelace = amount(journey.transferLovelace, "transfer");
   if (BigInt(depositLovelace) <= BigInt(transferLovelace) + 2_000_000n)
     throw new Error("Deposit must cover the transfer, change and L2 fee");
-  return {
+  const base: StackConfigBase = {
     nodeRoot: path("nodeRoot"),
     envFile: path("envFile"),
     runDirectory: path("runDirectory"),
@@ -281,16 +333,6 @@ export function parseStackConfig(value: unknown): StackConfig {
     ]),
     timeoutMs: positive(input.timeoutMs, "timeoutMs"),
     wallets,
-    da: {
-      ports,
-      members,
-      producerTransportEnv: envName(da.producerTransportEnv),
-      retainedTransportEnv: envName(da.retainedTransportEnv),
-      submitterSeedEnv: envName(da.submitterSeedEnv),
-      databasePasswordEnv: envName(da.databasePasswordEnv),
-      readerPasswordEnv: envName(da.readerPasswordEnv),
-      ...(admittedProducers === undefined ? {} : { admittedProducers }),
-    },
     watcher: watcher as StackConfig["watcher"],
     journey: {
       depositLovelace,
@@ -299,8 +341,11 @@ export function parseStackConfig(value: unknown): StackConfig {
     },
     ...(input.public === undefined
       ? {}
-      : { public: parsePublicStackInputs(input.public) }),
+      : { public: parsePublicStackInputs(input.public, { celestia }) }),
   };
+  return parsedDa.scheme === "celestia-v1"
+    ? { ...base, da: parsedDa }
+    : { ...base, da: parsedDa };
 }
 
 /**
@@ -368,31 +413,35 @@ export async function loadStackConfig(path: string) {
       throw new Error(`Set exact ${key} in the node environment`);
   for (const wallet of Object.values(config.wallets))
     if (!env[wallet.seedEnv]) throw new Error(`Missing ${wallet.seedEnv}`);
-  for (const key of [
-    config.da.producerTransportEnv,
-    config.da.retainedTransportEnv,
-    config.da.submitterSeedEnv,
-    config.da.databasePasswordEnv,
-    config.da.readerPasswordEnv,
-    ...config.da.members.flatMap((member) => [
-      member.seedEnv,
-      member.transportEnv,
-    ]),
-  ])
-    if (!env[key]) throw new Error(`Missing ${key}`);
-  if (env[config.da.databasePasswordEnv] === env[config.da.readerPasswordEnv])
-    throw new Error("DA reader and writer passwords must differ");
-  if (config.da.submitterSeedEnv !== config.wallets.daSubmitter!.seedEnv)
-    throw new Error("DA submitter wallet budget does not match its signer");
-  for (const key of [
-    config.da.producerTransportEnv,
-    config.da.retainedTransportEnv,
-    ...config.da.members.map((member) => member.transportEnv),
-  ])
-    if (env[key]!.startsWith("file:"))
-      throw new Error(
-        "Use persistent seed/hex transport identities; container file sources are not portable",
-      );
+  if (isCelestiaStack(config)) {
+    checkCelestiaStackEnvironment(config, env);
+  } else {
+    for (const key of [
+      config.da.producerTransportEnv,
+      config.da.retainedTransportEnv,
+      config.da.submitterSeedEnv,
+      config.da.databasePasswordEnv,
+      config.da.readerPasswordEnv,
+      ...config.da.members.flatMap((member) => [
+        member.seedEnv,
+        member.transportEnv,
+      ]),
+    ])
+      if (!env[key]) throw new Error(`Missing ${key}`);
+    if (env[config.da.databasePasswordEnv] === env[config.da.readerPasswordEnv])
+      throw new Error("DA reader and writer passwords must differ");
+    if (config.da.submitterSeedEnv !== config.wallets.daSubmitter!.seedEnv)
+      throw new Error("DA submitter wallet budget does not match its signer");
+    for (const key of [
+      config.da.producerTransportEnv,
+      config.da.retainedTransportEnv,
+      ...config.da.members.map((member) => member.transportEnv),
+    ])
+      if (env[key]!.startsWith("file:"))
+        throw new Error(
+          "Use persistent seed/hex transport identities; container file sources are not portable",
+        );
+  }
   if (
     BigInt(config.wallets.user!.minimumLovelace) <
     BigInt(config.journey.depositLovelace) * BigInt(config.journey.cycles) +
@@ -400,11 +449,14 @@ export async function loadStackConfig(path: string) {
   )
     throw new Error("User funding budget must cover all deposits and fees");
   const watcherSecrets = parse(await readFile(config.watcher.composeEnvFile));
-  for (const key of [
-    "WATCHER_ROLLBACK_KEY_FILE",
-    "WATCHER_PROVER_KEY_FILE",
-    "WATCHER_AVAILABILITY_KEY_FILE",
-  ]) {
+  const watcherKeyFiles = isCelestiaStack(config)
+    ? ["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"]
+    : [
+        "WATCHER_ROLLBACK_KEY_FILE",
+        "WATCHER_PROVER_KEY_FILE",
+        "WATCHER_AVAILABILITY_KEY_FILE",
+      ];
+  for (const key of watcherKeyFiles) {
     const path = watcherSecrets[key];
     if (!path || !isAbsolute(path))
       throw new Error(`Set absolute ${key} in watcher Compose environment`);

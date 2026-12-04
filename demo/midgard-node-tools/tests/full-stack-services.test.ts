@@ -22,7 +22,10 @@ import { writeFinalizedDeploymentInfo } from "mg-sequencer/tests/da-libp2p-runti
 import { afterEach, expect, it } from "vitest";
 
 import { configureStackCommittee } from "../src/full-stack/committee.js";
-import { parseStackConfig } from "../src/full-stack/config.js";
+import {
+  type CommitteeStackConfig,
+  parseStackConfig,
+} from "../src/full-stack/config.js";
 import { generateDaServices } from "../src/full-stack/da-services.js";
 import {
   configureHostNativeLedger,
@@ -74,7 +77,7 @@ it("generates committee configurations accepted by the real loader: the run's L1
     sample.nodeRoot = directory;
     sample.runDirectory = join(directory, "run");
     sample.watcher.configDirectory = join(directory, "run/watcher");
-    const config = parseStackConfig(sample);
+    const config = parseStackConfig(sample) as CommitteeStackConfig;
     const processes = new StackProcesses(config, {});
     const hostLedger = parseNativeLedgerSettings(
       configureHostNativeLedger(processes),

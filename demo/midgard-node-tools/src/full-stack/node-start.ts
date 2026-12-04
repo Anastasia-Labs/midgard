@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
 
+import { requireCommitteeDa } from "./celestia.js";
 import { composeYaml, override } from "./compose-yaml.js";
 import type { StackProcesses } from "./process.js";
 
@@ -86,7 +87,9 @@ export async function preflightProducerTransport(
         "producer-host.json",
       ),
       DA_LIBP2P_PRIVATE_KEY_SOURCE:
-        processes.env[processes.config.da.producerTransportEnv]!,
+        processes.env[
+          requireCommitteeDa(processes.config).producerTransportEnv
+        ]!,
     },
   );
 }

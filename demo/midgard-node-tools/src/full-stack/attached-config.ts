@@ -19,7 +19,13 @@ import {
   checkAttachedPublicInputs,
   withStackNodeSecrets,
 } from "./attached-public.js";
-import { localUrl, parseStackConfig, type StackConfig } from "./config.js";
+import { isCelestiaStack, requireCommitteeDa } from "./celestia.js";
+import {
+  type CommitteeStackConfig,
+  localUrl,
+  parseStackConfig,
+  type StackConfig,
+} from "./config.js";
 import {
   assertHostEnvironmentUntouched,
   assertHostPorts,
@@ -63,9 +69,11 @@ const ATTACHED_PRODUCER_PREFIX = "/ip4/127.0.0.1/tcp/";
 
 /** The stack's admitted producers that are instances attached on its host. */
 export const attachedProducers = (config: StackConfig) =>
-  (config.da.admittedProducers ?? []).filter((address) =>
-    address.startsWith(ATTACHED_PRODUCER_PREFIX),
-  );
+  isCelestiaStack(config)
+    ? []
+    : (config.da.admittedProducers ?? []).filter((address) =>
+        address.startsWith(ATTACHED_PRODUCER_PREFIX),
+      );
 
 /** A second-instance configuration names the stack configuration it attaches to. */
 export const isAttachedStackConfig = (value: unknown) =>
@@ -88,7 +96,11 @@ function absolute(value: unknown, label: string) {
 export function parseAttachedStackConfig(
   value: unknown,
   primary: StackConfig,
-): StackConfig {
+): CommitteeStackConfig {
+  if (isCelestiaStack(primary))
+    throw new Error(
+      "Attached second instances are not supported on a celestia-v1 stack (no node-to-node libp2p manifest)",
+    );
   const input = value as Record<string, unknown>;
   // A public stack's second instance also names its own node configuration.
   const isPublic = primary.public !== undefined;
@@ -142,7 +154,7 @@ export function parseAttachedStackConfig(
     input.timeoutMs <= 0
   )
     throw new Error("timeoutMs must be a positive integer");
-  const config: StackConfig = {
+  const config: CommitteeStackConfig = {
     ...primary,
     nodeRoot: absolute(input.nodeRoot, "nodeRoot"),
     envFile: absolute(input.envFile, "envFile"),
@@ -153,7 +165,7 @@ export function parseAttachedStackConfig(
     ),
     timeoutMs: input.timeoutMs,
     wallets: nodeWallets,
-    da: { ...primary.da, producerTransportEnv },
+    da: { ...requireCommitteeDa(primary), producerTransportEnv },
     // The stack's release, images and TLS, read-only, and never an ingress:
     // its node API stays on the loopback.
     ...(isPublic
@@ -312,15 +324,17 @@ export async function loadAttachedStackConfig(path: string) {
         `Operator-2's ${role} wallet shares a payment key with the stack's ${shared[0]} wallet`,
       );
   }
-  const transport = env[config.da.producerTransportEnv] ?? "";
+  const da = requireCommitteeDa(config);
+  const primaryDa = requireCommitteeDa(primary);
+  const transport = env[da.producerTransportEnv] ?? "";
   if (transport === "" || transport.startsWith("file:"))
     throw new Error(
-      `Set ${config.da.producerTransportEnv} to a persistent seed/hex transport identity`,
+      `Set ${da.producerTransportEnv} to a persistent seed/hex transport identity`,
     );
   // The committee accepts payloads from the peers its configuration admits.
   const { peerId } = await loadDaLibp2pIdentity(transport);
   const admittedProducer = `${ATTACHED_PRODUCER_PREFIX}${hostPort(config, env, "MIDGARD_NODE_DA_HOST_PORT")}/p2p/${peerId}`;
-  if (!(primary.da.admittedProducers ?? []).includes(admittedProducer))
+  if (!(primaryDa.admittedProducers ?? []).includes(admittedProducer))
     throw new Error(
       `The stack's committee does not admit this node: add ${admittedProducer} to da.admittedProducers in ${attachTo} and run that stack again`,
     );
@@ -350,6 +364,9 @@ function attachedIntentDigest(
   bind("attached runDirectory", config.attachedTo!.runDirectory);
   for (const [role, wallet] of Object.entries(config.wallets).sort())
     bind(`wallet ${role}`, env[wallet.seedEnv]!);
-  bind("producer transport", env[config.da.producerTransportEnv]!);
+  bind(
+    "producer transport",
+    env[requireCommitteeDa(config).producerTransportEnv]!,
+  );
   return hash.digest("hex");
 }

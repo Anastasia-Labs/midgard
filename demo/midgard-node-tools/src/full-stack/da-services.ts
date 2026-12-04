@@ -10,6 +10,7 @@ import {
 } from "mg-sequencer/da/libp2p-runtime-manifest";
 
 import { L1OriginUndeterminedError } from "../l1-origin.js";
+import { requireCommitteeDa } from "./celestia.js";
 import { configureStackCommittee } from "./committee.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import { stackPaths } from "./deployment.js";
@@ -63,6 +64,7 @@ export async function writePrivateEnv(
 }
 export async function generateDaServices(processes: StackProcesses) {
   const { config, env } = processes;
+  const da = requireCommitteeDa(config);
   const directory = join(config.runDirectory, "services");
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const manifestPath = stackPaths(processes).manifest;
@@ -75,7 +77,7 @@ export async function generateDaServices(processes: StackProcesses) {
   if (
     !Number.isSafeInteger(threshold) ||
     threshold < 1 ||
-    threshold > config.da.members.length
+    threshold > da.members.length
   )
     throw new Error(
       "Set the exact configured DA_THRESHOLD before running the stack",
@@ -100,20 +102,20 @@ export async function generateDaServices(processes: StackProcesses) {
         "retrieval",
         ...(signerIndex === 0 ? ["coordinator"] : []),
       ],
-      endpoint: { port: config.da.ports.committeeTransportBase + signerIndex },
+      endpoint: { port: da.ports.committeeTransportBase + signerIndex },
     };
   });
   const common = {
     contractDeploymentInfoPath: manifestPath,
     network: "Preprod",
-    producerPrivateKeySource: env[config.da.producerTransportEnv]!,
-    publicRetainedDaPrivateKeySource: env[config.da.retainedTransportEnv]!,
+    producerPrivateKeySource: env[da.producerTransportEnv]!,
+    publicRetainedDaPrivateKeySource: env[da.retainedTransportEnv]!,
     committeeMembers: members,
     threshold,
-    publicRetainedDaPort: config.da.ports.retainedTransport,
+    publicRetainedDaPort: da.ports.retainedTransport,
     // A public stack announces its retained DA at its public DNS name; a
     // preprod-testing stack's watcher reaches it on this host.
-    ...(config.public === undefined
+    ...(config.public?.retainedDaHost === undefined
       ? {}
       : { publicRetainedDaPublicHost: config.public.retainedDaHost }),
   };
@@ -141,8 +143,8 @@ export async function generateDaServices(processes: StackProcesses) {
     dockerfile: "da-committee-node/Dockerfile",
   };
   const services: Record<string, unknown> = {};
-  const writerPassword = env[config.da.databasePasswordEnv]!;
-  const readerPassword = env[config.da.readerPasswordEnv]!;
+  const writerPassword = env[da.databasePasswordEnv]!;
+  const readerPassword = env[da.readerPasswordEnv]!;
   if (writerPassword === readerPassword)
     throw new Error("DA reader and writer passwords must differ");
   const pgEnv = join(directory, "da-postgres.env");
@@ -163,7 +165,7 @@ export async function generateDaServices(processes: StackProcesses) {
     image: "postgres:15.15-alpine",
     restart: "unless-stopped",
     env_file: [pgEnv],
-    ports: [`127.0.0.1:${config.da.ports.database}:5432`],
+    ports: [`127.0.0.1:${da.ports.database}:5432`],
     volumes: [
       "da-postgres-data:/var/lib/postgresql/data",
       mount(init, "/docker-entrypoint-initdb.d/10-reader.sh"),
@@ -187,7 +189,7 @@ export async function generateDaServices(processes: StackProcesses) {
         target: "committee",
         profile: "host",
         localSignerIndex: member.signerIndex,
-        admittedProducerMultiaddrs: config.da.admittedProducers ?? [],
+        admittedProducerMultiaddrs: da.admittedProducers ?? [],
         producerPort: Number(env.MIDGARD_NODE_DA_HOST_PORT ?? 39002),
       }),
     );
@@ -213,16 +215,16 @@ export async function generateDaServices(processes: StackProcesses) {
       // wallet of its own; its journal lives on the state volume.
       ...(member.signerIndex === 0
         ? {
-            L1_SUBMITTER_KEY_SOURCE: `seed:${env[config.da.submitterSeedEnv]}`,
+            L1_SUBMITTER_KEY_SOURCE: `seed:${env[da.submitterSeedEnv]}`,
             DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: `seed:${env[config.wallets.daResponder!.seedEnv]}`,
             DA_AVAILABILITY_JOURNAL_PATH:
               "/var/lib/midgard-da/availability-journal.jsonl",
           }
         : {}),
-      DA_COMMITTEE_DATABASE_URL: `postgresql://midgard_da_writer:${encodeURIComponent(writerPassword)}@127.0.0.1:${config.da.ports.database}/midgard_da_${member.signerIndex}`,
+      DA_COMMITTEE_DATABASE_URL: `postgresql://midgard_da_writer:${encodeURIComponent(writerPassword)}@127.0.0.1:${da.ports.database}/midgard_da_${member.signerIndex}`,
       DA_COMMITTEE_API_HOST: "127.0.0.1",
       DA_COMMITTEE_API_PORT: String(
-        config.da.ports.committeeApiBase + member.signerIndex,
+        da.ports.committeeApiBase + member.signerIndex,
       ),
     });
     services[`da-committee-${member.signerIndex}`] = {
@@ -253,10 +255,9 @@ export async function generateDaServices(processes: StackProcesses) {
     MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/config/committee.json",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json",
     DA_PUBLIC_RETAINED_DA_ENABLED: "true",
-    DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE:
-      env[config.da.retainedTransportEnv]!,
+    DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE: env[da.retainedTransportEnv]!,
     DA_PUBLIC_RETAINED_DA_DATABASE_ROLE: "midgard_da_reader",
-    DA_PUBLIC_RETAINED_DA_DATABASE_URL: `postgresql://midgard_da_reader:${encodeURIComponent(readerPassword)}@127.0.0.1:${config.da.ports.database}/midgard_da_0`,
+    DA_PUBLIC_RETAINED_DA_DATABASE_URL: `postgresql://midgard_da_reader:${encodeURIComponent(readerPassword)}@127.0.0.1:${da.ports.database}/midgard_da_0`,
   });
   services["public-retained-da"] = {
     build,
@@ -283,4 +284,47 @@ export async function generateDaServices(processes: StackProcesses) {
       members.map((member) => [`da-committee-${member.signerIndex}-state`, {}]),
     ),
   };
+}
+
+/**
+ * The deployment fingerprint (the hub-oracle policy id) and committee peer ids
+ * by signer index, from the generated committee manifest.
+ */
+export async function committeeExpectation(servicesDir: string) {
+  const committee = (await readJsonIfPresent(
+    join(servicesDir, "committee-0.json"),
+  )) as {
+    deployment: { fingerprint: string };
+    da_committee: { members: { signer_index: number; peer_id: string }[] };
+  };
+  const peerIds: string[] = [];
+  for (const member of committee.da_committee.members)
+    peerIds[member.signer_index] = member.peer_id;
+  return { hubOraclePolicyId: committee.deployment.fingerprint, peerIds };
+}
+
+/** Grants `midgard_da_reader` read-only access to each member's database. */
+export async function grantDaPublicReaders(
+  processes: StackProcesses,
+  compose: string,
+) {
+  for (const signerIndex of requireCommitteeDa(processes.config).members.keys())
+    await processes.compose(
+      `public-reader-grant-${signerIndex}`,
+      [
+        "exec",
+        "-T",
+        "da-postgres",
+        "psql",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "midgard_da_writer",
+        "-d",
+        `midgard_da_${signerIndex}`,
+        "-c",
+        stackDaReaderGrantSql(signerIndex),
+      ],
+      compose,
+    );
 }

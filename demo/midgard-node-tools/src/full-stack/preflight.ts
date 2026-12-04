@@ -8,15 +8,23 @@ import { validateMnemonic } from "bip39";
 import { parse } from "dotenv";
 import { parseAdmittedProducerMultiaddrs } from "mg-sequencer/da/admitted-producers";
 
+import {
+  celestiaIntentFields,
+  checkCelestiaStackEnvironment,
+  isCelestiaStack,
+} from "./celestia.js";
 import { configureStackCommittee } from "./committee.js";
 import type { StackConfig } from "./config.js";
 import { deriveStackWallets } from "./wallets.js";
 
-const WATCHER_IDENTITY_KEY_FILES = [
-  "WATCHER_ROLLBACK_KEY_FILE",
-  "WATCHER_PROVER_KEY_FILE",
-  "WATCHER_AVAILABILITY_KEY_FILE",
-] as const;
+const WATCHER_IDENTITY_KEY_FILES = (celestia: boolean) =>
+  celestia
+    ? (["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"] as const)
+    : ([
+        "WATCHER_ROLLBACK_KEY_FILE",
+        "WATCHER_PROVER_KEY_FILE",
+        "WATCHER_AVAILABILITY_KEY_FILE",
+      ] as const);
 const inside = (path: string, directory: string) => {
   const offset = relative(directory, path);
   return offset === "" || (!offset.startsWith("..") && offset !== path);
@@ -28,17 +36,21 @@ function assertStackSecretNames(config: StackConfig) {
     config.wallets.user!.seedEnv,
     config.wallets.recipient!.seedEnv,
     config.wallets.prover!.seedEnv,
-    config.wallets.availability!.seedEnv,
-    config.wallets.daResponder!.seedEnv,
-    config.da.submitterSeedEnv,
-    config.da.producerTransportEnv,
-    config.da.retainedTransportEnv,
-    config.da.databasePasswordEnv,
-    config.da.readerPasswordEnv,
-    ...config.da.members.flatMap((member) => [
-      member.seedEnv,
-      member.transportEnv,
-    ]),
+    ...(isCelestiaStack(config)
+      ? []
+      : [
+          config.wallets.availability!.seedEnv,
+          config.wallets.daResponder!.seedEnv,
+          config.da.submitterSeedEnv,
+          config.da.producerTransportEnv,
+          config.da.retainedTransportEnv,
+          config.da.databasePasswordEnv,
+          config.da.readerPasswordEnv,
+          ...config.da.members.flatMap((member) => [
+            member.seedEnv,
+            member.transportEnv,
+          ]),
+        ]),
   ];
   for (const name of names)
     if (!name.startsWith("STACK_"))
@@ -104,6 +116,7 @@ export function assertHostPorts(
       variable,
     ]),
   );
+  if (isCelestiaStack(config)) return;
   const ports = config.da.ports;
   for (const [label, port] of [
     ["database", ports.database],
@@ -125,7 +138,7 @@ export function assertHostPorts(
 /**
  * Every check that needs no build, network or service, so `--check` and a
  * full run refuse the same configurations before anything is built or spent.
- * Sets the derived committee variables in `env`.
+ * Sets the derived committee variables in `env` for `committee-v1` stacks.
  */
 export async function checkStackEnvironment(
   config: StackConfig,
@@ -140,14 +153,23 @@ export async function checkStackEnvironment(
   assertPrivateDirectories(config);
   assertHostEnvironmentUntouched(env);
   assertHostPorts(config, env);
+  const celestia = isCelestiaStack(config);
   for (const key of [
     ...Object.values(config.wallets).map((wallet) => wallet.seedEnv),
-    ...config.da.members.map((member) => member.seedEnv),
-    ...(env.DA_COSIGNER_SEED_PHRASE ? ["DA_COSIGNER_SEED_PHRASE"] : []),
+    ...(celestia
+      ? []
+      : [
+          ...config.da.members.map((member) => member.seedEnv),
+          ...(env.DA_COSIGNER_SEED_PHRASE ? ["DA_COSIGNER_SEED_PHRASE"] : []),
+        ]),
   ])
     if (!validateMnemonic(env[key]!))
       throw new Error(`Invalid wallet mnemonic in ${key}`);
   deriveStackWallets(config, env);
+  if (celestia) {
+    checkCelestiaStackEnvironment(config, env);
+    return;
+  }
   await configureStackCommittee(config, env);
   const peers = await Promise.all(
     [
@@ -187,25 +209,30 @@ export async function stackIntentDigest(
   bind("runDirectory", config.runDirectory);
   for (const [role, wallet] of Object.entries(config.wallets).sort())
     bind(`wallet ${role}`, env[wallet.seedEnv]!);
-  // Committee indexes follow the sorted keys, not the configured order.
-  bind(
-    "committee",
-    JSON.stringify(
-      config.da.members
-        .map((member) => [env[member.seedEnv]!, env[member.transportEnv]!])
-        .sort(),
-    ),
-  );
-  bind("producer transport", env[config.da.producerTransportEnv]!);
-  bind("retained transport", env[config.da.retainedTransportEnv]!);
-  for (const key of [
-    "DA_THRESHOLD",
-    "DA_COSIGNER_SEED_PHRASE",
-    "DA_OWNERS_HEX",
-  ])
-    bind(key, env[key] ?? "");
+  const celestia = isCelestiaStack(config);
+  if (celestia) {
+    for (const [key, value] of celestiaIntentFields(env)) bind(key, value);
+  } else {
+    // Committee indexes follow the sorted keys, not the configured order.
+    bind(
+      "committee",
+      JSON.stringify(
+        config.da.members
+          .map((member) => [env[member.seedEnv]!, env[member.transportEnv]!])
+          .sort(),
+      ),
+    );
+    bind("producer transport", env[config.da.producerTransportEnv]!);
+    bind("retained transport", env[config.da.retainedTransportEnv]!);
+    for (const key of [
+      "DA_THRESHOLD",
+      "DA_COSIGNER_SEED_PHRASE",
+      "DA_OWNERS_HEX",
+    ])
+      bind(key, env[key] ?? "");
+  }
   const watcherSecrets = parse(await readFile(config.watcher.composeEnvFile));
-  for (const key of WATCHER_IDENTITY_KEY_FILES)
+  for (const key of WATCHER_IDENTITY_KEY_FILES(celestia))
     bind(key, await readFile(watcherSecrets[key]!));
   if (config.watcher.releaseInput) {
     const release = JSON.parse(

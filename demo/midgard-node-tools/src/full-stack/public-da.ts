@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
+import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { isDaError } from "@al-ft/midgard-da";
 import {
   retainedDaPayloadHeaderVerifier,
   type RetainedDaPayloadSource,
@@ -12,9 +14,95 @@ import {
   parseWatcherProcessConfig,
 } from "mg-challenger";
 
+import { createCelestiaStackBackend } from "./celestia.js";
+import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
-import type { StackProcesses } from "./process.js";
+import { poll, type StackProcesses } from "./process.js";
 import { verifyStackRelease } from "./release.js";
+
+/** Extracts the canonical on-chain `daCommitment` for `headerHash` from `reconcile da-attested`. */
+function extractCanonicalDaCommitment(
+  report: unknown,
+  headerHash: string,
+): string | undefined {
+  const evidence = (
+    report as {
+      evidence?: readonly {
+        kind?: string;
+        detail?: {
+          observations?: readonly {
+            datumHeaderHash?: string;
+            computedHeaderHash?: string;
+            daCommitment?: string;
+          }[];
+        };
+      }[];
+    } | null
+  )?.evidence;
+  const entry = evidence?.find(
+    (item) => item.kind === "canonical_l1_da_attestation",
+  );
+  const matches = (entry?.detail?.observations ?? []).filter(
+    (obs) =>
+      obs.datumHeaderHash === headerHash &&
+      obs.computedHeaderHash === headerHash &&
+      typeof obs.daCommitment === "string" &&
+      obs.daCommitment.length > 0,
+  );
+  return matches.length === 1 ? matches[0]!.daCommitment : undefined;
+}
+
+async function fetchCommittedCelestiaDa(
+  processes: StackProcesses,
+  manifest: ReturnType<typeof verifyFinalizedDeploymentManifest>,
+  headerHash: string,
+): Promise<{
+  readonly payloadEnvelopeCbor: Buffer;
+  readonly sourcePeerId: string;
+}> {
+  const reader = await createCelestiaStackBackend(processes, "read", manifest);
+  const daCommitment = await poll(
+    `canonical L1 DA commitment for ${headerHash}`,
+    processes.config.timeoutMs,
+    async () =>
+      extractCanonicalDaCommitment(
+        await processes.node(`da-commitment-${headerHash}`, [
+          "reconcile",
+          "da-attested",
+          "--header-hash",
+          headerHash,
+          "--json",
+        ]),
+        headerHash,
+      ),
+  );
+  const verifyPayload = retainedDaPayloadHeaderVerifier(headerHash);
+  return poll(
+    `Celestia DA payload for ${headerHash}`,
+    processes.config.timeoutMs,
+    async () => {
+      try {
+        const verified = await reader.fetch({
+          headerHash,
+          daCommitment: Buffer.from(daCommitment, "hex"),
+          challengeStatus: null,
+        });
+        const verdict = await verifyPayload(verified.payloadEnvelopeCbor);
+        if (!verdict.ok)
+          throw new Error(
+            `Celestia DA payload failed header verification: ${verdict.reason}`,
+          );
+        return {
+          payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+          sourcePeerId: verified.source,
+        };
+      } catch (error) {
+        if (isDaError(error) && error.retryable) return undefined;
+        throw error;
+      }
+    },
+  );
+}
 
 export async function verifyPublicDa(
   processes: StackProcesses,
@@ -25,7 +113,13 @@ export async function verifyPublicDa(
   const authority = await verifyStackRelease(processes);
   const path = join(processes.config.runDirectory, `da-${headerHash}`);
   const saved = (await readJsonIfPresent(`${path}.json`)) as
-    | { sha256: string; headerHash: string; hubOraclePolicyId: string }
+    | {
+        headerHash: string;
+        peerId?: string;
+        sha256: string;
+        bytes?: number;
+        hubOraclePolicyId: string;
+      }
     | undefined;
   if (saved) {
     const digest = createHash("sha256")
@@ -39,40 +133,53 @@ export async function verifyPublicDa(
       throw new Error("Saved public DA bytes changed");
     return saved;
   }
-  const processConfig = parseWatcherProcessConfig(
-    await readJsonIfPresent(
-      join(processes.config.watcher.configDirectory, "watcher-process.json"),
-    ),
+  const manifest = verifyFinalizedDeploymentManifest(
+    await readJsonIfPresent(stackPaths(processes).manifest),
   );
-  const runtime = await createWatcherRetainedDaRuntime({
-    watcherConfig: processConfig.watcherConfig,
-    deploymentIdentity: authority.deploymentIdentity,
-  });
-  try {
-    const source = runtime.sources[0];
-    if (!source) throw new Error("No public DA source");
-    const result = await fetchCommittedPublicDa(
-      source,
+  let payloadEnvelopeCbor: Buffer;
+  let sourcePeerId: string;
+  if (manifest.da.scheme === "celestia-v1") {
+    ({ payloadEnvelopeCbor, sourcePeerId } = await fetchCommittedCelestiaDa(
+      processes,
+      manifest,
       headerHash,
-      processes.config.timeoutMs,
+    ));
+  } else {
+    const processConfig = parseWatcherProcessConfig(
+      await readJsonIfPresent(
+        join(processes.config.watcher.configDirectory, "watcher-process.json"),
+      ),
     );
-    await writeTextFileAtomic(`${path}.cbor`, result.payloadEnvelopeCbor, {
-      mode: 0o600,
+    const runtime = await createWatcherRetainedDaRuntime({
+      watcherConfig: processConfig.watcherConfig,
+      deploymentIdentity: authority.deploymentIdentity,
     });
-    const receipt = {
-      headerHash,
-      peerId: result.sourcePeerId,
-      sha256: createHash("sha256")
-        .update(result.payloadEnvelopeCbor)
-        .digest("hex"),
-      bytes: result.payloadEnvelopeCbor.length,
-      hubOraclePolicyId: authority.deploymentIdentity.hubOraclePolicyId,
-    };
-    await writeDurableJson(`${path}.json`, receipt);
-    return receipt;
-  } finally {
-    await runtime.close();
+    try {
+      const source = runtime.sources[0];
+      if (!source) throw new Error("No public DA source");
+      const result = await fetchCommittedPublicDa(
+        source,
+        headerHash,
+        processes.config.timeoutMs,
+      );
+      payloadEnvelopeCbor = result.payloadEnvelopeCbor;
+      sourcePeerId = result.sourcePeerId;
+    } finally {
+      await runtime.close();
+    }
   }
+  await writeTextFileAtomic(`${path}.cbor`, payloadEnvelopeCbor, {
+    mode: 0o600,
+  });
+  const receipt = {
+    headerHash,
+    peerId: sourcePeerId,
+    sha256: createHash("sha256").update(payloadEnvelopeCbor).digest("hex"),
+    bytes: payloadEnvelopeCbor.length,
+    hubOraclePolicyId: authority.deploymentIdentity.hubOraclePolicyId,
+  };
+  await writeDurableJson(`${path}.json`, receipt);
+  return receipt;
 }
 
 /**

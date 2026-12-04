@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { parse } from "dotenv";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { requireCommitteeDa } from "../src/full-stack/celestia.js";
 import { assertComposeVersion } from "../src/full-stack/prerequisites.js";
 import { committeeIsReady } from "../src/full-stack/readiness.js";
 import {
@@ -270,9 +271,11 @@ describe("runtime services step", () => {
     );
     expect(started.MPF_NATIVE_OWNER_BINARY_SHA256).toBe("c".repeat(64));
     // Of the stack's secrets, only the node's own DA identity.
-    expect(secretsIn(started)).toEqual([config.da.producerTransportEnv]);
+    const producerTransportEnv =
+      requireCommitteeDa(config).producerTransportEnv;
+    expect(secretsIn(started)).toEqual([producerTransportEnv]);
     expect(started.DA_LIBP2P_PRIVATE_KEY_SOURCE).toBe(
-      processes.env[config.da.producerTransportEnv],
+      processes.env[producerTransportEnv],
     );
   });
   it("writes a node.env whose L1 follower runs from the deployment's origin", async () => {
@@ -401,11 +404,12 @@ describe("runtime services step", () => {
       attempts: 1,
       data: { compose: "compose.json" },
     };
-    processes.config.da.ports.database += 1;
+    const committeeDa = requireCommitteeDa(processes.config);
+    committeeDa.ports.database += 1;
     expect(await configuration.reconcile(complete)).toEqual({
       status: "retry",
     });
-    processes.config.da.ports.database -= 1;
+    committeeDa.ports.database -= 1;
     await writeFile(
       join(directory, "watcher.env"),
       `WATCHER_ROLLBACK_KEY_FILE=${join(directory, "rollback-key")}\nOTHER=1\n`,

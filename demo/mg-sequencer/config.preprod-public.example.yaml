@@ -94,11 +94,18 @@ MIDGARD_PUBLIC_INGRESS_IMAGE: "<registry>/nginx@sha256:<64 hex>"
 # --- Deployment (required) -----------------------------------------------------
 # Finalized contract deployment manifest written by `init`.
 MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/run/public/deployment-info.json"
-# The node's libp2p DA producer manifest.
+# Committee-v1 only: libp2p DA producer manifest and persistent libp2p identity
+# (`seed:<32-byte hex>`, a secret). Omit both on celestia-v1 deployments.
 MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/app/stack/producer.json"
-# Persistent libp2p identity matching the producer manifest's peer id
-# (`seed:<32-byte hex>`); a secret:
 # DA_LIBP2P_PRIVATE_KEY_SOURCE: "seed:<64 hex characters>"
+# Celestia-v1 (Mocha) only: uncomment and omit committee-v1 DA settings below.
+# MIDGARD_DA_SCHEME: "celestia-v1"
+# MIDGARD_CELESTIA_NAMESPACE: "<58-hex v0 namespace or 1..10-byte UTF-8 id>"
+# MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000"
+# CELESTIA_RPC_URL: "https://mocha-light.example.org:26658"
+# CELESTIA_AUTH_TOKEN_FILE: "/run/secrets/celestia_auth_token"
+# CELESTIA_READ_URLS: "https://mocha-read-1.example.org:26658,https://mocha-read-2.example.org:26658"
+# CELESTIA_READ_AUTH_TOKEN_FILE: "/run/secrets/celestia_read_auth_token"
 # The hub-oracle one-shot output that prepare-hub-oracle-one-shot-nonce
 # created. Leave unset until that step has run (e2e-stack sets them itself).
 # HUB_ORACLE_ONE_SHOT_TX_HASH: "<64 hex characters>"

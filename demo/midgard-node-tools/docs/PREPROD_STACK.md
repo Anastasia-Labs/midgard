@@ -117,6 +117,44 @@ deployment. The signing key and program commitments remain fixed. Once signed,
 the saved authority binds the measured bundle digest and rejects replacements. The example above describes the input shape;
 replace its illustrative values with release artifacts before running.
 
+## Celestia Mocha (`celestia-v1`)
+
+To run Preprod against a funded Celestia Mocha light/bridge node instead of the
+libp2p DA committee, copy `config/preprod-celestia-mocha-stack.example.json`
+(`"da": { "scheme": "celestia-v1" }`). Only the seven active wallet roles are
+configured (`operator`, `merge`, `reference`, `settlement`, `user`,
+`recipient`, `prover`); committee-only wallets (`daSubmitter`, `availability`,
+`daResponder`), `DA_THRESHOLD`, `DA_OWNERS_HEX`, committee member seeds,
+libp2p transport keys, and `WATCHER_AVAILABILITY_KEY_FILE` are omitted.
+
+In the node `.env`, set:
+
+- `MIDGARD_DA_SCHEME=celestia-v1`
+- `MIDGARD_CELESTIA_NAMESPACE=<58-hex v0 namespace or 1..10-byte UTF-8 id>`
+- `MIDGARD_DISPUTE_BOND_LOVELACE=<positive integer lovelace>`
+- `CELESTIA_RPC_URL=<http(s)://...>` (Mocha write/submit node endpoint)
+- `CELESTIA_AUTH_TOKEN_FILE=/absolute/path/celestia_auth_token` (mode `0600`
+  regular file; inline `CELESTIA_AUTH_TOKEN` is allowed only on
+  `preprod-testing`, never on `preprod-public` or `preprod-rehearsal`)
+- Optional read failover pool: `CELESTIA_READ_URLS=<url1,url2,...>` and
+  `CELESTIA_READ_AUTH_TOKEN_FILE=/absolute/path/celestia_read_token` (mode
+  `0600`). When `CELESTIA_READ_URLS` is configured, the generated watcher
+  container receives only the read pool and read token, never the write token.
+- Optional: `MIDGARD_CELESTIA_MAX_BLOB_BYTES`, `CELESTIA_RPC_TIMEOUT_MS`,
+  `CELESTIA_GAS_PRICE` (non-negative finite number; omit for Celestia's default
+  automatic fee estimation).
+
+`--check` validates the namespace, dispute bond, RPC URLs, and `0600` token
+files offline without spending ADA or TIA. A run's identity binds the DA
+scheme, namespace, max blob size, and dispute bond; rotating Mocha RPC URLs or
+token files regenerates the Compose mounts and recreates containers without
+breaking run identity. Setup skips `da-postgres`, `da-committee-*`, and
+`public-retained-da`, verifies live Celestia write+read reachability before
+starting the node, and verifies committed block payloads through the canonical
+L1 DA attestation and the Celestia read pool. Under `celestia-v1`, omit
+`public.retainedDaHost` on public stacks; attached second instances (`attachTo`)
+are not supported.
+
 With `MIDGARD_DEPLOYMENT_PROFILE=preprod-public`, first build the checkout for
 that profile (`node demo/scripts/deployment-profiles.mjs generate preprod-public && pnpm --dir demo/midgard-node-tools run build`;
 the stack refuses a `.env` naming another profile than the compiled one), then

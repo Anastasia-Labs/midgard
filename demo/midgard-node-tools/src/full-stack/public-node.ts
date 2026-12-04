@@ -22,6 +22,7 @@ import {
 import { resolveValidationWorkerPoolSize } from "mg-sequencer/services/config.validation";
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
+import { isCelestiaStack } from "./celestia.js";
 import type { StackConfig } from "./config.js";
 import { publicOriginHost } from "./node-tls.js";
 import { PUBLIC_INPUT_KEYS } from "./public-inputs.js";
@@ -310,12 +311,16 @@ export async function checkPublicInputs(
   if (inputs.ingressHostPort !== null) {
     const taken = [
       Number(new URL(config.endpoint).port),
-      config.da.ports.database,
-      config.da.ports.retainedTransport,
-      ...config.da.members.flatMap((_, index) => [
-        config.da.ports.committeeApiBase + index,
-        config.da.ports.committeeTransportBase + index,
-      ]),
+      ...(isCelestiaStack(config)
+        ? []
+        : [
+            config.da.ports.database,
+            config.da.ports.retainedTransport,
+            ...config.da.members.flatMap((_, index) => [
+              config.da.ports.committeeApiBase + index,
+              config.da.ports.committeeTransportBase + index,
+            ]),
+          ]),
     ];
     if (taken.includes(inputs.ingressHostPort))
       throw new Error(

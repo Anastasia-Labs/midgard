@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -8,10 +8,18 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
 import { assertNodeFollowerEnvironment } from "../l1-origin.js";
+import {
+  celestiaContainerOverlay,
+  celestiaRuntimeInputFiles,
+  isCelestiaStack,
+  preflightCelestiaStack,
+  probeCelestiaStack,
+} from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import {
+  committeeExpectation,
   generateDaServices,
-  stackDaReaderGrantSql,
+  grantDaPublicReaders,
   writePrivateEnv,
 } from "./da-services.js";
 import { stackPaths } from "./deployment.js";
@@ -74,6 +82,9 @@ export async function runtimeInputDigest(processes: StackProcesses) {
     config.watcher.processTemplate,
     ...(config.watcher.releaseInput ? [config.watcher.releaseInput] : []),
     ...publicRuntimeInputs(config),
+    ...(isCelestiaStack(config)
+      ? celestiaRuntimeInputFiles(processes.env)
+      : []),
   ]) {
     const bytes = await readFile(path).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return Buffer.from("absent");
@@ -89,26 +100,14 @@ export const servicesDirectory = (processes: StackProcesses) =>
   join(processes.config.runDirectory, "services");
 /** Host node commands use the generated producer manifest, also after a resume skips generation. */
 export function restoreRuntimeEnvironment(processes: StackProcesses) {
+  if (isCelestiaStack(processes.config)) {
+    delete processes.env.MIDGARD_DEPLOYMENT_MANIFEST_PATH;
+    return;
+  }
   processes.env.MIDGARD_DEPLOYMENT_MANIFEST_PATH = join(
     servicesDirectory(processes),
     "producer.json",
   );
-}
-/**
- * The deployment fingerprint (the hub-oracle policy id) and committee peer ids
- * by signer index, from the generated committee manifest.
- */
-async function committeeExpectation(processes: StackProcesses) {
-  const committee = (await readJsonIfPresent(
-    join(servicesDirectory(processes), "committee-0.json"),
-  )) as {
-    deployment: { fingerprint: string };
-    da_committee: { members: { signer_index: number; peer_id: string }[] };
-  };
-  const peerIds: string[] = [];
-  for (const member of committee.da_committee.members)
-    peerIds[member.signer_index] = member.peer_id;
-  return { hubOraclePolicyId: committee.deployment.fingerprint, peerIds };
 }
 /**
  * The node's container environment. Every stack-only secret uses the STACK_
@@ -122,18 +121,26 @@ export function nodeEnvironment(
   ownerSha256: string,
 ) {
   const { config, env } = processes;
-  const nodeEnv = {
+  const celestia = isCelestiaStack(config);
+  const nodeEnv: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(env).map(([key, value]) => [
         key,
         key.startsWith("STACK_") ? "" : value,
       ]),
     ),
-    DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
+    ...(celestia
+      ? {
+          MIDGARD_DEPLOYMENT_MANIFEST_PATH: "",
+          ...celestiaContainerOverlay(env, "publish").env,
+        }
+      : {
+          DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
+          MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/app/stack/producer.json",
+        }),
     MIN_QUEUE_LENGTH_FOR_MERGING: "1",
     POSTGRES_HOST: "postgres",
     POSTGRES_PORT: "5432",
-    MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/app/stack/producer.json",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH:
       "/app/deploymentInfo/contract-deployment-info.json",
     MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner",
@@ -146,67 +153,83 @@ export function nodeEnvironment(
 }
 /**
  * The testing node's Compose services in the generated services file: the
- * locally built node, reading node.env, with the producer
- * manifest and the in-stack Cardano node's socket and configuration.
+ * locally built node, reading node.env, with the producer manifest (or Celestia
+ * token mounts) and the in-stack Cardano node's socket and configuration.
  */
 export async function stackNodeServices(
   processes: StackProcesses,
-  input: { envFile: unknown; producer: string },
+  input: { envFile: unknown; producer?: string },
 ) {
   const { volumes } = containerNativeLedger(processes);
+  const celestia = isCelestiaStack(processes.config)
+    ? celestiaContainerOverlay(processes.env, "publish")
+    : undefined;
+  const labelFiles = [
+    ...(input.producer ? [input.producer] : []),
+    ...(celestia?.labelFiles ?? []),
+  ];
   return {
     "midgard-node": {
       env_file: input.envFile,
-      labels: await mountedFilesLabels([input.producer]),
-      volumes: [`${input.producer}:/app/stack/producer.json:ro`, ...volumes],
+      ...(labelFiles.length > 0
+        ? { labels: await mountedFilesLabels(labelFiles) }
+        : {}),
+      volumes: [
+        ...(input.producer
+          ? [`${input.producer}:/app/stack/producer.json:ro`]
+          : []),
+        ...(celestia?.volumes.map((v) => `${v.source}:${v.target}:ro`) ?? []),
+        ...volumes,
+      ],
     },
   };
 }
 /** One read of every service's readiness; undefined while any is not ready. */
 async function runtimeReadinessReader(processes: StackProcesses) {
   const runtime = await readRuntimeConfiguration(processes);
-  const committee = await committeeExpectation(processes);
-  const hubOraclePolicyId = deploymentManifestHubOraclePolicyId(
-    (await readJsonIfPresent(
-      stackPaths(processes).manifest,
-    )) as DeploymentManifest,
-  );
+  const committeeDa = isCelestiaStack(processes.config)
+    ? undefined
+    : processes.config.da;
+  const committee = committeeDa
+    ? await committeeExpectation(servicesDirectory(processes))
+    : undefined;
+  const manifest = (await readJsonIfPresent(
+    stackPaths(processes).manifest,
+  )) as DeploymentManifest;
+  const hubOraclePolicyId = deploymentManifestHubOraclePolicyId(manifest);
   return async () => {
     // An unready node answers 503 and still says why (see nodeIsReady).
-    const node = (await getReadiness(`${processes.config.endpoint}/readyz`)) as
-      | {
-          ready?: boolean;
-          reasons?: unknown[];
-          settlement?: { state?: string };
-        }
-      | undefined;
-    const watcher = (await getJson(
-      `${runtime.operationsEndpoint}/v1/status`,
-    )) as
-      | {
-          liveness?: string;
-          readiness?: string;
-          readinessReasons?: unknown[];
-        }
-      | undefined;
-    const committees = await Promise.all(
-      processes.config.da.members.map((_, index) =>
-        getJson(
-          `http://127.0.0.1:${processes.config.da.ports.committeeApiBase + index}/readyz`,
-        ),
-      ),
-    );
+    const node = await getReadiness(`${processes.config.endpoint}/readyz`);
+    const watcher = await getJson(`${runtime.operationsEndpoint}/v1/status`);
+    const celestiaProbe = committeeDa
+      ? undefined
+      : await probeCelestiaStack(processes, manifest);
+    const committees = committeeDa
+      ? await Promise.all(
+          committeeDa.members.map((_, index) =>
+            getJson(
+              `http://127.0.0.1:${committeeDa.ports.committeeApiBase + index}/readyz`,
+            ),
+          ),
+        )
+      : [];
     if (
       !stackIsReady({
         node,
         watcher,
         committees,
         hubOraclePolicyId,
-        committeePeerIds: committee.peerIds,
+        committeePeerIds: committee?.peerIds ?? [],
+        celestiaReady: celestiaProbe?.ok,
       })
     )
       return undefined;
-    return { node, watcher, committees };
+    return {
+      node,
+      watcher,
+      committees,
+      ...(celestiaProbe === undefined ? {} : { celestia: celestiaProbe }),
+    };
   };
 }
 export async function confirmRuntimeReadiness(processes: StackProcesses) {
@@ -245,42 +268,54 @@ export function runtimeSteps(processes: StackProcesses): StackStep[] {
       },
       execute: async () => {
         const inputDigest = await runtimeInputDigest(processes);
-        const da = await generateDaServices(processes);
-        const member = (await readJsonIfPresent(
-          join(da.directory, "committee-0.json"),
-        )) as { public_retained_da: { announce_multiaddrs: string[] } };
+        const celestia = isCelestiaStack(processes.config);
+        let directory: string;
+        let daServices: Record<string, unknown> = {};
+        let daVolumes: Record<string, Record<string, unknown>> = {};
+        let producer: string | undefined;
+        let publicDaMultiaddr: string | undefined;
+        if (celestia) {
+          directory = servicesDirectory(processes);
+          await mkdir(directory, { recursive: true, mode: 0o700 });
+        } else {
+          const da = await generateDaServices(processes);
+          directory = da.directory;
+          daServices = da.services;
+          daVolumes = { "da-postgres-data": {}, ...da.volumes };
+          producer = da.producer;
+          const member = (await readJsonIfPresent(
+            join(directory, "committee-0.json"),
+          )) as { public_retained_da: { announce_multiaddrs: string[] } };
+          publicDaMultiaddr = member.public_retained_da.announce_multiaddrs[0]!;
+        }
         const watcher = await generateWatcherServices(
           processes,
-          member.public_retained_da.announce_multiaddrs[0]!,
+          publicDaMultiaddr,
         );
-        const nodeEnvPath = join(da.directory, "node.env");
+        const nodeEnvPath = join(directory, "node.env");
         // The services step writes node.env once, with the owner pin of the image it built.
         const nodeEnvFile = [{ path: nodeEnvPath, required: false }];
-        const compose = join(da.directory, "compose.json");
+        const compose = join(directory, "compose.json");
         // A preprod-public node runs its release image with mounted secrets and TLS.
         const publicNode =
           processes.config.public === undefined
             ? undefined
             : await publicNodeServices(processes, {
-                servicesDirectory: da.directory,
+                servicesDirectory: directory,
                 envFile: nodeEnvFile,
-                producer: da.producer,
+                producer,
               });
         await writeDurableJson(compose, {
           services: {
-            ...da.services,
+            ...daServices,
             ...watcher.services,
             ...(publicNode?.services ??
               (await stackNodeServices(processes, {
                 envFile: nodeEnvFile,
-                producer: da.producer,
+                producer,
               }))),
           },
-          volumes: {
-            "da-postgres-data": {},
-            ...da.volumes,
-            ...watcher.volumes,
-          },
+          volumes: { ...daVolumes, ...watcher.volumes },
           ...(publicNode === undefined
             ? {}
             : { networks: publicNode.networks }),
@@ -294,9 +329,11 @@ export function runtimeSteps(processes: StackProcesses): StackStep[] {
           inputDigest,
           compose,
           operationsEndpoint: watcher.operationsEndpoint,
-          committeeServices: processes.config.da.members.map(
-            (_, index) => `da-committee-${index}`,
-          ),
+          committeeServices: celestia
+            ? []
+            : processes.config.da.members.map(
+                (_, index) => `da-committee-${index}`,
+              ),
           ...(publicNode === undefined
             ? {}
             : { publicServices: publicNode.startServices }),
@@ -349,13 +386,14 @@ export function runtimeSteps(processes: StackProcesses): StackStep[] {
       execute: async () => {
         const runtime = await readRuntimeConfiguration(processes);
         const isPublic = processes.config.public !== undefined;
+        const celestia = isCelestiaStack(processes.config);
         // A preprod-public node runs the release image the prerequisites pulled.
         await processes.compose(
           "services-build",
           [
             "build",
             ...(isPublic ? [] : ["midgard-node"]),
-            "da-committee-0",
+            ...(celestia ? [] : ["da-committee-0"]),
             "watcher",
           ],
           runtime.compose,
@@ -373,77 +411,60 @@ export function runtimeSteps(processes: StackProcesses): StackStep[] {
           join(servicesDirectory(processes), "node.env"),
           isPublic ? await publicNodeEnvironment(processes, nodeEnv) : nodeEnv,
         );
-        await processes.compose(
-          "da-database-start",
-          ["up", "-d", "--wait", "da-postgres"],
-          runtime.compose,
-        );
-        // The committee checks its own submitter wallet once its L1 follower
-        // has created its store and seeded the wallet; nothing reads those
-        // facts before it runs.
-        await processes.compose(
-          "committee-start",
-          ["up", "-d", ...runtime.committeeServices],
-          runtime.compose,
-        );
-        const expected = await committeeExpectation(processes);
-        await poll(
-          "committee readiness",
-          processes.config.timeoutMs,
-          async () => {
-            const ready = await Promise.all(
-              runtime.committeeServices.map((_, index) =>
-                getReadiness(
-                  `http://127.0.0.1:${processes.config.da.ports.committeeApiBase + index}/readyz`,
-                ),
-              ),
-            );
-            ready.forEach((value, index) => {
-              const reason = committeeStopReason(value);
-              if (reason !== undefined)
-                throw new Error(
-                  `${runtime.committeeServices[index]} cannot become ready by waiting: ${reason}, then run e2e-stack again`,
-                );
-            });
-            return ready.every((value, index) =>
-              committeeIsReady(value, index, expected),
-            )
-              ? ready
-              : undefined;
-          },
-        );
-        // The committee nodes have created their tables, so the public reader
-        // can be granted exactly the two it serves, and only then started.
-        // Signer indexes, and so the member databases, are 0..n-1.
-        for (const signerIndex of processes.config.da.members.keys())
+        if (isCelestiaStack(processes.config)) {
+          await preflightCelestiaStack(processes);
+        } else {
+          const committeeApiBase = processes.config.da.ports.committeeApiBase;
           await processes.compose(
-            `public-reader-grant-${signerIndex}`,
-            [
-              "exec",
-              "-T",
-              "da-postgres",
-              "psql",
-              "-v",
-              "ON_ERROR_STOP=1",
-              "-U",
-              "midgard_da_writer",
-              "-d",
-              `midgard_da_${signerIndex}`,
-              "-c",
-              stackDaReaderGrantSql(signerIndex),
-            ],
+            "da-database-start",
+            ["up", "-d", "--wait", "da-postgres"],
             runtime.compose,
           );
-        await processes.compose(
-          "public-reader-start",
-          ["up", "-d", "public-retained-da"],
-          runtime.compose,
-        );
-        await preflightProducerTransport(
-          processes,
-          servicesDirectory(processes),
-          runtime.compose,
-        );
+          await processes.compose(
+            "committee-start",
+            ["up", "-d", ...runtime.committeeServices],
+            runtime.compose,
+          );
+          const expected = await committeeExpectation(
+            servicesDirectory(processes),
+          );
+          await poll(
+            "committee readiness",
+            processes.config.timeoutMs,
+            async () => {
+              const ready = await Promise.all(
+                runtime.committeeServices.map((_, index) =>
+                  getReadiness(
+                    `http://127.0.0.1:${committeeApiBase + index}/readyz`,
+                  ),
+                ),
+              );
+              ready.forEach((value, index) => {
+                const reason = committeeStopReason(value);
+                if (reason !== undefined)
+                  throw new Error(
+                    `${runtime.committeeServices[index]} cannot become ready by waiting: ${reason}, then run e2e-stack again`,
+                  );
+              });
+              return ready.every((value, index) =>
+                committeeIsReady(value, index, expected),
+              )
+                ? ready
+                : undefined;
+            },
+          );
+          await grantDaPublicReaders(processes, runtime.compose);
+          await processes.compose(
+            "public-reader-start",
+            ["up", "-d", "public-retained-da"],
+            runtime.compose,
+          );
+          await preflightProducerTransport(
+            processes,
+            servicesDirectory(processes),
+            runtime.compose,
+          );
+        }
         await processes.compose(
           "runtime-start",
           [

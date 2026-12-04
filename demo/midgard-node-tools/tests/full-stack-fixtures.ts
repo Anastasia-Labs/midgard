@@ -6,8 +6,8 @@ import { formatL1Origin, type L1Origin } from "@al-ft/midgard-core/l1-origin";
 import { entropyToMnemonic } from "bip39";
 
 import {
+  type CommitteeStackConfig,
   parseStackConfig,
-  type StackConfig,
 } from "../src/full-stack/config.js";
 import { StackProcesses } from "../src/full-stack/process.js";
 import type { DerivedL1Origin } from "../src/l1-origin.js";
@@ -102,10 +102,13 @@ export async function stackFixture(
     configDirectory: join(directory, "run/watcher"),
   });
   edit(sample, directory);
-  return { directory, config: parseStackConfig(sample) };
+  return {
+    directory,
+    config: parseStackConfig(sample) as CommitteeStackConfig,
+  };
 }
 /** Distinct keys for every configured secret, as a valid stack environment has. */
-export function stackEnvironment(config: StackConfig) {
+export function stackEnvironment(config: CommitteeStackConfig) {
   const env: Record<string, string> = {
     DA_THRESHOLD: String(config.da.members.length),
     DA_COSIGNER_SEED_PHRASE: entropyToMnemonic("ff".repeat(16)),

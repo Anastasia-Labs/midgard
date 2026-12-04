@@ -46,7 +46,9 @@ checkout whose `.env`, `logs/`, and `dist/index.js` a command should use.
 Run `pnpm --dir demo/midgard-node-tools run e2e-stack --config /absolute/path/stack.json`
 from the repository root. It saves confirmed progress, resumes the deployment,
 starts the existing Compose stack and checks deposits, transfers and automatic
-withdrawal payments. See [configuration and recovery](docs/PREPROD_STACK.md).
+withdrawal payments (supporting both `committee-v1` and Celestia Mocha
+`celestia-v1` via `config/preprod-celestia-mocha-stack.example.json`). See
+[configuration and recovery](docs/PREPROD_STACK.md).
 This is the only live acceptance flow; the operating runbook is
 `.agents/skills/midgard-e2e-acceptance` at the repository root.
 

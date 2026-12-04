@@ -25,6 +25,7 @@ import {
   signDeploymentRelease,
   SIGNED_RELEASE_FILES,
 } from "../sign-deployment-release.js";
+import { celestiaContainerOverlay, isCelestiaStack } from "./celestia.js";
 import { composeYaml, mountedFilesLabels, override } from "./compose-yaml.js";
 import type { StackConfig } from "./config.js";
 import { stackPaths } from "./deployment.js";
@@ -98,7 +99,9 @@ async function writePublicRoles(processes: StackProcesses) {
           ...node,
           ports: override([
             `${loopback}\${MIDGARD_NODE_METRICS_HOST_PORT:-9464}:9464`,
-            `${loopback}\${MIDGARD_NODE_DA_HOST_PORT:-39002}:39002`,
+            ...(isCelestiaStack(config)
+              ? []
+              : [`${loopback}\${MIDGARD_NODE_DA_HOST_PORT:-39002}:39002`]),
           ]),
         },
         postgres: {
@@ -301,7 +304,11 @@ export async function writePublicNodeConfig(
       ...Object.fromEntries(
         PUBLIC_NODE_SECRET_NAMES.map((name) => [name, env[name]!]),
       ),
-      DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
+      ...(isCelestiaStack(config)
+        ? {}
+        : {
+            DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
+          }),
     }),
     { mode: 0o600 },
   );
@@ -373,7 +380,7 @@ const publicHttpSocketDirectory = (servicesDirectory: string) =>
  */
 export async function publicNodeServices(
   processes: StackProcesses,
-  input: { servicesDirectory: string; envFile: unknown; producer: string },
+  input: { servicesDirectory: string; envFile: unknown; producer?: string },
 ) {
   const { config, env } = processes;
   const inputs = config.public!;
@@ -383,12 +390,16 @@ export async function publicNodeServices(
   await chmod(socketDirectory, 0o700);
   const socketMount = `${socketDirectory}:${CONTAINER.httpSocketDirectory}`;
   const peerRoute = l2PeerRoute(config);
+  const celestia = isCelestiaStack(config)
+    ? celestiaContainerOverlay(env, "publish")
+    : undefined;
   const volumes = [
     `${publicNodeConfigPath(input.servicesDirectory)}:${CONTAINER.config}:ro`,
     `${inputs.trustRootsFile}:${CONTAINER.trustRoots}:ro`,
     `${inputs.releaseDirectory}:${CONTAINER.release}:ro`,
     `${ledger.socketDirectory}:/ipc:ro`,
     `${ledger.directory}:/cardano-config:ro`,
+    ...(celestia?.volumes.map((v) => `${v.source}:${v.target}:ro`) ?? []),
   ];
   // Written here so its digest labels the node: a changed secret or DA
   // identity recreates the container.
@@ -397,11 +408,14 @@ export async function publicNodeServices(
     "midgard-node": {
       env_file: input.envFile,
       labels: await mountedFilesLabels([
-        input.producer,
+        ...(input.producer === undefined ? [] : [input.producer]),
         publicNodeConfigPath(input.servicesDirectory),
+        ...(celestia?.labelFiles ?? []),
       ]),
       volumes: [
-        `${input.producer}:/app/stack/producer.json:ro`,
+        ...(input.producer === undefined
+          ? []
+          : [`${input.producer}:/app/stack/producer.json:ro`]),
         ...volumes,
         socketMount,
       ],

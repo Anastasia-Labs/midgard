@@ -9,6 +9,7 @@ import {
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { requireCommitteeDa } from "../src/full-stack/celestia.js";
 import { stackPaths } from "../src/full-stack/deployment.js";
 import {
   checkFreshReleaseInput,
@@ -341,7 +342,7 @@ describe("public-release step", () => {
     );
     // The retained DA is announced at the stack's public DNS name, and the
     // watcher dials exactly that.
-    const port = config.da.ports.retainedTransport;
+    const port = requireCommitteeDa(config).ports.retainedTransport;
     const committee = JSON.parse(
       await readFile(
         join(config.runDirectory, "services/committee-0.json"),

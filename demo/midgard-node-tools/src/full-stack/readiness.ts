@@ -85,6 +85,8 @@ export function stackIsReady(input: {
   committees: unknown[];
   hubOraclePolicyId: string;
   committeePeerIds: readonly string[];
+  /** When set, verifies Celestia RPC readiness instead of DA committee services. */
+  celestiaReady?: boolean | undefined;
 }) {
   const watcher = input.watcher as
     | {
@@ -95,6 +97,17 @@ export function stackIsReady(input: {
         launchScope?: { complete?: boolean };
       }
     | undefined;
+  const daReady =
+    input.celestiaReady !== undefined
+      ? input.celestiaReady === true
+      : input.committees.length > 0 &&
+        input.committees.length === input.committeePeerIds.length &&
+        input.committees.every((value, index) =>
+          committeeIsReady(value, index, {
+            hubOraclePolicyId: input.hubOraclePolicyId,
+            peerIds: input.committeePeerIds,
+          }),
+        );
   return (
     nodeIsReady(input.node) &&
     watcher?.liveness === "live" &&
@@ -102,13 +115,6 @@ export function stackIsReady(input: {
     watcher.readinessReasons?.length === 0 &&
     watcher.hubOraclePolicyId === input.hubOraclePolicyId &&
     watcher.launchScope?.complete === true &&
-    input.committees.length > 0 &&
-    input.committees.length === input.committeePeerIds.length &&
-    input.committees.every((value, index) =>
-      committeeIsReady(value, index, {
-        hubOraclePolicyId: input.hubOraclePolicyId,
-        peerIds: input.committeePeerIds,
-      }),
-    )
+    daReady
   );
 }

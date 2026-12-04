@@ -28,6 +28,7 @@ import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 import { midgardContractsFromDeploymentManifest } from "mg-sequencer/services/midgard-contracts.midgard-contracts-from-deployment-manifest";
 
 import { l1KupmiosEnvironment } from "../../src/environment.js";
+import { requireCommitteeDa } from "../../src/full-stack/celestia.js";
 import { loadStackConfig } from "../../src/full-stack/config.js";
 import { stackPaths } from "../../src/full-stack/deployment.js";
 import {
@@ -440,6 +441,7 @@ export const openStackJourneyContext = async (
   );
   operatorLucid.selectWallet.fromSeed(accounts.operator.seedPhrase);
   publisherLucid.selectWallet.fromSeed(accounts.funding.seedPhrase);
+  const committeeDa = requireCommitteeDa(config);
   const daProducerManifest = await readStackDaProducerManifest({
     manifestPath: stackDaProducerManifestPath(config.runDirectory),
     operatorKey: {
@@ -447,8 +449,8 @@ export const openStackJourneyContext = async (
       source: requiredSeed(env, STACK_JOURNEY_DA_PRODUCER_KEY_ENV),
     },
     honestProducerKey: {
-      name: config.da.producerTransportEnv,
-      source: requiredSeed(env, config.da.producerTransportEnv),
+      name: committeeDa.producerTransportEnv,
+      source: requiredSeed(env, committeeDa.producerTransportEnv),
     },
   });
   await mkdir(layout.directory, { recursive: true, mode: 0o700 });

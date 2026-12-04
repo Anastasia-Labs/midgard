@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { parse } from "dotenv";
 
+import { isCelestiaStack } from "./celestia.js";
 import {
   configureHostNativeLedger,
   nativeLedgerPaths,
@@ -54,6 +55,7 @@ async function buildStackPrograms(processes: StackProcesses) {
     "@al-ft/lucid-midgard",
     "@al-ft/l1-node-transport",
     "@al-ft/midgard-core",
+    "@al-ft/midgard-da",
     "@al-ft/midgard-mpf-native",
     "@al-ft/midgard-sdk",
     "@al-ft/midgard-validation",
@@ -126,10 +128,13 @@ export async function prepareStackPrerequisites(processes: StackProcesses) {
     }),
   );
   const { walletFromSeed } = await import("@lucid-evolution/lucid");
-  for (const [role, key] of [
-    ["prover", "WATCHER_PROVER_KEY_FILE"],
-    ["availability", "WATCHER_AVAILABILITY_KEY_FILE"],
-  ]) {
+  const watcherWalletPairs = isCelestiaStack(processes.config)
+    ? [["prover", "WATCHER_PROVER_KEY_FILE"]]
+    : [
+        ["prover", "WATCHER_PROVER_KEY_FILE"],
+        ["availability", "WATCHER_AVAILABILITY_KEY_FILE"],
+      ];
+  for (const [role, key] of watcherWalletPairs) {
     const actual = await loadWatcherSecretText({
       kind: "file",
       path: watcherEnv[key!]!,

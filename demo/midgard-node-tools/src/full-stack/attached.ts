@@ -15,6 +15,7 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
 import { assertStackReleaseSigned } from "./attached-public.js";
+import { requireCommitteeDa } from "./celestia.js";
 import { composeYaml, override } from "./compose-yaml.js";
 import { writePrivateEnv } from "./da-services.js";
 import {
@@ -267,12 +268,12 @@ function attachedConfigurationStep(processes: StackProcesses): StackStep {
     },
     execute: async () => {
       const { config, env } = processes;
+      const producerTransportEnv =
+        requireCommitteeDa(config).producerTransportEnv;
       const inputDigest = await attachedInputDigest(processes);
       const directory = servicesDirectory(processes);
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      const { peerId } = await loadDaLibp2pIdentity(
-        env[config.da.producerTransportEnv]!,
-      );
+      const { peerId } = await loadDaLibp2pIdentity(env[producerTransportEnv]!);
       for (const [name, port] of [
         ["producer.json", undefined],
         ["producer-host.json", Number(env.MIDGARD_NODE_DA_HOST_PORT ?? 39002)],
@@ -287,7 +288,7 @@ function attachedConfigurationStep(processes: StackProcesses): StackStep {
         );
         if (source.runtime_topology.producer_peer_id === peerId)
           throw new Error(
-            `${config.da.producerTransportEnv} is the stack's own producer identity; give this node its own`,
+            `${producerTransportEnv} is the stack's own producer identity; give this node its own`,
           );
         await writeTextFileAtomic(
           join(directory, name),

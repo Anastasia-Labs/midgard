@@ -22,9 +22,9 @@ export type PublicStackInputs = {
   ingressHostPort: number | null;
   /**
    * The public DNS name the stack's retained DA is announced at (/dns4), on
-   * the DA retained-transport port; it must resolve to this host.
+   * the DA retained-transport port; it must resolve to this host. Absent under `celestia-v1`.
    */
-  retainedDaHost: string;
+  retainedDaHost?: string;
 };
 
 const PATH_KEYS = [
@@ -44,17 +44,34 @@ export const PUBLIC_INPUT_KEYS = [
   "retainedDaHost",
 ] as const;
 
-export function parsePublicStackInputs(value: unknown): PublicStackInputs {
+export function parsePublicStackInputs(
+  value: unknown,
+  options: { readonly celestia?: boolean } = {},
+): PublicStackInputs {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("public must be an object");
   const input = value as Record<string, unknown>;
-  if (!Object.prototype.hasOwnProperty.call(input, "retainedDaHost"))
+  const hasRetained = Object.prototype.hasOwnProperty.call(
+    input,
+    "retainedDaHost",
+  );
+  if (options.celestia === true) {
+    if (hasRetained)
+      throw new Error(
+        "public.retainedDaHost belongs only to committee-v1 stacks; remove it for celestia-v1",
+      );
+  } else if (!hasRetained) {
     throw new Error(
       "public.retainedDaHost is required: the public DNS name the stack's retained DA is announced at",
     );
-  if (Object.keys(input).sort().join() !== [...PUBLIC_INPUT_KEYS].sort().join())
+  }
+  const expectedKeys =
+    options.celestia === true
+      ? [...PATH_KEYS, "ingressHostPort"]
+      : [...PUBLIC_INPUT_KEYS];
+  if (Object.keys(input).sort().join() !== [...expectedKeys].sort().join())
     throw new Error(
-      `public needs exactly these fields: ${PUBLIC_INPUT_KEYS.join(", ")}`,
+      `public needs exactly these fields: ${expectedKeys.join(", ")}`,
     );
   const paths = Object.fromEntries(
     PATH_KEYS.map((key) => {
@@ -73,6 +90,7 @@ export function parsePublicStackInputs(value: unknown): PublicStackInputs {
       port > 65535)
   )
     throw new Error("public.ingressHostPort must be a TCP port or null");
+  if (options.celestia === true) return { ...paths, ingressHostPort: port };
   const host = input.retainedDaHost;
   // The watcher dials it as /dns4: a public name, never an address.
   if (

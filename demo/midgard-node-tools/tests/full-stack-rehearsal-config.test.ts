@@ -4,6 +4,7 @@ import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { entropyToMnemonic } from "bip39";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { requireCommitteeDa } from "../src/full-stack/celestia.js";
 import { loadStackConfig } from "../src/full-stack/config.js";
 import { removeConfigFixtures } from "./full-stack-config.fixtures.js";
 import {
@@ -67,6 +68,8 @@ describe("a preprod-rehearsal stack takes the public route", () => {
     value.config.da.admittedProducers = [operator2];
     await value.writeConfig();
     const loaded = await loadStackConfig(value.path);
-    expect(loaded.config.da.admittedProducers).toEqual([operator2]);
+    expect(requireCommitteeDa(loaded.config).admittedProducers).toEqual([
+      operator2,
+    ]);
   });
 });

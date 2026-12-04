@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import { paymentCredentialOf, walletFromSeed } from "@lucid-evolution/lucid";
 import { entropyToMnemonic } from "bip39";
 
-import { parseStackConfig } from "../src/full-stack/config.js";
+import {
+  type CommitteeStackConfig,
+  parseStackConfig,
+} from "../src/full-stack/config.js";
 
 const operatorCompose = fileURLToPath(
   new URL("../../mg-sequencer/scripts/operator-compose.mjs", import.meta.url),
@@ -76,7 +79,7 @@ export async function configFixture(example = "preprod-stack.example.json") {
     fundingProfiles: [] as unknown[],
   };
   await writeFile(sample.watcher.releaseInput, JSON.stringify(release));
-  const config = parseStackConfig(sample);
+  const config = parseStackConfig(sample) as CommitteeStackConfig;
   const env: Record<string, string> = {
     NETWORK: "Preprod",
     MIDGARD_DEPLOYMENT_PROFILE: "preprod-testing",

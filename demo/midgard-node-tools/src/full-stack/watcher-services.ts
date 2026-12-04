@@ -11,6 +11,7 @@ import {
 } from "mg-challenger";
 
 import { buildWatcherConfig } from "../watcher-config.js";
+import { celestiaContainerOverlay, isCelestiaStack } from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import { localUrl } from "./config.js";
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
@@ -22,9 +23,10 @@ import { prepareStackRelease } from "./release.js";
 /** Release signatures and measured funding profiles are inputs, never fabricated. */
 export async function generateWatcherServices(
   processes: StackProcesses,
-  publicDaMultiaddr: string,
+  publicDaMultiaddr?: string,
 ) {
   const { watcher } = processes.config;
+  const celestia = isCelestiaStack(processes.config);
   if (
     !resolve(watcher.configDirectory).startsWith(
       `${resolve(processes.config.runDirectory)}/`,
@@ -42,11 +44,14 @@ export async function generateWatcherServices(
   // Refuses a release whose signature covers another deployment manifest.
   await prepareStackRelease(processes);
   const env = parse(await readFile(watcher.composeEnvFile));
-  for (const key of [
-    "WATCHER_ROLLBACK_KEY_FILE",
-    "WATCHER_PROVER_KEY_FILE",
-    "WATCHER_AVAILABILITY_KEY_FILE",
-  ])
+  const requiredKeys = celestia
+    ? ["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"]
+    : [
+        "WATCHER_ROLLBACK_KEY_FILE",
+        "WATCHER_PROVER_KEY_FILE",
+        "WATCHER_AVAILABILITY_KEY_FILE",
+      ];
+  for (const key of requiredKeys)
     if (!env[key])
       throw new Error(`Missing ${key} in watcher Compose environment`);
   await mkdir(watcher.configDirectory, { recursive: true, mode: 0o700 });
@@ -59,11 +64,11 @@ export async function generateWatcherServices(
     templateInput,
     {
       genesisIdentitySha256,
-      publicDaMultiaddr,
+      ...(celestia ? {} : { publicDaMultiaddr: publicDaMultiaddr! }),
       // The origin step restored the run's origin before this step runs.
       l1Origin: runL1Origin(processes.env),
-      // A public stack's watcher dials its retained DA's public name.
-      stackLoopbackPeers: processes.config.public === undefined,
+      // A public stack's watcher dials its retained DA's public name; celestia-v1 has no peers.
+      stackLoopbackPeers: !celestia && processes.config.public === undefined,
     },
   );
   localUrl(processConfig.operationsEndpoint);
@@ -73,6 +78,9 @@ export async function generateWatcherServices(
   ];
   await writeDurableJson(generated[0]!, input);
   await writeDurableJson(generated[1]!, input.watcherConfig);
+  const celestiaOverlay = celestia
+    ? celestiaContainerOverlay(processes.env, "read")
+    : undefined;
   const source = await renderWatcherCompose(processes, {
     env,
     operationsEndpoint: processConfig.operationsEndpoint,
@@ -82,28 +90,32 @@ export async function generateWatcherServices(
   const service = source.services.watcher!;
   service.labels = {
     ...service.labels,
-    ...(await mountedFilesLabels(generated)),
+    ...(await mountedFilesLabels([
+      ...generated,
+      ...(celestiaOverlay?.labelFiles ?? []),
+    ])),
   };
   return { ...source, operationsEndpoint: processConfig.operationsEndpoint };
 }
 
 /**
  * The stack watcher's process configuration: the operator template (as read
- * from its file), bound to this run's genesis, retained-DA peer and L1
- * origin. `input` is what to write, and `config` is the watcher's own parse
- * of it. The parse adds derived fields (a peer's id) that the watcher refuses
- * when it reads them back, so only `input` is ever written.
+ * from its file), bound to this run's genesis, retained-DA peer (or `celestia-v1`
+ * with `da.peers: []`) and L1 origin. `input` is what to write, and `config` is
+ * the watcher's own parse of it. The parse adds derived fields (a peer's id)
+ * that the watcher refuses when it reads them back, so only `input` is ever written.
  */
 export function stackWatcherProcessConfig(
   templateInput: unknown,
   run: {
     genesisIdentitySha256: string;
-    publicDaMultiaddr: string;
+    publicDaMultiaddr?: string;
     l1Origin: L1Origin | undefined;
     stackLoopbackPeers: boolean;
   },
 ) {
   const base = parseWatcherProcessConfig(templateInput).watcherConfig;
+  const celestia = run.publicDaMultiaddr === undefined;
   const { input } = buildWatcherConfig(
     { WATCHER_CONFIG_SCHEMA_VERSION, parseWatcherConfig },
     {
@@ -118,18 +130,31 @@ export function stackWatcherProcessConfig(
       },
       origin: run.l1Origin,
       finalityDepth: base.l1.finality.depth,
-      daPeers: [
-        { identity: "public-retained-da", multiaddr: run.publicDaMultiaddr },
-      ],
-      stackLoopbackPeers: run.stackLoopbackPeers,
+      ...(celestia
+        ? { daScheme: "celestia-v1" as const, daPeers: [] }
+        : {
+            daPeers: [
+              {
+                identity: "public-retained-da",
+                multiaddr: run.publicDaMultiaddr!,
+              },
+            ],
+          }),
+      stackLoopbackPeers: celestia ? false : run.stackLoopbackPeers,
       storagePath: base.storage.path,
       rollbackAuthorityKeySource: base.storage.rollbackAuthorityKeySource,
       proverKeySource: base.proverWallet.keySource,
       limits: base,
     },
   );
+  const rawTemplate = templateInput as Record<string, unknown>;
+  const processBase = celestia
+    ? Object.fromEntries(
+        Object.entries(rawTemplate).filter(([key]) => key !== "availability"),
+      )
+    : rawTemplate;
   const processInput = {
-    ...(templateInput as Record<string, unknown>),
+    ...processBase,
     watcherConfig: input,
   };
   return {
@@ -162,17 +187,22 @@ export async function renderWatcherCompose(
   },
 ) {
   const { config } = processes;
+  const celestia = isCelestiaStack(config);
   const ports = {
     WATCHER_OPERATIONS_PORT: explicitPort(input.operationsEndpoint),
   };
   const taken = [
     Number(new URL(config.endpoint).port),
-    config.da.ports.database,
-    config.da.ports.retainedTransport,
-    ...config.da.members.flatMap((_, index) => [
-      config.da.ports.committeeApiBase + index,
-      config.da.ports.committeeTransportBase + index,
-    ]),
+    ...(celestia
+      ? []
+      : [
+          config.da.ports.database,
+          config.da.ports.retainedTransport,
+          ...config.da.members.flatMap((_, index) => [
+            config.da.ports.committeeApiBase + index,
+            config.da.ports.committeeTransportBase + index,
+          ]),
+        ]),
   ];
   if (taken.includes(Number(ports.WATCHER_OPERATIONS_PORT)))
     throw new Error(
@@ -194,6 +224,11 @@ export async function renderWatcherCompose(
     ],
     {
       ...input.env,
+      // compose.yaml requires WATCHER_AVAILABILITY_KEY_FILE for standalone committee-v1;
+      // under celestia-v1 we satisfy schema rendering and immediately strip the mount below.
+      ...(celestia && !input.env.WATCHER_AVAILABILITY_KEY_FILE
+        ? { WATCHER_AVAILABILITY_KEY_FILE: "/dev/null" }
+        : {}),
       MIDGARD_L1_CONFIG_DIR: input.l1Directory,
       MIDGARD_L1_IPC_DIR: ipc,
       ...ports,
@@ -206,24 +241,51 @@ export async function renderWatcherCompose(
       {
         image?: string;
         labels?: Record<string, string>;
-        volumes: { source: string; target: string; type: string }[];
+        environment?: Record<string, string>;
+        volumes: {
+          source: string;
+          target: string;
+          type: string;
+          read_only?: boolean;
+        }[];
       }
     >;
     volumes: Record<string, Record<string, unknown>>;
   };
+  const watcherService = source.services.watcher!;
+  if (celestia) {
+    watcherService.volumes = watcherService.volumes.filter(
+      (value) => value.target !== "/run/secrets/availability_key",
+    );
+  }
   const volume = (target: string) => {
-    const found = source.services.watcher!.volumes.find(
+    const found = watcherService.volumes.find(
       (value) => value.target === target,
     );
     if (!found) throw new Error(`Watcher Compose is missing ${target}`);
     return found;
   };
   // Checked equals mounted: every secret comes from the validated env file.
-  for (const [target, key] of Object.entries(SECRET_MOUNTS))
+  const requiredMounts = celestia
+    ? Object.entries(SECRET_MOUNTS).filter(
+        ([target]) => target !== "/run/secrets/availability_key",
+      )
+    : Object.entries(SECRET_MOUNTS);
+  for (const [target, key] of requiredMounts)
     if (resolve(volume(target).source) !== resolve(input.env[key]!))
       throw new Error(
         `Watcher ${target} is not ${key} from ${config.watcher.composeEnvFile}`,
       );
+  if (celestia) {
+    const overlay = celestiaContainerOverlay(processes.env, "read");
+    if (Object.keys(overlay.env).length > 0) {
+      watcherService.environment = {
+        ...watcherService.environment,
+        ...overlay.env,
+      };
+    }
+    watcherService.volumes.push(...overlay.volumes);
+  }
   for (const [target, path] of [
     [
       "/etc/midgard/watcher-process.json",

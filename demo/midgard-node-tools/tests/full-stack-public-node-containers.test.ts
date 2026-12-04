@@ -9,6 +9,7 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { requireCommitteeDa } from "../src/full-stack/celestia.js";
 import type { StackConfig } from "../src/full-stack/config.js";
 import { writePrivateEnv } from "../src/full-stack/da-services.js";
 import { publicRolesPath } from "../src/full-stack/process.js";
@@ -204,7 +205,7 @@ describe("public node containers", () => {
     processes.env.DA_LIBP2P_PRIVATE_KEY_SOURCE = daIdentity;
     const secrets = [
       ...PUBLIC_NODE_SECRET_NAMES.map((name) => processes.env[name]!),
-      processes.env[config.da.producerTransportEnv]!,
+      processes.env[requireCommitteeDa(config).producerTransportEnv]!,
       daIdentity,
       ...Object.entries(processes.env)
         .filter(([name, value]) => name.startsWith("STACK_") && value !== "")
@@ -358,7 +359,9 @@ describe("public node containers", () => {
     ]);
     // Operator-2 attaches on the host: the stack admits its producer on the loopback.
     const { peerId } = await loadDaLibp2pIdentity(`seed:${"0b".repeat(32)}`);
-    config.da.admittedProducers = [`/ip4/127.0.0.1/tcp/39012/p2p/${peerId}`];
+    requireCommitteeDa(config).admittedProducers = [
+      `/ip4/127.0.0.1/tcp/39012/p2p/${peerId}`,
+    ];
     const model = await generated();
     const node = model.services["midgard-node"]!;
     // The node dials operator-2's node by its name on the network and the
@@ -392,7 +395,7 @@ describe("public node containers", () => {
         loadDaLibp2pIdentity(`seed:${byte.repeat(32)}`),
       ),
     );
-    config.da.admittedProducers = peers.map(
+    requireCommitteeDa(config).admittedProducers = peers.map(
       ({ peerId }, index) =>
         `/ip4/127.0.0.1/tcp/${39012 + index}/p2p/${peerId}`,
     );

@@ -33,7 +33,7 @@ export async function runStackController(options: {
   const { config, env, intentDigest } =
     attached ?? (await loadStackConfig(options.config));
   // The one public input checked over the network, by --check and a full run alike.
-  if (config.public !== undefined)
+  if (config.public?.retainedDaHost !== undefined)
     await (
       await import("./public-inputs.js")
     ).assertRetainedDaHostResolves(config.public.retainedDaHost);
