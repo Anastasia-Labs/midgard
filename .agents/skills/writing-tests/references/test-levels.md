@@ -108,8 +108,9 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
   ```
 
   Several node emulator files also touch Postgres (level 5 prerequisites
-  apply). The named node lanes (`test:operator-exit:emulator`,
-  `test:tx-prep:emulator`, ...) are in `demo/mg-sequencer/package.json`.
+  apply). The named node lanes (`test:operator-exit:emulator`, ...) are in
+  `demo/mg-sequencer/package.json`; the transaction-preparation lanes
+  (`test:tx-prep:*`) are in `demo/package.json`.
 
 - **Cost:** the whole fault-proof suite took 20.5 minutes at eight forks on a
   32-CPU host on 2026-09-21 (`demo/midgard-fault-proofs/vitest.config.ts`).
