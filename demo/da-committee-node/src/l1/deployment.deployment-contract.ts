@@ -14,6 +14,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { normalizeHex } from "../utils/hex.js";
+import { isRecord } from "../utils/record.js";
 
 export type LucidNetwork = "Mainnet" | "Preprod" | "Preview" | "Custom";
 
@@ -280,9 +281,6 @@ const valueAt = (
     (current, key) => (isRecord(current) ? current[key] : undefined),
     root,
   );
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const requireExactKeys = (
   value: Record<string, unknown>,

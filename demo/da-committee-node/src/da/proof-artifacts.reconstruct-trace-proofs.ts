@@ -5,13 +5,13 @@ import { Data as LucidData } from "@lucid-evolution/lucid";
 import type { Header } from "../domain.js";
 import { normalizeHex } from "../utils/hex.js";
 import { type DaPayloadCountSet, type DaPayloadRootSet } from "./payload.js";
+import { eventKeyFingerprint } from "./payload.source-event-fingerprints.js";
 import {
   buildCountedRoot,
   type CountedRoot,
   type DataSchema,
   type DecodedRootEntry,
   decodeTypedEntries,
-  eventKeyFingerprint,
   type KeyValuePhasRoot,
   NON_MEMBERSHIP_DUMMY_VALUE,
   normalizeRoot,

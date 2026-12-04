@@ -233,9 +233,6 @@ const decodeData = <A>(hex: string, schema: DataSchema): A => {
   return value;
 };
 
-export const eventKeyFingerprint = (eventKey: SDK.EventKey): string =>
-  LucidData.to(eventKey as never, SDK.EventKeySchema as never);
-
 const canonicalizeKeyValuePhasEntries = (
   entries: readonly KeyValuePhasEntry[],
 ): readonly KeyValuePhasEntry[] => {

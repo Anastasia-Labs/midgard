@@ -58,12 +58,6 @@ export type CountRow = {
   readonly count: number | bigint | string;
 };
 
-export const timestampForPath = (date = new Date()): string =>
-  date
-    .toISOString()
-    .replaceAll(/[-:]/g, "")
-    .replace(/\.\d{3}Z$/, "Z");
-
 export const countValue = (
   value: number | bigint | string | undefined,
 ): bigint => {

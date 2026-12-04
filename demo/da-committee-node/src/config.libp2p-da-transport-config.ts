@@ -12,7 +12,6 @@ import {
   splitList,
 } from "./config.operational-provider-identity.js";
 import {
-  isRecord,
   parseLibp2pDaCommitteePeers,
   rejectLibp2pDaUrlEnvOverrides,
   rejectUrlShapedLibp2pDaConfig,
@@ -20,6 +19,7 @@ import {
 } from "./config.parse-libp2p-da-committee-peers.js";
 import type { DaCommitteeMember } from "./domain.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
+import { isRecord } from "./utils/record.js";
 
 export const libp2pDaTransportConfig = ({
   env,

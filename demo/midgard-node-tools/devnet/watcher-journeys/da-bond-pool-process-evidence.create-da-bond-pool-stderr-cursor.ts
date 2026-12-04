@@ -1,9 +1,9 @@
+import { isRecord } from "../../src/e2e/runner.parse-e2-estep.js";
 import {
   type DaBondPoolStderrEvent,
   isDaBondPoolEvent,
   NEWLINE,
 } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
-import { isRecord } from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 /**
  * Collects the pool-monitor events one node process writes to stderr.

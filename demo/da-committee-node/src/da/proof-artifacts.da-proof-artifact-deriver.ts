@@ -25,6 +25,7 @@ import {
   headerCommittedCounts,
   headerCommittedRoots,
 } from "./payload.js";
+import { eventKeyFingerprint } from "./payload.source-event-fingerprints.js";
 import {
   type DaProofArtifactDerivation,
   type DaProofArtifactDeriverOptions,
@@ -32,7 +33,6 @@ import {
   type DaProofArtifactStore,
   decodeCanonicalEventKey,
   encodeProofBundle,
-  eventKeyFingerprint,
   type ProofRootSetInput,
   rejectedProofBundleResponse,
   type VerifiedPayloadResolution,

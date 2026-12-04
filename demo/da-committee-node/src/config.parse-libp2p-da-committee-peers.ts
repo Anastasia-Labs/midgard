@@ -9,6 +9,7 @@ import {
 } from "./config.committee-config.js";
 import { optionalNonEmpty } from "./config.operational-provider-identity.js";
 import { normalizeHex } from "./utils/hex.js";
+import { isRecord } from "./utils/record.js";
 
 const LIBP2P_DA_ROLES = [
   "committee",
@@ -237,6 +238,3 @@ const normalizeMultiaddr = (
   }
   return parsed.toString();
 };
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

@@ -19,6 +19,8 @@
  * functions judge the record, so both polarities are testable without a chain.
  */
 
+import { isRecord } from "../../src/e2e/runner.parse-e2-estep.js";
+
 /** One finished process, as the adapter ran it. */
 export type DaBondPoolProcessRun = Readonly<{
   /** The full command line, program first. */
@@ -102,9 +104,6 @@ export const WITHDRAW_OUTPUT_ACTION = Object.freeze({
 type Parsed<T> =
   | Readonly<{ ok: true; value: T }>
   | Readonly<{ ok: false; error: string }>;
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The single JSON object a da-bond command prints on stdout. */
 export const parseStdoutObject = (

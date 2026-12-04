@@ -1,3 +1,4 @@
+import { isRecord } from "../../src/e2e/runner.parse-e2-estep.js";
 import {
   commandMismatches,
   daBondArgs,
@@ -6,7 +7,6 @@ import {
   type DaBondCliSubmitEvidence,
   type DaBondProcessEvidenceCheck,
   describeStatus,
-  isRecord,
   parseStatusField,
   parseStdoutObject,
   TX_HASH,

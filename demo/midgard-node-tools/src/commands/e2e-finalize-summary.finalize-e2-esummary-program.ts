@@ -22,7 +22,6 @@ import {
   isReady,
   loadStateCorrectionAcceptance,
   loadStressSummary,
-  timestampForPath,
 } from "./e2e-finalize-summary.collector-step.js";
 import { collectDbCounts } from "./e2e-finalize-summary.db-counts.js";
 import {
@@ -44,6 +43,7 @@ import {
   loadLocalAuthorityDeployment,
 } from "./e2e-state-correction-local-authority.js";
 import { reconcileStateCorrectionIndependentEvidence } from "./e2e-state-correction-reconciliation.js";
+import { timestampForPath } from "./e2e-stress-l2-throughput/runtime.js";
 
 export const finalizeE2ESummaryProgram = (
   options: FinalizeSummaryOptions,
