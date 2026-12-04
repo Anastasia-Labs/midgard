@@ -94,10 +94,14 @@ node "$TOOLS_CLI" stress-wallets:prepare \
   --count 64 \
   --lovelace-per-wallet 12000000 \
   --verify-timeout-ms 1200000 \
-  --out-dir .stress-wallets
+  --out-dir .stress-wallets \
+  --funding-wallet-seed-phrase-file "$FUNDING_SEED_FILE"
 ```
 
-`stress-wallets:prepare` reads existing wallet JSON files, creates missing files
+`stress-wallets:prepare` pays the deposits from a dedicated L1 wallet, named by
+`--funding-wallet-seed-phrase-file` (a mode-0600 file) or
+`--funding-wallet-seed-phrase-env`; it refuses the node's own wallets. It
+reads existing wallet JSON files, creates missing files
 only when `--create-missing` is passed, submits one deposit for each wallet that
 does not already have sufficient spendable L2 funding, and waits until the
 running node's `/utxos?address=...` endpoint shows each wallet funded. The node

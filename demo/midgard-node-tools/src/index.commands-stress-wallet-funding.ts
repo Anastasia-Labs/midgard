@@ -111,8 +111,11 @@ export const registerStressWalletFundingCommands = (program: Command): void => {
     )
     .option(
       "--funding-wallet-seed-phrase-env <envVar>",
-      "Environment variable containing the L1 wallet seed phrase used to submit deposits",
-      "L1_OPERATOR_SEED_PHRASE",
+      "Environment variable holding the seed phrase of the dedicated L1 wallet that submits the deposits",
+    )
+    .option(
+      "--funding-wallet-seed-phrase-file <path>",
+      "Absolute path of a mode-0600 file holding that seed phrase instead",
     )
     .option(
       "--manifest <path>",
@@ -157,7 +160,8 @@ export const registerStressWalletFundingCommands = (program: Command): void => {
         readonly outDir: string;
         readonly envPrefix: string;
         readonly network?: string;
-        readonly fundingWalletSeedPhraseEnv: string;
+        readonly fundingWalletSeedPhraseEnv?: string;
+        readonly fundingWalletSeedPhraseFile?: string;
         readonly manifest?: string;
         readonly kupoUrl: string;
         readonly ogmiosUrl: string;
@@ -169,8 +173,16 @@ export const registerStressWalletFundingCommands = (program: Command): void => {
       }) => {
         try {
           // Operator tooling: never fund stress wallets from a node wallet.
+          if (
+            (options.fundingWalletSeedPhraseEnv === undefined) ===
+            (options.fundingWalletSeedPhraseFile === undefined)
+          )
+            throw new Error(
+              "pass exactly one of --funding-wallet-seed-phrase-env or --funding-wallet-seed-phrase-file",
+            );
           const fundingWalletSeedPhrase = resolveWalletSeedPhrase({
-            walletSeedPhraseEnv: options.fundingWalletSeedPhraseEnv,
+            walletSeedPhraseEnv: options.fundingWalletSeedPhraseEnv ?? "",
+            walletSeedPhraseFile: options.fundingWalletSeedPhraseFile,
           });
           const operational = await Effect.runPromise(
             Services.NodeConfig.pipe(Effect.provide(Services.NodeConfig.layer)),
@@ -241,6 +253,7 @@ export const registerStressWalletFundingCommands = (program: Command): void => {
                     ogmiosUrl: options.ogmiosUrl,
                     recordDir: join(options.outDir, "deposit-records"),
                     walletSeedPhraseEnv: options.fundingWalletSeedPhraseEnv,
+                    walletSeedPhraseFile: options.fundingWalletSeedPhraseFile,
                     l2Address: wallet.l2Address,
                     lovelace: lovelace.toString(10),
                     asset: [],
