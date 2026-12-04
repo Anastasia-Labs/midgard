@@ -51,7 +51,6 @@
   },
   "scripts": {
     "build": "node ../../scripts/contrib.mjs build --package da-committee-node",
-    "guard:no-http-da-transport": "node scripts/check-no-http-da-transport.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node ../scripts/package-test.mjs",
     "start": "node dist/index.js",

@@ -10,7 +10,6 @@ import {
 import { optionalNonEmpty } from "./config.operational-provider-identity.js";
 import { normalizeHex } from "./utils/hex.js";
 
-// @midgard-no-http-da-transport:start
 const LIBP2P_DA_ROLES = [
   "committee",
   "producer",

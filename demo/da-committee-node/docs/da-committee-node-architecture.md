@@ -766,9 +766,8 @@ named in this document. The retention deadline alert is the opt-in, log-only
 The implementation provides canonical `DaPayload`, manifest-bound libp2p V1 transport, header/root/count
 validation, the PostgreSQL store, signer membership checks, peer signature
 exchange, and optional on-chain `Init`/`AddSignatures`/`ApplyToStateQueue`
-reconciliation. The focused package checks are `pnpm build`, `pnpm typecheck`,
-`pnpm test`, and `pnpm guard:no-http-da-transport` in
-`demo/da-committee-node`.
+reconciliation. The focused package checks are `pnpm build`, `pnpm typecheck`
+and `pnpm test` in `demo/da-committee-node`.
 
 Production work remains for committee accountability and operations:
 

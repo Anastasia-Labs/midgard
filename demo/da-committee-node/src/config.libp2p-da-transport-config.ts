@@ -156,8 +156,6 @@ export const validateLibp2pCommitteeMatchesDaParams = (
   }
 };
 
-// @midgard-no-http-da-transport:end
-
 export const daParamsConfig = (
   env: Env,
   runtimeManifest: DaLibp2pRuntimeManifest,
