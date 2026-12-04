@@ -1,12 +1,6 @@
 /**
  * Open-loop transaction corpus wire format (NDJSON rows of canonical Midgard
  * native V1 transactions) and the corpus funding UTxO shape.
- *
- * The corpus itself is produced and consumed by the stress tooling in
- * midgard-node-tools, but the row format is also read on the node side — the
- * stage-B validation benchmark feeds corpora to the validation pool — so the
- * format lives here, where both can reach it without the operator package
- * depending on its own test tooling.
  */
 import {
   computeMidgardNativeTxId,
@@ -15,10 +9,12 @@ import {
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import { hexToBytes } from "@al-ft/midgard-core/hex";
-
-import { nonEmptyString } from "./artifact-schema.js";
-import { decodeNodeUtxo, type NodeUtxo } from "./commands/command-utils.js";
-import { sha256Hex } from "./sha256.js";
+import { nonEmptyString } from "mg-sequencer/artifact-schema";
+import {
+  decodeNodeUtxo,
+  type NodeUtxo,
+} from "mg-sequencer/commands/command-utils";
+import { sha256Hex } from "mg-sequencer/sha256";
 
 export type OpenLoopCorpusShape = "fanout" | "chain" | "mixed";
 

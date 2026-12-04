@@ -1,17 +1,15 @@
+import { percentileOfUnsorted as percentile } from "mg-sequencer/percentile";
+
 import type {
   OpenLoopCorpusRow,
   OpenLoopCorpusShape,
-} from "mg-sequencer/open-loop-corpus-format";
-import { percentileOfUnsorted as percentile } from "mg-sequencer/percentile";
+} from "./stress-corpus/open-loop-corpus-format.js";
 
-// The row wire format lives on the node side (the stage-B benchmark reads
-// corpora too); re-export it so the rest of the tooling keeps one import site
-// for corpus rows.
 export {
   type OpenLoopCorpusRow,
   type OpenLoopCorpusShape,
   parseOpenLoopCorpusLine,
-} from "mg-sequencer/open-loop-corpus-format";
+} from "./stress-corpus/open-loop-corpus-format.js";
 
 export type OpenLoopWorkloadProfile =
   | "synthetic-admission"
