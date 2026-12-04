@@ -23,11 +23,17 @@ fn bytearray_slice(bytes: ByteArray, offset: Int, byte_count: Int) -> ByteArray 
 
 /// Verify strictly-ascending indexed 65-byte Ed25519 witnesses over `message`
 /// against the packed 32-byte committee verification keys.
+///
+/// Neither the witness count nor the signer index is bounded here: the
+/// Plutus `verifyEd25519Signature` builtin accepts only a 32-byte key and a
+/// 64-byte signature. A signer index at or past the committee size slices
+/// fewer than 32 key bytes, and a trailing witness shorter than 65 bytes
+/// slices fewer than 64 signature bytes, so either is refused by the
+/// `expect verify_ed25519_signature(..)` below.
 fn verify_strictly_ascending_signatures(
   signatures: ByteArray,
   message: ByteArray,
   committee_signers: ByteArray,
-  committee_count: Int,
   min_signer_index: Int,
   signature_cursor: Int,
   signatures_len: Int,
@@ -37,7 +43,6 @@ fn verify_strictly_ascending_signatures(
   } else {
     let signer_index = bytearray.at(signatures, signature_cursor)
     expect signer_index >= min_signer_index
-    expect signer_index < committee_count
     let verification_key = bytearray_slice(
       committee_signers,
       signer_index * verification_key_byte_count,
@@ -53,7 +58,6 @@ fn verify_strictly_ascending_signatures(
       signatures,
       message,
       committee_signers,
-      committee_count,
       signer_index + 1,
       signature_cursor + signature_witness_byte_count,
       signatures_len,
@@ -124,16 +128,13 @@ validator committee(
     )
     let signatures_len = bytearray.length(signatures)
     expect signatures_len > 0
-    expect signatures_len % signature_witness_byte_count == 0
     expect signatures_len >= params.da_threshold * signature_witness_byte_count
-    let committee_count = bytearray.length(params.committee) / verification_key_byte_count
     let message = availability.attestation_message_v1(availability_commitment)
     expect
       verify_strictly_ascending_signatures(
         signatures,
         message,
         params.committee,
-        committee_count,
         0,
         0,
         signatures_len,
@@ -549,18 +550,40 @@ test committee_verifier_rejects_empty_signatures() fail {
   )
 }
 
+/// Control: `committee_verifier_accepts_valid_quorum_of_two`. A valid first
+/// witness then a second cut to 64 bytes: the length clears the threshold,
+/// and the second signature slice is 63 bytes, which
+/// `verify_ed25519_signature` refuses (it takes only 64-byte signatures).
 test committee_verifier_rejects_truncated_signatures() fail {
   let commitment = sample_committee_commitment()
   run_committee_withdraw(
     commitment,
     availability.commitment_hash_v1(commitment),
-    bytearray.take(sample_sig_0, 64),
+    bytearray.concat(sample_sig_0, bytearray.take(sample_sig_1, 64)),
     1,
     da_bond_pool.Bonded,
     105_000_000,
   )
 }
 
+/// Control: `committee_verifier_accepts_valid_quorum_of_two`. Two valid
+/// witnesses and one stray signer byte: the empty signature slice after it
+/// is refused by `verify_ed25519_signature`.
+test committee_verifier_rejects_a_trailing_partial_witness() fail {
+  let commitment = sample_committee_commitment()
+  run_committee_withdraw(
+    commitment,
+    availability.commitment_hash_v1(commitment),
+    bytearray.concat(bytearray.concat(sample_sig_0, sample_sig_1), #"02"),
+    2,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+/// Control: `committee_verifier_accepts_valid_quorum_of_two`. Signer index 3
+/// of a three-key committee slices an empty verification key, which
+/// `verify_ed25519_signature` refuses (it takes only 32-byte keys).
 test committee_verifier_rejects_out_of_range_signer_index() fail {
   let commitment = sample_committee_commitment()
   let oob_sig = bytearray.concat(#"03", bytearray.drop(sample_sig_0, 1))
@@ -571,6 +594,54 @@ test committee_verifier_rejects_out_of_range_signer_index() fail {
     2,
     da_bond_pool.Bonded,
     105_000_000,
+  )
+}
+
+/// Control: `committee_verifier_accepts_valid_quorum_of_two`. A committee
+/// whose packed keys end in a partial key: signing as the index of that
+/// partial key slices 5 key bytes, refused by `verify_ed25519_signature`.
+test committee_verifier_rejects_a_partial_committee_key() fail {
+  let commitment = sample_committee_commitment()
+  let partial_committee = bytearray.concat(
+    bytearray.take(sample_committee_keys, 64),
+    bytearray.take(bytearray.drop(sample_committee_keys, 64), 5),
+  )
+  let proof: Data = CommitteeDaProof {
+    availability_commitment: commitment,
+    da_params_ref_input_index: 0,
+    pool_ref_input_index: 1,
+    signatures: bytearray.concat(sample_sig_0, sample_sig_2),
+  }
+  let datum = DaParamsDatum {
+    owners: [],
+    update_threshold: 0,
+    committee: partial_committee,
+    committee_signers_hash: blake2b_256(partial_committee),
+    da_threshold: 2,
+  }
+  let da_params_input = sample_da_params_input(2)
+  let tx = Transaction {
+    ..placeholder,
+    reference_inputs: [
+      Input {
+        ..da_params_input,
+        output: Output { ..da_params_input.output, datum: InlineDatum(datum) },
+      },
+      sample_pool_ref_input(da_bond_pool.Bonded, 105_000_000),
+    ],
+  }
+  committee.withdraw(
+    sample_da_params_policy,
+    sample_hub_policy,
+    sample_pool_policy,
+    sample_committee_availability_params(),
+    DaVerifierRedeemer {
+      header_hash: sample_header_hash,
+      da_commitment: availability.commitment_hash_v1(commitment),
+      proof,
+    },
+    test_cred,
+    tx,
   )
 }
 
