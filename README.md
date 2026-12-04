@@ -74,7 +74,7 @@ Commands run from the repository root.
 | Test the contracts (one module)     | `cd onchain/aiken && ../../scripts/aiken check -m MODULE`                                         |
 | Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
-| Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up` (then `status`, `journey`, `down`)    |
+| Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 22, built)   |
 | Run the Preprod stack               | `pnpm --dir demo --filter midgard-node-tools run e2e-stack`                                       |
 | Deposit, transfer, withdraw         | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw --help`                           |
 | Build the technical specification   | `make spec`, then open `technical-spec/midgard.pdf`                                               |
