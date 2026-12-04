@@ -82,14 +82,14 @@ export const resolveCelestiaBinary = (
     const dir = resolve(configuredDir);
     if (isExecutableFile(join(dir, name))) return join(dir, name);
     throw new Error(
-      `Missing executable "${name}" in ${dir} (from --bin-dir / CELESTIA_BIN). Install celestia-appd + celestia there, or use --mode mock.`,
+      `Missing executable "${name}" in ${dir} (from --bin-dir / --celestia-bin-dir / CELESTIA_BIN). Install celestia-appd + celestia there, or use mock mode.`,
     );
   }
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     if (dir && isExecutableFile(join(dir, name))) return join(dir, name);
   }
   throw new Error(
-    `Missing executable "${name}" on PATH (and --bin-dir / CELESTIA_BIN not set). Install celestia-appd + celestia, pass --bin-dir, or use --mode mock.`,
+    `Missing executable "${name}" on PATH (and --bin-dir / --celestia-bin-dir / CELESTIA_BIN not set). Install celestia-appd + celestia, pass a bin dir, or use mock mode.`,
   );
 };
 

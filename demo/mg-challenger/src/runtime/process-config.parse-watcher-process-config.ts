@@ -51,6 +51,17 @@ export const parseWatcherProcessConfig = (
     throw new Error("watcher production process config schema changed");
   }
   const watcherConfig = parseWatcherConfig(input.watcherConfig);
+  const daScheme = watcherConfig.da.scheme ?? "committee-v1";
+  if (daScheme === "committee-v1" && !hasAvailability) {
+    throw new Error(
+      "watcher production process config has unknown or missing fields",
+    );
+  }
+  if (daScheme === "celestia-v1" && hasAvailability) {
+    throw new Error(
+      "watcher production process config must not configure availability under celestia-v1",
+    );
+  }
   if (
     watcherConfig.mode !== "acceptance" ||
     (watcherConfig.targetNetwork !== "Preprod" &&

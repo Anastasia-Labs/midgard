@@ -16,9 +16,9 @@ import {
   validateEnvironment,
 } from "./build.js";
 import {
-  type DevnetDaBackend,
   parseUpDaBackendOptions,
   stopMockCelestiaBeforeRebuild,
+  type UpDaBackendRequest,
 } from "./da-backend.js";
 import {
   codeStamp,
@@ -310,13 +310,20 @@ export const holdRunForResume = (
 };
 
 /** The production steps of `up` on `layout`; `resume` runs after the build. */
-export const upDeps = (layout: Layout, resume: UpDeps["resume"]): UpDeps => {
+export const upDeps = (
+  layout: Layout,
+  resume: UpDeps["resume"],
+  preflight?: () => void,
+): UpDeps => {
   // Outside the run directory: a fresh run's does not exist yet.
   const controllerLogs = `${layout.runDir}.controller-logs`;
   const locks = runLockPaths(layout);
   return {
     codeStamp: () => codeStamp(runtimeDistTargets(layout)),
-    validateEnvironment: () => validateEnvironment(controllerLogs),
+    validateEnvironment: async () => {
+      preflight?.();
+      await validateEnvironment(controllerLogs);
+    },
     pendingBuild: () => pendingBuild(buildInputs(layout, controllerLogs)),
     buildEverything: () => buildEverything(layout, controllerLogs),
     buildLockPath: locks.build,
@@ -354,7 +361,7 @@ export type UpOptions = {
   /** `--further-nodes`; absent, the run keeps what it recorded. */
   readonly furtherNodes?: number;
   /** `--da-backend` / `--celestia-*`; absent, the run keeps what it recorded (default: committee-v1). */
-  readonly daBackend?: DevnetDaBackend;
+  readonly daBackend?: UpDaBackendRequest;
 };
 
 /**

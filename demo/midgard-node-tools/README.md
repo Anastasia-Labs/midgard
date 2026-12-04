@@ -233,6 +233,10 @@ or `celestia-appd` + `celestia bridge`) under `stack/celestia`, wires
 
 ## Devnet further nodes
 
+`--further-nodes` and `join-node` are supported on `committee-v1` runs only
+(`celestia-v1` has no node-to-node libp2p manifest and refuses `--further-nodes`
+and `join-node` up front).
+
 A `devnet-stack` run has one node, the stack's own (node 1). `up
 --further-nodes N` adds N further operators' nodes to the run, numbered from 2.
 The number is fixed on the run's first `up` and cannot change afterwards: the

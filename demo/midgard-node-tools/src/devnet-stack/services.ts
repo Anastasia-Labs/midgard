@@ -13,8 +13,9 @@ import {
   publicRetainedDaEnvironment,
 } from "./da.js";
 import {
+  activeWalletRoles,
+  daBackendOf,
   preflightCelestiaBackend,
-  resolveDevnetDaBackend,
 } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { recordedL1Origin } from "./deployment-origin.js";
@@ -77,12 +78,9 @@ export const serviceSpecs = (
   context: DeployContext,
   oneShot: HubOracleOneShot,
 ): ServiceSpec[] => {
-  const daBackend = resolveDevnetDaBackend(context);
-  const resolved =
-    context.daBackend === undefined ? { ...context, daBackend } : context;
-  const { layout, run, identities, artifacts } = resolved;
+  const { layout, run, identities, artifacts } = context;
   const ports = servicePorts(run);
-  const celestia = daBackend.scheme === "celestia-v1";
+  const celestia = daBackendOf(context).scheme === "celestia-v1";
   // Every committee follower and the node start from the run's recorded
   // origin; without one no service is specified.
   const l1Origin = recordedL1Origin(layout, oneShot);
@@ -129,17 +127,17 @@ export const serviceSpecs = (
       args: [join(layout.nodeRoot, "dist/index.js"), "listen"],
       cwd: layout.nodeRoot,
       env: nodeEnvironment({
-        ...resolved,
+        ...context,
         oneShot,
         l1Origin,
         role: "listen",
-        txPeers: celestia ? [] : otherNodeMultiaddrs(resolved, 1),
+        txPeers: celestia ? [] : otherNodeMultiaddrs(context, 1),
       }),
       healthUrl: `${node}/healthz`,
       readyUrl: `${node}/readyz`,
       startGraceMs: NODE_START_GRACE_MS,
     },
-    ...watcherServiceSpecs(resolved),
+    ...watcherServiceSpecs(context),
   ]);
 };
 
@@ -157,17 +155,15 @@ export const preflightServiceConfigs = async (
     readonly committee?: CommitteeConfigModule;
   },
 ): Promise<void> => {
-  const daBackend = resolveDevnetDaBackend(context);
-  const resolved =
-    context.daBackend === undefined ? { ...context, daBackend } : context;
+  const daBackend = daBackendOf(context);
   preflightCelestiaBackend(daBackend);
-  preflightWatcherConfigs(resolved, parsers.watcher);
-  await preflightNodeConfig(resolved);
-  await preflightFurtherNodeConfigs(resolved);
+  preflightWatcherConfigs(context, parsers.watcher);
+  await preflightNodeConfig(context);
   if (daBackend.scheme === "committee-v1") {
+    await preflightFurtherNodeConfigs(context);
     if (parsers.committee === undefined)
       throw new Error("committee-v1 preflight requires the committee parser");
-    preflightCommitteeConfigs(resolved, parsers.committee);
+    preflightCommitteeConfigs(context, parsers.committee);
   }
 };
 
@@ -187,11 +183,16 @@ export const roleProcessesFailClosed = (
 };
 
 /** What the endurance maintainer and its status report read. */
-const enduranceInputs = (context: DeployContext) => ({
-  layout: context.layout,
-  run: context.run,
-  wallets: walletInfos(context.identities),
-});
+const enduranceInputs = (context: DeployContext) => {
+  const all = walletInfos(context.identities);
+  const wallets = Object.fromEntries(
+    activeWalletRoles(daBackendOf(context).scheme).map((role) => [
+      role,
+      all[role],
+    ]),
+  );
+  return { layout: context.layout, run: context.run, wallets };
+};
 
 /**
  * The work the run's supervisor keeps in its own process beside its services:

@@ -6,7 +6,6 @@ import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
 import { generateMnemonic } from "bip39";
 
 import { psql } from "./chain.js";
-import { resolveDevnetDaBackend } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN, recordedL1Origin } from "./deployment-origin.js";
 import { readJsonIfPresent, writeDurableJson } from "./durable.js";
@@ -260,13 +259,9 @@ export const furtherNodeListenEnvironment = (
     readonly l1Origin: L1Origin;
   },
 ): Record<string, string> => {
-  const daBackend = resolveDevnetDaBackend(context);
-  const peers =
-    daBackend.scheme === "celestia-v1"
-      ? []
-      : otherNodeMultiaddrs(context, further.node);
+  const peers = otherNodeMultiaddrs(context, further.node);
   return nodeEnvironment({
-    ...furtherNodeContext({ ...context, daBackend }, further),
+    ...furtherNodeContext(context, further),
     ...deployment,
     role: "listen",
     snapshotPeers: peers,

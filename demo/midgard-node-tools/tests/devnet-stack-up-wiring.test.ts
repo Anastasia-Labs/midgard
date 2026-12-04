@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { normalizeCelestiaNamespace } from "../src/devnet-stack/da-backend.js";
 import {
   type ControllerChild,
   liveRunUsers,
@@ -143,6 +144,33 @@ describe("the up command", () => {
       ],
     ]);
     expect(parsed.exits).toEqual([5]);
+  });
+
+  it("wires --da-backend celestia options through registerUp and preserves them across re-exec", async () => {
+    const args = [
+      "up",
+      "--run-dir",
+      "/runs/cel1",
+      "--da-backend",
+      "celestia",
+      "--celestia-namespace",
+      "rollup1",
+    ];
+    const parsed = await parseUp(args);
+    expect(parsed.wired).toEqual([
+      {
+        runDir: "/runs/cel1",
+        build: true,
+        readyTimeoutMs: 1_200_000,
+        daBackend: {
+          scheme: "celestia-v1",
+          namespace: normalizeCelestiaNamespace("rollup1"),
+        },
+      },
+    ]);
+    expect(parsed.spawned).toEqual([
+      ["/repo/dist/devnet-stack.js", ...args, "--no-build"],
+    ]);
   });
 });
 

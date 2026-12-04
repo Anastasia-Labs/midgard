@@ -6,8 +6,7 @@ import type {
 import { requireSelectedDeploymentProfile } from "@al-ft/midgard-core/deployment-profile";
 import {
   DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
-  userNamespaceV0,
-  validateUserNamespace,
+  parseUserNamespaceV0Hex,
 } from "@al-ft/midgard-da";
 import { REFERENCE_SCRIPT_AUTH_TIMELOCK_MS } from "@al-ft/midgard-sdk/state-queue";
 import { Config, Option } from "effect";
@@ -166,18 +165,7 @@ export const deploymentConfig = Config.all({
     Config.mapAttempt((value): string => {
       const trimmed = value.trim();
       if (trimmed.length === 0) return "";
-      if (/^[0-9a-fA-F]{58}$/u.test(trimmed)) {
-        const bytes = Buffer.from(trimmed, "hex");
-        validateUserNamespace(bytes);
-        return bytes.toString("hex");
-      }
-      const utf8Bytes = Buffer.from(trimmed, "utf8");
-      if (utf8Bytes.length >= 1 && utf8Bytes.length <= 10) {
-        return userNamespaceV0(utf8Bytes).toString("hex");
-      }
-      throw new Error(
-        "MIDGARD_CELESTIA_NAMESPACE must be a 29-byte (58-hex) Celestia v0 namespace or a 1..10-byte namespace id",
-      );
+      return parseUserNamespaceV0Hex(trimmed);
     }),
   ),
   MIDGARD_CELESTIA_MAX_BLOB_BYTES: positiveSafeIntegerConfig(

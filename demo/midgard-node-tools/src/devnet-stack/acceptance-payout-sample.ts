@@ -5,14 +5,8 @@ import { join } from "node:path";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { credentialToAddress } from "@lucid-evolution/lucid";
 
-import {
-  ACCEPTANCE_FIRST_DRILLS,
-  ACCEPTANCE_LAST_DRILLS,
-} from "./acceptance.js";
-import {
-  ACCEPTANCE_PHASE_DRILLS,
-  requireInjectedDrills,
-} from "./acceptance-journey.js";
+import { acceptanceDrillPlan } from "./acceptance.js";
+import { requireInjectedDrills } from "./acceptance-journey.js";
 import { captureAcceptanceNativeBoundary } from "./acceptance-native-boundary.js";
 import { collectAcceptancePayoutLineages } from "./acceptance-payout-collect.js";
 import { verifyAcceptanceCurrentPayouts } from "./acceptance-payout-current.js";
@@ -22,7 +16,7 @@ import {
 } from "./acceptance-payout-sources.js";
 import { readAcceptanceSettlements } from "./acceptance-payout-sql.js";
 import { requireAcceptance } from "./acceptance-payout-types.js";
-import { drillCatalogue, type DrillRecord, selectDrills } from "./chaos.js";
+import { drillCatalogue, type DrillRecord } from "./chaos.js";
 import { owedRestorePath } from "./chaos-restore.js";
 import { Journal } from "./journal.js";
 import type { WithdrawalRecord } from "./journey-values.js";
@@ -85,17 +79,8 @@ export const sampleAcceptancePayouts = async (
           "public-retained-da",
           "watcher",
         ];
-  const expectedCatalogue = drillCatalogue(expectedServices);
-  const offeredDrills = new Set(expectedCatalogue.map((d) => d.name));
   requireInjectedDrills(
-    selectDrills(
-      expectedCatalogue,
-      [
-        ...ACCEPTANCE_FIRST_DRILLS,
-        ...Object.values(ACCEPTANCE_PHASE_DRILLS),
-        ...ACCEPTANCE_LAST_DRILLS,
-      ].filter((name) => offeredDrills.has(name)),
-    ),
+    acceptanceDrillPlan(drillCatalogue(expectedServices)).expected,
     drills,
   );
   requireAcceptance(

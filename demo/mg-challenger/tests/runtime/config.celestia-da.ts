@@ -25,114 +25,49 @@ afterEach(async () => {
   );
 });
 
+const withDa = (overrides: Record<string, unknown>) => {
+  const input = validConfig();
+  return { ...input, da: { ...input.da, ...overrides } };
+};
+
 describe("watcher DA scheme configuration", () => {
   it("admits celestia-v1 with empty da.peers and freezes da.scheme", () => {
-    const input = validConfig();
-    const parsed = parseWatcherConfig({
-      ...input,
-      da: {
-        scheme: "celestia-v1",
-        peers: [],
-        requestTimeoutMs: input.da.requestTimeoutMs,
-        maxConcurrency: input.da.maxConcurrency,
-      },
-    });
+    const parsed = parseWatcherConfig(
+      withDa({ scheme: "celestia-v1", peers: [] }),
+    );
     expect(parsed.da.scheme).toBe("celestia-v1");
     expect(parsed.da.peers).toEqual([]);
     expect(Object.isFrozen(parsed.da)).toBe(true);
     expect(Object.isFrozen(parsed.da.peers)).toBe(true);
   });
 
-  it("refuses non-empty peers or stackLoopbackPeers under celestia-v1", () => {
-    const input = validConfig();
-    rejected(
-      () =>
-        parseWatcherConfig({
-          ...input,
-          da: {
-            scheme: "celestia-v1",
-            peers: [PEER_A],
-            requestTimeoutMs: input.da.requestTimeoutMs,
-            maxConcurrency: input.da.maxConcurrency,
-          },
-        }),
-      "out_of_bounds",
-      "$.da.peers",
-    );
-    rejected(
-      () =>
-        parseWatcherConfig({
-          ...input,
-          da: {
-            scheme: "celestia-v1",
-            peers: [],
-            stackLoopbackPeers: true,
-            requestTimeoutMs: input.da.requestTimeoutMs,
-            maxConcurrency: input.da.maxConcurrency,
-          },
-        }),
-      "invalid_value",
-      "$.da.stackLoopbackPeers",
-    );
-  });
-
-  it("refuses empty peers under committee-v1, unknown DA schemes, and explicit undefined scheme", () => {
-    const input = validConfig();
-    rejected(
-      () =>
-        parseWatcherConfig({
-          ...input,
-          da: {
-            scheme: "committee-v1",
-            peers: [],
-            requestTimeoutMs: input.da.requestTimeoutMs,
-            maxConcurrency: input.da.maxConcurrency,
-          },
-        }),
-      "out_of_bounds",
-      "$.da.peers",
-    );
-    rejected(
-      () =>
-        parseWatcherConfig({
-          ...input,
-          da: {
-            scheme: "ipfs-v1",
-            peers: [PEER_A],
-            requestTimeoutMs: input.da.requestTimeoutMs,
-            maxConcurrency: input.da.maxConcurrency,
-          },
-        }),
-      "invalid_value",
-      "$.da.scheme",
-    );
-    rejected(
-      () =>
-        parseWatcherConfig({
-          ...input,
-          da: {
-            scheme: undefined,
-            peers: [PEER_A],
-            requestTimeoutMs: input.da.requestTimeoutMs,
-            maxConcurrency: input.da.maxConcurrency,
-          },
-        }),
-      "invalid_value",
-      "$.da.scheme",
-    );
+  it("refuses invalid da.scheme and peer combinations at exact paths", () => {
+    const cases: ReadonlyArray<
+      readonly [Record<string, unknown>, Parameters<typeof rejected>[1], string]
+    > = [
+      [
+        { scheme: "celestia-v1", peers: [PEER_A] },
+        "out_of_bounds",
+        "$.da.peers",
+      ],
+      [
+        { scheme: "celestia-v1", peers: [], stackLoopbackPeers: true },
+        "invalid_value",
+        "$.da.stackLoopbackPeers",
+      ],
+      [{ scheme: "committee-v1", peers: [] }, "out_of_bounds", "$.da.peers"],
+      [{ scheme: "ipfs-v1", peers: [PEER_A] }, "invalid_value", "$.da.scheme"],
+      [{ scheme: undefined, peers: [PEER_A] }, "invalid_value", "$.da.scheme"],
+    ];
+    for (const [overrides, code, path] of cases) {
+      rejected(() => parseWatcherConfig(withDa(overrides)), code, path);
+    }
   });
 
   it("refuses opening libp2p retained-DA transport when da.peers is empty", async () => {
-    const input = validConfig();
-    const celestiaConfig = parseWatcherConfig({
-      ...input,
-      da: {
-        scheme: "celestia-v1",
-        peers: [],
-        requestTimeoutMs: input.da.requestTimeoutMs,
-        maxConcurrency: input.da.maxConcurrency,
-      },
-    });
+    const celestiaConfig = parseWatcherConfig(
+      withDa({ scheme: "celestia-v1", peers: [] }),
+    );
     const verifiedIdentity = makeWatcherDeploymentAuthorityFixture().result;
     await expect(
       createRuntimeFromAdmittedConfig(
@@ -153,12 +88,7 @@ describe("watcher DA scheme configuration", () => {
     ) as Record<string, unknown> & { da: Record<string, unknown> };
     const celestiaRaw = {
       ...rawRuntime,
-      da: {
-        scheme: "celestia-v1",
-        peers: [],
-        requestTimeoutMs: rawRuntime.da.requestTimeoutMs,
-        maxConcurrency: rawRuntime.da.maxConcurrency,
-      },
+      da: { ...rawRuntime.da, scheme: "celestia-v1", peers: [] },
     };
     await writeFile(base.watcherRuntimeConfigPath, JSON.stringify(celestiaRaw));
     const mismatchedConfig = {
@@ -169,12 +99,7 @@ describe("watcher DA scheme configuration", () => {
     const error = await prepareWatcherRuntimeAuthority(
       { config: mismatchedConfig },
       createWatcherStartupProgress(undefined),
-    ).then(
-      () => {
-        throw new Error("expected authority preparation to refuse");
-      },
-      (err: unknown) => err,
-    );
+    ).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(WatcherPermanentRefusalError);
     expect((error as Error).message).toMatch(
       /watcher da_configuration refused:.*does not match verified deployment manifest DA scheme/u,

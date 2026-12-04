@@ -212,6 +212,24 @@ describe("production process authority separation", () => {
         }),
       ).toThrow("positive lovelace");
     }
+
+    const celestiaWatcher = {
+      ...base.watcherConfig,
+      da: {
+        scheme: "celestia-v1",
+        peers: [],
+        requestTimeoutMs: base.watcherConfig.da.requestTimeoutMs,
+        maxConcurrency: base.watcherConfig.da.maxConcurrency,
+      },
+    };
+    const parsedCelestia = parseWatcherProcessConfig({
+      ...withoutAvailability,
+      watcherConfig: celestiaWatcher,
+    });
+    expect(parsedCelestia.availability).toBeUndefined();
+    expect(() =>
+      parseWatcherProcessConfig({ ...base, watcherConfig: celestiaWatcher }),
+    ).toThrow("must not configure availability under celestia-v1");
   });
 
   it("binds finality depth to the compiled profile depth", () => {

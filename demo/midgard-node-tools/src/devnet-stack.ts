@@ -28,9 +28,10 @@ import {
 } from "./devnet-stack/chaos-stable.js";
 import { loadCommitteeConfigModule } from "./devnet-stack/da.js";
 import {
+  activeWalletRoles,
   daStatusFields,
   loadDevnetDaBackend,
-  preflightCelestiaBackend,
+  preflightUpDaBackend,
   prepareDaAndWatcherForUp,
   readDevnetDaBackend,
   stopStackCelestia,
@@ -123,8 +124,6 @@ const resumeUp = async (
   options: UpOptions,
   code: LoadedCode,
 ) => {
-  if (options.daBackend !== undefined)
-    preflightCelestiaBackend(options.daBackend);
   const run = await ensureChainGenerated(layout);
   holdRunForResume(layout, code);
   const daBackend = loadDevnetDaBackend(layout, options.daBackend);
@@ -139,7 +138,6 @@ const resumeUp = async (
         },
   );
   const identities = loadIdentities(layout);
-  const wallets = walletInfos(identities);
   const context: DeployContext = {
     layout,
     run,
@@ -171,8 +169,9 @@ const resumeUp = async (
     layout,
     run,
     journal,
-    wallets,
+    walletInfos(identities),
     furtherNodeFundingOutputs(further),
+    activeWalletRoles(daBackend.scheme),
   );
   console.log(`funding: confirmed ${funding.txId}`);
   const oneShot = await ensureDeployed(context);
@@ -180,7 +179,7 @@ const resumeUp = async (
     `deploy: complete (hub oracle ${oneShot.txHash}#${oneShot.outputIndex})`,
   );
   await provisionReserveFloat(layout, run, journal);
-  await prepareDaAndWatcherForUp(context, oneShot, journal);
+  await prepareDaAndWatcherForUp(context, oneShot, journal, code.stamp);
   const specs = serviceSpecs(context, oneShot);
   const supervisor = await ensureSupervisor({
     running: () => runningSupervisor(layout),
@@ -389,7 +388,12 @@ const program = new Command()
 registerUp(program, (options) => {
   const layout = layoutFor(options.runDir);
   return {
-    deps: upDeps(layout, (code) => resumeUp(layout, options, code)),
+    deps: upDeps(
+      layout,
+      (code) => resumeUp(layout, options, code),
+      () =>
+        preflightUpDaBackend(layout, options.daBackend, options.furtherNodes),
+    ),
     launch: {
       execPath: process.execPath,
       execArgv: process.execArgv,

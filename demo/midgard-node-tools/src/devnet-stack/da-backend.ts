@@ -1,19 +1,23 @@
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
-import { userNamespaceV0, validateUserNamespace } from "@al-ft/midgard-da";
+import {
+  parseUserNamespaceV0Hex,
+  validateUserNamespace,
+} from "@al-ft/midgard-da";
 
 import {
   ensureLocalCelestia,
   localCelestiaStatus,
   stopLocalCelestia,
 } from "./celestia.js";
-import { resolveCelestiaBinary } from "./celestia-local-node.js";
+import { resolveCelestiaBinary, TOKEN_FILE } from "./celestia-local-node.js";
 import { ensureCommitteeDatabases, ensureDaManifests } from "./da.js";
 import type { DeployContext } from "./deploy.js";
 import { readJsonIfPresent, writeDurableJson } from "./durable.js";
+import { WALLET_ROLES, type WalletRole } from "./identities.js";
 import type { Journal } from "./journal.js";
-import { type Layout, type RunEnv, servicePorts } from "./layout.js";
+import { type Layout, servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import { backBondPoolOnce, bondStatus, devnetBondPool } from "./stack.js";
 import { ensureWatcherRelease } from "./watcher.js";
@@ -28,33 +32,52 @@ export type DevnetDaBackend =
       readonly binDir?: string;
     };
 
-const DEFAULT_CELESTIA_NAMESPACE = "midgard";
-export const DEFAULT_DEVNET_DISPUTE_BOND_LOVELACE = "10000000000";
+/** Parsed `--da-backend` / `--celestia-*` CLI intent before run defaults are applied. */
+export type UpDaBackendRequest =
+  | { readonly scheme: "committee-v1" }
+  | {
+      readonly scheme: "celestia-v1";
+      readonly celestiaMode?: "mock" | "local-node";
+      readonly namespace?: string;
+      readonly binDir?: string;
+    };
+
+const COMMITTEE_DA_BACKEND: DevnetDaBackend = { scheme: "committee-v1" };
+const DEFAULT_CELESTIA_NAMESPACE_HEX = parseUserNamespaceV0Hex("midgard");
+
+const COMMITTEE_ONLY_WALLET_ROLES: ReadonlySet<WalletRole> = new Set([
+  "daCosigner",
+  "daSubmitter0",
+  "daSubmitter1",
+  "daAvailability0",
+  "daAvailability1",
+  "watcherAvailability",
+]);
+
+/** Pure in-memory accessor: defaults to `committee-v1` when omitted; performs no disk I/O. */
+export const daBackendOf = (context: {
+  readonly daBackend?: DevnetDaBackend;
+}): DevnetDaBackend => context.daBackend ?? COMMITTEE_DA_BACKEND;
+
+/** Wallet roles actually used by a run for funding and endurance balance checks. */
+export const activeWalletRoles = (
+  scheme: DevnetDaBackend["scheme"],
+): readonly WalletRole[] =>
+  scheme === "celestia-v1"
+    ? WALLET_ROLES.filter((role) => !COMMITTEE_ONLY_WALLET_ROLES.has(role))
+    : WALLET_ROLES;
 
 /** Normalizes a 58-hex Celestia v0 namespace or 1..10-byte UTF-8 id to canonical 58-hex. */
 export const normalizeCelestiaNamespace = (raw: string): string => {
-  const trimmed = raw.trim();
-  if (/^[0-9a-fA-F]{58}$/u.test(trimmed)) {
-    const bytes = Buffer.from(trimmed, "hex");
-    validateUserNamespace(bytes);
-    return bytes.toString("hex");
+  try {
+    return parseUserNamespaceV0Hex(raw);
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(
+      `Invalid --celestia-namespace (${JSON.stringify(raw)}): ${detail}`,
+      { cause },
+    );
   }
-  const utf8Bytes = Buffer.from(trimmed, "utf8");
-  if (utf8Bytes.length >= 1 && utf8Bytes.length <= 10) {
-    return userNamespaceV0(utf8Bytes).toString("hex");
-  }
-  throw new Error(
-    `--celestia-namespace must be a 58-hex Celestia v0 namespace or 1..10-byte UTF-8 id, got ${JSON.stringify(raw)}`,
-  );
-};
-
-const normalizeBinDir = (raw: string | undefined): string | undefined => {
-  if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    throw new Error("--celestia-bin-dir must be a non-empty directory path");
-  }
-  return resolve(trimmed);
 };
 
 /** Parses optional DA backend flags from `devnet-stack up`; returns undefined when none were passed. */
@@ -63,7 +86,7 @@ export const parseUpDaBackendOptions = (raw: {
   readonly celestiaMode?: string;
   readonly celestiaNamespace?: string;
   readonly celestiaBinDir?: string;
-}): DevnetDaBackend | undefined => {
+}): UpDaBackendRequest | undefined => {
   const hasCelestiaFlag =
     raw.celestiaMode !== undefined ||
     raw.celestiaNamespace !== undefined ||
@@ -77,7 +100,7 @@ export const parseUpDaBackendOptions = (raw: {
         "--celestia-* options are only valid with --da-backend celestia",
       );
     }
-    return { scheme: "committee-v1" };
+    return COMMITTEE_DA_BACKEND;
   }
   if (backend !== "celestia" && backend !== "celestia-v1") {
     if (backend === undefined) {
@@ -88,24 +111,37 @@ export const parseUpDaBackendOptions = (raw: {
     );
   }
 
-  const mode = raw.celestiaMode?.trim() ?? "mock";
-  if (mode !== "mock" && mode !== "local-node") {
-    throw new Error(
-      `--celestia-mode must be "mock" or "local-node", got ${JSON.stringify(raw.celestiaMode)}`,
-    );
+  let celestiaMode: "mock" | "local-node" | undefined;
+  if (raw.celestiaMode !== undefined) {
+    const mode = raw.celestiaMode.trim();
+    if (mode !== "mock" && mode !== "local-node") {
+      throw new Error(
+        `--celestia-mode must be "mock" or "local-node", got ${JSON.stringify(raw.celestiaMode)}`,
+      );
+    }
+    celestiaMode = mode;
   }
-  if (mode === "mock" && raw.celestiaBinDir !== undefined) {
+  if (celestiaMode === "mock" && raw.celestiaBinDir !== undefined) {
     throw new Error(
       "--celestia-bin-dir is only valid with --celestia-mode local-node",
     );
   }
-  const binDir = normalizeBinDir(raw.celestiaBinDir);
+  let binDir: string | undefined;
+  if (raw.celestiaBinDir !== undefined) {
+    const trimmed = raw.celestiaBinDir.trim();
+    if (!trimmed) {
+      throw new Error("--celestia-bin-dir must be a non-empty directory path");
+    }
+    binDir = resolve(trimmed);
+  }
+  const namespace =
+    raw.celestiaNamespace === undefined
+      ? undefined
+      : normalizeCelestiaNamespace(raw.celestiaNamespace);
   return {
     scheme: "celestia-v1",
-    celestiaMode: mode,
-    namespace: normalizeCelestiaNamespace(
-      raw.celestiaNamespace ?? DEFAULT_CELESTIA_NAMESPACE,
-    ),
+    ...(celestiaMode === undefined ? {} : { celestiaMode }),
+    ...(namespace === undefined ? {} : { namespace }),
     ...(binDir === undefined ? {} : { binDir }),
   };
 };
@@ -128,92 +164,78 @@ const parsePersistedDaBackend = (path: string): DevnetDaBackend | undefined => {
     throw new Error(`Invalid DA backend config in ${path}`);
   }
   const rec = parsed as Record<string, unknown>;
-  if (rec.scheme === "committee-v1") return { scheme: "committee-v1" };
+  if (rec.scheme === "committee-v1") return COMMITTEE_DA_BACKEND;
   if (
     rec.scheme === "celestia-v1" &&
     (rec.celestiaMode === "mock" || rec.celestiaMode === "local-node") &&
     typeof rec.namespace === "string" &&
-    (rec.binDir === undefined || typeof rec.binDir === "string")
+    /^[0-9a-f]{58}$/u.test(rec.namespace) &&
+    (rec.binDir === undefined ||
+      (rec.celestiaMode === "local-node" &&
+        typeof rec.binDir === "string" &&
+        isAbsolute(rec.binDir)))
   ) {
-    const namespace = normalizeCelestiaNamespace(rec.namespace);
-    const binDir =
-      rec.binDir === undefined ? undefined : normalizeBinDir(rec.binDir);
-    if (rec.celestiaMode === "mock" && binDir !== undefined) {
-      throw new Error(`Invalid DA backend config in ${path}`);
+    try {
+      validateUserNamespace(Buffer.from(rec.namespace, "hex"));
+    } catch (cause) {
+      throw new Error(`Invalid DA backend config in ${path}`, { cause });
     }
     return {
       scheme: "celestia-v1",
       celestiaMode: rec.celestiaMode,
-      namespace,
-      ...(binDir === undefined ? {} : { binDir }),
+      namespace: rec.namespace,
+      ...(rec.binDir === undefined ? {} : { binDir: rec.binDir }),
     };
   }
   throw new Error(`Invalid DA backend config in ${path}`);
 };
 
-const normalizeRequestedBackend = (
-  requested: DevnetDaBackend,
-): DevnetDaBackend =>
-  requested.scheme === "committee-v1"
-    ? requested
-    : {
-        scheme: "celestia-v1",
-        celestiaMode: requested.celestiaMode,
-        namespace: normalizeCelestiaNamespace(requested.namespace),
-        ...(requested.binDir === undefined
-          ? {}
-          : { binDir: normalizeBinDir(requested.binDir)! }),
-      };
-
-/** Compares run-identity fields only (`binDir` is a host lookup path, not run identity). */
-const sameDaIdentity = (a: DevnetDaBackend, b: DevnetDaBackend): boolean =>
-  a.scheme === b.scheme &&
-  (a.scheme === "committee-v1" ||
-    (b.scheme === "celestia-v1" &&
-      a.celestiaMode === b.celestiaMode &&
-      a.namespace === b.namespace));
-
 /** Reads the run's persisted DA backend choice; pre-existing runs without one default to `committee-v1`. */
 export const readDevnetDaBackend = (
   layout: Pick<Layout, "daBackendConfig">,
 ): DevnetDaBackend =>
-  parsePersistedDaBackend(layout.daBackendConfig) ?? { scheme: "committee-v1" };
+  parsePersistedDaBackend(layout.daBackendConfig) ?? COMMITTEE_DA_BACKEND;
 
-export const resolveDevnetDaBackend = (context: {
-  readonly layout: Pick<Layout, "daBackendConfig">;
-  readonly daBackend?: DevnetDaBackend;
-}): DevnetDaBackend => context.daBackend ?? readDevnetDaBackend(context.layout);
-
-export const isCelestiaBackend = (context: {
-  readonly layout: Pick<Layout, "daBackendConfig">;
-  readonly daBackend?: DevnetDaBackend;
-}): boolean => resolveDevnetDaBackend(context).scheme === "celestia-v1";
-
-/**
- * Loads (or persists once on a fresh run) the run's DA backend choice, refusing
- * any conflicting scheme, mode, or namespace on resume.
- */
-export const loadDevnetDaBackend = (
+const resolveUpDaBackend = (
   layout: Pick<Layout, "daBackendConfig" | "contractManifest">,
-  requested?: DevnetDaBackend,
-): DevnetDaBackend => {
-  const normalized =
-    requested === undefined ? undefined : normalizeRequestedBackend(requested);
+  requested?: UpDaBackendRequest,
+): { readonly backend: DevnetDaBackend; readonly persist: boolean } => {
   const existing = parsePersistedDaBackend(layout.daBackendConfig);
   if (existing !== undefined) {
-    if (normalized !== undefined && !sameDaIdentity(existing, normalized)) {
+    if (requested === undefined) return { backend: existing, persist: false };
+    if (requested.scheme !== existing.scheme) {
       throw new Error(
-        `this run's DA backend is fixed to ${JSON.stringify(existing)}, not ${JSON.stringify(normalized)}; use a new --run-dir to switch DA backends`,
+        `this run's DA backend is fixed to ${JSON.stringify(existing)}, not ${JSON.stringify(requested)}; use a new --run-dir to switch DA backends`,
       );
     }
     if (
       existing.scheme === "celestia-v1" &&
-      normalized?.scheme === "celestia-v1" &&
-      normalized.binDir !== undefined
+      requested.scheme === "celestia-v1"
     ) {
-      return { ...existing, binDir: normalized.binDir };
+      if (
+        (requested.celestiaMode !== undefined &&
+          requested.celestiaMode !== existing.celestiaMode) ||
+        (requested.namespace !== undefined &&
+          requested.namespace !== existing.namespace)
+      ) {
+        throw new Error(
+          `this run's DA backend is fixed to ${JSON.stringify(existing)}, not ${JSON.stringify(requested)}; use a new --run-dir to switch DA backends`,
+        );
+      }
+      if (existing.celestiaMode === "mock" && requested.binDir !== undefined) {
+        throw new Error(
+          "--celestia-bin-dir is only valid with --celestia-mode local-node",
+        );
+      }
+      return {
+        backend:
+          requested.binDir === undefined
+            ? existing
+            : { ...existing, binDir: requested.binDir },
+        persist: false,
+      };
     }
-    return existing;
+    return { backend: existing, persist: false };
   }
   const manifest = readJsonIfPresent<{ da?: { scheme?: string } }>(
     layout.contractManifest,
@@ -224,25 +246,69 @@ export const loadDevnetDaBackend = (
         `${layout.contractManifest} is a celestia-v1 deployment but ${layout.daBackendConfig} is missing; restore da-backend.json or use a new --run-dir`,
       );
     }
-    if (normalized !== undefined && normalized.scheme !== "committee-v1") {
+    if (requested !== undefined && requested.scheme !== "committee-v1") {
       throw new Error(
-        `this run already has a committee-v1 deployment manifest; use a new --run-dir to switch to ${normalized.scheme}`,
+        `this run already has a committee-v1 deployment manifest; use a new --run-dir to switch to ${requested.scheme}`,
       );
     }
-    return { scheme: "committee-v1" };
+    return { backend: COMMITTEE_DA_BACKEND, persist: false };
   }
-  const chosen: DevnetDaBackend = normalized ?? { scheme: "committee-v1" };
-  writeDurableJson(layout.daBackendConfig, chosen, 0o600);
-  return chosen;
+  if (requested === undefined || requested.scheme === "committee-v1") {
+    return { backend: COMMITTEE_DA_BACKEND, persist: true };
+  }
+  const celestiaMode = requested.celestiaMode ?? "mock";
+  if (celestiaMode === "mock" && requested.binDir !== undefined) {
+    throw new Error(
+      "--celestia-bin-dir is only valid with --celestia-mode local-node",
+    );
+  }
+  return {
+    backend: {
+      scheme: "celestia-v1",
+      celestiaMode,
+      namespace: requested.namespace ?? DEFAULT_CELESTIA_NAMESPACE_HEX,
+      ...(requested.binDir === undefined ? {} : { binDir: requested.binDir }),
+    },
+    persist: true,
+  };
+};
+
+/** Read-only pre-build/pre-chain validation: checks drift, `--further-nodes`, and `local-node` binaries. */
+export const preflightUpDaBackend = (
+  layout: Pick<Layout, "daBackendConfig" | "contractManifest">,
+  requested?: UpDaBackendRequest,
+  furtherNodes?: number,
+): DevnetDaBackend => {
+  const { backend } = resolveUpDaBackend(layout, requested);
+  if (backend.scheme === "celestia-v1" && (furtherNodes ?? 0) > 0) {
+    throw new Error(
+      "--further-nodes is not supported with --da-backend celestia (no node-to-node libp2p manifest)",
+    );
+  }
+  preflightCelestiaBackend(backend);
+  return backend;
+};
+
+/**
+ * Loads (or persists once on a fresh run) the run's DA backend choice, refusing
+ * any conflicting scheme, mode, or namespace on resume.
+ */
+export const loadDevnetDaBackend = (
+  layout: Pick<Layout, "daBackendConfig" | "contractManifest">,
+  requested?: UpDaBackendRequest,
+): DevnetDaBackend => {
+  const { backend, persist } = resolveUpDaBackend(layout, requested);
+  if (persist) writeDurableJson(layout.daBackendConfig, backend, 0o600);
+  return backend;
 };
 
 /** Deterministic Celestia RPC env vars shared by sequencer and watcher services. */
 export const celestiaServiceEnv = (
   layout: Pick<Layout, "celestiaHome">,
-  run: RunEnv,
+  bridgePort: number,
 ): Record<string, string> => ({
-  CELESTIA_RPC_URL: `http://127.0.0.1:${servicePorts(run).celestiaBridge}`,
-  CELESTIA_AUTH_TOKEN_FILE: join(layout.celestiaHome, "bridge-token"),
+  CELESTIA_RPC_URL: `http://127.0.0.1:${bridgePort}`,
+  CELESTIA_AUTH_TOKEN_FILE: join(layout.celestiaHome, TOKEN_FILE),
 });
 
 /** Fails fast before L1 or chain generation if `local-node` binaries are missing. */
@@ -258,9 +324,10 @@ export const prepareDaAndWatcherForUp = async (
   context: DeployContext,
   oneShot: HubOracleOneShot,
   journal: Journal,
+  codeStamp?: string,
 ): Promise<void> => {
   const { layout, run } = context;
-  const daBackend = resolveDevnetDaBackend(context);
+  const daBackend = daBackendOf(context);
   if (daBackend.scheme === "committee-v1") {
     await ensureCommitteeDatabases(layout, run);
     await ensureDaManifests(context, oneShot);
@@ -275,7 +342,12 @@ export const prepareDaAndWatcherForUp = async (
     } = servicePorts(run);
     const state = await ensureLocalCelestia(
       daBackend.celestiaMode === "mock"
-        ? { home: layout.celestiaHome, mode: "mock", ports: { bridge } }
+        ? {
+            home: layout.celestiaHome,
+            mode: "mock",
+            ports: { bridge },
+            ...(codeStamp === undefined ? {} : { codeStamp }),
+          }
         : {
             home: layout.celestiaHome,
             mode: "local-node",
@@ -302,7 +374,7 @@ export const daStatusFields = async (
   context: DeployContext,
   oneShot: HubOracleOneShot,
 ) =>
-  isCelestiaBackend(context)
+  daBackendOf(context).scheme === "celestia-v1"
     ? {
         celestia: await localCelestiaStatus(context.layout.celestiaHome).catch(
           (error: unknown) => String(error),
@@ -327,12 +399,7 @@ export const stopStackCelestia = async (
 export const stopMockCelestiaBeforeRebuild = async (
   layout: Pick<Layout, "daBackendConfig" | "celestiaHome">,
 ): Promise<void> => {
-  let backend: DevnetDaBackend;
-  try {
-    backend = readDevnetDaBackend(layout);
-  } catch {
-    return;
-  }
+  const backend = readDevnetDaBackend(layout);
   if (backend.scheme === "celestia-v1" && backend.celestiaMode === "mock") {
     await stopLocalCelestia(layout.celestiaHome);
   }

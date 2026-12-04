@@ -12,8 +12,15 @@
  *   (`SDK.daPayloadAvailabilityBinding`).
  */
 import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
-import { type DaChallengeStatus, type DaReader } from "@al-ft/midgard-da";
+import {
+  DA_TRANSPORT_LIMITS,
+  DaRequestResponseProtocol,
+} from "@al-ft/midgard-core/da-transport";
+import {
+  type DaChallengeStatus,
+  type DaReader,
+  isDaError,
+} from "@al-ft/midgard-da";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
@@ -23,6 +30,10 @@ import type {
   RetainedDaPayloadVerifier,
 } from "./transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import {
+  isRetainedDaPayloadUnavailableError,
+  RetainedDaPayloadUnavailableError,
+} from "./transition-trace/fetch.retained-da-payload-unavailable.js";
 
 export type RetainedPayloadDaBinding = Readonly<{
   readonly daCommitment: string;
@@ -134,11 +145,23 @@ export const retainedPayloadReplaySource = ({
         }
         const { daCommitment, availabilityChallenge } =
           await availability.binding(headerHash);
-        const verified = await daReader.fetch({
-          headerHash,
-          daCommitment: Buffer.from(daCommitment, "hex"),
-          challengeStatus: toDaChallengeStatus(availabilityChallenge),
-        });
+        let verified: Awaited<ReturnType<DaReader["fetch"]>>;
+        try {
+          verified = await daReader.fetch({
+            headerHash,
+            daCommitment: Buffer.from(daCommitment, "hex"),
+            challengeStatus: toDaChallengeStatus(availabilityChallenge),
+          });
+        } catch (error) {
+          if (isDaError(error) && error.retryable) {
+            throw new RetainedDaPayloadUnavailableError(
+              headerHash,
+              error.message,
+              "unreachable",
+            );
+          }
+          throw error;
+        }
         if (options?.verifyPayload !== undefined) {
           const verdict = await options.verifyPayload(
             verified.payloadEnvelopeCbor,
@@ -190,12 +213,34 @@ export const retainedPayloadReplaySource = ({
   const source: RetainedDaPayloadSource = {
     sourceId: readerSourceId,
     fetchPayloadByHeaderHash: async (headerHash, options) => {
-      const payload = await ensureCaptured(headerHash, options);
-      return {
-        ...payload,
-        ok: true,
-        payloadEnvelopeCbor: Buffer.from(payload.payloadEnvelopeCbor),
-      };
+      try {
+        const payload = await ensureCaptured(headerHash, options);
+        return {
+          ...payload,
+          ok: true,
+          payloadEnvelopeCbor: Buffer.from(payload.payloadEnvelopeCbor),
+        };
+      } catch (error) {
+        if (
+          daReader !== undefined &&
+          isRetainedDaPayloadUnavailableError(error)
+        ) {
+          return {
+            ok: false,
+            sourceId: readerSourceId,
+            attempts: [
+              {
+                sourceId: readerSourceId,
+                sourcePeerId: daReader.scheme,
+                protocol: DaRequestResponseProtocol.payloadByHeader,
+                status: "transport_error",
+                detail: error.message,
+              },
+            ],
+          };
+        }
+        throw error;
+      }
     },
   };
   if (daReader !== undefined) {

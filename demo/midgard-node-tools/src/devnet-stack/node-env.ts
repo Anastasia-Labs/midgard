@@ -11,9 +11,8 @@ import {
 } from "../l1-origin.js";
 import {
   celestiaServiceEnv,
-  DEFAULT_DEVNET_DISPUTE_BOND_LOVELACE,
+  daBackendOf,
   type DevnetDaBackend,
-  resolveDevnetDaBackend,
 } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN } from "./deployment-origin.js";
@@ -101,15 +100,14 @@ export const nodeEnvironment = (input: {
     throw new L1OriginUndeterminedError(
       "listen needs the run's hub-oracle nonce and its recorded L1 origin; run up first",
     );
-  const ports =
-    input.furtherNode === undefined
-      ? servicePorts(run)
-      : {
-          nodeHttp: furtherNodePorts(run, input.furtherNode).http,
-          nodeMetrics: furtherNodePorts(run, input.furtherNode).metrics,
-        };
-  const da = resolveDevnetDaBackend(input);
+  const da = daBackendOf(input);
   const celestia = da.scheme === "celestia-v1";
+  const allPorts =
+    input.furtherNode === undefined ? servicePorts(run) : undefined;
+  const ports = allPorts ?? {
+    nodeHttp: furtherNodePorts(run, input.furtherNode!).http,
+    nodeMetrics: furtherNodePorts(run, input.furtherNode!).metrics,
+  };
   const contractManifest = existsSync(layout.contractManifest)
     ? layout.contractManifest
     : undefined;
@@ -152,13 +150,16 @@ export const nodeEnvironment = (input: {
           L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS:
             input.referenceScriptDeployAddress,
         }),
+    ...EVENT_HISTORY_PARAMETERS,
     ...(celestia
       ? {
-          ...EVENT_HISTORY_PARAMETERS,
           MIDGARD_DA_SCHEME: "celestia-v1",
           MIDGARD_CELESTIA_NAMESPACE: da.namespace,
-          MIDGARD_DISPUTE_BOND_LOVELACE: DEFAULT_DEVNET_DISPUTE_BOND_LOVELACE,
-          ...celestiaServiceEnv(layout, run),
+          MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
+          ...celestiaServiceEnv(
+            layout,
+            allPorts?.celestiaBridge ?? servicePorts(run).celestiaBridge,
+          ),
         }
       : {
           ...(input.furtherNode === undefined
@@ -166,7 +167,7 @@ export const nodeEnvironment = (input: {
             : {}),
           DA_THRESHOLD: String(DA_THRESHOLD),
           DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
-          ...DEPLOYMENT_PARAMETERS,
+          ...COMMITTEE_AVAILABILITY_PARAMETERS,
         }),
     POSTGRES_HOST: "127.0.0.1",
     POSTGRES_PORT: String(run.postgresPort),

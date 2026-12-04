@@ -88,6 +88,28 @@ export const userNamespaceV0 = (id: Uint8Array): Buffer => {
   return validateUserNamespace(ns);
 };
 
+/**
+ * Parse a 58-hex Celestia v0 namespace or a 1..10-byte UTF-8 id into its
+ * canonical 58 lowercase hex representation.
+ */
+export const parseUserNamespaceV0Hex = (raw: string): string => {
+  const trimmed = raw.trim();
+  if (/^[0-9a-fA-F]{58}$/u.test(trimmed)) {
+    return validateUserNamespace(Buffer.from(trimmed, "hex")).toString("hex");
+  }
+  const utf8Bytes = Buffer.from(trimmed, "utf8");
+  if (
+    utf8Bytes.length >= 1 &&
+    utf8Bytes.length <= CELESTIA_NAMESPACE_V0_USER_BYTES
+  ) {
+    return userNamespaceV0(utf8Bytes).toString("hex");
+  }
+  throw new DaError(
+    "config",
+    `Celestia namespace must be a 58-hex v0 namespace or 1..${CELESTIA_NAMESPACE_V0_USER_BYTES.toString()}-byte UTF-8 id`,
+  );
+};
+
 /** Number of 512-byte sparse shares occupied by a blob of `dataLen` bytes. */
 export const sharesForBlob = (dataLen: number, hasSigner = false): number => {
   const firstCapacity =

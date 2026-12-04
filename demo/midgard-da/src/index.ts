@@ -29,6 +29,7 @@ export {
   CELESTIA_NAMESPACE_SIZE,
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
+  parseUserNamespaceV0Hex,
   shareCommitment,
   shareCommitmentV0,
   userNamespaceV0,

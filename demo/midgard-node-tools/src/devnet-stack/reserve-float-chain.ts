@@ -318,18 +318,20 @@ export const provisionReserveFloat = async (
 type EnduranceInputs = {
   readonly layout: Layout;
   readonly run: RunEnv;
-  readonly wallets: Record<WalletRole, WalletInfo>;
+  readonly wallets: Partial<Record<WalletRole, WalletInfo>>;
 };
 
 const walletBalances = async (input: EnduranceInputs) => {
   const balances: Partial<Record<WalletRole, bigint>> = {};
   for (const [role, wallet] of Object.entries(input.wallets) as [
     WalletRole,
-    WalletInfo,
-  ][])
+    WalletInfo | undefined,
+  ][]) {
+    if (wallet === undefined) continue;
     balances[role] = (await kupo(input.run, `${wallet.address}?unspent`))
       .map(chainOutput)
       .reduce((sum, output) => sum + output.lovelace, 0n);
+  }
   return balances;
 };
 

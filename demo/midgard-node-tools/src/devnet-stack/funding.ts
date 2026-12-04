@@ -50,9 +50,10 @@ const USER_TOKEN_AMOUNT = 1_000_000n;
 export const initialFundingOutputs = (
   wallets: Record<WalletRole, Pick<WalletInfo, "address">>,
   perUser: string,
+  roles: readonly WalletRole[] = WALLET_ROLES,
 ): string[] => {
   const outputs: string[] = [];
-  for (const role of WALLET_ROLES) {
+  for (const role of roles) {
     const address = wallets[role].address;
     const budget = roleBudgetLovelace(role);
     if ((USER_ROLES as readonly string[]).includes(role)) {
@@ -102,6 +103,7 @@ export const ensureFunded = async (
   wallets: Record<WalletRole, WalletInfo>,
   /** `--tx-out` arguments paid beside the roles' (a run's further nodes). */
   furtherOutputs: readonly string[] = [],
+  roles: readonly WalletRole[] = WALLET_ROLES,
 ): Promise<FundingRecord> => {
   const work = join(layout.state, "work");
   mkdirSync(work, { recursive: true, mode: 0o700 });
@@ -205,7 +207,7 @@ export const ensureFunded = async (
       throw new Error("the genesis UTxO is not available");
 
     const outputs = [
-      ...initialFundingOutputs(wallets, perUser),
+      ...initialFundingOutputs(wallets, perUser, roles),
       ...furtherOutputs,
     ];
     const body = join(work, "funding.txbody");

@@ -42,6 +42,8 @@ export type LocalCelestiaOptions =
       readonly ports?: { readonly bridge?: number };
       readonly mockCliPath?: string;
       readonly maxBlobBytes?: number;
+      /** Optional runtime code stamp; a live mock with a different stamp is restarted. */
+      readonly codeStamp?: string;
       readonly readyTimeoutMs?: number;
       readonly stopGraceMs?: number;
     }
@@ -67,6 +69,7 @@ export type LocalCelestiaState =
       readonly authFile: string;
       readonly ports: { readonly bridge: number };
       readonly pids: { readonly mock: number };
+      readonly codeStamp?: string;
     }
   | LocalNodeCelestiaState;
 
@@ -219,6 +222,7 @@ const startMock = async (
   maxBlobBytes: number,
   readyTimeoutMs: number,
   stopGraceMs: number,
+  codeStamp?: string,
 ): Promise<LocalCelestiaState> => {
   const authFile = join(home, TOKEN_FILE);
   let authToken = readToken(authFile);
@@ -265,6 +269,7 @@ const startMock = async (
       authFile,
       ports: { bridge: bridgePort },
       pids: { mock: child.pid },
+      ...(codeStamp === undefined ? {} : { codeStamp }),
     };
     writeDurableJson(join(home, STATE_FILE), state, 0o600);
     return state;
@@ -389,6 +394,7 @@ export const ensureLocalCelestia = async (
           mockCliPath: resolveMockCliPath(options.mockCliPath),
           maxBlobBytes:
             options.maxBlobBytes ?? DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
+          codeStamp: options.codeStamp,
           ports: { bridge },
         }
       : (() => {
@@ -440,8 +446,17 @@ export const ensureLocalCelestia = async (
             `Celestia (${existing.mode}) is already running in ${home} on ports ${JSON.stringify(existing.ports)}, not ${JSON.stringify(plan.ports)}; stop it first`,
           );
         }
+        const stampMatches =
+          plan.mode !== "mock" ||
+          plan.codeStamp === undefined ||
+          (existing.mode === "mock" && existing.codeStamp === plan.codeStamp);
         if (
-          await checkHeadOnce(existing.url, existing.authFile, HEAD_TIMEOUT_MS)
+          stampMatches &&
+          (await checkHeadOnce(
+            existing.url,
+            existing.authFile,
+            HEAD_TIMEOUT_MS,
+          ))
         ) {
           return existing;
         }
@@ -457,6 +472,7 @@ export const ensureLocalCelestia = async (
           plan.maxBlobBytes,
           readyTimeoutMs,
           stopGraceMs,
+          plan.codeStamp,
         )
       : startLocalNode(
           home,

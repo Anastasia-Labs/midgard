@@ -12,12 +12,17 @@ import {
 import { memoryVerifiedHead } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import { replayedLedgerChain } from "@al-ft/midgard-fault-proofs/test-support/replayed-ledger-chain";
-import { fetchRetainedDaPayloadByHeaderHash } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import {
+  fetchRetainedDaPayloadByHeaderHash,
+  isRetainedDaPayloadUnavailableError,
+} from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { createWatcherDaReaderFromManifest } from "@al-ft/midgard-replica/da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { isClassificationMissHandled } from "../../src/fault-proofs/fault-decision-bridge.classification-miss.js";
+import { failsDecisionPass } from "../../src/fault-proofs/fault-detector-isolation.js";
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
 import { observation } from "./fault-decision-bridge.observation.js";
 
@@ -177,6 +182,32 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
         ]),
       );
       await expect(store2.at(block.header.utxosRoot)).rejects.toThrow();
+
+      // 4. Retryable Celestia DaError translates to RetainedDaPayloadUnavailableError(unreachable)
+      //    so classification defers (pending_da) instead of blaming a detector or failing closed.
+      const failingReplay = retainedPayloadReplaySource({
+        daReader: failingCelestia,
+        availability: { binding: keeper3.daBinding },
+        sources: [],
+      });
+      const directErr = await failingReplay
+        .payloadAt(block.headerHash)
+        .catch((err: unknown) => err);
+      expect(isRetainedDaPayloadUnavailableError(directErr)).toBe(true);
+      expect((directErr as { availability?: string }).availability).toBe(
+        "unreachable",
+      );
+      expect(isClassificationMissHandled(directErr)).toBe(true);
+      expect(failsDecisionPass(directErr)).toBe(true);
+      const sourceErr = await fetchRetainedDaPayloadByHeaderHash({
+        headerHash: block.headerHash,
+        sources: failingReplay.sources,
+        retries: 1,
+      }).catch((err: unknown) => err);
+      expect(isRetainedDaPayloadUnavailableError(sourceErr)).toBe(true);
+      expect((sourceErr as { availability?: string }).availability).toBe(
+        "unreachable",
+      );
     } finally {
       await server.close();
     }

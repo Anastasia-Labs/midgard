@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
+  ACCEPTANCE_PHASE_DRILLS,
   ACCEPTANCE_TRIGGER_POLL_MS,
   ACCEPTANCE_TRIGGER_TIMEOUT_MS,
   AcceptanceJourney,
@@ -12,6 +13,7 @@ import {
   assertAcceptanceActive,
 } from "./acceptance-process.js";
 import {
+  type Drill,
   drillCatalogue,
   type DrillRecord,
   productionChaosDeps,
@@ -38,6 +40,19 @@ export const ACCEPTANCE_LAST_DRILLS = [
   "kill-watcher",
   "pause-postgres",
 ] as const;
+
+/** Filters the fixed acceptance drill plan to drills offered by `catalogue` (omits committee drills under `celestia-v1`). */
+export const acceptanceDrillPlan = (catalogue: readonly Drill[]) => {
+  const offered = new Set(catalogue.map((drill) => drill.name));
+  const first = ACCEPTANCE_FIRST_DRILLS.filter((name) => offered.has(name));
+  const last = ACCEPTANCE_LAST_DRILLS.filter((name) => offered.has(name));
+  const expected = selectDrills(catalogue, [
+    ...first,
+    ...Object.values(ACCEPTANCE_PHASE_DRILLS),
+    ...last,
+  ]);
+  return { first, last, expected };
+};
 
 export const runAcceptanceSequence = async (
   journey: AcceptanceJourney,
@@ -136,21 +151,12 @@ export const runFinalAcceptance = async (
         "final acceptance refuses prior drill/observation evidence; preserve this attempt",
       );
     // Validate the full catalogue before the first injection (committee drills apply only when present).
-    const offered = new Set(catalogue.map((drill) => drill.name));
-    const firstDrills = ACCEPTANCE_FIRST_DRILLS.filter((n) => offered.has(n));
-    const lastDrills = ACCEPTANCE_LAST_DRILLS.filter((n) => offered.has(n));
-    const expected = selectDrills(catalogue, [
-      ...firstDrills,
-      "kill-node-on-admission",
-      "kill-node-on-block-submitted",
-      "kill-node-on-settlement",
-      ...lastDrills,
-    ]);
+    const plan = acceptanceDrillPlan(catalogue);
     const records = await runAcceptanceSequence(journey, batch, undefined, {
-      first: firstDrills,
-      last: lastDrills,
+      first: plan.first,
+      last: plan.last,
     });
-    requireInjectedDrills(expected, records);
+    requireInjectedDrills(plan.expected, records);
     if (journey.journal.get("phase:holdings") !== "done")
       throw new Error("final acceptance full journey did not complete");
     if (existsSync(owedRestorePath(chaos.drillsLog)))
