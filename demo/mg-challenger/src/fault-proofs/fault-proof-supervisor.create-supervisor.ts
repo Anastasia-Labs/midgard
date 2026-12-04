@@ -95,7 +95,6 @@ export const createSupervisor = (input: {
   readonly journalRoot: string;
   readonly hubOraclePolicyId: string;
   readonly deadlineAlertHeadroomMs: number;
-  readonly queueAuthenticationKey: Uint8Array;
   readonly nowMs: () => number;
   readonly dependencies: SupervisorDependencies;
   readonly exposeUnsafeRunnerForTest: boolean;
@@ -120,11 +119,6 @@ export const createSupervisor = (input: {
       "watcher fault-proof supervisor deadline alert headroom is invalid",
     );
   }
-  if (input.queueAuthenticationKey.byteLength !== 32) {
-    throw new Error(
-      "watcher fault-proof supervisor queue authentication key is invalid",
-    );
-  }
   // An open that could not complete (journal_unavailable) is retried by
   // every use, a status read included; an integrity failure latches.
   const categories = Object.freeze([...input.dependencies.categories]);
@@ -132,7 +126,6 @@ export const createSupervisor = (input: {
     openWatcherJournalDatabase({
       journalRoot: input.journalRoot,
       hubOraclePolicyId: input.hubOraclePolicyId,
-      authenticationKey: input.queueAuthenticationKey,
     });
   const openDeadlines = createWatcherOpenProofDeadlines();
   const sweeps = createWatcherProofMaterialsSweeps({
@@ -146,7 +139,6 @@ export const createSupervisor = (input: {
     journalRoot: input.journalRoot,
     hubOraclePolicyId: input.hubOraclePolicyId,
     categories,
-    authenticationKey: input.queueAuthenticationKey,
     retention: input.proofRetention,
     // Its header left the queue: whether our removal landed is the chain's
     // to say (the completion check of `observeAtMaturity`).

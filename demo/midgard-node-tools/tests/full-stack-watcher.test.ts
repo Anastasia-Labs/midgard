@@ -19,7 +19,6 @@ import {
 afterEach(removeStackFixtures);
 
 const secrets = {
-  WATCHER_ROLLBACK_KEY_FILE: "/private/rollback",
   WATCHER_PROVER_KEY_FILE: "/private/prover",
   WATCHER_AVAILABILITY_KEY_FILE: "/private/availability",
 };
@@ -45,7 +44,6 @@ const rendered = (files: Record<string, string>) => ({
         mount("/checkout/bundles", "/etc/midgard/bundles"),
         mount("/l1/ipc", "/ipc"),
         mount("/l1/config", "/cardano-config"),
-        mount(files.WATCHER_ROLLBACK_KEY_FILE!, "/run/secrets/rollback_key"),
         mount(files.WATCHER_PROVER_KEY_FILE!, "/run/secrets/prover_key"),
         mount(
           files.WATCHER_AVAILABILITY_KEY_FILE!,

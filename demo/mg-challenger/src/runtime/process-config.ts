@@ -4,7 +4,6 @@ export {
   watcherSecretSourceIdentity,
 } from "./process-config.fault-proof-infrastructure.js";
 export {
-  decodeWatcherAuthenticationKey32,
   loadWatcherProcessConfigFile,
   loadWatcherSecretText,
   parseWatcherProcessConfig,

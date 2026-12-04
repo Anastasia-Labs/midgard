@@ -116,7 +116,6 @@ export const startWatcherRuntime = async (
     deploymentAuthority,
     deploymentIdentity,
     localL1Source,
-    rollbackAuthenticationKey,
     fundingProfileOverlay,
   } = await prepareWatcherRuntimeAuthority(input, startup);
   const watcherConfig = input.config.watcherConfig;
@@ -198,7 +197,6 @@ export const startWatcherRuntime = async (
         directory: input.config.decisionJournalDirectory,
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
         launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-        authenticationKey: rollbackAuthenticationKey,
       }),
     );
     const { networkMagic } = await startup("l1_node_identity", () =>
@@ -278,7 +276,6 @@ export const startWatcherRuntime = async (
       deadlineAlertHeadroomMs: watcherDeadlineAlertHeadroomMs(
         watcherConfig.deadlines,
       ),
-      queueAuthenticationKey: rollbackAuthenticationKey,
       execution,
       proofRetention: activeFollower.proofRetention,
       ownThreadSweep: ownThreads.pass,
@@ -390,7 +387,6 @@ export const startWatcherRuntime = async (
       supervisor: activeSupervisor,
       stateQueueSource: headerSource,
       journalDirectory: input.config.decisionJournalDirectory,
-      authenticationKey: rollbackAuthenticationKey,
       maximumClassificationConcurrency: 16,
       operationsSink,
       perHeaderAlerts: [...perHeaderAlerts, retainedDaOperationsBinding],

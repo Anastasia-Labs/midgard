@@ -39,8 +39,6 @@ export const createWatcherFaultDecisionBridge = async (input: {
   readonly supervisor: WatcherFaultProofSupervisor;
   readonly stateQueueSource: WatcherQueueHeaderSource;
   readonly journalDirectory: string;
-  /** The 32-byte key the fault-proof journals' rows are authenticated with. */
-  readonly authenticationKey: Uint8Array;
   readonly maximumClassificationConcurrency: number;
   readonly operationsSink?: WatcherOperationsSink;
   /** The per-header alerts raised outside the bridge, every one of them. */
@@ -63,13 +61,11 @@ export const createWatcherFaultDecisionBridge = async (input: {
       directory: input.journalDirectory,
       hubOraclePolicyId: input.application.hubOraclePolicyId,
       launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-      authenticationKey: input.authenticationKey,
     }));
   const unprovenFaultMerges = watcherUnprovenFaultMerges(() =>
     openWatcherJournalDatabase({
       journalRoot: input.journalDirectory,
       hubOraclePolicyId: input.application.hubOraclePolicyId,
-      authenticationKey: input.authenticationKey,
     }),
   );
   return createBridge({

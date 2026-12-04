@@ -25,7 +25,6 @@ import { progressObservation } from "../support/fault-proof-progress-observation
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 const DEPLOYMENT = "dd".repeat(28);
@@ -39,7 +38,6 @@ const journalInput = (root: string) => ({
   directory: root,
   hubOraclePolicyId: DEPLOYMENT,
   launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-  authenticationKey: TEST_JOURNAL_KEY,
 });
 
 const faultDecision = (
@@ -266,33 +264,7 @@ describe("production fault decision journal", () => {
     expect(await journal.readAll()).toEqual([]);
   });
 
-  it("refuses a row whose authenticated body was swapped for another decision", async () => {
-    const root = await directory();
-    const journal = await unsafeOpenWatcherFaultDecisionJournalForTest(
-      journalInput(root),
-    );
-    const fault =
-      await journal.unsafeAppendDecisionEnvelopeForTest(faultDecision());
-    await journal.unsafeAppendDecisionEnvelopeForTest(healthyDecision());
-    closeWatcherJournalDatabase(root);
-    // Swap the two rows' keys: each row keeps its own MAC, which binds its
-    // key, so the edit must be refused at the next start.
-    const database = new DatabaseSync(
-      join(root, WATCHER_JOURNAL_DATABASE_FILE),
-    );
-    database
-      .prepare(
-        "UPDATE watcher_fault_decisions SET row_key = 'swap' WHERE row_key = ?",
-      )
-      .run(fault.decision.decisionDigest);
-    database.close();
-    await expect(
-      openWatcherFaultDecisionJournal(journalInput(root)),
-    ).rejects.toThrow("row swap MAC differs");
-  });
-
-  // Rows authenticated under the journal key, as a bug in an earlier writer
-  // could have left them: the refusal must latch, not fail the process.
+  // Well-formed rows, as a bug in an earlier writer could have left them: the refusal must latch, not fail the process.
   const expectLatchedRefusal = async (
     row: Readonly<{ key: string; body: unknown }>,
     detail: string,
@@ -301,7 +273,6 @@ describe("production fault decision journal", () => {
     openWatcherJournalDatabase({
       journalRoot: root,
       hubOraclePolicyId: DEPLOYMENT,
-      authenticationKey: TEST_JOURNAL_KEY,
     }).transaction((tx) =>
       tx.put("fault_decisions", {
         key: row.key,
@@ -319,14 +290,14 @@ describe("production fault decision journal", () => {
     expect(watcherJournalIntegrityFailure(root)).toContain(detail);
   };
 
-  it("latches a refusal of an authenticated row that differs from its decision", async () => {
+  it("latches a refusal of a row that differs from its decision", async () => {
     await expectLatchedRefusal(
       { key: "cc".repeat(32), body: faultDecision() },
       `row ${"cc".repeat(32)} differs from its decision`,
     );
   });
 
-  it("latches a refusal of an authenticated row whose body is not a decision", async () => {
+  it("latches a refusal of a row whose body is not a decision", async () => {
     await expectLatchedRefusal(
       { key: "cc".repeat(32), body: { decision: "fault_detected" } },
       `row ${"cc".repeat(32)} body is not a decision`,

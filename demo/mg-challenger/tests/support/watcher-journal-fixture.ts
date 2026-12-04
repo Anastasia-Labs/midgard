@@ -9,9 +9,6 @@ import {
 } from "../../src/fault-proofs/watcher-journal-database.js";
 import { watcherObjectiveScope } from "../../src/fault-proofs/watcher-journal-schema.js";
 
-/** The key the test supervisor authenticates its journals with by default. */
-export const TEST_JOURNAL_KEY = Uint8Array.from({ length: 32 }, () => 0xa5);
-
 /** Default hub-oracle policy id for journal tests that do not choose one. */
 export const TEST_JOURNAL_POLICY_ID = "11".repeat(28);
 
@@ -46,25 +43,23 @@ export const removeJournalDirectories = async (): Promise<void> => {
 
 /**
  * Records objectives as open, as the queue does. The connection stays open:
- * journals the test opens under the same key share it.
+ * journals the test opens on the same root share it.
  */
 export const recordObjectives = (
   journalRoot: string,
   objectives: readonly WatcherProofObjective[],
   hubOraclePolicyId: string,
-  authenticationKey: Uint8Array = TEST_JOURNAL_KEY,
 ): void => {
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey,
   }).transaction((tx) => {
     for (const objective of objectives)
       openWatcherProofObjective(tx, objective);
   });
 };
 
-/** Writes an authenticated objective row with an arbitrary body, keyed by
+/** Writes an objective row with an arbitrary body, keyed by
  * its body's scope unless `key` says otherwise, as a bug in an earlier
  * writer could have; recovery must refuse it. */
 export const recordRawObjectiveRow = (
@@ -77,7 +72,6 @@ export const recordRawObjectiveRow = (
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   }).transaction((tx) =>
     tx.put("fault_proof_objectives", {
       key: key ?? scope,

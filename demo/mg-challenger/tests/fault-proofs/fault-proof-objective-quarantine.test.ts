@@ -33,7 +33,6 @@ import {
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { landedRemoval } from "../support/landed-removal.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 vi.mock("../../src/fault-proofs/fault-proof-application.js", async (load) => ({
   ...(await load<
@@ -87,7 +86,6 @@ const secondObjective = async (
       directory: fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       launchScope: installedLaunchScope(decision.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
     })
   ).appendLiveDecision(decision);
   return { block, decision };
@@ -147,7 +145,6 @@ const setup = async (cause: () => unknown) => {
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: TEST_JOURNAL_KEY,
       execution,
     });
     closers.push(() => supervisor.close());
@@ -186,7 +183,6 @@ const setup = async (cause: () => unknown) => {
     openWatcherJournalDatabase({
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     })
       .rows("fault_proof_objectives")
       .map(({ body, state }) => ({

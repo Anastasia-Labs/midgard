@@ -26,7 +26,6 @@ import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-applica
 import { watcherDeploymentReleaseFinalityAuthority } from "../../src/runtime/deployment-identity.js";
 import { makeWatcherDeploymentAuthorityFixture } from "./deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 import { testStorageRoot } from "./test-storage-root.js";
-import { TEST_JOURNAL_KEY } from "./watcher-journal-fixture.js";
 
 const directories: string[] = [];
 
@@ -124,7 +123,6 @@ export const setupClassifiedFaultFixture = async (
     directory: journalRoot,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
     launchScope: installedLaunchScope(old.launchScope),
-    authenticationKey: TEST_JOURNAL_KEY,
   });
   await decisionJournal.appendLiveDecision(old);
   await decisionJournal.appendLiveDecision(fresh);

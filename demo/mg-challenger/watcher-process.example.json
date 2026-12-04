@@ -37,11 +37,7 @@
     },
     "storage": {
       "driver": "sqlite",
-      "path": "/var/lib/midgard-watcher/watcher.sqlite",
-      "rollbackAuthorityKeySource": {
-        "kind": "file",
-        "path": "/run/secrets/rollback_key"
-      }
+      "path": "/var/lib/midgard-watcher/watcher.sqlite"
     },
     "proverWallet": {
       "keySource": {

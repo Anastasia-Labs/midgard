@@ -120,7 +120,6 @@ export async function celestiaConfigFixture(options?: {
   });
 
   const watcherSecrets = {
-    WATCHER_ROLLBACK_KEY_FILE: join(dir, "rollback-key"),
     WATCHER_PROVER_KEY_FILE: join(dir, "prover-key"),
   };
   for (const path of Object.values(watcherSecrets))
@@ -249,7 +248,6 @@ export async function finalizedCelestiaManifest(): Promise<DeploymentManifest> {
 }
 
 export function mockWatcherCompose(watcherSecrets: {
-  readonly WATCHER_ROLLBACK_KEY_FILE: string;
   readonly WATCHER_PROVER_KEY_FILE: string;
 }) {
   const mount = (source: string, target: string) => ({
@@ -267,10 +265,6 @@ export function mockWatcherCompose(watcherSecrets: {
           mount("/c/b", "/etc/midgard/bundles"),
           mount("/l1/ipc", "/ipc"),
           mount("/l1/cfg", "/cardano-config"),
-          mount(
-            watcherSecrets.WATCHER_ROLLBACK_KEY_FILE,
-            "/run/secrets/rollback_key",
-          ),
           mount(
             watcherSecrets.WATCHER_PROVER_KEY_FILE,
             "/run/secrets/prover_key",

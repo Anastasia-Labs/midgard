@@ -30,7 +30,7 @@ describe("stack intent", () => {
     const watcherEnv = parse(
       await readFile(value.config.watcher.composeEnvFile),
     );
-    await writeFile(watcherEnv.WATCHER_ROLLBACK_KEY_FILE!, "c".repeat(64));
+    await writeFile(watcherEnv.WATCHER_PROVER_KEY_FILE!, "c".repeat(64));
     expect((await loadStackConfig(value.path)).intentDigest).not.toBe(second);
   });
   it("lets operational settings change between runs", async () => {

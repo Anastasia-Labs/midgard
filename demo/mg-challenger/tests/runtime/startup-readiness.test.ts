@@ -111,7 +111,6 @@ afterEach(async () => {
 const processConfig = async (): Promise<WatcherProcessConfig> => {
   const directory = await mkdtemp("/var/tmp/midgard-watcher-startup-ready-");
   directories.push(directory);
-  vi.stubEnv("MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY", "11".repeat(32));
   vi.stubEnv("MIDGARD_WATCHER_PROVER_KEY", generatePrivateKey());
   vi.stubEnv("WATCHER_AVAILABILITY_KEY", generatePrivateKey());
   return {

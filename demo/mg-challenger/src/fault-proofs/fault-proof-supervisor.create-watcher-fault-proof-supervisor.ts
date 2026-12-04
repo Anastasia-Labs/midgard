@@ -38,7 +38,6 @@ export const createWatcherFaultProofSupervisor = (input: {
   readonly journalRoot: string;
   readonly hubOraclePolicyId: string;
   readonly deadlineAlertHeadroomMs: number;
-  readonly queueAuthenticationKey: Uint8Array;
   readonly execution: Pick<
     WatcherFaultProofExecution,
     "verifyCompleted" | "execute"
@@ -61,7 +60,6 @@ export const createWatcherFaultProofSupervisor = (input: {
     journalRoot: input.journalRoot,
     hubOraclePolicyId: input.hubOraclePolicyId,
     deadlineAlertHeadroomMs: input.deadlineAlertHeadroomMs,
-    queueAuthenticationKey: input.queueAuthenticationKey,
     nowMs: Date.now,
     exposeUnsafeRunnerForTest: false,
     proofRetention: input.proofRetention,
@@ -129,7 +127,6 @@ export const unsafeCreateWatcherFaultProofSupervisorForTest = (input: {
   readonly hubOraclePolicyId: string;
   readonly deadlineAlertHeadroomMs?: number;
   readonly unsafeNowMsForTest?: () => number;
-  readonly unsafeQueueAuthenticationKeyForTest?: Uint8Array;
   readonly run: (
     job: WatcherFaultProofJob,
     admission: WatcherFaultProofExecutionAdmission,
@@ -153,9 +150,6 @@ export const unsafeCreateWatcherFaultProofSupervisorForTest = (input: {
     deadlineAlertHeadroomMs:
       input.deadlineAlertHeadroomMs ??
       Math.min(3_600_000, MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs),
-    queueAuthenticationKey:
-      input.unsafeQueueAuthenticationKeyForTest ??
-      Uint8Array.from({ length: 32 }, () => 0xa5),
     nowMs: input.unsafeNowMsForTest ?? (() => 0),
     exposeUnsafeRunnerForTest: true,
     dependencies: Object.freeze({

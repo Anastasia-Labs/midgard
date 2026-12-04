@@ -7,8 +7,6 @@ export const WATCHER_PROCESS_CONFIG_SCHEMA_VERSION =
 
 const ENVIRONMENT_VARIABLE = /^[A-Z][A-Z0-9_]{0,127}$/u;
 
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 export const exactRecord = (

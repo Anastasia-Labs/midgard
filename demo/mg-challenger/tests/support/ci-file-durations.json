@@ -154,7 +154,6 @@
     "tests/runtime/scaffold.shutdown-deadline.test.ts": 0.7,
     "tests/runtime/scaffold.test.ts": 0.8,
     "tests/runtime/scaffold.verifier-unavailable.test.ts": 0.8,
-    "tests/runtime/secret-distinctness.test.ts": 3.2,
     "tests/runtime/startup-follower-ready.test.ts": 1,
     "tests/runtime/startup-progress.test.ts": 0.9,
     "tests/runtime/startup-readiness.test.ts": 6.2,

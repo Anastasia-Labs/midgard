@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
-
-import { resolveProverSigner } from "@al-ft/midgard-fault-proofs";
+import { resolveProverSigner } from "@al-ft/midgard-fault-proofs/runtime";
 
 import { loadWatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
 import { loadWatcherVerifiedDeploymentAuthority } from "./deployment-authority.js";
@@ -13,7 +11,6 @@ import {
   WatcherPermanentRefusalError,
 } from "./permanent-refusal.js";
 import {
-  decodeWatcherAuthenticationKey32,
   loadWatcherSecretText,
   type WatcherProcessConfig,
 } from "./process-config.js";
@@ -22,56 +19,6 @@ import {
   prepareJournalDirectory,
   requireWatcherRuntimeConfig,
 } from "./watcher-runtime.launch-checks.js";
-
-const sha256 = (value: Uint8Array | string): string =>
-  createHash("sha256").update(value).digest("hex");
-
-/** A secret's identities: its text, and its bytes when it is 32-byte hex. */
-const secretCandidateIds = (value: string): ReadonlySet<string> => {
-  const ids = new Set([sha256(value)]);
-  if (/^[0-9a-f]{64}$/u.test(value))
-    ids.add(sha256(Uint8Array.from(Buffer.from(value, "hex"))));
-  return ids;
-};
-
-/** Refuses any two secrets that share a value, as text or as 32-byte hex. */
-const assertDistinctSecretCandidates = (texts: readonly string[]): void => {
-  const seen = new Set<string>();
-  for (const text of texts) {
-    const ids = secretCandidateIds(text);
-    if ([...ids].some((id) => seen.has(id)))
-      throw new Error(
-        "the rollback authentication key and the prover and availability wallet secrets must be pairwise distinct",
-      );
-    for (const id of ids) seen.add(id);
-  }
-};
-
-/**
- * Loads the rollback authentication key (the HMAC key of the watcher's
- * journals, queues and stores) from `storage.rollbackAuthorityKeySource`.
- * The key and both wallets' secrets must be pairwise distinct; a shared
- * value is a configuration refusal no restart clears, made before the
- * operations server binds.
- */
-export const loadWatcherRollbackAuthenticationKey = async (
-  config: WatcherProcessConfig,
-): Promise<Uint8Array> => {
-  const texts = await Promise.all(
-    [
-      config.watcherConfig.storage.rollbackAuthorityKeySource,
-      config.watcherConfig.proverWallet.keySource,
-      ...(config.availability === undefined
-        ? []
-        : [config.availability.keySource]),
-    ].map(async (source) => await loadWatcherSecretText(source)),
-  );
-  return await refusePermanently("secret_distinctness", () => {
-    const key = decodeWatcherAuthenticationKey32(texts[0]!);
-    assertDistinctSecretCandidates(texts);
-    return Uint8Array.from(key);
-  });
-};
 
 export const prepareWatcherRuntimeAuthority = async (
   input: Readonly<{ config: WatcherProcessConfig }>,
@@ -120,9 +67,6 @@ export const prepareWatcherRuntimeAuthority = async (
     );
   }
   const localL1Source = watcherConfig.l1.source;
-  const rollbackAuthenticationKey = await loadWatcherRollbackAuthenticationKey(
-    input.config,
-  );
   const fundingProfileOverlay = await loadWatcherWorkflowFundingProfileOverlay({
     bundlePath: input.config.fundingProfileBundlePath,
     deploymentIdentity,
@@ -132,7 +76,6 @@ export const prepareWatcherRuntimeAuthority = async (
     deploymentAuthority,
     deploymentIdentity,
     localL1Source,
-    rollbackAuthenticationKey,
     fundingProfileOverlay,
   };
 };

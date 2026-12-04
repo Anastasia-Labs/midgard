@@ -296,7 +296,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     vi.spyOn(L1FollowerProvider.prototype, "awaitTx").mockImplementation(
       (hash) => provider.awaitTx(hash),
     );
-    vi.stubEnv("MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY", "17".repeat(32));
     vi.stubEnv("MIDGARD_WATCHER_PROVER_KEY", proverAccount.seedPhrase);
     vi.stubEnv("WATCHER_AVAILABILITY_KEY", availabilityAccount.seedPhrase);
     const watcherConfig = {
@@ -700,9 +699,9 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         const { changes } = corrupt
           ? raw
               .prepare(
-                "INSERT INTO watcher_fault_decisions (row_key, scope, state, revision, body, mac) VALUES ('corrupt', 'corrupt', 'fault_detected', 1, '{}', ?)",
+                "INSERT INTO watcher_fault_decisions (row_key, scope, state, revision, body) VALUES ('corrupt', 'corrupt', 'fault_detected', 1, '{')",
               )
-              .run("00".repeat(32))
+              .run()
           : raw
               .prepare(
                 "DELETE FROM watcher_fault_decisions WHERE row_key = 'corrupt'",
@@ -740,11 +739,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         }
         const live = await probe("/v1/status");
         expect(live.status).toBe(200);
-        expect(live.body.supervisor?.journalIntegrity).toContain("MAC differs");
-        expect(await probe("/v1/metrics")).toEqual({
-          status: 503,
-          body: { error: "journal_integrity" },
-        });
+        expect(live.body.supervisor?.journalIntegrity).toContain("malformed");
       },
       300_000,
     );

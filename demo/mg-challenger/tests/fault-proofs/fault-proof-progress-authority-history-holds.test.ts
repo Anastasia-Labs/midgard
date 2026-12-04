@@ -41,7 +41,6 @@ import {
   journalDirectory,
   recordObjectives,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // Decisions as minimal records; the follower store, its pins and its
@@ -97,7 +96,6 @@ const authorityOver = (journalRoot: string, retention: WatcherProofRetention) =>
     journalRoot,
     hubOraclePolicyId,
     categories: ["doubleSpend"],
-    authenticationKey: TEST_JOURNAL_KEY,
     retention,
   });
 
@@ -163,7 +161,6 @@ const objectiveRows = (journalRoot: string) =>
     openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }),
     ["doubleSpend"],
   ).map(({ objective }) => objective.headerHash);

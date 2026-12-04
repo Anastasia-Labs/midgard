@@ -74,7 +74,6 @@ describe("production fault-proof supervisor", () => {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: Uint8Array.from({ length: 32 }, () => 0xa5),
       execution: {
         verifyCompleted: async () => {
           throw new Error("unexpected completed execution");

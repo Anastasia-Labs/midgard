@@ -12,7 +12,6 @@ import {
   journalDirectory,
   recordObjectives,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // The progress authority holds each open objective's L1 history
@@ -87,7 +86,6 @@ const restartOver = async (count: number, marked: boolean, k = K) => {
     const database = openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     });
     for (const objective of objectives)
       completeWatcherProofObjective(
@@ -102,7 +100,6 @@ const restartOver = async (count: number, marked: boolean, k = K) => {
     journalRoot,
     hubOraclePolicyId,
     categories: ["doubleSpend"],
-    authenticationKey: TEST_JOURNAL_KEY,
     retention: recorded.retention,
   });
   await authority.admit({

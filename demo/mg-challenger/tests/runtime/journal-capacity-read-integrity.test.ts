@@ -8,7 +8,6 @@ import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // The capacity read is the first to meet a damaged journal: it refuses the
@@ -48,7 +47,6 @@ describe("readiness over a capacity read that meets corruption", () => {
       hubOraclePolicyId: DEPLOYMENT,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: TEST_JOURNAL_KEY,
       proofRetention: storelessProofRetention,
       execution: {
         verifyCompleted: async () => {

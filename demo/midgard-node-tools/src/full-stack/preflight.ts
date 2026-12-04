@@ -19,12 +19,8 @@ import { deriveStackWallets } from "./wallets.js";
 
 export const watcherKeyFileEnvs = (config: StackConfig) =>
   isCelestiaStack(config)
-    ? (["WATCHER_ROLLBACK_KEY_FILE", "WATCHER_PROVER_KEY_FILE"] as const)
-    : ([
-        "WATCHER_ROLLBACK_KEY_FILE",
-        "WATCHER_PROVER_KEY_FILE",
-        "WATCHER_AVAILABILITY_KEY_FILE",
-      ] as const);
+    ? (["WATCHER_PROVER_KEY_FILE"] as const)
+    : (["WATCHER_PROVER_KEY_FILE", "WATCHER_AVAILABILITY_KEY_FILE"] as const);
 const inside = (path: string, directory: string) => {
   const offset = relative(directory, path);
   return offset === "" || (!offset.startsWith("..") && offset !== path);

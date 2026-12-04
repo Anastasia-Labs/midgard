@@ -18,7 +18,6 @@ import {
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
   TEST_JOURNAL_POLICY_ID,
 } from "../support/watcher-journal-fixture.js";
 
@@ -32,7 +31,6 @@ const open = (
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   });
 
 const put = (database: WatcherJournalDatabase, key: string, state: string) =>
@@ -69,6 +67,10 @@ const edit = (root: string, sql: string, ...params: string[]): void => {
   }
 };
 
+/** Row b's body stops parsing, as a flipped bit inside it would leave it. */
+const corruptB = (root: string): void =>
+  edit(root, `UPDATE ${DECISIONS} SET body = '{"key":' WHERE row_key = 'b'`);
+
 const restart = (root: string) => () => open(root);
 
 const thrown = (run: () => unknown): unknown => {
@@ -93,21 +95,8 @@ describe("watcher journal database integrity at startup", () => {
 
   it("refuses a row body the disk corrupted", async () => {
     const root = await seeded();
-    edit(
-      root,
-      `UPDATE ${DECISIONS} SET body = ? WHERE row_key = 'b'`,
-      JSON.stringify({ key: "b", state: "finished" }),
-    );
-    expect(restart(root)).toThrow("row b MAC differs");
-  });
-
-  it("refuses a row state the disk corrupted", async () => {
-    const root = await seeded();
-    edit(
-      root,
-      `UPDATE ${DECISIONS} SET state = 'finished' WHERE row_key = 'b'`,
-    );
-    expect(restart(root)).toThrow("row b MAC differs");
+    corruptB(root);
+    expect(restart(root)).toThrow("row b body is malformed");
   });
 
   it("refuses a head counter corrupted behind its rows", async () => {
@@ -117,24 +106,6 @@ describe("watcher journal database integrity at startup", () => {
       "UPDATE watcher_journal_heads SET revision = 3 WHERE journal = 'fault_decisions'",
     );
     expect(restart(root)).toThrow("row a is newer than the head");
-  });
-
-  it("refuses a key the journals were not written under as configuration, not corruption", async () => {
-    const root = await seeded();
-    const failure = thrown(() =>
-      openWatcherJournalDatabase({
-        journalRoot: root,
-        hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-        authenticationKey: Uint8Array.from({ length: 32 }, () => 0x5a),
-      }),
-    );
-    expect(isWatcherJournalConfigurationError(failure)).toBe(true);
-    expect(String(failure)).toContain(
-      "the journals were written under another authentication key",
-    );
-    expect(watcherJournalIntegrityFailure(root)).toBeNull();
-    // The right key still opens them.
-    expect(open(root).head("fault_decisions").liveRows).toBe(3);
   });
 
   it("refuses another deployment's hub-oracle policy id at open, even when empty, without latching corruption", async () => {
@@ -155,31 +126,6 @@ describe("watcher journal database integrity at startup", () => {
     expect(String(second)).toContain("already open under another deployment");
   });
 
-  it("refuses a malformed key and a second key for an open root as configuration", async () => {
-    const root = await seeded();
-    expect(
-      isWatcherJournalConfigurationError(
-        thrown(() =>
-          openWatcherJournalDatabase({
-            journalRoot: root,
-            hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-            authenticationKey: new Uint8Array(31),
-          }),
-        ),
-      ),
-    ).toBe(true);
-    open(root);
-    const second = thrown(() =>
-      openWatcherJournalDatabase({
-        journalRoot: root,
-        hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-        authenticationKey: Uint8Array.from({ length: 32 }, () => 0x5a),
-      }),
-    );
-    expect(isWatcherJournalConfigurationError(second)).toBe(true);
-    expect(String(second)).toContain("already open under another key");
-  });
-
   it("refuses a journal directory that is not canonical and durable as configuration", () => {
     for (const journalRoot of ["relative/journals", "/tmp/journals", "/"])
       expect(
@@ -188,7 +134,6 @@ describe("watcher journal database integrity at startup", () => {
             openWatcherJournalDatabase({
               journalRoot,
               hubOraclePolicyId: TEST_JOURNAL_POLICY_ID,
-              authenticationKey: TEST_JOURNAL_KEY,
             }),
           ),
         ),
@@ -230,30 +175,24 @@ describe("watcher journal database integrity at startup", () => {
   it("throws the latched failure from every later call, even one that would succeed", async () => {
     const root = await seeded();
     const database = open(root);
-    // A row edited under the open connection fails its MAC when read.
-    edit(
-      root,
-      `UPDATE ${DECISIONS} SET state = 'finished' WHERE row_key = 'b'`,
-    );
+    // A row corrupted under the open connection is refused when read.
+    corruptB(root);
     expect(() => database.row("fault_decisions", "b")).toThrow(
-      "row b MAC differs",
+      "row b body is malformed",
     );
     // Row a is untouched, yet the refused journals throw the first failure.
     expect(() => database.row("fault_decisions", "a")).toThrow(
-      "row b MAC differs",
+      "row b body is malformed",
     );
-    expect(() => open(root)).toThrow("row b MAC differs");
+    expect(() => open(root)).toThrow("row b body is malformed");
   });
 });
 
 describe("watcher journal counts", () => {
-  it("authenticates the stored row a staged write replaces", async () => {
+  it("checks the stored row a staged write replaces", async () => {
     const root = await seeded();
     const database = open(root);
-    edit(
-      root,
-      `UPDATE ${DECISIONS} SET state = 'finished' WHERE row_key = 'b'`,
-    );
+    corruptB(root);
     // The count itself must refuse, before any commit reads the row.
     let counted: unknown;
     thrown(() =>
@@ -269,7 +208,9 @@ describe("watcher journal counts", () => {
       }),
     );
     expect(counted).toSatisfy(isWatcherJournalIntegrityError);
-    expect(watcherJournalIntegrityFailure(root)).toContain("row b MAC differs");
+    expect(watcherJournalIntegrityFailure(root)).toContain(
+      "row b body is malformed",
+    );
   });
 });
 

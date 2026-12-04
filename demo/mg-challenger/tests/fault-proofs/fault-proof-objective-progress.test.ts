@@ -45,7 +45,6 @@ import {
   recordingProofRetention as recordingRetention,
   storelessProofRetention,
 } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 import { registerLateStartTests } from "./fault-proof-objective-progress.late-start.js";
 const finishControl = vi.hoisted(() => ({
   beforeDecisionRead: async (): Promise<void> => undefined,
@@ -216,7 +215,6 @@ export const setup = async (
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       deadlineAlertHeadroomMs:
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      queueAuthenticationKey: new Uint8Array(32).fill(0xa5),
       execution,
       sweepProofMaterials,
       ...more,
@@ -313,7 +311,6 @@ const objectiveRows = (journalRoot: string): readonly string[] =>
     openWatcherJournalDatabase({
       journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }),
     ["doubleSpend"],
   ).map(({ objective }) => `${objective.category}/${objective.headerHash}`);
@@ -326,7 +323,6 @@ const journalStates = (
   openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   })
     .rows(journal)
     .map(({ state }) => state);
@@ -517,7 +513,6 @@ describe("proof objective progress with journals", () => {
       openWatcherJournalDatabase({
         journalRoot: root,
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
       ["doubleSpend"],
     );
@@ -1011,7 +1006,6 @@ describe("proof objective progress with journals", () => {
     openWatcherJournalDatabase({
       journalRoot: test.fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }).transaction((tx) => {
       for (const row of tx.rows("fault_decisions"))
         tx.delete("fault_decisions", row.key);
@@ -1031,7 +1025,6 @@ describe("proof objective progress with journals", () => {
       directory: test.fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       launchScope: installedLaunchScope(test.fixture.old.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
     });
     await writer.appendLiveDecision(test.fixture.old);
     await writer.appendLiveDecision(test.fixture.fresh);

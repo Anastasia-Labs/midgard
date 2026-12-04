@@ -83,10 +83,9 @@ operational provider quorum. Those external history providers are release
 infrastructure inputs. Setup replaces the node genesis identity and the
 retained DA peer with deployment-specific values; the watcher follows the local
 node directly. `watcher-compose.env` must name the existing regular secret
-files with `WATCHER_ROLLBACK_KEY_FILE`, `WATCHER_PROVER_KEY_FILE`,
-`WATCHER_AVAILABILITY_KEY_FILE`, and a value for `MIDGARD_L1_CONFIG_DIR`
-(replaced with the exported local node config at setup). The rollback key is
-32-byte lowercase hex; wallet secrets must be canonical, without a trailing
+files with `WATCHER_PROVER_KEY_FILE`, `WATCHER_AVAILABILITY_KEY_FILE`, and a
+value for `MIDGARD_L1_CONFIG_DIR` (replaced with the exported local node
+config at setup). Wallet secrets must be canonical, without a trailing
 newline. The prover and availability files must hold the seeds of the
 corresponding funded wallets. The stack's watcher keeps its SQLite stores in
 the project-scoped volume `<node project>_watcher-state`, separate from any
@@ -192,9 +191,8 @@ the Postgres host port and the operator and DA port collisions), the presence
 of every named secret, wallet mnemonics and derived addresses, the committee
 keys and threshold, distinct persistent transport identities, readable watcher
 secret files and the release input shape. It loads the built workspace
-packages, so build them once first. The Compose version, `compose config`, the
-watcher rollback key decoding and the prover/availability seed match run
-later, after the builds, on a full run. `--setup-only` completes setup
+packages, so build them once first. The Compose version, `compose config` and
+the prover/availability seed match run later, after the builds, on a full run. `--setup-only` completes setup
 and readiness checks without the wallet journeys; Compose keeps the services
 running after the command exits. Run the same command again to attach or
 resume. `docker compose restart` on the configured project preserves the

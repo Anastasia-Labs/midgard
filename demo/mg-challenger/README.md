@@ -127,7 +127,7 @@ lost peel against a fresh authenticated L1 view until the removal confirms. The
 watcher never talks to a Midgard node and holds no node credentials.
 
 Committed rollback snapshots bind completed validation to its schema, policy,
-deployment, blueprint, and authentication key. Restart authenticates that saved
+deployment, and blueprint. Restart authenticates that saved
 result and its independently protected head without replaying retained history.
 Changed bindings or unusable persisted state fail closed for explicit recovery.
 Forward progress validates new evidence and state transitions before committing.
@@ -142,12 +142,11 @@ remains an explicit recovery operation.
 
 The fault decision and proof objective journals are tables in
 `watcher-journals.sqlite` inside `decisionJournalDirectory`. Each record is
-one row, and a persist writes only the rows it changes. Each row carries a MAC
-under the rollback key, because SQLite checksums its WAL frames but not the
-records in its pages: a row the disk corrupted is refused, not acted on.
-Startup checks every row, and so does any later read of a row that fails its
-MAC, does not parse, or differs from its key. Rows deleted, replayed or
-restored by hand are not detected. A refusal holds for the rest of the process:
+one row, and a persist writes only the rows it changes. Startup checks every
+row, and so does any later read: a row whose body does not parse or whose
+revision passes its journal's counter is refused, as is a file SQLite finds
+malformed. Rows edited, deleted, replayed or restored by hand are not
+detected. A refusal holds for the rest of the process:
 the watcher stays up, `/readyz` reports `journal_integrity`, and `/v1/status`
 names the failure in `supervisor.journalIntegrity` until an operator repairs
 the journals (below) and restarts the watcher. A journals file created by a
@@ -160,8 +159,8 @@ without a restart once an open succeeds. The watcher is the only
 writer of its journals. A write that meets another connection's lock past the
 busy timeout (SQLITE_BUSY or SQLITE_LOCKED) commits nothing and exits the
 process; the restart rebuilds its proof work from the journals. A journal directory
-that cannot be used, or a rollback key the journals were not written under, is
-a configuration error: the watcher exits before the operations server binds.
+that cannot be used, or one written for another deployment, is a configuration
+error: the watcher exits before the operations server binds.
 An objective that is released (its header left the finalized state queue)
 or whose completion is final is cleaned up in process: the watcher forgets
 its rows in `watcher-journals.sqlite` once no job of the objective is queued,
@@ -489,11 +488,10 @@ Prerequisites on the host:
 - `bundles/` holding the six release artifacts the process config names:
   deployment authority, rule bundle, funding profiles, deployment manifest,
   blueprint and contract deployment info.
-- The rollback key, prover key and availability key as regular files (the
-  loader refuses a symlinked secret, so compose `secrets:` are not used),
-  without a trailing newline and pairwise distinct. Startup refuses a shared
-  value, and two secrets that resolve to one wallet, before the operations
-  server binds; no restart clears that. Copy
+- The prover key and availability key as regular files (the loader refuses a
+  symlinked secret, so compose `secrets:` are not used), without a trailing
+  newline. Startup refuses two secrets that resolve to one wallet before the
+  operations server binds; no restart clears that. Copy
   [.env.example](.env.example) to `.env` and point each variable at its file.
 
 Then `docker compose up -d`. The service restarts `unless-stopped`: restarting

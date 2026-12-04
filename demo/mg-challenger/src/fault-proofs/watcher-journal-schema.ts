@@ -36,8 +36,7 @@ CREATE TABLE ${table} (
   scope TEXT NOT NULL,
   state TEXT NOT NULL,
   revision INTEGER NOT NULL,
-  body TEXT NOT NULL,
-  mac TEXT NOT NULL
+  body TEXT NOT NULL
 ) STRICT;
 CREATE INDEX ${table}_scope ON ${table} (scope);
 CREATE INDEX ${table}_state ON ${table} (state);
@@ -46,10 +45,8 @@ CREATE INDEX ${table}_revision ON ${table} (revision);
 
 /**
  * The journals' tables, created whole on an empty file. Each journal's head
- * keeps only its revision counter and the key its rows are written under:
- * the per-row MAC catches a row the disk corrupted, and whole-row
- * deletions, replays and reorders come from hand edits or restores, which
- * the watcher does not defend against. `watcher_unproven_fault_merges` holds
+ * keeps only its revision counter. Rows edited, deleted, replayed or
+ * restored by hand are not defended against. `watcher_unproven_fault_merges` holds
  * the detected faults whose header merged unproven: the durable record
  * behind the `unproven_fault_merged` alert (watcher-unproven-fault-merges.ts).
  */
@@ -57,8 +54,7 @@ export const WATCHER_JOURNAL_SCHEMA_SQL = `
 -- class: B; retention: one row per journal, kept while the journal directory exists
 CREATE TABLE watcher_journal_heads (
   journal TEXT PRIMARY KEY,
-  revision INTEGER NOT NULL,
-  key_id TEXT NOT NULL
+  revision INTEGER NOT NULL
 ) STRICT;
 ${rowTable(
   WATCHER_JOURNAL_TABLES.fault_decisions,

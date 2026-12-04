@@ -150,7 +150,7 @@ export const devnetJourneyMode = (session: JourneySession): JourneyRunMode => {
       );
       return running;
     },
-    // The watcher holds the journal key; its rows are read as evidence.
+    // The watcher owns the journal; its rows are read as evidence.
     readDecisions: async () => {
       if (config === undefined)
         throw new Error("The journey's watcher is not started");

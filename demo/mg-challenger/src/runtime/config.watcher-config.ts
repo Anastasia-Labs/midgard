@@ -60,8 +60,6 @@ export type WatcherWalletKeySource =
   | Readonly<{ kind: "environment"; variable: string }>
   | Readonly<{ kind: "file"; path: string }>;
 
-export type WatcherRollbackAuthorityKeySource = WatcherWalletKeySource;
-
 export type WatcherConfig = Readonly<{
   schemaVersion: typeof WATCHER_CONFIG_SCHEMA_VERSION;
   mode: WatcherConfigMode;
@@ -84,7 +82,6 @@ export type WatcherConfig = Readonly<{
   storage: Readonly<{
     driver: "sqlite";
     path: string;
-    rollbackAuthorityKeySource: WatcherRollbackAuthorityKeySource;
   }>;
   proverWallet: Readonly<{
     keySource: WatcherWalletKeySource;
@@ -108,7 +105,6 @@ export type WatcherConfigErrorCode =
   | "out_of_bounds"
   | "production_profile_refused"
   | "provider_alias"
-  | "secret_source_alias"
   | "unsafe_path"
   | "unsafe_value"
   | "unknown_field";

@@ -94,7 +94,6 @@ const createProgressAuthority = (
     readonly journalRoot: string;
     readonly hubOraclePolicyId: string;
     readonly categories: readonly WatcherInstalledWorkflowCategory[];
-    readonly authenticationKey: Uint8Array;
     readonly retention?: WatcherProofRetention; // holds open objectives' L1 history
     /** What the chain shows of the objective's removal once its header left
      * the queue, asked under `actuationPermit` (its reconciliation permit).
@@ -118,7 +117,6 @@ const createProgressAuthority = (
     openWatcherJournalDatabase({
       journalRoot: input.journalRoot,
       hubOraclePolicyId: input.hubOraclePolicyId,
-      authenticationKey: input.authenticationKey,
     });
   const cleanup = createWatcherProofObjectiveCleanup({
     database,
@@ -134,7 +132,6 @@ const createProgressAuthority = (
         directory: input.journalRoot,
         hubOraclePolicyId: input.hubOraclePolicyId,
         launchScope: input.categories,
-        authenticationKey: input.authenticationKey,
       }),
     );
   const k = input.retention?.securityParameter; // markers are made k deep

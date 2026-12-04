@@ -291,7 +291,6 @@ describe("public-release step", () => {
     const { config } = stack.processes;
     config.watcher.configDirectory = join(config.runDirectory, "watcher");
     const keys = {
-      WATCHER_ROLLBACK_KEY_FILE: join(config.runDirectory, "rollback.key"),
       WATCHER_PROVER_KEY_FILE: join(config.runDirectory, "prover.key"),
       WATCHER_AVAILABILITY_KEY_FILE: join(
         config.runDirectory,
@@ -325,7 +324,6 @@ describe("public-release step", () => {
             bind("/c/bundles", "/etc/midgard/bundles"),
             bind("/c/ipc", "/ipc"),
             bind("/c/cardano", "/cardano-config"),
-            bind(keys.WATCHER_ROLLBACK_KEY_FILE, "/run/secrets/rollback_key"),
             bind(keys.WATCHER_PROVER_KEY_FILE, "/run/secrets/prover_key"),
             bind(
               keys.WATCHER_AVAILABILITY_KEY_FILE,

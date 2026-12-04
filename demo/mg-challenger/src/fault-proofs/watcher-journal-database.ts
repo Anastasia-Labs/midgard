@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { createWatcherJournalDatabase } from "./watcher-journal-database.create-database.js";
 import {
   forgetWatcherJournalRefusal,
@@ -35,11 +33,10 @@ export {
  * writes only the rows it changes, so a persist is
  * O(delta), never a rewrite or rescan of the journal.
  *
- * Integrity, against disk corruption SQLite does not catch (it checksums its
- * WAL frames, not the records in its pages): each row carries a MAC over its
- * journal, key, scope, state, revision and body, checked on every read and,
- * with each journal's revision counter, in full at startup. Whole rows
- * deleted, replayed or restored by hand are not defended against.
+ * Integrity: SQLite refuses a file that is not a database or whose pages are
+ * malformed; each row's body must parse and its revision must not pass its
+ * journal's counter, checked on every read and in full at startup. Rows
+ * edited, deleted, replayed or restored by hand are not defended against.
  *
  * A failed check refuses the journals for the rest of the process: every
  * later call, and every later open of the same root, throws the first
@@ -50,8 +47,8 @@ export {
  * An open that fails for any other reason (a busy, locked or unreadable
  * file) is not latched: it throws `WatcherJournalUnavailableError`, readiness
  * reports `journal_unavailable`, and the next use opens the file again. A
- * wrong directory, or a key the journals were not written under, throws
- * `WatcherJournalConfigurationError`, which startup refuses before binding.
+ * wrong directory or deployment throws `WatcherJournalConfigurationError`,
+ * which startup refuses before binding.
  *
  * The file must sit on a local disk. Network filesystems break SQLite's
  * locking and its WAL.
@@ -62,7 +59,6 @@ const POLICY_ID = /^[0-9a-f]{56}$/u;
 const opened = new Map<
   string,
   Readonly<{
-    keyId: string;
     hubOraclePolicyId: string;
     database: WatcherJournalDatabase;
   }>
@@ -80,26 +76,18 @@ export const watcherJournalUnavailable = (journalRoot: string): string | null =>
  * The process's one connection to the journals under `journalRoot`. The
  * first open creates or checks the schema, binds or checks `hubOraclePolicyId`
  * and verifies every journal in full; later opens share that connection and
- * must present the same key and deployment. A failed open throws an integrity
+ * must present the same deployment. A failed open throws an integrity
  * error (latched), a configuration error, or `WatcherJournalUnavailableError`,
  * which the next open retries.
  */
 export const openWatcherJournalDatabase = (input: {
   readonly journalRoot: string;
   readonly hubOraclePolicyId: string;
-  readonly authenticationKey: Uint8Array;
 }): WatcherJournalDatabase => {
   if (!POLICY_ID.test(input.hubOraclePolicyId))
     throw new WatcherJournalConfigurationError(
       "the journal hub-oracle policy id is not 28-byte lowercase hex",
     );
-  if (input.authenticationKey.byteLength !== 32)
-    throw new WatcherJournalConfigurationError(
-      "the journal authentication key is not 32 bytes",
-    );
-  const keyId = createHash("sha256")
-    .update(input.authenticationKey)
-    .digest("hex");
   const root = input.journalRoot;
   const { guard, refuse } = watcherJournalRefusal(root);
   const existing = opened.get(root);
@@ -108,10 +96,6 @@ export const openWatcherJournalDatabase = (input: {
       throw new WatcherJournalConfigurationError(
         "the journals are already open under another deployment",
       );
-    if (existing.keyId !== keyId)
-      throw new WatcherJournalConfigurationError(
-        "the journals are already open under another key",
-      );
     return guard(() => existing.database)(); // a refused root throws
   }
   let database: ReturnType<typeof createWatcherJournalDatabase>;
@@ -119,7 +103,6 @@ export const openWatcherJournalDatabase = (input: {
     database = guard(createWatcherJournalDatabase)(
       root,
       input.hubOraclePolicyId,
-      input.authenticationKey,
       refuse,
     );
   } catch (error) {
@@ -148,7 +131,6 @@ export const openWatcherJournalDatabase = (input: {
     },
   });
   opened.set(root, {
-    keyId,
     hubOraclePolicyId: input.hubOraclePolicyId,
     database: shared,
   });

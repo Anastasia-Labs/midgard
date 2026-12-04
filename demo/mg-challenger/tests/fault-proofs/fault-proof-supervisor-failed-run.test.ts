@@ -28,7 +28,6 @@ afterEach(async () => {
 });
 
 const deploymentIdentity = makeWatcherDeploymentAuthorityFixture().result;
-const QUEUE_KEY = Uint8Array.from({ length: 32 }, () => 0x5a);
 const ROLLBACK_GENERATION = "3";
 const createProcess = (
   root: string,
@@ -37,7 +36,6 @@ const createProcess = (
   unsafeCreateWatcherFaultProofSupervisorForTest({
     journalRoot: root,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-    unsafeQueueAuthenticationKeyForTest: QUEUE_KEY,
     run: async (job) => await run(job.mode),
   });
 

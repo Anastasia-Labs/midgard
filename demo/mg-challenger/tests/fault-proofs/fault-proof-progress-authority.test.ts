@@ -15,10 +15,7 @@ import {
 } from "../support/classified-fault-fixture.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import {
-  recordObjectives,
-  TEST_JOURNAL_KEY,
-} from "../support/watcher-journal-fixture.js";
+import { recordObjectives } from "../support/watcher-journal-fixture.js";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -30,7 +27,6 @@ const setup = async () => {
     journalRoot: fixture.journalRoot,
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
     categories: installedLaunchScope(fixture.old.launchScope),
-    authenticationKey: TEST_JOURNAL_KEY,
   });
   const observation = progressObservation({
     hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
@@ -181,7 +177,6 @@ describe("supervisor progress authority: proof retention", () => {
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
       categories: installedLaunchScope(fixture.old.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
       retention: {
         ...storelessProofRetention,
         pin: async ({ category, headerHash }) => {

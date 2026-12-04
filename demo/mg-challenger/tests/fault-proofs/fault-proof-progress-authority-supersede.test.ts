@@ -14,7 +14,6 @@ import {
 } from "../support/classified-fault-fixture.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 // A durable fault decision that a fresh classification of the same
 // observation no longer reproduces is superseded once no job of it is
@@ -35,7 +34,6 @@ const setup = async () => {
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId,
       categories: installedLaunchScope(fixture.old.launchScope),
-      authenticationKey: TEST_JOURNAL_KEY,
       retention: storelessProofRetention,
       jobInProcess: () => job.inProcess,
     });
@@ -58,7 +56,6 @@ const setup = async () => {
           directory: fixture.journalRoot,
           hubOraclePolicyId,
           launchScope: installedLaunchScope(fixture.old.launchScope),
-          authenticationKey: TEST_JOURNAL_KEY,
         })
       ).readAll()
     ).map(({ decision }) => decision.decisionDigest);
@@ -67,7 +64,6 @@ const setup = async () => {
       openWatcherJournalDatabase({
         journalRoot: fixture.journalRoot,
         hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
       ["doubleSpend"],
     ).length;

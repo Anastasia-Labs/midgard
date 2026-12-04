@@ -144,7 +144,7 @@ export async function stack() {
   );
   await writeFile(
     join(directory, "watcher.env"),
-    `WATCHER_ROLLBACK_KEY_FILE=${join(directory, "rollback-key")}\n`,
+    `WATCHER_PROVER_KEY_FILE=${join(directory, "prover-key")}\n`,
   );
   await writeFile(
     join(directory, "run/runtime.json"),

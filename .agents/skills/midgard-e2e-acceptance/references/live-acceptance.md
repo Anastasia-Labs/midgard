@@ -65,8 +65,8 @@ pnpm --dir "$TOOLS_DIR" run e2e-stack --config "$STACK_CONFIG" --check
 
 It prints the network, node and run directories, and the configured number of
 journey cycles. Fix every refusal before a live run. The Compose version, the
-`compose config` rendering, the watcher rollback key decoding and the
-prover/availability seed match are checked later, after the builds.
+`compose config` rendering and the prover/availability seed match are checked
+later, after the builds.
 
 ## Choose where to run
 

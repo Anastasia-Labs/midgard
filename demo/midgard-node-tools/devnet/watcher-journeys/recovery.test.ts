@@ -51,10 +51,6 @@ it.skipIf(runDirectory === undefined)(
       storage: {
         driver: "sqlite",
         path: join(evidenceDirectory, "unused.sqlite"),
-        rollbackAuthorityKeySource: {
-          kind: "environment",
-          variable: "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-        },
       },
       proverWallet: {
         keySource: {

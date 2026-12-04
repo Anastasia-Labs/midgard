@@ -102,7 +102,6 @@ export {
   type WatcherVerificationDiagnostic,
 } from "./runtime/operations-observability.js";
 export {
-  decodeWatcherAuthenticationKey32,
   loadWatcherProcessConfigFile,
   loadWatcherSecretText,
   parseWatcherProcessConfig,

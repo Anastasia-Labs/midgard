@@ -24,7 +24,6 @@ import {
 } from "../support/classified-fault-fixture.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { storelessProofRetention } from "../support/proof-retention.js";
-import { TEST_JOURNAL_KEY } from "../support/watcher-journal-fixture.js";
 
 // An objective whose header left the finalized queue is released, held or
 // not: its pin and its in-memory entry go at once, but the rows of a job
@@ -50,7 +49,6 @@ const setup = async () => {
     journalRoot: fixture.journalRoot,
     hubOraclePolicyId,
     categories: installedLaunchScope(fixture.old.launchScope),
-    authenticationKey: TEST_JOURNAL_KEY,
     retention,
     jobInProcess: () => jobInProcess,
   });
@@ -63,7 +61,6 @@ const setup = async () => {
       openWatcherJournalDatabase({
         journalRoot: fixture.journalRoot,
         hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
       ["doubleSpend"],
     ).map(({ objective }) => name(objective));
@@ -118,7 +115,6 @@ const setup = async () => {
     openWatcherJournalDatabase({
       journalRoot: fixture.journalRoot,
       hubOraclePolicyId,
-      authenticationKey: TEST_JOURNAL_KEY,
     }).transaction((tx) => openWatcherProofObjective(tx, objective));
     jobInProcess = true;
     return {

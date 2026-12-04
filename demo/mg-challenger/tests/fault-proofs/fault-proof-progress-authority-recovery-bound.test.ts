@@ -16,7 +16,6 @@ import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   journalDirectory,
   removeJournalDirectories,
-  TEST_JOURNAL_KEY,
 } from "../support/watcher-journal-fixture.js";
 
 // Restart cost and the objective cap follow live rows only,
@@ -65,7 +64,6 @@ const restartOver = async (count: number, state: Seeded) => {
   const database = openWatcherJournalDatabase({
     journalRoot,
     hubOraclePolicyId,
-    authenticationKey: TEST_JOURNAL_KEY,
   });
   database.transaction((tx) => {
     for (const headerHash of journalState.headers) {
@@ -105,7 +103,6 @@ const restartOver = async (count: number, state: Seeded) => {
     journalRoot,
     hubOraclePolicyId,
     categories: ["doubleSpend"],
-    authenticationKey: TEST_JOURNAL_KEY,
     retention: storelessProofRetention,
   });
   return {
@@ -115,7 +112,6 @@ const restartOver = async (count: number, state: Seeded) => {
       openWatcherJournalDatabase({
         journalRoot,
         hubOraclePolicyId,
-        authenticationKey: TEST_JOURNAL_KEY,
       }),
     admit: () =>
       authority.admit({

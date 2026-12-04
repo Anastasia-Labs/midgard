@@ -15,7 +15,6 @@ export {
   type WatcherDaScheme,
   type WatcherL1Config,
   type WatcherL1SourceConfig,
-  type WatcherRollbackAuthorityKeySource,
   type WatcherTargetNetwork,
   type WatcherWalletKeySource,
 } from "./config.watcher-config.js";

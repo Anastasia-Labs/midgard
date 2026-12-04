@@ -17,7 +17,7 @@ export const isWatcherJournalIntegrityError = (
 ): error is WatcherJournalIntegrityError =>
   error instanceof WatcherJournalIntegrityError;
 
-/** The journals' directory or key is wrong: bad configuration, which
+/** The journals' directory or deployment is wrong: bad configuration, which
  * startup refuses before the operations server binds. */
 export class WatcherJournalConfigurationError extends Error {
   constructor(detail: string) {
@@ -109,7 +109,7 @@ export type WatcherJournalDatabase = Readonly<{
   ): readonly WatcherJournalRow[];
   count(journal: WatcherJournalName, state?: string): number;
   head(journal: WatcherJournalName): WatcherJournalHead;
-  /** Checks every row's MAC and that no row is newer than its journal's
+  /** Checks that every row parses and none is newer than its journal's
    * head; startup runs it once. */
   verify(): void;
   /** Refuses the journals for this process: every later call throws. */
@@ -123,7 +123,6 @@ export type StoredRow = {
   state: string;
   revision: number | bigint;
   body: string;
-  mac: string;
 };
 
 /** One journal's staged writes: a row to upsert, or null to delete. */

@@ -79,9 +79,6 @@ export const writeWatcherRuntimeProcessConfig = async (
       storage: {
         driver: "sqlite",
         path: join(directory, "watcher.sqlite"),
-        rollbackAuthorityKeySource: environment(
-          "MIDGARD_WATCHER_ROLLBACK_AUTHORITY_KEY",
-        ),
       },
       proverWallet: { keySource: environment("MIDGARD_WATCHER_PROVER_KEY") },
       deadlines: {

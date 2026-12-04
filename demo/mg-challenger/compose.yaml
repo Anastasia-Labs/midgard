@@ -44,7 +44,6 @@ services:
       - ${MIDGARD_L1_CONFIG_DIR:?}:/cardano-config:ro
       # Regular files, not compose `secrets:`: the loader refuses a secret path
       # that resolves through a symlink.
-      - ${WATCHER_ROLLBACK_KEY_FILE:?}:/run/secrets/rollback_key:ro
       - ${WATCHER_PROVER_KEY_FILE:?}:/run/secrets/prover_key:ro
       - ${WATCHER_AVAILABILITY_KEY_FILE:?}:/run/secrets/availability_key:ro
     healthcheck:

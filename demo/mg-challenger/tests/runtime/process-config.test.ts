@@ -98,8 +98,7 @@ describe("production process authority separation", () => {
     expect(() =>
       parseWatcherProcessConfig({
         ...base,
-        watcherRollbackKeySource:
-          base.watcherConfig.storage.rollbackAuthorityKeySource,
+        watcherRollbackKeySource: base.watcherConfig.proverWallet.keySource,
       }),
     ).toThrow(
       'unknown or missing fields: missing=[] unknown=["watcherRollbackKeySource"]',
