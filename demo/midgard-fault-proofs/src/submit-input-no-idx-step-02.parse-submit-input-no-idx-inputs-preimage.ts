@@ -3,15 +3,8 @@ import { InputNoIdxStep02Datum } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 
 import { parseHex, requireRecord } from "./json-file.js";
-import {
-  outRefLabel,
-  type ResolvedProverSigner,
-  type SubmitProviderConfig,
-} from "./runtime.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { outRefLabel, type ResolvedProverSigner } from "./runtime.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Prepared spend-inputs preimage produced by `prepare-input-no-idx`. */
 export type SubmitInputNoIdxInputsPreimage = {
@@ -63,40 +56,6 @@ export const parseSubmitInputNoIdxInputsPreimage = (
   };
 };
 
-export type SubmitInputNoIdxStep02CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly inputsPreimagePath: string;
-  /**
-   * JSON `{ "nativeTxCompactCbor": "<hex>" }` — the disputed transaction's
-   * compact structure. The door recomputes the anchored id from these bytes
-   * and authenticates field 0 against them.
-   */
-  readonly nativeTxCompactPath: string;
-  /**
-   * Force §8 tier 2 for field 0's preimage: publish the bytes as raw carriage
-   * and reference them, instead of carrying them in this step's own redeemer.
-   *
-   * **Programmatic only — `bin.ts` parses no `--publish-carriage` flag**, so a
-   * config assembled from argv never sets it and the shipped CLI always lets
-   * the ladder decide. It is settable only by a caller that builds this config
-   * in process, and it is forwarded from here to the same-named option on
-   * {@link buildInputNoIdxStep02}, which is what the emulator leg exercises
-   * directly. That the CLI does not expose it is deliberate: it is the **only**
-   * tier choice §8 leaves open, and it changes which transaction pays rather
-   * than what the door authenticates, so there is nothing an operator gains by
-   * naming it. Above the tier-1 bound the ladder publishes on its own and the
-   * option is redundant.
-   */
-  readonly publishCarriage?: boolean;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type InputNoIdxStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -125,9 +84,6 @@ export type InputNoIdxStep02Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitInputNoIdxStep02Result =
-  OutsideWorkflowSubmission<InputNoIdxStep02Build>;
 
 export type InputNoIdxStep02Layout = {
   readonly inputIndex: bigint;

@@ -528,16 +528,6 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node-tools/src/funding-measurements.ts": {
-      "reason": "Its compiled dist is loaded by tests/funding-measurements.test.ts through a run-time URL import, which the workspace bundle's routing cannot see. Through the root it shares the bundled fault-proofs instance that the test's own root import makes a bundle entry; a subpath here loads a second instance from source. It and that test narrow together once the routing sees the dist import.",
-      "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
-    },
-    "midgard-node-tools/tests/funding-measurements.test.ts": {
-      "reason": "Its root import makes the fault-proofs root a workspace-bundle entry, which the compiled src/funding-measurements.ts it loads from dist resolves to; narrowing this import alone loads a second fault-proofs instance from source.",
-      "sites": [
-        "import { submitCapturedTransaction } from \"@al-ft/midgard-fault-proofs\";"
-      ]
-    },
     "mg-sequencer/scripts/generate-transaction-root-v1-fixture.mjs": {
       "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
       "sites": [

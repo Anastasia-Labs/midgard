@@ -3,7 +3,6 @@ import { daHashPreimageEvidenceFromCommittedLeaf } from "@al-ft/midgard-sdk/frau
 import { Data } from "@lucid-evolution/lucid";
 
 import { parseHex, requireRecord } from "./json-file.js";
-import { type SubmitProviderConfig } from "./runtime.js";
 import type { LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Prepared committed-leaf inclusion produced by `prepare-da-hash-preimage`. */
@@ -46,19 +45,6 @@ export const parseSubmitDaHashPreimageTxInclusion = (
   };
 };
 
-export type SubmitDaHashPreimageStep01CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly stateQueueBlockOutRef: string;
-  readonly txInclusionPath: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 /** The signed step-01 transaction and what its builder derived for it. */
 export type DaHashPreimageStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -86,13 +72,6 @@ export type DaHashPreimageStep01Build = {
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
 };
-
-/** What the CLI reports after it submits step 01. */
-export type SubmitDaHashPreimageStep01Result = {
-  readonly txHash: string;
-} & Omit<DaHashPreimageStep01Build, "transaction"> & {
-    readonly awaitedConfirmation: boolean;
-  };
 
 export type DaHashPreimageStep01Layout = {
   readonly inputIndex: bigint;

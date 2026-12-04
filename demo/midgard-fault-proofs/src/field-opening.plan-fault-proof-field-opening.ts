@@ -18,52 +18,6 @@ import {
   MIDGARD_FIELD_INDEX,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { parseHex, requireRecord } from "./json-file.js";
-
-/**
- * The `--native-tx-compact` file every field-opening step command takes:
- * the §2.5 compact structure of the transaction its thread is disputing.
- *
- * It is a file of its own rather than a key added to each family's existing
- * preimage file because it is a different piece of material — the disputed
- * *transaction*, not one of its fields — and every family needs exactly the one
- * shape. Nothing is trusted about it: the bytes are checked against the anchor
- * the on-chain thread datum carries before any redeemer is built.
- */
-export const parseNativeTxCompactCbor = (
-  value: unknown,
-  label: string,
-): string => {
-  const record = requireRecord(value, label);
-  const cbor = record.nativeTxCompactCbor;
-  if (typeof cbor !== "string" || !/^([0-9a-fA-F]{2})+$/u.test(cbor)) {
-    throw new Error(
-      `${label}.nativeTxCompactCbor must be a hexadecimal string.`,
-    );
-  }
-  return cbor.toLowerCase();
-};
-
-/**
- * JSON `{ "addrTxWitsHash", "scriptTxWitsHash", "redeemerTxWitsHash" }`, the
- * file `--witness-set-compact` names: a transaction's compact witness set,
- * returned as the compact witness-set CBOR a certified field read
- * authenticates the field against.
- */
-export const parseNativeTxWitnessSetCompactCbor = (
-  value: unknown,
-  label: string,
-): string => {
-  const record = requireRecord(value, label);
-  const hash = (key: string): Buffer =>
-    Buffer.from(parseHex(record[key], `${label}.${key}`, 32), "hex");
-  return encodeMidgardNativeTxWitnessSetCompact({
-    addrTxWitsHash: hash("addrTxWitsHash"),
-    scriptTxWitsHash: hash("scriptTxWitsHash"),
-    redeemerTxWitsHash: hash("redeemerTxWitsHash"),
-  }).toString("hex");
-};
-
 /**
  * One field of one disputed transaction, planned but not yet placed in a
  * transaction.

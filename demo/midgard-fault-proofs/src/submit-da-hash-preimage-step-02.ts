@@ -34,7 +34,6 @@ import {
   parseOutRef,
   resolveDaHashPreimageDeploymentContracts,
   type ResolvedProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import {
@@ -49,17 +48,6 @@ import {
   witnessSpendingValidatorCarriage,
 } from "./witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
-
-export type SubmitDaHashPreimageStep02CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly awaitConfirmation?: boolean;
-};
 
 /** The signed step-02 transaction and what its builder derived for it. */
 export type DaHashPreimageStep02Build = {
@@ -84,13 +72,6 @@ export type DaHashPreimageStep02Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-/** What the CLI reports after it submits step 02. */
-export type SubmitDaHashPreimageStep02Result = {
-  readonly txHash: string;
-} & Omit<DaHashPreimageStep02Build, "transaction"> & {
-    readonly awaitedConfirmation: boolean;
-  };
 
 type DaHashPreimageStep02DatumWithState = DaHashPreimageStep02Datum & {
   readonly data: NonNullable<DaHashPreimageStep02Datum["data"]>;

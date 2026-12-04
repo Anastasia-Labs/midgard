@@ -10,7 +10,7 @@ import {
   installWorkflowApplicationRegistry,
   normalizeWorkflowJson,
   resolveFamilyApplicationReferences,
-  runFraudProofWorkflowCli,
+  runOrResumeFraudProofWorkflow,
   TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS,
   verifyCompletedFraudProofWorkflow,
   WORKFLOW_RUNNER_FACTORIES,
@@ -459,7 +459,7 @@ export function createApplication({
           "watcher fault-proof production application is not admitted",
         );
       }
-      return await runFraudProofWorkflowCli({
+      return await runOrResumeFraudProofWorkflow({
         ...invocation,
         applicationRegistry,
       });

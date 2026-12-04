@@ -83,9 +83,9 @@ submitting transactions:
 node demo/midgard-fault-proofs/dist/bin.js workflow-readiness
 ```
 
-`run-workflow` and `resume-workflow` refuse from the CLI: production
-actuation needs the admitted decision, its actuation permit and the objective
-wallet, which only the watcher's application supervisor supplies.
+The package CLI cannot run or resume a workflow: production actuation needs
+the admitted decision, its actuation permit and the objective wallet, which
+only the watcher's application supervisor supplies.
 
 Completion: the chain holds a permanent category-plus-header proof token, a
 confirmed state-queue removal that references it, and the exact slash and

@@ -34,14 +34,11 @@ import { Effect } from "effect";
 
 import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
-import { parseHex, readJsonFile, requireRecord } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -49,11 +46,9 @@ import {
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
 } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
   workflowReferenceScript,
 } from "./workflow/transaction-boundary.js";
 
@@ -167,40 +162,6 @@ export const deriveFabricatedWithdrawalStep03Handoff = async ({
   return { opening, openingCbor: retainedCbor, fault, step04State };
 };
 
-export type SubmitFabricatedWithdrawalStep03CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly authenticContentPath?: string;
-  readonly awaitConfirmation?: boolean;
-};
-
-export type SubmitFabricatedWithdrawalAuthenticContent = {
-  readonly openingCbor: string | null;
-};
-
-export const parseSubmitFabricatedWithdrawalAuthenticContent = (
-  value: unknown,
-): SubmitFabricatedWithdrawalAuthenticContent => {
-  const record = requireRecord(
-    value,
-    "fabricated-withdrawal authentic content",
-  );
-  if (Object.keys(record).length !== 1 || !("openingCbor" in record))
-    throw new Error("Authentic content requires exactly openingCbor");
-  return {
-    openingCbor:
-      record["openingCbor"] === null
-        ? null
-        : parseHex(
-            record["openingCbor"],
-            "fabricated-withdrawal authentic content openingCbor",
-          ),
-  };
-};
-
 export type FabricatedWithdrawalStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -216,9 +177,6 @@ export type FabricatedWithdrawalStep03Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitFabricatedWithdrawalStep03Result =
-  OutsideWorkflowSubmission<FabricatedWithdrawalStep03Build>;
 
 type FabricatedWithdrawalStep03Layout = {
   readonly inputIndex: bigint;
@@ -364,38 +322,4 @@ export const buildFabricatedWithdrawalStep03 = async ({
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
   };
-};
-
-export const submitFabricatedWithdrawalStep03FromFiles = async (
-  config: SubmitFabricatedWithdrawalStep03CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedWithdrawalContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedWithdrawalStep03Result> => {
-  const authenticContentJson =
-    config.authenticContentPath === undefined
-      ? undefined
-      : await readJsonFile(config.authenticContentPath);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedWithdrawalStep03,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      signer,
-      threadOutRef: config.threadOutRef,
-      openingCbor:
-        authenticContentJson === undefined
-          ? undefined
-          : (parseSubmitFabricatedWithdrawalAuthenticContent(
-              authenticContentJson,
-            ).openingCbor ?? undefined),
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-withdrawal-step03",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

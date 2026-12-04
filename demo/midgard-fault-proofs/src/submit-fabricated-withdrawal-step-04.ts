@@ -50,8 +50,6 @@ import {
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -59,16 +57,12 @@ import {
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
 } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
 } from "./witness-reference-scripts.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export const requireFabricatedWithdrawalStep04Datum = ({
   threadUtxo,
@@ -121,15 +115,6 @@ export const assertFabricatedWithdrawalStep04Finalizable = ({
   }
 };
 
-export type SubmitFabricatedWithdrawalStep04CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedWithdrawalStep04Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -152,9 +137,6 @@ export type FabricatedWithdrawalStep04Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitFabricatedWithdrawalStep04Result =
-  OutsideWorkflowSubmission<FabricatedWithdrawalStep04Build>;
 
 type FabricatedWithdrawalStep04SpendLayout = {
   readonly inputIndex: bigint;
@@ -401,32 +383,4 @@ export const buildFabricatedWithdrawalStep04 = async ({
       spendLayout.fraudProofMintRedeemerIndex,
     ),
   };
-};
-
-export const submitFabricatedWithdrawalStep04FromFiles = async (
-  config: SubmitFabricatedWithdrawalStep04CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedWithdrawalContracts;
-    readonly referenceScriptUtxo: UTxO;
-    readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts & {
-      readonly stateQueueSpend?: UTxO;
-    };
-  },
-): Promise<SubmitFabricatedWithdrawalStep04Result> => {
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedWithdrawalStep04,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      signer,
-      threadOutRef: config.threadOutRef,
-      referenceScriptUtxo: config.referenceScriptUtxo,
-      witnessReferenceScripts: config.witnessReferenceScripts,
-    },
-    {
-      label: "fabricated-withdrawal-step04",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

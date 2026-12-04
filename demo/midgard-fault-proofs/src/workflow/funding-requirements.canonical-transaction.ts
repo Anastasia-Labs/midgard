@@ -127,18 +127,6 @@ export const ACTION_MEASUREMENT_FIELDS = [
   "conflictRetryCount",
 ] as const;
 
-export const ACTION_DERIVED_FIELDS = [
-  "transactionHash",
-  "inputOutRefs",
-  "referenceInputOutRefs",
-  "txBodyCborHex",
-  "txBodyBytes",
-  "signedTransactionBytes",
-  "signedTransactionSha256",
-  "executionUnits",
-  "outputCborHex",
-] as const;
-
 export const canonicalOutputCbor = (value: unknown, field: string): string => {
   if (typeof value !== "string" || !/^(?:[0-9a-f]{2})+$/u.test(value)) {
     throw new Error(`${field} must be non-empty lowercase hex`);

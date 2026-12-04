@@ -12,15 +12,9 @@ import { describe, expect, it } from "vitest";
 
 import { fabricatedProofValidity } from "../src/fabricated-proof-validity.js";
 import { deriveFabricatedDepositStep01Handoff } from "../src/submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import {
-  deriveFabricatedDepositStep03Handoff,
-  parseSubmitFabricatedDepositAuthenticContent,
-} from "../src/submit-fabricated-deposit-step-03.js";
+import { deriveFabricatedDepositStep03Handoff } from "../src/submit-fabricated-deposit-step-03.js";
 import { deriveFabricatedWithdrawalStep01Handoff } from "../src/submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import {
-  deriveFabricatedWithdrawalStep03Handoff,
-  parseSubmitFabricatedWithdrawalAuthenticContent,
-} from "../src/submit-fabricated-withdrawal-step-03.js";
+import { deriveFabricatedWithdrawalStep03Handoff } from "../src/submit-fabricated-withdrawal-step-03.js";
 import {
   buildCountedRoot,
   keyValuePhasProof,
@@ -295,19 +289,6 @@ it("uses the operator's withdrawal validity separately from body/signature fidel
       }),
     ),
   ).toBe(Effect.runSync(SDKFraudProof.withdrawalContentCommitment(info)));
-});
-
-it("parses complete opening artifacts and refuses any other field set", () => {
-  for (const parse of [
-    parseSubmitFabricatedDepositAuthenticContent,
-    parseSubmitFabricatedWithdrawalAuthenticContent,
-  ]) {
-    expect(parse({ openingCbor: null })).toEqual({ openingCbor: null });
-    expect(
-      parse({ openingCbor: opening(payloadFor("Deposit")) }).openingCbor,
-    ).toBe(opening(payloadFor("Deposit")));
-    expect(() => parse({ eventDatumCbor: "d87980" })).toThrow(/exactly/);
-  }
 });
 
 it("bounds stage transactions to the node's block_time window", () => {

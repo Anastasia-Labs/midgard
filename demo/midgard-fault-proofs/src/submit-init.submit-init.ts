@@ -7,23 +7,16 @@ import {
 
 import { parseContractDeploymentInfo } from "./inspect-contracts.parse-contract-deployment-info.js";
 import {
-  makeLucidForSubmit,
-  readJsonFile,
   requireDeploymentScriptHash,
   type ResolvedProverSigner,
   resolveFaultProofDeploymentContracts,
-  resolveProverSigner,
 } from "./runtime.js";
-import { rejectUnadmittedSubmitInitCategory } from "./submission-route-admission.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import {
   fraudCategoryLabel,
   type InitBuild,
   requireFraudProofCatalogue,
   resolveNonExistentInputNoIndexInit,
-  type SubmitInitCliConfig,
   type SubmitInitFraudCategory,
-  type SubmitInitResult,
 } from "./submit-init.resolve-non-existent-input-no-index-init.js";
 import { buildResolvedInit } from "./submit-init.submit-resolved-init.js";
 import { type FaultProofWitnessReferenceScripts } from "./witness-reference-scripts.js";
@@ -138,30 +131,4 @@ export const buildInit = async ({
     fraudCategory: result.fraudCategory,
     fraudProofCatalogueRoot: result.fraudProofCatalogueRoot,
   };
-};
-
-export const submitInitFromFiles = async (
-  config: SubmitInitCliConfig,
-): Promise<SubmitInitResult> => {
-  rejectUnadmittedSubmitInitCategory(config.fraudCategory);
-  const [blueprint, deploymentInfo, lucid] = await Promise.all([
-    readJsonFile(config.blueprintPath),
-    readJsonFile(config.deploymentInfoPath),
-    makeLucidForSubmit(config),
-  ]);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildInit,
-    {
-      lucid,
-      blueprint,
-      deploymentInfo,
-      network: config.network,
-      signer,
-      fraudCategory: config.fraudCategory,
-      fraudulentBlockOutRef: config.fraudulentBlockOutRef,
-      fraudulentHeaderHash: config.fraudulentHeaderHash,
-    },
-    { label: "init", awaitConfirmation: config.awaitConfirmation ?? true },
-  );
 };

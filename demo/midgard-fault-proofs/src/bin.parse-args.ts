@@ -24,13 +24,8 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   let walletSeedPhraseEnv: string | undefined;
   let walletPrivateKey: string | undefined;
   let walletPrivateKeyEnv: string | undefined;
-  let fraudulentBlockOutRef: string | undefined;
   let fraudulentHeaderHash: string | undefined;
   let threadOutRef: string | undefined;
-  let stateQueueBlockOutRef: string | undefined;
-  let inputExistenceArtifactPath: string | undefined;
-  let inputExistenceReferencesPath: string | undefined;
-  let txInclusionPath: string | undefined;
   let headerHash: string | undefined;
   let outputDir: string | undefined;
   let daPayloadEnvelopePath: string | undefined;
@@ -39,20 +34,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   const referenceInputOutRefs: string[] = [];
   let awaitConfirmation = true;
   let fraudCategory: SubmitInitFraudCategory | undefined;
-  let inputsPreimagePath: string | undefined;
-  let depositInclusionPath: string | undefined;
-  let withdrawalInclusionPath: string | undefined;
-  let eventOutRef: string | undefined;
-  let authenticContentPath: string | undefined;
-  let outputsPreimagePath: string | undefined;
-  let referenceInputsPreimagePath: string | undefined;
-  let badReferenceInputIndex: string | undefined;
-  let witnessSetCompactPath: string | undefined;
-  let nativeTxCompactPath: string | undefined;
-  let addrTxWitsPreimagePath: string | undefined;
-  let badAddrTxWitIndex: string | undefined;
-  let workflowRuntimeConfigPath: string | undefined;
-  let hubOraclePolicyId: string | undefined;
 
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
@@ -100,26 +81,11 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--wallet-private-key-env":
         walletPrivateKeyEnv = rest[++index];
         break;
-      case "--fraudulent-block-out-ref":
-        fraudulentBlockOutRef = rest[++index];
-        break;
       case "--fraudulent-header-hash":
         fraudulentHeaderHash = rest[++index];
         break;
       case "--thread-out-ref":
         threadOutRef = rest[++index];
-        break;
-      case "--state-queue-block-out-ref":
-        stateQueueBlockOutRef = rest[++index];
-        break;
-      case "--input-existence-artifact":
-        inputExistenceArtifactPath = rest[++index];
-        break;
-      case "--input-existence-references":
-        inputExistenceReferencesPath = rest[++index];
-        break;
-      case "--tx-inclusion":
-        txInclusionPath = rest[++index];
         break;
       case "--header-hash":
         headerHash = rest[++index];
@@ -149,50 +115,8 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--fraud-category":
         fraudCategory = parseFraudCategory(rest[++index]);
         break;
-      case "--inputs-preimage":
-        inputsPreimagePath = rest[++index];
-        break;
-      case "--deposit-inclusion":
-        depositInclusionPath = rest[++index];
-        break;
-      case "--withdrawal-inclusion":
-        withdrawalInclusionPath = rest[++index];
-        break;
-      case "--event-out-ref":
-        eventOutRef = rest[++index];
-        break;
-      case "--authentic-content":
-        authenticContentPath = rest[++index];
-        break;
-      case "--outputs-preimage":
-        outputsPreimagePath = rest[++index];
-        break;
-      case "--reference-inputs-preimage":
-        referenceInputsPreimagePath = rest[++index];
-        break;
-      case "--bad-reference-input-index":
-        badReferenceInputIndex = rest[++index];
-        break;
-      case "--witness-set-compact":
-        witnessSetCompactPath = rest[++index];
-        break;
-      case "--native-tx-compact":
-        nativeTxCompactPath = rest[++index];
-        break;
-      case "--addr-tx-wits-preimage":
-        addrTxWitsPreimagePath = rest[++index];
-        break;
-      case "--bad-addr-tx-wit-index":
-        badAddrTxWitIndex = rest[++index];
-        break;
       case "--no-await-confirmation":
         awaitConfirmation = false;
-        break;
-      case "--workflow-runtime-config":
-        workflowRuntimeConfigPath = rest[++index];
-        break;
-      case "--hub-oracle-policy-id":
-        hubOraclePolicyId = rest[++index];
         break;
       case "--help":
       case "-h":
@@ -220,13 +144,8 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     walletSeedPhraseEnv,
     walletPrivateKey,
     walletPrivateKeyEnv,
-    fraudulentBlockOutRef,
     fraudulentHeaderHash,
     threadOutRef,
-    stateQueueBlockOutRef,
-    inputExistenceArtifactPath,
-    inputExistenceReferencesPath,
-    txInclusionPath,
     headerHash,
     outputDir,
     daPayloadEnvelopePath,
@@ -235,19 +154,5 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     referenceInputOutRefs,
     awaitConfirmation,
     fraudCategory,
-    inputsPreimagePath,
-    depositInclusionPath,
-    withdrawalInclusionPath,
-    eventOutRef,
-    authenticContentPath,
-    outputsPreimagePath,
-    referenceInputsPreimagePath,
-    badReferenceInputIndex,
-    witnessSetCompactPath,
-    nativeTxCompactPath,
-    addrTxWitsPreimagePath,
-    badAddrTxWitIndex,
-    workflowRuntimeConfigPath,
-    hubOraclePolicyId,
   };
 };

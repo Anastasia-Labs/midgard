@@ -17,9 +17,6 @@
 export {
   type DaHashPreimageStep01Build,
   parseSubmitDaHashPreimageTxInclusion,
-  type SubmitDaHashPreimageStep01CliConfig,
-  type SubmitDaHashPreimageStep01Result,
   type SubmitDaHashPreimageTxInclusion,
 } from "./submit-da-hash-preimage-step-01.parse-submit-da-hash-preimage-tx-inclusion.js";
 export { buildDaHashPreimageStep01 } from "./submit-da-hash-preimage-step-01.submit-da-hash-preimage-step01.js";
-export { submitDaHashPreimageStep01FromFiles } from "./submit-da-hash-preimage-step-01.submit-da-hash-preimage-step01-from-files.js";

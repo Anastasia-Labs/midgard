@@ -6,10 +6,5 @@ export {
   type FabricatedDepositStepContract,
   parseSubmitFabricatedDepositInclusion,
   type SubmitFabricatedDepositInclusion,
-  type SubmitFabricatedDepositStep01CliConfig,
-  type SubmitFabricatedDepositStep01Result,
 } from "./submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-export {
-  buildFabricatedDepositStep01,
-  submitFabricatedDepositStep01FromFiles,
-} from "./submit-fabricated-deposit-step-01.submit-fabricated-deposit-step01.js";
+export { buildFabricatedDepositStep01 } from "./submit-fabricated-deposit-step-01.submit-fabricated-deposit-step01.js";

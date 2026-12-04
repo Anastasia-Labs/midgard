@@ -17,13 +17,11 @@ import {
   MEASUREMENT_VERSION,
   PAYMENT_KEY_HASH,
   policyIdField,
-  WORKFLOW_FUNDING_REQUIREMENTS,
   type WorkflowFundingScope,
 } from "./funding-requirements.workflow-funding-controlled-output.js";
 
 export const normalizedRequirements = (
   value: unknown,
-  requireDerivedFields: boolean,
 ): NormalizedRequirements => {
   const record = exact(
     value,
@@ -37,7 +35,6 @@ export const normalizedRequirements = (
       "measurementToolVersion",
       "measurementArtifactSha256",
       "actions",
-      ...(requireDerivedFields ? ["schemaVersion", "profileDigest"] : []),
     ],
     "funding requirements",
   );
@@ -96,12 +93,7 @@ export const normalizedRequirements = (
     throw new Error("funding requirements actions cannot be empty");
   }
   const actions = record.actions.map((action, index) =>
-    fundingAction(
-      action,
-      index,
-      requireDerivedFields,
-      record.fundingPaymentKeyHash as string,
-    ),
+    fundingAction(action, index, record.fundingPaymentKeyHash as string),
   );
   if (
     new Set(actions.map((action) => action.actionKind)).size !== actions.length
@@ -263,12 +255,6 @@ export const normalizedRequirements = (
       releasedSources.add(sourceIdentity);
     }
   }
-  if (
-    requireDerivedFields &&
-    record.schemaVersion !== WORKFLOW_FUNDING_REQUIREMENTS
-  ) {
-    throw new Error("funding requirements schema version is unsupported");
-  }
   return Object.freeze({
     scope,
     hubOraclePolicyId: policyIdField(
@@ -294,14 +280,6 @@ export const normalizedRequirements = (
       "funding requirements measurement artifact digest",
     ),
     actions: Object.freeze(actions),
-    ...(requireDerivedFields
-      ? {
-          profileDigest: digestField(
-            record.profileDigest,
-            "funding requirements profile digest",
-          ),
-        }
-      : {}),
   });
 };
 

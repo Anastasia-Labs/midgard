@@ -34,8 +34,6 @@ import {
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -43,11 +41,9 @@ import {
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
 } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
   workflowReferenceScript,
 } from "./workflow/transaction-boundary.js";
 
@@ -82,16 +78,6 @@ export const requireFabricatedWithdrawalStep02Datum = ({
   return datum.data;
 };
 
-export type SubmitFabricatedWithdrawalStep02CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly eventOutRef?: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedWithdrawalStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -110,9 +96,6 @@ export type FabricatedWithdrawalStep02Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitFabricatedWithdrawalStep02Result =
-  OutsideWorkflowSubmission<FabricatedWithdrawalStep02Build>;
 
 type FabricatedWithdrawalStep02Layout = {
   readonly inputIndex: bigint;
@@ -328,33 +311,4 @@ export const buildFabricatedWithdrawalStep02 = async ({
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
   };
-};
-
-export const submitFabricatedWithdrawalStep02FromFiles = async (
-  config: SubmitFabricatedWithdrawalStep02CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedWithdrawalContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedWithdrawalStep02Result> => {
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedWithdrawalStep02,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      evidence:
-        config.eventOutRef === undefined
-          ? { kind: "absent_identity" }
-          : { kind: "present_event", eventOutRef: config.eventOutRef },
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-withdrawal-step02",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

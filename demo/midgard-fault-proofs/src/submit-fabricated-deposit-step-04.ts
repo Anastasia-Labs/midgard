@@ -46,8 +46,6 @@ import {
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -55,16 +53,12 @@ import {
   FABRICATED_DEPOSIT_CATEGORY_LABEL,
   type FabricatedDepositContracts,
 } from "./submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
 } from "./witness-reference-scripts.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export const requireFabricatedDepositStep04Datum = ({
   threadUtxo,
@@ -117,15 +111,6 @@ export const assertFabricatedDepositStep04Finalizable = ({
   }
 };
 
-export type SubmitFabricatedDepositStep04CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedDepositStep04Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -148,9 +133,6 @@ export type FabricatedDepositStep04Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitFabricatedDepositStep04Result =
-  OutsideWorkflowSubmission<FabricatedDepositStep04Build>;
 
 type FabricatedDepositStep04SpendLayout = {
   readonly inputIndex: bigint;
@@ -397,32 +379,4 @@ export const buildFabricatedDepositStep04 = async ({
       spendLayout.fraudProofMintRedeemerIndex,
     ),
   };
-};
-
-export const submitFabricatedDepositStep04FromFiles = async (
-  config: SubmitFabricatedDepositStep04CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedDepositContracts;
-    readonly referenceScriptUtxo: UTxO;
-    readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts & {
-      readonly stateQueueSpend?: UTxO;
-    };
-  },
-): Promise<SubmitFabricatedDepositStep04Result> => {
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedDepositStep04,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      signer,
-      threadOutRef: config.threadOutRef,
-      referenceScriptUtxo: config.referenceScriptUtxo,
-      witnessReferenceScripts: config.witnessReferenceScripts,
-    },
-    {
-      label: "fabricated-deposit-step04",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

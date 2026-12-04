@@ -34,8 +34,6 @@ import {
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
@@ -43,11 +41,9 @@ import {
   FABRICATED_DEPOSIT_CATEGORY_LABEL,
   type FabricatedDepositContracts,
 } from "./submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
   workflowReferenceScript,
 } from "./workflow/transaction-boundary.js";
 
@@ -82,16 +78,6 @@ export const requireFabricatedDepositStep02Datum = ({
   return datum.data;
 };
 
-export type SubmitFabricatedDepositStep02CliConfig = SubmitProviderConfig & {
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly eventOutRef?: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type FabricatedDepositStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -110,9 +96,6 @@ export type FabricatedDepositStep02Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitFabricatedDepositStep02Result =
-  OutsideWorkflowSubmission<FabricatedDepositStep02Build>;
 
 type FabricatedDepositStep02Layout = {
   readonly inputIndex: bigint;
@@ -328,33 +311,4 @@ export const buildFabricatedDepositStep02 = async ({
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
   };
-};
-
-export const submitFabricatedDepositStep02FromFiles = async (
-  config: SubmitFabricatedDepositStep02CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedDepositContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedDepositStep02Result> => {
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedDepositStep02,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      evidence:
-        config.eventOutRef === undefined
-          ? { kind: "absent_identity" }
-          : { kind: "present_event", eventOutRef: config.eventOutRef },
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-deposit-step02",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

@@ -53,83 +53,31 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { parseHex, requireRecord } from "./json-file.js";
 import { prepareNativeTxInclusionCarriage } from "./native-inclusion-carriage.js";
 import { type PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
-  readJsonFile,
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
   resolveInvalidSignatureDeploymentContracts,
-  resolveProverSigner,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, fundStep } from "./step-completion.js";
 import { finishStep } from "./step-completion.js";
 import {
-  parseSubmitStep01TxInclusion,
   requireComputationThreadToken,
   requireInitialStepDatum,
   requireNativeTxMatchesCompactCbor,
   type SubmitStep01TxInclusion,
 } from "./step-support.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessSpendingValidatorCarriage,
 } from "./witness-reference-scripts.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
-
-/**
- * Preimage of the bad transaction's committed `witness_set_hash`, as
- * `prepare-invalid-signature` writes it to
- * `invalid-signature-witness-set-compact.json`.
- */
-export const parseSubmitInvalidSignatureWitnessSetCompact = (
-  value: unknown,
-): NativeTxWitnessSetCompact => {
-  const record = requireRecord(value, "--witness-set-compact");
-  return {
-    addr_tx_wits_hash: parseHex(
-      record.addrTxWitsHash,
-      "--witness-set-compact.addrTxWitsHash",
-      32,
-    ),
-    script_tx_wits_hash: parseHex(
-      record.scriptTxWitsHash,
-      "--witness-set-compact.scriptTxWitsHash",
-      32,
-    ),
-    redeemer_tx_wits_hash: parseHex(
-      record.redeemerTxWitsHash,
-      "--witness-set-compact.redeemerTxWitsHash",
-      32,
-    ),
-  };
-};
-
-export type SubmitInvalidSignatureStep01CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly stateQueueBlockOutRef: string;
-  readonly txInclusionPath: string;
-  readonly witnessSetCompactPath: string;
-  readonly awaitConfirmation?: boolean;
-};
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export type InvalidSignatureStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -159,9 +107,6 @@ export type InvalidSignatureStep01Build = {
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
 };
-
-export type SubmitInvalidSignatureStep01Result =
-  OutsideWorkflowSubmission<InvalidSignatureStep01Build>;
 
 type InvalidSignatureStep01Layout = {
   readonly inputIndex: bigint;
@@ -432,43 +377,4 @@ export const buildInvalidSignatureStep01 = async ({
       resolvedLayout.stateQueueNodeRefInputIndex,
     ),
   };
-};
-
-export const submitInvalidSignatureStep01FromFiles = async (
-  config: SubmitInvalidSignatureStep01CliConfig,
-): Promise<SubmitInvalidSignatureStep01Result> => {
-  const [
-    blueprint,
-    deploymentInfo,
-    txInclusionJson,
-    witnessSetCompactJson,
-    lucid,
-  ] = await Promise.all([
-    readJsonFile(config.blueprintPath),
-    readJsonFile(config.deploymentInfoPath),
-    readJsonFile(config.txInclusionPath),
-    readJsonFile(config.witnessSetCompactPath),
-    makeLucidForSubmit(config),
-  ]);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildInvalidSignatureStep01,
-    {
-      lucid,
-      blueprint,
-      deploymentInfo,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      stateQueueBlockOutRef: config.stateQueueBlockOutRef,
-      txInclusion: parseSubmitStep01TxInclusion(txInclusionJson),
-      badTxWitnessSetCompact: parseSubmitInvalidSignatureWitnessSetCompact(
-        witnessSetCompactJson,
-      ),
-    },
-    {
-      label: "invalid-signature-step01",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

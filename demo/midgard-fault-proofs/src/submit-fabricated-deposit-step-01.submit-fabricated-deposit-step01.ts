@@ -26,7 +26,6 @@ import { Effect } from "effect";
 
 import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
-import { readJsonFile } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
   outRefLabel,
@@ -34,7 +33,6 @@ import {
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
-  resolveProverSigner,
 } from "./runtime.js";
 import { completeStep, fundStep } from "./step-completion.js";
 import { finishStep } from "./step-completion.js";
@@ -48,12 +46,8 @@ import {
   FABRICATED_DEPOSIT_CATEGORY_LABEL,
   type FabricatedDepositContracts,
   type FabricatedDepositStep01Layout,
-  parseSubmitFabricatedDepositInclusion,
   type SubmitFabricatedDepositInclusion,
-  type SubmitFabricatedDepositStep01CliConfig,
-  type SubmitFabricatedDepositStep01Result,
 } from "./submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import { workflowReferenceScript } from "./workflow/transaction-boundary.js";
 
@@ -268,33 +262,4 @@ export const buildFabricatedDepositStep01 = async ({
       resolvedLayout.stateQueueNodeRefInputIndex,
     ),
   };
-};
-
-export const submitFabricatedDepositStep01FromFiles = async (
-  config: SubmitFabricatedDepositStep01CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedDepositContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedDepositStep01Result> => {
-  const depositInclusionJson = await readJsonFile(config.depositInclusionPath);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedDepositStep01,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      stateQueueBlockOutRef: config.stateQueueBlockOutRef,
-      depositInclusion:
-        parseSubmitFabricatedDepositInclusion(depositInclusionJson),
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-deposit-step01",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

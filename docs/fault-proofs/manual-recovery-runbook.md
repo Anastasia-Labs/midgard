@@ -44,7 +44,7 @@ verification. The chain read includes the L1 node's mempool, so a
 transaction the previous process sent that is still pending counts as sent,
 and the next action is built on its outputs.
 
-The `resume-workflow` CLI command refuses: only the watcher's application
+No CLI command resumes a workflow: only the watcher's application
 supervisor supplies the admitted decision, permit and objective wallet.
 Submission stays automatic after the restart: the resumed watcher signs and
 submits the next action itself. Use `workflow-readiness` (see the

@@ -26,7 +26,6 @@ import { Effect } from "effect";
 
 import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
-import { readJsonFile } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
   outRefLabel,
@@ -34,7 +33,6 @@ import {
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
-  resolveProverSigner,
 } from "./runtime.js";
 import { completeStep, fundStep } from "./step-completion.js";
 import { finishStep } from "./step-completion.js";
@@ -48,12 +46,8 @@ import {
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
   type FabricatedWithdrawalStep01Layout,
-  parseSubmitFabricatedWithdrawalInclusion,
   type SubmitFabricatedWithdrawalInclusion,
-  type SubmitFabricatedWithdrawalStep01CliConfig,
-  type SubmitFabricatedWithdrawalStep01Result,
 } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import { workflowReferenceScript } from "./workflow/transaction-boundary.js";
 
@@ -269,36 +263,4 @@ export const buildFabricatedWithdrawalStep01 = async ({
       resolvedLayout.stateQueueNodeRefInputIndex,
     ),
   };
-};
-
-export const submitFabricatedWithdrawalStep01FromFiles = async (
-  config: SubmitFabricatedWithdrawalStep01CliConfig & {
-    readonly lucid: LucidEvolution;
-    readonly contracts: FabricatedWithdrawalContracts;
-    readonly referenceScriptUtxo: UTxO;
-  },
-): Promise<SubmitFabricatedWithdrawalStep01Result> => {
-  const withdrawalInclusionJson = await readJsonFile(
-    config.withdrawalInclusionPath,
-  );
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildFabricatedWithdrawalStep01,
-    {
-      lucid: config.lucid,
-      contracts: config.contracts,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      stateQueueBlockOutRef: config.stateQueueBlockOutRef,
-      withdrawalInclusion: parseSubmitFabricatedWithdrawalInclusion(
-        withdrawalInclusionJson,
-      ),
-      referenceScriptUtxo: config.referenceScriptUtxo,
-    },
-    {
-      label: "fabricated-withdrawal-step01",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

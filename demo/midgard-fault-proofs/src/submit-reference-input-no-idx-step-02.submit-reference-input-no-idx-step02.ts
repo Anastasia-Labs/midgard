@@ -20,35 +20,25 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { type FaultProofTurn, isPrerequisiteTurn } from "./fault-proof-turn.js";
-import {
-  parseNativeTxCompactCbor,
-  planFaultProofFieldOpening,
-} from "./field-opening.plan-fault-proof-field-opening.js";
+import { planFaultProofFieldOpening } from "./field-opening.plan-fault-proof-field-opening.js";
 import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "./field-opening.publish-fault-proof-field-carriage.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
-  readJsonFile,
   type ResolvedProverSigner,
-  resolveProverSigner,
   resolveReferenceInputNoIdxDeploymentContracts,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import {
-  parseSubmitReferenceInputNoIdxReferenceInputsPreimage,
   type ReferenceInputNoIdxStep02Build,
   type ReferenceInputNoIdxStep02Layout,
   requireStep02Datum,
   type SubmitReferenceInputNoIdxReferenceInputsPreimage,
-  type SubmitReferenceInputNoIdxStep02CliConfig,
-  type SubmitReferenceInputNoIdxStep02Result,
 } from "./submit-reference-input-no-idx-step-02.parse-submit-reference-input-no-idx-reference-inputs-preimage.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "./witness-reference-scripts.js";
@@ -272,49 +262,4 @@ export const buildReferenceInputNoIdxStep02 = async ({
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),
   };
-};
-
-export const submitReferenceInputNoIdxStep02FromFiles = async (
-  config: SubmitReferenceInputNoIdxStep02CliConfig,
-): Promise<SubmitReferenceInputNoIdxStep02Result> => {
-  const [
-    blueprint,
-    deploymentInfo,
-    referenceInputsPreimageJson,
-    nativeTxCompactJson,
-    lucid,
-  ] = await Promise.all([
-    readJsonFile(config.blueprintPath),
-    readJsonFile(config.deploymentInfoPath),
-    readJsonFile(config.referenceInputsPreimagePath),
-    readJsonFile(config.nativeTxCompactPath),
-    makeLucidForSubmit(config),
-  ]);
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildReferenceInputNoIdxStep02,
-    {
-      lucid,
-      blueprint,
-      deploymentInfo,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      referenceInputsPreimage:
-        parseSubmitReferenceInputNoIdxReferenceInputsPreimage({
-          value: referenceInputsPreimageJson,
-          ...(config.badReferenceInputIndex === undefined
-            ? {}
-            : { badReferenceInputIndex: config.badReferenceInputIndex }),
-        }),
-      nativeTxCompactCbor: parseNativeTxCompactCbor(
-        nativeTxCompactJson,
-        "--native-tx-compact",
-      ),
-    },
-    {
-      label: "reference-input-no-idx-step02",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

@@ -20,16 +20,9 @@ import {
 
 import { parseHex, requireRecord } from "./json-file.js";
 import { midgardTxOutputFromCanonicalCbor } from "./prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
-import {
-  outRefLabel,
-  type ResolvedProverSigner,
-  type SubmitProviderConfig,
-} from "./runtime.js";
+import { outRefLabel, type ResolvedProverSigner } from "./runtime.js";
 import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 /** Prepared outputs preimage produced by `prepare-input-no-idx`. */
 export type SubmitInputNoIdxOutputsPreimage = {
@@ -64,31 +57,6 @@ export const parseSubmitInputNoIdxOutputsPreimage = (
   return { outputsPreimage };
 };
 
-export type SubmitInputNoIdxStep04CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly outputsPreimagePath: string;
-  /**
-   * JSON `{ "nativeTxCompactCbor": "<hex>" }` — the **producing** transaction's
-   * compact structure. The door authenticates its field 2 against
-   * the `producing_tx_id` the thread anchored.
-   */
-  readonly nativeTxCompactPath: string;
-  /**
-   * JSON `{ "addrTxWitsHash", "scriptTxWitsHash", "redeemerTxWitsHash" }` —
-   * the producing transaction's compact witness set. A field past the walked
-   * count limit is counted through the field grammar certificate, which
-   * authenticates the field against the whole compact transaction.
-   */
-  readonly witnessSetCompactPath?: string;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type InputNoIdxStep04Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -119,9 +87,6 @@ export type InputNoIdxStep04Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitInputNoIdxStep04Result =
-  OutsideWorkflowSubmission<InputNoIdxStep04Build>;
 
 type InputNoIdxStep04DatumWithState = InputNoIdxStep04Datum & {
   readonly data: NonNullable<InputNoIdxStep04Datum["data"]>;

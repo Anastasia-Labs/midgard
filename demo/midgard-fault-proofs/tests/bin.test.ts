@@ -280,96 +280,16 @@ describe("fault-proof CLI argument parsing", () => {
     });
   });
 
-  it("parses the submit-init subject", () => {
-    const init = parseArgs([
-      "node",
-      "midgard-fault-proofs",
-      "submit-init",
-      "--blueprint",
-      "plutus.json",
-      "--deployment-info",
-      "deployment.json",
-      "--fraudulent-block-out-ref",
-      `${"55".repeat(32)}#0`,
-      "--fraud-category",
-      "invalidRange",
-    ]);
-
-    expect(init).toMatchObject({
-      command: "submit-init",
-      blueprintPath: "plutus.json",
-      deploymentInfoPath: "deployment.json",
-      fraudulentBlockOutRef: `${"55".repeat(32)}#0`,
-      fraudCategory: "invalidRange",
-    });
-  });
-
   it("refuses an uncatalogued category", () => {
     expect(() =>
       parseArgs([
         "node",
         "midgard-fault-proofs",
-        "submit-init",
+        "remove-fraudulent-block",
         "--fraud-category",
         "invalid-range",
       ]),
     ).toThrow("--fraud-category must be one of");
-  });
-
-  it("parses the four input-no-idx submit verbs and their preimage inputs", () => {
-    const base = ["node", "midgard-fault-proofs"];
-    const step01 = parseArgs([
-      ...base,
-      "submit-input-no-idx-step-01",
-      "--blueprint",
-      "plutus.json",
-      "--deployment-info",
-      "deployment.json",
-      "--thread-out-ref",
-      `${"aa".repeat(32)}#0`,
-      "--state-queue-block-out-ref",
-      `${"bb".repeat(32)}#1`,
-      "--tx-inclusion",
-      "bad-tx-inclusion.json",
-    ]);
-    expect(step01.command).toBe("submit-input-no-idx-step-01");
-    expect(step01.txInclusionPath).toBe("bad-tx-inclusion.json");
-
-    const step02 = parseArgs([
-      ...base,
-      "submit-input-no-idx-step-02",
-      "--thread-out-ref",
-      `${"aa".repeat(32)}#0`,
-      "--inputs-preimage",
-      "inputs-preimage.json",
-    ]);
-    expect(step02.command).toBe("submit-input-no-idx-step-02");
-
-    expect(step02.inputsPreimagePath).toBe("inputs-preimage.json");
-
-    const step03 = parseArgs([
-      ...base,
-      "submit-input-no-idx-step-03",
-      "--thread-out-ref",
-      `${"aa".repeat(32)}#0`,
-      "--state-queue-block-out-ref",
-      `${"bb".repeat(32)}#1`,
-      "--tx-inclusion",
-      "producing-tx-inclusion.json",
-    ]);
-    expect(step03.command).toBe("submit-input-no-idx-step-03");
-    expect(step03.txInclusionPath).toBe("producing-tx-inclusion.json");
-
-    const step04 = parseArgs([
-      ...base,
-      "submit-input-no-idx-step-04",
-      "--thread-out-ref",
-      `${"aa".repeat(32)}#0`,
-      "--outputs-preimage",
-      "outputs-preimage.json",
-    ]);
-    expect(step04.command).toBe("submit-input-no-idx-step-04");
-    expect(step04.outputsPreimagePath).toBe("outputs-preimage.json");
   });
 
   it("requires the remove-fraudulent-block header hash before building config", () => {

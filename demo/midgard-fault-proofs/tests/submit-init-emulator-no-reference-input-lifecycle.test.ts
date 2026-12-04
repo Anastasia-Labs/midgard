@@ -32,8 +32,8 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
+import { createInputExistenceDeploymentStep } from "../src/input-existence/deployment-step.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import { submitNoReferenceInputStep04 } from "../src/submit-no-reference-input-step-04.submit-no-reference-input-step04.js";
 import {
   driveNoReferenceInputToStep04,
   makeNoReferenceInputHarness,
@@ -96,7 +96,7 @@ describe("no-reference-input emulator lifecycle", () => {
     const { setup, deploymentInfo, init, step03 } = journey;
 
     const step04 = requireInputExistenceTerminalResult(
-      await buildAndSubmit(submitNoReferenceInputStep04, {
+      await buildAndSubmit(createInputExistenceDeploymentStep(1, 3), {
         ...journey.stageArguments,
         threadOutRef: step03.nextThreadOutRef,
       }),
@@ -285,7 +285,7 @@ describe("no-reference-input emulator lifecycle", () => {
     expect(publications).toHaveLength(1);
 
     const step04 = requireInputExistenceTerminalResult(
-      await buildAndSubmit(submitNoReferenceInputStep04, {
+      await buildAndSubmit(createInputExistenceDeploymentStep(1, 3), {
         ...journey.stageArguments,
         threadOutRef: step03.nextThreadOutRef,
       }),

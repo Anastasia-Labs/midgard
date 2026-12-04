@@ -7,7 +7,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { parseArgs } from "../src/bin.js";
 import { proofMaterialsAddress } from "../src/funding/proof-materials-address.js";
 import { sealManifestBoundNetworkIdRuntime } from "../src/network-id/workflow-adapter.seal-manifest-bound-network-id-runtime.js";
 import { WORKFLOW_ACTUATION_PERMIT } from "../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
@@ -15,7 +14,7 @@ import {
   MissingWorkflowAdaptersError,
   WORKFLOW_ADAPTER_REGISTRATIONS,
 } from "../src/workflow/adapters.js";
-import { runFraudProofWorkflowCli } from "../src/workflow/cli.js";
+import { runOrResumeFraudProofWorkflow } from "../src/workflow/cli.js";
 import { requireManifestBoundReferenceScriptUtxo } from "../src/workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
 import { createTestWorkflowProcess } from "./support/workflow-process.js";
 import { HUB_ORACLE_POLICY_ID } from "./workflow.make-adapter.js";
@@ -234,33 +233,10 @@ describe("compiled production workflow boundary", () => {
     expect(first.status).toBe("missing");
   });
 
-  it("parses run/resume workflow identity flags in the compiled CLI", () => {
-    const argv = [
-      "node",
-      "midgard-fault-proofs",
-      "resume-workflow",
-      "--fraud-category",
-      "doubleSpend",
-      "--hub-oracle-policy-id",
-      HUB_ORACLE_POLICY_ID,
-      "--header-hash",
-      "f8".repeat(28),
-      "--workflow-runtime-config",
-      "/etc/midgard/fraud-proof-runtime-v1.json",
-    ];
-    expect(parseArgs(argv)).toMatchObject({
-      command: "resume-workflow",
-      fraudCategory: "doubleSpend",
-      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-      headerHash: "f8".repeat(28),
-      workflowRuntimeConfigPath: "/etc/midgard/fraud-proof-runtime-v1.json",
-    });
-  });
-
   it("fails closed on a missing adapter before accepting evidence", async () => {
     const headerHash = "f8".repeat(28);
     await expect(
-      runFraudProofWorkflowCli({
+      runOrResumeFraudProofWorkflow({
         category: "invalidRange",
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         headerHash,
@@ -268,10 +244,6 @@ describe("compiled production workflow boundary", () => {
         actuationPermit: {
           permitVersion: WORKFLOW_ACTUATION_PERMIT,
         },
-        // The CLI demands the permit and the objective's wallet wiring
-        // before it looks at adapters, so both are present: this test is
-        // about the missing-adapter refusal, not the refusal that precedes
-        // it.
         objectiveWallet: createTestWorkflowProcess().objectiveWallet({
           category: "invalidRange",
           headerHash,

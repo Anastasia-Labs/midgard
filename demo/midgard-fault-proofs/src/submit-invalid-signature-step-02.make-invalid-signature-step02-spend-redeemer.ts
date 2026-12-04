@@ -1,5 +1,4 @@
 import {
-  type MidgardAddressWitness,
   requireInputIndex,
   requireMintRedeemerIndex,
   requireOwnSpendPurpose,
@@ -17,67 +16,9 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { parseHex, requireRecord } from "./json-file.js";
-import {
-  outRefLabel,
-  type ResolvedProverSigner,
-  type SubmitProviderConfig,
-} from "./runtime.js";
+import { outRefLabel, type ResolvedProverSigner } from "./runtime.js";
 import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
-
-/**
- * Complete positional address-witness list, as `prepare-invalid-signature`
- * writes it to `invalid-signature-addr-tx-wits-preimage.json`. The commitment
- * fixes the item count as well as each item's content, so the list is only ever
- * accepted whole — a partial list can never open it.
- */
-export const parseSubmitInvalidSignatureAddrTxWitsPreimage = (
-  value: unknown,
-): readonly MidgardAddressWitness[] => {
-  if (!Array.isArray(value)) {
-    throw new Error("--addr-tx-wits-preimage must be a JSON array.");
-  }
-  return value.map((item, index) => {
-    const label = `--addr-tx-wits-preimage[${index.toString()}]`;
-    const entry = requireRecord(item, label);
-    return {
-      verification_key: parseHex(
-        entry.verificationKey,
-        `${label}.verificationKey`,
-        32,
-      ),
-      signature: parseHex(entry.signature, `${label}.signature`, 64),
-    };
-  });
-};
-
-export type SubmitInvalidSignatureStep02CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly addrTxWitsPreimagePath: string;
-  /**
-   * JSON `{ "nativeTxCompactCbor": "<hex>" }` — the disputed transaction's
-   * compact structure.
-   */
-  readonly nativeTxCompactPath: string;
-  /**
-   * The bad transaction's compact witness set, the same file step-01 takes. The
-   * door authenticates it against the `witness_set_hash` the thread anchored
-   * before reading field 7 out of it.
-   */
-  readonly witnessSetCompactPath: string;
-  readonly badAddrTxWitIndex: string;
-  readonly awaitConfirmation?: boolean;
-};
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export type InvalidSignatureStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -108,9 +49,6 @@ export type InvalidSignatureStep02Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitInvalidSignatureStep02Result =
-  OutsideWorkflowSubmission<InvalidSignatureStep02Build>;
 
 type InvalidSignatureStep02DatumWithState = InvalidSignatureStep02Datum & {
   readonly data: NonNullable<InvalidSignatureStep02Datum["data"]>;

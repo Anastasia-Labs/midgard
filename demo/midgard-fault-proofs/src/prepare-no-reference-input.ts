@@ -46,7 +46,8 @@ import { ledgerKeyBytesHex, nativeTxFromCoreCompact } from "./step-support.js";
 /**
  * One reference input of the bad transaction, as committed by its native
  * `reference_inputs_hash`. Mirrors `NeInputPreimageEntry` on the spend side and
- * is consumed by `submit-no-reference-input-step-02.ts`, which re-commits the
+ * is consumed by the no-reference-input step 02 that
+ * `createInputExistenceDeploymentStep` builds, which re-commits the
  * whole list against the hash the on-chain step-02 datum carries.
  */
 export type NoReferenceInputPreimageEntry = {

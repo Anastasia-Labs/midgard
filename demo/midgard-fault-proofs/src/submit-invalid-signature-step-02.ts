@@ -22,10 +22,5 @@
  * burning a submission on-chain.
  */
 
-export {
-  parseSubmitInvalidSignatureAddrTxWitsPreimage,
-  type SubmitInvalidSignatureStep02CliConfig,
-  type SubmitInvalidSignatureStep02Result,
-} from "./submit-invalid-signature-step-02.make-invalid-signature-step02-spend-redeemer.js";
+export {} from "./submit-invalid-signature-step-02.make-invalid-signature-step02-spend-redeemer.js";
 export { buildInvalidSignatureStep02 } from "./submit-invalid-signature-step-02.submit-invalid-signature-step02.js";
-export { submitInvalidSignatureStep02FromFiles } from "./submit-invalid-signature-step-02.submit-invalid-signature-step02-from-files.js";

@@ -1,5 +1,4 @@
 import {
-  ACTION_DERIVED_FIELDS,
   ACTION_MEASUREMENT_FIELDS,
   canonicalTransaction,
   hasFundingPaymentCredential,
@@ -23,18 +22,10 @@ import {
 export const fundingAction = (
   value: unknown,
   index: number,
-  requireDerivedFields: boolean,
   fundingPaymentKeyHash: string,
 ): WorkflowFundingAction => {
   const field = `funding requirements actions[${index.toString()}]`;
-  const record = exact(
-    value,
-    [
-      ...ACTION_MEASUREMENT_FIELDS,
-      ...(requireDerivedFields ? ACTION_DERIVED_FIELDS : []),
-    ],
-    field,
-  );
+  const record = exact(value, ACTION_MEASUREMENT_FIELDS, field);
   if (
     typeof record.actionKind !== "string" ||
     !ACTION_KIND.test(record.actionKind)
@@ -190,45 +181,6 @@ export const fundingAction = (
       );
     }
   }
-  if (requireDerivedFields) {
-    const executionUnits = exact(
-      record.executionUnits,
-      ["memory", "steps"],
-      `${field}.executionUnits`,
-    );
-    const suppliedOutputs = record.outputCborHex;
-    if (
-      record.txBodyCborHex !== transaction.txBodyCborHex ||
-      record.transactionHash !== transaction.transactionHash ||
-      !Array.isArray(record.inputOutRefs) ||
-      record.inputOutRefs.length !== transaction.inputOutRefs.length ||
-      record.inputOutRefs.some(
-        (outRef, inputIndex) => outRef !== transaction.inputOutRefs[inputIndex],
-      ) ||
-      !Array.isArray(record.referenceInputOutRefs) ||
-      record.referenceInputOutRefs.length !==
-        transaction.referenceInputOutRefs.length ||
-      record.referenceInputOutRefs.some(
-        (outRef, inputIndex) =>
-          outRef !== transaction.referenceInputOutRefs[inputIndex],
-      ) ||
-      record.txBodyBytes !== transaction.txBodyBytes ||
-      record.signedTransactionBytes !== transaction.signedTransactionBytes ||
-      record.signedTransactionSha256 !== transaction.signedTransactionSha256 ||
-      executionUnits.memory !== transaction.executionUnits.memory ||
-      executionUnits.steps !== transaction.executionUnits.steps ||
-      !Array.isArray(suppliedOutputs) ||
-      suppliedOutputs.length !== transaction.outputCborHex.length ||
-      suppliedOutputs.some(
-        (output, outputIndex) =>
-          output !== transaction.outputCborHex[outputIndex],
-      )
-    ) {
-      throw new Error(
-        `${field} derived Cardano transaction measurements differ`,
-      );
-    }
-  }
   const referenceScriptBytes = safeNaturalNumber(
     record.referenceScriptBytes,
     `${field}.referenceScriptBytes`,
@@ -268,5 +220,4 @@ export const fundingAction = (
 export type NormalizedRequirements = Omit<
   WorkflowFundingRequirements,
   "schemaVersion" | "profileDigest"
-> &
-  Partial<Pick<WorkflowFundingRequirements, "profileDigest">>;
+>;

@@ -41,48 +41,26 @@ import { prepareNativeTxInclusionCarriage } from "./native-inclusion-carriage.js
 import { type PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
-  readJsonFile,
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
-  resolveProverSigner,
   resolveReferenceInputNoIdxDeploymentContracts,
-  type SubmitProviderConfig,
 } from "./runtime.js";
 import { completeStep, fundStep } from "./step-completion.js";
 import { finishStep } from "./step-completion.js";
 import {
-  parseSubmitStep01TxInclusion,
   requireComputationThreadToken,
   requireNativeTxMatchesCompactCbor,
   type SubmitStep01TxInclusion,
 } from "./step-support.js";
-import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessSpendingValidatorCarriage,
 } from "./witness-reference-scripts.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "./workflow/transaction-boundary.js";
-
-export type SubmitReferenceInputNoIdxStep03CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly stateQueueBlockOutRef: string;
-  readonly txInclusionPath: string;
-  readonly awaitConfirmation?: boolean;
-};
+import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
 export type ReferenceInputNoIdxStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -109,9 +87,6 @@ export type ReferenceInputNoIdxStep03Build = {
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
 };
-
-export type SubmitReferenceInputNoIdxStep03Result =
-  OutsideWorkflowSubmission<ReferenceInputNoIdxStep03Build>;
 
 type ReferenceInputNoIdxStep03Layout = {
   readonly inputIndex: bigint;
@@ -398,35 +373,4 @@ export const buildReferenceInputNoIdxStep03 = async ({
       resolvedLayout.stateQueueNodeRefInputIndex,
     ),
   };
-};
-
-export const submitReferenceInputNoIdxStep03FromFiles = async (
-  config: SubmitReferenceInputNoIdxStep03CliConfig,
-): Promise<SubmitReferenceInputNoIdxStep03Result> => {
-  const [blueprint, deploymentInfo, txInclusionJson, lucid] = await Promise.all(
-    [
-      readJsonFile(config.blueprintPath),
-      readJsonFile(config.deploymentInfoPath),
-      readJsonFile(config.txInclusionPath),
-      makeLucidForSubmit(config),
-    ],
-  );
-  const signer = resolveProverSigner(config);
-  return await submitFaultProofTurns(
-    buildReferenceInputNoIdxStep03,
-    {
-      lucid,
-      blueprint,
-      deploymentInfo,
-      network: config.network,
-      signer,
-      threadOutRef: config.threadOutRef,
-      stateQueueBlockOutRef: config.stateQueueBlockOutRef,
-      txInclusion: parseSubmitStep01TxInclusion(txInclusionJson),
-    },
-    {
-      label: "reference-input-no-idx-step03",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

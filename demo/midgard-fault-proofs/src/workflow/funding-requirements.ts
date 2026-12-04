@@ -1,7 +1,4 @@
-export {
-  admitWorkflowFundingRequirements,
-  createWorkflowFundingRequirements,
-} from "./funding-requirements.admit-workflow-funding-requirements.js";
+export { createWorkflowFundingRequirements } from "./funding-requirements.create-workflow-funding-requirements.js";
 export {
   isProtocolFundedWorkflowAction,
   WORKFLOW_FUNDING_REQUIREMENTS,
