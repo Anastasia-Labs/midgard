@@ -81,3 +81,24 @@ test("pinnedPnpm never recurses into scripts/bin/pnpm when corepack is absent", 
     cwd: root,
   });
 });
+
+test("a bare pnpm inside a recipe run through the shim resolves to the shim", (t) => {
+  const root = mkdtempSync(resolve(tmpdir(), "contrib-pnpm-nested-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // Stands in for corepack running a package script: it reports which pnpm
+  // that script's bare `pnpm` would find.
+  const corepack = resolve(root, "corepack");
+  writeFileSync(corepack, "#!/bin/sh\ncommand -v pnpm\n");
+  chmodSync(corepack, 0o755);
+  const run = spawnSync(process.execPath, [shimScript, "run", "build"], {
+    cwd: root,
+    env: { PATH: root },
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(
+    run.stdout.trim(),
+    fileURLToPath(new URL("../bin/pnpm", import.meta.url)),
+  );
+});
