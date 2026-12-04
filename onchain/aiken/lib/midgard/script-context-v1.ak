@@ -305,17 +305,6 @@ pub fn tx_in_info_data_v1(
   }
 }
 
-pub fn tx_in_info_summary_v1(
-  input_cbor: ByteArray,
-  output_cbor: ByteArray,
-  midgard_encoding: Bool,
-) -> Option<cek_data_v1.DataSummaryV1> {
-  when tx_in_info_data_v1(input_cbor, output_cbor, midgard_encoding) is {
-    None -> None
-    Some(data) -> Some(cek_data_v1.semantic_data_summary_v1(data))
-  }
-}
-
 fn tx_in_info_from_output_summary_v1(
   input_cbor: ByteArray,
   output: cek_data_v1.DataSummaryV1,
@@ -330,102 +319,6 @@ fn tx_in_info_from_output_summary_v1(
         [cek_data_v1.semantic_data_summary_v1(tx_out_ref_data(input)), output],
       ),
     )
-  }
-}
-
-/// Prepends one authenticated item while walking a committed collection from
-/// its last index to zero. This produces the exact linked-list semantic root
-/// used by `serialiseData`, without revealing the full collection in one L1
-/// transaction.
-pub fn prepend_authenticated_list_item_v1(
-  collection_kind: Int,
-  item_count: Int,
-  item_peaks: List<validation_merkle_v1.FrontierPeak>,
-  item_index: Int,
-  item: cek_data_v1.DataSummaryV1,
-  siblings: List<ByteArray>,
-  tail: cek_data_v1.DataSequenceSummaryV1,
-) -> Option<cek_data_v1.DataSequenceSummaryV1> {
-  if and {
-    item_count >= 0,
-    validation_merkle_v1.frontier_is_well_formed(item_count, item_peaks),
-    item_index == item_count - tail.length - 1,
-    validation_merkle_v1.verify_membership(
-      item_count,
-      item_peaks,
-      item_index,
-      script_proof_v1.context_item_leaf_hash(
-        collection_kind,
-        item_index,
-        item.root,
-        item.cbor_length,
-        item.memory,
-      ),
-      siblings,
-    ),
-  } {
-    Some(cek_data_v1.prepend_data_list_summary_v1(item, tail))
-  } else {
-    None
-  }
-}
-
-/// Converts one raw resolved-input commitment directly into the exact
-/// language-specific `TxInInfo` semantic item and prepends it while walking
-/// either the spend or reference-input collection in reverse. The raw
-/// commitment is shared by both context languages; only this bounded step
-/// selects the Cardano or Midgard protected-address encoding.
-pub fn prepend_resolved_tx_in_info_v1(
-  resolved_count: Int,
-  resolved_peaks: List<validation_merkle_v1.FrontierPeak>,
-  spend_count: Int,
-  source_kind: Int,
-  item_index: Int,
-  input_cbor: ByteArray,
-  output_cbor: ByteArray,
-  siblings: List<ByteArray>,
-  midgard_encoding: Bool,
-  tail: cek_data_v1.DataSequenceSummaryV1,
-) -> Option<cek_data_v1.DataSequenceSummaryV1> {
-  let collection_count = if source_kind == 0 {
-    spend_count
-  } else {
-    resolved_count - spend_count
-  }
-  let collection_offset = if source_kind == 0 {
-    0
-  } else {
-    spend_count
-  }
-  if and {
-    resolved_count >= 0,
-    spend_count >= 0,
-    spend_count <= resolved_count,
-    or {
-      source_kind == 0,
-      source_kind == 1,
-    },
-    validation_merkle_v1.frontier_is_well_formed(resolved_count, resolved_peaks),
-    item_index == collection_offset + collection_count - tail.length - 1,
-    validation_merkle_v1.verify_membership(
-      resolved_count,
-      resolved_peaks,
-      item_index,
-      script_proof_v1.resolved_context_item_leaf_hash(
-        source_kind,
-        item_index,
-        input_cbor,
-        output_cbor,
-      ),
-      siblings,
-    ),
-  } {
-    when tx_in_info_summary_v1(input_cbor, output_cbor, midgard_encoding) is {
-      None -> None
-      Some(item) -> Some(cek_data_v1.prepend_data_list_summary_v1(item, tail))
-    }
-  } else {
-    None
   }
 }
 
@@ -488,38 +381,6 @@ pub fn prepend_resolved_descriptor_tx_in_info_v1(
     ),
   } {
     when tx_in_info_from_output_summary_v1(input_cbor, output) is {
-      None -> None
-      Some(item) -> Some(cek_data_v1.prepend_data_list_summary_v1(item, tail))
-    }
-  } else {
-    None
-  }
-}
-
-/// Converts one authenticated transaction output into its exact script-context
-/// `TxOut` item and prepends it in reverse output order.
-pub fn prepend_output_v1(
-  output_count: Int,
-  output_peaks: List<validation_merkle_v1.FrontierPeak>,
-  output_index: Int,
-  output_cbor: ByteArray,
-  siblings: List<ByteArray>,
-  midgard_encoding: Bool,
-  tail: cek_data_v1.DataSequenceSummaryV1,
-) -> Option<cek_data_v1.DataSequenceSummaryV1> {
-  if and {
-    output_count >= 0,
-    validation_merkle_v1.frontier_is_well_formed(output_count, output_peaks),
-    output_index == output_count - tail.length - 1,
-    validation_merkle_v1.verify_membership(
-      output_count,
-      output_peaks,
-      output_index,
-      script_proof_v1.output_leaf_hash(output_index, output_cbor),
-      siblings,
-    ),
-  } {
-    when tx_out_summary_v1(output_cbor, midgard_encoding) is {
       None -> None
       Some(item) -> Some(cek_data_v1.prepend_data_list_summary_v1(item, tail))
     }

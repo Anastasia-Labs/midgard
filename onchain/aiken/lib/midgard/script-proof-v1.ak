@@ -11,10 +11,8 @@ use midgard/fraud_proofs/native_tx/components.{
   midgard_tx_input_item_bytes,
 }
 use midgard/fraud_proofs/native_tx/types.{
-  CertRedeemer, MidgardRedeemerPurpose, MidgardRedeemerWitness,
-  MidgardScriptLanguage, MidgardTxInput, MidgardV1Script, MidgardVersionedScript,
-  MintRedeemer, NativeCardanoScript, PlutusV3Script, ProposeRedeemer,
-  ReceiveRedeemer, RewardRedeemer, SpendRedeemer, VoteRedeemer,
+  MidgardRedeemerWitness, MidgardScriptLanguage, MidgardTxInput, MidgardV1Script,
+  MidgardVersionedScript, NativeCardanoScript, PlutusV3Script,
 }
 
 /// Canonical Midgard V1 script-proof commitments.
@@ -38,9 +36,6 @@ const output_descriptor_leaf_domain =
 
 const execution_leaf_domain =
   #"4d696467617264536372697074457865637574696f6e4c6561665631"
-
-const script_context_item_leaf_domain =
-  #"4d696467617264536372697074436f6e746578744974656d4c6561665631"
 
 const resolved_context_item_leaf_domain =
   #"4d6964676172645265736f6c766564436f6e746578744974656d4c6561665631"
@@ -223,18 +218,6 @@ pub fn source_descriptor_leaf_hash(
   }
 }
 
-pub fn redeemer_purpose_tag(purpose: MidgardRedeemerPurpose) -> Int {
-  when purpose is {
-    SpendRedeemer -> 0
-    MintRedeemer -> 1
-    CertRedeemer -> 2
-    RewardRedeemer -> 3
-    VoteRedeemer -> 4
-    ProposeRedeemer -> 5
-    ReceiveRedeemer -> 6
-  }
-}
-
 pub fn redeemer_item_leaf_hash(
   redeemer_index: Int,
   item_length: Int,
@@ -392,27 +375,6 @@ pub fn purpose_leaf_hash_unchecked(
     |> bytearray.concat(cbor.serialise(purpose_index))
     |> bytearray.concat(encode_definite_bytes(script_hash))
     |> bytearray.concat(encode_definite_bytes(subject))
-    |> blake2b_256
-}
-
-pub fn context_item_leaf_hash(
-  collection_kind: Int,
-  item_index: Int,
-  semantic_root: ByteArray,
-  cbor_length: Int,
-  memory: Int,
-) -> ByteArray {
-  expect collection_kind >= 0 && collection_kind <= 7
-  expect item_index >= 0
-  expect bytearray.length(semantic_root) == 32
-  expect cbor_length >= 0
-  expect memory >= 0
-  script_context_item_leaf_domain
-    |> bytearray.concat(cbor.serialise(collection_kind))
-    |> bytearray.concat(cbor.serialise(item_index))
-    |> bytearray.concat(encode_definite_bytes(semantic_root))
-    |> bytearray.concat(cbor.serialise(cbor_length))
-    |> bytearray.concat(cbor.serialise(memory))
     |> blake2b_256
 }
 
