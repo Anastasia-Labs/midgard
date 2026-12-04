@@ -118,7 +118,7 @@ it("refuses unrelated active retired and absent operators and prunes active and 
           expectOnchainRefusal(() => submitRemovalForFixture(fixture), {
             refusedBy: "state_queue_yields",
             check:
-              /expect removed_header_view\.operator_vkey == fraudulent_operator/u,
+              /expect removed_node_header\.operator_vkey == fraudulent_operator/u,
           }),
       );
       await expectStateQueueHeaderOrder({
