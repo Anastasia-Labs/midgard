@@ -273,8 +273,8 @@ export const submitTxBackedCommit = ({
                 ...(afterDaFrameAccepted === undefined
                   ? {}
                   : { afterDaFrameAccepted }),
-                onDaFrameRefusal: (error) =>
-                  attributeDaFrameRefusal(error, {
+                onDaFrameRefusal: (error, innerLimit) =>
+                  attributeDaFrameRefusal(error, innerLimit, {
                     processedMempoolTxs,
                     includedDepositEntries,
                     includedForcedTransactionEntries,

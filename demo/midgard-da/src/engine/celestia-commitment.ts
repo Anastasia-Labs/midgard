@@ -13,8 +13,6 @@ const CELESTIA_NAMESPACE_V0_PREFIX_ZEROS = 18;
 const CELESTIA_NAMESPACE_V0_USER_BYTES = 10;
 /** ADR-013 subtree root threshold. */
 const CELESTIA_SUBTREE_ROOT_THRESHOLD = 64;
-/** Size of a share-version-1 blob signer. */
-const CELESTIA_SIGNER_SIZE = 20;
 /** On-chain Celestia DA commitment width: 8B big-endian height || 32B share commitment. */
 export const CELESTIA_DA_COMMITMENT_BYTES = 40;
 
@@ -111,13 +109,12 @@ export const parseUserNamespaceV0Hex = (raw: string): string => {
 };
 
 /** Number of 512-byte sparse shares occupied by a blob of `dataLen` bytes. */
-export const sharesForBlob = (dataLen: number, hasSigner = false): number => {
+export const sharesForBlob = (dataLen: number): number => {
   const firstCapacity =
     CELESTIA_SHARE_SIZE -
     CELESTIA_NAMESPACE_SIZE -
     INFO_BYTES -
-    SEQUENCE_LEN_BYTES -
-    (hasSigner ? CELESTIA_SIGNER_SIZE : 0);
+    SEQUENCE_LEN_BYTES;
   if (dataLen <= firstCapacity) return 1;
   const continuationCapacity =
     CELESTIA_SHARE_SIZE - CELESTIA_NAMESPACE_SIZE - INFO_BYTES;
@@ -187,34 +184,17 @@ const rfc6962Root = (
 };
 
 /**
- * Compute the 32-byte Celestia blob share commitment (share version 0 or 1)
+ * Compute the 32-byte Celestia share commitment of a share-version-0 blob
  * per the Celestia Data Square Layout, ADR-013, NMT, and RFC 6962 specs.
  */
-export const shareCommitment = (
+export const shareCommitmentV0 = (
   namespace: Uint8Array,
   data: Uint8Array,
-  shareVersion: 0 | 1 = 0,
-  signer?: Uint8Array,
 ): Buffer => {
   if (namespace.length !== CELESTIA_NAMESPACE_SIZE) {
     throw new DaError(
       "invalid_input",
       `Celestia namespace must be ${CELESTIA_NAMESPACE_SIZE.toString()} bytes`,
-    );
-  }
-  if (shareVersion === 0 && signer !== undefined) {
-    throw new DaError(
-      "invalid_input",
-      "Share version 0 blobs must not carry a signer",
-    );
-  }
-  if (
-    shareVersion === 1 &&
-    (signer === undefined || signer.length !== CELESTIA_SIGNER_SIZE)
-  ) {
-    throw new DaError(
-      "invalid_input",
-      `Share version 1 blobs require a ${CELESTIA_SIGNER_SIZE.toString()}-byte signer`,
     );
   }
   if (data.length === 0) {
@@ -227,7 +207,7 @@ export const shareCommitment = (
     );
   }
 
-  const shareCount = sharesForBlob(data.length, signer !== undefined);
+  const shareCount = sharesForBlob(data.length);
   const leaves: Buffer[] = [];
   const share = Buffer.alloc(CELESTIA_SHARE_SIZE);
   const nsBuf = Buffer.isBuffer(namespace)
@@ -236,27 +216,17 @@ export const shareCommitment = (
   const dataBuf = Buffer.isBuffer(data)
     ? data
     : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  const signerBuf =
-    signer === undefined
-      ? undefined
-      : Buffer.isBuffer(signer)
-        ? signer
-        : Buffer.from(signer.buffer, signer.byteOffset, signer.byteLength);
   let dataOffset = 0;
 
   for (let i = 0; i < shareCount; i++) {
     share.fill(0);
     nsBuf.copy(share, 0);
     const isFirst = i === 0;
-    share[CELESTIA_NAMESPACE_SIZE] = (shareVersion << 1) | (isFirst ? 1 : 0);
+    share[CELESTIA_NAMESPACE_SIZE] = isFirst ? 1 : 0;
     let pos = CELESTIA_NAMESPACE_SIZE + INFO_BYTES;
     if (isFirst) {
       share.writeUInt32BE(dataBuf.length, pos);
       pos += SEQUENCE_LEN_BYTES;
-      if (signerBuf !== undefined) {
-        signerBuf.copy(share, pos);
-        pos += CELESTIA_SIGNER_SIZE;
-      }
     }
     const take = Math.min(
       dataBuf.length - dataOffset,
@@ -280,12 +250,6 @@ export const shareCommitment = (
 
   return rfc6962Root(subtreeRoots);
 };
-
-/** Compute the 32-byte Celestia share commitment for a share-version-0 blob. */
-export const shareCommitmentV0 = (
-  namespace: Uint8Array,
-  data: Uint8Array,
-): Buffer => shareCommitment(namespace, data, 0);
 
 /** Encode 40-byte on-chain Celestia DA commitment: `height (8B BE > 0) || share_commitment (32B)`. */
 export const encodeCelestiaDaCommitment = (

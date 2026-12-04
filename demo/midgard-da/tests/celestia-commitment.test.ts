@@ -7,7 +7,6 @@ import {
 import {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
-  shareCommitment,
   shareCommitmentV0,
   userNamespaceV0,
   validateUserNamespace,
@@ -17,13 +16,11 @@ const b64 = (value: string): Buffer => Buffer.from(value, "base64");
 
 describe("Celestia v0 namespace and sparse share geometry", () => {
   it("computes exact share counts and ADR-013 subtree widths", () => {
-    expect(sharesForBlob(1, false)).toBe(1);
-    expect(sharesForBlob(478, false)).toBe(1);
-    expect(sharesForBlob(479, false)).toBe(2);
-    expect(sharesForBlob(478 + 482, false)).toBe(2);
-    expect(sharesForBlob(478 + 482 + 1, false)).toBe(3);
-    expect(sharesForBlob(458, true)).toBe(1);
-    expect(sharesForBlob(459, true)).toBe(2);
+    expect(sharesForBlob(1)).toBe(1);
+    expect(sharesForBlob(478)).toBe(1);
+    expect(sharesForBlob(479)).toBe(2);
+    expect(sharesForBlob(478 + 482)).toBe(2);
+    expect(sharesForBlob(478 + 482 + 1)).toBe(3);
 
     expect(subtreeWidth(1)).toBe(1);
     expect(subtreeWidth(64)).toBe(1);
@@ -85,27 +82,6 @@ describe("Celestia NMT / RFC-6962 share commitment golden vectors (cross-checked
     );
     const expected = b64("aHlbp+J9yub6hw/uhK6dP8hBLR2mFy78XNRRdLf2794=");
     expect(shareCommitmentV0(namespace, data).equals(expected)).toBe(true);
-  });
-
-  it("matches celestia-types share-version-1 signed blob vectors", () => {
-    const ns1 = userNamespaceV0(Buffer.from([1, 2, 3, 4, 5]));
-    const signer1 = b64("j71qdnFJas04ncZ4/CazBpFlSWE=");
-    const expected1 = b64("AUpLKHYnlrfK0cX6DcGyryFMld1nJia+cjkCwXFTFgA=");
-    expect(
-      shareCommitment(
-        ns1,
-        Buffer.from("some data to store on blockchain", "ascii"),
-        1,
-        signer1,
-      ).equals(expected1),
-    ).toBe(true);
-
-    const ns2 = b64("AAAAAAAAAAAAAAAAAAAAAAAAALwwSWpxCuQb5+A=");
-    const signer2 = b64("Yjc3XldhbdYke5i8aSlggYxCCLE=");
-    const expected2 = b64("dujykaNN+Ey7ET3QNdPG0g2uveriBvZusA3fLSOdMKU=");
-    expect(
-      shareCommitment(ns2, b64("lQnnMKE="), 1, signer2).equals(expected2),
-    ).toBe(true);
   });
 
   it("computes deterministic multi-subtree commitments across ADR-013 thresholds", () => {

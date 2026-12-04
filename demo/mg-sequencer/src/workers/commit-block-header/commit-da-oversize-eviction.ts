@@ -6,13 +6,11 @@
  * in the same tick.
  */
 
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Data, Effect } from "effect";
 
 import type { DatabaseError } from "../../database/utils/common.js";
 import { Columns as TxColumns } from "../../database/utils/tx.js";
 import { COMMIT_REJECT_CODE_DA_OVERSIZE } from "../../mpf/commit-rejection.js";
-import { NodeConfig } from "../../services/config.make-config.js";
 import { EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
 import { DA_FRAME_REFUSAL_MESSAGE } from "./submission.assert-pre-submit-da-payload-size.js";
 
@@ -34,10 +32,12 @@ export class CommitDaFrameRefusedNormalTxError extends Data.TaggedError(
  * Turns the exact pre-submit refusal of a block holding one normal
  * transaction and no deposit, withdrawal or forced transaction into a
  * {@link CommitDaFrameRefusedNormalTxError} naming that transaction, when an
- * empty block fits the frame. Any other failure is returned unchanged.
+ * empty block fits `innerLimit`, the limit the check refused it at. Any other
+ * failure is returned unchanged.
  */
 export const attributeDaFrameRefusal = (
   error: DatabaseError,
+  innerLimit: number,
   block: {
     readonly processedMempoolTxs: readonly {
       readonly [TxColumns.TX_ID]: Uint8Array;
@@ -46,13 +46,8 @@ export const attributeDaFrameRefusal = (
     readonly includedForcedTransactionEntries: readonly unknown[];
     readonly includedWithdrawalEntries: readonly unknown[];
   },
-): Effect.Effect<
-  never,
-  DatabaseError | CommitDaFrameRefusedNormalTxError,
-  NodeConfig
-> =>
+): Effect.Effect<never, DatabaseError | CommitDaFrameRefusedNormalTxError> =>
   Effect.gen(function* () {
-    const nodeConfig = yield* NodeConfig;
     const lone = block.processedMempoolTxs[0];
     if (
       error.message !== DA_FRAME_REFUSAL_MESSAGE ||
@@ -61,8 +56,7 @@ export const attributeDaFrameRefusal = (
       block.includedDepositEntries.length > 0 ||
       block.includedForcedTransactionEntries.length > 0 ||
       block.includedWithdrawalEntries.length > 0 ||
-      EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES >
-        maxDaPayloadInnerBytes(nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE)
+      EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES > innerLimit
     )
       return yield* Effect.fail(error);
     return yield* Effect.fail(

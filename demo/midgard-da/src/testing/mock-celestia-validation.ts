@@ -1,5 +1,5 @@
 import {
-  shareCommitment,
+  shareCommitmentV0,
   validateUserNamespace,
 } from "../engine/celestia-commitment.js";
 
@@ -34,9 +34,7 @@ export class RpcError extends Error {
 export type DecodedSubmitBlob = {
   readonly namespaceBase64: string;
   readonly data: Buffer;
-  readonly shareVersion: 0 | 1;
   readonly commitmentBase64: string;
-  readonly signerBase64?: string;
 };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -183,32 +181,14 @@ export const decodeBlob = (
       );
     }
 
-    const rawShareVersion = value.share_version;
-    if (rawShareVersion !== 0 && rawShareVersion !== 1) {
-      throw new Error(`unsupported share_version: ${String(rawShareVersion)}`);
-    }
-
-    let signer: Buffer | undefined;
-    if (value.signer !== undefined && value.signer !== null) {
-      const rawSigner = decodeStrictBase64(value.signer, "signer");
-      if (rawSigner.length > 0) signer = rawSigner;
-    }
-
-    if (
-      value.index !== undefined &&
-      value.index !== null &&
-      (typeof value.index !== "number" || !Number.isSafeInteger(value.index))
-    ) {
-      throw new Error("index must be an integer");
+    if (value.share_version !== 0) {
+      throw new Error(
+        `unsupported share_version: ${String(value.share_version)}`,
+      );
     }
 
     const suppliedCommitment = decodeCommitment(value.commitment);
-    const recomputed = shareCommitment(
-      namespace,
-      data,
-      rawShareVersion,
-      signer,
-    );
+    const recomputed = shareCommitmentV0(namespace, data);
     if (!suppliedCommitment.equals(recomputed)) {
       throw new Error(
         `commitment mismatch: supplied ${suppliedCommitment.toString("base64")}, computed ${recomputed.toString("base64")} from namespace and data`,
@@ -218,9 +198,7 @@ export const decodeBlob = (
     return {
       namespaceBase64: namespace.toString("base64"),
       data,
-      shareVersion: rawShareVersion,
       commitmentBase64: recomputed.toString("base64"),
-      signerBase64: signer?.toString("base64"),
     };
   } catch (error) {
     throw RpcError.params(

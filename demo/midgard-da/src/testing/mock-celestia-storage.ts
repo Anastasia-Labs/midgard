@@ -12,16 +12,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { sharesForBlob } from "../engine/celestia-commitment.js";
 import type { DecodedSubmitBlob } from "./mock-celestia-validation.js";
 
 type StoredBlobMetadata = {
   readonly height: bigint;
-  readonly index: number;
   readonly namespaceBase64: string;
-  readonly shareVersion: 0 | 1;
   readonly commitmentBase64: string;
-  readonly signerBase64?: string;
   readonly byteLength: number;
 };
 
@@ -67,7 +63,6 @@ const isFileEntry = (entry: StoredBlobEntry): entry is FileBlobEntry =>
  */
 export class MockCelestiaBlobStore {
   private readonly dataDir?: string;
-  private readonly heights = new Map<bigint, StoredBlobEntry[]>();
   private readonly byKey = new Map<string, StoredBlobEntry>();
   private payloadsFd: number | null = null;
   private indexFd: number | null = null;
@@ -136,24 +131,14 @@ export class MockCelestiaBlobStore {
     const entries: StoredBlobEntry[] = [];
     const persisted =
       this.indexFd !== null ? ([] as PersistedBlobEntry[]) : undefined;
-    let shareOffset = 0;
 
     for (const blob of blobs) {
       const meta: StoredBlobMetadata = {
         height,
-        index: shareOffset,
         namespaceBase64: blob.namespaceBase64,
-        shareVersion: blob.shareVersion,
         commitmentBase64: blob.commitmentBase64,
-        ...(blob.signerBase64 !== undefined
-          ? { signerBase64: blob.signerBase64 }
-          : {}),
         byteLength: blob.data.length,
       };
-      shareOffset += sharesForBlob(
-        blob.data.length,
-        blob.signerBase64 !== undefined,
-      );
 
       let entry: StoredBlobEntry;
       if (this.payloadsFd !== null) {
@@ -189,17 +174,12 @@ export class MockCelestiaBlobStore {
     }
 
     this._headHeight = height;
-    this.heights.set(height, entries);
     this._submitCount += 1;
     return height;
   }
 
   getBlob(key: string): StoredBlobEntry | undefined {
     return this.byKey.get(key);
-  }
-
-  getBlobsAtHeight(height: bigint): readonly StoredBlobEntry[] | undefined {
-    return this.heights.get(height);
   }
 
   readBlobData(entry: StoredBlobEntry): Buffer {
@@ -273,13 +253,8 @@ export class MockCelestiaBlobStore {
         if (
           typeof item !== "object" ||
           item === null ||
-          !Number.isSafeInteger(item.index) ||
-          item.index < 0 ||
           typeof item.namespaceBase64 !== "string" ||
-          (item.shareVersion !== 0 && item.shareVersion !== 1) ||
           typeof item.commitmentBase64 !== "string" ||
-          (item.signerBase64 !== undefined &&
-            typeof item.signerBase64 !== "string") ||
           !Number.isSafeInteger(item.offset) ||
           !Number.isSafeInteger(item.byteLength) ||
           item.offset < 0 ||
@@ -292,13 +267,8 @@ export class MockCelestiaBlobStore {
         entries.push({
           meta: {
             height,
-            index: item.index,
             namespaceBase64: item.namespaceBase64,
-            shareVersion: item.shareVersion,
             commitmentBase64: item.commitmentBase64,
-            ...(item.signerBase64 !== undefined
-              ? { signerBase64: item.signerBase64 }
-              : {}),
             byteLength: item.byteLength,
           },
           offset: item.offset,
@@ -306,7 +276,6 @@ export class MockCelestiaBlobStore {
       }
       if (!valid) break;
 
-      this.heights.set(height, entries);
       if (height > this._headHeight) this._headHeight = height;
       for (const entry of entries) {
         const key = mockBlobKey(

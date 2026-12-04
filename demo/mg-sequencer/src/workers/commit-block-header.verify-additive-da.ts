@@ -90,6 +90,7 @@ export const verifyAdditiveCommitDaFrame = (input: {
         expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: nodeConfig.MIN_FEE_A,
         minFeeB: nodeConfig.MIN_FEE_B,
+        innerLimit: daFrameInnerLimit,
       }).pipe(
         Effect.tapError((error) =>
           Effect.logError(String(error)).pipe(

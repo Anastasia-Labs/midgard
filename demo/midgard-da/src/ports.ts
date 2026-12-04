@@ -7,9 +7,6 @@ import type {
 /** One committee peer addressable by `CommitteeLibp2pPort`. */
 export type CommitteePeerDescriptor = {
   readonly peerId: string;
-  readonly signerIndex?: number;
-  readonly daVkeyHex?: string;
-  readonly multiaddrs?: readonly string[];
 };
 
 export type CommitteeSubmitPayloadRequest = {

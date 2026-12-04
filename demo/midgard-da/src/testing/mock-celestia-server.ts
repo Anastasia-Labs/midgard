@@ -26,7 +26,7 @@ import {
   RpcError,
 } from "./mock-celestia-validation.js";
 
-const DEFAULT_MAX_REQUEST_BYTES = 32 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 
 export type MockCelestiaServerOptions = {
   /** Require `Authorization: Bearer <token>` on every JSON-RPC POST request. */
@@ -35,12 +35,6 @@ export type MockCelestiaServerOptions = {
   readonly initialHeight?: bigint;
   /** Maximum decoded blob data size in bytes (default `1_800_000`). */
   readonly maxBlobBytes?: number;
-  /** Maximum HTTP POST request body size in bytes (default `32 MiB`). */
-  readonly maxRequestBytes?: number;
-  /** Artificial inclusion delay in ms added to every `blob.Submit` (default `0`). */
-  readonly latencyMs?: number;
-  /** Number of upcoming `blob.Submit` calls to fail with an app RPC error (default `0`). */
-  readonly failNextSubmits?: number;
   /**
    * Persist blob payloads (`blobs.bin`) and committed height index (`index.jsonl`)
    * in this directory instead of keeping payloads in memory. Re-opening on the
@@ -48,9 +42,6 @@ export type MockCelestiaServerOptions = {
    */
   readonly dataDir?: string;
 };
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 const assertSafeInt = (name: string, value: number, min: number): number => {
   if (!Number.isSafeInteger(value) || value < min) {
@@ -118,19 +109,15 @@ const readBoundedBody = (
 
 /**
  * Local Celestia JSON-RPC mock server speaking `celestia-node` OpenRPC v0.34.4
- * (`blob.Submit`, `blob.Get`, `blob.GetAll`, `header.NetworkHead`,
- * `header.LocalHead`) plus `/healthz` and `/readyz` probes.
+ * (`blob.Submit`, `blob.Get`, `header.NetworkHead`), share-version 0 only.
  */
 export class MockCelestiaServer {
   private readonly server: Server;
   private readonly authTokenBuf?: Buffer;
   private readonly maxBlobBytes: number;
-  private readonly maxRequestBytes: number;
-  private readonly latencyMs: number;
   private readonly store: MockCelestiaBlobStore;
   private readonly withheld = new Set<string>();
   private readonly corrupted = new Map<string, string>();
-  private failNextSubmits: number;
   private listenUrl: string | null = null;
 
   constructor(options: MockCelestiaServerOptions = {}) {
@@ -146,17 +133,6 @@ export class MockCelestiaServer {
       "maxBlobBytes",
       options.maxBlobBytes ?? DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
       1,
-    );
-    this.maxRequestBytes = assertSafeInt(
-      "maxRequestBytes",
-      options.maxRequestBytes ?? DEFAULT_MAX_REQUEST_BYTES,
-      1,
-    );
-    this.latencyMs = assertSafeInt("latencyMs", options.latencyMs ?? 0, 0);
-    this.failNextSubmits = assertSafeInt(
-      "failNextSubmits",
-      options.failNextSubmits ?? 0,
-      0,
     );
     this.store = new MockCelestiaBlobStore({
       initialHeight,
@@ -223,10 +199,6 @@ export class MockCelestiaServer {
     return this.store.submitCount;
   }
 
-  setFailNextSubmits(count: number): void {
-    this.failNextSubmits = assertSafeInt("failNextSubmits", count, 0);
-  }
-
   withholdBlob(
     height: bigint,
     namespaceBase64: string,
@@ -268,10 +240,8 @@ export class MockCelestiaServer {
     return {
       namespace: meta.namespaceBase64,
       data: dataBase64,
-      share_version: meta.shareVersion,
+      share_version: 0,
       commitment: meta.commitmentBase64,
-      index: meta.index,
-      ...(meta.signerBase64 !== undefined ? { signer: meta.signerBase64 } : {}),
     };
   }
 
@@ -279,22 +249,6 @@ export class MockCelestiaServer {
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> {
-    if (
-      req.method === "GET" &&
-      (req.url === "/healthz" || req.url === "/readyz")
-    ) {
-      res.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          ok: true,
-          headHeight: this.store.headHeight.toString(),
-          blobCount: this.store.blobCount,
-          totalBytes: this.store.totalBytes,
-          submitCount: this.store.submitCount,
-        }),
-      );
-      return;
-    }
-
     if (req.method !== "POST") {
       res
         .writeHead(405, { "content-type": "text/plain" })
@@ -326,7 +280,7 @@ export class MockCelestiaServer {
 
     let rawBody: Buffer | null;
     try {
-      rawBody = await readBoundedBody(req, this.maxRequestBytes);
+      rawBody = await readBoundedBody(req, MAX_REQUEST_BYTES);
     } catch {
       res
         .writeHead(400, { "content-type": "text/plain" })
@@ -347,7 +301,7 @@ export class MockCelestiaServer {
     }
 
     try {
-      const result = await this.dispatch(parsed.method, parsed.params);
+      const result = this.dispatch(parsed.method, parsed.params);
       sendRpcResult(res, parsed.id, result);
     } catch (error) {
       const rpcError =
@@ -360,13 +314,9 @@ export class MockCelestiaServer {
     }
   }
 
-  private async dispatch(
-    method: string,
-    params: readonly unknown[],
-  ): Promise<unknown> {
+  private dispatch(method: string, params: readonly unknown[]): unknown {
     switch (method) {
-      case "header.NetworkHead":
-      case "header.LocalHead": {
+      case "header.NetworkHead": {
         expectParams(params, 0, method);
         const head = this.store.headHeight.toString();
         return {
@@ -380,10 +330,6 @@ export class MockCelestiaServer {
         };
       }
       case "blob.Submit": {
-        if (this.failNextSubmits > 0) {
-          this.failNextSubmits -= 1;
-          throw RpcError.app("injected failure: blob.Submit");
-        }
         expectParams(params, 2, "blob.Submit");
         const blobList = params[0];
         if (!Array.isArray(blobList)) {
@@ -396,9 +342,6 @@ export class MockCelestiaServer {
         const decoded = blobList.map((raw, idx) =>
           decodeBlob(raw, idx, this.maxBlobBytes),
         );
-        if (this.latencyMs > 0) {
-          await sleep(this.latencyMs);
-        }
         return Number(this.store.appendHeight(decoded));
       }
       case "blob.Get": {
@@ -413,35 +356,6 @@ export class MockCelestiaServer {
           throw RpcError.app("blob: not found");
         }
         return this.formatBlobJson(match, key);
-      }
-      case "blob.GetAll": {
-        expectParams(params, 2, "blob.GetAll");
-        const height = decodeHeight(params[0]);
-        if (!Array.isArray(params[1])) {
-          throw RpcError.params("namespaces must be an array");
-        }
-        const namespaces = params[1].map((raw) =>
-          decodeNamespace(raw).toString("base64"),
-        );
-        checkHeight(this.store.headHeight, height);
-        const blobs = this.store.getBlobsAtHeight(height);
-        const found: Record<string, unknown>[] = [];
-        if (blobs !== undefined) {
-          for (const ns of namespaces) {
-            for (const entry of blobs) {
-              if (entry.meta.namespaceBase64 !== ns) continue;
-              const key = mockBlobKey(
-                height,
-                entry.meta.namespaceBase64,
-                entry.meta.commitmentBase64,
-              );
-              if (this.withheld.has(key)) continue;
-              found.push(this.formatBlobJson(entry, key));
-            }
-          }
-        }
-        // celestia-node returns a Go nil slice (`null`) when nothing matches.
-        return found.length === 0 ? null : found;
       }
       default:
         throw new RpcError(METHOD_NOT_FOUND, `method '${method}' not found`);

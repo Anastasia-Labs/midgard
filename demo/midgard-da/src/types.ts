@@ -67,7 +67,6 @@ export type DaPreflightReport = {
   readonly ok: boolean;
   readonly scheme: DaScheme;
   readonly detail: string;
-  readonly retryable?: boolean;
   readonly metrics?: Readonly<Record<string, number | string | boolean>>;
 };
 
