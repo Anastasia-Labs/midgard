@@ -801,7 +801,7 @@
     "tests/witness-script-decoding-installed-funding-shortfall.test.ts": 19.2,
     "tests/witness-script-decoding-installed-own-outputs.test.ts": 22.5,
     "tests/witness-script-decoding-installed-record-recovery.test.ts": 14.3,
-    "tests/witness-script-decoding-installed-record.test.ts": 673.2,
+    "tests/witness-script-decoding-installed-record.test.ts": 155.2,
     "tests/witness-script-decoding-lifecycle.test.ts": 63.2,
     "tests/witness-script-decoding-plutus-lifecycle.test.ts": 14.7,
     "tests/witness-script-decoding-plutus-max-shape.test.ts": 27.1,
