@@ -1,9 +1,8 @@
 import { outRefLabel } from "@al-ft/midgard-core";
 import { expect } from "vitest";
 
+import { createInputExistenceDeploymentStep } from "../src/input-existence/deployment-step.js";
 import { inputExistenceWithPublishedFields } from "../src/input-existence/field-carriage.js";
-import { neSubmitStep01 } from "../src/non-existent-input/submit-step-01.js";
-import { neSubmitStep02 } from "../src/non-existent-input/submit-step-02.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -61,7 +60,7 @@ export const runNoInputCardinalityJourney = async (
     init.computationThreadUnit,
   );
   const first = await captureEmulatorSubmission(harness.emulator, async () =>
-    buildAndSubmit(neSubmitStep01, {
+    buildAndSubmit(createInputExistenceDeploymentStep(0, 0), {
       ...context.arguments,
       threadOutRef: outRefLabel(firstThread),
     }),
@@ -79,7 +78,7 @@ export const runNoInputCardinalityJourney = async (
       context.prepared,
       publishCarriage,
     );
-    return buildAndSubmit(neSubmitStep02, {
+    return buildAndSubmit(createInputExistenceDeploymentStep(0, 1), {
       ...context.arguments,
       ...carriage,
       threadOutRef: first.result.nextThreadOutRef,

@@ -2,7 +2,8 @@
  * `withdrawn-reference-input` step-02 submitter.
  *
  * Structural mirror of the `non-existent-input` chain's step 02
- * (`non-existent-input/submit-step-02.ts`): opens a field of the transaction carried by step 01
+ * (`createInputExistenceDeploymentStep(0, 1)` in
+ * `input-existence/deployment-step.ts`): opens a field of the transaction carried by step 01
  * and forwards the single challenged input to step 03. Only the field differs —
  * §2.5 field **1**, the bad transaction's native reference inputs, rather than
  * field 0's spend inputs.

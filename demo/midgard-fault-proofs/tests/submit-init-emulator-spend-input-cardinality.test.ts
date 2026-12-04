@@ -83,7 +83,8 @@
  * cardinalities on the same route, in the closing row of this file.
  *
  * The double-spend and non-existent-input submitters (`buildStep03`,
- * `buildStep04`, `neSubmitStep02`)
+ * `buildStep04`, the non-existent-input step 02 built by
+ * `createInputExistenceDeploymentStep`)
  * expose the programmatic `publishCarriage` option `buildInputNoIdxStep02`
  * has: `publish` demotes the ladder's `Inline` pick to tier 2, the preimage
  * publishes once as raw carriage (§8.7) and the step references it for a

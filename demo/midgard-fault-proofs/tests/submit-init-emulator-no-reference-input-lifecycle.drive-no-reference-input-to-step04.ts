@@ -2,10 +2,8 @@ import { outRefLabel } from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { expect } from "vitest";
 
+import { createInputExistenceDeploymentStep } from "../src/input-existence/deployment-step.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { submitNoReferenceInputStep01 } from "../src/submit-no-reference-input-step-01.js";
-import { submitNoReferenceInputStep02 } from "../src/submit-no-reference-input-step-02.js";
-import { submitNoReferenceInputStep03 } from "../src/submit-no-reference-input-step-03.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -83,25 +81,34 @@ export const driveNoReferenceInputToStep04 = async ({
     init.firstStepAddress,
     init.computationThreadUnit,
   );
-  const step01 = await buildAndSubmit(submitNoReferenceInputStep01, {
-    ...stageArguments,
-    threadOutRef: outRefLabel(first),
-  });
+  const step01 = await buildAndSubmit(
+    createInputExistenceDeploymentStep(1, 0),
+    {
+      ...stageArguments,
+      threadOutRef: outRefLabel(first),
+    },
+  );
   expect(step01.sourceEventKey).toEqual(context.prepared.source.eventKey);
   const fieldCarriage = await publishInputExistenceSelectionCarriage(
     harness,
     context.prepared,
   );
-  const step02 = await buildAndSubmit(submitNoReferenceInputStep02, {
-    ...stageArguments,
-    ...fieldCarriage,
-    threadOutRef: step01.nextThreadOutRef,
-  });
+  const step02 = await buildAndSubmit(
+    createInputExistenceDeploymentStep(1, 1),
+    {
+      ...stageArguments,
+      ...fieldCarriage,
+      threadOutRef: step01.nextThreadOutRef,
+    },
+  );
   expect(step02.selectedInput).toEqual(context.prepared.selectedInput);
-  const step03 = await buildAndSubmit(submitNoReferenceInputStep03, {
-    ...stageArguments,
-    threadOutRef: step02.nextThreadOutRef,
-  });
+  const step03 = await buildAndSubmit(
+    createInputExistenceDeploymentStep(1, 2),
+    {
+      ...stageArguments,
+      threadOutRef: step02.nextThreadOutRef,
+    },
+  );
   expect(step03.eventPreUtxosRoot).toBe(
     context.prepared.transitionMembership.value.pre_utxos_root,
   );
