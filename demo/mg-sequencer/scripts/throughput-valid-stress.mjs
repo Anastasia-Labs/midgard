@@ -1,15 +1,5 @@
 #!/usr/bin/env node
 
-import "@lucid-evolution/lucid";
-import "@al-ft/midgard-core/cek-proof";
-import "./throughput-benchmark-utils.mjs";
-import "./native-tx-workload-utils.mjs";
-import "./throughput-valid-stress-corpus.mjs";
-import "./lib/benchmark-http-client.mjs";
-import "./lib/deadline-batched-schedule.mjs";
-import "./throughput-valid-stress.create-runtime-sampler.mjs";
-import "./throughput-valid-stress.run-activity.mjs";
-
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -690,7 +680,6 @@ const metricSpecs = {
   processedUnsubmittedTxsSizeBytes: ["processed_unsubmitted_txs_size_bytes"],
   unconfirmedSubmittedBlockPending: ["unconfirmed_submitted_block_pending"],
   unconfirmedSubmittedBlockAgeMs: ["unconfirmed_submitted_block_age_ms"],
-  daPublicationBacklog: ["da_publish_reconciler_backlog"],
 };
 
 const requiredStageMetricKeys = [
