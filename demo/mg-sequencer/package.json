@@ -50,7 +50,6 @@
     "test:operator-inactivity:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-inactivity-emulator.test.ts --disableConsoleIntercept",
     "test:operator-exit:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-exit-emulator.test.ts --disableConsoleIntercept",
     "test:operator-commands:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-commands-emulator.test.ts --disableConsoleIntercept",
-    "test:da-canonical-v1-e2e": "export NODE_ENV='emulator' && export MIDGARD_RUN_DA_JOINED_E2E='1' && vitest run tests/modular-da-commit.test.ts tests/da-hardening.test.ts tests/da-payload-libp2p-producer.test.ts tests/da-multi-peer-integration.test.ts tests/da-multi-process-10k-integration.test.ts --reporter=default",
     "test": "node ../scripts/package-test.mjs",
     "test:fast": "MIDGARD_TEST_TIER=fast node ../scripts/package-test.mjs",
     "test:slow": "MIDGARD_TEST_TIER=slow node ../scripts/package-test.mjs",

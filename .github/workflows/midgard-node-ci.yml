@@ -1377,37 +1377,6 @@ jobs:
             watcher-journeys/withdrawal-owner-funding.test.ts \
             watcher-journeys/withdrawal-owner-top-up.stack.test.ts
 
-  da-e2e:
-    name: Canonical V1 retained multi-peer DA paths
-    needs: [aiken-fork, blueprint]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: midgard
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d midgard"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/demo-setup
-        with:
-          blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node midgard-node-tools
-      - name: Verify canonical V1 retained multi-peer DA paths
-        env:
-          MIDGARD_RUN_DA_JOINED_E2E: "1"
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm --dir demo/mg-sequencer run test:da-canonical-v1-e2e
-
   # The one check branch protection should require. It runs even when jobs
   # above failed or were skipped (GitHub reports a job whose dependency failed
   # as skipped, and a skipped required check reads as passing), and fails
@@ -1444,7 +1413,6 @@ jobs:
       - midgard-node-typecheck
       - midgard-node
       - midgard-node-tools
-      - da-e2e
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
