@@ -49,7 +49,6 @@ export type DeploymentScript = DeploymentScriptValue &
         >["role"]
       | undefined;
     purpose: DeploymentMember["purpose"];
-    commands: DeploymentMember["commands"];
   }>;
 
 const resolveDeploymentMember = (
@@ -62,7 +61,6 @@ const resolveDeploymentMember = (
     contract,
     role: member.reference?.role,
     purpose: member.purpose,
-    commands: member.commands,
     ...DEPLOYMENT_RECIPES[contract].resolve(contracts, context),
   };
 };

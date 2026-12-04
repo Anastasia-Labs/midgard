@@ -9,7 +9,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid step-01",
         token: "V1FpExecNativeInvalidS01",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/step_01.main.spend",
       familyPaths: [["firstStep"], ["steps", "0"]],
@@ -20,7 +19,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid bind-event",
         token: "V1FpExecNativeInvBindEvent",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/bind_event.main.spend",
       familyPaths: [["steps", "1"]],
@@ -31,7 +29,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid bind-pre-state",
         token: "V1FpExecNativeInvBindPreState",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/bind_pre_state.main.spend",
       familyPaths: [["steps", "2"]],
@@ -42,7 +39,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-start",
         token: "V1FpExecNativeInvSrcStart",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_start.main.spend",
       familyPaths: [["steps", "3"]],
@@ -53,7 +49,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-resolved",
         token: "V1FpExecNativeInvSrcResolved",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_resolved.main.spend",
       familyPaths: [["steps", "4"]],
@@ -64,7 +59,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-authenticate",
         token: "V1FpExecNativeInvSrcAuth",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_authenticate.main.spend",
       familyPaths: [["steps", "5"]],
@@ -75,7 +69,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-map",
         token: "V1FpExecNativeInvSrcMap",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_map.main.spend",
       familyPaths: [["steps", "6"]],
@@ -86,7 +79,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-input-finish",
         token: "V1FpExecNativeInvSrcInputFinish",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_input_finish.main.spend",
       familyPaths: [["steps", "7"]],
@@ -97,7 +89,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-grammar",
         token: "V1FpExecNativeInvSrcGrammar",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_grammar.main.spend",
       familyPaths: [["steps", "8"]],
@@ -108,7 +99,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-witnesses",
         token: "V1FpExecNativeInvSrcWitnesses",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_witnesses.main.spend",
       familyPaths: [["steps", "9"]],
@@ -119,7 +109,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-finish",
         token: "V1FpExecNativeInvSrcFinish",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/source_finish.main.spend",
       familyPaths: [["steps", "10"]],
@@ -130,7 +119,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid family-entry",
         token: "V1FpExecNativeInvEntry",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/family_entry.main.spend",
       familyPaths: [["steps", "11"]],
@@ -141,7 +129,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid purpose-select",
         token: "V1FpExecNativeInvPurposeSelect",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/purpose_select.main.spend",
       familyPaths: [["steps", "12"]],
@@ -152,7 +139,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid spend-select",
         token: "V1FpExecNativeInvSpendSelect",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/spend_select.main.spend",
       familyPaths: [["steps", "13"]],
@@ -163,7 +149,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid spend-scan",
         token: "V1FpExecNativeInvSpendScan",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/spend_scan.main.spend",
       familyPaths: [["steps", "14"]],
@@ -174,7 +159,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid mint-grammar",
         token: "V1FpExecNativeInvMintGrammar",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/mint_grammar.main.spend",
       familyPaths: [["steps", "15"]],
@@ -185,7 +169,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid mint-scan",
         token: "V1FpExecNativeInvMintScan",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/mint_scan.main.spend",
       familyPaths: [["steps", "16"]],
@@ -196,7 +179,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid receive-start",
         token: "V1FpExecNativeInvRecvStart",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/receive_start.main.spend",
       familyPaths: [["steps", "17"]],
@@ -207,7 +189,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid receive-grammar",
         token: "V1FpExecNativeInvRecvGrammar",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/receive_grammar.main.spend",
       familyPaths: [["steps", "18"]],
@@ -218,7 +199,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid receive-outputs",
         token: "V1FpExecNativeInvRecvOutputs",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/receive_outputs.main.spend",
       familyPaths: [["steps", "19"]],
@@ -229,7 +209,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid receive-finish",
         token: "V1FpExecNativeInvRecvFinish",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/receive_finish.main.spend",
       familyPaths: [["steps", "20"]],
@@ -240,7 +219,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid receive-declaration",
         token: "V1FpExecNativeInvRecvDecl",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/direct_script_derivation/receive_declaration.main.spend",
       familyPaths: [["steps", "21"]],
@@ -251,7 +229,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid source-lookup",
         token: "V1FpExecNativeInvLookup",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/lookup.main.spend",
       familyPaths: [["steps", "22"]],
@@ -262,7 +239,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid signers",
         token: "V1FpExecNativeInvSigners",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/signers.main.spend",
       familyPaths: [["steps", "23"]],
@@ -273,7 +249,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid evaluate",
         token: "V1FpExecNativeInvEvaluate",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/evaluate.main.spend",
       familyPaths: [["steps", "24"]],
@@ -284,7 +259,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid spend-key",
         token: "V1FpExecNativeInvSpendKey",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/spend_key.main.spend",
       familyPaths: [["steps", "25"]],
@@ -295,7 +269,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid spend-rank",
         token: "V1FpExecNativeInvSpendRank",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/spend_rank.main.spend",
       familyPaths: [["steps", "26"]],
@@ -306,7 +279,6 @@ export const executionNativeScriptInvalidMembers = defineDeploymentFamily(
         role: "V1 fraud-proof execution-native-script-invalid terminal",
         token: "V1FpExecNativeInvTerminal",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/execution_native_script_invalid/terminal.main.spend",
       familyPaths: [["steps", "27"]],

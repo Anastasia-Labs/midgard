@@ -9,7 +9,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof structure yield",
         token: "V1VtLopStructureYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_structure_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofStructure"]],
@@ -20,7 +19,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof value yield",
         token: "V1VtLopValueYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_value_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofValue"]],
@@ -31,7 +29,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum fold-map yield",
         token: "V1VtLopDatumFoldMapYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_fold_map_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumFoldMap"]],
@@ -42,7 +39,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum finalize-frame yield",
         token: "V1VtLopDatumFinalizeFrameYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_finalize_frame_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumFinalizeFrame"]],
@@ -53,7 +49,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum head-scalar yield",
         token: "V1VtLopDatumHeadScalarYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_scalar_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumHeadScalar"]],
@@ -64,7 +59,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum attach-integer yield",
         token: "V1VtLopDatumAttachIntegerYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_attach_integer_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumAttachInteger"]],
@@ -75,7 +69,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum fold-list yield",
         token: "V1VtLopDatumFoldListYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_fold_list_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumFoldList"]],
@@ -86,7 +79,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum advance-integer yield",
         token: "V1VtLopDatumAdvanceIntegerYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_advance_integer_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumAdvanceInteger"]],
@@ -97,7 +89,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof reference-script yield",
         token: "V1VtLopRefScriptYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_reference_script_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofReferenceScript"]],
@@ -108,7 +99,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof script-hash yield",
         token: "V1VtLopScriptHashYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_script_hash_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofScriptHash"]],
@@ -119,7 +109,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof native-script yield",
         token: "V1VtLopNativeScriptYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_native_script_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofNativeScript"]],
@@ -130,7 +119,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof structure assets yield",
         token: "V1VtLopStructureAssetsYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_structure_assets_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofStructureAssets"]],
@@ -141,7 +129,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof structure optional yield",
         token: "V1VtLopStructureOptionalYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_structure_optional_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofStructureOptional"]],
@@ -152,7 +139,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof structure finish yield",
         token: "V1VtLopStructureFinishYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_structure_finish_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofStructureFinish"]],
@@ -163,7 +149,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum head-sequence yield",
         token: "V1VtLopDatumHeadSequenceYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_sequence_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumHeadSequence"]],
@@ -174,7 +159,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum head-map yield",
         token: "V1VtLopDatumHeadMapYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_map_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumHeadMap"]],
@@ -185,7 +169,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum head-large-constructor yield",
         token: "V1VtLopDatumHeadLargeCtorYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_large_constructor_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumHeadLargeConstructor"]],
@@ -196,7 +179,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum attach-bytes yield",
         token: "V1VtLopDatumAttachBytesYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_attach_bytes_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumAttachBytes"]],
@@ -207,7 +189,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum advance-bytes yield",
         token: "V1VtLopDatumAdvanceBytesYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_advance_bytes_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumAdvanceBytes"]],
@@ -218,7 +199,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum finish yield",
         token: "V1VtLopDatumFinishYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_finish_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumFinish"]],
@@ -229,7 +209,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum large-constructor yield",
         token: "V1VtLopDatumLargeCtorYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_large_constructor_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumLargeConstructor"]],
@@ -240,7 +219,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum large-fields yield",
         token: "V1VtLopDatumLargeFieldsYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_large_fields_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumLargeFields"]],
@@ -251,7 +229,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof datum close yield",
         token: "V1VtLopDatumCloseYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_datum_close_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofDatumClose"]],
@@ -262,7 +239,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof span yield",
         token: "V1VtLopSpanYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_span_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofSpan"]],
@@ -273,7 +249,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof scalar-integer yield",
         token: "V1VtLopScalarIntegerYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_scalar_integer_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofScalarInteger"]],
@@ -284,7 +259,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-proof scalar-bytes yield",
         token: "V1VtLopScalarBytesYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_proof_scalar_bytes_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputProofScalarBytes"]],
@@ -295,7 +269,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-descriptor scan-facts yield",
         token: "V1VtLopDescScanFactsYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_descriptor_scan_facts_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputDescriptorScanFacts"]],
@@ -306,7 +279,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-descriptor reference-script yield",
         token: "V1VtLopDescRefScriptYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_descriptor_reference_script_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputDescriptorReferenceScript"]],
@@ -317,7 +289,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-descriptor datum-summary yield",
         token: "V1VtLopDescDatumSummaryYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_descriptor_datum_summary_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputDescriptorDatumSummary"]],
@@ -328,7 +299,6 @@ export const validationTraceLedgerOutputYieldsMembers = defineDeploymentFamily(
         role: "V1 validation-trace ledger-output-descriptor value-summary yield",
         token: "V1VtLopDescValueSummaryYield",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/ledger_output_descriptor_value_summary_yield.main.withdraw",
       familyPaths: [["yields", "ledgerOutputDescriptorValueSummary"]],

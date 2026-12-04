@@ -7,7 +7,6 @@ import {
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { ReferenceScriptCommandName } from "../deployable-scripts.js";
 import { RunStateError } from "../e2e/run-state.deployment-run-identity.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import { formatAda } from "../transactions/operators/funding-preflight.js";
@@ -21,7 +20,6 @@ import {
   fetchReferenceScriptUtxosAt,
   nodeRuntimeReferenceScriptTargets,
   referencePublicationPlainBalanceRequired,
-  referenceScriptTargetsByCommand,
   referenceScriptWalletWorkingCapital,
   utxoOutRefKey,
 } from "../transactions/reference-scripts.js";
@@ -143,7 +141,6 @@ export const resolvePublishableReferenceScriptAuthPolicyProgram = <E>({
   deployment,
   lucid,
   referenceScriptsAddress,
-  commandName,
   timelockDurationMs,
   contractsFor,
   publication = referencePublicationOptions(lucid),
@@ -152,7 +149,6 @@ export const resolvePublishableReferenceScriptAuthPolicyProgram = <E>({
   /** Selects the reference-script wallet, which signs the policy. */
   readonly lucid: LucidEvolution;
   readonly referenceScriptsAddress: string;
-  readonly commandName: ReferenceScriptCommandName;
   readonly timelockDurationMs: number;
   readonly contractsFor: (
     policy: ReferenceScriptAuthPolicy,
@@ -234,7 +230,7 @@ export const resolvePublishableReferenceScriptAuthPolicyProgram = <E>({
     yield* assertPublicationFitsNewPolicy({
       lucid,
       address: referenceScriptsAddress,
-      targets: referenceScriptTargetsByCommand(contracts)[commandName],
+      targets: nodeRuntimeReferenceScriptTargets(contracts),
       authPolicy: candidate,
       reserved: deploymentInitializationNonceOutRefKeys(contracts),
       mode: publication.mode,

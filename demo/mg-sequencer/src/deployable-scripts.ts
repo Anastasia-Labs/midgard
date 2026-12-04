@@ -7,10 +7,6 @@ export {
   publishedDeployableScripts,
 } from "./deployable-scripts.publication-order.js";
 export {
-  REFERENCE_SCRIPT_COMMAND_NAMES,
-  type ReferenceScriptCommandName,
-} from "@al-ft/midgard-core/deployment-manifest-identity";
-export {
   type DeploymentScript as DeployableScript,
   type PublishedDeploymentScript as PublishedDeployableScript,
 } from "@al-ft/midgard-sdk/deployment";

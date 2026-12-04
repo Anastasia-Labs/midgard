@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import {
   nodeRuntimeReferenceScriptTargets,
-  referenceScriptTargetsByCommand,
   verifyNodeRuntimeReferenceScriptsProgram,
 } from "../src/transactions/reference-scripts.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
@@ -37,25 +36,6 @@ describe("node-runtime reference-script registry", () => {
         ({ name }) => name === "V1 field-preimage certificate minting",
       )?.script,
     ).toEqual(contracts.fieldPreimageCertificate.mintingScript);
-  });
-
-  it("derives protocol-init as a strict subset of node-runtime", async () => {
-    const contracts = await Effect.runPromise(
-      Effect.gen(function* () {
-        return withRealEventHistoryForTest(yield* AlwaysSucceedsContract, {
-          txHash: "00".repeat(32),
-          outputIndex: 0,
-        });
-      }).pipe(Effect.provide(AlwaysSucceedsContract.Default)),
-    );
-    const byCommand = referenceScriptTargetsByCommand(contracts);
-    const runtimeNames = new Set(
-      byCommand["node-runtime"].map(({ name }) => name),
-    );
-
-    for (const initTarget of byCommand["protocol-init"]) {
-      expect(runtimeNames.has(initTarget.name)).toEqual(true);
-    }
   });
 
   it("accepts a complete published node-runtime reference-script set", async () => {

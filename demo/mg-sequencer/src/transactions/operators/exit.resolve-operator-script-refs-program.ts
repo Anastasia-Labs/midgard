@@ -23,7 +23,7 @@ import {
 import { observedLedgerTip } from "../ledger-tip-lower-bound.js";
 import {
   fetchReferenceScriptUtxosProgram,
-  referenceScriptTargetsByCommand,
+  referenceScriptTargetsForFamily,
 } from "../reference-scripts.js";
 import { currentTimeMsForLucidOrEmulatorFallback } from "../register-active-operator/clock.js";
 import {
@@ -149,11 +149,12 @@ export const resolveOperatorScriptRefsProgram = <
   families: readonly F[],
 ): Effect.Effect<OperatorScriptRefs<F>, SDKStateQueue.StateQueueError> =>
   Effect.gen(function* () {
-    const targetsByCommand = referenceScriptTargetsByCommand(contracts);
     const resolved = yield* fetchReferenceScriptUtxosProgram(
       lucid,
       referenceScriptsAddress,
-      families.flatMap((family) => targetsByCommand[family]),
+      families.flatMap((family) =>
+        referenceScriptTargetsForFamily(contracts, family),
+      ),
       contracts.referenceScriptAuth,
     );
     const spending: Partial<Record<F, UTxO>> = {};

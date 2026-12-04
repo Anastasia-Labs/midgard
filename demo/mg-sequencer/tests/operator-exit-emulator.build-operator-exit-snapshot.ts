@@ -17,7 +17,7 @@ import { IntentJournalWithoutFollower } from "../src/services/intent-journal.js"
 import { ensureAtomicProtocolInitReferenceScriptsProgram } from "../src/transactions/initialization.derive-operator-da-params.js";
 import { buildAtomicProtocolInitTxProgram } from "../src/transactions/initialization.fetch-protocol-deployment-status.js";
 import {
-  referenceScriptTargetsByCommand,
+  referenceScriptTargetsForFamily,
   resolveReferenceScriptTargetsProgram,
 } from "../src/transactions/reference-scripts.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
@@ -53,7 +53,7 @@ const EMPTY_FRAUD_PROOF_CATALOGUE_ROOT = "00".repeat(32);
 
 const EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS = 24 * 60 * 60 * 1000;
 
-const OPERATOR_EXIT_REFERENCE_SCRIPT_COMMANDS = [
+const OPERATOR_EXIT_REFERENCE_SCRIPT_FAMILIES = [
   "scheduler",
   "registered-operators",
   "active-operators",
@@ -280,13 +280,12 @@ export const resolveOperatorExitScriptRefs = async (
   referenceScriptsLucid: LucidEvolution,
   contracts: SDK.MidgardValidators,
 ): Promise<OperatorExitScriptRefs> => {
-  const targetsByCommand = referenceScriptTargetsByCommand(contracts);
   const resolved = await runProgram(
     resolveReferenceScriptTargetsProgram(
       referenceScriptsLucid,
       "operator exit",
-      OPERATOR_EXIT_REFERENCE_SCRIPT_COMMANDS.flatMap(
-        (command) => targetsByCommand[command],
+      OPERATOR_EXIT_REFERENCE_SCRIPT_FAMILIES.flatMap((family) =>
+        referenceScriptTargetsForFamily(contracts, family),
       ),
       contracts.referenceScriptAuth,
     ),

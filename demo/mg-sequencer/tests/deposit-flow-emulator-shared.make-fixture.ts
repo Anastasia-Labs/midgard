@@ -29,7 +29,7 @@ import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
 import type { ContractDeploymentIdentityValue } from "../src/services/midgard-contracts.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { type AtomicProtocolInitReferenceScripts } from "../src/transactions/initialization.js";
-import { deployReferenceScriptCommandProgram } from "../src/transactions/reference-scripts.ensure-reference-script-targets-program.js";
+import { ensureNodeRuntimeReferenceScriptsProgram } from "../src/transactions/reference-scripts.ensure-reference-script-targets-program.js";
 import { createEmulatorCommitteeDaPublisher } from "./helpers/emulator-committee-da-publisher.js";
 import {
   type EmulatorState,
@@ -134,10 +134,9 @@ export const publishDepositFlowReferenceScripts = async ({
     readonly name: string;
     readonly utxo: UTxO;
   }[] = await runWithoutFollower(
-    deployReferenceScriptCommandProgram(
+    ensureNodeRuntimeReferenceScriptsProgram(
       referenceScriptsLucid,
       contracts,
-      "node-runtime",
       contracts.referenceScriptAuth,
       operatorLucid,
     ),

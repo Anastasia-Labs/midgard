@@ -12,8 +12,6 @@ import { Effect } from "effect";
 import {
   type PublishedDeployableScript,
   publishedDeployableScripts,
-  REFERENCE_SCRIPT_COMMAND_NAMES,
-  type ReferenceScriptCommandName,
 } from "../deployable-scripts.js";
 import {
   type IntentJournal,
@@ -242,29 +240,13 @@ export const nodeRuntimeReferenceScriptTargets = (
   publishedDeployableScripts(contracts).map(toReferenceScriptTarget);
 
 /**
- * Per-command subsets of the node-runtime targets, each in publication order.
- * Which commands need a script is declared by its catalogue entry.
+ * The node-runtime targets of one protocol family (`scheduler`,
+ * `registered-operators`, ...), whose roles all start with the family name.
  */
-export const referenceScriptTargetsByCommand = (
+export const referenceScriptTargetsForFamily = (
   contracts: SDKCore.MidgardValidators,
-): Readonly<
-  Record<ReferenceScriptCommandName, readonly ReferenceScriptTarget[]>
-> => {
-  const published = publishedDeployableScripts(contracts);
-  return Object.fromEntries(
-    REFERENCE_SCRIPT_COMMAND_NAMES.map((commandName) => [
-      commandName,
-      (commandName === "node-runtime"
-        ? published
-        : published.filter(({ commands }) =>
-            (commands as readonly ReferenceScriptCommandName[]).includes(
-              commandName,
-            ),
-          )
-      ).map(toReferenceScriptTarget),
-    ]),
-  ) as unknown as Record<
-    ReferenceScriptCommandName,
-    readonly ReferenceScriptTarget[]
-  >;
-};
+  family: string,
+): readonly ReferenceScriptTarget[] =>
+  nodeRuntimeReferenceScriptTargets(contracts).filter(({ name }) =>
+    name.startsWith(`${family} `),
+  );

@@ -8,7 +8,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs Initial semantic",
         token: "V1VtRiInitial",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_initial_semantic_v1.main.spend",
       familyPaths: [
@@ -22,7 +21,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs Finish semantic",
         token: "V1VtRiFinish",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_finish_semantic_v1.main.spend",
       familyPaths: [
@@ -36,7 +34,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs MembershipBegin semantic",
         token: "V1VtRiMembershipBegin",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_membership_begin_semantic_v1.main.spend",
       familyPaths: [
@@ -50,7 +47,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs MembershipStep semantic",
         token: "V1VtRiMembershipStep",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_membership_step_semantic_v1.main.spend",
       familyPaths: [
@@ -64,7 +60,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs MembershipFinalize semantic",
         token: "V1VtRiMembershipFinalize",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_membership_finalize_semantic_v1.main.spend",
       familyPaths: [
@@ -78,7 +73,6 @@ export const validationTraceResolveInputsSemanticsMembers =
         role: "V1 validation-trace resolve-inputs NonMembership semantic",
         token: "V1VtRiNonMembership",
       },
-      commands: [],
       validatorTitle:
         "fraud_proofs/validation_trace/resolve_inputs_non_membership_semantic_v1.main.spend",
       familyPaths: [

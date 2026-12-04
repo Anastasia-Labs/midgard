@@ -21,11 +21,11 @@ import { program } from "./index.registration.js";
 import { canonicalSlotConfigForLucid } from "./lucid-time.js";
 import * as Services from "./services/index.js";
 import {
-  planReferenceScriptCommandProgram,
-  referenceScriptTargetsByCommand,
+  ensureNodeRuntimeReferenceScriptsProgram,
+  nodeRuntimeReferenceScriptTargets,
+  planNodeRuntimeReferenceScriptsProgram,
   referenceScriptWalletStatusProgram,
 } from "./transactions/reference-scripts.js";
-import * as RegisterActiveOperator from "./transactions/register-active-operator.js";
 
 program
   .command("export-contract-deployment-info")
@@ -58,193 +58,184 @@ program
     runCliEffect(mainEffect);
   });
 
-for (const commandName of RegisterActiveOperator.REFERENCE_SCRIPT_COMMAND_NAMES) {
-  program
-    .command(`deploy-reference-script-${commandName}`)
-    .description(`Publish reference scripts for ${commandName}`)
-    .option(
-      "--contract-deployment-info-output <path>",
-      "Optional override path for the contract deployment info JSON written after reference-script deployment completes",
-    )
-    .option(
-      "--plan-only",
-      "Print the reference-script deployment plan without publishing transactions",
-    )
-    .option(
-      "--run-state <path>",
-      "Deployment run-state path used to resume reference-script auth policy identity",
-    )
-    .option(
-      "--fresh-redeploy",
-      "Create a replacement reference-script auth policy instead of reusing run-state/manifest identity",
-    )
-    .option(
-      "--fresh-redeploy-reason <text>",
-      "Required reason when --fresh-redeploy is used",
-    )
-    .action(async (_args, options) => {
-      const commandOptions = options.opts();
-      const { contractDeploymentInfoOutput, planOnly } = commandOptions;
-      const runOptions =
-        DeploymentRunStateCommand.resolveDeploymentRunCliOptions(
-          commandOptions,
-        );
-      const mainEffect = provideReferenceScriptDeploymentServices(
-        Effect.gen(function* () {
-          const nodeConfig = yield* Services.NodeConfig;
-          const lucidService = yield* Services.Lucid;
-          yield* lucidService.switchToOperatorsMainWallet;
-          yield* lucidService.switchToReferenceScriptWallet;
-          const manifestOutputPath =
-            typeof contractDeploymentInfoOutput === "string"
-              ? contractDeploymentInfoOutput
-              : ContractDeploymentInfo.defaultContractDeploymentInfoOutputPath();
-          const existingManifest = runOptions.freshRedeploy
-            ? null
-            : yield* Effect.try({
-                try: () =>
-                  DeploymentRunStateCommand.readExistingDeploymentManifest(
-                    manifestOutputPath,
-                  ),
-                catch: (cause) =>
-                  cause instanceof Error ? cause : new Error(String(cause)),
-              });
-          if (
-            existingManifest !== null &&
-            nodeConfig.MIDGARD_DA_SCHEME !== undefined &&
-            nodeConfig.MIDGARD_DA_SCHEME !== existingManifest.da.scheme
-          ) {
-            return yield* Effect.fail(
-              new Error(
-                `Refusing deploy-reference-script-${commandName}: MIDGARD_DA_SCHEME=${nodeConfig.MIDGARD_DA_SCHEME} conflicts with existing manifest da.scheme=${existingManifest.da.scheme}`,
-              ),
-            );
-          }
-          const daScheme =
-            existingManifest?.da.scheme ??
-            nodeConfig.MIDGARD_DA_SCHEME ??
-            "committee-v1";
-          const deployment = {
-            options: runOptions,
-            network: nodeConfig.NETWORK,
-            hubOracleOneShotTxHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
-            hubOracleOneShotOutputIndex:
-              nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
-            manifestOutputPath,
-            existingManifest,
-          };
-          const baseContracts = yield* Services.AlwaysSucceedsContract;
-          // The scripts take the slot mapping Lucid reads through the L1
-          // access, a named network's only when it equals its static one.
-          const l1SlotConfig = yield* Effect.try({
-            try: () =>
-              Services.derivedDeploymentL1SlotConfig(
-                nodeConfig.NETWORK,
-                canonicalSlotConfigForLucid(lucidService.api),
-              ),
-            catch: (cause) =>
-              cause instanceof Error ? cause : new Error(String(cause)),
-          });
-          const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
-            Services.withRealStateQueueAndOperatorContracts(
+program
+  .command("deploy-reference-script-node-runtime")
+  .description("Publish every reference script the node runtime needs")
+  .option(
+    "--contract-deployment-info-output <path>",
+    "Optional override path for the contract deployment info JSON written after reference-script deployment completes",
+  )
+  .option(
+    "--plan-only",
+    "Print the reference-script deployment plan without publishing transactions",
+  )
+  .option(
+    "--run-state <path>",
+    "Deployment run-state path used to resume reference-script auth policy identity",
+  )
+  .option(
+    "--fresh-redeploy",
+    "Create a replacement reference-script auth policy instead of reusing run-state/manifest identity",
+  )
+  .option(
+    "--fresh-redeploy-reason <text>",
+    "Required reason when --fresh-redeploy is used",
+  )
+  .action(async (_args, options) => {
+    const commandOptions = options.opts();
+    const { contractDeploymentInfoOutput, planOnly } = commandOptions;
+    const runOptions =
+      DeploymentRunStateCommand.resolveDeploymentRunCliOptions(commandOptions);
+    const mainEffect = provideReferenceScriptDeploymentServices(
+      Effect.gen(function* () {
+        const nodeConfig = yield* Services.NodeConfig;
+        const lucidService = yield* Services.Lucid;
+        yield* lucidService.switchToOperatorsMainWallet;
+        yield* lucidService.switchToReferenceScriptWallet;
+        const manifestOutputPath =
+          typeof contractDeploymentInfoOutput === "string"
+            ? contractDeploymentInfoOutput
+            : ContractDeploymentInfo.defaultContractDeploymentInfoOutputPath();
+        const existingManifest = runOptions.freshRedeploy
+          ? null
+          : yield* Effect.try({
+              try: () =>
+                DeploymentRunStateCommand.readExistingDeploymentManifest(
+                  manifestOutputPath,
+                ),
+              catch: (cause) =>
+                cause instanceof Error ? cause : new Error(String(cause)),
+            });
+        if (
+          existingManifest !== null &&
+          nodeConfig.MIDGARD_DA_SCHEME !== undefined &&
+          nodeConfig.MIDGARD_DA_SCHEME !== existingManifest.da.scheme
+        ) {
+          return yield* Effect.fail(
+            new Error(
+              `Refusing deploy-reference-script-node-runtime: MIDGARD_DA_SCHEME=${nodeConfig.MIDGARD_DA_SCHEME} conflicts with existing manifest da.scheme=${existingManifest.da.scheme}`,
+            ),
+          );
+        }
+        const daScheme =
+          existingManifest?.da.scheme ??
+          nodeConfig.MIDGARD_DA_SCHEME ??
+          "committee-v1";
+        const deployment = {
+          options: runOptions,
+          network: nodeConfig.NETWORK,
+          hubOracleOneShotTxHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
+          hubOracleOneShotOutputIndex:
+            nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
+          manifestOutputPath,
+          existingManifest,
+        };
+        const baseContracts = yield* Services.AlwaysSucceedsContract;
+        // The scripts take the slot mapping Lucid reads through the L1
+        // access, a named network's only when it equals its static one.
+        const l1SlotConfig = yield* Effect.try({
+          try: () =>
+            Services.derivedDeploymentL1SlotConfig(
               nodeConfig.NETWORK,
-              baseContracts,
-              {
-                txHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
-                outputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
-              },
-              Services.derivedRealContractDeploymentParametersFromEnvironment({
-                daScheme,
-                referenceScriptAuth: authPolicy,
-                l1SlotConfig,
-              }),
-            );
-          const { contracts } =
-            planOnly === true
-              ? yield* DeploymentRunStateCommand.resolveReferenceScriptAuthPolicyProgram(
-                  {
-                    ...deployment,
-                    lucid: lucidService.referenceScriptsApi,
-                    timelockDurationMs:
-                      nodeConfig.REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
-                    persistRunState: false,
-                  },
-                ).pipe(
-                  Effect.flatMap(contractsFor),
-                  Effect.map((contracts) => ({ contracts })),
-                )
-              : yield* DeploymentRunStateCommand.resolvePublishableReferenceScriptAuthPolicyProgram(
-                  {
-                    deployment,
-                    lucid: lucidService.referenceScriptsApi,
-                    referenceScriptsAddress:
-                      lucidService.referenceScriptsAddress,
-                    commandName,
-                    timelockDurationMs:
-                      nodeConfig.REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
-                    contractsFor,
-                  },
-                );
-          yield* Effect.try({
-            try: () =>
-              assertReferenceScriptAuthUnexpired({
-                lucid: lucidService.referenceScriptsApi,
-                policy: contracts.referenceScriptAuth,
-                scopeName: `deploy-reference-script-${commandName}`,
-                targetNames: referenceScriptTargetsByCommand(contracts)[
-                  commandName
-                ].map(({ name }) => name),
-              }),
-            catch: (cause) =>
-              cause instanceof Error
-                ? cause
-                : new Error(
-                    `Reference-script auth guard failed: ${String(cause)}`,
-                  ),
-          });
-          if (planOnly === true) {
-            const plan = yield* planReferenceScriptCommandProgram(
-              lucidService.referenceScriptsApi,
-              contracts,
-              commandName,
-              contracts.referenceScriptAuth,
-              lucidService.referenceScriptsAddress,
-            );
-            writeJson(plan);
-            return { mode: "plan" as const, plan };
-          }
-          const published =
-            yield* RegisterActiveOperator.deployReferenceScriptCommandProgram(
-              lucidService.referenceScriptsApi,
-              contracts,
-              commandName,
-              contracts.referenceScriptAuth,
-              lucidService.api,
-              lucidService.referenceScriptsAddress,
-            );
-          return { mode: "publish" as const, published };
-        }).pipe(
-          Effect.tap((result) => {
-            if (result.mode === "plan") {
-              return Effect.logInfo(
-                `deploy-reference-script-${commandName} plan-only completed: ${formatJson(result.plan)}`,
+              canonicalSlotConfigForLucid(lucidService.api),
+            ),
+          catch: (cause) =>
+            cause instanceof Error ? cause : new Error(String(cause)),
+        });
+        const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
+          Services.withRealStateQueueAndOperatorContracts(
+            nodeConfig.NETWORK,
+            baseContracts,
+            {
+              txHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
+              outputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
+            },
+            Services.derivedRealContractDeploymentParametersFromEnvironment({
+              daScheme,
+              referenceScriptAuth: authPolicy,
+              l1SlotConfig,
+            }),
+          );
+        const { contracts } =
+          planOnly === true
+            ? yield* DeploymentRunStateCommand.resolveReferenceScriptAuthPolicyProgram(
+                {
+                  ...deployment,
+                  lucid: lucidService.referenceScriptsApi,
+                  timelockDurationMs:
+                    nodeConfig.REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
+                  persistRunState: false,
+                },
+              ).pipe(
+                Effect.flatMap(contractsFor),
+                Effect.map((contracts) => ({ contracts })),
+              )
+            : yield* DeploymentRunStateCommand.resolvePublishableReferenceScriptAuthPolicyProgram(
+                {
+                  deployment,
+                  lucid: lucidService.referenceScriptsApi,
+                  referenceScriptsAddress: lucidService.referenceScriptsAddress,
+                  timelockDurationMs:
+                    nodeConfig.REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
+                  contractsFor,
+                },
               );
-            }
+        yield* Effect.try({
+          try: () =>
+            assertReferenceScriptAuthUnexpired({
+              lucid: lucidService.referenceScriptsApi,
+              policy: contracts.referenceScriptAuth,
+              scopeName: `deploy-reference-script-node-runtime`,
+              targetNames: nodeRuntimeReferenceScriptTargets(contracts).map(
+                ({ name }) => name,
+              ),
+            }),
+          catch: (cause) =>
+            cause instanceof Error
+              ? cause
+              : new Error(
+                  `Reference-script auth guard failed: ${String(cause)}`,
+                ),
+        });
+        if (planOnly === true) {
+          const plan = yield* planNodeRuntimeReferenceScriptsProgram(
+            lucidService.referenceScriptsApi,
+            contracts,
+            contracts.referenceScriptAuth,
+            lucidService.referenceScriptsAddress,
+          );
+          writeJson(plan);
+          return { mode: "plan" as const, plan };
+        }
+        const published = yield* ensureNodeRuntimeReferenceScriptsProgram(
+          lucidService.referenceScriptsApi,
+          contracts,
+          contracts.referenceScriptAuth,
+          lucidService.api,
+          lucidService.referenceScriptsAddress,
+        );
+        return { mode: "publish" as const, published };
+      }).pipe(
+        Effect.tap((result) => {
+          if (result.mode === "plan") {
             return Effect.logInfo(
-              `deploy-reference-script-${commandName} completed: ${JSON.stringify(
-                result.published.map(({ name, utxo }) => ({
-                  name,
-                  outRef: `${utxo.txHash}#${utxo.outputIndex}`,
-                })),
-              )}`,
+              `deploy-reference-script-node-runtime plan-only completed: ${formatJson(result.plan)}`,
             );
-          }),
-        ),
-      );
+          }
+          return Effect.logInfo(
+            `deploy-reference-script-node-runtime completed: ${JSON.stringify(
+              result.published.map(({ name, utxo }) => ({
+                name,
+                outRef: `${utxo.txHash}#${utxo.outputIndex}`,
+              })),
+            )}`,
+          );
+        }),
+      ),
+    );
 
-      runCliEffect(mainEffect);
-    });
-}
+    runCliEffect(mainEffect);
+  });
 
 program
   .command("reference-script-wallet-status")

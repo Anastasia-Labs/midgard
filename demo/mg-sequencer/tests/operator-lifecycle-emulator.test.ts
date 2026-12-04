@@ -9,7 +9,11 @@ import {
 import { Effect, Either } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { deployReferenceScriptCommandProgram } from "../src/transactions/reference-scripts.ensure-reference-script-targets-program.js";
+import {
+  deploymentInitializationNonceOutRefKeys,
+  ensureReferenceScriptTargetsProgram,
+  referenceScriptTargetsForFamily,
+} from "../src/transactions/reference-scripts.js";
 import {
   activateOperatorProgram,
   deregisterOperatorProgram,
@@ -268,12 +272,8 @@ describe("operator lifecycle emulator", () => {
   });
 
   it("funds and signs the dedicated reference-script wallet from its view after external replenishment, whatever the instance pins", async () => {
-    const operator = generateEmulatorAccount({
-      lovelace: 200_000_000n,
-    });
-    const referenceScripts = generateEmulatorAccount({
-      lovelace: 0n,
-    });
+    const operator = generateEmulatorAccount({ lovelace: 200_000_000n });
+    const referenceScripts = generateEmulatorAccount({ lovelace: 0n });
     // The deployment reserves the one-shot nonce, so the operator also holds
     // a plain UTxO to fund the reference-script wallet from.
     const emulator = new Emulator(
@@ -299,10 +299,7 @@ describe("operator lifecycle emulator", () => {
       EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
     );
     const contracts = await loadOperatorContracts(
-      {
-        txHash: oneShotNonce.txHash,
-        outputIndex: oneShotNonce.outputIndex,
-      },
+      oneShotNonce,
       referenceScriptAuth,
     );
 
@@ -318,12 +315,14 @@ describe("operator lifecycle emulator", () => {
       expect(stalePlainBalance).toEqual(0n);
 
       const published = await runWithoutFollower(
-        deployReferenceScriptCommandProgram(
+        ensureReferenceScriptTargetsProgram(
           referenceScriptsLucid,
-          contracts,
           "active-operators",
+          referenceScriptTargetsForFamily(contracts, "active-operators"),
           contracts.referenceScriptAuth,
           fundingLucid,
+          undefined,
+          deploymentInitializationNonceOutRefKeys(contracts),
         ),
       );
       expect(published).toHaveLength(2);

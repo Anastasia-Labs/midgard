@@ -84,7 +84,6 @@ const deployment = async (lovelace: bigint): Promise<Deployment> => {
             },
             lucid,
             referenceScriptsAddress: account.address,
-            commandName: "node-runtime",
             timelockDurationMs,
             contractsFor,
           }),
