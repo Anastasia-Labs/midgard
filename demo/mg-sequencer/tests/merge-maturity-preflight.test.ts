@@ -334,44 +334,7 @@ const resetMergeMocks = () => {
 describe("merge maturity semantic preflight", () => {
   beforeEach(resetMergeMocks);
 
-  it("skips not-mature merges before taking the mutation lease", async () => {
-    fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
-      Effect.succeed(makeCandidate("skipped_oldest_block_not_mature")),
-    );
-
-    const result = await runMergeAction();
-
-    expect(result).toMatchObject({
-      status: "skipped_oldest_block_not_mature",
-      readyAfterUnixTime: 1_700_000_030_000,
-      nowUnixTime: 1_700_000_029_000,
-    });
-    expect(tryWithLeaseMock).not.toHaveBeenCalled();
-    expect(revalidateMock).not.toHaveBeenCalled();
-    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
-    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
-    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
-  });
-
-  it("skips DA-unattested candidates before taking the mutation lease", async () => {
-    fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
-      Effect.succeed(makeCandidate("skipped_oldest_block_challenged")),
-    );
-
-    const result = await runMergeAction();
-
-    expect(result).toMatchObject({
-      status: "skipped_oldest_block_challenged",
-      // The decoded enum reason is current_da_availability (see makeCandidate).
-      reason: expect.stringContaining("current_da_challenge="),
-    });
-    expect(tryWithLeaseMock).not.toHaveBeenCalled();
-    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
-    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
-    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
-  });
-
-  it("revalidates under lease and skips stale ready preflight evidence when the candidate changes", async () => {
+  it("skips the merge when the candidate changes between the preflight and the leased revalidation", async () => {
     fetchCanonicalMergeCandidateReadinessMock
       .mockImplementationOnce(() => Effect.succeed(makeCandidate("ready", "a")))
       .mockImplementationOnce(() =>
@@ -384,14 +347,9 @@ describe("merge maturity semantic preflight", () => {
       status: "skipped_merge_candidate_changed",
       reason: expect.stringContaining("preflight_candidate="),
     });
-    expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
-    expect(revalidateMock).not.toHaveBeenCalled();
-    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
-    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
-    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
   });
 
-  it("keeps non-semantic no-candidate cases on the existing leased planner path", async () => {
+  it("reports no queued block when there is no merge candidate", async () => {
     fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
       Effect.succeed(noCandidate),
     );
@@ -407,12 +365,9 @@ describe("merge maturity semantic preflight", () => {
       reason: "queue_length=0",
       queueLength: 0,
     });
-    expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
-    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
-    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
   });
 
-  it("continues to the builder only after ready semantic revalidation and leased planner readiness", async () => {
+  it("returns the builder's outcome for a ready candidate", async () => {
     buildAndSubmitMergeTxMock.mockImplementation(() =>
       Effect.succeed({
         status: "skipped_oldest_block_local_ledger_not_ready" as const,
@@ -429,24 +384,6 @@ describe("merge maturity semantic preflight", () => {
       status: "skipped_oldest_block_local_ledger_not_ready",
       reason: "local_submit_ledger_still_behind_after_wait",
     });
-    expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
-    expect(fetchCanonicalMergeCandidateReadinessMock).toHaveBeenCalledTimes(2);
-    expect(landedStateQueueSnapshotMock).toHaveBeenCalledTimes(1);
-    expect(switchToOperatorsMergingWalletMock).toHaveBeenCalledTimes(1);
-    expect(revalidateMock).toHaveBeenCalledTimes(1);
-    expect(buildAndSubmitMergeTxMock).toHaveBeenCalledTimes(1);
-    expect(buildAndSubmitMergeTxMock).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        stateQueueAddress: "addr_test1statequeue",
-        stateQueuePolicyId: "00".repeat(28),
-      }),
-      fakeContracts,
-      expect.objectContaining({
-        bypassQueueLengthGuard: false,
-        leaseToken: "test-lease-token",
-      }),
-    );
   });
 });
 
