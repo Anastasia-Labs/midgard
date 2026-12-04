@@ -18,7 +18,7 @@
     "test:tx-prep:local": "pnpm run test:tx-prep:sdk && pnpm run test:tx-prep:node && pnpm run test:tx-prep:emulator",
     "fixtures:transaction-root-v1": "pnpm --dir mg-sequencer run fixtures:transaction-root-v1",
     "fixtures:transaction-root-v1:check": "pnpm --dir mg-sequencer run fixtures:transaction-root-v1:check",
-    "test": "pnpm -r --if-present --workspace-concurrency=1 run test",
+    "test": "pnpm -r --if-present --no-bail --workspace-concurrency=1 run test",
     "check:module-size": "node scripts/check-module-size-exceptions.mjs",
     "clean": "pnpm -r --if-present --workspace-concurrency=1 run clean",
     "clean:all": "pnpm run clean && rm -rf node_modules"
