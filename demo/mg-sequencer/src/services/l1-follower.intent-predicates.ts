@@ -144,6 +144,7 @@ const schedulerOurs = (read: Read, set: OperatorSet): boolean => {
 };
 
 const commit = async (read: Read): Promise<boolean> => {
+  if (read.state.intent.validToSlot === null) return false;
   const tail = keyRest(read.state, "commit:tail=");
   const header = read.state.intent.contentRef;
   if (header === null) throw new Error("a commit intent names no header");

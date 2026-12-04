@@ -1,6 +1,10 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
+import {
+  daBondManifestAmounts,
+  SELECTED_DEPLOYMENT_PROFILE,
+} from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
   CML,
@@ -95,14 +99,31 @@ const fixture = async () => {
       ),
     }),
   };
+  const daParamsUnit = toUnit(policy, SDK.DA_PARAMS_ASSET_NAME);
+  const daParamsNode: UTxO = {
+    ...anchor,
+    assets: { ...anchor.assets, [daParamsUnit]: 1n },
+    datum: Data.to(
+      {
+        committee: "44".repeat(32),
+        committee_signers_hash: "55".repeat(32),
+        da_threshold: 1n,
+        owners: [operator],
+        update_threshold: 1n,
+      },
+      SDK.DaParamsDatum,
+    ),
+  };
   const utxosAtWithUnit = vi.fn(async (_address: string, unit: string) => [
     unit === toUnit(policy, SDK.CORRECTION_LOCK_ASSET_NAME)
       ? { ...anchor, datum: Data.to("Idle", SDK.CorrectionLockDatum) }
       : unit === toUnit(policy, SDK.SCHEDULER_ASSET_NAME)
         ? { ...anchor, datum: Data.to("NoActiveOperators", SDK.SchedulerDatum) }
-        : unit === activeUnit
-          ? activeNode
-          : anchor,
+        : unit === daParamsUnit
+          ? daParamsNode
+          : unit === activeUnit
+            ? activeNode
+            : anchor,
   ]);
   // The chain's clock, in step with the actor's polling.
   let now = 100_000;
@@ -121,7 +142,31 @@ const fixture = async () => {
   } as unknown as LucidEvolution;
   const contract = { policyId: policy, spendingScriptAddress: address };
   const deployment = {
-    manifest: { referenceScriptDeployAddress: address },
+    manifest: {
+      referenceScriptDeployAddress: address,
+      availabilityChallenge: {
+        responseClasses: {
+          smallPayloadMaxBytes: 65_536,
+          smallResponseWindowMs:
+            SELECTED_DEPLOYMENT_PROFILE.timing.da_small_response_window_ms,
+          fullPayloadMaxBytes: 67_108_864,
+          fullResponseWindowMs:
+            SELECTED_DEPLOYMENT_PROFILE.timing.da_full_response_window_ms,
+        },
+        responseGeometry: {
+          chunkByteLength: 14_020,
+          trancheByteLength: 4_194_304,
+          maxTrancheCount: 16,
+        },
+        ...daBondManifestAmounts(),
+        challengerBondLovelace: 10_000_000_000,
+        maxOpenFeeLovelace: 500_000,
+        maxPublicationFeeLovelace: 500_000,
+        maxSettlementFeeLovelace: 500_000,
+        maxCloseFeeLovelace: 1_000_000,
+        maxTimeoutFeeLovelace: 1_200_000,
+      },
+    },
     publisherLucid: lucid,
     references: new Map(
       [
@@ -129,6 +174,7 @@ const fixture = async () => {
         "stateQueueMint",
         "activeOperatorsSpend",
         "stateQueueCommitWithdraw",
+        "daVerifierWithdraw",
       ].map((name) => [name, anchor]),
     ),
     chain: {
@@ -147,16 +193,24 @@ const fixture = async () => {
       scheduler: contract,
       hubOracle: contract,
       correctionLock: contract,
+      daParamsGovernor: contract,
+      daBondPool: contract,
+      availabilityChallenge: contract,
+      daVerifier: {
+        withdrawalScript: { type: "PlutusV3", script: "" },
+        withdrawalScriptHash: policy,
+      },
     },
   } as unknown as PublishedWatcherDeployment;
   const actor = await createPublishedWatcherBlockActor({
     deployment,
     lucid,
-    daSignerConfig: {} as never,
+    signDaCommit: () => "",
   });
   const block = {
     header: { endTime: 120_000n },
     headerHash: "de".repeat(28),
+    payloadEnvelopeCbor: new Uint8Array([0x01]),
   } as PublishedWatcherBlock;
   const headerUnit = toUnit(
     policy,

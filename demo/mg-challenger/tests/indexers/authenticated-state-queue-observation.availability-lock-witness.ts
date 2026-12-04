@@ -233,7 +233,7 @@ describe("availability Timeout CorrectionLock continuation", () => {
     [
       "a fraud proof",
       lockedFor(h28("c7"), {
-        FraudProof: { fraud_proof_asset_name: `4650${"e7".repeat(28)}` },
+        FraudProof: { fraud_proof_asset_name: `00000001${"e7".repeat(28)}` },
       }),
     ],
   ] as const)("refuses to continue a lock held for %s", (_, previous) => {

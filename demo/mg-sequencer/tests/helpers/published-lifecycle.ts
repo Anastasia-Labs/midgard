@@ -2,6 +2,8 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { expect, vi } from "vitest";
 
+import { setSequencerDaPublisherOverride } from "../../src/da/da-backend.js";
+import { availabilityParametersFromManifest } from "../../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   configureEmulatorDaRuntimeManifest,
@@ -10,6 +12,7 @@ import {
   makeLucidRuntimeService,
 } from "../deposit-flow-emulator-shared.js";
 import { type ConfirmedTransactionObservation } from "./confirmed-transaction-observations.js";
+import { createEmulatorCommitteeDaPublisher } from "./emulator-committee-da-publisher.js";
 import { restorePublishedPrefix } from "./published-lifecycle.restore.js";
 
 /** Actual published deployment adapted to the existing node pipeline; it is
@@ -43,6 +46,17 @@ export const openPublishedLifecycle = async (
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(emulator.now());
   await configureEmulatorDaRuntimeManifest({ manifest });
+  setSequencerDaPublisherOverride(
+    createEmulatorCommitteeDaPublisher({
+      lucid,
+      contracts,
+      operatorSeedPhrase: accounts.operator.seedPhrase,
+      cosignerSeedPhrase: accounts.cosigner.seedPhrase,
+      responseGeometry: availabilityParametersFromManifest(
+        manifest.availabilityChallenge,
+      ).response_geometry,
+    }),
+  );
   const identity = ContractDeploymentIdentity.make({
     kind: "manifest",
     manifest,

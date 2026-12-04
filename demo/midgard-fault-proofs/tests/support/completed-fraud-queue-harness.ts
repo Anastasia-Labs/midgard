@@ -6,6 +6,7 @@ import { inspect } from "node:util";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
+  Constr,
   Data,
   Emulator,
   fromText,
@@ -49,8 +50,7 @@ export const setupCompletedFraudQueue = async ({
     type: "PlutusV3" as const,
     script: SDK.applyBlueprintParams(blueprint, "state_queue.spend.spend", [
       queuePolicy,
-      "aa".repeat(28),
-      "bb".repeat(28),
+      new Constr(0, ["bb".repeat(28)]),
       proofPolicy,
     ]),
   };

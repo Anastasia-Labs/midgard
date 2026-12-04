@@ -21,6 +21,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
 import { canonicalSlotConfigForLucid } from "../src/lucid-time.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Database } from "../src/services/database.js";
@@ -29,6 +30,7 @@ import type { ContractDeploymentIdentityValue } from "../src/services/midgard-co
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { type AtomicProtocolInitReferenceScripts } from "../src/transactions/initialization.js";
 import { deployReferenceScriptCommandProgram } from "../src/transactions/reference-scripts.ensure-reference-script-targets-program.js";
+import { createEmulatorCommitteeDaPublisher } from "./helpers/emulator-committee-da-publisher.js";
 import {
   type EmulatorState,
   emulatorState,
@@ -353,6 +355,13 @@ const bindFollower = (fixture: EmulatorFixture): EmulatorFixture => {
     contracts: fixture.contracts,
     network: "Custom",
   });
+  setSequencerDaPublisherOverride(
+    createEmulatorCommitteeDaPublisher({
+      lucid: fixture.operatorLucid,
+      contracts: fixture.contracts,
+      operatorSeedPhrase: fixture.operatorAccount.seedPhrase,
+    }),
+  );
   return fixture;
 };
 

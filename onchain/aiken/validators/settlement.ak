@@ -366,7 +366,7 @@ validator mint(hub_oracle: ScriptHash) {
         // constructor and the needed fields are read here.
         let Pair(state_queue_redeemer_constructor, state_queue_redeemer_fields)
           = builtin.un_constr_data(state_queue_redeemer_data)
-        expect state_queue_redeemer_constructor == 6
+        expect state_queue_redeemer_constructor == 5
         expect Some(header_node_key_data) = list.at(
           state_queue_redeemer_fields,
           1,

@@ -2,8 +2,9 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
-import { Effect, Schedule } from "effect";
+import { Effect, Option, Schedule } from "effect";
 
+import { resolveSequencerDaPublisher } from "../da/da-backend.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -11,7 +12,10 @@ import {
   requireLandedStateQueue,
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
-import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import {
+  ContractDeploymentIdentity,
+  MidgardContracts,
+} from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   awaitExactTransactionConfirmation,
   type TxSignError,
@@ -24,6 +28,11 @@ import {
   EXPLICIT_COMMIT_CONFIRMATION_TIMEOUT_MS,
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import { buildUnsignedCommitTx } from "./commit-block-header/build-unsigned-tx.js";
+import {
+  assembleDaPayload,
+  type DaPayloadSections,
+  encodeStoredDaPayload,
+} from "./commit-block-header/da-payload.build-da-payload-insert.js";
 import { fetchLatestCommittedBlockLocal } from "./commit-block-header/state-queue.js";
 import { makeEventCommitments } from "./commit-block-header/transition-commitments.js";
 import type { CommitPlanningNotice } from "./commit-planning-notice.js";
@@ -154,6 +163,18 @@ const fetchCommittedBlockOutRef = ({
     ),
   );
 
+const EMPTY_DA_PAYLOAD_SECTIONS: DaPayloadSections = {
+  withdrawals: [],
+  forcedTransactions: [],
+  transactions: [],
+  transactionPreimages: [],
+  forcedTransactionPreimages: [],
+  deposits: [],
+  transitionTrace: [],
+  eventToStep: [],
+  validationTraces: [],
+};
+
 /**
  * Explicit operator command helper for live fault-proof drills. The supplied
  * roots are committed through the same real state_queue, scheduler, and active
@@ -177,6 +198,9 @@ export const commitExplicitBlockHeaderProgram = (
   Effect.gen(function* () {
     const lucidService = yield* Lucid;
     const contracts = yield* MidgardContracts;
+    const deploymentIdentity = yield* Effect.serviceOption(
+      ContractDeploymentIdentity,
+    );
     const lucid = lucidService.api;
     const fetchConfig: SDKStateQueue.StateQueueFetchConfig = {
       stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
@@ -213,6 +237,67 @@ export const commitExplicitBlockHeaderProgram = (
       params.withdrawalsRoot,
       transitionCommitments,
       endTime,
+      undefined,
+      undefined,
+      ({ headerHash, header }) =>
+        Effect.gen(function* () {
+          const daPayloadCbor = yield* encodeStoredDaPayload(
+            assembleDaPayload({
+              headerHash,
+              header,
+              counts: {
+                withdrawalCount: header.withdrawalCount,
+                forcedTransactionCount: header.forcedTransactionCount,
+                l2TransactionCount: header.l2TransactionCount,
+                depositCount: header.depositCount,
+                totalEventCount: header.totalEventCount,
+                transitionStepCount: header.transitionStepCount,
+                validationTraceCount: header.validationTraceCount,
+              },
+              sections: EMPTY_DA_PAYLOAD_SECTIONS,
+            }),
+          ).pipe(
+            Effect.mapError(
+              (cause) =>
+                new SDKStateQueue.StateQueueError({
+                  message:
+                    "Failed to encode DA payload envelope for explicit block commit",
+                  cause,
+                }),
+            ),
+          );
+          const daPublisher = yield* Effect.tryPromise({
+            try: () =>
+              resolveSequencerDaPublisher({
+                contracts,
+                ...(Option.isSome(deploymentIdentity)
+                  ? { deploymentIdentity: deploymentIdentity.value }
+                  : {}),
+                hubOraclePolicyId: contracts.hubOracle.policyId,
+                lucid,
+              }),
+            catch: (cause) =>
+              new SDKStateQueue.StateQueueError({
+                message:
+                  "Failed to resolve DA publisher for explicit block commit",
+                cause,
+              }),
+          });
+          const daCommitProof = yield* Effect.tryPromise({
+            try: () =>
+              daPublisher.publish({
+                headerHash,
+                payloadEnvelopeCbor: daPayloadCbor,
+              }),
+            catch: (cause) =>
+              new SDKStateQueue.StateQueueError({
+                message:
+                  "Failed to publish DA payload for explicit block commit",
+                cause,
+              }),
+          });
+          return { daCommitProof, daPayloadCbor };
+        }),
     );
     if ("dueWork" in explicitBuildResult) {
       return yield* Effect.fail(

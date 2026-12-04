@@ -209,7 +209,6 @@ describe(
       expect(await shownOwn(globals)).toEqual({
         status: Journals.OwnBlockStatus.Landed,
         da: false,
-        outbox: { peers: 0, announcements: 0 },
         withdrawal: { status: WithdrawalsDB.Status.Awaiting, header: null },
       });
 

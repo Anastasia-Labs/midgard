@@ -377,5 +377,5 @@ it("waits for exact retained DA reconciliation before constructing replacement w
   expect(newTx).not.toHaveBeenCalled();
   expect(
     read.mock.calls.filter(([, unit]) => unit === stateQueueUnit),
-  ).toHaveLength(3);
+  ).toHaveLength(1);
 });

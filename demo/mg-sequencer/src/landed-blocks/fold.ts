@@ -221,16 +221,34 @@ export const settleMerges = <R>(
           links.get(root.headerHash)?.merge?.outRef !== point.outRef);
       if (stale) {
         const walked = yield* history;
-        // Every retained fold is the root or its ancestor: the root's merge
-        // is no earlier than theirs, so it bounds an unknown one from above.
-        const points = new Map(
-          [...links.keys()].map((hash) => [
-            hash,
+        // Walk from the live root back through its retained ancestors so a
+        // fold whose merge history was already pruned keeps its recorded merge
+        // point instead of moving forward to `point`, and an ancestor's merge
+        // slot is bounded from above by its descendant's (keeping prune
+        // prefix-monotone).
+        const points = new Map<string, MergePoint>();
+        let bound = point;
+        for (
+          let hash: string | undefined = root.headerHash;
+          hash !== undefined && !points.has(hash);
+
+        ) {
+          const link = links.get(hash);
+          if (link === undefined) break;
+          const candidate =
             hash === root.headerHash
               ? point
-              : (walked.roots.get(hash) ?? point),
-          ]),
-        );
+              : (walked.roots.get(hash) ?? link.merge ?? bound);
+          const resolved = candidate.slot <= bound.slot ? candidate : bound;
+          points.set(hash, resolved);
+          bound = resolved;
+          hash = link.parentHeaderHash;
+        }
+        for (const [hash, link] of links) {
+          if (points.has(hash)) continue;
+          const candidate = walked.roots.get(hash) ?? link.merge ?? bound;
+          points.set(hash, candidate.slot <= bound.slot ? candidate : bound);
+        }
         yield* viewChecked(ports, view, setMergePoints(points));
       }
     }

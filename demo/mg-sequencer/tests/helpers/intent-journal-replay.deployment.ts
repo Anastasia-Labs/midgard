@@ -33,7 +33,6 @@ const DEPLOYMENT = ["reference_funding", "reference_publication"] as const;
 export const TO_MERGED_BLOCK: readonly NodeIntentFamily[] = [
   "scheduler_refresh",
   "commit",
-  "attest",
   "merge",
 ];
 

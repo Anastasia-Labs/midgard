@@ -38,6 +38,14 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
       blocks: [b0.header, b1.header, b2.header],
       newestRoot: b2.header.utxosRoot as string | undefined,
     };
+    const availabilityAuthority = () => ({
+      deploymentIdentity: "c7".repeat(28),
+      responseGeometry: SDKDa.availabilityResponseGeometry({
+        chunkByteLength: 4096,
+        trancheByteLength: 64 * 1024,
+        maxTrancheCount: 1024,
+      }),
+    });
     const follower: WatcherFollowerReplaySource = {
       epoch: () => 0,
       headerAt: async (headerHash) =>
@@ -53,10 +61,24 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      daBinding: async () => ({
-        daCommitment: "00".repeat(32),
-        availabilityChallenge: null,
-      }),
+      daBinding: async (headerHash) => {
+        const block = chain.blocks.find(
+          (entry) => entry.headerHash === headerHash,
+        );
+        if (block === undefined) {
+          return { daCommitment: "00".repeat(32), availabilityChallenge: null };
+        }
+        return {
+          daCommitment: SDKDa.daAvailabilityCommitmentHash(
+            SDKDa.buildDaAvailabilityCommitment({
+              ...availabilityAuthority(),
+              headerHash,
+              payload: block.payloadEnvelopeCbor,
+            }),
+          ),
+          availabilityChallenge: null,
+        };
+      },
       checkpointDurable: () => undefined,
       close: () => undefined,
     };

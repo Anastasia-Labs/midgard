@@ -110,7 +110,12 @@ export const stagePublishedDepositTrace = async (
     lucid,
     ...(attachedStack === undefined
       ? { daSignerConfig }
-      : { sharedScheduler: attachedTraceShiftWork(attachedStack) }),
+      : {
+          sharedScheduler: attachedTraceShiftWork(attachedStack),
+          ...(attachedStack.signDaCommit === undefined
+            ? {}
+            : { signDaCommit: attachedStack.signDaCommit }),
+        }),
     onStage,
   });
   const onboardOperator = () => actor.onboardOperator();

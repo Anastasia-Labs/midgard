@@ -123,8 +123,17 @@ const scene = async () => {
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         };
       },
-      daBinding: async () => ({
-        daCommitment: "00".repeat(32),
+      daBinding: async (headerHash) => ({
+        daCommitment:
+          headerHash === block.headerHash
+            ? SDKDa.daAvailabilityCommitmentHash(
+                SDKDa.buildDaAvailabilityCommitment({
+                  ...availabilityAuthority(),
+                  headerHash,
+                  payload: block.payloadEnvelopeCbor,
+                }),
+              )
+            : "00".repeat(32),
         availabilityChallenge: null,
       }),
       checkpointDurable: () => undefined,

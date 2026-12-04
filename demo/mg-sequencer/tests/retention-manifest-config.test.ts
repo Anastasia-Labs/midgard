@@ -14,7 +14,7 @@ const manifestDeclaring = (retentionDays: number) =>
       requiredBondLovelace: "900000000",
       slashingPenaltyLovelace: "500000000",
     },
-    da: { transportProfile: { retentionDays } },
+    da: { scheme: "committee-v1", transportProfile: { retentionDays } },
   }) as unknown as DeploymentManifest;
 
 const CONFIG = {

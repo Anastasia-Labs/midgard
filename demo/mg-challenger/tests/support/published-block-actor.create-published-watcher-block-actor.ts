@@ -54,6 +54,7 @@ export const createPublishedWatcherBlockActor = async ({
   deployment,
   lucid,
   daSignerConfig,
+  signDaCommit,
   readConfirmedTransaction,
   readHeaderConsumptions,
   sharedScheduler,
@@ -61,8 +62,13 @@ export const createPublishedWatcherBlockActor = async ({
 }: {
   deployment: PublishedWatcherActorDeployment;
   lucid: LucidEvolution;
-  /** The committee keys `attest` signs with; absent where a committee attests. */
+  /** The committee keys `commit` signs with; absent where a committee signs. */
   daSignerConfig?: DaLocalSignerConfig;
+  /** External committee commit-signing callback for attached-stack fixtures. */
+  signDaCommit?: (
+    message: Uint8Array,
+    committee: SDK.DaParamsDatum["committee"],
+  ) => Promise<string> | string;
   readConfirmedTransaction?: (txHash: string) => Promise<{ cbor: string }>;
   /** Indexed spends of outputs carrying a unit; hints the reconciliation authenticates. */
   readHeaderConsumptions?: (
@@ -401,9 +407,10 @@ export const createPublishedWatcherBlockActor = async ({
       headerHash: block.headerHash,
       payload:
         "payloadEnvelopeCbor" in block &&
-        block.payloadEnvelopeCbor instanceof Uint8Array
+        block.payloadEnvelopeCbor instanceof Uint8Array &&
+        block.payloadEnvelopeCbor.length > 0
           ? block.payloadEnvelopeCbor
-          : new Uint8Array(),
+          : new Uint8Array([0x01]),
       responseGeometry: availabilityParameters.response_geometry,
     });
     const daCommitmentHex = SDK.daAvailabilityCommitmentHash(
@@ -412,24 +419,10 @@ export const createPublishedWatcherBlockActor = async ({
     const message = SDK.daAvailabilityAttestationMessage(
       availabilityCommitment,
     );
-    const signaturesHex = daLocalSigners(requireDaSignerConfig(daSignerConfig))
-      .map((signer) => {
-        const signerIndex = committeeSignerIndex(
-          daParamsDatum.committee,
-          signer.verificationKeyHex,
-        );
-        if (signerIndex === null)
-          throw new Error(
-            "Fixture signer is absent from the deployed DA committee",
-          );
-        return { signerIndex, signatureHex: signer.sign(message) };
-      })
-      .sort((a, b) => a.signerIndex - b.signerIndex)
-      .map(
-        ({ signerIndex, signatureHex }) =>
-          signerIndex.toString(16).padStart(2, "0") + signatureHex,
-      )
-      .join("");
+    const signaturesHex = await (signDaCommit ?? defaultSignDaCommit)(
+      message,
+      daParamsDatum.committee,
+    );
     const daCommitProof: SDK.DaCommitProof = {
       scheme: "committee-v1",
       daCommitment: Buffer.from(daCommitmentHex, "hex"),
@@ -657,11 +650,34 @@ export const createPublishedWatcherBlockActor = async ({
     // Under pre-commit DA, CommitBlockHeader already attached da_commitment.
     return { kind: "attested", txHash: output.txHash };
   };
+  const defaultSignDaCommit = (
+    message: Uint8Array,
+    committee: SDK.DaParamsDatum["committee"],
+  ): string =>
+    daLocalSigners(requireDaSignerConfig(daSignerConfig))
+      .map((signer) => {
+        const signerIndex = committeeSignerIndex(
+          committee,
+          signer.verificationKeyHex,
+        );
+        if (signerIndex === null)
+          throw new Error(
+            "Fixture signer is absent from the deployed DA committee",
+          );
+        return { signerIndex, signatureHex: signer.sign(message) };
+      })
+      .sort((a, b) => a.signerIndex - b.signerIndex)
+      .map(
+        ({ signerIndex, signatureHex }) =>
+          signerIndex.toString(16).padStart(2, "0") + signatureHex,
+      )
+      .join("");
   return {
     address,
     operatorVkey,
     operatorActive,
     onboardOperator,
+    signDaCommit: defaultSignDaCommit,
     commit,
     attest,
     awaitConfirmed,

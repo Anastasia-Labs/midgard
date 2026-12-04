@@ -66,6 +66,7 @@ import { absorbConfirmedDepositToReserveProgram } from "../src/commands/reserve-
 import { buildTransferTx } from "../src/commands/transfer-build-core.build-terminal-drain-tx.js";
 import { utxosProgram } from "../src/commands/utxos.js";
 import { withdrawalStatusProgram } from "../src/commands/withdrawal-status.js";
+import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
 import { fullScanCounter as confirmedLedgerFullScanCounter } from "../src/database/confirmedLedger.js";
 import {
   DaPayloadsDB,
@@ -228,30 +229,21 @@ for (const [name, value] of [
 }
 
 export const EMULATOR_DA_PRODUCER_PEER_ID =
-  "12D3KooWKf1kXPQFRZ6SR6WQF1Z7gqDRUjUe7S4hSm8LRmSk5kvA";
+  "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEp";
 
 export const EMULATOR_DA_COMMITTEE_PEER_ID =
   "12D3KooWJzVqLz7QpLdfW6M5G2X1L8L6GQ9QJ3uCHZP8X8J6BC8u";
 
 export const EMULATOR_DA_SECOND_COMMITTEE_PEER_ID =
-  "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEp";
+  "12D3KooWKf1kXPQFRZ6SR6WQF1Z7gqDRUjUe7S4hSm8LRmSk5kvA";
 
 export const EMULATOR_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
 
 export const TEST_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
 
-/**
- * Dev/emulator DA cosigner seed.
- *
- * The emulator's DA params carry a 2-of-2 committee (the governed floor for two
- * members), so an attestation needs two genuine signatures. There is
- * no committee peer in the emulator, so the harness holds the second key itself
- * and passes it as `DA_COSIGNER_SEED_PHRASE`; the node then signs once per
- * locally held key. The same seed must reach both the bootstrap that writes the
- * committee and the node config that attests against it.
- */
-export const EMULATOR_DA_COSIGNER_SEED_PHRASE =
-  "second salad helmet humble left noise inform person swamp surround twice animal fitness sing laundry saddle stove guess cabin rural kidney reject oil fee";
+import { EMULATOR_DA_COSIGNER_SEED_PHRASE } from "./helpers/emulator-committee-da-publisher.js";
+
+export { EMULATOR_DA_COSIGNER_SEED_PHRASE };
 
 export const TEST_DA_PRODUCER_PEER_ID =
   "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEp";
@@ -1306,6 +1298,7 @@ export const configureEmulatorDaRuntimeManifest = async (published?: {
   vi.stubEnv("DA_LIBP2P_PRIVATE_KEY_SOURCE", EMULATOR_DA_PRIVATE_KEY_SOURCE);
 };
 afterEach(async () => {
+  setSequencerDaPublisherOverride(undefined);
   vi.useRealTimers();
   if (activeRuntimePaths !== null) {
     await cleanupRuntimePaths(activeRuntimePaths);

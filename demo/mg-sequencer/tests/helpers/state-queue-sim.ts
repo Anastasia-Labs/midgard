@@ -202,11 +202,20 @@ const queueTraffic =
         () => (stats.appends += 1),
       );
     }
-    const unattested = nodes.filter(
-      (node) => node.status !== null && "Challenged" in node.status,
+    const updatable = nodes.filter(
+      (node) => node.status === null || "Challenged" in node.status,
     );
-    if (roll < 0.7 && unattested.length > 0) {
-      const node = rng.pick(unattested);
+    if (roll < 0.7 && updatable.length > 0) {
+      const node = rng.pick(updatable);
+      const nextStatus =
+        node.status === null
+          ? { Challenged: { challenge_asset_name: hex32(nonce) } }
+          : {
+              daCommitment: hex32(nonce),
+              availabilityChallenge: {
+                Published: { terminal_commitment: hex32(nonce) },
+              } as const,
+            };
       return spend(
         [node],
         {
@@ -214,11 +223,7 @@ const queueTraffic =
           outputs: [
             queueOutput(
               node.assetName,
-              nodeDatum(
-                node.header!,
-                { Attested: { commitment_hash: hex32(nonce) } },
-                node.link,
-              ),
+              nodeDatum(node.header!, nextStatus, node.link),
             ),
           ],
           nonce,

@@ -279,17 +279,26 @@ export const landedBlocksTraffic = (
       });
     }
     if (nodes.length === 0) return [];
-    const unattested = nodes.filter(
-      (node) => node.status !== null && "Challenged" in node.status,
+    const updatable = nodes.filter(
+      (node) => node.status === null || "Challenged" in node.status,
     );
     const head = nodes[0]!;
     const mergeable =
       (head.status === null || "Published" in head.status) &&
       registry.get(head.key!)?.bad !== true;
-    if (roll < 0.65 && unattested.length > 0 && !(mergeHeavy && mergeable)) {
-      // The oldest first half the time, so heads attest and merge.
+    if (roll < 0.65 && updatable.length > 0 && !(mergeHeavy && mergeable)) {
+      // The oldest first half the time, so challenged heads publish and merge.
       const node =
-        mergeHeavy || rng.chance(0.5) ? unattested[0]! : rng.pick(unattested);
+        mergeHeavy || rng.chance(0.5) ? updatable[0]! : rng.pick(updatable);
+      const nextStatus =
+        node.status === null
+          ? { Challenged: { challenge_asset_name: hex32(nonce) } }
+          : {
+              daCommitment: hex32(nonce),
+              availabilityChallenge: {
+                Published: { terminal_commitment: hex32(nonce) },
+              } as const,
+            };
       return spend(
         [node],
         {
@@ -297,11 +306,7 @@ export const landedBlocksTraffic = (
           outputs: [
             queueOutput(
               node.assetName,
-              nodeDatum(
-                node.header!,
-                { Attested: { commitment_hash: hex32(nonce) } },
-                node.link,
-              ),
+              nodeDatum(node.header!, nextStatus, node.link),
             ),
           ],
           nonce,

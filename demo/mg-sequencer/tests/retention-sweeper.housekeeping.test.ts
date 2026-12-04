@@ -176,7 +176,10 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
         Effect.provideService(ContractDeploymentIdentity, {
           hubOraclePolicyId: DEPLOYMENT,
           manifest: {
-            da: { transportProfile: { retentionDays: MANIFEST_DAYS } },
+            da: {
+              scheme: "committee-v1",
+              transportProfile: { retentionDays: MANIFEST_DAYS },
+            },
           },
         } as never),
         Effect.provide(Globals.Default),

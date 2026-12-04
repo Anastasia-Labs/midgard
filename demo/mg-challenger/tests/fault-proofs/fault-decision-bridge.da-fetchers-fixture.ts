@@ -59,6 +59,14 @@ export const replayKeeper = async (
 ) => {
   const store = createLedgerStore(createMemoryLedgerStorage());
   await store.admit(chain.base, chain.baseRoot);
+  const availabilityAuthority = () => ({
+    deploymentIdentity: "c7".repeat(28),
+    responseGeometry: SDKDa.availabilityResponseGeometry({
+      chunkByteLength: 4096,
+      trancheByteLength: 64 * 1024,
+      maxTrancheCount: 1024,
+    }),
+  });
   return createWatcherReplayedLedger({
     verifiedHead: memoryVerifiedHead(),
     follower: {
@@ -80,23 +88,30 @@ export const replayKeeper = async (
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      daBinding: async () => ({
-        daCommitment: "00".repeat(32),
-        availabilityChallenge: null,
-      }),
+      daBinding: async (headerHash) => {
+        const block = [...chain.blocks, ...chain.forks].find(
+          (entry) => entry.headerHash === headerHash,
+        );
+        if (block === undefined) {
+          return { daCommitment: "00".repeat(32), availabilityChallenge: null };
+        }
+        return {
+          daCommitment: SDKDa.daAvailabilityCommitmentHash(
+            SDKDa.buildDaAvailabilityCommitment({
+              ...availabilityAuthority(),
+              headerHash,
+              payload: block.payloadEnvelopeCbor,
+            }),
+          ),
+          availabilityChallenge: null,
+        };
+      },
       checkpointDurable: () => undefined,
       close: () => undefined,
     },
     l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     store,
-    availabilityAuthority: () => ({
-      deploymentIdentity: "c7".repeat(28),
-      responseGeometry: SDKDa.availabilityResponseGeometry({
-        chunkByteLength: 4096,
-        trancheByteLength: 64 * 1024,
-        maxTrancheCount: 1024,
-      }),
-    }),
+    availabilityAuthority,
   });
 };
 

@@ -320,7 +320,6 @@ describe(
         if (record === undefined) throw new Error("Missing challenge record");
         expect(opened.status).toEqual({
           Challenged: {
-            commitment_hash: SDK.daAvailabilityCommitmentHash(commitment),
             challenge_asset_name: record.challenge_asset_name,
           },
         });

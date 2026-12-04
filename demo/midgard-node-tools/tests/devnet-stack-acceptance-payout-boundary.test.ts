@@ -127,6 +127,7 @@ const setup = () => {
   );
   controls.manifest.mockReturnValue({
     network: "Custom",
+    da: { scheme: "committee-v1" },
     contracts: {
       hubOracleMint: { scriptHash: "33".repeat(28) },
       withdrawalMint: { scriptHash: fixture.config.withdrawalPolicyId },

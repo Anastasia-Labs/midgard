@@ -244,7 +244,7 @@ describe("midgard contracts registry", () => {
     {
       title: "state_queue.spend.spend",
       mutation: "extra",
-      error: /declares 5 parameter/,
+      error: /declares 4 parameter/,
     },
     {
       title: "state_queue_yields.merge.withdraw",
