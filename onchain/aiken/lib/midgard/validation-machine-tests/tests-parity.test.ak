@@ -1245,7 +1245,7 @@ test phase_a_payload_binding_matches_full_binding(
 
 /// The split proves the original item predicate over honest and substituted
 /// successor roots and coordinates; neither yield alone supplies binding.
-test phase_a_item_split_equals_original(choice via fuzz.int_between(0, 7)) {
+fn phase_a_item_split_equals_original_at(choice: Int) -> Bool {
   let base = empty_v1_transaction()
   let script = MidgardVersionedScript {
     language: NativeCardanoScript,
@@ -1351,9 +1351,13 @@ test phase_a_item_split_equals_original(choice via fuzz.int_between(0, 7)) {
   }
 }
 
+test phase_a_item_split_equals_original() {
+  list.all(list.range(0, 7), phase_a_item_split_equals_original_at)
+}
+
 /// Structural routing permits bounded self steps and the native continuation
 /// round trip; semantic predicates still authenticate the exact controls.
-test structural_bounded_phase_routes(choice via fuzz.int_between(0, 7)) {
+fn structural_bounded_phase_routes_at(choice: Int) -> Bool {
   let Pair(base, work_witness_cbor) = phase_a_native_step_fixture(
     empty_v1_transaction(),
   )
@@ -1401,6 +1405,10 @@ test structural_bounded_phase_routes(choice via fuzz.int_between(0, 7)) {
       claimed_successor: post,
     },
   ) == ( choice < 5 )
+}
+
+test structural_bounded_phase_routes() {
+  list.all(list.range(0, 7), structural_bounded_phase_routes_at)
 }
 
 test encode_resolve_inputs_initial_equals_generic_none(

@@ -6,7 +6,6 @@
     "deployment:check": "node scripts/deployment-profiles.mjs check",
     "deployment:build": "node scripts/deployment-profiles.mjs build",
     "build": "node scripts/deployment-profiles.mjs check && pnpm -r --if-present --workspace-concurrency=4 run build",
-    "bench:aiken:native-tx-decoders": "node ../onchain/aiken/scripts/native-tx-decoder-benchmark-report.mjs",
     "lint": "node scripts/lint-by-package.mjs",
     "lint:fix": "node scripts/lint-by-package.mjs --fix",
     "typecheck": "pnpm -r --if-present --workspace-concurrency=4 run typecheck",

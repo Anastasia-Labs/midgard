@@ -29,12 +29,10 @@
 use aiken/builtin
 use aiken/cbor
 use aiken/merkle_patricia_forestry as mpf
-use aiken/primitive/bytearray
 use cardano/address.{Address}
 use cardano/assets
 use cardano/transaction.{InlineDatum, Input, NoDatum, Output, OutputReference}
 use env
-use midgard/common/utils
 use midgard/event_history/order_facts
 use midgard/event_history/proof_fixture as history
 use midgard/forced_submission_fixture as forced_fixture
@@ -64,8 +62,6 @@ const h32_b =
 
 const h64_a =
   #"33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"
-
-const fraud_category_id = #"00000004"
 
 const zero_hash =
   #"0000000000000000000000000000000000000000000000000000000000000000"
@@ -142,24 +138,6 @@ fn base_header() -> ledger_state.HeaderV1 {
     operator_vkey: h28_a,
     protocol_version: ledger_state.protocol_version_v1,
   }
-}
-
-fn prove(
-  header: ledger_state.HeaderV1,
-  fault: proof.TransitionFault,
-) -> proof.TransitionFaultProof {
-  let header_data: Data = header
-  proof.TransitionFaultProof {
-    challenged_header_hash: utils.serialise_and_hash_28(header_data),
-    header,
-    fault,
-  }
-}
-
-fn asset_name_for(header: ledger_state.HeaderV1) -> ByteArray {
-  let header_data: Data = header
-  fraud_category_id
-    |> bytearray.concat(utils.serialise_and_hash_28(header_data))
 }
 
 fn empty_non_membership(
@@ -359,19 +337,16 @@ fn omitted_due_withdrawal_is_valid(
   non_membership_key: ledger_state.WithdrawalId,
 ) -> Bool {
   let header = base_header()
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueWithdrawal {
-          source_non_membership: empty_non_membership(
-            non_membership_domain,
-            non_membership_key,
-          ),
-        },
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueWithdrawal {
+        source_non_membership: empty_non_membership(
+          non_membership_domain,
+          non_membership_key,
+        ),
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -393,14 +368,11 @@ fn out_of_window_withdrawal_is_valid(inclusion_time: Int) -> Bool {
     withdrawals_root: source_membership.root,
     withdrawal_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowWithdrawal { source_membership },
-      },
-    ),
-    asset_name_for(header),
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowWithdrawal { source_membership },
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -414,22 +386,19 @@ fn out_of_window_withdrawal_is_valid(inclusion_time: Int) -> Bool {
 /// `forced_transactions_root` omits it.
 fn omitted_due_forced_is_valid(inclusion_time: Int) -> Bool {
   let header = base_header()
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name,
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_non_membership: empty_non_membership(
-            transition_trace.ForcedTransactionsV1RootDomain,
-            out_ref(0),
-          ),
-        },
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name,
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_non_membership: empty_non_membership(
+          transition_trace.ForcedTransactionsV1RootDomain,
+          out_ref(0),
+        ),
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(header, [tx_order_reference_input(inclusion_time)]),
   )
@@ -447,19 +416,16 @@ fn out_of_window_forced_is_valid(inclusion_time: Int) -> Bool {
     forced_transactions_root: source_membership.root,
     forced_transaction_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name,
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_membership,
-        },
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name,
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_membership,
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(header, [tx_order_reference_input(inclusion_time)]),
   )

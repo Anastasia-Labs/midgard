@@ -15,7 +15,6 @@
 
 use aiken/builtin
 use aiken/collection/list
-use aiken/fuzz
 use midgard/fraud_proofs/native_tx/compact.{
   decode_native_tx_compact_v1, encode_native_tx_body_compact,
   encode_native_tx_compact_v1, native_tx_id_for_version,
@@ -37,8 +36,8 @@ use midgard/fraud_proofs/native_tx/transaction.{
   midgard_transaction_to_compact,
 }
 use midgard/fraud_proofs/native_tx/types.{
-  MidgardRedeemerPurpose, MidgardRedeemerWitness, MintRedeemer, NativeTxCompact,
-  ReceiveRedeemer, RewardRedeemer, SpendRedeemer,
+  MidgardRedeemerPurpose, MidgardRedeemerWitness, MintRedeemer, ReceiveRedeemer,
+  RewardRedeemer, SpendRedeemer,
 }
 
 const high_cardinality_tx_cbor =
@@ -95,77 +94,6 @@ const high_cardinality_required_signers_hash =
 const high_cardinality_mint_hash =
   #"5a48617d15087f86854e24532572be6fffeb8c4fdd27b8ee1df5647471da21b1"
 
-fn sample_high_cardinality_tx_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_tx_cbor)
-}
-
-fn sample_high_cardinality_compact_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_compact_cbor)
-}
-
-fn sample_high_cardinality_compact_fixture(
-  _size: Int,
-) -> Fuzzer<Pair<NativeTxCompact, ByteArray>> {
-  fuzz.constant(
-    Pair(
-      decode_native_tx_compact_v1(high_cardinality_compact_cbor),
-      high_cardinality_compact_cbor,
-    ),
-  )
-}
-
-fn sample_high_cardinality_spend_inputs_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_spend_inputs_preimage_cbor)
-}
-
-fn sample_high_cardinality_reference_inputs_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_reference_inputs_preimage_cbor)
-}
-
-fn sample_high_cardinality_outputs_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_outputs_preimage_cbor)
-}
-
-fn sample_high_cardinality_required_observers_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_required_observers_preimage_cbor)
-}
-
-fn sample_high_cardinality_required_signers_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_required_signers_preimage_cbor)
-}
-
-fn sample_high_cardinality_mint_preimage_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_mint_preimage_cbor)
-}
-
-fn sample_high_cardinality_addr_wits_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_addr_wits_preimage_cbor)
-}
-
-fn sample_high_cardinality_script_wits_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_script_wits_preimage_cbor)
-}
-
-fn sample_high_cardinality_redeemer_wits_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(high_cardinality_redeemer_wits_preimage_cbor)
-}
-
 fn redeemer_purpose_tag(purpose: MidgardRedeemerPurpose) -> Int {
   when purpose is {
     SpendRedeemer -> 0
@@ -185,115 +113,6 @@ fn redeemer_pointer_tags(
           Pair(redeemer_purpose_tag(redeemer.purpose), redeemer.index)
         },
       )
-}
-
-bench high_cardinality_decode_midgard_transaction_bench(
-  tx_cbor: ByteArray via sample_high_cardinality_tx_cbor,
-) {
-  let decoded = decode_midgard_transaction_v1(tx_cbor)
-  and {
-    decoded.version == 1,
-    list.length(decoded.body.inputs) == 8,
-    list.length(decoded.body.reference_inputs) == 4,
-    list.length(decoded.body.outputs) == 12,
-    list.length(decoded.witness_set.redeemer_tx_wits) == 13,
-  }
-}
-
-bench high_cardinality_decode_native_tx_compact_bench(
-  compact_cbor: ByteArray via sample_high_cardinality_compact_cbor,
-) {
-  let compact = decode_native_tx_compact_v1(compact_cbor)
-  compact.validity_code == 0
-}
-
-bench high_cardinality_verify_native_tx_compact_reencode_bench(
-  fixture: Pair<NativeTxCompact, ByteArray> via sample_high_cardinality_compact_fixture,
-) {
-  let Pair(compact, compact_cbor) = fixture
-  let verified = verify_native_tx_compact_v1(
-    high_cardinality_tx_id,
-    compact,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench high_cardinality_verify_native_tx_compact_cbor_bench(
-  compact_cbor: ByteArray via sample_high_cardinality_compact_cbor,
-) {
-  let verified = verify_native_tx_compact_cbor_v1(
-    high_cardinality_tx_id,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench high_cardinality_decode_then_verify_native_tx_compact_reencode_bench(
-  compact_cbor: ByteArray via sample_high_cardinality_compact_cbor,
-) {
-  let compact = decode_native_tx_compact_v1(compact_cbor)
-  let verified = verify_native_tx_compact_v1(
-    high_cardinality_tx_id,
-    compact,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench high_cardinality_decode_spend_inputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_spend_inputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_inputs_preimage_cbor(preimage_cbor)) == 8
-}
-
-bench high_cardinality_decode_reference_inputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_reference_inputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_inputs_preimage_cbor(preimage_cbor)) == 4
-}
-
-bench high_cardinality_decode_outputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_outputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_outputs_preimage_cbor(preimage_cbor)) == 12
-}
-
-bench high_cardinality_decode_required_observers_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_required_observers_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_byte_list_preimage_cbor(preimage_cbor)) == 2
-}
-
-bench high_cardinality_decode_required_signers_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_required_signers_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_byte_list_preimage_cbor(preimage_cbor)) == 1
-}
-
-bench high_cardinality_decode_mint_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_mint_preimage_cbor,
-) {
-  let mint = decode_midgard_tx_mint_preimage_cbor(preimage_cbor)
-  list.length(builtin.un_map_data(mint)) == 6
-}
-
-bench high_cardinality_decode_address_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_addr_wits_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_address_witnesses_preimage_cbor(preimage_cbor)) == 1
-}
-
-bench high_cardinality_decode_script_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_script_wits_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_script_witnesses_preimage_cbor(preimage_cbor)) == 13
-}
-
-bench high_cardinality_decode_redeemer_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_high_cardinality_redeemer_wits_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_redeemer_witnesses_preimage_cbor(preimage_cbor)) == 13
 }
 
 test high_cardinality_lucid_midgard_native_tx_decodes() {

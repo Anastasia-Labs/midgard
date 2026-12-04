@@ -457,7 +457,7 @@ validator spend(
 /// helper proves that its selected redeemer names the exact queue input and
 /// continuation being spent here. Only the two status-updating arms (open and
 /// close) are admitted. Timeout removes queue structure and is therefore
-/// excluded; attestation is applied by the DA attestation policy.
+/// excluded; availability is attested at commit by the DA verifier withdrawal.
 pub fn availability_status_update_is_authorized_v1(
   redeemers: List<Pair<ScriptPurpose, Data>>,
   availability_policy_id: PolicyId,

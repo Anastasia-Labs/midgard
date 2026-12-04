@@ -2,7 +2,6 @@ use aiken/builtin
 use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/compact
-use midgard/fraud_proofs/native_tx/transaction
 
 const canonical: ByteArray =
   #"83018c4180418041801720181841804180418058201111111111111111111111111111111111111111111111111111111111111111582022222222222222222222222222222222222222222222222222222222222222220183418041804180"
@@ -23,11 +22,8 @@ const tx_id: ByteArray =
 
 test forced_source_golden_vectors() {
   let decoded = compact.decode_forced_tx_compact_v1(compact)
-  let full = transaction.decode_submitted_forced_transaction_v1(canonical)
   and {
     compact.encode_forced_tx_compact_v1(decoded) == compact,
-    transaction.encode_submitted_forced_transaction_v1(full) == canonical,
-    transaction.submitted_forced_transaction_to_compact(full) == decoded,
     compact.forced_tx_proof_commitment_v1(compact, witness, lengths) == commitment,
     bytearray.length(
       compact.encode_native_tx_proof_source_v1(compact, witness, lengths),

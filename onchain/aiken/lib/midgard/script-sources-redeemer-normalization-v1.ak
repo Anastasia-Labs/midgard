@@ -62,9 +62,6 @@ pub const invalid_family: Int = 9
 pub const envelope_domain: ByteArray =
   #"4d696467617264536372697074536f757263657352656465656d6572456e76656c6f70655631"
 
-pub const traversal_normalized_domain: ByteArray =
-  #"4d696467617264536372697074536f757263657354726176657273616c4e6f726d616c697a65645631"
-
 pub const outer_normalized_domain: ByteArray =
   #"4d696467617264536372697074536f75726365734f757465724e6f726d616c697a65645631"
 
@@ -118,48 +115,6 @@ pub type PreparedScriptSourcesRedeemerEnvelopeV1 {
   semantic_executor_script_hash: ScriptHash,
   settlement_script_hash: ScriptHash,
   envelope_commitment: ByteArray,
-}
-
-/// The first fifteen outer item-control fields. Stage 1 authenticates their
-/// origin and action binding but deliberately does not trust their semantics.
-pub type UnvalidatedRedeemerItemOuterFieldsV1 {
-  version: Int,
-  mode: Int,
-  stage: Int,
-  item_index: Int,
-  item_count: Int,
-  total_length: Int,
-  item_commitment: ByteArray,
-  expected_purpose_tag: Int,
-  expected_pointer_index: Int,
-  purpose_tag: Int,
-  pointer_index: Int,
-  data_offset: Int,
-  data_length: Int,
-  execution_memory: Int,
-  execution_steps: Int,
-}
-
-pub type TraversalNormalizedScriptSourcesRedeemerActionV1 {
-  version: Int,
-  domain: ByteArray,
-  deployment_id: ByteArray,
-  base_provenance_identity: ByteArray,
-  envelope_binder_script_hash: ScriptHash,
-  traversal_normalizer_script_hash: ScriptHash,
-  outer_normalizer_script_hash: ScriptHash,
-  semantic_executor_script_hash: ScriptHash,
-  settlement_script_hash: ScriptHash,
-  action_family: Int,
-  canonical_action_hash: ByteArray,
-  authenticated_traversal_action_identity: ByteArray,
-  current_pending_item_control_hash: ByteArray,
-  expected_next_item_control_hash: ByteArray,
-  redeemer_count: Int,
-  redeemer_total_count: Int,
-  unvalidated_outer_fields: UnvalidatedRedeemerItemOuterFieldsV1,
-  validated_traversal_control: cek_data_traverse_v1.DataTraverseControlV1,
-  checked_traversal_control_cbor: ByteArray,
 }
 
 pub type FamilyTraversalSerializationTemplateV1 {
@@ -366,38 +321,6 @@ pub fn canonical_action_hash_v1(
   )
 }
 
-pub fn action_matches_family_v1(
-  action: cek_data_traverse_v1.DataTraverseActionV1,
-  action_family: Int,
-) -> Bool {
-  when action is {
-    cek_data_traverse_v1.FoldMap { .. } -> action_family == fold_map_family
-    cek_data_traverse_v1.FinalizeFrame { .. } ->
-      action_family == finalize_frame_family
-    cek_data_traverse_v1.HeadScalar -> action_family == head_family
-    cek_data_traverse_v1.HeadSequence -> action_family == head_family
-    cek_data_traverse_v1.HeadMap -> action_family == head_family
-    cek_data_traverse_v1.HeadLargeConstructor -> action_family == head_family
-    cek_data_traverse_v1.AttachScalar { .. } ->
-      action_family == attach_scalar_family
-    cek_data_traverse_v1.FoldList { .. } -> action_family == fold_list_family
-    cek_data_traverse_v1.NoAction -> action_family == advance_family
-  }
-}
-
-pub fn narrow_action_is_bound_v1(
-  current_item_control_data: Data,
-  traversal_action: cek_data_traverse_v1.DataTraverseActionV1,
-  expected_action_family: Int,
-  expected_action_hash: ByteArray,
-) -> Bool {
-  let traversal_action_data: Data = traversal_action
-  and {
-    action_matches_family_v1(traversal_action, expected_action_family),
-    narrow_preimage_hash_v1(current_item_control_data, traversal_action_data) == expected_action_hash,
-  }
-}
-
 pub fn traversal_action_identity_v1(
   traversal_action: cek_data_traverse_v1.DataTraverseActionV1,
 ) -> ByteArray {
@@ -405,18 +328,6 @@ pub fn traversal_action_identity_v1(
   traversal_action_identity_domain
     |> bytearray.concat(cbor.serialise(traversal_action_data))
     |> blake2b_256
-}
-
-pub fn traversal_action_identity_is_bound_v1(
-  traversal_action: cek_data_traverse_v1.DataTraverseActionV1,
-  expected_action_family: Int,
-  expected_traversal_action_identity: ByteArray,
-) -> Bool {
-  and {
-    action_matches_family_v1(traversal_action, expected_action_family),
-    bytearray.length(expected_traversal_action_identity) == 32,
-    traversal_action_identity_v1(traversal_action) == expected_traversal_action_identity,
-  }
 }
 
 pub fn verify_raw_envelope_v1(
@@ -730,108 +641,6 @@ pub fn base_provenance_identity_v1(
     |> bytearray.concat(encode_definite_bytes(state.carrier_identity))
     |> bytearray.concat(encode_definite_bytes(state.envelope_commitment))
     |> blake2b_256
-}
-
-pub fn traversal_normalized_state_is_bound_v1(
-  state: TraversalNormalizedScriptSourcesRedeemerActionV1,
-  expected_deployment_id: ByteArray,
-  expected_binder_script_hash: ScriptHash,
-  expected_traversal_normalizer_script_hash: ScriptHash,
-) -> Bool {
-  and {
-    state.version == version,
-    state.domain == traversal_normalized_domain,
-    bytearray.length(state.deployment_id) == 32,
-    state.deployment_id == expected_deployment_id,
-    bytearray.length(state.base_provenance_identity) == 32,
-    state.envelope_binder_script_hash == expected_binder_script_hash,
-    state.traversal_normalizer_script_hash == expected_traversal_normalizer_script_hash,
-    bytearray.length(state.outer_normalizer_script_hash) == 28,
-    bytearray.length(state.semantic_executor_script_hash) == 28,
-    bytearray.length(state.settlement_script_hash) == 28,
-    state.action_family == fold_map_family || state.action_family == finalize_frame_family,
-    bytearray.length(state.canonical_action_hash) == 32,
-    bytearray.length(state.authenticated_traversal_action_identity) == 32,
-    bytearray.length(state.current_pending_item_control_hash) == 32,
-    bytearray.length(state.expected_next_item_control_hash) == 32,
-    state.redeemer_count >= 0,
-    state.redeemer_total_count > state.redeemer_count,
-    state.redeemer_total_count <= 16_384,
-    bytearray.length(state.checked_traversal_control_cbor) > 0,
-  }
-}
-
-pub fn outer_normalizer_route_is_exact_v1(
-  state: TraversalNormalizedScriptSourcesRedeemerActionV1,
-  observed_input_script_hash: ScriptHash,
-  observed_output_script_hash: ScriptHash,
-) -> Bool {
-  and {
-    observed_input_script_hash == state.outer_normalizer_script_hash,
-    observed_output_script_hash == state.semantic_executor_script_hash,
-  }
-}
-
-pub fn outer_normalized_state_is_bound_v1(
-  state: OuterNormalizedScriptSourcesRedeemerActionV1,
-  expected_action_family: Int,
-  expected_deployment_id: ByteArray,
-  expected_envelope_binder_script_hash: ScriptHash,
-  expected_traversal_normalizer_script_hash: ScriptHash,
-  expected_outer_normalizer_script_hash: ScriptHash,
-  observed_semantic_executor_script_hash: ScriptHash,
-  expected_settlement_script_hash: ScriptHash,
-) -> Bool {
-  and {
-    state.version == version,
-    state.domain == outer_normalized_domain,
-    bytearray.length(state.deployment_id) == 32,
-    state.deployment_id == expected_deployment_id,
-    bytearray.length(state.base_provenance_identity) == 32,
-    bytearray.length(state.envelope_binder_script_hash) == 28,
-    state.envelope_binder_script_hash == expected_envelope_binder_script_hash,
-    bytearray.length(state.traversal_normalizer_script_hash) == 28,
-    state.traversal_normalizer_script_hash == expected_traversal_normalizer_script_hash,
-    bytearray.length(state.outer_normalizer_script_hash) == 28,
-    state.outer_normalizer_script_hash == expected_outer_normalizer_script_hash,
-    bytearray.length(state.semantic_executor_script_hash) == 28,
-    state.semantic_executor_script_hash == observed_semantic_executor_script_hash,
-    bytearray.length(state.settlement_script_hash) == 28,
-    state.settlement_script_hash == expected_settlement_script_hash,
-    or {
-      expected_action_family == fold_map_family,
-      expected_action_family == finalize_frame_family,
-    },
-    state.action_family == expected_action_family,
-    bytearray.length(state.canonical_action_hash) == 32,
-    bytearray.length(state.authenticated_traversal_action_identity) == 32,
-    bytearray.length(state.current_pending_item_control_hash) == 32,
-    bytearray.length(state.expected_next_item_control_hash) == 32,
-    state.redeemer_count >= 0,
-    state.redeemer_total_count > state.redeemer_count,
-    state.redeemer_total_count <= 16_384,
-    bytearray.length(state.next_item_control_hash_prefix_cbor) > 0,
-    state.validated_traversal_control.stage == cek_data_traverse_v1.stage_fold,
-    state.traversal_serialization_template == traversal_serialization_template_v1(
-      state.validated_traversal_control,
-      expected_action_family,
-    ),
-  }
-}
-
-pub fn semantic_executor_route_is_exact_v1(
-  state: OuterNormalizedScriptSourcesRedeemerActionV1,
-  expected_action_family: Int,
-  observed_input_script_hash: ScriptHash,
-  observed_output_script_hash: ScriptHash,
-  expected_settlement_script_hash: ScriptHash,
-) -> Bool {
-  and {
-    state.action_family == expected_action_family,
-    observed_input_script_hash == state.semantic_executor_script_hash,
-    state.settlement_script_hash == expected_settlement_script_hash,
-    observed_output_script_hash == state.settlement_script_hash,
-  }
 }
 
 pub fn execution_attestation_is_bound_to_envelope_v1(

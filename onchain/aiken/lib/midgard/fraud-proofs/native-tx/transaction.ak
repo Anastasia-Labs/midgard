@@ -26,12 +26,11 @@ use midgard/fraud_proofs/native_tx/preimages.{
   verify_canonical_mint_preimage_cbor,
 }
 use midgard/fraud_proofs/native_tx/types.{
-  ForcedTxCompact, MidgardAddressWitness, MidgardRedeemerWitness,
-  MidgardScriptWitness, MidgardTransaction, MidgardTransactionBody,
-  MidgardTransactionWitnessSet, MidgardTxInput, MidgardTxOutput,
-  NativeTxBodyCompact, NativeTxCompact, NativeTxFieldPreimageLengthsV1,
-  NativeTxProofSourceCborV1, NativeTxWitnessSetCompact,
-  SubmittedForcedTransaction, VerifiedTxSourceView, native_tx_version_v1,
+  MidgardAddressWitness, MidgardRedeemerWitness, MidgardScriptWitness,
+  MidgardTransaction, MidgardTransactionBody, MidgardTransactionWitnessSet,
+  MidgardTxInput, MidgardTxOutput, NativeTxBodyCompact, NativeTxCompact,
+  NativeTxFieldPreimageLengthsV1, NativeTxProofSourceCborV1,
+  NativeTxWitnessSetCompact, VerifiedTxSourceView, native_tx_version_v1,
 }
 use midgard/native_tx_field_access_v1.{field_commitment}
 
@@ -582,46 +581,4 @@ fn decode_midgard_transaction_for_version(
 
 pub fn decode_midgard_transaction_v1(tx_cbor: ByteArray) -> MidgardTransaction {
   decode_midgard_transaction_for_version(native_tx_version_v1, tx_cbor)
-}
-
-pub fn encode_submitted_forced_transaction_v1(
-  tx: SubmittedForcedTransaction,
-) -> ByteArray {
-  expect tx.version == 1
-  #"8301"
-    |> bytearray.concat(encode_midgard_transaction_body_full(tx.body))
-    |> bytearray.concat(
-        encode_midgard_transaction_witness_set_full(tx.witness_set),
-      )
-}
-
-pub fn decode_submitted_forced_transaction_v1(
-  tx_cbor: ByteArray,
-) -> SubmittedForcedTransaction {
-  let Pair(offset, count) = decode_definite_array_header_at(tx_cbor, 0)
-  expect count == 3
-  let Pair(offset, version) = decode_canonical_uint_at(tx_cbor, offset)
-  expect version == 1
-  let Pair(offset, body) = decode_midgard_transaction_body_at(tx_cbor, offset)
-  let Pair(offset, witness_set) = decode_midgard_transaction_witness_set_at(
-    tx_cbor,
-    offset,
-  )
-  expect offset == bytearray.length(tx_cbor)
-  let tx = SubmittedForcedTransaction { version, body, witness_set }
-  expect encode_submitted_forced_transaction_v1(tx) == tx_cbor
-  tx
-}
-
-pub fn submitted_forced_transaction_to_compact(
-  tx: SubmittedForcedTransaction,
-) -> ForcedTxCompact {
-  expect tx.version == 1
-  ForcedTxCompact {
-    body: midgard_transaction_body_to_compact(tx.body),
-    witness_set_hash: tx.witness_set
-      |> midgard_transaction_witness_set_to_compact
-      |> encode_native_tx_witness_set_compact
-      |> blake2b_256,
-  }
 }

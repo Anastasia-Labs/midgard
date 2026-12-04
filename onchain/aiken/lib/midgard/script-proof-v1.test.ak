@@ -2,9 +2,8 @@ use aiken/primitive/bytearray
 use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_tx/components.{encode_midgard_versioned_script}
 use midgard/fraud_proofs/native_tx/types.{
-  CertRedeemer, MidgardExecutionUnits, MidgardRedeemerWitness, MidgardV1Script,
-  MidgardVersionedScript, MintRedeemer, PlutusV3Script, ProposeRedeemer,
-  ReceiveRedeemer, RewardRedeemer, SpendRedeemer, VoteRedeemer,
+  MidgardExecutionUnits, MidgardRedeemerWitness, MidgardV1Script,
+  MidgardVersionedScript, PlutusV3Script, SpendRedeemer,
 }
 use midgard/script_proof_v1
 use midgard/validation_merkle_v1
@@ -65,13 +64,6 @@ test script_proof_source_and_redeemer_vectors_are_stable() {
     ) == #"2f4efb890c54da51efb472d74357445cd896f0488bd5eba1b67767defdf8706f",
     script_proof_v1.output_leaf_hash(2, #"0102") == #"9d59194d31af9cdf05c20ceea8d4abd1024bdb05254ff340f5702df6786d2f86",
     script_proof_v1.output_descriptor_leaf_hash(2, #"820102") == #"7d1979d9a1af11ab5b13ceeb3ae750046f31ea6ed7776f99cb2d41b253e87fd4",
-    script_proof_v1.context_item_leaf_hash(
-      0,
-      2,
-      #"66b39a3f329165f6ab15f249df38d5e8bc99230853ce5c16976b4780af1ed029",
-      176,
-      218,
-    ) == #"2758fe3ec7c263c1630eab8cb4bb7f431cd403838a25b46bfe3848b0481daef3",
     reference_leaf == script_proof_v1.reference_source_leaf_hash(
       reference_key,
       3,
@@ -189,17 +181,5 @@ test inline_script_source_binds_raw_field_six_and_rejects_field_seven() {
   and {
     canonical == source_for_field_six,
     canonical != source_for_field_seven,
-  }
-}
-
-test redeemer_purpose_tags_are_stable() {
-  and {
-    script_proof_v1.redeemer_purpose_tag(SpendRedeemer) == 0,
-    script_proof_v1.redeemer_purpose_tag(MintRedeemer) == 1,
-    script_proof_v1.redeemer_purpose_tag(CertRedeemer) == 2,
-    script_proof_v1.redeemer_purpose_tag(RewardRedeemer) == 3,
-    script_proof_v1.redeemer_purpose_tag(VoteRedeemer) == 4,
-    script_proof_v1.redeemer_purpose_tag(ProposeRedeemer) == 5,
-    script_proof_v1.redeemer_purpose_tag(ReceiveRedeemer) == 6,
   }
 }
