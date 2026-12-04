@@ -5,7 +5,6 @@ import {
   type DaMetadataByHeaderResponse,
   type DaPayloadSubmitResponse,
 } from "@al-ft/midgard-core/da-transport";
-import { Metric } from "effect";
 
 import { DaPayloadsDB } from "../database/index.js";
 
@@ -14,42 +13,6 @@ export const MANIFEST_PATH_ENV = "MIDGARD_DEPLOYMENT_MANIFEST_PATH";
 export const LIBP2P_PRIVATE_KEY_SOURCE_ENV = "DA_LIBP2P_PRIVATE_KEY_SOURCE";
 
 export const ACCEPTED_RESPONSE_STATUSES = new Set(["accepted", "duplicate"]);
-
-export const daPublishPeerDurationTimer = Metric.timer(
-  "da_publish_peer_duration_ms",
-  "Per-peer DA payload submit duration",
-);
-
-export const daPublishThresholdDurationTimer = Metric.timer(
-  "da_publish_threshold_duration_ms",
-  "Time until the DA transport acceptance threshold is reached",
-);
-
-export const daPublishAllPeerDurationTimer = Metric.timer(
-  "da_publish_all_peer_duration_ms",
-  "Time until all DA peer submit attempts settle",
-);
-
-export const daPublishStragglerCounter = Metric.counter(
-  "da_publish_straggler_total",
-  {
-    description: "Detached DA peer submit attempts by eventual outcome",
-  },
-);
-
-export const daPublishRejectedCounter = Metric.counter(
-  "da_publish_rejected_total",
-  {
-    description: "DA payload submit rejections by reason code",
-  },
-);
-
-export const daPublishConflictCounter = Metric.counter(
-  "da_publish_conflict_total",
-  {
-    description: "Sticky DA payload conflicts reported by committee peers",
-  },
-);
 
 export type DaProducerCommitteePeer = {
   readonly signerIndex: number;

@@ -7,7 +7,6 @@ import {
   encodeDaPayloadSubmitRequestCbor,
 } from "@al-ft/midgard-core/da-transport";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import { Duration, Effect, Metric } from "effect";
 
 import { DaPayloadsDB } from "../database/index.js";
 import {
@@ -22,12 +21,6 @@ import {
   type DaProducerPublicationManifest,
   type DaProducerPublicationReport,
   type DaProducerTransport,
-  daPublishAllPeerDurationTimer,
-  daPublishConflictCounter,
-  daPublishPeerDurationTimer,
-  daPublishRejectedCounter,
-  daPublishStragglerCounter,
-  daPublishThresholdDurationTimer,
 } from "./libp2p-producer.parse-committee-peers.js";
 
 export type PreparedPayloadSubmitFrame = {
@@ -101,7 +94,6 @@ export const publishDaPayloadInsert = async ({
     request,
     requestFrame: sharedRequestFrame,
   } = preparePayloadSubmitFrame(insert, manifest);
-  const publishStartedAt = Date.now();
   const peerResults: DaProducerPeerResult[] = [];
   let acceptedPeers = 0;
   let settledPeers = 0;
@@ -127,7 +119,6 @@ export const publishDaPayloadInsert = async ({
     ) {
       const peer = manifest.committeePeers[nextPeerIndex++]!;
       activePeers += 1;
-      const peerStartedAt = Date.now();
       void submitPayloadToPeer({
         peer,
         headerHash,
@@ -145,43 +136,9 @@ export const publishDaPayloadInsert = async ({
         void Promise.resolve(onPeerResult?.({ peer, result })).catch(
           () => undefined,
         );
-        const wasStraggler = thresholdReached;
-        Effect.runSync(
-          Metric.update(
-            Metric.tagged(
-              Metric.tagged(
-                daPublishPeerDurationTimer,
-                "peer_id",
-                result.peerId,
-              ),
-              "status",
-              result.status,
-            ),
-            Duration.millis(Date.now() - peerStartedAt),
-          ),
-        );
-        if (result.status === "rejected") {
-          Effect.runSync(
-            Metric.increment(
-              Metric.tagged(
-                daPublishRejectedCounter,
-                "reason_code",
-                result.error ?? "unknown",
-              ),
-            ),
-          );
-        }
         if (result.status === "conflict") {
-          Effect.runSync(Metric.increment(daPublishConflictCounter));
           console.error(
             `DA publication conflict header=${headerHash.toString("hex")},peer=${result.peerId}; durable conflict evidence retained`,
-          );
-        }
-        if (wasStraggler) {
-          Effect.runSync(
-            Metric.increment(
-              Metric.tagged(daPublishStragglerCounter, "status", result.status),
-            ),
           );
         }
         if (ACCEPTED_RESPONSE_STATUSES.has(result.status)) {
@@ -204,14 +161,6 @@ export const publishDaPayloadInsert = async ({
   launch();
   const reachedThreshold = await decision;
   const allPeerResults = allSettled.then(() => [...peerResults]);
-  void allSettled.then(() => {
-    Effect.runSync(
-      Metric.update(
-        daPublishAllPeerDurationTimer,
-        Duration.millis(Date.now() - publishStartedAt),
-      ),
-    );
-  });
   const reportWithoutAnnouncement: DaProducerPublicationReport = {
     configured: true,
     headerHash: headerHash.toString("hex"),
@@ -228,12 +177,6 @@ export const publishDaPayloadInsert = async ({
       reportWithoutAnnouncement,
     );
   }
-  Effect.runSync(
-    Metric.update(
-      daPublishThresholdDurationTimer,
-      Duration.millis(Date.now() - publishStartedAt),
-    ),
-  );
   const announcement = await publishDaPayloadAnnouncement({
     insert,
     manifest,
