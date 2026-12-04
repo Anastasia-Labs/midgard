@@ -80,12 +80,7 @@ const makeCommitteeLibp2pPort = (
   };
 
   return {
-    peers: manifest.committeePeers.map((p) => ({
-      peerId: p.peerId,
-      signerIndex: p.signerIndex,
-      daVkeyHex: p.daVkey,
-      multiaddrs: p.multiaddrs,
-    })),
+    peers: manifest.committeePeers.map((p) => ({ peerId: p.peerId })),
     submitPayload: async (peerDesc, req) => {
       const peer = resolvePeer(peerDesc.peerId);
       let cached = encodedSubmitByEnvelope.get(req.payloadEnvelopeCbor);

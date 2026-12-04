@@ -225,10 +225,8 @@ describe("CommitteeDaBackend over internal ports", () => {
     );
     const committeeVkeysHex = signers.map((s) => s.publicKeyHex).join("");
     const peerPayloads = new Map<string, Map<string, Buffer>>();
-    const peers = signers.map((s, idx) => ({
+    const peers = signers.map((_, idx) => ({
       peerId: `peer-${idx.toString()}`,
-      signerIndex: idx,
-      daVkeyHex: s.publicKeyHex,
     }));
 
     let onlineSigners = new Set([0, 2]);
@@ -242,7 +240,7 @@ describe("CommitteeDaBackend over internal ports", () => {
     const libp2p: CommitteeLibp2pPort = {
       peers,
       submitPayload: async (peer, req) => {
-        const idx = peer.signerIndex!;
+        const idx = peers.findIndex((p) => p.peerId === peer.peerId);
         if (!onlineSigners.has(idx)) {
           return { accepted: false, detail: "peer offline", retryable: true };
         }
