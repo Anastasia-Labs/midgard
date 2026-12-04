@@ -1,4 +1,4 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.js";
+import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.test-support.js";
 
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import {
   ADA,
   challenger,
   tx,
-} from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.js";
+} from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.test-support.js";
 import {
   attestWithinLedgerValidity,
   DaBondPoolJourneyResumeMismatchError,

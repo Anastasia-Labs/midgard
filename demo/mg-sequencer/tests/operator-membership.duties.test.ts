@@ -1,12 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber, Option, Ref, Schedule, TestClock } from "effect";
 
+import { nodeFibers } from "../src/commands/listen.node-fibers.js";
 import {
   OPERATOR_REMOVED,
   type OperatorMembership,
   publishOperatorMembership,
   untilOperatorRemoved,
 } from "../src/l1-operator-set/membership.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import {
   Globals,
   withL1ControlPlane,
@@ -14,9 +16,11 @@ import {
 import {
   activeLivenessReasons,
   FIBER_HALT_SOURCES,
+  HALT_POLL_MS,
   HaltSource,
   pausedWhileHalted,
 } from "../src/services/liveness-halt.js";
+import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 const membership = (
   state: OperatorMembership["state"],
@@ -84,6 +88,56 @@ describe("operator membership holds duties", () => {
       expect(ticks).toBe(held);
       for (const fiber of fibers) yield* Fiber.interrupt(fiber);
     }).pipe(Effect.provide(Globals.Default)),
+  );
+
+  it.effect(
+    "runs no commit or merge tick in the node's roster while removed, and runs both once it is active",
+    () =>
+      Effect.gen(function* () {
+        const globals = yield* Globals;
+        // The commit fiber's first act is to warm its worker thread; keep
+        // that thread out of this process.
+        const quiet = {
+          ...globals,
+          COMMIT_WORKER: { ...globals.COMMIT_WORKER, warm: () => undefined },
+        } as Globals;
+        const roster = nodeFibers({
+          nodeConfig: makeTestNodeConfig(),
+          withMonitoring: false,
+        });
+        yield* Ref.set(globals.HEARTBEAT_BLOCK_COMMITMENT, 0);
+        yield* Ref.set(globals.HEARTBEAT_MERGE, 0);
+        const heartbeats = Effect.all([
+          Ref.get(globals.HEARTBEAT_BLOCK_COMMITMENT),
+          Ref.get(globals.HEARTBEAT_MERGE),
+        ]);
+        yield* publishOperatorMembership(membership("removed"));
+        // The real fibers; each tick stamps its heartbeat, then fails on the
+        // services this test leaves out, which the fiber logs and survives.
+        const duties = yield* Effect.forEach(
+          [roster.blockCommitment, roster.merge] as readonly Effect.Effect<
+            void,
+            never,
+            unknown
+          >[],
+          (duty) =>
+            Effect.fork(
+              duty.pipe(
+                Effect.provideService(Globals, quiet),
+                Effect.provideService(NodeConfig, makeTestNodeConfig()),
+              ) as Effect.Effect<unknown>,
+            ),
+        );
+        yield* TestClock.adjust("1 minute");
+        expect(yield* heartbeats).toEqual([0, 0]);
+
+        yield* publishOperatorMembership(membership("active"));
+        yield* TestClock.adjust(HALT_POLL_MS * 2);
+        const [commit, merge] = yield* heartbeats;
+        expect(commit).toBeGreaterThan(0);
+        expect(merge).toBeGreaterThan(0);
+        for (const duty of duties) yield* Fiber.interrupt(duty);
+      }).pipe(Effect.provide(Globals.Default)),
   );
 
   it.effect("leaves non-duty L1 work to run while removed", () =>

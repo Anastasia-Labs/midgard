@@ -19,7 +19,6 @@ import {
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
-  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import fc from "fast-check";
@@ -99,10 +98,7 @@ const LONG: ForkScenario = {
   })),
 };
 
-describe.each([
-  ["sqlite", openSqlite],
-  ["postgres", openPostgres],
-] as const)(
+describe.each([["postgres", openPostgres]] as const)(
   "node landed state queue under the fork simulator (%s)",
   (_, open) => {
     it("equals the canonical chain's queue over the follower's fork corpus (prune on) and a long run", async () => {

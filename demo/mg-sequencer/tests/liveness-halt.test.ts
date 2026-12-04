@@ -13,9 +13,7 @@ import { describe, expect } from "vitest";
 import { setLivenessReason } from "../src/services/globals.liveness-reasons.js";
 import {
   clearLivenessIncident,
-  FIBER_HALT_SOURCES,
   HALT_POLL_MS,
-  HaltSource,
   livenessIncidentCounter,
   pausedWhileHalted,
   raiseLivenessIncident,
@@ -174,32 +172,4 @@ describe("liveness halts", () => {
         expect((yield* incidents(reason)) - before).toBe(2);
       }),
   );
-
-  it("holds every operator duty on removal", () => {
-    const held = (source: HaltSource) =>
-      Object.entries(FIBER_HALT_SOURCES)
-        .filter(([, sources]) => sources.includes(source))
-        .map(([name]) => name)
-        .sort();
-    expect(held(HaltSource.operatorMembership)).toEqual([
-      "blockCommitment",
-      "merge",
-      "operatorWatchdog",
-      "settlement",
-    ]);
-  });
-
-  it("holds every operator duty while the instance lock is not held", () => {
-    const held = (source: HaltSource) =>
-      Object.entries(FIBER_HALT_SOURCES)
-        .filter(([, sources]) => sources.includes(source))
-        .map(([name]) => name)
-        .sort();
-    expect(held(HaltSource.instanceLock)).toEqual([
-      "blockCommitment",
-      "merge",
-      "operatorWatchdog",
-      "settlement",
-    ]);
-  });
 });

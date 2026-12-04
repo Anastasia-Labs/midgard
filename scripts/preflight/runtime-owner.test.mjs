@@ -224,11 +224,6 @@ test("Node CI covers every package build, typecheck and full suite", () => {
         step.run === "pnpm --dir demo/l1-node-transport run native:build",
     ),
   );
-  assert.ok(
-    jobs["da-e2e"].steps.some(
-      (step) => step.env?.MIDGARD_RUN_DA_JOINED_E2E === "1",
-    ),
-  );
 });
 
 test("installed boundaries cover all built packages and retain local ownership if the CI step disappears", () => {

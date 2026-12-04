@@ -1,8 +1,8 @@
 /**
  * The partition contract every package that shards by duration
  * (`durationShards` in `../duration-shards.js`) pins in its own suite: on
- * every shard count, each current test file runs in exactly one shard,
- * whatever the table knows about it and whatever order Vitest lists files in.
+ * every shard count, each current test file runs in exactly one shard. The
+ * planner's package-independent behavior is tested in `../tests/`.
  * A package calls {@link describeDurationShards} from one test file.
  */
 
@@ -12,18 +12,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  durationShardSequencer,
   planDurationShards,
   readShardDurationTable,
 } from "../duration-shards.js";
 
 type Entry = { readonly id: string; readonly file: string };
-
-type SequencerProbe = {
-  shard: (files: readonly Spec[]) => Promise<Spec[]>;
-  sort: (files: readonly Spec[]) => Promise<Spec[]>;
-};
-type Spec = { readonly moduleId: string; readonly project: { name: string } };
 
 export const describeDurationShards = ({
   packageRoot,
@@ -67,52 +60,6 @@ export const describeDurationShards = ({
         expect(shards.flat().sort()).toEqual(testFiles);
         if (count <= ciShardCount)
           for (const shard of shards) expect(shard.length).toBeGreaterThan(0);
-      }
-    });
-
-    it("places files the table does not know, and ignores input order", () => {
-      const entries = [
-        ...testFiles.slice(0, 40).map((file) => ({ id: file, file })),
-        ...Array.from({ length: 25 }, (_, index) => ({
-          id: `tests/new-${index}.test.ts`,
-          file: `tests/new-${index}.test.ts`,
-        })),
-      ];
-      for (const count of counts) {
-        const forward = shardsOf(entries, count);
-        const backward = shardsOf([...entries].reverse(), count);
-        expect(backward.map((shard) => [...shard].sort())).toEqual(
-          forward.map((shard) => [...shard].sort()),
-        );
-        expect(forward.flat().sort()).toEqual(
-          entries.map(({ id }) => id).sort(),
-        );
-      }
-    });
-
-    it("shards Vitest specifications through the sequencer, longest first", async () => {
-      const Sequencer = durationShardSequencer({ tablePath });
-      const root = packageRoot.replace(/\/$/u, "");
-      const specs: Spec[] = testFiles.map((file, index) => ({
-        moduleId: `${root}/${file}`,
-        project: { name: index % 7 === 0 ? "interactive" : "testing" },
-      }));
-      for (const count of counts) {
-        const seen: string[] = [];
-        for (let index = 1; index <= count; index++) {
-          const sequencer = new Sequencer({
-            config: { root, shard: { index, count } },
-          } as never) as unknown as SequencerProbe;
-          const mine = await sequencer.sort(await sequencer.shard(specs));
-          const seconds = mine.map(
-            ({ moduleId }) =>
-              table.files.get(moduleId.slice(root.length + 1)) ??
-              table.defaultSeconds,
-          );
-          expect(seconds).toEqual([...seconds].sort((a, b) => b - a));
-          seen.push(...mine.map(({ moduleId }) => moduleId));
-        }
-        expect(seen.sort()).toEqual(specs.map(({ moduleId }) => moduleId));
       }
     });
   });

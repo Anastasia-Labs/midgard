@@ -1,4 +1,4 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-inclusion-wait.js";
+import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-inclusion-wait.test-support.js";
 
 import { OgmiosJsonRpcError, TxSubmitError } from "@lucid-evolution/lucid";
 import { Effect } from "effect";

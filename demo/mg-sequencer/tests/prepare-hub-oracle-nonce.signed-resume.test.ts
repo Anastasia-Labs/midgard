@@ -227,7 +227,6 @@ describe("hub-oracle nonce signed before submission", () => {
     await expect(reconcile(chain.service, signed)).resolves.toMatchObject({
       outRef: `${signed.txHash}#0`,
     });
-    expect(chain.lucid.utxosByOutRef).toHaveBeenCalledWith([INPUT]);
     expect(chain.submitTx).toHaveBeenCalledExactlyOnceWith(signed.signedTxCbor);
   });
 

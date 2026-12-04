@@ -14,6 +14,12 @@ import { hashMidgardVersionedScript } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
+import {
+  ALICE_ADDR_BYTES,
+  ALICE_KEY,
+  buildTestBlock,
+  queuedFrom,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   makeNativeTx,
@@ -27,15 +33,11 @@ import { startMgNodeRuntime } from "../src/runtime.js";
 import { V1_SUBMISSION_MEDIA_TYPE } from "../src/submit/router.js";
 import {
   ALICE_ADDR,
-  ALICE_ADDR_BYTES,
-  ALICE_KEY,
   BOB_ADDR,
   BOB_ADDR_BYTES,
-  buildTestBlock,
   HUB_ORACLE_POLICY_ID,
   makeOutRef,
   MutableTestChainSource,
-  queuedFrom,
 } from "./support/chain-fixture.js";
 
 // (program 1.1.0 (lam context (con unit ()))): valid PlutusV3 always-succeeds script.

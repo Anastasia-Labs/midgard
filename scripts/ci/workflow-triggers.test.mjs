@@ -100,7 +100,6 @@ const scenarios = {
         "midgard-node-typecheck",
         "midgard-node",
         "midgard-node-tools",
-        "da-e2e",
         "gate",
       ].map((job) => `midgard-node-ci:${job}`),
       "onchain-review-surface:review-surface",

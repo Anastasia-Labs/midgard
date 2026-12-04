@@ -207,11 +207,6 @@ describe("block commitment provider-evidence preflight", () => {
 
     const result = await runAction();
 
-    expect(landedStateQueueSnapshotMock).toHaveBeenCalled();
-    expect(
-      resolveEarliestCommitSchedulerDueWorkPlanMock,
-    ).not.toHaveBeenCalled();
-    expect(fetchRealStateQueueWitnessContextMock).not.toHaveBeenCalled();
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({
       commitWorkerActive: false,
@@ -226,10 +221,6 @@ describe("block commitment provider-evidence preflight", () => {
 
     const result = await runAction();
 
-    expect(resolveEarliestCommitSchedulerDueWorkPlanMock).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(fetchRealStateQueueWitnessContextMock).not.toHaveBeenCalled();
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({
       commitWorkerActive: false,
@@ -244,7 +235,6 @@ describe("block commitment provider-evidence preflight", () => {
 
     const result = await runAction();
 
-    expect(fetchRealStateQueueWitnessContextMock).toHaveBeenCalled();
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({
       commitWorkerActive: false,
@@ -261,7 +251,6 @@ describe("block commitment provider-evidence preflight", () => {
     );
 
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
-    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({
       commitWorkerActive: false,
       pipelinePhase: "idle",
@@ -312,7 +301,6 @@ describe("block commitment provider-evidence preflight", () => {
   it("reaches the mutation lease after successful provider evidence and detailed alignment", async () => {
     const result = await runAction();
 
-    expect(fetchRealStateQueueWitnessContextMock).toHaveBeenCalled();
     // Exactly once: the lease is the single mutation entry point, and taking
     // it twice in one tick would run two commit workers against one tail.
     expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);

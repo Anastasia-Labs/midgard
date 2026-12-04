@@ -126,7 +126,6 @@
     "tests/duration-shards.test.ts": 0.5,
     "tests/e2e-env.test.ts": 0.1,
     "tests/economics-config.test.ts": 1.4,
-    "tests/emulator-submit-slot-snapshot.test.ts": 1,
     "tests/event-admission-agreement-emulator.test.ts": 5.7,
     "tests/fiber-idle-backoff.test.ts": 1.9,
     "tests/follower-driver-recompute.test.ts": 6.6,

@@ -27,14 +27,16 @@ import {
   type WatcherLedgerSnapshotPeer,
 } from "../src/index.js";
 import {
-  buildChainBlock,
-  type BuiltBlock,
   createProjectedState,
-  FIXTURE_ADDRESS,
-  queuedBlock,
   sortedHexMap,
-  TEST_KEY,
 } from "./support/replica-test-chain.js";
+import {
+  ALICE_ADDR_BYTES,
+  ALICE_KEY,
+  buildTestBlock,
+  type BuiltTestBlock,
+  queuedFrom,
+} from "./support/test-block-builder.js";
 
 const tempDirs: string[] = [];
 const freshDb = async (): Promise<string> => {
@@ -58,21 +60,21 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     const tx1 = makeNativeTx({
       spendInputs: [depA],
       referenceInputs: [],
-      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE, FIXTURE_ADDRESS)],
-      privateKey: TEST_KEY,
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE, ALICE_ADDR_BYTES)],
+      privateKey: ALICE_KEY,
     });
     const out1 = outRefFromTxId(tx1.txId, 0n);
 
     // Block 1 deposits depA; Block 2 chains tx1 (depA -> out1) + tx2 (out1 -> out2)
     // followed by deposit depB in canonical phase order (L2Transaction before Deposit).
     // Intra-block create+spend of out1 must cancel cleanly in Block 2's net delta!
-    const b1 = await buildChainBlock({
+    const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
       endTime: 100_000n,
       actions: [{ kind: "deposit", outRef: depA }],
     });
-    const b2 = await buildChainBlock({
+    const b2 = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
       preLedger: b1.postLedger,
       endTime: 120_000n,
@@ -83,7 +85,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       ],
     });
 
-    const blocks = new Map<string, BuiltBlock>([
+    const blocks = new Map<string, BuiltTestBlock>([
       [b1.headerHash, b1],
       [b2.headerHash, b2],
     ]);
@@ -96,7 +98,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         endTimeMs: 0n,
         isFinal: true,
       },
-      queue: [queuedBlock(b1, 10, "landed")],
+      queue: [queuedFrom(b1, "landed", 200, 10)],
     };
 
     const source: ReplicaChainSource = {
@@ -154,7 +156,10 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       canonical = {
         ...canonical,
         tipHeight: 25,
-        queue: [queuedBlock(b1, 10, "safe"), queuedBlock(b2, 25, "landed")],
+        queue: [
+          queuedFrom(b1, "safe", 200, 10),
+          queuedFrom(b2, "landed", 500, 25),
+        ],
       };
       expect((await fullDriver.sync()).status).toBe("synced");
       // Intra-block cancellation in B2: out1 was created by tx1 and spent by tx2,
@@ -176,7 +181,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
           endTimeMs: b1.header.endTime,
           isFinal: false,
         },
-        queue: [queuedBlock(b2, 25, "safe")],
+        queue: [queuedFrom(b2, "safe", 500, 25)],
       };
       await fullDriver.sync();
       canonical = {
@@ -223,13 +228,13 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
 
   it("unwinds identically on fraud-proof header removals and L1 reorgs vs fresh genesis replay", async () => {
     const dep1 = outRefFromByte(0x11);
-    const b1 = await buildChainBlock({
+    const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
       endTime: 100_000n,
       actions: [{ kind: "deposit", outRef: dep1 }],
     });
-    const b2 = await buildChainBlock({
+    const b2 = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
       preLedger: b1.postLedger,
       endTime: 120_000n,
@@ -238,25 +243,25 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         { kind: "deposit", outRef: outRefFromByte(0x12) },
       ],
     });
-    const b3 = await buildChainBlock({
+    const b3 = await buildTestBlock({
       prevHeaderHash: b2.headerHash,
       preLedger: b2.postLedger,
       endTime: 140_000n,
       actions: [{ kind: "deposit", outRef: outRefFromByte(0x13) }],
     });
-    const b2Alt = await buildChainBlock({
+    const b2Alt = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
       preLedger: b1.postLedger,
       endTime: 125_000n,
       actions: [{ kind: "deposit", outRef: outRefFromByte(0x22) }],
     });
-    const b3Alt = await buildChainBlock({
+    const b3Alt = await buildTestBlock({
       prevHeaderHash: b2Alt.headerHash,
       preLedger: b2Alt.postLedger,
       endTime: 145_000n,
       actions: [{ kind: "deposit", outRef: outRefFromByte(0x23) }],
     });
-    const b3Reorg = await buildChainBlock({
+    const b3Reorg = await buildTestBlock({
       prevHeaderHash: b2Alt.headerHash,
       preLedger: b2Alt.postLedger,
       endTime: 150_000n,
@@ -280,9 +285,9 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         isFinal: true,
       },
       queue: [
-        queuedBlock(b1, 10, "safe"),
-        queuedBlock(b2, 20, "landed"),
-        queuedBlock(b3, 30, "landed"),
+        queuedFrom(b1, "safe", 200, 10),
+        queuedFrom(b2, "landed", 400, 20),
+        queuedFrom(b3, "landed", 600, 30),
       ],
     };
 
@@ -321,9 +326,9 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         ...canonical,
         tipHeight: 35,
         queue: [
-          queuedBlock(b1, 10, "safe"),
-          queuedBlock(b2Alt, 32, "landed"),
-          queuedBlock(b3Alt, 35, "landed"),
+          queuedFrom(b1, "safe", 200, 10),
+          queuedFrom(b2Alt, "landed", 640, 32),
+          queuedFrom(b3Alt, "landed", 700, 35),
         ],
       };
       await driver.sync();
@@ -343,9 +348,9 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         ...canonical,
         tipHeight: 36,
         queue: [
-          queuedBlock(b1, 10, "safe"),
-          queuedBlock(b2Alt, 32, "landed"),
-          queuedBlock(b3Reorg, 36, "landed"),
+          queuedFrom(b1, "safe", 200, 10),
+          queuedFrom(b2Alt, "landed", 640, 32),
+          queuedFrom(b3Reorg, "landed", 720, 36),
         ],
       };
       await driver.sync();
@@ -378,13 +383,13 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
   });
 
   it("bootstraps from an honest ledger snapshot peer past expired DA payloads with exact genesis parity", async () => {
-    const b1 = await buildChainBlock({
+    const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
       endTime: 100_000n,
       actions: [{ kind: "deposit", outRef: outRefFromByte(0x41) }],
     });
-    const b2 = await buildChainBlock({
+    const b2 = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
       preLedger: b1.postLedger,
       endTime: 120_000n,
@@ -393,7 +398,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         { kind: "deposit", outRef: outRefFromByte(0x42) },
       ],
     });
-    const b3 = await buildChainBlock({
+    const b3 = await buildTestBlock({
       prevHeaderHash: b2.headerHash,
       preLedger: b2.postLedger,
       endTime: 140_000n,
@@ -414,7 +419,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       entries: async function* () {
         yield {
           outRef: outRefFromByte(0x99),
-          output: makeOutput(FUNDED_OUTPUT_LOVELACE, FIXTURE_ADDRESS),
+          output: makeOutput(FUNDED_OUTPUT_LOVELACE, ALICE_ADDR_BYTES),
         };
       },
     };
@@ -437,7 +442,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         endTimeMs: b2.header.endTime,
         isFinal: true,
       },
-      queue: [queuedBlock(b3, 100, "landed")],
+      queue: [queuedFrom(b3, "landed", 2000, 100)],
     };
 
     const bootstrapSource: ReplicaChainSource = {

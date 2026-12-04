@@ -16,7 +16,7 @@ import {
   shortReason,
   T0,
   withdrawingReason,
-} from "./da-bond-pool-committee-process.the-journey-committee-node.js";
+} from "./da-bond-pool-committee-process.the-journey-committee-node.test-support.js";
 
 describe("the committee node's view of the port's pool snapshot", () => {
   const view = (

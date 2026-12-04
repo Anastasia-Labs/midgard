@@ -7,20 +7,22 @@ import {
   createEagerLandedTipDriver,
   openReplicaLedgerStore,
 } from "@al-ft/midgard-replica";
+import {
+  ALICE_ADDR_BYTES,
+  buildTestBlock,
+  queuedFrom,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { MgNodeProjectionStore } from "../src/projection/store.js";
 import {
   ALICE_ADDR,
-  ALICE_ADDR_BYTES,
   BOB_ADDR,
   BOB_ADDR_BYTES,
   BOB_KEY,
-  buildTestBlock,
   makeOutRef,
   MutableTestChainSource,
-  queuedFrom,
 } from "./support/chain-fixture.js";
 
 const snapshotTables = (store: MgNodeProjectionStore) => {

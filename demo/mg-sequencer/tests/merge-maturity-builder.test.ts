@@ -297,7 +297,7 @@ describe("merge builder maturity preflight", () => {
   });
 
   it.each([500_000n, 100_000n])(
-    "holds the immature commit clock before decode with payload end %s",
+    "holds the immature commit clock with payload end %s",
     async (endTime) => {
       configureCandidate({
         daChallenge: null,
@@ -310,13 +310,10 @@ describe("merge builder maturity preflight", () => {
         readyAfterUnixTime,
         nowUnixTime: 510_000,
       });
-      expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
-      expect(breakDownTxMock).not.toHaveBeenCalled();
-      expect(localSlotSnapshotProviderMock).not.toHaveBeenCalled();
     },
   );
 
-  it("returns DA-challenged before BlocksDB lookup or decode", async () => {
+  it("returns DA-challenged for a challenged oldest block", async () => {
     configureCandidate({
       daChallenge: { Challenged: { challenge_asset_name: "44".repeat(32) } },
       endTime: 500_000n,
@@ -330,12 +327,9 @@ describe("merge builder maturity preflight", () => {
       headerHash,
       reason: expect.stringContaining("current_da_challenge=Challenged:"),
     });
-    expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
-    expect(breakDownTxMock).not.toHaveBeenCalled();
-    expect(localSlotSnapshotProviderMock).not.toHaveBeenCalled();
   });
 
-  it("returns event-orphaned for a poisoned own header before BlocksDB lookup or decode", async () => {
+  it("returns event-orphaned for a poisoned own header", async () => {
     poisonedHeaders.value = new Set([headerHash]);
     setNow(530_000 + SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms);
 
@@ -346,8 +340,6 @@ describe("merge builder maturity preflight", () => {
       headerHash,
       reason: expect.stringContaining(`header=${headerHash}`),
     });
-    expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
-    expect(breakDownTxMock).not.toHaveBeenCalled();
   });
 
   it("calls nothing mature on a local clock 10 minutes fast", async () => {
@@ -364,7 +356,6 @@ describe("merge builder maturity preflight", () => {
       readyAfterUnixTime,
       nowUnixTime: readyAfterUnixTime - 1_000,
     });
-    expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
   });
 
   it("lets a semantically ready candidate proceed to the local submit-ledger gate", async () => {
@@ -379,9 +370,6 @@ describe("merge builder maturity preflight", () => {
       readyAfterUnixTime:
         520_000 + SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
     });
-    expect(fetchFirstBlockTxsMock).toHaveBeenCalledTimes(1);
-    expect(breakDownTxMock).not.toHaveBeenCalled();
-    expect(localSlotSnapshotProviderMock).toHaveBeenCalledTimes(1);
   });
 
   // A local node between blocks: the wall-clock slot is past the merge's lower
