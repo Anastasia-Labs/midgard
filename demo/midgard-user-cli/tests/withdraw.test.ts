@@ -84,6 +84,9 @@ describe("midgard-user withdraw", () => {
         utxoByOutRef: async () => {
           throw new Error("the node was contacted");
         },
+        outRefsAt: async () => {
+          throw new Error("the node was contacted");
+        },
         txStatus: async () => {
           throw new Error("the node was contacted");
         },
@@ -125,6 +128,72 @@ describe("midgard-user withdraw", () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    "withdraws every committed output at the wallet's address with --all",
+    async () => {
+      const [first, second, uncommitted] = [
+        nextOutRef(),
+        nextOutRef(),
+        nextOutRef(),
+      ];
+      const node: UserNode = {
+        ...stubNode(harness.hubOraclePolicyId, ownOutput()),
+        outRefsAt: async () =>
+          [second, uncommitted, first].map((ref) => ({
+            txHash: ref.slice(0, 64),
+            outputIndex: 0,
+          })),
+        txStatus: async (txHash) =>
+          txHash === uncommitted.slice(0, 64) ? "accepted" : "committed",
+      };
+      const result = await harness.run(
+        [
+          "withdraw",
+          "--submission-id",
+          "all",
+          "--all",
+          "--l1-address",
+          harness.scene.user.address,
+          "--node-endpoint",
+          "http://127.0.0.1:9/unused",
+          "--json",
+        ],
+        {
+          recordDir: tempDirectory("withdraw-all"),
+          overrides: { connectNode: async () => node },
+        },
+      );
+      expect(result.stderr).not.toContain("midgard-user:");
+      expect(result.code).toBe(0);
+      const outcomes = result.stdout
+        .trim()
+        .split("\n")
+        .map((line) => printedOutcome(line));
+      expect(outcomes.map((outcome) => outcome.submissionId)).toEqual([
+        `all/${first}`,
+        `all/${second}`,
+      ]);
+      for (const { admissionTxHash, kind } of outcomes) {
+        expect(kind).toBe("Withdrawal");
+        expect(
+          (await harness.scene.lucid.transactionStatus(admissionTxHash)).status,
+        ).toBe("confirmed");
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it("refuses --all together with --l2-out-ref", async () => {
+    const result = await harness.run(
+      [...withdrawArgs("both", nextOutRef()), "--all"],
+      {},
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "pass exactly one of --l2-out-ref or --all.",
+    );
+  });
 
   const refusedBeforeAnyRecord = async (node: UserNode, expected: string) => {
     const root = tempDirectory("withdraw-refused");

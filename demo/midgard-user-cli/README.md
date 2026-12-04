@@ -21,7 +21,7 @@ command line, the file record and the provider setup.
 
 ```sh
 midgard-user deposit  --submission-id ID --l2-address ADDR --lovelace N [options]
-midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX \
+midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX|--all [--max N] \
                       --l1-address ADDR --node-endpoint URL [options]
 midgard-user status   --submission-id ID --kind deposit|withdrawal [options]
 ```
@@ -79,6 +79,8 @@ runs out, the transaction in flight stays recorded and the command exits 75.
 | Option                        | Meaning                                                          |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `--l2-out-ref <txHash#index>` | the L2 output to withdraw                                        |
+| `--all`                       | withdraw every committed output at the wallet's address instead  |
+| `--max <n>`                   | with `--all`, withdraw at most this many outputs                 |
 | `--l1-address <address>`      | the L1 payout address                                            |
 | `--l1-datum <cbor>`           | Plutus data CBOR for the payout                                  |
 | `--refund-address <address>`  | where a refused withdrawal's ADA returns; default `--l1-address` |
@@ -95,6 +97,13 @@ On the first run the tool checks, through the node, that:
 
 It then records the output's value. A rerun uses the recorded value and does
 not contact the node.
+
+`--all` lists the outputs at the wallet's address through the node, keeps
+those whose producing transaction is committed, and withdraws them one at a
+time in out-ref order, each under the submission id `ID/TXHASH#INDEX` and each
+checked as above. It prints one outcome per withdrawal. If it stops (a refusal
+or exit 75), rerun it with the same `--submission-id`: withdrawals already
+recorded resume instead of signing again.
 
 ## Operator rehearsal commands
 
