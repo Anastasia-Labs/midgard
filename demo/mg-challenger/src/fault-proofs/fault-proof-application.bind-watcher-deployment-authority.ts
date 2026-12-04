@@ -256,23 +256,27 @@ export const resolveWatcherStartupReadiness = async ({
       return pending;
     };
   }
-  return await Promise.all(
-    invocations.map(async (invocation) => {
-      const category = invocation.category as WatcherInstalledWorkflowCategory;
-      const { referenceScriptOutRefs } = await resolveCategoryReferences(
-        category,
-        resolver,
-      );
-      return Object.freeze({
+  // One category at a time: the node transport refuses requests beyond its
+  // queue, and every category's roster at once overflows it.
+  const readiness: WatcherFaultProofStartupReadiness[] = [];
+  for (const invocation of invocations) {
+    const category = invocation.category as WatcherInstalledWorkflowCategory;
+    const { referenceScriptOutRefs } = await resolveCategoryReferences(
+      category,
+      resolver,
+    );
+    readiness.push(
+      Object.freeze({
         schemaVersion: WATCHER_FAULT_PROOF_STARTUP_READINESS,
         ready: true,
         category,
         hubOraclePolicyId,
         headerHash: invocation.headerHash,
         referenceScriptOutRefs,
-      });
-    }),
-  );
+      }),
+    );
+  }
+  return readiness;
 };
 
 export type BoundProverAuthorityInput = Readonly<{
