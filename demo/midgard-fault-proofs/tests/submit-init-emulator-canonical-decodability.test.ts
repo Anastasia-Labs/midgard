@@ -21,12 +21,10 @@ import {
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
 describe("canonical-decodability real-fault lifecycle", () => {
   it("mints permanent evidence and removes the fraudulent commitment", async () => {
-    pinStepTranscript();
     const harness = await makeCanonicalDecodabilityEmulatorHarness();
     const {
       realBlueprint,

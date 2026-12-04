@@ -41,7 +41,6 @@ import { deepProofChunks } from "./input-existence-deep-chunks.js";
 import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import { makeReferenceNativeTx } from "./no-reference-input-native.js";
 import { submitRawForcedInputExistenceStep } from "./raw-input-existence-step.js";
-import { pinStepTranscript } from "./step-transcript.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./submit-init/forced-transitions.js";
 import {
   buildAndSubmit,
@@ -57,7 +56,6 @@ import { syntheticDeepMembershipProof } from "./synthetic-deep-proof.js";
  */
 export const registerInputExistenceWrongfulRejectionLifecycle = (
   family: InputExistenceKind,
-  { pinTranscript = false } = {},
 ) => {
   const { write, admit } = inputExistenceForcedArtifacts(family);
   const { fieldPlan, submit } = inputExistenceForcedSteps(family);
@@ -73,7 +71,6 @@ export const registerInputExistenceWrongfulRejectionLifecycle = (
     ])(
       "proves $count inputs at $index deep=$deep",
       async (scenario) => {
-        if (pinTranscript) pinStepTranscript();
         const { count, index, deep } = scenario;
         const honest = "honest" in scenario;
         const harness = await makeFaultProofEmulatorHarness({

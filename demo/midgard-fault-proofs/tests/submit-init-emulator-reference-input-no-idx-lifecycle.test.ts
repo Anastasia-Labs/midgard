@@ -66,7 +66,6 @@ import {
   submitRawReferenceInputNoIdxStep02,
 } from "./support/reference-input-no-idx-emulator.submit-raw-reference-input-no-idx-step02.js";
 import { submitRawReferenceInputNoIdxStep04 } from "./support/reference-input-no-idx-emulator.submit-raw-reference-input-no-idx-step04.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
@@ -76,7 +75,6 @@ const CHALLENGED_OUTPUT_INDEX = 7n;
 
 describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
   it("proves and removes an out-of-range reference-input block end to end", async () => {
-    pinStepTranscript();
     const harness = await makeReferenceInputNoIdxEmulatorHarness();
     const {
       realBlueprint,

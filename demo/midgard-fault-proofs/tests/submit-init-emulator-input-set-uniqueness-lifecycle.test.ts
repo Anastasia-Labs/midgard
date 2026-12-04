@@ -45,7 +45,6 @@ import {
   setupInputSetUniquenessScenario,
 } from "./support/input-set-uniqueness-emulator.build-input-set-uniqueness-fixture.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import {
   submitInputSetUniquenessInit,
@@ -55,7 +54,6 @@ import {
 
 describe("input-set-uniqueness emulator lifecycle", () => {
   it("proves a duplicate spend input end to end, mints the permanent fraud-proof token, and removes the fraudulent commitment", async () => {
-    pinStepTranscript();
     const harness = await makeInputSetUniquenessEmulatorHarness();
     const {
       realBlueprint,

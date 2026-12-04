@@ -96,7 +96,6 @@ import {
 } from "./support/emulator/setup-tx.js";
 import { fixtureLedgerAt } from "./support/fixture-ledger.js";
 import { installedWorkflowEmulatorClock } from "./support/installed-workflow.advance-emulator-observation.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import {
   transitionTraceDepositRetainedFixture,
   transitionTraceTimingRetainedFixture,
@@ -170,7 +169,6 @@ describe("transition trace installed retained-history workflow", () => {
   it.each(installedCases)(
     "runs $name against real registered chain and raw L1 observations",
     async ({ datumBytes, honest, kind, timing }) => {
-      pinStepTranscript();
       const recorder = recordCrossBlockRawEmulator();
       // Runs before each capture the workflow's observations make.
       let beforeCapture: (() => Promise<void>) | undefined;

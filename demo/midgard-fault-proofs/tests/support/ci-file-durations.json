@@ -44,7 +44,6 @@
     "tests/direct-script-derivation-max-proof-emulator.test.ts": 2.4,
     "tests/direct-script-derivation-source-order.test.ts": 1.4,
     "tests/direct-script-derivation.test.ts": 1.2,
-    "tests/direct-walk-transcript.test.ts": 40.9,
     "tests/dispute-bond-emulator.test.ts": 3.3,
     "tests/distinct-asset-accumulation-limit-installed-lifecycle.test.ts": 19,
     "tests/distinct-asset-accumulation-limit-replay-union.test.ts": 0.9,

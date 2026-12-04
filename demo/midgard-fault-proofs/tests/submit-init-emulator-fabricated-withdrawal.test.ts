@@ -57,7 +57,6 @@ import {
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
 } from "./support/emulator/family-history.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init-emulator-fixtures.js";
 import {
   alignUnixTimeToEmulatorSlotBoundary,
@@ -506,7 +505,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
   )(
     "proves $scenario withdrawal with $mode history, mints permanent evidence, and removes the fraudulent commitment",
     async ({ mode, scenario }) => {
-      pinStepTranscript();
       const absent = scenario === "absent-identity";
       // A repeat commits the authentic content of an event an earlier block
       // already carried.

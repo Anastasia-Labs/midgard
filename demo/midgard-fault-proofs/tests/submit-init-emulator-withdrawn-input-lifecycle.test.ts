@@ -8,7 +8,6 @@ import { buildWithdrawnInputStep03 } from "../src/withdrawn-input/submit-withdra
 import { network } from "./support/emulator/blueprints.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import {
@@ -18,7 +17,6 @@ import {
 
 describe("withdrawn-input emulator lifecycle", () => {
   it("mints the permanent fault token and removes the fraudulent block", async () => {
-    pinStepTranscript();
     const scenario = await makeWithdrawnInputEmulatorScenario("fault");
     const { step02 } = await advanceWithdrawnInputToStep03(scenario);
     const final = await buildAndSubmit(buildWithdrawnInputStep03, {

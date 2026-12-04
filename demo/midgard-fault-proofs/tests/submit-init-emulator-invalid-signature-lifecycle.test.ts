@@ -51,7 +51,6 @@ import {
   setupInvalidSignatureScenario,
 } from "./support/invalid-signature-emulator.build-invalid-signature-subject.js";
 import { submitRawInvalidSignatureStep02 } from "./support/invalid-signature-emulator.submit-raw-invalid-signature-step02.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import {
   buildAndSubmit,
@@ -63,7 +62,6 @@ const submitStep01 = stepSubmitter(buildInvalidSignatureStep01);
 
 describe("invalid-signature emulator lifecycle", () => {
   it("convicts an invalid address witness end to end, mints the permanent fraud-proof token, and removes the fraudulent commitment", async () => {
-    pinStepTranscript();
     const harness = await makeInvalidSignatureEmulatorHarness();
     const {
       realBlueprint,

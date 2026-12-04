@@ -61,14 +61,12 @@ import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 describe("input-no-idx fault-proof emulator lifecycle", () => {
   it("proves and removes an out-of-range spend-input block end to end", async () => {
-    pinStepTranscript();
     const harness = await makeEmulatorHarness();
     const {
       realBlueprint,

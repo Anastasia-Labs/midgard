@@ -28,7 +28,6 @@ import {
   setupMissingSignatureScenario,
 } from "./support/missing-signature-emulator.build-missing-signature-subject.js";
 import { proveMissingSignatureFault } from "./support/missing-signature-prover.prove-missing-signature-fault.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 describe("missing-signature positive emulator lifecycle", () => {
@@ -166,7 +165,6 @@ describe("missing-signature positive emulator lifecycle", () => {
   }, 600_000);
 
   it("drives every submitter directly at tier-1 inline carriage", async () => {
-    pinStepTranscript();
     const harness = await makeMissingSignatureEmulatorHarness();
     const scenario = await setupMissingSignatureScenario({ harness });
     if (scenario.block.txInclusion === null) {

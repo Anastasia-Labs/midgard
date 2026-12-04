@@ -15,7 +15,6 @@ import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 import {
   makeWithdrawnReferenceInputEmulatorHarness,
@@ -25,7 +24,6 @@ import {
 
 describe("withdrawn-reference-input emulator lifecycle", () => {
   it("proves the same-block conflict, mints permanent evidence, and removes the fraudulent block", async () => {
-    pinStepTranscript();
     const harness = await makeWithdrawnReferenceInputEmulatorHarness();
     const scenario = await setupWithdrawnReferenceInputScenario({ harness });
     const [step01Ref, step02Ref, step03Ref] =

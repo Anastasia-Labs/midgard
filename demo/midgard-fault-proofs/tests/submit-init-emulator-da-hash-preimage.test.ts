@@ -40,7 +40,6 @@ import {
 } from "./support/emulator/native-tx.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
@@ -119,7 +118,6 @@ const makeEmulatorHarness = async () =>
 
 describe("da-hash-preimage fault-proof emulator lifecycle", () => {
   it("proves and removes a tail miskeyed-leaf block end to end", async () => {
-    pinStepTranscript();
     const harness = await makeEmulatorHarness();
     const {
       realBlueprint,
