@@ -63,7 +63,6 @@ export {
 } from "./ledger-delta.js";
 export {
   computeLedgerMpfRootFromLedgerEntries,
-  deleteMpfStore,
   encodeTransactionRootValue,
 } from "./ledger-hydration.js";
 export {

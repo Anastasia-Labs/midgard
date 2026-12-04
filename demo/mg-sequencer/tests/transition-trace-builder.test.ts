@@ -6,11 +6,11 @@ import { afterAll, beforeAll, describe, expect } from "vitest";
 
 import {
   buildTransitionTraceResult as buildTransitionTraceResultFromMpf,
-  deleteMpfStore,
   MidgardMpf,
   type MpfBatchOp,
   type TransitionTraceSourceEvent,
 } from "../src/mpf/index.js";
+import { deleteMpfStore } from "./helpers/delete-mpf-store.js";
 import {
   depositEventKey,
   forcedTransactionEventKey,

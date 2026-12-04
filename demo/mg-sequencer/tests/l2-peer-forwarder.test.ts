@@ -12,9 +12,9 @@
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { startStandaloneL2PeerLibp2pServer } from "../src/l2-peer/libp2p-transport.js";
 import { publishL1HeadChange } from "../src/services/l1-head-trigger.js";
 import { createPeerDatabase } from "./helpers/l2-peer-database.js";
+import { startStandaloneL2PeerLibp2pServer } from "./helpers/l2-peer-libp2p-server.js";
 import {
   buildTransfer,
   l2Output,

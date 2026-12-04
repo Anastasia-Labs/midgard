@@ -3,9 +3,8 @@
  *
  * In production, `midgard-node` multiplexes the L2 peer protocols onto its
  * single libp2p host (`createDaLibp2pProducerTransport`). When the forwarder
- * runs without a configured DA host (or in standalone multi-operator tests),
- * this module provides a dial-only libp2p client and a minimal standalone
- * libp2p server speaking the exact same framed stream protocol.
+ * runs without a configured DA host, this module provides a dial-only libp2p
+ * client speaking the exact same framed stream protocol.
  */
 import { withDaRequestDeadline } from "@al-ft/midgard-core/da-request-deadline";
 import {
@@ -18,13 +17,9 @@ import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 
-import type {
-  DaProducerStream,
-  DaProducerStreamHandler,
-} from "../da/libp2p-producer.parse-committee-peers.js";
 import { PEER_MAX_FRAME_BYTES } from "./protocol.js";
 
-const L2_PEER_YAMUX_MAX_MESSAGE_BYTES = Math.max(
+export const L2_PEER_YAMUX_MAX_MESSAGE_BYTES = Math.max(
   PEER_MAX_FRAME_BYTES + 64 * 1024,
   1_048_576,
 );
@@ -100,74 +95,3 @@ export const createL2PeerLibp2pClient =
       },
     });
   };
-
-export type StandaloneL2PeerLibp2pServer = Readonly<{
-  peerId: string;
-  multiaddr: string;
-  multiaddrs: readonly string[];
-  close(): Promise<void>;
-}>;
-
-const stopSafely = async (node: { stop(): Promise<void> | void }) => {
-  await Promise.resolve()
-    .then(() => node.stop())
-    .catch(() => undefined);
-};
-
-/**
- * Starts a minimal libp2p TCP+Noise+Yamux listener serving the given L2 peer
- * protocol handlers (used by multi-operator tests without a DA manifest).
- */
-export const startStandaloneL2PeerLibp2pServer = async (options: {
-  readonly listenMultiaddrs?: readonly string[];
-  readonly handlers: ReadonlyMap<string, DaProducerStreamHandler>;
-  readonly privateKey?: NonNullable<
-    Parameters<typeof createLibp2p>[0]
-  >["privateKey"];
-}): Promise<StandaloneL2PeerLibp2pServer> => {
-  const node = await createLibp2p({
-    ...(options.privateKey === undefined
-      ? {}
-      : { privateKey: options.privateKey }),
-    addresses: {
-      listen: [...(options.listenMultiaddrs ?? ["/ip4/127.0.0.1/tcp/0"])],
-    },
-    transports: [tcp()],
-    connectionEncrypters: [noise()],
-    streamMuxers: [yamux({ maxMessageSize: L2_PEER_YAMUX_MAX_MESSAGE_BYTES })],
-  });
-  try {
-    for (const [protocolId, handler] of options.handlers) {
-      await node.handle(
-        protocolId,
-        async (stream) => {
-          await handler(stream as DaProducerStream);
-        },
-        { runOnLimitedConnection: false },
-      );
-    }
-    await node.start();
-  } catch (error) {
-    await stopSafely(node);
-    throw error;
-  }
-  const addrs = node.getMultiaddrs().map((ma) => ma.toString());
-  const first = addrs[0];
-  if (first === undefined) {
-    await stopSafely(node);
-    throw new Error("Standalone L2 peer libp2p server bound zero addresses");
-  }
-  return Object.freeze({
-    peerId: node.peerId.toString(),
-    multiaddr: first,
-    multiaddrs: addrs,
-    close: async () => {
-      for (const protocolId of options.handlers.keys()) {
-        await Promise.resolve()
-          .then(() => node.unhandle(protocolId))
-          .catch(() => undefined);
-      }
-      await stopSafely(node);
-    },
-  });
-};

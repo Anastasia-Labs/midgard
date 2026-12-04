@@ -32,11 +32,7 @@ export {
   INSPECTABLE_LEASE_ROWS,
   pruneSettledLeases,
 } from "./stateQueueMutationLeases.prune.js";
-export {
-  markFailed,
-  release,
-  unsettledOwnLeaseTokens,
-} from "./stateQueueMutationLeases.settle.js";
+export { markFailed, release } from "./stateQueueMutationLeases.settle.js";
 
 export type LeaseAcquireResult =
   | {

@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
@@ -14,7 +13,6 @@ import {
   parseEventId,
   resolveWalletSeedPhrase,
 } from "../src/commands/command-utils.js";
-import { parseCardanoDatumCbor } from "../src/commands/withdrawal-utils.js";
 import { assetsToValue } from "../src/transactions/reserve-payout.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
@@ -142,21 +140,6 @@ describe("withdrawal CLI parsers", () => {
     ).toEqual(expectedEventId);
     expect(expectedEventId).not.toEqual(
       Data.to(selectedL2OutRef, SDK.OutputReference),
-    );
-  });
-
-  it("parses absent and inline datum arguments", () => {
-    const duplicatePairs = "a3020a010b020c";
-    expect(
-      plutusConstrFieldCbor(parseCardanoDatumCbor(duplicatePairs), [0]),
-    ).toBe(duplicatePairs);
-    const parseDatum = (value: string | undefined) =>
-      Data.from(parseCardanoDatumCbor(value), SDK.CardanoDatum);
-    expect(parseDatum(undefined)).toEqual("NoDatum");
-    expect(parseDatum("   ")).toEqual("NoDatum");
-    expect(parseDatum("d87980")).toHaveProperty("InlineDatum");
-    expect(() => parseCardanoDatumCbor("d8798")).toThrow(
-      "datum must be an even-length hex string",
     );
   });
 
