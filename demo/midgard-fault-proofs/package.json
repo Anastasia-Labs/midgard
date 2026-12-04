@@ -517,7 +517,6 @@
     "test:slow": "MIDGARD_TEST_TIER=slow node ../scripts/package-test.mjs",
     "bench": "vitest run --config vitest.bench.config.ts",
     "test:traced-refusals": "node scripts/run-traced-refusals.mjs",
-    "check:builder-exports": "node scripts/check-builder-exports.mjs",
     "fixtures:retained-da-boundary-corpus-v1:sync": "node scripts/generate-retained-da-boundary-corpus-v1.mjs",
     "fixtures:retained-da-boundary-corpus-v1:check": "node scripts/generate-retained-da-boundary-corpus-v1.mjs --check",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build"

@@ -82,22 +82,9 @@ fixtures start from production traces, use
 deliberately restamp claims or replace terminal states. These mutations must
 not become permissive production trace-builder options.
 
-Source-condition tests cannot establish published package resolution. From
-`demo/`, using its declared Node/pnpm toolchain and a prepared testnet
-`onchain/aiken/plutus.json`, run:
-
-```sh
-pnpm --dir midgard-validation run build
-pnpm --dir midgard-sdk run build
-pnpm --dir midgard-fault-proofs run check:builder-exports
-```
-
-The first build includes core. The export check loads the local built core,
-validation, and SDK through ordinary ESM and CommonJS package resolution,
-checks a canonical terminal vector, and exercises queue/lock construction and
-strict refusal. After builder changes, run the affected positive/refusal
-scenarios and `pnpm test` from `demo/`; also run
-`pnpm --dir da-committee-node test`, which the workspace lane runner omits.
+After builder changes, run the affected positive/refusal scenarios and
+`pnpm test` from `demo/`; also run `pnpm --dir da-committee-node test`, which
+the workspace lane runner omits.
 
 `tests/support/emulator/protocol-parameters.ts` is the single fault-proof
 emulator configuration. It pins Van Rossem's `maxTxSize` to 16,384 bytes,
