@@ -236,7 +236,7 @@ describe("journey submissions", () => {
     expect(argAfter(second.calls[0]!, "--l2-out-ref")).toBe("aa#0");
     expect(argAfter(second.calls[0]!, "--submission-id")).toBe("run1-W1");
     expect(argAfter(second.calls[0]!, "--node-endpoint")).toBe(
-      "http://127.0.0.1:3000",
+      "http://127.0.0.1:3001",
     );
     // The payout must pay exactly the chosen output's value.
     expect(record).toMatchObject({
@@ -284,7 +284,7 @@ describe("journey waits", () => {
       status: "committed",
     });
     expect(urls).toHaveLength(6);
-    expect(urls[0]).toBe("http://127.0.0.1:3000/tx-status?tx_hash=t1");
+    expect(urls[0]).toBe("http://127.0.0.1:3001/tx-status?tx_hash=t1");
   });
 
   it("fails at once on a rejected transaction", async () => {

@@ -106,6 +106,7 @@ describe("runtimeDistTargets", () => {
     expect(targets.map((t) => t.packageName)).toEqual([
       "midgard-node-tools",
       "mg-sequencer",
+      "mg-node",
       "da-committee-node",
       "mg-challenger",
       "midgard-mpf-native",

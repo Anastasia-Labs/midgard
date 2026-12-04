@@ -177,7 +177,7 @@ describe("journey submissions stop at a failure no retry can repair", () => {
     expect(String(failure)).toContain(
       "E_ADMISSION_PENDING_WITHDRAWAL_INPUT: input cc#0 is named by a pending withdrawal",
     );
-    expect(urls).toEqual(["http://127.0.0.1:3000/tx-status?tx_hash=t7"]);
+    expect(urls).toEqual(["http://127.0.0.1:3001/tx-status?tx_hash=t7"]);
     expect(cli.calls).toHaveLength(1);
     expect(journey.transfers()).toEqual([]);
   });
