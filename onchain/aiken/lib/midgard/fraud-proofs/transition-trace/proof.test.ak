@@ -396,9 +396,9 @@ fn native_output_cbor() -> ByteArray {
 /// Section 5.3 fixes the MPT value as the output's `LedgerOutputCommitmentV1`
 /// descriptor, "not ... the full output bytes". Every ledger fixture below is
 /// produced through this function rather than pinned as a literal, so a
-/// descriptor that stopped agreeing with what `apply_l2_outputs` and
-/// `validate_valid_deposit_transition` derive shows up as a failing root
-/// comparison instead of a stale wire format that quietly still matches.
+/// descriptor that stopped agreeing with what `apply_l2_outputs` derives shows
+/// up as a failing root comparison instead of a stale wire format that quietly
+/// still matches.
 fn ledger_value(output_index: Int, output_cbor: ByteArray) -> ByteArray {
   expect Some(value) = ledger_output_descriptor_v1.ledger_value_v1(
     output_index,
@@ -417,11 +417,6 @@ fn sample_deposit_info(network_id: Int) -> ledger_state.DepositInfo {
     l2_network_id: network_id,
     l2_datum: None,
   }
-}
-
-fn deposit_value() {
-  assets.from_lovelace(2_000_000)
-    |> assets.add(h28_b, #"aa", 7)
 }
 
 fn native_deposit_output(network_id: Int) -> native_types.MidgardTxOutput {
@@ -445,31 +440,11 @@ fn native_deposit_output_cbor(network_id: Int) -> ByteArray {
   native_components.encode_midgard_tx_output(native_deposit_output(network_id))
 }
 
-fn deposit_reference_input(
-  deposit_id: ledger_state.DepositId,
-  info: ledger_state.DepositInfo,
-) -> Input {
-  timing_fixture.deposit_reference(
-    h28_a,
-    deposit_id,
-    info,
-    deposit_value(),
-    3_000_000,
-  )
-}
-
 fn ledger_delete_witness(
   key: ByteArray,
   value: ByteArray,
 ) -> proof.LedgerDeleteWitness {
   proof.LedgerDeleteWitness { key, value, opening: #"", delete_proof: [] }
-}
-
-fn ledger_insert_witness(
-  key: ByteArray,
-  value: ByteArray,
-) -> proof.LedgerInsertWitness {
-  proof.LedgerInsertWitness { key, value, insert_proof: [] }
 }
 
 fn forced_tx(
@@ -645,22 +620,19 @@ fn omitted_forced_event_is_valid(inclusion_time: Int) -> Bool {
   let event_asset_name = #"01"
 
   let header = base_header()
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name,
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_non_membership: empty_non_membership(
-            transition_trace.ForcedTransactionsV1RootDomain,
-            out_ref(0),
-          ),
-        },
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name,
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_non_membership: empty_non_membership(
+          transition_trace.ForcedTransactionsV1RootDomain,
+          out_ref(0),
+        ),
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -744,13 +716,15 @@ fn valid_against_header(
   header: ledger_state.HeaderV1,
   fault: proof.TransitionFault,
 ) -> Bool {
-  proof.validate_transition_fault_proof(
-    prove(header, fault),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [],
-    None,
-  )
+  let p = prove(header, fault)
+  let a = asset_name_for(header)
+  or {
+    proof.validate_control_fault_proof(p, a),
+    proof.validate_source_fault_proof(p, a),
+    proof.validate_withdrawal_fault_proof(p, a),
+    proof.validate_forced_fault_proof(p, a),
+    proof.validate_duplicate_fault_proof(p, a),
+  }
 }
 
 test accepts_trace_boundary_fault() {
@@ -782,15 +756,12 @@ test rejects_trace_boundary_when_header_binding_is_wrong() {
   let header = traced_header(trace_proof.root, env.empty_merkle_tree_root)
   let bad_header = ledger_state.HeaderV1 { ..header, protocol_version: 99 }
 
-  !proof.validate_transition_fault_proof(
+  !proof.validate_control_fault_proof(
     prove(
       bad_header,
       proof.TraceBoundaryFault { side: proof.TraceStart, trace_proof },
     ),
     asset_name_for(header),
-    dummy_hub_datum(),
-    [],
-    None,
   )
 }
 
@@ -805,15 +776,12 @@ test rejects_trace_fault_for_wrong_fraud_category_prefix() {
   let trace_proof = trace_membership(opened_step)
   let header = traced_header(trace_proof.root, env.empty_merkle_tree_root)
 
-  !proof.validate_transition_fault_proof(
+  !proof.validate_control_fault_proof(
     prove(
       header,
       proof.TraceBoundaryFault { side: proof.TraceStart, trace_proof },
     ),
     #"00000003" |> bytearray.concat(utils.serialise_and_hash_28(header)),
-    dummy_hub_datum(),
-    [],
-    None,
   )
 }
 
@@ -1049,14 +1017,11 @@ fn omitted_withdrawal_event_is_valid(
     ledger_state.WithdrawalId,
   >,
 ) -> Bool {
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueWithdrawal { source_non_membership },
-      },
-    ),
-    asset_name_for(header),
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueWithdrawal { source_non_membership },
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -1091,14 +1056,11 @@ fn out_of_window_withdrawal_is_valid(
     withdrawals_root: source_membership.root,
     withdrawal_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowWithdrawal { source_membership },
-      },
-    ),
-    asset_name_for(header),
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowWithdrawal { source_membership },
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -1713,263 +1675,6 @@ test rejects_unknown_transition_step_schema_version() {
   )
 }
 
-test accepts_valid_deposit_transition_fault() {
-  let deposit_id = out_ref(0)
-  let deposit_info = sample_deposit_info(0)
-  let event_key = ledger_state.DepositEventKey { deposit_id }
-  let projected_key = ledger_outref_key(deposit_id)
-  let projected_value = ledger_value(
-    deposit_id.output_index,
-    native_deposit_output_cbor(0),
-  )
-  let expected_post_root = proof.insert_root(
-    env.empty_merkle_tree_root,
-    projected_key,
-    projected_value,
-    [],
-  )
-  let opened_step = step(
-    0,
-    event_key,
-    ledger_state.Deposit,
-    env.empty_merkle_tree_root,
-    h32_b,
-  )
-  let trace_proof = trace_membership(opened_step)
-  let event_to_step = event_to_step_membership(
-    event_key,
-    0,
-    ledger_state.Deposit,
-  )
-  let source_membership = deposit_source_membership(deposit_id, deposit_info)
-  let header = ledger_state.HeaderV1 {
-    ..base_header(),
-    deposits_root: source_membership.root,
-    transition_trace_root: trace_proof.root,
-    event_to_step_root: event_to_step.root,
-    deposit_count: 1,
-    total_event_count: 1,
-    transition_step_count: 1,
-  }
-
-  expect expected_post_root != opened_step.post_utxos_root
-  proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.InvalidOneStepTransition {
-        witness: proof.ValidDepositTransition {
-          trace_proof,
-          event_to_step,
-          source_membership,
-          projected_utxo: ledger_insert_witness(projected_key, projected_value),
-        },
-      },
-    ),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [deposit_reference_input(deposit_id, deposit_info)],
-    Some(
-      timing_fixture.evidence(
-        header,
-        [deposit_reference_input(deposit_id, deposit_info)],
-      ),
-    ),
-  )
-}
-
-test rejects_valid_deposit_transition_with_arbitrary_projected_output() {
-  let deposit_id = out_ref(0)
-  let deposit_info = sample_deposit_info(0)
-  let event_key = ledger_state.DepositEventKey { deposit_id }
-  let projected_key = ledger_outref_key(deposit_id)
-  let opened_step = step(
-    0,
-    event_key,
-    ledger_state.Deposit,
-    env.empty_merkle_tree_root,
-    h32_b,
-  )
-  let trace_proof = trace_membership(opened_step)
-  let event_to_step = event_to_step_membership(
-    event_key,
-    0,
-    ledger_state.Deposit,
-  )
-  let source_membership = deposit_source_membership(deposit_id, deposit_info)
-  let header = ledger_state.HeaderV1 {
-    ..base_header(),
-    deposits_root: source_membership.root,
-    transition_trace_root: trace_proof.root,
-    event_to_step_root: event_to_step.root,
-    deposit_count: 1,
-    total_event_count: 1,
-    transition_step_count: 1,
-  }
-
-  !proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.InvalidOneStepTransition {
-        witness: proof.ValidDepositTransition {
-          trace_proof,
-          event_to_step,
-          source_membership,
-          projected_utxo: ledger_insert_witness(projected_key, #"deadbeef"),
-        },
-      },
-    ),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [deposit_reference_input(deposit_id, deposit_info)],
-    Some(
-      timing_fixture.evidence(
-        header,
-        [deposit_reference_input(deposit_id, deposit_info)],
-      ),
-    ),
-  )
-}
-
-test rejects_valid_deposit_transition_with_wrong_network_id() {
-  let deposit_id = out_ref(0)
-  let deposit_info = sample_deposit_info(0)
-  let event_key = ledger_state.DepositEventKey { deposit_id }
-  let projected_key = ledger_outref_key(deposit_id)
-  let wrong_network_projected_value = ledger_value(
-    deposit_id.output_index,
-    native_deposit_output_cbor(1),
-  )
-  let opened_step = step(
-    0,
-    event_key,
-    ledger_state.Deposit,
-    env.empty_merkle_tree_root,
-    h32_b,
-  )
-  let trace_proof = trace_membership(opened_step)
-  let event_to_step = event_to_step_membership(
-    event_key,
-    0,
-    ledger_state.Deposit,
-  )
-  let source_membership = deposit_source_membership(deposit_id, deposit_info)
-  let header = ledger_state.HeaderV1 {
-    ..base_header(),
-    deposits_root: source_membership.root,
-    transition_trace_root: trace_proof.root,
-    event_to_step_root: event_to_step.root,
-    deposit_count: 1,
-    total_event_count: 1,
-    transition_step_count: 1,
-  }
-
-  !proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.InvalidOneStepTransition {
-        witness: proof.ValidDepositTransition {
-          trace_proof,
-          event_to_step,
-          source_membership,
-          projected_utxo: ledger_insert_witness(
-            projected_key,
-            wrong_network_projected_value,
-          ),
-        },
-      },
-    ),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [deposit_reference_input(deposit_id, deposit_info)],
-    Some(
-      timing_fixture.evidence(
-        header,
-        [deposit_reference_input(deposit_id, deposit_info)],
-      ),
-    ),
-  )
-}
-
-/// Closing the unilateral slashing hole, stated as a test.
-///
-/// Until this repoint `validate_valid_deposit_transition` compared the
-/// challenger's witness value against the deposit's full projected output
-/// bytes, while every producer of `utxos_root` -- the node, the validation
-/// machine, the watcher's block replay and DA reconstruction -- inserts the
-/// section 5.3 descriptor. So the replayed insert could never reproduce an
-/// honest block's post-root, the fault condition is exactly a post-root
-/// mismatch, and the deposit arm has no descriptor-correct fallback: any
-/// challenger could mint against an honest operator, and an honest deposit
-/// dispute could not be proven at all.
-///
-/// The arm now derives the descriptor itself, so the full-output witness is
-/// refused on `projected_utxo.value == expected_value` before any root is
-/// computed. The honest twin below mints over the same block, which is what
-/// makes this a value check and not an unrelated failure.
-test rejects_deposit_transition_replaying_full_output_bytes() {
-  let deposit_id = out_ref(0)
-  let deposit_info = sample_deposit_info(0)
-  let event_key = ledger_state.DepositEventKey { deposit_id }
-  let projected_key = ledger_outref_key(deposit_id)
-  let full_output_bytes = native_deposit_output_cbor(0)
-  let opened_step = step(
-    0,
-    event_key,
-    ledger_state.Deposit,
-    env.empty_merkle_tree_root,
-    h32_b,
-  )
-  let trace_proof = trace_membership(opened_step)
-  let event_to_step = event_to_step_membership(
-    event_key,
-    0,
-    ledger_state.Deposit,
-  )
-  let source_membership = deposit_source_membership(deposit_id, deposit_info)
-  let header = ledger_state.HeaderV1 {
-    ..base_header(),
-    deposits_root: source_membership.root,
-    transition_trace_root: trace_proof.root,
-    event_to_step_root: event_to_step.root,
-    deposit_count: 1,
-    total_event_count: 1,
-    transition_step_count: 1,
-  }
-
-  // The full output bytes and the descriptor are genuinely different values;
-  // without this the test could pass on an accidental equality.
-  expect
-    full_output_bytes != ledger_value(
-      deposit_id.output_index,
-      native_deposit_output_cbor(0),
-    )
-  !proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.InvalidOneStepTransition {
-        witness: proof.ValidDepositTransition {
-          trace_proof,
-          event_to_step,
-          source_membership,
-          projected_utxo: ledger_insert_witness(
-            projected_key,
-            full_output_bytes,
-          ),
-        },
-      },
-    ),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [deposit_reference_input(deposit_id, deposit_info)],
-    Some(
-      timing_fixture.evidence(
-        header,
-        [deposit_reference_input(deposit_id, deposit_info)],
-      ),
-    ),
-  )
-}
-
 // path(out_ref 0 key) = 6 f b 0 ..., path(#"0008") = 6 8 e 6 ... and
 // path(#"0001") = 0 1 c f ...: the projected deposit lands beside #"0008" at
 // the odd cursor 1, under a root that branches at nibble 0.
@@ -2032,70 +1737,11 @@ fn deposit_insert_witness(insert_proof: mpf.Proof) -> proof.LedgerInsertWitness 
   }
 }
 
-fn deposit_insert_fault_is_valid(
-  post_root: ByteArray,
-  insert_proof: mpf.Proof,
-) -> Bool {
-  let deposit_id = out_ref(0)
-  let deposit_info = sample_deposit_info(0)
-  let event_key = ledger_state.DepositEventKey { deposit_id }
-  let opened_step = step(
-    0,
-    event_key,
-    ledger_state.Deposit,
-    deposit_pre_root(),
-    post_root,
-  )
-  let trace_proof = trace_membership(opened_step)
-  let event_to_step = event_to_step_membership(
-    event_key,
-    0,
-    ledger_state.Deposit,
-  )
-  let source_membership = deposit_source_membership(deposit_id, deposit_info)
-  let header = ledger_state.HeaderV1 {
-    ..base_header(),
-    deposits_root: source_membership.root,
-    transition_trace_root: trace_proof.root,
-    event_to_step_root: event_to_step.root,
-    deposit_count: 1,
-    total_event_count: 1,
-    transition_step_count: 1,
-  }
-  proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.InvalidOneStepTransition {
-        witness: proof.ValidDepositTransition {
-          trace_proof,
-          event_to_step,
-          source_membership,
-          projected_utxo: deposit_insert_witness(insert_proof),
-        },
-      },
-    ),
-    asset_name_for(header),
-    dummy_hub_datum(),
-    [deposit_reference_input(deposit_id, deposit_info)],
-    Some(
-      timing_fixture.evidence(
-        header,
-        [deposit_reference_input(deposit_id, deposit_info)],
-      ),
-    ),
-  )
-}
-
 test honest_deposit_insert_proof_resolves_to_the_honest_post_root() {
-  let honest = deposit_honest_insert_proof()
-  and {
-    proof.apply_insert_witness(
-      deposit_pre_root(),
-      deposit_insert_witness(honest),
-    ) == deposit_honest_post_root(),
-    !deposit_insert_fault_is_valid(deposit_honest_post_root(), honest),
-    deposit_insert_fault_is_valid(h32_b, honest),
-  }
+  proof.apply_insert_witness(
+    deposit_pre_root(),
+    deposit_insert_witness(deposit_honest_insert_proof()),
+  ) == deposit_honest_post_root()
 }
 
 test rejects_an_inflated_terminal_leaf_skip_against_an_honest_deposit_step() fail {
@@ -2107,7 +1753,10 @@ test rejects_an_inflated_terminal_leaf_skip_against_an_honest_deposit_step() fai
       value: blake2b_256(neighbour_value),
     },
   ]
-  deposit_insert_fault_is_valid(deposit_honest_post_root(), inflated)
+  proof.apply_insert_witness(
+    deposit_pre_root(),
+    deposit_insert_witness(inflated),
+  ) == deposit_honest_post_root()
 }
 
 // The near leaf at odd cursor 1 re-read as a branch at nibble 0 whose prefix
@@ -2127,7 +1776,10 @@ test rejects_a_terminal_fork_masquerade_against_an_honest_deposit_step() fail {
       },
     },
   ]
-  deposit_insert_fault_is_valid(deposit_honest_post_root(), masquerade)
+  proof.apply_insert_witness(
+    deposit_pre_root(),
+    deposit_insert_witness(masquerade),
+  ) == deposit_honest_post_root()
 }
 
 fn common_nibbles(left: ByteArray, right: ByteArray, cursor: Int) -> Int {
@@ -2453,22 +2105,18 @@ test accepts_omitted_due_deposit_fault() {
   )
   let header = base_header()
 
-  proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueDeposit {
-          source_non_membership: empty_non_membership(
-            transition_trace.DepositsRootDomain,
-            out_ref(0),
-          ),
-        },
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueDeposit {
+        source_non_membership: empty_non_membership(
+          transition_trace.DepositsRootDomain,
+          out_ref(0),
+        ),
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
-    [reference_input],
-    Some(timing_fixture.evidence(header, [reference_input])),
+    timing_fixture.evidence(header, [reference_input]),
   )
 }
 
@@ -2540,19 +2188,16 @@ test accepts_late_forced_order_as_out_of_window_source_event() {
     forced_transactions_root: source_membership.root,
     forced_transaction_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name,
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_membership,
-        },
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name,
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_membership,
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -2613,22 +2258,19 @@ fn omitted_interval_forced_order_is_valid(
   inclusion_time: Int,
 ) -> Bool {
   let header = slot_domain_header()
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OmittedDueL1Event {
-        witness: proof.OmittedDueForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name: #"01",
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_non_membership: empty_non_membership(
-            transition_trace.ForcedTransactionsV1RootDomain,
-            out_ref(0),
-          ),
-        },
+  timing_fixture.valid(
+    header,
+    proof.OmittedDueL1Event {
+      witness: proof.OmittedDueForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name: #"01",
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_non_membership: empty_non_membership(
+          transition_trace.ForcedTransactionsV1RootDomain,
+          out_ref(0),
+        ),
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -2666,19 +2308,16 @@ fn included_interval_forced_order_is_out_of_window(
     forced_transactions_root: source_membership.root,
     forced_transaction_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name: #"01",
-          validity_override: rejection_reason_v1.ForcedTxValid,
-          source_membership,
-        },
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name: #"01",
+        validity_override: rejection_reason_v1.ForcedTxValid,
+        source_membership,
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -2805,28 +2444,25 @@ fn late_rejected_forced_source_is_valid(
     forced_transactions_root: source_membership.root,
     forced_transaction_count: 1,
   }
-  proof.validate_l1_event_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowForcedTransaction {
-          event_ref_input_index: 0,
-          event_asset_name: #"01",
-          validity_override: if mutate_reason {
-            rejection_reason_v1.ForcedTxInvalid {
-              reason: rejection_reason_v1.PlutusExecutionFailed {
-                purpose_kind: 0,
-                purpose_index: 1,
-              },
-            }
-          } else {
-            verdict_plutus_failed()
-          },
-          source_membership,
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowForcedTransaction {
+        event_ref_input_index: 0,
+        event_asset_name: #"01",
+        validity_override: if mutate_reason {
+          rejection_reason_v1.ForcedTxInvalid {
+            reason: rejection_reason_v1.PlutusExecutionFailed {
+              purpose_kind: 0,
+              purpose_index: 1,
+            },
+          }
+        } else {
+          verdict_plutus_failed()
         },
+        source_membership,
       },
-    ),
-    asset_name_for(header),
+    },
     dummy_hub_datum(),
     timing_fixture.evidence(
       header,
@@ -2888,17 +2524,13 @@ test accepts_out_of_window_deposit_fault() {
     deposit_count: 1,
   }
 
-  proof.validate_transition_fault_proof(
-    prove(
-      header,
-      proof.OutOfWindowSourceEvent {
-        witness: proof.OutOfWindowDeposit { source_membership },
-      },
-    ),
-    asset_name_for(header),
+  timing_fixture.valid(
+    header,
+    proof.OutOfWindowSourceEvent {
+      witness: proof.OutOfWindowDeposit { source_membership },
+    },
     dummy_hub_datum(),
-    [reference_input],
-    Some(timing_fixture.evidence(header, [reference_input])),
+    timing_fixture.evidence(header, [reference_input]),
   )
 }
 

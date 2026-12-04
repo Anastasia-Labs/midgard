@@ -12,15 +12,12 @@ use env
 use midgard/cbor_deserialise
 use midgard/common/types.{Proof}
 use midgard/common/utils
-use midgard/event_history/horizon
-use midgard/event_history/order_facts
 use midgard/event_history/proof_evidence
 use midgard/fraud_proof_catalogue
 use midgard/fraud_proofs/native_tx/components as native_components
 use midgard/fraud_proofs/native_tx/types as native_types
 use midgard/fraud_proofs/transition_trace/timed_history
 use midgard/hub_oracle as hub
-use midgard/ledger_output_descriptor_v1
 use midgard/ledger_state
 use midgard/mpf_prefix_fixture as prefix_fixture
 use midgard/mpf_proof_v1 as canonical_mpf
@@ -1060,139 +1057,6 @@ fn validate_invalid_forced_transaction_no_op_transition(
   }
 }
 
-pub fn validate_valid_deposit_transition(
-  header: ledger_state.HeaderV1,
-  hub_datum: hub.Datum,
-  evidence: L1EventEvidence,
-  trace_proof: transition_trace.IndexedTraceProof,
-  event_to_step: transition_trace.RootMembershipProof<
-    ledger_state.EventKey,
-    ledger_state.EventToStepValue,
-  >,
-  source_membership: transition_trace.RootMembershipProof<
-    ledger_state.DepositId,
-    ByteArray,
-  >,
-  projected_utxo: LedgerInsertWitness,
-) -> Bool {
-  let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
-    evidence.transaction.validity_range,
-  )
-  // Coverage only. The merge deadline is enforced at the terminal by
-  // `state_queue.require_completed_fraud_witness`, which deposit-v1.ak calls
-  // against the node's block_time.
-  expect horizon.captured_after_coverage(header.end_time, lower, upper)
-  let (_, payload, original_assets) = order_facts.capture_open(
-    evidence.transaction,
-    hub_datum.deposit,
-    hub_datum.deposit_addr,
-    evidence.history_data.retention_address,
-    order_facts.Deposit,
-    source_membership.key,
-    evidence.history_data.inline_limit,
-    evidence.history_data.max_payload_bytes,
-    evidence.reference.order_index,
-    evidence.reference.external_data_index,
-  )
-  expect order_facts.DepositPayload { event } = payload
-  let expected_key = ledger_outref_key(source_membership.key)
-  expect Some(expected_value) = ledger_output_descriptor_v1.ledger_value_v1(
-    source_membership.key.output_index,
-    projected_original_deposit_output(event.info, original_assets)
-      |> native_components.encode_midgard_tx_output,
-  )
-  let checked_projected_utxo = LedgerInsertWitness {
-    key: expected_key,
-    value: expected_value,
-    insert_proof: projected_utxo.insert_proof,
-  }
-  let expected_post_root = apply_insert_witness(
-    trace_proof.value.pre_utxos_root,
-    checked_projected_utxo,
-  )
-  and {
-    validate_deposit_one_step_binding(
-      header,
-      trace_proof,
-      event_to_step,
-      source_membership,
-    ),
-    event.id == source_membership.key,
-    cbor.serialise(event.info) == source_membership.value,
-    projected_utxo.key == expected_key,
-    projected_utxo.value == expected_value,
-    expected_post_root != trace_proof.value.post_utxos_root,
-  }
-}
-
-fn validate_invalid_one_step_transition(
-  header: ledger_state.HeaderV1,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  witness: InvalidOneStepTransitionWitness,
-  l1_event_evidence: Option<L1EventEvidence>,
-) -> Bool {
-  when witness is {
-    ValidWithdrawalTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-      spent_utxo,
-    } ->
-      validate_valid_withdrawal_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-        spent_utxo,
-      )
-    InvalidWithdrawalNoOpTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-    } ->
-      validate_invalid_withdrawal_no_op_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-      )
-    InvalidForcedTransactionNoOpTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-    } ->
-      validate_invalid_forced_transaction_no_op_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-      )
-    ValidDepositTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-      projected_utxo,
-    } -> {
-      expect Some(evidence) = l1_event_evidence
-      expect evidence.transaction.reference_inputs == reference_inputs
-      validate_valid_deposit_transition(
-        header,
-        hub_datum,
-        evidence,
-        trace_proof,
-        event_to_step,
-        source_membership,
-        projected_utxo,
-      )
-    }
-    // Replayed only by the streamed accepted-transaction final, whose ledger
-    // witnesses arrive one step at a time and are never part of the proof.
-    L2TransactionTransition { .. } -> False
-    ValidForcedTransactionTransition { .. } -> False
-  }
-}
-
 fn get_tx_order_datum_with_nft(
   reference_inputs: List<Input>,
   tx_order_policy_id: ByteArray,
@@ -1207,80 +1071,6 @@ fn get_tx_order_datum_with_nft(
   )
   expect datum: tx_order.Datum = datum_data
   datum
-}
-
-fn validate_l1_event_fault(
-  header: ledger_state.HeaderV1,
-  fault: TransitionFault,
-  hub_datum: hub.Datum,
-  evidence: L1EventEvidence,
-) -> Bool {
-  let parameters = fn(policy) {
-    timed_history.Parameters {
-      policy,
-      list_address: address.from_script(policy),
-      data: evidence.history_data,
-    }
-  }
-  when fault is {
-    OmittedDueL1Event { witness } ->
-      when witness is {
-        OmittedDueDeposit { source_non_membership } ->
-          timed_history.omitted(
-            evidence.transaction,
-            parameters(hub_datum.deposit),
-            evidence.reference,
-            order_facts.Deposit,
-            header,
-            source_non_membership,
-          )
-        OmittedDueWithdrawal { source_non_membership } ->
-          timed_history.omitted(
-            evidence.transaction,
-            parameters(hub_datum.withdrawal),
-            evidence.reference,
-            order_facts.Withdrawal,
-            header,
-            source_non_membership,
-          )
-        OmittedDueForcedTransaction { .. } ->
-          validate_forced_l1_event_fault(
-            header,
-            fault,
-            hub_datum,
-            evidence.transaction.reference_inputs,
-            evidence.reference.order_index,
-          )
-      }
-    OutOfWindowSourceEvent { witness } ->
-      when witness is {
-        OutOfWindowDeposit { source_membership } ->
-          timed_history.out_of_window_deposit(
-            evidence.transaction,
-            parameters(hub_datum.deposit),
-            evidence.reference,
-            header,
-            source_membership,
-          )
-        OutOfWindowWithdrawal { source_membership } ->
-          timed_history.out_of_window_withdrawal(
-            evidence.transaction,
-            parameters(hub_datum.withdrawal),
-            evidence.reference,
-            header,
-            source_membership,
-          )
-        OutOfWindowForcedTransaction { .. } ->
-          validate_forced_l1_event_fault(
-            header,
-            fault,
-            hub_datum,
-            evidence.transaction.reference_inputs,
-            evidence.reference.order_index,
-          )
-      }
-    _ -> False
-  }
 }
 
 fn validate_duplicate_trace_event(
@@ -1371,45 +1161,6 @@ fn validate_count_fault(
         ),
         proof.count != header.transition_step_count,
       }
-  }
-}
-
-fn validate_transition_fault(
-  header: ledger_state.HeaderV1,
-  fault: TransitionFault,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  l1_event_evidence: Option<L1EventEvidence>,
-) -> Bool {
-  when fault is {
-    TraceBoundaryFault { side, trace_proof } ->
-      validate_trace_boundary(header, side, trace_proof)
-    TraceLinkFault { adjacent } -> validate_trace_link(header, adjacent)
-    EventToStepMismatch { trace_proof, event_to_step } ->
-      validate_event_to_step_mismatch(header, trace_proof, event_to_step)
-    SourceMembershipMismatch { witness } ->
-      validate_source_membership_mismatch(header, witness)
-    InvalidOneStepTransition { witness } ->
-      validate_invalid_one_step_transition(
-        header,
-        hub_datum,
-        reference_inputs,
-        witness,
-        l1_event_evidence,
-      )
-    OmittedDueL1Event { .. } -> {
-      expect Some(evidence) = l1_event_evidence
-      expect evidence.transaction.reference_inputs == reference_inputs
-      validate_l1_event_fault(header, fault, hub_datum, evidence)
-    }
-    DuplicateTraceEvent { left_trace, right_trace } ->
-      validate_duplicate_trace_event(header, left_trace, right_trace)
-    OutOfWindowSourceEvent { .. } -> {
-      expect Some(evidence) = l1_event_evidence
-      expect evidence.transaction.reference_inputs == reference_inputs
-      validate_l1_event_fault(header, fault, hub_datum, evidence)
-    }
-    CountFault { witness } -> validate_count_fault(header, witness)
   }
 }
 
@@ -1560,21 +1311,6 @@ pub fn validate_forced_fault_proof(
   }
 }
 
-pub fn validate_l1_event_fault_proof(
-  proof: TransitionFaultProof,
-  computation_thread_token_asset_name: AssetName,
-  hub_datum: hub.Datum,
-  evidence: L1EventEvidence,
-) -> Bool {
-  and {
-    validate_transition_fault_proof_envelope(
-      proof,
-      computation_thread_token_asset_name,
-    ),
-    validate_l1_event_fault(proof.header, proof.fault, hub_datum, evidence),
-  }
-}
-
 pub fn validate_duplicate_fault_proof(
   proof: TransitionFaultProof,
   computation_thread_token_asset_name: AssetName,
@@ -1589,28 +1325,6 @@ pub fn validate_duplicate_fault_proof(
         validate_duplicate_trace_event(proof.header, left_trace, right_trace)
       _ -> False
     },
-  }
-}
-
-pub fn validate_transition_fault_proof(
-  proof: TransitionFaultProof,
-  computation_thread_token_asset_name: AssetName,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  l1_event_evidence: Option<L1EventEvidence>,
-) -> Bool {
-  and {
-    validate_transition_fault_proof_envelope(
-      proof,
-      computation_thread_token_asset_name,
-    ),
-    validate_transition_fault(
-      proof.header,
-      proof.fault,
-      hub_datum,
-      reference_inputs,
-      l1_event_evidence,
-    ),
   }
 }
 
