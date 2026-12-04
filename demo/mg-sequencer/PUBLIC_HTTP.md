@@ -252,17 +252,3 @@ adds an extra host port for it. No Docker socket is mounted.
 
 A started stack does not prove load headroom, block production under load or
 live Preprod acceptance; those gates run on the final composed release.
-
-The separate explicit framing gate uses retained genuine constructor measurements:
-
-```sh
-MIDGARD_PUBLIC_FRAMING_MEASUREMENT_FILE=/absolute/measurement.json \
-  node ../../scripts/contrib.mjs test --package mg-sequencer \
-  --config vitest.public-http-framing.config.mjs \
-  --file tests/public-http-release-framing.acceptance.test.ts
-```
-
-It refuses absent inputs and checks their declared byte hashes, actual large files,
-exact per-artifact envelope and adjacent refusal. Ordinary CI does not collect
-this manual gate. It proves mounted framing of the real public constructor roster;
-signature, SDK reconstruction, running public image and live gates remain separate.

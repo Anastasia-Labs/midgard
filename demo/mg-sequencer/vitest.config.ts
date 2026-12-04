@@ -103,12 +103,7 @@ const config = defineConfig({
               "./tests/**/*.test.ts",
               "./tests/**/*.test.{js,mjs,cjs,mts,cts,jsx,tsx}",
             ],
-            // The explicit public framing config requires retained genuine release inputs.
-            exclude: [
-              ...configDefaults.exclude,
-              "./tests/public-http-release-framing.acceptance.test.ts",
-              ...interactiveTests,
-            ],
+            exclude: [...configDefaults.exclude, ...interactiveTests],
           },
         },
         { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
