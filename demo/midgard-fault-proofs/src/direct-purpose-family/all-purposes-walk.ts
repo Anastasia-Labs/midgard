@@ -1,35 +1,33 @@
-/** The all-purposes walk of the `unusedScriptWitness` thread, from the
- * family entry to the witness walk's entry: spends, mint policies, required
- * observers, then protected-script receive outputs, folding whether any
- * execution reaches the probe, the audited witness's script hash. */
+/** The all-purposes walk shared by the `scriptIntegrityHashMismatch` and
+ * `unusedScriptWitness` threads, from the family entry to the walk's exit
+ * role: spends, mint policies, required observers, then protected-script
+ * receive outputs, folding the language set of every execution and whether
+ * any execution reaches the probe. */
 import { decodeMidgardMintPolicyItem } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
+import { directOutputAddress } from "../direct-script-derivation/purposes.js";
+import type { FittedPage } from "../page-fit.js";
+import {
+  type Execution,
+  executionOf,
+  spendWitnesses,
+} from "./all-purposes-walk.support.js";
 import {
   type DirectPurposeFieldPlan,
   type DirectPurposeTransition,
   grammarPages,
   pages,
   stepDatum,
-} from "../direct-purpose-family/custody.js";
-import type { DirectPurposeSourceEvidence } from "../direct-purpose-family/source-walk.js";
-import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
-import { directOutputAddress } from "../direct-script-derivation/purposes.js";
-import type { FittedPage } from "../page-fit.js";
-import { UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL } from "./contracts.js";
-import {
-  type Execution,
-  executionOf,
-  spendWitnesses,
-} from "./walk.executions.js";
-
-const LABEL = UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL;
+} from "./custody.js";
+import type { DirectPurposeSourceEvidence } from "./source-walk.js";
 
 /** The most items one walk transaction takes, per purpose kind and for
  * grammar certification. A purpose page that exceeds one transaction's budget
  * is taken smaller (`fitDirectPurposeTransition`). */
-export type UnusedScriptWitnessWalkBatch = Readonly<{
+export type AllPurposesWalkBatch = Readonly<{
   spend: number;
   mint: number;
   observe: number;
@@ -37,12 +35,17 @@ export type UnusedScriptWitnessWalkBatch = Readonly<{
   grammar: number;
 }>;
 
-export const UNUSED_SCRIPT_WITNESS_WALK_BATCH: UnusedScriptWitnessWalkBatch =
-  Object.freeze({ spend: 8, mint: 8, observe: 8, receive: 8, grammar: 8 });
+export const ALL_PURPOSES_WALK_BATCH: AllPurposesWalkBatch = Object.freeze({
+  spend: 8,
+  mint: 8,
+  observe: 8,
+  receive: 8,
+  grammar: 8,
+});
 
 /** The walk roles whose pages open MPF proofs, one or two per item. A spend
  * page is taken here and resolved by `allPurposesSpendResolve`. */
-export type UnusedScriptWitnessPagedRole =
+export type AllPurposesPagedRole =
   | "allPurposesSpend"
   | "allPurposesMint"
   | "allPurposesObserve"
@@ -55,19 +58,20 @@ const PAGED = {
   allPurposesReceive: { field: 2, batch: "receive" },
 } as const;
 
-export const isUnusedScriptWitnessPagedRole = (
+export const isAllPurposesPagedRole = (
   role: string,
-): role is UnusedScriptWitnessPagedRole => Object.hasOwn(PAGED, role);
+): role is AllPurposesPagedRole => Object.hasOwn(PAGED, role);
 
-/** The probe facts of a whole walk, as the terminal reads them. */
-export type UnusedScriptWitnessWalk = Readonly<{
+/** The language and probe facts of a whole walk, as the terminal reads them;
+ * native executions add no language. */
+export type AllPurposesWalk = Readonly<{
   /** The walk at the configured page sizes. */
   transitions: readonly DirectPurposeTransition[];
   final: SDK.DirectAllPurposesState;
   /** The page continuing a thread that holds `datum` at `role`, of `size`
    * items (the configured maximum by default), never more than remain. */
   page: (
-    role: UnusedScriptWitnessPagedRole,
+    role: AllPurposesPagedRole,
     datum: string,
     size?: number,
   ) => FittedPage<DirectPurposeTransition>;
@@ -75,41 +79,50 @@ export type UnusedScriptWitnessWalk = Readonly<{
    * at the configured maximum, or the resolve of the take that wrote
    * `datum`. */
   transitionAt: (
-    role: UnusedScriptWitnessPagedRole | "allPurposesSpendResolve",
+    role: AllPurposesPagedRole | "allPurposesSpendResolve",
     datum: string,
   ) => DirectPurposeTransition;
 }>;
 
-export const unusedScriptWitnessWalkTransitions = async ({
+export const allPurposesWalkTransitions = async ({
+  label,
   material,
   evidence,
   prover,
   plan,
   spendScriptHash,
   probe,
-  batch = UNUSED_SCRIPT_WITNESS_WALK_BATCH,
+  entryRedeemer,
+  exit,
+  batch = ALL_PURPOSES_WALK_BATCH,
 }: {
+  /** The family's category label, prefixed to every refusal. */
+  readonly label: string;
   readonly material: DirectScriptMaterial;
   readonly evidence: DirectPurposeSourceEvidence;
   readonly prover: string;
   readonly plan: (field: number) => DirectPurposeFieldPlan;
   /** The spend walk's own hash, recorded as the resume hash of each take. */
   readonly spendScriptHash: string;
-  /** The audited witness's script hash; any bytes when the witness index is
-   * outside field 6, where the terminal never reads it. */
-  readonly probe: string;
-  readonly batch?: UnusedScriptWitnessWalkBatch;
-}): Promise<UnusedScriptWitnessWalk> => {
+  /** The script hash the walk records reaching, or none. */
+  readonly probe: string | null;
+  /** The family entry's redeemer, opening field 0. */
+  readonly entryRedeemer: DirectPurposeTransition["redeemer"];
+  /** The role the completed walk hands the thread to. */
+  readonly exit: "terminal" | "witnessEntry";
+  readonly batch?: AllPurposesWalkBatch;
+}): Promise<AllPurposesWalk> => {
   const out: DirectPurposeTransition[] = [];
   const walkDatum = (state: SDK.DirectAllPurposesState) =>
     stepDatum(prover, state, SDK.DirectAllPurposesDatum);
   const counts = (field: number) => plan(field).items.length;
 
-  const spends = await spendWitnesses(material, evidence);
+  const spends = await spendWitnesses(label, material, evidence);
   const mints = await Promise.all(
     material.fields[5]!.map(
       async (item) =>
         await executionOf(
+          label,
           evidence,
           Buffer.from(decodeMidgardMintPolicyItem(item).policyId).toString(
             "hex",
@@ -119,7 +132,7 @@ export const unusedScriptWitnessWalkTransitions = async ({
   );
   const observers = await Promise.all(
     material.fields[3]!.map(
-      async (item) => await executionOf(evidence, item.toString("hex")),
+      async (item) => await executionOf(label, evidence, item.toString("hex")),
     ),
   );
   const receives = await Promise.all(
@@ -127,6 +140,7 @@ export const unusedScriptWitnessWalkTransitions = async ({
       const address = directOutputAddress(item);
       return address.protected && address.paymentCredential.kind === "Script"
         ? await executionOf(
+            label,
             evidence,
             address.paymentCredential.hash.toString("hex"),
           )
@@ -241,10 +255,10 @@ export const unusedScriptWitnessWalkTransitions = async ({
   const EXHAUSTED = {
     allPurposesMint: "allPurposesObserveOpen",
     allPurposesObserve: "allPurposesReceiveGrammar",
-    allPurposesReceive: "witnessEntry",
+    allPurposesReceive: exit,
   } as const;
   const walkPage = (
-    role: Exclude<UnusedScriptWitnessPagedRole, "allPurposesSpend">,
+    role: Exclude<AllPurposesPagedRole, "allPurposesSpend">,
     start: number,
     size: number,
   ): DirectPurposeTransition => {
@@ -283,7 +297,7 @@ export const unusedScriptWitnessWalkTransitions = async ({
     };
   };
   const pageAt = (
-    role: UnusedScriptWitnessPagedRole,
+    role: AllPurposesPagedRole,
     start: number,
     size: number,
   ): FittedPage<DirectPurposeTransition> => ({
@@ -293,7 +307,7 @@ export const unusedScriptWitnessWalkTransitions = async ({
         ? [take(start, size), resolve(start, size)]
         : [walkPage(role, start, size)],
   });
-  const walkPages = (role: UnusedScriptWitnessPagedRole) => {
+  const walkPages = (role: AllPurposesPagedRole) => {
     const { field, batch: kind } = PAGED[role];
     for (const [start, size] of pages(counts(field), batch[kind]))
       out.push(...pageAt(role, start, size).transitions);
@@ -307,11 +321,7 @@ export const unusedScriptWitnessWalkTransitions = async ({
     next: state.complete ? "allPurposesMintGrammar" : "allPurposesSpend",
     datum: walkDatum(state),
     fields: [0],
-    redeemer: ({ indices, open }) =>
-      Data.to(
-        { Continue: [{ ...indices, probe, opening: open(0) }] },
-        SDK.UnusedScriptWitnessEntryRedeemer,
-      ),
+    redeemer: entryRedeemer,
   });
   walkPages("allPurposesSpend");
 
@@ -410,22 +420,19 @@ export const unusedScriptWitnessWalkTransitions = async ({
     "receive open",
     "allPurposesReceiveGrammar",
     "allPurposesReceive",
-    "witnessEntry",
+    exit,
   );
   walkPages("allPurposesReceive");
   const final = walking(2, counts(2));
-  if (
-    out.at(-1)!.next !== "witnessEntry" ||
-    out.at(-1)!.datum !== walkDatum(final)
-  )
-    throw new Error(`${LABEL}: the walk does not reach the witness walk`);
+  if (out.at(-1)!.next !== exit || out.at(-1)!.datum !== walkDatum(final))
+    throw new Error(`${label}: the walk does not reach ${exit}`);
 
   // A thread datum names its page by the walk checkpoint it holds.
   const checkpoints = new Map<number, ReadonlyMap<string, number>>();
   const walkedTo = (cursor: SDK.DirectFieldCursor, field: number): number => {
     if (cursor.field_index !== BigInt(field) || cursor.phase !== "Walking")
       throw new Error(
-        `${LABEL}: thread datum does not walk field ${field.toString()}`,
+        `${label}: thread datum does not walk field ${field.toString()}`,
       );
     let index = checkpoints.get(field);
     if (index === undefined) {
@@ -441,21 +448,21 @@ export const unusedScriptWitnessWalkTransitions = async ({
     }
     const at = index.get(cursor.checkpoint_hash.toLowerCase());
     if (at === undefined)
-      throw new Error(`${LABEL}: thread datum names no walk checkpoint`);
+      throw new Error(`${label}: thread datum names no walk checkpoint`);
     return at;
   };
   const same = (left: string, right: string) =>
     left.toLowerCase() === right.toLowerCase();
-  const page: UnusedScriptWitnessWalk["page"] = (role, datum, size) => {
+  const page: AllPurposesWalk["page"] = (role, datum, size) => {
     const { field, batch: kind } = PAGED[role];
     const held = Data.from(datum, SDK.DirectAllPurposesDatum).data;
-    if (held === null) throw new Error(`${LABEL}: thread datum holds no walk`);
+    if (held === null) throw new Error(`${label}: thread datum holds no walk`);
     const start = walkedTo(held.cursor, field);
     if (!same(walkDatum(walking(field, start)), datum))
-      throw new Error(`${LABEL}: thread datum differs from the planned walk`);
+      throw new Error(`${label}: thread datum differs from the planned walk`);
     const taken = Math.min(size ?? batch[kind], counts(field) - start);
     if (!Number.isSafeInteger(taken) || taken < 1)
-      throw new Error(`${LABEL}: a ${role} page takes at least one item`);
+      throw new Error(`${label}: a ${role} page takes at least one item`);
     return pageAt(role, start, taken);
   };
   return {
@@ -467,11 +474,11 @@ export const unusedScriptWitnessWalkTransitions = async ({
         return page(role, datum).transitions[0]!;
       const held = Data.from(datum, SDK.DirectAllPurposesPendingDatum).data;
       if (held === null)
-        throw new Error(`${LABEL}: thread datum holds no pending spends`);
+        throw new Error(`${label}: thread datum holds no pending spends`);
       const size = held.pending.length;
       const start = walkedTo(held.state.cursor, 0) - size;
       if (size < 1 || start < 0 || !same(take(start, size).datum, datum))
-        throw new Error(`${LABEL}: thread datum differs from the planned take`);
+        throw new Error(`${label}: thread datum differs from the planned take`);
       return resolve(start, size);
     },
   };
