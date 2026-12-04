@@ -21,7 +21,7 @@ import {
   MIDGARD_REDEEMER_PURPOSE_TAGS,
   midgardFieldCommitmentForField,
 } from "../dist/codec/native-tx-field-items.js";
-import { compareMidgardAssetKeyBytes } from "../dist/codec/value.js";
+import { compareMidgardAssetKeyBytes } from "../dist/codec/index.js";
 import { encodeMidgardVersionedScript } from "../dist/codec/versioned-script.js";
 import {
   ASSET_KEY_ORDER_PAIRS,

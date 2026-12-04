@@ -26,9 +26,11 @@
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decodeMidgardTxOutput } from "../dist/codec/output.js";
+import {
+  decodeMidgardTxOutput,
+  midgardValueToCmlValue,
+} from "../dist/codec/index.js";
 import { encodeMidgardMintPolicyItem } from "../dist/codec/native-tx-field-items.js";
-import { midgardValueToCmlValue } from "../dist/codec/value.js";
 import {
   MIDGARD_FORCED_TX_ADMISSION_CHECKS,
   screenMidgardForcedTxAdmission,
