@@ -1,10 +1,9 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { type Network, type TxBuilder } from "@lucid-evolution/lucid";
+import { type TxBuilder } from "@lucid-evolution/lucid";
 import { type Effect } from "effect";
 
-import { parseNetworkArgument } from "./address-from-seed.js";
 import {
   type DaBondContext,
   daParamsDatumOf,
@@ -350,13 +349,3 @@ export type DaBondChainOptions = Readonly<{ manifest: string }>;
 export class DaBondSlotMappingError extends Error {
   override readonly name = "DaBondSlotMappingError";
 }
-
-/**
- * The network a verified manifest names. The public networks go through the
- * CLI network parser unchanged; `Custom` (a local devnet) is admitted here,
- * and only here, because `daBondLucid` gives it the ledger's slot mapping.
- */
-export const daBondNetwork = (manifestNetwork: string): Network =>
-  manifestNetwork === "Custom"
-    ? "Custom"
-    : parseNetworkArgument(manifestNetwork);

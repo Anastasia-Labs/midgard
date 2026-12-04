@@ -12,6 +12,7 @@ import {
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
 import type { L1Access, L1ViewPoint } from "../l1-access.js";
+import { parseNetworkArgument } from "./address-from-seed.js";
 import {
   authenticatedManifestReference,
   availabilityParametersFromManifest,
@@ -30,7 +31,6 @@ import {
 import {
   daBondAssembleCommand,
   type DaBondChainOptions,
-  daBondNetwork,
   DaBondSlotMappingError,
   daBondWithdrawBuildCommand,
 } from "./da-bond.da-bond-withdraw-build-command.js";
@@ -133,7 +133,7 @@ const daBondContextFrom = async (
 ): Promise<DaBondContext> => {
   const lucid = await daBondLucid({
     access,
-    network: daBondNetwork(manifest.network),
+    network: parseNetworkArgument(manifest.network),
   });
   const network = lucid.config().network;
   if (network === undefined || network !== manifest.network) {
@@ -218,7 +218,7 @@ const withDaBondContext = async <T>(
       "da-bond reads the DA bond pool and wallets the node does not track: pass --l1 kupmios|blockfrost",
     );
   const manifest = readDeploymentManifestFile(options.manifest);
-  const network = daBondNetwork(manifest.network);
+  const network = parseNetworkArgument(manifest.network);
   guard?.(manifest, network);
   return withCommandL1Access({ network, env }, async (access) =>
     use(await daBondContextFrom(manifest, access)),

@@ -43,10 +43,7 @@ const sumL1UtxoAssets = (utxos: readonly L1Utxo[]): Readonly<Assets> => {
   return orderAssetsByUnit(totals);
 };
 
-/**
- * The command's network, through the CLI network parser, which refuses
- * `Custom`.
- */
+/** The command's network, through the CLI network parser. */
 export const resolveL1UtxosNetwork = (input?: {
   readonly network?: string;
   readonly env?: NodeJS.ProcessEnv;

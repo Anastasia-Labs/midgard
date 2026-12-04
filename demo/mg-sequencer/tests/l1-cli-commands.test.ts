@@ -26,17 +26,6 @@ describe("l1-utxos command helpers", () => {
     );
   });
 
-  it("keeps refusing Custom for the commands that resolve their network here (l1-utxos, availability-challenge)", () => {
-    // Only `da-bond` admits Custom, taking its network from the verified
-    // manifest instead.
-    expect(() => resolveL1UtxosNetwork({ network: "Custom", env: {} })).toThrow(
-      'Unsupported network "Custom"',
-    );
-    expect(() => resolveL1UtxosNetwork({ env: { NETWORK: "Custom" } })).toThrow(
-      'Unsupported network "Custom"',
-    );
-  });
-
   it("maps Lucid UTxOs into deterministic bigint-backed output", () => {
     const assetUnit = `${"aa".repeat(28)}${"bb".repeat(2)}`;
     const parsed = lucidUtxoToL1Utxo({
@@ -114,7 +103,10 @@ describe("address-from-seed command helpers", () => {
   it("resolves and validates the explicit network", () => {
     expect(resolveNetwork({ network: "Preprod" })).toBe("Preprod");
     expect(resolveNetwork({ env: { NETWORK: "Preview" } })).toBe("Preview");
-    expect(() => parseNetworkArgument("Custom")).toThrow(/Unsupported network/);
+    expect(parseNetworkArgument("Custom")).toBe("Custom");
+    expect(() => parseNetworkArgument("Testnet")).toThrow(
+      'Unsupported network "Testnet"',
+    );
   });
 
   it("derives the expected address for the resolved network", () => {
