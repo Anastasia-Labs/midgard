@@ -103,6 +103,20 @@ export const readLedgerOutput = (
     Effect.map((outputs) => outputs.get(outRef.toString("hex"))),
   );
 
+/** Extracts spend + reference input out-refs from an already-decoded tx body. */
+export const resolvableOutRefsFromBody = (body: {
+  readonly spendInputsPreimageCbor: Buffer;
+  readonly referenceInputsPreimageCbor: Buffer;
+}): Buffer[] => {
+  try {
+    return [body.spendInputsPreimageCbor, body.referenceInputsPreimageCbor]
+      .flatMap((preimage) => decodeMidgardNativeByteListPreimage(preimage))
+      .map((item) => midgardOutRefToCbor(decodeMidgardOutRefBytes(item)));
+  } catch {
+    return [];
+  }
+};
+
 /**
  * The out-refs a transaction can resolve: its spend inputs, then its
  * reference inputs (Midgard transactions have no collateral), decoded as
@@ -119,9 +133,7 @@ export const resolvableOutRefs = (
         ? decodeMidgardForcedTxFullFromCanonicalCbor
         : decodeMidgardNativeTxFullFromCanonicalCbor
     )(cbor);
-    return [body.spendInputsPreimageCbor, body.referenceInputsPreimageCbor]
-      .flatMap((preimage) => decodeMidgardNativeByteListPreimage(preimage))
-      .map((item) => midgardOutRefToCbor(decodeMidgardOutRefBytes(item)));
+    return resolvableOutRefsFromBody(body);
   } catch {
     return [];
   }

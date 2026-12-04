@@ -14,6 +14,7 @@ import {
 } from "./da.js";
 import {
   activeWalletRoles,
+  celestiaServiceEnv,
   daBackendOf,
   preflightCelestiaBackend,
 } from "./da-backend.js";
@@ -119,6 +120,7 @@ export const serviceSpecs = (
         },
       ];
   const node = `http://127.0.0.1:${ports.nodeHttp}`;
+  const mgNode = `http://127.0.0.1:${ports.mgNodeHttp}`;
   return roleProcessesFailClosed([
     ...committeeServices,
     {
@@ -135,6 +137,37 @@ export const serviceSpecs = (
       }),
       healthUrl: `${node}/healthz`,
       readyUrl: `${node}/readyz`,
+      startGraceMs: NODE_START_GRACE_MS,
+    },
+    {
+      name: "mg-node",
+      command: process.execPath,
+      args: [
+        join(layout.mgNodeRoot, "dist/cli.js"),
+        "--manifest",
+        layout.contractManifest,
+        "--data-dir",
+        layout.mgNodeData,
+        "--http-host",
+        "127.0.0.1",
+        "--http-port",
+        String(ports.mgNodeHttp),
+        "--sequencer-url",
+        node,
+        "--node-socket",
+        layout.cardanoSocket,
+        "--node-config",
+        layout.hostCardanoConfig,
+        "--transport-binary",
+        artifacts.transportBinary,
+        "--l1-origin",
+        `${l1Origin.slot}.${l1Origin.blockHash}`,
+        ...(celestia ? [] : ["--da-manifest", layout.committeeManifest(0)]),
+      ],
+      cwd: layout.mgNodeRoot,
+      env: celestia ? celestiaServiceEnv(layout, ports.celestiaBridge) : {},
+      healthUrl: `${mgNode}/healthz`,
+      readyUrl: `${mgNode}/readyz`,
       startGraceMs: NODE_START_GRACE_MS,
     },
     ...watcherServiceSpecs(context),

@@ -84,7 +84,6 @@ const fixture = async (schedulerStart: number) => {
         policyId: paramsPolicy,
         spendingScriptAddress: address,
       },
-      daAttestation: { policyId: "bb".repeat(28) },
     },
   } as unknown as PublishedWatcherDeployment;
   const actor = await createPublishedWatcherBlockActor({

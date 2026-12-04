@@ -12,11 +12,11 @@ import {
   manifestDeployableScripts,
   REFERENCE_SCRIPT_COMMAND_NAMES,
 } from "../src/deployable-scripts.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import {
   nodeRuntimeReferenceScriptTargets,
   referenceScriptTargetsByCommand,
 } from "../src/transactions/reference-scripts.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 

@@ -209,6 +209,7 @@ export const createWatcherWorkflowRuntimeLoader = (
     readonly runtimeOwner?: WatcherRetainedDaRuntimeOwner;
     readonly daReader?: DaReader;
     readonly daBinding?: RetainedPayloadAvailability["binding"];
+    readonly availabilityAuthority?: RetainedPayloadAvailability["authority"];
   },
 ): WorkflowRuntimeLoader => {
   const {
@@ -216,6 +217,7 @@ export const createWatcherWorkflowRuntimeLoader = (
     runtimeOwner,
     daReader,
     daBinding,
+    availabilityAuthority,
     deploymentIdentity,
     unsafeTransportFactoryForTest,
   } = options;
@@ -272,11 +274,21 @@ export const createWatcherWorkflowRuntimeLoader = (
     try {
       const { infrastructure, resolveReferenceScript } =
         await buildInfrastructure({ watcherConfig, invocation });
+      const retainedDaSources =
+        daBinding !== undefined && availabilityAuthority !== undefined
+          ? retainedPayloadReplaySource({
+              sources: retainedDa.sources,
+              availability: {
+                binding: daBinding,
+                authority: availabilityAuthority,
+              },
+            }).sources
+          : retainedDa.sources;
       return {
         schemaVersion: WORKFLOW_RUNTIME_CONFIG,
         infrastructure,
         resolveReferenceScript,
-        retainedDaSources: retainedDa.sources,
+        retainedDaSources,
         close: retainedDa.close,
       };
     } catch (cause) {

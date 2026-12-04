@@ -138,6 +138,7 @@ export class JourneyUserSubmissions extends JourneyRuntime {
       async () => {
         const { status, body } = await this.http(
           `/deposit-status?eventId=${record.eventId}`,
+          this.readUrl,
         );
         if (status !== 200) return undefined;
         return (body.status === "projected" || body.status === "consumed") &&
@@ -174,6 +175,8 @@ export class JourneyUserSubmissions extends JourneyRuntime {
       (amount.lovelace ?? 0n).toString(),
       "--endpoint",
       this.nodeUrl,
+      "--read-endpoint",
+      this.readUrl,
       ...(intent.excludeOutRefs ?? []).flatMap((outRef) => [
         "--exclude-out-ref",
         outRef,
@@ -260,7 +263,10 @@ export class JourneyUserSubmissions extends JourneyRuntime {
   /** The node's reason for rejecting `txId`, as far as /tx-status tells. */
   private async rejectionReason(txId: string) {
     try {
-      const { body } = await this.http(`/tx-status?tx_hash=${txId}`);
+      const { body } = await this.http(
+        `/tx-status?tx_hash=${txId}`,
+        this.readUrl,
+      );
       return body.status === "rejected"
         ? [body.reasonCode, body.reasonDetail]
             .filter((part) => typeof part === "string" && part !== "")
@@ -338,7 +344,10 @@ export class JourneyUserSubmissions extends JourneyRuntime {
     ];
     let lastSubmitted = Date.now();
     return this.until(`L2 tx ${txId} to be ${target}`, timeoutMs, async () => {
-      const { body } = await this.http(`/tx-status?tx_hash=${txId}`);
+      const { body } = await this.http(
+        `/tx-status?tx_hash=${txId}`,
+        this.readUrl,
+      );
       if (body.status === "rejected")
         throw new FatalJourneyError(
           `L2 tx ${txId} was rejected: ${JSON.stringify(body)}`,

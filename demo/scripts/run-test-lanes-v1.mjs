@@ -59,6 +59,8 @@ import { availableParallelism, freemem } from "node:os";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { parse as parseYaml } from "yaml";
+import { pinnedPnpm } from "../../scripts/contrib/pnpm.mjs";
 
 const demoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -71,19 +73,52 @@ const LANES = [
       "@al-ft/midgard-core",
       "@al-ft/midgard-da",
       "@al-ft/midgard-mpf-native",
+      "@al-ft/l1-node-transport",
+      "@al-ft/midgard-test-support",
       "@al-ft/midgard-sdk",
       "@al-ft/lucid-midgard",
       "@al-ft/midgard-replica",
       "@al-ft/mg-node",
+      "@al-ft/midgard-user-cli",
     ],
   },
-  // The tooling suite reuses node's Postgres shard scheme under its own
-  // database prefix; keeping it in node's lane also keeps the two suites off
-  // the same server at the same time.
-  { name: "B:node", filters: ["mg-sequencer", "midgard-node-tools"] },
+  // All Postgres-backed suites run in one serial lane so they never contend
+  // on the same test server or shard prefixes at the same time.
+  {
+    name: "B:node",
+    filters: [
+      "@al-ft/midgard-l1-follower",
+      "da-committee-node",
+      "mg-sequencer",
+      "midgard-node-tools",
+    ],
+  },
 ];
 
 const SERIAL_PRELUDE_FILTERS = ["mg-challenger"];
+
+// Fail fast if a workspace package with a `test` script is omitted from lanes.
+const workspaceYaml = parseYaml(
+  readFileSync(resolve(demoRoot, "pnpm-workspace.yaml"), "utf8"),
+);
+const scheduled = new Set([
+  ...SERIAL_PRELUDE_FILTERS,
+  ...LANES.flatMap((lane) => lane.filters),
+]);
+const missingFromLanes = [];
+for (const dir of workspaceYaml.packages ?? []) {
+  const pkg = JSON.parse(
+    readFileSync(resolve(demoRoot, dir, "package.json"), "utf8"),
+  );
+  if (pkg.scripts?.test && !scheduled.has(pkg.name)) {
+    missingFromLanes.push(pkg.name);
+  }
+}
+if (missingFromLanes.length > 0) {
+  throw new Error(
+    `Workspace package(s) with a test script missing from run-test-lanes-v1.mjs: ${missingFromLanes.join(", ")}`,
+  );
+}
 
 // Worst-case resident memory a single lane can reach: its heaviest suite's fork
 // bound times that suite's per-worker heap, plus room for the fork's non-heap
@@ -166,10 +201,16 @@ const run = (command, args, label) =>
 // `isolatedForksPool`), not exported here: a blanket NODE_OPTIONS would also
 // apply to pnpm, vitest's own main process and every unrelated tool
 // in the lane, and would be silently overridden by any suite that sets its own.
-const laneCommand = (filter) => ({
-  command: "pnpm",
-  args: ["--filter", filter, "--if-present", "run", "test"],
-});
+const laneCommand = (filter) => {
+  const { argv } = pinnedPnpm(demoRoot, [
+    "--filter",
+    filter,
+    "--if-present",
+    "run",
+    "test",
+  ]);
+  return { command: argv[0], args: argv.slice(1) };
+};
 
 const runLane = async (lane) => {
   // Run EVERY package in the lane even after one fails: with long-lived
@@ -200,9 +241,16 @@ process.stdout.write(
     `budget ${String(LANE_MEMORY_BUDGET_GIB)}GiB/lane)\n`,
 );
 
+const typecheckCmd = pinnedPnpm(demoRoot, [
+  "-r",
+  "--if-present",
+  "--workspace-concurrency=4",
+  "run",
+  "typecheck",
+]);
 const typecheckCode = await run(
-  "pnpm",
-  ["-r", "--if-present", "--workspace-concurrency=4", "run", "typecheck"],
+  typecheckCmd.argv[0],
+  typecheckCmd.argv.slice(1),
   "typecheck",
 );
 if (typecheckCode !== 0) {

@@ -1,6 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { connect, createServer, type Server, type Socket } from "node:net";
 
+import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { retryStartup } from "../src/startup.js";
@@ -79,20 +81,90 @@ const outageProxy = async (upstream: URL) => {
 const deploymentFingerprint = "ce".repeat(28);
 const headerHash = "13".repeat(28);
 const stateQueueOutRef = `${"35".repeat(32)}#0`;
+const availabilityCommitmentCbor = SDKDa.encodeDaAvailabilityCommitment(
+  SDKDa.buildDaAvailabilityCommitment({
+    deploymentIdentity: deploymentFingerprint,
+    headerHash,
+    payload: Buffer.from("lock-outage-fixture"),
+    responseGeometry: SDKDa.availabilityResponseGeometry({
+      chunkByteLength: 4_096,
+      trancheByteLength: 4 * 1_024 * 1_024,
+      maxTrancheCount: 16,
+    }),
+  }),
+);
+const availabilityCommitmentDigest = computeDaSha256Hash(
+  Buffer.from(availabilityCommitmentCbor, "hex"),
+).toString("hex");
+const signature = {
+  deploymentFingerprint,
+  headerHash,
+  signerIndex: 0,
+  signatureWitness: "00" + "44".repeat(64),
+  availabilityCommitmentCbor,
+  availabilityCommitmentDigest,
+  payloadHash: "33".repeat(32),
+  committeeSignersHash: "55".repeat(32),
+  signedAt: "2026-07-28T00:00:00.000Z",
+  broadcastStatus: "local" as const,
+  source: "local" as const,
+  l1ChainPoint: {
+    slot: 1,
+    blockHash: "67".repeat(32),
+    blockHeight: 1,
+    depth: 10,
+    finalized: true,
+    providerSource: "fixture",
+  },
+  validation: {
+    payloadVersion: 1 as const,
+    rootsMatch: true as const,
+    stateQueueOutRef,
+    headerHash,
+    rootSummary: {
+      utxosRoot: "01".repeat(32),
+      withdrawalsRoot: "02".repeat(32),
+      forcedTransactionsRoot: "03".repeat(32),
+      transactionsRoot: "04".repeat(32),
+      depositsRoot: "05".repeat(32),
+      transitionTraceRoot: "06".repeat(32),
+      eventToStepRoot: "07".repeat(32),
+      validationTracesRoot: "08".repeat(32),
+    },
+    countSummary: {
+      withdrawalCount: 0n,
+      forcedTransactionCount: 0n,
+      l2TransactionCount: 0n,
+      depositCount: 0n,
+      totalEventCount: 0n,
+      transitionStepCount: 0n,
+      validationTraceCount: 0n,
+    },
+    l1Header: {
+      startTime: "1",
+      endTime: "2",
+      operatorVkey: "88".repeat(28),
+      prevHeaderHash: "99".repeat(28),
+      protocolVersion: "1",
+    },
+  },
+};
 const effect: DecisionOutboxRecord = {
   schemaVersion: 1,
   effectId: decisionEffectId({
     deploymentFingerprint,
     headerHash,
     stateQueueOutRef,
-    effectKind: "l1_reconcile",
+    effectKind: "signature_publish",
+    signerIndex: 0,
   }),
   deploymentFingerprint,
   sourceMode: "local_node",
   network: "Preprod",
-  effectKind: "l1_reconcile",
+  effectKind: "signature_publish",
   headerHash,
   stateQueueOutRef,
+  signerIndex: 0,
   slot: 1,
   blockHash: "67".repeat(32),
   finalized: true,
@@ -150,7 +222,7 @@ describe("Postgres store instance lock across a Postgres outage", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(events).toEqual(["suspended"]);
     await expect(
-      store.beginDecisionEffect({ effect, sourceState }),
+      store.beginDecisionEffect({ effect, sourceState, signature }),
     ).rejects.toThrow(/suspended its instance lock/u);
 
     await proxy.up();
@@ -160,16 +232,17 @@ describe("Postgres store instance lock across a Postgres outage", () => {
       },
       { timeout: 8_000 },
     );
-    await store.beginDecisionEffect({ effect, sourceState });
+    await store.beginDecisionEffect({ effect, sourceState, signature });
     await store.completeDecisionEffect({
       effectId: effect.effectId,
       expectedAttemptCount: 1,
-      status: "reconciled",
+      status: "published",
       updatedAt: "2026-07-28T01:00:00.000Z",
+      signature,
     });
     await expect(
       store.getDecisionOutbox(effect.effectId),
-    ).resolves.toMatchObject({ status: "reconciled", attemptCount: 1 });
+    ).resolves.toMatchObject({ status: "published", attemptCount: 1 });
     expect(events).not.toContain("held_elsewhere");
   }, 20_000);
 });
@@ -202,12 +275,13 @@ describe("Postgres store instance lock after a half-open connection drop", () =>
       },
       { timeout: 10_000 },
     );
-    await store.beginDecisionEffect({ effect, sourceState });
+    await store.beginDecisionEffect({ effect, sourceState, signature });
     await store.completeDecisionEffect({
       effectId: effect.effectId,
       expectedAttemptCount: 1,
-      status: "reconciled",
+      status: "published",
       updatedAt: "2026-07-28T01:00:00.000Z",
+      signature,
     });
     expect(events).toEqual(["suspended", "restored"]);
     // Held again: a second process is still refused.

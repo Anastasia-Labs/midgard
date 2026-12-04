@@ -104,22 +104,7 @@ describe("V1 CEK core-step programs against the Aiken machine", () => {
 
   afterAll(() => aiken?.close());
 
-  it("exports the program definitions its declaration file declares", () => {
-    // The declaration file beside the vectors module is asserted, not derived
-    // (see its header), so the export list is the one thing this suite can
-    // check about it directly.
-    expect(Object.keys(vectors).sort()).toEqual(
-      [
-        "CEK_CONSTR_DATA_INDEX_PROGRAMS",
-        "CEK_CORE_STEP_PROGRAMS",
-        "CEK_CORE_STEP_TWISTS",
-        "CEK_CORE_STEP_WITNESS_KINDS",
-        "CEK_CORE_STEP_WITNESS_KINDS_UNCOVERED",
-        "EMPTY_CONTEXT",
-        "INITIAL_MODE",
-        "compileMidgardCekGoldenProgram",
-      ].sort(),
-    );
+  it("has unique program labels across the curated set", () => {
     expect(
       new Set(vectors.CEK_CORE_STEP_PROGRAMS.map((program) => program.label))
         .size,

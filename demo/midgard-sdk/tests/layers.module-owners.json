@@ -417,7 +417,6 @@
     "src/fraud-proof/contracts/families/validation-trace-dispute.types.ts",
     "src/fraud-proof/contracts/types.ts",
     "src/index.ts",
-    "src/reserve-payout/layout.ts",
-    "src/user-events/tx-order.tx-order-build-metadata.ts"
+    "src/reserve-payout/layout.ts"
   ]
 }

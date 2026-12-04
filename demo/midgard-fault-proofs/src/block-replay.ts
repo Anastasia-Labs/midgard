@@ -22,24 +22,26 @@
  * typed `LedgerEntryNotCanonical` failure. A defect of the event replay is a
  * `ReplayLocalFault` marked `held`.
  */
+import { validateMidgardConsensusTx } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { replayValidationVerdictEvent } from "@al-ft/midgard-validation";
+import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import type {
   MidgardCommittedScriptRun,
   RejectedTx,
 } from "@al-ft/midgard-validation/types";
+import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Cause, Effect } from "effect";
 
 import {
   encodeEventToStepValueCbor,
-  encodeTransactionRootValue,
   encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
+  encodeValidatedTransactionRootValue,
   transitionPhaseRank,
 } from "./block-replay.encoding.js";
 import {
@@ -53,6 +55,7 @@ import {
   type BlockReplayLedgerChange,
   readOutputs,
   resolvableOutRefs,
+  resolvableOutRefsFromBody,
 } from "./block-replay.ledger.js";
 import { makeParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import type { Ledger } from "./ledger-store/index.js";
@@ -264,22 +267,46 @@ export const replayBlockEvents = (
               "foreign event lacks its canonical transaction preimage",
             );
           const cbor = Buffer.from(preimage, "hex");
-          if (
-            step.phase === "L2Transaction" &&
-            encodeTransactionRootValue(cbor).toString("hex") !==
-              source.source[1]
-          )
-            throw blockFault("foreign transaction preimage source mismatch");
-          // The order authenticates the forced envelope; undecodable items replay
-          // to their committed rejection rather than failing program selection.
-          if (step.phase === "ForcedTransaction")
+          let preDecodedNormalTx:
+            | (ReturnType<
+                typeof decodeMidgardSubmittedNativeTxFromCanonicalCbor
+              > & { readonly consensusValidated: true })
+            | undefined;
+          let inputOutRefs: Buffer[];
+          if (step.phase === "L2Transaction") {
+            const decoded =
+              decodeMidgardSubmittedNativeTxFromCanonicalCbor(cbor);
+            const violation = validateMidgardConsensusTx(
+              decoded.nativeTx,
+              cbor.length,
+              {
+                outputs: decoded.submittedTx.ledgerTx.outputs,
+                outputCbors: decoded.submittedTx.outputCbors,
+                scriptsValidated: true,
+              },
+            );
+            if (violation !== null) {
+              throw new Error(
+                `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
+              );
+            }
+            if (
+              encodeValidatedTransactionRootValue(decoded.nativeTx).toString(
+                "hex",
+              ) !== source.source[1]
+            )
+              throw blockFault("foreign transaction preimage source mismatch");
+            preDecodedNormalTx = { ...decoded, consensusValidated: true };
+            inputOutRefs = resolvableOutRefsFromBody(decoded.nativeTx.body);
+          } else {
+            // The order authenticates the forced envelope; undecodable items replay
+            // to their committed rejection rather than failing program selection.
             deriveMidgardForcedTxFaultEvidenceMaterial(cbor);
+            inputOutRefs = resolvableOutRefs(cbor, "forced");
+          }
           const sourceKind =
             step.phase === "L2Transaction" ? "normal" : "forced";
-          known = yield* readOutputs(
-            ledger,
-            resolvableOutRefs(cbor, sourceKind),
-          );
+          known = yield* readOutputs(ledger, inputOutRefs);
           const resolvedOutputs = new Map<string, Buffer>();
           for (const [outRef, output] of known)
             if (output !== undefined) resolvedOutputs.set(outRef, output);
@@ -323,6 +350,7 @@ export const replayBlockEvents = (
             blockSlot: input.blockSlot,
             l1SlotConfig: input.l1SlotConfig,
             sourceKind,
+            ...(preDecodedNormalTx === undefined ? {} : { preDecodedNormalTx }),
             ...scriptHook,
           }).pipe(
             // What the event's bytes and ledger decide is a verdict or a typed

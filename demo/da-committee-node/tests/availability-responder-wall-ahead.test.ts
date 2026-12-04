@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
-import * as SDK from "@al-ft/midgard-sdk";
+import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,16 +21,18 @@ import { l1ClockAt } from "./helpers/l1-clock.js";
  * still admits. The builder hands back a real unsigned body, and signing
  * rejects with a marker, so the run stops exactly where signing starts.
  */
-vi.mock("@al-ft/midgard-sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@al-ft/midgard-sdk")>();
+const { signingCompleted } = vi.hoisted(() => ({
+  signingCompleted: vi.fn(async () => {
+    throw new Error("signing reached");
+  }),
+}));
+
+vi.mock("@al-ft/midgard-sdk/da", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@al-ft/midgard-sdk/da")>();
   const { Effect } = await import("effect");
   const { CML } = await import("@lucid-evolution/lucid");
-  const complete = vi.fn(async () => {
-    throw new Error("signing reached");
-  });
   return {
     ...actual,
-    signingCompleted: complete,
     buildPublishDaAvailabilityChunkTxProgram: vi.fn(() =>
       Effect.succeed({
         tx: {
@@ -42,7 +44,7 @@ vi.mock("@al-ft/midgard-sdk", async (importOriginal) => {
                 0n,
               ),
           }),
-          sign: { withWallet: () => ({ complete }) },
+          sign: { withWallet: () => ({ complete: signingCompleted }) },
         },
       }),
     ),
@@ -128,9 +130,6 @@ describe("plain responder deadline with the wall clock ahead of L1", () => {
       observe: vi.fn(async () => ({ status: "unknown" as const, reason: "-" })),
       submit: vi.fn(async () => "00".repeat(32)),
     };
-    const signing = (
-      SDK as unknown as { signingCompleted: ReturnType<typeof vi.fn> }
-    ).signingCompleted;
     try {
       await expect(
         runPlainAvailabilityResponderOperation(
@@ -144,7 +143,7 @@ describe("plain responder deadline with the wall clock ahead of L1", () => {
       expect(
         SDK.buildPublishDaAvailabilityChunkTxProgram,
       ).toHaveBeenCalledOnce();
-      expect(signing).toHaveBeenCalledOnce();
+      expect(signingCompleted).toHaveBeenCalledOnce();
       expect(context.submit).not.toHaveBeenCalled();
     } finally {
       journal.close();

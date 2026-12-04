@@ -9,8 +9,22 @@ export {
   type BalanceResult,
   type BalanceUtxoSummary,
   formatBalance,
+  type LayerBalanceSummary,
   runBalance,
 } from "./balance.js";
+export {
+  type ClaimPayoutOptions,
+  type ClaimPayoutResult,
+  formatClaimPayout,
+  runClaimPayout,
+} from "./claim-payout.js";
+export {
+  applyContextDefaults,
+  defaultContextPath,
+  loadUserContext,
+  saveUserContext,
+  type UserContextConfig,
+} from "./context.js";
 export { type DepositOptions, runDeposit } from "./deposit.js";
 export { defaultUserCliDeps, type UserCliDeps } from "./deps.js";
 export {

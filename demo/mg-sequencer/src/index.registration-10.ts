@@ -67,8 +67,13 @@ program
   )
   .option(
     "--endpoint <url>",
-    "mg-node HTTP endpoint used for /utxos, /tx-status and /submit; the default is the local sequencer, which serves only /submit",
+    "Midgard HTTP endpoint for POST /submit (and /utxos, /tx-status unless --read-endpoint or MIDGARD_READ_URL is set)",
     defaultMidgardNodeEndpoint(),
+  )
+  .option(
+    "--read-endpoint <url>",
+    "mg-node HTTP endpoint for /utxos and /tx-status (defaults to MIDGARD_READ_URL, else --endpoint)",
+    process.env.MIDGARD_READ_URL,
   )
   .option(
     "--exclude-out-ref <txHash#outputIndex>",
@@ -92,6 +97,7 @@ program
         readonly walletSeedPhraseFile?: string;
         readonly walletSeedPhraseEnv: string;
         readonly endpoint: string;
+        readonly readEndpoint?: string;
         readonly excludeOutRef: readonly string[];
       },
     ) => {
@@ -121,6 +127,9 @@ program
           lovelace: options.lovelace,
           assetSpecs,
           nodeEndpoint: options.endpoint,
+          ...(options.readEndpoint === undefined
+            ? {}
+            : { readEndpoint: options.readEndpoint }),
           submitRequestTimeoutMs: 30_000,
           excludeOutRefs: options.excludeOutRef,
         });

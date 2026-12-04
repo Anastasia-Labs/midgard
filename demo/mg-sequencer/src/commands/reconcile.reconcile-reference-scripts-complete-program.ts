@@ -345,10 +345,9 @@ export type CanonicalDaAttestationDecision = {
   readonly status: ReconciliationStatus;
   readonly reason:
     | "attestation_applied"
-    | "attestation_pending"
     | "canonical_header_absent"
     | "canonical_header_not_unique"
-    | "header_hash_mismatch"
-    | "local_payload_missing";
+    | "da_commitment_missing"
+    | "header_hash_mismatch";
   readonly nextAction: string | null;
 };

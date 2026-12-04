@@ -21,6 +21,11 @@ export {
   PUBLIC_CORS_HEADERS,
 } from "./http/server.js";
 export {
+  buildMgNodeConfigFromManifest,
+  type MgNodeConfigFile,
+  type MgNodeManifestOverrides,
+} from "./manifest-config.js";
+export {
   type MgNodePeerServer,
   type MgNodePeerServerOptions,
   startMgNodePeerServer,

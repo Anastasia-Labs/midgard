@@ -19,8 +19,8 @@ import type { ContractDeploymentIdentityValue } from "../../services/midgard-con
 import type { WorkerInput } from "../utils/commit-block-header.js";
 import type { CommitSubmissionHooks } from "./submission-hooks.js";
 
-/** The transaction-backed submission boundary, including separate coverage and commit clocks. */
-export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
+/** The user-event-only submission boundary, including separate coverage and commit clocks. */
+export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
@@ -46,13 +46,17 @@ export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
   readonly ledgerDelta: LedgerDelta;
   readonly selectedBaseUtxosRoot: string;
   readonly nativeMpfReplay: NativeMpfReplayBuild;
-  readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
-  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
-  readonly mempoolTxHashes: Buffer[];
-  readonly mempoolTxSourceTable: string;
   readonly workerInput: WorkerInput;
   /** The commit anchor the end time was planned under (`commitEventHorizon`). */
   readonly commitAnchor?: CommitAnchor;
-  readonly sizeOfProcessedTxs: number;
   readonly blockEndTimeCapMs?: number;
+};
+
+/** The transaction-backed submission boundary, including separate coverage and commit clocks. */
+export type SubmitTxBackedCommitInput = SubmitDepositOnlyCommitInput & {
+  readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
+  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
+  readonly mempoolTxHashes: readonly Buffer[];
+  readonly mempoolTxSourceTable: string;
+  readonly sizeOfProcessedTxs: number;
 };

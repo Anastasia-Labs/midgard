@@ -3,6 +3,7 @@ import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
+import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
 import {
   CommitBuildCalibrationDB,
   MempoolDB,
@@ -332,8 +333,13 @@ export const buildOnVerifiedCommitBaseProgram = (
             msPerTxEwma: calibration.msPerTxEwma,
             safetyFactor: nodeConfig.COMMIT_BUILD_EWMA_SAFETY_FACTOR,
           });
+    const daFrameLimitBytes = resolveMaxDaEnvelopeBytes(
+      deploymentIdentity,
+      nodeConfig,
+    );
     const daFrameInnerLimit = maxDaPayloadInnerBytes(
       nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
+      daFrameLimitBytes,
     );
     const commitBatchBudgetLimits = {
       ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -575,6 +581,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       blockTimeMs,
       proofValidationSlotConfig,
       daFrameInnerLimit,
+      daFrameLimitBytes,
       notifyParent,
     });
     const mpfProcessingFinishedAtMs = Date.now();
@@ -721,87 +728,54 @@ export const buildOnVerifiedCommitBaseProgram = (
         availableConfirmedBlock,
       );
 
+      const commonCommitInput = {
+        contracts: submissionContracts,
+        deploymentIdentity,
+        hubOraclePolicyId,
+        latestBlock,
+        endTime: fixedHistoryEndTime,
+        blockTimeMs,
+        includedDepositEntries,
+        includedDepositEventIds,
+        includedForcedTransactionEntries,
+        includedForcedTransactionEventIds,
+        includedWithdrawalEntries,
+        includedWithdrawalEventIds,
+        workerInput,
+        commitAnchor,
+        blockEndTimeCapMs,
+        utxoRoot,
+        txRoot,
+        transitionTraceRoot,
+        eventToStepRoot,
+        validationTracesRoot,
+        transitionTraceMembers,
+        eventToStepMembers,
+        validationTraceMembers,
+        transitionStepCount,
+        validationTraceCount,
+        ledgerDelta,
+        selectedBaseUtxosRoot: commitBase.root,
+        afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
+        nativeMpfReplay,
+      };
       if (Option.isNone(optEndTime)) {
-        // No transaction requests found (neither in `ProcessedMempoolDB`, nor
-        // in `MempoolDB`). We check if there are any user events slated for
-        // inclusion within `startTime` and current moment.
         yield* Effect.logInfo(
           "🔹 Checking for user events... (no tx requests in queue)",
         );
-        const output = yield* submitDepositOnlyCommit({
-          contracts: submissionContracts,
-          deploymentIdentity,
-          hubOraclePolicyId,
-          latestBlock,
-          endTime: fixedHistoryEndTime,
-          blockTimeMs,
-          includedDepositEntries,
-          includedDepositEventIds,
-          includedForcedTransactionEntries,
-          includedForcedTransactionEventIds,
-          includedWithdrawalEntries,
-          includedWithdrawalEventIds,
-          workerInput,
-          commitAnchor,
-          blockEndTimeCapMs,
-          utxoRoot,
-          txRoot,
-          transitionTraceRoot,
-          eventToStepRoot,
-          validationTracesRoot,
-          transitionTraceMembers,
-          eventToStepMembers,
-          validationTraceMembers,
-          transitionStepCount,
-          validationTraceCount,
-          ledgerDelta,
-          selectedBaseUtxosRoot: commitBase.root,
-          afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
-          nativeMpfReplay,
-        }).pipe(Effect.provideService(Lucid, submissionLucid));
+        const output = yield* submitDepositOnlyCommit(commonCommitInput).pipe(
+          Effect.provideService(Lucid, submissionLucid),
+        );
         return attachNativeMpfPromotion(output);
       } else {
-        // One or more transactions found in either `ProcessedMempoolDB` or
-        // `MempoolDB`. Use the shared max-candidate timestamp rule as the upper
-        // bound of the block we are about to submit.
-        const endTime = fixedHistoryEndTime;
-
         yield* Effect.logInfo("🔹 Checking for user events...");
         const output = yield* submitTxBackedCommit({
-          contracts: submissionContracts,
-          deploymentIdentity,
-          hubOraclePolicyId,
-          latestBlock,
-          endTime,
-          blockTimeMs,
-          includedDepositEntries,
-          includedDepositEventIds,
-          includedForcedTransactionEntries,
-          includedForcedTransactionEventIds,
-          includedWithdrawalEntries,
-          includedWithdrawalEventIds,
-          utxoRoot,
-          txRoot,
-          transitionTraceRoot,
-          eventToStepRoot,
-          validationTracesRoot,
-          transitionTraceMembers,
-          eventToStepMembers,
-          validationTraceMembers,
-          transitionStepCount,
-          validationTraceCount,
-          ledgerDelta,
-          selectedBaseUtxosRoot: commitBase.root,
+          ...commonCommitInput,
           processedMempoolTxs,
           transactionRootValues: processed.transactionRootValues,
           mempoolTxHashes,
           mempoolTxSourceTable,
-          workerInput,
-          commitAnchor,
           sizeOfProcessedTxs,
-          blockEndTimeCapMs,
-          afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
-          nativeMpfReplay,
         }).pipe(Effect.provideService(Lucid, submissionLucid));
         yield* recordSuccessfulBuildCalibration(output);
         return attachNativeMpfPromotion(output);

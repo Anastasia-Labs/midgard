@@ -53,7 +53,7 @@ import {
   FORCED_ORDER_INGESTION_FAILED,
 } from "../src/forced-orders/ingest.js";
 import { forcedOrderProjection } from "../src/forced-orders/projection.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { spendingTransactionCbor } from "./helpers/forced-orders-chain.js";
 import {
   db,

@@ -30,15 +30,31 @@ export PGHOST PGPORT PGUSER PGPASSWORD
 action="${1:-start}"
 
 port_listening() {
-  ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PGPORT}\$"
+  if command -v pg_isready >/dev/null 2>&1; then
+    pg_isready -h "$PGHOST" -p "$PGPORT" -q 2>/dev/null && return 0
+  fi
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+      const net = require("node:net");
+      const s = net.connect({ host: process.env.PGHOST, port: Number(process.env.PGPORT) });
+      s.setTimeout(1000, () => { s.destroy(); process.exit(1); });
+      s.once("connect", () => { s.destroy(); process.exit(0); });
+      s.once("error", () => process.exit(1));
+    ' 2>/dev/null && return 0
+  fi
+  command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PGPORT}\$"
 }
 
 listening_pid() {
-  ss -ltnp 2>/dev/null | sed -n "s/.*:${PGPORT} .*pid=\([0-9]*\).*/\1/p" | head -1
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnp 2>/dev/null | sed -n "s/.*:${PGPORT} .*pid=\([0-9]*\).*/\1/p" | head -1
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$PGPORT" -sTCP:LISTEN -t 2>/dev/null | head -1
+  fi
 }
 
 # Resolve the postgres bin directory: explicit override, PATH, a running
-# server's own binary, then the nix store (the local install is not on PATH).
+# server's own binary, Nix store (15-19), Linux system packages, or Homebrew.
 resolve_bin_dir() {
   if [ -n "${MIDGARD_PG_BIN:-}" ]; then
     echo "$MIDGARD_PG_BIN"
@@ -49,19 +65,26 @@ resolve_bin_dir() {
     return
   fi
   local pid
-  pid=$(listening_pid)
+  pid=$(listening_pid || true)
   if [ -n "$pid" ] && [ -r "/proc/$pid/exe" ]; then
     dirname "$(readlink "/proc/$pid/exe")"
     return
   fi
   local candidate
-  for candidate in /nix/store/*-postgresql-1[7-9].*/bin /nix/store/*-postgresql-1[7-9]/bin; do
+  for candidate in \
+    /nix/store/*-postgresql-1[5-9].*/bin \
+    /nix/store/*-postgresql-1[5-9]/bin \
+    /usr/lib/postgresql/1[5-9]/bin \
+    /opt/homebrew/opt/postgresql@1[5-9]/bin \
+    /opt/homebrew/opt/postgresql/bin \
+    /usr/local/opt/postgresql@1[5-9]/bin \
+    /usr/local/opt/postgresql/bin; do
     if [ -x "$candidate/pg_ctl" ]; then
       echo "$candidate"
       return
     fi
   done
-  echo "error: no postgres binaries found (set MIDGARD_PG_BIN=/path/to/bin)" >&2
+  echo "error: no postgres binaries found (install PostgreSQL 15+, enter 'nix develop', or set MIDGARD_PG_BIN=/path/to/bin)" >&2
   exit 1
 }
 

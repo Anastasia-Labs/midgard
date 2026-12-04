@@ -329,11 +329,7 @@ export const planRetirement = (
       for (const effect of Object.values(data.decisionOutbox).filter(
         (e) => e.headerHash === h,
       )) {
-        if (
-          inFlight(effect.effectId) ||
-          (effect.effectKind === "l1_reconcile" &&
-            effect.status !== "reconciled")
-        ) {
+        if (inFlight(effect.effectId)) {
           waiting = true;
           break;
         }

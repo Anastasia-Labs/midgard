@@ -1,11 +1,7 @@
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
-import {
-  DepositStatusCommandError,
-  resolveDepositStatusProgram,
-} from "../../src/commands/deposit-status.js";
 import {
   DepositsDB,
   MempoolLedgerDB,
@@ -55,15 +51,14 @@ export const registerHistoryTests = () => {
             );
             expect(moved._tag).toBe("Left");
             expect(
-              yield* resolveDepositStatusProgram({
-                cardanoTxHash: admissionHash,
-              }),
-            ).toEqual(unassociated(deposit));
+              yield* DepositsDB.retrieveByCardanoTxHash(admissionHash),
+            ).toEqual([unassociated(deposit)]);
             expect(
-              yield* resolveDepositStatusProgram({
-                cardanoTxHash: admissionHash,
-                eventId: deposit[DepositsDB.Columns.ID],
-              }),
+              Option.getOrNull(
+                yield* DepositsDB.retrieveByEventId(
+                  deposit[DepositsDB.Columns.ID],
+                ),
+              ),
             ).toEqual(unassociated(deposit));
             expect(
               yield* DepositsDB.retrieveByCardanoTxHash(movedHash),
@@ -518,21 +513,9 @@ export const registerHistoryTests = () => {
               }),
             ]);
 
-            const result = yield* Effect.either(
-              resolveDepositStatusProgram({
-                cardanoTxHash: sharedCardanoTxHash,
-              }),
-            );
-
-            expect(result._tag).toEqual("Left");
-            if (result._tag !== "Left") {
-              throw new Error("expected ambiguous lookup to fail");
-            }
-            expect(result.left).toBeInstanceOf(DepositStatusCommandError);
-            if (!(result.left instanceof DepositStatusCommandError)) {
-              throw new Error("expected DepositStatusCommandError");
-            }
-            expect(result.left.status).toEqual(409);
+            const rows =
+              yield* DepositsDB.retrieveByCardanoTxHash(sharedCardanoTxHash);
+            expect(rows).toHaveLength(2);
           }),
         ),
     );
@@ -561,13 +544,14 @@ export const registerHistoryTests = () => {
             });
             yield* insertDeposits([first, second]);
 
-            const resolved = yield* resolveDepositStatusProgram({
-              eventId: second[DepositsDB.Columns.ID],
-              cardanoTxHash: sharedCardanoTxHash,
-            });
+            const resolved = Option.getOrNull(
+              yield* DepositsDB.retrieveByEventId(
+                second[DepositsDB.Columns.ID],
+              ),
+            );
 
             expect(
-              resolved[DepositsDB.Columns.ID].equals(
+              resolved?.[DepositsDB.Columns.ID].equals(
                 second[DepositsDB.Columns.ID],
               ),
             ).toEqual(true);

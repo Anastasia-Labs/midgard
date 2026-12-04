@@ -474,6 +474,7 @@ test("new validation runs the documented commands with its own prerequisites", (
           "node",
           "--test",
           "demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+          "demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
         ],
       ],
     ],
@@ -587,17 +588,20 @@ test("workspace lint and its helper tests cover source, rules, and baseline move
   assert.ok(selectedIds([baseline]).includes("demo-script-tests"));
   assert.deepEqual(selectChecks(registry, [baseline]).uncovered, []);
   assert.ok(!selectedIds(["docs/agents/domain.md"]).includes("demo-lint"));
-  for (const [id, argv] of [
-    ["demo-lint", ["pnpm", "--dir", "demo", "run", "lint"]],
+  for (const [id, commands] of [
+    ["demo-lint", [["pnpm", "--dir", "demo", "run", "lint"]]],
     [
       "demo-script-tests",
       [
-        "node",
-        "--test",
-        "demo/scripts/lib/*.test.mjs",
-        "demo/scripts/deployment-profiles.test.mjs",
-        "demo/scripts/deployment-profiles.retention.test.mjs",
-        "demo/scripts/interactive-emulator.test.mjs",
+        [
+          "node",
+          "--test",
+          "demo/scripts/lib/*.test.mjs",
+          "demo/scripts/deployment-profiles.test.mjs",
+          "demo/scripts/deployment-profiles.retention.test.mjs",
+          "demo/scripts/interactive-emulator.test.mjs",
+        ],
+        ["node", "demo/scripts/check-module-size-exceptions.mjs"],
       ],
     ],
   ]) {
@@ -606,7 +610,7 @@ test("workspace lint and its helper tests cover source, rules, and baseline move
         .get(id)
         .plan({ full: true })
         .map((s) => s.argv),
-      [argv],
+      commands,
     );
     assert.deepEqual(byId.get(id).capabilities, ["node-modules"]);
     assert.equal(byId.get(id).warnOnly, false);

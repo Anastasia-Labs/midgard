@@ -125,7 +125,7 @@ export class Journey extends JourneyUserSubmissions {
         "--l1-address",
         intent.l1Address,
         "--node-endpoint",
-        this.nodeUrl,
+        this.readUrl,
         "--json",
       ],
       `withdrawal-${id}`,

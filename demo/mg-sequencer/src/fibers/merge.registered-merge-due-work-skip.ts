@@ -161,7 +161,7 @@ export const logSemanticSkip = (
 ): Effect.Effect<void> => {
   const message =
     readiness.status === "skipped_oldest_block_challenged"
-      ? "oldest block is not DA-attested yet"
+      ? "oldest block has an active DA availability challenge"
       : readiness.status === "skipped_oldest_block_proven_fraud"
         ? "oldest block has completed fraud and requires state correction"
         : readiness.status === "skipped_oldest_block_event_orphaned"

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
+import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   createEagerLandedTipDriver,
   type EagerLandedTipDriver,
@@ -12,6 +13,7 @@ import {
   type ReplicaChainSource,
   type ReplicaLedgerStore,
   type ReplicaScriptVerificationMode,
+  type ReplicaTrackedTip,
 } from "@al-ft/midgard-replica";
 
 import {
@@ -154,10 +156,27 @@ export const startMgNodeRuntime = async (
         ? baseHandlers
         : wrapHandlersWithSoftOverlay(baseHandlers, softOverlay);
 
+    // Restore the longest retained suffix of the persisted chain so restarting
+    // mg-node resumes without triggering a destructive snapshot re-bootstrap.
+    const persisted = projection.persistedChain();
+    const initialChain: ReplicaTrackedTip[] = [];
+    for (let i = persisted.length - 1; i >= 0; i -= 1) {
+      const entry = persisted[i]!;
+      try {
+        await ledger.store.at(entry.utxosRoot);
+        initialChain.push(entry);
+      } catch (error) {
+        if (error instanceof LedgerNotRetained) break;
+        throw error;
+      }
+    }
+    initialChain.reverse();
+
     const driver = createEagerLandedTipDriver({
       store: ledger.store,
       source: options.source,
       verifyScripts: options.verifyScripts ?? "full",
+      ...(initialChain.length > 0 ? { initialChain } : {}),
       handlers,
     });
 

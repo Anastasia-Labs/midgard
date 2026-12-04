@@ -58,13 +58,12 @@ const canonicalizeKeyValuePhasEntriesSync = (
   const entries = keys
     .map((key, index) => toPhasTrieItem(key, values[index]!))
     .sort((left, right) => compareBuffer(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
-      throw new Error(`Cannot build PHAS root with duplicate key ${keyHex}`);
+  for (let i = 1; i < entries.length; i += 1) {
+    if (entries[i - 1]!.key.equals(entries[i]!.key)) {
+      throw new Error(
+        `Cannot build PHAS root with duplicate key ${entries[i]!.key.toString("hex")}`,
+      );
     }
-    seen.add(keyHex);
   }
   return entries;
 };

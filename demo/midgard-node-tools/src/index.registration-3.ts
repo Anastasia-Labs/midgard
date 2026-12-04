@@ -39,8 +39,12 @@ program
   )
   .option(
     "--endpoint <url>",
-    "Midgard node endpoint used for /submit, /tx-status, and /utxos",
+    "Midgard sequencer HTTP endpoint used for /submit",
     defaultMidgardNodeEndpoint(),
+  )
+  .option(
+    "--read-endpoint <url>",
+    "mg-node HTTP endpoint used for /utxos and /tx-status (default: MIDGARD_READ_URL, then --endpoint)",
   )
   .option("--start-index <index>", "First wallet index to use", "1")
   .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
@@ -83,6 +87,7 @@ program
       readonly lovelacePerWallet: string;
       readonly treasuryWalletSeedPhraseEnv: string;
       readonly endpoint: string;
+      readonly readEndpoint?: string;
       readonly startIndex: string;
       readonly outDir: string;
       readonly envPrefix: string;
@@ -104,6 +109,11 @@ program
         failCli("stress-wallets:fanout", error);
         return;
       }
+
+      const readEndpoint =
+        options.readEndpoint ??
+        process.env.MIDGARD_READ_URL ??
+        options.endpoint;
 
       try {
         const result = await Effect.runPromise(
@@ -130,7 +140,7 @@ program
                     "--lovelace-per-wallet",
                   ),
                 treasurySeedPhrase: treasurySeedPhrase.seedPhrase,
-                nodeEndpoint: options.endpoint,
+                nodeEndpoint: readEndpoint,
                 startIndex: StressWalletsCommand.parseStressWalletCount(
                   options.startIndex,
                   "--start-index",
@@ -185,6 +195,7 @@ program
                       lovelace: lovelace.toString(10),
                       assetSpecs: [],
                       nodeEndpoint: options.endpoint,
+                      readEndpoint,
                     });
                   return runShared(
                     Effect.gen(function* () {

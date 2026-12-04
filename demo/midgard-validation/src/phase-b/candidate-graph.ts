@@ -146,11 +146,10 @@ export const findCycleNodes = (
   const queue: number[] = nodes
     .filter((node) => node.parents.size === 0)
     .map((node) => node.index);
-  let visited = 0;
+  let head = 0;
 
-  while (queue.length > 0) {
-    const index = queue.shift()!;
-    visited += 1;
+  while (head < queue.length) {
+    const index = queue[head++]!;
     for (const child of nodes[index].children) {
       const next = (indegree.get(child) ?? 0) - 1;
       indegree.set(child, next);
@@ -160,7 +159,7 @@ export const findCycleNodes = (
     }
   }
 
-  if (visited === nodes.length) {
+  if (head === nodes.length) {
     return new Set<number>();
   }
 
@@ -181,9 +180,10 @@ export const cascadeRejectDescendants = (
   rejected: RejectedTx[],
 ): void => {
   const queue = [...nodes[rejectedRoot].children];
+  let head = 0;
 
-  while (queue.length > 0) {
-    const child = queue.shift()!;
+  while (head < queue.length) {
+    const child = queue[head++]!;
     if (statusByIndex[child] !== "pending") {
       continue;
     }

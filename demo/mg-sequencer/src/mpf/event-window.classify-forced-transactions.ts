@@ -1,7 +1,3 @@
-import {
-  computeMidgardForcedTxProofCommitment,
-  deriveMidgardForcedTxFaultEvidenceMaterial,
-} from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import {
   type Ledger,
@@ -50,27 +46,41 @@ export const classifyForcedTransactions = ({
   ledger,
   blockTime,
   validation,
+  deletedOutRefHexes,
+  includeMutationTrace = true,
 }: {
   readonly entries: readonly ForcedTransactionsDB.Entry[];
   readonly ledger: Ledger;
   readonly blockTime: Date;
   readonly validation: NonNullable<ProcessMpfsConfig["forcedValidation"]>;
+  readonly deletedOutRefHexes?: ReadonlySet<string>;
+  /**
+   * When `false`, skips building the JS MPF mutation trie and witness arrays
+   * (`ledgerMutationSteps` / `ledgerWitnessEntries`), which block commits do
+   * not consume (real transition-trace roots come from the native MPF engine).
+   */
+  readonly includeMutationTrace?: boolean;
 }): Effect.Effect<
   readonly ClassifiedForcedTransaction[],
   DatabaseError | ForcedRejectionStopped
 > =>
   Effect.gen(function* () {
     const state = ledgerPointState(ledger, ForcedTransactionsDB.tableName);
-    const mutationTrie = yield* Effect.tryPromise({
-      try: () => ledgerTrie(ledger),
-      catch: (cause) =>
-        new DatabaseError({
-          table: ForcedTransactionsDB.tableName,
-          message:
-            "Failed to open the forced-transaction validation mutation trie",
-          cause,
-        }),
-    });
+    if (deletedOutRefHexes !== undefined) {
+      for (const outRefHex of deletedOutRefHexes) state.delete(outRefHex);
+    }
+    const mutationTrie = includeMutationTrace
+      ? yield* Effect.tryPromise({
+          try: () => ledgerTrie(ledger),
+          catch: (cause) =>
+            new DatabaseError({
+              table: ForcedTransactionsDB.tableName,
+              message:
+                "Failed to open the forced-transaction validation mutation trie",
+              cause,
+            }),
+        })
+      : undefined;
     const classified: ClassifiedForcedTransaction[] = [];
     let arrivalSeq = 0n;
     for (const entry of entries) {
@@ -134,6 +144,7 @@ export const classifyForcedTransactions = ({
         rejectionCode = phaseA.rejected[0]!.code;
         verdict = yield* forcedRejectionVerdict(phaseA.rejected[0]!);
         if (
+          includeMutationTrace &&
           phaseA.rejected[0]!.subject?.arm === "WitnessNativeScriptMalformed"
         ) {
           // The machine consumes a malformed native payload after resolving
@@ -186,20 +197,24 @@ export const classifyForcedTransactions = ({
         if (phaseB.rejected.length > 0) {
           rejectionCode = phaseB.rejected[0]!.code;
           verdict = yield* forcedRejectionVerdict(phaseB.rejected[0]!);
-          ledgerWitnessEntries = rejectedForcedTransactionLedgerWitnesses(
-            preState,
-            inputOutRefHexes,
-          );
+          if (includeMutationTrace) {
+            ledgerWitnessEntries = rejectedForcedTransactionLedgerWitnesses(
+              preState,
+              inputOutRefHexes,
+            );
+          }
         } else {
           verdict = "ForcedTxValid";
-          ledgerWitnessEntries = yield* acceptedTransactionLedgerWitnesses(
-            preState,
-            {
-              table: ForcedTransactionsDB.tableName,
-              txIdHex: txId.toString("hex"),
-            },
-            inputOutRefHexes,
-          );
+          if (includeMutationTrace) {
+            ledgerWitnessEntries = yield* acceptedTransactionLedgerWitnesses(
+              preState,
+              {
+                table: ForcedTransactionsDB.tableName,
+                txIdHex: txId.toString("hex"),
+              },
+              inputOutRefHexes,
+            );
+          }
           const transitionEffect = yield* Effect.try({
             try: () =>
               canonicalTransitionEffectFromStatePatch(phaseB.statePatch),
@@ -213,16 +228,19 @@ export const classifyForcedTransactions = ({
           });
           rawLedgerOps = transitionEffectToRawLedgerOps(transitionEffect);
           ledgerOps = transitionEffectToLedgerOps(transitionEffect);
-          ledgerMutationSteps = yield* Effect.tryPromise({
-            try: () => applyValidationLedgerMutations(mutationTrie, ledgerOps),
-            catch: (cause) =>
-              new DatabaseError({
-                table: ForcedTransactionsDB.tableName,
-                message:
-                  "Failed to derive forced-transaction ledger mutation roots",
-                cause,
-              }),
-          });
+          if (mutationTrie !== undefined) {
+            ledgerMutationSteps = yield* Effect.tryPromise({
+              try: () =>
+                applyValidationLedgerMutations(mutationTrie, ledgerOps),
+              catch: (cause) =>
+                new DatabaseError({
+                  table: ForcedTransactionsDB.tableName,
+                  message:
+                    "Failed to derive forced-transaction ledger mutation roots",
+                  cause,
+                }),
+            });
+          }
           state.apply(phaseB.statePatch);
         }
       }
@@ -231,23 +249,10 @@ export const classifyForcedTransactions = ({
         verdict,
       });
       // Classification must preserve the submission identity authenticated at ingest.
-      const submittedSource = yield* Effect.try({
-        try: () =>
-          deriveMidgardForcedTxFaultEvidenceMaterial(nativeTxCbor).proofSource,
-        catch: (cause) =>
-          new DatabaseError({
-            table: ForcedTransactionsDB.tableName,
-            message:
-              "Forced transaction canonical bytes cannot derive a submitted proof source",
-            cause,
-          }),
-      });
       if (
         !encoded.txId.equals(txId) ||
-        !computeMidgardForcedTxProofCommitment(submittedSource).equals(
-          transactionCommitment,
-        ) ||
-        !submittedSource.compactCbor.equals(
+        !encoded.transactionCommitment.equals(transactionCommitment) ||
+        !encoded.txCompact.equals(
           entry[ForcedTransactionsDB.Columns.TX_COMPACT],
         )
       ) {

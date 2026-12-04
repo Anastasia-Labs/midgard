@@ -74,19 +74,12 @@ export const classifyCanonicalDaAttestation = ({
       nextAction: null,
     };
   }
-  if (!localPayloadPresent) {
-    return {
-      status: "blocked",
-      reason: "local_payload_missing",
-      nextAction:
-        "The canonical state-queue node is not DA-attested and the exact local payload is missing; restore the canonical payload before attestation.",
-    };
-  }
   return {
-    status: "pending",
-    reason: "attestation_pending",
-    nextAction:
-      "The exact canonical state-queue node is present but has no on-chain DA-attestation marker yet; wait for the canonical committee/submitter pipeline.",
+    status: "blocked",
+    reason: "da_commitment_missing",
+    nextAction: localPayloadPresent
+      ? "The canonical state-queue node has an empty da_commitment; under pre-commit DA this datum is corrupt and must be inspected."
+      : "The canonical state-queue node has an empty da_commitment and no local payload is present; inspect the L1 state-queue node.",
   };
 };
 

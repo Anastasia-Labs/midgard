@@ -43,20 +43,6 @@ const openDeadlinePassedAt = (
 ): boolean =>
   window.inclusiveValidityUpper >= blockTime + window.daChallengeWindowMs;
 
-/**
- * True when an Open with the given inclusive upper bound is past the header's
- * deadline; the header can then no longer be challenged.
- */
-export const watcherAvailabilityOpenDeadlinePassed = (
-  snapshot: SDKDa.DaAvailabilityChallengeSnapshot,
-  window: WatcherAvailabilityOpenWindow,
-): boolean => {
-  const binding = watcherAvailabilityNodeBinding(snapshot);
-  return (
-    binding !== undefined && openDeadlinePassedAt(binding.blockTime, window)
-  );
-};
-
 /** A fresh authenticated snapshot determines every next step, including restart. */
 export const selectWatcherAvailabilityAction = (
   snapshot: SDKDa.DaAvailabilityChallengeSnapshot,

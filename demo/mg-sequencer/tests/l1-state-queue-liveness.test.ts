@@ -73,7 +73,7 @@ const healthyQueue = [
   utxo(
     2,
     SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + firstHash,
-    nodeDatum(first, "Unattested", null),
+    nodeDatum(first, null, null),
   ),
 ];
 const withOrphan = [
@@ -82,7 +82,7 @@ const withOrphan = [
     3,
     SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
       SDKStateQueue.stateQueueHeaderHash(orphan),
-    nodeDatum(orphan, "Unattested", null),
+    nodeDatum(orphan, null, null),
   ),
 ];
 

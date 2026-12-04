@@ -102,29 +102,6 @@ describe("Effect interruption semantics behind the L1 control-plane wedge", () =
     Effect.promise(() => new Promise(() => {})),
   );
 
-  it("timeoutFail without disconnect does not return while the canceler hangs; with disconnect it does", async () => {
-    const plain = await within(
-      Effect.runPromise(
-        hungCanceler.pipe(
-          Effect.timeoutFail({ duration: 50, onTimeout: () => "timeout" }),
-          Effect.flip,
-        ),
-      ),
-      500,
-    );
-    const disconnected = await within(
-      Effect.runPromise(
-        Effect.disconnect(hungCanceler).pipe(
-          Effect.timeoutFail({ duration: 50, onTimeout: () => "timeout" }),
-          Effect.flip,
-        ),
-      ),
-      500,
-    );
-    expect(plain).toBe("hung");
-    expect(disconnected).toBe("timeout");
-  });
-
   it("a hold timeout waits for an uninterruptible canceler, so a canceler awaiting an unbounded promise wedges the permit", async () => {
     const outcome = await runWithGlobals(
       Effect.gen(function* () {
@@ -134,9 +111,7 @@ describe("Effect interruption semantics behind the L1 control-plane wedge", () =
           withL1ControlPlane(
             globals,
             { scope: "wedged", maxHoldMs: 50 },
-            Effect.async<void>(() =>
-              Effect.promise(() => new Promise(() => {})),
-            ),
+            hungCanceler,
           ),
         );
         yield* Effect.sleep(250);

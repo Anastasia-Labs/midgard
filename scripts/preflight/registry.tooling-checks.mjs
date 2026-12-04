@@ -226,14 +226,16 @@ export const independentChecks = () => [
     capabilities: ["node-modules"],
     requiresFiles: [
       "demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+      "demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
     ],
     display:
-      "node --test demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+      "node --test demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
     plan: () => [
       step(
         node(
           "--test",
           "demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+          "demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
         ),
       ),
     ],
@@ -485,7 +487,7 @@ export const toolingChecks = (root) => [
     ],
     triggerNote: `\`demo/scripts/**\`, \`demo/eslint.config.mjs\`, \`.github/workflows/repo-tools-ci.yml\`, ${DEMO_SCRIPT_TEST_INPUTS.map((path) => `\`${path}\``).join(", ")}, \`demo/module-size-exceptions.json\` and every file it caps`,
     capabilities: ["node-modules"],
-    display: `node --test "demo/scripts/lib/*.test.mjs" ${DEMO_SCRIPT_TESTS.join(" ")}`,
+    display: `node --test "demo/scripts/lib/*.test.mjs" ${DEMO_SCRIPT_TESTS.join(" ")} && node demo/scripts/check-module-size-exceptions.mjs`,
     plan: () => [
       step([
         "node",
@@ -493,6 +495,7 @@ export const toolingChecks = (root) => [
         "demo/scripts/lib/*.test.mjs",
         ...DEMO_SCRIPT_TESTS,
       ]),
+      step(node("demo/scripts/check-module-size-exceptions.mjs")),
     ],
   },
   {

@@ -86,20 +86,31 @@ export const prepareWatcherRuntimeWorkflows = async (
       faultDetectorAlert,
     });
     onAllocated(faultProofApplication);
-    const faultProofReadiness: WatcherFaultProofStartupReadiness[] = [];
-    for (const category of WATCHER_INSTALLED_WORKFLOW_CATEGORIES) {
-      // Readiness only reads L1 and builds nothing: an L1 transient
-      // repeats this read, never the allocation above.
-      faultProofReadiness.push(
-        await retryL1Read(() =>
-          faultProofApplication.assertStartupReady({
-            category,
-            hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-            headerHash: WATCHER_STARTUP_READINESS_HEADER_HASH,
-          }),
-        ),
-      );
-    }
+    const startupInvocations = WATCHER_INSTALLED_WORKFLOW_CATEGORIES.map(
+      (category) => ({
+        category,
+        hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
+        headerHash: WATCHER_STARTUP_READINESS_HEADER_HASH,
+      }),
+    );
+    const faultProofReadiness: readonly WatcherFaultProofStartupReadiness[] =
+      faultProofApplication.assertStartupReadyBatch !== undefined
+        ? await retryL1Read(() =>
+            faultProofApplication.assertStartupReadyBatch!(startupInvocations),
+          )
+        : await (async () => {
+            const results: WatcherFaultProofStartupReadiness[] = [];
+            for (const invocation of startupInvocations) {
+              // Readiness only reads L1 and builds nothing: an L1 transient
+              // repeats this read, never the allocation above.
+              results.push(
+                await retryL1Read(() =>
+                  faultProofApplication.assertStartupReady(invocation),
+                ),
+              );
+            }
+            return results;
+          })();
     return {
       faultProofApplication,
       faultProofReadiness,

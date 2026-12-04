@@ -62,7 +62,7 @@ import {
 } from "../src/forced-orders/config.js";
 import { forcedOrderProjection } from "../src/forced-orders/projection.js";
 import { FORCED_ORDERS_TABLE } from "../src/forced-orders/schema.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import {
   db,
   forcedRows,

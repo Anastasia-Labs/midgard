@@ -385,6 +385,7 @@ export class MgNodeProjectionStore {
   }
 
   tip = () => this.queries.tip();
+  persistedChain = () => this.queries.persistedChain();
   headAt = (minHeadLevel: ReplicaHeadLevel) =>
     this.queries.headAt(minHeadLevel);
   querySpendableUtxosByAddress = (

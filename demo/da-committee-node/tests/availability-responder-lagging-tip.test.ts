@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
-import * as SDK from "@al-ft/midgard-sdk";
+import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -47,16 +47,18 @@ import { testPromiseCausalPolicy } from "./helpers/promise-causal-policy.js";
  * interval it is given; signing rejects with a marker, so the run stops
  * exactly where signing starts.
  */
-vi.mock("@al-ft/midgard-sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@al-ft/midgard-sdk")>();
+const { signingCompleted } = vi.hoisted(() => ({
+  signingCompleted: vi.fn(async () => {
+    throw new Error("signing reached");
+  }),
+}));
+
+vi.mock("@al-ft/midgard-sdk/da", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@al-ft/midgard-sdk/da")>();
   const { Effect } = await import("effect");
   const { CML } = await import("@lucid-evolution/lucid");
-  const complete = vi.fn(async () => {
-    throw new Error("signing reached");
-  });
   return {
     ...actual,
-    signingCompleted: complete,
     buildPublishDaAvailabilityChunkTxProgram: vi.fn(
       (_lucid: unknown, _deployment: unknown, input: { validTo: bigint }) =>
         Effect.succeed({
@@ -73,7 +75,7 @@ vi.mock("@al-ft/midgard-sdk", async (importOriginal) => {
                 return body;
               },
             }),
-            sign: { withWallet: () => ({ complete }) },
+            sign: { withWallet: () => ({ complete: signingCompleted }) },
           },
         }),
     ),
@@ -205,9 +207,6 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
       observe: vi.fn(async () => ({ status: "unknown" as const, reason: "-" })),
       submit: vi.fn(async () => "00".repeat(32)),
     };
-    const signing = (
-      SDK as unknown as { signingCompleted: ReturnType<typeof vi.fn> }
-    ).signingCompleted;
     try {
       await expect(
         runPlainAvailabilityResponderOperation(
@@ -221,7 +220,7 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
       expect(
         SDK.buildPublishDaAvailabilityChunkTxProgram,
       ).toHaveBeenCalledOnce();
-      expect(signing).toHaveBeenCalledOnce();
+      expect(signingCompleted).toHaveBeenCalledOnce();
       expect(context.submit).not.toHaveBeenCalled();
       const { validFrom, validTo } = builtInterval();
       // Anchored on the tip, admissible there.

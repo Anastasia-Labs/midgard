@@ -218,9 +218,13 @@ describe("waitForServices inside a start grace", () => {
           ),
         );
     };
-    // Only the services a start grace covers (node, watcher) are not ready yet.
+    // Only the services a start grace covers (mg-node, node, watcher) are not ready yet.
     const graced = specs.filter((spec) => spec.startGraceMs !== undefined);
-    expect(graced.map((spec) => spec.name).sort()).toEqual(["node", "watcher"]);
+    expect(graced.map((spec) => spec.name).sort()).toEqual([
+      "mg-node",
+      "node",
+      "watcher",
+    ]);
     answer(
       specs
         .filter((spec) => spec.startGraceMs === undefined)

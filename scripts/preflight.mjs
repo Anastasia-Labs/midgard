@@ -35,7 +35,7 @@ export const parseArguments = (argv) => {
   const options = {
     strict: false,
     prePush: false,
-    base: undefined,
+    base: process.env.MIDGARD_PREFLIGHT_BASE || undefined,
     full: false,
     fullLocal: false,
     list: false,

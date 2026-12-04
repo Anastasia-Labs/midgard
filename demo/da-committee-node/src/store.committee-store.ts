@@ -65,17 +65,8 @@ export type StoreData = {
   readonly decisionOutbox: Record<string, DecisionOutboxRecord>;
 };
 
-/**
- * The outcome of the last attempt at a decision effect. For `l1_reconcile`
- * it caches what the submit path last reported (`reconciled`: it submitted);
- * whether the header is still owed is read from each tick's facts
- * (`reconcileStandingOf`), never from this status.
- */
-export type DecisionOutboxStatus =
-  | "pending"
-  | "published"
-  | "failed"
-  | "reconciled";
+/** The outcome of the last attempt at a decision effect. */
+export type DecisionOutboxStatus = "pending" | "published" | "failed";
 
 /**
  * Refuses an attempt at a decision effect while this store instance already
@@ -139,14 +130,9 @@ export type DecisionOutboxRecord = {
   readonly schemaVersion: 1;
   readonly effectId: string;
   readonly deploymentFingerprint: string;
-  /**
-   * `external_providers` only on a terminal record (published, reconciled
-   * or failed) a build from before the L1 follower wrote: the store open
-   * leaves those rows as they are. A pending record is always `local_node`.
-   */
-  readonly sourceMode: L1SourceState["sourceMode"] | "external_providers";
+  readonly sourceMode: L1SourceState["sourceMode"];
   readonly network: string;
-  readonly effectKind: "signature_publish" | "l1_reconcile";
+  readonly effectKind: "signature_publish";
   readonly headerHash: string;
   readonly stateQueueOutRef: string;
   readonly signerIndex?: number;

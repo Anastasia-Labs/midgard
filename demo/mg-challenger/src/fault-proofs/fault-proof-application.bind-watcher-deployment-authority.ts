@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
+
 import {
   type L1SlotConfig,
   l1SlotConfigMismatch,
   parseL1SlotConfig,
 } from "@al-ft/midgard-core/l1-slot-config";
 import { parseContractDeploymentInfo } from "@al-ft/midgard-fault-proofs/inspect-contracts";
-import { type LucidEvolution } from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import type {
   WatcherConfig,
@@ -15,9 +17,14 @@ import {
   canonicalAbsolutePath,
   exactKeys,
   plainRecord,
+  WATCHER_FAULT_PROOF_STARTUP_READINESS,
+  WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   type WatcherFaultProofApplicationDependencies,
   type WatcherFaultProofInfrastructureAuthority,
   type WatcherFaultProofL1,
+  type WatcherFaultProofStartupInvocation,
+  type WatcherFaultProofStartupReadiness,
+  type WatcherInstalledWorkflowCategory,
 } from "./fault-proof-application.production-dependencies.js";
 
 export const admitInfrastructure = (
@@ -124,22 +131,28 @@ export const bindWatcherDeploymentAuthority = async ({
   infrastructure,
   l1,
   dependencies,
+  loadBlueprint = true,
 }: {
   readonly watcherConfig: WatcherConfig;
   readonly l1: WatcherFaultProofL1;
   readonly infrastructure: WatcherFaultProofInfrastructureAuthority;
   readonly dependencies: WatcherFaultProofApplicationDependencies;
+  readonly loadBlueprint?: boolean;
 }): Promise<WatcherDeploymentBinding> => {
   const localL1Source = watcherConfig.l1.source;
-  const [manifestPath, blueprintPath, deploymentInfoPath] = await Promise.all([
+  const [manifestPath, deploymentInfoPath, blueprintPath] = await Promise.all([
     requireCanonicalFile(infrastructure.manifestPath, dependencies),
-    requireCanonicalFile(infrastructure.blueprintPath, dependencies),
     requireCanonicalFile(infrastructure.deploymentInfoPath, dependencies),
+    loadBlueprint
+      ? requireCanonicalFile(infrastructure.blueprintPath, dependencies)
+      : Promise.resolve(undefined),
   ]);
-  const [manifestJson, blueprintJson, deploymentInfoJson] = await Promise.all([
+  const [manifestJson, deploymentInfoJson, blueprintJson] = await Promise.all([
     dependencies.readText(manifestPath),
-    dependencies.readText(blueprintPath),
     dependencies.readText(deploymentInfoPath),
+    blueprintPath === undefined
+      ? Promise.resolve("")
+      : dependencies.readText(blueprintPath),
   ]);
   let manifest: unknown;
   let deploymentInfoValue: unknown;
@@ -180,4 +193,135 @@ export const bindWatcherDeploymentAuthority = async ({
         contractName,
       }),
   });
+};
+
+/**
+ * Resolves startup reference-script readiness for one or more workflow
+ * categories, binding deployment authority once (without reading the 24 MB
+ * blueprint) and optionally memoizing reference-script lookups across a batch.
+ */
+export const resolveWatcherStartupReadiness = async ({
+  invocations,
+  memoizeReferenceScripts,
+  hubOraclePolicyId,
+  watcherConfig,
+  infrastructure,
+  l1,
+  dependencies,
+  resolveCategoryReferences,
+}: {
+  readonly invocations: readonly WatcherFaultProofStartupInvocation[];
+  readonly memoizeReferenceScripts: boolean;
+  readonly hubOraclePolicyId: string;
+  readonly watcherConfig: WatcherConfig;
+  readonly infrastructure: WatcherFaultProofInfrastructureAuthority;
+  readonly l1: WatcherFaultProofL1;
+  readonly dependencies: WatcherFaultProofApplicationDependencies;
+  readonly resolveCategoryReferences: (
+    category: WatcherInstalledWorkflowCategory,
+    resolveReferenceScript: WatcherDeploymentBinding["resolveReferenceScript"],
+  ) => Promise<{
+    readonly referenceScriptOutRefs: Readonly<Record<string, string>>;
+  }>;
+}): Promise<readonly WatcherFaultProofStartupReadiness[]> => {
+  for (const invocation of invocations) {
+    if (
+      !WATCHER_INSTALLED_WORKFLOW_CATEGORIES.includes(
+        invocation.category as WatcherInstalledWorkflowCategory,
+      )
+    ) {
+      throw new Error(
+        `watcher has no installed production workflow for ${invocation.category}`,
+      );
+    }
+  }
+  const { resolveReferenceScript } = await bindWatcherDeploymentAuthority({
+    watcherConfig,
+    infrastructure,
+    l1,
+    dependencies,
+    loadBlueprint: false,
+  });
+  let resolver = resolveReferenceScript;
+  if (memoizeReferenceScripts) {
+    const cached = new Map<string, Promise<UTxO>>();
+    resolver = (req) => {
+      const hit = cached.get(req.contractName);
+      if (hit !== undefined) return hit;
+      const pending = resolveReferenceScript(req).catch((err) => {
+        cached.delete(req.contractName);
+        throw err;
+      });
+      cached.set(req.contractName, pending);
+      return pending;
+    };
+  }
+  return await Promise.all(
+    invocations.map(async (invocation) => {
+      const category = invocation.category as WatcherInstalledWorkflowCategory;
+      const { referenceScriptOutRefs } = await resolveCategoryReferences(
+        category,
+        resolver,
+      );
+      return Object.freeze({
+        schemaVersion: WATCHER_FAULT_PROOF_STARTUP_READINESS,
+        ready: true,
+        category,
+        hubOraclePolicyId,
+        headerHash: invocation.headerHash,
+        referenceScriptOutRefs,
+      });
+    }),
+  );
+};
+
+export type BoundProverAuthorityInput = Readonly<{
+  watcherConfig: WatcherConfig;
+  infrastructure: WatcherFaultProofInfrastructureAuthority;
+  blueprintHash: string;
+  l1: WatcherFaultProofL1;
+  dependencies: WatcherFaultProofApplicationDependencies;
+  environment: NodeJS.ProcessEnv;
+}>;
+
+/**
+ * Binds deployment authority and prover wallet secret while checking the
+ * blueprint digest against the verified deployment identity. Shared by
+ * execution paths that sign directly with the prover wallet.
+ */
+export const bindVerifiedProverAuthority = async ({
+  watcherConfig,
+  infrastructure,
+  blueprintHash,
+  l1,
+  dependencies,
+  environment,
+}: BoundProverAuthorityInput) => {
+  const [binding, secret] = await Promise.all([
+    bindWatcherDeploymentAuthority({
+      watcherConfig,
+      infrastructure,
+      l1,
+      dependencies,
+    }),
+    readSecret({
+      source: watcherConfig.proverWallet.keySource,
+      dependencies,
+      environment,
+      label: "watcher prover wallet",
+    }),
+  ]);
+  if (
+    createHash("sha256").update(binding.blueprintJson).digest("hex") !==
+    blueprintHash
+  ) {
+    throw new Error("watcher blueprint differs from the verified deployment");
+  }
+  return {
+    binding,
+    signer: dependencies.resolveSigner({
+      network: watcherConfig.targetNetwork,
+      secret,
+    }),
+  };
 };

@@ -133,7 +133,6 @@ for (const commandName of RegisterActiveOperator.REFERENCE_SCRIPT_COMMAND_NAMES)
             manifestOutputPath,
             existingManifest,
           };
-          const baseContracts = yield* Services.AlwaysSucceedsContract;
           // The scripts take the slot mapping Lucid reads through the L1
           // access, a named network's only when it equals its static one.
           const l1SlotConfig = yield* Effect.try({
@@ -148,7 +147,6 @@ for (const commandName of RegisterActiveOperator.REFERENCE_SCRIPT_COMMAND_NAMES)
           const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
             Services.withRealStateQueueAndOperatorContracts(
               nodeConfig.NETWORK,
-              baseContracts,
               {
                 txHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
                 outputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,

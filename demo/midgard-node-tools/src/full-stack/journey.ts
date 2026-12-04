@@ -119,16 +119,21 @@ const lovelaceOf = (utxos: NodeUtxos) =>
 
 export function journeySteps(
   processes: StackProcesses,
-  ledger: JourneyLedger = nodeLedger(processes.config.endpoint),
+  ledger: JourneyLedger = nodeLedger(
+    processes.config.readEndpoint ?? processes.config.endpoint,
+    processes.config.endpoint,
+  ),
   /** Checks a committed block's public DA bytes (`public-da.ts`). */
   verifyDa: typeof verifyPublicDa = verifyPublicDa,
 ): StackStep[] {
   const { config, env } = processes;
+  const readEndpoint = config.readEndpoint ?? config.endpoint;
+  const network = env.NETWORK === "Mainnet" ? "Mainnet" : "Preprod";
   const user = walletFromSeed(env[config.wallets.user!.seedEnv]!, {
-    network: "Preprod",
+    network,
   });
   const recipient = walletFromSeed(env[config.wallets.recipient!.seedEnv]!, {
-    network: "Preprod",
+    network,
   });
   const utxos = (address: string) => ledger.utxos(address);
   const balance = async (address: string) => lovelaceOf(await utxos(address));
@@ -228,7 +233,7 @@ export function journeySteps(
           | undefined;
         if (!intent) return { status: "retry" };
         const status = (await getJson(
-          `${config.endpoint}/tx-status?tx_hash=${intent.txId}`,
+          `${readEndpoint}/tx-status?tx_hash=${intent.txId}`,
         )) as ResolvedTxStatus | undefined;
         if (status?.status === "rejected")
           throw new Error(`Transfer rejected: ${status.reasonCode}`);
@@ -239,7 +244,7 @@ export function journeySteps(
           config.timeoutMs,
           async () => {
             const value = (await getJson(
-              `${config.endpoint}/tx-status?tx_hash=${intent.txId}`,
+              `${readEndpoint}/tx-status?tx_hash=${intent.txId}`,
             )) as ResolvedTxStatus | undefined;
             if (value?.status === "rejected")
               throw new Error(`Transfer rejected: ${value.reasonCode}`);
@@ -288,8 +293,8 @@ export function journeySteps(
             requestedAssets: {
               lovelace: BigInt(config.journey.transferLovelace),
             },
-            network: "Preprod",
-            networkId: 0n,
+            network,
+            networkId: network === "Mainnet" ? 1n : 0n,
             minFeeA: BigInt(env.MIN_FEE_A!),
             minFeeB: BigInt(env.MIN_FEE_B!),
           });
@@ -409,7 +414,7 @@ export function journeySteps(
                 "--l1-address",
                 intent.address,
                 "--node-endpoint",
-                config.endpoint,
+                readEndpoint,
               ],
               walletEnvironment,
             ),

@@ -58,6 +58,32 @@ export const signPreCommitCommitteePayload = async (
         signerValidation: deps.signerValidation,
       }) === undefined,
   );
+  // Fast-path exact-match retries before decompressing/rebuilding all 7 MPF
+  // tries: `expected` depends only on the wire envelope bytes and sha256.
+  const expected = deriveExpectedDaAvailabilityCommitment({
+    authority: {
+      deploymentIdentity: deps.config.hubOraclePolicyId,
+      responseGeometry: deps.config.availabilityChallenge.responseGeometry,
+    },
+    headerHash: input.headerHash,
+    payloadCbor: input.payloadBytes,
+    payloadSha256: input.payloadSha256,
+  });
+  const existing = validLocalRows.find(
+    (candidate) =>
+      candidate.availabilityCommitmentDigest === expected.commitmentDigest &&
+      candidate.payloadHash === input.payloadSha256,
+  );
+  if (existing !== undefined) {
+    return {
+      ok: true,
+      signatureWitness: Buffer.from(existing.signatureWitness, "hex"),
+      availabilityCommitmentCbor: Buffer.from(
+        existing.availabilityCommitmentCbor,
+        "hex",
+      ),
+    };
+  }
   let resolvedInnerBytes: Buffer;
   if (input.innerBytes !== undefined) {
     resolvedInnerBytes = input.innerBytes;
@@ -110,15 +136,6 @@ export const signPreCommitCommitteePayload = async (
           : "payload_verification_failed",
     };
   }
-  const expected = deriveExpectedDaAvailabilityCommitment({
-    authority: {
-      deploymentIdentity: deps.config.hubOraclePolicyId,
-      responseGeometry: deps.config.availabilityChallenge.responseGeometry,
-    },
-    headerHash: input.headerHash,
-    payloadCbor: verified.storedPayloadCbor,
-    payloadSha256: verified.payloadSha256,
-  });
   const classification = classifyDaLocalSigningCommitment({
     records: validLocalRows,
     signerIndex: deps.config.signerIndex,
@@ -126,21 +143,6 @@ export const signPreCommitCommitteePayload = async (
   });
   if (!classification.maySign) {
     return { ok: false, reasonCode: "conflicting_signed_commitment" };
-  }
-  const existing = validLocalRows.find(
-    (candidate) =>
-      candidate.availabilityCommitmentDigest === expected.commitmentDigest &&
-      candidate.payloadHash === verified.payloadSha256,
-  );
-  if (existing !== undefined) {
-    return {
-      ok: true,
-      signatureWitness: Buffer.from(existing.signatureWitness, "hex"),
-      availabilityCommitmentCbor: Buffer.from(
-        existing.availabilityCommitmentCbor,
-        "hex",
-      ),
-    };
   }
   const existingPayload = await deps.store.getDaPayload(input.headerHash);
   if (

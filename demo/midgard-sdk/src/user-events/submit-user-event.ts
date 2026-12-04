@@ -197,12 +197,27 @@ const runUserSubmission = async (
   ): Promise<UserSubmissionAttempt> => {
     const signed = await tx.sign.withWallet().complete();
     const signedTxCbor = signed.toCBOR();
-    const txHash = CML.hash_transaction(
-      CML.Transaction.from_cbor_hex(signedTxCbor).body(),
-    ).to_hex();
+    const parsedTx = CML.Transaction.from_cbor_hex(signedTxCbor);
+    let txHash: string;
+    let ttl: bigint | undefined;
+    try {
+      const body = parsedTx.body();
+      try {
+        const hash = CML.hash_transaction(body);
+        try {
+          txHash = hash.to_hex();
+        } finally {
+          hash.free();
+        }
+        ttl = body.ttl();
+      } finally {
+        body.free();
+      }
+    } finally {
+      parsedTx.free();
+    }
     if (txHash !== tx.toHash())
       throw refuse("The wallet changed the transaction body while signing");
-    const ttl = CML.Transaction.from_cbor_hex(signedTxCbor).body().ttl();
     if (ttl === undefined) throw refuse("The built transaction has no TTL");
     const attempt = { ...fields, signedTxCbor, txHash, ttlSlot: Number(ttl) };
     assertUserSubmissionAttempt(attempt);

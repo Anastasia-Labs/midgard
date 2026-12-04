@@ -22,8 +22,22 @@ Have these installed before you start:
   below), for the TypeScript packages.
 - **Docker with the Compose v2 plugin**, for the
   [L1 backend](/docs/getting-started/l1-backend) and the node images.
-- **[Aiken](https://aiken-lang.org/)**, only if you build the on-chain code.
-- **Nix**, only if you use the development shell or build the LaTeX spec.
+- **Nix** (recommended for the full development shell, pinned Aiken fork, and LaTeX spec).
+- **Pinned Aiken fork** (`scripts/aiken`, provided automatically inside `nix develop`), required if you build the on-chain code — upstream `aiken-lang.org` binaries do not include Midgard's pinned compiler fork.
+
+## Quick start (root `Makefile`)
+
+From the repository root, run `make help` to see all everyday developer tasks:
+
+```sh
+make doctor          # check toolchain, hooks, and local test prerequisites
+make build           # build all TypeScript workspace packages
+make test            # typecheck and run all workspace package test lanes
+make test-aiken      # run on-chain Aiken tests via scripts/aiken
+make lint            # ESLint (--max-warnings=0)
+make fmt-check       # Prettier + Aiken formatting check
+make check           # run the full local preflight suite
+```
 
 ## Toolchain
 
@@ -34,8 +48,9 @@ The TypeScript workspace under `demo/` uses `pnpm`:
 - **Node.js:** `>=22.16.0` (declared in the `engines` field of `demo/package.json`).
 
 <Callout type="info" title="On-chain toolchain">
-  The on-chain Aiken code is built separately with the Aiken compiler. Install
-  [Aiken](https://aiken-lang.org/) to build `onchain/aiken`.
+  The on-chain Aiken code is built with Midgard's pinned Aiken fork via
+  `./scripts/aiken` (included automatically in `nix develop`). Do not substitute
+  an unpinned upstream Aiken binary when checking or regenerating `plutus.json`.
 </Callout>
 
 ## Demo workspace commands

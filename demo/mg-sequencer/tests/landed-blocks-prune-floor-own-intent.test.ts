@@ -107,10 +107,7 @@ const pruneOverUnprocessedOwnBlock = async (floorInForce: boolean) => {
     [{ txHash: rootTx, index: 0 }],
     [
       root(headerHash),
-      queueOutput(
-        NODE_PREFIX + headerHash,
-        nodeDatum(header, "Unattested", null),
-      ),
+      queueOutput(NODE_PREFIX + headerHash, nodeDatum(header, null, null)),
     ],
   );
   const landedAt = chain.tip.point.slot;

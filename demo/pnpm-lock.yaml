@@ -741,9 +741,6 @@ importers:
       pg:
         specifier: ^8.21.0
         version: 8.22.0
-      typescript:
-        specifier: ^5.7.3
-        version: 5.7.3
     devDependencies:
       '@al-ft/midgard-test-support':
         specifier: workspace:*
@@ -760,6 +757,9 @@ importers:
       tsup:
         specifier: ^8.4.0
         version: 8.4.0(postcss@8.5.3)(supports-color@10.2.2)(typescript@5.7.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.7.3
+        version: 5.7.3
       vitest:
         specifier: ^5.0.3
         version: 5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.19.17)(vite@6.4.2(@types/node@22.19.17)(yaml@2.9.0))

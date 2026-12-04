@@ -1,5 +1,6 @@
 import {
   computeDaSha256Hash,
+  DA_TRANSPORT_LIMITS,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
   decodeDaCapabilitiesResponseCbor,
@@ -18,6 +19,7 @@ import {
   createCelestiaDaBackendFromEnv,
   type DaPublisher,
   type DaReader,
+  DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
   InMemoryDaBackend,
 } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -57,6 +59,34 @@ export const setSequencerDaPublisherOverride = (
   publisher: DaPublisher | undefined,
 ): void => {
   publisherOverride = publisher;
+};
+
+/**
+ * Resolves the active deployment's maximum DA envelope byte limit.
+ *
+ * Uses `manifest.da.maxBlobBytes` (or `DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES` for
+ * derived Celestia configs) on `celestia-v1` deployments so commit batch
+ * planning, pre-submit guards, and oversize eviction enforce the actual DA
+ * backend limit instead of the 64 MiB libp2p committee transport limit.
+ */
+export const resolveMaxDaEnvelopeBytes = (
+  deploymentIdentity?: ContractDeploymentIdentityValue,
+  nodeConfig?: Readonly<{ MIDGARD_DA_SCHEME?: "committee-v1" | "celestia-v1" }>,
+): number => {
+  if (publisherOverride !== undefined) {
+    return publisherOverride.maxEnvelopeBytes;
+  }
+  const manifestDa = deploymentIdentity?.manifest?.da;
+  if (manifestDa?.scheme === "celestia-v1") {
+    return manifestDa.maxBlobBytes;
+  }
+  if (
+    manifestDa === undefined &&
+    nodeConfig?.MIDGARD_DA_SCHEME === "celestia-v1"
+  ) {
+    return DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES;
+  }
+  return DA_TRANSPORT_LIMITS.maxPayloadBytes;
 };
 
 const makeCommitteeLibp2pPort = (
@@ -169,35 +199,52 @@ const makeCommitteeLibp2pPort = (
         decoded.status === "found_chunked" &&
         decoded.chunkManifest !== null
       ) {
-        const chunks: Buffer[] = [];
-        for (
-          let idx = 0;
-          idx < decoded.chunkManifest.chunkHashes.length;
-          idx++
-        ) {
-          const chunkReq = encodeDaPayloadChunkRequestCbor({
-            deploymentFingerprint: fpBytes,
-            headerHash: headerHashBuf,
-            chunkIndex: idx,
-            payloadHash: decoded.chunkManifest.payloadHash,
-          });
-          const chunkResp = decodeDaPayloadChunkResponseCbor(
-            await transport.request(
-              peer,
-              daRequestResponseProtocolId(
-                deploymentFingerprint,
-                DaRequestResponseProtocol.payloadChunk,
-              ),
-              chunkReq,
-              manifest.requestTimeoutMs,
-            ),
-          );
-          if (chunkResp.status !== "found" || chunkResp.chunkBytes === null) {
-            return null;
-          }
-          chunks.push(chunkResp.chunkBytes);
+        const chunkCount = decoded.chunkManifest.chunkHashes.length;
+        const chunks: (Buffer | undefined)[] = Array.from({
+          length: chunkCount,
+        });
+        const chunkProtocol = daRequestResponseProtocolId(
+          deploymentFingerprint,
+          DaRequestResponseProtocol.payloadChunk,
+        );
+        const payloadHash = decoded.chunkManifest.payloadHash;
+        let nextIndex = 0;
+        let missingChunk = false;
+        const workerCount = Math.min(4, chunkCount);
+        await Promise.all(
+          Array.from({ length: workerCount }, async () => {
+            while (!missingChunk) {
+              const idx = nextIndex++;
+              if (idx >= chunkCount) return;
+              const chunkReq = encodeDaPayloadChunkRequestCbor({
+                deploymentFingerprint: fpBytes,
+                headerHash: headerHashBuf,
+                chunkIndex: idx,
+                payloadHash,
+              });
+              const chunkResp = decodeDaPayloadChunkResponseCbor(
+                await transport.request(
+                  peer,
+                  chunkProtocol,
+                  chunkReq,
+                  manifest.requestTimeoutMs,
+                ),
+              );
+              if (
+                chunkResp.status !== "found" ||
+                chunkResp.chunkBytes === null
+              ) {
+                missingChunk = true;
+                return;
+              }
+              chunks[idx] = chunkResp.chunkBytes;
+            }
+          }),
+        );
+        if (missingChunk || chunks.some((chunk) => chunk === undefined)) {
+          return null;
         }
-        return Buffer.concat(chunks);
+        return Buffer.concat(chunks as Buffer[]);
       }
       return null;
     },

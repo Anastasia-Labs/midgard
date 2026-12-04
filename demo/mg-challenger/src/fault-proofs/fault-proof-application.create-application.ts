@@ -35,9 +35,9 @@ import {
 } from "../storage/retained-da-runtime.js";
 import {
   admitInfrastructure,
-  bindWatcherDeploymentAuthority,
   readSecret,
   requireCanonicalFile,
+  resolveWatcherStartupReadiness,
 } from "./fault-proof-application.bind-watcher-deployment-authority.js";
 import {
   admittedApplications,
@@ -52,7 +52,6 @@ import { driveProvenCorrectionFrom } from "./fault-proof-application.drive-prove
 import { openOwnThreadCancellerFrom } from "./fault-proof-application.own-thread-canceller.js";
 import {
   WATCHER_FAULT_PROOF_APPLICATION,
-  WATCHER_FAULT_PROOF_STARTUP_READINESS,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   type WatcherFaultProofApplication,
   type WatcherInstalledWorkflowCategory,
@@ -126,11 +125,16 @@ export function createApplication({
   const loaderOptions = {
     ...retainedDaOptions,
     runtimeOwner: retainedDaOwner,
-    ...(replayedLedger?.daReader === undefined
+    ...(replayedLedger === undefined
       ? {}
       : {
-          daReader: replayedLedger.daReader,
+          ...(replayedLedger.daReader === undefined
+            ? {}
+            : { daReader: replayedLedger.daReader }),
           daBinding: replayedLedger.daBinding,
+          ...(replayedLedger.availabilityAuthority === undefined
+            ? {}
+            : { availabilityAuthority: replayedLedger.availabilityAuthority }),
         }),
   };
   const pinnedReplayContexts = replayContextsPinnedAtLoadStart(replayContexts);
@@ -333,39 +337,38 @@ export function createApplication({
     assertStartupReady: async (invocation) => {
       if (!admittedApplications.has(application))
         throw new Error("watcher fault-proof application is closed");
-      if (
-        !WATCHER_INSTALLED_WORKFLOW_CATEGORIES.includes(
-          invocation.category as WatcherInstalledWorkflowCategory,
-        )
-      ) {
-        throw new Error(
-          `watcher has no installed production workflow for ${invocation.category}`,
-        );
-      }
-      const category = invocation.category as WatcherInstalledWorkflowCategory;
-      // Readiness binds the deployment and resolves the family's whole roster,
-      // then stops: it binds no config, constructs no workflow and reads no
-      // secret, so it can neither act nor need the optional infrastructure an
-      // acting invocation must hold. Runtime startup resolves the prover
-      // wallet's secret before the operations server binds, not here.
-      const { resolveReferenceScript } = await bindWatcherDeploymentAuthority({
+      const [readiness] = await resolveWatcherStartupReadiness({
+        invocations: [invocation],
+        memoizeReferenceScripts: false,
+        hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
         watcherConfig,
         infrastructure,
         l1,
         dependencies,
+        resolveCategoryReferences: (category, resolveReferenceScript) =>
+          resolveFamilyApplicationReferences({
+            record: FAMILY_APPLICATION_REGISTRY[category],
+            resolveReferenceScript,
+          }),
       });
-      const { referenceScriptOutRefs } =
-        await resolveFamilyApplicationReferences({
-          record: FAMILY_APPLICATION_REGISTRY[category],
-          resolveReferenceScript,
-        });
-      return Object.freeze({
-        schemaVersion: WATCHER_FAULT_PROOF_STARTUP_READINESS,
-        ready: true,
-        category,
+      return readiness!;
+    },
+    assertStartupReadyBatch: async (invocations) => {
+      if (!admittedApplications.has(application))
+        throw new Error("watcher fault-proof application is closed");
+      return await resolveWatcherStartupReadiness({
+        invocations,
+        memoizeReferenceScripts: true,
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        headerHash: invocation.headerHash,
-        referenceScriptOutRefs,
+        watcherConfig,
+        infrastructure,
+        l1,
+        dependencies,
+        resolveCategoryReferences: (category, resolveReferenceScript) =>
+          resolveFamilyApplicationReferences({
+            record: FAMILY_APPLICATION_REGISTRY[category],
+            resolveReferenceScript,
+          }),
       });
     },
     verifyCompleted: async (input) => {

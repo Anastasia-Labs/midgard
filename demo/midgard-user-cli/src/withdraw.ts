@@ -38,7 +38,9 @@ import {
 } from "./submission.js";
 
 export type WithdrawOptions = SubmitOptions & {
-  readonly l2OutRef: string;
+  readonly l2OutRef?: string;
+  readonly all?: boolean;
+  readonly selectLovelace?: string;
   readonly l1Address: string;
   readonly l1Datum?: string;
   readonly refundAddress?: string;
@@ -122,6 +124,11 @@ export const runWithdraw = async (
   deps: UserCliDeps,
 ): Promise<SDKUsers.UserSubmissionOutcome> => {
   const submissionId = parseSubmissionId(options.submissionId);
+  if (options.l2OutRef === undefined) {
+    return refuse(
+      "Pass --l2-out-ref <txHash#index>, --select-lovelace <n>, or --all.",
+    );
+  }
   const l2OutRef = parseL2OutRef(options.l2OutRef);
   const l1Datum = parseOptionalDataHex(options.l1Datum, "--l1-datum");
   const refundDatum = parseOptionalDataHex(
@@ -235,4 +242,103 @@ export const runWithdraw = async (
     },
     SDKUsers.submitWithdrawalProgram,
   );
+};
+
+export type WithdrawBatchOutcome = Readonly<{
+  submissionId: string;
+  l2OutRef: string;
+  outcome: SDKUsers.UserSubmissionOutcome;
+}>;
+
+/**
+ * Supports `withdraw --select-lovelace <n>` (auto-picks a matching committed
+ * UTxO) and `withdraw --all` (withdraws every committed key-owned L2 UTxO).
+ */
+export const runWithdrawSelection = async (
+  options: WithdrawOptions,
+  deps: UserCliDeps,
+): Promise<readonly WithdrawBatchOutcome[]> => {
+  const modeCount =
+    (options.l2OutRef !== undefined ? 1 : 0) +
+    (options.all === true ? 1 : 0) +
+    (options.selectLovelace !== undefined ? 1 : 0);
+  if (modeCount !== 1) {
+    return refuse(
+      "Pass exactly one of --l2-out-ref <txHash#index>, --select-lovelace <n>, or --all.",
+    );
+  }
+  const baseSubmissionId = parseSubmissionId(options.submissionId);
+  if (options.l2OutRef !== undefined) {
+    const outcome = await runWithdraw(options, deps);
+    return [
+      {
+        submissionId: baseSubmissionId,
+        l2OutRef: options.l2OutRef,
+        outcome,
+      },
+    ];
+  }
+  const targetLovelace =
+    options.selectLovelace === undefined
+      ? undefined
+      : parseOptionalLovelace(options.selectLovelace, "--select-lovelace");
+  const seedPhrase = resolveSeedPhrase(seedSourceOf(options), deps.env);
+  const deployment = await loadUserDeployment(manifestPathOf(options, deps));
+  const wallet = walletOf(seedPhrase, deployment.network);
+  const l2Provider = await deps.connectL2(options.nodeEndpoint);
+  const utxos = await l2Provider.getUtxos(wallet.address);
+  const node = await deps.connectNode(options.nodeEndpoint);
+  const eligible: { outRef: string; lovelace: bigint }[] = [];
+  for (const utxo of utxos) {
+    const owner = selectedOutputOwner(utxo.output.address);
+    if (owner !== wallet.paymentKeyHash) continue;
+    const status = await node.txStatus(utxo.txHash);
+    if (status !== "committed" && status !== "not_found") continue;
+    eligible.push({
+      outRef: `${utxo.txHash}#${utxo.outputIndex.toString()}`,
+      lovelace: utxo.output.assets.lovelace ?? 0n,
+    });
+  }
+  eligible.sort((a, b) => a.outRef.localeCompare(b.outRef, "en"));
+  if (eligible.length === 0) {
+    return refuse(
+      `No committed, key-owned L2 UTxOs found for ${wallet.address} on ${options.nodeEndpoint}.`,
+    );
+  }
+  if (targetLovelace !== undefined) {
+    const exact = eligible.find((u) => u.lovelace === targetLovelace);
+    const chosen =
+      exact ??
+      eligible
+        .filter((u) => u.lovelace >= targetLovelace)
+        .sort((a, b) =>
+          a.lovelace < b.lovelace ? -1 : a.lovelace > b.lovelace ? 1 : 0,
+        )[0];
+    if (!chosen) {
+      return refuse(
+        `No committed L2 UTxO for ${wallet.address} holds at least ${targetLovelace.toString()} lovelace.`,
+      );
+    }
+    const outcome = await runWithdraw(
+      { ...options, submissionId: baseSubmissionId, l2OutRef: chosen.outRef },
+      deps,
+    );
+    return [
+      { submissionId: baseSubmissionId, l2OutRef: chosen.outRef, outcome },
+    ];
+  }
+  const results: WithdrawBatchOutcome[] = [];
+  for (let i = 0; i < eligible.length; i += 1) {
+    const item = eligible[i]!;
+    const childId =
+      eligible.length === 1
+        ? baseSubmissionId
+        : `${baseSubmissionId}-${(i + 1).toString()}`;
+    const outcome = await runWithdraw(
+      { ...options, submissionId: childId, l2OutRef: item.outRef },
+      deps,
+    );
+    results.push({ submissionId: childId, l2OutRef: item.outRef, outcome });
+  }
+  return results;
 };

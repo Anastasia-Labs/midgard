@@ -123,10 +123,7 @@ export const openPredicateScenario = async (
       inputs: [{ txHash: rootTx!, index: 0 }],
       outputs: [
         queueOutput(ROOT_ASSET, rootDatum(GENESIS_HASH, firstHash)),
-        queueOutput(
-          NODE_PREFIX + firstHash,
-          nodeDatum(first, "Unattested", null),
-        ),
+        queueOutput(NODE_PREFIX + firstHash, nodeDatum(first, null, null)),
       ],
       nonce: nonce(),
     },

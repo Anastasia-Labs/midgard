@@ -1,18 +1,21 @@
 /**
  * `runUserCli(argv, deps)`: the whole `midgard-user` command, returning its
- * exit code. 0: confirmed (or `status` printed). 75 (EX_TEMPFAIL): the
- * deadline passed; rerun with the same --submission-id. 1: refused or failed.
- * `forced-order` and `plutus-tx` are operator rehearsal commands over the
- * wallet's L2 outputs; they keep no submission record.
+ * exit code. 0: confirmed (or `status`/`config` printed). 75 (EX_TEMPFAIL):
+ * the deadline passed; rerun with the same --submission-id. 1: refused or
+ * failed.
  */
-import {
-  type UserSubmissionOutcome,
-  UserSubmissionPending,
-} from "@al-ft/midgard-sdk/users";
+import { randomUUID } from "node:crypto";
+
+import { UserSubmissionPending } from "@al-ft/midgard-sdk/users";
 import { Command, CommanderError, Option } from "commander";
 
 import { type AddressOptions, formatAddress, runAddress } from "./address.js";
 import { type BalanceOptions, formatBalance, runBalance } from "./balance.js";
+import {
+  type ClaimPayoutOptions,
+  formatClaimPayout,
+  runClaimPayout,
+} from "./claim-payout.js";
 import { type DepositOptions, runDeposit } from "./deposit.js";
 import { type UserCliDeps } from "./deps.js";
 import {
@@ -26,127 +29,59 @@ import {
   type PlutusTxOptions,
   runPlutusTx,
 } from "./plutus-tx.js";
+import {
+  collect,
+  commonOptions,
+  EXIT_CONFIRMED,
+  EXIT_PENDING,
+  EXIT_REFUSED,
+  l1AccessOptions,
+  l2Options,
+  manifestOption,
+  printOutcome,
+  registerConfigCommands,
+  seedOptions,
+  submitOptions,
+  withContext,
+} from "./run-options.js";
 import { formatSend, runSend, type SendOptions } from "./send.js";
-import { formatStatusReport, runStatus, type StatusOptions } from "./status.js";
-import { runWithdraw, type WithdrawOptions } from "./withdraw.js";
+import {
+  formatStatusList,
+  formatStatusReport,
+  runStatus,
+  runStatusList,
+  type StatusOptions,
+} from "./status.js";
+import { runWithdrawSelection, type WithdrawOptions } from "./withdraw.js";
 
-export const EXIT_CONFIRMED = 0;
-export const EXIT_REFUSED = 1;
-export const EXIT_PENDING = 75;
-
-const collect = (value: string, previous: readonly string[]) => [
-  ...previous,
-  value,
-];
-
-const l1AccessOptions = (command: Command): Command =>
-  command
-    .addOption(
-      new Option("--l1 <access>", "the L1 indexer (env L1_ACCESS)").choices([
-        "kupmios",
-        "blockfrost",
-      ]),
-    )
-    .option("--kupo-url <url>", "Kupo (env L1_KUPO_URL)")
-    .option("--ogmios-url <url>", "Ogmios (env L1_OGMIOS_URL)")
-    .option(
-      "--blockfrost-url <url>",
-      "Blockfrost URL (env L1_BLOCKFROST_URL; defaults from deployment network)",
-    )
-    .option(
-      "--blockfrost-project-id <id>",
-      "Blockfrost project id (env L1_BLOCKFROST_PROJECT_ID)",
-    );
-
-const manifestOption = (command: Command): Command =>
-  command.option(
-    "--manifest <path>",
-    "deployment manifest (env MIDGARD_DEPLOYMENT_MANIFEST)",
-  );
-
-const seedOptions = (command: Command): Command =>
-  command
-    .option(
-      "--wallet-seed-phrase-env <name>",
-      "environment variable holding the wallet seed phrase",
-    )
-    .option(
-      "--wallet-seed-phrase-file <path>",
-      "absolute path of a mode-0600 file holding the wallet seed phrase",
-    );
-
-const commonOptions = (command: Command): Command =>
-  l1AccessOptions(
-    manifestOption(
-      command.requiredOption(
-        "--submission-id <id>",
-        "names this request; rerun with it",
-      ),
-    ),
-  )
-    .option(
-      "--record-dir <path>",
-      "submission records (env MIDGARD_USER_RECORD_DIR, default ~/.midgard/user-submissions)",
-    )
-    .option("--json", "print the result as JSON");
-
-const submitOptions = (command: Command): Command =>
-  seedOptions(commonOptions(command)).option(
-    "--timeout-ms <ms>",
-    "stop after this long; a transaction in flight stays recorded",
-  );
-
-const l2Options = (command: Command): Command =>
-  seedOptions(manifestOption(command))
-    .requiredOption(
-      "--node-endpoint <url>",
-      "an mg-node public HTTP API serving this deployment",
-    )
-    .option(
-      "--submit-endpoint <url>",
-      "optional mg-sequencer /submit URL (defaults to --node-endpoint failover router or env MIDGARD_SEQUENCER_URL)",
-    )
-    .option("--json", "print the result as JSON");
+export { EXIT_CONFIRMED, EXIT_PENDING, EXIT_REFUSED } from "./run-options.js";
 
 const shapeHelp = FORCED_ORDER_SHAPE_NAMES.map(
   (name) =>
     `  ${name}: ${FORCED_ORDER_SHAPES[name].summary}${FORCED_ORDER_SHAPES[name].refusedAt === null ? "" : ` (refused at ${FORCED_ORDER_SHAPES[name].refusedAt})`}`,
 ).join("\n");
 
-const printOutcome = (
+const program = (
   deps: UserCliDeps,
-  submissionId: string,
-  outcome: UserSubmissionOutcome,
-  json: boolean | undefined,
+  setExit: (code: number) => void,
+  setPendingSubmissionId: (id: string) => void,
 ) => {
-  const result = {
-    kind: outcome.kind,
-    submissionId,
-    eventId: outcome.eventId,
-    admissionTxHash: outcome.admissionTxHash,
-    ...(outcome.publicationTxHash === undefined
-      ? {}
-      : { publicationTxHash: outcome.publicationTxHash }),
-    slot: outcome.slot,
-    attempts: outcome.attempts,
-  };
-  deps.stdout(
-    json === true
-      ? `${JSON.stringify(result)}\n`
-      : `${outcome.kind} confirmed: admission ${outcome.admissionTxHash}${outcome.publicationTxHash === undefined ? "" : ` (publication ${outcome.publicationTxHash})`}, event id ${outcome.eventId}, attempt ${outcome.attempts.toString()}\n`,
-  );
-};
-
-const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
   const root = new Command("midgard-user")
     .description(
-      "Submit your own Midgard deposits and withdrawals through your own L1 indexer.",
+      "Submit Midgard deposits, L2 transfers, withdrawals, and payout claims through your own L1 indexer and mg-node.",
+    )
+    .option(
+      "--context <path>",
+      "Saved user context file (env MIDGARD_USER_CONTEXT, default ~/.midgard/user-context.json)",
     )
     .exitOverride()
     .configureOutput({
       writeOut: (text) => deps.stdout(text),
       writeErr: (text) => deps.stderr(text),
     });
+
+  registerConfigCommands(root, deps, setExit);
+
   seedOptions(
     manifestOption(
       root
@@ -160,7 +95,8 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "Cardano network (Mainnet, Preprod, Preview, Custom)",
     )
     .option("--json", "print the result as JSON")
-    .action(async (options: AddressOptions) => {
+    .action(async (raw: AddressOptions) => {
+      const options = withContext(root, raw, deps);
       const result = await runAddress(options, deps);
       deps.stdout(
         options.json === true
@@ -169,17 +105,20 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       );
       setExit(EXIT_CONFIRMED);
     });
-  seedOptions(
-    manifestOption(
-      root
-        .command("balance")
-        .description(
-          "Show L2 lovelace, native assets, and UTxO outRefs from a Midgard node.",
-        )
-        .exitOverride(),
+
+  l1AccessOptions(
+    seedOptions(
+      manifestOption(
+        root
+          .command("balance")
+          .description(
+            "Show L2 (and L1 when configured) lovelace, native assets, and UTxO outRefs.",
+          )
+          .exitOverride(),
+      ),
     ),
   )
-    .requiredOption(
+    .option(
       "--node-endpoint <url>",
       "an mg-node public HTTP API serving this deployment",
     )
@@ -188,8 +127,14 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "--network <network>",
       "Cardano network (Mainnet, Preprod, Preview, Custom)",
     )
+    .option("--l1-only", "Query only L1 balance (no --node-endpoint required)")
+    .option(
+      "--l2-only",
+      "Query only L2 balance even when L1 access is configured",
+    )
     .option("--json", "print the result as JSON")
-    .action(async (options: BalanceOptions) => {
+    .action(async (raw: BalanceOptions) => {
+      const options = withContext(root, raw, deps);
       const result = await runBalance(options, deps);
       deps.stdout(
         options.json === true
@@ -198,6 +143,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       );
       setExit(EXIT_CONFIRMED);
     });
+
   seedOptions(
     manifestOption(
       root
@@ -206,7 +152,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
         .exitOverride(),
     ),
   )
-    .requiredOption(
+    .option(
       "--node-endpoint <url>",
       "an mg-node public HTTP API serving this deployment",
     )
@@ -229,7 +175,13 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
     .option("--wait", "wait for /tx-status until accepted or committed")
     .option("--timeout-ms <ms>", "maximum time to wait when --wait is set")
     .option("--json", "print the result as JSON")
-    .action(async (options: SendOptions) => {
+    .action(async (raw: SendOptions) => {
+      const options = withContext(root, raw, deps);
+      if (!options.nodeEndpoint) {
+        throw new Error(
+          "--node-endpoint <url> is required (or set in `midgard-user config init`)",
+        );
+      }
       const result = await runSend(options, deps);
       deps.stdout(
         options.json === true
@@ -238,6 +190,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       );
       setExit(EXIT_CONFIRMED);
     });
+
   submitOptions(
     root
       .command("deposit")
@@ -257,22 +210,38 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       "--structural-lovelace <n>",
       "ADA kept apart from the deposited value (quoted when omitted)",
     )
-    .action(async (options: DepositOptions) => {
-      printOutcome(
-        deps,
-        options.submissionId,
-        await runDeposit(options, deps),
-        options.json,
-      );
-      setExit(EXIT_CONFIRMED);
-    });
+    .action(
+      async (
+        raw: Omit<DepositOptions, "submissionId"> & { submissionId?: string },
+      ) => {
+        const resolved = withContext(root, raw, deps);
+        const submissionId = resolved.submissionId ?? `deposit-${randomUUID()}`;
+        setPendingSubmissionId(submissionId);
+        const options: DepositOptions = { ...resolved, submissionId };
+        printOutcome(
+          deps,
+          submissionId,
+          await runDeposit(options, deps),
+          options.json,
+        );
+        setExit(EXIT_CONFIRMED);
+      },
+    );
+
   submitOptions(
     root
       .command("withdraw")
-      .description("Withdraw one committed L2 output to L1.")
+      .description(
+        "Withdraw one (or --all / --select-lovelace) committed L2 output(s) to L1.",
+      )
       .exitOverride(),
   )
-    .requiredOption("--l2-out-ref <txHash#index>", "the L2 output to withdraw")
+    .option("--l2-out-ref <txHash#index>", "the L2 output to withdraw")
+    .option(
+      "--select-lovelace <n>",
+      "auto-select a committed key-owned L2 UTxO holding at least <n> lovelace",
+    )
+    .option("--all", "withdraw all committed key-owned L2 UTxOs")
     .requiredOption("--l1-address <address>", "the L1 payout address")
     .option("--l1-datum <cbor>", "Plutus data CBOR for the L1 payout")
     .option(
@@ -281,19 +250,91 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
     )
     .option("--refund-datum <cbor>", "Plutus data CBOR for the refund")
     .option("--lovelace <n>", "order lovelace (quoted when omitted)")
-    .requiredOption(
+    .option(
       "--node-endpoint <url>",
       "an mg-node public HTTP API serving this deployment",
     )
-    .action(async (options: WithdrawOptions) => {
-      printOutcome(
-        deps,
-        options.submissionId,
-        await runWithdraw(options, deps),
-        options.json,
+    .action(
+      async (
+        raw: Omit<WithdrawOptions, "submissionId"> & { submissionId?: string },
+      ) => {
+        const resolved = withContext(root, raw, deps);
+        if (!resolved.nodeEndpoint) {
+          throw new Error(
+            "--node-endpoint <url> is required (or set in `midgard-user config init`)",
+          );
+        }
+        const submissionId =
+          resolved.submissionId ?? `withdrawal-${randomUUID()}`;
+        setPendingSubmissionId(submissionId);
+        const options: WithdrawOptions = { ...resolved, submissionId };
+        const results = await runWithdrawSelection(options, deps);
+        if (results.length === 1 && !options.all) {
+          printOutcome(
+            deps,
+            results[0]!.submissionId,
+            results[0]!.outcome,
+            options.json,
+          );
+        } else if (options.json === true) {
+          deps.stdout(
+            `${JSON.stringify({
+              withdrawals: results.map((r) => ({
+                submissionId: r.submissionId,
+                l2OutRef: r.l2OutRef,
+                eventId: r.outcome.eventId,
+                admissionTxHash: r.outcome.admissionTxHash,
+                slot: r.outcome.slot,
+                attempts: r.outcome.attempts,
+              })),
+            })}\n`,
+          );
+        } else {
+          for (const r of results) {
+            printOutcome(deps, r.submissionId, r.outcome, false);
+          }
+        }
+        setExit(EXIT_CONFIRMED);
+      },
+    );
+
+  l1AccessOptions(
+    seedOptions(
+      manifestOption(
+        root
+          .command("claim-payout")
+          .description(
+            "Permissionlessly fund (from reserve) and conclude an initialized L1 withdrawal payout without operator Postgres.",
+          )
+          .exitOverride(),
+      ),
+    ),
+  )
+    .option(
+      "--withdrawal-event-id <hex>",
+      "Canonical OutputReference CBOR withdrawal event id",
+    )
+    .option(
+      "--submission-id <id>",
+      "Withdrawal submission id (reads eventId from saved local record)",
+    )
+    .option("--record-dir <path>", "Submission record directory")
+    .option(
+      "--dry-run",
+      "Inspect payout phase and remaining reserve funding without submitting",
+    )
+    .option("--json", "print the result as JSON")
+    .action(async (raw: ClaimPayoutOptions) => {
+      const options = withContext(root, raw, deps);
+      const result = await runClaimPayout(options, deps);
+      deps.stdout(
+        options.json === true
+          ? `${JSON.stringify(result)}\n`
+          : formatClaimPayout(result),
       );
       setExit(EXIT_CONFIRMED);
     });
+
   l1AccessOptions(
     l2Options(
       root
@@ -310,7 +351,11 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
         .makeOptionMandatory(),
     )
     .addHelpText("after", `\nShapes:\n${shapeHelp}\n`)
-    .action(async (options: ForcedOrderOptions) => {
+    .action(async (raw: ForcedOrderOptions) => {
+      const options = withContext(root, raw, deps);
+      if (!options.nodeEndpoint) {
+        throw new Error("--node-endpoint <url> is required");
+      }
       const result = await runForcedOrder(options, deps);
       deps.stdout(
         options.json === true
@@ -319,6 +364,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       );
       setExit(EXIT_CONFIRMED);
     });
+
   l2Options(
     root
       .command("plutus-tx")
@@ -326,7 +372,11 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
         "Submit an L2 transaction that runs a PlutusV3 mint (operator rehearsal).",
       )
       .exitOverride(),
-  ).action(async (options: PlutusTxOptions) => {
+  ).action(async (raw: PlutusTxOptions) => {
+    const options = withContext(root, raw, deps);
+    if (!options.nodeEndpoint) {
+      throw new Error("--node-endpoint <url> is required");
+    }
     const result = await runPlutusTx(options, deps);
     deps.stdout(
       options.json === true
@@ -335,18 +385,41 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
     );
     setExit(EXIT_CONFIRMED);
   });
+
   commonOptions(
     root
       .command("status")
-      .description("Show a submission's record and its transactions' status.")
+      .description(
+        "Show a submission's record and its L1/L2 status, or --list all recorded submissions.",
+      )
       .exitOverride(),
   )
     .addOption(
-      new Option("--kind <kind>", "the submission kind")
-        .choices(["deposit", "withdrawal"])
-        .makeOptionMandatory(),
+      new Option("--kind <kind>", "the submission kind").choices([
+        "deposit",
+        "withdrawal",
+      ]),
     )
-    .action(async (options: StatusOptions) => {
+    .option(
+      "--list",
+      "List all locally recorded submissions without contacting L1",
+    )
+    .option(
+      "--node-endpoint <url>",
+      "Optional mg-node URL to enrich deposit status with L2 state",
+    )
+    .action(async (raw: StatusOptions) => {
+      const options = withContext(root, raw, deps);
+      if (options.list === true) {
+        const listReport = await runStatusList(options, deps);
+        deps.stdout(
+          options.json === true
+            ? `${JSON.stringify(listReport)}\n`
+            : formatStatusList(listReport),
+        );
+        setExit(EXIT_CONFIRMED);
+        return;
+      }
       const report = await runStatus(options, deps);
       deps.stdout(
         options.json === true
@@ -355,6 +428,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
       );
       setExit(EXIT_CONFIRMED);
     });
+
   return root;
 };
 
@@ -366,18 +440,27 @@ export const runUserCli = async (
   deps: UserCliDeps,
 ): Promise<number> => {
   let exitCode = EXIT_REFUSED;
+  let pendingSubmissionId: string | undefined;
   try {
-    await program(deps, (code) => {
-      exitCode = code;
-    }).parseAsync([...argv], { from: "user" });
+    await program(
+      deps,
+      (code) => {
+        exitCode = code;
+      },
+      (id) => {
+        pendingSubmissionId = id;
+      },
+    ).parseAsync([...argv], { from: "user" });
     return exitCode;
   } catch (cause) {
     if (cause instanceof CommanderError)
       // Help and version exit 0; usage errors were already printed.
       return cause.exitCode === 0 ? EXIT_CONFIRMED : EXIT_REFUSED;
     if (cause instanceof UserSubmissionPending) {
+      const idHint =
+        pendingSubmissionId === undefined ? "" : ` (${pendingSubmissionId})`;
       deps.stderr(
-        `${cause.message}\n${cause.attempt === undefined ? "" : `in flight: ${cause.attempt.phase.toLowerCase()} ${cause.attempt.txHash}\n`}pending; rerun with the same --submission-id\n`,
+        `${cause.message}\n${cause.attempt === undefined ? "" : `in flight: ${cause.attempt.phase.toLowerCase()} ${cause.attempt.txHash}\n`}pending; rerun with the same --submission-id${idHint}\n`,
       );
       return EXIT_PENDING;
     }

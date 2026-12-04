@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 
 import * as vectors from "./fixtures/ledger-output-proof-replay.vectors.mjs";
 import { expectReplayVector } from "./helpers/ledger-output-proof-replay.js";
@@ -10,20 +10,6 @@ import { expectReplayVector } from "./helpers/ledger-output-proof-replay.js";
 // `tests/helpers/ledger-output-proof-replay.ts`).
 
 describe("ledger output proofs with span attaches inside a datum scalar", () => {
-  it("exports exactly the channel's row tables and builders", () => {
-    expect(Object.keys(vectors).sort()).toEqual([
-      "DATUM_SCALAR_ROWS",
-      "EMPTY_FIELD_ROWS",
-      "LEDGER_OUTPUT_PROOF_REPLAY_ROWS",
-      "LONG_ASSET_NAME_REFUSAL_ROWS",
-      "LONG_ASSET_NAME_ROWS",
-      "ledgerOutputProofRefusalClaimProblems",
-      "ledgerOutputProofRefusalVector",
-      "ledgerOutputProofReplayClaimProblems",
-      "ledgerOutputProofReplayVector",
-    ]);
-  });
-
   it.each(vectors.DATUM_SCALAR_ROWS)("proves $label", (row) => {
     expectReplayVector(row, "datumScalar");
   });

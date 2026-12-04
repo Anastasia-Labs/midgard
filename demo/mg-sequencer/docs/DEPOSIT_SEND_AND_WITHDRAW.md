@@ -83,6 +83,7 @@ In a second terminal:
 cd demo/mg-sequencer
 
 export MIDGARD_NODE_URL="${MIDGARD_NODE_URL:-http://127.0.0.1:${PORT:-3000}}"
+export MG_NODE_URL="${MG_NODE_URL:-http://127.0.0.1:3001}"
 export USER_SEED_PHRASE="user deposit seed phrase here"
 export DEST_WALLET="destination withdrawal seed phrase here"
 
@@ -168,7 +169,7 @@ DEPOSIT_STATUS_JSON=""
 DEPOSIT_DEADLINE=$(( $(date +%s) + 1200 ))
 while test "$(date +%s)" -lt "$DEPOSIT_DEADLINE"; do
   DEPOSIT_STATUS_JSON="$(curl --connect-timeout 5 --max-time 10 -fsS \
-    "$MIDGARD_NODE_URL/deposit-status?eventId=$DEPOSIT_EVENT_ID")" \
+    "$MG_NODE_URL/deposit-status?eventId=$DEPOSIT_EVENT_ID")" \
     || DEPOSIT_STATUS_JSON=""
   if printf '%s\n' "$DEPOSIT_STATUS_JSON" | jq -e '.status == "consumed"' >/dev/null; then
     break
@@ -201,6 +202,7 @@ TRANSFER_JSON="$(node dist/index.js submit-l2-transfer \
   --submission-id "$TRANSFER_SUBMISSION_ID" \
   --wallet-seed-phrase-env USER_SEED_PHRASE \
   --endpoint "$MIDGARD_NODE_URL" \
+  --read-endpoint "$MG_NODE_URL" \
   --l2-address "$DEST_L2_ADDRESS" \
   --lovelace 5000000)"
 
@@ -211,7 +213,7 @@ export TRANSFER_TX_ID="$(printf '%s\n' "$TRANSFER_JSON" | jq -r '.txId')"
 Check admission status:
 
 ```sh
-curl -fsS "$MIDGARD_NODE_URL/tx-status?tx_hash=$TRANSFER_TX_ID" | jq .
+curl -fsS "$MG_NODE_URL/tx-status?tx_hash=$TRANSFER_TX_ID" | jq .
 ```
 
 ## 4. Wait For The Automatic Transfer Merge
@@ -223,7 +225,7 @@ TRANSFER_STATUS_JSON=""
 TRANSFER_DEADLINE=$(( $(date +%s) + 1200 ))
 while test "$(date +%s)" -lt "$TRANSFER_DEADLINE"; do
   TRANSFER_STATUS_JSON="$(curl --connect-timeout 5 --max-time 10 -fsS \
-    "$MIDGARD_NODE_URL/tx-status?tx_hash=$TRANSFER_TX_ID")" \
+    "$MG_NODE_URL/tx-status?tx_hash=$TRANSFER_TX_ID")" \
     || TRANSFER_STATUS_JSON=""
   if printf '%s\n' "$TRANSFER_STATUS_JSON" | jq -e \
     '.confirmedLedgerFinalized == true and .mergeStatus == "finalized"' >/dev/null; then
@@ -249,7 +251,7 @@ it `consumed` and the settlement worker queues its absorb. Wait for that, then
 check the reserve:
 
 ```sh
-curl -fsS "$MIDGARD_NODE_URL/deposit-status?eventId=$DEPOSIT_EVENT_ID" | jq .
+curl -fsS "$MG_NODE_URL/deposit-status?eventId=$DEPOSIT_EVENT_ID" | jq .
 node dist/index.js reserve-utxos | jq .
 ```
 
@@ -301,7 +303,7 @@ export WITHDRAWAL_SUBMISSION_ID="withdrawal-$(node -p 'crypto.randomUUID()')"
 WITHDRAWAL_JSON="$(midgard_user withdraw --json \
   --submission-id "$WITHDRAWAL_SUBMISSION_ID" \
   --wallet-seed-phrase-env DEST_WALLET \
-  --node-endpoint "$MIDGARD_NODE_URL" \
+  --node-endpoint "$MG_NODE_URL" \
   --l2-out-ref "$WITHDRAW_L2_OUT_REF" \
   --l1-address "$DEST_L1_ADDRESS")"
 

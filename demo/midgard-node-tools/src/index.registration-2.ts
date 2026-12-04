@@ -34,6 +34,10 @@ program
     "Midgard node HTTP endpoint used for /utxos verification",
     defaultMidgardNodeEndpoint(),
   )
+  .option(
+    "--read-endpoint <url>",
+    "mg-node HTTP endpoint used for /utxos verification (default: MIDGARD_READ_URL, then --endpoint)",
+  )
   .option("--start-index <index>", "First wallet index to prepare", "1")
   .option(
     "--out-dir <path>",
@@ -93,6 +97,7 @@ program
       readonly count: string;
       readonly lovelacePerWallet: string;
       readonly endpoint: string;
+      readonly readEndpoint?: string;
       readonly startIndex: string;
       readonly outDir: string;
       readonly envPrefix: string;
@@ -140,7 +145,10 @@ program
               options.lovelacePerWallet,
               "--lovelace-per-wallet",
             ),
-            nodeEndpoint: options.endpoint,
+            nodeEndpoint:
+              options.readEndpoint ??
+              process.env.MIDGARD_READ_URL ??
+              options.endpoint,
             startIndex: StressWalletsCommand.parseStressWalletCount(
               options.startIndex,
               "--start-index",

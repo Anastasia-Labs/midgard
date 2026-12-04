@@ -31,6 +31,7 @@ export const makeLayout = (runDir: string) => {
     runDir,
     repoRoot,
     nodeRoot: join(demo, "mg-sequencer"),
+    mgNodeRoot: join(demo, "mg-node"),
     daRoot: join(demo, "da-committee-node"),
     watcherRoot: join(demo, "mg-challenger"),
     transportRoot: join(demo, "l1-node-transport"),
@@ -68,6 +69,7 @@ export const makeLayout = (runDir: string) => {
     committeeManifest: (index: number) =>
       join(runDir, `deploymentInfo/da-committee-${index}-manifest.json`),
     nodeData: join(state, "node"),
+    mgNodeData: join(state, "mg-node"),
     committeeData: (index: number) => join(state, `da-committee-${index}`),
     supervisorPid: join(state, "supervisor.pid"),
     /** Digest of the service set the running supervisor was started with. */
@@ -139,6 +141,7 @@ export const readRunEnv = (layout: Layout): RunEnv => {
 export const servicePorts = (run: RunEnv) => {
   const ports = {
     nodeHttp: 3000 + run.portOffset,
+    mgNodeHttp: 3001 + run.portOffset,
     nodeMetrics: 9464 + run.portOffset,
     committeeApi: (index: number) => 8787 + run.portOffset + index,
     committeeLibp2p: (index: number) => 39001 + run.portOffset + 3 * index,
@@ -152,6 +155,7 @@ export const servicePorts = (run: RunEnv) => {
   };
   const allocated = [
     ports.nodeHttp,
+    ports.mgNodeHttp,
     ports.nodeMetrics,
     ports.committeeApi(0),
     ports.committeeApi(1),

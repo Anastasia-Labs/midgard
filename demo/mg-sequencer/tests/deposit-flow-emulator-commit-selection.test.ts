@@ -175,7 +175,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
 
       const eventTime = new Date(
-        Math.max(Date.now(), baseCommit.blockEndTimeMs + 1),
+        Math.max(fixture.emulator.now(), baseCommit.blockEndTimeMs + 1),
       );
       const normalTransfer = await buildTransferTx({
         senderAddress,

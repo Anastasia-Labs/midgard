@@ -160,7 +160,7 @@ export const linkedHeader = (
 const relinkedNode = (element: ModelElement, link: string | null): SimOutput =>
   queueOutput(
     element.assetName,
-    nodeDatum(element.header!, element.status ?? "Unattested", link),
+    nodeDatum(element.header!, element.status ?? null, link),
   );
 
 export const landedBlocksTraffic = (
@@ -263,10 +263,7 @@ export const landedBlocksTraffic = (
           last.header === null
             ? queueOutput(ROOT_ASSET, rootDatum(root.state, hash))
             : relinkedNode(last, hash),
-          queueOutput(
-            NODE_PREFIX + hash,
-            nodeDatum(header, "Unattested", null),
-          ),
+          queueOutput(NODE_PREFIX + hash, nodeDatum(header, null, null)),
         ],
         nonce,
       };

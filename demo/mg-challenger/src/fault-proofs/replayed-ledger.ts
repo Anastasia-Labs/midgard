@@ -61,6 +61,8 @@ export type WatcherReplayedLedger = Readonly<{
   daReader?: DaReader;
   /** Reads the committed `da_commitment` + `availability_challenge` for a header. */
   daBinding: WatcherFollowerReplaySource["daBinding"];
+  /** Deployment's committee availability commitment authority (`undefined` for `celestia-v1`). */
+  availabilityAuthority?: () => SDK.DaPayloadAvailabilityAuthority;
 }>;
 
 /**
@@ -300,5 +302,8 @@ export const createWatcherReplayedLedger = (
     },
     ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
     daBinding: follower.daBinding,
+    ...(input.availabilityAuthority === undefined
+      ? {}
+      : { availabilityAuthority: input.availabilityAuthority }),
   };
 };

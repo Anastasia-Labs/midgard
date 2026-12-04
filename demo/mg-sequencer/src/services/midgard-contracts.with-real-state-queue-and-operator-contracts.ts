@@ -37,12 +37,12 @@ import {
 import { loadRealBlueprint } from "./midgard-contracts.load-reference-script-auth-validator.js";
 
 /**
- * Replaces hub-oracle, deposit, operator-list, scheduler, and state-queue
- * contracts with their real blueprint-derived counterparts.
+ * Builds the complete real blueprint-derived validator bundle directly,
+ * relying on TypeScript exhaustiveness rather than overlaying a placeholder
+ * always-succeeds bundle.
  */
 export const withRealStateQueueAndOperatorContracts = (
   network: Network,
-  baseContracts: SDKCore.MidgardValidators,
   hubOracleOneShotOutRef: HubOracleOneShotOutRef,
   deploymentParameters: RealContractDeploymentParameters,
 ): Effect.Effect<SDKCore.MidgardValidators, Error> =>
@@ -73,19 +73,14 @@ export const withRealStateQueueAndOperatorContracts = (
               deploymentParameters.daParamsMaxOwnerCount ?? 16;
 
             // Build order: DA params governor -> DA bond pool -> availability
-            // challenge -> correction lock -> (later) DA attestation. Each of these
-            // takes parameters only from contracts built before it: the pool reads the
-            // DA params policy, the availability timeout yield reads the pool policy,
-            // `correction_lock.spend` reads the availability policy, and the
-            // attestation reads the governor, hub and pool policies.
+            // challenge -> correction lock -> DA verifier. Each takes
+            // parameters only from contracts built before it.
             const daParamsGovernor = yield* buildRealDaParamsGovernorValidator(
               network,
               daParamsGovernorInitOutRef,
               daParamsMaxCommitteeSize,
               daParamsMaxOwnerCount,
             );
-            // The pool is a one-shot on the hub nonce, which the atomic protocol init
-            // spends while it mints the pool NFT.
             const daBondPool = yield* buildRealDaBondPoolValidator(
               network,
               normalizedOneShotOutRef,
@@ -120,37 +115,14 @@ export const withRealStateQueueAndOperatorContracts = (
       realHubOracle.policyId,
       committeeContracts?.availabilityChallenge.policyId ?? null,
     );
-    const {
-      daParamsGovernor: _ignoredDaParamsGovernor,
-      daBondPool: _ignoredDaBondPool,
-      availabilityChallenge: _ignoredAvailabilityChallenge,
-      ...baseWithoutCommitteeContracts
-    } = baseContracts;
-    const withRealHubOracle: SDKCore.MidgardValidators = {
-      ...baseWithoutCommitteeContracts,
-      daScheme,
-      referenceScriptAuth: deploymentParameters.referenceScriptAuth,
-      hubOracle: realHubOracle,
-      ...(committeeContracts === undefined
-        ? {}
-        : {
-            daParamsGovernor: committeeContracts.daParamsGovernor,
-            daBondPool: committeeContracts.daBondPool,
-            availabilityChallenge: committeeContracts.availabilityChallenge,
-          }),
-      correctionLock: realCorrectionLock,
-    };
-
     const realFraudProofCatalogue =
-      yield* buildRealFraudProofCatalogueValidator(network, withRealHubOracle);
-    const withRealFraudProofCatalogue: SDKCore.MidgardValidators = {
-      ...withRealHubOracle,
+      yield* buildRealFraudProofCatalogueValidator(network, {
+        hubOracle: realHubOracle,
+      });
+    const realComputationThread = yield* buildRealComputationThreadValidator({
+      hubOracle: realHubOracle,
       fraudProofCatalogue: realFraudProofCatalogue,
-    };
-
-    const realComputationThread = yield* buildRealComputationThreadValidator(
-      withRealFraudProofCatalogue,
-    );
+    });
     const realFraudProof = yield* buildRealFraudProofValidator(
       network,
       realComputationThread,
@@ -159,7 +131,11 @@ export const withRealStateQueueAndOperatorContracts = (
       yield* buildRealFraudProofSharedWithdrawalValidators();
     const realFaultProofContracts = yield* buildRealFaultProofContracts(
       network,
-      withRealFraudProofCatalogue,
+      {
+        hubOracle: realHubOracle,
+        fraudProofCatalogue: realFraudProofCatalogue,
+        referenceScriptAuth: deploymentParameters.referenceScriptAuth,
+      },
       realComputationThread,
       realFraudProof,
       deploymentParameters.eventHistoryBounds,
@@ -172,44 +148,28 @@ export const withRealStateQueueAndOperatorContracts = (
     // The script-decode validator is not a proof chain: it is carried at the
     // top level, as a deployment manifest restores it.
     const { scriptDecode, ...realFaultProofChains } = realFaultProofContracts;
-    const withRealFraudProof: SDKCore.MidgardValidators = {
-      ...withRealFraudProofCatalogue,
-      computationThread: realComputationThread,
-      fraudProof: realFraudProof,
-      ...realFraudProofSharedWithdrawals,
-      scriptDecode,
-      fraudProofContracts: realFaultProofChains,
-      fraudProofs:
-        SDKFraudProof.fraudProofContractsToFirstSteps(realFaultProofChains),
-    };
 
     const realRetiredOperators = yield* buildRealRetiredOperatorsValidator(
       network,
-      withRealFraudProof,
+      {
+        hubOracle: realHubOracle,
+        fraudProofContracts: realFaultProofChains,
+      },
     );
-    const withRealRetiredOperators: SDKCore.MidgardValidators = {
-      ...withRealFraudProof,
-      retiredOperators: realRetiredOperators,
-    };
-
     const realRegisteredOperators =
-      yield* buildRealRegisteredOperatorsValidator(
-        network,
-        withRealRetiredOperators,
-      );
-    const withRealRegisteredOperators: SDKCore.MidgardValidators = {
-      ...withRealRetiredOperators,
-      registeredOperators: realRegisteredOperators,
-    };
-
+      yield* buildRealRegisteredOperatorsValidator(network, {
+        hubOracle: realHubOracle,
+        retiredOperators: realRetiredOperators,
+      });
     const realActiveOperators = yield* buildRealActiveOperatorsValidator(
       network,
-      withRealRegisteredOperators,
+      {
+        hubOracle: realHubOracle,
+        registeredOperators: realRegisteredOperators,
+        retiredOperators: realRetiredOperators,
+        fraudProofContracts: realFaultProofChains,
+      },
     );
-    const withRealOperatorSets: SDKCore.MidgardValidators = {
-      ...withRealRegisteredOperators,
-      activeOperators: realActiveOperators,
-    };
 
     const historyBlueprint = yield* loadRealBlueprint();
     const eventHistory = yield* Effect.try({
@@ -217,7 +177,7 @@ export const withRealStateQueueAndOperatorContracts = (
         SDK.buildEventHistoryDeployments({
           blueprint: historyBlueprint,
           network,
-          hubOraclePolicyId: withRealOperatorSets.hubOracle.policyId,
+          hubOraclePolicyId: realHubOracle.policyId,
           initializationNonce: hubOracleOneShotOutRef,
           protectionDurationMs:
             deploymentParameters.eventHistoryProtectionDurationMs,
@@ -226,51 +186,25 @@ export const withRealStateQueueAndOperatorContracts = (
       catch: (cause) =>
         new Error("Failed to derive authenticated event history", { cause }),
     });
-    const withRealHubOracleAndDeposit: SDKCore.MidgardValidators = {
-      ...withRealOperatorSets,
-      eventHistory,
-      deposit: eventHistory.deposit.list,
-      withdrawal: eventHistory.withdrawal.list,
-    };
 
     const realTxOrderContracts = yield* buildRealTxOrderContracts(
       network,
-      withRealHubOracleAndDeposit.hubOracle.policyId,
+      realHubOracle.policyId,
     );
-    const withRealHubOracleDepositAndTxOrder: SDKCore.MidgardValidators = {
-      ...withRealHubOracleAndDeposit,
-      txOrder: realTxOrderContracts.txOrder,
-      // The real certificate has to be propagated, not left as
-      // the always-succeeds stand-in it inherits from the base set: the tx-order
-      // mint above is parameterized by THIS policy id, so a set that reported
-      // the stand-in would describe a door the deployed script does not consult.
-      fieldPreimageCertificate: realTxOrderContracts.fieldPreimageCertificate,
-      fieldGrammarCertificate: yield* buildRealFieldGrammarCertificateValidator(
+    const fieldGrammarCertificate =
+      yield* buildRealFieldGrammarCertificateValidator(
         network,
         realTxOrderContracts.fieldPreimageCertificate.policyId,
-      ),
-    };
+      );
 
-    const withRealUserEvents = withRealHubOracleDepositAndTxOrder;
-
-    const realScheduler = yield* buildRealSchedulerValidator(
-      network,
-      withRealUserEvents,
-    );
-    const withRealScheduler: SDKCore.MidgardValidators = {
-      ...withRealUserEvents,
-      scheduler: realScheduler,
-    };
-
-    const realSettlement = yield* buildRealSettlementValidator(
-      network,
-      withRealScheduler,
-    );
-    const withRealSettlement: SDKCore.MidgardValidators = {
-      ...withRealScheduler,
-      settlement: realSettlement,
-    };
-
+    const realScheduler = yield* buildRealSchedulerValidator(network, {
+      activeOperators: realActiveOperators,
+      hubOracle: realHubOracle,
+      registeredOperators: realRegisteredOperators,
+    });
+    const realSettlement = yield* buildRealSettlementValidator(network, {
+      hubOracle: realHubOracle,
+    });
     const realDaVerifier = yield* buildRealDaVerifierValidator(
       committeeContracts === undefined
         ? { daScheme: "celestia-v1" }
@@ -284,39 +218,66 @@ export const withRealStateQueueAndOperatorContracts = (
             availabilityParameters: committeeContracts.availabilityParameters,
           },
     );
-    const withRealDaVerifier: SDKCore.MidgardValidators = {
-      ...withRealSettlement,
-      daVerifier: realDaVerifier,
-    };
-
     const realStateQueue = yield* buildRealStateQueueValidator(
       network,
-      withRealDaVerifier,
+      {
+        hubOracle: realHubOracle,
+        correctionLock: realCorrectionLock,
+        activeOperators: realActiveOperators,
+        retiredOperators: realRetiredOperators,
+        scheduler: realScheduler,
+        fraudProof: realFraudProof,
+        settlement: realSettlement,
+        daVerifier: realDaVerifier,
+      },
       deploymentParameters.referenceScriptAuth.policyId,
       deploymentParameters.l1SlotConfig,
       committeeContracts?.availabilityChallenge.policyId ?? null,
     );
+    const realPayout = yield* buildRealPayoutValidator(network, {
+      hubOracle: realHubOracle,
+      deposit: eventHistory.deposit.list,
+      withdrawal: eventHistory.withdrawal.list,
+      eventHistory,
+    });
+    const realReserve = yield* buildRealReserveValidator(network, {
+      hubOracle: realHubOracle,
+    });
 
-    const withRealStateQueue: SDKCore.MidgardValidators = {
-      ...withRealDaVerifier,
-      stateQueue: realStateQueue,
-    };
-
-    const realPayout = yield* buildRealPayoutValidator(
-      network,
-      withRealStateQueue,
-    );
-    const withRealPayout: SDKCore.MidgardValidators = {
-      ...withRealStateQueue,
-      payout: realPayout,
-    };
-
-    const realReserve = yield* buildRealReserveValidator(
-      network,
-      withRealPayout,
-    );
     return {
-      ...withRealPayout,
+      daScheme,
+      referenceScriptAuth: deploymentParameters.referenceScriptAuth,
+      hubOracle: realHubOracle,
+      ...(committeeContracts === undefined
+        ? {}
+        : {
+            daParamsGovernor: committeeContracts.daParamsGovernor,
+            daBondPool: committeeContracts.daBondPool,
+            availabilityChallenge: committeeContracts.availabilityChallenge,
+          }),
+      correctionLock: realCorrectionLock,
+      fraudProofCatalogue: realFraudProofCatalogue,
+      computationThread: realComputationThread,
+      fraudProof: realFraudProof,
+      ...realFraudProofSharedWithdrawals,
+      scriptDecode,
+      fraudProofContracts: realFaultProofChains,
+      fraudProofs:
+        SDKFraudProof.fraudProofContractsToFirstSteps(realFaultProofChains),
+      retiredOperators: realRetiredOperators,
+      registeredOperators: realRegisteredOperators,
+      activeOperators: realActiveOperators,
+      eventHistory,
+      deposit: eventHistory.deposit.list,
+      withdrawal: eventHistory.withdrawal.list,
+      txOrder: realTxOrderContracts.txOrder,
+      fieldPreimageCertificate: realTxOrderContracts.fieldPreimageCertificate,
+      fieldGrammarCertificate,
+      scheduler: realScheduler,
+      settlement: realSettlement,
+      daVerifier: realDaVerifier,
+      stateQueue: realStateQueue,
+      payout: realPayout,
       reserve: realReserve,
     };
   });

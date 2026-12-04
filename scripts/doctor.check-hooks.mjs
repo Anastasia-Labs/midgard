@@ -199,16 +199,23 @@ export const checkHooks = ({ root }) => {
       dirname(target) !== ownReal &&
       target.endsWith(`/.githooks/${name}`)
     ) {
-      rows.push(
-        row(
-          `hooks:${name}`,
-          "warn",
-          `${shown} runs ${target}, another checkout's copy, not this checkout's .githooks/${name}; a hook changed on this branch is not the one that runs`,
-          isWorktree
-            ? `diff ${target} .githooks/${name} (no output: the copies agree and nothing is lost)`
-            : install,
-        ),
-      );
+      const ownHookPath = join(ownReal, name);
+      const identicalWorktreeHook =
+        isWorktree &&
+        existsSync(ownHookPath) &&
+        readFileSync(target).equals(readFileSync(ownHookPath));
+      if (!identicalWorktreeHook) {
+        rows.push(
+          row(
+            `hooks:${name}`,
+            "warn",
+            `${shown} runs ${target}, another checkout's copy, not this checkout's .githooks/${name}; a hook changed on this branch is not the one that runs`,
+            isWorktree
+              ? `diff ${target} .githooks/${name} (no output: the copies agree and nothing is lost)`
+              : install,
+          ),
+        );
+      }
     }
   }
   for (const name of versioned) {

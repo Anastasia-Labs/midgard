@@ -283,8 +283,14 @@ export const replacePlutusConstrFieldCbor = (
   ]).toString("hex");
 };
 
-export const canonicalPlutusDataCbor = (cbor: string): string =>
-  CML.PlutusData.from_cbor_hex(cbor).to_canonical_cbor_hex();
+export const canonicalPlutusDataCbor = (cbor: string): string => {
+  const data = CML.PlutusData.from_cbor_hex(cbor);
+  try {
+    return data.to_canonical_cbor_hex();
+  } finally {
+    data.free();
+  }
+};
 
 export const MIDGARD_PLUTUS_DATA_MAX_BYTES_CHUNK = 64;
 

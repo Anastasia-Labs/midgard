@@ -252,9 +252,11 @@ describe("the node's commit predicate over the follower's projections", () => {
     const s = await open();
     await ownShift(s);
     const challenged = await restatusHead(s, {
-      Challenged: {
-        commitment_hash: COMMITMENT,
-        challenge_asset_name: "c2".repeat(32),
+      daCommitment: COMMITMENT,
+      availabilityChallenge: {
+        Challenged: {
+          challenge_asset_name: "c2".repeat(32),
+        },
       },
     });
     expect(await s.verdict(await commitOn(s, challenged))).toBe(false);
@@ -276,7 +278,7 @@ describe("the node's commit predicate over the follower's projections", () => {
     await ownShift(s);
     const fraudulent = await restatusHead(
       s,
-      { Attested: { commitment_hash: COMMITMENT } },
+      { daCommitment: COMMITMENT, availabilityChallenge: null },
       "f0".repeat(32),
     );
     expect(await s.verdict(await commitOn(s, fraudulent))).toBe(false);

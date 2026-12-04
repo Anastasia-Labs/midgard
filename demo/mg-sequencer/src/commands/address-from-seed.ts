@@ -1,6 +1,6 @@
 import { type Network, walletFromSeed } from "@lucid-evolution/lucid";
 
-const SUPPORTED_NETWORKS = ["Mainnet", "Preprod", "Preview"] as const;
+const SUPPORTED_NETWORKS = ["Mainnet", "Preprod", "Preview", "Custom"] as const;
 
 /**
  * Normalizes a seed phrase for deterministic CLI handling.

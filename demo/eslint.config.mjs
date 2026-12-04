@@ -21,6 +21,10 @@ const workspacePackageBoundary = {
     "**/lucid-midgard/dist/**",
     "**/midgard-*/src/**",
     "**/midgard-*/dist/**",
+    "**/mg-*/src/**",
+    "**/mg-*/dist/**",
+    "**/l1-node-transport/src/**",
+    "**/l1-node-transport/dist/**",
     "**/da-committee-node/src/**",
     "**/da-committee-node/dist/**",
   ],
@@ -41,7 +45,7 @@ const harmonicLabsPackages = {
 const nodeSourceAlias = {
   group: ["@/*"],
   message:
-    "midgard-node is compiled from source by midgard-node-tools through the midgard-source exports condition, so neither package has a @/ alias: use relative specifiers inside a package and `midgard-node/<subpath>` from the tooling package.",
+    "mg-sequencer is compiled from source by midgard-node-tools through the midgard-source exports condition, so neither package has a @/ alias: use relative specifiers inside a package and `mg-sequencer/<subpath>` from the tooling package.",
 };
 
 // No runtime module loads the TypeScript compiler. A worker runs under a

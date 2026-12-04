@@ -294,8 +294,13 @@ export const fetchForeignRetainedDa = (
       catch: (cause) =>
         missing(`foreign public DA transport unavailable: ${String(cause)}`),
     });
+    if (daCommitment.length === 0) {
+      return yield* Effect.fail(
+        missing("foreign public DA fetch requires an on-chain da_commitment"),
+      );
+    }
     const authority =
-      binding !== undefined && daCommitment.length > 0
+      binding !== undefined
         ? yield* Effect.try({
             try: () => binding.authority(),
             catch: (cause) =>

@@ -168,7 +168,7 @@ describe.each(["sqlite", "postgres"] as const)(
           outputs: [
             queueOutput(
               PREFIX + SDK.stateQueueHeaderHash(orphan),
-              nodeDatum(orphan, "Unattested", null),
+              nodeDatum(orphan, null, null),
             ),
           ],
           nonce: s.nonce(),

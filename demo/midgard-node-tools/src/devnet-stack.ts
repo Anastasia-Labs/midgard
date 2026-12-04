@@ -95,11 +95,12 @@ import {
 import { superviseWithMaintainers } from "./devnet-stack/supervisor.js";
 import { loadWatcherModule } from "./devnet-stack/watcher-release.js";
 
-const layoutFor = (runDir: string) => {
-  if (!isAbsolute(runDir))
-    throw new Error("--run-dir must be an absolute path");
-  return makeLayout(resolve(runDir));
-};
+const layoutFor = (runDir: string) =>
+  makeLayout(
+    isAbsolute(runDir)
+      ? resolve(runDir)
+      : resolve(process.env.INIT_CWD ?? process.cwd(), runDir),
+  );
 
 /** A whole number above zero: a mistyped bound must not run as 0 or NaN. */
 const positiveInteger = (option: string, value: string) => {

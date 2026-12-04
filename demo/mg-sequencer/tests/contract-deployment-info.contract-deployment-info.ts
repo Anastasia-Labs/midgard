@@ -30,7 +30,6 @@ import {
   cardanoProtocolParametersIdentityFromLedger,
   ledgerProtocolParametersReader,
 } from "../src/commands/contract-deployment-info.exact-protocol-parameter-snapshot.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import { parseRuntimeDeploymentManifest } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { midgardContractsFromDeploymentManifest } from "../src/services/midgard-contracts.midgard-contracts-from-deployment-manifest.js";
 import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
@@ -43,6 +42,7 @@ import {
   testReferenceScriptAuthPolicy,
   validatorHashesByPath,
 } from "./contract-deployment-info.validator-hashes-by-path.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 

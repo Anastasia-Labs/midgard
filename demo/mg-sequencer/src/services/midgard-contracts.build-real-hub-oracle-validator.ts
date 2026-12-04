@@ -89,7 +89,7 @@ export const buildRealHubOracleValidator = (
 
 export const buildRealFraudProofCatalogueValidator = (
   network: Network,
-  contracts: SDKCore.MidgardValidators,
+  contracts: Pick<SDKCore.MidgardValidators, "hubOracle">,
 ): Effect.Effect<SDKCore.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -106,7 +106,10 @@ export const buildRealFraudProofCatalogueValidator = (
   });
 
 export const buildRealComputationThreadValidator = (
-  contracts: SDKCore.MidgardValidators,
+  contracts: Pick<
+    SDKCore.MidgardValidators,
+    "hubOracle" | "fraudProofCatalogue"
+  >,
 ): Effect.Effect<SDKCore.MintingValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();

@@ -117,9 +117,6 @@ const fakeContracts = {
     spendingScriptAddress: "addr_test1statequeue",
     policyId: "00".repeat(28),
   },
-  daAttestation: {
-    policyId: "22".repeat(28),
-  },
 };
 
 const switchToOperatorsMergingWalletMock = vi.fn();

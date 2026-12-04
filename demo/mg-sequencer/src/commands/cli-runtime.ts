@@ -237,17 +237,13 @@ export const provideReferenceScriptDeploymentServices = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    | Services.NodeConfig
-    | Services.Lucid
-    | Services.AlwaysSucceedsContract
-    | IntentJournal
+    Services.NodeConfig | Services.Lucid | IntentJournal
   >,
 ): Effect.Effect<A, E | Services.ConfigError, never> =>
   pipe(
     effect,
     Effect.provide(IntentJournalWithoutFollower),
     Effect.provide(Services.NodeConfig.layer),
-    Effect.provide(Services.AlwaysSucceedsContract.Default),
     Effect.provide(ToolLucidLive),
   );
 

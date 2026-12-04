@@ -106,7 +106,7 @@ const relinked = (element: ModelElement, link: string | null): SimOutput =>
     ? queueOutput(element.assetName, rootDatum(element.rootHash, link))
     : queueOutput(
         element.assetName,
-        nodeDatum(element.header, element.status ?? "Unattested", link),
+        nodeDatum(element.header, element.status ?? null, link),
       );
 
 /**
@@ -162,7 +162,7 @@ const queueTraffic =
           outputs: [
             queueOutput(
               NODE_PREFIX + SDK.stateQueueHeaderHash(header),
-              nodeDatum(header, "Unattested", null),
+              nodeDatum(header, null, null),
             ),
           ],
           nonce,
@@ -192,10 +192,7 @@ const queueTraffic =
           inputs: [tail.outRef],
           outputs: [
             relinked(tail, hash),
-            queueOutput(
-              NODE_PREFIX + hash,
-              nodeDatum(header, "Unattested", null),
-            ),
+            queueOutput(NODE_PREFIX + hash, nodeDatum(header, null, null)),
           ],
           nonce,
         },

@@ -282,14 +282,29 @@ export const processMpfs = (
     }
 
     let includedDepositEntries: readonly DepositsDB.Entry[] = [];
+    let includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[] =
+      [];
+    let includedWithdrawalEntries: readonly WithdrawalsDB.Entry[] = [];
     if (
       config.currentBlockStartTime !== undefined &&
       effectiveEndTime !== undefined
     ) {
-      includedDepositEntries = yield* resolveIncludedDepositEntriesForWindow({
+      const windowInput = {
         currentBlockStartTime: config.currentBlockStartTime,
         effectiveEndTime,
-      });
+      };
+      [
+        includedDepositEntries,
+        includedForcedTransactionEntries,
+        includedWithdrawalEntries,
+      ] = yield* Effect.all(
+        [
+          resolveIncludedDepositEntriesForWindow(windowInput),
+          resolveIncludedForcedTransactionEntriesForWindow(windowInput),
+          resolveIncludedWithdrawalEntriesForWindow(windowInput),
+        ],
+        { concurrency: "unbounded" },
+      );
     }
     const includedDepositEventIds = includedDepositEntries.map((entry) =>
       Buffer.from(entry[DepositsDB.Columns.ID]),
@@ -307,35 +322,12 @@ export const processMpfs = (
     const rawInsertedLedgerOutputsByOutRef = new Map(
       sameBlockDepositOutputsByOutRef,
     );
-
-    let includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[] =
-      [];
-    if (
-      config.currentBlockStartTime !== undefined &&
-      effectiveEndTime !== undefined
-    ) {
-      includedForcedTransactionEntries =
-        yield* resolveIncludedForcedTransactionEntriesForWindow({
-          currentBlockStartTime: config.currentBlockStartTime,
-          effectiveEndTime,
-        });
-    }
     const includedForcedTransactionEventIds =
       includedForcedTransactionEntries.map((entry) =>
         Buffer.from(entry[ForcedTransactionsDB.Columns.TX_ORDER_ID]),
       );
-    let includedWithdrawalEntries: readonly WithdrawalsDB.Entry[] = [];
     let classifiedWithdrawals: readonly ClassifiedWithdrawal[] = [];
-    if (
-      config.currentBlockStartTime !== undefined &&
-      effectiveEndTime !== undefined
-    ) {
-      includedWithdrawalEntries =
-        yield* resolveIncludedWithdrawalEntriesForWindow({
-          currentBlockStartTime: config.currentBlockStartTime,
-          effectiveEndTime,
-        });
-
+    if (includedWithdrawalEntries.length > 0) {
       // Two orders may name one L2 outref; each is judged against the ledger
       // the earlier payable ones leave, exactly as replay derives it. The
       // base is read at the outrefs the orders name; an order whose outref
@@ -417,22 +409,9 @@ export const processMpfs = (
         ? []
         : yield* classifyForcedTransactions({
             entries: includedForcedTransactionEntries,
-            ledger: yield* Effect.tryPromise({
-              try: () =>
-                config.baseLedger.apply(
-                  validWithdrawalClassifications.map(({ ledgerOutRef }) => ({
-                    type: "delete" as const,
-                    outRef: ledgerOutRef,
-                  })),
-                ),
-              catch: (cause) =>
-                new DatabaseError({
-                  table: ForcedTransactionsDB.tableName,
-                  message:
-                    "Failed to apply the block's withdrawals to its base ledger",
-                  cause,
-                }),
-            }),
+            ledger: config.baseLedger,
+            deletedOutRefHexes: withdrawnOutRefHexes,
+            includeMutationTrace: false,
             blockTime: effectiveBlockTime!,
             validation: config!.forcedValidation!,
           });
@@ -520,9 +499,12 @@ export const processMpfs = (
             [TxRejectionsDB.Columns.REJECT_DETAIL]: eviction.detail,
           });
         }
-        const withdrawnOutRef = decoded.spent.find((outRef) =>
-          withdrawnOutRefHexes.has(outRef.toString("hex")),
-        );
+        const withdrawnOutRef =
+          withdrawnOutRefHexes.size === 0
+            ? undefined
+            : decoded.spent.find((outRef) =>
+                withdrawnOutRefHexes.has(outRef.toString("hex")),
+              );
         if (withdrawnOutRef !== undefined) {
           return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
@@ -534,9 +516,12 @@ export const processMpfs = (
               )}, which is consumed by a valid withdrawal in the same block window`,
           });
         }
-        const forcedSpentOutRef = decoded.spent.find((outRef) =>
-          forcedSpentOutRefHexes.has(outRef.toString("hex")),
-        );
+        const forcedSpentOutRef =
+          forcedSpentOutRefHexes.size === 0
+            ? undefined
+            : decoded.spent.find((outRef) =>
+                forcedSpentOutRefHexes.has(outRef.toString("hex")),
+              );
         if (forcedSpentOutRef !== undefined) {
           return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
@@ -548,9 +533,12 @@ export const processMpfs = (
               )}, which is consumed by a valid forced transaction earlier in the same block`,
           });
         }
-        const sameBlockDepositInput = decoded.spent.find((outRef) =>
-          sameBlockDepositOutputsByOutRef.has(outRef.toString("hex")),
-        );
+        const sameBlockDepositInput =
+          sameBlockDepositOutputsByOutRef.size === 0
+            ? undefined
+            : decoded.spent.find((outRef) =>
+                sameBlockDepositOutputsByOutRef.has(outRef.toString("hex")),
+              );
         if (sameBlockDepositInput !== undefined) {
           return yield* rejectNormalTx({
             [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
