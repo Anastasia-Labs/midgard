@@ -581,16 +581,23 @@ test committee_verifier_rejects_a_trailing_partial_witness() fail {
   )
 }
 
-/// Control: `committee_verifier_accepts_valid_quorum_of_two`. Signer index 3
-/// of a three-key committee slices an empty verification key, which
-/// `verify_ed25519_signature` refuses (it takes only 32-byte keys).
+/// Control: the `sample_sig_0 ++ sample_sig_2` case of
+/// `committee_verifier_accepts_valid_quorum_of_two`; this witness set differs
+/// from it only in the last index byte, 2 (the highest valid index) raised to
+/// 3 (the committee size). Signer index 3 of a three-key committee slices an
+/// empty verification key, which `verify_ed25519_signature` refuses (it takes
+/// only 32-byte keys). No signature exists for a key that is not in the
+/// committee, so the refused witness carries key 2's own signature.
 test committee_verifier_rejects_out_of_range_signer_index() fail {
   let commitment = sample_committee_commitment()
-  let oob_sig = bytearray.concat(#"03", bytearray.drop(sample_sig_0, 1))
+  let out_of_range_sig = bytearray.concat(
+    #"03",
+    bytearray.drop(sample_sig_2, 1),
+  )
   run_committee_withdraw(
     commitment,
     availability.commitment_hash_v1(commitment),
-    bytearray.concat(sample_sig_0, oob_sig),
+    bytearray.concat(sample_sig_0, out_of_range_sig),
     2,
     da_bond_pool.Bonded,
     105_000_000,

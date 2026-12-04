@@ -10,6 +10,7 @@ import {
   buildAvailabilityChallengeValidator,
   buildCelestiaDaVerifierValidator,
   buildCommitteeDaVerifierValidator,
+  buildDaBondPoolValidator,
   buildDaParamsGovernorValidator,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
   DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
@@ -283,6 +284,19 @@ describe("public protocol deployment recipes", () => {
         REFERENCE_SCRIPT_AUTH_POLICY_ID,
         DA_BOND_POOL_POLICY_ID,
         parameters,
+      ),
+    ).toThrow(DaAvailabilityCommitmentError);
+  });
+
+  it("refuses to build the DA bond pool with an unfunded publication fee", () => {
+    expect(() =>
+      buildDaBondPoolValidator(
+        blueprint,
+        NETWORK,
+        { txHash: "55".repeat(32), outputIndex: 0 },
+        HUB_ORACLE_POLICY_ID,
+        DA_PARAMS_POLICY_ID,
+        withParameters({ max_publication_fee_lovelace: 2_081_417n }),
       ),
     ).toThrow(DaAvailabilityCommitmentError);
   });
