@@ -11,6 +11,7 @@ import {
 import { Effect, Either, Metric } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { initialOperatorWatchdogRecord } from "../src/fibers/operator-watchdog-policy.js";
 import { l1SlotNowLeadGauge, openL1Access } from "../src/l1-access.js";
 import {
   L1_TIP_REFRESH_MS,
@@ -241,7 +242,11 @@ describe("operator decisions read L1 now", () => {
     const report = await Effect.runPromise(
       operatorStatusProgram(live, {} as never, {
         operatorKeyHash: OPERATOR,
-        watchdog: { enabled: false, patienceMs: 0 },
+        watchdog: {
+          enabled: false,
+          patienceMs: 0,
+          record: initialOperatorWatchdogRecord,
+        },
         snapshot,
       }),
     );

@@ -24,10 +24,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { operatorWatchdogTick } from "../src/fibers/operator-watchdog.js";
 import {
-  readOperatorWatchdogRecord,
-  resetOperatorWatchdogRecordForTests,
-} from "../src/fibers/operator-watchdog-policy.js";
-import {
   clearSlotAwareDueWork,
   listSlotAwareDueWork,
 } from "../src/fibers/slot-aware-due-work.js";
@@ -187,7 +183,6 @@ describe("operator watchdog forced retirement from the operator set", () => {
     const { runAs, publishSetAs, retiredKeys, dueReasons } =
       nodeHarness(fixture);
 
-    resetOperatorWatchdogRecordForTests();
     clearSlotAwareDueWork("operator_watchdog", "takeover");
     const outcome = await runAs(
       submitter,
@@ -206,7 +201,8 @@ describe("operator watchdog forced retirement from the operator set", () => {
           retiredInsertionAnchor: () => Promise.resolve(null),
         });
         yield* operatorWatchdogTick;
-        const withoutAnchor = readOperatorWatchdogRecord();
+        const withoutAnchor = (yield* Ref.get(globals.OPERATOR_WATCHDOG))
+          .record;
         const retiredWithoutAnchor = yield* Effect.promise(retiredKeys);
         // The failure set a retry on the backoff; the next tick is that retry.
         const withoutAnchorDue = dueReasons();
@@ -220,14 +216,14 @@ describe("operator watchdog forced retirement from the operator set", () => {
           neglectedUserEvent: () => Promise.resolve(null),
         });
         yield* operatorWatchdogTick;
-        const honest = readOperatorWatchdogRecord();
+        const honest = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
         const retiredAfter = yield* Effect.promise(retiredKeys);
 
         // Refusal: the same set again (the follower has not seen the
         // retirement land) rebuilds nothing on the scheduler it spent.
         clearSlotAwareDueWork("operator_watchdog", "takeover");
         yield* operatorWatchdogTick;
-        const stale = readOperatorWatchdogRecord();
+        const stale = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
         return {
           anchor,
           withoutAnchor,
@@ -424,7 +420,6 @@ describe("operator watchdog forced retirement from the operator set", () => {
 
     // Positive: the watchdog reads lower as the anchor by asset name, and
     // the real validators accept the retirement after it.
-    resetOperatorWatchdogRecordForTests();
     clearSlotAwareDueWork("operator_watchdog", "takeover");
     const outcome = await runAs(
       middle!,
@@ -436,7 +431,10 @@ describe("operator watchdog forced retirement from the operator set", () => {
           published.retiredInsertionAnchor(target),
         );
         yield* operatorWatchdogTick;
-        return { anchor, record: readOperatorWatchdogRecord() };
+        return {
+          anchor,
+          record: (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record,
+        };
       }),
     );
     expect(outcome.anchor?.datum.key).toEqual({ Key: { key: lower!.keyHash } });

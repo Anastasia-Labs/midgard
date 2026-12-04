@@ -28,7 +28,6 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { sampleValidationQueueWaits } from "../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
-import { hasUnseenTxQueueWake } from "../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import { poolImportCheckEvaluator } from "../src/import-check/evaluator.js";
 import { resolveImportCheckBacklogWorkers } from "../src/services/config.import-check.js";
 import {
@@ -240,18 +239,6 @@ describe("validation parallelization", () => {
     expect(pooled?.importConcurrency).toBe(5);
   });
 
-  it("cannot lose a coalesced wake while two drain loops finalize", () => {
-    const loopAHandled = 41n;
-    const loopBHandled = 41n;
-    const generationAfterWake = 42n;
-    expect(hasUnseenTxQueueWake(loopAHandled, generationAfterWake)).toBe(true);
-    expect(hasUnseenTxQueueWake(loopBHandled, generationAfterWake)).toBe(true);
-    // Whichever finalizer reserves the replacement loop handles generation 42;
-    // the other may coalesce without stranding the durable row.
-    expect(hasUnseenTxQueueWake(generationAfterWake, generationAfterWake)).toBe(
-      false,
-    );
-  });
   it("does not accept conflicting txs across parallel phase-B buckets", async () => {
     const spentX = outRefFromHash(hex32(0x01), 0n);
     const spentZ = outRefFromHash(hex32(0x02), 0n);

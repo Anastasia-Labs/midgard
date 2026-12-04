@@ -202,8 +202,8 @@ export const decideOperatorWatchdogAction = (
 };
 
 /**
- * Mutable record of the last takeover this node submitted, reported by the
- * status surface.
+ * The last takeover this node submitted and the last tick it skipped,
+ * reported by the status surface.
  */
 export type OperatorWatchdogRecord = {
   readonly lastTakeoverTxHash: string | null;
@@ -213,40 +213,25 @@ export type OperatorWatchdogRecord = {
   readonly lastSkipAt: number | null;
 };
 
-const initialRecord: OperatorWatchdogRecord = {
+/**
+ * The watchdog's state on one node (`Globals.OPERATOR_WATCHDOG`): its record,
+ * the scheduler UTxO its last takeover spent (the operator set shows it live
+ * until the follower sees the takeover land; planning against it would
+ * rebuild and resubmit the same takeover on a spent input), and the
+ * citations strikes failed on against the current scheduler UTxO.
+ */
+export type OperatorWatchdogState = {
+  readonly record: OperatorWatchdogRecord;
+  readonly lastSpentSchedulerRef: string | null;
+  readonly citationFailures: CitationFailures;
+};
+
+export const initialOperatorWatchdogRecord: OperatorWatchdogRecord = {
   lastTakeoverTxHash: null,
   lastTakeoverAt: null,
   lastTakeoverKind: null,
   lastSkipReason: null,
   lastSkipAt: null,
-};
-
-let record: OperatorWatchdogRecord = initialRecord;
-
-export const readOperatorWatchdogRecord = (): OperatorWatchdogRecord => record;
-
-export const recordOperatorWatchdogTakeover = (input: {
-  readonly txHash: string;
-  readonly atMs: number;
-  readonly kind: "strike" | "force_retire";
-}): void => {
-  record = {
-    ...record,
-    lastTakeoverTxHash: input.txHash,
-    lastTakeoverAt: input.atMs,
-    lastTakeoverKind: input.kind,
-  };
-};
-
-export const recordOperatorWatchdogSkip = (input: {
-  readonly reason: string;
-  readonly atMs: number;
-}): void => {
-  record = { ...record, lastSkipReason: input.reason, lastSkipAt: input.atMs };
-};
-
-export const resetOperatorWatchdogRecordForTests = (): void => {
-  record = initialRecord;
 };
 
 /**
@@ -279,6 +264,12 @@ export const emptyCitationFailures: CitationFailures = {
   attempts: new Map(),
   excluded: new Set(),
   refused: new Set(),
+};
+
+export const initialOperatorWatchdogState: OperatorWatchdogState = {
+  record: initialOperatorWatchdogRecord,
+  lastSpentSchedulerRef: null,
+  citationFailures: emptyCitationFailures,
 };
 
 /** The record for `schedulerRef`, emptied when the scheduler moved on. */

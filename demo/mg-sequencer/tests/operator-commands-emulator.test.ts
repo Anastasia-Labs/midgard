@@ -18,6 +18,7 @@ import { generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { initialOperatorWatchdogRecord } from "../src/fibers/operator-watchdog-policy.js";
 import { openPlan } from "../src/services/intent-journal.js";
 import {
   type OperatorEconomics,
@@ -62,7 +63,11 @@ const ECONOMICS: OperatorEconomics = {
   fraudProverRewardLovelace: 400_000_000n,
 };
 
-const WATCHDOG = { enabled: true, patienceMs: 120_000 } as const;
+const WATCHDOG = {
+  enabled: true,
+  patienceMs: 120_000,
+  record: initialOperatorWatchdogRecord,
+} as const;
 
 const UNKNOWN_KEY = "ab".repeat(28);
 

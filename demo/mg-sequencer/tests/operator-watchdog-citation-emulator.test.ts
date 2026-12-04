@@ -22,14 +22,7 @@ import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect, Layer, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  operatorWatchdogTick,
-  resetWatchdogCitationFailuresForTests,
-} from "../src/fibers/operator-watchdog.js";
-import {
-  readOperatorWatchdogRecord,
-  resetOperatorWatchdogRecordForTests,
-} from "../src/fibers/operator-watchdog-policy.js";
+import { operatorWatchdogTick } from "../src/fibers/operator-watchdog.js";
 import { clearSlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
 import { forcedOrderConfigFromContracts } from "../src/forced-orders/config.js";
 import { neglectedEventSourcesOf } from "../src/l1-operator-set/neglected-event.js";
@@ -93,8 +86,6 @@ describe("operator watchdog strike evidence", () => {
     };
 
     const citationOf = SDK.neglectedUserEventCitationId;
-    resetOperatorWatchdogRecordForTests();
-    resetWatchdogCitationFailuresForTests();
     clearSlotAwareDueWork("operator_watchdog", "takeover");
     const outcome = await runWithoutFollower(
       Effect.gen(function* () {
@@ -133,10 +124,10 @@ describe("operator watchdog strike evidence", () => {
           },
         });
         yield* operatorWatchdogTick;
-        const refused = readOperatorWatchdogRecord();
+        const refused = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
         const holderAfterRefusal = yield* Effect.promise(shiftHolder);
         yield* operatorWatchdogTick;
-        const struck = readOperatorWatchdogRecord();
+        const struck = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
         return {
           earliest,
           next,

@@ -13,11 +13,10 @@ import "./helpers/follower-emulator-installed.js";
 
 import * as SDK from "@al-ft/midgard-sdk/operators";
 import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { makeOperatorWatchdogTick } from "../src/fibers/operator-watchdog.js";
-import { readOperatorWatchdogRecord } from "../src/fibers/operator-watchdog-policy.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Database } from "../src/services/database.js";
 import { Globals } from "../src/services/globals.globals.js";
@@ -73,7 +72,7 @@ describe("operator watchdog slow tick", () => {
         }),
       () => Effect.succeed(undefined),
     );
-    await runWithoutFollower(
+    const record = await runWithoutFollower(
       Effect.gen(function* () {
         yield* Effect.zipRight(
           resetApplicationTables,
@@ -84,6 +83,7 @@ describe("operator watchdog slow tick", () => {
           ),
         ).pipe(Effect.orDie);
         yield* slowTick;
+        return (yield* Ref.get((yield* Globals).OPERATOR_WATCHDOG)).record;
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -124,7 +124,7 @@ describe("operator watchdog slow tick", () => {
     expect(fixture.emulator.now() - gatedAtMs[0]!).toBeGreaterThanOrEqual(
       SLOW_STEP_MS,
     );
-    expect(readOperatorWatchdogRecord().lastTakeoverKind).toBe("strike");
+    expect(record.lastTakeoverKind).toBe("strike");
     expect(await shiftHolder()).toBe(successor.keyHash);
     const snapshot = await Effect.runPromise(
       SDK.fetchOperatorDirectorySnapshotProgram(

@@ -69,11 +69,6 @@ const txQueueProcessorDrainLoop = (
     }
   });
 
-export const hasUnseenTxQueueWake = (
-  handledGeneration: bigint,
-  currentGeneration: bigint,
-): boolean => currentGeneration !== handledGeneration;
-
 const tryClaimDrainSlot = (globals: Globals, maxLoops: number) =>
   Ref.modify(globals.TX_QUEUE_PROCESSOR_ACTIVE, (active) =>
     active < maxLoops ? [true, active + 1] : [false, active],
@@ -160,7 +155,7 @@ const drainOnceInternal = (
               const currentGeneration = yield* Ref.get(
                 globals.TX_QUEUE_WAKE_GENERATION,
               );
-              if (hasUnseenTxQueueWake(handledGeneration, currentGeneration)) {
+              if (currentGeneration !== handledGeneration) {
                 yield* forkDrainedSlot(globals, 1);
               }
             })

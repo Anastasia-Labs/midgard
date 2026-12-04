@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   citationFailuresAt,
@@ -7,11 +7,7 @@ import {
   isScriptRefusal,
   MAX_EXCLUDED_CITATIONS,
   MAX_STRIKE_ATTEMPTS_PER_CITATION,
-  readOperatorWatchdogRecord,
   recordCitationFailure,
-  recordOperatorWatchdogSkip,
-  recordOperatorWatchdogTakeover,
-  resetOperatorWatchdogRecordForTests,
   type WatchdogPolicyInput,
 } from "../src/fibers/operator-watchdog-policy.js";
 
@@ -45,10 +41,6 @@ const base = (
 });
 
 describe("operator watchdog policy", () => {
-  beforeEach(() => {
-    resetOperatorWatchdogRecordForTests();
-  });
-
   it("is idle when disabled, when not active, or when there is no shift", () => {
     expect(decideOperatorWatchdogAction(base({ enabled: false }))).toEqual({
       action: "idle",
@@ -187,25 +179,6 @@ describe("operator watchdog policy", () => {
       action: "force_retire",
       tier: "any_active",
       skippedOperator: A,
-    });
-  });
-
-  it("records the last takeover and the last skip for the status surface", () => {
-    expect(readOperatorWatchdogRecord()).toEqual({
-      lastTakeoverTxHash: null,
-      lastTakeoverAt: null,
-      lastTakeoverKind: null,
-      lastSkipReason: null,
-      lastSkipAt: null,
-    });
-    recordOperatorWatchdogSkip({ reason: "insufficient_funds", atMs: 5 });
-    recordOperatorWatchdogTakeover({ txHash: "ff", atMs: 9, kind: "strike" });
-    expect(readOperatorWatchdogRecord()).toEqual({
-      lastTakeoverTxHash: "ff",
-      lastTakeoverAt: 9,
-      lastTakeoverKind: "strike",
-      lastSkipReason: "insufficient_funds",
-      lastSkipAt: 5,
     });
   });
 });
