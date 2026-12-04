@@ -256,10 +256,6 @@
       "midgard-source": "./src/unused-script-witness/index.ts",
       "import": "./dist/unused-script-witness/index.js"
     },
-    "./validation-trace-dispute/actions": {
-      "midgard-source": "./src/validation-trace-dispute/actions.ts",
-      "import": "./dist/validation-trace-dispute/actions.js"
-    },
     "./validation-trace-dispute/defender": {
       "midgard-source": "./src/validation-trace-dispute/defender.ts",
       "import": "./dist/validation-trace-dispute/defender.js"
@@ -399,10 +395,6 @@
     "./workflow/sqlite-busy": {
       "midgard-source": "./src/workflow/sqlite-busy.ts",
       "import": "./dist/workflow/sqlite-busy.js"
-    },
-    "./workflow/transaction-boundary": {
-      "midgard-source": "./src/workflow/transaction-boundary.ts",
-      "import": "./dist/workflow/transaction-boundary.js"
     },
     "./workflow/workflow-funding-shortfall": {
       "midgard-source": "./src/workflow/workflow-funding-shortfall.ts",
@@ -632,7 +624,6 @@
             "src/transition-trace/workflow.ts",
             "src/unused-redeemer/index.ts",
             "src/unused-script-witness/index.ts",
-            "src/validation-trace-dispute/actions.ts",
             "src/validation-trace-dispute/defender.ts",
             "src/validation-trace-dispute/replay-hold.ts",
             "src/validation-trace-dispute/stage-unbuilt.ts",
@@ -668,7 +659,6 @@
             "src/workflow/replay-requirements.ts",
             "src/workflow/runtime.ts",
             "src/workflow/sqlite-busy.ts",
-            "src/workflow/transaction-boundary.ts",
             "src/workflow/workflow-funding-shortfall.ts",
             "src/workflow/workflow-run.ts",
             "src/workflow/workflow-wallet.ts",
