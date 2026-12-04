@@ -45,13 +45,13 @@ not a list of executable authenticated workflows.
 
 The main operational groups are:
 
-| Group                   | Surface                                                 | Boundary                                                              |
-| ----------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- |
-| Workflow                | `workflow-readiness`, `run-workflow`, `resume-workflow` | Runs need the watcher supervisor's admitted decision.                 |
-| Retained-DA preparation | `prepare-transition-trace`                              | Reconstructs a pinned header and records which evidence is buildable. |
-| Deployment inspection   | `inspect-contracts`                                     | Reads the blueprint and deployment; does not submit.                  |
-| Category steps          | Supported `submit-*` routes                             | Each has its own evidence, thread, and reference-script requirements. |
-| Correction              | `remove-fraudulent-block`, `remove-unattested-block`    | Distinct proof-backed and attestation-timeout state transitions.      |
+| Group                   | Surface                                              | Boundary                                                              |
+| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| Workflow                | `workflow-readiness`                                 | Runs and resumes belong to the watcher supervisor.                    |
+| Retained-DA preparation | `prepare-transition-trace`                           | Reconstructs a pinned header and records which evidence is buildable. |
+| Deployment inspection   | `inspect-contracts`                                  | Reads the blueprint and deployment; does not submit.                  |
+| Category steps          | Supported `submit-*` routes                          | Each has its own evidence, thread, and reference-script requirements. |
+| Correction              | `remove-fraudulent-block`, `remove-unattested-block` | Distinct proof-backed and attestation-timeout state transitions.      |
 
 The older REST/file/sample preparation routes are rejected by the executable.
 See [Preparing evidence](/docs/fault-proofs/preparing-proofs) and
@@ -70,9 +70,8 @@ for that distinction and the
 for workflow operation.
 
 `workflow-readiness` reports which categories have an executable runner.
-`run-workflow` and `resume-workflow` refuse from the command line: a run needs
-an admitted decision, its actuation permit and the objective wallet from the
-watcher's supervisor. The low-level step commands drive individual proof
+The CLI cannot run or resume a workflow: a run needs an admitted decision, its
+actuation permit and the objective wallet from the watcher's supervisor. The low-level step commands drive individual proof
 stages; they are not an inventory of installed workflows.
 Category-specific state machines and their token lifecycles are described by
 the [Protocol Spec](/docs/fault-proofs/protocol-spec) and the current catalogue.
@@ -110,8 +109,6 @@ deployment acceptance.
 | Command                                 | Routing boundary                                                              |
 | --------------------------------------- | ----------------------------------------------------------------------------- |
 | `workflow-readiness`                    | Readiness report; concrete runner admission still required.                   |
-| `run-workflow`                          | Refused without the watcher supervisor's admitted decision.                   |
-| `resume-workflow`                       | Refused without the watcher supervisor's admitted decision.                   |
 | `inspect-contracts`                     | Read-only deployment inspection.                                              |
 | `prepare-transition-trace`              | Pinned-header retained-DA preparation.                                        |
 | `submit-transition-trace-proof`         | Category-specific evidence or correction route; consult current schema.       |

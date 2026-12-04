@@ -51,8 +51,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   let nativeTxCompactPath: string | undefined;
   let addrTxWitsPreimagePath: string | undefined;
   let badAddrTxWitIndex: string | undefined;
-  let workflowRuntimeConfigPath: string | undefined;
-  let hubOraclePolicyId: string | undefined;
 
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
@@ -188,12 +186,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--no-await-confirmation":
         awaitConfirmation = false;
         break;
-      case "--workflow-runtime-config":
-        workflowRuntimeConfigPath = rest[++index];
-        break;
-      case "--hub-oracle-policy-id":
-        hubOraclePolicyId = rest[++index];
-        break;
       case "--help":
       case "-h":
         console.log(usage);
@@ -247,7 +239,5 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     nativeTxCompactPath,
     addrTxWitsPreimagePath,
     badAddrTxWitIndex,
-    workflowRuntimeConfigPath,
-    hubOraclePolicyId,
   };
 };

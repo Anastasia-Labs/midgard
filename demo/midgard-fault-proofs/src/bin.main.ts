@@ -38,10 +38,7 @@ import { submitReferenceInputNoIdxStep02FromFiles } from "./submit-reference-inp
 import { submitReferenceInputNoIdxStep03FromFiles } from "./submit-reference-input-no-idx-step-03.js";
 import { submitReferenceInputNoIdxStep04FromFiles } from "./submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04-from-files.js";
 import { submitTransitionTraceProofFromCborFile } from "./submit-transition-trace-proof.js";
-import {
-  runFraudProofWorkflowCli,
-  workflowReadinessReport,
-} from "./workflow/cli.js";
+import { workflowReadinessReport } from "./workflow/cli.js";
 
 export const main = async (): Promise<void> => {
   const args = parseArgs(process.argv);
@@ -52,24 +49,6 @@ export const main = async (): Promise<void> => {
         args.fraudCategory === undefined ? undefined : [args.fraudCategory],
       ),
     );
-    return;
-  }
-
-  if (args.command === "run-workflow" || args.command === "resume-workflow") {
-    if (args.fraudCategory === undefined)
-      throw new Error(`Missing required --fraud-category.\n${usage}`);
-    if (args.hubOraclePolicyId === undefined)
-      throw new Error(`Missing required --hub-oracle-policy-id.\n${usage}`);
-    if (args.headerHash === undefined)
-      throw new Error(`Missing required --header-hash.\n${usage}`);
-    if (args.workflowRuntimeConfigPath === undefined)
-      throw new Error(`Missing required --workflow-runtime-config.\n${usage}`);
-    await runFraudProofWorkflowCli({
-      category: args.fraudCategory,
-      hubOraclePolicyId: args.hubOraclePolicyId,
-      headerHash: args.headerHash,
-      runtimeConfigPath: args.workflowRuntimeConfigPath,
-    });
     return;
   }
 

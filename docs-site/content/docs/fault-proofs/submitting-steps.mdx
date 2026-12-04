@@ -14,20 +14,9 @@ used for [structural correction](/docs/fault-proofs/removing-blocks).
 requires an admitted concrete runner; category presence does not prove a
 particular deployment is ready.
 
-`run-workflow` and `resume-workflow` take the same identity and infrastructure
-inputs:
-
-```text
-midgard-fault-proofs run-workflow \
-  --fraud-category <catalogue-category> \
-  --hub-oracle-policy-id <28-byte-hex> \
-  --header-hash <28-byte-hex> \
-  --workflow-runtime-config <infrastructure-config.json>
-```
-
-Both refuse from the command line: a run needs an admitted decision, its
-actuation permit and the objective wallet, which only the watcher's supervisor
-supplies. The workflow keeps no local record and reads its progress from the
+Only the watcher's supervisor runs or resumes a workflow: a run needs an
+admitted decision, its actuation permit and the objective wallet, which only
+the supervisor supplies. There is no CLI command for it. The workflow keeps no local record and reads its progress from the
 chain. The runtime configuration must supply the accepted deployment, public
 retained-DA/L1 authority, funding and signer infrastructure. Follow the
 [challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md)
