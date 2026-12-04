@@ -47,7 +47,6 @@ import {
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import {
   diagnoseMissingBlockTxs,
-  mergeBlockTxDecodeFailureCounter,
   mergeDurationTimer,
   mergeFailureCounter,
   type MergeOptions,
@@ -182,7 +181,6 @@ export const buildAndSubmitMergeTx = (
             headerHash: headerHash.toString("hex"),
             ...missingBlockTxsDiagnosis,
           },
-          { missingBlockTxs: true },
         );
       }
       if (firstBlockTxHashes.length === 0) {
@@ -194,7 +192,6 @@ export const buildAndSubmitMergeTx = (
         preflightDecodeBlockTxs(firstBlockTxs),
       );
       if (preflightDecodedBlockTxsResult._tag === "Left") {
-        yield* Metric.increment(mergeBlockTxDecodeFailureCounter);
         return yield* failMergeWithCode(
           "E_MERGE_BLOCK_TX_DECODE_FAILED",
           "Failed preflight decode of block transactions before merge submission",

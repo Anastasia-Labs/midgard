@@ -8,8 +8,13 @@
  * unconfirmed re-plans from fresh chain state once (`rebuildOnTxExpiry`).
  */
 import type * as SDK from "@al-ft/midgard-sdk/operators";
-import { Effect } from "effect";
+import { Effect, Option, Ref } from "effect";
 
+import {
+  initialOperatorWatchdogRecord,
+  type OperatorWatchdogRecord,
+} from "../../fibers/operator-watchdog-policy.js";
+import { Globals } from "../../services/globals.globals.js";
 import { NodeConfig } from "../../services/index.js";
 import { Lucid } from "../../services/lucid.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
@@ -105,11 +110,18 @@ export const operatorStatusCommand = (input: {
     const nodeConfig = yield* NodeConfig;
     const { lucid, contracts, ownOperatorKeyHash } =
       yield* operatorCommandContext;
+    // A node reports its watchdog's record; the CLI, which runs no watchdog,
+    // reports the empty one.
+    const globals = yield* Effect.serviceOption(Globals);
+    const record: OperatorWatchdogRecord = Option.isSome(globals)
+      ? (yield* Ref.get(globals.value.OPERATOR_WATCHDOG)).record
+      : initialOperatorWatchdogRecord;
     return yield* operatorStatusProgram(lucid.api, contracts, {
       operatorKeyHash: input.operatorKeyHash ?? ownOperatorKeyHash,
       watchdog: {
         enabled: nodeConfig.OPERATOR_WATCHDOG_ENABLED,
         patienceMs: nodeConfig.OPERATOR_WATCHDOG_PATIENCE_MS,
+        record,
       },
     });
   });

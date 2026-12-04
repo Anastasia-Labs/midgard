@@ -10,7 +10,6 @@ import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
 import {
-  CommitBuildCalibrationDB,
   ConfirmedLedgerDB,
   DepositsDB,
   LedgerUtils,
@@ -41,14 +40,9 @@ import { address1, isolatedDb, makeDepositEntry } from "./fixtures.js";
 
 export const registerMpfTests = () => {
   describe("MPF durable state", () => {
-    it.effect("persists EWMA and keeps audit divergence sticky", () =>
+    it.effect("keeps audit divergence sticky", () =>
       isolatedDb(
         Effect.gen(function* () {
-          const before = yield* CommitBuildCalibrationDB.retrieve;
-          const updated = yield* CommitBuildCalibrationDB.update(2.5);
-          expect(updated.msPerTxEwma).toBe(2.5);
-          expect(updated.sampleCount).toBe(before.sampleCount + 1n);
-
           yield* MpfEngineStateDB.recordLedgerAudit({
             rootHex: SDK.EMPTY_MERKLE_TREE_ROOT,
             diverged: true,

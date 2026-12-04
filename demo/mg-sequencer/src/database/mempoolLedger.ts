@@ -210,26 +210,6 @@ export const retrieveSpendable: Effect.Effect<
   sqlErrorToDatabaseError(tableName, "Failed to retrieve spendable ledger"),
 );
 
-export const retrieveByAddress = (
-  address: string,
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(`${tableName} db: attempt to retrieve Ledger UTxOs`);
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
-      tableName,
-    )} WHERE ${sql(Columns.ADDRESS)} = ${address}`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveEntriesWithAddress ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieveEntriesWithAddress", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      `Failed to retrieve UTxOs of address: ${address}`,
-    ),
-  );
-
 /**
  * The wallet view of an address: its spendable entries, minus every outref a
  * pending withdrawal names. Admission refuses any spend of those
@@ -269,28 +249,6 @@ export const retrieveSpendableByAddress = (
     sqlErrorToDatabaseError(
       tableName,
       `Failed to retrieve spendable UTxOs of address: ${address}`,
-    ),
-  );
-
-export const retrieveByTxOutRefs = (
-  outrefs: readonly Buffer[],
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (outrefs.length === 0) {
-      return [];
-    }
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
-      tableName,
-    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveEntriesByOutRefs ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieveEntriesByOutRefs", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve UTxOs for the given outrefs",
     ),
   );
 

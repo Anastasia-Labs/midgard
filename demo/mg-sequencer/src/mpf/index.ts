@@ -6,10 +6,12 @@ export {
   type KeyValuePhasRoot,
   keyValuePhasRoot,
   keyValuePhasRootWithCount,
+} from "../workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
+export {
   rootFromPhasProof,
   verifyKeyValuePhasMembershipProof,
   verifyKeyValuePhasNonMembershipProof,
-} from "../workers/utils/mpf/phas.js";
+} from "../workers/utils/mpf/phas.traverse-phas-proof.js";
 export {
   COMMIT_REJECT_CODE_DECODE_FAILED,
   COMMIT_REJECT_CODE_FORCED_TRANSACTION_INPUT,
@@ -82,13 +84,6 @@ export {
   type ValidationTraceTransactionInput,
 } from "./trace-events.js";
 export {
-  encodeEventToStepValueCbor,
-  encodeTransitionEventKeyCbor,
-  encodeTransitionIntegerCbor,
-  encodeTransitionPhaseCbor,
-  encodeTransitionStepCbor,
-} from "./transition-cbor.js";
-export {
   applyTraceLedgerOpsToMpf,
   buildEventToStepMembersFromTrace,
   buildNativeRootProbe,
@@ -110,3 +105,10 @@ export {
   type RetainedValidationTraceMember,
   type ValidationTraceBuildResult,
 } from "./validation-trace.js";
+export {
+  encodeEventToStepValueCbor,
+  encodeTransitionEventKeyCbor,
+  encodeTransitionIntegerCbor,
+  encodeTransitionPhaseCbor,
+  encodeTransitionStepCbor,
+} from "@al-ft/midgard-fault-proofs/block-replay";

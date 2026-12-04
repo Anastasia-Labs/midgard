@@ -160,8 +160,15 @@ export const registerAcceptWriteTests = () => {
             })),
           );
 
-          const persisted = yield* MempoolLedgerDB.retrieveByTxOutRefs(
-            produced.map((entry) => entry[LedgerUtils.Columns.OUTREF]),
+          const producedOutRefs = new Set(
+            produced.map((entry) =>
+              entry[LedgerUtils.Columns.OUTREF].toString("hex"),
+            ),
+          );
+          const persisted = (yield* MempoolLedgerDB.retrieve).filter((entry) =>
+            producedOutRefs.has(
+              entry[MempoolLedgerDB.Columns.OUTREF].toString("hex"),
+            ),
           );
           expect(persisted).toHaveLength(2);
           const byOutref = new Map(

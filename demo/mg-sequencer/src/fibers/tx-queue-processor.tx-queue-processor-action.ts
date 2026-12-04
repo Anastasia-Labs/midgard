@@ -32,33 +32,20 @@ import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
-import {
-  PendingPool,
-  pendingPoolBytesGauge,
-  type PendingTx,
-} from "../services/pending-pool.js";
+import { PendingPool, type PendingTx } from "../services/pending-pool.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
 import {
   decideAdmissionBatch,
   summarizeRejections,
   validationAcceptCounter,
-  validationBatchDurationSummary,
   validationBatchDurationTimer,
   validationBatchSizeGauge,
-  validationClaimDurationTimer,
-  validationMempoolInsertDurationTimer,
-  validationOldestQueuedTxAgeGauge,
   validationPhaseBDurationTimer,
   validationPhaseBLatencyGauge,
   validationQueueDepthGauge,
-  validationQueueWaitDurationTimer,
-  validationQueueWaitMaxGauge,
   validationRejectCounter,
-  validationRejectionInsertDurationTimer,
-  validationWorkerUtilizationGauge,
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 import {
-  sampleValidationQueueWaits,
   selectValidationBatchSize,
   type TxQueueProcessorActionResult,
 } from "./tx-queue-processor.run-phase-afor-batch.js";
@@ -115,15 +102,10 @@ export const txQueueProcessorAction: Effect.Effect<
   yield* Ref.set(globals.HEARTBEAT_TX_QUEUE_PROCESSOR, Date.now());
   const nodeConfig = yield* NodeConfig;
 
-  const { txs: pendingTxs, bytes: pendingBytes, queued } = pool.size();
+  const { txs: pendingTxs, queued } = pool.size();
   yield* validationQueueDepthGauge(Effect.succeed(BigInt(pendingTxs)));
-  yield* pendingPoolBytesGauge(Effect.succeed(BigInt(pendingBytes)));
-  yield* validationOldestQueuedTxAgeGauge(
-    Effect.succeed(pool.oldestQueuedAgeMs(Date.now())),
-  );
   if (queued === 0) {
     yield* validationBatchSizeGauge(Effect.succeed(0n));
-    yield* validationWorkerUtilizationGauge(Effect.succeed(0));
     return { processed: false, claimedCount: 0, batchSize: 0 };
   }
   const batchSize = selectValidationBatchSize(
@@ -169,31 +151,16 @@ export const txQueueProcessorAction: Effect.Effect<
     ),
     ({ taken, phaseBSequence }) =>
       Effect.gen(function* () {
-        yield* validationClaimDurationTimer(
-          Effect.succeed(Duration.millis(Date.now() - takeStartedAt)),
-        );
-
         if (phaseBSequence === undefined) {
           yield* validationBatchSizeGauge(Effect.succeed(0n));
-          yield* validationWorkerUtilizationGauge(Effect.succeed(0));
           return { processed: false, claimedCount: 0, batchSize };
         }
 
-        const queueWaits = taken.map((tx) =>
-          Math.max(0, takeStartedAt - tx.admittedAtMs),
+        const maxQueueWaitMs = taken.reduce(
+          (max, tx) => Math.max(max, takeStartedAt - tx.admittedAtMs),
+          0,
         );
-        for (const waitMs of sampleValidationQueueWaits(queueWaits)) {
-          yield* validationQueueWaitDurationTimer(
-            Effect.succeed(Duration.millis(waitMs)),
-          );
-        }
-        const maxQueueWaitMs =
-          queueWaits.length === 0 ? 0 : Math.max(...queueWaits);
-        yield* validationQueueWaitMaxGauge(Effect.succeed(maxQueueWaitMs));
         yield* validationBatchSizeGauge(Effect.succeed(BigInt(taken.length)));
-        yield* validationWorkerUtilizationGauge(
-          Effect.succeed(taken.length / batchSize),
-        );
 
         const batchStart = Date.now();
         // The pool remembers only its recent verdicts. A tx rejected
@@ -307,7 +274,6 @@ export const txQueueProcessorAction: Effect.Effect<
               ({ txId }) => !forgottenIds.has(hex(txId)),
             );
             if (rejected.length > 0) {
-              const rejectionInsertStart = Date.now();
               const heldAccepted = new Set(
                 (yield* TxRejectionsDB.insertUnlessAccepted(
                   rejected.map(({ txId, code, detail }) => ({
@@ -328,11 +294,6 @@ export const txQueueProcessorAction: Effect.Effect<
                 rejectedTxs.filter(({ txIdHex }) => !heldAccepted.has(txIdHex)),
                 "rejected",
               );
-              yield* validationRejectionInsertDurationTimer(
-                Effect.succeed(
-                  Duration.millis(Date.now() - rejectionInsertStart),
-                ),
-              );
               yield* Metric.incrementBy(
                 validationRejectCounter,
                 BigInt(rejected.length - heldAccepted.size),
@@ -340,7 +301,6 @@ export const txQueueProcessorAction: Effect.Effect<
             }
 
             if (phaseB.accepted.length > 0) {
-              const mempoolInsertStart = Date.now();
               const accepted = phaseB.accepted.flatMap((validated) =>
                 pendingOf(validated.ledgerTx.txId).map((pending) => ({
                   pending,
@@ -383,11 +343,6 @@ export const txQueueProcessorAction: Effect.Effect<
                 globals.L2_PEER_FORWARD_GENERATION,
                 (generation) => generation + 1,
               );
-              yield* validationMempoolInsertDurationTimer(
-                Effect.succeed(
-                  Duration.millis(Date.now() - mempoolInsertStart),
-                ),
-              );
               yield* Metric.incrementBy(
                 validationAcceptCounter,
                 BigInt(phaseB.accepted.length),
@@ -403,7 +358,6 @@ export const txQueueProcessorAction: Effect.Effect<
         yield* validationBatchDurationTimer(
           Effect.succeed(Duration.millis(batchDurationMs)),
         );
-        yield* validationBatchDurationSummary(Effect.succeed(batchDurationMs));
         return {
           processed: true,
           claimedCount: taken.length,

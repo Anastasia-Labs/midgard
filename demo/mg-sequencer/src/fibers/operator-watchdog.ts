@@ -85,14 +85,10 @@ import {
   recordTakeoverFailure,
 } from "./operator-watchdog.takeover-retry.js";
 import {
-  type CitationFailures,
   citationFailuresAt,
   decideOperatorWatchdogAction,
-  emptyCitationFailures,
   isScriptRefusal,
   recordCitationFailure,
-  recordOperatorWatchdogSkip,
-  recordOperatorWatchdogTakeover,
 } from "./operator-watchdog-policy.js";
 import { checkSlotAwareDueWork } from "./slot-aware-due-work.js";
 
@@ -103,20 +99,6 @@ import { checkSlotAwareDueWork } from "./slot-aware-due-work.js";
  * is not available.
  */
 export const OPERATOR_WATCHDOG_IDLE_RECHECK_MS = 60_000;
-
-/**
- * The scheduler UTxO this node's last takeover spent. The operator set shows
- * it live until the follower sees the takeover land; planning against it
- * would rebuild and resubmit the same takeover on a spent input.
- */
-let lastSpentSchedulerRef: string | null = null;
-
-/** The citations strikes failed on, against the current scheduler UTxO. */
-let citationFailures: CitationFailures = emptyCitationFailures;
-
-export const resetWatchdogCitationFailuresForTests = (): void => {
-  citationFailures = emptyCitationFailures;
-};
 
 const schedulerRefOf = (
   snapshot: SDKOperators.OperatorDirectorySnapshot,
@@ -148,6 +130,16 @@ export const makeOperatorWatchdogTick = <R = never>(
     const lucid = yield* Lucid;
     const contracts = yield* MidgardContracts;
     const globals = yield* Globals;
+    const watchdog = globals.OPERATOR_WATCHDOG;
+    const recordSkip = (reason: string) =>
+      Ref.update(watchdog, (state) => ({
+        ...state,
+        record: {
+          ...state.record,
+          lastSkipReason: reason,
+          lastSkipAt: Date.now(),
+        },
+      }));
 
     // The L1 `slotNow` both gates the deferral and dates every
     // decision below; while it is unknown the tick does nothing and the next
@@ -203,10 +195,13 @@ export const makeOperatorWatchdogTick = <R = never>(
       );
     // A plan from the published set records under the set's view.
     const intentPlan = intentPlanAt(directory.view);
-    citationFailures = citationFailuresAt(
-      citationFailures,
-      schedulerRefOf(directory.snapshot),
-    );
+    const { citationFailures } = yield* Ref.updateAndGet(watchdog, (state) => ({
+      ...state,
+      citationFailures: citationFailuresAt(
+        state.citationFailures,
+        schedulerRefOf(directory.snapshot),
+      ),
+    }));
     const prepared = yield* Effect.either(
       Effect.all([
         resolveOwnOperatorKeyHashProgram(lucid.operatorMainAddress),
@@ -241,7 +236,7 @@ export const makeOperatorWatchdogTick = <R = never>(
         dependencyKey: `scheduler=${schedulerRef}`,
       });
 
-    if (schedulerRef === lastSpentSchedulerRef) {
+    if (schedulerRef === (yield* Ref.get(watchdog)).lastSpentSchedulerRef) {
       return yield* defer(
         "operator_set_behind_own_takeover",
         nowMs + OPERATOR_WATCHDOG_IDLE_RECHECK_MS,
@@ -301,7 +296,7 @@ export const makeOperatorWatchdogTick = <R = never>(
         // L1 time, as every deferral of the tick.
         const gate = yield* beforeStrike(nowMs);
         if (!gate.ok) {
-          recordOperatorWatchdogSkip({ reason: gate.reason, atMs: Date.now() });
+          yield* recordSkip(gate.reason);
           return yield* defer(gate.reason, gate.untilMs);
         }
         type TakeoverOutcome = {
@@ -367,10 +362,7 @@ export const makeOperatorWatchdogTick = <R = never>(
           ),
         );
         if (guarded._tag === "Left") {
-          recordOperatorWatchdogSkip({
-            reason: "control_plane_hold_timeout",
-            atMs: Date.now(),
-          });
+          yield* recordSkip("control_plane_hold_timeout");
           yield* Effect.logWarning(
             `🐕 Operator watchdog gave up the L1 control plane: ${errorMessage(guarded.left)}`,
           );
@@ -401,16 +393,20 @@ export const makeOperatorWatchdogTick = <R = never>(
             const citationId = SDKOperators.neglectedUserEventCitationId(
               plan.neglectedEvent,
             );
-            const recorded = recordCitationFailure(citationFailures, {
-              schedulerRef,
-              citationId,
-              refused,
+            reason = yield* Ref.modify(watchdog, (state) => {
+              const recorded = recordCitationFailure(state.citationFailures, {
+                schedulerRef,
+                citationId,
+                refused,
+              });
+              return [
+                recorded.reason,
+                { ...state, citationFailures: recorded.failures },
+              ] as const;
             });
-            citationFailures = recorded.failures;
-            reason = recorded.reason;
             citation = `, citing ${citationId}`;
           }
-          recordOperatorWatchdogSkip({ reason, atMs: Date.now() });
+          yield* recordSkip(reason);
           yield* Effect.logWarning(
             `🐕 Operator watchdog could not ${decision.action.replace("_", "-")} ${decision.skippedOperator} (${reason}${citation}): ${errorMessage(error)}`,
           );
@@ -424,12 +420,16 @@ export const makeOperatorWatchdogTick = <R = never>(
           return yield* defer("takeover_retry_backoff", retry.retryAtMs);
         }
         yield* clearTakeoverFailures(globals);
-        lastSpentSchedulerRef = schedulerRef;
-        recordOperatorWatchdogTakeover({
-          txHash: result.right.txHash,
-          atMs: Date.now(),
-          kind: result.right.kind,
-        });
+        yield* Ref.update(watchdog, (state) => ({
+          ...state,
+          lastSpentSchedulerRef: schedulerRef,
+          record: {
+            ...state.record,
+            lastTakeoverTxHash: result.right.txHash,
+            lastTakeoverAt: Date.now(),
+            lastTakeoverKind: result.right.kind,
+          },
+        }));
         yield* Effect.logInfo(
           `🐕 Operator watchdog ${result.right.detail}; tx=${result.right.txHash}`,
         );

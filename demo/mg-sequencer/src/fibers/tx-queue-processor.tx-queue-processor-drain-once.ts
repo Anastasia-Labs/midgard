@@ -1,5 +1,5 @@
 import { SqlClient } from "@effect/sql/SqlClient";
-import { Duration, Effect, Metric, Ref, Schedule } from "effect";
+import { Duration, Effect, Ref, Schedule } from "effect";
 
 import { DatabaseError } from "../database/utils/common.js";
 import { BatchSql } from "../services/database.js";
@@ -12,11 +12,6 @@ import {
   PendingPool,
 } from "../services/pending-pool.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
-import {
-  validationCoalescedWakeupCounter,
-  validationDrainLoopsActiveGauge,
-  validationEventWakeupCounter,
-} from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 import { repeatScheduledWithCauseLogging } from "./tx-queue-processor.run-phase-afor-batch.js";
 import { txQueueProcessorAction } from "./tx-queue-processor.tx-queue-processor-action.js";
 
@@ -63,16 +58,10 @@ const txQueueProcessorDrainLoop = (
         (yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION)) === handledGeneration
       )
         return handledGeneration;
-      yield* Metric.increment(validationCoalescedWakeupCounter);
       yield* Effect.sleep(Duration.millis(SHORT_QUEUE_BATCH_PAUSE_MS));
       handledGeneration = yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION);
     }
   });
-
-export const hasUnseenTxQueueWake = (
-  handledGeneration: bigint,
-  currentGeneration: bigint,
-): boolean => currentGeneration !== handledGeneration;
 
 const tryClaimDrainSlot = (globals: Globals, maxLoops: number) =>
   Ref.modify(globals.TX_QUEUE_PROCESSOR_ACTIVE, (active) =>
@@ -87,10 +76,7 @@ const forkDrainedSlot = (
   Effect.uninterruptible(
     Effect.gen(function* () {
       const claimed = yield* tryClaimDrainSlot(globals, maxLoops);
-      if (!claimed) {
-        yield* Metric.increment(validationCoalescedWakeupCounter);
-        return false;
-      }
+      if (!claimed) return false;
       const drain = drainOnceInternal({ preclaimed: true }).pipe(
         sqlClient === undefined
           ? (effect) => effect
@@ -133,15 +119,8 @@ const drainOnceInternal = (
       }),
       (claimed) =>
         Effect.gen(function* () {
-          if (!claimed) {
-            yield* Metric.increment(validationCoalescedWakeupCounter);
-            return false;
-          }
+          if (!claimed) return false;
           yield* hooks.afterSlotClaimed?.() ?? Effect.void;
-          const active = yield* Ref.get(globals.TX_QUEUE_PROCESSOR_ACTIVE);
-          yield* validationDrainLoopsActiveGauge(
-            Effect.succeed(BigInt(active)),
-          );
           handledGeneration = yield* txQueueProcessorDrainLoop(
             hooks.onFirstSaturation,
           );
@@ -150,17 +129,14 @@ const drainOnceInternal = (
       (claimed) =>
         claimed
           ? Effect.gen(function* () {
-              const count = yield* Ref.updateAndGet(
+              yield* Ref.update(
                 globals.TX_QUEUE_PROCESSOR_ACTIVE,
                 (activeCount) => Math.max(0, activeCount - 1),
-              );
-              yield* validationDrainLoopsActiveGauge(
-                Effect.succeed(BigInt(count)),
               );
               const currentGeneration = yield* Ref.get(
                 globals.TX_QUEUE_WAKE_GENERATION,
               );
-              if (hasUnseenTxQueueWake(handledGeneration, currentGeneration)) {
+              if (currentGeneration !== handledGeneration) {
                 yield* forkDrainedSlot(globals, 1);
               }
             })
@@ -198,7 +174,6 @@ export const requestTxQueueProcessorWakeup: Effect.Effect<
     globals.TX_QUEUE_WAKE_GENERATION,
     (generation) => generation + 1n,
   );
-  yield* Metric.increment(validationEventWakeupCounter);
   yield* forkDrainedSlot(globals, 1, batchSql).pipe(
     Effect.provideService(SqlClient, batchSql),
   );

@@ -11,7 +11,7 @@ import { expect, it, vi } from "vitest";
 
 import { MempoolLedgerDB } from "../src/database/index.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
-import type { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.js";
+import type { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
 import { initializeArchitectureGOwner } from "../src/services/native-mpf-startup.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,

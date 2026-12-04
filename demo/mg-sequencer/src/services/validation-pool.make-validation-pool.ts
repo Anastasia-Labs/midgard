@@ -4,9 +4,6 @@ import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import { NodeConfig } from "./config.js";
 import { retryStartupStep, startupStepFailed } from "./startup-waiting.js";
 import {
-  busyWorkersGauge,
-  poolSizeGauge,
-  queueDepthGauge,
   ValidationJobTimeoutError,
   ValidationPool,
   type ValidationPoolService,
@@ -226,27 +223,17 @@ const makeValidationPool = Effect.gen(function* () {
       ),
   );
 
-  const reportStats = Effect.sync(() => pool.stats()).pipe(
-    Effect.tap((stats) => busyWorkersGauge(Effect.succeed(stats.busyWorkers))),
-    Effect.tap((stats) => queueDepthGauge(Effect.succeed(stats.queueDepth))),
-    Effect.asVoid,
-  );
   const ready = Effect.tryPromise({
     try: () => pool.start(),
     catch: poolStartFailure,
-  }).pipe(
-    Effect.tap(() => poolSizeGauge(Effect.succeed(size))),
-    Effect.ensuring(reportStats),
-  );
+  });
 
   const service: ValidationPoolService = {
     poolSize: size,
     ready,
     stats: Effect.sync(() => pool.stats()),
     evaluateImportCheck: (request, options) =>
-      evaluateImportCheckOn(pool)(request, options).pipe(
-        Effect.ensuring(reportStats),
-      ),
+      evaluateImportCheckOn(pool)(request, options),
     importCheckBacklogShare: pool.backlogShare,
   };
   return yield* ready.pipe(Effect.as(service));

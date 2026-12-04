@@ -14,10 +14,8 @@ import {
   type View,
 } from "@al-ft/midgard-l1-follower";
 
-import type {
-  OperatorSet,
-  OperatorSetConfig,
-} from "../l1-operator-set/index.js";
+import type { OperatorSetConfig } from "../l1-operator-set/config.js";
+import type { OperatorSet } from "../l1-operator-set/set.js";
 import type {
   LandedStateQueue,
   StateQueueProjectionConfig,

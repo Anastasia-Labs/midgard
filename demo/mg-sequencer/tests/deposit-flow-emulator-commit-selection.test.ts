@@ -387,15 +387,17 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           { network: "Preprod" },
         );
         const sourceUtxos: NodeUtxo[] = (
-          await runNodeDatabaseEffect(
-            MempoolLedgerDB.retrieveByAddress(senderAddress),
+          await runNodeDatabaseEffect(MempoolLedgerDB.retrieve)
+        )
+          .filter(
+            (entry) => entry[MempoolLedgerDB.Columns.ADDRESS] === senderAddress,
           )
-        ).map((entry) =>
-          decodeNodeUtxo({
-            outref: entry[Ledger.Columns.OUTREF].toString("hex"),
-            outputCbor: entry[Ledger.Columns.OUTPUT].toString("hex"),
-          }),
-        );
+          .map((entry) =>
+            decodeNodeUtxo({
+              outref: entry[Ledger.Columns.OUTREF].toString("hex"),
+              outputCbor: entry[Ledger.Columns.OUTPUT].toString("hex"),
+            }),
+          );
         expect(sourceUtxos).toHaveLength(8);
         const built = await Promise.all(
           sourceUtxos.map((source) =>

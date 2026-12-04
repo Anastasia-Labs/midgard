@@ -6,6 +6,10 @@ import {
   type CommitWorkerHost,
   makeCommitWorkerHost,
 } from "../fibers/block-commitment.run-commit-worker-in-thread.js";
+import {
+  initialOperatorWatchdogState,
+  type OperatorWatchdogState,
+} from "../fibers/operator-watchdog-policy.js";
 import type { OperatorMembershipState } from "../l1-operator-set/membership.js";
 import type { PublishedOperatorSet } from "../l1-operator-set/snapshot.js";
 import type { AdmittedTxValidationCert } from "../mpf/admission-validation-cert.js";
@@ -82,6 +86,9 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       yield* Ref.make<OperatorMembershipState>("unknown");
     const OPERATOR_SET = yield* Ref.make<PublishedOperatorSet | undefined>(
       undefined,
+    );
+    const OPERATOR_WATCHDOG = yield* Ref.make<OperatorWatchdogState>(
+      initialOperatorWatchdogState,
     );
     // Completed by the first published removal; the node then shuts down
     // (`untilOperatorRemoved`).
@@ -288,6 +295,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       OPERATOR_MEMBERSHIP,
       OPERATOR_SET,
       OPERATOR_REMOVED,
+      OPERATOR_WATCHDOG,
       COMMIT_WORKER_ACTIVE,
       COMMIT_WORKER,
       COMMIT_DA_FRAME_PRESSURE,

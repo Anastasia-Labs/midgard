@@ -1,5 +1,4 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
-import { Metric } from "effect";
 
 export type CommitPipelinePhase =
   | "idle"
@@ -131,23 +130,3 @@ export class L1ControlPlaneTimeoutError extends Error {
     this.maxHoldMs = maxHoldMs;
   }
 }
-
-export const l1ControlPlaneWaitTimer = Metric.timer(
-  "l1_control_plane_wait_ms",
-  "Time waiting for the process-wide L1 control-plane permit",
-);
-
-export const l1ControlPlaneHoldTimer = Metric.timer(
-  "l1_control_plane_hold_ms",
-  "Time holding the process-wide L1 control-plane permit",
-);
-
-export const l1ControlPlaneAcquisitionCounter = Metric.counter(
-  "l1_control_plane_acquisitions_total",
-  { description: "L1 control-plane permit acquisitions" },
-);
-
-export const l1ControlPlaneTimeoutCounter = Metric.counter(
-  "l1_control_plane_timeouts_total",
-  { description: "Bounded L1 control-plane holds that timed out" },
-);

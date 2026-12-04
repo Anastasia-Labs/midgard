@@ -13,16 +13,6 @@ import * as Tx from "./utils/tx.js";
 
 export const tableName = "processed_mempool";
 
-export const insertTx = (
-  tx: Tx.Entry,
-): Effect.Effect<void, DatabaseError, Database> =>
-  Tx.insertEntry(tableName, tx);
-
-export const insertTxs = (
-  txs: Tx.Entry[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Tx.insertEntries(tableName, txs);
-
 /**
  * Moves the mempool rows `txIds` to this table in one statement, each with
  * the bytes, accept time, accept order, submit source and inclusion mark the

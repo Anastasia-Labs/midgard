@@ -20,10 +20,7 @@ const run = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
   Effect.runPromise(provideDatabaseLayers(effect) as Effect.Effect<A, E>);
 
 /** The singletons the schema seeds, which the reset restores. */
-const SEEDED_SINGLETONS = new Set([
-  "commit_build_calibration",
-  "node_follower_write_gate",
-]);
+const SEEDED_SINGLETONS = new Set(["node_follower_write_gate"]);
 
 /** A table no schema and no reset names: created here, dropped after. */
 const PROBE = "reset_guard_unlisted_probe";

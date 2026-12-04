@@ -25,10 +25,10 @@ import { makeWriteBehind } from "../../src/services/write-behind.make-write-behi
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { ProcessedTx } from "../../src/utils.js";
 import { resetApplicationTables } from ".././utils.js";
+import { accept } from "./acceptance.fixtures.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import {
-  address1,
   ledgerEntry1,
   ledgerEntry2,
   removeTimestampFromLedgerEntry,
@@ -168,25 +168,22 @@ export const registerLedgerTests = () => {
           Effect.gen(function* () {
             const pTxId1 = databaseTxHash("mempool.tx-1");
             const pTx1 = databaseFixtureBytes("mempool.tx-1-cbor", 64);
-            const pSpent1 = databaseFixtureBytes("mempool.tx-1-spent", 32);
             const processedTx1: ProcessedTx = {
               txId: pTxId1,
               txCbor: pTx1,
-              spent: [pSpent1],
+              spent: [],
               produced: [ledgerEntry1],
             };
             const pTxId2 = databaseTxHash("mempool.tx-2");
             const pTx2 = databaseFixtureBytes("mempool.tx-2-cbor", 64);
-            const pSpent2 = databaseFixtureBytes("mempool.tx-2-spent", 32);
             const processedTx2: ProcessedTx = {
               txId: pTxId2,
               txCbor: pTx2,
-              spent: [pSpent2],
+              spent: [],
               produced: [ledgerEntry2],
             };
 
-            // insert multiple
-            yield* MempoolDB.insertMultiple([processedTx1, processedTx2]);
+            yield* accept([processedTx1, processedTx2]);
 
             const sql = yield* SqlClient.SqlClient;
             const rows = yield* sql<{
@@ -249,9 +246,8 @@ export const registerLedgerTests = () => {
             const afterClearAll = yield* retrieveAllMempool;
             expect(afterClearAll.length).toEqual(0);
 
-            // insert single
             yield* resetApplicationTables;
-            yield* MempoolDB.insert(processedTx1);
+            yield* accept([processedTx1]);
             const afterInsertOne = yield* retrieveAllMempool;
             expect(
               afterInsertOne.map((e) => removeTimestampFromTxEntry(e)),
@@ -360,7 +356,7 @@ export const registerLedgerTests = () => {
           const processedTx: ProcessedTx = {
             txId,
             txCbor: databaseFixtureBytes("write-behind.flush-cbor", 64),
-            spent: [databaseFixtureBytes("write-behind.flush-spent", 36)],
+            spent: [],
             produced: [
               {
                 ...ledgerEntry1,
@@ -369,7 +365,7 @@ export const registerLedgerTests = () => {
             ],
           };
           const writeBehind = yield* WriteBehind;
-          yield* MempoolDB.insertMultiple([processedTx]);
+          yield* accept([processedTx]);
           expect((yield* writeBehind.depths).totalDepth).toBeGreaterThan(0);
 
           yield* writeBehind.flushNow;
@@ -624,12 +620,14 @@ export const registerLedgerTests = () => {
 
   describe("ProcessedMempoolDB", () => {
     it.effect(
-      "insert tx, insert txs, retrieve all, retrieve cbor by hash, retrieve cbors by hashes, clear all",
+      "retrieve all, retrieve cbor by hash, retrieve cbors by hashes, clear all",
       (_) =>
         isolatedDb(
           Effect.gen(function* () {
-            // insert txs
-            yield* ProcessedMempoolDB.insertTxs([txEntry1, txEntry2]);
+            yield* TxUtils.insertEntries(ProcessedMempoolDB.tableName, [
+              txEntry1,
+              txEntry2,
+            ]);
 
             // retrieve tx cbor by hash
             const gotOne =
@@ -667,8 +665,9 @@ export const registerLedgerTests = () => {
             const afterClearAll = yield* ProcessedMempoolDB.retrieve;
             expect(afterClearAll.length).toEqual(0);
 
-            // insert single
-            yield* ProcessedMempoolDB.insertTx(txEntry1);
+            yield* TxUtils.insertEntries(ProcessedMempoolDB.tableName, [
+              txEntry1,
+            ]);
             const afterInsertOne = yield* ProcessedMempoolDB.retrieve;
             expect(
               afterInsertOne.map((e) => removeTimestampFromTxEntry(e)),
@@ -684,55 +683,33 @@ export const registerLedgerTests = () => {
   });
 
   describe("MempoolLedgerDB", () => {
-    it.effect(
-      "insert, retrieve by address, retrieve by outrefs, retrieve all, clearUTxOs, clearAll",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            // insert
-            yield* MempoolLedgerDB.insert([ledgerEntry1, ledgerEntry2]);
+    it.effect("insert, retrieve all, clearUTxOs, clearAll", () =>
+      isolatedDb(
+        Effect.gen(function* () {
+          // insert
+          yield* MempoolLedgerDB.insert([ledgerEntry1, ledgerEntry2]);
 
-            // retrieve by address
-            const atAddress =
-              yield* MempoolLedgerDB.retrieveByAddress(address1);
-            expect(
-              new Set(atAddress.map((e) => removeTimestampFromLedgerEntry(e))),
-            ).toStrictEqual(new Set([ledgerEntry1]));
+          // retrieve all
+          const all = yield* MempoolLedgerDB.retrieve;
+          expect(
+            new Set(all.map((e) => removeTimestampFromLedgerEntry(e))),
+          ).toStrictEqual(new Set([ledgerEntry1, ledgerEntry2]));
 
-            // retrieve by outrefs
-            const byOutRefs = yield* MempoolLedgerDB.retrieveByTxOutRefs([
-              ledgerEntry2[LedgerUtils.Columns.OUTREF],
-              databaseFixtureBytes("mempool-ledger.missing-outref", 36),
-            ]);
-            expect(
-              new Set(byOutRefs.map((e) => removeTimestampFromLedgerEntry(e))),
-            ).toStrictEqual(new Set([ledgerEntry2]));
+          // clear UTxOs
+          yield* MempoolLedgerDB.clearUTxOs([
+            ledgerEntry1[LedgerUtils.Columns.OUTREF],
+          ]);
+          const afterClear = yield* MempoolLedgerDB.retrieve;
+          expect(
+            new Set(afterClear.map((e) => removeTimestampFromLedgerEntry(e))),
+          ).toStrictEqual(new Set([ledgerEntry2]));
 
-            // retrieve by empty outref set
-            const emptyOutRefs = yield* MempoolLedgerDB.retrieveByTxOutRefs([]);
-            expect(emptyOutRefs).toStrictEqual([]);
-
-            // retrieve all
-            const all = yield* MempoolLedgerDB.retrieve;
-            expect(
-              new Set(all.map((e) => removeTimestampFromLedgerEntry(e))),
-            ).toStrictEqual(new Set([ledgerEntry1, ledgerEntry2]));
-
-            // clear UTxOs
-            yield* MempoolLedgerDB.clearUTxOs([
-              ledgerEntry1[LedgerUtils.Columns.OUTREF],
-            ]);
-            const afterClear = yield* MempoolLedgerDB.retrieve;
-            expect(
-              new Set(afterClear.map((e) => removeTimestampFromLedgerEntry(e))),
-            ).toStrictEqual(new Set([ledgerEntry2]));
-
-            // clear all
-            yield* MempoolLedgerDB.clear;
-            const afterClearAll = yield* MempoolLedgerDB.retrieve;
-            expect(afterClearAll.length).toEqual(0);
-          }),
-        ),
+          // clear all
+          yield* MempoolLedgerDB.clear;
+          const afterClearAll = yield* MempoolLedgerDB.retrieve;
+          expect(afterClearAll.length).toEqual(0);
+        }),
+      ),
     );
   });
 

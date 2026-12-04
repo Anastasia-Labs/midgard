@@ -24,7 +24,7 @@ export const provideDatabaseLayers = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
 
 /**
  * The schema's INSERT statements are the rows a new database always contains
- * (e.g. the `commit_build_calibration` singleton). A reset replays only these,
+ * (e.g. the `node_follower_write_gate` singleton). A reset replays only these,
  * without re-running the DDL. A seed row must therefore be a plain
  * `INSERT INTO ...;` statement. Dollar-quoted bodies are skipped, so an INSERT
  * inside a trigger or function body is never replayed.
@@ -63,7 +63,7 @@ export const RESET_KEPT_TABLES: ReadonlyMap<string, string> = new Map([
  * Returns the test database to its new contents: every table in
  * its schemas except `RESET_KEPT_TABLES` is emptied in one TRUNCATE
  * (identities restarted), and the schema's seed rows (the
- * `commit_build_calibration` singleton) are restored, in one transaction.
+ * `node_follower_write_gate` singleton) are restored, in one transaction.
  * The tables are read from the catalog, not listed, so no table can be left
  * holding another file's chain: the fork pool runs every file of a worker
  * on that worker's database.

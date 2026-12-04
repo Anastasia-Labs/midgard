@@ -24,6 +24,7 @@ import {
 } from "../src/mpf/commit-rejection.js";
 import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
+import { accept } from "./database.test/acceptance.fixtures.js";
 import { forcedProjectionEntry } from "./helpers/commit-da-frame-forced-projection.js";
 import {
   at,
@@ -221,15 +222,10 @@ const seed = (
       extra.length > 0 ? [...BASE, ...EXTRA_BASE] : BASE,
     );
     if (forced.length > 0) yield* ForcedTransactionsDB.insertEntries(forced);
-    for (const { seconds, txId, txCbor, spent, produced } of [
-      ...TXS,
-      ...extra,
-    ]) {
-      yield* MempoolDB.insertMultipleCore([
-        { txId, txCbor, spent: [...spent], produced: [...produced] },
-      ]);
-      yield* MempoolTxDeltasDB.upsertMany([{ txId, spent, produced }]);
-      yield* sql`UPDATE mempool SET time_stamp_tz = ${at(seconds)} WHERE tx_id = ${txId}`;
+    for (const tx of [...TXS, ...extra]) {
+      yield* accept([tx]);
+      yield* MempoolTxDeltasDB.upsertMany([tx]);
+      yield* sql`UPDATE mempool SET time_stamp_tz = ${at(tx.seconds)} WHERE tx_id = ${tx.txId}`;
     }
   });
 

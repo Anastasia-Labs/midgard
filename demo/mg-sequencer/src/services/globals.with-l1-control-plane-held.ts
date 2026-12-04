@@ -14,17 +14,11 @@ export const withL1ControlPlaneIfAvailable = <A, E, R>(
   },
   effect: Effect.Effect<A, E, R>,
 ) =>
-  Effect.suspend(() => {
-    const waitStartedAtMs = Date.now();
-    return globals.L1_CONTROL_PLANE.withPermitsIfAvailable(1)(
-      runRegisteredL1ControlPlaneHold(
-        globals,
-        options,
-        waitStartedAtMs,
-        effect,
-      ),
-    );
-  });
+  Effect.suspend(() =>
+    globals.L1_CONTROL_PLANE.withPermitsIfAvailable(1)(
+      runRegisteredL1ControlPlaneHold(globals, options, effect),
+    ),
+  );
 
 /** Waits at most `waitTimeoutMs` for the permit, then holds it as a
  * registered hold: the wedge and hold-timeout readiness reasons see it. */
@@ -39,7 +33,6 @@ export const withL1ControlPlaneWaitTimeout = <A, E, R>(
 ): Effect.Effect<Option.Option<A>, E | Error, R> =>
   Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
-      const waitStartedAtMs = Date.now();
       const acquired = yield* restore(
         globals.L1_CONTROL_PLANE.take(1).pipe(
           Effect.timeoutOption(Duration.millis(options.waitTimeoutMs)),
@@ -49,12 +42,7 @@ export const withL1ControlPlaneWaitTimeout = <A, E, R>(
         return Option.none<A>();
       }
       return yield* restore(
-        runRegisteredL1ControlPlaneHold(
-          globals,
-          options,
-          waitStartedAtMs,
-          effect,
-        ),
+        runRegisteredL1ControlPlaneHold(globals, options, effect),
       ).pipe(
         Effect.map(Option.some),
         Effect.ensuring(globals.L1_CONTROL_PLANE.release(1)),

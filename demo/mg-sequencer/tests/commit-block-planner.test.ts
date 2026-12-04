@@ -5,12 +5,7 @@ import { Columns as TxColumns } from "../src/database/utils/tx.js";
 import { establishEffectiveEndTimeFromDecodedMempool } from "../src/mpf/mempool-order.js";
 import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/services/history-commit-window.js";
 import { shouldShortCircuitIdleCommitAttempt } from "../src/workers/commit-block-header.commit-explicit-block-header-program.js";
-import {
-  calibratedCommitBuildMsPerTx,
-  clampCommitBuildMsPerTx,
-  DEFAULT_BLOCK_EX_UNITS_BUDGET,
-  updateCommitBuildEwma,
-} from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
+import { DEFAULT_BLOCK_EX_UNITS_BUDGET } from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import {
   establishEndTimeFromTxRequests,
   planEarliestCommitSchedulerDueWork,
@@ -34,25 +29,6 @@ import {
 } from "./commit-block-planner.fixture.js";
 
 describe("commit block planner", () => {
-  it("clamps and updates measured commit-build EWMA deterministically", () => {
-    expect(clampCommitBuildMsPerTx(0)).toBe(0.05);
-    expect(clampCommitBuildMsPerTx(100)).toBe(50);
-    expect(
-      updateCommitBuildEwma({
-        previousMsPerTx: 1,
-        measuredBuildMs: 400,
-        processedTxCount: 100,
-        alpha: 0.2,
-      }),
-    ).toBeCloseTo(1.6);
-    expect(
-      calibratedCommitBuildMsPerTx({
-        msPerTxEwma: 40,
-        safetyFactor: 1.5,
-      }),
-    ).toBe(50);
-  });
-
   it("uses computed roots in deposits-only commit path", () => {
     const roots = selectCommitRoots({
       hasTxRequests: false,

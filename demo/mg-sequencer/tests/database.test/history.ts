@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
 import {
@@ -603,11 +603,11 @@ export const registerHistoryTests = () => {
               ),
             ).toEqual(true);
 
-            const projectedRows = yield* DepositsDB.retrieveProjectedEntries();
-            expect(projectedRows).toHaveLength(1);
-            expect(projectedRows[0]?.[DepositsDB.Columns.STATUS]).toEqual(
-              DepositsDB.Status.Projected,
+            const stored = yield* DepositsDB.retrieveByEventId(
+              deposit[DepositsDB.Columns.ID],
             );
+            const status = Option.getOrThrow(stored)[DepositsDB.Columns.STATUS];
+            expect(status).toEqual(DepositsDB.Status.Projected);
           }),
         ),
     );

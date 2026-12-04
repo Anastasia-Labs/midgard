@@ -87,17 +87,11 @@ export const resolveTxDeltaForCommit = (
 ): Effect.Effect<ResolvedTxDeltaForCommit, never> =>
   Effect.gen(function* () {
     if (existingDelta !== undefined) {
+      // Rows decoded from mempool_tx_deltas already own their buffers.
       return {
         _tag: "Decoded",
-        spent: existingDelta.spent.map((outRef) => Buffer.from(outRef)),
-        produced: existingDelta.produced.map((deltaEntry) => ({
-          [Ledger.Columns.OUTREF]: Buffer.from(
-            deltaEntry[Ledger.Columns.OUTREF],
-          ),
-          [Ledger.Columns.OUTPUT]: Buffer.from(
-            deltaEntry[Ledger.Columns.OUTPUT],
-          ),
-        })),
+        spent: existingDelta.spent,
+        produced: existingDelta.produced,
       };
     }
 

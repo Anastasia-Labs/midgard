@@ -29,7 +29,6 @@ import {
 import {
   type MergeErrorCode,
   mergeFailureCounter,
-  mergeMissingBlockTxsCounter,
 } from "./merge-to-confirmed-state.merge-options.js";
 
 export type CanonicalMergeCandidateReadiness =
@@ -83,21 +82,13 @@ const makeMergeStateQueueError = (
     },
   });
 
-type MergeFailureOptions = {
-  readonly missingBlockTxs?: boolean;
-};
-
 export const failMergeWithCode = (
   errorCode: MergeErrorCode,
   message: string,
   cause: unknown,
-  options?: MergeFailureOptions,
 ): Effect.Effect<never, SDKStateQueue.StateQueueError> =>
   Effect.gen(function* () {
     yield* Metric.increment(mergeFailureCounter);
-    if (options?.missingBlockTxs === true) {
-      yield* Metric.increment(mergeMissingBlockTxsCounter);
-    }
     return yield* Effect.fail(
       makeMergeStateQueueError(errorCode, message, cause),
     );

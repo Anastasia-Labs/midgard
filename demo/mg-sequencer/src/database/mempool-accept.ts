@@ -4,7 +4,7 @@
  */
 import { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";
-import { Duration, Effect, Metric } from "effect";
+import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
@@ -15,11 +15,6 @@ import * as MempoolDB from "./mempool.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
-
-const mempoolAcceptDurationTimer = Metric.timer(
-  "mempool_accept_duration",
-  "Duration of the write that accepts a validated batch into the mempool",
-);
 
 export type AcceptedTx = {
   readonly tx: ProcessedTx;
@@ -48,7 +43,6 @@ export const acceptTxs = (
 ): Effect.Effect<void, DatabaseError, Database | WriteBehind> =>
   Effect.gen(function* () {
     if (accepted.length === 0) return;
-    const startedAt = Date.now();
     const processedTxs = accepted.map(({ tx }) => tx);
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
@@ -147,9 +141,6 @@ export const acceptTxs = (
         ...MempoolDB.toTxDelta(tx),
         material,
       })),
-    );
-    yield* mempoolAcceptDurationTimer(
-      Effect.succeed(Duration.millis(Date.now() - startedAt)),
     );
   }).pipe(
     sqlErrorToDatabaseError(

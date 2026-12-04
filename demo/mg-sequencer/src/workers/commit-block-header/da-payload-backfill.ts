@@ -146,10 +146,7 @@ export const backfillMissingDaPayloadsFromAppliedJournals = <R = Database>({
 
       const result = yield* Effect.either(
         Effect.gen(function* () {
-          const insert = yield* buildDaPayloadInsert({
-            record,
-            recomputeRoots: true,
-          });
+          const insert = yield* buildDaPayloadInsert({ record });
           yield* deps.upsertAvailable(insert);
         }),
       );

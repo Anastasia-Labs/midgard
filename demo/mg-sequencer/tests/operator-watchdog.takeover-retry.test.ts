@@ -9,7 +9,7 @@ import {
   MAX_STRIKE_ATTEMPTS_PER_CITATION,
   recordCitationFailure,
 } from "../src/fibers/operator-watchdog-policy.js";
-import type { PublishedOperatorSet } from "../src/l1-operator-set/index.js";
+import type { PublishedOperatorSet } from "../src/l1-operator-set/snapshot.js";
 
 const claim = (txHash: string): SDK.NeglectedUserEventClaim => ({
   kind: "Deposit",

@@ -35,11 +35,11 @@ it.effect(
             address: "addr_test1statementsize",
           })),
         );
-        const read = yield* MempoolLedgerDB.retrieveByTxOutRefs(outRefs);
+        const read = yield* MempoolLedgerDB.retrieve;
         expect(read).toHaveLength(COUNT);
 
         yield* MempoolLedgerDB.clearUTxOs(outRefs.slice(1));
-        const left = yield* MempoolLedgerDB.retrieveByTxOutRefs(outRefs);
+        const left = yield* MempoolLedgerDB.retrieve;
         expect(left.map((entry) => entry.outref)).toEqual([outRefs[0]]);
       }),
     ),

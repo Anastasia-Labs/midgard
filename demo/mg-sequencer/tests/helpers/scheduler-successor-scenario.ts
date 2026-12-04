@@ -45,6 +45,7 @@ import {
 } from "../../src/transactions/reference-scripts.js";
 import { ensureSchedulerAlignedForCommit } from "../../src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.js";
 import { schedulerStateCoversCommitTarget } from "../../src/workers/utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
+import { accept } from "../database.test/acceptance.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "../utils.js";
 import { syncEmulatorChain } from "./emulator-l1-follower.js";
 import {
@@ -320,7 +321,7 @@ export const runCommitmentTicks = async (
             vi.setSystemTime(fixture.emulator.now());
           }
           yield* MempoolDB.clear;
-          if (work) yield* MempoolDB.insertMultipleCore([MEMPOOL_TX]);
+          if (work) yield* accept([MEMPOOL_TX]);
           // The node's follower store at the emulator's tip, as it stands
           // when the tick reads the landed state queue.
           yield* syncEmulatorChain(lucid);

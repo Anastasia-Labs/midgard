@@ -18,36 +18,6 @@ export const mergeFailureCounter = Metric.counter("merge_failure_count", {
   incremental: true,
 });
 
-export const mergeLandingPendingSkipCounter = Metric.counter(
-  "merge_landing_pending_skip_count",
-  {
-    description:
-      "A counter for scheduled merge ticks skipped while this node's previous merge awaits landing",
-    bigint: true,
-    incremental: true,
-  },
-);
-
-export const mergeMissingBlockTxsCounter = Metric.counter(
-  "merge_missing_block_txs_count",
-  {
-    description:
-      "A counter for merge attempts blocked by missing block DA payload txs",
-    bigint: true,
-    incremental: true,
-  },
-);
-
-export const mergeBlockTxDecodeFailureCounter = Metric.counter(
-  "merge_block_tx_decode_failure_count",
-  {
-    description:
-      "A counter for merge attempts blocked by malformed block transactions",
-    bigint: true,
-    incremental: true,
-  },
-);
-
 export const mergeDurationTimer = Metric.timer(
   "merge_duration",
   "Duration of one merge attempt in milliseconds",

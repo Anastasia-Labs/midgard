@@ -11,7 +11,7 @@ import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { readOperatorWatchdogRecord } from "../../fibers/operator-watchdog-policy.js";
+import type { OperatorWatchdogRecord } from "../../fibers/operator-watchdog-policy.js";
 import { resolveL1NowMsOrRefuse } from "../register-active-operator/clock.js";
 
 export type OperatorStatusReport = {
@@ -74,6 +74,8 @@ export type OperatorStatusInput = {
   readonly watchdog: {
     readonly enabled: boolean;
     readonly patienceMs: number;
+    /** This node's watchdog record (`Globals.OPERATOR_WATCHDOG`). */
+    readonly record: OperatorWatchdogRecord;
   };
   readonly nowMs?: bigint;
   readonly snapshot?: SDKOperators.OperatorDirectorySnapshot;
@@ -161,10 +163,7 @@ const inactivityBlock = (
   };
 };
 
-/**
- * Builds the report from a directory snapshot; pure apart from the local
- * watchdog record.
- */
+/** Builds the report from a directory snapshot. */
 export const deriveOperatorStatusReport = (
   snapshot: SDKOperators.OperatorDirectorySnapshot,
   input: Omit<OperatorStatusInput, "snapshot" | "nowMs" | "neglectedEvent"> & {
@@ -191,7 +190,7 @@ export const deriveOperatorStatusReport = (
     },
   });
   const scheduled = SDKOperators.schedulerCurrentOperator(snapshot.scheduler);
-  const record = readOperatorWatchdogRecord();
+  const { record } = input.watchdog;
   return {
     operatorKeyHash,
     state: status.state,

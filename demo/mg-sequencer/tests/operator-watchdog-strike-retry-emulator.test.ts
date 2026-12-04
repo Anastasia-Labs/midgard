@@ -23,7 +23,6 @@ import {
   OPERATOR_WATCHDOG_TAKEOVER_RETRY_BASE_MS,
   recordTakeoverFailure,
 } from "../src/fibers/operator-watchdog.takeover-retry.js";
-import { readOperatorWatchdogRecord } from "../src/fibers/operator-watchdog-policy.js";
 import {
   clearSlotAwareDueWork,
   listSlotAwareDueWork,
@@ -153,6 +152,7 @@ describe("operator watchdog strike retry", () => {
           failed,
           shiftAfterFailures,
           raisedAfterStrike: yield* raised,
+          record: (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record,
         };
       }).pipe(
         Effect.provide(
@@ -213,7 +213,7 @@ describe("operator watchdog strike retry", () => {
 
     // The strike landed on the retry after the scripts were found, citing the
     // deposit the failed attempts had run out on, and the reason cleared.
-    expect(readOperatorWatchdogRecord().lastTakeoverKind).toBe("strike");
+    expect(outcome.record.lastTakeoverKind).toBe("strike");
     expect(await shiftHolder()).toBe(successor.keyHash);
     const snapshot = await Effect.runPromise(
       SDK.fetchOperatorDirectorySnapshotProgram(

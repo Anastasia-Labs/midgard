@@ -7,7 +7,6 @@ import {
   Exit,
   Fiber,
   FiberRef,
-  Metric,
   Option,
   Ref,
 } from "effect";
@@ -18,18 +17,13 @@ import {
   L1_CONTROL_PLANE_HOLD_TIMEOUT_QUIET_FACTOR,
   L1_CONTROL_PLANE_HOLDER_OVERRUN_GRACE_MS,
   type L1ControlPlaneActivity,
-  l1ControlPlaneHoldBudgetGauge,
   l1ControlPlaneWaiterWedgeLimitMs,
   l1ControlPlaneWedgedGauge,
   noteHoldBudget,
 } from "./globals.l1-control-plane.activity.js";
 import {
   DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS,
-  l1ControlPlaneAcquisitionCounter,
-  l1ControlPlaneHoldTimer,
-  l1ControlPlaneTimeoutCounter,
   L1ControlPlaneTimeoutError,
-  l1ControlPlaneWaitTimer,
 } from "./globals.next-l1-provider-health-evidence.js";
 import { raceL1ControlPlaneHold } from "./globals.race-l1-control-plane-hold.js";
 
@@ -94,11 +88,6 @@ export const extendL1ControlPlaneHold = (
           ? { ...activity.holder, deadlineMs: hold.startedAtMs + budgetMs }
           : activity.holder,
     }));
-    yield* Metric.tagged(
-      l1ControlPlaneHoldBudgetGauge,
-      "scope",
-      hold.scope,
-    )(Effect.succeed(budgetMs));
     return budgetMs;
   });
 
@@ -245,7 +234,6 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
     readonly scope: string;
     readonly maxHoldMs?: number;
   },
-  waitStartedAtMs: number,
   effect: Effect.Effect<A, E, R>,
   waiter?: {
     readonly id: number;
@@ -257,18 +245,6 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
     L1_CONTROL_PLANE_HOLD_CEILING_MS,
   );
   const scope = options.scope;
-  const waitTimer = Metric.tagged(l1ControlPlaneWaitTimer, "scope", scope);
-  const holdTimer = Metric.tagged(l1ControlPlaneHoldTimer, "scope", scope);
-  const acquisitionCounter = Metric.tagged(
-    l1ControlPlaneAcquisitionCounter,
-    "scope",
-    scope,
-  );
-  const timeoutCounter = Metric.tagged(
-    l1ControlPlaneTimeoutCounter,
-    "scope",
-    scope,
-  );
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       if (waiter !== undefined) yield* Fiber.interrupt(waiter.watchdog);
@@ -295,15 +271,6 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
         Effect.interruptible(holderOverrunWatchdog(scope, deadline)),
       );
       const body = Effect.gen(function* () {
-        yield* waitTimer(
-          Effect.succeed(Duration.millis(holdStartedAtMs - waitStartedAtMs)),
-        );
-        yield* Metric.increment(acquisitionCounter);
-        yield* Metric.tagged(
-          l1ControlPlaneHoldBudgetGauge,
-          "scope",
-          scope,
-        )(Effect.succeed(maxHoldMs));
         return yield* raceL1ControlPlaneHold(
           effect,
           awaitDeadline(deadline).pipe(
@@ -330,11 +297,6 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
         }),
       );
       return yield* restore(body).pipe(
-        Effect.tapError((error) =>
-          error instanceof L1ControlPlaneTimeoutError
-            ? Metric.increment(timeoutCounter)
-            : Effect.void,
-        ),
         Effect.onExit((exit) =>
           Effect.gen(function* () {
             yield* Fiber.interrupt(watchdog);
@@ -348,11 +310,6 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
                 holdBudgetMs,
                 exit,
                 Date.now(),
-              ),
-            );
-            yield* holdTimer(
-              Effect.succeed(
-                Duration.millis(performance.now() - holdStartedAtMonotonicMs),
               ),
             );
           }),
@@ -401,13 +358,10 @@ export const withL1ControlPlane = <A, E, R>(
       );
       return yield* restore(
         globals.L1_CONTROL_PLANE.withPermits(1)(
-          runRegisteredL1ControlPlaneHold(
-            globals,
-            options,
-            waitStartedAtMs,
-            effect,
-            { id: waiterId, watchdog: waiterWatchdog },
-          ),
+          runRegisteredL1ControlPlaneHold(globals, options, effect, {
+            id: waiterId,
+            watchdog: waiterWatchdog,
+          }),
         ),
       ).pipe(
         Effect.ensuring(

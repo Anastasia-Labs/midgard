@@ -47,94 +47,14 @@ export const validationQueueDepthGauge = Metric.gauge(
   },
 );
 
-export const validationWorkerUtilizationGauge = Metric.gauge(
-  "validation_worker_utilization",
-  {
-    description:
-      "Fraction of configured batch capacity used in the latest validation batch (0-1)",
-  },
-);
-
-export const validationOldestQueuedTxAgeGauge = Metric.gauge(
-  "validation_oldest_queued_tx_age_ms",
-  {
-    description: "Age of the oldest transaction waiting for validation",
-  },
-);
-
-export const validationQueueWaitDurationTimer = Metric.timer(
-  "validation_queue_wait_duration",
-  "Deterministic uniform sample (up to 64 per batch, including endpoints and max) of first_seen_at to validation_started_at milliseconds",
-);
-
-export const validationQueueWaitMaxGauge = Metric.gauge(
-  "validation_queue_wait_max_ms",
-  {
-    description:
-      "Maximum first_seen_at to validation_started_at wait in the latest claimed batch",
-  },
-);
-
-export const validationEventWakeupCounter = Metric.counter(
-  "validation_event_wakeup_count",
-  {
-    description:
-      "Number of event-driven tx queue wakeups requested after admission",
-    bigint: true,
-    incremental: true,
-  },
-);
-
-export const validationCoalescedWakeupCounter = Metric.counter(
-  "validation_coalesced_wakeup_count",
-  {
-    description:
-      "Number of tx queue wakeup requests coalesced behind an active processor",
-    bigint: true,
-    incremental: true,
-  },
-);
-
 export const validationBatchDurationTimer = Metric.timer(
   "validation_batch_duration",
   "End-to-end validation batch duration in milliseconds",
 );
 
-export const validationClaimDurationTimer = Metric.timer(
-  "validation_claim_duration",
-  "Duration of taking one ordered batch from the pending pool",
-);
-
-export const validationBatchDurationSummary = Metric.summary({
-  name: "validation_batch_duration_summary_ms",
-  maxAge: "24 hours",
-  maxSize: 100_000,
-  error: 0.001,
-  quantiles: [0.5, 0.9, 0.99],
-  description: "Validation batch duration quantiles in milliseconds",
-});
-
 export const validationPhaseBDurationTimer = Metric.timer(
   "validation_phase_b_duration",
   "Phase-B validation duration in milliseconds",
-);
-
-export const validationMempoolInsertDurationTimer = Metric.timer(
-  "validation_mempool_insert_duration",
-  "Duration of accepted transaction inserts into MempoolDB",
-);
-
-export const validationRejectionInsertDurationTimer = Metric.timer(
-  "validation_rejection_insert_duration",
-  "Duration of rejected transaction inserts into TxRejectionsDB",
-);
-
-export const validationDrainLoopsActiveGauge = Metric.gauge(
-  "validation_drain_loops_active",
-  {
-    description: "Concurrent validation drain loops currently active",
-    bigint: true,
-  },
 );
 
 export const ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT =
