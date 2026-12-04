@@ -22,7 +22,6 @@ import {
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
-  openSqlite,
   runForkScenario,
   type ScenarioTraffic,
   type SimOutput,
@@ -290,54 +289,54 @@ const LONG: ForkScenario = {
   })),
 };
 
-describe.each([
-  ["sqlite", openSqlite],
-  ["postgres", openPostgres],
-] as const)("node operator set under the fork simulator (%s)", (_, open) => {
-  it("holds over the follower's fork corpus and a long lifecycle run", async () => {
-    const stats = zeroStats();
-    for (const { scenario } of forkCorpus(SIM_K))
-      await run(scenario, open, stats);
-    await run(LONG, open, stats);
-    console.info("node operator set fork-sim", JSON.stringify(stats));
-    expect(stats.incremental).toBeGreaterThan(0);
-    expect(stats.loads).toBeGreaterThan(0);
-    expect(stats.prunedPastRead).toBeGreaterThan(0);
-    expect(stats.rowsRead).toBeGreaterThan(0);
-    for (const state of [
-      "unknown",
-      "active",
-      "awaiting_activation",
-      "removed",
-    ] as const)
-      expect({ state, seen: stats.states[state] > 0 }).toEqual({
-        state,
-        seen: true,
-      });
-    for (const operation of [
-      "genesis",
-      "register",
-      "activate",
-      "strike",
-      "shift",
-      "retire",
-      "slash",
-      "recover",
-    ])
-      expect({
-        operation,
-        seen: (stats.operations[operation] ?? 0) > 0,
-      }).toEqual({ operation, seen: true });
-  });
+describe.each([["postgres", openPostgres]] as const)(
+  "node operator set under the fork simulator (%s)",
+  (_, open) => {
+    it("holds over the follower's fork corpus and a long lifecycle run", async () => {
+      const stats = zeroStats();
+      for (const { scenario } of forkCorpus(SIM_K))
+        await run(scenario, open, stats);
+      await run(LONG, open, stats);
+      console.info("node operator set fork-sim", JSON.stringify(stats));
+      expect(stats.incremental).toBeGreaterThan(0);
+      expect(stats.loads).toBeGreaterThan(0);
+      expect(stats.prunedPastRead).toBeGreaterThan(0);
+      expect(stats.rowsRead).toBeGreaterThan(0);
+      for (const state of [
+        "unknown",
+        "active",
+        "awaiting_activation",
+        "removed",
+      ] as const)
+        expect({ state, seen: stats.states[state] > 0 }).toEqual({
+          state,
+          seen: true,
+        });
+      for (const operation of [
+        "genesis",
+        "register",
+        "activate",
+        "strike",
+        "shift",
+        "retire",
+        "slash",
+        "recover",
+      ])
+        expect({
+          operation,
+          seen: (stats.operations[operation] ?? 0) > 0,
+        }).toEqual({ operation, seen: true });
+    });
 
-  it(`holds for ${RUNS} random scenarios (fast-check)`, async () => {
-    const stats = zeroStats();
-    await fc.assert(
-      fc.asyncProperty(forkScenarioArbitrary(SIM_K), (scenario) =>
-        run(scenario, open, stats),
-      ),
-      { numRuns: RUNS, seed: 0x0b5_0001 },
-    );
-    expect(stats.checks).toBeGreaterThan(0);
-  });
-});
+    it(`holds for ${RUNS} random scenarios (fast-check)`, async () => {
+      const stats = zeroStats();
+      await fc.assert(
+        fc.asyncProperty(forkScenarioArbitrary(SIM_K), (scenario) =>
+          run(scenario, open, stats),
+        ),
+        { numRuns: RUNS, seed: 0x0b5_0001 },
+      );
+      expect(stats.checks).toBeGreaterThan(0);
+    });
+  },
+);

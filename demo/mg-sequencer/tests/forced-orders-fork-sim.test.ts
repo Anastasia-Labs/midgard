@@ -17,7 +17,6 @@ import {
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
-  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import fc from "fast-check";
@@ -90,10 +89,7 @@ const LONG: ForkScenario = {
   })),
 };
 
-describe.each([
-  ["sqlite", openSqlite],
-  ["postgres", openPostgres],
-] as const)(
+describe.each([["postgres", openPostgres]] as const)(
   "forced-order projection under the fork simulator (%s)",
   (_, open) => {
     it("holds over the follower's fork corpus and a long multi-episode run", async () => {

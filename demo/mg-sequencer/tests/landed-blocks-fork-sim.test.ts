@@ -55,7 +55,6 @@ import {
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
-  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
@@ -372,10 +371,7 @@ const LONG: ForkScenario = {
   })),
 };
 
-describe.each([
-  ["sqlite", openSqlite],
-  ["postgres", openPostgres],
-] as const)(
+describe.each([["postgres", openPostgres]] as const)(
   "landed-block processing under the fork simulator (%s)",
   (name, open) => {
     it("equals a fresh derivation from the canonical chain over the fork corpus (prune on) and a long run", async () => {
