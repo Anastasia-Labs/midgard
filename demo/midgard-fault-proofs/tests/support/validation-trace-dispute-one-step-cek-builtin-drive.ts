@@ -14,7 +14,7 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import { plutusV3ScriptWitness } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { Data } from "@lucid-evolution/lucid";
-import { expect } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { ValidationTraceClaimMaterial } from "../../src/validation-trace-dispute/claim-material.js";
 import { validationTraceHop } from "../../src/validation-trace-dispute/one-step-builders.js";
@@ -221,4 +221,40 @@ export const cekBuiltinDrive = ({
         return { next: "settle" };
       }),
   };
+};
+
+/**
+ * The rows of the CEK builtin step `drive` sets up, with `cekBuiltinDrive`'s
+ * options; the drive returned for further rows. `refuses` declares, inside
+ * the rows, the case that pins a hop refused: it and its `refusedBy` pin sit
+ * in the test file, where the traced refusal run plans it and records it
+ * (scripts/run-traced-refusals.mjs).
+ */
+export const describeCekBuiltinStep = (
+  options: Parameters<typeof cekBuiltinDrive>[0],
+  refuses: (drive: ReturnType<typeof cekBuiltinDrive>) => void,
+) => {
+  const drive = cekBuiltinDrive(options);
+  describe(`validation-trace dispute runner: driving a thread at a CEK builtin step of core group ${options.group.toString()}`, () => {
+    beforeAll(drive.setUp, 1_800_000);
+
+    it(
+      "plans the step through the binder to the group's arm chain, and leaves it unresolved where the chain is not installed",
+      drive.plans,
+      300_000,
+    );
+
+    refuses(drive);
+
+    it("resumes after a restart mid-chain, moving the thread through the rest of the chain to the award, and closes it", async () => {
+      drive.restart();
+      await drive.awards();
+    }, 1_200_000);
+
+    it(
+      "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
+      drive.pays,
+    );
+  });
+  return drive;
 };

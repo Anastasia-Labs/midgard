@@ -10,7 +10,7 @@
  * context's successor for the context settle. Each step's test file pins the
  * item bind stage's refusal of a pending step other than the one it binds. */
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import { expect } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { validationTraceHop } from "../../src/validation-trace-dispute/one-step-builders.js";
 import type { ValidationTraceContextItemRoute } from "../../src/validation-trace-dispute/one-step-context-item.js";
@@ -164,4 +164,41 @@ export const contextItemDrive = (from: keyof typeof CONTEXT_ITEM_STEPS) => {
     awards: drive.awards,
     pays: drive.pays,
   };
+};
+
+/**
+ * The rows of the CEK context item step after our trace's state `from`; the
+ * drive returned for further rows. `refuses` declares, inside the rows, the
+ * case that pins the stage refusing an unbound item step: it and its
+ * `refusedBy` pin sit in the test file, where the traced refusal run plans
+ * it and records it (scripts/run-traced-refusals.mjs).
+ */
+export const describeContextItemStep = (
+  from: Parameters<typeof contextItemDrive>[0],
+  refuses: (drive: ReturnType<typeof contextItemDrive>) => void,
+) => {
+  const drive = contextItemDrive(from);
+  describe(`validation-trace dispute runner: driving a thread at the CEK context item step after state ${from.toString()}`, () => {
+    beforeAll(drive.setUp, 1_800_000);
+
+    it(
+      "routes the step to the item bind stage and its item step to its route",
+      drive.routes,
+      300_000,
+    );
+
+    refuses(drive);
+
+    it(
+      "moves the thread through the item step and the context step's resolution to the award, and closes it",
+      drive.awards,
+      1_800_000,
+    );
+
+    it(
+      "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
+      drive.pays,
+    );
+  });
+  return drive;
 };
