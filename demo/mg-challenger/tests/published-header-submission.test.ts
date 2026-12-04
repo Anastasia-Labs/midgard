@@ -191,6 +191,7 @@ const fixture = async () => {
   const block = {
     header: { endTime: 120_000n },
     headerHash: "de".repeat(28),
+    payloadEnvelopeCbor: Buffer.from([0x01]),
   } as PublishedWatcherBlock;
   const headerUnit = toUnit(
     policy,

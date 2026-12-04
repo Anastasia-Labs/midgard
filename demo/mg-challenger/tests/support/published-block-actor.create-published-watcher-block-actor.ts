@@ -353,7 +353,9 @@ export const createPublishedWatcherBlockActor = async ({
     await chain.awaitLedgerTime(Number(schedulerStart) + 1);
   };
   const commit = async (
-    block: Pick<PublishedWatcherBlock, "header" | "headerHash">,
+    block: Pick<PublishedWatcherBlock, "header" | "headerHash"> & {
+      payloadEnvelopeCbor: Uint8Array;
+    },
     anchor: UTxO,
     head?: UTxO,
     onSigned?: (transaction: {
@@ -404,12 +406,7 @@ export const createPublishedWatcherBlockActor = async ({
     const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
       deploymentIdentity: contracts.hubOracle.policyId,
       headerHash: block.headerHash,
-      payload:
-        "payloadEnvelopeCbor" in block &&
-        block.payloadEnvelopeCbor instanceof Uint8Array &&
-        block.payloadEnvelopeCbor.length > 0
-          ? block.payloadEnvelopeCbor
-          : new Uint8Array([0x01]),
+      payload: block.payloadEnvelopeCbor,
       responseGeometry: SDK.availabilityResponseGeometry(
         deployment.manifest.availabilityChallenge!.responseGeometry,
       ),

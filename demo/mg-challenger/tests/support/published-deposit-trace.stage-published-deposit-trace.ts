@@ -439,7 +439,7 @@ export const stagePublishedDepositTrace = async (
     priorDeposits: prepared.priorDeposits,
   };
   await onCheckpoint(checkpoint);
-  const commit = async (block: Pick<typeof empty, "header" | "headerHash">) => {
+  const commit = async (block: PublishedWatcherBlock) => {
     // A block whose end has passed (a resumed one) can no longer be committed.
     const expiryMs = Number(block.header.endTime) + 1;
     if (chain.now() >= expiryMs)
