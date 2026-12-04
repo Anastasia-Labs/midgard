@@ -21,12 +21,6 @@
       "types": "./dist/node-codec.d.ts",
       "import": "./dist/node-codec.js",
       "default": "./dist/node-codec.js"
-    },
-    "./batch-engine": {
-      "midgard-source": "./src/batch-engine.ts",
-      "types": "./dist/batch-engine.d.ts",
-      "import": "./dist/batch-engine.js",
-      "default": "./dist/batch-engine.js"
     }
   },
   "scripts": {
@@ -57,7 +51,6 @@
             "tsup",
             "src/index.ts",
             "src/node-codec.ts",
-            "src/batch-engine.ts",
             "--format",
             "esm",
             "--dts"
