@@ -95,17 +95,19 @@ export const buildEverything = async (
     "deployment-build",
   );
   console.log("build: workspace packages");
-  await run("pnpm", ["run", "build"], "workspace-build");
+  await buildDatedToStart(runtimeDistTargets(layout), async () => {
+    await run("pnpm", ["run", "build"], "workspace-build");
+  });
   console.log("build: native MPF owner and node transport sidecar");
   const [owner, transport] = nativeBuildTargets(layout);
-  await buildDatedToStart(owner!, async () => {
+  await buildDatedToStart([owner!], async () => {
     await run(
       "pnpm",
       ["--dir", "midgard-mpf-native", "run", "native:build"],
       "native-owner",
     );
   });
-  await buildDatedToStart(transport!, async () => {
+  await buildDatedToStart([transport!], async () => {
     await run(
       "pnpm",
       ["--dir", "l1-node-transport", "run", "native:build"],
@@ -115,20 +117,22 @@ export const buildEverything = async (
 };
 
 /**
- * Runs the step that builds `target`, then dates its output to the moment
- * the step started. Cargo leaves its binary untouched when no input it reads
- * changed, as after an edit to a `#[cfg(test)]` module or a touch of the
- * manifest, and the freshness rule judges the binary against all of those;
- * left alone it would read as stale after every build. Dated to the start,
- * not the end, a source edited while the step ran still reads as newer.
+ * Runs the step that builds `targets`, then dates their outputs to the
+ * moment the step started. A build leaves an output untouched when no input
+ * it reads changed: cargo after an edit to a `#[cfg(test)]` module or a
+ * touch of the manifest, a workspace package when a source was rewritten
+ * with the same text (the profile build rewrites the generated profile).
+ * The freshness rule judges the output against every source's time; left
+ * alone it would read as stale after every build. Dated to the start, not
+ * the end, a source edited while the step ran still reads as newer.
  */
 export const buildDatedToStart = async (
-  target: DistTarget,
+  targets: readonly DistTarget[],
   step: () => Promise<void>,
 ): Promise<void> => {
   const started = new Date();
   await step();
-  utimesSync(target.dist, started, started);
+  for (const target of targets) utimesSync(target.dist, started, started);
 };
 
 /** What decides whether buildEverything would change anything. */

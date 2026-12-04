@@ -200,7 +200,7 @@ describe("native build targets", () => {
   });
 });
 
-describe("a native build step", () => {
+describe("a build step that may leave its output untouched", () => {
   /** A binary built a minute after its sources, then a test-only edit. */
   const crate = () => {
     const root = scratch();
@@ -226,18 +226,18 @@ describe("a native build step", () => {
 
   it("reads as built after the sources it saw, even when it left its output untouched", async () => {
     const { target } = crate();
-    await buildDatedToStart(target, async () => {});
+    await buildDatedToStart([target], async () => {});
     expect(staleDists([target])).toEqual([]);
   });
 
   it("still reads as stale for a source changed during or after the step", async () => {
     const during = crate();
-    await buildDatedToStart(during.target, async () => {
+    await buildDatedToStart([during.target], async () => {
       during.file("src/main.rs", "fn main() { 1; }", during.at(1_000));
     });
     expect(staleDists([during.target])).toHaveLength(1);
     const after = crate();
-    await buildDatedToStart(after.target, async () => {});
+    await buildDatedToStart([after.target], async () => {});
     after.file("src/main.rs", "fn main() { 2; }", after.at(5_000));
     expect(staleDists([after.target])).toHaveLength(1);
   });
@@ -245,7 +245,7 @@ describe("a native build step", () => {
   it("leaves a failed step's output stale", async () => {
     const { target } = crate();
     await expect(
-      buildDatedToStart(target, async () => {
+      buildDatedToStart([target], async () => {
         throw new Error("cargo failed");
       }),
     ).rejects.toThrow("cargo failed");
