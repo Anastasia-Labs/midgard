@@ -406,68 +406,39 @@ export const runNode = (
       Effect.provideService(IntentJournal, intentJournal),
     );
 
-    if (withMonitoring) {
-      const prometheusExporter = new PrometheusExporter(
-        {
-          port: nodeConfig.PROM_METRICS_PORT,
-        },
-        () => {
-          console.log(
-            `Prometheus metrics available at http://0.0.0.0:${nodeConfig.PROM_METRICS_PORT}/metrics`,
-          );
-        },
-      );
+    const traced = Effect.withSpan(program, "midgard");
+    const monitored = withMonitoring
+      ? Effect.provide(
+          traced,
+          NodeSdk.layer(() => ({
+            resource: { serviceName: "midgard-node" },
+            metricReader: new PrometheusExporter(
+              { port: nodeConfig.PROM_METRICS_PORT },
+              () => {
+                console.log(
+                  `Prometheus metrics available at http://0.0.0.0:${nodeConfig.PROM_METRICS_PORT}/metrics`,
+                );
+              },
+            ),
+            spanProcessor: new BatchSpanProcessor(
+              new OTLPTraceExporter({ url: nodeConfig.OLTP_EXPORTER_URL }),
+            ),
+          })),
+        )
+      : traced;
 
-      const originalStop = prometheusExporter.stopServer;
-      prometheusExporter.stopServer = async function () {
-        Effect.runSync(Effect.logInfo("Prometheus exporter is stopping!"));
-        return originalStop();
-      };
-
-      const MetricsLive = NodeSdk.layer(() => ({
-        resource: { serviceName: "midgard-node" },
-        metricReader: prometheusExporter,
-        spanProcessor: new BatchSpanProcessor(
-          new OTLPTraceExporter({ url: nodeConfig.OLTP_EXPORTER_URL }),
+    yield* pipe(
+      monitored,
+      // One fiber's failure fails the whole group; the process must exit
+      // non-zero on it, so the cause is surfaced to the runtime, not logged
+      // and dropped.
+      Effect.orDie,
+      Effect.ensuring(
+        Effect.promise(closeDaLibp2pPublicationTransport).pipe(
+          Effect.catchAll(() => Effect.void),
         ),
-      }));
-
-      yield* pipe(
-        program,
-        Effect.withSpan("midgard"),
-        Effect.provide(MetricsLive),
-        // One fiber's failure fails the whole group; the process must exit
-        // non-zero on it, so the cause is surfaced to the runtime, not logged
-        // and dropped.
-        Effect.orDie,
-        Effect.ensuring(
-          Effect.all(
-            [
-              Effect.promise(closeDaLibp2pPublicationTransport).pipe(
-                Effect.catchAll(() => Effect.void),
-              ),
-            ],
-            { discard: true },
-          ),
-        ),
-      );
-    } else {
-      yield* pipe(
-        program,
-        Effect.withSpan("midgard"),
-        Effect.orDie,
-        Effect.ensuring(
-          Effect.all(
-            [
-              Effect.promise(closeDaLibp2pPublicationTransport).pipe(
-                Effect.catchAll(() => Effect.void),
-              ),
-            ],
-            { discard: true },
-          ),
-        ),
-      );
-    }
+      ),
+    );
   }).pipe(
     scopedWithExitDeadline,
     Effect.provide(PendingPoolLive),

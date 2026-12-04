@@ -36,12 +36,8 @@ export {
 export {
   probeDaEnvelopeCapabilities,
   runDaLibp2pPreflightFromEnv,
-  writeSharedDaFrameChunksForTest,
 } from "./libp2p-producer.probe-da-envelope-capabilities.js";
-export {
-  closeDaLibp2pPublicationTransport,
-  getDaPublicationTransportForTest,
-} from "./libp2p-producer.publication-transport.js";
+export { closeDaLibp2pPublicationTransport } from "./libp2p-producer.publication-transport.js";
 export { publishDaPayloadInsert } from "./libp2p-producer.publish-da-payload-insert.js";
 export {
   createDaLibp2pProducerProbeTransport,

@@ -44,5 +44,3 @@ export const closeDaLibp2pPublicationTransport = async (): Promise<void> => {
   const resolved = await cached?.catch(() => undefined);
   await resolved?.transport.close?.();
 };
-
-export const getDaPublicationTransportForTest = getPublicationTransport;

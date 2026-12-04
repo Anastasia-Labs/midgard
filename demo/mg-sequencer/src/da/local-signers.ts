@@ -134,27 +134,6 @@ export const isStrictlyAscending = (values: readonly string[]): boolean =>
   values.every((value, index) => index === 0 || values[index - 1]! < value);
 
 /**
- * Position of `verificationKeyHex` in a packed committee, or `null` when the
- * key is not a member.
- *
- * The index is the signer index the attestation validator uses to select a
- * verification key and to set the attested-signer bit, so it must be read off
- * the on-chain committee rather than assumed.
- */
-export const committeeSignerIndex = (
-  committeeHex: string,
-  verificationKeyHex: string,
-): number | null => {
-  const members = splitPackedHex(
-    committeeHex,
-    VERIFICATION_KEY_HEX_LENGTH,
-    "DA committee",
-  );
-  const index = members.indexOf(verificationKeyHex.trim().toLowerCase());
-  return index < 0 ? null : index;
-};
-
-/**
  * Signs `message` with each local committee key and packs `(index || sig)`
  * entries in strictly ascending committee-index order for `da_verifier.committee`.
  */
