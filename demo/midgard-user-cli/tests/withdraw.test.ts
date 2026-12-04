@@ -195,6 +195,26 @@ describe("midgard-user withdraw", () => {
     );
   });
 
+  it("refuses --all with a submission id too long to carry an out-ref", async () => {
+    const result = await harness.run(
+      [
+        "withdraw",
+        "--submission-id",
+        "x".repeat(58),
+        "--all",
+        "--l1-address",
+        harness.scene.user.address,
+        "--node-endpoint",
+        "http://127.0.0.1:9/unused",
+      ],
+      {},
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "--submission-id must be at most 57 characters long with --all",
+    );
+  });
+
   const refusedBeforeAnyRecord = async (node: UserNode, expected: string) => {
     const root = tempDirectory("withdraw-refused");
     const result = await harness.run(withdrawArgs("refused", nextOutRef()), {

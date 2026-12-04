@@ -252,6 +252,9 @@ export const runWithdrawAll = async (
   deps: UserCliDeps,
 ) => {
   const submissionId = parseSubmissionId(options.submissionId);
+  // Each withdrawal's id is <id>/<txHash>#<index>, and the whole must fit 128.
+  if (submissionId.length > 57)
+    refuse("--submission-id must be at most 57 characters long with --all.");
   const max =
     options.max === undefined
       ? Infinity
