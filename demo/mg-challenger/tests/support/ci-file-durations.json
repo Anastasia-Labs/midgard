@@ -112,8 +112,6 @@
     "tests/l1-follower/raw-reads.test.ts": 1.2,
     "tests/l1-follower/replay-checkpoint-pre-init.test.ts": 1.7,
     "tests/l1-follower/replay-material.deep-deposit-datum.test.ts": 12.4,
-    "tests/l1-follower/replay-material.local-fault.test.ts": 4.7,
-    "tests/l1-follower/replay-material.verifier-fault.test.ts": 2.7,
     "tests/l1-follower/replayed-ledger-material.test.ts": 2.5,
     "tests/l1-follower/replayed-ledger-retention.test.ts": 3.2,
     "tests/l1-follower/replayed-ledger-source.test.ts": 1.2,
