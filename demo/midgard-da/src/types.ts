@@ -67,6 +67,8 @@ export type DaPreflightReport = {
   readonly ok: boolean;
   readonly scheme: DaScheme;
   readonly detail: string;
+  /** Read by the sequencer's startup retry, which finds the report on the error's cause chain. */
+  readonly retryable?: boolean;
   readonly metrics?: Readonly<Record<string, number | string | boolean>>;
 };
 

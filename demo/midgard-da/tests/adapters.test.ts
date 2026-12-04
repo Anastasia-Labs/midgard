@@ -134,6 +134,36 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
     }
   });
 
+  it("reports whether a failed preflight is worth retrying", async () => {
+    const preflightAgainstRpcError = (code: number) =>
+      new CelestiaDaBackend({
+        deploymentIdentity: DEPLOYMENT_ID,
+        verifierScriptHash: VERIFIER_HASH,
+        namespace: Buffer.from("midgard"),
+        rpc: new HttpCelestiaRpcAdapter({
+          url: "http://celestia.invalid",
+          fetchImpl: () =>
+            Promise.resolve(
+              Response.json({
+                jsonrpc: "2.0",
+                id: 1,
+                error: { code, message: "node is syncing" },
+              }),
+            ),
+        }),
+        maxEnvelopeBytes: 512_000,
+      }).preflight();
+
+    expect(await preflightAgainstRpcError(-32000)).toMatchObject({
+      ok: false,
+      retryable: true,
+    });
+    expect(await preflightAgainstRpcError(-32601)).toMatchObject({
+      ok: false,
+      retryable: false,
+    });
+  });
+
   it("publishes, fetches, verifies NMT share commitment, and detects corruption & withholding", async () => {
     server = new MockCelestiaServer({
       authToken: "secret-token",

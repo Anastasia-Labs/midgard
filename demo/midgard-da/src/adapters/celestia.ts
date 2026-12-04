@@ -378,6 +378,7 @@ export class CelestiaDaBackend implements DaPublisher {
         ok: false,
         scheme: "celestia-v1",
         detail: `Celestia preflight failed: ${error instanceof Error ? error.message : String(error)}`,
+        ...(error instanceof DaError ? { retryable: error.retryable } : {}),
       };
     }
   }
