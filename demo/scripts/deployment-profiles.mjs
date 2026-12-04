@@ -541,7 +541,7 @@ if (
   const [command, requested, ...extra] = process.argv.slice(2);
   const selected =
     requested ??
-    (command === "check"
+    (command !== "generate"
       ? readFileSync(
           resolve(
             root,
@@ -554,7 +554,7 @@ if (
       : undefined);
   if (!["generate", "check", "build"].includes(command) || extra.length)
     throw new Error(
-      "Usage: deployment-profiles.mjs <generate|check|build> <profile>",
+      "Usage: deployment-profiles.mjs <generate|check|build> [profile] (check and build default to the selected profile)",
     );
   const profile = await generateProfiles(selected, command === "check");
   if (command === "build") {
