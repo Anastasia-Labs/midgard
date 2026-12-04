@@ -182,7 +182,7 @@ shape.
 
 ## Whole-workspace runs
 
-`pnpm --dir demo test` runs `demo/scripts/run-test-lanes-v1.mjs`, which gates
-every lane on the workspace typecheck. CI runs the per-package steps instead.
+`pnpm --dir demo test` runs every workspace package's `test` script, one
+package at a time. CI runs the per-package steps instead.
 `pnpm --dir demo run test:tx-prep:local` is the transaction-preparation
 ladder: SDK, then node, then emulator.

@@ -45,17 +45,15 @@ Run these from the `demo/` directory:
 ```sh
 pnpm run build        # build all workspace packages
 pnpm run typecheck    # typecheck all workspace packages
-pnpm run test         # typecheck, then run all package tests
+pnpm run test         # every package's test script, one package at a time
 pnpm run lint         # eslint with --max-warnings=0
 pnpm run format-check # prettier --check
 ```
 
 `build` and `typecheck` run workspace packages with bounded concurrency.
-`test` first type-checks, then runs the explicit package lanes in
-`demo/scripts/run-test-lanes-v1.mjs`; it is not a recursive test of every
-workspace member. Use `pnpm run test:serial` for the recursive workspace pass,
-or run a package's own `test` command for a targeted change. Node and tools
-suites also require their documented PostgreSQL test setup.
+`test` runs each workspace package's own `test` command in turn; each one
+prepares its own builds, blueprint and test Postgres. For a targeted change run
+one package's `test` command instead.
 
 Exact flags, heap limits, and formatting exclusions live in `demo/package.json`.
 
