@@ -13,7 +13,7 @@ BASE ?=
 RUN_DIR ?=
 
 .PHONY: help doctor setup hooks shell pg-start pg-stop pg-status \
-        build build-contracts build-native clean clean-all \
+        build build-ts build-contracts build-native clean clean-all \
         test test-unit test-pkg test-emulator test-aiken test-tx-prep test-devnet \
         lint lint-fix fmt fmt-check typecheck check check-diff check-module-size \
         devnet-up devnet-down devnet-status \
@@ -32,7 +32,8 @@ help:
 	@echo "  make pg-status       Check status of local test Postgres"
 	@echo ""
 	@echo "Build:"
-	@echo "  make build           Check deployment profiles and build all TS packages"
+	@echo "  make build           Build everything: contracts (PROFILE=$(PROFILE)), native binaries, and TS packages"
+	@echo "  make build-ts        Check deployment profiles and build all TS packages only"
 	@echo "  make build-contracts Build onchain/aiken/plutus.json (PROFILE=$(PROFILE))"
 	@echo "  make build-native    Build Rust MPF owner & Go L1 transport native binaries"
 	@echo "  make clean           Clean all package build outputs (keeps node_modules)"
@@ -93,7 +94,9 @@ pg-status:
 
 # --- Build -------------------------------------------------------------------
 
-build:
+build: build-contracts build-native build-ts
+
+build-ts:
 	$(PNPM) --dir demo run build
 
 build-contracts:

@@ -31,7 +31,8 @@ From the repository root, run `make help` to see all everyday developer tasks:
 
 ```sh
 make doctor          # check toolchain, hooks, and local test prerequisites
-make build           # build all TypeScript workspace packages
+make build           # build everything: Aiken contracts, Rust/Go native binaries, and TS packages
+make build-ts        # build TypeScript workspace packages only
 make test            # typecheck and run all workspace package test lanes
 make test-aiken      # run on-chain Aiken tests via scripts/aiken
 make lint            # ESLint (--max-warnings=0)
