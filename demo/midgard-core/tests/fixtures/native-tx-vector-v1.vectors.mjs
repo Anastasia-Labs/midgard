@@ -99,12 +99,10 @@ export const nativeTxVectorOrderedLengthCanonicalV1 = (codec) => {
         ],
       }),
       // 1 × 28-byte hash — stride 30.
-      requiredObserversPreimageCbor: codec.encodeMidgardFieldPreimageForField(
-        {
-          fieldIndex: 3,
-          items: [Buffer.alloc(28, 0x02)],
-        },
-      ),
+      requiredObserversPreimageCbor: codec.encodeMidgardFieldPreimageForField({
+        fieldIndex: 3,
+        items: [Buffer.alloc(28, 0x02)],
+      }),
       // 2 × 28-byte hashes, ascending so §5.3's order rule holds.
       requiredSignersPreimageCbor: codec.encodeMidgardFieldPreimageForField({
         fieldIndex: 4,

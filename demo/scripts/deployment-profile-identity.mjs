@@ -15,4 +15,3 @@ export const canonicalJson = (value) =>
   );
 export const profileDigest = (profile) =>
   createHash("sha256").update(canonicalJson(profile)).digest("hex");
-

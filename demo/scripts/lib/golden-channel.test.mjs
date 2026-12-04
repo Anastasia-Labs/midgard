@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -39,7 +45,10 @@ const isolatedGoldenConsumer = (t) => {
   const core = join(directory, "node_modules/@al-ft/midgard-core");
   mkdirSync(join(core, "scripts"), { recursive: true });
   for (const file of ["package.json", "scripts/golden-channel.mjs"]) {
-    copyFileSync(new URL(`../../midgard-core/${file}`, import.meta.url), join(core, file));
+    copyFileSync(
+      new URL(`../../midgard-core/${file}`, import.meta.url),
+      join(core, file),
+    );
   }
   return directory;
 };
@@ -103,7 +112,12 @@ test("formatting uses the supplied repository resolver and cleans up on failure"
     {
       cwd: directory,
       encoding: "utf8",
-      env: { ...process.env, TMPDIR: temporary, TMP: temporary, TEMP: temporary },
+      env: {
+        ...process.env,
+        TMPDIR: temporary,
+        TMP: temporary,
+        TEMP: temporary,
+      },
     },
   );
   assert.equal(result.status, 0, result.stderr);
