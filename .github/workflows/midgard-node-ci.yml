@@ -968,8 +968,8 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
         run: |
-          pnpm --dir demo/mg-sequencer run native:mpf-owner:check
-          pnpm --dir demo/mg-sequencer run native:mpf-owner:build
+          pnpm --dir demo/midgard-mpf-native run native:test
+          pnpm --dir demo/midgard-mpf-native run native:build
       - name: Check and build native UPLC evaluator
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
@@ -1001,7 +1001,7 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
         run: |
-          pnpm --dir demo/mg-sequencer run native:mpf-owner:build
+          pnpm --dir demo/midgard-mpf-native run native:build
           pnpm --dir demo/midgard-validation run native:uplc:build
       - name: Build, typecheck, and test @al-ft/midgard-mpf-native
         run: pnpm --dir demo/midgard-mpf-native run build && pnpm --dir demo/midgard-mpf-native run typecheck && pnpm --dir demo/midgard-mpf-native test

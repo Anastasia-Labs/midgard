@@ -32,7 +32,8 @@ import { ProductionNativeMpfOwnerService } from "./mpf-native-owner/service.prod
 export const NATIVE_OWNER_PIN_REMEDY =
   "The release image ships the pin as /app/native/architecture-g-owner.sha256; " +
   "read it with `docker compose run --rm --no-deps --entrypoint cat midgard-node /app/native/architecture-g-owner.sha256`. " +
-  "For a host run, build the owner with `pnpm run native:mpf-owner:build` in demo/mg-sequencer, " +
+  "For a host run, build the owner with `node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native` " +
+  "from the repository root, " +
   "set MPF_NATIVE_OWNER_BINARY_PATH to ../midgard-mpf-native/native/target/release/architecture-g-owner " +
   "and pin its `sha256sum`.";
 

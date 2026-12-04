@@ -9,16 +9,11 @@ This Rust crate supplies the native `architecture-g-owner` binary shared across
 `mg-sequencer`, `mg-node`, and `mg-challenger` via
 `@al-ft/midgard-mpf-native` (`../src/`).
 
-From this directory:
-
-```sh
-make check
-```
-
-The Makefile uses locked Cargo dependencies. From `demo/midgard-mpf-native`, build
-the runtime binary with `pnpm run native:build` (or from `demo/mg-sequencer`
-with `pnpm run native:mpf-owner:build`), and replay the adversarial corpus against
-it with `pnpm --dir ../mg-sequencer run test:mpf:differential`.
+From `demo/midgard-mpf-native`, check the crate (format and locked tests) with
+`pnpm run native:test` and build the runtime binary with `pnpm run native:build`.
+The mg-sequencer suite replays the adversarial corpus against it:
+`node scripts/contrib.mjs test --package mg-sequencer --file tests/mpf-differential.test.ts`
+from the repository root.
 
 The binary runs only as the node's child, `architecture-g-owner --rpc`, and
 speaks the RPC below on stdin/stdout.

@@ -7,8 +7,9 @@
  *   BENCH_OWNER_UTXOS  ledger size, default 200000
  *   BENCH_OWNER_MODE   "build" writes the ledger; "measure" runs blocks on it
  *
- * `measure` changes the ledger, so run it on a copy of a built one. The
- * binary must be built first (`pnpm run native:mpf-owner:build`).
+ * `measure` changes the ledger, so run it on a copy of a built one. Build the
+ * binary first:
+ * `node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native`.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";

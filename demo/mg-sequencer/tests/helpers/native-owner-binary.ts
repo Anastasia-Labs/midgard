@@ -34,6 +34,6 @@ export const nativeOwnerBinarySha256 = (): string => {
 
 export const warnNativeOwnerBinaryAbsent = (tag: string): void => {
   console.warn(
-    `[${tag}] SKIPPING: native binary absent at ${nativeOwnerBinaryPath} — build it with \`pnpm run native:mpf-owner:build\` (requires cargo)`,
+    `[${tag}] SKIPPING: native binary absent at ${nativeOwnerBinaryPath} — build it with \`node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native\` (requires cargo)`,
   );
 };

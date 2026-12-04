@@ -76,7 +76,7 @@ describe("commit MPF runtime configuration", () => {
         "/app/native/architecture-g-owner.sha256",
       );
       expect(NATIVE_OWNER_PIN_REMEDY).toContain(
-        "pnpm run native:mpf-owner:build",
+        "node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native",
       );
       expect(NATIVE_OWNER_PIN_REMEDY).toContain("sha256sum");
     },

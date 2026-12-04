@@ -72,7 +72,7 @@ does not build it. For a host run, build it and pin the result from
 there first (see the toolchain step):
 
 ```sh
-pnpm run native:mpf-owner:build
+node ../../scripts/contrib.mjs native --package @al-ft/midgard-mpf-native
 sha256sum ../midgard-mpf-native/native/target/release/architecture-g-owner
 ```
 

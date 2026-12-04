@@ -109,11 +109,9 @@ const provisionShard = (shard: string) =>
 
 /**
  * Build the native architecture-G owner binary the mpf-differential and
- * mpf-native-owner-service files spawn. The dedicated scripts
- * (`test:mpf:differential`, `test:mpf-native-owner`) build it themselves, but
- * the plain `test` run never did, so a fresh worktree failed those files on a
- * missing artifact. With a warm cargo target dir `--locked` rebuilds
- * are sub-second; a cold build pays once per worktree.
+ * mpf-native-owner-service files spawn, so a fresh worktree does not fail
+ * those files on a missing artifact. With a warm cargo target dir `--locked`
+ * rebuilds are sub-second; a cold build pays once per worktree.
  *
  * Only a MISSING toolchain is non-fatal: without cargo (or with
  * MIDGARD_SKIP_NATIVE_BUILD=1) the two consumer files skip LOUDLY with the
@@ -145,7 +143,10 @@ const buildNativeOwnerBinary = (): void => {
     return;
   }
   if (preparedByContrib() && nativeOwnerBinaryPresent()) return;
-  const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const ownerRoot = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../midgard-mpf-native",
+  );
   const cargoProbe = spawnSync("cargo", ["--version"], { stdio: "ignore" });
   if (cargoProbe.error !== undefined || cargoProbe.status !== 0) {
     process.stderr.write(
@@ -153,9 +154,9 @@ const buildNativeOwnerBinary = (): void => {
     );
     return;
   }
-  // The package script is the single source of truth for the build argv.
-  const result = spawnSync("pnpm", ["run", "native:mpf-owner:build"], {
-    cwd: packageRoot,
+  // The owning package's script is the single source of truth for the build.
+  const result = spawnSync("pnpm", ["run", "native:build"], {
+    cwd: ownerRoot,
     stdio: ["ignore", "pipe", "pipe"],
     encoding: "utf8",
   });
@@ -170,7 +171,7 @@ const buildNativeOwnerBinary = (): void => {
   }
   if (!nativeOwnerBinaryPresent()) {
     throw new Error(
-      `[global-setup] native:mpf-owner:build succeeded but ${nativeOwnerBinaryPath} is absent — the package script and the consumers disagree about the artifact path`,
+      `[global-setup] the midgard-mpf-native native:build succeeded but ${nativeOwnerBinaryPath} is absent — the package script and the consumers disagree about the artifact path`,
     );
   }
 };
