@@ -10,7 +10,6 @@ export {
   writeBehindFlushDurationTimer,
   writeBehindFlushRowsCounter,
   writeBehindInlineFallbackCounter,
-  type WriteBehindItem,
   type WriteBehindService,
   writeBehindTransactionDurationTimer,
 } from "./write-behind.summarize-write-behind-telemetry.js";

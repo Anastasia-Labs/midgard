@@ -1,32 +1,44 @@
 import { Duration, Effect } from "effect";
 
-import {
-  itemRowCount,
-  sliceItem,
-  type WriteBehindItem,
-} from "./write-behind.summarize-write-behind-telemetry.js";
+import type * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
+
+/** Rows the write-behind holds; queued rows are chunked to the batch cap. */
+export type DeltaChunk = readonly MempoolTxDeltasDB.TxDelta[];
+
+export const rowsIn = (chunks: readonly DeltaChunk[]): number =>
+  chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+
+export const chunkDeltas = (
+  deltas: DeltaChunk,
+  maxRows: number,
+): readonly DeltaChunk[] => {
+  const chunks: DeltaChunk[] = [];
+  for (let offset = 0; offset < deltas.length; offset += maxRows) {
+    chunks.push(deltas.slice(offset, offset + maxRows));
+  }
+  return chunks;
+};
 
 /** Selects up to the row cap in one transaction. */
 export const takeWriteBehindProjectionBatch = (
-  items: readonly WriteBehindItem[],
+  chunks: readonly DeltaChunk[],
   maxRowsPerProjection: number,
 ): {
-  readonly batch: readonly WriteBehindItem[];
-  readonly remaining: readonly WriteBehindItem[];
+  readonly batch: readonly DeltaChunk[];
+  readonly remaining: readonly DeltaChunk[];
 } => {
   let deltaCapacity = Math.max(1, maxRowsPerProjection);
-  const batch: WriteBehindItem[] = [];
-  const remaining: WriteBehindItem[] = [];
-  for (const item of items) {
+  const batch: DeltaChunk[] = [];
+  const remaining: DeltaChunk[] = [];
+  for (const chunk of chunks) {
     if (deltaCapacity === 0) {
-      remaining.push(item);
+      remaining.push(chunk);
       continue;
     }
-    const rows = itemRowCount(item);
-    const selectedRows = Math.min(rows, deltaCapacity);
-    batch.push(sliceItem(item, 0, selectedRows));
-    if (selectedRows < rows) {
-      remaining.push(sliceItem(item, selectedRows));
+    const selectedRows = Math.min(chunk.length, deltaCapacity);
+    batch.push(chunk.slice(0, selectedRows));
+    if (selectedRows < chunk.length) {
+      remaining.push(chunk.slice(selectedRows));
     }
     deltaCapacity -= selectedRows;
   }

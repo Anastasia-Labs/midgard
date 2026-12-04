@@ -10,36 +10,26 @@ import {
 } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { WriteBehindItem } from "../src/services/write-behind.js";
 import {
   persistWriteBehindInlineOverflowWithRetry,
   takeWriteBehindProjectionBatch,
 } from "../src/services/write-behind.take-write-behind-projection-batch.js";
 
-const deltaItem = (count: number): WriteBehindItem => ({
-  kind: "tx_deltas",
-  deltas: Array.from({ length: count }, (_, index) => ({
+const deltaChunk = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
     txId: Buffer.alloc(32, index),
     spent: [],
     produced: [],
-  })),
-});
-
-const rowCount = (items: readonly WriteBehindItem[]): number =>
-  items.reduce((sum, item) => sum + item.deltas.length, 0);
+  }));
 
 describe("write-behind row batching", () => {
   it("takes up to the row cap in one transaction", () => {
     const result = takeWriteBehindProjectionBatch(
-      [deltaItem(3), deltaItem(2), deltaItem(1)],
+      [deltaChunk(3), deltaChunk(2), deltaChunk(1)],
       4,
     );
-    const deltaRows = result.batch.reduce(
-      (sum, item) => sum + item.deltas.length,
-      0,
-    );
-    expect(deltaRows).toBe(4);
-    expect(rowCount(result.remaining)).toBe(2);
+    expect(result.batch.flat()).toHaveLength(4);
+    expect(result.remaining.flat()).toHaveLength(2);
   });
 
   effectIt.effect(

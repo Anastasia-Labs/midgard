@@ -3,11 +3,6 @@ import { Context, Duration, Effect, Metric } from "effect";
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
 import { DatabaseError } from "../database/utils/common.js";
 
-export type WriteBehindItem = {
-  readonly kind: "tx_deltas";
-  readonly deltas: readonly MempoolTxDeltasDB.TxDelta[];
-};
-
 export type WriteBehindDepths = {
   readonly queueDepth: number;
   readonly pendingDepth: number;
@@ -89,26 +84,3 @@ export const recordWriteBehindTransactionTelemetry = (
     yield* Metric.increment(writeBehindFlushCounter);
     yield* Metric.incrementBy(writeBehindFlushRowsCounter, BigInt(rowCount));
   });
-
-export const itemRowCount = (item: WriteBehindItem): number =>
-  item.deltas.length;
-
-export const sliceItem = (
-  item: WriteBehindItem,
-  start: number,
-  end?: number,
-): WriteBehindItem => ({
-  kind: "tx_deltas",
-  deltas: item.deltas.slice(start, end),
-});
-
-export const chunkItem = (
-  item: WriteBehindItem,
-  maxRows: number,
-): readonly WriteBehindItem[] => {
-  const chunks: WriteBehindItem[] = [];
-  for (let offset = 0; offset < itemRowCount(item); offset += maxRows) {
-    chunks.push(sliceItem(item, offset, offset + maxRows));
-  }
-  return chunks;
-};
