@@ -20,10 +20,12 @@ command line, the file record and the provider setup.
 ## Commands
 
 ```sh
-midgard-user deposit  --submission-id ID --l2-address ADDR --lovelace N [options]
-midgard-user withdraw --submission-id ID --l2-out-ref TXHASH#INDEX|--all [--max N] \
+midgard-user deposit  [--submission-id ID] --l2-address ADDR --lovelace N [options]
+midgard-user withdraw [--submission-id ID] --l2-out-ref TXHASH#INDEX|--select-lovelace N|--all \
                       --l1-address ADDR --node-endpoint URL [options]
-midgard-user status   --submission-id ID --kind deposit|withdrawal [options]
+midgard-user claim-payout (--submission-id ID | --withdrawal-event-id HEX) SEED [--dry-run]
+midgard-user status   (--submission-id ID --kind deposit|withdrawal | --list) [options]
+midgard-user config   init|show [options]
 midgard-user address  (--manifest PATH | --network NETWORK) SEED [--json]
 midgard-user balance  --node-endpoint URL (--address ADDR | SEED) [--json]
 midgard-user send     --node-endpoint URL --to ADDR --lovelace N SEED [--wait] [--json]
@@ -37,7 +39,20 @@ signs and submits an ordinary L2 transfer (`--asset` adds native assets;
 `--submit-endpoint` names another `/submit`), and with `--wait` polls
 `/tx-status` until the node accepts or commits it. These three keep no record.
 
-`status` only reads. It prints the recorded attempts, each transaction's L1
+`claim-payout` funds an initialized withdrawal payout from the reserve and
+concludes it, for anyone, without the operator's database. It takes the
+withdrawal's `--submission-id` (the event id comes from the local record) or
+`--withdrawal-event-id`; `--dry-run` prints the payout's phase and the funding
+still owed without submitting.
+
+`config init` saves non-secret defaults (manifest, L1 provider, node endpoint,
+record directory and where the seed phrase is kept) to
+`~/.midgard/user-context.json`, or the file `--context` or
+`MIDGARD_USER_CONTEXT` names; later commands read them, and an explicit option
+or its environment variable wins. `config show` prints the file.
+
+`status` only reads. `--list` prints every recorded submission without
+contacting L1. Otherwise it prints the recorded attempts, each transaction's L1
 status, the indexer's slot and one of four verdicts:
 
 - `confirmed`: a recorded transaction is on chain;
@@ -49,7 +64,7 @@ status, the indexer's slot and one of four verdicts:
 
 | Option                       | Environment fallback           | Meaning                                            |
 | ---------------------------- | ------------------------------ | -------------------------------------------------- |
-| `--submission-id <id>`       |                                | 1 to 128 characters; names the request             |
+| `--submission-id <id>`       |                                | 1 to 128 characters; names the request (see below) |
 | `--manifest <path>`          | `MIDGARD_DEPLOYMENT_MANIFEST`  | the deployment manifest (its identity is checked)  |
 | `--l1 kupmios\|blockfrost`   | `L1_ACCESS`                    | which indexer to use                               |
 | `--kupo-url`, `--ogmios-url` | `L1_KUPO_URL`, `L1_OGMIOS_URL` | Kupmios endpoints                                  |
@@ -58,7 +73,9 @@ status, the indexer's slot and one of four verdicts:
 | `--record-dir <path>`        | `MIDGARD_USER_RECORD_DIR`      | record root, default `~/.midgard/user-submissions` |
 | `--json`                     |                                | print the result as one JSON object                |
 
-The L1 network and slot mapping come from the manifest.
+The L1 network and slot mapping come from the manifest. `deposit` and
+`withdraw` generate a submission id and print it when `--submission-id` is
+omitted; pass that id to resume the request.
 
 ### Wallet and time options (`deposit`, `withdraw`)
 
@@ -100,7 +117,7 @@ follows the landed deposit and waits again.
 | ----------------------------- | ---------------------------------------------------------------- |
 | `--l2-out-ref <txHash#index>` | the L2 output to withdraw                                        |
 | `--all`                       | withdraw every committed output at the wallet's address instead  |
-| `--max <n>`                   | with `--all`, withdraw at most this many outputs                 |
+| `--select-lovelace <n>`       | withdraw the smallest committed output holding at least `<n>`    |
 | `--l1-address <address>`      | the L1 payout address                                            |
 | `--l1-datum <cbor>`           | Plutus data CBOR for the payout                                  |
 | `--refund-address <address>`  | where a refused withdrawal's ADA returns; default `--l1-address` |
