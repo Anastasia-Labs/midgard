@@ -218,8 +218,7 @@ describe("public protocol deployment recipes", () => {
 
   // The on-chain scripts trust their availability parameters, so these
   // builders are the only place a bad geometry or fee reserve is refused.
-  // The boundaries are the ones the Aiken `parameters_are_canonical_v1`
-  // tests pinned: under the candidate geometry a full response costs 4,800
+  // Under the candidate geometry a full response costs 4,800
   // publications, so a 10,000 ADA challenger bond funds a 2,081,416 publication
   // fee and not 2,081,417, and with 500,000 fees the bond floor is exactly
   // 2,409,200,000.
