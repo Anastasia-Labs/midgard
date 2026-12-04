@@ -57,7 +57,8 @@ implementations, and the LaTeX technical specification in a single repository.
 Prerequisites: Git, Nix, Docker with Compose v2, Node.js 22.16 or later and
 pnpm (the workspace pins `pnpm@11.18.0`). Aiken needs no separate install:
 `scripts/aiken` builds and runs the fork that `demo/flake.lock` pins.
-Commands run from the repository root.
+Commands run from the repository root. The root `Makefile` wraps the everyday
+ones; `make help` lists its targets.
 
 | Action                              | Command                                                                                           |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -76,7 +77,10 @@ Commands run from the repository root.
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
 | Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 22, built)   |
 | Run the Preprod stack               | `pnpm --dir demo --filter midgard-node-tools run e2e-stack`                                       |
-| Deposit, transfer, withdraw         | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw --help`                           |
+| Deposit, transfer, withdraw, claim  | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw\|claim-payout --help`             |
+| Fund a deployment's role wallets    | `node demo/midgard-node-tools/dist/index.js wallets:fund --help`                                  |
+| Inspect a deployment                | `node demo/mg-sequencer/dist/index.js inspect --help`                                             |
+| Tear down and reclaim its ADA       | `node demo/mg-sequencer/dist/index.js teardown --help`                                            |
 | Build the technical specification   | `make spec`, then open `technical-spec/midgard.pdf`                                               |
 
 `pnpm --dir demo deployment:build` also writes the `plutus.json.deployment.json`

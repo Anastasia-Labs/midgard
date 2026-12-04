@@ -39,7 +39,7 @@ help:
 	@echo "  make clean-all       Clean build outputs and demo/node_modules"
 	@echo ""
 	@echo "Test:"
-	@echo "  make test            Typecheck and run all workspace package test lanes"
+	@echo "  make test            Run every workspace package's tests, one package at a time"
 	@echo "  make test-unit       Run fast non-DB unit test packages (core, sdk, validation, mg-node, user-cli)"
 	@echo "  make test-pkg PKG=<dir-or-name> [FILE=<path>]  Run one package's tests (auto-starts test Postgres)"
 	@echo "  make test-emulator   Run emulator transaction-preparation tests"
