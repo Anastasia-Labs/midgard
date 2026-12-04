@@ -17,7 +17,6 @@ import {
   bufferEntry,
   computeDaPayloadRoots,
   expectedCounts,
-  expectedRoots,
   type PayloadCountSet,
   sortedEntries,
 } from "./da-payload.compute-da-payload-roots.js";
@@ -129,10 +128,8 @@ const memberSection = (
  */
 export const buildDaPayloadInsert = ({
   record,
-  recomputeRoots = false,
 }: {
   readonly record: PendingBlockFinalizationsDB.Record;
-  readonly recomputeRoots?: boolean;
 }): Effect.Effect<
   DaPayloadsDB.InsertInput,
   DatabaseError | MpfError,
@@ -200,9 +197,7 @@ export const buildDaPayloadInsert = ({
         validationTraces: memberSection(record.validationTraceMembers),
       },
     });
-    const roots = recomputeRoots
-      ? yield* computeDaPayloadRoots(payload)
-      : expectedRoots(record);
+    const roots = yield* computeDaPayloadRoots(payload);
     yield* verifyPayloadCommitments({ record, header, payload, roots });
     const payloadCbor = yield* encodeStoredDaPayload(payload);
     return {
