@@ -52,39 +52,31 @@ implementations, and the LaTeX technical specification in a single repository.
 - [Canonical V1 consensus profile](./docs/consensus-profile-v1.md): exact
   versions, feature gates, immutable size bounds, and enforcement ownership.
 
-## Build the On-Chain Code
+## Tasks
 
-The compiler is the Aiken fork locked as the `aiken` input of
-`demo/flake.nix`; the upstream version number alone does not identify it.
-`scripts/aiken` builds exactly that commit with nix and runs it. Build the
-demo/preprod environment:
+Prerequisites: Git, Nix, Docker with Compose v2, Node.js 22.16 or later and
+pnpm (the workspace pins `pnpm@11.18.0`). Aiken needs no separate install:
+`scripts/aiken` builds and runs the fork that `demo/flake.lock` pins.
+Commands run from the repository root.
 
-```sh
-pnpm --dir demo deployment:build preprod-testing
-```
+| Action                              | Command                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Set up a checkout or worktree       | `node scripts/contrib.mjs worktree setup [--package NAME]`                                        |
+| Check the local environment         | `node scripts/doctor.mjs`                                                                         |
+| Development shell                   | `nix develop ./demo`                                                                              |
+| Build every package / one package   | `pnpm --dir demo build` / `node scripts/contrib.mjs build --package NAME`                         |
+| Build the contracts (`plutus.json`) | `pnpm --dir demo deployment:build [PROFILE]` (default: the selected one)                          |
+| Build a native binary               | `node scripts/contrib.mjs native --package NAME`                                                  |
+| Test one file / one package         | `node scripts/contrib.mjs test --package NAME --file PATH` / `pnpm --dir demo --filter NAME test` |
+| Test every package                  | `pnpm --dir demo test`                                                                            |
+| Lint / format / typecheck           | `pnpm --dir demo lint` / `pnpm --dir demo format` / `pnpm --dir demo typecheck`                   |
+| Checks before pushing               | `node scripts/preflight.mjs`                                                                      |
+| Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
+| Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
+| Build the technical specification   | `make spec`, then open `technical-spec/midgard.pdf`                                               |
 
-It writes `onchain/aiken/plutus.json` and the `plutus.json.deployment.json`
-record the node checks; a plain `scripts/aiken build` writes no record.
-
-## Technical Specification
-
-Run:
-
-```sh
-make spec
-```
-
-Then open `technical-spec/midgard.pdf`.
-
-## Demo Packages
-
-The demo packages form one pnpm workspace under `demo/`:
-
-```sh
-cd demo
-pnpm install
-pnpm build
-```
+`pnpm --dir demo deployment:build` also writes the `plutus.json.deployment.json`
+record the node checks; a plain `scripts/aiken build` writes none.
 
 ## Contributor guidelines
 

@@ -2,6 +2,8 @@
 
 Read [AGENTS.md](AGENTS.md) for repository-wide engineering and verification
 requirements. Install the hooks once per clone with `bash .githooks/install`.
+The command for every repeated task (setup, build, tests, lint, format, devnet)
+is in the [README task table](README.md#tasks).
 Run the narrow checks for your changes and record the commands and outcomes
 in the pull request. For documentation changes, follow the
 [documentation policy](docs/DOCUMENTATION_POLICY.md).
