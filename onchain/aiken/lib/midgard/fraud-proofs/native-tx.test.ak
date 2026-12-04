@@ -13,7 +13,6 @@ use aiken/builtin
 use aiken/cbor
 use aiken/collection/list
 use aiken/crypto.{blake2b_256}
-use aiken/fuzz
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/compact.{
   decode_native_tx_compact_v1, encode_native_tx_body_compact,
@@ -95,45 +94,6 @@ const golden_core_reference_inputs_preimage_hash =
 const golden_core_empty_preimage_hash =
   #"45b0cfc220ceec5b7c1c62c4d4193d38e4eba48e8815729ce75f9c0ab0e4c1c0"
 
-fn sample_golden_core_native_full_tx_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_native_full_tx_cbor)
-}
-
-fn sample_golden_core_native_compact_tx_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_native_compact_tx_cbor)
-}
-
-fn sample_golden_core_native_compact_fixture(
-  _size: Int,
-) -> Fuzzer<Pair<NativeTxCompact, ByteArray>> {
-  fuzz.constant(
-    Pair(
-      decode_native_tx_compact_v1(golden_core_native_compact_tx_cbor),
-      golden_core_native_compact_tx_cbor,
-    ),
-  )
-}
-
-fn sample_golden_core_spend_inputs_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_spend_inputs_preimage_cbor)
-}
-
-fn sample_golden_core_reference_inputs_preimage_cbor(
-  _size: Int,
-) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_reference_inputs_preimage_cbor)
-}
-
-fn sample_golden_core_outputs_preimage_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_outputs_preimage_cbor)
-}
-
-fn sample_golden_core_empty_preimage_cbor(_size: Int) -> Fuzzer<ByteArray> {
-  fuzz.constant(golden_core_empty_preimage_cbor)
-}
-
 fn witness_field_order_transaction() -> MidgardTransaction {
   let empty_mint: Data = builtin.list_data([])
   MidgardTransaction {
@@ -182,102 +142,6 @@ fn witness_field_order_source(
     ),
     midgard_transaction_proof_source_v1(tx),
   )
-}
-
-bench golden_core_decode_midgard_transaction_bench(
-  tx_cbor: ByteArray via sample_golden_core_native_full_tx_cbor,
-) {
-  let decoded = decode_midgard_transaction_v1(tx_cbor)
-  and {
-    decoded.version == native_tx_version_v1,
-    list.length(decoded.body.inputs) == 1,
-    list.length(decoded.body.reference_inputs) == 1,
-    list.length(decoded.body.outputs) == 1,
-  }
-}
-
-bench golden_core_decode_native_tx_compact_bench(
-  compact_cbor: ByteArray via sample_golden_core_native_compact_tx_cbor,
-) {
-  let compact = decode_native_tx_compact_v1(compact_cbor)
-  compact.validity_code == 0
-}
-
-bench golden_core_verify_native_tx_compact_reencode_bench(
-  fixture: Pair<NativeTxCompact, ByteArray> via sample_golden_core_native_compact_fixture,
-) {
-  let Pair(compact, compact_cbor) = fixture
-  let verified = verify_native_tx_compact_v1(
-    golden_core_native_tx_id,
-    compact,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench golden_core_verify_native_tx_compact_cbor_bench(
-  compact_cbor: ByteArray via sample_golden_core_native_compact_tx_cbor,
-) {
-  let verified = verify_native_tx_compact_cbor_v1(
-    golden_core_native_tx_id,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench golden_core_decode_then_verify_native_tx_compact_reencode_bench(
-  compact_cbor: ByteArray via sample_golden_core_native_compact_tx_cbor,
-) {
-  let compact = decode_native_tx_compact_v1(compact_cbor)
-  let verified = verify_native_tx_compact_v1(
-    golden_core_native_tx_id,
-    compact,
-    compact_cbor,
-  )
-  verified.tx_compact.validity_code == Some(0)
-}
-
-bench golden_core_decode_spend_inputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_spend_inputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_inputs_preimage_cbor(preimage_cbor)) == 1
-}
-
-bench golden_core_decode_reference_inputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_reference_inputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_inputs_preimage_cbor(preimage_cbor)) == 1
-}
-
-bench golden_core_decode_outputs_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_outputs_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_outputs_preimage_cbor(preimage_cbor)) == 1
-}
-
-bench golden_core_decode_empty_mint_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_empty_preimage_cbor,
-) {
-  let empty_mint: Data = builtin.list_data([])
-  decode_midgard_tx_mint_preimage_cbor(preimage_cbor) == empty_mint
-}
-
-bench golden_core_decode_empty_address_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_empty_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_address_witnesses_preimage_cbor(preimage_cbor)) == 0
-}
-
-bench golden_core_decode_empty_script_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_empty_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_script_witnesses_preimage_cbor(preimage_cbor)) == 0
-}
-
-bench golden_core_decode_empty_redeemer_witnesses_preimage_bench(
-  preimage_cbor: ByteArray via sample_golden_core_empty_preimage_cbor,
-) {
-  list.length(decode_midgard_tx_redeemer_witnesses_preimage_cbor(preimage_cbor)) == 0
 }
 
 test encode_native_tx_compact_matches_node_cbor_shape() {
