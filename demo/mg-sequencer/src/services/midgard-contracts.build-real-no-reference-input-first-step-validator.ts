@@ -13,7 +13,17 @@ import { loadRealBlueprint } from "./midgard-contracts.load-reference-script-aut
  */
 export const buildRealStateQueueValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    | "hubOracle"
+    | "correctionLock"
+    | "activeOperators"
+    | "retiredOperators"
+    | "scheduler"
+    | "fraudProof"
+    | "settlement"
+    | "daVerifier"
+  >,
   referenceScriptAuthPolicyId: string,
   l1SlotConfig: L1SlotConfig,
   availabilityChallengePolicyId: string | null,
@@ -58,7 +68,7 @@ export const buildRealCorrectionLockValidator = (
  */
 export const buildRealRegisteredOperatorsValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "retiredOperators">,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -79,7 +89,13 @@ export const buildRealRegisteredOperatorsValidator = (
  */
 export const buildRealActiveOperatorsValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    | "hubOracle"
+    | "registeredOperators"
+    | "retiredOperators"
+    | "fraudProofContracts"
+  >,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -100,7 +116,7 @@ export const buildRealActiveOperatorsValidator = (
  */
 export const buildRealRetiredOperatorsValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "fraudProofContracts">,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -121,7 +137,10 @@ export const buildRealRetiredOperatorsValidator = (
  */
 export const buildRealSchedulerValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    "activeOperators" | "hubOracle" | "registeredOperators"
+  >,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -179,7 +198,7 @@ export const buildRealFieldGrammarCertificateValidator = (
 
 export const buildRealSettlementValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<SDK.MidgardValidators, "hubOracle">,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -193,7 +212,7 @@ export const buildRealSettlementValidator = (
 
 export const buildRealReserveValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<SDK.MidgardValidators, "hubOracle">,
 ): Effect.Effect<SDK.SpendingValidator & SDK.WithdrawalValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -207,7 +226,10 @@ export const buildRealReserveValidator = (
 
 export const buildRealPayoutValidator = (
   network: Network,
-  contracts: SDK.MidgardValidators,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    "hubOracle" | "deposit" | "withdrawal" | "eventHistory"
+  >,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();

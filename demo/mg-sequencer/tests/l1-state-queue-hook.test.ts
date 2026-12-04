@@ -135,10 +135,7 @@ describe.each(["sqlite", "postgres"] as const)(
           inputs: [rootRef],
           outputs: [
             queueOutput(ROOT, rootDatum(GENESIS, firstHash)),
-            queueOutput(
-              PREFIX + firstHash,
-              nodeDatum(first, "Unattested", null),
-            ),
+            queueOutput(PREFIX + firstHash, nodeDatum(first, null, null)),
           ],
           nonce: nonce(),
         },
@@ -219,7 +216,7 @@ describe.each(["sqlite", "postgres"] as const)(
           outputs: [
             queueOutput(
               PREFIX + SDKStateQueue.stateQueueHeaderHash(orphan),
-              nodeDatum(orphan, "Unattested", null),
+              nodeDatum(orphan, null, null),
             ),
           ],
           nonce: nonce(),

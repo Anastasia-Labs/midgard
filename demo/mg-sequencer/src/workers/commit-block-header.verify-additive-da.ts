@@ -27,6 +27,7 @@ export const verifyAdditiveCommitDaFrame = (input: {
   readonly blockTimeMs: number;
   readonly proofValidationSlotConfig: L1SlotConfig;
   readonly daFrameInnerLimit: number;
+  readonly daFrameLimitBytes?: number;
   readonly notifyParent: NotifyCommitWorkerParent | undefined;
 }) =>
   Effect.gen(function* () {
@@ -90,7 +91,9 @@ export const verifyAdditiveCommitDaFrame = (input: {
         expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: nodeConfig.MIN_FEE_A,
         minFeeB: nodeConfig.MIN_FEE_B,
-        innerLimit: daFrameInnerLimit,
+        ...(input.daFrameLimitBytes === undefined
+          ? {}
+          : { maxFrameBytes: input.daFrameLimitBytes }),
       }).pipe(
         Effect.tapError((error) =>
           Effect.logError(String(error)).pipe(

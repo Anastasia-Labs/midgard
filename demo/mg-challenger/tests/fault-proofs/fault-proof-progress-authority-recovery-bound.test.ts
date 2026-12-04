@@ -78,13 +78,11 @@ const restartOver = async (count: number, state: Seeded) => {
         body: {
           category: "doubleSpend",
           headerHash,
-          // A marker an earlier release wrote, bound to its workflow
-          // record's digest: it still reads as a completion.
           ...(state === "marked"
             ? {
                 marker: {
                   workflowId: `workflow-${headerHash}`,
-                  journalDigest: "ef".repeat(32),
+                  terminalTxHash: "ef".repeat(32),
                   confirmationDepth: BEYOND_RECOVERY,
                   recoveryDepth: K.toString(),
                 },

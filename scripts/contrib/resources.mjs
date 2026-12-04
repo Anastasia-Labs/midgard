@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -19,6 +20,45 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { atomicJson, json, sha256 } from "./files.mjs";
 
+const HAS_PROC = existsSync("/proc/self/stat");
+
+let cachedPortableBootId;
+const portableBootId = () => {
+  if (cachedPortableBootId !== undefined) return cachedPortableBootId;
+  const sysctl = spawnSync("sysctl", ["-n", "kern.boottime"], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  const seed =
+    sysctl.status === 0 && sysctl.stdout.trim()
+      ? sysctl.stdout.trim()
+      : `${process.platform}:${Math.floor(Date.now() / 60_000)}`;
+  const hex = sha256(seed).slice(0, 32);
+  cachedPortableBootId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  return cachedPortableBootId;
+};
+
+const portableProcessIdentity = (pid) => {
+  const probe = spawnSync("ps", ["-o", "ppid=,pgid=,state=,lstart=", "-p", String(pid)], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  if (probe.error || probe.status !== 0) return undefined;
+  const line = probe.stdout.trim();
+  if (!line) return undefined;
+  const match = /^(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/u.exec(line);
+  if (!match) return undefined;
+  return {
+    pid,
+    start: match[4].trim().replace(/\s+/gu, " "),
+    parent: Number(match[1]),
+    boot: portableBootId(),
+    namespace: "host",
+    state: match[3][0] ?? "R",
+    group: Number(match[2]),
+  };
+};
+
 export const resourceDirectory = () => {
   const directory = resolve(
     tmpdir(),
@@ -38,6 +78,7 @@ export const resourceDirectory = () => {
 };
 
 export const processIdentity = (pid = process.pid) => {
+  if (!HAS_PROC) return portableProcessIdentity(pid);
   try {
     // Linux stat comm may contain spaces or parentheses; fields start after
     // the LAST ')'. starttime is field 22, ppid field 4.
@@ -103,6 +144,19 @@ const groupsState = (directory, ownerToken) => {
     )
       return "unknown";
     if (group.boot !== self.boot) continue;
+    if (!HAS_PROC) {
+      const ps = spawnSync("ps", ["-axo", "pgid=,stat="], {
+        encoding: "utf8",
+        timeout: 5_000,
+      });
+      if (ps.error || ps.status !== 0) return "unknown";
+      for (const row of ps.stdout.split("\n")) {
+        const match = /^\s*(\d+)\s+(\S+)/u.exec(row);
+        if (match && Number(match[1]) === group.pid && match[2][0] !== "Z")
+          return "owned";
+      }
+      continue;
+    }
     for (const pid of readdirSync("/proc").filter((name) =>
       /^\d+$/u.test(name),
     )) {
@@ -125,7 +179,9 @@ const ownerState = (record, directory) => {
     !owner ||
     !Number.isSafeInteger(owner.pid) ||
     owner.pid <= 0 ||
-    !/^\d+$/u.test(owner.start ?? "") ||
+    typeof owner.start !== "string" ||
+    owner.start.length === 0 ||
+    (HAS_PROC && !/^\d+$/u.test(owner.start)) ||
     !/^[a-f0-9-]{36}$/u.test(owner.boot ?? "")
   )
     return "unknown";
@@ -279,7 +335,7 @@ export const withResource = async (
 export const reclaimResource = (resource) => {
   const directory = resolve(resourceDirectory(), `${sha256(resource)}.lease`);
   const descriptor = openSync(directory, "r");
-  const bound = `/proc/self/fd/${descriptor}`;
+  const bound = HAS_PROC ? `/proc/self/fd/${descriptor}` : directory;
   try {
     const owner = json(resolve(bound, "owner.json"));
     const state = ownerState(owner, bound);

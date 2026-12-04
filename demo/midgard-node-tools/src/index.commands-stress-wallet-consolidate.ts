@@ -12,6 +12,7 @@ import {
   DEFAULT_WALLET_SEED_ENV,
   defaultMidgardNodeEndpoint,
   fetchNodeTxStatus,
+  fetchNodeUtxosByAddress,
   type ResolvedWalletSeedPhrase,
   resolveWalletSeedPhrase,
 } from "mg-sequencer/commands/command-utils";
@@ -37,8 +38,12 @@ export const registerStressWalletConsolidateCommand = (
     )
     .option(
       "--endpoint <url>",
-      "Midgard node endpoint used for /submit, /tx-status, and /utxos",
+      "Midgard sequencer endpoint used for /submit and /readyz",
       defaultMidgardNodeEndpoint(),
+    )
+    .option(
+      "--read-endpoint <url>",
+      "mg-node endpoint used for /tx-status and /utxos (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option("--start-index <index>", "First wallet index to use", "1")
     .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
@@ -97,6 +102,7 @@ export const registerStressWalletConsolidateCommand = (
         readonly count: string;
         readonly treasuryWalletSeedPhraseEnv: string;
         readonly endpoint: string;
+        readonly readEndpoint?: string;
         readonly startIndex: string;
         readonly outDir: string;
         readonly envPrefix: string;
@@ -208,6 +214,10 @@ export const registerStressWalletConsolidateCommand = (
                         lovelace: lovelace.toString(10),
                         assetSpecs: [],
                         nodeEndpoint: options.endpoint,
+                        readEndpoint:
+                          options.readEndpoint ??
+                          process.env.MIDGARD_READ_URL ??
+                          options.endpoint,
                         submitRequestTimeoutMs:
                           StressWalletsCommand.parseStressWalletCount(
                             options.requestTimeoutMs,
@@ -271,9 +281,24 @@ export const registerStressWalletConsolidateCommand = (
                       status: submitted.status,
                     };
                   },
-                  fetchTxStatus: (nodeEndpoint, txHash) =>
+                  fetchUtxos: (_nodeEndpoint, address) =>
+                    fetchNodeUtxosByAddress(
+                      options.readEndpoint ??
+                        process.env.MIDGARD_READ_URL ??
+                        options.endpoint,
+                      address,
+                      {
+                        timeoutMs: StressWalletsCommand.parseStressWalletCount(
+                          options.requestTimeoutMs,
+                          "--request-timeout-ms",
+                        ),
+                      },
+                    ),
+                  fetchTxStatus: (_nodeEndpoint, txHash) =>
                     fetchNodeTxStatus(
-                      nodeEndpoint,
+                      options.readEndpoint ??
+                        process.env.MIDGARD_READ_URL ??
+                        options.endpoint,
                       txHash,
                       StressWalletsCommand.parseStressWalletCount(
                         options.requestTimeoutMs,

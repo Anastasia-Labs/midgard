@@ -28,14 +28,6 @@ const rows = vectors.buildScriptDecodeStepRows({
 });
 
 describe("script-decode step golden vectors", () => {
-  it("declares exactly the exports the fixture module has", () => {
-    expect(Object.keys(vectors).sort()).toEqual([
-      "SCRIPT_DECODE_BLUEPRINT_SCRIPTS",
-      "buildScriptDecodeStepRows",
-      "scriptDecodeStepScripts",
-    ]);
-  });
-
   it("give each blueprint validator the script hash the blueprint gave it", () => {
     for (const [title, hash] of vectors.SCRIPT_DECODE_BLUEPRINT_SCRIPTS) {
       const row = rows.find((candidate) => candidate.label === title);

@@ -7,7 +7,6 @@ import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core/codec";
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -51,7 +50,6 @@ import {
   nativeOwnerBinarySha256,
 } from "./native-owner-binary.js";
 import { createOwnerService } from "./native-owner-ledger.js";
-import { makeTestNodeConfig } from "./test-node-config.js";
 
 /** Exact stored script bytes: one CBOR wrapper around a generated Flat term. */
 export const delayProgram = (nodes: number): Buffer => {
@@ -267,9 +265,6 @@ export const openNativeFrameFixture = async (
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
-        innerLimit: maxDaPayloadInnerBytes(
-          makeTestNodeConfig().MIDGARD_DA_PAYLOAD_ENVELOPE,
-        ),
       }),
     );
   return {

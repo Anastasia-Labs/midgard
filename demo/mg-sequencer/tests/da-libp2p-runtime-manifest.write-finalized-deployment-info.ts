@@ -29,11 +29,11 @@ import { afterEach } from "vitest";
 import { buildContractDeploymentInfoFromContracts } from "../src/commands/contract-deployment-info.build-contract-deployment-info-from-contracts.js";
 import { buildDeploymentManifest } from "../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import type { DeploymentManifestIdentityContext } from "../src/commands/contract-deployment-info.build-reference-script-out-ref-map.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import {
   buildFraudProofCatalogueDeploymentInfo,
   fraudProofsToIndexedValidators,
 } from "../src/transactions/initialization.atomic-protocol-init-reference-scripts-from-publications.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { TEST_AVAILABILITY_CHALLENGE } from "./helpers/availability-challenge.js";
 import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "./helpers/cardano-protocol-parameters.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";

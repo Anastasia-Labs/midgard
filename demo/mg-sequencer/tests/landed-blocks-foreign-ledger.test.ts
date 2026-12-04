@@ -149,7 +149,7 @@ describe("foreign landed blocks on the node's ledger store", () => {
       follower,
       confirmedState(rootHash, EMPTY_LEDGER_ROOT, 0n),
       [
-        { hash: parentHash, header: parentHeader, status: "Unattested" },
+        { hash: parentHash, header: parentHeader, status: null },
         { ...block, status: await attested(block.payload) },
       ],
     );

@@ -17,15 +17,19 @@ import { registerE2eCommands } from "./index.commands-e2e.js";
 import { registerStressCorpusCommands } from "./index.commands-stress-corpus.js";
 import { registerStressThroughputCommand } from "./index.commands-stress-throughput.js";
 import { registerStressWalletConsolidateCommand } from "./index.commands-stress-wallet-consolidate.js";
+import { registerStressWalletFanoutCommand } from "./index.commands-stress-wallet-fanout.js";
 import { registerStressWalletFundingCommands } from "./index.commands-stress-wallet-funding.js";
 import { registerStressWalletTerminalDrainCommand } from "./index.commands-stress-wallet-terminal-drain.js";
+import { registerWalletsFundCommand } from "./index.commands-wallets-fund.js";
 
 registerStressWalletFundingCommands(program);
+registerStressWalletFanoutCommand(program);
 registerStressWalletConsolidateCommand(program);
 registerStressWalletTerminalDrainCommand(program);
 registerStressCorpusCommands(program);
 registerStressThroughputCommand(program);
 registerE2eCommands(program);
 registerCelestiaDevnetCommands(program);
+registerWalletsFundCommand(program);
 
 program.parse(process.argv);

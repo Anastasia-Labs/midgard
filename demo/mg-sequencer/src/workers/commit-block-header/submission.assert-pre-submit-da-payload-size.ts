@@ -1,13 +1,17 @@
 import {
   daPayloadFramePressureStage,
+  maxDaPayloadInnerBytes,
   projectDaPayloadSizes,
 } from "@al-ft/midgard-core/da-payload-sizing";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import type { DaPublisher } from "@al-ft/midgard-da";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
+import {
+  resolveMaxDaEnvelopeBytes,
+  resolveSequencerDaPublisher,
+} from "../../da/da-backend.js";
 import {
   DepositsDB,
   ForcedTransactionsDB,
@@ -39,7 +43,6 @@ import {
   encodeStoredDaPayload,
 } from "./da-payload.build-da-payload-insert.js";
 import type { PayloadCountSet } from "./da-payload.compute-da-payload-roots.js";
-import { resolveCommitDaPublisher } from "./submission.resolve-commit-da-publisher.js";
 
 export type DaPayloadBlockContent = {
   readonly includedDepositEntries: readonly DepositsDB.Entry[];
@@ -212,34 +215,54 @@ const commitDaPayloadInnerBytes = ({
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
 
-/** Refuses a block whose inner DA payload exceeds `innerLimit`, the
- * configured DA backend's limit (`resolveCommitDaPublisher`). */
 export const assertPreSubmitDaPayloadSize = (
-  block: SizedBlock & { readonly innerLimit: number },
+  block: SizedBlock & {
+    readonly deploymentIdentity?: ContractDeploymentIdentityValue;
+    readonly maxFrameBytes?: number;
+  },
 ): Effect.Effect<number, DatabaseError, NodeConfig> =>
   Effect.gen(function* () {
-    const { headerHash, innerLimit } = block;
-    const envelopeMode = (yield* NodeConfig).MIDGARD_DA_PAYLOAD_ENVELOPE;
+    const { headerHash } = block;
+    const nodeConfig = yield* NodeConfig;
+    const envelopeMode = nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE;
+    const maxFrameBytes =
+      block.maxFrameBytes ??
+      resolveMaxDaEnvelopeBytes(block.deploymentIdentity, nodeConfig);
     const encodedBytes = commitDaPayloadInnerBytes(block);
     const projection = projectDaPayloadSizes(encodedBytes, envelopeMode);
-    const utilisation = (encodedBytes / innerLimit).toFixed(4);
-    if (encodedBytes > innerLimit) {
+    const effectiveInnerLimit = maxDaPayloadInnerBytes(
+      envelopeMode,
+      maxFrameBytes,
+    );
+    const utilisation = (encodedBytes / effectiveInnerLimit).toFixed(4);
+    const exceedsFrame = (innerBytes: number): boolean => {
+      const sizes = projectDaPayloadSizes(innerBytes, envelopeMode);
+      return (
+        innerBytes > effectiveInnerLimit ||
+        sizes.storedBytesUpperBound > maxFrameBytes ||
+        sizes.requestBytesUpperBound > maxFrameBytes
+      );
+    };
+    if (exceedsFrame(encodedBytes)) {
       return yield* Effect.fail(
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,
           message: DA_FRAME_REFUSAL_MESSAGE,
-          cause: `header_hash=${headerHash},envelope_mode=${envelopeMode},inner_bytes=${encodedBytes.toString()},stored_bytes_upper_bound=${projection.storedBytesUpperBound.toString()},effective_inner_limit=${innerLimit.toString()},frame_utilisation=${utilisation}`,
+          cause: `header_hash=${headerHash},envelope_mode=${envelopeMode},inner_bytes=${encodedBytes.toString()},stored_bytes_upper_bound=${projection.storedBytesUpperBound.toString()},request_bytes_upper_bound=${projection.requestBytesUpperBound.toString()},effective_inner_limit=${effectiveInnerLimit.toString()},max_frame_bytes=${maxFrameBytes.toString()},frame_utilisation=${utilisation}`,
         }),
       );
     }
     yield* Effect.logInfo(
-      `da_payload_pre_submit_inner_bytes=${encodedBytes.toString()} da_payload_stored_bytes_upper_bound=${projection.storedBytesUpperBound.toString()} da_payload_effective_inner_limit=${innerLimit.toString()} da_payload_envelope_mode=${envelopeMode} da_payload_frame_utilisation=${utilisation}`,
+      `da_payload_pre_submit_inner_bytes=${encodedBytes.toString()} da_payload_stored_bytes_upper_bound=${projection.storedBytesUpperBound.toString()} da_payload_request_bytes_upper_bound=${projection.requestBytesUpperBound.toString()} da_payload_effective_inner_limit=${effectiveInnerLimit.toString()} da_payload_envelope_mode=${envelopeMode} da_payload_frame_limit_bytes=${maxFrameBytes.toString()} da_payload_frame_utilisation=${utilisation}`,
     );
-    const pressureStage = daPayloadFramePressureStage(encodedBytes, innerLimit);
+    const pressureStage = daPayloadFramePressureStage(
+      encodedBytes,
+      effectiveInnerLimit,
+    );
     if (pressureStage > 0) {
-      const headroomBytes = innerLimit - encodedBytes;
+      const headroomBytes = effectiveInnerLimit - encodedBytes;
       yield* Effect.logWarning(
-        `da_payload_frame_pressure=high header_hash=${headerHash} da_payload_frame_utilisation=${utilisation} da_payload_pressure_stage_percent=${pressureStage.toString()} da_payload_pre_submit_inner_bytes=${encodedBytes.toString()} da_payload_effective_inner_limit=${innerLimit.toString()} da_payload_headroom_bytes=${headroomBytes.toString()}`,
+        `da_payload_frame_pressure=high header_hash=${headerHash} da_payload_frame_utilisation=${utilisation} da_payload_pressure_stage_percent=${pressureStage.toString()} da_payload_pre_submit_inner_bytes=${encodedBytes.toString()} da_payload_effective_inner_limit=${effectiveInnerLimit.toString()} da_payload_headroom_bytes=${headroomBytes.toString()}`,
       );
     }
     return encodedBytes;
@@ -364,7 +387,12 @@ export const assertCommitInputsWithinBlockEndTime = ({
 
 /** Encodes a block's canonical DA payload envelope and publishes its pre-commit DA proof. */
 export const publishCommitDaPayload = (input: {
-  readonly daPublisher: DaPublisher;
+  readonly contracts: Pick<
+    SDKCore.MidgardValidators,
+    "daParamsGovernor" | "daBondPool" | "daVerifier"
+  >;
+  readonly deploymentIdentity?: ContractDeploymentIdentityValue;
+  readonly hubOraclePolicyId?: string;
   readonly headerHash: string;
   readonly header: SDKCore.Header;
   readonly counts: PayloadCountSet;
@@ -375,18 +403,34 @@ export const publishCommitDaPayload = (input: {
     readonly daPayloadCbor: Buffer;
   },
   DatabaseError,
-  NodeConfig
+  Lucid | NodeConfig
 > =>
   Effect.gen(function* () {
+    const lucid = yield* Lucid;
     const daPayloadCbor = yield* commitDaPayloadCbor({
       headerHash: input.headerHash,
       header: input.header,
       counts: input.counts,
       sections: input.sections,
     });
+    const daPublisher = yield* Effect.tryPromise({
+      try: () =>
+        resolveSequencerDaPublisher({
+          contracts: input.contracts,
+          deploymentIdentity: input.deploymentIdentity,
+          hubOraclePolicyId: input.hubOraclePolicyId,
+          lucid: lucid.api,
+        }),
+      catch: (cause) =>
+        new DatabaseError({
+          table: PendingBlockFinalizationsDB.tableName,
+          message: "Failed to resolve DA publisher before commit",
+          cause,
+        }),
+    });
     const daCommitProof = yield* Effect.tryPromise({
       try: () =>
-        input.daPublisher.publish({
+        daPublisher.publish({
           headerHash: input.headerHash,
           payloadEnvelopeCbor: daPayloadCbor,
         }),
@@ -414,7 +458,6 @@ export const makePrepareDaCommitProof =
     readonly afterDaFrameAccepted?: Effect.Effect<void, HookErr>;
     readonly onDaFrameRefusal?: (
       error: DatabaseError,
-      innerLimit: number,
     ) => Effect.Effect<never, DatabaseError | FrameErr, FrameR>;
   }): PrepareDaCommitProofFn<
     DatabaseError | FrameErr | HookErr,
@@ -422,37 +465,32 @@ export const makePrepareDaCommitProof =
   > =>
   ({ headerHash, header, blockEndTimeMs }) =>
     Effect.gen(function* () {
-      const { daPublisher, innerLimit } =
-        yield* resolveCommitDaPublisher(input);
       const frameCheck = assertPreSubmitDaPayloadSize({
         headerHash,
         header,
         sections: input.sections,
-        innerLimit,
+        deploymentIdentity: input.deploymentIdentity,
       });
-      const { onDaFrameRefusal } = input;
-      yield* onDaFrameRefusal === undefined
+      yield* input.onDaFrameRefusal === undefined
         ? frameCheck
         : frameCheck.pipe(
-            Effect.catchTag("DatabaseError", (error) =>
-              onDaFrameRefusal(error, innerLimit),
-            ),
+            Effect.catchTag("DatabaseError", input.onDaFrameRefusal),
           );
       if (input.afterDaFrameAccepted !== undefined) {
         yield* input.afterDaFrameAccepted;
       }
       yield* assertCommitInputsWithinBlockEndTime({
         blockEndTimeMs,
-        ...(input.processedMempoolTxs === undefined
-          ? {}
-          : { processedMempoolTxs: input.processedMempoolTxs }),
+        processedMempoolTxs: input.processedMempoolTxs,
         includedDepositEntries: input.includedDepositEntries,
         includedForcedTransactionEntries:
           input.includedForcedTransactionEntries,
         includedWithdrawalEntries: input.includedWithdrawalEntries,
       });
       return yield* publishCommitDaPayload({
-        daPublisher,
+        contracts: input.contracts,
+        deploymentIdentity: input.deploymentIdentity,
+        hubOraclePolicyId: input.hubOraclePolicyId,
         headerHash,
         header,
         counts: input.counts,

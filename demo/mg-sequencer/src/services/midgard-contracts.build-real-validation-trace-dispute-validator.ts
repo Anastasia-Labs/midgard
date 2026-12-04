@@ -49,7 +49,10 @@ export const expectDerivedScriptHash = (
 
 export const buildRealFaultProofContracts = (
   network: Network,
-  contracts: SDKCore.MidgardValidators,
+  contracts: Pick<
+    SDKCore.MidgardValidators,
+    "hubOracle" | "fraudProofCatalogue" | "referenceScriptAuth"
+  >,
   computationThread: SDKCore.MintingValidator,
   fraudProof: SDKCore.AuthenticatedValidator,
   eventHistoryBounds: SDKUsers.EventHistoryPayloadBounds,

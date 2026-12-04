@@ -231,6 +231,14 @@ export type WatcherFaultProofApplication = Readonly<{
   assertStartupReady(
     invocation: WatcherFaultProofStartupInvocation,
   ): Promise<WatcherFaultProofStartupReadiness>;
+  /**
+   * Batch startup readiness over multiple categories sharing one deployment
+   * authority bind and memoized reference-script resolution (skipping repeated
+   * blueprint/manifest disk reads and duplicate L1 UTxO queries).
+   */
+  assertStartupReadyBatch?(
+    invocations: readonly WatcherFaultProofStartupInvocation[],
+  ): Promise<readonly WatcherFaultProofStartupReadiness[]>;
   /** Live state of the shared retained-DA transport, for operations status. */
   retainedDaTransportStatus(): WatcherRetainedDaTransportStatus;
   verifyCompleted(

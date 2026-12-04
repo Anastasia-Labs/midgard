@@ -34,17 +34,13 @@ export const MAX_OPEN_OBJECTIVES = 2_048;
 
 type WatcherProofObjectiveState = "open" | "completed" | "marked";
 
-/** A completion verified beyond rollback recovery. It binds the removal
- * transaction the chain shows; a row written before that binding names a
- * digest of the run's stored record instead (`journalDigest`) and counts as
- * a marker all the same. */
-export type WatcherProofCompletionMarker = Readonly<
-  {
-    workflowId: string;
-    confirmationDepth: number;
-    recoveryDepth: string;
-  } & ({ terminalTxHash: string } | { journalDigest: string })
->;
+/** A completion verified beyond rollback recovery, bound to its removal transaction. */
+export type WatcherProofCompletionMarker = Readonly<{
+  workflowId: string;
+  terminalTxHash: string;
+  confirmationDepth: number;
+  recoveryDepth: string;
+}>;
 
 /** The completion a marker records: the run's workflow, the removal
  * transaction the chain shows and that transaction's confirmation depth. */
@@ -173,11 +169,7 @@ const parseRow = (
     headerHash?: unknown;
     marker?: Partial<
       Record<
-        | "workflowId"
-        | "terminalTxHash"
-        | "journalDigest"
-        | "confirmationDepth"
-        | "recoveryDepth",
+        "workflowId" | "terminalTxHash" | "confirmationDepth" | "recoveryDepth",
         unknown
       >
     >;
@@ -192,8 +184,7 @@ const parseRow = (
     (state === "marked") !== (marker !== undefined) ||
     (marker !== undefined &&
       (typeof marker.workflowId !== "string" ||
-        (typeof marker.terminalTxHash !== "string") ===
-          (typeof marker.journalDigest !== "string") ||
+        typeof marker.terminalTxHash !== "string" ||
         typeof marker.confirmationDepth !== "number" ||
         typeof marker.recoveryDepth !== "string"))
   )

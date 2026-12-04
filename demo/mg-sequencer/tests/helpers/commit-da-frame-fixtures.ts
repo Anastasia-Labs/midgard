@@ -241,7 +241,6 @@ export const preSubmit = (
               validationTraceCount: BigInt(txs.length),
             },
             sections,
-            innerLimit: maxDaPayloadInnerBytes(envelopeMode),
           }),
         ),
         Effect.provide(Logger.remove(Logger.defaultLogger)),

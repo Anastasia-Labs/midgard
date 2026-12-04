@@ -50,6 +50,11 @@ export type ReferenceScriptSweepOptions = {
   readonly maxInputsPerBatch?: number;
   readonly execute: boolean;
   readonly acknowledgeRetirement: boolean;
+  /**
+   * Explicitly permits sweeping the currently configured deployment's own
+   * reference scripts during full deployment teardown.
+   */
+  readonly allowLiveDeploymentTeardown?: boolean;
 };
 
 export type ReferenceScriptSweepSubmittedBatch = {
@@ -182,9 +187,16 @@ export const sweepRetiredReferenceScriptsProgram = ({
   IntentJournal
 > =>
   Effect.gen(function* () {
+    const effectiveLive: LiveReferenceScriptDeployment =
+      options.allowLiveDeploymentTeardown === true
+        ? { authPolicyId: "", targets: [] }
+        : live;
     const retiredAuthPolicyId = yield* Effect.try({
       try: () =>
-        assertRetiredPolicyIsNotLive(options.retiredAuthPolicyId, live),
+        assertRetiredPolicyIsNotLive(
+          options.retiredAuthPolicyId,
+          effectiveLive,
+        ),
       catch: refusalToError,
     });
     const returnAddress = yield* Effect.tryPromise({
@@ -219,7 +231,7 @@ export const sweepRetiredReferenceScriptsProgram = ({
             returnAddress,
             quarantineAddress,
             retiredAuthPolicyId,
-            live,
+            live: effectiveLive,
             limits,
             disposition: decideRetiredAuthPolicyDisposition({
               retiredAuthPolicyId,

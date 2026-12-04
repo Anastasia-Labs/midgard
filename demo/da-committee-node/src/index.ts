@@ -375,7 +375,7 @@ Usage:
   da-committee-node                              run API, pre-commit libp2p signing, and polling loop
 
 Required configuration follows demo/da-committee-node/docs/da-committee-node-architecture.md in the repository.
-Availability challenge response requires AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
+Availability challenge response requires DA_AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
 The committee reads L1 through its own chain follower on the local node:
 L1_ORIGIN, the native ledger (L1_NODE_SOCKET_PATH,
 L1_NODE_CONFIG_PATH and L1_NODE_TRANSPORT_BINARY_PATH) and

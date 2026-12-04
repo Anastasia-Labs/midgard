@@ -7,9 +7,6 @@ export const fetchConfig: SDKStateQueue.StateQueueFetchConfig = {
 };
 
 export const contracts = {
-  daAttestation: {
-    policyId: "22".repeat(28),
-  },
   stateQueue: {
     mintingScriptCBOR: "",
   },

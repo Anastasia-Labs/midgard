@@ -353,15 +353,13 @@ export const assertPostgresDecisionSignature = (
   signature: DaSignatureRecordV1 | undefined,
 ): void => {
   if (
-    (effect.effectKind === "signature_publish" &&
-      (signature === undefined ||
-        signature.deploymentFingerprint !== effect.deploymentFingerprint ||
-        signature.headerHash !== effect.headerHash ||
-        signature.signerIndex !== effect.signerIndex ||
-        signature.validation.stateQueueOutRef !== effect.stateQueueOutRef ||
-        signature.l1ChainPoint.slot !== effect.slot ||
-        signature.l1ChainPoint.blockHash !== effect.blockHash)) ||
-    (effect.effectKind === "l1_reconcile" && signature !== undefined)
+    signature === undefined ||
+    signature.deploymentFingerprint !== effect.deploymentFingerprint ||
+    signature.headerHash !== effect.headerHash ||
+    signature.signerIndex !== effect.signerIndex ||
+    signature.validation.stateQueueOutRef !== effect.stateQueueOutRef ||
+    signature.l1ChainPoint.slot !== effect.slot ||
+    signature.l1ChainPoint.blockHash !== effect.blockHash
   ) {
     throw new Error("decision outbox signature does not match effect identity");
   }

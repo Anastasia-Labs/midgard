@@ -12,6 +12,7 @@ import {
   DEFAULT_WALLET_SEED_ENV,
   defaultMidgardNodeEndpoint,
   fetchNodeTxStatus,
+  fetchNodeUtxosByAddress,
   type ResolvedWalletSeedPhrase,
   resolveWalletSeedPhrase,
 } from "mg-sequencer/commands/command-utils";
@@ -37,8 +38,12 @@ export const registerStressWalletTerminalDrainCommand = (
     )
     .option(
       "--endpoint <url>",
-      "Midgard node endpoint",
+      "Midgard sequencer endpoint used for /submit and /readyz",
       defaultMidgardNodeEndpoint(),
+    )
+    .option(
+      "--read-endpoint <url>",
+      "mg-node endpoint used for /tx-status and /utxos (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option("--start-index <index>", "First wallet index", "1")
     .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
@@ -93,6 +98,7 @@ export const registerStressWalletTerminalDrainCommand = (
         readonly count: string;
         readonly treasuryWalletSeedPhraseEnv: string;
         readonly endpoint: string;
+        readonly readEndpoint?: string;
         readonly startIndex: string;
         readonly outDir: string;
         readonly envPrefix: string;
@@ -208,7 +214,10 @@ export const registerStressWalletTerminalDrainCommand = (
                         return yield* SubmitL2Transfer.prepareL2TerminalDrainProgram(
                           {
                             destinationAddress: treasuryAddress,
-                            nodeEndpoint: options.endpoint,
+                            nodeEndpoint:
+                              options.readEndpoint ??
+                              process.env.MIDGARD_READ_URL ??
+                              options.endpoint,
                             requestTimeoutMs,
                             networkId: parsedNetwork === "Mainnet" ? 1n : 0n,
                             feeCap:
@@ -265,8 +274,22 @@ export const registerStressWalletTerminalDrainCommand = (
                     );
                     return { txHash: submitted.txId, status: submitted.status };
                   },
-                  fetchTxStatus: (nodeEndpoint, txHash) =>
-                    fetchNodeTxStatus(nodeEndpoint, txHash, requestTimeoutMs),
+                  fetchUtxos: (_nodeEndpoint, address) =>
+                    fetchNodeUtxosByAddress(
+                      options.readEndpoint ??
+                        process.env.MIDGARD_READ_URL ??
+                        options.endpoint,
+                      address,
+                      { timeoutMs: requestTimeoutMs },
+                    ),
+                  fetchTxStatus: (_nodeEndpoint, txHash) =>
+                    fetchNodeTxStatus(
+                      options.readEndpoint ??
+                        process.env.MIDGARD_READ_URL ??
+                        options.endpoint,
+                      txHash,
+                      requestTimeoutMs,
+                    ),
                 },
               );
             }).pipe(

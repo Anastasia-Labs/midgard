@@ -474,8 +474,11 @@ export const readProfiles = () =>
   );
 
 export const generateProfiles = async (selected, check = false) => {
+  const selectableProfiles = profileNames.filter(
+    (name) => !emulatorOnlyProfileNames.includes(name),
+  );
   if (!profileNames.includes(selected))
-    throw new Error(`Select one of: ${profileNames.join(", ")}`);
+    throw new Error(`Select one of: ${selectableProfiles.join(", ")}`);
   if (emulatorOnlyProfileNames.includes(selected))
     throw new Error(
       `${selected} is emulator-only; the interactive Vitest setup builds it separately`,
@@ -541,7 +544,7 @@ if (
   const [command, requested, ...extra] = process.argv.slice(2);
   const selected =
     requested ??
-    (command !== "generate"
+    (command === "check" || command === "build"
       ? readFileSync(
           resolve(
             root,
@@ -554,7 +557,7 @@ if (
       : undefined);
   if (!["generate", "check", "build"].includes(command) || extra.length)
     throw new Error(
-      "Usage: deployment-profiles.mjs <generate|check|build> [profile] (check and build default to the selected profile)",
+      "Usage: deployment-profiles.mjs <generate|check|build> [profile]",
     );
   const profile = await generateProfiles(selected, command === "check");
   if (command === "build") {

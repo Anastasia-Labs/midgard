@@ -68,7 +68,6 @@ vi.mock("../src/da/da-backend.js", async () => {
     ...actual,
     resolveSequencerDaPublisher: async () => ({
       scheme: "celestia-v1" as const,
-      maxPayloadInnerBytes: () => Number.MAX_SAFE_INTEGER,
       publish: async () => ({
         scheme: "celestia-v1" as const,
         daCommitment: Buffer.alloc(40, 1),

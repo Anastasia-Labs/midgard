@@ -152,7 +152,7 @@ const bench = async () => {
       const hash = SDK.stateQueueHeaderHash(header);
       const tail = queue.pop()!;
       const output = (link: string | null) =>
-        queueOutput(NODE_PREFIX + hash, nodeDatum(header, "Unattested", link));
+        queueOutput(NODE_PREFIX + hash, nodeDatum(header, null, link));
       const txHash = await send(
         [tail.outRef],
         [tail.output(hash), output(null)],

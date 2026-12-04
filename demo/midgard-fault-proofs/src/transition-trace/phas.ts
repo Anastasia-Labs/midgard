@@ -44,16 +44,13 @@ export const canonicalizeKeyValuePhasEntries = (
       value: Buffer.from(entry.value),
     }))
     .sort((left, right) => compareBuffer(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of sorted) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i - 1]!.key.equals(sorted[i]!.key)) {
       throw transitionTraceError(
         "invalidPayloadEntries",
-        `Cannot build PHAS root with duplicate key ${keyHex}`,
+        `Cannot build PHAS root with duplicate key ${sorted[i]!.key.toString("hex")}`,
       );
     }
-    seen.add(keyHex);
   }
   return sorted;
 };
@@ -68,19 +65,24 @@ const trieFromEntries = async (
     })),
   );
 
-// A committed root's trie is a pure function of its entries and is only ever
-// read (`prove`), so one trie serves every opening taken from the same root
-// object. Keying by the root object rather than by its hash keeps a root whose
-// entries do not open its hash failing exactly as it would have uncached.
-const triesByRoot = new WeakMap<KeyValuePhasRoot, Promise<Trie>>();
+// A committed root's trie is a pure function of its entries array and is only
+// ever read (`prove`), so one trie serves every opening taken from the same
+// entries array (including ephemeral `CountedRoot` views). Keying by entries
+// rather than by hash keeps a root whose entries do not open its hash failing
+// via the `verifiedRoot !== root.root` check below.
+const triesByEntries = new WeakMap<
+  readonly KeyValuePhasEntry[],
+  Promise<Trie>
+>();
 
 const trieForRoot = (root: KeyValuePhasRoot): Promise<Trie> => {
-  const known = triesByRoot.get(root);
+  const known = triesByEntries.get(root.entries);
   if (known !== undefined) return known;
   const built = trieFromEntries(root.entries);
-  triesByRoot.set(root, built);
+  triesByEntries.set(root.entries, built);
   built.catch(() => {
-    if (triesByRoot.get(root) === built) triesByRoot.delete(root);
+    if (triesByEntries.get(root.entries) === built)
+      triesByEntries.delete(root.entries);
   });
   return built;
 };
@@ -97,6 +99,7 @@ export const keyValuePhasRootWithCount = async (
     };
   }
   const trie = await trieFromEntries(canonical);
+  triesByEntries.set(canonical, Promise.resolve(trie));
   return {
     root: normalizeRoot(trie.hash),
     count: BigInt(canonical.length),

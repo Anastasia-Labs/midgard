@@ -1,5 +1,6 @@
 /**
- * `midgard-user withdraw`: withdraw one committed L2 output to L1.
+ * `midgard-user withdraw`: withdraw one committed L2 output to L1, or with
+ * `--all` every one at the wallet's address.
  *
  * The first run reads the output from the node: the node must serve this
  * deployment, the output must exist, its producing L2 transaction must be
@@ -7,10 +8,6 @@
  * its owner must be the signing wallet's key. The output's value is recorded
  * as CBOR in the intent, so a rerun rebuilds the identical signed body without
  * contacting the node.
- *
- * `--all` withdraws every output at the wallet's address whose producer has
- * committed, each under the submission id `<--submission-id>/<txHash#index>`,
- * so a rerun with the same --submission-id resumes each one.
  */
 import { decodeMidgardAddressText } from "@al-ft/midgard-core/codec";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
@@ -42,7 +39,9 @@ import {
 } from "./submission.js";
 
 export type WithdrawOptions = SubmitOptions & {
-  readonly l2OutRef: string;
+  readonly l2OutRef?: string;
+  readonly all?: boolean;
+  readonly selectLovelace?: string;
   readonly l1Address: string;
   readonly l1Datum?: string;
   readonly refundAddress?: string;
@@ -126,6 +125,11 @@ export const runWithdraw = async (
   deps: UserCliDeps,
 ): Promise<SDKUsers.UserSubmissionOutcome> => {
   const submissionId = parseSubmissionId(options.submissionId);
+  if (options.l2OutRef === undefined) {
+    return refuse(
+      "Pass --l2-out-ref <txHash#index>, --select-lovelace <n>, or --all.",
+    );
+  }
   const l2OutRef = parseL2OutRef(options.l2OutRef);
   const l1Datum = parseOptionalDataHex(options.l1Datum, "--l1-datum");
   const refundDatum = parseOptionalDataHex(
@@ -241,46 +245,89 @@ export const runWithdraw = async (
   );
 };
 
-export type WithdrawAllOptions = Omit<WithdrawOptions, "l2OutRef"> & {
-  readonly max?: string;
-};
+export type WithdrawBatchOutcome = Readonly<{
+  submissionId: string;
+  l2OutRef: string;
+  outcome: SDKUsers.UserSubmissionOutcome;
+}>;
 
-/** Withdraws the wallet's committed outputs, in out-ref order, at most
- * `--max` of them; resolves with each submission id and its outcome. */
-export const runWithdrawAll = async (
-  options: WithdrawAllOptions,
+/** Withdraws the output `--l2-out-ref` names, the smallest committed output
+ * at the wallet's address holding `--select-lovelace`, or with `--all` every
+ * committed output there, each as `<--submission-id>/<txHash#index>`. */
+export const runWithdrawSelection = async (
+  options: WithdrawOptions,
   deps: UserCliDeps,
-) => {
-  const submissionId = parseSubmissionId(options.submissionId);
-  // Each withdrawal's id is <id>/<txHash>#<index>, and the whole must fit 128.
-  if (submissionId.length > 57)
-    refuse("--submission-id must be at most 57 characters long with --all.");
-  const max =
-    options.max === undefined
-      ? Infinity
-      : /^[1-9]\d*$/u.test(options.max)
-        ? Number(options.max)
-        : refuse("--max must be a positive integer.");
+): Promise<readonly WithdrawBatchOutcome[]> => {
+  const modeCount =
+    (options.l2OutRef !== undefined ? 1 : 0) +
+    (options.all === true ? 1 : 0) +
+    (options.selectLovelace !== undefined ? 1 : 0);
+  if (modeCount !== 1) {
+    return refuse(
+      "Pass exactly one of --l2-out-ref <txHash#index>, --select-lovelace <n>, or --all.",
+    );
+  }
+  const baseSubmissionId = parseSubmissionId(options.submissionId);
+  if (options.l2OutRef !== undefined) {
+    const outcome = await runWithdraw(options, deps);
+    return [
+      {
+        submissionId: baseSubmissionId,
+        l2OutRef: options.l2OutRef,
+        outcome,
+      },
+    ];
+  }
+  // An --all withdrawal's id is <id>/<txHash>#<index>, so a rerun resumes each
+  // output whatever else has changed; the whole must fit 128 characters.
+  if (options.all === true && baseSubmissionId.length > 57)
+    return refuse(
+      "--submission-id must be at most 57 characters long with --all.",
+    );
+  const targetLovelace = parseOptionalLovelace(
+    options.selectLovelace,
+    "--select-lovelace",
+  );
   const deployment = await loadUserDeployment(manifestPathOf(options, deps));
   const wallet = walletOf(
     resolveSeedPhrase(seedSourceOf(options), deps.env),
     deployment.network,
   );
   const node = await deps.connectNode(options.nodeEndpoint);
-  const committed: string[] = [];
-  for (const { txHash, outputIndex } of await node.outRefsAt(wallet.address)) {
-    const status = await node.txStatus(txHash);
+  const eligible: { outRef: string; lovelace: bigint }[] = [];
+  for (const utxo of await node.utxosAt(wallet.address)) {
+    const status = await node.txStatus(utxo.txHash);
     if (status === "committed" || status === "not_found")
-      committed.push(`${txHash}#${outputIndex.toString()}`);
+      eligible.push({
+        outRef: `${utxo.txHash}#${utxo.outputIndex.toString()}`,
+        lovelace: utxo.assets.lovelace ?? 0n,
+      });
   }
-  const withdrawn = [];
-  for (const l2OutRef of committed.sort().slice(0, max)) {
-    const id = `${submissionId}/${l2OutRef}`;
-    const outcome = await runWithdraw(
-      { ...options, submissionId: id, l2OutRef },
-      deps,
+  if (eligible.length === 0)
+    return refuse(
+      `No committed L2 UTxOs found for ${wallet.address} on ${options.nodeEndpoint}.`,
     );
-    withdrawn.push({ submissionId: id, outcome });
+  eligible.sort((a, b) => (a.outRef < b.outRef ? -1 : 1));
+  const withdraw = async (submissionId: string, l2OutRef: string) => ({
+    submissionId,
+    l2OutRef,
+    outcome: await runWithdraw({ ...options, submissionId, l2OutRef }, deps),
+  });
+  if (targetLovelace !== undefined) {
+    // The smallest output that covers the amount.
+    const chosen = eligible
+      .filter((utxo) => utxo.lovelace >= targetLovelace)
+      .reduce<
+        (typeof eligible)[number] | undefined
+      >((best, utxo) => (best === undefined || utxo.lovelace < best.lovelace ? utxo : best), undefined);
+    if (chosen === undefined)
+      return refuse(
+        `No committed L2 UTxO for ${wallet.address} holds at least ${targetLovelace.toString()} lovelace.`,
+      );
+    return [await withdraw(baseSubmissionId, chosen.outRef)];
   }
-  return withdrawn;
+  const results: WithdrawBatchOutcome[] = [];
+  for (const { outRef } of eligible)
+    results.push(await withdraw(`${baseSubmissionId}/${outRef}`, outRef));
+  return results;
 };

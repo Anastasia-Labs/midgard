@@ -1,10 +1,8 @@
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
-import { InMemoryDaBackend } from "@al-ft/midgard-da";
 import { SqlClient } from "@effect/sql";
 import { Effect, Logger, Option } from "effect";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
 import { TxUtils as TxTable } from "../src/database/index.js";
 import { DatabaseError } from "../src/database/utils/common.js";
 import type { EntryWithTimeStamp } from "../src/database/utils/tx.js";
@@ -311,14 +309,6 @@ const runWorker = async (
 
 // About 900 KB of DA weight per transaction (see SYNTHETIC_TX_DA_BYTES).
 const HEAVY_TRANSFER: BlockShape = { descriptorBytes: 896_000 };
-
-// A committee-v1 backend accepts the whole V1 submit frame.
-beforeAll(() =>
-  setSequencerDaPublisherOverride(
-    new InMemoryDaBackend({ scheme: "committee-v1" }),
-  ),
-);
-afterAll(() => setSequencerDaPublisherOverride(undefined));
 
 describe("commit worker DA frame step-down", () => {
   it("keeps the commit clock current when catch-up removes normal transactions", async () => {

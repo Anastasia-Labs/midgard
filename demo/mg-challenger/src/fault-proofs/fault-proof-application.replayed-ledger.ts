@@ -79,13 +79,22 @@ export const classifyWatcherReplayedHeader = async ({
       ? undefined
       : await retainedDaOwner.createRuntime(watcherConfig);
   try {
+    const availability =
+      replayedLedger === undefined
+        ? undefined
+        : replayedLedger.daReader !== undefined
+          ? { binding: replayedLedger.daBinding }
+          : replayedLedger.availabilityAuthority === undefined
+            ? undefined
+            : {
+                binding: replayedLedger.daBinding,
+                authority: replayedLedger.availabilityAuthority,
+              };
     const replaySource = retainedPayloadReplaySource({
       ...(replayedLedger?.daReader === undefined
         ? {}
-        : {
-            daReader: replayedLedger.daReader,
-            availability: { binding: replayedLedger.daBinding },
-          }),
+        : { daReader: replayedLedger.daReader }),
+      ...(availability === undefined ? {} : { availability }),
       sources: retainedDa?.sources ?? [],
       retries: input.retries,
     });

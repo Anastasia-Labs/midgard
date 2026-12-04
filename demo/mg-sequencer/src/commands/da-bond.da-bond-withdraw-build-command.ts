@@ -54,8 +54,12 @@ export const daBondWithdrawBuildCommand = async (
   const label = `withdraw ${step}`;
   const feePayerKeyHash = paymentKeyHashOf(options.feeAddress, "--fee-address");
   const signers = parseSigners(options.signers);
-  if (step !== "complete" && (options.amount ?? options.to) !== undefined) {
-    throw new Error(`--amount and --to apply only to withdraw complete`);
+  if (
+    step !== "complete" &&
+    (options.amount ?? options.to ?? (options.max ? "max" : undefined)) !==
+      undefined
+  ) {
+    throw new Error(`--amount, --max and --to apply only to withdraw complete`);
   }
   if (step !== "begin" && options.validForMs !== undefined) {
     throw new Error(`--valid-for-ms applies only to withdraw begin`);
@@ -99,10 +103,33 @@ export const daBondWithdrawBuildCommand = async (
   } else if (step === "cancel") {
     program = SDKDa.buildCancelDaBondPoolWithdrawTxProgram(ctx.lucid, quorum);
   } else {
-    if (options.amount === undefined || options.to === undefined) {
-      throw new Error("withdraw complete needs both --amount and --to");
+    if (options.to === undefined) {
+      throw new Error(
+        "withdraw complete needs --to and either --amount or --max",
+      );
     }
-    amount = parseLovelace(options.amount, "--amount");
+    if (options.max && options.amount !== undefined) {
+      throw new Error(
+        "withdraw complete accepts either --amount or --max, not both",
+      );
+    }
+    if (!options.max && options.amount === undefined) {
+      throw new Error("withdraw complete needs either --amount or --max");
+    }
+    if (options.max) {
+      const backing = SDKDa.daBondPoolBacking({
+        lovelace: pool.utxo.assets.lovelace ?? 0n,
+        parameters: ctx.parameters,
+      });
+      if (backing <= 0n) {
+        throw new Error(
+          `Refusing withdraw complete --max: pool balance ${(pool.utxo.assets.lovelace ?? 0n).toString()} lovelace has no backing above the ${ctx.parameters.da_bond_pool_floor_lovelace.toString()} lovelace floor`,
+        );
+      }
+      amount = backing;
+    } else {
+      amount = parseLovelace(options.amount!, "--amount");
+    }
     destination = requireAddress(options.to, "--to");
     program = SDKDa.buildCompleteDaBondPoolWithdrawTxProgram(ctx.lucid, {
       ...quorum,

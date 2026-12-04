@@ -6,8 +6,6 @@ import { type Command } from "commander";
 import { Effect } from "effect";
 
 import {
-  parseL1AddressOption,
-  parsePositiveIntegerOption,
   provideOperatorTxServices,
   provideReferenceScriptDeploymentServices,
   runCliEffect,
@@ -19,12 +17,6 @@ import * as ContractDeploymentInfo from "./commands/contract-deployment-info.js"
 import * as DeploymentRunStateCommand from "./commands/deployment-run-state.js";
 import { canonicalSlotConfigForLucid } from "./lucid-time.js";
 import * as Services from "./services/index.js";
-import { stripOperatorWalletScriptRefsProgram } from "./transactions/operator-wallet-script-ref-strip.js";
-import {
-  liveReferenceScriptDeployment,
-  referenceScriptSweepLimitsFromProtocolParameters,
-} from "./transactions/reference-script-sweep.reference-script-fee.js";
-import { sweepRetiredReferenceScriptsProgram } from "./transactions/reference-script-sweep.sweep-retired-reference-scripts-program.js";
 import {
   ensureNodeRuntimeReferenceScriptsProgram,
   nodeRuntimeReferenceScriptTargets,
@@ -32,21 +24,7 @@ import {
   referenceScriptWalletStatusProgram,
 } from "./transactions/reference-scripts.js";
 
-/** The current protocol parameters as the sweep and strip batch limits. */
-const readBatchLimits = (lucidService: Services.Lucid) =>
-  Effect.tryPromise({
-    try: async () => {
-      const { snapshot } =
-        await ContractDeploymentInfo.cardanoProtocolParametersIdentityFromLedger(
-          ContractDeploymentInfo.ledgerProtocolParametersReader(lucidService),
-        );
-      return referenceScriptSweepLimitsFromProtocolParameters(snapshot);
-    },
-    catch: (cause) =>
-      new Error(`Failed to read current protocol parameters: ${String(cause)}`),
-  });
-
-/** Publishing, inspecting and sweeping the reference-script wallet. */
+/** Publishing and inspecting the reference-script wallet. */
 export const registerReferenceScriptCommands = (program: Command): void => {
   program
     .command("deploy-reference-script-node-runtime")
@@ -122,7 +100,6 @@ export const registerReferenceScriptCommands = (program: Command): void => {
             manifestOutputPath,
             existingManifest,
           };
-          const baseContracts = yield* Services.AlwaysSucceedsContract;
           // The scripts take the slot mapping Lucid reads through the L1
           // access, a named network's only when it equals its static one.
           const l1SlotConfig = yield* Effect.try({
@@ -137,7 +114,6 @@ export const registerReferenceScriptCommands = (program: Command): void => {
           const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
             Services.withRealStateQueueAndOperatorContracts(
               nodeConfig.NETWORK,
-              baseContracts,
               {
                 txHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
                 outputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
@@ -245,155 +221,6 @@ export const registerReferenceScriptCommands = (program: Command): void => {
             lucidService.referenceScriptsApi,
             lucidService.referenceScriptsAddress,
           );
-        }).pipe(tapJson()),
-      );
-
-      runCliEffect(mainEffect);
-    });
-
-  program
-    .command("sweep-reference-script-wallet")
-    .description(
-      "Reclaim the ADA in reference-script UTxOs of one retired auth policy, in confirmed batches; burns the retired tokens while the policy is satisfiable, otherwise quarantines them",
-    )
-    .requiredOption(
-      "--retired-auth-policy <policyId>",
-      "Reference-script auth policy of the retired deployment; only UTxOs carrying a reference script and a token of this policy are spent",
-    )
-    .option(
-      "--retired-auth-policy-script <cborHex>",
-      "Native script CBOR of the retired policy; lets the sweep burn its tokens while the policy is still satisfiable",
-    )
-    .option(
-      "--quarantine-address <address>",
-      "Receives the retired tokens with minimum ADA when they cannot be burned (default: the reference-script wallet address)",
-    )
-    .option(
-      "--max-reference-script-bytes-per-batch <bytes>",
-      "Lower the per-transaction reference-script byte budget (default: 90% of the protocol maximum)",
-      (value) =>
-        parsePositiveIntegerOption(
-          value,
-          "--max-reference-script-bytes-per-batch",
-        ),
-    )
-    .option(
-      "--execute",
-      "Submit the batches. Without this flag the command only prints the plan.",
-    )
-    .option(
-      "--i-am-retiring-reference-scripts",
-      "Required with --execute; confirms the retired policy's reference scripts are no longer live.",
-    )
-    .action(async (_args, options) => {
-      const opts = options.opts() as {
-        readonly retiredAuthPolicy: string;
-        readonly retiredAuthPolicyScript?: string;
-        readonly quarantineAddress?: string;
-        readonly maxReferenceScriptBytesPerBatch?: number;
-        readonly execute?: boolean;
-        readonly iAmRetiringReferenceScripts?: boolean;
-      };
-      const mainEffect = provideOperatorTxServices(
-        Effect.gen(function* () {
-          const nodeConfig = yield* Services.NodeConfig;
-          const contracts = yield* Services.MidgardContracts;
-          const lucidService = yield* Services.Lucid;
-          yield* lucidService.switchToReferenceScriptWallet;
-          const quarantineAddress = yield* Effect.try({
-            try: () =>
-              opts.quarantineAddress === undefined
-                ? undefined
-                : parseL1AddressOption(
-                    opts.quarantineAddress,
-                    "--quarantine-address",
-                    nodeConfig.NETWORK,
-                  ),
-            catch: (cause) =>
-              cause instanceof Error
-                ? cause
-                : new Error(
-                    `Failed to parse --quarantine-address: ${String(cause)}`,
-                  ),
-          });
-          const limits = yield* readBatchLimits(lucidService);
-          return yield* sweepRetiredReferenceScriptsProgram({
-            lucid: lucidService.referenceScriptsApi,
-            referenceScriptsAddress: lucidService.referenceScriptsAddress,
-            live: liveReferenceScriptDeployment(contracts),
-            limits,
-            options: {
-              retiredAuthPolicyId: opts.retiredAuthPolicy,
-              ...(opts.retiredAuthPolicyScript === undefined
-                ? {}
-                : {
-                    retiredAuthPolicyScript: {
-                      type: "Native" as const,
-                      script: opts.retiredAuthPolicyScript.trim().toLowerCase(),
-                    },
-                  }),
-              ...(quarantineAddress === undefined ? {} : { quarantineAddress }),
-              ...(opts.maxReferenceScriptBytesPerBatch === undefined
-                ? {}
-                : {
-                    maxReferenceScriptBytesPerBatch:
-                      opts.maxReferenceScriptBytesPerBatch,
-                  }),
-              execute: opts.execute === true,
-              acknowledgeRetirement: opts.iAmRetiringReferenceScripts === true,
-            },
-          });
-        }).pipe(tapJson()),
-      );
-
-      runCliEffect(mainEffect);
-    });
-
-  program
-    .command("strip-operator-wallet-script-refs")
-    .description(
-      "Spend every operator-wallet UTxO that carries a reference script back to the operator wallet without one, in confirmed batches; lovelace and tokens stay in the wallet, less the fees",
-    )
-    .option(
-      "--max-reference-script-bytes-per-batch <bytes>",
-      "Lower the per-transaction reference-script byte budget (default: 90% of the protocol maximum)",
-      (value) =>
-        parsePositiveIntegerOption(
-          value,
-          "--max-reference-script-bytes-per-batch",
-        ),
-    )
-    .option(
-      "--execute",
-      "Submit the batches. Without this flag the command only prints the plan.",
-    )
-    .action(async (_args, options) => {
-      const opts = options.opts() as {
-        readonly maxReferenceScriptBytesPerBatch?: number;
-        readonly execute?: boolean;
-      };
-      const mainEffect = provideOperatorTxServices(
-        Effect.gen(function* () {
-          const contracts = yield* Services.MidgardContracts;
-          const lucidService = yield* Services.Lucid;
-          yield* lucidService.switchToOperatorsMainWallet;
-          const limits = yield* readBatchLimits(lucidService);
-          return yield* stripOperatorWalletScriptRefsProgram({
-            lucid: lucidService.api,
-            contracts,
-            referenceScriptsWalletAddress:
-              lucidService.referenceScriptsWalletAddress,
-            limits,
-            options: {
-              execute: opts.execute === true,
-              ...(opts.maxReferenceScriptBytesPerBatch === undefined
-                ? {}
-                : {
-                    maxReferenceScriptBytesPerBatch:
-                      opts.maxReferenceScriptBytesPerBatch,
-                  }),
-            },
-          });
         }).pipe(tapJson()),
       );
 

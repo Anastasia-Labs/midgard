@@ -31,7 +31,7 @@ timing:
   dispute_max_validity_range_ms: 120000
   dispute_resolution_allowance_ms: 21600000
   operator_shift_ms: 3600000
-  registration_ms: 30
+  registration_ms: 30000
   # 3k/f slots + max validity range = 3*2160/0.05 s + 480 s = 129,600,000 +
   # 480,000 ms (36 h 8 min). A commit lands no earlier than one maximum
   # validity range before its header end time, so when the commit that

@@ -6,6 +6,7 @@ import { DepositsDB } from "../src/database/index.js";
 import { DatabaseError } from "../src/database/utils/common.js";
 import type { EntryWithTimeStamp } from "../src/database/utils/tx.js";
 import { COMMIT_REJECT_CODE_DA_OVERSIZE } from "../src/mpf/commit-rejection.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import { buildOnVerifiedCommitBaseProgram } from "../src/workers/commit-block-header.build-on-verified-base-program.js";
 import { databaseOperationsProgram } from "../src/workers/commit-block-header.database-operations-program.js";
 import {
@@ -66,7 +67,6 @@ vi.mock("../src/da/da-backend.js", async () => {
     ...actual,
     resolveSequencerDaPublisher: async () => ({
       scheme: "celestia-v1" as const,
-      maxPayloadInnerBytes: () => Number.MAX_SAFE_INTEGER,
       publish: async () => ({
         scheme: "celestia-v1" as const,
         daCommitment: Buffer.alloc(40, 1),
@@ -205,12 +205,12 @@ describe("exact DA frame refusal of a lone normal transaction", () => {
       expect(
         Effect.runSync(
           Effect.flip(
-            attributeDaFrameRefusal(refusal, LIMIT, {
+            attributeDaFrameRefusal(refusal, {
               processedMempoolTxs: block.txs,
               includedDepositEntries: block.deposits,
               includedForcedTransactionEntries: [],
               includedWithdrawalEntries: [],
-            }),
+            }).pipe(Effect.provideService(NodeConfig, makeTestNodeConfig())),
           ),
         ),
       ).toBe(refusal);

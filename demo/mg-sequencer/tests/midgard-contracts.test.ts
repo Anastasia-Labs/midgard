@@ -32,7 +32,6 @@ import { describe, expect, it as unitIt, vi } from "vitest";
 import { buildContractDeploymentInfoFromContracts } from "../src/commands/contract-deployment-info.build-contract-deployment-info-from-contracts.js";
 import { buildDeploymentManifest } from "../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import type { DeploymentManifestIdentityContext } from "../src/commands/contract-deployment-info.build-reference-script-out-ref-map.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import { assertDeploymentManifestMatchesConfig } from "../src/services/midgard-contracts.assert-deployment-manifest-matches-config.js";
 import { buildRealTxOrderContracts } from "../src/services/midgard-contracts.build-real-no-reference-input-first-step-validator.js";
 import {
@@ -44,6 +43,7 @@ import {
   buildFraudProofCatalogueDeploymentInfo,
   fraudProofsToIndexedValidators,
 } from "../src/transactions/initialization.atomic-protocol-init-reference-scripts-from-publications.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import {
   TEST_AVAILABILITY_CHALLENGE,
   TEST_AVAILABILITY_PARAMETERS,
@@ -108,7 +108,6 @@ describe("midgard contracts registry", () => {
       const placeholderContracts = yield* AlwaysSucceedsContract;
       const resolved = yield* withRealStateQueueAndOperatorContracts(
         "Preprod",
-        placeholderContracts,
         { ...oneShotOutRef },
         {
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
@@ -208,7 +207,6 @@ describe("midgard contracts registry", () => {
       const result = yield* Effect.either(
         withRealStateQueueAndOperatorContracts(
           "Preprod",
-          placeholderContracts,
           {
             txHash: "zz",
             outputIndex: -1,
@@ -303,22 +301,17 @@ describe("midgard contracts registry", () => {
         );
         await expect(
           Effect.runPromise(
-            withRealStateQueueAndOperatorContracts(
-              "Preprod",
-              contracts,
-              oneShotOutRef,
-              {
-                l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-                referenceScriptAuth: contracts.referenceScriptAuth,
-                availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
-                eventHistoryProtectionDurationMs: 2_000n,
-                eventHistoryBounds: {
-                  inlineLimitBytes: 512n,
-                  maxPayloadBytes: 5000n,
-                  maxPayloadNodes: 512n,
-                },
+            withRealStateQueueAndOperatorContracts("Preprod", oneShotOutRef, {
+              l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+              referenceScriptAuth: contracts.referenceScriptAuth,
+              availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
+              eventHistoryProtectionDurationMs: 2_000n,
+              eventHistoryBounds: {
+                inlineLimitBytes: 512n,
+                maxPayloadBytes: 5000n,
+                maxPayloadNodes: 512n,
               },
-            ),
+            }),
           ),
         ).rejects.toThrow(error);
       } finally {

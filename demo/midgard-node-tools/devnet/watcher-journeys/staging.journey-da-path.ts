@@ -56,10 +56,13 @@ export type JourneyDaPath = Readonly<{
   kind: "devnet" | "stack";
   /** Whose L2 outputs the drill's blocks spend. */
   ledgerOwnerSeedPhrase: string;
-  /** The block actor's committee keys, or its share of the scheduler. */
+  /**
+   * The block actor's committee keys, or its share of the scheduler and the
+   * stack committee's commit proofs.
+   */
   actorOptions: Pick<
     Parameters<typeof createPublishedWatcherBlockActor>[0],
-    "daSignerConfig" | "sharedScheduler"
+    "daSignerConfig" | "sharedScheduler" | "daCommitProof"
   >;
   /** The healthy predecessor a fresh staging extends. */
   resolvePredecessor(
@@ -156,6 +159,8 @@ export const journeyDaPath = async (
       // to the fault's commit, one shift of operator-2's holds the staging:
       // our node, which cannot commit in it, leaves the tail as read.
       actorOptions: {
+        daCommitProof: (block) =>
+          context.daProducer.commitProof(block, context.deployment),
         sharedScheduler: sharedShiftWork(
           task.stackShiftCoverMs({
             timing,

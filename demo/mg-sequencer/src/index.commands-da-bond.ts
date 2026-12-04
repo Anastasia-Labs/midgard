@@ -95,8 +95,15 @@ export const registerDaBondCommands = (program: Command): void => {
     }
     if (step === "complete") {
       command
-        .requiredOption("--amount <lovelace>", "Lovelace to withdraw")
-        .requiredOption("--to <bech32>", "Address that receives --amount");
+        .option("--amount <lovelace>", "Lovelace to withdraw (or pass --max)")
+        .option(
+          "--max",
+          "Withdraw all available pool backing above the protocol floor",
+        )
+        .requiredOption(
+          "--to <bech32>",
+          "Address that receives the withdrawal",
+        );
     }
     command.action(
       async (

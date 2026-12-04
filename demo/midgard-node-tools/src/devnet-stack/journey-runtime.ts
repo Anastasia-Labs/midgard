@@ -59,6 +59,7 @@ export {
 export class JourneyRuntime {
   readonly journal: Journal;
   readonly nodeUrl: string;
+  readonly readUrl: string;
   readonly deadlines: JourneyDeadlines;
   readonly wait: (ms: number) => Promise<void>;
   protected readonly logDir: string;
@@ -79,7 +80,9 @@ export class JourneyRuntime {
     options: JourneyOptions = {},
   ) {
     this.journal = new Journal(join(context.layout.journeyDir, "journey.json"));
-    this.nodeUrl = `http://127.0.0.1:${servicePorts(context.run).nodeHttp}`;
+    const ports = servicePorts(context.run);
+    this.nodeUrl = `http://127.0.0.1:${ports.nodeHttp}`;
+    this.readUrl = `http://127.0.0.1:${ports.mgNodeHttp}`;
     this.logDir = join(context.layout.journeyDir, "logs");
     this.deadlines = { ...DEFAULT_DEADLINES, ...options.deadlines };
     this.wait = options.sleep ?? sleep;

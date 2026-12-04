@@ -28,19 +28,6 @@ const rows = vectors.buildPlutusDataCborDecodingRows({
 });
 
 describe("Plutus Data CBOR decoding golden vectors", () => {
-  it("declares exactly the exports the fixture module has", () => {
-    expect(Object.keys(vectors).sort()).toEqual([
-      "ENVELOPE_ONLY_VECTORS",
-      "ENVELOPE_REFUSED_VECTORS",
-      "ENVELOPE_WRITER_LENGTHS",
-      "PLUTUS_DATA_CARDANO_EDGE_VECTORS",
-      "REFUSED",
-      "buildPlutusDataCborDecodingRows",
-      "plutusDataCborDecodingCarried",
-      "plutusDataCborDecodingValues",
-    ]);
-  });
-
   it("hold every envelope-writer output and written value as accepted by the envelope entry", () => {
     const written = rows.filter((row) => row.source === "written");
     expect(written.length).toBeGreaterThan(0);

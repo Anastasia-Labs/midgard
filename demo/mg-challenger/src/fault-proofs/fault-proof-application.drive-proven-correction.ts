@@ -1,13 +1,8 @@
-import { createHash } from "node:crypto";
-
 import { driveProvenCorrectionRemoval } from "@al-ft/midgard-fault-proofs/proven-correction-removal";
 
 import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
-import {
-  bindWatcherDeploymentAuthority,
-  readSecret,
-} from "./fault-proof-application.bind-watcher-deployment-authority.js";
+import { bindVerifiedProverAuthority } from "./fault-proof-application.bind-watcher-deployment-authority.js";
 import type {
   WatcherFaultProofApplication,
   WatcherFaultProofApplicationDependencies,
@@ -43,35 +38,21 @@ export const driveProvenCorrectionFrom =
   }): WatcherFaultProofApplication["driveProvenCorrection"] =>
   async ({ correction }) => {
     if (!isExecutable()) return Object.freeze({ kind: "observing" });
-    const [binding, secret] = await Promise.all([
-      bindWatcherDeploymentAuthority({
-        watcherConfig,
-        infrastructure,
-        l1,
-        dependencies,
-      }),
-      readSecret({
-        source: watcherConfig.proverWallet.keySource,
-        dependencies,
-        environment,
-        label: "watcher prover wallet",
-      }),
-    ]);
-    if (
-      createHash("sha256").update(binding.blueprintJson).digest("hex") !==
-      deploymentIdentity.blueprintHash
-    )
-      throw new Error("watcher blueprint differs from the verified deployment");
+    const { binding, signer } = await bindVerifiedProverAuthority({
+      watcherConfig,
+      infrastructure,
+      blueprintHash: deploymentIdentity.blueprintHash,
+      l1,
+      dependencies,
+      environment,
+    });
     return await driveProvenCorrectionRemoval({
       lucid: binding.lucid,
       blueprint: JSON.parse(binding.blueprintJson) as unknown,
       // Builders take the verified release, as every family workflow does.
       deploymentInfo: binding.manifest,
       network: watcherConfig.targetNetwork,
-      signer: dependencies.resolveSigner({
-        network: watcherConfig.targetNetwork,
-        secret,
-      }),
+      signer,
       stateQueueMutationLeaseCoordinator: dependencies.createLeaseCoordinator(),
       correction,
     });

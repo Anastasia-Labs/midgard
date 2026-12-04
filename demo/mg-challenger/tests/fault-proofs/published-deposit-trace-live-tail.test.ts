@@ -8,8 +8,10 @@ import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-
 import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { expect, it, vi } from "vitest";
 
-import { createPublishedWatcherBlockActor } from "../support/published-block-actor.create-published-watcher-block-actor.js";
-import type { PublishedWatcherBlock } from "../support/published-block-actor.is-unanswered-submission.js";
+import {
+  createPublishedWatcherBlockActor,
+  type PublishedCommitBlock,
+} from "../support/published-block-actor.create-published-watcher-block-actor.js";
 import { DEPOSIT_BLOCK_INTERVAL_MS } from "../support/published-deposit-trace.published-deposit-trace-checkpoint.js";
 import { stagePublishedDepositTrace } from "../support/published-deposit-trace.stage-published-deposit-trace.js";
 
@@ -118,8 +120,9 @@ it("stages the transition trace after a live queue tail", async () => {
   ]);
 }, 1_800_000);
 
-// On an attached stack the stack's own committee attests and the stack's own
-// node builds the honest successor; the trace never signs as the committee.
+// On an attached stack the stack's own committee signs each block's commit
+// proof and the stack's own node builds the honest successor; the trace never
+// signs as the committee.
 it("stages the transition trace on an attached stack through its committee", async () => {
   const { deployment, daSignerConfig, tail } = await liveQueue();
   const committee = await createPublishedWatcherBlockActor({
@@ -135,11 +138,10 @@ it("stages the transition trace on an attached stack through its committee", asy
     waitedUntil: number;
   }[] = [];
   const attachedStack = {
-    attest: async (block: PublishedWatcherBlock) => {
+    daCommitProof: async (block: PublishedCommitBlock) => {
       answered.push(block.headerHash);
-      return committee.attest(block);
+      return committee.daCommitProof(block);
     },
-    signDaCommit: committee.signDaCommit,
     // The trace's span under the emulator profile, and the wait below.
     shiftWorkMs:
       Number(SDK.MAX_EVENT_VALIDITY_RANGE_LENGTH_MS) +

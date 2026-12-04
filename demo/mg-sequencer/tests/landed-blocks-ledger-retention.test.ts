@@ -67,7 +67,7 @@ const chain = () => {
   const merged = [o, m].map((node, index) =>
     element(
       10 + index,
-      nodeDatum(node.header, "Unattested", null),
+      nodeDatum(node.header, null, null),
       NODE_PREFIX + node.hash,
       node.hash,
       node.header.endTime,

@@ -165,7 +165,7 @@ const seedQueue = () => {
         utxo(
           2,
           SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
-          nodeDatum(header, "Unattested", null),
+          nodeDatum(header, null, null),
         ),
       ],
       10,

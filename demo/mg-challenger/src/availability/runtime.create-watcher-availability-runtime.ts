@@ -1,7 +1,12 @@
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
-import { retainedDaPayloadCommitmentVerifier } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
-import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
-import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+import {
+  rememberingRetainedDaPayloadVerifier,
+  retainedDaPayloadCommitmentVerifier,
+} from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import {
+  assertWatcherStateQueueObservation,
+  type WatcherAuthenticatedStateQueueObservation,
+} from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   Lucid,
@@ -243,7 +248,9 @@ export const createWatcherAvailabilityRuntime = async (input: {
     headerHash: string,
     commitment: SDK.DaAvailabilityCommitment,
   ): Promise<boolean> => {
-    const verifyPayload = retainedDaPayloadCommitmentVerifier(commitment);
+    const verifyPayload = rememberingRetainedDaPayloadVerifier(
+      retainedDaPayloadCommitmentVerifier(commitment),
+    );
     for (const source of publicDa.sources) {
       const result = await source.fetchPayloadByHeaderHash(headerHash, {
         verifyPayload,
@@ -712,6 +719,12 @@ export const createWatcherAvailabilityRuntime = async (input: {
     serial = work.catch(() => undefined);
     return work;
   };
+  const stop = (markClosed: boolean) => {
+    generation += 1;
+    closeScopes();
+    if (markClosed) closed = true;
+    retry.cancel();
+  };
   return {
     reconcile,
     pendingAvailabilityHeaders: async (observation, merged) => {
@@ -753,32 +766,25 @@ export const createWatcherAvailabilityRuntime = async (input: {
           result.add(headerHash);
           continue;
         }
-        if (
-          current?.finalizedHeaders.some(
-            (header) => header.headerHash === headerHash,
-          )
-        )
+        if (current?.finalizedHeaders.some((h) => h.headerHash === headerHash))
           continue;
         // A newly included attestation can precede public DA propagation, so
         // classification waits until some source serves a copy. A bad copy
         // decides nothing: the classifier's own fetch verifies what it uses.
-        let unavailable = true;
+        let available = false;
         for (const source of publicDa.sources) {
-          const payload = await source.fetchPayloadByHeaderHash(headerHash);
-          if (payload.ok) {
-            unavailable = false;
+          if ((await source.fetchPayloadByHeaderHash(headerHash)).ok) {
+            available = true;
             break;
           }
         }
-        if (unavailable) result.add(headerHash);
+        if (!available) result.add(headerHash);
       }
       assertCurrentClassification();
       return result;
     },
     invalidateForRollback: () => {
-      generation += 1;
-      closeScopes();
-      retry.cancel();
+      stop(false);
       // Even a rollback through the finalized observation only rewinds it:
       // the next observation re-derives every intent, and reconciliation
       // rebroadcasts the same bytes of any confirmation the fork dropped.
@@ -786,12 +792,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
       pending = new Set();
       report = { phase: "waiting", pendingHeaders: [] };
     },
-    invalidateForShutdown: () => {
-      generation += 1;
-      closeScopes();
-      closed = true;
-      retry.cancel();
-    },
+    invalidateForShutdown: () => stop(true),
     status: () => ({
       ...report,
       ...(lastPool === undefined ? {} : { pool: lastPool }),
@@ -800,10 +801,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         : { poolReadFailure: lastPoolReadFailure }),
     }),
     close: async () => {
-      generation += 1;
-      closeScopes();
-      closed = true;
-      retry.cancel();
+      stop(true);
       await serial;
       l1PayloadBinding.close();
       await publicDa.close();

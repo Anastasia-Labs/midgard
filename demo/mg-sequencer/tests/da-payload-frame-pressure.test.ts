@@ -84,7 +84,6 @@ const assertSize = (
               totalEventCount: BigInt(deposits.length),
             },
             sections,
-            innerLimit: maxDaPayloadInnerBytes(envelopeMode),
           }),
         ),
         Effect.provideService(

@@ -20,13 +20,13 @@ import {
   createDeploymentRunState,
   writeDeploymentRunStateAtomic,
 } from "../src/e2e/run-state.parse-deployment-run-state.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import {
   buildFinalizedContractDeploymentInfo,
   ONE_SHOT_TX_HASH,
   TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
   testReferenceScriptAuthPolicy,
 } from "./contract-deployment-info.validator-hashes-by-path.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 
 const T: L1Origin = { slot: 4_200, blockHash: "ab".repeat(32) };

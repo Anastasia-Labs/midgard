@@ -206,7 +206,7 @@ const chainWithIntents = async (store: FactStore) => {
         ),
         queueOutput(
           SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + firstHash,
-          nodeDatum(first, "Unattested", null),
+          nodeDatum(first, null, null),
         ),
       ],
       nonce: chain.nonce(),

@@ -59,9 +59,10 @@ POSTGRES_USER: "midgard"
 POSTGRES_DB: "midgard"
 # The public runtime refuses fewer than 2 validation workers.
 VALIDATION_WORKER_POOL_SIZE: "4"
-# Other operators' node API base URLs (comma separated, at most 16). The node
-# sends them the L2 transactions it accepts so the operator holding the next
-# turn can commit them. Empty turns sharing off.
+# Other operators' sequencer libp2p multiaddrs (comma separated, at most 16,
+# each ending in /p2p/<peer id>). The node gossips accepted L2 transactions to
+# them so the operator holding the next turn can commit them. Empty turns
+# sharing off.
 L2_TX_PEERS: ""
 # Nodes asked, in order, for the ledger at the confirmed header when this node
 # has none yet: libp2p multiaddrs (comma separated), each ending in

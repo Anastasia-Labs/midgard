@@ -5,10 +5,17 @@
  * `txHash#outputIndex` outRef for use with `withdraw` or inspection.
  */
 import { type MidgardUtxo } from "@al-ft/lucid-midgard";
+import {
+  type L1SlotConfig,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
+import { type Assets, type Network, type UTxO } from "@lucid-evolution/lucid";
 
 import { type UserCliDeps } from "./deps.js";
+import { resolveL1Access } from "./l1-view.js";
 import { resolveL2Session } from "./l2.js";
-import { parseAddress, refuse } from "./options.js";
+import { loadUserDeployment } from "./manifest.js";
+import { parseAddress, parseNetwork, refuse } from "./options.js";
 import {
   hasSeedCliOptions,
   resolveSeedPhrase,
@@ -18,10 +25,17 @@ import {
 } from "./seed.js";
 
 export type BalanceOptions = SeedCliOptions & {
-  readonly nodeEndpoint: string;
+  readonly nodeEndpoint?: string;
   readonly address?: string;
   readonly network?: string;
   readonly manifest?: string;
+  readonly l1?: string;
+  readonly kupoUrl?: string;
+  readonly ogmiosUrl?: string;
+  readonly blockfrostUrl?: string;
+  readonly blockfrostProjectId?: string;
+  readonly l1Only?: boolean;
+  readonly l2Only?: boolean;
   readonly json?: boolean;
 };
 
@@ -33,12 +47,16 @@ export type BalanceUtxoSummary = {
   readonly assets: Readonly<Record<string, string>>;
 };
 
-export type BalanceResult = {
-  readonly address: string;
+export type LayerBalanceSummary = {
   readonly totalLovelace: string;
   readonly assets: Readonly<Record<string, string>>;
   readonly utxoCount: number;
   readonly utxos: readonly BalanceUtxoSummary[];
+};
+
+export type BalanceResult = LayerBalanceSummary & {
+  readonly address: string;
+  readonly l1?: LayerBalanceSummary;
 };
 
 const formatAda = (lovelace: bigint): string => {
@@ -47,17 +65,20 @@ const formatAda = (lovelace: bigint): string => {
   return `${whole.toString()}.${frac}`;
 };
 
-const summarizeUtxos = (
-  address: string,
-  utxos: readonly MidgardUtxo[],
-): BalanceResult => {
+const summarizeAssetsUtxos = (
+  utxos: readonly Readonly<{
+    txHash: string;
+    outputIndex: number;
+    assets: Readonly<Assets>;
+  }>[],
+): LayerBalanceSummary => {
   let totalLovelace = 0n;
   const totalAssets = new Map<string, bigint>();
   const summaries: BalanceUtxoSummary[] = utxos.map((utxo) => {
-    const lovelace = utxo.output.assets.lovelace ?? 0n;
+    const lovelace = utxo.assets.lovelace ?? 0n;
     totalLovelace += lovelace;
     const extraEntries: [string, string][] = [];
-    for (const [unit, amount] of Object.entries(utxo.output.assets).sort(
+    for (const [unit, amount] of Object.entries(utxo.assets).sort(
       ([left], [right]) => (left < right ? -1 : left > right ? 1 : 0),
     )) {
       if (unit === "lovelace") continue;
@@ -78,7 +99,6 @@ const summarizeUtxos = (
       .map(([unit, amount]) => [unit, amount.toString()]),
   );
   return {
-    address,
     totalLovelace: totalLovelace.toString(),
     assets: sortedAssets,
     utxoCount: summaries.length,
@@ -86,10 +106,18 @@ const summarizeUtxos = (
   };
 };
 
+const hasL1AccessConfigured = (
+  options: BalanceOptions,
+  env: UserCliDeps["env"],
+): boolean => (options.l1 ?? env.L1_ACCESS) !== undefined;
+
 export const runBalance = async (
   options: BalanceOptions,
   deps: UserCliDeps,
 ): Promise<BalanceResult> => {
+  if (options.l1Only && options.l2Only) {
+    refuse("Pass at most one of --l1-only or --l2-only.");
+  }
   const hasAddress = options.address !== undefined;
   const hasSeed = hasSeedCliOptions(options);
   if (hasAddress === hasSeed)
@@ -99,32 +127,107 @@ export const runBalance = async (
   const seedPhrase = hasSeed
     ? resolveSeedPhrase(seedSourceOf(options), deps.env)
     : undefined;
-  const { provider, network } = await resolveL2Session(options, deps);
-  const address =
-    options.address !== undefined
-      ? parseAddress(options.address, "--address", network)
-      : walletOf(seedPhrase!, network).address;
 
-  const utxos = await provider.getUtxos(address);
-  return summarizeUtxos(address, utxos);
+  const wantL2 = options.l1Only !== true;
+  const wantL1 =
+    options.l1Only === true ||
+    (options.l2Only !== true && hasL1AccessConfigured(options, deps.env));
+  if (!wantL1 && !options.nodeEndpoint) {
+    refuse(
+      "Pass --node-endpoint <url> for L2 balance, or configure --l1 with --l1-only for L1 balance.",
+    );
+  }
+
+  let network: Network;
+  let slotConfig: L1SlotConfig | undefined;
+  let l2Utxos: readonly MidgardUtxo[] = [];
+  let address: string;
+  const manifestPath = options.manifest ?? deps.env.MIDGARD_DEPLOYMENT_MANIFEST;
+  if (wantL2) {
+    const nodeEndpoint = options.nodeEndpoint;
+    if (!nodeEndpoint) {
+      return refuse(
+        "--node-endpoint <url> is required to read L2 balance (or pass --l1-only).",
+      );
+    }
+    const session = await resolveL2Session({ ...options, nodeEndpoint }, deps);
+    network = session.network;
+    address =
+      options.address !== undefined
+        ? parseAddress(options.address, "--address", network)
+        : walletOf(seedPhrase!, network).address;
+    l2Utxos = await session.provider.getUtxos(address);
+    if (wantL1 && manifestPath !== undefined) {
+      slotConfig = (await loadUserDeployment(manifestPath)).slotConfig;
+    }
+  } else {
+    if (manifestPath !== undefined) {
+      const deployment = await loadUserDeployment(manifestPath);
+      network =
+        options.network !== undefined
+          ? parseNetwork(options.network)
+          : deployment.network;
+      slotConfig = deployment.slotConfig;
+    } else {
+      network = parseNetwork(options.network ?? deps.env.NETWORK ?? "Preprod");
+    }
+    address =
+      options.address !== undefined
+        ? parseAddress(options.address, "--address", network)
+        : walletOf(seedPhrase!, network).address;
+  }
+
+  let l1Summary: LayerBalanceSummary | undefined;
+  if (wantL1) {
+    const resolvedSlotConfig =
+      slotConfig ??
+      (network === "Custom"
+        ? refuse(
+            "Reading L1 balance on a Custom network requires --manifest <path> for its L1 slot configuration.",
+          )
+        : NAMED_NETWORK_L1_SLOT_CONFIGS[network]);
+    const access = resolveL1Access(options, deps.env, network);
+    const view = await deps.openL1View({
+      access,
+      network,
+      slotConfig: resolvedSlotConfig,
+    });
+    const rawL1Utxos: readonly UTxO[] = await view.lucid.utxosAt(address);
+    l1Summary = summarizeAssetsUtxos(rawL1Utxos);
+  }
+
+  const l2Summary = summarizeAssetsUtxos(
+    l2Utxos.map((u) => ({
+      txHash: u.txHash,
+      outputIndex: u.outputIndex,
+      assets: u.output.assets,
+    })),
+  );
+  return {
+    address,
+    ...l2Summary,
+    ...(l1Summary === undefined ? {} : { l1: l1Summary }),
+  };
 };
 
-export const formatBalance = (result: BalanceResult): string => {
+const formatLayerLines = (
+  prefix: string,
+  summary: LayerBalanceSummary,
+): string[] => {
   const lines: string[] = [
-    `address: ${result.address}`,
-    `lovelace: ${result.totalLovelace} (${formatAda(BigInt(result.totalLovelace))} ADA)`,
+    `${prefix}lovelace: ${summary.totalLovelace} (${formatAda(BigInt(summary.totalLovelace))} ADA)`,
   ];
-  const assetEntries = Object.entries(result.assets);
+  const assetEntries = Object.entries(summary.assets);
   if (assetEntries.length > 0) {
-    lines.push("assets:");
+    lines.push(`${prefix}assets:`);
     for (const [unit, amount] of assetEntries)
       lines.push(`  ${unit}: ${amount}`);
   }
-  lines.push(`utxos (${result.utxoCount.toString()}):`);
-  if (result.utxos.length === 0) {
+  lines.push(`${prefix}utxos (${summary.utxoCount.toString()}):`);
+  if (summary.utxos.length === 0) {
     lines.push("  (none)");
   } else {
-    for (const utxo of result.utxos) {
+    for (const utxo of summary.utxos) {
       const extras = Object.entries(utxo.assets)
         .map(([unit, amount]) => `${amount} ${unit}`)
         .join(", ");
@@ -132,6 +235,16 @@ export const formatBalance = (result: BalanceResult): string => {
         `  ${utxo.outRef}  ${utxo.lovelace} lovelace${extras.length > 0 ? ` (+ ${extras})` : ""}`,
       );
     }
+  }
+  return lines;
+};
+
+export const formatBalance = (result: BalanceResult): string => {
+  const lines: string[] = [`address: ${result.address}`];
+  lines.push(...formatLayerLines("", result));
+  if (result.l1 !== undefined) {
+    lines.push("l1:");
+    lines.push(...formatLayerLines("  ", result.l1));
   }
   return `${lines.join("\n")}\n`;
 };

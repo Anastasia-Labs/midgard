@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { pinnedPnpm } from "./contrib/pnpm.mjs";
+
+if (process.env.MIDGARD_PNPM_NO_SHIM === "1") {
+  console.error("Refusing recursive scripts/bin/pnpm invocation");
+  process.exit(1);
+}
 
 // Select the project before Corepack resolves packageManager. This also works
 // for bare pnpm calls inside registered generator and nested build recipes.
@@ -20,7 +26,11 @@ while (args.length && args[0].startsWith("-")) {
     selected = true;
   } else break;
 }
-const child = spawn("corepack", ["pnpm", ...args], { cwd, stdio: "inherit" });
+const step = pinnedPnpm(cwd, args);
+const child = spawn(step.argv[0], step.argv.slice(1), {
+  cwd: step.cwd,
+  stdio: "inherit",
+});
 child.on("error", (error) => {
   console.error(error.message);
   process.exitCode = 1;

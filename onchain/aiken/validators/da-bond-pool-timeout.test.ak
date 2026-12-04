@@ -12,7 +12,7 @@
 ////   Spend(element A), Spend(element B) -> state_queue spend LinkedListMutation
 ////   Spend(pool)                       -> da_bond_pool.spend Slash
 ////   Spend(correction lock)            -> correction_lock spend Correct
-////   Mint(state queue)                 -> state_queue mint, constructor 5
+////   Mint(state queue)                 -> state_queue mint, constructor 4
 ////   Mint(availability)                -> availability_challenge.mint Timeout
 ////   Withdraw(availability timeout)    -> availability_challenge_yields.timeout
 ////   Withdraw(state-queue unavailable) -> state_queue_yields.remove_unavailable

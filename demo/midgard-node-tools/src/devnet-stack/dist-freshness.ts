@@ -96,6 +96,7 @@ export const runtimeDistTargets = (layout: Layout): DistTarget[] => {
       join(layout.nodeRoot, "src"),
     ]),
     pkg("mg-sequencer", "dist/index.js"),
+    pkg("mg-node", "dist/cli.js"),
     pkg("da-committee-node", "dist/index.js"),
     pkg("mg-challenger", "dist/cli.js"),
     pkg("midgard-mpf-native", "dist/index.js"),

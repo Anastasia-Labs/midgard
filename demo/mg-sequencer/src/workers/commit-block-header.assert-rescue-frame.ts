@@ -40,7 +40,7 @@ export const assertExactCommitRescueDaFrame = (input: {
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
-  readonly innerLimit: number;
+  readonly maxFrameBytes?: number;
 }) =>
   Effect.gen(function* () {
     if (input.parent === undefined)
@@ -115,7 +115,9 @@ export const assertExactCommitRescueDaFrame = (input: {
     return yield* assertPreSubmitDaPayloadSize({
       headerHash,
       header,
-      innerLimit: input.innerLimit,
+      ...(input.maxFrameBytes === undefined
+        ? {}
+        : { maxFrameBytes: input.maxFrameBytes }),
       sections: yield* commitDaPayloadSections({
         includedDepositEntries: built.includedDepositEntries,
         includedForcedTransactionEntries:

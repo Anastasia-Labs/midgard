@@ -37,6 +37,18 @@ Start a fresh checkout with:
 node scripts/contrib.mjs worktree setup
 ```
 
+The root `Makefile` wraps the everyday ones; `make help` lists them all:
+
+```sh
+make doctor          # check toolchain, hooks, and local test prerequisites
+make build           # build all TypeScript workspace packages
+make test            # run every workspace package's tests
+make test-aiken      # run on-chain Aiken tests via scripts/aiken
+make lint            # ESLint
+make fmt-check       # Prettier + Aiken formatting check
+make check           # run the full local preflight suite
+```
+
 ## Git hooks
 
 From the repository root, install the project's hooks once per clone:

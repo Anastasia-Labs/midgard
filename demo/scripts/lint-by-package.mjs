@@ -17,7 +17,14 @@ import { fileURLToPath } from "node:url";
 
 const demo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const eslint = join(demo, "node_modules", "eslint", "bin", "eslint.js");
-const skip = new Set(["node_modules", ".git"]);
+const skip = new Set([
+  "node_modules",
+  ".git",
+  "nix",
+  "patches",
+  "schemes",
+  "vendor",
+]);
 
 const entries = readdirSync(demo, { withFileTypes: true })
   .filter((entry) => !skip.has(entry.name))

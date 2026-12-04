@@ -120,7 +120,6 @@ export const registerOperatorCommands = (program: Command): void => {
 
   program
     .command("retire-operator")
-    .alias("deactivate-operator")
     .description(
       "Voluntarily retire the operator wallet: move its active node to the retired list with the full bond, advancing or rewinding the scheduler if it holds the shift",
     )
@@ -133,7 +132,6 @@ export const registerOperatorCommands = (program: Command): void => {
 
   program
     .command("recover-operator-bond")
-    .alias("unlock-operator")
     .description(
       "Burn the operator wallet's retired node and return the bond to the wallet; refused before the bond unlock time",
     )

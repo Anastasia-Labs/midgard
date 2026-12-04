@@ -379,24 +379,6 @@
     }
   },
   "midgard/no-cross-package-root": {
-    "da-committee-node/src/availability/factory.discover-availability-responder-challenges.ts": {
-      "reason": "Kept on the root because da-committee-node/tests/availability-responder-lagging-tip.test.ts and da-committee-node/tests/availability-responder-wall-ahead.test.ts stub buildPublishDaAvailabilityChunkTxProgram on the root entry together with a `signingCompleted` property the SDK does not export, and the stub reaches this module only through the root import. Narrowing waits on those tests being rewritten.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/availability-responder-lagging-tip.test.ts": {
-      "reason": "The test stubs buildPublishDaAvailabilityChunkTxProgram on the SDK root (vi.mock with a spread of the actual module) and adds a `signingCompleted` property the SDK does not export, which it reads back through the root namespace; a mock of the `/da` layer would carry that property only on the layer, so the test and the modules its stub reaches keep the root until the test is rewritten.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/availability-responder-wall-ahead.test.ts": {
-      "reason": "The test stubs buildPublishDaAvailabilityChunkTxProgram on the SDK root (vi.mock with a spread of the actual module) and adds a `signingCompleted` property the SDK does not export, which it reads back through the root namespace; a mock of the `/da` layer would carry that property only on the layer, so the test and the modules its stub reaches keep the root until the test is rewritten.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/src/block-replay.ts": {
-      "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, mg-sequencer/tests/foreign-block-import.replay-clock.test.ts stub replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
-      "sites": [
-        "import { replayValidationVerdictEvent } from \"@al-ft/midgard-validation\";"
-      ]
-    },
     "midgard-fault-proofs/src/validation-trace-dispute/claim-material.ts": {
       "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-claim-build-held.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts stub openValidationTraceV1 on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]

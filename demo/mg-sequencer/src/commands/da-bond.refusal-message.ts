@@ -144,6 +144,7 @@ export type DaBondWithdrawBuildOptions = Readonly<{
   buildUnsigned: string;
   validForMs?: string;
   amount?: string;
+  max?: boolean;
   to?: string;
 }>;
 

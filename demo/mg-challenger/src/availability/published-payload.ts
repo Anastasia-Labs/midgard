@@ -35,27 +35,50 @@ const decodeTransaction = (
   const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
   try {
     const outs = body.outputs();
-    const inputs = body.inputs();
-    return {
-      outputs: Array.from({ length: outs.len() }, (_, outputIndex) => {
-        const output = coreToTxOutput(outs.get(outputIndex));
-        // The ledger admits equivalent CBOR encodings. Re-encode the decoded
-        // Plutus Data before passing it to the SDK's canonical wire codecs.
+    try {
+      const inputs = body.inputs();
+      try {
         return {
-          ...output,
-          ...(output.datum == null
-            ? {}
-            : { datum: Data.to(Data.from(output.datum)) }),
-          txHash: transaction.txHash,
-          outputIndex,
+          outputs: Array.from({ length: outs.len() }, (_, outputIndex) => {
+            const rawOut = outs.get(outputIndex);
+            let output: ReturnType<typeof coreToTxOutput>;
+            try {
+              output = coreToTxOutput(rawOut);
+            } finally {
+              rawOut.free();
+            }
+            // The ledger admits equivalent CBOR encodings. Re-encode the decoded
+            // Plutus Data before passing it to the SDK's canonical wire codecs.
+            return {
+              ...output,
+              ...(output.datum == null
+                ? {}
+                : { datum: Data.to(Data.from(output.datum)) }),
+              txHash: transaction.txHash,
+              outputIndex,
+            };
+          }),
+          spent: Array.from({ length: inputs.len() }, (_, index) => {
+            const input = inputs.get(index);
+            try {
+              const txId = input.transaction_id();
+              try {
+                return `${txId.to_hex()}#${input.index().toString()}`;
+              } finally {
+                txId.free();
+              }
+            } finally {
+              input.free();
+            }
+          }),
+          ttl: body.ttl(),
         };
-      }),
-      spent: Array.from({ length: inputs.len() }, (_, index) => {
-        const input = inputs.get(index);
-        return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-      }),
-      ttl: body.ttl(),
-    };
+      } finally {
+        inputs.free();
+      }
+    } finally {
+      outs.free();
+    }
   } finally {
     body.free();
   }
@@ -165,16 +188,25 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
     },
     recordOutputOutRef: SDK.outputReferenceFromUTxO(opened.output),
   };
+  const trancheEntries = record.commitment.tranche_descriptors.map(
+    (descriptor) => ({
+      descriptor,
+      unit:
+        policy +
+        SDKDa.daAvailabilityTrancheAssetName({
+          challengeAssetName: record.challenge_asset_name,
+          trancheIndex: Number(descriptor.tranche_index),
+        }),
+    }),
+  );
+  const trancheHistories = await Promise.all(
+    trancheEntries.map(({ unit }) => input.readHistory(unit)),
+  );
   const tranches: SDKDa.DaAvailabilityTrancheEvidence[] = [];
-  for (const descriptor of record.commitment.tranche_descriptors) {
-    const unit =
-      policy +
-      SDKDa.daAvailabilityTrancheAssetName({
-        challengeAssetName: record.challenge_asset_name,
-        trancheIndex: Number(descriptor.tranche_index),
-      });
+  for (let idx = 0; idx < trancheEntries.length; idx += 1) {
+    const { descriptor, unit } = trancheEntries[idx]!;
     const spenders = new Map<string, FraudProofRawL1Transaction[]>();
-    for (const transaction of await input.readHistory(unit)) {
+    for (const transaction of trancheHistories[idx]!) {
       for (const outRef of new Set(decode(transaction).spent)) {
         const spending = spenders.get(outRef);
         if (spending === undefined) spenders.set(outRef, [transaction]);
@@ -315,13 +347,11 @@ export const createWatcherL1AvailabilityPayloadSource = (input: {
       }
       const terminalCommitment =
         header.availabilityChallenge.Published.terminal_commitment;
+      const finalizedSet = new Set(
+        observation.finalizedHeaders.map((h) => h.headerHash),
+      );
       for (const cachedHeader of cache.keys()) {
-        if (
-          !observation.finalizedHeaders.some(
-            (header) => header.headerHash === cachedHeader,
-          )
-        )
-          cache.delete(cachedHeader);
+        if (!finalizedSet.has(cachedHeader)) cache.delete(cachedHeader);
       }
       let payload =
         cache.get(headerHash)?.terminalCommitment === terminalCommitment

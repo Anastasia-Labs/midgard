@@ -8,6 +8,7 @@ export type ProjectionReadStmts = Readonly<{
   selectUndosAboveSeq: StatementSync;
   selectBlockHeadByHash: StatementSync;
   selectLatestBlockAtRank: StatementSync;
+  selectTrackedBlocksAsc: StatementSync;
   selectRecentBlocksFirst: StatementSync;
   selectRecentBlocksAfter: StatementSync;
   selectBlockTxHashes: StatementSync;
@@ -41,6 +42,9 @@ export const prepareReadStmts = (
   ),
   selectLatestBlockAtRank: db.prepare(
     "SELECT * FROM landed_blocks WHERE head_rank >= ? ORDER BY seq DESC LIMIT 1",
+  ),
+  selectTrackedBlocksAsc: db.prepare(
+    "SELECT header_hash, parent_hash, utxos_root, head_level FROM landed_blocks ORDER BY seq ASC",
   ),
   selectRecentBlocksFirst: db.prepare(
     `SELECT * FROM landed_blocks WHERE head_rank >= ?

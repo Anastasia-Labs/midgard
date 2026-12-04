@@ -13,11 +13,12 @@ import { stackNodeTls, trustNodeTls } from "./node-tls.js";
 import { StackProcesses } from "./process.js";
 import { runStackWorkflow } from "./workflow.js";
 
-/** The `e2e-stack` command: sets up or resumes the Preprod stack under one controller lock. */
+/** The `e2e-stack` command: sets up or resumes a Preprod or Mainnet stack under one controller lock. */
 export async function runStackController(options: {
   config: string;
   setupOnly?: boolean;
   check?: boolean;
+  confirmMainnet?: boolean;
 }) {
   // A package script runs from the package directory, so a relative path would not be the caller's.
   if (!isAbsolute(options.config))
@@ -32,6 +33,16 @@ export async function runStackController(options: {
     : undefined;
   const { config, env, intentDigest } =
     attached ?? (await loadStackConfig(options.config));
+  if (
+    env.NETWORK === "Mainnet" &&
+    !options.check &&
+    options.confirmMainnet !== true &&
+    process.env.MIDGARD_CONFIRM_MAINNET !== "1"
+  ) {
+    throw new Error(
+      "Refusing to mutate Cardano Mainnet without explicit confirmation: pass --confirm-mainnet (or set MIDGARD_CONFIRM_MAINNET=1)",
+    );
+  }
   // The one public input checked over the network, by --check and a full run alike.
   if (config.public?.retainedDaHost !== undefined)
     await (
@@ -40,7 +51,7 @@ export async function runStackController(options: {
   if (options.check) {
     console.log(
       JSON.stringify({
-        network: "Preprod",
+        network: env.NETWORK ?? "Preprod",
         profile: env.MIDGARD_DEPLOYMENT_PROFILE,
         nodeRoot: config.nodeRoot,
         runDirectory: config.runDirectory,

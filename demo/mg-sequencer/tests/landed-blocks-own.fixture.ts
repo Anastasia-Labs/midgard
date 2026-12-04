@@ -185,7 +185,7 @@ export const queueOf = (
   nodes: nodes.map((node, index) =>
     element(
       index + 1,
-      nodeDatum(node.header, "Unattested", nodes[index + 1]?.hash ?? null),
+      nodeDatum(node.header, null, nodes[index + 1]?.hash ?? null),
       NODE_PREFIX + node.hash,
       node.hash,
       node.header.endTime,

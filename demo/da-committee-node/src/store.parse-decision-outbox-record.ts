@@ -101,26 +101,19 @@ export const parseDecisionOutboxRecord = (
     "lastError",
   ]);
   const signerMatchesKind =
-    record.effectKind === "signature_publish"
-      ? Number.isInteger(record.signerIndex) &&
-        record.signerIndex! >= 0 &&
-        record.signerIndex! <= 255
-      : record.signerIndex === undefined;
+    Number.isInteger(record.signerIndex) &&
+    record.signerIndex! >= 0 &&
+    record.signerIndex! <= 255;
   if (
     Object.keys(record).some((key) => !allowedKeys.has(key)) ||
     record.schemaVersion !== 1 ||
     typeof record.effectId !== "string" ||
     typeof record.deploymentFingerprint !== "string" ||
     record.deploymentFingerprint.length === 0 ||
-    (record.sourceMode !== "local_node" &&
-      !(
-        record.sourceMode === "external_providers" &&
-        record.status !== "pending"
-      )) ||
+    record.sourceMode !== "local_node" ||
     typeof record.network !== "string" ||
     record.network.length === 0 ||
-    (record.effectKind !== "signature_publish" &&
-      record.effectKind !== "l1_reconcile") ||
+    record.effectKind !== "signature_publish" ||
     typeof record.headerHash !== "string" ||
     !/^[0-9a-f]{56}$/u.test(record.headerHash) ||
     typeof record.stateQueueOutRef !== "string" ||
@@ -134,8 +127,7 @@ export const parseDecisionOutboxRecord = (
     record.finalized !== true ||
     (record.status !== "pending" &&
       record.status !== "published" &&
-      record.status !== "failed" &&
-      record.status !== "reconciled") ||
+      record.status !== "failed") ||
     !Number.isSafeInteger(record.attemptCount) ||
     record.attemptCount! < 1 ||
     typeof record.createdAt !== "string" ||

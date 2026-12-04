@@ -324,6 +324,38 @@ describe("temporal confirmed_ledger on an own merged block", () => {
       }),
     );
   }, 120_000);
+  it("keeps a retained fold's recorded merge the queue history no longer holds when the root's merge is re-created", async () => {
+    const { a, f, genesisState, journalA } = await fixture();
+    const state = harness();
+    state.journals.set(a.hash, journalA);
+    const at = (queue: ReturnType<typeof queueOf>, slot: number) => ({
+      ...queue,
+      root: createdAt(queue.root!, slot),
+    });
+    const fMerged = at(queueOf(confirmedAt(f, ""), []), 9);
+    await inInstalledNode(state)(
+      Effect.gen(function* () {
+        yield* processLandedQueue(ports(state), queueOf(genesisState, [a, f]));
+        yield* markApplied([a.hash, f.hash]);
+        yield* processLandedQueue(
+          ports(state),
+          at(queueOf(confirmedAt(a, ""), [f]), 7),
+        );
+        yield* processLandedQueue(ports(state), fMerged);
+        // Another merge re-creates the root; the (empty) history has no `a`.
+        yield* processLandedQueue(ports(state), {
+          ...fMerged,
+          root: { ...fMerged.root!, outRef: `${"ee".repeat(32)}#0` },
+        });
+        // `a` keeps its merge, so it is released before its child `f`.
+        expect(
+          yield* Effect.flatMap(SqlClient.SqlClient, (client) =>
+            client.withTransaction(pruneMerges(7)),
+          ),
+        ).toEqual([a.hash]);
+      }),
+    );
+  }, 120_000);
   it("reads the outputs a fold spent through the node's output reader until the fold is pruned, so the pre-fold root stays enumerable", async () => {
     const { a, genesisRoot, genesisState, journalA } = await fixture();
     const state = harness();

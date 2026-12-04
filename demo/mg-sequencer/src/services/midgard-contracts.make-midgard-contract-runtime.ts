@@ -18,7 +18,6 @@ import {
   loadDeploymentRunState,
 } from "../e2e/run-state.parse-deployment-run-state.js";
 import { disputeBondLovelaceFromEnvironment } from "../environment.js";
-import { AlwaysSucceedsContract } from "./always-succeeds.always-succeeds-contract.js";
 import { ConfigError, NodeConfig, type NodeConfigDep } from "./config.js";
 import {
   asStartupConfigError,
@@ -141,7 +140,6 @@ const readDerivedL1SlotConfig = (
  */
 const makeMidgardContractRuntime = Effect.gen(function* () {
   const nodeConfig = yield* NodeConfig;
-  const baseContracts = yield* AlwaysSucceedsContract;
   const configuredManifest = yield* Effect.try({
     try: () => readConfiguredDeploymentManifest(),
     catch: (cause) =>
@@ -255,7 +253,6 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
   const daScheme = nodeConfig.MIDGARD_DA_SCHEME ?? "committee-v1";
   const resolvedContracts = yield* withRealStateQueueAndOperatorContracts(
     nodeConfig.NETWORK,
-    baseContracts,
     oneShotOutRef,
     derivedRealContractDeploymentParametersFromEnvironment({
       daScheme,
@@ -288,7 +285,7 @@ class MidgardContractRuntime extends Effect.Service<MidgardContractRuntime>()(
   "MidgardContractRuntime",
   {
     effect: makeMidgardContractRuntime,
-    dependencies: [AlwaysSucceedsContract.Default, NodeConfig.layer],
+    dependencies: [NodeConfig.layer],
   },
 ) {}
 

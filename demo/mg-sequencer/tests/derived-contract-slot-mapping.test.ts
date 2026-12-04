@@ -155,7 +155,7 @@ describe("a derived contract bundle's L1 slot mapping", () => {
     // The mapping the txInfo stage is applied with is the port's, and the
     // startup check reads the same one a manifest recording it would give.
     expect(deriveContracts).toHaveBeenCalledOnce();
-    expect(deriveContracts.mock.calls[0]![3]).toMatchObject({
+    expect(deriveContracts.mock.calls[0]![2]).toMatchObject({
       l1SlotConfig: DEVNET,
     });
     expect(deploymentL1SlotConfig(identity)).toEqual(DEVNET);
@@ -175,7 +175,7 @@ describe("a derived contract bundle's L1 slot mapping", () => {
       ...NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     }));
     successOf(await start("Preprod", port.layer));
-    expect(deriveContracts.mock.calls[0]![3]).toMatchObject({
+    expect(deriveContracts.mock.calls[0]![2]).toMatchObject({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     });
   });

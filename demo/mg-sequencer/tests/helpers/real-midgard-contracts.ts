@@ -5,9 +5,9 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
-import { AlwaysSucceedsContract } from "../../src/services/always-succeeds.always-succeeds-contract.js";
 import type { RealContractDeploymentParameters } from "../../src/services/midgard-contracts.build-real-hub-oracle-validator.js";
 import { withRealStateQueueAndOperatorContracts } from "../../src/services/midgard-contracts.with-real-state-queue-and-operator-contracts.js";
+import { AlwaysSucceedsContract } from "./always-succeeds.always-succeeds-contract.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./availability-challenge.js";
 
 export type TestOneShotOutRef = {
@@ -32,7 +32,6 @@ const loadRealContractsWithPlaceholder = (
       const placeholder = yield* AlwaysSucceedsContract;
       return yield* withRealStateQueueAndOperatorContracts(
         "Preprod",
-        placeholder,
         oneShotOutRef,
         buildParams(placeholder),
       );

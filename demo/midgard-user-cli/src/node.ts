@@ -16,7 +16,9 @@ export type UserNode = {
   /** The hub-oracle policy id the node reports, when it reports one. */
   readonly hubOraclePolicyId: () => Promise<string | undefined>;
   readonly utxoByOutRef: (outRef: OutRef) => Promise<UserNodeUtxo | undefined>;
-  readonly outRefsAt: (address: string) => Promise<readonly OutRef[]>;
+  readonly utxosAt: (
+    address: string,
+  ) => Promise<readonly (OutRef & { readonly assets: Assets })[]>;
   /** The exact status kind (`committed`, `not_found`, `accepted`, …). */
   readonly txStatus: (txHash: string) => Promise<string>;
 };
@@ -38,11 +40,14 @@ export const connectMidgardNode = async (
         ? undefined
         : { address: utxo.output.address, assets: utxo.output.assets };
     },
-    outRefsAt: async (address) =>
-      (await provider.getUtxos(address)).map(({ txHash, outputIndex }) => ({
-        txHash,
-        outputIndex,
-      })),
+    utxosAt: async (address) =>
+      (await provider.getUtxos(address)).map(
+        ({ txHash, outputIndex, output }) => ({
+          txHash,
+          outputIndex,
+          assets: output.assets,
+        }),
+      ),
     txStatus: async (txHash) => (await provider.getTxStatus(txHash)).kind,
   };
 };

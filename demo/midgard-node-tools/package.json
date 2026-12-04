@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "bin": {
-    "midgard-node-tools": "./dist/index.js"
+    "midgard-node-tools": "./dist/index.js",
+    "midgard-devnet-stack": "./dist/devnet-stack.js"
   },
   "exports": {
     "./*": {
@@ -13,7 +14,7 @@
     }
   },
   "scripts": {
-    "clean": "rimraf dist node_modules",
+    "clean": "rimraf dist",
     "build": "node ../../scripts/contrib.mjs build --package midgard-node-tools",
     "typecheck": "tsc --noEmit",
     "lint:fix": "eslint . --fix",

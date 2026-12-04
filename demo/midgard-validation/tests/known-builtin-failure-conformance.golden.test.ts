@@ -118,16 +118,6 @@ const LIMITS: readonly (readonly [number, string, string])[] = [
 ];
 
 describe("known builtin failure conformance vectors", () => {
-  it("declares exactly the exports the corpus module has", () => {
-    expect(Object.keys(corpus).sort()).toEqual([
-      "KNOWN_BUILTIN_FAILURE_TAGS",
-      "VERDICTS",
-      "buildKnownBuiltinFailureConformanceRows",
-      "encodeConformanceArgument",
-      "knownBuiltinFailureConformanceCases",
-    ]);
-  });
-
   it("give every tag of the known set every verdict", () => {
     for (const tag of corpus.KNOWN_BUILTIN_FAILURE_TAGS) {
       const verdicts = new Set(

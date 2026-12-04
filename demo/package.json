@@ -19,7 +19,9 @@
     "fixtures:transaction-root-v1": "pnpm --dir mg-sequencer run fixtures:transaction-root-v1",
     "fixtures:transaction-root-v1:check": "pnpm --dir mg-sequencer run fixtures:transaction-root-v1:check",
     "test": "pnpm -r --if-present --workspace-concurrency=1 run test",
-    "clean": "pnpm -r --if-present --workspace-concurrency=1 run clean && rm -rf node_modules"
+    "check:module-size": "node scripts/check-module-size-exceptions.mjs",
+    "clean": "pnpm -r --if-present --workspace-concurrency=1 run clean",
+    "clean:all": "pnpm run clean && rm -rf node_modules"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",

@@ -84,7 +84,7 @@ describe("midgard-user withdraw", () => {
         utxoByOutRef: async () => {
           throw new Error("the node was contacted");
         },
-        outRefsAt: async () => {
+        utxosAt: async () => {
           throw new Error("the node was contacted");
         },
         txStatus: async () => {
@@ -139,10 +139,11 @@ describe("midgard-user withdraw", () => {
       ];
       const node: UserNode = {
         ...stubNode(harness.hubOraclePolicyId, ownOutput()),
-        outRefsAt: async () =>
+        utxosAt: async () =>
           [second, uncommitted, first].map((ref) => ({
             txHash: ref.slice(0, 64),
             outputIndex: 0,
+            assets: { lovelace: 5_000_000n },
           })),
         txStatus: async (txHash) =>
           txHash === uncommitted.slice(0, 64) ? "accepted" : "committed",
@@ -166,16 +167,14 @@ describe("midgard-user withdraw", () => {
       );
       expect(result.stderr).not.toContain("midgard-user:");
       expect(result.code).toBe(0);
-      const outcomes = result.stdout
-        .trim()
-        .split("\n")
-        .map((line) => printedOutcome(line));
-      expect(outcomes.map((outcome) => outcome.submissionId)).toEqual([
+      const { withdrawals } = JSON.parse(result.stdout) as {
+        withdrawals: { submissionId: string; admissionTxHash: string }[];
+      };
+      expect(withdrawals.map(({ submissionId }) => submissionId)).toEqual([
         `all/${first}`,
         `all/${second}`,
       ]);
-      for (const { admissionTxHash, kind } of outcomes) {
-        expect(kind).toBe("Withdrawal");
+      for (const { admissionTxHash } of withdrawals) {
         expect(
           (await harness.scene.lucid.transactionStatus(admissionTxHash)).status,
         ).toBe("confirmed");
@@ -191,7 +190,7 @@ describe("midgard-user withdraw", () => {
     );
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
-      "pass exactly one of --l2-out-ref or --all.",
+      "Pass exactly one of --l2-out-ref <txHash#index>, --select-lovelace <n>, or --all.",
     );
   });
 

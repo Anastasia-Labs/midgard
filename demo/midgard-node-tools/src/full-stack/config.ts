@@ -56,6 +56,8 @@ type StackConfigBase = {
   envFile: string;
   runDirectory: string;
   endpoint: string;
+  /** Optional `mg-node` HTTP read endpoint (/utxos, /tx-status, /deposit-status). Defaults to `endpoint`. */
+  readEndpoint?: string;
   timeoutMs: number;
   wallets: Record<string, { seedEnv: string; minimumLovelace: string }>;
   watcher: {
@@ -160,17 +162,15 @@ export function parseStackConfig(value: unknown): StackConfig {
     "watcher",
     "journey",
   ];
-  // Only a production-profile stack has the optional public section.
-  const input = exact(
-    value,
-    Object.prototype.hasOwnProperty.call(
-      record(value, "stack configuration"),
-      "public",
-    )
-      ? [...fields, "public"]
-      : fields,
-    "stack configuration",
-  );
+  // Only a production-profile stack has `public`; `readEndpoint` is optional everywhere.
+  const rawRecord = record(value, "stack configuration");
+  const expectedFields = [
+    ...fields,
+    ...(["readEndpoint", "public"] as const).filter((k) =>
+      Object.prototype.hasOwnProperty.call(rawRecord, k),
+    ),
+  ];
+  const input = exact(value, expectedFields, "stack configuration");
   const path = (key: string) => {
     const result = text(input[key], key);
     if (!isAbsolute(result)) throw new Error(`${key} must be absolute`);
@@ -348,6 +348,14 @@ export function parseStackConfig(value: unknown): StackConfig {
       "ws:",
       "https:",
     ]),
+    ...(input.readEndpoint === undefined
+      ? {}
+      : {
+          readEndpoint: localUrl(text(input.readEndpoint, "readEndpoint"), [
+            "http:",
+            "https:",
+          ]),
+        }),
     timeoutMs: positive(input.timeoutMs, "timeoutMs"),
     wallets,
     watcher: watcher as StackConfig["watcher"],
@@ -366,13 +374,14 @@ export function parseStackConfig(value: unknown): StackConfig {
 }
 
 /**
- * The Preprod production profiles, which run the public route: a release
- * image over HTTPS with a signed release and the compiled operator allow-list.
+ * Production profiles (Preprod public/rehearsal and Mainnet), which run the
+ * public route: a release image over HTTPS with a signed release and the
+ * compiled operator allow-list.
  */
 const PUBLIC_STACK_PROFILES = Object.values(DEPLOYMENT_PROFILES)
   .filter(
     (profile) =>
-      profile.network === "Preprod" &&
+      (profile.network === "Preprod" || profile.network === "Mainnet") &&
       isProductionDeploymentProfileName(profile.name),
   )
   .map((profile) => profile.name as string);
@@ -401,12 +410,17 @@ export async function loadStackConfig(path: string) {
     Number(env.MIDGARD_NODE_API_HOST_PORT ?? env.PORT ?? 3000)
   )
     throw new Error("Node endpoint does not match Compose host port");
+  const profileName = env.MIDGARD_DEPLOYMENT_PROFILE ?? "";
+  const profileDef = Object.values(DEPLOYMENT_PROFILES).find(
+    (candidate) => candidate.name === profileName,
+  );
   if (
-    env.NETWORK !== "Preprod" ||
-    !STACK_PROFILES.includes(env.MIDGARD_DEPLOYMENT_PROFILE ?? "")
+    profileDef === undefined ||
+    !STACK_PROFILES.includes(profileName) ||
+    env.NETWORK !== profileDef.network
   )
     throw new Error(
-      `Require Preprod with one of the profiles ${STACK_PROFILES.join(", ")}`,
+      `Require a supported profile (${STACK_PROFILES.join(", ")}) with matching NETWORK`,
     );
   // The node, deploy and journey commands run the profile this checkout compiled.
   const compiled: string = SELECTED_DEPLOYMENT_PROFILE.name;

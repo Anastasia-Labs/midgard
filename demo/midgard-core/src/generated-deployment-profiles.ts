@@ -16,7 +16,7 @@ export const DEPLOYMENT_PROFILES = {
       dispute_max_validity_range_ms: 120000,
       dispute_resolution_allowance_ms: 21600000,
       operator_shift_ms: 3600000,
-      registration_ms: 30,
+      registration_ms: 30000,
       event_wait_ms: 130080000,
       user_events_negligence_timeout_ms: 1200000,
       new_shift_inactivity_grace_period_ms: 480000,
@@ -621,7 +621,7 @@ export const DEPLOYMENT_PROFILES = {
 } as const;
 
 export const DEPLOYMENT_PROFILE_DIGESTS = {
-  mainnet: "a0a91562418a6a9443089c62439abbc24410bda833943b1efa10bb39c50849da",
+  mainnet: "e50c7f2340b743d81016124554f841e6be8aa7f55c1b4314abfece1b6e95a381",
   "preprod-public":
     "57696c9d17436d01fc6445621472dc9838c2ee81672b32ec8bf6a3f0ef8c7d3f",
   "preprod-rehearsal":

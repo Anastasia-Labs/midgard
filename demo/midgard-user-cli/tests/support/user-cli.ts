@@ -158,7 +158,7 @@ export const stubNode = (
 ): UserNode => ({
   hubOraclePolicyId: async () => hubOraclePolicyId,
   utxoByOutRef: async () => output,
-  outRefsAt: async () => [],
+  utxosAt: async () => [],
   txStatus: async () => producerStatus,
 });
 

@@ -180,22 +180,24 @@ export const requireKupoCoverage = async (
   kupoUrl: string,
   addresses: readonly { readonly role: string; readonly address: string }[],
 ): Promise<void> => {
-  for (const { role, address } of addresses) {
-    let patterns: unknown;
-    try {
-      patterns = await getJson(fetchImpl, `${kupoUrl}/patterns/${address}`, {
-        accept: "application/json",
-      });
-    } catch (cause) {
-      refuse(
-        `Cannot read Kupo's patterns at ${kupoUrl}: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
-    }
-    if (!Array.isArray(patterns) || patterns.length === 0)
-      refuse(
-        `Kupo at ${kupoUrl} does not index the ${role} ${address}. Run Kupo with --match "*" (or a pattern covering this address) and without --prune-utxo.`,
-      );
-  }
+  await Promise.all(
+    addresses.map(async ({ role, address }) => {
+      let patterns: unknown;
+      try {
+        patterns = await getJson(fetchImpl, `${kupoUrl}/patterns/${address}`, {
+          accept: "application/json",
+        });
+      } catch (cause) {
+        refuse(
+          `Cannot read Kupo's patterns at ${kupoUrl}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+      }
+      if (!Array.isArray(patterns) || patterns.length === 0)
+        refuse(
+          `Kupo at ${kupoUrl} does not index the ${role} ${address}. Run Kupo with --match "*" (or a pattern covering this address) and without --prune-utxo.`,
+        );
+    }),
+  );
 };
 
 /** The real providers. */

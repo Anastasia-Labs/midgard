@@ -1,74 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
-import type { DeploymentManifestDa } from "@al-ft/midgard-core/deployment-manifest-identity";
-import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
-import type { ReplicaPublicDaPeer } from "@al-ft/midgard-replica";
-import type {
-  WatcherObservationAuthority,
-  WatcherProjectionDeployment,
-  WatcherUserEventScripts,
-} from "@al-ft/midgard-replica/l1-follower";
-import type { Network } from "@lucid-evolution/lucid";
-
 import { MG_NODE_HELP_TEXT, parseMgNodeCliArgs } from "./cli-args.js";
+import {
+  buildMgNodeConfigFromManifest,
+  type MgNodeConfigFile,
+} from "./manifest-config.js";
 import { parseSequencerEndpointSpec } from "./submit/router.js";
-
-type MgNodeConfigFile = Readonly<{
-  deployment: WatcherProjectionDeployment;
-  observationAuthority: WatcherObservationAuthority &
-    Readonly<{ hubOracleOneShotOutRef: string }>;
-  userEventScripts: WatcherUserEventScripts;
-  eventProjection?: EventProjectionConfig;
-  blueprintHash: string;
-  schedulerPolicyId: string;
-  network: Network;
-  automaticRecoveryMaxDepth: number;
-  releaseDepth: number;
-  origin: Readonly<{
-    slot: number;
-    hash: string;
-    hubOracleOneShotTxHash: string;
-    hubOracleOneShotIndex: number;
-  }> | null;
-  node: Readonly<{
-    binaryPath: string;
-    socketPath: string;
-    networkMagic: number;
-    requestTimeoutMs?: number;
-  }>;
-  l1SlotConfig: Readonly<{
-    zeroTime: number;
-    zeroSlot: number;
-    slotLength: number;
-  }>;
-  retention?: Readonly<{
-    eventWaitMs: string | number;
-    maximumAdmissionRangeMs: string | number;
-    maximumProtectionWaitMs: string | number;
-    ledgerRetentionMs: string | number;
-    maturityMs: string | number;
-  }>;
-  minFeeA?: string | number;
-  minFeeB?: string | number;
-  maxSubmitTxCborBytes?: number;
-  deploymentFingerprint?: string;
-  da?: DeploymentManifestDa;
-  celestiaRpcUrl?: string;
-  celestiaAuthToken?: string;
-  daPeers?: readonly ReplicaPublicDaPeer[];
-  snapshotPeers?: readonly ReplicaPublicDaPeer[];
-  daRequestTimeoutMs?: number;
-  daResponseGeometry?: Readonly<{
-    chunkByteLength: number;
-    trancheByteLength: number;
-    maxTrancheCount: number;
-  }>;
-  sequencers?: readonly string[];
-  p2pListen?: readonly string[];
-  softFeed?: boolean;
-  softFeedPeers?: readonly string[];
-}>;
 
 const runCli = async (argv: readonly string[]): Promise<void> => {
   const opts = parseMgNodeCliArgs(argv);
@@ -76,12 +14,48 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     process.stdout.write(MG_NODE_HELP_TEXT);
     return;
   }
-  if (opts.configPath === undefined) {
-    throw new Error("--config <path> is required to start mg-node");
+  if (opts.configPath !== undefined && opts.manifestPath !== undefined) {
+    throw new Error(
+      "Pass either --manifest <path> or --config <path>, not both",
+    );
   }
-  const cfg = JSON.parse(
-    readFileSync(opts.configPath, "utf8"),
-  ) as MgNodeConfigFile;
+  let cfg: MgNodeConfigFile;
+  if (opts.manifestPath !== undefined) {
+    cfg = buildMgNodeConfigFromManifest({
+      manifestPath: opts.manifestPath,
+      ...(opts.daManifestPath === undefined
+        ? {}
+        : { daManifestPath: opts.daManifestPath }),
+      daPeers: opts.daPeers,
+      ...(opts.nodeSocketPath === undefined
+        ? {}
+        : { nodeSocketPath: opts.nodeSocketPath }),
+      ...(opts.nodeConfigPath === undefined
+        ? {}
+        : { nodeConfigPath: opts.nodeConfigPath }),
+      ...(opts.transportBinaryPath === undefined
+        ? {}
+        : { transportBinaryPath: opts.transportBinaryPath }),
+      ...(opts.networkMagic === undefined
+        ? {}
+        : { networkMagic: opts.networkMagic }),
+      ...(opts.l1Origin === undefined ? {} : { l1Origin: opts.l1Origin }),
+      ...(opts.celestiaRpcUrl === undefined
+        ? {}
+        : { celestiaRpcUrl: opts.celestiaRpcUrl }),
+      ...(opts.celestiaAuthToken === undefined
+        ? {}
+        : { celestiaAuthToken: opts.celestiaAuthToken }),
+      ...(opts.minFeeA === undefined ? {} : { minFeeA: opts.minFeeA }),
+      ...(opts.minFeeB === undefined ? {} : { minFeeB: opts.minFeeB }),
+    });
+  } else if (opts.configPath !== undefined) {
+    cfg = JSON.parse(readFileSync(opts.configPath, "utf8")) as MgNodeConfigFile;
+  } else {
+    throw new Error(
+      "--manifest <path> or --config <path> is required to start mg-node",
+    );
+  }
 
   const [
     { MIDGARD_CONSENSUS_LIMITS },

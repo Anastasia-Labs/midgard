@@ -11,7 +11,10 @@ import {
 import { Cause, Effect } from "effect";
 
 import { awaitLedgerEd25519SignatureReady } from "../ledger-ed25519-ready.js";
-import { validatePhaseASingle } from "../phase-a.js";
+import {
+  validatePhaseASingle,
+  validatePhaseASingleDecoded,
+} from "../phase-a.js";
 import {
   runPhaseBValidationWithPatch,
   type UTxOStatePatch,
@@ -63,6 +66,15 @@ export type ValidationVerdictEventInput = Readonly<{
    */
   evaluateScriptRun?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
   /**
+   * Optional pre-decoded normal transaction from
+   * `decodeMidgardSubmittedNativeTxFromCanonicalCbor(canonicalTransactionCbor)`
+   * to avoid repeating CBOR decoding and consensus checks during block replay.
+   */
+  preDecodedNormalTx?: Parameters<typeof validatePhaseASingleDecoded>[1] &
+    Readonly<{
+      consensusValidated?: boolean;
+    }>;
+  /**
    * Concurrency bound for intra-transaction script evaluation when
    * `evaluateScriptRun` is provided. Defaults to `1`.
    */
@@ -97,18 +109,23 @@ export const replayValidationVerdictEvent = (
       const canonicalTransactionCbor = Buffer.from(
         input.canonicalTransactionCbor,
       );
+      const preDecoded =
+        input.sourceKind === "normal" ? input.preDecodedNormalTx : undefined;
       return {
         canonicalTransactionCbor,
+        preDecoded,
         transactionId: Buffer.from(
-          input.sourceKind === "forced"
-            ? deriveMidgardForcedTxFaultEvidenceMaterial(
-                canonicalTransactionCbor,
-              ).transactionId
-            : computeMidgardNativeTxId(
-                decodeMidgardNativeTxFullFromCanonicalCbor(
+          preDecoded !== undefined
+            ? preDecoded.submittedTx.ledgerTx.txId
+            : input.sourceKind === "forced"
+              ? deriveMidgardForcedTxFaultEvidenceMaterial(
                   canonicalTransactionCbor,
-                ).compact,
-              ),
+                ).transactionId
+              : computeMidgardNativeTxId(
+                  decodeMidgardNativeTxFullFromCanonicalCbor(
+                    canonicalTransactionCbor,
+                  ).compact,
+                ),
         ),
         l1SlotConfig: parseL1SlotConfig(input.l1SlotConfig),
       };
@@ -122,11 +139,22 @@ export const replayValidationVerdictEvent = (
     };
     const phaseA = yield* Effect.try({
       try: () =>
-        validatePhaseASingle(queued, {
-          expectedNetworkId: input.expectedNetworkId,
-          minFeeA: input.minFeeA,
-          minFeeB: input.minFeeB,
-        }),
+        snapshot.preDecoded !== undefined
+          ? validatePhaseASingleDecoded(
+              queued,
+              snapshot.preDecoded,
+              {
+                expectedNetworkId: input.expectedNetworkId,
+                minFeeA: input.minFeeA,
+                minFeeB: input.minFeeB,
+              },
+              { skipConsensusCheck: snapshot.preDecoded.consensusValidated },
+            )
+          : validatePhaseASingle(queued, {
+              expectedNetworkId: input.expectedNetworkId,
+              minFeeA: input.minFeeA,
+              minFeeB: input.minFeeB,
+            }),
       catch: (cause) =>
         findLedgerSignatureVerifierUnavailable(cause) ??
         new Cause.UnknownException(cause),

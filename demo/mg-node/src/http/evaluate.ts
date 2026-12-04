@@ -180,6 +180,21 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
         response: { status: 409, body: { error: SOFT_FEED_DISABLED_ERROR } },
       };
     }
+    if (
+      mode.baseHead !== undefined &&
+      options.projection.tip() !== undefined &&
+      options.projection.headAt(mode.baseHead) === undefined
+    ) {
+      return {
+        ok: false,
+        response: {
+          status: 409,
+          body: {
+            error: `Requested head level '${mode.baseHead}' is not yet available`,
+          },
+        },
+      };
+    }
     const mediaType = requestMediaType(input.contentType);
     if (
       mediaType !== V1_SUBMISSION_MEDIA_TYPE &&

@@ -7,6 +7,18 @@ import {
 
 export type MgNodeCliOptions = Readonly<{
   configPath?: string;
+  manifestPath?: string;
+  daManifestPath?: string;
+  daPeers: readonly string[];
+  nodeSocketPath?: string;
+  nodeConfigPath?: string;
+  transportBinaryPath?: string;
+  networkMagic?: number;
+  l1Origin?: string;
+  celestiaRpcUrl?: string;
+  celestiaAuthToken?: string;
+  minFeeA?: string;
+  minFeeB?: string;
   dataDir: string;
   httpHost: string;
   httpPort: number;
@@ -29,7 +41,19 @@ local Rust UPLC evaluator (/tx/evaluate), multi-operator /submit router, and
 libp2p retained-DA / ledger-snapshot peer server.
 
 Options:
-  --config <path>             Deployment & L1 follower JSON config file
+  --manifest <path>           Finalized contract-deployment-info.json (derives config automatically)
+  --config <path>             Explicit deployment & L1 follower JSON config file (alternative to --manifest)
+  --da-manifest <path>        Committee DA runtime manifest (committee-v1; or MIDGARD_DEPLOYMENT_MANIFEST_PATH)
+  --da-peer <spec>            Public DA peer multiaddr or <id>=<multiaddr> (repeatable)
+  --node-socket <path>        Local Cardano node socket path (or L1_NODE_SOCKET_PATH)
+  --node-config <path>        Local Cardano node config.json for networkMagic (or L1_NODE_CONFIG_PATH)
+  --transport-binary <path>   midgard-l1-node-transport binary (or L1_NODE_TRANSPORT_BINARY_PATH)
+  --network-magic <int>       Cardano network magic override (defaults from --node-config or network)
+  --l1-origin <slot.hash>     Override deployment L1 origin (or L1_ORIGIN / manifest.l1Origin)
+  --celestia-rpc-url <url>    Celestia light/bridge RPC URL (celestia-v1; or CELESTIA_RPC_URL)
+  --celestia-auth-token <tok> Celestia bearer token (or CELESTIA_AUTH_TOKEN / CELESTIA_AUTH_TOKEN_FILE)
+  --min-fee-a <lovelace>      L2 min fee linear coefficient (or MIN_FEE_A)
+  --min-fee-b <lovelace>      L2 min fee constant coefficient (or MIN_FEE_B)
   --data-dir <path>           SQLite data directory (default: ./mg-node-data)
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
   --http-port <port>          HTTP listen port (default: 3001)
@@ -49,6 +73,18 @@ export const parseMgNodeCliArgs = (
   argv: readonly string[],
 ): MgNodeCliOptions => {
   let configPath: string | undefined;
+  let manifestPath: string | undefined;
+  let daManifestPath: string | undefined;
+  const daPeers: string[] = [];
+  let nodeSocketPath: string | undefined;
+  let nodeConfigPath: string | undefined;
+  let transportBinaryPath: string | undefined;
+  let networkMagic: number | undefined;
+  let l1Origin: string | undefined;
+  let celestiaRpcUrl: string | undefined;
+  let celestiaAuthToken: string | undefined;
+  let minFeeA: string | undefined;
+  let minFeeB: string | undefined;
   let dataDir = "./mg-node-data";
   let httpHost = "127.0.0.1";
   let httpPort = 3001;
@@ -77,6 +113,46 @@ export const parseMgNodeCliArgs = (
       help = true;
     } else if (arg === "--config") {
       configPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--manifest") {
+      manifestPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--da-manifest") {
+      daManifestPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--da-peer") {
+      daPeers.push(nextValue(i, arg));
+      i += 1;
+    } else if (arg === "--node-socket") {
+      nodeSocketPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--node-config") {
+      nodeConfigPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--transport-binary") {
+      transportBinaryPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--network-magic") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed < 0) {
+        throw new Error(`Invalid --network-magic: ${argv[i + 1]}`);
+      }
+      networkMagic = parsed;
+      i += 1;
+    } else if (arg === "--l1-origin") {
+      l1Origin = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--celestia-rpc-url") {
+      celestiaRpcUrl = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--celestia-auth-token") {
+      celestiaAuthToken = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--min-fee-a") {
+      minFeeA = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--min-fee-b") {
+      minFeeB = nextValue(i, arg);
       i += 1;
     } else if (arg === "--data-dir") {
       dataDir = nextValue(i, arg);
@@ -135,6 +211,18 @@ export const parseMgNodeCliArgs = (
 
   return {
     ...(configPath === undefined ? {} : { configPath }),
+    ...(manifestPath === undefined ? {} : { manifestPath }),
+    ...(daManifestPath === undefined ? {} : { daManifestPath }),
+    daPeers,
+    ...(nodeSocketPath === undefined ? {} : { nodeSocketPath }),
+    ...(nodeConfigPath === undefined ? {} : { nodeConfigPath }),
+    ...(transportBinaryPath === undefined ? {} : { transportBinaryPath }),
+    ...(networkMagic === undefined ? {} : { networkMagic }),
+    ...(l1Origin === undefined ? {} : { l1Origin }),
+    ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
+    ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),
+    ...(minFeeA === undefined ? {} : { minFeeA }),
+    ...(minFeeB === undefined ? {} : { minFeeB }),
     dataDir,
     httpHost,
     httpPort,

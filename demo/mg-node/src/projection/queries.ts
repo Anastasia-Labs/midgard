@@ -1,7 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
+import type {
+  ReplicaHeadLevel,
+  ReplicaTrackedTip,
+} from "@al-ft/midgard-replica";
 
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
 import {
@@ -92,6 +95,38 @@ export class MgNodeProjectionQueries {
 
   anchorHeadLevel(): ReplicaHeadLevel | undefined {
     return this.cachedAnchor?.headLevel;
+  }
+
+  persistedChain(): readonly ReplicaTrackedTip[] {
+    const anchor = this.cachedAnchor;
+    if (anchor === undefined) return [];
+    const chain: ReplicaTrackedTip[] = [
+      {
+        headerHash: anchor.headerHash,
+        prevHeaderHash: "",
+        utxosRoot: anchor.utxosRoot,
+        headLevel: anchor.headLevel,
+      },
+    ];
+    const rows = this.stmts.selectTrackedBlocksAsc.all() as {
+      header_hash: Uint8Array;
+      parent_hash: Uint8Array;
+      utxos_root: Uint8Array;
+      head_level: string;
+    }[];
+    for (const row of rows) {
+      const headerHash = toBuffer(row.header_hash).toString("hex");
+      if (chain.length === 1 && headerHash === anchor.headerHash) continue;
+      chain.push({
+        headerHash,
+        prevHeaderHash: toBuffer(row.parent_hash).toString("hex"),
+        utxosRoot: toBuffer(row.utxos_root).toString("hex"),
+        headLevel: isReplicaHeadLevel(row.head_level)
+          ? row.head_level
+          : "landed",
+      });
+    }
+    return chain;
   }
 
   headAt(minHeadLevel: ReplicaHeadLevel): ProjectionTip | undefined {
@@ -240,6 +275,15 @@ export class MgNodeProjectionQueries {
       input.head !== undefined && currentTip !== undefined
         ? this.headAt(input.head)
         : currentTip;
+    if (
+      input.head !== undefined &&
+      currentTip !== undefined &&
+      targetHead === undefined
+    ) {
+      throw new Error(
+        `Requested head level '${input.head}' is not yet available`,
+      );
+    }
     const headLevel: ReplicaHeadLevel =
       targetHead?.headLevel ?? input.head ?? "landed";
     const exclude = input.excludeOutRefs;

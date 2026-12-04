@@ -18,13 +18,20 @@ import {
 import {
   type AuthenticatedValidator,
   authenticatedValidatorFromManifest,
+  type SpendingValidator,
+  type WithdrawalValidator,
 } from "@al-ft/midgard-sdk/core";
 import {
   type UserHistoryContracts,
   userHistoryContractsFromDeploymentManifest,
   type UserHistoryReferenceScripts,
 } from "@al-ft/midgard-sdk/users";
-import { type Network } from "@lucid-evolution/lucid";
+import {
+  credentialToAddress,
+  type Network,
+  type OutRef,
+  scriptHashToCredential,
+} from "@lucid-evolution/lucid";
 
 import { refuse } from "./options.js";
 
@@ -123,4 +130,116 @@ export const loadTxOrderDeployment = async (
       ),
     ),
   };
+};
+
+export type PayoutDeployment = UserDeployment & {
+  readonly hubOracle: AuthenticatedValidator;
+  readonly payout: AuthenticatedValidator;
+  readonly reserve: SpendingValidator & WithdrawalValidator;
+  readonly referenceScriptOutRefs: Readonly<{
+    payoutSpending?: OutRef;
+    payoutMinting?: OutRef;
+    reserveSpending?: OutRef;
+    reserveWithdrawal?: OutRef;
+  }>;
+};
+
+const manifestRefOutRef = (
+  manifest: DeploymentManifest,
+  name: string,
+): OutRef | undefined => {
+  const ref = manifest.contracts[name]?.refScriptUTxO;
+  if (!ref) return undefined;
+  return { txHash: ref.txHash, outputIndex: ref.outputIndex };
+};
+
+export const loadPayoutDeployment = async (
+  path: string,
+): Promise<PayoutDeployment> => {
+  const verified = await readVerifiedManifest(path);
+  const deployment = userDeploymentOf(path, verified);
+  return usable(path, () => {
+    const hubOracle = authenticatedValidatorFromManifest(
+      verified.network,
+      verified.manifest,
+      path,
+      "hubOracleMint",
+      "hubOracleMint",
+    );
+    const payout = authenticatedValidatorFromManifest(
+      verified.network,
+      verified.manifest,
+      path,
+      "payoutSpend",
+      "payoutMint",
+    );
+    const reserveSpendEntry = verified.manifest.contracts.reserveSpend;
+    const reserveWithdrawEntry = verified.manifest.contracts.reserveWithdraw;
+    if (!reserveSpendEntry || !reserveWithdrawEntry) {
+      throw new Error(
+        "Deployment manifest is missing reserveSpend or reserveWithdraw",
+      );
+    }
+    const spendingScript = {
+      type: "PlutusV3" as const,
+      script: reserveSpendEntry.contract.cborHex,
+    };
+    const withdrawalScript = {
+      type: "PlutusV3" as const,
+      script: reserveWithdrawEntry.contract.cborHex,
+    };
+    const reserve: SpendingValidator & WithdrawalValidator = {
+      spendingScript,
+      spendingScriptCBOR: reserveSpendEntry.contract.cborHex,
+      spendingScriptHash: reserveSpendEntry.scriptHash,
+      spendingScriptAddress: credentialToAddress(
+        verified.network,
+        scriptHashToCredential(reserveSpendEntry.scriptHash),
+      ),
+      withdrawalScript,
+      withdrawalScriptCBOR: reserveWithdrawEntry.contract.cborHex,
+      withdrawalScriptHash: reserveWithdrawEntry.scriptHash,
+    };
+    return {
+      ...deployment,
+      hubOracle,
+      payout,
+      reserve,
+      referenceScriptOutRefs: {
+        ...(manifestRefOutRef(verified.manifest, "payoutSpend") === undefined
+          ? {}
+          : {
+              payoutSpending: manifestRefOutRef(
+                verified.manifest,
+                "payoutSpend",
+              )!,
+            }),
+        ...(manifestRefOutRef(verified.manifest, "payoutMint") === undefined
+          ? {}
+          : {
+              payoutMinting: manifestRefOutRef(
+                verified.manifest,
+                "payoutMint",
+              )!,
+            }),
+        ...(manifestRefOutRef(verified.manifest, "reserveSpend") === undefined
+          ? {}
+          : {
+              reserveSpending: manifestRefOutRef(
+                verified.manifest,
+                "reserveSpend",
+              )!,
+            }),
+        ...(manifestRefOutRef(verified.manifest, "reserveWithdraw") ===
+        undefined
+          ? {}
+          : {
+              reserveWithdrawal: manifestRefOutRef(
+                verified.manifest,
+                "reserveWithdraw",
+              )!,
+            }),
+      },
+    };
+  });
 };

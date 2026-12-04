@@ -112,7 +112,7 @@ export const intentStageScenarios =
         inputs: [{ txHash: rootTx!, index: 0 }],
         outputs: [
           queueOutput(ROOT, rootDatum(GENESIS, firstHash)),
-          queueOutput(PREFIX + firstHash, nodeDatum(first, "Unattested", null)),
+          queueOutput(PREFIX + firstHash, nodeDatum(first, null, null)),
         ],
         nonce: nonce(),
       },

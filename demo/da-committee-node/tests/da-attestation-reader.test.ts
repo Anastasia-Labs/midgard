@@ -23,8 +23,6 @@ const config = {
   deploymentFingerprint: "dd".repeat(28),
   daParamsGovernorPolicyId: "55".repeat(28),
   daParamsGovernorAddress: scriptAddress("56".repeat(28)),
-  daAttestationPolicyId: "33".repeat(28),
-  daAttestationAddress: scriptAddress("34".repeat(28)),
 };
 const elsewhere = scriptAddress("77".repeat(28));
 

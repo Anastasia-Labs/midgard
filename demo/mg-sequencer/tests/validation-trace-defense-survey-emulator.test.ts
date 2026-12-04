@@ -265,7 +265,10 @@ describe("the validation-trace defense survey", () => {
     expect(answered.outcome.material.root).toBe(direct.root);
     expect(answered.outcome.material.stateAtS).toStrictEqual(direct.stateAtS);
     expect(answered.outcome.material.proofAtS).toStrictEqual(direct.proofAtS);
-    const decision = decideValidationTraceDefense(found, Date.now());
+    const decision = decideValidationTraceDefense(
+      found,
+      Number(answered.datum.started_at) + 1,
+    );
     expect(
       decision.work
         .filter(({ kind }) => kind === "defend")

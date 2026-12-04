@@ -42,7 +42,7 @@ pub const dispute_resolution_allowance_milliseconds: Int = 21_600_000
 
 pub const shift_duration: Int = 3_600_000
 
-pub const registration_duration: Int = 30
+pub const registration_duration: Int = 30_000
 
 pub const event_wait_duration: Int = 130_080_000
 

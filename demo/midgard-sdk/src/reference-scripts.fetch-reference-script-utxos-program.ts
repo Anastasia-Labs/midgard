@@ -164,16 +164,30 @@ export const fetchReferenceScriptUtxosProgram = (
               try: () => lucid.utxosAt(referenceScriptsAddress),
               catch: fetchFailure(referenceScriptsAddress),
             }).pipe(
-              Effect.flatMap((referenceScriptUtxos) =>
-                Effect.forEach(targets, (target) =>
+              Effect.flatMap((referenceScriptUtxos) => {
+                const utxosByUnit = new Map<string, UTxO[]>();
+                for (const utxo of referenceScriptUtxos) {
+                  if (utxo.address !== referenceScriptsAddress) continue;
+                  for (const [unit, qty] of Object.entries(utxo.assets)) {
+                    if (qty !== 1n || !unit.startsWith(authPolicy.policyId))
+                      continue;
+                    let bucket = utxosByUnit.get(unit);
+                    if (bucket === undefined) {
+                      bucket = [];
+                      utxosByUnit.set(unit, bucket);
+                    }
+                    bucket.push(utxo);
+                  }
+                }
+                return Effect.forEach(targets, (target, index) =>
                   resolveReferenceScriptTarget(
-                    referenceScriptUtxos,
+                    utxosByUnit.get(units[index]!) ?? [],
                     referenceScriptsAddress,
                     target,
                     authPolicy,
                   ),
-                ),
-              ),
+                );
+              }),
             ),
           )
         : Effect.forEach(

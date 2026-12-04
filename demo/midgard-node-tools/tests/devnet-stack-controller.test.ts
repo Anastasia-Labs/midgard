@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -181,7 +182,14 @@ describe("superviseServices", () => {
   it("restarts a service that stops answering its liveness URL", async () => {
     const dir = scratch();
     const paths = pathsIn(dir);
-    const port = 20_000 + Math.floor(Math.random() * 20_000);
+    const port = await new Promise<number>((resolve, reject) => {
+      const probe = createServer().once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const addr = probe.address();
+        const p = typeof addr === "object" && addr ? addr.port : 0;
+        probe.close((err) => (err ? reject(err) : resolve(p)));
+      });
+    });
     // Answers twice, then hangs every request while staying alive.
     const script = `let n = 0; require("node:http").createServer((q, s) => { if (++n <= 2) s.end("ok"); }).listen(${port}, "127.0.0.1");`;
     const abort = new AbortController();

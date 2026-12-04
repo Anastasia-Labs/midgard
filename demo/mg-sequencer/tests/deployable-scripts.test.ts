@@ -9,8 +9,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { collectScriptDescriptors } from "../src/commands/contract-deployment-info.build-reference-script-out-ref-map.js";
 import { manifestDeployableScripts } from "../src/deployable-scripts.js";
-import { AlwaysSucceedsContract } from "../src/services/always-succeeds.always-succeeds-contract.js";
 import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
+import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 

@@ -12,16 +12,21 @@ import { Columns as TxColumns } from "../../database/utils/tx.js";
 import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
 import { Database } from "../../services/database.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
+import type { NodeConfig } from "../../services/index.js";
 import type {
   CommitSubmitRefusal,
   WorkerOutput,
 } from "../utils/commit-block-header.js";
+import { selectCommitRoots } from "../utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
 import {
   failedSubmissionProgram,
   skippedSubmissionProgram,
 } from "../utils/commit-submission.js";
 import { buildUnsignedCommitTx } from "./build-unsigned-tx.js";
-import { attributeDaFrameRefusal } from "./commit-da-oversize-eviction.js";
+import {
+  attributeDaFrameRefusal,
+  type CommitDaFrameRefusedNormalTxError,
+} from "./commit-da-oversize-eviction.js";
 import {
   resolveDepositsRoot,
   resolveForcedTransactionsRoot,
@@ -48,10 +53,23 @@ import {
   awaitNextCommitWindow,
   submitWithDurableIntent,
 } from "./submission.submit-with-durable-intent.js";
-import type { SubmitTxBackedCommitInput } from "./submission.tx-backed-input.js";
+import type {
+  SubmitDepositOnlyCommitInput,
+  SubmitTxBackedCommitInput,
+} from "./submission.tx-backed-input.js";
 import { makeEventCommitments } from "./transition-commitments.js";
 
-export const submitTxBackedCommit = ({
+export type { SubmitDepositOnlyCommitInput };
+
+type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
+  readonly mode: "tx_backed" | "user_event_only";
+};
+
+/**
+ * Shared submission pipeline for both tx-backed and user-event-only commits.
+ */
+const submitBlockCommit = ({
+  mode,
   contracts,
   deploymentIdentity,
   hubOraclePolicyId,
@@ -86,7 +104,7 @@ export const submitTxBackedCommit = ({
   blockEndTimeCapMs,
   afterDaFrameAccepted,
   nativeMpfReplay,
-}: SubmitTxBackedCommitInput) =>
+}: BlockCommitCoreInput) =>
   Effect.gen(function* () {
     const emptyRoot = yield* emptyRootHexProgram;
     const [optDepositsRoot, optForcedTransactionsRoot, optWithdrawalsRoot] =
@@ -98,6 +116,17 @@ export const submitTxBackedCommit = ({
         ],
         { concurrency: "unbounded" },
       );
+    const isTxBacked = mode === "tx_backed";
+    if (
+      !isTxBacked &&
+      Option.isNone(optDepositsRoot) &&
+      Option.isNone(optForcedTransactionsRoot) &&
+      Option.isNone(optWithdrawalsRoot)
+    ) {
+      yield* Effect.logInfo("🔹 Nothing to commit.");
+      return { type: "NothingToCommitOutput" } as WorkerOutput;
+    }
+
     const depositsRoot = Option.isSome(optDepositsRoot)
       ? optDepositsRoot.value
       : SDK.EMPTY_MERKLE_TREE_ROOT;
@@ -108,7 +137,7 @@ export const submitTxBackedCommit = ({
       ? optForcedTransactionsRoot.value
       : SDK.EMPTY_MERKLE_TREE_ROOT;
     const currentBlockMempoolTxsCount = processedMempoolTxs.length;
-    if (currentBlockMempoolTxsCount <= 0) {
+    if (isTxBacked && currentBlockMempoolTxsCount <= 0) {
       return yield* Effect.fail(
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,
@@ -118,8 +147,17 @@ export const submitTxBackedCommit = ({
         }),
       );
     }
+
+    const roots = isTxBacked
+      ? { utxoRoot, txRoot }
+      : selectCommitRoots({
+          hasTxRequests: false,
+          computedUtxoRoot: utxoRoot,
+          computedTxRoot: txRoot,
+          emptyRoot,
+        });
     yield* assertPendingJournalCompleteness({
-      txRoot,
+      txRoot: roots.txRoot,
       emptyTxRoot: emptyRoot,
       txMemberCount: currentBlockMempoolTxsCount,
       depositsRoot,
@@ -140,7 +178,7 @@ export const submitTxBackedCommit = ({
       {
         withdrawalsRoot,
         forcedTransactionsRoot,
-        transactionsRoot: txRoot,
+        transactionsRoot: roots.txRoot,
         depositsRoot,
         transitionTraceRoot,
         eventToStepRoot,
@@ -166,25 +204,36 @@ export const submitTxBackedCommit = ({
         submittedTxHash,
         txSize,
         mempoolTxsCount:
-          currentBlockMempoolTxsCount + workerInput.data.mempoolTxsCountSoFar,
+          (isTxBacked ? currentBlockMempoolTxsCount : 0) +
+          workerInput.data.mempoolTxsCountSoFar,
         sizeOfBlocksTxs:
-          sizeOfProcessedTxs + workerInput.data.sizeOfProcessedTxsSoFar,
+          (isTxBacked ? sizeOfProcessedTxs : 0) +
+          workerInput.data.sizeOfProcessedTxsSoFar,
         blockEndTimeMs,
         submittedHeaderHash,
-        submittedUtxosRoot: utxoRoot,
+        submittedUtxosRoot: roots.utxoRoot,
       } satisfies WorkerOutput);
-    const selectedPayloadAlreadyDeferred =
-      mempoolTxSourceTable === ProcessedMempoolDB.tableName;
-    const newlyDeferredTxsCount = selectedPayloadAlreadyDeferred
-      ? 0
-      : currentBlockMempoolTxsCount;
-    const newlyDeferredTxsSize = selectedPayloadAlreadyDeferred
-      ? 0
-      : sizeOfProcessedTxs;
-    const preserveTxPayloadForRetry = (
+
+    const preservePayload = (
       submitRefusal: CommitSubmitRefusal,
-    ): Effect.Effect<WorkerOutput, never, Database> =>
-      Effect.gen(function* () {
+    ): Effect.Effect<WorkerOutput, never, Database> => {
+      if (!isTxBacked) {
+        return Effect.succeed({
+          type: "SkippedSubmissionOutput",
+          mempoolTxsCount: 0,
+          sizeOfProcessedTxs: 0,
+          submitRefusal,
+        } satisfies WorkerOutput);
+      }
+      const selectedPayloadAlreadyDeferred =
+        mempoolTxSourceTable === ProcessedMempoolDB.tableName;
+      const newlyDeferredTxsCount = selectedPayloadAlreadyDeferred
+        ? 0
+        : currentBlockMempoolTxsCount;
+      const newlyDeferredTxsSize = selectedPayloadAlreadyDeferred
+        ? 0
+        : sizeOfProcessedTxs;
+      return Effect.gen(function* () {
         if (selectedPayloadAlreadyDeferred) {
           yield* Effect.logWarning(
             "🔹 Commit submission was refused while the selected tx payload was already in ProcessedMempoolDB; preserving durable retry rows without another transfer.",
@@ -195,9 +244,8 @@ export const submitTxBackedCommit = ({
             submitRefusal,
           );
         }
-
         const transferResult = yield* Effect.either(
-          skippedSubmissionProgram(processedMempoolTxs, mempoolTxHashes),
+          skippedSubmissionProgram(processedMempoolTxs, [...mempoolTxHashes]),
         );
         if (transferResult._tag === "Left") {
           const error = `Commit submission was refused and deferred transfer failed: submit=${submitRefusal.detail}; transfer=${formatUnknownError(
@@ -206,13 +254,13 @@ export const submitTxBackedCommit = ({
           yield* Effect.logError(`🔹 ${error}`);
           return { type: "FailureOutput", error } satisfies WorkerOutput;
         }
-
         return yield* failedSubmissionProgram(
           newlyDeferredTxsCount,
           newlyDeferredTxsSize,
           submitRefusal,
         );
       });
+    };
 
     yield* Effect.logInfo(`🔹 Deposits root is: ${depositsRoot}`);
     yield* Effect.logInfo(
@@ -225,7 +273,7 @@ export const submitTxBackedCommit = ({
       includedForcedTransactionEntries,
       includedWithdrawalEntries,
       processedMempoolTxs,
-      transactionRootValues,
+      ...(transactionRootValues === undefined ? {} : { transactionRootValues }),
       transitionTraceMembers,
       eventToStepMembers,
       validationTraceMembers,
@@ -240,173 +288,196 @@ export const submitTxBackedCommit = ({
       validationTraceCount: BigInt(validationTraceCount),
     };
 
-    const submitCommitAttempt = () =>
-      revalidateStateQueueLease(workerInput).pipe(
-        Effect.zipRight(
-          PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
-        ),
-        Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
-        Effect.flatMap((commitBaseTail) =>
-          Effect.gen(function* () {
-            const sections = yield* commitDaPayloadSections(daContent);
-            return yield* buildUnsignedCommitTx(
+    return yield* revalidateStateQueueLease(workerInput).pipe(
+      Effect.zipRight(
+        PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
+      ),
+      Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
+      Effect.flatMap((commitBaseTail) =>
+        Effect.gen(function* () {
+          const sections = yield* commitDaPayloadSections(daContent);
+          return yield* buildUnsignedCommitTx(
+            contracts,
+            commitBaseTail,
+            roots.utxoRoot,
+            roots.txRoot,
+            depositsRoot,
+            withdrawalsRoot,
+            transitionCommitments,
+            endTime,
+            blockEndTimeCapMs,
+            blockTimeMs,
+            makePrepareDaCommitProof<
+              CommitDaFrameRefusedNormalTxError,
+              NodeConfig,
+              never
+            >({
               contracts,
-              commitBaseTail,
-              utxoRoot,
-              txRoot,
-              depositsRoot,
-              withdrawalsRoot,
-              transitionCommitments,
-              endTime,
-              blockEndTimeCapMs,
-              blockTimeMs,
-              makePrepareDaCommitProof({
-                contracts,
-                deploymentIdentity,
-                hubOraclePolicyId,
-                sections,
-                counts: expectedCounts,
-                processedMempoolTxs,
-                includedDepositEntries,
-                includedForcedTransactionEntries,
-                includedWithdrawalEntries,
-                ...(afterDaFrameAccepted === undefined
-                  ? {}
-                  : { afterDaFrameAccepted }),
-                onDaFrameRefusal: (error, innerLimit) =>
-                  attributeDaFrameRefusal(error, innerLimit, {
-                    processedMempoolTxs,
-                    includedDepositEntries,
-                    includedForcedTransactionEntries,
-                    includedWithdrawalEntries,
-                  }),
-              }),
-            );
-          }).pipe(
-            Effect.flatMap((buildResult) => {
-              if ("dueWork" in buildResult) {
-                const output: WorkerOutput = {
-                  type: "RegisteredDueWorkOutput",
-                  dueWork: buildResult.dueWork,
-                };
-                return Effect.succeed(output);
-              }
-              const {
-                preparedTxHash,
-                newHeaderHash,
-                newHeaderCbor,
-                daPayloadCbor,
-                blockEndTimeMs,
-                blockTimeMs,
-                signAndSubmitProgram,
-                txSize,
-              } = buildResult;
-              return Effect.gen(function* () {
-                const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
-                const metadata = yield* buildPendingJournalMetadata({
-                  latestBlock: commitBaseTail,
-                  workerInput,
-                  blockEndTimeMs,
-                  expectedRoots: {
-                    utxosRoot: utxoRoot,
-                    forcedTransactionsRoot,
-                    transactionsRoot: txRoot,
-                    depositsRoot,
-                    withdrawalsRoot,
-                    transitionTraceRoot:
-                      transitionCommitments.transitionTraceRoot,
-                    eventToStepRoot: transitionCommitments.eventToStepRoot,
-                    validationTracesRoot,
-                  },
-                  expectedCounts,
-                  hubOraclePolicyId,
-                });
-                const journalLedgerState =
-                  yield* resolvePendingJournalLedgerState({
-                    recordedBaseUtxosRoot: metadata.baseRoots.utxosRoot,
-                    selectedBaseUtxosRoot,
-                    transitionDelta: ledgerDelta,
-                  });
-                const beforeJournalInsert =
-                  assertCommitUserEventSourceCompleteness({
-                    blockEndTimeMs,
-                    commitAnchor,
-                    ...(yield* configuredCommitAnchorClock),
-                    includedDepositEntries,
-                    includedForcedTransactionEntries,
-                    includedWithdrawalEntries,
-                  });
-                const prepared =
-                  yield* PendingBlockFinalizationsDB.preparePendingSubmission(
-                    {
-                      headerHash: headerHashBuffer,
-                      preparedTxHash: Buffer.from(preparedTxHash, "hex"),
-                      headerCbor: newHeaderCbor,
-                      metadata,
-                      blockEndTime: new Date(blockEndTimeMs),
-                      blockTime: new Date(blockTimeMs),
-                      depositEventIds: includedDepositEventIds,
-                      depositEntries: includedDepositEntries,
-                      forcedTransactionEventIds:
-                        includedForcedTransactionEventIds,
-                      forcedTransactionEntries:
+              deploymentIdentity,
+              hubOraclePolicyId,
+              sections,
+              counts: expectedCounts,
+              ...(isTxBacked ? { processedMempoolTxs } : {}),
+              includedDepositEntries,
+              includedForcedTransactionEntries,
+              includedWithdrawalEntries,
+              ...(afterDaFrameAccepted === undefined
+                ? {}
+                : { afterDaFrameAccepted }),
+              ...(isTxBacked
+                ? {
+                    onDaFrameRefusal: (error) =>
+                      attributeDaFrameRefusal(error, {
+                        processedMempoolTxs,
+                        includedDepositEntries,
                         includedForcedTransactionEntries,
-                      withdrawalEventIds: includedWithdrawalEventIds,
-                      withdrawalEntries: includedWithdrawalEntries,
-                      mempoolTxIds: processedMempoolTxs.map(
-                        (entry) => entry[TxColumns.TX_ID],
+                        includedWithdrawalEntries,
+                        ...(deploymentIdentity === undefined
+                          ? {}
+                          : { deploymentIdentity }),
+                      }),
+                  }
+                : {}),
+            }),
+          );
+        }).pipe(
+          Effect.flatMap((buildResult) => {
+            if ("dueWork" in buildResult) {
+              return Effect.succeed({
+                type: "RegisteredDueWorkOutput",
+                dueWork: buildResult.dueWork,
+              } satisfies WorkerOutput);
+            }
+            const {
+              preparedTxHash,
+              newHeaderHash,
+              newHeaderCbor,
+              daPayloadCbor,
+              blockEndTimeMs,
+              blockTimeMs,
+              signAndSubmitProgram,
+              txSize,
+            } = buildResult;
+            return Effect.gen(function* () {
+              const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
+              const metadata = yield* buildPendingJournalMetadata({
+                latestBlock: commitBaseTail,
+                workerInput,
+                blockEndTimeMs,
+                expectedRoots: {
+                  utxosRoot: roots.utxoRoot,
+                  forcedTransactionsRoot,
+                  transactionsRoot: roots.txRoot,
+                  depositsRoot,
+                  withdrawalsRoot,
+                  transitionTraceRoot:
+                    transitionCommitments.transitionTraceRoot,
+                  eventToStepRoot: transitionCommitments.eventToStepRoot,
+                  validationTracesRoot,
+                },
+                expectedCounts,
+                hubOraclePolicyId,
+              });
+              const journalLedgerState =
+                yield* resolvePendingJournalLedgerState({
+                  recordedBaseUtxosRoot: metadata.baseRoots.utxosRoot,
+                  selectedBaseUtxosRoot,
+                  transitionDelta: ledgerDelta,
+                });
+              const beforeJournalInsert =
+                assertCommitUserEventSourceCompleteness({
+                  blockEndTimeMs,
+                  commitAnchor,
+                  ...(yield* configuredCommitAnchorClock),
+                  includedDepositEntries,
+                  includedForcedTransactionEntries,
+                  includedWithdrawalEntries,
+                });
+              const prepared =
+                yield* PendingBlockFinalizationsDB.preparePendingSubmission(
+                  {
+                    headerHash: headerHashBuffer,
+                    preparedTxHash: Buffer.from(preparedTxHash, "hex"),
+                    headerCbor: newHeaderCbor,
+                    metadata,
+                    blockEndTime: new Date(blockEndTimeMs),
+                    blockTime: new Date(blockTimeMs),
+                    depositEventIds: includedDepositEventIds,
+                    depositEntries: includedDepositEntries,
+                    forcedTransactionEventIds:
+                      includedForcedTransactionEventIds,
+                    forcedTransactionEntries: includedForcedTransactionEntries,
+                    withdrawalEventIds: includedWithdrawalEventIds,
+                    withdrawalEntries: includedWithdrawalEntries,
+                    mempoolTxIds: isTxBacked
+                      ? processedMempoolTxs.map(
+                          (entry) => entry[TxColumns.TX_ID],
+                        )
+                      : [],
+                    mempoolTxs: isTxBacked ? processedMempoolTxs : [],
+                    mempoolTxSourceTable: isTxBacked
+                      ? mempoolTxSourceTable
+                      : "none",
+                    transitionTraceMembers,
+                    eventToStepMembers,
+                    validationTraceMembers,
+                    ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
+                    ledgerDelta: {
+                      spent: journalLedgerState.ledgerDelta.spent,
+                      produced: journalUtxoEntries(
+                        journalLedgerState.ledgerDelta.produced,
                       ),
-                      mempoolTxs: processedMempoolTxs,
-                      mempoolTxSourceTable,
-                      transitionTraceMembers,
-                      eventToStepMembers,
-                      validationTraceMembers,
-                      ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
-                      ledgerDelta: {
-                        spent: journalLedgerState.ledgerDelta.spent,
-                        produced: journalUtxoEntries(
-                          journalLedgerState.ledgerDelta.produced,
-                        ),
-                      },
-                      nativeMpfReplay,
                     },
-                    { beforeJournalInsert },
-                  );
-                if (prepared.kind === "held")
-                  return yield* awaitNextCommitWindow(prepared.heldHeaderHash);
-                return yield* Effect.matchEffect(
-                  revalidateStateQueueLease(workerInput).pipe(
-                    Effect.andThen(
-                      assertLiveTailCommitBase(contracts, commitBaseTail),
-                    ),
-                    Effect.andThen(
-                      submitWithDurableIntent(
-                        headerHashBuffer,
-                        signAndSubmitProgram,
-                      ),
+                    nativeMpfReplay,
+                  },
+                  { beforeJournalInsert },
+                );
+              if (prepared.kind === "held")
+                return yield* awaitNextCommitWindow(prepared.heldHeaderHash);
+              return yield* Effect.matchEffect(
+                revalidateStateQueueLease(workerInput).pipe(
+                  Effect.andThen(
+                    assertLiveTailCommitBase(contracts, commitBaseTail),
+                  ),
+                  Effect.andThen(
+                    submitWithDurableIntent(
+                      headerHashBuffer,
+                      signAndSubmitProgram,
                     ),
                   ),
-                  {
-                    onFailure: (error) =>
-                      commitSubmitFailureOutput({
-                        error,
-                        headerHash: headerHashBuffer,
-                        preservePayload: preserveTxPayloadForRetry,
-                      }),
-                    onSuccess: (txHash) =>
-                      submittedAwaitingConfirmationOutput(
-                        txHash,
-                        txSize,
-                        blockEndTimeMs,
-                        newHeaderHash,
-                      ),
-                  },
-                );
-              });
-            }),
-          ),
+                ),
+                {
+                  onFailure: (error) =>
+                    commitSubmitFailureOutput({
+                      error,
+                      headerHash: headerHashBuffer,
+                      preservePayload,
+                    }),
+                  onSuccess: (txHash) =>
+                    submittedAwaitingConfirmationOutput(
+                      txHash,
+                      txSize,
+                      blockEndTimeMs,
+                      newHeaderHash,
+                    ),
+                },
+              );
+            });
+          }),
         ),
-      );
+      ),
+    );
+  });
 
-    return yield* submitCommitAttempt();
+export const submitTxBackedCommit = (input: SubmitTxBackedCommitInput) =>
+  submitBlockCommit({ ...input, mode: "tx_backed" });
+
+export const submitDepositOnlyCommit = (input: SubmitDepositOnlyCommitInput) =>
+  submitBlockCommit({
+    ...input,
+    mode: "user_event_only",
+    processedMempoolTxs: [],
+    mempoolTxHashes: [],
+    mempoolTxSourceTable: "none",
+    sizeOfProcessedTxs: 0,
   });

@@ -143,11 +143,16 @@ export const registerE2eCommands = (program: Command): void => {
       "--check",
       "Run the configuration checks only, offline except for resolving a public stack's retained DA name: no build, service start or transaction",
     )
+    .option(
+      "--confirm-mainnet",
+      "Explicit safety confirmation required to run e2e-stack against Cardano Mainnet",
+    )
     .action(
       async (options: {
         config: string;
         setupOnly?: boolean;
         check?: boolean;
+        confirmMainnet?: boolean;
       }) => {
         try {
           const [major, minor] = process.versions.node.split(".").map(Number);

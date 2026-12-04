@@ -149,6 +149,16 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
       return true;
     }
+    if (
+      mode.baseHead !== undefined &&
+      projection.tip() !== undefined &&
+      projection.headAt(mode.baseHead) === undefined
+    ) {
+      sendJson(res, 409, {
+        error: `Requested head level '${mode.baseHead}' is not yet available`,
+      });
+      return true;
+    }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
     const hex = txOutRef.toString("hex");
     if (mode.useSoft && softOverlay !== undefined) {
@@ -203,6 +213,16 @@ export const handleUtxoReadRoute = async (
     const mode = resolveHeadMode(head, softOverlay);
     if (!mode.ok) {
       sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      return true;
+    }
+    if (
+      mode.baseHead !== undefined &&
+      projection.tip() !== undefined &&
+      projection.headAt(mode.baseHead) === undefined
+    ) {
+      sendJson(res, 409, {
+        error: `Requested head level '${mode.baseHead}' is not yet available`,
+      });
       return true;
     }
     let parsedBody: unknown;

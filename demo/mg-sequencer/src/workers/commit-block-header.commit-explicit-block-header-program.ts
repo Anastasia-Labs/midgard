@@ -30,7 +30,6 @@ import { buildUnsignedCommitTx } from "./commit-block-header/build-unsigned-tx.j
 import type { DaPayloadSections } from "./commit-block-header/da-payload.build-da-payload-insert.js";
 import { fetchLatestCommittedBlockLocal } from "./commit-block-header/state-queue.js";
 import { publishCommitDaPayload } from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
-import { resolveCommitDaPublisher } from "./commit-block-header/submission.resolve-commit-da-publisher.js";
 import { makeEventCommitments } from "./commit-block-header/transition-commitments.js";
 import type { CommitPlanningNotice } from "./commit-planning-notice.js";
 import {
@@ -237,22 +236,17 @@ export const commitExplicitBlockHeaderProgram = (
       undefined,
       undefined,
       ({ headerHash, header }) =>
-        resolveCommitDaPublisher({
+        publishCommitDaPayload({
           contracts,
           ...(Option.isSome(deploymentIdentity)
             ? { deploymentIdentity: deploymentIdentity.value }
             : {}),
           hubOraclePolicyId: contracts.hubOracle.policyId,
+          headerHash,
+          header,
+          counts: header,
+          sections: EMPTY_DA_PAYLOAD_SECTIONS,
         }).pipe(
-          Effect.flatMap(({ daPublisher }) =>
-            publishCommitDaPayload({
-              daPublisher,
-              headerHash,
-              header,
-              counts: header,
-              sections: EMPTY_DA_PAYLOAD_SECTIONS,
-            }),
-          ),
           Effect.mapError(
             (cause) =>
               new SDKStateQueue.StateQueueError({

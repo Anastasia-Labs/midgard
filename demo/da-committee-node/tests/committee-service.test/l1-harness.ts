@@ -81,7 +81,6 @@ export const harness = async () => {
   const config = {
     ...base,
     daParamsGovernorAddress: scriptAddress("b1".repeat(28)),
-    daAttestationAddress: scriptAddress("b2".repeat(28)),
     correctionLockAddress: scriptAddress("b3".repeat(28)),
     daParams: {
       ...base.daParams,

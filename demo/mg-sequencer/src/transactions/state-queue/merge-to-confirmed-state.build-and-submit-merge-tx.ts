@@ -134,7 +134,7 @@ export const buildAndSubmitMergeTx = (
       if (oldestBlockReadiness.status !== "ready") {
         if (oldestBlockReadiness.status === "skipped_oldest_block_challenged") {
           yield* Effect.logInfo(
-            `🔸 Skipping merge because oldest block is not DA-attested yet (${oldestBlockReadiness.reason}).`,
+            `🔸 Skipping merge because oldest block has an active DA availability challenge (${oldestBlockReadiness.reason}).`,
           );
         } else if (
           oldestBlockReadiness.status === "skipped_oldest_block_proven_fraud"

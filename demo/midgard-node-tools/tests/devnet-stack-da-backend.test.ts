@@ -320,11 +320,11 @@ describe("devnet-stack celestia-v1 service wiring, preflight, and lifecycle", ()
     });
 
     const specs = serviceSpecs(context, ONE_SHOT);
-    expect(specs.map((s) => s.name)).toEqual(["node", "watcher"]);
+    expect(specs.map((s) => s.name)).toEqual(["node", "mg-node", "watcher"]);
 
     const expectedUrl = "http://127.0.0.1:26758";
     const expectedToken = join(context.layout.celestiaHome, "bridge-token");
-    const [nodeSpec, watcherSpec] = specs;
+    const [nodeSpec, , watcherSpec] = specs;
     expect(nodeSpec!.env).toMatchObject({
       MIDGARD_DA_SCHEME: "celestia-v1",
       MIDGARD_CELESTIA_NAMESPACE: celestiaBackend.namespace,

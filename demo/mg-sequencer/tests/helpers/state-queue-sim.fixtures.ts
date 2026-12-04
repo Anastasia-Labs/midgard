@@ -86,14 +86,6 @@ export const rootDatum = (
 
 export type SimNodeDaStatus =
   | SDK.DaAvailabilityChallengeStatus
-  | "Unattested"
-  | { readonly Attested: { readonly commitment_hash: string } }
-  | {
-      readonly Challenged: {
-        readonly commitment_hash?: string;
-        readonly challenge_asset_name: string;
-      };
-    }
   | {
       readonly daCommitment: string;
       readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
@@ -106,33 +98,13 @@ export const nodeDatum = (
   link: string | null,
   provenFraud: string | null = null,
 ): Buffer => {
-  const isForeign =
+  const hasExplicitCommitment =
     status !== null && typeof status === "object" && "daCommitment" in status;
-  const daCommitment = isForeign
+  const daCommitment = hasExplicitCommitment
     ? status.daCommitment
-    : status !== null && typeof status === "object" && "Attested" in status
-      ? status.Attested.commitment_hash
-      : status !== null &&
-          typeof status === "object" &&
-          "Challenged" in status &&
-          "commitment_hash" in status.Challenged &&
-          status.Challenged.commitment_hash !== undefined
-        ? status.Challenged.commitment_hash
-        : "00".repeat(32);
+    : "00".repeat(32);
   const availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null =
-    isForeign
-      ? status.availabilityChallenge
-      : status === null || status === "Unattested"
-        ? null
-        : "Attested" in status
-          ? null
-          : "Challenged" in status
-            ? {
-                Challenged: {
-                  challenge_asset_name: status.Challenged.challenge_asset_name,
-                },
-              }
-            : status;
+    hasExplicitCommitment ? status.availabilityChallenge : status;
   return datumOf({
     data: {
       Node: {
