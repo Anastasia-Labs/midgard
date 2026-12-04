@@ -103,6 +103,10 @@ services:
 pnpm --dir "$TOOLS_DIR" run e2e-stack --config "$STACK_CONFIG" --setup-only
 ```
 
+For `NETWORK=Mainnet` deployments (`MIDGARD_DEPLOYMENT_PROFILE=mainnet`), pass
+`--confirm-mainnet` (or set `MIDGARD_CONFIRM_MAINNET=1`) to confirm real-funds
+execution before any live Mainnet step runs.
+
 The package script rebuilds the tooling first. An already built tool runs the
 same command as `node demo/midgard-node-tools/dist/index.js e2e-stack`. The
 command prints `<step>: running` and `<step>: confirmed` for each step and a
