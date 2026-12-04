@@ -128,7 +128,6 @@ export class MockCelestiaBlobStore {
 
   appendHeight(blobs: readonly DecodedSubmitBlob[]): bigint {
     const height = this._headHeight + 1n;
-    const entries: StoredBlobEntry[] = [];
     const persisted =
       this.indexFd !== null ? ([] as PersistedBlobEntry[]) : undefined;
 
@@ -154,7 +153,6 @@ export class MockCelestiaBlobStore {
         entry = { meta, data: blob.data };
       }
 
-      entries.push(entry);
       const key = mockBlobKey(
         height,
         meta.namespaceBase64,
