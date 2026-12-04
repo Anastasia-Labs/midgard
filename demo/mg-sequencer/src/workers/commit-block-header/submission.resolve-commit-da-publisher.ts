@@ -19,7 +19,7 @@ import type { ContractDeploymentIdentityValue } from "../../services/midgard-con
 export const resolveCommitDaPublisher = (input: {
   readonly contracts: Pick<
     SDKCore.MidgardValidators,
-    "daParamsGovernor" | "daBondPool" | "daVerifier"
+    "daScheme" | "daParamsGovernor" | "daBondPool" | "daVerifier"
   >;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId?: string;

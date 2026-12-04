@@ -261,7 +261,7 @@ const makeCommitteeL1ReadPort = (
 const createSequencerDaPublisherUncached = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
-    "daParamsGovernor" | "daBondPool" | "daVerifier"
+    "daScheme" | "daParamsGovernor" | "daBondPool" | "daVerifier"
   >;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId?: string;
@@ -278,7 +278,7 @@ const createSequencerDaPublisherUncached = async (input: {
 
   if (manifest === undefined) {
     return new InMemoryDaBackend({
-      scheme: "celestia-v1",
+      scheme: input.contracts.daScheme ?? "committee-v1",
       deploymentIdentity,
       verifierScriptHash,
     });
@@ -351,7 +351,7 @@ const createSequencerDaPublisherUncached = async (input: {
 export const resolveSequencerDaPublisher = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
-    "daParamsGovernor" | "daBondPool" | "daVerifier"
+    "daScheme" | "daParamsGovernor" | "daBondPool" | "daVerifier"
   >;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId?: string;
@@ -365,7 +365,9 @@ export const resolveSequencerDaPublisher = async (input: {
     return createSequencerDaPublisherUncached({ ...input, env });
   }
   const manifest = input.deploymentIdentity?.manifest;
-  const scheme = manifest?.da.scheme ?? "in-memory";
+  const scheme =
+    manifest?.da.scheme ??
+    `in-memory:${input.contracts.daScheme ?? "committee-v1"}`;
   const deploymentId =
     input.deploymentIdentity?.hubOraclePolicyId ??
     input.hubOraclePolicyId ??
