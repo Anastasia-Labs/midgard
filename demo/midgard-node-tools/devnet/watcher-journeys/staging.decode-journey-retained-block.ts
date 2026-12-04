@@ -18,7 +18,7 @@ import type {
   JourneySuccessor,
 } from "./fixture.js";
 import { type JourneyLedger, journeyLedger } from "./journey-ledger.js";
-import type { StackShiftCoverInput } from "./journey-timing.js";
+import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
 import type {
   StackDaDelivery,
   StackDaRefused,

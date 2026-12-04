@@ -6,7 +6,7 @@ import {
   JOURNEY_SCRIPT_FORCED_CATEGORIES,
 } from "./script-cases.js";
 import { buildJourneyValidationTraceFault } from "./script-validation-trace-case.js";
-import { createTransactionJourneyFixture } from "./staging.js";
+import { createTransactionJourneyFixture } from "./staging.create-transaction-journey-fixture.js";
 
 /** Staging adapters; scheduling additionally requires the full catalogue gate. */
 export const JOURNEY_SCRIPT_FIXTURES = [

@@ -3,7 +3,7 @@ import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
 import {
   type DaBondPoolJourneyBlockStatus,
   type DaBondPoolJourneyParams,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 
 const PREPROD_TESTING_TIMING = DEPLOYMENT_PROFILES["preprod-testing"].timing;
 

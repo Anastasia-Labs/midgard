@@ -2,7 +2,7 @@ import {
   type StepStatus,
   type StepSummary,
   type TxObservation,
-} from "./runner.js";
+} from "./runner.parse-child-process-cleanup.js";
 
 export const E2E_SUMMARY_SCHEMA_VERSION = "midgard-e2e-summary-v1";
 

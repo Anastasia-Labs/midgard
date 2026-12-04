@@ -4,16 +4,16 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  attestWithinLedgerValidity,
+  DaBondPoolJourneyResumeMismatchError,
+  requireResumableQueue,
+} from "./da-bond-pool-live-port.commit-within-ledger-validity.js";
+import {
   ADA,
   challenger,
   tx,
 } from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.test-support.js";
-import {
-  attestWithinLedgerValidity,
-  DaBondPoolJourneyResumeMismatchError,
-  requireResumableQueue,
-  summarizeDaBondPoolTimeout,
-} from "./da-bond-pool-live-port.js";
+import { summarizeDaBondPoolTimeout } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 
 describe("DA bond pool live port: Apply validity", () => {
   const validityRefusal = () =>

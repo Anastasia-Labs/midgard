@@ -12,7 +12,7 @@ import {
   type DaBondCliProcessRunner,
   spawnDaBondCliProcess,
 } from "./da-bond-pool-cli-process.js";
-import type { DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.js";
+import type { DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 const TX = "ab".repeat(32);
 

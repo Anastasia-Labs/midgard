@@ -5,11 +5,9 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import { expect } from "vitest";
 
 import { journeyFamilyDirectory, writeJourneyArtifact } from "./artifacts.js";
-import {
-  finalizePendingJourneyEvidence,
-  journeyCorrectionChain,
-  verifyJourneyCorrection,
-} from "./correction.js";
+import { journeyCorrectionChain } from "./correction.chain-correction.js";
+import { finalizePendingJourneyEvidence } from "./correction.finalize-pending-journey-evidence.js";
+import { verifyJourneyCorrection } from "./correction.verify-journey-correction.js";
 import type { JourneyWatcherStartStatus } from "./correction.watcher-start-deadline.js";
 import type { JourneySuccessorPort } from "./honest-successor.js";
 import { attachedJourneyMode } from "./journey-runner.attached-mode.js";
@@ -23,7 +21,7 @@ import { createJourneyRunPolls } from "./journey-runner.polls.js";
 import type {
   AttachedJourneySession,
   JourneySession,
-} from "./journey-session.js";
+} from "./journey-session.types.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { onQueueOrMerged } from "./state-queue-root-anchor.js";
 import { createJourneyVerifiedHeaders } from "./verified-headers.js";

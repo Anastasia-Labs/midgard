@@ -21,7 +21,7 @@ import {
   ownedHistoryLedgerEntries,
   retainHistoryTransactions,
 } from "./history-cases.js";
-import { ownedOutputWithdrawalBody } from "./history-events.js";
+import { ownedOutputWithdrawalBody } from "./history-events.build-journey-withdrawn-transaction.js";
 import { checkedFixtureBlock } from "./journey-fixture-ledger.test-support.js";
 import {
   ensureWithdrawalOwnerFunding,

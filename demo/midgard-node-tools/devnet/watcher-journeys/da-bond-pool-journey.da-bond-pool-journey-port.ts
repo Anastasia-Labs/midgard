@@ -1,4 +1,4 @@
-import { type DaBondCliSubmitEvidence } from "./da-bond-pool-process-evidence.js";
+import { type DaBondCliSubmitEvidence } from "./da-bond-pool-process-evidence.command-mismatches.js";
 
 /** The spec's six journey steps. */
 export type DaBondPoolJourneyStep = 1 | 2 | 3 | 4 | 5 | 6;

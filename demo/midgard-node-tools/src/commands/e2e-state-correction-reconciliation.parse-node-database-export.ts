@@ -1,6 +1,6 @@
 import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 
-import type { E2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.js";
+import type { E2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
 import {
   E2E_STATE_CORRECTION_FINAL_SNAPSHOT_SCHEMA_VERSION,
   exactKeys,

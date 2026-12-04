@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { checkDaBondCliSubmitEvidence } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
 import {
-  checkDaBondCliSubmitEvidence,
   type DaBondCliSubmitEvidence,
   type DaBondPoolProcessRun,
   parseDaBondCliStatus,
-} from "./da-bond-pool-process-evidence.js";
+} from "./da-bond-pool-process-evidence.command-mismatches.js";
 import {
   failing,
   MANIFEST,

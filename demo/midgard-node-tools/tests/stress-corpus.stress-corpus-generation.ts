@@ -5,11 +5,9 @@ import { join } from "node:path";
 import { formatJson } from "mg-sequencer/commands/command-utils";
 import { describe, expect, it } from "vitest";
 
-import {
-  parseStressCorpusIndexLine,
-  parseStressCorpusManifest,
-  verifyStressCorpus,
-} from "../src/commands/stress-corpus/verify.js";
+import { parseStressCorpusIndexLine } from "../src/commands/stress-corpus/verify.parse-stress-corpus-index-line.js";
+import { parseStressCorpusManifest } from "../src/commands/stress-corpus/verify.parse-stress-corpus-manifest.js";
+import { verifyStressCorpus } from "../src/commands/stress-corpus/verify.verify-stress-corpus.js";
 import { computeStressCorpusWalletSetIdentity } from "../src/commands/stress-corpus/wallet-set-identity.js";
 import {
   generateStressCorpus,

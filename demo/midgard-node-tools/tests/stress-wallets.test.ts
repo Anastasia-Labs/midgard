@@ -17,20 +17,22 @@ import {
 } from "mg-sequencer/tests/midgard-output-helpers";
 import { describe, expect, it, vi } from "vitest";
 
+import { consolidateStressWallets } from "../src/commands/stress-wallets/consolidation.consolidate-stress-wallets.js";
+import { parseStressWalletConsolidationJournal } from "../src/commands/stress-wallets/consolidation.parse-stress-wallet-consolidation-journal.js";
+import { fanoutStressWallets } from "../src/commands/stress-wallets/fanout.js";
+import { stressWalletFileName } from "../src/commands/stress-wallets/options.js";
+import { prepareStressWallets } from "../src/commands/stress-wallets/prepare.js";
+import { parseConsolidationReadiness } from "../src/commands/stress-wallets/readiness.js";
 import {
-  consolidateStressWallets,
   createL2Wallets,
-  fanoutStressWallets,
-  parseConsolidationReadiness,
-  parseStressWalletConsolidationJournal,
   parseStressWalletRecord,
-  parseStressWalletTerminalDrainJournal,
-  prepareStressWallets,
+} from "../src/commands/stress-wallets/records.js";
+import {
   runBounded,
   runWithSharedFanoutContext,
-  stressWalletFileName,
-  terminalDrainStressWallets,
-} from "../src/commands/stress-wallets/index.js";
+} from "../src/commands/stress-wallets/runtime.js";
+import { parseStressWalletTerminalDrainJournal } from "../src/commands/stress-wallets/terminal-drain.parse-stress-wallet-terminal-drain-journal.js";
+import { terminalDrainStressWallets } from "../src/commands/stress-wallets/terminal-drain.terminal-drain-stress-wallets.js";
 import {
   FanoutAcquisitionProbe,
   fullConsolidationReadiness,

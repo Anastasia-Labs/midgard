@@ -7,8 +7,8 @@ import { LANDED_BLOCK_AWAITING_DA } from "./honest-successor.observables.js";
 import { stackTransferBeforeFault } from "./honest-successor.transfer.js";
 import { journeyNetwork } from "./journey-network.js";
 import type { JourneyRunMode } from "./journey-runner.journey-mode.js";
-import type { AttachedJourneySession } from "./journey-session.js";
-import { readStackJourneyTiming } from "./journey-timing.js";
+import type { AttachedJourneySession } from "./journey-session.types.js";
+import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { createNodeHoldWatch } from "./node-hold-watch.js";
 import {

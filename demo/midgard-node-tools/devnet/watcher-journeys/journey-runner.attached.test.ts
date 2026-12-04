@@ -23,8 +23,8 @@ import type {
   JourneyFixtureStage,
   StagedJourney,
 } from "./fixture.js";
-import { runAutonomousWatcherJourney } from "./journey-runner.js";
-import { openAttachedJourneySession } from "./journey-session.js";
+import { runAutonomousWatcherJourney } from "./journey-runner.run-autonomous-watcher-journey.js";
+import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
 import {
   composedPublicOperator2,
   stopComposedServices,

@@ -3,11 +3,11 @@ import { type UTxO } from "@lucid-evolution/lucid";
 import { TEST_AVAILABILITY_PARAMETERS } from "mg-sequencer/tests/helpers/availability-challenge";
 import { describe, expect, it } from "vitest";
 
+import { findJourneyDaemons } from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
 import {
   daBondPoolJourneyDirectory,
-  findJourneyDaemons,
   kupoMatchesEverything,
-} from "./da-bond-pool-live-port.js";
+} from "./da-bond-pool-live-port.select-da-bond-pool-challenger-coins.js";
 
 export const ADA = 1_000_000n;
 

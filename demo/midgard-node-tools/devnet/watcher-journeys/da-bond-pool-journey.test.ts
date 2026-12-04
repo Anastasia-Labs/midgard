@@ -1,10 +1,13 @@
-import "./da-bond-pool-journey.js";
 import "./da-bond-pool-journey.faults.test-support.js";
 import "./da-bond-pool-journey.fake-port.test-support.js";
 import "./da-bond-pool-journey.meta.test-support.js";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  DA_BOND_POOL_JOURNEY_CHRONOLOGY,
+  type DaBondPoolJourneyPort,
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import { fakePort } from "./da-bond-pool-journey.fake-port.test-support.js";
 import {
   CHALLENGER_REMAINING,
@@ -12,19 +15,19 @@ import {
   PARAMS,
 } from "./da-bond-pool-journey.faults.test-support.js";
 import {
-  DA_BOND_POOL_JOURNEY_CHRONOLOGY,
-  DaBondPoolJourneyFailure,
-  type DaBondPoolJourneyPort,
-  planDaBondPoolSlash,
-  renderDaBondPoolJourneyReport,
-  runDaBondPoolJourney,
-  tryRunDaBondPoolJourney,
-} from "./da-bond-pool-journey.js";
-import {
   failedAssertions,
   META,
   stage,
 } from "./da-bond-pool-journey.meta.test-support.js";
+import {
+  renderDaBondPoolJourneyReport,
+  runDaBondPoolJourney,
+} from "./da-bond-pool-journey.render-da-bond-pool-journey-report.js";
+import {
+  DaBondPoolJourneyFailure,
+  planDaBondPoolSlash,
+} from "./da-bond-pool-journey.stage-context.js";
+import { tryRunDaBondPoolJourney } from "./da-bond-pool-journey.try-run-da-bond-pool-journey.js";
 
 describe("pooled DA bond journey driver", () => {
   it("walks all six steps in the append-safe order and reports every transaction id", async () => {

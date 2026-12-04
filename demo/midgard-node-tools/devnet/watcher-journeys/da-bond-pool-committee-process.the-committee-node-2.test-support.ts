@@ -20,7 +20,7 @@ import {
   ROLLBACK_BEYOND_K,
   shortReason,
 } from "./da-bond-pool-committee-process.the-journey-committee-node.test-support.js";
-import { DA_BOND_POOL_JOURNEY_CHRONOLOGY } from "./da-bond-pool-journey.js";
+import { DA_BOND_POOL_JOURNEY_CHRONOLOGY } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 
 describe("the committee node's lifecycle", () => {
   it("runs through steps 1, 3, 4, 5 and 6, is stopped for step 2, and ends stopped", () => {

@@ -181,21 +181,21 @@ wait and final deployment uniqueness verification remain distinct stages.
 ## Pooled DA bond journey
 
 The pooled DA bond journey drives the committee's one shared bond pool through
-the six steps below on the process devnet. The step logic lives in
-`devnet/watcher-journeys/da-bond-pool-journey.ts`. The live adapter is
-`da-bond-pool-live-port.ts` and the live test is
+the six steps below on the process devnet. The step logic lives in the
+`devnet/watcher-journeys/da-bond-pool-journey.*.ts` modules. The live adapter is
+`da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts` and the live test is
 `da-bond-pool-journey-live.test.ts`. The same driver also runs against the
 emulator, but that run is a dry run: its report says `emulator` and never counts
 as devnet evidence.
 
-| Step | What it shows                                                                                                                                                                   |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | B1 (withheld) is committed with inline `da_verifier.committee.withdraw` against a Bonded pool that backs one bond but not two; the commit leaves the pool untouched.           |
-| 3    | B1 is opened, left unanswered past its response deadline, settled and timed out; the Timeout slashes the pool and removes B1 (and any descendants).                             |
-| 4    | B2's commit is refused `pool-under-backed` by `da_verifier.committee.withdraw`; the watcher and committee both flag the short pool.                                            |
-| 5    | A top-up restores the backing, the alerts clear, and B2's pre-commit DA proof and `CommitBlockHeader` succeed.                                                                  |
-| 2    | B3 (served) is committed, opened, answered from its payload, settled and closed; the pool is unchanged.                                                                         |
-| 6    | A withdrawal begins, B4's commit is refused `pool-withdrawing`, the withdrawal is cancelled and B4 commits; a second withdrawal completes after the delay.                      |
+| Step | What it shows                                                                                                                                                        |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | B1 (withheld) is committed with inline `da_verifier.committee.withdraw` against a Bonded pool that backs one bond but not two; the commit leaves the pool untouched. |
+| 3    | B1 is opened, left unanswered past its response deadline, settled and timed out; the Timeout slashes the pool and removes B1 (and any descendants).                  |
+| 4    | B2's commit is refused `pool-under-backed` by `da_verifier.committee.withdraw`; the watcher and committee both flag the short pool.                                  |
+| 5    | A top-up restores the backing, the alerts clear, and B2's pre-commit DA proof and `CommitBlockHeader` succeed.                                                       |
+| 2    | B3 (served) is committed, opened, answered from its payload, settled and closed; the pool is unchanged.                                                              |
+| 6    | A withdrawal begins, B4's commit is refused `pool-withdrawing`, the withdrawal is cancelled and B4 commits; a second withdrawal completes after the delay.           |
 
 The steps run in the order 1, 3, 4, 5, 2, 6 because each one sets up the pool
 for the next. Step 1 needs a pool that backs fewer than two bonds, so step 3's

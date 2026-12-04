@@ -5,7 +5,7 @@ import type {
   OutputTerminationSpec,
 } from "./logged-child-process.js";
 import type { ChildProcessCleanupResult } from "./process-cleanup.js";
-import { type RedactedCommand } from "./runner.js";
+import { type RedactedCommand } from "./runner.parse-child-process-cleanup.js";
 
 export const E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION =
   "midgard-e2e-service-supervisor-v1";

@@ -2,15 +2,15 @@ import { readFile, writeFile } from "node:fs/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/config.parse-e2-el2-stress-config.js";
+import { parseE2EL2StressConfigArtifact } from "../src/commands/e2e-stress-l2-throughput/config-artifact.js";
 import {
   E2E_L2_STRESS_CONFIG_SCHEMA_VERSION,
   E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION,
-  parseE2EL2StressConfig,
-  parseE2EL2StressConfigArtifact,
-  parseE2EL2StressSummary,
-  runE2EL2StressThroughput,
-  type StressSubmitTransfer,
-} from "../src/commands/e2e-stress-l2-throughput/index.js";
+} from "../src/commands/e2e-stress-l2-throughput/constants.js";
+import { runE2EL2StressThroughput } from "../src/commands/e2e-stress-l2-throughput/run.js";
+import { parseE2EL2StressSummary } from "../src/commands/e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.js";
+import { type StressSubmitTransfer } from "../src/commands/e2e-stress-l2-throughput/types.js";
 import {
   corpusRow,
   fakeUtxo,

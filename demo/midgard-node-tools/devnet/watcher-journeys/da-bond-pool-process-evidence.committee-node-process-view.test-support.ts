@@ -2,10 +2,8 @@ import "./da-bond-pool-process-evidence.da-bond-cli-submit-evidence.test-support
 
 import { describe, expect, it } from "vitest";
 
-import {
-  createDaBondPoolStderrCursor,
-  parseDaBondPoolReadyz,
-} from "./da-bond-pool-process-evidence.js";
+import { parseDaBondPoolReadyz } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
+import { createDaBondPoolStderrCursor } from "./da-bond-pool-process-evidence.create-da-bond-pool-stderr-cursor.js";
 
 describe("committee node process view", () => {
   it("reads the pool reasons from /readyz", () => {

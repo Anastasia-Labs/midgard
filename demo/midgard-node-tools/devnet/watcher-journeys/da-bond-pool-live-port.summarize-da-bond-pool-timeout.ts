@@ -1,6 +1,6 @@
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
-import type { DaBondPoolJourneyTimeoutResult } from "./da-bond-pool-journey.js";
+import type { DaBondPoolJourneyTimeoutResult } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import { type DaBondPoolJourneyOutput } from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
 import { errorChainLinks, errorChainTexts } from "./error-chain.js";
 

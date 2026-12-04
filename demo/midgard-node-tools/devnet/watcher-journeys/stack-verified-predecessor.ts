@@ -55,11 +55,9 @@ import type { JourneyBlock } from "./fixture.js";
 import { readIndexedStateQueueHeader } from "./honest-successor.observables.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
 import { journeyNetwork } from "./journey-network.js";
-import type { AttachedJourneySession } from "./journey-session.js";
-import {
-  readStackJourneyTiming,
-  stackAbsorbWithinMs,
-} from "./journey-timing.js";
+import type { AttachedJourneySession } from "./journey-session.types.js";
+import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
+import { stackAbsorbWithinMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { stackJourneyDa } from "./stack-journey-da.js";
 import { stackJourneyTransactions } from "./stack-transactions.js";

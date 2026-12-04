@@ -1,4 +1,4 @@
-import "./correction.js";
+// The journey session pins this entry and its sibling facets (sourceFacetPaths).
 export {
   assertAttachedWatcherStatus,
   openAttachedJourneySession,

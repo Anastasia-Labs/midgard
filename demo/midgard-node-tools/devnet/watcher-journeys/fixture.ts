@@ -3,7 +3,7 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import type { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
 
 import type { JourneyLedger } from "./journey-ledger.js";
-import type { StackShiftCoverInput } from "./journey-timing.js";
+import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
 import type { loadJourneyContext } from "./live-context.js";
 import type { SignedCommitReconciliationPorts } from "./signed-commit-reconciliation.js";
 import type { StackJourneyContext } from "./stack-context.js";

@@ -31,8 +31,8 @@ import { fixtureJourneyLedgerAt } from "./journey-fixture-ledger.test-support.js
 import {
   createPreparedJourneyFixture,
   createTransactionJourneyFixture,
-  type JourneyFaultPreparationInput,
-} from "./staging.js";
+} from "./staging.create-transaction-journey-fixture.js";
+import { type JourneyFaultPreparationInput } from "./staging.decode-journey-retained-block.js";
 import { buildRecoveryStageBlocks } from "./staging-recovery.funded-block.test-support.js";
 import { stateQueueOutputs } from "./staging-recovery.queue-output.test-support.js";
 import { signedAttempt } from "./staging-recovery.signed-attempt.test-support.js";

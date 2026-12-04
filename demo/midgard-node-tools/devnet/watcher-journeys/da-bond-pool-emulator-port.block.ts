@@ -8,7 +8,7 @@ import {
 import type {
   DaBondPoolJourneyCommitIntent,
   DaBondPoolJourneyPort,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 
 export type DaBondPoolEmulatorPortOptions = Readonly<{
   /**

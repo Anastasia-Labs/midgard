@@ -8,12 +8,10 @@ import {
 } from "mg-challenger/tests/support/published-block-actor";
 import { describe, expect, it } from "vitest";
 
-import {
-  commitWithinLedgerValidity,
-  errorChainTexts,
-  settleExpiredCommitReads,
-  validityIntervalRefusal,
-} from "./da-bond-pool-live-port.js";
+import { settleExpiredCommitReads } from "./da-bond-pool-live-port.await-availability-inclusion.js";
+import { commitWithinLedgerValidity } from "./da-bond-pool-live-port.commit-within-ledger-validity.js";
+import { validityIntervalRefusal } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
+import { errorChainTexts } from "./error-chain.js";
 
 describe("DA bond pool live port: header commit validity", () => {
   // What `signed.submit()` rejects with: Lucid's TxSubmitError around the

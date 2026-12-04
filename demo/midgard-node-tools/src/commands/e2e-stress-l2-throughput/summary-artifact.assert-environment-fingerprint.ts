@@ -14,7 +14,7 @@ import {
   stringArray,
 } from "mg-sequencer/artifact-schema";
 
-import { roundMetric } from "../stress-stage-metrics.js";
+import { roundMetric } from "../stress-stage-metrics.compute-metric-window.js";
 
 export const parseLowerHex64 = (value: unknown, label: string): string => {
   const parsed = nonEmptyString(value, label);

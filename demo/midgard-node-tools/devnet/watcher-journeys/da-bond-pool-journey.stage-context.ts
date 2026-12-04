@@ -9,7 +9,7 @@ import {
   type DaBondPoolJourneyStep,
   type DaBondPoolJourneyTimeoutResult,
 } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
-import { type DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.js";
+import { type DaBondPoolProcessRun } from "./da-bond-pool-process-evidence.command-mismatches.js";
 import { describeErrorChain } from "./error-chain.js";
 
 export type DaBondPoolJourneyObservation =

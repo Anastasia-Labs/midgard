@@ -12,7 +12,7 @@ import {
   type JourneyEvidenceDeployment,
   readJourneyCanonicalTransactions,
   readJourneyNativeEvidencePath,
-} from "./readiness-evidence.js";
+} from "./readiness-evidence.read-journey-canonical-transactions.js";
 
 it("reports fixture coverage without creating deployment or runtime state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "journey-readiness-"));

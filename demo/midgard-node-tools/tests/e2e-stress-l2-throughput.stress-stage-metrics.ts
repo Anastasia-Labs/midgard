@@ -2,10 +2,8 @@ import "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-runner.js";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  buildStressMetrics,
-  computeMetricWindow,
-} from "../src/commands/stress-stage-metrics.js";
+import { buildStressMetrics } from "../src/commands/stress-stage-metrics.build-full-finality-metric.js";
+import { computeMetricWindow } from "../src/commands/stress-stage-metrics.compute-metric-window.js";
 import { txHashForIndex } from "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-config.js";
 
 describe("stress stage metrics", () => {

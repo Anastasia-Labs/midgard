@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 
-import { type DaBondPoolReadyz } from "./da-bond-pool-process-evidence.js";
+import { type DaBondPoolReadyz } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
 
 // ---------------------------------------------------------------------------
 // The environment

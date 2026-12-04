@@ -4,7 +4,7 @@ import type * as SDK from "@al-ft/midgard-sdk/da";
 import { type UTxO } from "@lucid-evolution/lucid";
 import { availabilityTimeoutCollateralLovelace } from "mg-sequencer/commands/availability-challenge";
 
-import type { DaBondPoolJourneyParams } from "./da-bond-pool-journey.js";
+import type { DaBondPoolJourneyParams } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import { type loadJourneyContext } from "./live-context.js";
 
 export type LiveJourneyContext = Awaited<ReturnType<typeof loadJourneyContext>>;

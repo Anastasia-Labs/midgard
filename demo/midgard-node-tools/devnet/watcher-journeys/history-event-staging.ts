@@ -22,9 +22,9 @@ import {
 import type { publishWorkflowDeploymentOnChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
-import type { StagedHistoryEvent } from "./history-events.js";
+import type { StagedHistoryEvent } from "./history-events.retain-journey-withdrawals.js";
 import { journeyNetwork } from "./journey-network.js";
-import type { JourneyFaultPreparationInput } from "./staging.js";
+import type { JourneyFaultPreparationInput } from "./staging.decode-journey-retained-block.js";
 
 type EventMetadata = {
   address: string;

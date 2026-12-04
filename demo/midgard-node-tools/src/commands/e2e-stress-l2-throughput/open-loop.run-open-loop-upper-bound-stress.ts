@@ -10,10 +10,8 @@ import {
   type OpenLoopCorpusPlan,
   summarizeOpenLoopSubmissions,
 } from "../stress-open-loop.js";
-import {
-  buildStressMetrics,
-  type StressStageMetricDbSources,
-} from "../stress-stage-metrics.js";
+import { buildStressMetrics } from "../stress-stage-metrics.build-full-finality-metric.js";
+import { type StressStageMetricDbSources } from "../stress-stage-metrics.compute-metric-window.js";
 import {
   appendEvent,
   readCorpusRowsForRecords,
@@ -21,7 +19,7 @@ import {
   readNdjsonLines,
   readSubmitRecords,
 } from "./artifact-files.js";
-import { artifactConfig } from "./config.js";
+import { artifactConfig } from "./config.raw-artifact-config.js";
 import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "./constants.js";
 import { canonicalEnginePaths, runCanonicalEngineProcess } from "./engine.js";
 import {
@@ -31,7 +29,7 @@ import {
 import { measurementEvidenceForConfig } from "./policy.js";
 import { renderStressSummaryMarkdown } from "./report.js";
 import { abortReason, signalWasAborted } from "./runtime.js";
-import { parseE2EL2StressSummary } from "./summary-artifact.js";
+import { parseE2EL2StressSummary } from "./summary-artifact.parse-e2-el2-stress-summary.js";
 import {
   type E2EL2StressClassification,
   type E2EL2StressConfig,

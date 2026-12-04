@@ -13,8 +13,8 @@ import type { JourneyFixtureStage } from "./fixture.js";
 import { devnetSuccessorPort } from "./honest-successor.js";
 import { WATCHER_LAUNCH_TIMEOUT_MS } from "./journey-runner.journey-execution.js";
 import type { JourneyRunMode } from "./journey-runner.journey-mode.js";
-import type { JourneySession } from "./journey-session.js";
-import { readJourneyTiming } from "./journey-timing.js";
+import type { JourneySession } from "./journey-session.types.js";
+import { readJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { verifyJourneyPublicDa } from "./public-da-preflight.js";
 
 /**

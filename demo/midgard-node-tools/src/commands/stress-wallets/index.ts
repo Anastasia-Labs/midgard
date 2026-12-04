@@ -1,9 +1,9 @@
 export {
-  consolidateStressWallets,
   type ConsolidationState,
   type ConsolidationStateEntry,
-  parseStressWalletConsolidationJournal,
-} from "./consolidation.js";
+} from "./consolidation.assert-consolidation-transfer-intent.js";
+export { consolidateStressWallets } from "./consolidation.consolidate-stress-wallets.js";
+export { parseStressWalletConsolidationJournal } from "./consolidation.parse-stress-wallet-consolidation-journal.js";
 export {
   DEFAULT_CONSOLIDATE_MAX_IN_FLIGHT,
   DEFAULT_CONSOLIDATE_RESERVE_LOVELACE,
@@ -46,12 +46,12 @@ export {
 export { createL2Wallets, parseStressWalletRecord } from "./records.js";
 export { runBounded, runWithSharedFanoutContext } from "./runtime.js";
 export { type StressWalletOperationScope } from "./scope.js";
+export { parseStressWalletTerminalDrainJournal } from "./terminal-drain.parse-stress-wallet-terminal-drain-journal.js";
+export { terminalDrainStressWallets } from "./terminal-drain.terminal-drain-stress-wallets.js";
 export {
-  parseStressWalletTerminalDrainJournal,
   type TerminalDrainEntry,
   type TerminalDrainState,
-  terminalDrainStressWallets,
-} from "./terminal-drain.js";
+} from "./terminal-drain.terminal-snapshot-hash.js";
 export {
   type ConsolidateStressWalletsOptions,
   type CreateL2WalletsOptions,

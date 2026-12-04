@@ -11,7 +11,7 @@ import {
   makeOutRefCbor,
 } from "mg-sequencer/tests/midgard-output-helpers";
 
-import type { StackRunExpectation } from "../src/commands/e2e-finalize-summary.js";
+import type { StackRunExpectation } from "../src/commands/e2e-finalize-summary.stack-run.js";
 import { writeDurableJson } from "../src/full-stack/journal.js";
 import type { SettlementObservation } from "../src/full-stack/payout-body.js";
 

@@ -18,8 +18,8 @@ import { afterEach, expect, it } from "vitest";
 import { writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock, JourneyFixtureStage } from "./fixture.js";
 import { fixtureJourneyLedgerAt } from "./journey-fixture-ledger.test-support.js";
+import { createTransactionJourneyFixture } from "./staging.create-transaction-journey-fixture.js";
 import type { JourneyBlockActor } from "./staging.journey-da-path.js";
-import { createTransactionJourneyFixture } from "./staging.js";
 import { buildRecoveryStageBlocks } from "./staging-recovery.funded-block.test-support.js";
 import { stateQueueOutputs } from "./staging-recovery.queue-output.test-support.js";
 

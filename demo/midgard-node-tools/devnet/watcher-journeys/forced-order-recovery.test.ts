@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import { publishJourneyForcedOrder } from "./forced-order.js";
 import type { SignedCommitAttempt } from "./signed-commit-reconciliation.js";
-import type { JourneyFaultPreparationInput } from "./staging.js";
+import type { JourneyFaultPreparationInput } from "./staging.decode-journey-retained-block.js";
 
 type Recovery = Awaited<
   ReturnType<JourneyFaultPreparationInput["readSignedCommitRecovery"]>

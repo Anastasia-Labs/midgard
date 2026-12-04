@@ -19,16 +19,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   availabilityAttemptRecovery,
-  availabilityEndingError,
-  AvailabilityIntentLapsedError,
   availabilitySubmissionToAwait,
   awaitAvailabilityInclusion,
   awaitQuietJournal,
   landAvailabilitySubmission,
-  ledgerValidityRefusal,
   MAX_LAPSED_REPLANS,
   prepareAvailabilityAttempt,
-} from "./da-bond-pool-live-port.js";
+} from "./da-bond-pool-live-port.await-availability-inclusion.js";
+import {
+  availabilityEndingError,
+  AvailabilityIntentLapsedError,
+  ledgerValidityRefusal,
+} from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 
 describe("DA bond pool live port: availability validity and lapses", () => {
   const txId = "cd".repeat(32);

@@ -20,7 +20,7 @@ import * as Services from "mg-sequencer/services/index";
 import * as E2EStressL2ThroughputCommand from "./commands/e2e-stress-l2-throughput/index.js";
 import { collectGroundTruthMetricsFromSql } from "./commands/stress-db-metrics.js";
 import { collectEnvironmentFingerprint } from "./commands/stress-environment-fingerprint.js";
-import { collectStressStageMetricSourcesFromSql } from "./commands/stress-stage-metrics.js";
+import { collectStressStageMetricSourcesFromSql } from "./commands/stress-stage-metrics.build-full-finality-metric.js";
 import { stressNetworkFromEnvironment } from "./environment.js";
 
 const stressCliLoggerLayer = Logger.replace(

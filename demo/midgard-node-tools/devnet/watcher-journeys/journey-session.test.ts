@@ -6,8 +6,8 @@ import { openSqliteLedgerStorage } from "@al-ft/midgard-fault-proofs/ledger-stor
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { state } from "./journey-mocks.js";
-import { runAutonomousWatcherJourney } from "./journey-runner.js";
-import { openJourneySession } from "./journey-session.js";
+import { runAutonomousWatcherJourney } from "./journey-runner.run-autonomous-watcher-journey.js";
+import { openJourneySession } from "./journey-session.open-journey-session.js";
 
 // A devnet session stages with its own committee; it reads no stack shift.
 const stackShiftCoverMs = () => {

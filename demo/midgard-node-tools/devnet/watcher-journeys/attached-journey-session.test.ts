@@ -17,7 +17,7 @@ import {
   watcherContainer,
 } from "./attached-journey-session.test-support.js";
 import { selectJourneyFixtures } from "./catalogue.js";
-import { openAttachedJourneySession } from "./journey-session.js";
+import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
 
 afterAll(removeStackDirectories);
 afterEach(closeStackWatchers);

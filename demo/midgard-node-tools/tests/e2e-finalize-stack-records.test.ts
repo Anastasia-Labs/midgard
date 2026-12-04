@@ -7,10 +7,12 @@ import {
   readStackAttempts,
   STACK_DEPLOYMENT_COMMAND_IDS,
   stackAttemptQualityGate,
-  stackDatabaseGates,
   stackFreshDeploymentGate,
+} from "../src/commands/e2e-finalize-summary.stack-attempts.js";
+import {
+  stackDatabaseGates,
   stackSettlementTargets,
-} from "../src/commands/e2e-finalize-summary.js";
+} from "../src/commands/e2e-finalize-summary.stack-database.js";
 import { parseJournal } from "../src/full-stack/journal.js";
 import {
   DEPOSIT_EVENT,

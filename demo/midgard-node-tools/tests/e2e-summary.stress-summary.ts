@@ -1,16 +1,14 @@
 import { createTrackedTempDirFactory } from "@al-ft/midgard-test-support/temp-files";
 
-import {
-  E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION,
-  type E2EL2StressSummary,
-} from "../src/commands/e2e-stress-l2-throughput/index.js";
-import { buildStressMetrics } from "../src/commands/stress-stage-metrics.js";
+import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "../src/commands/e2e-stress-l2-throughput/constants.js";
+import { type E2EL2StressSummary } from "../src/commands/e2e-stress-l2-throughput/types.js";
+import { buildStressMetrics } from "../src/commands/stress-stage-metrics.build-full-finality-metric.js";
 import {
   E2E_STEP_SCHEMA_VERSION,
   type StepStatus,
   type StepSummary,
   type TxObservation,
-} from "../src/e2e/runner.js";
+} from "../src/e2e/runner.parse-child-process-cleanup.js";
 
 export const makeTempDir = createTrackedTempDirFactory("midgard-e2e-summary-");
 

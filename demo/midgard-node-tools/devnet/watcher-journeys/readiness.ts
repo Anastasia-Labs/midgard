@@ -13,10 +13,8 @@ import {
   JOURNEY_FIXTURE_OWNERS,
   JOURNEY_FIXTURES,
 } from "./catalogue.js";
-import {
-  type JourneyEvidenceDeployment,
-  verifyJourneyResultEvidence,
-} from "./readiness-evidence.js";
+import { type JourneyEvidenceDeployment } from "./readiness-evidence.read-journey-canonical-transactions.js";
+import { verifyJourneyResultEvidence } from "./readiness-evidence.verify-journey-result-evidence.js";
 
 const JOURNEY_READINESS_REASONS = {
   fixture_missing: "No staging adapter implements this family.",

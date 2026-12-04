@@ -1,7 +1,8 @@
 import { afterAll } from "vitest";
 
 import type { JourneyBlock } from "./fixture.js";
-import { type JourneySession, openJourneySession } from "./journey-session.js";
+import { openJourneySession } from "./journey-session.open-journey-session.js";
+import { type JourneySession } from "./journey-session.types.js";
 import { decodeJourneyRetainedBlock } from "./staging.decode-journey-retained-block.js";
 
 const sessions = new Map<string, Promise<JourneySession>>();

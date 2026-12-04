@@ -10,10 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock, JourneyCategory } from "./fixture.js";
-import {
-  type JourneyEvidenceDeployment,
-  verifyJourneyResultEvidence,
-} from "./readiness-evidence.js";
+import { type JourneyEvidenceDeployment } from "./readiness-evidence.read-journey-canonical-transactions.js";
+import { verifyJourneyResultEvidence } from "./readiness-evidence.verify-journey-result-evidence.js";
 import { JOURNEY_VERIFIED_HEADERS_ARTIFACT } from "./verified-headers.js";
 
 /**

@@ -7,12 +7,12 @@ import { describe, expect, it } from "vitest";
 
 import { JOURNEY_FIXTURE_CANDIDATES } from "./catalogue.js";
 import type { JourneyCategory } from "./fixture.js";
+import { journeyTimingForCategory } from "./journey-timing.journey-timing-for-plan.js";
 import {
-  journeyTimingForCategory,
   stackJourneyTimeoutMs,
   stackRunTimeoutsMs,
   type StackShiftCoverInput,
-} from "./journey-timing.js";
+} from "./journey-timing.stack-limit.js";
 import { JOURNEY_RESTART_TIMEOUT_MS } from "./operations.js";
 import {
   OPERATOR_COMPOSE_TIMEOUT_MS,

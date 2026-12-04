@@ -8,8 +8,8 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { verifyJourneyProverPayout } from "./readiness-evidence.js";
 import type { JourneyResult } from "./readiness-evidence.read-journey-canonical-transactions.js";
+import { verifyJourneyProverPayout } from "./readiness-evidence.verify-journey-result-evidence.js";
 
 /**
  * A stack's reference scripts were deployed by one wallet and its watcher

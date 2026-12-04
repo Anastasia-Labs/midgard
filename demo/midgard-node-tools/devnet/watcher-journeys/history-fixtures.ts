@@ -17,18 +17,20 @@ import {
   publishJourneyWithdrawals,
 } from "./history-event-staging.js";
 import {
-  buildJourneyFabricatedDeposit,
   buildJourneyWithdrawalEvent,
   buildJourneyWithdrawnTransaction,
   journeyWithdrawalBody,
   ownedOutputWithdrawalBody,
-} from "./history-events.js";
+} from "./history-events.build-journey-withdrawn-transaction.js";
+import { buildJourneyFabricatedDeposit } from "./history-events.retain-journey-withdrawals.js";
 import {
   createPreparedJourneyFixture,
   createTransactionJourneyFixture,
+} from "./staging.create-transaction-journey-fixture.js";
+import {
   decodeJourneyRetainedBlock,
   type JourneyFaultPreparationInput,
-} from "./staging.js";
+} from "./staging.decode-journey-retained-block.js";
 import {
   ownerOutputRequirement,
   signOwnerSplit,

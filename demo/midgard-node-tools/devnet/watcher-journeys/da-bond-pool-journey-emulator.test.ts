@@ -10,16 +10,12 @@ import { writeFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  createDaBondPoolEmulatorPort,
-  type DaBondPoolEmulatorPort,
-} from "./da-bond-pool-emulator-port.js";
-import {
-  DA_BOND_POOL_JOURNEY_CHRONOLOGY,
-  type DaBondPoolJourneyRecord,
-  renderDaBondPoolJourneyReport,
-  tryRunDaBondPoolJourney,
-} from "./da-bond-pool-journey.js";
+import { type DaBondPoolEmulatorPort } from "./da-bond-pool-emulator-port.block.js";
+import { createDaBondPoolEmulatorPort } from "./da-bond-pool-emulator-port.create-da-bond-pool-emulator-port.js";
+import { DA_BOND_POOL_JOURNEY_CHRONOLOGY } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
+import { renderDaBondPoolJourneyReport } from "./da-bond-pool-journey.render-da-bond-pool-journey-report.js";
+import { type DaBondPoolJourneyRecord } from "./da-bond-pool-journey.stage-context.js";
+import { tryRunDaBondPoolJourney } from "./da-bond-pool-journey.try-run-da-bond-pool-journey.js";
 
 const TIMEOUT_MS = 1_800_000;
 

@@ -1,4 +1,4 @@
-import { type StepSummary } from "./runner.js";
+import { type StepSummary } from "./runner.parse-child-process-cleanup.js";
 import {
   E2E_SUMMARY_SCHEMA_VERSION,
   type E2ERunSummary,

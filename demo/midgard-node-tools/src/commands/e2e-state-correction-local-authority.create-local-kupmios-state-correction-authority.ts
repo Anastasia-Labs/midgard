@@ -14,7 +14,7 @@ import {
   outputValue,
   stateCorrectionValueDigest,
 } from "./e2e-state-correction-local-authority.fetch-json.js";
-import type { StateCorrectionIndependentAuthority } from "./e2e-state-correction-reconciliation.js";
+import type { StateCorrectionIndependentAuthority } from "./e2e-state-correction-reconciliation.final-snapshot.js";
 
 export const createLocalKupmiosStateCorrectionAuthority = (
   config: LocalKupmiosStateCorrectionAuthorityConfig,

@@ -3,14 +3,16 @@ import "./da-bond-pool-live-port.da-bond-pool-live-port-parameters-and-funding.t
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
+import { awaitAvailabilityInclusion } from "./da-bond-pool-live-port.await-availability-inclusion.js";
 import {
   absentBlockStatus,
-  awaitAvailabilityInclusion,
+  nextJourneyBlockInterval,
+} from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
+import {
   isSpentInputsRebroadcastRefusal,
   isTransientCanonicalError,
-  nextJourneyBlockInterval,
   unsettledReconciliationError,
-} from "./da-bond-pool-live-port.js";
+} from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 
 describe("DA bond pool live port: chain reads", () => {
   it("tells a merged header from a removed one", () => {

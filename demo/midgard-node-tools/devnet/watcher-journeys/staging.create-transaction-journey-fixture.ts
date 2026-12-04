@@ -3,7 +3,7 @@ import type {
   JourneyCategory,
   JourneyFixture,
 } from "./fixture.js";
-import { stackStagingShiftCover } from "./journey-timing.js";
+import { stackStagingShiftCover } from "./journey-timing.journey-timing-for-plan.js";
 import {
   type FaultPreparation,
   type JourneyFaultBuildInput,

@@ -17,7 +17,7 @@ import { deriveL1Origin } from "../../src/l1-origin.js";
 import type {
   DaBondPoolJourneyPort,
   DaBondPoolJourneyResume,
-} from "./da-bond-pool-journey.js";
+} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import { type JourneyProcess } from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
 import { validityIntervalRefusal } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 import { describeErrorChain } from "./error-chain.js";

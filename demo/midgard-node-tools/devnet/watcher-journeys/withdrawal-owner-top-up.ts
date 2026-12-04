@@ -28,8 +28,8 @@ import { journeyDaSignerConfig, journeyNetwork } from "./journey-network.js";
 import type {
   AttachedJourneySession,
   JourneySession,
-} from "./journey-session.js";
-import { readJourneyTiming } from "./journey-timing.js";
+} from "./journey-session.types.js";
+import { readJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { stackLedgerOwnerFunding } from "./stack-ledger-owner.js";
 import { DECISION_POLL_MS } from "./stack-verified-predecessor.js";

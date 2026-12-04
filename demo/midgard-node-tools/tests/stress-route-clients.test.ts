@@ -28,12 +28,12 @@ import {
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/config.parse-e2-el2-stress-config.js";
+import { installRouteHttpClient } from "../src/commands/e2e-stress-l2-throughput/public-ingress-client.js";
 import {
-  installRouteHttpClient,
   nodeRateLimitsFromEnv,
   nodeRouteClientSpread,
-  parseE2EL2StressConfig,
-} from "../src/commands/e2e-stress-l2-throughput/index.js";
+} from "../src/commands/e2e-stress-l2-throughput/route.js";
 
 /**
  * The test's own limits as node variables: every tier of every class at

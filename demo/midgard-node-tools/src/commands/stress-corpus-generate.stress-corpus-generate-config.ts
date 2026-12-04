@@ -5,7 +5,7 @@ import type { Network } from "@lucid-evolution/lucid";
 
 import { type AssembleCorpusResult } from "./stress-corpus/assemble.js";
 import { type StressCorpusPlan } from "./stress-corpus/plan.js";
-import { type VerifyStressCorpusRebuildSampleResult } from "./stress-corpus/verify.js";
+import { type VerifyStressCorpusRebuildSampleResult } from "./stress-corpus/verify.parse-stress-corpus-wallet-set-identity.js";
 import { type StressCorpusWalletSetIdentity } from "./stress-corpus/wallet-set-identity.js";
 
 export const execFileAsync = promisify(execFile);

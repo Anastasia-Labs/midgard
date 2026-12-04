@@ -461,7 +461,7 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.test-support.ts",
-    "max": 594,
+    "max": 596,
     "reason": "Test registration “DA bond pool live port: availability validity and lapses” (569 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -471,7 +471,7 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/history-event-cases.test.ts",
-    "max": 907,
+    "max": 911,
     "reason": "Test registration (460 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -486,7 +486,7 @@
   },
   {
     "file": "midgard-node-tools/src/commands/e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.ts",
-    "max": 672,
+    "max": 675,
     "reason": "reconcileStateCorrectionIndependentEvidence is the dominant indivisible declaration (774 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -521,7 +521,7 @@
   },
   {
     "file": "midgard-node-tools/tests/stress-wallets.test.ts",
-    "max": 2082,
+    "max": 2084,
     "reason": "Test registration “stress wallet commands” (2164 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {

@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 
 import { planStressCorpus } from "../src/commands/stress-corpus/plan.js";
 import { parseStressCorpusGenerateConfig } from "../src/commands/stress-corpus-generate.js";
-import { STRESS_WALLET_RECORD_SCHEMA_VERSION } from "../src/commands/stress-wallets/index.js";
+import { STRESS_WALLET_RECORD_SCHEMA_VERSION } from "../src/commands/stress-wallets/constants.js";
 
 export const TEST_SEEDS = [
   "cupboard digital guitar diesel critic will afford salon game dolphin phrase baby dad urban machine barely rack acoustic blood vote misery enemy salute depart",

@@ -28,9 +28,9 @@ import {
 } from "./da-bond-pool-journey.stage-context.js";
 import {
   checkDaBondCliSubmitEvidence,
-  type DaBondCliExpectation,
   parseDaBondPoolReadyz,
-} from "./da-bond-pool-process-evidence.js";
+} from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";
+import { type DaBondCliExpectation } from "./da-bond-pool-process-evidence.command-mismatches.js";
 import { describeErrorChain } from "./error-chain.js";
 
 /** Runs the journey and returns the ledger with the error that stopped it, if any. */

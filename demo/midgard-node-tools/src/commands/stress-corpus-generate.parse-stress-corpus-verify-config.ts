@@ -3,7 +3,7 @@ import { networkIdFromName } from "mg-sequencer/commands/command-utils";
 import {
   DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE,
   type VerifyStressCorpusOptions,
-} from "./stress-corpus/verify.js";
+} from "./stress-corpus/verify.parse-stress-corpus-wallet-set-identity.js";
 import {
   parseNetwork,
   parseNonNegativeBigInt,

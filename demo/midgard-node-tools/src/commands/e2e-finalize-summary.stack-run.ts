@@ -8,7 +8,7 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
 
-import type { DbEvidence } from "../e2e/summary.js";
+import type { DbEvidence } from "../e2e/summary.parse-step-retry-summary.js";
 import {
   parseJournal,
   readJsonIfPresent,
