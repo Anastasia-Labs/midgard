@@ -43,11 +43,12 @@ import { Data, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
+import { REFERENCE_INPUT_NO_IDX_SUBJECT } from "../src/input-no-idx-subject.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { buildReferenceInputNoIdxStep01 } from "../src/submit-reference-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
+import { buildNoIdxStep03 } from "../src/submit-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep02 } from "../src/submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";
-import { buildReferenceInputNoIdxStep03 } from "../src/submit-reference-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep04 } from "../src/submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -158,7 +159,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
     );
 
     // ## step-01: bind the BAD transaction to the committed header
-    const step01Result = await buildAndSubmit(buildReferenceInputNoIdxStep01, {
+    const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,
@@ -235,7 +237,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
     });
 
     // ## step-03: bind the PRODUCING transaction from the same block
-    const step03Result = await buildAndSubmit(buildReferenceInputNoIdxStep03, {
+    const step03Result = await buildAndSubmit(buildNoIdxStep03, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,
@@ -451,7 +454,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       initResult.firstStepAddress,
       initResult.computationThreadUnit,
     );
-    const step01Result = await buildAndSubmit(buildReferenceInputNoIdxStep01, {
+    const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,
@@ -516,7 +520,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       step02Result.thirdStepAddress,
       initResult.computationThreadUnit,
     );
-    const step03Result = await buildAndSubmit(buildReferenceInputNoIdxStep03, {
+    const step03Result = await buildAndSubmit(buildNoIdxStep03, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,
@@ -613,7 +618,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       initResult.firstStepAddress,
       initResult.computationThreadUnit,
     );
-    const step01Result = await buildAndSubmit(buildReferenceInputNoIdxStep01, {
+    const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,
@@ -705,7 +711,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       step02Result.thirdStepAddress,
       initResult.computationThreadUnit,
     );
-    const step03Result = await buildAndSubmit(buildReferenceInputNoIdxStep03, {
+    const step03Result = await buildAndSubmit(buildNoIdxStep03, {
+      subject: REFERENCE_INPUT_NO_IDX_SUBJECT,
       lucid: proverLucid,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       blueprint: realBlueprint,

@@ -2,8 +2,9 @@ import { outRefLabel } from "@al-ft/midgard-core";
 import { CML, PROTOCOL_PARAMETERS_DEFAULT } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
+import { INPUT_NO_IDX_SUBJECT } from "../src/input-no-idx-subject.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { buildInputNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
+import { buildNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
 import {
   type InputNoIdxBlockFixture,
   makeEmulatorHarness,
@@ -115,7 +116,8 @@ export const startInputNoIdxStep02Thread = async ({
     initResult.firstStepAddress,
     initResult.computationThreadUnit,
   );
-  const step01Result = await buildAndSubmit(buildInputNoIdxStep01, {
+  const step01Result = await buildAndSubmit(buildNoIdxStep01, {
+    subject: INPUT_NO_IDX_SUBJECT,
     lucid: harness.proverLucid,
     referenceScriptUtxo:
       harness.faultProofReferenceScripts.fraudProofNonExistentInputNoIndex!
