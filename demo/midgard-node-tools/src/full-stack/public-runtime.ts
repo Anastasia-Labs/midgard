@@ -99,9 +99,7 @@ async function writePublicRoles(processes: StackProcesses) {
           ...node,
           ports: override([
             `${loopback}\${MIDGARD_NODE_METRICS_HOST_PORT:-9464}:9464`,
-            ...(isCelestiaStack(config)
-              ? []
-              : [`${loopback}\${MIDGARD_NODE_DA_HOST_PORT:-39002}:39002`]),
+            `${loopback}\${MIDGARD_NODE_DA_HOST_PORT:-39002}:39002`,
           ]),
         },
         postgres: {
@@ -305,7 +303,9 @@ export async function writePublicNodeConfig(
         PUBLIC_NODE_SECRET_NAMES.map((name) => [name, env[name]!]),
       ),
       ...(isCelestiaStack(config)
-        ? {}
+        ? env.P2P_PRIVATE_KEY_SOURCE?.trim()
+          ? { P2P_PRIVATE_KEY_SOURCE: env.P2P_PRIVATE_KEY_SOURCE }
+          : {}
         : {
             DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
           }),
@@ -340,6 +340,7 @@ export async function publicNodeEnvironment(
   for (const name of [
     ...PUBLIC_NODE_SECRET_NAMES,
     "DA_LIBP2P_PRIVATE_KEY_SOURCE",
+    "P2P_PRIVATE_KEY_SOURCE",
   ])
     delete env[name];
   return {

@@ -168,6 +168,7 @@ describe("buildMgNodeConfigFromManifest", () => {
 
     expect(cfg.node.networkMagic).toBe(1);
     expect(cfg.da?.scheme).toBe("celestia-v1");
+    expect(cfg.deploymentFingerprint).toBe(hash28("01"));
     expect(cfg.celestiaRpcUrl).toBe("http://127.0.0.1:26658");
     expect(cfg.celestiaAuthToken).toBe("secret-jwt-token");
   });

@@ -392,8 +392,7 @@ registerUp(program, (options) => {
     deps: upDeps(
       layout,
       (code) => resumeUp(layout, options, code),
-      () =>
-        preflightUpDaBackend(layout, options.daBackend, options.furtherNodes),
+      () => preflightUpDaBackend(layout, options.daBackend),
     ),
     launch: {
       execPath: process.execPath,

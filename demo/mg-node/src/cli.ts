@@ -162,17 +162,14 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     ).values(),
   ];
   const daRequestTimeoutMs = cfg.daRequestTimeoutMs ?? 15_000;
-  const deploymentFingerprintHex =
-    cfg.deploymentFingerprint === undefined
-      ? undefined
-      : daDeploymentFingerprintFromHex(cfg.deploymentFingerprint).toString(
-          "hex",
-        );
+  const deploymentFingerprintHex = daDeploymentFingerprintFromHex(
+    cfg.deploymentFingerprint ?? cfg.deployment.hubOracleMint,
+  ).toString("hex");
   const daAbort = new AbortController();
   let daTransport:
     | InstanceType<typeof WatcherPublicDaLibp2pTransport>
     | undefined;
-  if (allDaPeers.length > 0 && deploymentFingerprintHex !== undefined) {
+  if (allDaPeers.length > 0) {
     daTransport = new WatcherPublicDaLibp2pTransport();
     await daTransport.start(daAbort.signal);
   }
@@ -185,9 +182,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   };
   const daPeerById = new Map(daPeers.map((peer) => [peer.peerId, peer]));
   const retainedDaSources =
-    daTransport !== undefined &&
-    daPeers.length > 0 &&
-    deploymentFingerprintHex !== undefined
+    daTransport !== undefined && daPeers.length > 0
       ? (() => {
           const transport = daTransport;
           return [
@@ -226,9 +221,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
         })()
       : [];
   const snapshotPeerSources =
-    daTransport !== undefined &&
-    snapshotPeers.length > 0 &&
-    deploymentFingerprintHex !== undefined
+    daTransport !== undefined && snapshotPeers.length > 0
       ? watcherLedgerSnapshotPeers({
           transport: daTransport,
           peers: snapshotPeers,
@@ -341,7 +334,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       };
     },
     http: { host: opts.httpHost, port: opts.httpPort },
-    ...(p2pListen.length > 0 && deploymentFingerprintHex !== undefined
+    ...(p2pListen.length > 0
       ? {
           p2p: {
             deploymentFingerprint: deploymentFingerprintHex,

@@ -133,7 +133,7 @@ export const serviceSpecs = (
         oneShot,
         l1Origin,
         role: "listen",
-        txPeers: celestia ? [] : otherNodeMultiaddrs(context, 1),
+        txPeers: otherNodeMultiaddrs(context, 1),
       }),
       healthUrl: `${node}/healthz`,
       readyUrl: `${node}/readyz`,
@@ -192,8 +192,8 @@ export const preflightServiceConfigs = async (
   preflightCelestiaBackend(daBackend);
   preflightWatcherConfigs(context, parsers.watcher);
   await preflightNodeConfig(context);
+  await preflightFurtherNodeConfigs(context);
   if (daBackend.scheme === "committee-v1") {
-    await preflightFurtherNodeConfigs(context);
     if (parsers.committee === undefined)
       throw new Error("committee-v1 preflight requires the committee parser");
     preflightCommitteeConfigs(context, parsers.committee);

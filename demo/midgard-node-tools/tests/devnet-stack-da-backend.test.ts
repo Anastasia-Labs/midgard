@@ -34,9 +34,18 @@ import {
 } from "../src/devnet-stack/da-backend.js";
 import type { DeployContext } from "../src/devnet-stack/deploy.js";
 import { writeDurableJson } from "../src/devnet-stack/durable.js";
+import {
+  furtherNodeListenEnvironment,
+  loadFurtherNodes,
+} from "../src/devnet-stack/further-nodes.js";
 import { loadIdentities } from "../src/devnet-stack/identities.js";
 import { Journal } from "../src/devnet-stack/journal.js";
-import { makeLayout, type RunEnv } from "../src/devnet-stack/layout.js";
+import {
+  furtherNodePorts,
+  makeLayout,
+  type RunEnv,
+  servicePorts,
+} from "../src/devnet-stack/layout.js";
 import type { HubOracleOneShot } from "../src/devnet-stack/node-env.js";
 import {
   preflightServiceConfigs,
@@ -226,7 +235,7 @@ describe("devnet-stack DA backend CLI parsing, persistence, and preflight", () =
       }),
     ).toEqual({ ...persisted, binDir: "/moved/bin" });
 
-    // Switching scheme, mode, or namespace is refused; preflight refuses drift and --further-nodes before binary lookup.
+    // Switching scheme, mode, or namespace is refused; preflight refuses drift before binary lookup.
     expect(() =>
       preflightUpDaBackend(layout, { scheme: "committee-v1" }),
     ).toThrow(/fixed to/u);
@@ -236,13 +245,6 @@ describe("devnet-stack DA backend CLI parsing, persistence, and preflight", () =
         celestiaMode: "mock",
       }),
     ).toThrow(/fixed to/u);
-    expect(() =>
-      preflightUpDaBackend(
-        layout,
-        { scheme: "celestia-v1", binDir: scratch() },
-        1,
-      ),
-    ).toThrow(/--further-nodes is not supported with --da-backend celestia/u);
     expect(() =>
       preflightUpDaBackend(layout, {
         scheme: "celestia-v1",
@@ -329,6 +331,8 @@ describe("devnet-stack celestia-v1 service wiring, preflight, and lifecycle", ()
       MIDGARD_DA_SCHEME: "celestia-v1",
       MIDGARD_CELESTIA_NAMESPACE: celestiaBackend.namespace,
       MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
+      P2P_PRIVATE_KEY_SOURCE: `seed:${context.identities.libp2p.producer}`,
+      P2P_LISTEN_MULTIADDRS: `/ip4/127.0.0.1/tcp/${servicePorts(context.run).producerLibp2p}`,
       CELESTIA_RPC_URL: expectedUrl,
       CELESTIA_AUTH_TOKEN_FILE: expectedToken,
     });
@@ -365,6 +369,29 @@ describe("devnet-stack celestia-v1 service wiring, preflight, and lifecycle", ()
     expect(celestiaRoles).not.toContain("daCosigner");
     expect(celestiaRoles).not.toContain("watcherAvailability");
     expect(activeWalletRoles("committee-v1")).toHaveLength(14);
+
+    // Further nodes work under celestia-v1 with DA-agnostic P2P gossip & snapshot peers.
+    const [node2] = loadFurtherNodes(context.layout, {
+      count: 1,
+      runFunded: false,
+    });
+    const specsWithFurther = serviceSpecs(context, ONE_SHOT);
+    const node1Env = specsWithFurther.find((s) => s.name === "node")!.env;
+    const node2Env = furtherNodeListenEnvironment(context, node2!, {
+      oneShot: ONE_SHOT,
+      l1Origin: { slot: 10, blockHash: "cd".repeat(32) },
+    });
+    expect(node1Env.L2_TX_PEERS).toContain(
+      `/ip4/127.0.0.1/tcp/${furtherNodePorts(context.run, 2).libp2p}/p2p/`,
+    );
+    expect(node2Env.P2P_PRIVATE_KEY_SOURCE).toBe(`seed:${node2!.libp2p}`);
+    expect(node2Env.P2P_LISTEN_MULTIADDRS).toBe(
+      `/ip4/127.0.0.1/tcp/${furtherNodePorts(context.run, 2).libp2p}`,
+    );
+    expect(node2Env.L2_TX_PEERS).toContain(
+      `/ip4/127.0.0.1/tcp/${servicePorts(context.run).producerLibp2p}/p2p/`,
+    );
+    expect(node2Env.LEDGER_SNAPSHOT_PEERS).toBe(node2Env.L2_TX_PEERS);
   });
 
   it("preflights celestia-v1 watcher config (empty da.peers, no availability)", () => {

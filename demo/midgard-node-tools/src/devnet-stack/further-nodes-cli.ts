@@ -1,6 +1,5 @@
 import type { Command } from "commander";
 
-import { daBackendOf } from "./da-backend.js";
 import { type DeployContext, nodeCli } from "./deploy.js";
 import {
   codeStamp,
@@ -97,11 +96,6 @@ const joinNode = async (
     stack,
     node,
   );
-  if (daBackendOf(context).scheme === "celestia-v1") {
-    throw new Error(
-      "join-node is not supported on a celestia-v1 run (no node-to-node libp2p manifest)",
-    );
-  }
   requireFreshDists(stack, "join-node");
   await ensureFurtherNodeDatabase(stack, context.run, node);
   const supervisor = await ensureSupervisor({

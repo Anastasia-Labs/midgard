@@ -349,9 +349,8 @@ export const buildMgNodeConfigFromManifest = (
       : {}),
     ...(minFeeA === undefined ? {} : { minFeeA }),
     ...(minFeeB === undefined ? {} : { minFeeB }),
-    ...(fromDaManifest.deploymentFingerprint === undefined
-      ? {}
-      : { deploymentFingerprint: fromDaManifest.deploymentFingerprint }),
+    deploymentFingerprint:
+      fromDaManifest.deploymentFingerprint ?? hubOracleMint,
     ...(raw.da === undefined ? {} : { da: raw.da }),
     ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),

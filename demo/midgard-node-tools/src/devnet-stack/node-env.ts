@@ -108,11 +108,15 @@ export const nodeEnvironment = (input: {
     nodeHttp: furtherNodePorts(run, input.furtherNode!).http,
     nodeMetrics: furtherNodePorts(run, input.furtherNode!).metrics,
   };
+  const nodeP2pPort =
+    allPorts?.producerLibp2p ??
+    furtherNodePorts(run, input.furtherNode!).libp2p;
   const contractManifest = existsSync(layout.contractManifest)
     ? layout.contractManifest
     : undefined;
-  // Under celestia-v1 no libp2p producer manifest exists; leaving it unset lets
-  // `listen` skip libp2p cleanly instead of retrying on a missing manifest.
+  // Under celestia-v1 no committee DA runtime manifest exists; the sequencer
+  // binds its DA-agnostic libp2p P2P host using P2P_LISTEN_MULTIADDRS and
+  // P2P_PRIVATE_KEY_SOURCE so L2 gossip, soft-feed, and snapshots work identically.
   const deploymentManifest =
     role === "listen"
       ? celestia
@@ -156,6 +160,8 @@ export const nodeEnvironment = (input: {
           MIDGARD_DA_SCHEME: "celestia-v1",
           MIDGARD_CELESTIA_NAMESPACE: da.namespace,
           MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
+          P2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
+          P2P_LISTEN_MULTIADDRS: `/ip4/127.0.0.1/tcp/${nodeP2pPort}`,
           ...celestiaServiceEnv(
             layout,
             allPorts?.celestiaBridge ?? servicePorts(run).celestiaBridge,

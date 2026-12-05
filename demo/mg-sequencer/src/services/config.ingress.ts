@@ -11,6 +11,7 @@ import {
 } from "./config.admission-backlog.js";
 import { httpIngressConfig } from "./config.http-proxy-peers.js";
 import { l2TxPeersConfig } from "./config.l2-tx-peers.js";
+import { p2pNodeConfig } from "./config.p2p.js";
 import {
   integerConfig,
   positiveSafeIntegerConfig,
@@ -108,10 +109,12 @@ export const ingressConfig = Config.all([
     ),
   }),
   httpIngressConfig,
+  p2pNodeConfig,
 ]).pipe(
-  Config.map(([settings, httpIngress]) => ({
+  Config.map(([settings, httpIngress, p2pNode]) => ({
     ...settings,
     ...httpIngress,
+    ...p2pNode,
     READINESS_PENDING_POOL_MAX_TXS: readinessPendingPoolLimit(
       settings.PENDING_POOL_MAX_TXS,
     ),

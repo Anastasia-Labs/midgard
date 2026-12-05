@@ -120,7 +120,9 @@ export const initializeArchitectureGOwner = <R = never>(
             (given) =>
               Option.isSome(given)
                 ? Effect.succeed(given.value)
-                : configuredLedgerSnapshotPeers(nodeConfig),
+                : configuredLedgerSnapshotPeers(nodeConfig, {
+                    deploymentFingerprint: contracts.hubOracle.policyId,
+                  }),
           ),
           write: writeSql,
         });
