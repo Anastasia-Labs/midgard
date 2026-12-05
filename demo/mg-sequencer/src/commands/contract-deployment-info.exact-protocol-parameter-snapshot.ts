@@ -153,6 +153,16 @@ export const buildDeploymentManifestIdentityContext = (
           ),
         );
       }
+      const authorityKeyHash =
+        existingCelestia?.authorityKeyHash ||
+        nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH;
+      if (authorityKeyHash.length === 0) {
+        return yield* Effect.fail(
+          new Error(
+            "MIDGARD_CELESTIA_AUTHORITY_KEY_HASH or MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE must be set when authoring a celestia-v1 deployment manifest",
+          ),
+        );
+      }
       const disputeBondLovelace =
         existingManifest?.validationDispute.disputeBondLovelace ??
         (yield* Effect.try({
@@ -175,6 +185,7 @@ export const buildDeploymentManifestIdentityContext = (
         da: {
           scheme: "celestia-v1" as const,
           namespaceHex,
+          authorityKeyHash,
           maxBlobBytes:
             existingCelestia?.maxBlobBytes ??
             nodeConfig.MIDGARD_CELESTIA_MAX_BLOB_BYTES,

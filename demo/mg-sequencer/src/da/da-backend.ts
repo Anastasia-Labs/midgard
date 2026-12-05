@@ -212,6 +212,7 @@ const createSequencerDaPublisherUncached = async (input: {
     return createCelestiaDaBackendFromEnv({
       deploymentIdentity,
       verifierScriptHash,
+      authorityKeyHash: manifest.da.authorityKeyHash,
       namespace: Buffer.from(manifest.da.namespaceHex, "hex"),
       maxEnvelopeBytes: manifest.da.maxBlobBytes,
       env,
@@ -260,7 +261,7 @@ export const resolveSequencerDaPublisher = async (input: {
     "00".repeat(28);
   const slotKey =
     manifest?.da.scheme === "celestia-v1"
-      ? `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}`
+      ? `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}:${manifest.da.namespaceHex}:${manifest.da.authorityKeyHash}:${manifest.da.maxBlobBytes.toString()}`
       : `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}`;
   const envKey =
     manifest?.da.scheme === "celestia-v1" ? celestiaEnvKey(env) : "";

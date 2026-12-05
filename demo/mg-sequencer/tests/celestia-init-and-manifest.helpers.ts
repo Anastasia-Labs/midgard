@@ -12,6 +12,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
   Emulator,
   type LucidEvolution,
+  paymentCredentialOf,
   SLOT_CONFIG_NETWORK,
   toUnit,
   unixTimeToEnclosingSlot,
@@ -40,6 +41,11 @@ export const OP_SEED =
   "you scissors negative normal letter vibrant baby museum limit lawn enhance surprise general leisure differ satoshi random scare cabin concert dentist ostrich satoshi ill";
 export const REF_SEED =
   "exercise segment hair weird float indoor drum pet symptom card aim weasel final mobile injury hollow cake garbage female column mountain bracket blind screen";
+export const AUTHORITY_SEED =
+  "panther fly crawl express smile lend company blue slogan dawn wall tip angle tomorrow battle myth category vanish misery ocean include salon wood rail";
+export const TEST_CELESTIA_AUTHORITY_KEY_HASH = paymentCredentialOf(
+  walletFromSeed(AUTHORITY_SEED, { network: "Preprod" }).address,
+).hash.toLowerCase();
 
 export const initPreprodEmulator = async () => {
   const mkAccount = (seedPhrase: string, lovelace: bigint) => ({
@@ -164,6 +170,7 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
   readonly refDeployAddr: string;
   readonly nonceUtxo: Pick<UTxO, "txHash" | "outputIndex">;
   readonly initTxHash: string;
+  readonly authorityKeyHash?: string;
   readonly publishedUtxos?: readonly UTxO[];
 }) => {
   const deploymentInfo = buildContractDeploymentInfoFromContracts(
@@ -194,6 +201,8 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
     da: {
       scheme: "celestia-v1",
       namespaceHex: TEST_NAMESPACE_HEX,
+      authorityKeyHash:
+        params.authorityKeyHash ?? TEST_CELESTIA_AUTHORITY_KEY_HASH,
       maxBlobBytes: 1_800_000,
       envelopeEncoding: "zstd",
       zstdLevel: 3,

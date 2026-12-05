@@ -43,6 +43,7 @@ export const validateFinalizedDa = (
       [
         "scheme",
         "namespaceHex",
+        "authorityKeyHash",
         "maxBlobBytes",
         "envelopeEncoding",
         "zstdLevel",
@@ -51,6 +52,7 @@ export const validateFinalizedDa = (
       "da",
     );
     const namespaceHex = requireHex(da.namespaceHex, 29, "da.namespaceHex");
+    requireHex(da.authorityKeyHash, 28, "da.authorityKeyHash");
     // Celestia v0 user namespace: 1B version (0x00) + 18 zero bytes + 10B user ID,
     // outside the primary reserved range (0x00..0000 - 0x00..00ff).
     if (!namespaceHex.startsWith("00".repeat(19))) {

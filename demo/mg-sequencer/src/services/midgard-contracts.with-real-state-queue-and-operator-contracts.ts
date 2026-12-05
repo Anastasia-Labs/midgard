@@ -206,16 +206,20 @@ export const withRealStateQueueAndOperatorContracts = (
       hubOracle: realHubOracle,
     });
     const realDaVerifier = yield* buildRealDaVerifierValidator(
-      committeeContracts === undefined
-        ? { daScheme: "celestia-v1" }
+      deploymentParameters.daScheme === "celestia-v1"
+        ? {
+            daScheme: "celestia-v1",
+            celestiaAuthorityKeyHash:
+              deploymentParameters.celestiaAuthorityKeyHash,
+          }
         : {
             daScheme: "committee-v1",
             contracts: {
-              daParamsGovernor: committeeContracts.daParamsGovernor,
+              daParamsGovernor: committeeContracts!.daParamsGovernor,
               hubOracle: realHubOracle,
-              daBondPool: committeeContracts.daBondPool,
+              daBondPool: committeeContracts!.daBondPool,
             },
-            availabilityParameters: committeeContracts.availabilityParameters,
+            availabilityParameters: committeeContracts!.availabilityParameters,
           },
     );
     const realStateQueue = yield* buildRealStateQueueValidator(

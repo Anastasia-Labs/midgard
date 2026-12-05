@@ -63,12 +63,14 @@ export const loadRealCelestiaMidgardContractsForTest = (
   eventHistoryProtectionDurationMs = 2_000n,
   l1SlotConfig: L1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   disputeBondLovelace = TEST_AVAILABILITY_PARAMETERS.challenger_bond_lovelace,
+  celestiaAuthorityKeyHash = "cc".repeat(28),
 ): Promise<SDK.MidgardValidators> =>
   loadRealContractsWithPlaceholder(oneShotOutRef, (placeholder) => ({
     daScheme: "celestia-v1",
     l1SlotConfig,
     referenceScriptAuth: referenceScriptAuth ?? placeholder.referenceScriptAuth,
     disputeBondLovelace,
+    celestiaAuthorityKeyHash,
     eventHistoryProtectionDurationMs,
     eventHistoryBounds: TEST_EVENT_HISTORY_BOUNDS,
   }));

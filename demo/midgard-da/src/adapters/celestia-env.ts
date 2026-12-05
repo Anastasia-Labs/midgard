@@ -230,6 +230,7 @@ export const resolveCelestiaEnvConfig = (
 export type CreateCelestiaDaBackendFromEnvInput = {
   readonly deploymentIdentity: string;
   readonly verifierScriptHash: string;
+  readonly authorityKeyHash?: string;
   readonly namespace: Uint8Array;
   readonly maxEnvelopeBytes?: number;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -267,6 +268,7 @@ export const createCelestiaDaBackendFromEnv = (
   return new CelestiaDaBackend({
     deploymentIdentity: input.deploymentIdentity,
     verifierScriptHash: input.verifierScriptHash,
+    authorityKeyHash: input.authorityKeyHash,
     namespace: input.namespace,
     rpc: writeRpc,
     readRpcs,

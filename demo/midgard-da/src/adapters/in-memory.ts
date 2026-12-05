@@ -47,6 +47,7 @@ export type InMemoryDaBackendConfig = {
   readonly scheme?: DaScheme;
   readonly deploymentIdentity?: string;
   readonly verifierScriptHash?: string;
+  readonly authorityKeyHash?: string;
   readonly maxEnvelopeBytes?: number;
   readonly celestiaNamespaceId?: Uint8Array;
   readonly responseGeometry?: DaResponseGeometry;
@@ -79,6 +80,7 @@ export class InMemoryDaBackend implements DaPublisher {
   readonly availabilityChallenge?: AvailabilityChallengeCapability;
 
   private readonly verifierScriptHash: string;
+  private readonly authorityKeyHash?: string;
   private readonly celestiaNamespace: Buffer;
   private readonly responseGeometry: DaResponseGeometry;
   private readonly committeeOutRefs?: InMemoryDaBackendConfig["committeeOutRefs"];
@@ -97,6 +99,16 @@ export class InMemoryDaBackend implements DaPublisher {
     this.verifierScriptHash = (
       config.verifierScriptHash ?? "22".repeat(28)
     ).toLowerCase();
+    if (config.authorityKeyHash !== undefined) {
+      const normalized = config.authorityKeyHash.trim().toLowerCase();
+      if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+        throw new DaError(
+          "config",
+          `Celestia authorityKeyHash must be 28-byte (56-hex) PKH, got "${config.authorityKeyHash}"`,
+        );
+      }
+      this.authorityKeyHash = normalized;
+    }
     this.maxEnvelopeBytes =
       config.maxEnvelopeBytes ??
       (this.scheme === "celestia-v1"
@@ -192,6 +204,9 @@ export class InMemoryDaBackend implements DaPublisher {
         daCommitment,
         verifierScriptHash: this.verifierScriptHash,
         extraRefInputs: [],
+        ...(this.authorityKeyHash === undefined
+          ? {}
+          : { extraRequiredSigners: [this.authorityKeyHash] }),
         encodeVerifierRedeemer: () =>
           encodeCelestiaDaVerifierRedeemerHex({ headerHash, daCommitment }),
       };

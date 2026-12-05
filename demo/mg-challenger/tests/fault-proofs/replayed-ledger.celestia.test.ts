@@ -34,6 +34,7 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
     const da = {
       scheme: "celestia-v1" as const,
       namespaceHex,
+      authorityKeyHash: "cc".repeat(28),
       maxBlobBytes: 1_800_000,
       envelopeEncoding: "zstd" as const,
       zstdLevel: 3,

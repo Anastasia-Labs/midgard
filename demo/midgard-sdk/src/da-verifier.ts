@@ -17,7 +17,6 @@ import {
 import {
   applyBlueprintParams,
   type FaultProofBlueprint,
-  getUnappliedScript,
   makeWithdrawalValidator,
 } from "./fraud-proof/contracts/blueprint.js";
 
@@ -117,10 +116,22 @@ export const buildCommitteeDaVerifierValidator = (
     ]),
   );
 
+const VERIFICATION_KEY_HASH_HEX_REGEX = /^[0-9a-f]{56}$/u;
+
 /** Build the Phase-1 Celestia withdraw-zero DA verifier (`da_verifier.celestia.withdraw`). */
 export const buildCelestiaDaVerifierValidator = (
   blueprint: FaultProofBlueprint,
-): WithdrawalValidator =>
-  makeWithdrawalValidator(
-    getUnappliedScript(blueprint, DA_VERIFIER_SCRIPT_TITLES.celestia),
+  celestiaAuthorityKeyHash: string,
+): WithdrawalValidator => {
+  const normalizedAuthority = celestiaAuthorityKeyHash.trim().toLowerCase();
+  if (!VERIFICATION_KEY_HASH_HEX_REGEX.test(normalizedAuthority)) {
+    throw new Error(
+      `Invalid celestia_authority key hash: expected 28-byte (56-hex) VerificationKeyHash, got "${celestiaAuthorityKeyHash}"`,
+    );
+  }
+  return makeWithdrawalValidator(
+    applyBlueprintParams(blueprint, DA_VERIFIER_SCRIPT_TITLES.celestia, [
+      normalizedAuthority,
+    ]),
   );
+};

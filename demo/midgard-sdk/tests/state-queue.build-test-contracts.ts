@@ -68,10 +68,12 @@ export const buildTestContracts = async (
   realBlueprint: Blueprint,
   alwaysBlueprint: Blueprint,
   l1SlotConfig: L1SlotConfig,
+  celestiaAuthorityKeyHash: string,
 ): Promise<StateQueueTestContracts> => {
   const hubOracleScript = alwaysScript(alwaysBlueprint, "hub_oracle", "mint");
   const daVerifier = buildCelestiaDaVerifierValidator(
     parseFaultProofBlueprint(realBlueprint),
+    celestiaAuthorityKeyHash,
   );
   const base = {
     hubOracle: makeAuthenticatedValidator(hubOracleScript, hubOracleScript),

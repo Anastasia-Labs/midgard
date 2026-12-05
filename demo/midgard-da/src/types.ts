@@ -22,6 +22,8 @@ export type DaCommitProof = {
   readonly daCommitment: Buffer;
   readonly verifierScriptHash: string;
   readonly extraRefInputs: readonly DaOutRef[];
+  /** Additional Cardano payment key hashes that must appear in `required_signers`. */
+  readonly extraRequiredSigners?: readonly string[];
   encodeVerifierRedeemer(layout: DaCommitTxLayout): string;
 };
 

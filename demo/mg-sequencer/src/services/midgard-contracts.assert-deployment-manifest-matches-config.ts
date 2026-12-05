@@ -7,12 +7,13 @@ import { requireManifestString } from "@al-ft/midgard-sdk/core";
 import { resolveHousekeepingRetentionDays } from "../database/retention-policy.js";
 import { type NodeConfigDep } from "./config.js";
 
-/** Collects DA scheme and Celestia namespace mismatches against `manifest`. */
+/** Collects DA scheme, Celestia namespace, and authority mismatches against `manifest`. */
 export const deploymentManifestDaConfigMismatches = (
   manifest: DeploymentManifest,
   config: Readonly<{
     daScheme?: DeploymentManifestDaScheme;
     celestiaNamespaceHex?: string;
+    celestiaAuthorityKeyHash?: string;
   }>,
 ): string[] => {
   const mismatches: string[] = [];
@@ -29,6 +30,16 @@ export const deploymentManifestDaConfigMismatches = (
   ) {
     mismatches.push(
       `da.namespaceHex manifest=${manifest.da.namespaceHex} config=${config.celestiaNamespaceHex}`,
+    );
+  }
+  if (
+    manifest.da.scheme === "celestia-v1" &&
+    config.celestiaAuthorityKeyHash !== undefined &&
+    config.celestiaAuthorityKeyHash.length > 0 &&
+    manifest.da.authorityKeyHash !== config.celestiaAuthorityKeyHash
+  ) {
+    mismatches.push(
+      `da.authorityKeyHash manifest=${manifest.da.authorityKeyHash} config=${config.celestiaAuthorityKeyHash}`,
     );
   }
   return mismatches;
@@ -63,7 +74,10 @@ export const assertDeploymentManifestMatchesConfig = (
     Partial<
       Pick<
         NodeConfigDep,
-        "RETENTION_DAYS" | "MIDGARD_DA_SCHEME" | "MIDGARD_CELESTIA_NAMESPACE"
+        | "RETENTION_DAYS"
+        | "MIDGARD_DA_SCHEME"
+        | "MIDGARD_CELESTIA_NAMESPACE"
+        | "MIDGARD_CELESTIA_AUTHORITY_KEY_HASH"
       >
     >,
 ): void => {
@@ -139,6 +153,7 @@ export const assertDeploymentManifestMatchesConfig = (
     ...deploymentManifestDaConfigMismatches(manifest, {
       daScheme: nodeConfig.MIDGARD_DA_SCHEME,
       celestiaNamespaceHex: nodeConfig.MIDGARD_CELESTIA_NAMESPACE,
+      celestiaAuthorityKeyHash: nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
     }),
   );
   // A housekeeping window shorter than the manifest's declared retention

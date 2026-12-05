@@ -40,13 +40,16 @@ import {
   registerOperatorProgram,
 } from "../src/transactions/register-active-operator.activate-registered-operator-program.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
+import { coSignCommitExtraSigners } from "../src/workers/commit-block-header/build-unsigned-tx.types.js";
 import {
   appointFirstActiveOperator,
+  AUTHORITY_SEED,
   buildFinalizedCelestiaTestManifest,
   initPreprodEmulator,
   makeBlockPayloadEnvelope,
   OP_SEED,
   PREPROD_SLOTS,
+  TEST_CELESTIA_AUTHORITY_KEY_HASH,
   TEST_DISPUTE_BOND_LOVELACE,
   TEST_NAMESPACE,
 } from "./celestia-init-and-manifest.helpers.js";
@@ -67,6 +70,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       2_000n,
       PREPROD_SLOTS,
       TEST_DISPUTE_BOND_LOVELACE,
+      TEST_CELESTIA_AUTHORITY_KEY_HASH,
     );
     const catalogue = await Effect.runPromise(
       buildFraudProofCatalogueDeploymentInfo(
@@ -207,6 +211,15 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
     expect(namespaceDrift.mismatches).toEqual([
       expect.stringMatching(/^da\.namespaceHex manifest=/u),
     ]);
+    const authorityDrift = verifyDeploymentManifestAgainstConfig(manifest, {
+      ...baseVerifyConfig,
+      daScheme: "celestia-v1",
+      celestiaAuthorityKeyHash: "ff".repeat(28),
+    });
+    expect(authorityDrift.ok).toBe(false);
+    expect(authorityDrift.mismatches).toEqual([
+      expect.stringMatching(/^da\.authorityKeyHash manifest=/u),
+    ]);
 
     const assertCfg = {
       NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
@@ -242,6 +255,13 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         MIDGARD_CELESTIA_NAMESPACE: otherNamespaceHex,
       }),
     ).toThrow(/da\.namespaceHex/u);
+    expect(() =>
+      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
+        ...assertCfg,
+        MIDGARD_DA_SCHEME: "celestia-v1",
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "ff".repeat(28),
+      }),
+    ).toThrow(/da\.authorityKeyHash/u);
 
     const restored = midgardContractsFromDeploymentManifest(
       "Preprod",
@@ -303,6 +323,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       const celestia = new CelestiaDaBackend({
         deploymentIdentity: restored.hubOracle.policyId,
         verifierScriptHash: restored.daVerifier.withdrawalScriptHash,
+        authorityKeyHash: TEST_CELESTIA_AUTHORITY_KEY_HASH,
         namespace: TEST_NAMESPACE,
         rpc: new HttpCelestiaRpcAdapter({ url: server.url }),
       });
@@ -410,7 +431,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         },
       };
 
-      // Negative polarity: malformed 32-byte commitment is rejected by da_verifier.celestia.withdraw.
+      // Negative polarity 1: malformed 32-byte commitment is rejected by da_verifier.celestia.withdraw.
       await expect(
         Effect.runPromise(
           SDKStateQueue.buildCommitBlockHeaderTxProgram({
@@ -433,11 +454,60 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         ),
       );
 
-      // Positive polarity: valid 40-byte Celestia commitment passes real UPLC and lands on-chain.
+      // Negative polarity 2: valid 40-byte commitment without celestia_authority in required_signers is rejected.
+      await expect(
+        Effect.runPromise(
+          SDKStateQueue.buildCommitBlockHeaderTxProgram({
+            ...baseCommitArgs,
+            daCommitProof: {
+              ...proof,
+              extraRequiredSigners: undefined,
+            },
+          }),
+        ),
+      ).rejects.toThrow(
+        new RegExp(
+          `EvaluatorError: Reward\\[\\d+\\] failed[\\s\\S]*${restored.daVerifier.withdrawalScriptHash}`,
+          "u",
+        ),
+      );
+
+      // Positive polarity: valid 40-byte Celestia commitment with distinct celestia_authority co-signer passes real UPLC and lands on-chain.
       const builtCommit = await Effect.runPromise(
         SDKStateQueue.buildCommitBlockHeaderTxProgram({
           ...baseCommitArgs,
           daCommitProof: proof,
+        }),
+      );
+      await expect(
+        Effect.runPromise(
+          coSignCommitExtraSigners({
+            txBuilder: builtCommit.tx,
+            extraRequiredSigners: proof.extraRequiredSigners,
+            operatorKeyHash,
+            network: "Preprod",
+            celestiaAuthoritySeedPhrase: "",
+          }),
+        ),
+      ).rejects.toThrow(/MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE/u);
+      await expect(
+        Effect.runPromise(
+          coSignCommitExtraSigners({
+            txBuilder: builtCommit.tx,
+            extraRequiredSigners: proof.extraRequiredSigners,
+            operatorKeyHash,
+            network: "Preprod",
+            celestiaAuthoritySeedPhrase: OP_SEED,
+          }),
+        ),
+      ).rejects.toThrow(/not required celestia_authority/u);
+      await Effect.runPromise(
+        coSignCommitExtraSigners({
+          txBuilder: builtCommit.tx,
+          extraRequiredSigners: proof.extraRequiredSigners,
+          operatorKeyHash,
+          network: "Preprod",
+          celestiaAuthoritySeedPhrase: AUTHORITY_SEED,
         }),
       );
       await lucid.awaitTx(

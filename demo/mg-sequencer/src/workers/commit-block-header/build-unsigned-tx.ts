@@ -42,6 +42,7 @@ import {
   type CommitBuildResult,
   commitSubmitDeferError,
   commitSubmitDeferMessage,
+  coSignCommitExtraSigners,
   type PrepareDaCommitProofFn,
 } from "./build-unsigned-tx.types.js";
 import {
@@ -406,17 +407,29 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         // records a landing.
         unknownInputsFailFast: true,
       };
-      const signAndSubmitProgram = handleSignSubmitNoConfirmation(
-        lucid.api,
+      const signAndSubmitProgram = coSignCommitExtraSigners({
         txBuilder,
-        journaledIntent(
-          "commit",
-          `commit:tail=${latestBlock.utxo.txHash}#${latestBlock.utxo.outputIndex.toString()}`,
-          plan,
-          Buffer.from(newHeaderHash, "hex"),
-        ),
-        submitRecoveryOptions,
-      )
+        extraRequiredSigners: daCommitProof.extraRequiredSigners,
+        operatorKeyHash: witnessContext.operatorKeyHash,
+        network: nodeConfig.NETWORK,
+        celestiaAuthoritySeedPhrase:
+          nodeConfig.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE,
+      })
+        .pipe(
+          Effect.zipRight(
+            handleSignSubmitNoConfirmation(
+              lucid.api,
+              txBuilder,
+              journaledIntent(
+                "commit",
+                `commit:tail=${latestBlock.utxo.txHash}#${latestBlock.utxo.outputIndex.toString()}`,
+                plan,
+                Buffer.from(newHeaderHash, "hex"),
+              ),
+              submitRecoveryOptions,
+            ),
+          ),
+        )
         .pipe(
           Effect.flatMap((result) =>
             result.status === "submitted"

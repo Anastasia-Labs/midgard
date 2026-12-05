@@ -9,6 +9,7 @@ import {
   parseUserNamespaceV0Hex,
 } from "@al-ft/midgard-da";
 import { REFERENCE_SCRIPT_AUTH_TIMELOCK_MS } from "@al-ft/midgard-sdk/state-queue";
+import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { Config, Option } from "effect";
 
 import {
@@ -177,6 +178,34 @@ export const deploymentConfig = Config.all({
       validation: (bytes) => bytes <= DA_TRANSPORT_LIMITS.maxPayloadBytes,
     }),
   ),
+  /**
+   * 28-byte (56-hex) Cardano payment key hash required in `required_signers` by
+   * `da_verifier.celestia.withdraw`. May be omitted when
+   * `MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE` is set (derived automatically).
+   */
+  MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: stringConfig(
+    "MIDGARD_CELESTIA_AUTHORITY_KEY_HASH",
+    "",
+  ).pipe(
+    Config.mapAttempt((value): string => {
+      const normalized = value.trim().toLowerCase();
+      if (normalized.length === 0) return "";
+      if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+        throw new Error(
+          `MIDGARD_CELESTIA_AUTHORITY_KEY_HASH must be a 28-byte (56-hex) Cardano payment key hash, received ${JSON.stringify(value)}`,
+        );
+      }
+      return normalized;
+    }),
+  ),
+  /**
+   * Optional Cardano wallet seed phrase whose payment key co-signs `celestia-v1`
+   * commit transactions when `celestia_authority` differs from the operator key.
+   */
+  MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: stringConfig(
+    "MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE",
+    "",
+  ).pipe(Config.map((value) => value.trim())),
 }).pipe(
   Config.mapAttempt(
     ({
@@ -251,9 +280,36 @@ export const deploymentConfig = Config.all({
           );
         }
       }
+      let MIDGARD_CELESTIA_AUTHORITY_KEY_HASH =
+        settings.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH;
+      if (settings.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE.length > 0) {
+        let derivedKeyHash: string;
+        try {
+          const authorityAddress = seedPhraseAddress(
+            settings.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE,
+            network,
+          );
+          derivedKeyHash =
+            paymentCredentialOf(authorityAddress).hash.toLowerCase();
+        } catch (cause) {
+          throw new Error(
+            `MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE is not a valid wallet seed phrase: ${String(cause)}`,
+          );
+        }
+        if (
+          MIDGARD_CELESTIA_AUTHORITY_KEY_HASH.length > 0 &&
+          MIDGARD_CELESTIA_AUTHORITY_KEY_HASH !== derivedKeyHash
+        ) {
+          throw new Error(
+            `MIDGARD_CELESTIA_AUTHORITY_KEY_HASH (${MIDGARD_CELESTIA_AUTHORITY_KEY_HASH}) does not match MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE (${derivedKeyHash})`,
+          );
+        }
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH = derivedKeyHash;
+      }
       return {
         ...settings,
         ...widened,
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
         L1_REFERENCE_SCRIPT_ADDRESS,
         L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS,
         OPERATOR_REQUIRED_BOND_LOVELACE,

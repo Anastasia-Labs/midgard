@@ -32,9 +32,11 @@ import {
 } from "../src/transactions/initialization.atomic-protocol-init-reference-scripts-from-publications.js";
 import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
 import {
+  AUTHORITY_SEED,
   buildFinalizedCelestiaTestManifest,
   OP_SEED,
   REF_SEED,
+  TEST_CELESTIA_AUTHORITY_KEY_HASH,
   TEST_NAMESPACE_HEX,
 } from "./celestia-init-and-manifest.helpers.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";
@@ -65,22 +67,33 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
     const unset = await loadDeploymentConfig({});
     expect(unset.MIDGARD_DA_SCHEME).toBeUndefined();
     expect(unset.MIDGARD_CELESTIA_NAMESPACE).toBe("");
+    expect(unset.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH).toBe("");
+    expect(unset.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE).toBe("");
     expect(unset.MIDGARD_CELESTIA_MAX_BLOB_BYTES).toBe(1_800_000);
 
     const byShortId = await loadDeploymentConfig({
       MIDGARD_DA_SCHEME: "celestia-v1",
       MIDGARD_CELESTIA_NAMESPACE: "midgard1",
+      MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: AUTHORITY_SEED,
       MIDGARD_CELESTIA_MAX_BLOB_BYTES: "1500000",
     });
     expect(byShortId.MIDGARD_DA_SCHEME).toBe("celestia-v1");
     expect(byShortId.MIDGARD_CELESTIA_NAMESPACE).toBe(TEST_NAMESPACE_HEX);
+    expect(byShortId.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH).toBe(
+      TEST_CELESTIA_AUTHORITY_KEY_HASH,
+    );
     expect(byShortId.MIDGARD_CELESTIA_MAX_BLOB_BYTES).toBe(1_500_000);
 
     const byFullHex = await loadDeploymentConfig({
       MIDGARD_DA_SCHEME: "celestia-v1",
       MIDGARD_CELESTIA_NAMESPACE: TEST_NAMESPACE_HEX.toUpperCase(),
+      MIDGARD_CELESTIA_AUTHORITY_KEY_HASH:
+        TEST_CELESTIA_AUTHORITY_KEY_HASH.toUpperCase(),
     });
     expect(byFullHex.MIDGARD_CELESTIA_NAMESPACE).toBe(TEST_NAMESPACE_HEX);
+    expect(byFullHex.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH).toBe(
+      TEST_CELESTIA_AUTHORITY_KEY_HASH,
+    );
 
     await expect(
       loadDeploymentConfig({ MIDGARD_DA_SCHEME: "unknown-v9" }),
@@ -88,6 +101,15 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
     await expect(
       loadDeploymentConfig({ MIDGARD_CELESTIA_NAMESPACE: "00".repeat(29) }),
     ).rejects.toThrow(/reserved/iu);
+    await expect(
+      loadDeploymentConfig({ MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "deadbeef" }),
+    ).rejects.toThrow(/MIDGARD_CELESTIA_AUTHORITY_KEY_HASH/u);
+    await expect(
+      loadDeploymentConfig({
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "ff".repeat(28),
+        MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: AUTHORITY_SEED,
+      }),
+    ).rejects.toThrow(/does not match MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE/u);
 
     const savedDispute = process.env.MIDGARD_DISPUTE_BOND_LOVELACE;
     try {
@@ -283,6 +305,7 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
       expect(preserved.da).toMatchObject({
         scheme: "celestia-v1",
         namespaceHex: TEST_NAMESPACE_HEX,
+        authorityKeyHash: TEST_CELESTIA_AUTHORITY_KEY_HASH,
       });
 
       // Live rewrite with mismatched liveContracts.daScheme fails closed before touching L1.

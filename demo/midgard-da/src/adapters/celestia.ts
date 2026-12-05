@@ -37,6 +37,8 @@ export const DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES = 1_800_000;
 export type CelestiaDaBackendConfig = {
   readonly deploymentIdentity: string;
   readonly verifierScriptHash: string;
+  /** Optional 28-byte (56-hex) Cardano PKH required in `required_signers` by `da_verifier.celestia.withdraw`. */
+  readonly authorityKeyHash?: string;
   /** Either a 29-byte full v0 namespace OR a 1..10-byte user namespace id. */
   readonly namespace: Uint8Array;
   /** Write (and default read) RPC endpoint. Optional when `readRpcs` is provided for a read-only reader. */
@@ -74,6 +76,7 @@ export class CelestiaDaBackend implements DaPublisher {
   readonly availabilityChallenge = undefined;
 
   private readonly verifierScriptHash: string;
+  private readonly authorityKeyHash?: string;
   private readonly namespace: Buffer;
   private readonly namespaceBase64: string;
   private readonly rpc?: CelestiaRpcPort;
@@ -85,6 +88,16 @@ export class CelestiaDaBackend implements DaPublisher {
   constructor(config: CelestiaDaBackendConfig) {
     this.deploymentIdentity = config.deploymentIdentity.toLowerCase();
     this.verifierScriptHash = config.verifierScriptHash.toLowerCase();
+    if (config.authorityKeyHash !== undefined) {
+      const normalized = config.authorityKeyHash.trim().toLowerCase();
+      if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+        throw new DaError(
+          "config",
+          `Celestia authorityKeyHash must be 28-byte (56-hex) PKH, got "${config.authorityKeyHash}"`,
+        );
+      }
+      this.authorityKeyHash = normalized;
+    }
     this.namespace =
       config.namespace.length === 29
         ? validateUserNamespace(config.namespace)
@@ -183,6 +196,9 @@ export class CelestiaDaBackend implements DaPublisher {
       daCommitment,
       verifierScriptHash,
       extraRefInputs: [],
+      ...(this.authorityKeyHash === undefined
+        ? {}
+        : { extraRequiredSigners: [this.authorityKeyHash] }),
       encodeVerifierRedeemer: () =>
         encodeCelestiaDaVerifierRedeemerHex({ headerHash, daCommitment }),
     };

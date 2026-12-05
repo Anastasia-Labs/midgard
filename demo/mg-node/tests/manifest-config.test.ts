@@ -150,6 +150,7 @@ describe("buildMgNodeConfigFromManifest", () => {
         da: {
           scheme: "celestia-v1",
           namespaceHex: "00".repeat(29),
+          authorityKeyHash: "cc".repeat(28),
           maxBlobBytes: 1_900_000,
           blobEncodingVersion: 1,
         },

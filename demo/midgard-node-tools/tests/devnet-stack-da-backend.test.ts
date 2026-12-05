@@ -330,6 +330,8 @@ describe("devnet-stack celestia-v1 service wiring, preflight, and lifecycle", ()
     expect(nodeSpec!.env).toMatchObject({
       MIDGARD_DA_SCHEME: "celestia-v1",
       MIDGARD_CELESTIA_NAMESPACE: celestiaBackend.namespace,
+      MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE:
+        context.identities.seeds.daCosigner,
       MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
       P2P_PRIVATE_KEY_SOURCE: `seed:${context.identities.libp2p.producer}`,
       P2P_LISTEN_MULTIADDRS: `/ip4/127.0.0.1/tcp/${servicePorts(context.run).producerLibp2p}`,

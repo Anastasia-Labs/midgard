@@ -28,6 +28,7 @@ describe("resolveMaxDaEnvelopeBytes", () => {
         da: {
           scheme: "celestia-v1",
           namespaceHex: "00".repeat(29),
+          authorityKeyHash: "cc".repeat(28),
           maxBlobBytes: 1_500_000,
           blobEncodingVersion: 1,
         },

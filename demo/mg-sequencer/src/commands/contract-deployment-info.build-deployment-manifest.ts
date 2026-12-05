@@ -149,6 +149,7 @@ export const verifyDeploymentManifestAgainstConfig = (
     readonly economicsProfile: DeploymentManifestEconomicsProfile;
     readonly daScheme?: DeploymentManifestDaScheme;
     readonly celestiaNamespaceHex?: string;
+    readonly celestiaAuthorityKeyHash?: string;
     readonly path?: string;
   },
 ): DeploymentManifestVerificationReport => {
@@ -191,6 +192,7 @@ export const verifyDeploymentManifestAgainstConfig = (
     ...deploymentManifestDaConfigMismatches(manifest, {
       daScheme: context.daScheme,
       celestiaNamespaceHex: context.celestiaNamespaceHex,
+      celestiaAuthorityKeyHash: context.celestiaAuthorityKeyHash,
     }),
   );
   return {
@@ -232,6 +234,7 @@ export const verifyConfiguredDeploymentManifestProgram: Effect.Effect<
     economicsProfile: nodeConfig.DEPLOYMENT_ECONOMICS_PROFILE,
     daScheme: nodeConfig.MIDGARD_DA_SCHEME,
     celestiaNamespaceHex: nodeConfig.MIDGARD_CELESTIA_NAMESPACE,
+    celestiaAuthorityKeyHash: nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
     path,
   });
 });

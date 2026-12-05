@@ -131,6 +131,10 @@ In the node `.env`, set:
 
 - `MIDGARD_DA_SCHEME=celestia-v1`
 - `MIDGARD_CELESTIA_NAMESPACE=<58-hex v0 namespace or 1..10-byte UTF-8 id>`
+- `MIDGARD_CELESTIA_AUTHORITY_KEY_HASH=<56-hex Cardano payment key hash>` and/or
+  `MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE=<wallet mnemonic>` (required in
+  `required_signers` by `da_verifier.celestia.withdraw`; the seed co-signs
+  commits when `celestia_authority` differs from the operator wallet)
 - `MIDGARD_DISPUTE_BOND_LOVELACE=<positive integer lovelace>`
 - `CELESTIA_RPC_URL=<http(s)://...>` (Mocha write/submit node endpoint)
 - `CELESTIA_AUTH_TOKEN_FILE=/absolute/path/celestia_auth_token` (mode `0600`
@@ -144,9 +148,10 @@ In the node `.env`, set:
   `CELESTIA_GAS_PRICE` (non-negative finite number; omit for Celestia's default
   automatic fee estimation).
 
-`--check` validates the namespace, dispute bond, RPC URLs, and `0600` token
-files offline without spending ADA or TIA. A run's identity binds the DA
-scheme, namespace, max blob size, and dispute bond; rotating Mocha RPC URLs or
+`--check` validates the namespace, authority key/seed, dispute bond, RPC URLs,
+and `0600` token files offline without spending ADA or TIA. A run's identity
+binds the DA scheme, namespace, authority key hash, max blob size, and dispute
+bond; rotating Mocha RPC URLs or
 token files regenerates the Compose mounts and recreates containers without
 breaking run identity. Setup skips `da-postgres`, `da-committee-*`, and
 `public-retained-da`, verifies live Celestia write+read reachability before
