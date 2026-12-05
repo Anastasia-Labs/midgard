@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
-
 import {
   MIDGARD_CONSENSUS_LIMITS,
   PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
 } from "@al-ft/midgard-core";
 import * as UPLC from "@lucid-evolution/uplc";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-evaluator.js";
 import { storedFlatProgramBytes } from "./cek-program.unwrap-canonical-cbor-byte-string.js";
@@ -124,14 +124,17 @@ const storedFlat = (
     scriptLanguage === "PlutusV3" ? byRef?.plutusV3 : byRef?.midgardV1;
   if (refHit !== undefined) return refHit;
 
-  const hash = createHash("sha256")
-    .update(
-      scriptLanguage === "PlutusV3"
-        ? PLUTUS_V3_CACHE_TAG
-        : MIDGARD_V1_CACHE_TAG,
-    )
-    .update(scriptBytes)
-    .digest("hex");
+  const hash = bytesToHex(
+    sha256
+      .create()
+      .update(
+        scriptLanguage === "PlutusV3"
+          ? PLUTUS_V3_CACHE_TAG
+          : MIDGARD_V1_CACHE_TAG,
+      )
+      .update(scriptBytes)
+      .digest(),
+  );
   let decoded = flatByScriptHash.get(hash);
   if (decoded !== undefined) {
     flatByScriptHash.delete(hash);

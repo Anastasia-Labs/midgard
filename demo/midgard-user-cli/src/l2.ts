@@ -75,9 +75,10 @@ export const resolveL2Session = async (
     options.network === undefined
       ? undefined
       : parseNetwork(options.network, "--network");
+  const manifestPath = options.manifest ?? deps.env.MIDGARD_DEPLOYMENT_MANIFEST;
   const deployment =
-    options.manifest !== undefined
-      ? await loadUserDeployment(options.manifest)
+    manifestPath !== undefined
+      ? await loadUserDeployment(manifestPath)
       : undefined;
   if (
     explicitNetwork !== undefined &&
@@ -91,9 +92,14 @@ export const resolveL2Session = async (
   const protocolInfo = await provider.getProtocolInfo();
   if (deployment !== undefined)
     requireServedHubOracle(protocolInfo.hubOraclePolicyId, deployment);
+  const envNetwork =
+    deps.env.NETWORK === undefined
+      ? undefined
+      : parseNetwork(deps.env.NETWORK, "NETWORK");
   const network: Network =
     explicitNetwork ??
     deployment?.network ??
+    envNetwork ??
     parseNetwork(protocolInfo.network, "node protocol-info network");
   return { provider, network };
 };

@@ -1,5 +1,3 @@
-import { availableParallelism } from "node:os";
-
 import { Effect } from "effect";
 
 import {
@@ -18,6 +16,7 @@ import {
   hasNativeUplcTxBatchEvaluator,
   storedMidgardPlutusScriptPhase2Class,
 } from "../plutus-script-evaluator.js";
+import { defaultAvailableParallelism } from "../plutus-script-evaluator.native.js";
 import {
   encodeMidgardScriptContextCbor,
   encodeMidgardScriptInfoCbor,
@@ -209,8 +208,10 @@ export const evaluateMidgardCekVerdictAsync = (
  * match the native Rust async UPLC pool cap.
  */
 export const resolveReplayConcurrency = (
-  configured = process.env.MIDGARD_REPLAY_CONCURRENCY,
-  availableCpus = availableParallelism(),
+  configured = typeof process !== "undefined"
+    ? process.env.MIDGARD_REPLAY_CONCURRENCY
+    : undefined,
+  availableCpus = defaultAvailableParallelism(),
 ): number => {
   const trimmed = configured?.trim();
   if (trimmed !== undefined && trimmed.length > 0) {

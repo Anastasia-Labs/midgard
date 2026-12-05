@@ -4,7 +4,8 @@
  * how a Walk's ticks split into segments, one per run of a class, each
  * stepped by that class's staker.
  */
-import { createHash } from "node:crypto";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 import {
   initialScriptDecodeRun,
@@ -172,14 +173,19 @@ export const planScriptDecodeWalk = (
 const SCRIPT_DECODE_RECORD_CACHE_MAX = 256;
 const scriptDecodeRecordCache = new Map<string, ScriptDecodeRecord>();
 
+const utf8Encoder = new TextEncoder();
+
 const scriptDecodeCacheKey = (
   language: number,
   scriptBytes: Uint8Array,
 ): string =>
-  createHash("sha256")
-    .update(`${String(language)}\0`)
-    .update(scriptBytes)
-    .digest("hex");
+  bytesToHex(
+    sha256
+      .create()
+      .update(utf8Encoder.encode(`${String(language)}\0`))
+      .update(scriptBytes)
+      .digest(),
+  );
 
 /** The record a whole walk of `scriptBytes` ends in. */
 export const scriptDecodeRecordOfScript = (

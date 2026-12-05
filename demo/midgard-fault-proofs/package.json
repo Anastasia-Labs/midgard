@@ -1,6 +1,7 @@
 {
   "name": "@al-ft/midgard-fault-proofs",
   "version": "0.1.0",
+  "private": true,
   "description": "Manual Midgard fault-proof tooling",
   "main": "./dist/index.js",
   "exports": {
@@ -545,7 +546,7 @@
     "fault-proof"
   ],
   "author": "Anastasia Labs",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",
     "@al-ft/midgard-core": "workspace:*",
@@ -556,8 +557,7 @@
     "@al-ft/midgard-validation": "workspace:*",
     "@lucid-evolution/lucid": "0.8.9",
     "effect": "^3.14.22",
-    "json-bigint": "npm:@cardanosolutions/json-bigint@1.1.0",
-    "typescript": "^5.7.3"
+    "json-bigint": "npm:@cardanosolutions/json-bigint@1.1.0"
   },
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
@@ -569,6 +569,7 @@
     "mg-challenger": "workspace:*",
     "rimraf": "^6.0.1",
     "tsup": "^8.4.0",
+    "typescript": "^5.7.3",
     "vitest": "^5.0.3"
   },
   "midgardTasks": {

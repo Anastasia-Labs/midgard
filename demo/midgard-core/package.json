@@ -669,6 +669,16 @@
           "default": "./dist/da-stream-codec.cjs"
         }
       },
+      "./soft-feed": {
+        "import": {
+          "types": "./dist/soft-feed.d.ts",
+          "default": "./dist/soft-feed.js"
+        },
+        "require": {
+          "types": "./dist/soft-feed.d.cts",
+          "default": "./dist/soft-feed.cjs"
+        }
+      },
       "./da-compression": {
         "import": {
           "types": "./dist/da-compression.d.ts",
@@ -1074,9 +1084,12 @@
     "@libp2p/peer-id": "6.0.11",
     "@lucid-evolution/lucid": "0.8.9",
     "@noble/hashes": "^2.0.1",
+    "libsodium-sumo": "0.7.15",
     "libsodium-wrappers-sumo": "0.7.15",
-    "sodium-native": "5.2.2",
     "yaml": "2.9.0"
+  },
+  "optionalDependencies": {
+    "sodium-native": "5.2.2"
   },
   "devDependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",

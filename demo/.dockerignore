@@ -13,10 +13,10 @@ midgard-validation/vendor
 **/.env.*
 **/*.seed
 
-midgard-node/.env
-midgard-node/.env.*
-midgard-node/cardano
-midgard-node/db
-midgard-node/deploymentInfo
-midgard-node/logs
-midgard-node/tempo-data
+mg-sequencer/.env
+mg-sequencer/.env.*
+mg-sequencer/cardano
+mg-sequencer/db
+mg-sequencer/deploymentInfo
+mg-sequencer/logs
+mg-sequencer/tempo-data

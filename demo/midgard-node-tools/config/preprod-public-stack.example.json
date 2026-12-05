@@ -3,7 +3,7 @@
   "envFile": "/absolute/path/to/midgard/demo/mg-sequencer/.env",
   "runDirectory": "/absolute/path/to/midgard/demo/mg-sequencer/logs/preprod-public-stack",
   "endpoint": "https://127.0.0.1:3000",
-  "timeoutMs": 14400000,
+  "timeoutMs": 648000000,
   "wallets": {
     "operator": {
       "seedEnv": "L1_OPERATOR_SEED_PHRASE",
@@ -15,7 +15,7 @@
     },
     "reference": {
       "seedEnv": "L1_REFERENCE_SCRIPT_SEED_PHRASE",
-      "minimumLovelace": "5000000000"
+      "minimumLovelace": "43000000000"
     },
     "settlement": {
       "seedEnv": "L1_SETTLEMENT_SEED_PHRASE",
@@ -35,7 +35,7 @@
     },
     "prover": {
       "seedEnv": "STACK_PROVER_SEED",
-      "minimumLovelace": "10010000000"
+      "minimumLovelace": "10615000000"
     },
     "availability": {
       "seedEnv": "STACK_AVAILABILITY_SEED",

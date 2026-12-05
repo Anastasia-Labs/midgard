@@ -455,7 +455,7 @@ export function journeySteps(
           config.timeoutMs,
           async () => {
             const value = (await getJson(
-              `${config.endpoint}/tx-status?tx_hash=${transfer.txId}`,
+              `${readEndpoint}/tx-status?tx_hash=${transfer.txId}`,
             )) as ResolvedTxStatus | undefined;
             return value?.status === "committed" &&
               value.confirmedLedgerFinalized === true

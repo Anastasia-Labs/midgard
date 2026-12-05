@@ -237,4 +237,107 @@ describe("midgard-user DX commands (config, unified balance, status --list)", ()
     expect(parsed.submissions[0]?.attemptCount).toBe(1);
     expect(parsed.submissions[0]?.latestTxHash).toBe(txHash);
   });
+
+  it("honors MIDGARD_READ_URL, NETWORK, and MIDGARD_DEPLOYMENT_MANIFEST with or without saved context", async () => {
+    const home = tempDirectory("dx-env-");
+    const contextPath = join(home, "ctx.json");
+    const l2Node = inProcessL2Node({
+      hubOraclePolicyId: HUB_ORACLE,
+      outputs: [l2Output(PREPROD_WALLET.address, 1, 5_000_000n)],
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    });
+
+    // Save a context pointing elsewhere, then override via env vars.
+    const initRun = makeDeps(home);
+    expect(
+      await runUserCli(
+        [
+          "config",
+          "init",
+          "--context",
+          contextPath,
+          "--node-endpoint",
+          "http://127.0.0.1:9999",
+          "--network",
+          "Mainnet",
+        ],
+        initRun.deps,
+      ),
+    ).toBe(0);
+
+    // 1. NETWORK env overrides saved context for `address` when no manifest is given.
+    const addrRun = makeDeps(home, {
+      env: { USER_SEED: SEED, NETWORK: "Preprod" },
+    });
+    expect(
+      await runUserCli(
+        [
+          "address",
+          "--context",
+          contextPath,
+          "--wallet-seed-phrase-env",
+          "USER_SEED",
+          "--json",
+        ],
+        addrRun.deps,
+      ),
+    ).toBe(0);
+    expect((JSON.parse(addrRun.stdout()) as { network: string }).network).toBe(
+      "Preprod",
+    );
+
+    // 2. MIDGARD_READ_URL overrides saved context and satisfies `balance` without --node-endpoint.
+    let connectedEndpoint = "";
+    const readRun = makeDeps(home, {
+      env: {
+        USER_SEED: SEED,
+        MIDGARD_READ_URL: "http://127.0.0.1:3002",
+        NETWORK: "Preprod",
+      },
+      connectL2: async (endpoint) => {
+        connectedEndpoint = endpoint;
+        return l2Node.provider;
+      },
+    });
+    expect(
+      await runUserCli(
+        [
+          "balance",
+          "--context",
+          contextPath,
+          "--wallet-seed-phrase-env",
+          "USER_SEED",
+          "--json",
+        ],
+        readRun.deps,
+      ),
+    ).toBe(0);
+    expect(connectedEndpoint).toBe("http://127.0.0.1:3002");
+    expect(
+      (JSON.parse(readRun.stdout()) as { totalLovelace: string }).totalLovelace,
+    ).toBe("5000000");
+
+    // 3. MIDGARD_DEPLOYMENT_MANIFEST is actually loaded in `balance` (fails closed on missing file instead of bypassing).
+    const manifestRun = makeDeps(home, {
+      env: {
+        USER_SEED: SEED,
+        MIDGARD_READ_URL: "http://127.0.0.1:3002",
+        MIDGARD_DEPLOYMENT_MANIFEST: join(home, "nonexistent-manifest.json"),
+      },
+      connectL2: async () => l2Node.provider,
+    });
+    expect(
+      await runUserCli(
+        [
+          "balance",
+          "--context",
+          contextPath,
+          "--wallet-seed-phrase-env",
+          "USER_SEED",
+        ],
+        manifestRun.deps,
+      ),
+    ).toBe(1);
+    expect(manifestRun.stderr()).toMatch(/nonexistent-manifest\.json/u);
+  });
 });

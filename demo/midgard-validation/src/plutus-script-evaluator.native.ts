@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import type * as NodeFs from "node:fs";
+import type * as NodeModule from "node:module";
+import type * as NodeOs from "node:os";
+import type * as NodePath from "node:path";
+import type * as NodeUrl from "node:url";
 
 import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-evaluator.js";
 import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
@@ -10,6 +11,44 @@ import type {
   MidgardUplcEvalProgramAsync,
   MidgardUplcEvalTxRedeemersAsync,
 } from "./plutus-script-evaluator.js";
+
+type NodeHostBuiltins = {
+  readonly fs: typeof NodeFs;
+  readonly module: typeof NodeModule;
+  readonly os: typeof NodeOs;
+  readonly path: typeof NodePath;
+  readonly url: typeof NodeUrl;
+};
+
+let cachedHostBuiltins: NodeHostBuiltins | null | undefined;
+const nodeHostBuiltins = (): NodeHostBuiltins | undefined => {
+  if (cachedHostBuiltins !== undefined) return cachedHostBuiltins ?? undefined;
+  const getter =
+    typeof process === "object" &&
+    process !== null &&
+    typeof process.getBuiltinModule === "function"
+      ? process.getBuiltinModule.bind(process)
+      : undefined;
+  if (getter === undefined) {
+    cachedHostBuiltins = null;
+    return undefined;
+  }
+  // Use dynamic specifier construction so browser bundlers do not treat the
+  // optional Node host probe as a static `node:*` import.
+  const load = <T>(name: string): T | undefined =>
+    getter(`node:${name}`) as T | undefined;
+  const fs = load<typeof NodeFs>("fs");
+  const mod = load<typeof NodeModule>("module");
+  const os = load<typeof NodeOs>("os");
+  const path = load<typeof NodePath>("path");
+  const url = load<typeof NodeUrl>("url");
+  if (!fs || !mod || !os || !path || !url) {
+    cachedHostBuiltins = null;
+    return undefined;
+  }
+  cachedHostBuiltins = { fs, module: mod, os, path, url };
+  return cachedHostBuiltins;
+};
 
 /**
  * Exact `uplc_build_info().semanticsDigest` of the owner-approved PV11
@@ -44,22 +83,22 @@ let cachedDefaultAddon: VerifiedNativeUplcAddon | undefined | typeof UNLOADED =
   UNLOADED;
 
 // Supports both ESM (`import.meta.url`) and CJS (`__filename` from tsup `--format cjs`).
-const moduleLocation = (): {
+const moduleLocation = (
+  host: NodeHostBuiltins,
+): {
   readonly dir: string;
   readonly requireBase: string;
 } => {
   if (typeof __filename === "string") {
-    return { dir: dirname(__filename), requireBase: __filename };
+    return { dir: host.path.dirname(__filename), requireBase: __filename };
   }
-  const filePath = fileURLToPath(import.meta.url);
-  return { dir: dirname(filePath), requireBase: filePath };
+  const filePath = host.url.fileURLToPath(import.meta.url);
+  return { dir: host.path.dirname(filePath), requireBase: filePath };
 };
 
-const MODULE_LOCATION = moduleLocation();
-
-const DEFAULT_ADDON_CANDIDATES: readonly string[] = [
-  resolve(
-    MODULE_LOCATION.dir,
+const defaultAddonCandidates = (host: NodeHostBuiltins): readonly string[] => [
+  host.path.resolve(
+    moduleLocation(host).dir,
     "../native/uplc-evaluator/target/release/midgard-uplc-evaluator.node",
   ),
   "/app/native/midgard-uplc-evaluator.node",
@@ -104,12 +143,15 @@ const verifyAddon = (
   };
 };
 
-const loadAddonAt = (addonPath: string): VerifiedNativeUplcAddon => {
+const loadAddonAt = (
+  host: NodeHostBuiltins,
+  addonPath: string,
+): VerifiedNativeUplcAddon => {
   const cached = loadedByPath.get(addonPath);
   if (cached !== undefined) return cached;
   let loaded: unknown;
   try {
-    const require = createRequire(MODULE_LOCATION.requireBase);
+    const require = host.module.createRequire(moduleLocation(host).requireBase);
     loaded = require(addonPath);
   } catch (cause) {
     throw new MidgardUplcCapabilityError(
@@ -128,19 +170,21 @@ const loadAddonAt = (addonPath: string): VerifiedNativeUplcAddon => {
 };
 
 const tryLoadVerifiedNativeAddon = (): VerifiedNativeUplcAddon | undefined => {
+  const host = nodeHostBuiltins();
+  if (host === undefined) return undefined;
   const explicitPath = process.env.MIDGARD_UPLC_NATIVE_PATH?.trim();
   if (explicitPath !== undefined && explicitPath.length > 0) {
-    if (!existsSync(explicitPath)) {
+    if (!host.fs.existsSync(explicitPath)) {
       throw new MidgardUplcCapabilityError(
         `MIDGARD_UPLC_NATIVE_PATH does not exist: ${explicitPath}`,
       );
     }
-    return loadAddonAt(explicitPath);
+    return loadAddonAt(host, explicitPath);
   }
   if (cachedDefaultAddon !== UNLOADED) return cachedDefaultAddon;
-  for (const candidate of DEFAULT_ADDON_CANDIDATES) {
-    if (existsSync(candidate)) {
-      cachedDefaultAddon = loadAddonAt(candidate);
+  for (const candidate of defaultAddonCandidates(host)) {
+    if (host.fs.existsSync(candidate)) {
+      cachedDefaultAddon = loadAddonAt(host, candidate);
       return cachedDefaultAddon;
     }
   }
@@ -161,6 +205,7 @@ export const tryLoadNativeUplcEvaluator = ():
 const resolveConfiguredNativeAddon = ():
   | VerifiedNativeUplcAddon
   | undefined => {
+  if (typeof process !== "object" || process === null) return undefined;
   const mode = process.env.MIDGARD_UPLC_EVALUATOR?.trim() ?? "auto";
   if (mode === "wasm") return undefined;
   if (mode !== "auto" && mode !== "native") {
@@ -199,3 +244,15 @@ export const resolveUplcProgramEvaluator = (
   wasmFallback: () => MidgardUplcEvalProgram,
 ): MidgardUplcEvalProgram =>
   resolveConfiguredNativeAddon()?.sync ?? wasmFallback();
+
+export const defaultAvailableParallelism = (): number => {
+  const host = nodeHostBuiltins();
+  if (host !== undefined) return host.os.availableParallelism();
+  const concurrency =
+    typeof navigator === "object" ? navigator.hardwareConcurrency : undefined;
+  return typeof concurrency === "number" &&
+    Number.isSafeInteger(concurrency) &&
+    concurrency > 0
+    ? concurrency
+    : 4;
+};
