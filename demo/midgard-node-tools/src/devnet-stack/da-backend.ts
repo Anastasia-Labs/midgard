@@ -273,18 +273,12 @@ const resolveUpDaBackend = (
   };
 };
 
-/** Read-only pre-build/pre-chain validation: checks drift, `--further-nodes`, and `local-node` binaries. */
+/** Read-only pre-build/pre-chain validation: checks drift and `local-node` binaries. */
 export const preflightUpDaBackend = (
   layout: Pick<Layout, "daBackendConfig" | "contractManifest">,
   requested?: UpDaBackendRequest,
-  furtherNodes?: number,
 ): DevnetDaBackend => {
   const { backend } = resolveUpDaBackend(layout, requested);
-  if (backend.scheme === "celestia-v1" && (furtherNodes ?? 0) > 0) {
-    throw new Error(
-      "--further-nodes is not supported with --da-backend celestia (no node-to-node libp2p manifest)",
-    );
-  }
   preflightCelestiaBackend(backend);
   return backend;
 };

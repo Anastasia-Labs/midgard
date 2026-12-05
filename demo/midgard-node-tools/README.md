@@ -258,17 +258,15 @@ or `celestia-appd` + `celestia bridge`) under `stack/celestia`, wires
 
 ## Devnet further nodes
 
-`--further-nodes` and `join-node` are supported on `committee-v1` runs only
-(`celestia-v1` has no node-to-node libp2p manifest and refuses `--further-nodes`
-and `join-node` up front).
-
 A `devnet-stack` run has one node, the stack's own (node 1). `up
---further-nodes N` adds N further operators' nodes to the run, numbered from 2.
-The number is fixed on the run's first `up` and cannot change afterwards: the
-funding transaction pays each further node's operator, merge, reference-script
-and settlement wallets at the budgets above (233,680,200 ADA per node), and
-the DA committee's manifests admit each further node's libp2p identity. Both
-are written once.
+--further-nodes N` adds N further operators' nodes to the run, numbered from 2,
+on both `committee-v1` and `celestia-v1` runs. The number is fixed on the run's
+first `up` and cannot change afterwards: the funding transaction pays each
+further node's operator, merge, reference-script and settlement wallets at the
+budgets above (233,680,200 ADA per node), and on `committee-v1` runs the DA
+committee's manifests admit each further node's libp2p identity (on
+`celestia-v1`, each node binds its DA-agnostic libp2p host via
+`P2P_LISTEN_MULTIADDRS` and `P2P_PRIVATE_KEY_SOURCE`). Both are written once.
 
 `up` starts none of them. Start one when the scenario calls for it:
 

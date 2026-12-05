@@ -339,6 +339,7 @@ export const runNode = (
               startupFibers: {
                 retainedPayloadServer: retainedPayloadServerThread(
                   {
+                    deploymentFingerprint: contracts.hubOracle.policyId,
                     retrieveByHeaderHash: retrieveRetainedDaPayload,
                     retrievePayloadSha256ByHeaderHash:
                       retrieveRetainedDaPayloadSha256,

@@ -1,6 +1,5 @@
 export {
   createDaLibp2pProducerTransport,
-  publishDaPayloadAnnouncement,
   startDaLibp2pRetainedPayloadServerFromEnv,
 } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 export { createDaLibp2pRetainedPayloadRequestHandlers } from "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";

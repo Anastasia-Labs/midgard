@@ -92,8 +92,14 @@ export type DaLedgerSnapshotLookup = (
   | undefined
 >;
 
-/** What the retained-payload listener serves from. */
+/** What the node libp2p listener serves from. */
 export type DaRetainedPayloadServerLookups = {
+  /**
+   * Deployment fingerprint (`contracts.hubOracle.policyId`, 28-byte hex).
+   * Required to start the DA-agnostic node libp2p host when no `committee-v1`
+   * DA runtime manifest (`MIDGARD_DEPLOYMENT_MANIFEST_PATH`) is configured.
+   */
+  readonly deploymentFingerprint?: string;
   readonly retrieveByHeaderHash: DaRetainedPayloadLookup;
   /** Lightweight hash-only lookup used to verify cached chunk liveness. */
   readonly retrievePayloadSha256ByHeaderHash?: (
@@ -111,6 +117,7 @@ export type DaRetainedPayloadServer = {
   readonly configured: boolean;
   readonly deploymentFingerprint?: string;
   readonly localPeerId?: string;
+  readonly ephemeralIdentity?: boolean;
   readonly listenMultiaddrs?: readonly string[];
   readonly announceMultiaddrs?: readonly string[];
   readonly transport?: DaProducerTransport;

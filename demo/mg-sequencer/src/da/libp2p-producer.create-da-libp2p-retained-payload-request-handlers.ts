@@ -42,6 +42,15 @@ import {
   type RetainedPayloadResolution,
 } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 
+export type DaRetainedPayloadHandlerConfig = Pick<
+  DaProducerPublicationManifest,
+  | "deploymentFingerprint"
+  | "maxPayloadBytes"
+  | "maxInlineResponseBytes"
+  | "maxChunkBytes"
+  | "requestTimeoutMs"
+>;
+
 /**
  * The stream handlers of the retained-payload protocols, and of
  * `ledger-snapshot` when `ledgerEntries` is given.
@@ -52,7 +61,7 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
   retrievePayloadSha256ByHeaderHash,
   ledgerEntries,
 }: DaRetainedPayloadServerLookups & {
-  readonly manifest: DaProducerPublicationManifest;
+  readonly manifest: DaRetainedPayloadHandlerConfig;
 }): ReadonlyMap<string, DaProducerStreamHandler> => {
   const deploymentFingerprint = daDeploymentFingerprintFromHex(
     manifest.deploymentFingerprint,

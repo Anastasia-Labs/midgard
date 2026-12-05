@@ -9,12 +9,12 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 
 import { DaPayloadsDB } from "../database/index.js";
+import { validateLibp2pPrivateKeySource } from "../services/config.p2p.js";
 import {
   type DaProducerPublicationManifest,
   LIBP2P_PRIVATE_KEY_SOURCE_ENV,
   MANIFEST_PATH_ENV,
   normalizeHex32,
-  normalizeHexBytes,
   parseCommitteePeers,
 } from "./libp2p-producer.parse-committee-peers.js";
 
@@ -251,40 +251,8 @@ const requiredLibp2pPrivateKeySource = (env: NodeJS.ProcessEnv): string => {
       `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} is required in libp2p DA mode`,
     );
   }
-  validateLibp2pPrivateKeySource(source);
+  validateLibp2pPrivateKeySource(source, LIBP2P_PRIVATE_KEY_SOURCE_ENV);
   return source;
-};
-
-const validateLibp2pPrivateKeySource = (source: string): void => {
-  if (source.startsWith("seed:")) {
-    normalizeHexBytes(
-      source.slice("seed:".length),
-      `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} seed`,
-      32,
-    );
-    return;
-  }
-  if (source.startsWith("hex:")) {
-    const encoded = source.slice("hex:".length);
-    if (encoded.length === 0) {
-      throw new Error(
-        `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} must include a hex key`,
-      );
-    }
-    normalizeHexBytes(encoded, `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} protobuf key`);
-    return;
-  }
-  if (source.startsWith("file:")) {
-    if (source.slice("file:".length).trim() === "") {
-      throw new Error(
-        `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} must include a file path`,
-      );
-    }
-    return;
-  }
-  throw new Error(
-    `${LIBP2P_PRIVATE_KEY_SOURCE_ENV} must use seed:, hex:, or file:`,
-  );
 };
 
 const rejectUrlShapedLibp2pDaConfig = (value: unknown, path: string): void => {

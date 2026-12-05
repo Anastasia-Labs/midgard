@@ -117,10 +117,14 @@ export const retainedPayloadServerThread = (
           };
       const log = server.configured
         ? Effect.logInfo(
-            `DA libp2p retained-payload server listening deployment_fingerprint=${server.deploymentFingerprint},local_peer_id=${server.localPeerId},listen=${server.listenMultiaddrs?.join(",") ?? ""},announce=${server.announceMultiaddrs?.join(",") ?? ""}`,
+            `Node libp2p server listening deployment_fingerprint=${server.deploymentFingerprint},local_peer_id=${server.localPeerId},listen=${server.listenMultiaddrs?.join(",") ?? ""},announce=${server.announceMultiaddrs?.join(",") ?? ""}${
+              server.ephemeralIdentity === true
+                ? " (ephemeral peer identity; set P2P_PRIVATE_KEY_SOURCE or DA_LIBP2P_PRIVATE_KEY_SOURCE for a stable peerId across restarts)"
+                : ""
+            }`,
           )
         : Effect.logInfo(
-            `DA libp2p retained-payload server skipped: ${server.reason ?? "not configured"}`,
+            `Node libp2p server skipped: ${server.reason ?? "not configured"}`,
           );
       return server.configured && options.onStarted !== undefined
         ? log.pipe(Effect.zipRight(options.onStarted(server)))

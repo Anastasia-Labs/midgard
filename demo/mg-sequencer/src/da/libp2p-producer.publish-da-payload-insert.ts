@@ -1,27 +1,31 @@
 import { encodeDaStreamFrame } from "@al-ft/midgard-core/da-stream-codec";
 import {
+  computeDaSha256Hash,
+  DA_TRANSPORT_PROTOCOL_VERSION,
   daDeploymentFingerprintFromHex,
+  DaGossipTopic,
+  daGossipTopic,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
+  DaTransportSigningDomain,
   decodeDaPayloadSubmitResponseCbor,
+  encodeDaPayloadAnnouncementCbor,
   encodeDaPayloadSubmitRequestCbor,
 } from "@al-ft/midgard-core/da-transport";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 
 import { DaPayloadsDB } from "../database/index.js";
 import {
-  publishDaPayloadAnnouncement,
-  verifyPayloadHash,
-} from "./libp2p-producer.create-da-libp2p-producer-transport.js";
-import {
   ACCEPTED_RESPONSE_STATUSES,
   DaPayloadPublicationError,
+  type DaProducerAnnouncementResult,
   type DaProducerCommitteePeer,
   type DaProducerPeerResult,
   type DaProducerPublicationManifest,
   type DaProducerPublicationReport,
   type DaProducerTransport,
 } from "./libp2p-producer.parse-committee-peers.js";
+import { rootSummaryHash } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 
 export type PreparedPayloadSubmitFrame = {
   readonly headerHash: Buffer;
@@ -257,4 +261,95 @@ export const submitPayloadToPeer = async ({
       error: formatUnknownError(error),
     };
   }
+};
+
+const publishDaPayloadAnnouncement = async ({
+  insert,
+  manifest,
+  transport,
+  announcedAtSlot = 0,
+}: {
+  readonly insert: DaPayloadsDB.InsertInput;
+  readonly manifest: DaProducerPublicationManifest;
+  readonly transport: DaProducerTransport;
+  readonly announcedAtSlot?: number;
+}): Promise<DaProducerAnnouncementResult> => {
+  const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
+  const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
+  const payloadHash = verifyPayloadHash(insert);
+  const deploymentFingerprint = daDeploymentFingerprintFromHex(
+    manifest.deploymentFingerprint,
+  );
+  const topic = daGossipTopic(
+    manifest.deploymentFingerprint,
+    DaGossipTopic.payloadAnnouncements,
+  );
+  const localPeerId = await transport.localPeerId();
+  const announcementWithoutSignature = {
+    deploymentFingerprint,
+    headerHash,
+    payloadHash,
+    payloadSchemaVersion: insert[DaPayloadsDB.Columns.VERSION],
+    payloadBytes: payloadBytes.length,
+    chunkSize: payloadBytes.length,
+    chunkCount: 1,
+    rootSummaryHash: rootSummaryHash(insert),
+    announcedByPeerId: localPeerId,
+    announcedAtSlot,
+  };
+  const signature = Buffer.from(
+    await transport.sign(
+      payloadAnnouncementSigningPreimage(announcementWithoutSignature),
+    ),
+  );
+  const announcementBytes = encodeDaPayloadAnnouncementCbor({
+    ...announcementWithoutSignature,
+    signature,
+  });
+  if (announcementBytes.length > manifest.maxGossipMessageBytes) {
+    throw new Error(
+      `DA payload announcement is ${announcementBytes.length.toString()} bytes, exceeding max_gossip_message_bytes=${manifest.maxGossipMessageBytes.toString()}`,
+    );
+  }
+  const published = await transport.publish(topic, announcementBytes);
+  return {
+    topic,
+    payloadHash: payloadHash.toString("hex"),
+    recipients: published.recipients,
+  };
+};
+
+const payloadAnnouncementSigningPreimage = (message: {
+  readonly deploymentFingerprint: Buffer;
+  readonly headerHash: Buffer;
+  readonly payloadHash: Buffer;
+  readonly payloadSchemaVersion: 1;
+  readonly payloadBytes: number;
+  readonly chunkSize: number;
+  readonly chunkCount: number;
+  readonly rootSummaryHash: Buffer;
+  readonly announcedByPeerId: string;
+  readonly announcedAtSlot: number;
+}): Buffer =>
+  Buffer.concat([
+    Buffer.from(DaTransportSigningDomain.payloadAnnouncement, "utf8"),
+    Buffer.from([0]),
+    Buffer.from([DA_TRANSPORT_PROTOCOL_VERSION]),
+    encodeDaPayloadAnnouncementCbor({
+      ...message,
+      signature: Buffer.alloc(0),
+    }),
+  ]);
+
+const verifyPayloadHash = (insert: DaPayloadsDB.InsertInput): Buffer => {
+  const expected = insert[DaPayloadsDB.Columns.PAYLOAD_SHA256];
+  const actual = computeDaSha256Hash(insert[DaPayloadsDB.Columns.PAYLOAD_CBOR]);
+  if (!expected.equals(actual)) {
+    throw new Error(
+      `DA payload hash mismatch for ${insert[
+        DaPayloadsDB.Columns.HEADER_HASH
+      ].toString("hex")}`,
+    );
+  }
+  return expected;
 };
