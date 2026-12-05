@@ -190,17 +190,19 @@ test("an Aiken library edit selects format, focused tests, blueprint, budgets an
     assert.ok(ids.includes(id), id);
   }
   assert.ok(ids.includes("script-budgets"));
-  // The suites that read the compiled blueprint are reached; nothing builds.
+  // The suites that read the compiled blueprint run whole; nothing builds.
   assert.deepEqual(
     ids.filter((id) => id.startsWith("demo-")),
     ["demo-test", "demo-test-db"],
   );
-  const steps = byId.get("demo-test-db").plan({ matched: [module] });
+  const steps = byId
+    .get("demo-test-db")
+    .plan({ matched: [module], base: "origin/main" });
   assert.ok(
     steps.some(
       ({ argv }) =>
         argv.join(" ") ===
-        `node scripts/contrib.mjs test --package mg-sequencer --related ${module}`,
+        "node scripts/contrib.mjs test --package mg-sequencer",
     ),
     steps.map(({ argv }) => argv.join(" ")).join("\n"),
   );
@@ -209,12 +211,12 @@ test("an Aiken library edit selects format, focused tests, blueprint, budgets an
   assert.ok(selectedIds([golden]).includes("golden:cek-core-step-v1"));
 });
 
-test("a package change runs the tests it reaches in each package it can reach, as contrib test runs them", () => {
+test("a package change runs the tests related to it, in its package and every package that depends on it", () => {
   const changed = "demo/midgard-core/src/canonical-json.ts";
   const ids = selectedIds([changed]);
   assert.ok(ids.includes("demo-test") && ids.includes("demo-test-db"));
   const steps = ["demo-test", "demo-test-db"].flatMap((id) =>
-    byId.get(id).plan({ matched: [changed], full: false }),
+    byId.get(id).plan({ matched: [changed], full: false, base: "origin/main" }),
   );
   // contrib runs Vitest suites; the plain node --test package runs its
   // script.
@@ -237,7 +239,7 @@ test("a package change runs the tests it reaches in each package it can reach, a
           "test",
           "--package",
         ]);
-        assert.deepEqual(argv.slice(5), ["--related", changed]);
+        assert.deepEqual(argv.slice(5), ["--changed", "origin/main"]);
         return argv[4];
       }),
   );
@@ -248,8 +250,8 @@ test("a package change runs the tests it reaches in each package it can reach, a
     "mg-sequencer",
   ])
     assert.ok(packages.has(name), name);
-  // A path neither in a package nor one Node CI runs the suites for does not
-  // select them.
+  // A path outside every package and the contract sources does not select
+  // them.
   assert.ok(!selectedIds(["docs/agents/domain.md"]).includes("demo-test"));
 });
 

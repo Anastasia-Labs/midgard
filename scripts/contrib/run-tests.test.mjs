@@ -213,9 +213,9 @@ test("a list option takes every word up to the next option", () => {
     "tests/c.test.ts",
   ]);
   assert.equal(options.name, "x");
-  assert.deepEqual(
-    parse(["test", "--related", "src/a.ts", "src/b.ts"]).related,
-    ["src/a.ts", "src/b.ts"],
+  assert.equal(
+    parse(["test", "--changed", "origin/main"]).changed,
+    "origin/main",
   );
   assert.deepEqual(parse(["test", "--exclude", "a", "b"]).excludes, ["a", "b"]);
 });
@@ -274,9 +274,11 @@ test("the failure summary names each failed test and each file that failed to lo
 });
 
 // A stand-in Vitest: `list` collects tests/*.test.ts (journeys/*.test.ts
-// under any --config) under the file filters and --exclude globs; `run` records what it was given, whether the
-// checkout's workspace lease was held, and reports one test per file
-// (failing where the file says FAIL).
+// under any --config) under the file filters and --exclude globs, and under
+// --changed=REF only the FAKE_RELATED files, which it can see only from
+// source (the workspace bundles hide the imports); `run` records what it was
+// given, whether the checkout's workspace lease was held, and reports one
+// test per file (failing where the file says FAIL).
 const fakeVitest = `
 import {appendFileSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
@@ -287,10 +289,14 @@ const value = (name) => rest.filter((arg) => arg.startsWith('--' + name + '=')).
 const glob = (pattern) => new RegExp('^' + pattern.replace(/[.+?^$()|[\\]\\\\]/g, '\\\\$&').replace(/\\*\\*/g, '\\0').replace(/\\*/g, '[^/]*').replace(/\\0/g, '.*') + '$');
 const filters = rest.filter((arg, index) => !arg.startsWith('--') && rest[index - 1] !== '--testNamePattern');
 const directory = value('config').length ? 'journeys' : 'tests';
+const changed = value('changed');
+const related = process.env.MIDGARD_TEST_WORKSPACE_BUNDLE === '0' ? JSON.parse(process.env.FAKE_RELATED ?? '[]') : [];
 const collected = readdirSync(directory).filter((name) => name.endsWith('.test.ts')).map((name) => directory + '/' + name)
   .filter((file) => !filters.length || filters.some((filter) => file.includes(filter)))
-  .filter((file) => !value('exclude').some((pattern) => glob(pattern).test(file)));
+  .filter((file) => !value('exclude').some((pattern) => glob(pattern).test(file)))
+  .filter((file) => !changed.length || related.includes(file));
 if (mode === 'list') {
+  if (changed.length) appendFileSync(process.env.FAKE_LOG, JSON.stringify({changed: changed[0]}) + '\\n');
   writeFileSync(value('json')[0], JSON.stringify(collected.map((file) => ({file: resolve(file)}))));
   process.exit(0);
 }
@@ -506,10 +512,7 @@ test("a gate refuses a registered file its package's run does not collect, and f
     t,
     { command: ["vitest", "run", "--exclude", "tests/node-schema*"] },
     Object.fromEntries(
-      ["database", "node-schema"].map((name) => [
-        `${name}.test.ts`,
-        "",
-      ]),
+      ["database", "node-schema"].map((name) => [`${name}.test.ts`, ""]),
     ),
   );
   const manifest = resolve(root, "demo/example/package.json");
@@ -556,10 +559,7 @@ test("a run names the native binaries it prepared to the suite, and none when it
   mkdirSync(resolve(root, "demo/example/native"), {
     recursive: true,
   });
-  writeFileSync(
-    resolve(root, "demo/example/native/.gitignore"),
-    "/target/\n",
-  );
+  writeFileSync(resolve(root, "demo/example/native/.gitignore"), "/target/\n");
   const tools = resolve(root, "tools");
   // The recipe's toolchain, and a build that writes the declared binary.
   for (const tool of ["cargo", "rustc"])
@@ -594,34 +594,27 @@ test("a run names the native binaries it prepared to the suite, and none when it
   assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), []);
 });
 
-test("a related run runs what the change reaches, with the preludes, and nothing when it reaches nothing", async (t) => {
+test("a changed run runs the test files Vitest relates to the changes since the ref, and nothing when it relates none", async (t) => {
   const { root, env, calls } = workspace(
     t,
-    {
-      command: ["vitest", "run"],
-      before: [{ command: ["pnpm", "run", "test:extra"] }],
-    },
+    { command: ["vitest", "run"] },
     { "a.test.ts": "", "b.test.ts": "" },
   );
-  const stub = (answer) => async (_root, pkg, _command, changed) => {
-    assert.equal(pkg.name, "example");
-    assert.deepEqual(changed, ["demo/example/src/a.ts"]);
-    return { why: [], relevant: changed, ...answer };
-  };
-  const related = [resolve(root, "demo/example/src/a.ts")];
-  const reached = await runTests(root, "example", {
-    related,
+  const related = await runTests(root, "example", {
+    changed: "origin/main",
     sourceOnly: true,
-    env,
-    reach: stub({ whole: false, files: ["tests/a.test.ts"] }),
+    env: { ...env, FAKE_RELATED: JSON.stringify(["tests/a.test.ts"]) },
   });
-  assert.equal(reached.status, "passed");
-  assert.deepEqual(reached.selectedFiles, [
+  assert.equal(related.status, "passed");
+  assert.deepEqual(related.selectedFiles, [
     resolve(root, "demo/example/tests/a.test.ts"),
   ]);
-  assert.deepEqual(reached.reach.files, ["tests/a.test.ts"]);
-  const [prelude, run, ...rest] = calls();
-  assert.deepEqual(prelude, { prelude: "pnpm run test:extra" });
+  assert.deepEqual(related.changed, {
+    since: "origin/main",
+    files: ["tests/a.test.ts"],
+  });
+  const [asked, run, ...rest] = calls();
+  assert.deepEqual(asked, { changed: "origin/main" });
   assert.ok(
     run.vitest.some((arg) => arg.endsWith("a.test.ts")),
     run.vitest,
@@ -629,30 +622,21 @@ test("a related run runs what the change reaches, with the preludes, and nothing
   assert.deepEqual(rest, []);
 
   const nothing = await runTests(root, "example", {
-    related,
+    changed: "HEAD",
     sourceOnly: true,
     env,
-    reach: stub({ whole: false, files: [], relevant: [] }),
   });
   assert.equal(nothing.status, "not-reached");
   assert.equal(nothing.exitCode, 0);
-  assert.equal(calls().length, 2, "a change reaching nothing runs nothing");
-
-  const whole = await runTests(root, "example", {
-    related,
-    sourceOnly: true,
-    env,
-    reach: stub({ whole: true, files: ["tests/a.test.ts"] }),
-  });
+  assert.deepEqual(nothing.changed, { since: "HEAD", files: [] });
   assert.deepEqual(
-    whole.selectedFiles,
-    ["a", "b"].map((name) =>
-      resolve(root, `demo/example/tests/${name}.test.ts`),
-    ),
+    calls().slice(2),
+    [{ changed: "HEAD" }],
+    "a change related to no test runs nothing",
   );
 });
 
-test("a related change that reaches only the plain-Node preludes runs the whole script", async (t) => {
+test("a changed run of a package with plain-Node test steps runs them, and the whole script when Vitest relates nothing", async (t) => {
   const { root, env, calls } = workspace(
     t,
     {
@@ -661,53 +645,33 @@ test("a related change that reaches only the plain-Node preludes runs the whole 
     },
     { "a.test.ts": "", "b.test.ts": "" },
   );
-  const receipt = await runTests(root, "example", {
-    related: ["demo/example/scripts/check.mjs"],
+  const related = await runTests(root, "example", {
+    changed: "HEAD",
+    sourceOnly: true,
+    env: { ...env, FAKE_RELATED: JSON.stringify(["tests/b.test.ts"]) },
+  });
+  assert.deepEqual(related.selectedFiles, [
+    resolve(root, "demo/example/tests/b.test.ts"),
+  ]);
+  assert.deepEqual(calls()[1], { prelude: "pnpm run test:extra" });
+
+  // Vitest cannot say whether a change reaches a plain-Node step.
+  const whole = await runTests(root, "example", {
+    changed: "HEAD",
     sourceOnly: true,
     env,
-    reach: async (_root, _pkg, _command, changed) => ({
-      whole: false,
-      files: [],
-      relevant: changed,
-      why: [],
-    }),
   });
-  assert.equal(receipt.reach.whole, true);
-  assert.match(receipt.reach.why.at(-1), /plain-Node test steps/u);
-  assert.equal(receipt.selectedFiles.length, 2);
-  assert.deepEqual(calls()[0], { prelude: "pnpm run test:extra" });
-  // Without preludes, the same answer reaches nothing.
-  const plain = workspace(
-    t,
-    { command: ["vitest", "run"] },
-    { "a.test.ts": "" },
+  assert.equal(whole.status, "passed");
+  assert.deepEqual(
+    whole.selectedFiles,
+    ["a", "b"].map((name) =>
+      resolve(root, `demo/example/tests/${name}.test.ts`),
+    ),
   );
-  const skipped = await runTests(plain.root, "example", {
-    related: ["demo/example/scripts/check.mjs"],
-    sourceOnly: true,
-    env: plain.env,
-    reach: async (_root, _pkg, _command, changed) => ({
-      whole: false,
-      files: [],
-      relevant: changed,
-      why: [],
-    }),
-  });
-  assert.equal(skipped.status, "not-reached");
-  assert.deepEqual(plain.calls(), []);
+  assert.deepEqual(calls()[4], { prelude: "pnpm run test:extra" });
 });
 
-test("--related is a test option, exclusive with --file", async (t) => {
-  const options = parse([
-    "test",
-    "--package",
-    "example",
-    "--related",
-    "a.ts",
-    "--related",
-    "b.ts",
-  ]);
-  assert.deepEqual(options.related, ["a.ts", "b.ts"]);
+test("--changed is a test option, exclusive with --file", async (t) => {
   const refused = spawnSync(
     process.execPath,
     [
@@ -715,13 +679,13 @@ test("--related is a test option, exclusive with --file", async (t) => {
       "build",
       "--package",
       "example",
-      "--related",
-      "a.ts",
+      "--changed",
+      "HEAD",
     ],
     { encoding: "utf8" },
   );
   assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /--related is supported only for test/u);
+  assert.match(refused.stderr, /--changed is supported only for test/u);
   const { root, env, calls } = workspace(
     t,
     { command: ["vitest", "run"] },
@@ -729,7 +693,7 @@ test("--related is a test option, exclusive with --file", async (t) => {
   );
   await assert.rejects(
     runTests(root, "example", {
-      related: ["a.ts"],
+      changed: "HEAD",
       files: ["tests/a.test.ts"],
       sourceOnly: true,
       env,
@@ -762,7 +726,7 @@ test("--tier picks a tier of a package with a duration table, and only of the wh
   for (const [options, refusal] of [
     [{ tier: "quick" }, /fast or slow/u],
     [{ tier: "fast", files: ["tests/a.test.ts"] }, /exclusive/u],
-    [{ tier: "fast", related: ["a.ts"] }, /exclusive/u],
+    [{ tier: "fast", changed: "HEAD" }, /exclusive/u],
     [{ tier: "slow", flags: { config: "vitest.other.ts" } }, /--config/u],
   ])
     await assert.rejects(

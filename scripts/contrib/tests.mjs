@@ -35,16 +35,6 @@ import { writeReceipt } from "./receipts.mjs";
 import { withResource } from "./resources.mjs";
 import { buildNative, checkNative } from "./native.mjs";
 import { pinnedPnpm } from "./pnpm.mjs";
-import { reachedTests } from "./reached.mjs";
-import {
-  cacheDirectory,
-  cachedGraph,
-  cachePath,
-  forgetFailedRun,
-  planCachedRun,
-  recordCachedRun,
-  repositorySnapshot,
-} from "./test-cache.mjs";
 import {
   failures,
   declaredTestCommand,
@@ -252,8 +242,9 @@ const blueprintHash = (root) => {
 /**
  * Run a package's Vitest suites as its `test` script does (environment,
  * Vitest flags, and for a whole-package run its plain-Node preludes), plus
- * the caller's allowed flags. `files` narrows the run to those test files;
- * without them it is the whole package, as CI runs it.
+ * the caller's allowed flags. `files` narrows the run to those test files,
+ * `changed` (a git ref) to the files Vitest relates to what changed since
+ * that ref; without either it is the whole package, as CI runs it.
  *
  * The workspace lease is held only while prerequisites (blueprint, dist,
  * native) are written; the suites themselves run beside other runs, each
@@ -265,7 +256,7 @@ export const runTests = async (
   name,
   {
     files = [],
-    related = [],
+    changed,
     testName,
     seed = 1,
     signal,
@@ -275,25 +266,21 @@ export const runTests = async (
     flags = {},
     timeoutMs,
     refuseUncollected = false,
-    reach: findReach = reachedTests,
     tier,
-    cached = false,
-    // Tests point the cache elsewhere and stub its import-graph probe.
-    cache: { directory: cacheRoot, probe: graphProbe } = {},
   } = {},
 ) => {
   const pkg = packageByName(root, name);
   const command = withCallerFlags(testCommand(pkg), flags);
   const cwd = resolve(root, pkg.directory);
-  if (related.length && files.length)
-    throw new Error("--related and --file are exclusive");
+  if (changed !== undefined && files.length)
+    throw new Error("--changed and --file are exclusive");
   // One tier of a package with a duration table (`withDurationTier` in
   // @al-ft/midgard-test-support/vitest): the fast tier while iterating, the
   // slow one before a push. Named files need no tier.
   if (tier !== undefined && tier !== "fast" && tier !== "slow")
     throw new Error(`--tier must be fast or slow, got ${tier}`);
-  if (tier !== undefined && (files.length || related.length))
-    throw new Error("--tier is exclusive with --file and --related");
+  if (tier !== undefined && (files.length || changed !== undefined))
+    throw new Error("--tier is exclusive with --file and --changed");
   if (tier !== undefined && flags.config !== undefined)
     throw new Error("--tier is for the package's default config, not --config");
   if (
@@ -349,77 +336,7 @@ export const runTests = async (
     );
   if (proofKind === "live-acceptance")
     throw new Error("synthetic tests cannot be labeled live acceptance");
-  // A pass is reused and recorded per whole file (test-cache.mjs).
-  if (cached && testName !== undefined)
-    throw new Error(
-      "--cached reuses and records only whole files; --name runs part of them",
-    );
-  // Another config selects what the default run leaves out on purpose:
-  // journeys against a live devnet, whose state no key holds.
-  if (cached && flags.config !== undefined)
-    throw new Error(
-      "--cached is for the package's default config; --config runs suites that test state outside the checkout",
-    );
   const directory = runDirectory();
-  const cacheAt = cached ? (cacheRoot ?? cacheDirectory()) : undefined;
-  // The tests a set of changed files reaches (reached.mjs): none skips the
-  // run, an unsure answer runs the whole package.
-  let reach;
-  if (related.length) {
-    const base = realpathSync(root);
-    const changed = [
-      ...new Set(related.map((path) => relative(base, inside(base, path)))),
-    ].sort();
-    const ignoredSources = cached
-      ? inputIdentity(root, pkg.name).files
-      : undefined;
-    reach = {
-      changed,
-      ...(await findReach(root, pkg, command, changed, {
-        env,
-        signal,
-        directory,
-        // The cache's graph store serves the reach too, probing once.
-        ...(cached
-          ? {
-              probe: cachedGraph({
-                directory: cacheAt,
-                root,
-                pkg,
-                command,
-                env,
-                extra: () => inputIdentity(root, pkg.name).files,
-                snapshot: repositorySnapshot(root, ignoredSources),
-                runDirectory: directory,
-                signal,
-                probe: graphProbe,
-              }).get,
-            }
-          : {}),
-      })),
-    };
-    // Plain-Node preludes are not graphed: a change that can reach the
-    // package runs them, and with no Vitest file reached, the whole script.
-    if (
-      !reach.whole &&
-      !reach.files.length &&
-      command.preludes.length &&
-      reach.relevant.length
-    ) {
-      reach.whole = true;
-      reach.why.push("its plain-Node test steps are not graphed");
-    }
-    if (!reach.whole && !reach.files.length)
-      return {
-        schema: "midgard-contrib-reach/v1",
-        kind: "test",
-        package: pkg.name,
-        status: "not-reached",
-        exitCode: 0,
-        reach,
-      };
-    files = reach.whole ? [] : reach.files;
-  }
   const overrides = {
     // The script's own environment, as `pnpm test` would set it; suites
     // that set none need Vitest's test runtime for test-only constructors.
@@ -440,6 +357,49 @@ export const runTests = async (
       "published-workflow.json",
     );
   const runEnv = { ...env, ...overrides };
+  const require = createRequire(resolve(cwd, "package.json"));
+  const runner = resolve(
+    require.resolve("vitest/package.json"),
+    "../vitest.mjs",
+  );
+  if (
+    !realpathSync(runner).startsWith(
+      `${realpathSync(resolve(root, "demo/node_modules"))}/`,
+    )
+  )
+    throw new Error(
+      "vitest resolves outside this checkout; install its locked workspace dependencies",
+    );
+  // The test files Vitest itself relates to what git reports changed since
+  // the ref (`vitest list --changed`): committed since, staged, unstaged and
+  // untracked. It follows imports, so it is asked from source: the per-run
+  // workspace bundles would hide every edge into another module. None
+  // related skips the run, except in a package with plain-Node test steps,
+  // which Vitest cannot select among: that one runs whole.
+  let related;
+  if (changed !== undefined) {
+    related = (
+      await listFiles({
+        runner,
+        cwd,
+        env: { ...runEnv, MIDGARD_TEST_WORKSPACE_BUNDLE: "0" },
+        args: [...vitestFlags(command), `--changed=${changed}`],
+        directory,
+        name: "changed",
+        signal,
+      })
+    ).map((file) => relative(cwd, file));
+    if (!related.length && !command.preludes.length)
+      return {
+        schema: "midgard-contrib-changed/v1",
+        kind: "test",
+        package: pkg.name,
+        status: "not-reached",
+        exitCode: 0,
+        changed: { since: changed, files: [] },
+      };
+    files = related;
+  }
   const { prepared, native } = await withResource(
     `workspace:${realpathSync(root)}`,
     async (ownedEnv) => {
@@ -464,19 +424,6 @@ export const runTests = async (
       Object.keys(outputs.files).map((file) => resolve(root, file)),
     ),
   );
-  const require = createRequire(resolve(cwd, "package.json"));
-  const runner = resolve(
-    require.resolve("vitest/package.json"),
-    "../vitest.mjs",
-  );
-  if (
-    !realpathSync(runner).startsWith(
-      `${realpathSync(resolve(root, "demo/node_modules"))}/`,
-    )
-  )
-    throw new Error(
-      "vitest resolves outside this checkout; install its locked workspace dependencies",
-    );
   const { selected: selectedFiles, missing } = await collect({
     runner,
     cwd,
@@ -485,16 +432,16 @@ export const runTests = async (
     command,
     directory,
     signal,
-    // Reached files are Vitest's own paths; whatever else their substring
+    // Related files are Vitest's own paths; whatever else their substring
     // filters select only widens the run.
-    widen: Boolean(reach),
+    widen: Boolean(related),
   });
   // A named file the declared run does not collect is skipped, saying what
-  // runs it; a reach, a gate or the caller's own --config or --exclude
-  // refuses it instead.
+  // runs it; a --changed run, a gate or the caller's own --config or
+  // --exclude refuses it instead.
   if (
     missing.length &&
-    (reach ||
+    (related ||
       refuseUncollected ||
       flags.config !== undefined ||
       flags.exclude?.length)
@@ -514,40 +461,6 @@ export const runTests = async (
     );
   const blueprintBefore = prepared.blueprint ? blueprintHash(root) : undefined;
   const before = inputIdentity(root, pkg.name);
-  // With --cached, the files whose recorded pass still holds are reused and
-  // the rest run, named by their filters (test-cache.mjs).
-  const plan = cached
-    ? await planCachedRun({
-        root,
-        pkg,
-        command,
-        cwd,
-        env: runEnv,
-        tier,
-        seed,
-        sourceOnly,
-        artifacts: {
-          prerequisites: prepared.prerequisites.map(({ name, stamp }) => [
-            name,
-            stamp?.outputs?.sha256 ?? null,
-          ]),
-          native: native.map(({ name, outputs }) => [name, outputs.sha256]),
-          blueprint: blueprintHash(root) ?? null,
-        },
-        postgres:
-          prepared.postgres && runEnv.MIDGARD_SKIP_DB_TESTS !== "1"
-            ? await postgresServerVersion(root, { env: runEnv })
-            : undefined,
-        before,
-        selected: selectedFiles,
-        evidence: [PUBLICATION_DRIVER],
-        runDirectory: directory,
-        signal,
-        probe: graphProbe,
-        directory: cacheAt,
-      })
-    : undefined;
-  const runsVitest = !plan || plan.run.length > 0;
   const reportPath = resolve(directory, "vitest.json");
   const steps = [];
   let databaseCleanup;
@@ -555,7 +468,7 @@ export const runTests = async (
   try {
     // A focused run is the package's Vitest suites only; the plain-Node
     // preludes belong to the whole-package run CI makes.
-    if ((whole || reach) && !testName)
+    if ((whole || related) && !testName)
       for (const [index, prelude] of command.preludes.entries()) {
         const [tool, ...args] = prelude.command;
         if (tool !== "pnpm")
@@ -569,39 +482,38 @@ export const runTests = async (
           }),
         );
       }
-    if (runsVitest)
-      steps.push(
-        await runProcess({
-          argv: [
-            process.execPath,
-            runner,
-            "run",
-            ...(plan ? plan.filters : files),
-            ...vitestFlags(command),
-            "--reporter=default",
-            "--reporter=json",
-            `--outputFile=${reportPath}`,
-            // Files run in seeded order, which exposes state leaking between
-            // files; tests in a file keep their declared order, as in CI, since
-            // a lifecycle suite's last test checks what the earlier ones did.
-            `--sequence.seed=${seed}`,
-            "--sequence.shuffle.files",
-            ...(testName ? ["--testNamePattern", testName] : []),
-          ],
-          cwd,
-          env: runEnv,
-          signal,
-          logPath: resolve(directory, "test.log"),
-          echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
-          // A whole package is what CI shards, and a caller's deadline (a
-          // devnet journey) can be longer still; give either room to finish.
-          ...(timeoutMs !== undefined
-            ? { timeoutMs, maxBytes: 256 << 20 }
-            : whole
-              ? { timeoutMs: 3 * 3_600_000, maxBytes: 256 << 20 }
-              : {}),
-        }),
-      );
+    steps.push(
+      await runProcess({
+        argv: [
+          process.execPath,
+          runner,
+          "run",
+          ...files,
+          ...vitestFlags(command),
+          "--reporter=default",
+          "--reporter=json",
+          `--outputFile=${reportPath}`,
+          // Files run in seeded order, which exposes state leaking between
+          // files; tests in a file keep their declared order, as in CI, since
+          // a lifecycle suite's last test checks what the earlier ones did.
+          `--sequence.seed=${seed}`,
+          "--sequence.shuffle.files",
+          ...(testName ? ["--testNamePattern", testName] : []),
+        ],
+        cwd,
+        env: runEnv,
+        signal,
+        logPath: resolve(directory, "test.log"),
+        echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
+        // A whole package is what CI shards, and a caller's deadline (a
+        // devnet journey) can be longer still; give either room to finish.
+        ...(timeoutMs !== undefined
+          ? { timeoutMs, maxBytes: 256 << 20 }
+          : whole
+            ? { timeoutMs: 3 * 3_600_000, maxBytes: 256 << 20 }
+            : {}),
+      }),
+    );
   } finally {
     // The invocation's databases and schemas die with it; the prefix is
     // fresh, so nothing else can be using them.
@@ -624,11 +536,10 @@ export const runTests = async (
     before,
     after,
     steps,
-    reportPath: runsVitest ? reportPath : undefined,
+    reportPath,
     proofKind,
     testName,
-    selectedFiles: plan ? plan.run : selectedFiles,
-    reused: plan?.reused.size ?? 0,
+    selectedFiles,
   });
   // What makes the run's own passes untrustworthy, beside failed tests.
   const integrity = [];
@@ -663,10 +574,8 @@ export const runTests = async (
   if (prepared.blueprint && blueprintHash(root) !== blueprintBefore)
     fail("the blueprint changed during test");
   let failed = [];
-  let report;
   try {
-    if (runsVitest) report = JSON.parse(readFileSync(reportPath, "utf8"));
-    failed = report ? failures(report, cwd) : [];
+    failed = failures(JSON.parse(readFileSync(reportPath, "utf8")), cwd);
   } catch {
     // No report: the receipt's reportError and step logs say why.
   }
@@ -676,7 +585,7 @@ export const runTests = async (
     flags: vitestFlags(command),
     failures: failed,
     blueprintAction: prepared.blueprintAction,
-    ...(reach ? { reach } : {}),
+    ...(related ? { changed: { since: changed, files: related } } : {}),
     ...(tier ? { tier } : {}),
     databasePrefix: runEnv.MIDGARD_TEST_DATABASE_PREFIX,
     databaseCleanup,
@@ -701,50 +610,6 @@ export const runTests = async (
     final.reason =
       "selected publication driver did not emit its measurement evidence";
     integrity.push(final.reason);
-  }
-  // A failure, with or without --cached, casts doubt on every recorded pass
-  // of the files it touched (test-cache.mjs).
-  const vitestStep = runsVitest ? steps.at(-1) : undefined;
-  const forgotten = vitestStep
-    ? forgetFailedRun({
-        directory: cacheAt ?? cacheRoot ?? cachePath(),
-        cwd,
-        report,
-        exitCode: vitestStep.exitCode,
-        ran: plan ? plan.run : selectedFiles,
-      })
-    : 0;
-  if (plan) {
-    final.cache = recordCachedRun({
-      plan,
-      pkg,
-      cwd,
-      root,
-      report,
-      exitCode: vitestStep?.exitCode,
-      forgotten,
-      reportEvidence: { receipt: receipt.path, report: receipt.report },
-      unsound: receipt.reportError
-        ? `its report is unusable (${receipt.reportError})`
-        : before.sha256 !== after.sha256
-          ? "its inputs changed while it ran"
-          : integrity.length
-            ? integrity.join("; ")
-            : steps.some((step) => step.signal || step.reason)
-              ? "a step was stopped"
-              : undefined,
-      after,
-    });
-    // Nothing ran: no report counts, and the reused passes carry the proof.
-    final.counts ??= {
-      passed: 0,
-      failed: 0,
-      skipped: 0,
-      filtered: 0,
-      todo: 0,
-      setupErrors: 0,
-      executed: 0,
-    };
   }
   // A named file left unrun cannot pass: a run of the rest is partial
   // (exit 4), not one whose own tests skipped (exit 3).
@@ -807,29 +672,15 @@ const collect = async ({
   signal,
   widen = false,
 }) => {
-  const listPath = resolve(directory, "vitest-list.json");
-  const listed = await runProcess({
-    argv: [
-      process.execPath,
-      runner,
-      "list",
-      ...files,
-      ...vitestFlags(command),
-      "--filesOnly",
-      `--json=${listPath}`,
-    ],
+  const collected = await listFiles({
+    runner,
     cwd,
     env,
+    args: [...files, ...vitestFlags(command)],
+    directory,
+    name: "list",
     signal,
-    logPath: resolve(directory, "list.log"),
   });
-  if (listed.exitCode !== 0 || !existsSync(listPath))
-    throw new Error(`vitest list failed; log: ${listed.logPath}`);
-  const collected = [
-    ...new Set(
-      JSON.parse(readFileSync(listPath, "utf8")).map(({ file }) => file),
-    ),
-  ].sort();
   if (!files.length) {
     if (!collected.length) throw new Error("vitest collected no test files");
     return { selected: collected, missing: [] };
@@ -846,4 +697,38 @@ const collect = async ({
     selected: named.filter((file) => !missing.includes(file)),
     missing,
   };
+};
+
+/** The test files `vitest list` prints for the arguments, absolute, sorted. */
+const listFiles = async ({
+  runner,
+  cwd,
+  env,
+  args,
+  directory,
+  name,
+  signal,
+}) => {
+  const listPath = resolve(directory, `vitest-${name}.json`);
+  const listed = await runProcess({
+    argv: [
+      process.execPath,
+      runner,
+      "list",
+      ...args,
+      "--filesOnly",
+      `--json=${listPath}`,
+    ],
+    cwd,
+    env,
+    signal,
+    logPath: resolve(directory, `${name}.log`),
+  });
+  if (listed.exitCode !== 0 || !existsSync(listPath))
+    throw new Error(`vitest list failed; log: ${listed.logPath}`);
+  return [
+    ...new Set(
+      JSON.parse(readFileSync(listPath, "utf8")).map(({ file }) => file),
+    ),
+  ].sort();
 };

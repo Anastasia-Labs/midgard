@@ -291,7 +291,9 @@ export const mutate = async (
     writeFileSync(path, mutant);
     tests = await run(root, packageName ?? owner.name, {
       files,
-      related: files.length ? [] : [file],
+      // The mutant is uncommitted work: the tests Vitest relates to it, and
+      // to whatever else is uncommitted.
+      ...(files.length ? {} : { changed: "HEAD" }),
       testName,
       seed,
       env,

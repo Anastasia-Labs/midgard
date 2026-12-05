@@ -1,8 +1,8 @@
 // A package's own code imports the module that declares a name, not the
 // package's barrel (`src/index.ts`).
 //
-// `contrib test --related` and `--cached` pick the tests an edit reaches from
-// the import graph (scripts/contrib/reached.mjs). A barrel re-exports the whole
+// `contrib test --changed` runs the tests Vitest relates to an edit through
+// the import graph. A barrel re-exports the whole
 // package, so a test or source module importing it depends on every module of
 // the package and reruns on every edit. The barrel stays the published entry
 // point for other packages; inside the package nothing imports it. The rule
@@ -56,7 +56,7 @@ export default defineRule({
     schema: [],
     messages: {
       ownBarrel:
-        "`{{specifier}}` is this package's own barrel, which re-exports every module: whatever imports it reruns on every edit to the package under `contrib test --related` and `--cached`. Fix: import each name from the module that declares it (for example `../src/<module>.js`); the barrel is the entry point for other packages only.",
+        "`{{specifier}}` is this package's own barrel, which re-exports every module: whatever imports it reruns on every edit to the package under `contrib test --changed`. Fix: import each name from the module that declares it (for example `../src/<module>.js`); the barrel is the entry point for other packages only.",
     },
   },
   create: (context, report, file) => {

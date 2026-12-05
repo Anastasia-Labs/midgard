@@ -8,16 +8,18 @@ call allows.
 
 ```sh
 node scripts/contrib.mjs test --package mg-sequencer --file tests/<file>.test.ts [--name "<regex>"]
-node scripts/contrib.mjs test --package mg-sequencer --related <changed path>...
+node scripts/contrib.mjs test --package mg-sequencer --changed <ref>
 node scripts/contrib.mjs test --package mg-challenger [--maxWorkers 2] [--exclude "tests/slow/**"]
 ```
 
-After a change, run `--related` with the changed files for each package they
-can reach, not a whole package and not a hand-picked file list: it graphs
-imports from source across packages, plus fixtures, worker entries and
-directories named in string literals, and widens to the whole package whenever
-it cannot decide. `no test reached` means no import or name can reach that
-package's tests. [script: scripts/contrib/reached.mjs]
+After a change, run `--changed <ref>` in the changed package and each package
+that depends on it, not a whole package and not a hand-picked file list:
+Vitest selects the test files that import what git reports changed since the
+ref (`HEAD` for uncommitted work, the target branch for the whole change).
+`no test file relates to the changes` means no test of that package imports a
+changed file. The selection follows imports only: for a change to a file tests
+read by name (a fixture, a spawned script, the blueprint), run the whole
+package. [script: scripts/contrib/run-tests.test.mjs]
 
 Ordinary package scripts and `contrib test` consume the same `midgardTasks`
 declaration. Before changing prerequisites or passing caller flags, read the
@@ -48,7 +50,8 @@ token: `vitest run --disable-console-intercept <file>` runs every file.
 **The gate before a merge is `node scripts/preflight.mjs --full-local --base
 <target-ref>`**, never a hand-written script or a list of commands in a
 brief: it runs every check the change selects as CI runs it, the package
-suites as `contrib test --related` for each package the change can reach.
+suites as `contrib test --changed <target-ref>` for the changed packages and
+their dependents.
 `node scripts/preflight.mjs --list` prints what it would run, and `--json`
 lists each check's receipts. The rules below are for suites run by
 hand, as in a fix loop.

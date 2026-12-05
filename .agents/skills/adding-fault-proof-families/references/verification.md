@@ -49,7 +49,7 @@ by hand: the fault-proofs suite took 20.5 minutes at eight forks on
 2026-09-21 (its `vitest.config.ts`).
 
 ```bash
-node scripts/contrib.mjs test --package midgard-fault-proofs --related <changed path>...
+node scripts/contrib.mjs test --package midgard-fault-proofs --changed HEAD
 ```
 
 Each run builds the stale dists its package needs (the SDK among them) first.

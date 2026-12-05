@@ -158,6 +158,7 @@ export const planPreflight = (registry, changed, options = {}) => {
       full: selection.full,
       advise,
       ciOwnsRuntime: hostedRuntime,
+      base: options.base,
     });
     if (steps !== null) {
       if (

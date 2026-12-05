@@ -1,8 +1,8 @@
 // Another package's code imports a subpath of a narrowed package, not its
 // root entry.
 //
-// `contrib test --related` and `--cached` pick the tests an edit reaches from
-// the import graph (scripts/contrib/reached.mjs). A package root re-exports
+// `contrib test --changed` runs the tests Vitest relates to an edit through
+// the import graph. A package root re-exports
 // the whole package, so a file of another package importing it depends on
 // every module of that package and reruns on every edit to it. The packages
 // listed below publish a subpath for each cohesive part of their `src`
@@ -45,7 +45,7 @@ export default defineRule({
     schema: [],
     messages: {
       crossPackageRoot:
-        "`{{specifier}}` is the root entry of a narrowed package and re-exports every module of it: whatever imports it reruns on every edit to that package under `contrib test --related` and `--cached`. Fix: import each name from the subpath that declares it (the `exports` map of demo/{{directory}}/package.json, for example `{{specifier}}/<module>`).",
+        "`{{specifier}}` is the root entry of a narrowed package and re-exports every module of it: whatever imports it reruns on every edit to that package under `contrib test --changed`. Fix: import each name from the subpath that declares it (the `exports` map of demo/{{directory}}/package.json, for example `{{specifier}}/<module>`).",
     },
   },
   create: (context, report, file) => {

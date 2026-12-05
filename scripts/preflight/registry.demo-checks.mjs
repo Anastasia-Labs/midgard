@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { packageTestTask } from "../../demo/scripts/package-tasks.mjs";
 
-import { reachablePackages } from "../contrib/reached.mjs";
 import {
   AIKEN_PROJECT,
   aikenImportClosure,
@@ -290,9 +289,7 @@ export const scriptBudgetCheck = (root, index, ciText) => {
 
 // --- TypeScript workspace -----------------------------------------------
 
-// `ciPaths`: the paths Node CI runs the package suites for (its pull-request
-// path filter), or undefined when its routing is unknown.
-export const demoChecks = (root, packages, ciPaths) => {
+export const demoChecks = (root, packages) => {
   const triggers = packages.map((pkg) => `${pkg.directory}/**`);
   const postgres = new Set(
     packages
@@ -338,31 +335,50 @@ export const demoChecks = (root, packages, ciPaths) => {
       ];
     },
   });
-  // The package suites: the tests the change reaches in each package it can
-  // reach (`contrib test --related`, which widens to the whole package when
-  // unsure), as the package `test` script runs them. A full run is every
-  // package's whole suite. A path outside the packages that Node CI runs the
-  // suites for can reach them too (every path, when CI's routing is unknown).
+  // The package suites, as the package `test` script runs them: in every
+  // package the change touches or that depends on one it touches, the test
+  // files Vitest relates to what changed since the base (`contrib test
+  // --changed`). Contract sources are no import: a change to them runs the
+  // whole suite of every package whose tests read the blueprint. A full run
+  // is every package's whole suite.
+  const contracts = [
+    `${AIKEN_PROJECT}/lib/**`,
+    `${AIKEN_PROJECT}/validators/**`,
+  ];
+  const readsBlueprint = new Set(
+    packages
+      .filter((pkg) =>
+        packageTestTask(pkg)?.prerequisites?.some(
+          ({ kind }) => kind === "blueprint",
+        ),
+      )
+      .map((pkg) => pkg.name),
+  );
   const suites = (id, title, include, capabilities) => ({
     id,
     title,
-    triggers: [...triggers, ...(ciPaths ?? ["**"])],
+    triggers: [...triggers, ...contracts],
     triggerNote:
-      "any file of a workspace package, or any path Node CI runs the package suites for; runs the tests those files reach in every package they can reach",
+      "any file of a workspace package (runs the tests related to the change, in it and every package that depends on it), or a contract source (runs every suite that reads the blueprint)",
     capabilities: ["node-modules", ...capabilities],
     display:
-      "node scripts/contrib.mjs test --package <each package the change can reach> --related <changed paths>",
-    plan: ({ matched, full }) => {
+      "node scripts/contrib.mjs test --package <each affected package> --changed <base>",
+    plan: ({ matched, full, base }) => {
+      // Vitest follows imports, and no test imports a contract: a contract
+      // change runs the whole suite of each package that reads the blueprint.
+      const whole = matched.some((path) => matchesAny(path, contracts))
+        ? readsBlueprint
+        : new Set();
       const names = full
         ? new Set(packages.map((pkg) => pkg.name))
-        : reachablePackages(root, matched);
+        : new Set([...affected(matched), ...whole]);
       const selected = ordered(names).filter(include);
       if (selected.length === 0) return null;
       if (full)
         return [step(pnpmRun(selected, "test", ["--workspace-concurrency=1"]))];
       return selected.map((name) => {
         const pkg = packages.find((pkg) => pkg.name === name);
-        // Only declared Vitest tasks support focused source selection.
+        // Only declared Vitest tasks support a selection.
         return packageTestTask(pkg) === undefined
           ? step(pnpmRun([name], "test"))
           : step(
@@ -371,7 +387,7 @@ export const demoChecks = (root, packages, ciPaths) => {
                 "test",
                 "--package",
                 name,
-                ...matched.flatMap((path) => ["--related", path]),
+                ...(whole.has(name) ? [] : ["--changed", base]),
               ),
               { skippedTestsPass: true },
             );

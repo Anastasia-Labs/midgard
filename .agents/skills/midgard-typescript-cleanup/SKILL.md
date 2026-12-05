@@ -48,7 +48,7 @@ rg -n "instanceof Error|String\\(|JSON\\.stringify\\(|isHex|hex|assert|invariant
 6. Run the tests the change reaches first, then gate it; the gate builds, typechecks and tests every package the change can reach, as CI does:
 
 ```bash
-node scripts/contrib.mjs test --package <name> --related <changed path>...
+node scripts/contrib.mjs test --package <name> --changed HEAD
 node scripts/preflight.mjs --full-local --base <target-ref>
 ```
 

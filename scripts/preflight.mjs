@@ -224,6 +224,7 @@ export const main = async (
       ...(killSwitch ? [`${FULL_RUN_ENV}=1`] : []),
     ],
     prePush: options.prePush,
+    base,
     runtimeOwner:
       options.fullLocal || options.full || killSwitch ? "local" : "ci",
   });

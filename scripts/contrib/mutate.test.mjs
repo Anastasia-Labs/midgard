@@ -128,7 +128,7 @@ test("the tests run with the mutant in place, and the file is restored byte for 
   });
   assert.match(seen.text, /value < limit;/u);
   assert.equal(seen.name, "example");
-  assert.deepEqual(seen.options.related, [TARGET]);
+  assert.equal(seen.options.changed, "HEAD");
   assert.equal(seen.options.proofKind, "causal-guard-mutant");
   assert.equal(result.status, "killed");
   assert.equal(result.exitCode, 0);

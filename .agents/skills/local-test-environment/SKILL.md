@@ -11,7 +11,7 @@ missing prerequisite or two checkouts touching the same resource.
 
 ## Start with `doctor`
 
-Run suites with `node scripts/contrib.mjs test --package <name> [--file <path> | --related <changed>]`
+Run suites with `node scripts/contrib.mjs test --package <name> [--file <path> | --changed <ref>]`
 ([how](references/running-suites.md#one-file-the-files-a-change-reaches-or-the-whole-package)): it prepares declared artifacts,
 runs the package task under its own database family, and counts what ran. When proving the contributor CLI itself, use the [feature map](features/README.md).
 
