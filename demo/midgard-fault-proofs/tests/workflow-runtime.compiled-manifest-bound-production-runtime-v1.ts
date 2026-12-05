@@ -1,7 +1,8 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import type { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { retainedPayloadReplaySource } from "../src/retained-payload-replay-source.js";
+import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { workflowActuationDecisionDigest } from "../src/workflow/actuation-permit.assert-workflow-actuation-permit-identity.js";
 import {
   isWorkflowActuationRevokedError,
@@ -490,20 +491,19 @@ describe("compiled manifest-bound production runtime V1", () => {
       expect(execute).not.toHaveBeenCalled();
     });
 
-    it("refuses a retained-DA source that is not a public libp2p transport", async () => {
+    const privateSource = {
+      sourceId: "operator-private-file",
+      fetchPayloadByHeaderHash: vi.fn(),
+    } as unknown as RetainedDaPayloadSource;
+    it.each([
+      ["a source that is not a public libp2p transport", [privateSource]],
+      [
+        "a committed-payload replay source that reads a private source",
+        retainedPayloadReplaySource({ sources: [privateSource] }).sources,
+      ],
+    ])("refuses %s", async (_name, retainedDaSources) => {
       const { outcome, close, execute } = await driveGenericRunOrResume({
-        loaded: publicLoaded({
-          retainedDaSources: [
-            {
-              sourceId: "operator-private-file",
-              fetchPayloadByHeaderHash: async () => ({
-                ok: false as const,
-                sourceId: "operator-private-file",
-                attempts: [],
-              }),
-            } as unknown as DaLibp2pRetainedDaSource,
-          ],
-        }),
+        loaded: publicLoaded({ retainedDaSources }),
       });
       await expect(outcome).rejects.toThrow(
         "production workflow runtime requires concrete public retained-DA libp2p sources",
