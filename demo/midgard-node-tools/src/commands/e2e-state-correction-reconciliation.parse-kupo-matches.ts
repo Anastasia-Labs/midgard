@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
+import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
+
 import {
   type AuthenticatedL1TxObservation,
   canonicalString,
@@ -274,6 +277,116 @@ export const assertEqual = (
   if (!isDeepStrictEqual(actual, expected)) {
     throw new Error(
       `${field} mismatch: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)}`,
+    );
+  }
+};
+
+export const mapBounded = async <T, U>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<U>,
+): Promise<U[]> => {
+  const results = new Array<U>(items.length);
+  let nextIndex = 0;
+  const runWorker = async (): Promise<void> => {
+    for (;;) {
+      const current = nextIndex;
+      if (current >= items.length) return;
+      nextIndex = current + 1;
+      results[current] = await worker(items[current]!, current);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, runWorker),
+  );
+  return results;
+};
+
+export const normalizeKupoAssetQuantity = (
+  rawQuantity: unknown,
+  field: string,
+): string =>
+  typeof rawQuantity === "number" &&
+  Number.isSafeInteger(rawQuantity) &&
+  rawQuantity >= 0
+    ? rawQuantity.toString()
+    : canonicalLovelace(rawQuantity, field);
+
+export const countUnspentStateQueueBlocks = (
+  matches: readonly ParsedKupoMatch[],
+  stateQueuePolicyId: string | undefined,
+): number => {
+  if (matches.some((match) => match.spentAt !== null)) {
+    throw new Error("final raw Kupo state-queue response contains spent UTxOs");
+  }
+  if (stateQueuePolicyId === undefined) return matches.length;
+  const rootUnit = `${stateQueuePolicyId}${STATE_QUEUE_ROOT_ASSET_NAME}`;
+  const blockHeaderPrefix = `${stateQueuePolicyId}${STATE_QUEUE_NODE_ASSET_NAME_PREFIX}`;
+  return matches.filter((match) => {
+    const normalizedUnits = Object.entries(match.assets).map(
+      ([assetKey, quantity]) =>
+        [
+          assetKey.replaceAll(".", ""),
+          normalizeKupoAssetQuantity(
+            quantity,
+            `final raw Kupo state-queue asset ${assetKey}`,
+          ),
+        ] as const,
+    );
+    const hasRoot = normalizedUnits.some(
+      ([unit, quantity]) => unit === rootUnit && quantity === "1",
+    );
+    const hasBlockHeader = normalizedUnits.some(
+      ([unit, quantity]) =>
+        unit.startsWith(blockHeaderPrefix) && quantity === "1",
+    );
+    return hasBlockHeader || !hasRoot;
+  }).length;
+};
+
+export const assertRetainedProofTokenResponse = ({
+  rawValue,
+  unit,
+  outRef,
+  index,
+}: {
+  readonly rawValue: unknown;
+  readonly unit: string;
+  readonly outRef: string;
+  readonly index: number;
+}): void => {
+  const key = `${unit}:${outRef}`;
+  const matches = parseKupoMatches(
+    rawValue,
+    `final raw Kupo proof-token response ${index.toString()}`,
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      `final raw Kupo proof-token response ${index.toString()} must contain exactly one match`,
+    );
+  }
+  const match = matches[0]!;
+  const separator = outRef.lastIndexOf("#");
+  const expectedTxHash = outRef.slice(0, separator);
+  const expectedOutputIndex = Number(outRef.slice(separator + 1));
+  assertEqual(
+    { txHash: match.transactionId, outputIndex: match.outputIndex },
+    { txHash: expectedTxHash, outputIndex: expectedOutputIndex },
+    `final retained proof-token ${key} output reference`,
+  );
+  if (match.spentAt !== null) {
+    throw new Error(`final permanent proof token ${key} is spent`);
+  }
+  const matchingAssetEntries = Object.entries(match.assets).filter(
+    ([assetKey]) => assetKey.replaceAll(".", "") === unit,
+  );
+  const normalizedAssetQuantity = normalizeKupoAssetQuantity(
+    matchingAssetEntries[0]?.[1],
+    `final retained proof-token ${key} quantity`,
+  );
+  if (matchingAssetEntries.length !== 1 || normalizedAssetQuantity !== "1") {
+    throw new Error(
+      `final permanent proof token ${key} is missing or not retained at quantity one`,
     );
   }
 };

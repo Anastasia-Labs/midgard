@@ -14,6 +14,7 @@
 import { program } from "./index.cli.js";
 import { registerCelestiaDevnetCommands } from "./index.commands-celestia-devnet.js";
 import { registerE2eCommands } from "./index.commands-e2e.js";
+import { registerStateCorrectionCommands } from "./index.commands-state-correction.js";
 import { registerStressCorpusCommands } from "./index.commands-stress-corpus.js";
 import { registerStressThroughputCommand } from "./index.commands-stress-throughput.js";
 import { registerStressWalletConsolidateCommand } from "./index.commands-stress-wallet-consolidate.js";
@@ -29,6 +30,7 @@ registerStressWalletTerminalDrainCommand(program);
 registerStressCorpusCommands(program);
 registerStressThroughputCommand(program);
 registerE2eCommands(program);
+registerStateCorrectionCommands(program);
 registerCelestiaDevnetCommands(program);
 registerWalletsFundCommand(program);
 

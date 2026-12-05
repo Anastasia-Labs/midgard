@@ -7,6 +7,9 @@ import { createLocalKupmiosStateCorrectionAuthority } from "../src/commands/e2e-
 import { releaseEconomicsPolicyFromDeploymentManifest } from "../src/commands/e2e-state-correction-local-authority.fetch-json.js";
 import {
   acceptedTip,
+  activeOperatorBondUnit,
+  activeOperatorsAddress,
+  activeOperatorsPolicyId,
   economicsPolicy,
   finalInput,
   hash,
@@ -19,6 +22,9 @@ import {
   policy,
   proverAddress,
   RELEASE_DEPTH,
+  retiredOperatorBondUnit,
+  retiredOperatorsAddress,
+  retiredOperatorsPolicyId,
   transactionInput,
   unit,
 } from "./e2e-state-correction-local-authority.make-source.js";
@@ -231,10 +237,10 @@ describe("state-correction local Kupmios authority", () => {
           ? {
               txHash,
               outputIndex,
-              address: operatorAddress,
+              address: activeOperatorsAddress,
               lovelace: bond,
               spent: true,
-              assets: {},
+              assets: { [activeOperatorBondUnit]: "1" },
             }
           : {
               txHash,
@@ -288,6 +294,58 @@ describe("state-correction local Kupmios authority", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("admits retired-operator directory bonds and rejects plain key-address inputs", async () => {
+    const retiredSource = makeSource({
+      observeOutput: vi.fn(async ({ txHash, outputIndex }) =>
+        txHash === hash(17)
+          ? {
+              txHash,
+              outputIndex,
+              address: retiredOperatorsAddress,
+              lovelace: "900000000",
+              spent: true,
+              assets: { [retiredOperatorBondUnit]: "1" },
+            }
+          : {
+              txHash,
+              outputIndex,
+              address: "addr_test1qproof",
+              lovelace: "2000000",
+              spent: false,
+              assets: { [unit]: "1" },
+            },
+      ),
+    });
+    await expect(
+      makeAuthority(retiredSource).authenticateFinalState(finalInput),
+    ).resolves.toBeUndefined();
+
+    const keyAddressSource = makeSource({
+      observeOutput: vi.fn(async ({ txHash, outputIndex }) =>
+        txHash === hash(17)
+          ? {
+              txHash,
+              outputIndex,
+              address: operatorAddress,
+              lovelace: "900000000",
+              spent: true,
+              assets: {},
+            }
+          : {
+              txHash,
+              outputIndex,
+              address: "addr_test1qproof",
+              lovelace: "2000000",
+              spent: false,
+              assets: { [unit]: "1" },
+            },
+      ),
+    });
+    await expect(
+      makeAuthority(keyAddressSource).authenticateFinalState(finalInput),
+    ).rejects.toThrow(/exact operator bond input/u);
+  });
+
   it("refuses nonlocal or failover provider configuration", () => {
     const source = makeSource();
     expect(() =>
@@ -298,6 +356,10 @@ describe("state-correction local Kupmios authority", () => {
         hubOraclePolicyId: hash(4).slice(-56),
         stateQueueAddress: "addr_test1qstatequeue",
         stateQueuePolicyId: policy,
+        activeOperatorsAddress,
+        activeOperatorsPolicyId,
+        retiredOperatorsAddress,
+        retiredOperatorsPolicyId,
         reserveAddress: "addr_test1qreserve",
         finalityPolicy: {
           confirmationDepth: RELEASE_DEPTH,
@@ -317,6 +379,10 @@ describe("state-correction local Kupmios authority", () => {
         hubOraclePolicyId: hash(4).slice(-56),
         stateQueueAddress: "addr_test1qstatequeue",
         stateQueuePolicyId: policy,
+        activeOperatorsAddress,
+        activeOperatorsPolicyId,
+        retiredOperatorsAddress,
+        retiredOperatorsPolicyId,
         reserveAddress: "addr_test1qreserve",
         finalityPolicy: {
           confirmationDepth: RELEASE_DEPTH,

@@ -27,6 +27,22 @@ export const loadLocalAuthorityDeployment = async (
   }
   const stateQueueSpend = requireManifestContract(manifest, "stateQueueSpend");
   const stateQueueMint = requireManifestContract(manifest, "stateQueueMint");
+  const activeOperatorsSpend = requireManifestContract(
+    manifest,
+    "activeOperatorsSpend",
+  );
+  const activeOperatorsMint = requireManifestContract(
+    manifest,
+    "activeOperatorsMint",
+  );
+  const retiredOperatorsSpend = requireManifestContract(
+    manifest,
+    "retiredOperatorsSpend",
+  );
+  const retiredOperatorsMint = requireManifestContract(
+    manifest,
+    "retiredOperatorsMint",
+  );
   const reserveSpend = requireManifestContract(manifest, "reserveSpend");
   const spendingScript: SpendingValidator = {
     type: stateQueueSpend.contract.type,
@@ -36,6 +52,16 @@ export const loadLocalAuthorityDeployment = async (
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
     stateQueueAddress: validatorToAddress("Preprod", spendingScript),
     stateQueuePolicyId: stateQueueMint.scriptHash,
+    activeOperatorsAddress: validatorToAddress("Preprod", {
+      type: activeOperatorsSpend.contract.type,
+      script: activeOperatorsSpend.contract.cborHex,
+    } as SpendingValidator),
+    activeOperatorsPolicyId: activeOperatorsMint.scriptHash,
+    retiredOperatorsAddress: validatorToAddress("Preprod", {
+      type: retiredOperatorsSpend.contract.type,
+      script: retiredOperatorsSpend.contract.cborHex,
+    } as SpendingValidator),
+    retiredOperatorsPolicyId: retiredOperatorsMint.scriptHash,
     reserveAddress: validatorToAddress("Preprod", {
       type: reserveSpend.contract.type,
       script: reserveSpend.contract.cborHex,

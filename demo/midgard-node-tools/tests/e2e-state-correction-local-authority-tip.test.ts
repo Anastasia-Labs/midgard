@@ -15,6 +15,10 @@ const tipSource = (answer: (method: string, call: number) => unknown) => {
     hubOraclePolicyId: hash(4).slice(-56),
     stateQueueAddress: "addr_test1qstatequeue",
     stateQueuePolicyId: "ab".repeat(28),
+    activeOperatorsAddress: "addr_test1wactiveoperators",
+    activeOperatorsPolicyId: "cd".repeat(28),
+    retiredOperatorsAddress: "addr_test1wretiredoperators",
+    retiredOperatorsPolicyId: "ef".repeat(28),
     reserveAddress: "addr_test1qreserve",
     finalityPolicy: {
       confirmationDepth: 3,

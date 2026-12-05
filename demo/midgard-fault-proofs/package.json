@@ -241,6 +241,10 @@
       "midgard-source": "./src/transition-trace/fetch.ts",
       "import": "./dist/transition-trace/fetch.js"
     },
+    "./transition-trace/l1-events": {
+      "midgard-source": "./src/transition-trace/l1-events.ts",
+      "import": "./dist/transition-trace/l1-events.js"
+    },
     "./transition-trace/phas": {
       "midgard-source": "./src/transition-trace/phas.ts",
       "import": "./dist/transition-trace/phas.js"
@@ -619,6 +623,7 @@
             "src/transition-trace/detect.ts",
             "src/transition-trace/errors.ts",
             "src/transition-trace/fetch.ts",
+            "src/transition-trace/l1-events.ts",
             "src/transition-trace/phas.ts",
             "src/transition-trace/workflow.ts",
             "src/unused-redeemer/index.ts",

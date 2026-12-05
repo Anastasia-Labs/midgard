@@ -30,8 +30,10 @@ import {
 import { parseFinalSnapshot } from "./e2e-state-correction-reconciliation.parse-final-snapshot.js";
 import {
   assertEqual,
-  canonicalLovelace,
+  assertRetainedProofTokenResponse,
+  countUnspentStateQueueBlocks,
   jsonDigest,
+  mapBounded,
   parseKupoMatches,
   parseOgmiosTip,
   readDigestCheckedJson,
@@ -43,6 +45,8 @@ import {
   parseNodeDatabaseExport,
   requiredTransactions,
 } from "./e2e-state-correction-reconciliation.parse-node-database-export.js";
+
+const MAX_LIVE_OBSERVATION_CONCURRENCY = 8;
 
 export const reconcileStateCorrectionIndependentEvidence = async ({
   expectedRunId,
@@ -139,14 +143,15 @@ export const reconcileStateCorrectionIndependentEvidence = async ({
       `L1 observation ${paths.l1ObservationPaths[index] ?? index.toString()}`,
     ),
   );
-  const derivedL1Observations = await Promise.all(
-    claimedL1Observations.map((observation, index) =>
+  const derivedL1Observations = await mapBounded(
+    claimedL1Observations,
+    MAX_LIVE_OBSERVATION_CONCURRENCY,
+    (observation, index) =>
       deriveAuthenticatedL1Observation({
         observation,
         observationPath: paths.l1ObservationPaths[index]!,
         authority,
       }),
-    ),
   );
   const l1Observations = derivedL1Observations.map(
     (derived) => derived.observation,
@@ -305,7 +310,11 @@ export const reconcileStateCorrectionIndependentEvidence = async ({
     rawStateQueue.value,
     "final raw Kupo state-queue response",
   );
-  if (rawStateQueueMatches.length !== 0) {
+  const queuedStateQueueDepth = countUnspentStateQueueBlocks(
+    rawStateQueueMatches,
+    manifest.contracts.stateQueueMint?.scriptHash,
+  );
+  if (queuedStateQueueDepth !== 0) {
     throw new Error("final raw Kupo state-queue response is not drained");
   }
   assertEqual(
@@ -350,41 +359,12 @@ export const reconcileStateCorrectionIndependentEvidence = async ({
       throw new Error(`duplicate final Kupo proof-token query ${key}`);
     }
     proofTokenKeys.add(key);
-    const matches = parseKupoMatches(
-      rawProofToken.value,
-      `final raw Kupo proof-token response ${index.toString()}`,
-    );
-    if (matches.length !== 1) {
-      throw new Error(
-        `final raw Kupo proof-token response ${index.toString()} must contain exactly one match`,
-      );
-    }
-    const match = matches[0]!;
-    const separator = declared.outRef.lastIndexOf("#");
-    const expectedTxHash = declared.outRef.slice(0, separator);
-    const expectedOutputIndex = Number(declared.outRef.slice(separator + 1));
-    assertEqual(
-      { txHash: match.transactionId, outputIndex: match.outputIndex },
-      { txHash: expectedTxHash, outputIndex: expectedOutputIndex },
-      `final retained proof-token ${key} output reference`,
-    );
-    if (match.spentAt !== null) {
-      throw new Error(`final permanent proof token ${key} is spent`);
-    }
-    const matchingAssetEntries = Object.entries(match.assets).filter(
-      ([assetKey]) => assetKey.replaceAll(".", "") === declared.unit,
-    );
-    if (
-      matchingAssetEntries.length !== 1 ||
-      canonicalLovelace(
-        matchingAssetEntries[0]?.[1],
-        `final retained proof-token ${key} quantity`,
-      ) !== "1"
-    ) {
-      throw new Error(
-        `final permanent proof token ${key} is missing or not retained at quantity one`,
-      );
-    }
+    assertRetainedProofTokenResponse({
+      rawValue: rawProofToken.value,
+      unit: declared.unit,
+      outRef: declared.outRef,
+      index,
+    });
   }
   const finalOgmiosTip = parseOgmiosTip(
     rawFinalOgmiosTip.value,
@@ -424,7 +404,7 @@ export const reconcileStateCorrectionIndependentEvidence = async ({
   );
   assertEqual(
     nodeDatabaseExport.stateQueue,
-    { depth: rawStateQueueMatches.length, fraudulentHeaderHashes: [] },
+    { depth: queuedStateQueueDepth, fraudulentHeaderHashes: [] },
     "Kupo/node database final state queue",
   );
   assertEqual(

@@ -9,11 +9,15 @@ import { describe, expect, it, vi } from "vitest";
 import { RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY } from "../src/commands/e2e-release-finality-policy.js";
 import { createLocalKupmiosStateCorrectionSource } from "../src/commands/e2e-state-correction-local-authority.create-local-kupmios-state-correction-source.js";
 import {
+  activeOperatorsAddress,
+  activeOperatorsPolicyId,
   economicsPolicy,
   hash,
   payoutDestination,
   policy,
   RELEASE_DEPTH,
+  retiredOperatorsAddress,
+  retiredOperatorsPolicyId,
 } from "./e2e-state-correction-local-authority.make-source.js";
 
 const economicSource = ({
@@ -112,6 +116,10 @@ const economicSource = ({
       hubOraclePolicyId: hash(4).slice(-56),
       stateQueueAddress: "addr_test1qstatequeue",
       stateQueuePolicyId: policy,
+      activeOperatorsAddress,
+      activeOperatorsPolicyId,
+      retiredOperatorsAddress,
+      retiredOperatorsPolicyId,
       reserveAddress: "addr_test1qreserve",
       finalityPolicy: {
         confirmationDepth: RELEASE_DEPTH,

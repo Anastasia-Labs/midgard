@@ -1,4 +1,8 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
+} from "@al-ft/midgard-sdk/core";
 import { credentialToAddress } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
@@ -24,6 +28,13 @@ const removalTxHash = hash(8);
 export const payoutTxHash = hash(9);
 
 const operatorCredential = "11".repeat(28);
+
+export const activeOperatorsPolicyId = "cd".repeat(28);
+export const retiredOperatorsPolicyId = "ef".repeat(28);
+export const activeOperatorsAddress = "addr_test1wactiveoperators";
+export const retiredOperatorsAddress = "addr_test1wretiredoperators";
+export const activeOperatorBondUnit = `${activeOperatorsPolicyId}${ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX}${operatorCredential}`;
+export const retiredOperatorBondUnit = `${retiredOperatorsPolicyId}${RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX}${operatorCredential}`;
 
 export const operatorAddress = credentialToAddress("Preprod", {
   type: "Key",
@@ -75,10 +86,10 @@ export const makeSource = (
       ? {
           txHash,
           outputIndex,
-          address: operatorAddress,
+          address: activeOperatorsAddress,
           lovelace: "900000000",
           spent: true,
-          assets: {},
+          assets: { [activeOperatorBondUnit]: "1" },
         }
       : {
           txHash,
@@ -146,6 +157,10 @@ export const makeAuthority = (source: LocalKupmiosStateCorrectionSource) =>
     hubOraclePolicyId: hash(4).slice(-56),
     stateQueueAddress: "addr_test1qstatequeue",
     stateQueuePolicyId: policy,
+    activeOperatorsAddress,
+    activeOperatorsPolicyId,
+    retiredOperatorsAddress,
+    retiredOperatorsPolicyId,
     reserveAddress: "addr_test1qreserve",
     finalityPolicy: {
       confirmationDepth: RELEASE_DEPTH,
