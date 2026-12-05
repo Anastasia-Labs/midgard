@@ -211,9 +211,7 @@ test("a JS spelling not on disk is imported as its TS sources and said to be mis
   });
   const a = at(root);
   const graph = appGraph(root);
-  graph.edges[a("demo/app/tests/pool.test.ts")].push(
-    a("demo/app/src/dual.js"),
-  );
+  graph.edges[a("demo/app/tests/pool.test.ts")].push(a("demo/app/src/dual.js"));
   graph.edges[a("demo/app/tests/helper.test.ts")].push(
     a("demo/app/src/gone.mjs"),
   );
@@ -522,6 +520,58 @@ test("a source change reaches the tests importing it, directly or not, and no te
       "missing on disk: demo/app/src/z.js (imported by demo/app/tests/deleted.test.ts)",
     ),
     result.why,
+  );
+});
+
+test("a Node builtin or a package that does not resolve is not a file: the reach neither graphs it nor calls it missing", async (t) => {
+  const vitest = resolve(repository, "demo/node_modules/vitest");
+  if (!existsSync(vitest)) {
+    t.skip("demo/node_modules/vitest is not installed");
+    return;
+  }
+  const root = workspace(t, {
+    "demo/app/package.json": JSON.stringify({ name: "app", type: "module" }),
+    "demo/app/src/x.ts":
+      'import { EventEmitter } from "node:events";\nimport { sep } from "path";\nexport const x = [EventEmitter, sep];\n',
+    "demo/app/tests/x.test.ts":
+      'import { test } from "vitest";\nimport { x } from "../src/x.js";\ntest("x", () => x);\n',
+    // A fixture importing a package this package cannot resolve.
+    "demo/app/tests/fixture.ts":
+      'import { absent } from "@absent/package/sub";\nexport const fixture = absent;\n',
+    // A standalone entry Vitest cannot transform, importing builtins too.
+    "demo/app/vitest.config.mjs":
+      'export default { plugins: [{ name: "refuse", transform(code, id) { if (id.endsWith("child.ts")) throw new Error("refused"); } }] };\n',
+    "demo/app/tests/child.ts":
+      'import { readFileSync } from "node:fs";\nimport { x } from "../src/x.js";\nawait Promise.resolve([readFileSync, x]);\n',
+  });
+  mkdirSync(resolve(root, "demo/node_modules"));
+  symlinkSync(realpathSync(vitest), resolve(root, "demo/node_modules/vitest"));
+  const directory = resolve(root, "run");
+  mkdirSync(directory);
+  const app = packageByName(root, "app");
+  const graph = await probeGraph(
+    root,
+    app,
+    { exclude: [], env: {} },
+    { env: process.env, directory },
+  );
+  const a = at(root);
+  assert.deepEqual(graph.failed, {});
+  assert.deepEqual(graph.edges[a("demo/app/src/x.ts")], []);
+  assert.deepEqual(graph.edges[a("demo/app/tests/fixture.ts")], []);
+  assert.deepEqual(graph.edges[a("demo/app/tests/child.ts")], [
+    a("demo/app/src/x.ts"),
+  ]);
+  const result = reachIn({
+    root,
+    pkg: app,
+    graph,
+    changed: ["demo/app/src/x.ts"],
+  });
+  assert.deepEqual(result.files, ["tests/x.test.ts"]);
+  assert.deepEqual(
+    result.why.filter((line) => line.startsWith("missing on disk")),
+    [],
   );
 });
 

@@ -176,15 +176,17 @@ try {
           ...(transformed?.deps ?? []),
           ...(transformed?.dynamicDeps ?? []),
         ]
+          // A resolved import is a path from the root, or under /@fs/. Any
+          // other stays as written: a virtual module, a relative import of a
+          // file that is not there, or a bare one (a Node builtin, a package
+          // this package cannot resolve), which is no file.
           .filter((dependency) => !dependency.startsWith("\0"))
-          .map((dependency) =>
-            dependency.startsWith("/@fs/")
-              ? dependency.slice(4)
-              : // An unresolved import stays as written; a resolved one is
-                // relative to the root.
-                (unresolved(dependency, file) ??
-                join(project.config.root, dependency)),
-          );
+          .flatMap((dependency) => {
+            if (dependency.startsWith("/@fs/")) return [dependency.slice(4)];
+            if (dependency.startsWith("/"))
+              return [join(project.config.root, dependency)];
+            return [unresolved(dependency, file)].filter(Boolean);
+          });
       } catch (error) {
         // Vitest cannot run this module (a standalone entry with top-level
         // await, say), but something may spawn it: resolve its imports one
