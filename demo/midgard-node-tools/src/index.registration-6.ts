@@ -12,6 +12,7 @@ import {
 
 import * as E2EFinalizeSummaryCommand from "./commands/e2e-finalize-summary.js";
 import type { StackRunInputs } from "./commands/e2e-finalize-summary.stack-inputs.js";
+import { loadStateCorrectionBundle } from "./commands/e2e-state-correction-bundle.js";
 import * as StressCorpusCommand from "./commands/stress-corpus-generate.js";
 import { l1KupmiosEnvironment } from "./environment.js";
 import { program } from "./index.registration.js";
@@ -168,6 +169,10 @@ program
     "--state-correction-final-snapshot <path>",
     "Authenticated final chain/queue/economic/withdrawal/classification snapshot",
   )
+  .option(
+    "--state-correction-bundle <path>",
+    "Directory or bundle.json produced by e2e-state-correction-run; supplies the aggregate claim and all independent sources together",
+  )
   .action(async (_args, options) => {
     const opts = options.opts();
     const mode =
@@ -204,13 +209,41 @@ program
       ) &&
       stateCorrectionL1ObservationPaths.length > 0 &&
       stateCorrectionRecoveryObservationPaths.length > 0;
+    const hasBundle = typeof opts.stateCorrectionBundle === "string";
     if (
+      hasBundle &&
+      (typeof opts.stateCorrectionEvidence === "string" ||
+        hasAnyStateCorrectionIndependentSource)
+    ) {
+      failCli(
+        "e2e-finalize-summary",
+        new Error(
+          "--state-correction-bundle cannot be combined with explicit --state-correction-* file flags",
+        ),
+      );
+      return;
+    }
+    if (
+      !hasBundle &&
       hasAnyStateCorrectionIndependentSource &&
       !hasAllStateCorrectionIndependentSources
     ) {
       throw new Error(
         "State-correction independent reconciliation requires manifest, blueprint, catalogue, parameters, at least one authenticated L1 observation, at least one recovery observation, and the final snapshot together.",
       );
+    }
+    let resolvedBundle:
+      | Awaited<ReturnType<typeof loadStateCorrectionBundle>>
+      | undefined;
+    if (hasBundle) {
+      try {
+        resolvedBundle = await loadStateCorrectionBundle(
+          String(opts.stateCorrectionBundle),
+        );
+      } catch (error) {
+        failCli("e2e-finalize-summary", error);
+        return;
+      }
     }
     let stackRun: StackRunInputs;
     try {
@@ -233,6 +266,25 @@ program
       typeof opts.adminApiKeyEnv === "string"
         ? process.env[opts.adminApiKeyEnv]
         : undefined;
+    const stateCorrectionEvidencePath =
+      resolvedBundle?.stateCorrectionEvidencePath ??
+      (typeof opts.stateCorrectionEvidence === "string"
+        ? opts.stateCorrectionEvidence
+        : undefined);
+    const stateCorrectionIndependentSourcePaths =
+      resolvedBundle?.stateCorrectionIndependentSourcePaths ??
+      (hasAllStateCorrectionIndependentSources
+        ? {
+            deploymentManifestPath:
+              opts.stateCorrectionDeploymentManifest as string,
+            blueprintPath: opts.stateCorrectionBlueprint as string,
+            cataloguePath: opts.stateCorrectionCatalogue as string,
+            parametersPath: opts.stateCorrectionParameters as string,
+            l1ObservationPaths: stateCorrectionL1ObservationPaths,
+            recoveryObservationPaths: stateCorrectionRecoveryObservationPaths,
+            finalSnapshotPath: opts.stateCorrectionFinalSnapshot as string,
+          }
+        : undefined);
     const mainEffect = provideDatabaseServices(
       E2EFinalizeSummaryCommand.finalizeE2ESummaryProgram({
         stackRun: {
@@ -249,27 +301,15 @@ program
         ...(typeof opts.stressSummary === "string"
           ? { stressSummaryPath: opts.stressSummary }
           : {}),
-        ...(typeof opts.stateCorrectionEvidence === "string"
-          ? {
-              stateCorrectionEvidencePath: opts.stateCorrectionEvidence,
-            }
-          : {}),
-        ...(hasAllStateCorrectionIndependentSources
-          ? {
-              stateCorrectionIndependentSourcePaths: {
-                deploymentManifestPath:
-                  opts.stateCorrectionDeploymentManifest as string,
-                blueprintPath: opts.stateCorrectionBlueprint as string,
-                cataloguePath: opts.stateCorrectionCatalogue as string,
-                parametersPath: opts.stateCorrectionParameters as string,
-                l1ObservationPaths: stateCorrectionL1ObservationPaths,
-                recoveryObservationPaths:
-                  stateCorrectionRecoveryObservationPaths,
-                finalSnapshotPath: opts.stateCorrectionFinalSnapshot as string,
-              },
+        ...(stateCorrectionEvidencePath === undefined
+          ? {}
+          : { stateCorrectionEvidencePath }),
+        ...(stateCorrectionIndependentSourcePaths === undefined
+          ? {}
+          : {
+              stateCorrectionIndependentSourcePaths,
               stateCorrectionLocalAuthorityConfig: l1KupmiosEnvironment(),
-            }
-          : {}),
+            }),
       }).pipe(tapJson()),
     );
 

@@ -17,5 +17,6 @@ import "./index.registration-3.js";
 import "./index.registration-4.js";
 import "./index.registration-5.js";
 import "./index.registration-6.js";
+import "./index.registration-state-correction.js";
 import "./index.registration-7.js";
 import "./index.registration-8.js";

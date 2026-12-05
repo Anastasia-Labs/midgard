@@ -80,11 +80,11 @@ directory's `attempts/` ran every command that creates the deployment, and
 unfinished as recovery evidence.
 
 No part of the stack runs a fault-proof family, a forced classification, or a
-crash/rollback drill, and nothing writes the state-correction aggregate or its
-independent sources. Without them the six state-correction gates are
-`blocked` with reason "not run", so the verdict reads blocked, never
+crash/rollback drill. Without the state-correction evidence bundle produced by
+`e2e-state-correction-run`, the six state-correction gates remain `blocked`
+with reason "not run", so an `e2e-stack` run alone never reads as
 release-ready. Do not recreate hand-run deployment or journey steps, or build
-drills into the stack, to change that. [review]
+drills into the stack, to change that.
 
 ## What to run and report
 
@@ -95,24 +95,50 @@ deployment. Run it when the finalizer or state-correction sources change:
 node scripts/contrib.mjs test --package midgard-node-tools \
   --file tests/e2e-state-correction-acceptance.test.ts \
   tests/e2e-state-correction-reconciliation.test.ts \
-  tests/e2e-state-correction-local-authority.test.ts
+  tests/e2e-state-correction-local-authority.test.ts \
+  tests/e2e-state-correction-runner.test.ts
 ```
 
-To re-derive a completed run, build the tooling and point the finalizer at
-the stack configuration. `--stack-config` must be an absolute path:
+To run the launch-scope state-correction acceptance suite against a live
+`e2e-stack` deployment and produce the full independently verifiable evidence
+bundle (52 launch-scope families, both forced-classification directions,
+withdrawal/reserve/payout chain, the 22 cases of the watcher crash/rollback
+recovery matrix, and the final authenticated snapshot), run
+`e2e-state-correction-run` while the stack services are up (pass
+`--collect-only` if `work/journeys/` already completed, or `--finalize` to run
+`e2e-finalize-summary` immediately):
+
+```bash
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+pnpm --dir "$REPO_ROOT/demo/midgard-node-tools" run e2e-state-correction-run -- \
+  --stack-config "$STACK_CONFIG" \
+  --out-dir <bundle directory> \
+  --operator2-compose-project <operator2 compose project> \
+  --operator2-endpoint <operator2 node url> \
+  --operator2-node-config <operator2 node config path> \
+  --finalize --mode fresh --summary-out-dir <summary directory>
+```
+
+To re-derive a completed run (either without state-correction evidence, leaving
+the state-correction gates blocked as `"not run"`, or passing
+`--state-correction-bundle` / the individual `--state-correction-*` inputs),
+build the tooling and point the finalizer at the stack configuration.
+`--stack-config` must be an absolute path:
 
 ```bash
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 pnpm --dir "$REPO_ROOT/demo/midgard-node-tools" run build
 cd "$REPO_ROOT"
 node demo/midgard-node-tools/dist/index.js e2e-finalize-summary \
-  --stack-config "$STACK_CONFIG" --mode fresh --out-dir <summary directory>
+  --stack-config "$STACK_CONFIG" --mode fresh \
+  --state-correction-bundle <bundle directory> \
+  --out-dir <summary directory>
 ```
 
 Use `--mode fresh` only for the run that created the deployment; an attached
 or resumed run passes `--mode attach` or `--mode resume`. Report the stack
-gates from `summary.md`, name the state-correction gates above as not run, and
-never report a green journey as release readiness.
+gates from `summary.md`, name any absent state-correction gates as `"not run"`,
+and never report a green journey alone as release readiness.
 
 ## Finalizer inputs
 
@@ -121,11 +147,13 @@ The finalizer takes:
 - `--stack-config`, `--mode`, `--out-dir`, `--node-log` and
   `--admin-api-key-env`;
 - optional `--stress-summary` (see [benchmark.md](benchmark.md));
-- `--state-correction-evidence`, `--state-correction-deployment-manifest`,
-  `--state-correction-blueprint`, `--state-correction-catalogue`,
-  `--state-correction-parameters` and `--state-correction-final-snapshot`; and
-- repeatable `--state-correction-l1-observation` and
-  `--state-correction-recovery-observation`.
+- `--state-correction-bundle` (pointing at the directory or `bundle.json`
+  written by `e2e-state-correction-run`), OR the explicit individual flags:
+  - `--state-correction-evidence`, `--state-correction-deployment-manifest`,
+    `--state-correction-blueprint`, `--state-correction-catalogue`,
+    `--state-correction-parameters` and `--state-correction-final-snapshot`; and
+  - repeatable `--state-correction-l1-observation` and
+    `--state-correction-recovery-observation`.
 
 It builds its live authority from the Compose stack's loopback Kupo and Ogmios
 host ports (`KUPO_PORT`, `OGMIOS_PORT`, default 1442 and 1337) and the stack's

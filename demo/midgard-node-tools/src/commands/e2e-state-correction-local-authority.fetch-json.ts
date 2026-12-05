@@ -78,6 +78,10 @@ export type LocalKupmiosStateCorrectionAuthorityConfig = {
   readonly hubOraclePolicyId: string;
   readonly stateQueueAddress: string;
   readonly stateQueuePolicyId: string;
+  readonly activeOperatorsAddress: string;
+  readonly activeOperatorsPolicyId: string;
+  readonly retiredOperatorsAddress: string;
+  readonly retiredOperatorsPolicyId: string;
   readonly reserveAddress: string;
   readonly finalityPolicy: ReleaseL1FinalityPolicy;
   readonly economicsPolicy: ReleaseEconomicsPolicy;
@@ -92,6 +96,10 @@ export type LocalAuthorityDeployment = {
   readonly hubOraclePolicyId: string;
   readonly stateQueueAddress: string;
   readonly stateQueuePolicyId: string;
+  readonly activeOperatorsAddress: string;
+  readonly activeOperatorsPolicyId: string;
+  readonly retiredOperatorsAddress: string;
+  readonly retiredOperatorsPolicyId: string;
   readonly reserveAddress: string;
   readonly finalityPolicy: ReleaseL1FinalityPolicy;
   readonly economicsPolicy: ReleaseEconomicsPolicy;

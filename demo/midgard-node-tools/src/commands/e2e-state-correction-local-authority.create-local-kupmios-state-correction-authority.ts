@@ -1,5 +1,9 @@
 import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { fraudSlashFeeLovelace } from "@al-ft/midgard-fault-proofs/remove-fraudulent-block";
+import {
+  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
+} from "@al-ft/midgard-sdk/core";
 import { credentialToAddress } from "@lucid-evolution/lucid";
 
 import { l1ProviderFailoverEnabled } from "../environment.js";
@@ -15,6 +19,9 @@ import {
   stateCorrectionValueDigest,
 } from "./e2e-state-correction-local-authority.fetch-json.js";
 import type { StateCorrectionIndependentAuthority } from "./e2e-state-correction-reconciliation.js";
+import { mapBounded } from "./e2e-state-correction-reconciliation.parse-kupo-matches.js";
+
+const MAX_LIVE_AUTHORITY_CONCURRENCY = 8;
 
 export const createLocalKupmiosStateCorrectionAuthority = (
   config: LocalKupmiosStateCorrectionAuthorityConfig,
@@ -30,6 +37,16 @@ export const createLocalKupmiosStateCorrectionAuthority = (
   if (!HEX_28.test(config.stateQueuePolicyId)) {
     throw new Error(
       "state-correction authority state-queue policy id is invalid",
+    );
+  }
+  if (!HEX_28.test(config.activeOperatorsPolicyId)) {
+    throw new Error(
+      "state-correction authority active-operators policy id is invalid",
+    );
+  }
+  if (!HEX_28.test(config.retiredOperatorsPolicyId)) {
+    throw new Error(
+      "state-correction authority retired-operators policy id is invalid",
     );
   }
   const finalityPolicy = parseReleaseL1FinalityPolicy(
@@ -106,17 +123,21 @@ export const createLocalKupmiosStateCorrectionAuthority = (
           policyId: config.stateQueuePolicyId,
         }),
         source.observeDatabase(),
-        Promise.all(
-          input.retainedProofTokens.map(async ({ outRef }) => {
+        mapBounded(
+          input.retainedProofTokens,
+          MAX_LIVE_AUTHORITY_CONCURRENCY,
+          async ({ outRef }) => {
             const [txHash, outputIndexText] = outRef.split("#");
             return await source.observeOutput({
               txHash: txHash!,
               outputIndex: Number(outputIndexText),
             });
-          }),
+          },
         ),
-        Promise.all(
-          input.economics.map(async ({ operatorBondInputOutRef }) => {
+        mapBounded(
+          input.economics,
+          MAX_LIVE_AUTHORITY_CONCURRENCY,
+          async ({ operatorBondInputOutRef }) => {
             if (operatorBondInputOutRef === null) return null;
             const [txHash, outputIndexText] =
               operatorBondInputOutRef.split("#");
@@ -124,17 +145,17 @@ export const createLocalKupmiosStateCorrectionAuthority = (
               txHash: txHash!,
               outputIndex: Number(outputIndexText),
             });
-          }),
+          },
         ),
-        Promise.all(
-          input.economics.map(
-            async (economics) =>
-              await source.observeEconomicTransaction({
-                txHash: economics.removalTxHash,
-                outputIndex: economics.kupoOutputIndex,
-                includedAt: economics.includedAt,
-              }),
-          ),
+        mapBounded(
+          input.economics,
+          MAX_LIVE_AUTHORITY_CONCURRENCY,
+          async (economics) =>
+            await source.observeEconomicTransaction({
+              txHash: economics.removalTxHash,
+              outputIndex: economics.kupoOutputIndex,
+              includedAt: economics.includedAt,
+            }),
         ),
         source.observeEconomicTransaction({
           txHash: input.withdrawalReservePayout.payoutConcludeTxHash,
@@ -206,17 +227,22 @@ export const createLocalKupmiosStateCorrectionAuthority = (
             `economic outref/amount nullability mismatch for ${expected.familyId}`,
           );
         }
+        const activeBondUnit = `${config.activeOperatorsPolicyId}${ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX}${expected.operatorCredential}`;
+        const retiredBondUnit = `${config.retiredOperatorsPolicyId}${RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX}${expected.operatorCredential}`;
+        const matchesOperatorDirectoryBond =
+          bondInput !== null &&
+          bondInput !== undefined &&
+          ((bondInput.address === config.activeOperatorsAddress &&
+            bondInput.assets[activeBondUnit] === "1") ||
+            (bondInput.address === config.retiredOperatorsAddress &&
+              bondInput.assets[retiredBondUnit] === "1"));
         if (
           expected.operatorBondInputOutRef === null ||
           bondInput === null ||
           bondInput === undefined ||
           !transaction.inputs.includes(expected.operatorBondInputOutRef) ||
           bondInput.lovelace !== expected.operatorBondInputLovelace ||
-          bondInput.address !==
-            credentialToAddress("Preprod", {
-              type: "Key",
-              hash: expected.operatorCredential,
-            })
+          !matchesOperatorDirectoryBond
         ) {
           throw new Error(
             `live removal omitted or substituted the exact operator bond input for ${expected.familyId}`,
