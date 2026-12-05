@@ -18,6 +18,7 @@
 export {
   type AppliedFamilyApplication,
   applyFamilyApplicationRecord,
+  FAMILY_REFERENCE_LOOKUP_CONCURRENCY,
   type FamilyApplicationInvocation,
   type FamilyApplicationRosterRecord,
   type FamilyReferenceScriptResolver,

@@ -2,7 +2,7 @@ import "../funding/funding-handoff-fixture.js";
 import "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 import "./fault-proof-application.raw-config.js";
 
-import { FAMILY_APPLICATION_REGISTRY } from "@al-ft/midgard-fault-proofs/workflow/family-application-registry";
+import { FAMILY_REFERENCE_LOOKUP_CONCURRENCY } from "@al-ft/midgard-fault-proofs/workflow/family-application";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { expect, it } from "vitest";
 
@@ -17,7 +17,7 @@ import {
   transportFactory,
 } from "./fault-proof-application.raw-config.js";
 
-it("checks every category's references at startup with no more L1 lookups outstanding than one category's roster", async () => {
+it("checks every category's references at startup with a bounded number of L1 lookups outstanding", async () => {
   const deps = dependencies();
   let outstanding = 0;
   let peak = 0;
@@ -52,15 +52,9 @@ it("checks every category's references at startup with no more L1 lookups outsta
   expect(readiness.map(({ category }) => category)).toEqual([
     ...FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   ]);
-  // The node transport refuses requests beyond its queue, so the whole
-  // catalogue's lookups must never be outstanding at once.
-  expect(peak).toBeLessThanOrEqual(
-    Math.max(
-      ...FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.map(
-        (category) =>
-          Object.keys(FAMILY_APPLICATION_REGISTRY[category].roster).length,
-      ),
-    ),
-  );
+  // The node transport refuses requests beyond its queue of 256. Neither the
+  // whole catalogue's lookups nor the largest roster's may be outstanding at
+  // once.
+  expect(peak).toBeLessThanOrEqual(FAMILY_REFERENCE_LOOKUP_CONCURRENCY);
   await application.close();
 });

@@ -62,6 +62,13 @@ export type ResolvedFamilyApplicationReferences = Readonly<{
 }>;
 
 /**
+ * How many of a roster's reference-script lookups are outstanding at once. The
+ * node transport refuses requests beyond its queue, and the largest roster
+ * alone nearly fills it.
+ */
+export const FAMILY_REFERENCE_LOOKUP_CONCURRENCY = 32;
+
+/**
  * Resolves a family's whole roster and reports the out-refs it will spend.
  *
  * This is what startup readiness calls. It deliberately stops here: it binds
@@ -78,21 +85,30 @@ export const resolveFamilyApplicationReferences = async ({
   readonly resolveReferenceScript: FamilyReferenceScriptResolver;
 }): Promise<ResolvedFamilyApplicationReferences> => {
   assertFamilyApplicationRecordVersion(record);
-  const references: FamilyResolvedReferenceScripts = Object.freeze(
-    Object.fromEntries(
-      await Promise.all(
-        Object.entries(record.roster).map(
-          async ([role, contractName]): Promise<readonly [string, UTxO]> => [
+  const roster = Object.entries(record.roster);
+  const resolved: (readonly [string, UTxO])[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from(
+      { length: Math.min(FAMILY_REFERENCE_LOOKUP_CONCURRENCY, roster.length) },
+      async () => {
+        while (next < roster.length) {
+          const index = next++;
+          const [role, contractName] = roster[index]!;
+          resolved[index] = [
             role,
             await resolveReferenceScript({
               category: record.category,
               role,
               contractName,
             }),
-          ],
-        ),
-      ),
+          ];
+        }
+      },
     ),
+  );
+  const references: FamilyResolvedReferenceScripts = Object.freeze(
+    Object.fromEntries(resolved),
   );
   return Object.freeze({
     references,
