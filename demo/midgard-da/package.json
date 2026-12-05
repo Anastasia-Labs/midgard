@@ -1,0 +1,88 @@
+{
+  "name": "@al-ft/midgard-da",
+  "version": "0.1.0",
+  "description": "Modular Data Availability (DA) backend interface, pure verification engine, and adapters (committee-v1, celestia-v1, in-memory) for Midgard",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "midgard-celestia-mock": "./dist/testing/mock-celestia-cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "midgard-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "midgard-source": "./src/testing/mock-celestia-server.ts",
+      "types": "./dist/testing/mock-celestia-server.d.ts",
+      "import": "./dist/testing/mock-celestia-server.js",
+      "default": "./dist/testing/mock-celestia-server.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-da",
+    "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
+    "clean": "rimraf dist",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" vitest.config.ts package.json tsconfig.json",
+    "format-check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" vitest.config.ts package.json tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "test": "node ../scripts/package-test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@al-ft/midgard-core": "workspace:*",
+    "@noble/hashes": "^1.8.0"
+  },
+  "devDependencies": {
+    "@al-ft/midgard-sdk": "workspace:*",
+    "@al-ft/midgard-test-support": "workspace:*",
+    "@types/node": "^22.17.0",
+    "rimraf": "^6.0.1",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.3",
+    "vitest": "^5.0.3"
+  },
+  "engines": {
+    "node": ">=22.16.0 <23"
+  },
+  "midgardTasks": {
+    "build": {
+      "steps": [
+        {
+          "command": [
+            "tsup",
+            "src/index.ts",
+            "src/testing/mock-celestia-server.ts",
+            "src/testing/mock-celestia-cli.ts",
+            "--format",
+            "esm",
+            "--dts",
+            "--clean"
+          ]
+        }
+      ],
+      "outputs": [
+        "dist"
+      ]
+    },
+    "test": {
+      "command": [
+        "vitest",
+        "run"
+      ],
+      "prerequisites": [
+        {
+          "kind": "build",
+          "package": "@al-ft/midgard-core"
+        }
+      ]
+    }
+  }
+}

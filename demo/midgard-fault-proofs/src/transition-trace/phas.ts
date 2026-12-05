@@ -1,5 +1,5 @@
 import { Trie } from "@aiken-lang/merkle-patricia-forestry";
-import * as SDK from "@al-ft/midgard-sdk";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -44,16 +44,13 @@ export const canonicalizeKeyValuePhasEntries = (
       value: Buffer.from(entry.value),
     }))
     .sort((left, right) => compareBuffer(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of sorted) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i - 1]!.key.equals(sorted[i]!.key)) {
       throw transitionTraceError(
         "invalidPayloadEntries",
-        `Cannot build PHAS root with duplicate key ${keyHex}`,
+        `Cannot build PHAS root with duplicate key ${sorted[i]!.key.toString("hex")}`,
       );
     }
-    seen.add(keyHex);
   }
   return sorted;
 };
@@ -68,6 +65,28 @@ const trieFromEntries = async (
     })),
   );
 
+// A committed root's trie is a pure function of its entries array and is only
+// ever read (`prove`), so one trie serves every opening taken from the same
+// entries array (including ephemeral `CountedRoot` views). Keying by entries
+// rather than by hash keeps a root whose entries do not open its hash failing
+// via the `verifiedRoot !== root.root` check below.
+const triesByEntries = new WeakMap<
+  readonly KeyValuePhasEntry[],
+  Promise<Trie>
+>();
+
+const trieForRoot = (root: KeyValuePhasRoot): Promise<Trie> => {
+  const known = triesByEntries.get(root.entries);
+  if (known !== undefined) return known;
+  const built = trieFromEntries(root.entries);
+  triesByEntries.set(root.entries, built);
+  built.catch(() => {
+    if (triesByEntries.get(root.entries) === built)
+      triesByEntries.delete(root.entries);
+  });
+  return built;
+};
+
 export const keyValuePhasRootWithCount = async (
   entries: readonly KeyValuePhasEntry[],
 ): Promise<KeyValuePhasRoot> => {
@@ -80,6 +99,7 @@ export const keyValuePhasRootWithCount = async (
     };
   }
   const trie = await trieFromEntries(canonical);
+  triesByEntries.set(canonical, Promise.resolve(trie));
   return {
     root: normalizeRoot(trie.hash),
     count: BigInt(canonical.length),
@@ -87,11 +107,7 @@ export const keyValuePhasRootWithCount = async (
   };
 };
 
-export const keyValuePhasRoot = async (
-  entries: readonly KeyValuePhasEntry[],
-): Promise<string> => (await keyValuePhasRootWithCount(entries)).root;
-
-const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof => {
+export const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof => {
   try {
     return Data.from(
       Buffer.from(proofCbor).toString("hex"),
@@ -117,7 +133,7 @@ export const keyValuePhasProof = async (
       "Cannot build a PHAS membership proof for an empty tree.",
     );
   }
-  const trie = await trieFromEntries(root.entries);
+  const trie = await trieForRoot(root);
   const proof = await trie.prove(Buffer.from(key));
   const verifiedRoot = normalizeRoot(proof.verify(true));
   if (verifiedRoot !== root.root) {
@@ -151,6 +167,8 @@ export const keyValuePhasNonMembershipProof = async (
       `Cannot build a PHAS non-membership proof for present key ${keyHex}.`,
     );
   }
+  // The insertion below is only a proof-construction device. Never mutate
+  // the cached membership trie shared by other openings of this root.
   const trie = await trieFromEntries(root.entries);
   await trie.insert(Buffer.from(key), NON_MEMBERSHIP_DUMMY_VALUE);
   const proof = await trie.prove(Buffer.from(key));

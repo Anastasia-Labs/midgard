@@ -1,0 +1,31 @@
+/**
+ * The emulator adapter for the pooled DA bond journey: a
+ * `DaBondPoolJourneyPort` over the availability emulator harness, so the
+ * journey driver runs its whole six-step chronology as a fast dry run.
+ *
+ * What runs for real, on the emulator ledger with the compiled validators:
+ *
+ * - block commits: the SDK's `CommitBlockHeader` builder (the node's), after
+ *   the queue's tail, from an empty genesis queue;
+ * - attestation: DA attestation init and threshold signatures, then the SDK
+ *   Apply builder. A refused Apply is the builder's typed
+ *   `DaAttestationBuildError` refusal (`pool-under-backed`,
+ *   `pool-withdrawing`), not a check of this adapter's;
+ * - pool reads, top-up and the withdrawal quorum steps: the operator
+ *   `da-bond` commands (`status`, `top-up`, `withdraw begin|cancel|complete`
+ *   with each owner's `witness` and `assemble`) over an emulator
+ *   `DaBondContext`;
+ * - alerts: the watcher's `deriveWatcherDaBondPoolObservation` over its
+ *   authenticated pool read, and the committee's pool check, readiness
+ *   reasons and one `createDaBondPoolMonitor`, fed only from `observeAlerts`;
+ * - the challenge flow (Open, publications, settlements, Close, and the
+ *   Timeout that slashes the pool and removes the head): the harness's
+ *   hand-built mirrors of those transactions.
+ *
+ * Waiting advances the emulator clock; nothing sleeps.
+ */
+export {
+  type DaBondPoolEmulatorPort,
+  type DaBondPoolEmulatorPortOptions,
+} from "./da-bond-pool-emulator-port.block.js";
+export { createDaBondPoolEmulatorPort } from "./da-bond-pool-emulator-port.create-da-bond-pool-emulator-port.js";

@@ -6,7 +6,6 @@ use cardano/transaction.{OutputReference}
 use midgard/common/types.{PosixTime}
 use midgard/operator_directory.{SlashingArguments}
 
-/// TODO: Refer to state queue's library module.
 pub const root_asset_name: AssetName = "MIDGARD_ACTIVE_OPERATORS"
 
 /// Short for "Midgard Active". In hex it will be: #"4d414354"
@@ -54,6 +53,15 @@ pub type SpendRedeemer {
     scheduler_input_index: Int,
     scheduler_redeemer_index: Int,
     hub_oracle_ref_input_index: Int,
+  }
+  /// The operator raises its own bond hold for a validation-case defense. The
+  /// case validator, in the same transaction, checks the new hold; this arm
+  /// checks the operator's signature, that the node keeps its lovelace and
+  /// strikes, and that the hold never shortens.
+  UpdateBondHoldNewDefense {
+    active_operator: VerificationKeyHash,
+    active_node_input_index: Int,
+    active_node_output_index: Int,
   }
 }
 

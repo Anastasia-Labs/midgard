@@ -1,20 +1,19 @@
 ---
 name: midgard-typescript-cleanup
-description: Use when scanning or refactoring Midgard TypeScript for redundant checks, assertions, normalization, defensive code, duplicate helpers, or dead compatibility code while preserving production L2 correctness. Especially useful for split-scope worker cleanup passes across demo/midgard-node, demo/lucid-midgard, demo/midgard-core, demo/midgard-sdk, demo/midgard-validation, demo/midgard-fault-proofs, and demo/midgard-manager packages.
+description: Use when scanning or refactoring Midgard TypeScript for redundant checks, assertions, normalization, defensive code, duplicate helpers or dead compatibility code, including split-scope cleanup passes across the demo packages.
 ---
 
 # Midgard TypeScript Cleanup
 
-Use this skill from `/home/gumbo/midgard-hub/midgard` for cleanup passes whose goal is to reduce redundant TypeScript without weakening protocol safety.
+Use this skill from the repository root for cleanup passes whose goal is to reduce redundant TypeScript without weakening protocol safety.
 
 ## Hard Rules
 
-- Read root `AGENTS.md` first and follow the production-grade L2 directive.
-- Treat correctness, safety, liveness, and auditability as stronger than LOC reduction.
-- Do not remove validation at external, persistence, API, CLI, database, Cardano, serialization, or trust boundaries unless an equivalent canonical validation remains closer to the boundary and tests prove it.
-- For `demo/midgard-node`, do not preserve or introduce legacy compatibility, alias IDs, fallback formats, or migration shims for abandoned pre-launch shapes.
-- Do not remove useful comments unless the code they describe is removed.
-- In multi-worker runs, only edit the assigned ownership scope. You are not alone in the codebase; do not revert or overwrite edits made by others.
+- Read root `AGENTS.md` first and follow the production-grade L2 directive. [review]
+- Treat correctness, safety, liveness, and auditability as stronger than LOC reduction. [review]
+- Do not remove validation at external, persistence, API, CLI, database, Cardano, serialization, or trust boundaries unless an equivalent canonical validation remains closer to the boundary and tests prove it. [review]
+- Do not remove useful comments unless the code they describe is removed. [review]
+- In multi-worker runs, only edit the assigned ownership scope. You are not alone in the codebase; do not revert or overwrite edits made by others. [review]
 
 ## Candidate Triage
 
@@ -29,9 +28,9 @@ Prefer high-confidence candidates:
 
 Reject or defer candidates when:
 
-- The check protects a hostile input boundary, persistence recovery, database integrity, on-chain data, transaction finalization, operator/admin authorization, or observability.
+- The check protects a hostile input boundary, persistence recovery, database integrity, on-chain data, transaction finalization, or operator/admin authorization.
 - The proof depends on a broad architectural assumption that is not enforced in code.
-- Removing it would make an error less diagnosable at an operational boundary.
+- Removing it would drop a diagnostic an operator acts on for a condition that occurs (docs/agents/production-l2.md "Observability").
 - Tests are missing for the success and rejection path and adding them would exceed the requested scope.
 
 ## Workflow
@@ -45,16 +44,13 @@ rg -n "instanceof Error|String\\(|JSON\\.stringify\\(|isHex|hex|assert|invariant
 
 3. For each candidate, prove the redundancy from code, not intent. Identify the canonical upstream validation or helper and the affected call path.
 4. Patch only high-confidence reductions. If the cleanup needs a shared helper, put it at the narrowest existing shared boundary already used by the scope.
-5. Keep behavior strict. Do not add compatibility switches or fallback modes to preserve old runtime objects.
-6. Run targeted verification first, then broader verification when the touched surface is shared:
+5. Keep behavior strict. Do not add compatibility switches or fallback modes to preserve old runtime objects. [review]
+6. Run the tests the change reaches first, then gate it; the gate builds, typechecks and tests every package the change can reach, as CI does:
 
 ```bash
-cd /home/gumbo/midgard-hub/midgard/demo
-pnpm run typecheck
-pnpm run test
+node scripts/contrib.mjs test --package <name> --related <changed path>...
+node scripts/preflight.mjs --full-local --base <target-ref>
 ```
-
-Use narrower package scripts first when available and the change is scoped.
 
 ## Final Report
 

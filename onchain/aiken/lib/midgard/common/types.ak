@@ -9,10 +9,6 @@ pub type Empty =
 pub type PosixTime =
   Int
 
-/// A duration of milliseconds to be added/removed from a PosixTime
-pub type PosixTimeDuration =
-  Int
-
 pub type ValuePairs =
   Pairs<PolicyId, Pairs<AssetName, Int>>
 

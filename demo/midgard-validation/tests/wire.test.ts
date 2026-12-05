@@ -1,4 +1,3 @@
-import { Constr } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -33,14 +32,33 @@ describe("Phase A worker wire codec", () => {
     expect(Buffer.isBuffer(restored.ledgerTx.txId)).toBe(true);
     expect(Buffer.isBuffer(restored.ledgerTx.outputs[0].address)).toBe(true);
     expect(Buffer.isBuffer(restored.graph.produced[0].outref)).toBe(true);
-    expect(restored.ledgerTx.redeemers[0].data).toBeInstanceOf(Constr);
+    expect(Buffer.isBuffer(restored.ledgerTx.redeemers[0].dataCbor)).toBe(true);
     expect(restored.ledgerTx.txId.equals(candidate.ledgerTx.txId)).toBe(true);
     expect(restored.ledgerTx.txId.toString("hex")).toBe(
       candidate.ledgerTx.txId.toString("hex"),
     );
   });
 
-  it("never exposes oversized Buffer backing stores to structured clone", () => {
+  it("carries redeemer Data bytes exactly, map order and duplicates included", () => {
+    // {h'ff': 1, h'00': 2, h'ff': 3}: out of key order, with a duplicate key.
+    const data = Buffer.from("a341ff014100 0241ff03".replace(/ /g, ""), "hex");
+    const candidate = makePhaseBCandidate({
+      scriptWitnesses: [plutusV3ScriptWitness(Buffer.from("010203", "hex"))],
+      redeemerTxWitsPreimageCbor: makeRedeemersCbor([
+        { tag: MidgardRedeemerTag.Mint, index: 0n, data },
+      ]),
+      scriptLanguages: ["PlutusV3"],
+    });
+    expect(candidate.ledgerTx.redeemers[0].dataCbor).toStrictEqual(data);
+
+    const restored = deserializePhaseACandidate(
+      structuredClone(serializePhaseACandidate(candidate)),
+    );
+
+    expect(restored.ledgerTx.redeemers[0].dataCbor).toStrictEqual(data);
+  });
+
+  it("packs all binary views into one transferred arena without exposing oversized backing stores", () => {
     const candidate = makePhaseBCandidate();
     const pooledBacking = Buffer.allocUnsafe(8_192);
     const slicedTxId = pooledBacking.subarray(97, 129);
@@ -74,9 +92,14 @@ describe("Phase A worker wire codec", () => {
 
     expect(binaryViews.length).toBeGreaterThan(0);
     for (const bytes of binaryViews) {
-      expect(bytes.byteOffset).toBe(0);
-      expect(bytes.buffer.byteLength).toBe(bytes.byteLength);
+      expect(bytes.buffer).toBe(wire.arena);
     }
-    expect(wire.ledgerTx.txId.buffer.byteLength).toBe(32);
+    expect(wire.arena.byteLength).toBeLessThan(pooledBacking.byteLength);
+    expect(wire.ledgerTx.txId.byteLength).toBe(32);
+
+    const transferred = structuredClone(wire, { transfer: [wire.arena] });
+    expect(wire.arena.byteLength).toBe(0);
+    const restored = deserializePhaseACandidate(transferred);
+    expect(restored.ledgerTx.txId.equals(slicedTxId)).toBe(true);
   });
 });

@@ -228,6 +228,31 @@ describe("output helpers", () => {
     expect(output.datum?.kind).toBe("inline");
   });
 
+  it("canonicalizes CML.PlutusData inline datums to Aiken serialiseData CBOR", () => {
+    const fields = CML.PlutusDataList.new();
+    fields.add(CML.PlutusData.new_integer(CML.BigInteger.from_str("1")));
+    fields.add(CML.PlutusData.new_integer(CML.BigInteger.from_str("2")));
+    const constr = CML.PlutusData.new_constr_plutus_data(
+      CML.ConstrPlutusData.new(0n, fields),
+    );
+    const output = makeMidgardTxOutput(
+      address,
+      { lovelace: 2_000_000n },
+      { datum: constr },
+    );
+
+    // CML encodes non-empty constr fields definite-length (d879820102);
+    // Midgard consensus requires Aiken serialiseData indefinite-length (d8799f0102ff).
+    expect(output.datum).toEqual({ kind: "inline", cbor: "d8799f0102ff" });
+    expect(() =>
+      makeMidgardTxOutput(
+        address,
+        { lovelace: 2_000_000n },
+        { datum: "d879820102" },
+      ),
+    ).toThrow(BuilderInvariantError);
+  });
+
   it("rejects UTxO decodes whose outref CBOR disagrees with the explicit outref", () => {
     const outputCbor = encodeMidgardTxOutput(address, { lovelace: 2_000_000n });
     expect(() =>

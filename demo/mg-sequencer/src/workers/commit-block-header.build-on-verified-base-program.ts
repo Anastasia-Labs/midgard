@@ -1,0 +1,784 @@
+import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import type * as SDK from "@al-ft/midgard-sdk/state-queue";
+import { Effect, Option } from "effect";
+
+import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
+import {
+  CommitBuildCalibrationDB,
+  MempoolDB,
+  MpfEngineStateDB,
+  ProcessedMempoolDB,
+} from "../database/index.js";
+import { Columns as TxColumns } from "../database/utils/tx.js";
+import { unixTimeToSlotForConfig } from "../lucid-time.js";
+import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
+import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
+import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
+import { NodeConfig } from "../services/config.make-config.js";
+import { Database } from "../services/database.js";
+import { assertFollowerWrite } from "../services/follower-write-gate.js";
+import {
+  commitEventHorizon,
+  HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+} from "../services/history-commit-window.js";
+import type { IntentJournal } from "../services/intent-journal.js";
+import { Lucid } from "../services/lucid.js";
+import {
+  ContractDeploymentIdentity,
+  MidgardContracts,
+} from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.js";
+import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
+import {
+  type NotifyCommitWorkerParent,
+  shouldShortCircuitIdleCommitAttempt,
+  workerPreIngestionDueWorkOutputFromPlan,
+} from "./commit-block-header.commit-explicit-block-header-program.js";
+import { notifyCommitPlanningSelection } from "./commit-block-header.notify-planning-selection.js";
+import {
+  type CommitLucidFactory,
+  CommitWorkerInvariantError,
+} from "./commit-block-header.pending-user-event-counts-up-to.js";
+import { planAdditiveCommitDa } from "./commit-block-header.plan-additive-da.js";
+import {
+  COMMIT_EVENT_LIMITS,
+  planHistoryCommitEventWindow,
+} from "./commit-block-header.plan-event-window.js";
+import { recordSuccessfulBuildCalibration as recordBuildCalibration } from "./commit-block-header.record-successful-build-calibration.js";
+import { resolveCommitBase } from "./commit-block-header.resolve-commit-base.js";
+import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additive-da.js";
+import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
+import { getLatestBlockDatumEndTime } from "./commit-block-header/state-queue.js";
+import { deferProcessedCommitPayloadUntilConfirmation } from "./commit-block-header/submission.defer-processed-commit-payload.js";
+import { submitDepositOnlyCommit } from "./commit-block-header/submission.submit-deposit-only-commit.js";
+import { submitTxBackedCommit } from "./commit-block-header/submission.submit-tx-backed-commit.js";
+import { COMMIT_PLANNING_STARTED_NOTICE } from "./commit-planning-notice.js";
+import {
+  type CommitCandidateRoots,
+  deserializeStateQueueUTxO,
+  mempoolLedgerRevertedNotice,
+  WorkerInput,
+  WorkerOutput,
+} from "./utils/commit-block-header.js";
+import {
+  COMMIT_DA_FRAME_FITS_NOTICE,
+  nothingToCommitWithNoWork,
+} from "./utils/commit-block-planner.commit-da-frame-notice.js";
+import {
+  calibratedCommitBuildMsPerTx,
+  type CommitSchedulerStateQueueEvidence,
+  type CurrentOperatorSchedulerWindow,
+  DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+} from "./utils/commit-block-planner.commit-scheduler-evidence-key.js";
+import { establishEndTimeFromTxRequests } from "./utils/commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
+import {
+  planSchedulerAwareCommitSelection,
+  schedulerAwareCommitWindowBudgets,
+  shouldSkipIdleCommitBehindUnmergedTail,
+} from "./utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
+import {
+  buildCommitTxCandidateSelection,
+  planCommitBatchBudgets,
+  selectCommitTxCandidates,
+} from "./utils/commit-block-planner.select-commit-tx-candidates.js";
+import {
+  COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+  resolveCommitEndTimeFit,
+  resolveLatestFeasibleCommitEndTime,
+} from "./utils/commit-end-time.js";
+import { resolveCurrentOperatorSchedulerWindow } from "./utils/scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
+import { resolveEarliestCommitSchedulerDueWorkPlan } from "./utils/scheduler-refresh.resolve-earliest-commit-scheduler-due-work-plan.js";
+
+export const buildOnVerifiedCommitBaseProgram = (
+  workerInput: WorkerInput,
+  notifyParent: NotifyCommitWorkerParent | undefined,
+  nativeMpfClient: NativeMpfWorkerPortClient | undefined,
+  nativeMpfState:
+    | {
+        context?: NativeMpfBuildContext;
+        preserve: boolean;
+      }
+    | undefined,
+  acquireCommitLucid: CommitLucidFactory,
+  /** Normal transactions this build rejects before validation. */
+  commitEvictions?: ReadonlyMap<string, CommitEviction>,
+): Effect.Effect<
+  WorkerOutput,
+  unknown,
+  | MidgardContracts
+  | ContractDeploymentIdentity
+  | Database
+  | NodeConfig
+  | IntentJournal
+> =>
+  Effect.gen(function* () {
+    let acquiredCommitLucid: Lucid | undefined;
+    const acquireCommitLucidOnce = Effect.suspend(() =>
+      acquiredCommitLucid === undefined
+        ? acquireCommitLucid().pipe(
+            Effect.tap((lucid) =>
+              Effect.sync(() => {
+                acquiredCommitLucid = lucid;
+              }),
+            ),
+          )
+        : Effect.succeed(acquiredCommitLucid),
+    );
+    yield* assertFollowerWrite(workerInput.history);
+    if (notifyParent !== undefined)
+      yield* notifyParent(COMMIT_PLANNING_STARTED_NOTICE);
+    const workerStartedAtMs = Date.now();
+    const nodeConfig = yield* NodeConfig;
+    const deploymentIdentity = yield* ContractDeploymentIdentity;
+    const { hubOraclePolicyId } = deploymentIdentity;
+    if (hubOraclePolicyId === undefined) {
+      return yield* Effect.fail(
+        new CommitWorkerInvariantError({
+          message:
+            "V1 commit production requires a verified final deployment manifest",
+        }),
+      );
+    }
+    yield* configureCommitMpfRuntime(nodeConfig);
+    if (nativeMpfClient === undefined || workerInput.nativeMpf === undefined) {
+      return yield* Effect.fail(
+        new CommitWorkerInvariantError({
+          message:
+            "Architecture G commit worker is missing its main-owner port/root",
+        }),
+      );
+    }
+    yield* MpfEngineStateDB.assertLedgerAuditHealthy;
+    yield* Effect.logInfo(
+      `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,
+    );
+    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
+    const mempoolPageLimit = Math.min(
+      nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
+      nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+    );
+    const mempoolTxs =
+      processedPendingTxs.length > 0 || mempoolPageLimit <= 0
+        ? []
+        : (yield* MempoolDB.retrievePage({
+            limit: mempoolPageLimit,
+            upTo: new Date(workerStartedAtMs),
+          })).entries.slice(0, mempoolPageLimit);
+    const currentBlockStartTime = new Date(
+      workerInput.data.currentBlockStartTimeMs,
+    );
+    const rawCandidateSelection = selectCommitTxCandidates({
+      mempoolTxs,
+      processedMempoolTxs: processedPendingTxs,
+    });
+    const availableConfirmedBlock = workerInput.data.availableConfirmedBlock;
+    const canBuildOnConfirmedBlock = availableConfirmedBlock !== "";
+    let latestBlockForSchedulerPlanning: SDK.StateQueueUTxO | undefined;
+    let latestEndTimeMsForSchedulerPlanning: number | undefined;
+    let preIngestionSchedulerWindowResolved = false;
+    let preIngestionSchedulerWindow: CurrentOperatorSchedulerWindow | undefined;
+    if (canBuildOnConfirmedBlock) {
+      latestBlockForSchedulerPlanning = yield* deserializeStateQueueUTxO(
+        availableConfirmedBlock,
+      );
+      latestEndTimeMsForSchedulerPlanning = Number(
+        (yield* getLatestBlockDatumEndTime(
+          latestBlockForSchedulerPlanning.datum,
+        )).getTime(),
+      );
+      const stateQueueEvidence: CommitSchedulerStateQueueEvidence = {
+        tailCommitBaseOutRef: outRefLabel(latestBlockForSchedulerPlanning.utxo),
+        tailBlockEndTimeMs: latestEndTimeMsForSchedulerPlanning,
+        stateQueueHasUnmergedTail:
+          workerInput.data.stateQueueHasUnmergedTail ?? false,
+      };
+      const contracts = yield* MidgardContracts;
+      const lucid = yield* acquireCommitLucidOnce;
+      yield* lucid.switchToOperatorsMainWallet;
+      const preIngestionPlan = yield* Effect.either(
+        resolveEarliestCommitSchedulerDueWorkPlan({
+          lucid: lucid.api,
+          contracts,
+          submitSlotSnapshot: lucid.submitSlotSnapshot,
+          stateQueueEvidence,
+          callerLabel: "commit-scheduler-worker-pre-ingestion",
+          discoveryStage: "worker_pre_ingestion",
+        }),
+      );
+      if (preIngestionPlan._tag === "Right") {
+        preIngestionSchedulerWindowResolved = true;
+        preIngestionSchedulerWindow =
+          preIngestionPlan.right.currentOperatorWindow;
+        const output = workerPreIngestionDueWorkOutputFromPlan(
+          preIngestionPlan.right,
+        );
+        if (output !== undefined) {
+          yield* Effect.logInfo(
+            `🔹 Registered slot-aware due work before commit ingestion barriers discovery_stage=worker_pre_ingestion (kind=${output.dueWork.kind},key=${output.dueWork.key},current_slot=${output.dueWork.observedSlot.toString()},due_slot=${output.dueWork.dueSlot.toString()},due_at_ms=${output.dueWork.dueAtMs.toString()},wait_ms=${output.dueWork.waitMs.toString()},slot_source=${output.dueWork.slotSource},dependency_key=${output.dueWork.dependencyKey}).`,
+          );
+          return output;
+        }
+      } else {
+        yield* Effect.logWarning(
+          `🔹 Worker pre-ingestion scheduler due-work preflight failed; continuing to full planner: ${String(preIngestionPlan.left)}`,
+        );
+      }
+    }
+    // The event horizon: min(the commit anchor's cap, the
+    // earliest forced order not yet rebuilt), the anchor being the follower
+    // block d (the profile's commit-event depth) below the permit's view.
+    // No view yet, or no anchor block: no end time is safe; the commit holds.
+    const eventHorizon = yield* commitEventHorizon({
+      view: workerInput.history?.view,
+      depth: nodeConfig.COMMIT_EVENT_DEPTH,
+      slotToUnixTime: Effect.map(
+        acquireCommitLucidOnce,
+        (lucid) => lucid.api.slotToUnixTime,
+      ),
+    });
+    if (eventHorizon === null) {
+      yield* Effect.logInfo(
+        "🔹 The L1 follower has no ingested view at its current chain, or no block the commit-event depth below it; holding the commit.",
+      );
+      return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
+    }
+    const { horizonMs: eventHorizonMs, anchor: commitAnchor } = eventHorizon;
+    const depositIngestionBarrierTime = new Date(eventHorizonMs);
+    const withdrawalIngestionBarrierTime = depositIngestionBarrierTime;
+    const userEventOnlyEndTime = depositIngestionBarrierTime;
+
+    let currentSchedulerWindow: CurrentOperatorSchedulerWindow | undefined;
+    let currentWindowCommitEndTimeFit:
+      | ReturnType<typeof resolveCommitEndTimeFit>
+      | undefined;
+    const schedulerPlanningNowMs = Date.now();
+    if (canBuildOnConfirmedBlock) {
+      const contracts = yield* MidgardContracts;
+      const lucid = yield* acquireCommitLucidOnce;
+      if (preIngestionSchedulerWindowResolved) {
+        currentSchedulerWindow = preIngestionSchedulerWindow;
+      } else {
+        yield* lucid.switchToOperatorsMainWallet;
+        currentSchedulerWindow = yield* resolveCurrentOperatorSchedulerWindow(
+          lucid.api,
+          contracts,
+        );
+      }
+      if (currentSchedulerWindow !== undefined) {
+        const latestEndTimeMs = Number(latestEndTimeMsForSchedulerPlanning);
+        const txBackedCandidateEndTime = establishEndTimeFromTxRequests(
+          rawCandidateSelection.candidateTxs,
+        );
+        const candidateEndTimeMs = Option.isSome(txBackedCandidateEndTime)
+          ? txBackedCandidateEndTime.value.getTime()
+          : userEventOnlyEndTime.getTime();
+        // A source-owned commit's history horizon caps its end; it is not a
+        // floor. The current window fits whenever some end inside it clears
+        // the monotonic and current-time floors. Selected L2 transactions are
+        // timestamped no later than the worker start, below the current-time
+        // floor.
+        currentWindowCommitEndTimeFit =
+          workerInput.history === undefined
+            ? resolveCommitEndTimeFit({
+                lucid: lucid.api,
+                latestEndTime: latestEndTimeMs,
+                candidateEndTime: candidateEndTimeMs,
+                nowMs: schedulerPlanningNowMs,
+                minimumFutureBufferMs: COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+                maximumEndTimeMs: currentSchedulerWindow.endTimeMs,
+              })
+            : resolveLatestFeasibleCommitEndTime({
+                lucid: lucid.api,
+                latestEndTime: latestEndTimeMs,
+                nowMs: schedulerPlanningNowMs,
+                minimumFutureBufferMs: HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+                maximumEndTimeMs: currentSchedulerWindow.endTimeMs,
+              });
+      }
+    }
+    const schedulerAwareCommitSelection = planSchedulerAwareCommitSelection({
+      candidateSelection: rawCandidateSelection,
+      userEventOnlyEndTime,
+      currentSchedulerWindow,
+      currentBlockStartTimeMs: currentBlockStartTime.getTime(),
+      nowMs: schedulerPlanningNowMs,
+      ...schedulerAwareCommitWindowBudgets(workerInput.history !== undefined),
+      currentWindowCommitEndTimeFit,
+    });
+    if (
+      schedulerAwareCommitSelection.status === "using_current_scheduler_window"
+    ) {
+      yield* Effect.logInfo(
+        `🔹 Scheduler-aware commit planner using current scheduler window (${schedulerAwareCommitSelection.reason},user_event_end_time=${schedulerAwareCommitSelection.userEventOnlyEndTime.toISOString()}).`,
+      );
+    } else if (
+      schedulerAwareCommitSelection.status ===
+        "current_scheduler_budget_too_low" ||
+      schedulerAwareCommitSelection.status ===
+        "current_scheduler_end_time_floor_exceeds_window"
+    ) {
+      yield* Effect.logInfo(
+        `🔹 Scheduler-aware commit planner will not cap to current scheduler window (${schedulerAwareCommitSelection.reason}).`,
+      );
+    }
+    const calibration =
+      nodeConfig.COMMIT_BUILD_COST_MODEL === "ewma"
+        ? yield* CommitBuildCalibrationDB.retrieve
+        : undefined;
+    const estimatedCommitBuildMsPerTx =
+      calibration === undefined
+        ? DEFAULT_COMMIT_BATCH_BUDGET_LIMITS.estimatedCommitBuildMsPerTx
+        : calibratedCommitBuildMsPerTx({
+            msPerTxEwma: calibration.msPerTxEwma,
+            safetyFactor: nodeConfig.COMMIT_BUILD_EWMA_SAFETY_FACTOR,
+          });
+    const daFrameLimitBytes = resolveMaxDaEnvelopeBytes(
+      deploymentIdentity,
+      nodeConfig,
+    );
+    const daFrameInnerLimit = maxDaPayloadInnerBytes(
+      nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
+      daFrameLimitBytes,
+    );
+    const commitBatchBudgetLimits = {
+      ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+      maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+      maxLedgerOpCount: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
+      maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
+      blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
+      maxDaPayloadBytes: daFrameInnerLimit,
+      estimatedCommitBuildMsPerTx,
+    };
+    const budgetedCommitSelection = planCommitBatchBudgets({
+      candidateSelection: schedulerAwareCommitSelection.candidateSelection,
+      limits: commitBatchBudgetLimits,
+    });
+    const batchSelectedAtMs = Date.now();
+    if (
+      budgetedCommitSelection.plan.selectedTxCount > 0 ||
+      budgetedCommitSelection.prunedTxCount > 0
+    ) {
+      yield* Effect.logInfo(
+        `🔹 Commit batch planner selected tx_count=${budgetedCommitSelection.plan.selectedTxCount.toString()}, tx_bytes=${budgetedCommitSelection.plan.selectedTxBytes.toString()}, estimated_da_payload_bytes=${budgetedCommitSelection.plan.estimatedDaPayloadBytes.toString()}, estimated_commit_build_ms=${budgetedCommitSelection.plan.estimatedCommitBuildMs.toString()}, stop_reason=${budgetedCommitSelection.plan.stopReason}, pruned_tx_count=${budgetedCommitSelection.prunedTxCount.toString()}.`,
+      );
+    }
+    let candidateSelection = budgetedCommitSelection.candidateSelection;
+    yield* Effect.logInfo(
+      `pipeline_trace phase=batch_selected at_ms=${batchSelectedAtMs.toString()} elapsed_ms=${Math.max(0, batchSelectedAtMs - workerStartedAtMs).toString()} selected_tx_count=${budgetedCommitSelection.plan.selectedTxCount.toString()} selected_tx_bytes=${budgetedCommitSelection.plan.selectedTxBytes.toString()} stop_reason=${budgetedCommitSelection.plan.stopReason}`,
+    );
+    const effectiveUserEventOnlyEndTime =
+      schedulerAwareCommitSelection.userEventOnlyEndTime;
+    const lucidForEventPlan = yield* acquireCommitLucidOnce;
+    const eventPlan = yield* planHistoryCommitEventWindow({
+      latestEndTime:
+        latestEndTimeMsForSchedulerPlanning ?? currentBlockStartTime.getTime(),
+      nowMs: schedulerPlanningNowMs,
+      horizonMs: Math.min(
+        eventHorizonMs,
+        effectiveUserEventOnlyEndTime.getTime(),
+      ),
+      schedulerWindowStartTimeMs: currentSchedulerWindow?.startTimeMs,
+      schedulerWindowEndTimeMs: schedulerAwareCommitSelection.blockEndTimeCapMs,
+      limits: COMMIT_EVENT_LIMITS,
+    }).pipe(Effect.provideService(Lucid, lucidForEventPlan));
+    if (eventPlan.kind === "clock_hold") {
+      yield* Effect.logInfo(
+        `Commit clock cannot clear the selected scheduler or append fence: ${eventPlan.clockFit.reason}`,
+      );
+      return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
+    }
+    if (eventPlan.window.mode === "instant_exceeds_cap")
+      return yield* Effect.fail(
+        new CommitWorkerInvariantError({
+          message: `catch_up_instant_exceeds_cap inclusion_time_ms=${eventPlan.window.inclusionTimeMs}`,
+        }),
+      );
+    if (eventPlan.window.mode === "empty")
+      return yield* nothingToCommitWithNoWork(notifyParent);
+    const blockTimeMs = eventPlan.blockTimeMs;
+    const blockEndTimeCapMs = eventPlan.clockFit.maximumEndTimeMs;
+    let fixedHistoryEndTime = new Date(eventPlan.window.endTimeMs);
+    if (eventPlan.window.mode === "catch_up")
+      candidateSelection = buildCommitTxCandidateSelection(
+        [],
+        candidateSelection.sourceTable,
+      );
+    const pendingUserEventCounts = eventPlan.window.counts;
+    const pendingUserEventCount =
+      pendingUserEventCounts.deposits +
+      pendingUserEventCounts.forcedTransactions +
+      pendingUserEventCounts.withdrawals;
+    if (
+      shouldSkipIdleCommitBehindUnmergedTail({
+        stateQueueHasUnmergedTail:
+          workerInput.data.stateQueueHasUnmergedTail ?? false,
+        mempoolTxCount: mempoolTxs.length,
+        processedTxCount: processedPendingTxs.length,
+        pendingUserEventCount,
+      })
+    ) {
+      yield* Effect.logInfo(
+        "🔹 State queue has an unmerged tail and no pending tx/user-event work; waiting for merge before the next commit attempt.",
+      );
+      return yield* nothingToCommitWithNoWork(notifyParent);
+    }
+
+    if (
+      shouldShortCircuitIdleCommitAttempt({
+        candidateTxCount: candidateSelection.candidateTxs.length,
+        processedPendingTxCount: processedPendingTxs.length,
+        pendingUserEventCount,
+      })
+    ) {
+      yield* Effect.logInfo(
+        "🔹 No pending tx/user-event work for block commitment; skipping commit base hydration.",
+      );
+      return yield* nothingToCommitWithNoWork(notifyParent);
+    }
+
+    const baseHydrationStartedAtMs = Date.now();
+    const commitBase = yield* resolveCommitBase({
+      availableConfirmedBlock,
+      nativeMpfRoot: workerInput.nativeMpf.durableRoot,
+      openLedger: (root, outputs) =>
+        workerLedger(nativeMpfClient, root, outputs),
+    });
+    const nativeMpfOwnerBinarySha256 = workerInput.nativeMpf.ownerBinarySha256;
+    const forkNativeMpfContext = Effect.gen(function* () {
+      const context: NativeMpfBuildContext = {
+        client: nativeMpfClient,
+        handle: yield* Effect.tryPromise({
+          try: () => nativeMpfClient.fork(commitBase.root),
+          catch: (cause) =>
+            new CommitWorkerInvariantError({
+              message: `Architecture G fork failed: ${String(cause)}`,
+            }),
+        }),
+        ownerBinarySha256: nativeMpfOwnerBinarySha256,
+      };
+      if (nativeMpfState !== undefined) {
+        nativeMpfState.context = context;
+      }
+      return context;
+    });
+    const nativeMpfContext = yield* forkNativeMpfContext;
+    yield* Effect.logInfo(
+      `🔹 Commit base hydration phase completed duration_ms=${Math.max(
+        0,
+        Date.now() - baseHydrationStartedAtMs,
+      ).toString()},source=${commitBase.source}`,
+    );
+    let mpfProcessingStartedAtMs = Date.now();
+    // The slot mapping is plain node-selected data, which keeps candidate
+    // construction provider-free.
+    const proofValidationSlotConfig =
+      workerInput.data.forcedValidationSlotConfig;
+    // Read before planning: planning sizes every candidate by its transaction
+    // root value, which stored material carries.
+    const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
+    const additivePlan = yield* planAdditiveCommitDa({
+      window: eventPlan.window,
+      candidates: candidateSelection.candidateTxs,
+      material: txDeltas.material,
+      maxInnerBytes: daFrameInnerLimit,
+    });
+    if (additivePlan.kind === "frame_hold") {
+      if (notifyParent !== undefined)
+        yield* notifyParent({
+          type: "CommitDaFrameNotice",
+          status: "events_overflow",
+          detail: additivePlan.reason,
+        });
+      yield* Effect.logError(additivePlan.reason).pipe(
+        Effect.annotateLogs({ alarm: "catch_up_da_frame_hold" }),
+      );
+      return yield* Effect.fail(
+        new CommitWorkerInvariantError({ message: additivePlan.reason }),
+      );
+    }
+    yield* notifyCommitPlanningSelection({
+      notify: notifyParent,
+      workerInput,
+      parent: latestBlockForSchedulerPlanning,
+      identity: deploymentIdentity,
+      baseRoot: commitBase.root,
+      startTimeMs:
+        latestEndTimeMsForSchedulerPlanning ?? currentBlockStartTime.getTime(),
+      blockTimeMs,
+      canonicalHorizonMs: eventHorizonMs,
+      eligibleCutoffMs: Math.min(
+        eventHorizonMs,
+        effectiveUserEventOnlyEndTime.getTime(),
+        blockTimeMs,
+      ),
+      groups: eventPlan.groups,
+      plan: additivePlan,
+    });
+    fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
+    candidateSelection = buildCommitTxCandidateSelection(
+      candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
+      candidateSelection.sourceTable,
+    );
+    // Exactly one native build. No failed frame can restart a descending replay
+    // against this fixed commit clock; an underestimate is a visible bound defect.
+    mpfProcessingStartedAtMs = Date.now();
+    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+      fixedBlockEndTime: fixedHistoryEndTime,
+      fixedBlockTime: new Date(blockTimeMs),
+      currentBlockStartTime: canBuildOnConfirmedBlock
+        ? currentBlockStartTime
+        : undefined,
+      processedOnlyEndTime:
+        candidateSelection.sourceTable === ProcessedMempoolDB.tableName
+          ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
+          : undefined,
+      depositVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      withdrawalVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? withdrawalIngestionBarrierTime
+        : undefined,
+      txOrderVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      depositOnlyEndTime: canBuildOnConfirmedBlock
+        ? effectiveUserEventOnlyEndTime
+        : undefined,
+      txDeltas,
+      baseLedger: commitBase.ledger,
+      forcedValidation: {
+        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+        bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+        slotForUnixTime: (unixTimeMs) =>
+          BigInt(
+            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
+          ),
+        l1SlotConfig: proofValidationSlotConfig,
+      },
+      recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
+      onMempoolLedgerReverted:
+        notifyParent === undefined
+          ? undefined
+          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
+      onCommitBuildAlarm: (alarm, stage) =>
+        notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
+        Effect.void,
+      commitEvictions,
+      nativeMpf: nativeMpfContext,
+      precomputedTransactionRootValues: additivePlan.transactionRootValues,
+      admittedValidationCerts: workerInput.data.admittedValidationCerts,
+    });
+    yield* verifyAdditiveCommitDaFrame({
+      processed,
+      nodeConfig,
+      additivePlan,
+      latestBlockForSchedulerPlanning,
+      lucid: lucidForEventPlan,
+      fixedHistoryEndTime,
+      blockTimeMs,
+      proofValidationSlotConfig,
+      daFrameInnerLimit,
+      daFrameLimitBytes,
+      notifyParent,
+    });
+    const mpfProcessingFinishedAtMs = Date.now();
+    yield* Effect.logInfo(
+      `pipeline_trace phase=mpf_processing_finished at_ms=${mpfProcessingFinishedAtMs.toString()} duration_ms=${Math.max(0, mpfProcessingFinishedAtMs - mpfProcessingStartedAtMs).toString()}`,
+    );
+
+    const {
+      utxoRoot,
+      txRoot,
+      transitionTraceRoot,
+      eventToStepRoot,
+      validationTracesRoot,
+      transitionTraceMembers,
+      eventToStepMembers,
+      validationTraceMembers,
+      transitionStepCount,
+      validationTraceCount,
+      ledgerDelta,
+      includedDepositEntries,
+      includedDepositEventIds,
+      includedForcedTransactionEntries,
+      includedForcedTransactionEventIds,
+      includedWithdrawalEntries,
+      includedWithdrawalEventIds,
+      nativeMpfReplay,
+      nativeMpfHandle,
+    } = processed;
+
+    const attachNativeMpfPromotion = (output: WorkerOutput): WorkerOutput => {
+      if (
+        nativeMpfHandle === undefined ||
+        (output.type !== "SubmittedAwaitingConfirmationOutput" &&
+          output.type !== "SuccessfulSubmissionOutput")
+      ) {
+        return output;
+      }
+      if (nativeMpfState !== undefined) nativeMpfState.preserve = true;
+      const settledTxIdHexes = [
+        ...processed.mempoolTxHashes,
+        ...processed.rejectedMempoolTxHashes,
+      ].map((hash) => hash.toString("hex"));
+      return {
+        ...output,
+        nativeMpfPromotion: { handle: nativeMpfHandle },
+        settledTxIdHexes,
+      };
+    };
+
+    const processedMempoolTxs = processed.processedMempoolTxs;
+    const mempoolTxHashes = processed.mempoolTxHashes;
+    const sizeOfProcessedTxs = processed.sizeOfProcessedTxs;
+    const mempoolTxSourceTable =
+      candidateSelection.sourceTable === "processed_mempool"
+        ? ProcessedMempoolDB.tableName
+        : candidateSelection.sourceTable === "mempool"
+          ? MempoolDB.tableName
+          : "none";
+    const recordSuccessfulBuildCalibration = (output: WorkerOutput) =>
+      recordBuildCalibration({
+        calibration,
+        processedTxCount: processedMempoolTxs.length,
+        measuredBuildMs: Math.max(
+          0,
+          mpfProcessingFinishedAtMs - mpfProcessingStartedAtMs,
+        ),
+        alpha: nodeConfig.COMMIT_BUILD_EWMA_ALPHA,
+        output,
+      });
+    if (candidateSelection.sourceTable === "processed_mempool") {
+      yield* Effect.logWarning(
+        `🔹 Prioritizing ${processedPendingTxs.length.toString()} deferred processed tx(s) before newer mempool tx(s).`,
+      );
+    }
+
+    if (processed.rejectedMempoolTxHashes.length > 0) {
+      yield* Effect.logWarning(
+        `Rejected ${processed.rejectedMempoolTxHashes.length} malformed tx(s) during commitment preprocessing.`,
+      );
+    }
+    if (includedDepositEntries.length > 0) {
+      yield* Effect.logInfo(
+        `🔹 Commitment pre-state includes ${includedDepositEntries.length} due deposit UTxO(s).`,
+      );
+    }
+    if (includedWithdrawalEntries.length > 0) {
+      yield* Effect.logInfo(
+        `🔹 Commitment pre-state includes ${includedWithdrawalEntries.length} due withdrawal event(s).`,
+      );
+    }
+    if (includedForcedTransactionEntries.length > 0) {
+      yield* Effect.logInfo(
+        `🔹 Commitment source set includes ${includedForcedTransactionEntries.length} due tx-order event(s).`,
+      );
+    }
+
+    const optEndTime = establishEndTimeFromTxRequests(processedMempoolTxs);
+    const submissionContracts = yield* MidgardContracts;
+    const submissionLucid = yield* acquireCommitLucidOnce;
+    if (availableConfirmedBlock === "") {
+      // Confirmation is pending; preserve this validated ordinary payload
+      // for the next attempt.
+      const candidate = {
+        endTimeMs: (
+          fixedHistoryEndTime ??
+          (Option.isSome(optEndTime)
+            ? optEndTime.value
+            : effectiveUserEventOnlyEndTime)
+        ).getTime(),
+        roots: {
+          utxos: utxoRoot,
+          transactions: txRoot,
+          transitionTrace: transitionTraceRoot,
+          eventToStep: eventToStepRoot,
+        } satisfies CommitCandidateRoots,
+      };
+      if (mempoolTxSourceTable === ProcessedMempoolDB.tableName) {
+        yield* Effect.logInfo(
+          "🔹 No confirmed block available and selected tx payload is already durable in ProcessedMempoolDB; preserving it for the next commit attempt.",
+        );
+        return {
+          type: "SkippedSubmissionOutput",
+          mempoolTxsCount: 0,
+          sizeOfProcessedTxs: 0,
+          candidate,
+        } satisfies WorkerOutput;
+      }
+      const deferred = yield* deferProcessedCommitPayloadUntilConfirmation({
+        processedMempoolTxs,
+        mempoolTxHashes,
+        sizeOfProcessedTxs,
+      });
+      const output: WorkerOutput =
+        deferred.type === "SkippedSubmissionOutput"
+          ? { ...deferred, candidate }
+          : deferred;
+      yield* recordSuccessfulBuildCalibration(output);
+      return output;
+    } else {
+      yield* Effect.logInfo(
+        "🔹 Previous submitted block is now confirmed, deserializing...",
+      );
+      const latestBlock = yield* deserializeStateQueueUTxO(
+        availableConfirmedBlock,
+      );
+
+      const commonCommitInput = {
+        contracts: submissionContracts,
+        deploymentIdentity,
+        hubOraclePolicyId,
+        latestBlock,
+        endTime: fixedHistoryEndTime,
+        blockTimeMs,
+        includedDepositEntries,
+        includedDepositEventIds,
+        includedForcedTransactionEntries,
+        includedForcedTransactionEventIds,
+        includedWithdrawalEntries,
+        includedWithdrawalEventIds,
+        workerInput,
+        commitAnchor,
+        blockEndTimeCapMs,
+        utxoRoot,
+        txRoot,
+        transitionTraceRoot,
+        eventToStepRoot,
+        validationTracesRoot,
+        transitionTraceMembers,
+        eventToStepMembers,
+        validationTraceMembers,
+        transitionStepCount,
+        validationTraceCount,
+        ledgerDelta,
+        selectedBaseUtxosRoot: commitBase.root,
+        afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
+        nativeMpfReplay,
+      };
+      if (Option.isNone(optEndTime)) {
+        yield* Effect.logInfo(
+          "🔹 Checking for user events... (no tx requests in queue)",
+        );
+        const output = yield* submitDepositOnlyCommit(commonCommitInput).pipe(
+          Effect.provideService(Lucid, submissionLucid),
+        );
+        return attachNativeMpfPromotion(output);
+      } else {
+        yield* Effect.logInfo("🔹 Checking for user events...");
+        const output = yield* submitTxBackedCommit({
+          ...commonCommitInput,
+          processedMempoolTxs,
+          transactionRootValues: processed.transactionRootValues,
+          mempoolTxHashes,
+          mempoolTxSourceTable,
+          sizeOfProcessedTxs,
+        }).pipe(Effect.provideService(Lucid, submissionLucid));
+        yield* recordSuccessfulBuildCalibration(output);
+        return attachNativeMpfPromotion(output);
+      }
+    }
+  });

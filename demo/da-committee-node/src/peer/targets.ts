@@ -47,7 +47,7 @@ export const resolveRemoteDaAttestationTargets = ({
   };
 };
 
-export const attestationPeersExcludingLocal = (
+const attestationPeersExcludingLocal = (
   peers: readonly DaAttestationPeer[],
   localPeerId: string,
 ): readonly DaAttestationPeer[] =>

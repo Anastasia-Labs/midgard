@@ -1,0 +1,232 @@
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
+
+import { isAdmittedDaReaderSource } from "../retained-payload-replay-source.js";
+import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
+import { DaLibp2pRetainedDaSource } from "../transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { bindWorkflowRunActuation } from "./actuation-permit.js";
+import type {
+  WorkflowAdapterReadinessInput,
+  WorkflowAdapterRunner,
+  WorkflowAdapterRunnerInput,
+} from "./adapters.js";
+import {
+  applyFamilyApplicationRecord,
+  type FamilyApplicationInvocation,
+  type FamilyReferenceScriptResolver,
+} from "./family-application.apply-family-application-record.js";
+import type {
+  FamilyApplicationRecord,
+  FamilyApplicationWorkflowIdentity,
+  FamilyCommonInfrastructure,
+} from "./family-application.assert-family-definition-roster.js";
+import { FAMILY_APPLICATION_REGISTRY } from "./family-application-registry.family-application-registry.js";
+import type { FamilyApplicationRegistryEntry } from "./family-application-registry.value-not-preserved-family-application-record.js";
+import { createAdmittedWorkflowRunner } from "./runner-admission.js";
+import { createWorkflowRun } from "./workflow-run.js";
+
+export const WORKFLOW_RUNTIME_CONFIG =
+  "midgard-production-fraud-proof-runtime-config-v1" as const;
+
+/**
+ * What a compiled host loads for one invocation: the common infrastructure
+ * every family draws from, the resolver that turns a roster entry into its
+ * published reference UTxO, and the public retained-DA transports. It is the
+ * same shape for every family, so a host writes one loader. Proof evidence
+ * is forbidden here; the family's record lays its own config out of these.
+ */
+export type LoadedWorkflowRuntime = {
+  readonly schemaVersion: typeof WORKFLOW_RUNTIME_CONFIG;
+  readonly infrastructure: FamilyCommonInfrastructure;
+  readonly resolveReferenceScript: FamilyReferenceScriptResolver;
+  readonly retainedDaSources: readonly RetainedDaPayloadSource[];
+  /** Closes every transport/provider allocated while loading the runtime. */
+  readonly close: () => Promise<void>;
+};
+
+export type WorkflowRuntimeLoader = (input: {
+  readonly runtimeConfigPath: string;
+  /** Permit-free deployment identity/configuration; loading cannot actuate. */
+  readonly invocation: WorkflowAdapterReadinessInput;
+}) => Promise<LoadedWorkflowRuntime>;
+
+const admitPublicDaSources = (
+  sources: readonly RetainedDaPayloadSource[],
+): readonly RetainedDaPayloadSource[] => {
+  if (
+    sources.length === 0 ||
+    sources.some(
+      (source) =>
+        !(source instanceof DaLibp2pRetainedDaSource) &&
+        !isAdmittedDaReaderSource(source),
+    )
+  ) {
+    throw new Error(
+      "production workflow runtime requires concrete public retained-DA libp2p sources",
+    );
+  }
+  return sources;
+};
+
+/**
+ * The loaded infrastructure is what the family binds its config from, so it
+ * must describe the invocation being run and no other: a host loader that
+ * ignored the invocation it was handed would otherwise bind a workflow to a
+ * header or decision the permit never admitted.
+ */
+const assertLoadedInfrastructureMatchesInvocation = (
+  infrastructure: FamilyCommonInfrastructure,
+  invocation: WorkflowAdapterRunnerInput,
+): void => {
+  const differing = (
+    [
+      ["headerHash", infrastructure.headerHash, invocation.headerHash],
+      [
+        "decisionDigest",
+        infrastructure.decisionDigest,
+        invocation.decisionDigest,
+      ],
+    ] as const
+  ).find(([, loaded, admitted]) => loaded !== admitted);
+  if (differing !== undefined) {
+    const [field, loaded, admitted] = differing;
+    throw new Error(
+      `production workflow runtime infrastructure differs from the invocation: ${field} loaded=${String(loaded)} admitted=${admitted}`,
+    );
+  }
+};
+
+/**
+ * Shared compiled runtime boundary. The loader provides infrastructure,
+ * credentials and public-DA transports, but never prepared proof evidence.
+ * The record then resolves its own roster, binds its own manifest-bound
+ * config and constructs its workflow through the shared application loop, so
+ * a family is applied to an invocation in exactly one place.
+ */
+const createManifestBoundWorkflowRunOrResume =
+  <
+    Category extends FraudProofCatalogueCategoryName,
+    Config,
+    Workflow extends FamilyApplicationWorkflowIdentity<Category>,
+  >({
+    record,
+    loadRuntime,
+  }: {
+    readonly record: FamilyApplicationRecord<Category, Config, Workflow>;
+    readonly loadRuntime: WorkflowRuntimeLoader;
+  }): WorkflowAdapterRunner["runOrResume"] =>
+  async (invocation: WorkflowAdapterRunnerInput) => {
+    const { category } = record;
+    if (invocation.category !== category) {
+      throw new Error(
+        `production workflow runner category mismatch: expected=${category} actual=${invocation.category}`,
+      );
+    }
+    const run = bindWorkflowRunActuation({
+      run: createWorkflowRun(invocation.objectiveWallet),
+      permit: invocation.actuationPermit,
+      decisionDigest: invocation.decisionDigest,
+      hubOraclePolicyId: invocation.hubOraclePolicyId,
+      category,
+      headerHash: invocation.headerHash,
+    });
+    const loaded = await loadRuntime({
+      runtimeConfigPath: invocation.runtimeConfigPath,
+      invocation,
+    });
+    try {
+      const sources = admitPublicDaSources(loaded.retainedDaSources);
+      assertLoadedInfrastructureMatchesInvocation(
+        loaded.infrastructure,
+        invocation,
+      );
+      const application: FamilyApplicationInvocation = {
+        hubOraclePolicyId: invocation.hubOraclePolicyId,
+        category,
+        headerHash: invocation.headerHash,
+      };
+      const { workflow } = await applyFamilyApplicationRecord({
+        record,
+        infrastructure: loaded.infrastructure,
+        resolveReferenceScript: loaded.resolveReferenceScript,
+        invocation: application,
+      });
+      return await record.execute({ workflow, sources, run });
+    } finally {
+      await loaded.close();
+    }
+  };
+
+/**
+ * Mints the admitted production runner for a family application record. The
+ * record supplies the category, the roster, the binding, the construction and
+ * the launch route; the host supplies one loader.
+ */
+export const createFamilyApplicationWorkflowRunner = <
+  Category extends FraudProofCatalogueCategoryName,
+  Config,
+  Workflow extends FamilyApplicationWorkflowIdentity<Category>,
+>(
+  record: FamilyApplicationRecord<Category, Config, Workflow>,
+  loadRuntime: WorkflowRuntimeLoader,
+): WorkflowAdapterRunner =>
+  createAdmittedWorkflowRunner({
+    category: record.category,
+    runOrResume: createManifestBoundWorkflowRunOrResume({
+      record,
+      loadRuntime,
+    }),
+  });
+
+/**
+ * The factory a compiled host applies to install one family over the host's
+ * one shared runtime loader.
+ */
+export type FamilyWorkflowRunnerFactory = (
+  loadRuntime: WorkflowRuntimeLoader,
+) => WorkflowAdapterRunner;
+
+/**
+ * The runner-table row of a registry entry. The registry states every record
+ * at one erased config shape (`constructWorkflow` takes `never`), so the row
+ * restates it as a record whose config is unknown: the record's own
+ * `bindConfig` is the only producer of that config and its own
+ * `constructWorkflow` the only consumer, so no caller ever names it.
+ */
+const familyApplicationWorkflowRunnerFactory = <
+  Category extends FraudProofCatalogueCategoryName,
+>(
+  entry: FamilyApplicationRegistryEntry<Category>,
+): FamilyWorkflowRunnerFactory => {
+  const record = entry as FamilyApplicationRecord<
+    Category,
+    unknown,
+    FamilyApplicationWorkflowIdentity<Category>
+  >;
+  return (loadRuntime) =>
+    createFamilyApplicationWorkflowRunner(record, loadRuntime);
+};
+
+type WorkflowRunnerFactories = {
+  readonly [Category in FraudProofCatalogueCategoryName]: FamilyWorkflowRunnerFactory;
+};
+
+/**
+ * One admitted factory per installed family, derived from the registry: the
+ * table is the registry mapped through the module-private admission, so
+ * registering a family's record is what adds its row here. This is
+ * deliberately separate from launch readiness: a factory is not ready until a
+ * compiled application supplies its concrete public-libp2p runtime loader and
+ * installs the resulting executable runner.
+ */
+export const WORKFLOW_RUNNER_FACTORIES: WorkflowRunnerFactories = Object.freeze(
+  Object.fromEntries(
+    Object.values(FAMILY_APPLICATION_REGISTRY).map(
+      (
+        entry,
+      ): readonly [
+        FraudProofCatalogueCategoryName,
+        FamilyWorkflowRunnerFactory,
+      ] => [entry.category, familyApplicationWorkflowRunnerFactory(entry)],
+    ),
+  ),
+) as WorkflowRunnerFactories;

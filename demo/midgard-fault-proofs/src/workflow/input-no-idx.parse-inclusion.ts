@@ -1,0 +1,205 @@
+import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
+import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
+
+import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
+import { proofSteps } from "../mpf-proof-steps.js";
+import {
+  nativeTxFromCoreCompact,
+  parseSubmitStep01TxInclusion,
+} from "../step-support.js";
+import {
+  parseSubmitInputNoIdxInputsPreimage,
+  type SubmitInputNoIdxInputsPreimage,
+} from "../submit-input-no-idx-step-02.parse-submit-input-no-idx-inputs-preimage.js";
+import {
+  parseSubmitInputNoIdxOutputsPreimage,
+  type SubmitInputNoIdxOutputsPreimage,
+} from "../submit-input-no-idx-step-04.make-input-no-idx-step04-spend-redeemer.js";
+import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  canonicalNaturalString,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_32,
+} from "./native-index-artifact.js";
+
+export const INPUT_NO_IDX_ARTIFACT =
+  "midgard-production-input-no-idx-artifact-v1" as const;
+
+type InclusionJson = Readonly<{
+  nativeTxId: string;
+  nativeTxCompactCbor: string;
+  l2TransactionSourceCbor: string;
+  transactionsPhasRoot: string;
+  txMembershipProofCbor: string;
+}>;
+
+export type InputNoIdxArtifact = WorkflowJsonObject &
+  Readonly<{
+    schemaVersion: typeof INPUT_NO_IDX_ARTIFACT;
+    headerHash: string;
+    detectionId: string;
+    position: number;
+    badTx: InclusionJson;
+    producingTx: InclusionJson;
+    inputs: readonly Readonly<{ tx_id: string; output_index: string }>[];
+    badInputsIndex: number;
+    outputsPreimageCbor: readonly string[];
+    badInputOutputIndex: string;
+  }>;
+
+export type AdmittedArtifact = Readonly<{
+  artifact: InputNoIdxArtifact;
+  badInclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
+  producingInclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
+  inputs: SubmitInputNoIdxInputsPreimage;
+  outputs: SubmitInputNoIdxOutputsPreimage;
+  inputFieldPlan: FaultProofFieldOpeningPlan;
+  outputFieldPlan: FaultProofFieldOpeningPlan;
+}>;
+
+export const record = (
+  value: unknown,
+  label: string,
+): Readonly<Record<string, unknown>> => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    Reflect.ownKeys(value).length !== Object.keys(value).length
+  ) {
+    throw new Error(`${label} must be a plain string-keyed object`);
+  }
+  return value as Readonly<Record<string, unknown>>;
+};
+
+export const parseInclusion = (
+  value: unknown,
+  label: string,
+): Readonly<{
+  artifact: InclusionJson;
+  inclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
+}> => {
+  const parsed = exactArtifactRecord(
+    value,
+    [
+      "nativeTxId",
+      "nativeTxCompactCbor",
+      "l2TransactionSourceCbor",
+      "transactionsPhasRoot",
+      "txMembershipProofCbor",
+    ],
+    label,
+  );
+  const artifact = Object.freeze({
+    nativeTxId: canonicalHex(parsed.nativeTxId, HEX_32, `${label} tx id`),
+    nativeTxCompactCbor: canonicalHex(
+      parsed.nativeTxCompactCbor,
+      EVEN_HEX,
+      `${label} compact tx`,
+    ),
+    l2TransactionSourceCbor: canonicalHex(
+      parsed.l2TransactionSourceCbor,
+      EVEN_HEX,
+      `${label} source`,
+    ),
+    transactionsPhasRoot: canonicalHex(
+      parsed.transactionsPhasRoot,
+      HEX_32,
+      `${label} root`,
+    ),
+    txMembershipProofCbor: canonicalHex(
+      parsed.txMembershipProofCbor,
+      EVEN_HEX,
+      `${label} proof`,
+    ),
+  });
+  const inclusion = parseSubmitStep01TxInclusion({
+    nativeTxId: artifact.nativeTxId,
+    nativeTx: nativeTxFromCoreCompact(
+      decodeMidgardNativeTxCompact(
+        Buffer.from(artifact.nativeTxCompactCbor, "hex"),
+      ),
+    ),
+    nativeTxCompactCbor: artifact.nativeTxCompactCbor,
+    l2TransactionSourceCbor: artifact.l2TransactionSourceCbor,
+    transactionsPhasRoot: artifact.transactionsPhasRoot,
+    txMembershipProofCbor: artifact.txMembershipProofCbor,
+  });
+  let openedRoot: Buffer | null;
+  try {
+    openedRoot = MpfProof.fromJSON(
+      Buffer.from(artifact.nativeTxId, "hex"),
+      Buffer.from(artifact.l2TransactionSourceCbor, "hex"),
+      proofSteps(inclusion.txMembershipProof),
+    ).verify(true);
+  } catch {
+    throw new Error(`${label} membership proof cannot be replayed`);
+  }
+  if (
+    openedRoot === null ||
+    openedRoot.toString("hex") !== artifact.transactionsPhasRoot
+  ) {
+    throw new Error(`${label} membership proof does not open its PHAS root`);
+  }
+  return Object.freeze({ artifact, inclusion });
+};
+
+export const parseInputs = (
+  value: unknown,
+  badInputsIndex: number,
+): Readonly<{
+  json: readonly Readonly<{ tx_id: string; output_index: string }>[];
+  parsed: SubmitInputNoIdxInputsPreimage;
+}> => {
+  if (!Array.isArray(value)) {
+    throw new Error("input-no-idx artifact inputs must be an array");
+  }
+  const json = Object.freeze(
+    value.map((entry, index) => {
+      const parsed = exactArtifactRecord(
+        entry,
+        ["tx_id", "output_index"],
+        `input-no-idx artifact input ${index.toString()}`,
+      );
+      return Object.freeze({
+        tx_id: canonicalHex(parsed.tx_id, HEX_32, "input transaction id"),
+        output_index: canonicalNaturalString(
+          parsed.output_index,
+          "input output index",
+        ),
+      });
+    }),
+  );
+  return Object.freeze({
+    json,
+    parsed: parseSubmitInputNoIdxInputsPreimage({
+      inputsPreimage: json,
+      badInputsIndex,
+    }),
+  });
+};
+
+export const parseOutputCbors = (
+  value: unknown,
+): Readonly<{
+  json: readonly string[];
+  parsed: SubmitInputNoIdxOutputsPreimage;
+}> => {
+  if (!Array.isArray(value)) {
+    throw new Error("input-no-idx artifact outputs must be an array");
+  }
+  const json = Object.freeze(
+    value.map((item, index) =>
+      canonicalHex(item, EVEN_HEX, `input-no-idx output ${index.toString()}`),
+    ),
+  );
+  return Object.freeze({
+    json,
+    parsed: parseSubmitInputNoIdxOutputsPreimage({
+      outputsPreimageCbor: json,
+    }),
+  });
+};

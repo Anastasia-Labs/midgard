@@ -7,7 +7,6 @@ use cardano/transaction.{OutputReference}
 use midgard/common/types.{PosixTime}
 use midgard/operator_directory
 
-/// TODO: Refer to state queue's library module.
 pub const root_asset_name: AssetName = "MIDGARD_REGISTERED_OPERATORS"
 
 /// Short for "Midgard Registered". In hex it will be: #"4d524547"
@@ -63,11 +62,12 @@ pub type MintRedeemer {
     anchor_element_output_index: Int,
     duplicate_node_ref_input_index: Int,
     duplicate_operator_status: DuplicateOperatorStatus,
+    bounty_claimant: VerificationKeyHash,
   }
 }
 
 /// Converts the given integer to a big endian byte array, in as few bytes as
-/// possible (TODO?).
+/// possible.
 pub fn activation_time_to_node_key(posix_time: PosixTime) -> ByteArray {
   builtin.integer_to_bytearray(True, 0, posix_time)
 }

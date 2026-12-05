@@ -1,0 +1,34 @@
+[package]
+name = "midgard-uplc-evaluator"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Pinned to the exact uplc revision shipped by @lucid-evolution/uplc@0.5.3 so
+# native N-API evaluation matches the WASM evaluator bit-for-bit on PV11
+# builtins, 350-entry PlutusV3 cost model, Flat decoding, and ex-units budgets.
+uplc = { git = "https://github.com/colll78/aiken.git", rev = "2b206fb3e5361648ccc6904f32854a8c7d5df140" }
+hex = "0.4"
+napi = { version = "2", default-features = false, features = ["napi8"] }
+napi-derive = "2"
+pallas-crypto = "0.35.0"
+
+[build-dependencies]
+napi-build = "2"
+
+# Exact pallas patch set shipped by @lucid-evolution/uplc@0.5.3: linear-time
+# Flat big words and indefinite tag-102 Plutus Data constr decoding.
+[patch.crates-io]
+pallas-codec = { git = "https://github.com/colll78/pallas", rev = "50f208edcb127da3f6f63bc3e630f163f267c492" }
+pallas-crypto = { git = "https://github.com/colll78/pallas", rev = "50f208edcb127da3f6f63bc3e630f163f267c492" }
+pallas-primitives = { git = "https://github.com/colll78/pallas", rev = "50f208edcb127da3f6f63bc3e630f163f267c492" }
+
+[profile.release]
+codegen-units = 1
+opt-level = 3
+lto = true
+debug = false

@@ -9,8 +9,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { normalizeRootIndefiniteArrayEncoding } from "@/cbor.js";
-import type { AuthenticatedValidator } from "@/common.js";
+import type { AuthenticatedValidator } from "./common.js";
 import {
   SCHEDULER_ASSET_NAME,
   type SchedulerDatum,
@@ -18,14 +17,14 @@ import {
   SchedulerError,
   type SchedulerSpendRedeemer,
   SchedulerSpendRedeemer as SchedulerSpendRedeemerSchema,
-} from "@/scheduler.js";
-import { completeOptionsWithLocalEval } from "@/tx-completion.js";
+} from "./scheduler.js";
+import { completeOptionsWithLocalEval } from "./tx-completion.js";
 import {
   requireInputIndex,
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-} from "@/tx-context-redeemer.js";
+} from "./tx-context-redeemer.js";
 
 export type SchedulerRefreshNodeWitness = {
   readonly utxo: UTxO;
@@ -92,12 +91,7 @@ export type SchedulerRefreshTxResult = {
 };
 
 export const encodeSchedulerDatumForChain = (datum: SchedulerDatum): string =>
-  // Older deployed scheduler validators on preprod expect the root constructor
-  // array in definite form. Lucid emits an indefinite root array here, so
-  // normalize before publishing scheduler outputs on-chain.
-  normalizeRootIndefiniteArrayEncoding(
-    Data.to(datum as never, SchedulerDatumSchema as never),
-  );
+  Data.to(datum as never, SchedulerDatumSchema as never);
 
 const schedulerError = (message: string, cause: unknown): SchedulerError =>
   new SchedulerError({ message, cause });
@@ -342,7 +336,10 @@ export const buildUnsignedSchedulerRefreshTxProgram = (
           }),
         ),
       catch: (cause) =>
-        schedulerError(`Failed to build scheduler refresh tx: ${cause}`, cause),
+        schedulerError(
+          `Failed to build scheduler refresh tx: ${String(cause)}`,
+          cause,
+        ),
     });
     if (callbackCount < 1) {
       return yield* failScheduler(
@@ -370,7 +367,7 @@ export const buildUnsignedSchedulerRefreshTxProgram = (
         ),
       catch: (cause) =>
         schedulerError(
-          `Failed to rebuild scheduler refresh tx: ${cause}`,
+          `Failed to rebuild scheduler refresh tx: ${String(cause)}`,
           cause,
         ),
     });

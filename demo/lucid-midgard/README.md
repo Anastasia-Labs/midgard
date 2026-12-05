@@ -4,7 +4,14 @@ Midgard-native L2 transaction builder primitives inspired by lucid-evolution.
 The library builds and signs Midgard native canonical transaction bytes; it does
 not build or submit Cardano transactions.
 
+## Requirements
+
+Node.js 22.15.0 or newer, and TypeScript 5.8 or newer for CommonJS consumers.
+Browser bundlers (Vite, Next.js, esbuild) import zero `node:*` built-ins, but currently require a global `Buffer` polyfill (e.g. `buffer` or `vite-plugin-node-polyfills`).
+
 ## Quickstart
+
+The endpoint is an mg-node, which serves reads, evaluation and submit.
 
 ```ts
 import {
@@ -14,7 +21,7 @@ import {
 } from "@al-ft/lucid-midgard";
 
 const provider = await MidgardNodeProvider.create({
-  endpoint: "http://127.0.0.1:3000",
+  endpoint: "http://127.0.0.1:3002",
 });
 
 const midgard = await LucidMidgard.new(provider, {
@@ -44,12 +51,14 @@ await submitted.awaitStatus({ until: "accepted" });
 
 Use `MidgardProvider` or `MidgardNodeProvider`. A provider must expose Midgard
 UTxOs, Midgard native transaction submission, transaction status, protocol fee
-parameters, and `GET /protocol-info` facts. `supportedScriptLanguages` must
-advertise exactly the stable protocol tags for `PlutusV3` and `MidgardV1`.
+parameters, and `GET /protocol-info` facts. The canonical V1 profile requires
+the exact V1 consensus limits and exactly `PlutusV3` and `MidgardV1` in
+`supportedScriptLanguages`, as defined by `MIDGARD_SUPPORTED_SCRIPT_LANGUAGES`
+in `@al-ft/midgard-core/codec/script-language-views`.
 
 `MidgardNodeProvider.create(...)` fails closed when protocol info is unavailable
-unless an explicit fallback is supplied. Fallback diagnostics are visible through
-`provider.diagnostics()` and `midgard.config()`.
+or malformed. It has no fallback protocol configuration. Provider diagnostics
+are visible through `provider.diagnostics()` and `midgard.config()`.
 
 ## Provider Switching And UTxO Overrides
 
@@ -64,32 +73,35 @@ Convenience methods include `currentSlot`, `utxosAt`, `utxosAtWithUnit`,
 
 ## Builder Surface
 
-The fluent builder supports `collectFrom`, `readFrom`, `pay.ToAddress`,
-`pay.ToContract`, `pay.ToProtectedAddress`, `addSigner`, `addSignerKey`,
-`mintAssets`, `mint`, `validFrom`, `validTo`, `setMinFee`, `compose`,
-`complete`, `completeSafe`, `completeProgram`, `chain`, `chainSafe`, and
-`chainProgram`.
+The canonical V1 builder supports pubkey and script inputs, reference inputs
+and scripts, ordinary and protected outputs, redeemers, observers, receive
+redeemers, mint and burn, required signers, validity intervals, composition,
+local chaining, signing, and submission. The fluent surface includes
+`collectFrom`, `readFrom`, `pay.ToAddress`, `pay.ToProtectedAddress`,
+`mintAssets`, `mint`, `observe`, `receiveRedeemer`, `addSigner`,
+`addSignerKey`, `validFrom`, `validTo`, `setMinFee`, `compose`, `complete`,
+`completeSafe`, `completeProgram`, `chain`, `chainSafe`, and `chainProgram`.
 
 `setMinFee` is a fee floor. Provider fee policy remains authoritative for
 balanced transactions unless the caller supplies an explicit `feePolicy`.
 
 ## Observer Validators
 
-Observers are Midgard script executions, not withdrawal or reward-account
-operations.
+Attach an observer validator and bind its hash to a redeemer:
 
 ```ts
-await midgard
+const tx = await midgard
   .newTx()
   .attach.ObserverValidator({ language: "MidgardV1", script })
-  .observe(observerScriptHash, redeemer)
+  .observe(observerHash, redeemer)
   .complete();
 ```
 
-The supported non-native validator languages are `PlutusV3` and `MidgardV1`.
-Reference scripts without locally inspectable script bytes require explicit
-trusted metadata through `readFrom(..., { trustedReferenceScripts })` or
-`attach.ReferenceScriptMetadata(...)`.
+Non-native script byte arguments contain the stored script: one CBOR byte
+string wrapping the Flat program. The builder preserves those bytes for script
+identity and carries them in the transaction witness or reference output.
+Admission and replay use those carried bytes; dispute tooling derives CEK
+material locally when it needs a trace.
 
 ## Partial Signing
 
@@ -101,6 +113,9 @@ one transaction id/body hash.
 const bundleA = await tx.sign.withWallet(walletA).partial();
 const bundleB = await tx.sign.withPrivateKey(privateKeyB).partial();
 const signed = tx.assemble([bundleA, bundleB]);
+if (!("submit" in signed)) {
+  throw new Error("The assembled transaction still needs witnesses");
+}
 ```
 
 `PartiallySignedTx` is non-submit-capable. The sign builder also exposes
@@ -144,23 +159,28 @@ Promise-style callers should catch `LucidMidgardError` subclasses and log
 `examples/usage.ts` preserve the structured error code instead of converting
 failures into strings or booleans.
 
-## Durable Admission
+## Admission
 
-`submit` returns `SubmittedTx` with durable admission metadata. Admission is not
-final validation acceptance. Use `status` or `awaitStatus` to observe `queued`,
-`accepted`, `rejected`, and `committed` states. Rejected status preserves node
-reject codes and details. Provider submission posts the raw Midgard transaction
-canonical transaction CBOR to `/submit` with `Content-Type: application/cbor`.
+`submit` returns `SubmittedTx` with admission metadata. Admission is not
+validation acceptance: the node holds the transaction in memory until it has
+judged it, and a node that restarts first forgets it. Use `status` or
+`awaitStatus` to observe `queued`, `accepted`, `rejected`, and `committed`
+states; a status read that finds an acknowledged transaction `not_found`
+submits it again once. Rejected status preserves node reject codes and details. Provider submission posts the mandatory canonical V1
+proof-submission envelope, containing transaction CBOR and authenticated
+program material, to `/submit` with
+`Content-Type: application/vnd.midgard.v1+cbor`.
 
 ## Protected Outputs
 
-`pay.ToProtectedAddress(...)` preserves the protected-output marker in the exact
-output CBOR. Local output derivation and chaining keep that byte representation
-instead of rebuilding outputs from decoded display fields.
+`pay.ToProtectedAddress(...)` constructs protected V1 outputs. Script payment
+credentials, inline datums, and reference scripts remain authenticated through
+the canonical output encoding and are validated at the same boundaries as
+ordinary outputs.
 
 ## Runnable Examples
 
 See [examples/usage.ts](./examples/usage.ts) for runnable in-memory examples
 covering balanced transfers, provider switching, UTxO overrides, observer
-validators, imports, composition, local chaining, signing, submission, status,
-safe-result errors, Effect errors, and protected outputs.
+construction, imports, composition, local chaining, signing, submission, status,
+safe-result errors, and Effect errors.
