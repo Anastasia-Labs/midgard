@@ -37,7 +37,7 @@ import { createLibp2p, type Libp2p } from "libp2p";
 import type { MgNodeProjectionStore } from "../projection/store.js";
 
 export type MgNodePeerServerOptions = Readonly<{
-  /** Deployment fingerprint (64 hex chars). */
+  /** Deployment fingerprint: the hub oracle policy id (56 hex chars). */
   deploymentFingerprint: string;
   /** Listen multiaddrs (e.g. `["/ip4/127.0.0.1/tcp/0"]`). */
   listenMultiaddrs: readonly string[];

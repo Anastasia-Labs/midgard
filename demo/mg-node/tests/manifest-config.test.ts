@@ -79,7 +79,6 @@ describe("buildMgNodeConfigFromManifest", () => {
     writeFileSync(
       daManifestPath,
       JSON.stringify({
-        deployment: { fingerprint: hash28("01") },
         public_retained_da: {
           peer_id: "12D3KooWExample",
           announce_multiaddrs: ["/ip4/127.0.0.1/tcp/7100/p2p/12D3KooWExample"],
