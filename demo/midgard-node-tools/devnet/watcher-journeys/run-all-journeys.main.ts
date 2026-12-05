@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
@@ -7,11 +6,7 @@ import { buildFixtureTransaction } from "@al-ft/midgard-fault-proofs/test-suppor
 import { retainedTransactionFixture } from "@al-ft/midgard-fault-proofs/test-support/retained-transaction";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 
-import {
-  journeyFamilyDirectory,
-  readJourneyArtifact,
-  writeJourneyArtifact,
-} from "./artifacts.js";
+import { journeyFamilyDirectory, readJourneyArtifact } from "./artifacts.js";
 import { selectJourneyFixtures } from "./catalogue.js";
 import { selectJourneyDeploymentSource } from "./deployment-source.js";
 import { spendsOwnerOutput } from "./family-owner-requirement.js";
@@ -154,7 +149,13 @@ const main = async (): Promise<void> => {
       });
     }
 
-    const prepareBeforeFamily = async (fixture: JourneyFixture) => {
+    const prepareBeforeFamily = async (
+      fixture: JourneyFixture,
+      familyDirectory = journeyFamilyDirectory(
+        session.context.runDirectory,
+        fixture.category,
+      ),
+    ) => {
       await session.familyUnwound();
       const onStage = (name: string) =>
         console.info(`Before ${fixture.category}: ${name}`);
@@ -166,10 +167,7 @@ const main = async (): Promise<void> => {
         return;
       }
       await verifiedPredecessorBeforeFamily({
-        familyDirectory: journeyFamilyDirectory(
-          session.context.runDirectory,
-          fixture.category,
-        ),
+        familyDirectory,
         isClosed: session.isClosed,
         close: session.close,
         checkPredecessor: async ({ heal }) => {
@@ -219,34 +217,16 @@ const main = async (): Promise<void> => {
         !(await isCompletedForDeployment(forcedResultPath, hubOraclePolicyId))
       ) {
         const forcedFixture = buildInvalidMarkedValidFixture();
-        await prepareBeforeFamily(forcedFixture);
-        // Run the forced invalid-marked-valid drill under an isolated work
-        // subdirectory and persist its result alongside the catalogue families.
-        const zeroInputDir = journeyFamilyDirectory(
-          session.context.runDirectory,
-          "zeroInput",
-        );
-        const savedZeroInputResult = existsSync(
-          join(zeroInputDir, "result.json"),
-        )
-          ? await readJourneyArtifact(join(zeroInputDir, "result.json"))
-          : undefined;
+        await prepareBeforeFamily(forcedFixture, forcedDir);
         await runAutonomousWatcherJourney(
           session.context.runDirectory,
           forcedFixture,
-          { session, waitForAnchors: true },
+          {
+            session,
+            waitForAnchors: true,
+            directoryName: FORCED_INVALID_MARKED_VALID_DIR,
+          },
         );
-        const forcedResult = await readJourneyArtifact(
-          join(zeroInputDir, "result.json"),
-        );
-        await mkdir(forcedDir, { recursive: true, mode: 0o700 });
-        await writeJourneyArtifact(forcedResultPath, forcedResult);
-        if (savedZeroInputResult !== undefined) {
-          await writeJourneyArtifact(
-            join(zeroInputDir, "result.json"),
-            savedZeroInputResult,
-          );
-        }
       }
     }
   } finally {

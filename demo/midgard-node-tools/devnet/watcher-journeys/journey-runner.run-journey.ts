@@ -48,7 +48,10 @@ export const runJourney = async (
   await session.assertHealthy();
   const { deployment, provider } = context;
   const category = execution.fixture.category;
-  const directory = journeyFamilyDirectory(context.runDirectory, category);
+  const directory =
+    execution.directoryName === undefined
+      ? journeyFamilyDirectory(context.runDirectory, category)
+      : join(context.runDirectory, "work/journeys", execution.directoryName);
   const runtimeDirectory = join(context.runDirectory, "work/journeys/runtime");
   await Promise.all([
     mkdir(directory, { recursive: true, mode: 0o700 }),

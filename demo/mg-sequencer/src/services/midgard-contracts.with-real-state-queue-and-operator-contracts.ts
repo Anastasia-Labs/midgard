@@ -56,53 +56,63 @@ export const withRealStateQueueAndOperatorContracts = (
       normalizedOneShotOutRef,
     );
 
-    const committeeContracts =
+    const daContracts =
       deploymentParameters.daScheme === "celestia-v1"
-        ? undefined
-        : yield* Effect.gen(function* () {
-            const availabilityParameters =
-              deploymentParameters.availabilityChallengeParameters;
-            const daParamsGovernorInitOutRef =
-              yield* normalizeHubOracleOneShotOutRef(
-                deploymentParameters.daParamsGovernorInitOutRef ??
-                  normalizedOneShotOutRef,
-              );
-            const daParamsMaxCommitteeSize =
-              deploymentParameters.daParamsMaxCommitteeSize ?? 256;
-            const daParamsMaxOwnerCount =
-              deploymentParameters.daParamsMaxOwnerCount ?? 16;
+        ? ({
+            daScheme: "celestia-v1",
+            celestiaAuthorityKeyHash:
+              deploymentParameters.celestiaAuthorityKeyHash,
+          } as const)
+        : {
+            daScheme: "committee-v1" as const,
+            ...(yield* Effect.gen(function* () {
+              const availabilityParameters =
+                deploymentParameters.availabilityChallengeParameters;
+              const daParamsGovernorInitOutRef =
+                yield* normalizeHubOracleOneShotOutRef(
+                  deploymentParameters.daParamsGovernorInitOutRef ??
+                    normalizedOneShotOutRef,
+                );
+              const daParamsMaxCommitteeSize =
+                deploymentParameters.daParamsMaxCommitteeSize ?? 256;
+              const daParamsMaxOwnerCount =
+                deploymentParameters.daParamsMaxOwnerCount ?? 16;
 
-            // Build order: DA params governor -> DA bond pool -> availability
-            // challenge -> correction lock -> DA verifier. Each takes
-            // parameters only from contracts built before it.
-            const daParamsGovernor = yield* buildRealDaParamsGovernorValidator(
-              network,
-              daParamsGovernorInitOutRef,
-              daParamsMaxCommitteeSize,
-              daParamsMaxOwnerCount,
-            );
-            const daBondPool = yield* buildRealDaBondPoolValidator(
-              network,
-              normalizedOneShotOutRef,
-              realHubOracle.policyId,
-              daParamsGovernor.policyId,
-              availabilityParameters,
-            );
-            const availabilityChallenge =
-              yield* buildRealAvailabilityChallengeValidator(
+              // Build order: DA params governor -> DA bond pool -> availability
+              // challenge -> correction lock -> DA verifier. Each takes
+              // parameters only from contracts built before it.
+              const daParamsGovernor =
+                yield* buildRealDaParamsGovernorValidator(
+                  network,
+                  daParamsGovernorInitOutRef,
+                  daParamsMaxCommitteeSize,
+                  daParamsMaxOwnerCount,
+                );
+              const daBondPool = yield* buildRealDaBondPoolValidator(
                 network,
+                normalizedOneShotOutRef,
                 realHubOracle.policyId,
-                deploymentParameters.referenceScriptAuth.policyId,
-                daBondPool.policyId,
+                daParamsGovernor.policyId,
                 availabilityParameters,
               );
-            return {
-              daParamsGovernor,
-              daBondPool,
-              availabilityChallenge,
-              availabilityParameters,
-            };
-          });
+              const availabilityChallenge =
+                yield* buildRealAvailabilityChallengeValidator(
+                  network,
+                  realHubOracle.policyId,
+                  deploymentParameters.referenceScriptAuth.policyId,
+                  daBondPool.policyId,
+                  availabilityParameters,
+                );
+              return {
+                daParamsGovernor,
+                daBondPool,
+                availabilityChallenge,
+                availabilityParameters,
+              };
+            })),
+          };
+    const committeeContracts =
+      daContracts.daScheme === "committee-v1" ? daContracts : undefined;
 
     const disputeBondLovelace =
       deploymentParameters.daScheme === "celestia-v1"
@@ -206,20 +216,19 @@ export const withRealStateQueueAndOperatorContracts = (
       hubOracle: realHubOracle,
     });
     const realDaVerifier = yield* buildRealDaVerifierValidator(
-      deploymentParameters.daScheme === "celestia-v1"
+      daContracts.daScheme === "celestia-v1"
         ? {
             daScheme: "celestia-v1",
-            celestiaAuthorityKeyHash:
-              deploymentParameters.celestiaAuthorityKeyHash,
+            celestiaAuthorityKeyHash: daContracts.celestiaAuthorityKeyHash,
           }
         : {
             daScheme: "committee-v1",
             contracts: {
-              daParamsGovernor: committeeContracts!.daParamsGovernor,
+              daParamsGovernor: daContracts.daParamsGovernor,
               hubOracle: realHubOracle,
-              daBondPool: committeeContracts!.daBondPool,
+              daBondPool: daContracts.daBondPool,
             },
-            availabilityParameters: committeeContracts!.availabilityParameters,
+            availabilityParameters: daContracts.availabilityParameters,
           },
     );
     const realStateQueue = yield* buildRealStateQueueValidator(

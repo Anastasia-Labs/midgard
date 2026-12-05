@@ -26,6 +26,20 @@ export const normalizeHeaderHash = (headerHash: string): string => {
   return lowered;
 };
 
+export const normalizeOptionalAuthorityKeyHash = (
+  authorityKeyHash: string | undefined,
+): string | undefined => {
+  if (authorityKeyHash === undefined) return undefined;
+  const normalized = authorityKeyHash.trim().toLowerCase();
+  if (!HASH_28_HEX.test(normalized)) {
+    throw new DaError(
+      "config",
+      `Celestia authorityKeyHash must be 28-byte (56-hex) PKH, got "${authorityKeyHash}"`,
+    );
+  }
+  return normalized;
+};
+
 /**
  * Extract the blake2b-224 header hash directly from canonical inner `DaPayloadV1`
  * Plutus Data CBOR (`Constr(0, [version=1, Constr(0, [header_hash, header, ...])])`),

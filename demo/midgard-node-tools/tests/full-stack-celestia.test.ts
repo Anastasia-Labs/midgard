@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
 import { join } from "node:path";
 
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
@@ -25,6 +24,11 @@ import { loadStackConfig, parseStackConfig } from "../src/full-stack/config.js";
 import { stackPaths } from "../src/full-stack/deployment.js";
 import { stackIntentDigest } from "../src/full-stack/preflight.js";
 import { verifyPublicDa } from "../src/full-stack/public-da.js";
+import { assertPublicNodeEnvFile } from "../src/full-stack/public-node.js";
+import {
+  publicNodeEnvironment,
+  writePublicNodeConfig,
+} from "../src/full-stack/public-runtime.js";
 import { stackIsReady } from "../src/full-stack/readiness.js";
 import { prepareStackRelease } from "../src/full-stack/release.js";
 import {
@@ -42,6 +46,7 @@ import {
   finalizedCelestiaManifest,
   mockWatcherCompose,
   removeCelestiaStackFixtures,
+  startMockStackReadinessServer,
   testBlockEnvelope,
   writeTokenFile,
 } from "./full-stack-celestia.fixtures.js";
@@ -164,6 +169,13 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
     expect(() => checkCelestiaStackEnvironment(publicCfg, inlineEnv)).toThrow(
       "Keep Celestia auth tokens in 0600 files",
     );
+    expect(() =>
+      assertPublicNodeEnvFile(
+        publicCfg.envFile,
+        { MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: "seed" },
+        "public.nodeConfigFile",
+      ),
+    ).toThrow("Keep MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE");
   });
 
   it("binds namespace/bond in stackIntentDigest while allowing RPC/token rotation via runtimeInputDigest", async () => {
@@ -305,42 +317,37 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
     });
 
     let nodeStarted = false;
-    const httpServer = createServer((req, res) => {
-      if (req.url === "/readyz") {
-        res.statusCode = nodeStarted ? 200 : 503;
-        res.end(
-          JSON.stringify(
-            nodeStarted
-              ? { ready: true, reasons: [], settlement: { state: "waiting" } }
-              : { ready: false },
-          ),
-        );
-        return;
-      }
-      res.statusCode = req.url === "/v1/status" ? 200 : 404;
-      res.end(
-        JSON.stringify({
-          liveness: "live",
-          readiness: "ready",
-          readinessReasons: [],
-          hubOraclePolicyId,
-          launchScope: { complete: true },
-        }),
-      );
-    });
+    const { server: httpServer, url: servicesUrl } =
+      await startMockStackReadinessServer(hubOraclePolicyId, () => nodeStarted);
     httpServers.push(httpServer);
-    await new Promise<void>((resolve) =>
-      httpServer.listen(0, "127.0.0.1", resolve),
-    );
-    const servicesUrl = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
     fx.config.endpoint = servicesUrl;
 
     const processes = new RecordingProcesses(fx.config, {
       ...fx.env,
       ...DEPLOYED_FOLLOWER_INPUTS,
     });
-    await mkdir(join(fx.config.runDirectory, "services"), { recursive: true });
+    const servicesDir = join(fx.config.runDirectory, "services");
+    await mkdir(servicesDir, { recursive: true });
     await writeFile(stackPaths(processes).manifest, JSON.stringify(manifest));
+
+    // On a public celestia-v1 stack, MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE goes
+    // only into the 0600 mounted node-config.json and is stripped from plain node.env.
+    processes.env.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE = "authority seed";
+    await writePublicNodeConfig(processes, servicesDir);
+    expect(
+      (
+        JSON.parse(
+          await readFile(join(servicesDir, "node-config.json"), "utf8"),
+        ) as Record<string, string>
+      ).MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE,
+    ).toBe("authority seed");
+    expect(
+      "MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE" in
+        (await publicNodeEnvironment(processes, {
+          MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: "authority seed",
+        })),
+    ).toBe(false);
+    delete processes.env.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE;
     await writeFile(
       join(fx.config.runDirectory, "runtime.json"),
       JSON.stringify({

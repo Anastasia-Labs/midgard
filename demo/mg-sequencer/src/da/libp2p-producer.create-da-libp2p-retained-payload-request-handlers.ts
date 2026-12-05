@@ -51,6 +51,77 @@ export type DaRetainedPayloadHandlerConfig = Pick<
   | "requestTimeoutMs"
 >;
 
+const wrapFramedStreamHandler = (
+  manifest: Pick<
+    DaRetainedPayloadHandlerConfig,
+    "maxPayloadBytes" | "requestTimeoutMs"
+  >,
+  handle: (requestCbor: Uint8Array) => Promise<Buffer>,
+): DaProducerStreamHandler => {
+  return async (stream) => {
+    const requestCbor = await withTimeout(
+      readSingleDaStreamFrame(stream, {
+        maxFrameBytes: manifest.maxPayloadBytes,
+      }),
+      manifest.requestTimeoutMs,
+    ).catch((error: unknown) => {
+      stream.abort?.(error instanceof Error ? error : new Error(String(error)));
+      throw error;
+    });
+    const responseCbor = await handle(requestCbor);
+    await writeDaStreamFrame(stream, responseCbor, {
+      maxFrameBytes: manifest.maxPayloadBytes,
+      close: true,
+    });
+  };
+};
+
+/**
+ * DA-agnostic `ledger-snapshot` stream handler entry, mounted alone on
+ * non-committee deployments (`celestia-v1`) without exposing committee
+ * retained-payload protocols or allocating a chunk transfer cache.
+ */
+export const createLedgerSnapshotRequestHandler = ({
+  manifest,
+  ledgerEntries,
+}: {
+  readonly manifest: Pick<
+    DaRetainedPayloadHandlerConfig,
+    | "deploymentFingerprint"
+    | "maxPayloadBytes"
+    | "maxInlineResponseBytes"
+    | "requestTimeoutMs"
+  >;
+  readonly ledgerEntries: DaLedgerSnapshotLookup;
+}): readonly [string, DaProducerStreamHandler] => {
+  const deploymentFingerprint = daDeploymentFingerprintFromHex(
+    manifest.deploymentFingerprint,
+  );
+  const protocolId = daRequestResponseProtocolId(
+    manifest.deploymentFingerprint,
+    DaRequestResponseProtocol.ledgerSnapshot,
+  );
+  return [
+    protocolId,
+    wrapFramedStreamHandler(manifest, async (requestCbor) => {
+      const request = decodeRetainedPayloadRequest(
+        () => decodeDaLedgerSnapshotRequestCbor(requestCbor),
+        "ledger-snapshot request",
+      );
+      if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
+        return encodeDaLedgerSnapshotResponseCbor({ status: "rejected" });
+      }
+      return encodeDaLedgerSnapshotResponseCbor(
+        await ledgerSnapshotResponse(
+          ledgerEntries,
+          request,
+          manifest.maxInlineResponseBytes,
+        ),
+      );
+    }),
+  ];
+};
+
 /**
  * The stream handlers of the retained-payload protocols, and of
  * `ledger-snapshot` when `ledgerEntries` is given.
@@ -82,28 +153,10 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
     protocol: DaRequestResponseProtocol,
     handle: (requestCbor: Uint8Array) => Promise<Buffer>,
   ): void => {
-    const protocolId = daRequestResponseProtocolId(
-      manifest.deploymentFingerprint,
-      protocol,
+    handlerMap.set(
+      daRequestResponseProtocolId(manifest.deploymentFingerprint, protocol),
+      wrapFramedStreamHandler(manifest, handle),
     );
-    handlerMap.set(protocolId, async (stream) => {
-      const requestCbor = await withTimeout(
-        readSingleDaStreamFrame(stream, {
-          maxFrameBytes: manifest.maxPayloadBytes,
-        }),
-        manifest.requestTimeoutMs,
-      ).catch((error: unknown) => {
-        stream.abort?.(
-          error instanceof Error ? error : new Error(String(error)),
-        );
-        throw error;
-      });
-      const responseCbor = await handle(requestCbor);
-      await writeDaStreamFrame(stream, responseCbor, {
-        maxFrameBytes: manifest.maxPayloadBytes,
-        close: true,
-      });
-    });
   };
 
   const resolveRow = async (
@@ -300,26 +353,13 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
     },
   );
 
-  if (ledgerEntries !== undefined)
-    addHandler(
-      DaRequestResponseProtocol.ledgerSnapshot,
-      async (requestCbor) => {
-        const request = decodeRetainedPayloadRequest(
-          () => decodeDaLedgerSnapshotRequestCbor(requestCbor),
-          "ledger-snapshot request",
-        );
-        if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
-          return encodeDaLedgerSnapshotResponseCbor({ status: "rejected" });
-        }
-        return encodeDaLedgerSnapshotResponseCbor(
-          await ledgerSnapshotResponse(
-            ledgerEntries,
-            request,
-            manifest.maxInlineResponseBytes,
-          ),
-        );
-      },
-    );
+  if (ledgerEntries !== undefined) {
+    const [protocolId, handler] = createLedgerSnapshotRequestHandler({
+      manifest,
+      ledgerEntries,
+    });
+    handlerMap.set(protocolId, handler);
+  }
 
   return handlerMap;
 };

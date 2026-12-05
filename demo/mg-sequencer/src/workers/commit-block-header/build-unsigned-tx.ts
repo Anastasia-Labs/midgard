@@ -42,9 +42,9 @@ import {
   type CommitBuildResult,
   commitSubmitDeferError,
   commitSubmitDeferMessage,
-  coSignCommitExtraSigners,
   type PrepareDaCommitProofFn,
 } from "./build-unsigned-tx.types.js";
+import { coSignCommitExtraSigners } from "./co-sign-extra-signers.js";
 import {
   getLatestBlockDatumEndTime,
   hashBlockHeaderLocal,

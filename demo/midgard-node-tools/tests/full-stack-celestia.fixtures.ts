@@ -8,6 +8,8 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -317,4 +319,39 @@ export async function testBlockEnvelope() {
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const envelope = await makeBlockPayloadEnvelope(header, headerHash);
   return { headerHash, envelope };
+}
+
+export async function startMockStackReadinessServer(
+  hubOraclePolicyId: string,
+  isNodeStarted: () => boolean,
+): Promise<{ readonly server: Server; readonly url: string }> {
+  const server = createServer((req, res) => {
+    if (req.url === "/readyz") {
+      const started = isNodeStarted();
+      res.statusCode = started ? 200 : 503;
+      res.end(
+        JSON.stringify(
+          started
+            ? { ready: true, reasons: [], settlement: { state: "waiting" } }
+            : { ready: false },
+        ),
+      );
+      return;
+    }
+    res.statusCode = req.url === "/v1/status" ? 200 : 404;
+    res.end(
+      JSON.stringify({
+        liveness: "live",
+        readiness: "ready",
+        readinessReasons: [],
+        hubOraclePolicyId,
+        launchScope: { complete: true },
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    server,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  };
 }

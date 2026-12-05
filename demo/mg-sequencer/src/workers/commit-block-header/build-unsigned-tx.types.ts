@@ -1,15 +1,9 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import {
-  type Network,
-  paymentCredentialOf,
-  type TxSignBuilder,
-  walletFromSeed,
-} from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import type { Effect } from "effect";
 
 import {
   type NoInlineSubmitDefer,
-  TxSignError,
+  type TxSignError,
   TxSubmitError,
 } from "../../transactions/utils.await-required-output-visibility.js";
 import type { CommitTimingDueWork } from "../utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
@@ -69,49 +63,3 @@ export type PrepareDaCommitProofFn<E = never, R = never> = (input: {
   E,
   R
 >;
-
-/** Co-signs `txBuilder` with `celestiaAuthoritySeedPhrase` for any extra required signers distinct from `operatorKeyHash`. */
-export const coSignCommitExtraSigners = ({
-  txBuilder,
-  extraRequiredSigners,
-  operatorKeyHash,
-  network,
-  celestiaAuthoritySeedPhrase,
-}: {
-  readonly txBuilder: TxSignBuilder;
-  readonly extraRequiredSigners?: readonly string[];
-  readonly operatorKeyHash: string;
-  readonly network: Network;
-  readonly celestiaAuthoritySeedPhrase?: string;
-}): Effect.Effect<void, TxSignError> => {
-  const extraSigners = (extraRequiredSigners ?? []).filter(
-    (keyHash) => keyHash !== operatorKeyHash,
-  );
-  if (extraSigners.length === 0) return Effect.void;
-  return Effect.try({
-    try: () => {
-      const seed = (celestiaAuthoritySeedPhrase ?? "").trim();
-      if (seed.length === 0) {
-        throw new Error(
-          `Commit requires celestia_authority signature(s) [${extraSigners.join(", ")}] distinct from operator ${operatorKeyHash}; set MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE`,
-        );
-      }
-      const wallet = walletFromSeed(seed, { network });
-      const hash = paymentCredentialOf(wallet.address).hash.toLowerCase();
-      for (const required of extraSigners) {
-        if (required !== hash) {
-          throw new Error(
-            `MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE derives ${hash}, not required celestia_authority ${required}`,
-          );
-        }
-      }
-      txBuilder.sign.withPrivateKey(wallet.paymentKey);
-    },
-    catch: (cause) =>
-      new TxSignError({
-        message: `Failed to co-sign commit tx with celestia_authority: ${String(cause)}`,
-        cause,
-        txHash: txBuilder.toHash(),
-      }),
-  });
-};

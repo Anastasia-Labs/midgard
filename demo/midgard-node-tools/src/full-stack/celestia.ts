@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
@@ -69,6 +70,27 @@ export const requireCommitteeDa = (
 };
 
 const CELESTIA_AUTHORITY_HEX_REGEX = /^[0-9a-f]{56}$/u;
+const AUTHORITY_SEED_HASH_CACHE_LIMIT = 16;
+const authoritySeedKeyHashes = new Map<string, string>();
+
+const deriveAuthorityKeyHashFromSeed = (seed: string): string => {
+  const key = createHash("sha256").update(seed).digest("hex");
+  const cached = authoritySeedKeyHashes.get(key);
+  if (cached !== undefined) return cached;
+  if (!validateMnemonic(seed)) {
+    throw new Error(
+      `Invalid wallet mnemonic in MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE`,
+    );
+  }
+  const derived = paymentCredentialOf(
+    walletFromSeed(seed, { network: "Preprod" }).address,
+  ).hash.toLowerCase();
+  if (authoritySeedKeyHashes.size >= AUTHORITY_SEED_HASH_CACHE_LIMIT) {
+    authoritySeedKeyHashes.clear();
+  }
+  authoritySeedKeyHashes.set(key, derived);
+  return derived;
+};
 
 /** Resolves and validates the 28-byte Cardano PKH for `da_verifier.celestia.withdraw`. */
 export function resolveCelestiaAuthorityKeyHash(
@@ -87,14 +109,7 @@ export function resolveCelestiaAuthorityKeyHash(
     }
   }
   if (rawSeed.length > 0) {
-    if (!validateMnemonic(rawSeed)) {
-      throw new Error(
-        `Invalid wallet mnemonic in MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE`,
-      );
-    }
-    const derived = paymentCredentialOf(
-      walletFromSeed(rawSeed, { network: "Preprod" }).address,
-    ).hash.toLowerCase();
+    const derived = deriveAuthorityKeyHashFromSeed(rawSeed);
     if (hash.length > 0 && hash !== derived) {
       throw new Error(
         `MIDGARD_CELESTIA_AUTHORITY_KEY_HASH (${hash}) does not match MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE (${derived})`,
