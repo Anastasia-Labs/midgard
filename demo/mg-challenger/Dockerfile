@@ -64,7 +64,7 @@ COPY midgard-user-cli/package.json ./midgard-user-cli/package.json
 COPY midgard-validation/package.json ./midgard-validation/package.json
 COPY mg-challenger/package.json ./mg-challenger/package.json
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-  pnpm install --frozen-lockfile --filter mg-challenger...
+  pnpm install --frozen-lockfile --filter . --filter mg-challenger...
 
 # This isolated image owns its copied source and output tree. Use the same
 # compiler recipes directly; shared-checkout leases and Git receipts belong to
@@ -105,6 +105,7 @@ FROM build AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
+COPY --from=release-source /demo/flake.lock /workspace/demo/flake.lock
 COPY --from=release-source /demo/scripts /workspace/demo/scripts
 COPY --from=release-source /onchain/aiken /workspace/onchain/aiken
 COPY --from=release-source /scripts/lib/aiken.mjs /workspace/scripts/lib/aiken.mjs
@@ -133,7 +134,8 @@ LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 WORKDIR /app
 RUN groupadd --gid 10001 midgard \
   && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /app/release
+  && mkdir -p /app/release /var/lib/midgard-watcher \
+  && chown 10001:10001 /var/lib/midgard-watcher
 COPY --from=public-build /prod/public-mg-challenger ./
 COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport

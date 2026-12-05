@@ -6,7 +6,7 @@ import { isPublicDaPeerHostname } from "mg-challenger";
 
 /** A production profile's public node inputs, the stack configuration's `public` section. */
 export type PublicStackInputs = {
-  /** Private file (0600, YAML or JSON) holding exactly the node's six secrets. */
+  /** Private file (0600, YAML or JSON) holding exactly the node's five secrets. */
   nodeConfigFile: string;
   /** Certificate, private key (0600) and issuing CA for the public origin. */
   tlsCertFile: string;

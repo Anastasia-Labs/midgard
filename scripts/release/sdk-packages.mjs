@@ -255,7 +255,10 @@ export const packedManifestProblems = (
         const dependency = path.startsWith("@")
           ? `${scopeOrName}/${name}`
           : scopeOrName;
-        if (manifest.dependencies?.[dependency] === undefined)
+        if (
+          manifest.dependencies?.[dependency] === undefined &&
+          manifest.optionalDependencies?.[dependency] === undefined
+        )
           problems.push(`imports ${specifier} -> ${path} is not a dependency`);
       } else if (!shipped.has(stripDot(path)))
         problems.push(`imports ${specifier} -> ${path} is not in the tarball`);
@@ -679,10 +682,33 @@ export const browserBundleProblems = (
   );
 };
 
+const selectedDeploymentProfile = (root) => {
+  const generatedPath = join(
+    root,
+    "demo/midgard-core/src/generated-deployment-profiles.ts",
+  );
+  if (!existsSync(generatedPath)) return undefined;
+  return readFileSync(generatedPath, "utf8").match(
+    /SELECTED_DEPLOYMENT_PROFILE\s*=\s*DEPLOYMENT_PROFILES\[\s*"([^"]+)"\s*\]/u,
+  )?.[1];
+};
+
 /** Packs, extracts and checks the publish set into the new `output` directory. */
-export const checkPublishSet = ({ root, output, types = true }) => {
+export const checkPublishSet = ({
+  root,
+  output,
+  types = true,
+  expectedProfile,
+}) => {
   if (existsSync(output))
     throw new Error("Output directory must be new; refusing overwrite");
+  const currentProfile = selectedDeploymentProfile(root);
+  const profileProblems =
+    expectedProfile !== undefined && currentProfile !== expectedProfile
+      ? [
+          `selected deployment profile is ${currentProfile ?? "unknown"}; expected ${expectedProfile} (run \`node demo/scripts/deployment-profiles.mjs generate ${expectedProfile}\` and rebuild before packing)`,
+        ]
+      : [];
   const tarballs = join(output, "tarballs");
   const installRoot = join(output, "install");
   const installModules = join(installRoot, "node_modules");
@@ -744,7 +770,11 @@ export const checkPublishSet = ({ root, output, types = true }) => {
     };
   });
   for (const pkg of packages)
-    for (const field of ["dependencies", "peerDependencies"])
+    for (const field of [
+      "dependencies",
+      "peerDependencies",
+      "optionalDependencies",
+    ])
       for (const dependency of Object.keys(pkg.manifest[field] ?? {}))
         if (!publishNames.has(dependency) && !dependency.startsWith("@al-ft/"))
           linkDependency(
@@ -770,12 +800,17 @@ export const checkPublishSet = ({ root, output, types = true }) => {
     sourceDirty:
       run(["git", "-C", root, "status", "--porcelain", "--", "demo"]).trim() !==
       "",
+    ...(currentProfile === undefined
+      ? {}
+      : { selectedDeploymentProfile: currentProfile }),
     status:
       packages.every((pkg) => pkg.problems.length === 0) &&
+      profileProblems.length === 0 &&
       typeProblems.length === 0 &&
       browserProblems.length === 0
         ? "passed"
         : "failed",
+    ...(profileProblems.length === 0 ? {} : { profileProblems }),
     packages: packages.map(
       ({ manifest: _manifest, packageDir: _packageDir, ...pkg }) => pkg,
     ),
@@ -797,12 +832,19 @@ export const checkPublishSet = ({ root, output, types = true }) => {
 
 export const parseArguments = (args) => {
   const usage =
-    "Usage: sdk-packages.mjs --root REPOSITORY --output NEW_DIRECTORY [--skip-types]";
+    "Usage: sdk-packages.mjs --root REPOSITORY --output NEW_DIRECTORY [--expected-profile PROFILE] [--skip-types]";
   const values = { types: true };
   for (let index = 0; index < args.length; index += 1) {
     const key = args[index];
     if (key === "--skip-types") values.types = false;
     else if (
+      key === "--expected-profile" &&
+      args[index + 1] !== undefined &&
+      !args[index + 1].startsWith("--")
+    ) {
+      values.expectedProfile = args[index + 1];
+      index += 1;
+    } else if (
       (key === "--root" || key === "--output") &&
       args[index + 1] !== undefined &&
       !args[index + 1].startsWith("--")
@@ -823,6 +865,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`${pkg.name}@${pkg.version} ${pkg.sha256} ${pkg.tarball}`);
       for (const problem of pkg.problems) console.log(`  problem: ${problem}`);
     }
+    for (const problem of report.profileProblems ?? [])
+      console.log(`  problem: ${problem}`);
     for (const problem of report.types.problems ?? [])
       console.log(`  ${problem}`);
     for (const problem of report.browser?.problems ?? [])

@@ -13,6 +13,8 @@ export type StackRunInputs = {
   readonly payoutPolicyId: string;
   /** The node endpoint the stack configuration binds. */
   readonly endpoint: string;
+  /** Public HTTPS TLS trust material when the stack serves over TLS. */
+  readonly nodeTls?: { readonly caFile: string; readonly servername: string };
   /** The environment the stack gives its host node commands. */
   readonly nodeEnvironment: Readonly<Record<string, string>>;
 };
@@ -20,7 +22,7 @@ export type StackRunInputs = {
 /**
  * Loads a stack configuration the way `e2e-stack --check` does, which reads
  * and runs nothing that changes state. The configuration refuses anything but
- * Preprod with local Kupmios and no provider failover.
+ * a supported profile with local Kupmios and no provider failover.
  */
 export async function loadStackRunInputs(
   configPath: string,
@@ -32,6 +34,7 @@ export async function loadStackRunInputs(
     { loadStackConfig },
     { StackProcesses },
     { readJsonIfPresent },
+    { stackNodeTls },
     deployment,
     runtime,
     { journeySteps },
@@ -39,6 +42,7 @@ export async function loadStackRunInputs(
     import("../full-stack/config.js"),
     import("../full-stack/process.js"),
     import("../full-stack/journal.js"),
+    import("../full-stack/node-tls.js"),
     import("../full-stack/deployment.js"),
     import("../full-stack/runtime.js"),
     import("../full-stack/journey.js"),
@@ -59,8 +63,10 @@ export async function loadStackRunInputs(
   const stepIds = [
     ...deployment.deploymentSteps(processes),
     ...runtime.runtimeSteps(processes),
+    deployment.operatorStep(processes),
     ...journeySteps(processes),
   ].map((step) => step.id);
+  const nodeTls = stackNodeTls(config, env);
   await deployment.restoreDeploymentEnvironment(processes);
   runtime.restoreRuntimeEnvironment(processes);
   return {
@@ -75,6 +81,7 @@ export async function loadStackRunInputs(
     },
     payoutPolicyId: contracts.payoutMint.scriptHash,
     endpoint: config.endpoint,
+    ...(nodeTls === undefined ? {} : { nodeTls }),
     // As StackProcesses.node: the stack's own database on its host port.
     nodeEnvironment: {
       ...processes.env,

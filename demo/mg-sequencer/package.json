@@ -1,6 +1,7 @@
 {
   "name": "mg-sequencer",
   "version": "1.0.0",
+  "private": true,
   "description": "Midgard sequencer (mg-sequencer): L2 transaction admission, block production, DA publication, and L1 commit/merge/defense runtime",
   "main": "dist/index.js",
   "type": "module",
@@ -62,7 +63,7 @@
     "anastasia-labs"
   ],
   "author": "Anastasia Labs",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",
     "@al-ft/l1-node-transport": "workspace:*",
@@ -110,9 +111,7 @@
     "level": "^10.0.0",
     "libp2p": "3.3.4",
     "libsodium-wrappers-sumo": "0.7.15",
-    "rimraf": "^6.0.1",
-    "undici": "^7.25.0",
-    "vitest": "^5.0.3"
+    "undici": "^7.25.0"
   },
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
@@ -124,9 +123,11 @@
     "fast-check": "^4.5.3",
     "midgard-node-tools": "workspace:*",
     "prettier": "^3.5.2",
+    "rimraf": "^6.0.1",
     "tsup": "^8.4.0",
     "typescript": "^5.7.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^5.0.3"
   },
   "engines": {
     "node": ">=22.16.0"

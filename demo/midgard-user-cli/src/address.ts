@@ -31,13 +31,14 @@ const resolveNetwork = async (
   options: Pick<AddressOptions, "network" | "manifest">,
   deps: UserCliDeps,
 ): Promise<Network> => {
+  const manifestPath = options.manifest ?? deps.env.MIDGARD_DEPLOYMENT_MANIFEST;
   const explicitNetwork =
     options.network === undefined
       ? undefined
       : parseNetwork(options.network, "--network");
   if (explicitNetwork !== undefined) {
-    if (options.manifest !== undefined) {
-      const deployment = await loadUserDeployment(options.manifest);
+    if (manifestPath !== undefined) {
+      const deployment = await loadUserDeployment(manifestPath);
       if (deployment.network !== explicitNetwork)
         refuse(
           `--network ${explicitNetwork} does not match manifest network ${deployment.network}.`,
@@ -45,11 +46,12 @@ const resolveNetwork = async (
     }
     return explicitNetwork;
   }
-  const manifestPath = options.manifest ?? deps.env.MIDGARD_DEPLOYMENT_MANIFEST;
   if (manifestPath !== undefined)
     return (await loadUserDeployment(manifestPath)).network;
+  if (deps.env.NETWORK !== undefined)
+    return parseNetwork(deps.env.NETWORK, "NETWORK");
   return refuse(
-    "Give --network <Mainnet|Preprod|Preview|Custom> or --manifest <path> (or MIDGARD_DEPLOYMENT_MANIFEST).",
+    "Give --network <Mainnet|Preprod|Preview|Custom> (or NETWORK) or --manifest <path> (or MIDGARD_DEPLOYMENT_MANIFEST).",
   );
 };
 

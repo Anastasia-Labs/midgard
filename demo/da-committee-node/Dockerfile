@@ -48,7 +48,7 @@ COPY midgard-test-support/package.json ./midgard-test-support/package.json
 COPY midgard-user-cli/package.json ./midgard-user-cli/package.json
 COPY midgard-validation/package.json ./midgard-validation/package.json
 COPY mg-challenger/package.json ./mg-challenger/package.json
-RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter da-committee-node...
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter . --filter da-committee-node...
 COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs
 COPY l1-node-transport ./l1-node-transport
@@ -70,6 +70,7 @@ FROM build AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
+COPY --from=release-source /demo/flake.lock /workspace/demo/flake.lock
 COPY --from=release-source /demo/scripts /workspace/demo/scripts
 COPY --from=release-source /onchain/aiken /workspace/onchain/aiken
 COPY --from=release-source /scripts/lib/aiken.mjs /workspace/scripts/lib/aiken.mjs

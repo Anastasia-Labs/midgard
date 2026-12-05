@@ -74,8 +74,8 @@ export const saveUserContext = (
 };
 
 /**
- * Applies saved context defaults to a command's parsed CLI options without
- * overriding explicit flags or environment variables already read downstream.
+ * Applies environment fallbacks and saved context defaults to a command's
+ * parsed CLI options with precedence: explicit CLI flag > env var > saved context.
  */
 export const applyContextDefaults = <T extends Record<string, unknown>>(
   options: T,
@@ -83,31 +83,50 @@ export const applyContextDefaults = <T extends Record<string, unknown>>(
   explicitContextPath?: string,
 ): T => {
   const { context } = loadUserContext(deps, explicitContextPath);
-  if (context === undefined) return options;
   const result: Record<string, unknown> = { ...options };
-  const setIfMissing = (
+  const setFromEnvOrContext = (
     key: keyof Omit<UserContextConfig, "version">,
-    envVar?: string,
+    envVar: string,
+  ) => {
+    if (result[key] !== undefined) return;
+    const fromEnv = deps.env[envVar];
+    if (fromEnv !== undefined && fromEnv.length > 0) {
+      result[key] = fromEnv;
+      return;
+    }
+    if (context?.[key] !== undefined) {
+      result[key] = context[key];
+    }
+  };
+  const setFromContextOnlyIfNoEnv = (
+    key: keyof Omit<UserContextConfig, "version">,
+    envVar: string,
   ) => {
     if (
       result[key] === undefined &&
-      (envVar === undefined || deps.env[envVar] === undefined) &&
-      context[key] !== undefined
+      deps.env[envVar] === undefined &&
+      context?.[key] !== undefined
     ) {
       result[key] = context[key];
     }
   };
-  setIfMissing("manifest", "MIDGARD_DEPLOYMENT_MANIFEST");
-  setIfMissing("network", "NETWORK");
-  setIfMissing("nodeEndpoint", "MIDGARD_READ_URL");
-  setIfMissing("submitEndpoint", "MIDGARD_SEQUENCER_URL");
-  setIfMissing("l1", "L1_ACCESS");
-  setIfMissing("kupoUrl", "L1_KUPO_URL");
-  setIfMissing("ogmiosUrl", "L1_OGMIOS_URL");
-  setIfMissing("blockfrostUrl", "L1_BLOCKFROST_URL");
-  setIfMissing("blockfrostProjectId", "L1_BLOCKFROST_PROJECT_ID");
-  setIfMissing("recordDir", "MIDGARD_USER_RECORD_DIR");
+  setFromEnvOrContext("manifest", "MIDGARD_DEPLOYMENT_MANIFEST");
+  setFromEnvOrContext("nodeEndpoint", "MIDGARD_READ_URL");
+  setFromEnvOrContext("submitEndpoint", "MIDGARD_SEQUENCER_URL");
+  // When a manifest is active, its network is authoritative unless --network was
+  // explicitly passed on the CLI; only apply NETWORK/context.network otherwise so
+  // an ambient shell NETWORK=Preprod never conflicts with a Custom manifest.
+  if (result.network === undefined && result.manifest === undefined) {
+    setFromEnvOrContext("network", "NETWORK");
+  }
+  setFromContextOnlyIfNoEnv("l1", "L1_ACCESS");
+  setFromContextOnlyIfNoEnv("kupoUrl", "L1_KUPO_URL");
+  setFromContextOnlyIfNoEnv("ogmiosUrl", "L1_OGMIOS_URL");
+  setFromContextOnlyIfNoEnv("blockfrostUrl", "L1_BLOCKFROST_URL");
+  setFromContextOnlyIfNoEnv("blockfrostProjectId", "L1_BLOCKFROST_PROJECT_ID");
+  setFromContextOnlyIfNoEnv("recordDir", "MIDGARD_USER_RECORD_DIR");
   if (
+    context !== undefined &&
     result.walletSeedPhraseEnv === undefined &&
     result.walletSeedPhraseFile === undefined
   ) {

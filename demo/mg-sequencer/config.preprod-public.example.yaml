@@ -10,9 +10,12 @@
 # container paths of the public node image; change them to match your mounts.
 #
 # Under the full-stack command (e2e-stack), the stack's public.nodeConfigFile
-# holds only the six secrets below; every other setting here goes in the node
-# .env, except the file paths, the hub-oracle policy id and HTTP_SOCKET_PATH, which
-# the stack sets. See the docs-site page operators/node/preprod-public-deploy.
+# holds only the five node secrets below (L1_OPERATOR_SEED_PHRASE,
+# L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX, L1_SETTLEMENT_SEED_PHRASE,
+# ADMIN_API_KEY, POSTGRES_PASSWORD); L1_REFERENCE_SCRIPT_SEED_PHRASE and every
+# other setting here go in the node .env, except the file paths, the hub-oracle
+# policy id and HTTP_SOCKET_PATH, which the stack sets. See the docs-site page
+# operators/node/preprod-public-deploy.
 #
 # The node reads and submits L1 only through the local Cardano node. Remote L1
 # provider settings (L1_ACCESS, L1_PROVIDER, L1_KUPO_URL, L1_OGMIOS_URL,
@@ -35,7 +38,8 @@ NETWORK: "Preprod"
 # L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX: "<24-word mnemonic>"
 # Settlement worker's fee and collateral wallet.
 # L1_SETTLEMENT_SEED_PHRASE: "<24-word mnemonic>"
-# Reference-script publisher. Its address holds the published scripts unless
+# Reference-script publisher (place in node .env, not public.nodeConfigFile,
+# under e2e-stack). Its address holds the published scripts unless
 # L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS names another address.
 # L1_REFERENCE_SCRIPT_SEED_PHRASE: "<24-word mnemonic>"
 

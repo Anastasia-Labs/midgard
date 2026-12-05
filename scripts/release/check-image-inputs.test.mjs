@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +34,7 @@ const fixture = () => {
     write(`onchain/aiken/${directory}/test.ak`, "// isolated verifier control");
   write("onchain/aiken/aiken.lock", "locked");
   write("onchain/aiken/aiken.toml", "project");
+  write("demo/flake.lock", JSON.stringify({ version: 7 }));
   write("demo/pnpm-lock.yaml", "locked");
   const profiles = {
     [profile]: {
@@ -144,4 +151,30 @@ test("refuses zero, duplicate and malformed validator censuses", () => {
         /complete unique validator census/,
       );
     });
+});
+
+test("every public-build Dockerfile copies demo/flake.lock and installs root workspace deps", () => {
+  for (const service of [
+    "mg-sequencer",
+    "mg-challenger",
+    "da-committee-node",
+    "mg-node",
+  ]) {
+    const dockerfile = readFileSync(
+      resolve(source, `demo/${service}/Dockerfile`),
+      "utf8",
+    );
+    assert.match(dockerfile, /FROM build AS public-build/u, service);
+    assert.match(dockerfile, /AS public-final/u, service);
+    assert.match(
+      dockerfile,
+      /COPY --from=release-source \/demo\/flake\.lock \/workspace\/demo\/flake\.lock/u,
+      service,
+    );
+    assert.match(
+      dockerfile,
+      /pnpm install --frozen-lockfile --filter \. --filter /u,
+      service,
+    );
+  }
 });

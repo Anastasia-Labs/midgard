@@ -64,7 +64,7 @@ COPY midgard-user-cli/package.json ./midgard-user-cli/package.json
 COPY midgard-validation/package.json ./midgard-validation/package.json
 COPY mg-challenger/package.json ./mg-challenger/package.json
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-  pnpm install --frozen-lockfile --filter @al-ft/mg-node...
+  pnpm install --frozen-lockfile --filter . --filter @al-ft/mg-node...
 
 FROM workspace AS build
 COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
@@ -91,6 +91,57 @@ RUN pnpm --filter @al-ft/midgard-replica run build:contrib-raw
 RUN pnpm --filter @al-ft/mg-node run build:contrib-raw
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
   pnpm --filter @al-ft/mg-node deploy --prod /prod/mg-node
+
+# Explicit public target: generate its actual profile in the image build,
+# authenticate the independent onchain input, and rebuild the production closure.
+FROM build AS public-build
+ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
+ARG MIDGARD_RELEASE_REVISION
+COPY --from=release-source /config/deployments /workspace/config/deployments
+COPY --from=release-source /demo/flake.lock /workspace/demo/flake.lock
+COPY --from=release-source /demo/scripts /workspace/demo/scripts
+COPY --from=release-source /onchain/aiken /workspace/onchain/aiken
+COPY --from=release-source /scripts/lib/aiken.mjs /workspace/scripts/lib/aiken.mjs
+COPY --from=release-source /scripts/release/check-image-inputs.mjs /workspace/scripts/release/check-image-inputs.mjs
+COPY --from=onchain /plutus.json /workspace/onchain/aiken/plutus.json
+COPY --from=onchain /plutus.json.deployment.json /workspace/onchain/aiken/plutus.json.deployment.json
+RUN node scripts/deployment-profiles.mjs generate "$MIDGARD_DEPLOYMENT_PROFILE" \
+  && node ../scripts/release/check-image-inputs.mjs "$MIDGARD_DEPLOYMENT_PROFILE" "$MIDGARD_RELEASE_REVISION" /workspace/public-build-inputs.json
+RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-fault-proofs run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-replica run build:contrib-raw
+RUN pnpm --filter @al-ft/mg-node run build:contrib-raw
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+  pnpm --filter @al-ft/mg-node deploy --prod /prod/public-mg-node
+
+FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS public-final
+ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
+ARG MIDGARD_RELEASE_REVISION
+LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
+LABEL org.opencontainers.image.title="mg-node"
+WORKDIR /app
+RUN groupadd --gid 10001 midgard \
+  && useradd --uid 10001 --gid 10001 --no-create-home midgard \
+  && mkdir -p /app/release /var/lib/mg-node \
+  && chown 10001:10001 /var/lib/mg-node
+COPY --from=public-build /prod/public-mg-node ./
+COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
+COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
+COPY --from=native-mpf-owner /native /app/native
+COPY --from=native-uplc-evaluator /native/midgard-uplc-evaluator.node /app/native/midgard-uplc-evaluator.node
+COPY --from=onchain /plutus.json /onchain/aiken/plutus.json
+COPY --from=onchain /plutus.json.deployment.json /onchain/aiken/plutus.json.deployment.json
+ENV NODE_ENV=production
+ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
+USER 10001:10001
+ENTRYPOINT ["node", "./dist/cli.js"]
+CMD ["--help"]
 
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS final
 LABEL org.opencontainers.image.title="mg-node"

@@ -114,6 +114,18 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   ];
   // The follower's store is the first file opened in the data directory.
   mkdirSync(opts.dataDir, { recursive: true });
+  const retention = createWatcherReplayRetention({
+    slotConfig: cfg.l1SlotConfig,
+    eventWaitMs: BigInt(cfg.retention?.eventWaitMs ?? 600_000),
+    maximumAdmissionRangeMs: BigInt(
+      cfg.retention?.maximumAdmissionRangeMs ?? 600_000,
+    ),
+    maximumProtectionWaitMs: BigInt(
+      cfg.retention?.maximumProtectionWaitMs ?? 600_000,
+    ),
+    ledgerRetentionMs: BigInt(cfg.retention?.ledgerRetentionMs ?? 3_600_000),
+    maturityMs: BigInt(cfg.retention?.maturityMs ?? 600_000),
+  });
   const follower = openWatcherFollowerRuntime({
     deployment: {
       ...cfg.deployment,
@@ -122,6 +134,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     ...(cfg.eventProjection === undefined
       ? {}
       : { eventProjection: cfg.eventProjection }),
+    replayPruneFloor: retention.floor,
     storePath: `${opts.dataDir}/follower.sqlite`,
     automaticRecoveryMaxDepth: cfg.automaticRecoveryMaxDepth,
     origin:
@@ -246,18 +259,6 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     proofRetention: follower.proofRetention,
     identity,
     scripts: cfg.userEventScripts,
-  });
-  const retention = createWatcherReplayRetention({
-    slotConfig: cfg.l1SlotConfig,
-    eventWaitMs: BigInt(cfg.retention?.eventWaitMs ?? 600_000),
-    maximumAdmissionRangeMs: BigInt(
-      cfg.retention?.maximumAdmissionRangeMs ?? 600_000,
-    ),
-    maximumProtectionWaitMs: BigInt(
-      cfg.retention?.maximumProtectionWaitMs ?? 600_000,
-    ),
-    ledgerRetentionMs: BigInt(cfg.retention?.ledgerRetentionMs ?? 3_600_000),
-    maturityMs: BigInt(cfg.retention?.maturityMs ?? 600_000),
   });
   const replaySource = createWatcherFollowerReplaySource({
     store: follower.store,

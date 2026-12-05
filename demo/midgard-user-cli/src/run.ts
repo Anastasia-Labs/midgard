@@ -183,7 +183,7 @@ const program = (
       const options = withContext(root, raw, deps);
       if (!options.nodeEndpoint) {
         throw new Error(
-          "--node-endpoint <url> is required (or set in `midgard-user config init`)",
+          "--node-endpoint <url> (or MIDGARD_READ_URL) is required (or set in `midgard-user config init`)",
         );
       }
       const result = await runSend(options, deps);
@@ -282,7 +282,7 @@ const program = (
         const resolved = withContext(root, raw, deps);
         if (!resolved.nodeEndpoint) {
           throw new Error(
-            "--node-endpoint <url> is required (or set in `midgard-user config init`)",
+            "--node-endpoint <url> (or MIDGARD_READ_URL) is required (or set in `midgard-user config init`)",
           );
         }
         const submissionId =

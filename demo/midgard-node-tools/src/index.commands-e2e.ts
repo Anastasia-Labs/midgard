@@ -290,6 +290,10 @@ export const registerE2eCommands = (program: Command): void => {
       // Read the stack's own database, admin key and L1 provider, exactly as the
       // stack's host node commands do.
       Object.assign(process.env, stackRun.nodeEnvironment);
+      if (stackRun.nodeTls !== undefined) {
+        const { trustNodeTls } = await import("./full-stack/node-tls.js");
+        trustNodeTls(stackRun.nodeTls.caFile, stackRun.nodeTls.servername);
+      }
       const adminApiKey =
         typeof opts.adminApiKeyEnv === "string"
           ? process.env[opts.adminApiKeyEnv]

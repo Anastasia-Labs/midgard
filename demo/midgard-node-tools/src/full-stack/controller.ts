@@ -128,7 +128,7 @@ export async function runStackController(options: {
     schemaVersion: "midgard-full-stack-summary-v1",
     runId: journal.runId,
     result: setupOnly ? "setup-complete" : "wallet-journey-complete",
-    network: "Preprod",
+    network: env.NETWORK ?? "Preprod",
     confirmedSteps: Object.entries(journal.steps)
       .filter(([, record]) => record.status === "complete")
       .map(([id]) => id),

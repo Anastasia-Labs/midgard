@@ -624,6 +624,22 @@ test("requires a repository root and a new output directory", () => {
     parseArguments(["--root", "/r", "--output", "/o", "--skip-types"]).types,
     false,
   );
+  assert.equal(
+    parseArguments([
+      "--root",
+      "/r",
+      "--output",
+      "/o",
+      "--expected-profile",
+      "preprod-public",
+    ]).expectedProfile,
+    "preprod-public",
+  );
+  assert.throws(
+    () =>
+      parseArguments(["--root", "/r", "--output", "/o", "--expected-profile"]),
+    /Usage/u,
+  );
 });
 
 test("checks bin targets and includes @al-ft/midgard-user-cli in PUBLISH_SET", () => {
