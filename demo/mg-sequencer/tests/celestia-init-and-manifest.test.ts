@@ -2,12 +2,7 @@ import {
   DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import {
-  CelestiaDaBackend,
-  HttpCelestiaRpcAdapter,
-  userNamespaceV0,
-} from "@al-ft/midgard-da";
+import { CelestiaDaBackend, HttpCelestiaRpcAdapter } from "@al-ft/midgard-da";
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import { parseContractDeploymentDisputeBondLovelace } from "@al-ft/midgard-fault-proofs/inspect-contracts";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -22,9 +17,7 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { verifyDeploymentManifestAgainstConfig } from "../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import { IntentJournalWithoutFollower } from "../src/services/intent-journal.js";
-import { assertDeploymentManifestMatchesConfig } from "../src/services/midgard-contracts.assert-deployment-manifest-matches-config.js";
 import { midgardContractsFromDeploymentManifest } from "../src/services/midgard-contracts.midgard-contracts-from-deployment-manifest.js";
 import {
   buildFraudProofCatalogueDeploymentInfo,
@@ -40,13 +33,17 @@ import {
   registerOperatorProgram,
 } from "../src/transactions/register-active-operator.activate-registered-operator-program.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
+import { coSignCommitExtraSigners } from "../src/workers/commit-block-header/build-unsigned-tx.types.js";
+import { expectManifestRefusesConfigDrift } from "./celestia-init-and-manifest.config-drift.js";
 import {
   appointFirstActiveOperator,
+  AUTHORITY_SEED,
   buildFinalizedCelestiaTestManifest,
   initPreprodEmulator,
   makeBlockPayloadEnvelope,
   OP_SEED,
   PREPROD_SLOTS,
+  TEST_CELESTIA_AUTHORITY_KEY_HASH,
   TEST_DISPUTE_BOND_LOVELACE,
   TEST_NAMESPACE,
 } from "./celestia-init-and-manifest.helpers.js";
@@ -67,6 +64,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       2_000n,
       PREPROD_SLOTS,
       TEST_DISPUTE_BOND_LOVELACE,
+      TEST_CELESTIA_AUTHORITY_KEY_HASH,
     );
     const catalogue = await Effect.runPromise(
       buildFraudProofCatalogueDeploymentInfo(
@@ -177,71 +175,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       TEST_DISPUTE_BOND_LOVELACE,
     );
 
-    const baseVerifyConfig = {
-      network: SELECTED_DEPLOYMENT_PROFILE.network,
-      referenceScriptDeployAddress: refDeployAddr,
-      hubOracleOneShotTxHash: nonceUtxo.txHash,
-      hubOracleOneShotOutputIndex: nonceUtxo.outputIndex,
-      economicsProfile: SELECTED_DEPLOYMENT_PROFILE.economics.profile,
-    };
-    expect(
-      verifyDeploymentManifestAgainstConfig(manifest, baseVerifyConfig).ok,
-    ).toBe(true);
-    const schemeDrift = verifyDeploymentManifestAgainstConfig(manifest, {
-      ...baseVerifyConfig,
-      daScheme: "committee-v1",
-    });
-    expect(schemeDrift.ok).toBe(false);
-    expect(schemeDrift.mismatches).toEqual([
-      "da.scheme manifest=celestia-v1 config=committee-v1",
-    ]);
-    const otherNamespaceHex = userNamespaceV0(Buffer.from("other")).toString(
-      "hex",
-    );
-    const namespaceDrift = verifyDeploymentManifestAgainstConfig(manifest, {
-      ...baseVerifyConfig,
-      daScheme: "celestia-v1",
-      celestiaNamespaceHex: otherNamespaceHex,
-    });
-    expect(namespaceDrift.ok).toBe(false);
-    expect(namespaceDrift.mismatches).toEqual([
-      expect.stringMatching(/^da\.namespaceHex manifest=/u),
-    ]);
-
-    const assertCfg = {
-      NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
-      L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS: refDeployAddr,
-      HUB_ORACLE_ONE_SHOT_TX_HASH: nonceUtxo.txHash,
-      HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonceUtxo.outputIndex,
-      DEPLOYMENT_ECONOMICS_PROFILE:
-        SELECTED_DEPLOYMENT_PROFILE.economics.profile,
-      OPERATOR_REQUIRED_BOND_LOVELACE: BigInt(
-        SELECTED_DEPLOYMENT_PROFILE.economics.requiredBondLovelace,
-      ),
-      OPERATOR_SLASHING_PENALTY_LOVELACE: BigInt(
-        SELECTED_DEPLOYMENT_PROFILE.economics.slashingPenaltyLovelace,
-      ),
-    };
-    expect(() =>
-      assertDeploymentManifestMatchesConfig(
-        manifest,
-        "celestia.json",
-        assertCfg,
-      ),
-    ).not.toThrow();
-    expect(() =>
-      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
-        ...assertCfg,
-        MIDGARD_DA_SCHEME: "committee-v1",
-      }),
-    ).toThrow(/da\.scheme manifest=celestia-v1 config=committee-v1/u);
-    expect(() =>
-      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
-        ...assertCfg,
-        MIDGARD_DA_SCHEME: "celestia-v1",
-        MIDGARD_CELESTIA_NAMESPACE: otherNamespaceHex,
-      }),
-    ).toThrow(/da\.namespaceHex/u);
+    expectManifestRefusesConfigDrift(manifest, refDeployAddr, nonceUtxo);
 
     const restored = midgardContractsFromDeploymentManifest(
       "Preprod",
@@ -303,6 +237,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       const celestia = new CelestiaDaBackend({
         deploymentIdentity: restored.hubOracle.policyId,
         verifierScriptHash: restored.daVerifier.withdrawalScriptHash,
+        authorityKeyHash: TEST_CELESTIA_AUTHORITY_KEY_HASH,
         namespace: TEST_NAMESPACE,
         rpc: new HttpCelestiaRpcAdapter({ url: server.url }),
       });
@@ -410,7 +345,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         },
       };
 
-      // Negative polarity: malformed 32-byte commitment is rejected by da_verifier.celestia.withdraw.
+      // Negative polarity 1: malformed 32-byte commitment is rejected by da_verifier.celestia.withdraw.
       await expect(
         Effect.runPromise(
           SDKStateQueue.buildCommitBlockHeaderTxProgram({
@@ -433,11 +368,60 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         ),
       );
 
-      // Positive polarity: valid 40-byte Celestia commitment passes real UPLC and lands on-chain.
+      // Negative polarity 2: valid 40-byte commitment without celestia_authority in required_signers is rejected.
+      await expect(
+        Effect.runPromise(
+          SDKStateQueue.buildCommitBlockHeaderTxProgram({
+            ...baseCommitArgs,
+            daCommitProof: {
+              ...proof,
+              extraRequiredSigners: undefined,
+            },
+          }),
+        ),
+      ).rejects.toThrow(
+        new RegExp(
+          `EvaluatorError: Reward\\[\\d+\\] failed[\\s\\S]*${restored.daVerifier.withdrawalScriptHash}`,
+          "u",
+        ),
+      );
+
+      // Positive polarity: valid 40-byte Celestia commitment with distinct celestia_authority co-signer passes real UPLC and lands on-chain.
       const builtCommit = await Effect.runPromise(
         SDKStateQueue.buildCommitBlockHeaderTxProgram({
           ...baseCommitArgs,
           daCommitProof: proof,
+        }),
+      );
+      await expect(
+        Effect.runPromise(
+          coSignCommitExtraSigners({
+            txBuilder: builtCommit.tx,
+            extraRequiredSigners: proof.extraRequiredSigners,
+            operatorKeyHash,
+            network: "Preprod",
+            celestiaAuthoritySeedPhrase: "",
+          }),
+        ),
+      ).rejects.toThrow(/MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE/u);
+      await expect(
+        Effect.runPromise(
+          coSignCommitExtraSigners({
+            txBuilder: builtCommit.tx,
+            extraRequiredSigners: proof.extraRequiredSigners,
+            operatorKeyHash,
+            network: "Preprod",
+            celestiaAuthoritySeedPhrase: OP_SEED,
+          }),
+        ),
+      ).rejects.toThrow(/not required celestia_authority/u);
+      await Effect.runPromise(
+        coSignCommitExtraSigners({
+          txBuilder: builtCommit.tx,
+          extraRequiredSigners: proof.extraRequiredSigners,
+          operatorKeyHash,
+          network: "Preprod",
+          celestiaAuthoritySeedPhrase: AUTHORITY_SEED,
         }),
       );
       await lucid.awaitTx(

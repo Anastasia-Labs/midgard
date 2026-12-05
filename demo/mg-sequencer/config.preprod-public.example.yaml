@@ -112,6 +112,8 @@ MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/app/stack/producer.json"
 # override listen/announce addresses.
 # MIDGARD_DA_SCHEME: "celestia-v1"
 # MIDGARD_CELESTIA_NAMESPACE: "<58-hex v0 namespace or 1..10-byte UTF-8 id>"
+# MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "<56-hex Cardano payment key hash (optional if MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE is set)>"
+# MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: "<optional wallet mnemonic when celestia_authority != operator>"
 # MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000"
 # P2P_LISTEN_MULTIADDRS: "/ip4/0.0.0.0/tcp/39002"
 # P2P_ANNOUNCE_MULTIADDRS: ""

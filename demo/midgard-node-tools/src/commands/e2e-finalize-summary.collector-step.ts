@@ -9,12 +9,6 @@ import {
   type TransactionEvidence,
 } from "../e2e/summary.parse-step-retry-summary.js";
 import type { StackRunInputs } from "./e2e-finalize-summary.stack-inputs.js";
-import { parseE2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.parse-e2-estate-correction-acceptance.js";
-import { type E2EStateCorrectionAcceptance } from "./e2e-state-correction-acceptance.required-state-correction-recovery-drill-ids.js";
-import {
-  type StateCorrectionIndependentAuthority,
-  type StateCorrectionIndependentSourcePaths,
-} from "./e2e-state-correction-reconciliation.final-snapshot.js";
 import { parseE2EL2StressSummary } from "./e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.js";
 import {
   type E2EL2StressSummary,
@@ -33,14 +27,6 @@ export type FinalizeSummaryOptions = {
   readonly adminApiKey?: string;
   readonly nodeLogPath?: string;
   readonly stressSummaryPath?: string;
-  readonly stateCorrectionEvidencePath?: string;
-  readonly stateCorrectionIndependentSourcePaths?: StateCorrectionIndependentSourcePaths;
-  readonly stateCorrectionIndependentAuthority?: StateCorrectionIndependentAuthority;
-  readonly stateCorrectionLocalAuthorityConfig?: {
-    readonly providerFailover: string | undefined;
-    readonly kupoUrl: string;
-    readonly ogmiosUrl: string;
-  };
 };
 
 export type FinalizeSummaryResult = {
@@ -138,13 +124,6 @@ export const loadStressSummary = async (
   path: string,
 ): Promise<E2EL2StressSummary> =>
   parseE2EL2StressSummary(JSON.parse(await readFile(path, "utf8")) as unknown);
-
-export const loadStateCorrectionAcceptance = async (
-  path: string,
-): Promise<E2EStateCorrectionAcceptance> =>
-  parseE2EStateCorrectionAcceptance(
-    JSON.parse(await readFile(path, "utf8")) as unknown,
-  );
 
 export const stressTxPhaseToEvidenceStatus = (
   tx: E2EL2StressTransaction,

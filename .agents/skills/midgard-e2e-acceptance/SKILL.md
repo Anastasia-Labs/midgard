@@ -155,10 +155,10 @@ The journey proves the functional deployment, DA, finality and payout path.
 To re-derive that proof from the run's records, node and database, run the
 finalizer `e2e-finalize-summary` with `--stack-config` set to the same absolute
 configuration path while the stack is still up, as
-[references/release-readiness.md](references/release-readiness.md) shows. It
-is not release readiness: the stack produces no fault-proof, state-correction
-or crash/rollback evidence, so those gates read blocked as not run and the
-verdict stays blocked. Report release readiness as not run. [review]
+[references/release-readiness.md](references/release-readiness.md) shows. An
+`e2e-stack` run alone is not full release readiness: fault-proof coverage and
+watcher crash/rollback drills are verified separately via `watcher-journeys:all`
+and the `mg-challenger` test suite. [review]
 
 A run that needed recovery is still recovery evidence. Report the stops, the
 diagnosis and the rerun alongside the final result. [review]

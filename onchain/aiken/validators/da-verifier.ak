@@ -1,5 +1,5 @@
 use aiken/builtin
-use aiken/crypto.{blake2b_256, verify_ed25519_signature}
+use aiken/crypto.{VerificationKeyHash, blake2b_256, verify_ed25519_signature}
 use aiken/primitive/bytearray
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
@@ -7,6 +7,7 @@ use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
 }
 use midgard/availability_challenge as availability
+use midgard/common/utils
 use midgard/da_attestation_types.{
   DaParamsDatum, da_params_asset_name, signature_byte_count,
   signature_witness_byte_count, verification_key_byte_count,
@@ -154,18 +155,21 @@ validator committee(
 
 /// Phase-1 Celestia DA verifier (`celestia-v1`).
 /// Invoked as a withdraw-zero credential by `state_queue_yields.commit`.
-/// Verifies 28-byte header hash and 40-byte `celestia_height (8B BE > 0) ||
-/// share_commitment (32B)`. Phase-2 Blobstream/ZK verification replaces this
-/// validator at deployment parameterization time with zero state-queue changes.
-validator celestia {
+/// Verifies 28-byte header hash, 40-byte `celestia_height (8B BE > 0) ||
+/// share_commitment (32B)`, and that `celestia_authority` signed the commit
+/// transaction (`tx.extra_signatories`). Phase-2 Blobstream/ZK verification
+/// replaces this validator at deployment parameterization time with zero
+/// state-queue changes.
+validator celestia(celestia_authority: VerificationKeyHash) {
   withdraw(
     redeemer: DaVerifierRedeemer,
     _credential: Credential,
-    _tx: Transaction,
+    tx: Transaction,
   ) {
     and {
       bytearray.length(redeemer.header_hash) == 28,
       celestia_commitment_is_valid(redeemer.da_commitment),
+      celestia_authority |> utils.has_signed(tx.extra_signatories),
     }
   }
 
@@ -177,9 +181,36 @@ validator celestia {
 const test_cred =
   Script(#"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-test celestia_verifier_accepts_valid_40b_commitment() {
+const sample_celestia_authority: VerificationKeyHash =
+  #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+const other_celestia_authority: VerificationKeyHash =
+  #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+
+fn celestia_tx_with_signers(
+  extra_signatories: List<VerificationKeyHash>,
+) -> Transaction {
+  Transaction { ..placeholder, extra_signatories }
+}
+
+test celestia_verifier_accepts_valid_40b_commitment_signed_by_authority() {
   let empty_proof: Data = 0
   celestia.withdraw(
+    sample_celestia_authority,
+    DaVerifierRedeemer {
+      header_hash: #"11111111111111111111111111111111111111111111111111111111",
+      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      proof: empty_proof,
+    },
+    test_cred,
+    celestia_tx_with_signers([sample_celestia_authority]),
+  )
+}
+
+test celestia_verifier_rejects_missing_authority_signer() {
+  let empty_proof: Data = 0
+  !celestia.withdraw(
+    sample_celestia_authority,
     DaVerifierRedeemer {
       header_hash: #"11111111111111111111111111111111111111111111111111111111",
       da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -187,45 +218,62 @@ test celestia_verifier_accepts_valid_40b_commitment() {
     },
     test_cred,
     placeholder,
+  )
+}
+
+test celestia_verifier_rejects_wrong_authority_signer() {
+  let empty_proof: Data = 0
+  !celestia.withdraw(
+    sample_celestia_authority,
+    DaVerifierRedeemer {
+      header_hash: #"11111111111111111111111111111111111111111111111111111111",
+      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      proof: empty_proof,
+    },
+    test_cred,
+    celestia_tx_with_signers([other_celestia_authority]),
   )
 }
 
 test celestia_verifier_rejects_zero_height() {
   let empty_proof: Data = 0
   !celestia.withdraw(
+    sample_celestia_authority,
     DaVerifierRedeemer {
       header_hash: #"11111111111111111111111111111111111111111111111111111111",
       da_commitment: #"0000000000000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       proof: empty_proof,
     },
     test_cred,
-    placeholder,
+    celestia_tx_with_signers([sample_celestia_authority]),
   )
 }
 
 test celestia_verifier_rejects_short_commitment() {
   let empty_proof: Data = 0
   !celestia.withdraw(
+    sample_celestia_authority,
     DaVerifierRedeemer {
       header_hash: #"11111111111111111111111111111111111111111111111111111111",
       da_commitment: #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       proof: empty_proof,
     },
     test_cred,
-    placeholder,
+    celestia_tx_with_signers([sample_celestia_authority]),
   )
 }
 
 test celestia_verifier_rejects_short_header_hash() {
   let empty_proof: Data = 0
   !celestia.withdraw(
+    sample_celestia_authority,
     DaVerifierRedeemer {
       header_hash: #"1111",
       da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       proof: empty_proof,
     },
     test_cred,
-    placeholder,
+    celestia_tx_with_signers([sample_celestia_authority]),
   )
 }
 

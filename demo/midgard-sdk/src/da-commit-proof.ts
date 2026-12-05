@@ -41,6 +41,8 @@ export type DaCommitProof = {
   readonly daCommitment: Buffer;
   readonly verifierScriptHash: string;
   readonly extraRefInputs: readonly DaOutRef[];
+  /** Additional Cardano payment key hashes required in `required_signers`. */
+  readonly extraRequiredSigners?: readonly string[];
   encodeVerifierRedeemer(layout: DaCommitTxLayout): string;
 };
 
@@ -104,17 +106,30 @@ export const makeCelestiaDaCommitProof = (params: {
   readonly headerHash: string;
   readonly height: bigint;
   readonly shareCommitment: Uint8Array;
+  /** Optional 28-byte (56-hex) Cardano PKH required in `required_signers`. */
+  readonly authorityKeyHash?: string;
 }): DaCommitProof => {
   const daCommitment = encodeCelestiaDaCommitment(
     params.height,
     params.shareCommitment,
   );
   const daCommitmentHex = daCommitment.toString("hex");
+  let extraRequiredSigners: readonly string[] | undefined;
+  if (params.authorityKeyHash !== undefined) {
+    const normalized = params.authorityKeyHash.trim().toLowerCase();
+    if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+      throw new Error(
+        `Invalid celestia authority key hash: expected 28-byte (56-hex) PKH, got "${params.authorityKeyHash}"`,
+      );
+    }
+    extraRequiredSigners = [normalized];
+  }
   return {
     scheme: "celestia-v1",
     daCommitment,
     verifierScriptHash: params.verifierScriptHash,
     extraRefInputs: [],
+    ...(extraRequiredSigners === undefined ? {} : { extraRequiredSigners }),
     encodeVerifierRedeemer: () =>
       encodeCelestiaDaVerifierRedeemer({
         headerHash: params.headerHash,

@@ -18,7 +18,6 @@ export {
   type WatcherFaultProofJob,
   type WatcherFaultProofSupervisor,
 } from "./fault-proofs/fault-proof-supervisor.validate-job.js";
-export { closeWatcherJournalDatabase } from "./fault-proofs/watcher-journal-database.js";
 export {
   createWatcherWorkflowFundingProfileBundle,
   loadWatcherWorkflowFundingProfileOverlay,
@@ -30,13 +29,8 @@ export {
 } from "./l1/native-chain-sync.derive-watcher-native-genesis-identity.js";
 export {
   openWatcherDeploymentFollower,
-  watcherComputationThreadPolicyId,
   watcherFollowedScripts,
 } from "./l1-follower/deployment-follower.js";
-export {
-  createWatcherFaultProofL1Source,
-  WATCHER_FAULT_PROOF_SOURCE_ID_PREFIX,
-} from "./l1-follower/fault-proof-l1-source.js";
 export { isPublicDaPeerHostname } from "./runtime/config.parse-providers.js";
 export { parseWatcherConfig } from "./runtime/config.parse-watcher-config.js";
 export { parseWatcherStrictJsonValue } from "./runtime/config.strict-json-reader.js";

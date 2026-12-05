@@ -162,6 +162,7 @@ export type DeploymentManifestCommitteeDa = {
 export type DeploymentManifestCelestiaDa = {
   readonly scheme: "celestia-v1";
   readonly namespaceHex: string;
+  readonly authorityKeyHash: string;
   readonly maxBlobBytes: number;
   readonly envelopeEncoding: "identity" | "zstd";
   readonly zstdLevel: number;

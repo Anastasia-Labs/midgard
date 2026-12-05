@@ -40,6 +40,7 @@ export type RealContractDeploymentParameters =
   | (RealContractDeploymentBaseParameters & {
       readonly daScheme: "celestia-v1";
       readonly disputeBondLovelace: bigint;
+      readonly celestiaAuthorityKeyHash: string;
     });
 
 /**
@@ -181,7 +182,10 @@ export const buildRealDaParamsGovernorValidator = (
   });
 
 export type RealDaVerifierBuildInput =
-  | { readonly daScheme: "celestia-v1" }
+  | {
+      readonly daScheme: "celestia-v1";
+      readonly celestiaAuthorityKeyHash: string;
+    }
   | {
       readonly daScheme: "committee-v1";
       readonly contracts: Pick<
@@ -199,7 +203,10 @@ export const buildRealDaVerifierValidator = (
     return yield* Effect.try({
       try: () =>
         input.daScheme === "celestia-v1"
-          ? SDKDa.buildCelestiaDaVerifierValidator(blueprint)
+          ? SDKDa.buildCelestiaDaVerifierValidator(
+              blueprint,
+              input.celestiaAuthorityKeyHash,
+            )
           : SDKDa.buildCommitteeDaVerifierValidator(
               blueprint,
               input.contracts,

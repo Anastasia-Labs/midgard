@@ -58,10 +58,12 @@ export const derivedRealContractDeploymentParametersFromEnvironment = ({
   daScheme,
   referenceScriptAuth,
   l1SlotConfig,
+  celestiaAuthorityKeyHash,
 }: {
   readonly daScheme: DeploymentManifestDaScheme;
   readonly referenceScriptAuth: SDK.MintingValidator;
   readonly l1SlotConfig: L1SlotConfig;
+  readonly celestiaAuthorityKeyHash?: string;
 }): RealContractDeploymentParameters => {
   const base = {
     referenceScriptAuth,
@@ -70,18 +72,26 @@ export const derivedRealContractDeploymentParametersFromEnvironment = ({
       eventHistoryProtectionDurationFromExplicitEnvironment(),
     l1SlotConfig,
   };
-  return daScheme === "celestia-v1"
-    ? {
-        ...base,
-        daScheme: "celestia-v1",
-        disputeBondLovelace: disputeBondLovelaceFromEnvironment(),
-      }
-    : {
-        ...base,
-        daScheme: "committee-v1",
-        availabilityChallengeParameters:
-          availabilityParametersFromExplicitEnvironment(),
-      };
+  if (daScheme === "celestia-v1") {
+    const authority = (celestiaAuthorityKeyHash ?? "").trim().toLowerCase();
+    if (authority.length === 0) {
+      throw new Error(
+        "Set MIDGARD_CELESTIA_AUTHORITY_KEY_HASH or MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE for celestia-v1",
+      );
+    }
+    return {
+      ...base,
+      daScheme: "celestia-v1",
+      disputeBondLovelace: disputeBondLovelaceFromEnvironment(),
+      celestiaAuthorityKeyHash: authority,
+    };
+  }
+  return {
+    ...base,
+    daScheme: "committee-v1",
+    availabilityChallengeParameters:
+      availabilityParametersFromExplicitEnvironment(),
+  };
 };
 
 /**
@@ -258,6 +268,7 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
       daScheme,
       referenceScriptAuth,
       l1SlotConfig,
+      celestiaAuthorityKeyHash: nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
     }),
   );
   yield* Effect.logInfo(

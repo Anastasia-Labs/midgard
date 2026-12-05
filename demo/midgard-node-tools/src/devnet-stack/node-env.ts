@@ -159,6 +159,7 @@ export const nodeEnvironment = (input: {
       ? {
           MIDGARD_DA_SCHEME: "celestia-v1",
           MIDGARD_CELESTIA_NAMESPACE: da.namespace,
+          MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: identities.seeds.daCosigner,
           MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
           P2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
           P2P_LISTEN_MULTIADDRS: `/ip4/127.0.0.1/tcp/${nodeP2pPort}`,

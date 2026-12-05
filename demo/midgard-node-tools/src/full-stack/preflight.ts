@@ -153,7 +153,9 @@ export async function checkStackEnvironment(
   for (const key of [
     ...Object.values(config.wallets).map((wallet) => wallet.seedEnv),
     ...(celestia
-      ? []
+      ? env.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE
+        ? ["MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE"]
+        : []
       : [
           ...config.da.members.map((member) => member.seedEnv),
           ...(env.DA_COSIGNER_SEED_PHRASE ? ["DA_COSIGNER_SEED_PHRASE"] : []),

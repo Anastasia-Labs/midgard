@@ -9,14 +9,10 @@ import type { StackRunExpectation } from "./e2e-finalize-summary.stack-run.js";
 
 export type StackRunInputs = {
   readonly expectation: StackRunExpectation;
-  /** Absolute path to the finalized deployment manifest for this stack. */
-  readonly manifestPath: string;
   /** The deployment's payout minting policy, which names each payout token. */
   readonly payoutPolicyId: string;
   /** The node endpoint the stack configuration binds. */
   readonly endpoint: string;
-  /** The stack watcher's loopback operations endpoint, when configured. */
-  readonly watcherOperationsEndpoint?: string;
   /** Public HTTPS TLS trust material when the stack serves over TLS. */
   readonly nodeTls?: { readonly caFile: string; readonly servername: string };
   /** The environment the stack gives its host node commands. */
@@ -71,14 +67,6 @@ export async function loadStackRunInputs(
     ...journeySteps(processes),
   ].map((step) => step.id);
   const nodeTls = stackNodeTls(config, env);
-  const watcherProcessConfig = (await readJsonIfPresent(
-    join(config.watcher.configDirectory, "watcher-process.json"),
-  )) as { readonly operationsEndpoint?: unknown } | undefined;
-  const watcherOperationsEndpoint =
-    typeof watcherProcessConfig?.operationsEndpoint === "string" &&
-    watcherProcessConfig.operationsEndpoint.length > 0
-      ? watcherProcessConfig.operationsEndpoint
-      : undefined;
   await deployment.restoreDeploymentEnvironment(processes);
   runtime.restoreRuntimeEnvironment(processes);
   return {
@@ -91,12 +79,8 @@ export async function loadStackRunInputs(
       depositLovelace: config.journey.depositLovelace,
       transferLovelace: config.journey.transferLovelace,
     },
-    manifestPath,
     payoutPolicyId: contracts.payoutMint.scriptHash,
     endpoint: config.endpoint,
-    ...(watcherOperationsEndpoint === undefined
-      ? {}
-      : { watcherOperationsEndpoint }),
     ...(nodeTls === undefined ? {} : { nodeTls }),
     // As StackProcesses.node: the stack's own database on its host port.
     nodeEnvironment: {

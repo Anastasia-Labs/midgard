@@ -243,7 +243,7 @@ export const buildDeterministicCommitTxBuilder = ({
       })) satisfies BuildTxWithRedeemer;
 
     const makeCommitTx = () => {
-      const tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
+      let tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
         .readFrom(referenceInputs)
         .collectFrom(
           [witness.activeOperatorInput],
@@ -257,7 +257,13 @@ export const buildDeterministicCommitTxBuilder = ({
           },
           witness.activeOperatorInput.assets,
         )
-        .addSignerKey(witness.operatorKeyHash)
+        .addSignerKey(witness.operatorKeyHash);
+      for (const signerKeyHash of daCommitProof.extraRequiredSigners ?? []) {
+        if (signerKeyHash !== witness.operatorKeyHash) {
+          tx = tx.addSignerKey(signerKeyHash);
+        }
+      }
+      tx = tx
         .mintAssets(commitMintAssets, stateQueueCommitMintRedeemer)
         .withdraw(yieldRewardAddress, 0n, (() =>
           encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer)

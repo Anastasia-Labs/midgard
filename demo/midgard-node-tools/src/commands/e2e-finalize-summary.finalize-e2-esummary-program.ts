@@ -1,9 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { SqlClient } from "@effect/sql";
 import { Effect, Runtime } from "effect";
-import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
 import type { Database } from "mg-sequencer/services/database";
 
 import { createE2ERunSummary } from "../e2e/summary.parse-e2-erun-summary.js";
@@ -14,13 +12,11 @@ import {
 } from "../e2e/summary.render-summary-markdown.js";
 import {
   collectorStep,
-  countValue,
   fetchJson,
   type FinalizeSummaryOptions,
   type FinalizeSummaryResult,
   hasEmptyHeaders,
   isReady,
-  loadStateCorrectionAcceptance,
   loadStressSummary,
 } from "./e2e-finalize-summary.collector-step.js";
 import { collectDbCounts } from "./e2e-finalize-summary.db-counts.js";
@@ -37,17 +33,12 @@ import {
 } from "./e2e-finalize-summary.stack-database.js";
 import { readStackRun } from "./e2e-finalize-summary.stack-run.js";
 import { stressEvidenceFromSummary } from "./e2e-finalize-summary.stress-evidence-from-summary.js";
-import { stateCorrectionAcceptanceEvidence } from "./e2e-state-correction-acceptance.state-correction-acceptance-evidence.js";
-import { createLocalKupmiosStateCorrectionAuthority } from "./e2e-state-correction-local-authority.create-local-kupmios-state-correction-authority.js";
-import { loadLocalAuthorityDeployment } from "./e2e-state-correction-local-authority.load-local-authority-deployment.js";
-import { reconcileStateCorrectionIndependentEvidence } from "./e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.js";
 import { timestampForPath } from "./e2e-stress-l2-throughput/runtime.js";
 
 export const finalizeE2ESummaryProgram = (
   options: FinalizeSummaryOptions,
 ): Effect.Effect<FinalizeSummaryResult, never, Database> =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const startedAt = new Date().toISOString();
     const mode = options.mode ?? "unknown";
     const { expectation } = options.stackRun;
@@ -85,15 +76,8 @@ export const finalizeE2ESummaryProgram = (
         ? {}
         : { "x-midgard-admin-key": options.adminApiKey };
     const stressSummaryPath = options.stressSummaryPath;
-    const stateCorrectionEvidencePath = options.stateCorrectionEvidencePath;
 
-    const [
-      readyz,
-      stateQueue,
-      counts,
-      stressSummary,
-      stateCorrectionAcceptance,
-    ] = yield* Effect.all(
+    const [readyz, stateQueue, counts, stressSummary] = yield* Effect.all(
       [
         Effect.promise(() => fetchJson(`${nodeUrl}/readyz`)),
         Effect.promise(() => fetchJson(`${nodeUrl}/stateQueue`, adminHeaders)),
@@ -101,11 +85,6 @@ export const finalizeE2ESummaryProgram = (
         stressSummaryPath === undefined
           ? Effect.succeed(undefined)
           : Effect.promise(() => loadStressSummary(stressSummaryPath)),
-        stateCorrectionEvidencePath === undefined
-          ? Effect.succeed(undefined)
-          : Effect.promise(() =>
-              loadStateCorrectionAcceptance(stateCorrectionEvidencePath),
-            ),
       ],
       { concurrency: "unbounded" },
     );
@@ -129,79 +108,7 @@ export const finalizeE2ESummaryProgram = (
       ...(stressSummary === undefined ? {} : { stressSummary }),
       ...(stressSummaryPath === undefined ? {} : { stressSummaryPath }),
     });
-    const stateCorrectionIndependentSourcePaths =
-      options.stateCorrectionIndependentSourcePaths;
-    const stateCorrectionIndependentAuthority =
-      options.stateCorrectionIndependentAuthority;
-    const stateCorrectionLocalAuthorityConfig =
-      options.stateCorrectionLocalAuthorityConfig;
-    const stateCorrectionDeployment =
-      stateCorrectionIndependentSourcePaths === undefined
-        ? undefined
-        : yield* Effect.promise(() =>
-            loadLocalAuthorityDeployment(
-              stateCorrectionIndependentSourcePaths.deploymentManifestPath,
-            ),
-          );
-    const effectiveStateCorrectionAuthority =
-      stateCorrectionIndependentAuthority ??
-      (stateCorrectionIndependentSourcePaths === undefined ||
-      stateCorrectionLocalAuthorityConfig === undefined ||
-      stateCorrectionDeployment === undefined
-        ? undefined
-        : yield* Effect.promise(async () => {
-            return createLocalKupmiosStateCorrectionAuthority({
-              ...stateCorrectionLocalAuthorityConfig,
-              ...stateCorrectionDeployment,
-              observeDatabase: async () => {
-                const [row] = await Effect.runPromise(sql<{
-                  readonly pending_finalizations: number | bigint | string;
-                }>`
-                  SELECT COUNT(*) AS pending_finalizations
-                    FROM pending_block_finalizations f
-                    WHERE ${PendingBlockFinalizationsDB.notAppliedOrFolded(sql, "f")}
-                `);
-                if (row === undefined) {
-                  throw new Error(
-                    "live state-correction database observation returned no row",
-                  );
-                }
-                return {
-                  pendingFinalizations: Number(
-                    countValue(row.pending_finalizations),
-                  ),
-                };
-              },
-            });
-          }));
-    const stateCorrectionIndependentEvidence =
-      stateCorrectionAcceptance === undefined ||
-      stateCorrectionIndependentSourcePaths === undefined ||
-      effectiveStateCorrectionAuthority === undefined
-        ? undefined
-        : yield* Effect.promise(() =>
-            reconcileStateCorrectionIndependentEvidence({
-              expectedRunId: runId,
-              claim: stateCorrectionAcceptance,
-              paths: stateCorrectionIndependentSourcePaths,
-              authority: effectiveStateCorrectionAuthority,
-            }),
-          );
-    const stateCorrectionEvidence =
-      stateCorrectionIndependentEvidence ??
-      stateCorrectionAcceptanceEvidence({
-        expectedRunId: runId,
-        ...(stateCorrectionAcceptance === undefined
-          ? {}
-          : { evidence: stateCorrectionAcceptance }),
-        ...(stateCorrectionEvidencePath === undefined
-          ? {}
-          : { evidencePath: stateCorrectionEvidencePath }),
-      });
-    const transactions = [
-      ...stressEvidence.transactions,
-      ...stateCorrectionEvidence.transactions,
-    ];
+    const transactions = [...stressEvidence.transactions];
     // Each journey cycle consumes one deposit and admits one L2 transfer; a
     // withdrawal is an L1 order, not an L2 admission.
     const journeyCycles = BigInt(expectation.cycles);
@@ -343,7 +250,6 @@ export const finalizeE2ESummaryProgram = (
             },
           },
           ...stressEvidence.db,
-          ...stateCorrectionEvidence.db,
         ],
         cleanRunGates: [
           ...(stackAttempts === undefined
@@ -364,12 +270,10 @@ export const finalizeE2ESummaryProgram = (
             ? []
             : [{ label: "node-log", path: options.nodeLogPath }]),
           ...stressEvidence.rawEvidence,
-          ...stateCorrectionEvidence.rawEvidence,
         ],
         notes: [
           "Generated by e2e-finalize-summary from the e2e-stack run records, live endpoints and database counts.",
           ...stressEvidence.notes,
-          ...stateCorrectionEvidence.notes,
         ],
       },
       new Date(finishedAt),

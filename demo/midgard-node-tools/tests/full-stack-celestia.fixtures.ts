@@ -25,6 +25,7 @@ import { Effect } from "effect";
 import {
   buildFinalizedCelestiaTestManifest,
   makeBlockPayloadEnvelope,
+  TEST_CELESTIA_AUTHORITY_KEY_HASH,
   TEST_DISPUTE_BOND_LOVELACE,
   TEST_NAMESPACE_HEX,
 } from "mg-sequencer/tests/celestia-init-and-manifest.helpers";
@@ -168,6 +169,7 @@ export async function celestiaConfigFixture(options?: {
     MIDGARD_POSTGRES_HOST_PORT: "25433",
     MIDGARD_DA_SCHEME: "celestia-v1",
     MIDGARD_CELESTIA_NAMESPACE: TEST_NAMESPACE_HEX,
+    MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: TEST_CELESTIA_AUTHORITY_KEY_HASH,
     MIDGARD_DISPUTE_BOND_LOVELACE: String(TEST_DISPUTE_BOND_LOVELACE),
     CELESTIA_RPC_URL: options?.writeUrl ?? "https://mocha-write.example:26658",
     CELESTIA_AUTH_TOKEN_FILE: writeTokenFilePath,

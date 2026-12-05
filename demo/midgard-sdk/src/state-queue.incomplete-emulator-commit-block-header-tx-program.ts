@@ -238,8 +238,15 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
         0n,
         daVerifierRedeemer,
       )
-      .addSignerKey(params.newHeader.operatorVkey)
-      .attach.Script(params.stateQueueSpendingScript)
+      .addSignerKey(params.newHeader.operatorVkey);
+    for (const signerKeyHash of params.daCommitProof.extraRequiredSigners ??
+      []) {
+      if (signerKeyHash !== params.newHeader.operatorVkey) {
+        tx = tx.addSignerKey(signerKeyHash);
+      }
+    }
+    tx = tx.attach
+      .Script(params.stateQueueSpendingScript)
       .attach.Script(params.stateQueueMintingScript)
       .attach.Script(params.activeOperatorSpendingScript);
 

@@ -51,11 +51,6 @@ describe("state-queue emulator builders", () => {
     const lucid = await Lucid(emulator, "Custom");
     lucid.selectWallet.fromSeed(funder.seedPhrase);
 
-    const contracts = await buildTestContracts(
-      realBlueprint,
-      alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
-    );
     // This is a state-queue-focused smoke test. Non-state-queue contracts are
     // scaffolded with always-succeeds scripts, while the state-queue validator
     // still reads their datums/assets/redeemers through its real checks.
@@ -66,6 +61,12 @@ describe("state-queue emulator builders", () => {
       throw new Error("Expected emulator wallet to expose a payment key hash");
     }
     const operator = paymentCredential.hash;
+    const contracts = await buildTestContracts(
+      realBlueprint,
+      alwaysBlueprint,
+      emulatorL1SlotConfig(lucid),
+      operator,
+    );
     // Lucid omits validity_start when it maps to slot zero. Advance one
     // emulator slot so the real initializer receives a closed range.
     emulator.awaitSlot(1);
@@ -246,11 +247,6 @@ describe("state-queue emulator builders", () => {
     const lucid = await Lucid(emulator, "Custom");
     lucid.selectWallet.fromSeed(funder.seedPhrase);
 
-    const contracts = await buildTestContracts(
-      realBlueprint,
-      alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
-    );
     const funderAddress = await lucid.wallet().address();
     const paymentCredential =
       getAddressDetails(funderAddress).paymentCredential;
@@ -258,6 +254,12 @@ describe("state-queue emulator builders", () => {
       throw new Error("Expected emulator wallet to expose a payment key hash");
     }
     const operator = paymentCredential.hash;
+    const contracts = await buildTestContracts(
+      realBlueprint,
+      alwaysBlueprint,
+      emulatorL1SlotConfig(lucid),
+      operator,
+    );
     // Lucid omits validity_start when it maps to slot zero. Advance one
     // emulator slot so the real initializer receives a closed range.
     emulator.awaitSlot(1);

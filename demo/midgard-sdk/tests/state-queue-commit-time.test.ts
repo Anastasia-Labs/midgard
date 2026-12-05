@@ -46,17 +46,18 @@ const setupQueue = async () => {
   const emulator = new Emulator([funder], EMULATOR_PROTOCOL_PARAMETERS);
   const lucid = await Lucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(funder.seedPhrase);
-  const contracts = await buildTestContracts(
-    readBlueprint(realBlueprintPath),
-    readBlueprint(alwaysSucceedsBlueprintPath),
-    emulatorL1SlotConfig(lucid),
-  );
   const paymentCredential = getAddressDetails(
     await lucid.wallet().address(),
   ).paymentCredential;
   if (paymentCredential?.type !== "Key")
     throw new Error("Expected emulator wallet to expose a payment key hash");
   const operator = paymentCredential.hash;
+  const contracts = await buildTestContracts(
+    readBlueprint(realBlueprintPath),
+    readBlueprint(alwaysSucceedsBlueprintPath),
+    emulatorL1SlotConfig(lucid),
+    operator,
+  );
   // Lucid omits validity_start when it maps to slot zero.
   emulator.awaitSlot(1);
   const initValidFrom = BigInt(emulator.now());

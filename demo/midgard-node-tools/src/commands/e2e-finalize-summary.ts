@@ -1,7 +1,6 @@
 export {
   type FinalizeSummaryOptions,
   type FinalizeSummaryResult,
-  loadStateCorrectionAcceptance,
   loadStressSummary,
 } from "./e2e-finalize-summary.collector-step.js";
 export { finalizeE2ESummaryProgram } from "./e2e-finalize-summary.finalize-e2-esummary-program.js";

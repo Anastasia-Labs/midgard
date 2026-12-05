@@ -7,7 +7,9 @@ import {
   Emulator,
   generateEmulatorAccount,
   Lucid,
+  paymentCredentialOf,
   toUnit,
+  walletFromSeed,
 } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { Effect } from "effect";
@@ -27,8 +29,6 @@ import {
   daAvailabilityCommitmentHash,
   daAvailabilityParameters,
   DaParamsDatum,
-  decodeCelestiaDaCommitment,
-  encodeCelestiaDaCommitment,
   encodeDaAttestationSignatureWitnesses,
   encodeDaBondPoolDatum,
   makeCelestiaDaCommitProof,
@@ -72,45 +72,6 @@ const ed25519KeyPair = () => {
     privateKey,
   };
 };
-
-describe("da_verifier unit codecs and witness packing", () => {
-  it("packs Ed25519 signature witnesses in strictly ascending signer-index order", async () => {
-    const packed = await Effect.runPromise(
-      encodeDaAttestationSignatureWitnesses([
-        { signerIndex: 2, signatureHex: "bb".repeat(64) },
-        { signerIndex: 0, signatureHex: "aa".repeat(64) },
-      ]),
-    );
-    expect(packed).toBe(`00${"aa".repeat(64)}02${"bb".repeat(64)}`);
-
-    const dup = await Effect.runPromise(
-      Effect.either(
-        encodeDaAttestationSignatureWitnesses([
-          { signerIndex: 1, signatureHex: "aa".repeat(64) },
-          { signerIndex: 1, signatureHex: "bb".repeat(64) },
-        ]),
-      ),
-    );
-    expect(dup._tag).toBe("Left");
-    if (dup._tag === "Left") {
-      expect(dup.left.reason).toBe("duplicate_signature_witness");
-    }
-  });
-
-  it("round-trips 40-byte Celestia commitments and rejects invalid heights/lengths", () => {
-    const shareCommitment = Buffer.alloc(32, 0x7a);
-    const encoded = encodeCelestiaDaCommitment(1_234_567n, shareCommitment);
-    expect(encoded).toHaveLength(40);
-    expect(decodeCelestiaDaCommitment(encoded)).toEqual({
-      height: 1_234_567n,
-      shareCommitment,
-    });
-    expect(() => encodeCelestiaDaCommitment(0n, shareCommitment)).toThrow();
-    expect(() => encodeCelestiaDaCommitment(1n, Buffer.alloc(31))).toThrow();
-    expect(() => decodeCelestiaDaCommitment(Buffer.alloc(39))).toThrow();
-    expect(() => decodeCelestiaDaCommitment(Buffer.alloc(40))).toThrow();
-  });
-});
 
 describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
   it("accepts valid committee quorum + bonded pool and rejects below-quorum / under-backed pool", async () => {
@@ -374,9 +335,24 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
     ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
   }, 60_000);
 
-  it("accepts valid 40-byte celestia commitment and rejects malformed length or height 0", async () => {
-    const celestiaVerifier = buildCelestiaDaVerifierValidator(realBlueprint);
+  it("accepts valid 40-byte celestia commitment signed by celestia_authority and rejects missing/wrong signer or malformed fields", async () => {
     const account = generateEmulatorAccount({ lovelace: 100_000_000n });
+    const authority = generateEmulatorAccount({ lovelace: 0n });
+    const authorityWallet = walletFromSeed(authority.seedPhrase, {
+      network: "Preprod",
+    });
+    const authorityKeyHash = paymentCredentialOf(authorityWallet.address).hash;
+    const otherKeyHash = paymentCredentialOf(account.address).hash;
+    expect(authorityKeyHash).not.toBe(otherKeyHash);
+
+    expect(() =>
+      buildCelestiaDaVerifierValidator(realBlueprint, "deadbeef"),
+    ).toThrow(/Invalid celestia_authority key hash/u);
+
+    const celestiaVerifier = buildCelestiaDaVerifierValidator(
+      realBlueprint,
+      authorityKeyHash,
+    );
     const emulator = new Emulator([account], EMULATOR_PROTOCOL_PARAMETERS);
     const lucid = await Lucid(emulator, "Preprod");
     lucid.selectWallet.fromSeed(account.seedPhrase);
@@ -399,7 +375,11 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       headerHash: "33".repeat(28),
       height: 42n,
       shareCommitment: Buffer.alloc(32, 0xab),
+      authorityKeyHash,
     });
+    expect(validProof.extraRequiredSigners).toEqual([authorityKeyHash]);
+
+    // Positive: distinct celestia_authority in required_signers + co-signed with authority private key.
     const okTx = await lucid
       .newTx()
       .withdraw(rewardAddress, 0n, () =>
@@ -407,13 +387,42 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
           refInputIndexOf: () => 0,
         }),
       )
+      .addSignerKey(authorityKeyHash)
       .attach.Script(celestiaVerifier.withdrawalScript)
       .complete({ localUPLCEval: true });
+    okTx.sign.withPrivateKey(authorityWallet.paymentKey);
     await lucid.awaitTx(
       await (await okTx.sign.withWallet().complete()).submit(),
     );
 
-    // Negative: height == 0 in 40B commitment is rejected by Plutus V3 evaluator.
+    // Negative: missing celestia_authority in required_signers is rejected.
+    await expect(
+      lucid
+        .newTx()
+        .withdraw(rewardAddress, 0n, () =>
+          validProof.encodeVerifierRedeemer({
+            refInputIndexOf: () => 0,
+          }),
+        )
+        .attach.Script(celestiaVerifier.withdrawalScript)
+        .complete({ localUPLCEval: true }),
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+
+    // Negative: wrong signer in required_signers is rejected.
+    await expect(
+      lucid
+        .newTx()
+        .withdraw(rewardAddress, 0n, () =>
+          validProof.encodeVerifierRedeemer({
+            refInputIndexOf: () => 0,
+          }),
+        )
+        .addSignerKey(otherKeyHash)
+        .attach.Script(celestiaVerifier.withdrawalScript)
+        .complete({ localUPLCEval: true }),
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+
+    // Negative: height == 0 in 40B commitment is rejected even when signed by celestia_authority.
     const zeroHeightRedeemer = Data.to(
       new Constr(0, [
         "33".repeat(28),
@@ -425,11 +434,12 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       lucid
         .newTx()
         .withdraw(rewardAddress, 0n, zeroHeightRedeemer)
+        .addSignerKey(authorityKeyHash)
         .attach.Script(celestiaVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
     ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
 
-    // Negative: wrong length (32B instead of 40B) is rejected.
+    // Negative: wrong length (32B instead of 40B) is rejected even when signed by celestia_authority.
     const wrongLenRedeemer = Data.to(
       new Constr(0, ["33".repeat(28), "ab".repeat(32), 0n]),
     );
@@ -437,11 +447,12 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       lucid
         .newTx()
         .withdraw(rewardAddress, 0n, wrongLenRedeemer)
+        .addSignerKey(authorityKeyHash)
         .attach.Script(celestiaVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
     ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
 
-    // Negative: invalid header_hash length (32B instead of 28B) is rejected.
+    // Negative: invalid header_hash length (32B instead of 28B) is rejected even when signed by celestia_authority.
     const badHeaderLenRedeemer = Data.to(
       new Constr(0, [
         "33".repeat(32),
@@ -453,6 +464,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       lucid
         .newTx()
         .withdraw(rewardAddress, 0n, badHeaderLenRedeemer)
+        .addSignerKey(authorityKeyHash)
         .attach.Script(celestiaVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
     ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);

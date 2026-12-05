@@ -8,9 +8,8 @@ options still require their explicit configuration gates.
 ## What This Package Holds
 
 - `src/index.ts`: the `midgard-node-tools` CLI (`dist/index.js`).
-- `src/commands/`: the e2e finalizer and state-correction acceptance, the
-  managed-service commands, stress wallets, the corpus
-  generator/verifier, and the bounded L2 stress harness.
+- `src/commands/`: the e2e finalizer, managed-service commands, stress wallets,
+  the corpus generator/verifier, and the bounded L2 stress harness.
 - `src/e2e/`: the process supervisor, structured step runner, run summary
   and DA gates.
 - `devnet/isolated-chain/`: the private local chain the watcher journeys and
@@ -58,7 +57,7 @@ This is the only live acceptance flow; the operating runbook is
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `e2e-stack`                                      | One-command persistent Preprod setup, resume and wallet journeys                                     |
 | `e2e-start-service`                              | Managed service start                                                                                |
-| `e2e-finalize-summary`                           | Re-derives an `e2e-stack` run into the release-readiness dashboard (`summary.json` + `summary.md`)   |
+| `e2e-finalize-summary`                           | Re-derives an `e2e-stack` run's functional summary (`summary.json` + `summary.md`)                   |
 | `e2e-stress-l2-throughput`                       | Opt-in bounded L2 transfer stress with SQL-grounded stage metrics                                    |
 | `create-l2-wallet`, `stress-wallets:*`           | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                               |
 | `stress-corpus-generate`, `stress-corpus-verify` | Signed NDJSON transaction corpus for repeatable benchmarks                                           |
@@ -69,9 +68,8 @@ This is the only live acceptance flow; the operating runbook is
 in its run directory's `attempts/`. `e2e-start-service` supervises
 hand-started devnet processes (see `.agents/skills/running-the-devnet`).
 `e2e-finalize-summary --stack-config <path>` re-derives an `e2e-stack` run's
-functional evidence from its journal, receipts, node and database. Its
-state-correction gates stay blocked as not run, because the stack produces no
-fault-proof evidence; see
+functional evidence from its journal, receipts, node and database. Live
+52-family fault-proof journeys run via `pnpm run watcher-journeys:all`; see
 `.agents/skills/midgard-e2e-acceptance/references/release-readiness.md`.
 
 ## Parallel Fanout Stress Wallets

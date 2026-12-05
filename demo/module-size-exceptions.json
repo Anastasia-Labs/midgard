@@ -485,11 +485,6 @@
     "reason": "stageJourney is the dominant indivisible declaration (669 lines); the DA path and healthy predecessor of an owned devnet or an attached stack live behind the JourneyDaPath port in staging.journey-da-path.ts. Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "midgard-node-tools/src/commands/e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.ts",
-    "max": 675,
-    "reason": "reconcileStateCorrectionIndependentEvidence is the dominant indivisible declaration (774 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
-  },
-  {
     "file": "midgard-node-tools/src/commands/e2e-stress-l2-throughput/run.ts",
     "max": 603,
     "reason": "runE2EL2StressThroughput is the dominant indivisible declaration (558 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
@@ -503,11 +498,6 @@
     "file": "midgard-node-tools/src/commands/stress-wallets/consolidation.consolidate-stress-wallets-unlocked.ts",
     "max": 626,
     "reason": "consolidateStressWalletsUnlocked is the dominant indivisible declaration (573 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
-  },
-  {
-    "file": "midgard-node-tools/tests/e2e-state-correction-reconciliation.test.ts",
-    "max": 588,
-    "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-node-tools/tests/e2e-stress-l2-throughput.e2e-stress-l2-throughput-runner.ts",

@@ -13,6 +13,8 @@ import {
   parseUserNamespaceV0Hex,
   resolveCelestiaEnvConfig,
 } from "@al-ft/midgard-da";
+import { paymentCredentialOf, walletFromSeed } from "@lucid-evolution/lucid";
+import { validateMnemonic } from "bip39";
 import { Agent, fetch as undiciFetch } from "undici";
 
 import type {
@@ -66,6 +68,48 @@ export const requireCommitteeDa = (
   return config.da;
 };
 
+const CELESTIA_AUTHORITY_HEX_REGEX = /^[0-9a-f]{56}$/u;
+
+/** Resolves and validates the 28-byte Cardano PKH for `da_verifier.celestia.withdraw`. */
+export function resolveCelestiaAuthorityKeyHash(
+  env: Record<string, string>,
+  envFileLabel: string,
+): string {
+  const rawHash = env.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH?.trim() ?? "";
+  const rawSeed = env.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE?.trim() ?? "";
+  let hash = "";
+  if (rawHash.length > 0) {
+    hash = rawHash.toLowerCase();
+    if (!CELESTIA_AUTHORITY_HEX_REGEX.test(hash)) {
+      throw new Error(
+        `Invalid MIDGARD_CELESTIA_AUTHORITY_KEY_HASH in ${envFileLabel}: expected 28-byte (56-hex) Cardano payment key hash`,
+      );
+    }
+  }
+  if (rawSeed.length > 0) {
+    if (!validateMnemonic(rawSeed)) {
+      throw new Error(
+        `Invalid wallet mnemonic in MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE`,
+      );
+    }
+    const derived = paymentCredentialOf(
+      walletFromSeed(rawSeed, { network: "Preprod" }).address,
+    ).hash.toLowerCase();
+    if (hash.length > 0 && hash !== derived) {
+      throw new Error(
+        `MIDGARD_CELESTIA_AUTHORITY_KEY_HASH (${hash}) does not match MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE (${derived})`,
+      );
+    }
+    hash = derived;
+  }
+  if (hash.length === 0) {
+    throw new Error(
+      `Set MIDGARD_CELESTIA_AUTHORITY_KEY_HASH or MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE in ${envFileLabel} for celestia-v1`,
+    );
+  }
+  return hash;
+}
+
 /**
  * Offline validation of a `celestia-v1` / Mocha stack environment (`--check` and `e2e-stack`).
  * Validates deployment authoring settings and Celestia RPC/token settings without network calls.
@@ -92,6 +136,7 @@ export function checkCelestiaStackEnvironment(
       { cause },
     );
   }
+  resolveCelestiaAuthorityKeyHash(env, config.envFile);
   if (!/^[1-9][0-9]*$/u.test(env.MIDGARD_DISPUTE_BOND_LOVELACE?.trim() ?? ""))
     throw new Error(
       `Set positive integer MIDGARD_DISPUTE_BOND_LOVELACE in ${config.envFile} for celestia-v1`,
@@ -146,6 +191,10 @@ export function celestiaIntentFields(
     [
       "MIDGARD_CELESTIA_NAMESPACE",
       parseUserNamespaceV0Hex(env.MIDGARD_CELESTIA_NAMESPACE ?? ""),
+    ],
+    [
+      "MIDGARD_CELESTIA_AUTHORITY_KEY_HASH",
+      resolveCelestiaAuthorityKeyHash(env, "stack env"),
     ],
     [
       "MIDGARD_CELESTIA_MAX_BLOB_BYTES",
@@ -265,6 +314,7 @@ export async function createCelestiaStackBackend(
   return createCelestiaDaBackendFromEnv({
     deploymentIdentity: deploymentManifestHubOraclePolicyId(finalized),
     verifierScriptHash,
+    authorityKeyHash: finalized.da.authorityKeyHash,
     namespace: Buffer.from(finalized.da.namespaceHex, "hex"),
     maxEnvelopeBytes: finalized.da.maxBlobBytes,
     env: processes.env,

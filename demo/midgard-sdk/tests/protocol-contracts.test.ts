@@ -123,7 +123,7 @@ describe("public protocol deployment recipes", () => {
     ]);
     expect(
       blueprintParameterTitles(DA_VERIFIER_SCRIPT_TITLES.celestia),
-    ).toEqual([]);
+    ).toEqual(["celestia_authority"]);
     const valueByTitle: Readonly<Record<string, Data>> = {
       da_params_policy_id: DA_PARAMS_POLICY_ID,
       hub_oracle_policy_id: HUB_ORACLE_POLICY_ID,
@@ -136,8 +136,18 @@ describe("public protocol deployment recipes", () => {
         applyByTitle(DA_VERIFIER_SCRIPT_TITLES.committee, valueByTitle),
       ).withdrawalScriptHash,
     );
-    const builtCelestia = buildCelestiaDaVerifierValidator(blueprint);
-    expect(builtCelestia.withdrawalScriptHash).toMatch(/^[0-9a-f]{56}$/);
+    const CELESTIA_AUTHORITY_KEY_HASH = "cc".repeat(28);
+    const builtCelestia = buildCelestiaDaVerifierValidator(
+      blueprint,
+      CELESTIA_AUTHORITY_KEY_HASH,
+    );
+    expect(builtCelestia.withdrawalScriptHash).toBe(
+      makeWithdrawalValidator(
+        applyByTitle(DA_VERIFIER_SCRIPT_TITLES.celestia, {
+          celestia_authority: CELESTIA_AUTHORITY_KEY_HASH,
+        }),
+      ).withdrawalScriptHash,
+    );
     expect(builtCelestia.withdrawalScriptHash).not.toBe(
       builtCommittee.withdrawalScriptHash,
     );

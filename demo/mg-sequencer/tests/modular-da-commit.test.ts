@@ -77,8 +77,12 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
     const server = new MockCelestiaServer();
     await server.start();
     try {
+      const authorityKeyHash = "cc".repeat(28);
       const celestiaVerifier = await Effect.runPromise(
-        buildRealDaVerifierValidator({ daScheme: "celestia-v1" }),
+        buildRealDaVerifierValidator({
+          daScheme: "celestia-v1",
+          celestiaAuthorityKeyHash: authorityKeyHash,
+        }),
       );
 
       const namespaceHex = userNamespaceV0(Buffer.from("midgard1")).toString(
@@ -91,6 +95,7 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
           da: {
             scheme: "celestia-v1" as const,
             namespaceHex,
+            authorityKeyHash,
             maxBlobBytes: 1_800_000,
             envelopeEncoding: "zstd" as const,
             zstdLevel: 3,
@@ -161,6 +166,7 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
       expect(proof.scheme).toBe("celestia-v1");
       expect(proof.daCommitment.length).toBe(40);
       expect(proof.extraRefInputs).toEqual([]);
+      expect(proof.extraRequiredSigners).toEqual([authorityKeyHash]);
       expect(proof.verifierScriptHash).toBe(
         celestiaVerifier.withdrawalScriptHash,
       );

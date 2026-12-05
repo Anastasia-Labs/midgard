@@ -124,6 +124,19 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
       }),
     ).toThrow("Invalid MIDGARD_CELESTIA_NAMESPACE");
 
+    const missingAuthorityEnv = { ...fx.env };
+    delete missingAuthorityEnv.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH;
+    expect(() =>
+      checkCelestiaStackEnvironment(fx.config, missingAuthorityEnv),
+    ).toThrow("MIDGARD_CELESTIA_AUTHORITY_KEY_HASH");
+
+    expect(() =>
+      checkCelestiaStackEnvironment(fx.config, {
+        ...fx.env,
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "deadbeef",
+      }),
+    ).toThrow("Invalid MIDGARD_CELESTIA_AUTHORITY_KEY_HASH");
+
     expect(() =>
       checkCelestiaStackEnvironment(fx.config, {
         ...fx.env,
@@ -173,6 +186,13 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
       ).toString("hex"),
     };
     expect(await stackIntentDigest(fx.config, driftedEnv)).not.toBe(
+      intentBefore,
+    );
+    const driftedAuthorityEnv = {
+      ...fx.env,
+      MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "ee".repeat(28),
+    };
+    expect(await stackIntentDigest(fx.config, driftedAuthorityEnv)).not.toBe(
       intentBefore,
     );
   });

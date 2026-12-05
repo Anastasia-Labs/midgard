@@ -287,6 +287,7 @@ describe("finalized deployment manifest", () => {
       da: {
         scheme: "celestia-v1" as const,
         namespaceHex: `${"00".repeat(19)}6d696467617264310000`,
+        authorityKeyHash: "cc".repeat(28),
         maxBlobBytes: 1_800_000,
         envelopeEncoding: "zstd" as const,
         zstdLevel: 3,
@@ -321,6 +322,18 @@ describe("finalized deployment manifest", () => {
 
     expect(verifyFinalizedDeploymentManifest(celestiaManifest)).toBe(
       celestiaManifest,
+    );
+
+    const missingAuthority = structuredClone(celestiaManifest);
+    delete (missingAuthority.da as Record<string, unknown>).authorityKeyHash;
+    expect(() => verifyFinalizedDeploymentManifest(missingAuthority)).toThrow(
+      /da\.authorityKeyHash/u,
+    );
+
+    const badAuthority = structuredClone(celestiaManifest);
+    (badAuthority.da as Record<string, unknown>).authorityKeyHash = "deadbeef";
+    expect(() => verifyFinalizedDeploymentManifest(badAuthority)).toThrow(
+      /da\.authorityKeyHash/u,
     );
 
     const missingBond = structuredClone(celestiaManifest);
