@@ -4,14 +4,6 @@ import { E2E_STEP_SCHEMA_VERSION, type StepSummary } from "../e2e/runner.js";
 import { type RunVerdict, type TransactionEvidence } from "../e2e/summary.js";
 import type { StackRunInputs } from "./e2e-finalize-summary.stack-inputs.js";
 import {
-  type E2EStateCorrectionAcceptance,
-  parseE2EStateCorrectionAcceptance,
-} from "./e2e-state-correction-acceptance.js";
-import {
-  type StateCorrectionIndependentAuthority,
-  type StateCorrectionIndependentSourcePaths,
-} from "./e2e-state-correction-reconciliation.js";
-import {
   type E2EL2StressSummary,
   type E2EL2StressTransaction,
   parseE2EL2StressSummary,
@@ -29,14 +21,6 @@ export type FinalizeSummaryOptions = {
   readonly adminApiKey?: string;
   readonly nodeLogPath?: string;
   readonly stressSummaryPath?: string;
-  readonly stateCorrectionEvidencePath?: string;
-  readonly stateCorrectionIndependentSourcePaths?: StateCorrectionIndependentSourcePaths;
-  readonly stateCorrectionIndependentAuthority?: StateCorrectionIndependentAuthority;
-  readonly stateCorrectionLocalAuthorityConfig?: {
-    readonly providerFailover: string | undefined;
-    readonly kupoUrl: string;
-    readonly ogmiosUrl: string;
-  };
 };
 
 export type FinalizeSummaryResult = {
@@ -140,13 +124,6 @@ export const loadStressSummary = async (
   path: string,
 ): Promise<E2EL2StressSummary> =>
   parseE2EL2StressSummary(JSON.parse(await readFile(path, "utf8")) as unknown);
-
-export const loadStateCorrectionAcceptance = async (
-  path: string,
-): Promise<E2EStateCorrectionAcceptance> =>
-  parseE2EStateCorrectionAcceptance(
-    JSON.parse(await readFile(path, "utf8")) as unknown,
-  );
 
 export const stressTxPhaseToEvidenceStatus = (
   tx: E2EL2StressTransaction,

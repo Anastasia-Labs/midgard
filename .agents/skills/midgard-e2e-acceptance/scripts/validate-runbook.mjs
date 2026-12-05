@@ -2,7 +2,7 @@
 // Checks that the e2e acceptance runbook still matches the code it drives: the
 // `e2e-stack` command, its flags and package script, the steps the stack runs
 // and the node commands they call, the stack's stop messages, and the
-// release-readiness gates the runbook says the stack does not produce.
+// finalizer / watcher-journey verification entrypoints.
 //
 // Usage: node validate-runbook.mjs [--skill-dir <dir>] [--full-stack-dir <dir>]
 // `--skill-dir` validates a copy of the skill against this repository's
@@ -48,21 +48,9 @@ const paths = {
     "demo/mg-sequencer/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
   ),
   finalizer: join(tools, "src/commands/e2e-finalize-summary.ts"),
-  stateCorrection: join(
+  allJourneysRunner: join(
     tools,
-    "src/commands/e2e-state-correction-acceptance.ts",
-  ),
-  stateCorrectionTest: join(
-    tools,
-    "tests/e2e-state-correction-acceptance.test.ts",
-  ),
-  stateCorrectionAuthority: join(
-    tools,
-    "src/commands/e2e-state-correction-local-authority.ts",
-  ),
-  stateCorrectionAuthorityTest: join(
-    tools,
-    "tests/e2e-state-correction-local-authority.test.ts",
+    "devnet/watcher-journeys/run-all-journeys.main.ts",
   ),
 };
 
@@ -88,12 +76,7 @@ const cliSource = read(paths.cli);
 const toolsCliSource = read(paths.toolsCli);
 const nonceResumeSource = read(paths.nonceResume);
 const finalizerSource = read(paths.finalizer);
-const stateCorrectionSource = read(paths.stateCorrection);
-const stateCorrectionTestSource = read(paths.stateCorrectionTest);
-const stateCorrectionAuthoritySource = read(paths.stateCorrectionAuthority);
-const stateCorrectionAuthorityTestSource = read(
-  paths.stateCorrectionAuthorityTest,
-);
+const allJourneysRunnerSource = read(paths.allJourneysRunner);
 const stackSources = Object.fromEntries(
   (() => {
     try {
@@ -378,8 +361,8 @@ for (const marker of ["SignedNonceConflictError", "SignedNonceRejectedError"]) {
   requireText(documents.recovery, marker, "nonce error route");
 }
 
-// Release readiness: the gates exist, and what the runbook says the finalizer
-// reads from a stack run is still what it reads.
+// Release readiness: what the runbook says the finalizer reads from a stack run
+// and how the live 52-family watcher journey runner is invoked still match code.
 const parseConstStringArray = (source, name, sourceLabel) => {
   const match = source.match(
     new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`),
@@ -390,22 +373,7 @@ const parseConstStringArray = (source, name, sourceLabel) => {
   }
   return [...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
 };
-const stateCorrectionGateLabels = parseConstStringArray(
-  stateCorrectionSource,
-  "REQUIRED_STATE_CORRECTION_GATE_LABELS",
-  "e2e-state-correction-acceptance.ts",
-);
-const stateCorrectionRecoveryDrills = parseConstStringArray(
-  stateCorrectionSource,
-  "REQUIRED_STATE_CORRECTION_RECOVERY_DRILL_IDS",
-  "e2e-state-correction-acceptance.ts",
-);
 const readiness = documents.releaseReadiness;
-requireText(
-  readiness,
-  "REQUIRED_STATE_CORRECTION_RECOVERY_DRILL_IDS",
-  "release-readiness source reference",
-);
 // The finalizer reads an e2e-stack run: its configuration flag, the gates it
 // derives from the run's records and database, and the deployment-creating
 // commands fresh mode requires are the ones the runbook documents.
@@ -442,96 +410,19 @@ for (const id of deploymentCommandIds) {
   if (!stackSource.includes(`.node("${id}"`))
     fail(`fresh mode requires a command the stack does not run: ${id}`);
 }
-// Without the state-correction sources the gates are blocked as not run, so a
-// stack run never reads as release-ready.
 requireText(
-  stateCorrectionSource,
-  'reason: "not run"',
-  "state-correction gates blocked as not run",
+  allJourneysRunnerSource,
+  "FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER",
+  "canonical launch-scope watcher journey source",
 );
-requireText(readiness, '"not run"', "not-run state-correction statement");
-for (const gate of stateCorrectionGateLabels) {
-  requireText(readiness, gate, `state-correction gate ${gate}`);
-}
-for (const test of [
-  "tests/e2e-state-correction-acceptance.test.ts",
-  "tests/e2e-state-correction-reconciliation.test.ts",
-  "tests/e2e-state-correction-local-authority.test.ts",
-]) {
-  requireText(readiness, test, "non-state-changing rehearsal");
-}
-if (stateCorrectionRecoveryDrills.length !== 22) {
-  fail(
-    `state-correction recovery matrix must have 22 cases; found ${stateCorrectionRecoveryDrills.length}`,
-  );
-}
-requireText(readiness, "22 cases", "recovery matrix size");
-for (const flag of [
-  "--state-correction-evidence <path>",
-  "--state-correction-deployment-manifest <path>",
-  "--state-correction-blueprint <path>",
-  "--state-correction-catalogue <path>",
-  "--state-correction-parameters <path>",
-  "--state-correction-l1-observation <path>",
-  "--state-correction-recovery-observation <path>",
-  "--state-correction-final-snapshot <path>",
-]) {
-  requireText(toolsCliSource, flag, "finalizer state-correction option");
-  requireText(readiness, `\`${flag.split(" ")[0]}\``, "finalizer input");
-}
-for (const [text, needle, label] of [
-  [finalizerSource, "stateCorrectionAcceptanceEvidence", "finalizer gate"],
-  [
-    stateCorrectionSource,
-    "FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER",
-    "canonical launch-scope source",
-  ],
-  [
-    stateCorrectionAuthoritySource,
-    "finalityPolicy: parseReleaseL1FinalityPolicy({",
-    "parsed release finality authority",
-  ],
-  [
-    stateCorrectionAuthoritySource,
-    "confirmationDepth: manifest.l1Finality.confirmationDepth",
-    "manifest-bound release finality authority",
-  ],
-  [
-    stateCorrectionAuthoritySource,
-    "economicsPolicy: releaseEconomicsPolicyFromDeploymentManifest(manifest)",
-    "manifest-bound release economics authority",
-  ],
-  [
-    stateCorrectionAuthoritySource,
-    "stateCorrectionValueDigest",
-    "canonical live state-correction value digest",
-  ],
-]) {
-  requireText(text, needle, label);
-}
-for (const marker of [
-  "omitted family",
-  "inexact slash",
-  "incomplete recovery",
-  "without public autonomous correction",
-  "payout destination",
-]) {
-  requireText(
-    stateCorrectionTestSource,
-    marker,
-    `negative rehearsal ${marker}`,
-  );
-}
-for (const marker of [
-  "live Kupo/Ogmios output disagreement",
-  "fee does not equal the exact removal fee",
-  "reserve value does not match",
-]) {
-  requireText(
-    stateCorrectionAuthorityTestSource,
-    marker,
-    `local state-correction authority negative rehearsal ${marker}`,
-  );
+requireText(readiness, "watcher-journeys:all", "live watcher journey runner");
+requireText(
+  readiness,
+  "FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER",
+  "canonical launch-scope reference",
+);
+if (typeof toolsScripts?.["watcher-journeys:all"] !== "string") {
+  fail("midgard-node-tools package script watcher-journeys:all is missing");
 }
 
 // Every shell block parses.
@@ -577,8 +468,6 @@ process.stdout.write(
       stackNodeCommands: [...stackNodeCommands],
       finalizerStackGateLabels: [...stackGateLabels],
       finalizerDeploymentCommandIds: deploymentCommandIds,
-      stateCorrectionGateLabels,
-      stateCorrectionRecoveryDrillCount: stateCorrectionRecoveryDrills.length,
       bashBlockCount: bashBlocks.length,
     },
     null,

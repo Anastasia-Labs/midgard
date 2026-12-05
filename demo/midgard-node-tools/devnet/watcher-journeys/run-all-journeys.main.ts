@@ -123,7 +123,7 @@ const main = async (): Promise<void> => {
   const source = selectJourneyDeploymentSource(process.env);
   if (source === undefined) {
     throw new Error(
-      "Set MIDGARD_WATCHER_JOURNEY_STACK_CONFIG (+ operator-2 env) or MIDGARD_WATCHER_JOURNEY_RUN_DIR before running state-correction journeys.",
+      "Set MIDGARD_WATCHER_JOURNEY_STACK_CONFIG (+ operator-2 env) or MIDGARD_WATCHER_JOURNEY_RUN_DIR before running watcher journeys.",
     );
   }
   const requestedCategories =
@@ -131,7 +131,7 @@ const main = async (): Promise<void> => {
     FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.join(",");
   const fixtures = selectJourneyFixtures(requestedCategories);
   const runForcedInvalid =
-    process.env.MIDGARD_STATE_CORRECTION_INCLUDE_FORCED_INVALID !== "false";
+    process.env.MIDGARD_WATCHER_JOURNEY_INCLUDE_FORCED_INVALID !== "false";
 
   const session =
     source.mode === "devnet"

@@ -1,4 +1,4 @@
-import "./index.registration-state-correction.js";
+import "./index.registration-6.js";
 
 import { SqlClient } from "@effect/sql";
 import { Effect, pipe } from "effect";

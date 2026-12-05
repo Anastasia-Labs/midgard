@@ -22,11 +22,7 @@ export {
   type WatcherProjectionDeployment,
   watcherUnitHistoryPolicies,
 } from "@al-ft/midgard-replica/l1-follower";
-export {
-  createWatcherProofRetention,
-  createWatcherProofRosterRetention,
-  type WatcherProofRetention,
-} from "@al-ft/midgard-replica/l1-follower";
+export { createWatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 export { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 export {
   createWatcherReplayRetention,
