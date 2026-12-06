@@ -27,7 +27,7 @@ import {
   caughtUpFollower,
   l1FollowerReadiness,
 } from "../services/l1-follower.readiness.js";
-import { readLandedStateQueue } from "../services/landed-state-queue.js";
+import { readLandedStateQueueBoundary } from "../services/landed-state-queue.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   STARTUP_DATABASE_BUDGET,
@@ -72,7 +72,7 @@ const startupRead: Effect.Effect<
       databaseDown: false,
     };
   }
-  return yield* readLandedStateQueue(contracts.stateQueue).pipe(
+  return yield* readLandedStateQueueBoundary(contracts.stateQueue).pipe(
     Effect.map(
       (read): StartupRead => ({
         reasons:

@@ -10,6 +10,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
+import { STATE_QUEUE_OUTPUTS_TABLE } from "../../src/l1-state-queue/schema.js";
+
 const bytes = (label: string, length: number): Buffer =>
   createHash("sha256").update(label).digest().subarray(0, length);
 
@@ -41,8 +43,8 @@ export const insertQueueTerminal = (row: {
   });
 
 /**
- * A live (unspent) seed output in the follower's facts carrying the state
- * queue node token of `headerHash`.
+ * A live (unspent) seed output in the follower's facts and state-queue
+ * projection carrying the state queue node token of `headerHash`.
  */
 export const insertLiveQueueNode = (
   headerHash: Buffer,
@@ -50,6 +52,7 @@ export const insertLiveQueueNode = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const txHash = bytes(`live-node:${headerHash.toString("hex")}`, 32);
+    const headerHex = headerHash.toString("hex");
     yield* sql`
       INSERT INTO l1_outputs (
         tx_hash, output_index, address, lovelace, assets, seed_slot
@@ -64,6 +67,18 @@ export const insertLiveQueueNode = (
           headerHash,
         ])}, 1
       )`;
+    yield* sql`
+      INSERT INTO ${sql(STATE_QUEUE_OUTPUTS_TABLE)} (
+        tx_hash, output_index, kind, asset_name, node_key, next_key,
+        header_hash, end_time_ms, block_time_ms, da_status,
+        utxos_root, prev_utxos_root, problems, created_tx_index,
+        from_slot, to_slot
+      ) VALUES (
+        ${txHash}, 0, 'node',
+        ${`${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHex}`},
+        ${headerHex}, NULL, ${headerHash}, 0, 0, NULL,
+        NULL, NULL, '[]', NULL, 1, NULL
+      )`;
   });
 
 /** Spends the live node `insertLiveQueueNode` seeded for `headerHash`. */
@@ -72,6 +87,9 @@ export const deleteLiveQueueNode = (
 ): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const txHash = bytes(`live-node:${headerHash.toString("hex")}`, 32);
+    yield* sql`DELETE FROM ${sql(STATE_QUEUE_OUTPUTS_TABLE)}
+      WHERE tx_hash = ${txHash}`;
     yield* sql`DELETE FROM l1_outputs
-      WHERE tx_hash = ${bytes(`live-node:${headerHash.toString("hex")}`, 32)}`;
+      WHERE tx_hash = ${txHash}`;
   });

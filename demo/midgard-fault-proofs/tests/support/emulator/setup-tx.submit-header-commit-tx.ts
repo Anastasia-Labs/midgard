@@ -170,7 +170,6 @@ export const submitHeaderCommitTx = async ({
   stateQueueRootUtxo,
   appointedSchedulerUtxo,
   activeOperatorNode,
-  confirmedStateRefInput,
   blockTime = header.endTime,
   bondPaddingLovelace = 0n,
 }: {
@@ -184,7 +183,6 @@ export const submitHeaderCommitTx = async ({
   readonly stateQueueRootUtxo: UTxO;
   readonly appointedSchedulerUtxo: UTxO;
   readonly activeOperatorNode: UTxO;
-  readonly confirmedStateRefInput?: UTxO;
   /** The commit's inclusive upper bound; `header.blockSlot` must name it. */
   readonly blockTime?: bigint;
   /** Lovelace the operator adds to its active node at this commit. */
@@ -296,9 +294,6 @@ export const submitHeaderCommitTx = async ({
           datum: "Idle",
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
-        ...(confirmedStateRefInput === undefined
-          ? {}
-          : { confirmedStateRefInput }),
         additionalRefInputs: [
           hubOracleUtxo,
           ...(contracts.operatorLifecycleReferenceScripts?.initial ?? [])
@@ -380,7 +375,7 @@ export const submitHeaderCommitTx = async ({
   expect(continuedRoot.datum.next).toEqual({
     Key: {
       key:
-        confirmedStateRefInput === undefined
+        stateQueueRoot.datum.key === "Empty"
           ? headerHash
           : header.prevHeaderHash,
     },

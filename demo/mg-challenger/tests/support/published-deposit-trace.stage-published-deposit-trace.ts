@@ -102,7 +102,7 @@ export const stagePublishedDepositTrace = async (
     contracts.stateQueue.policyId,
     SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,
   );
-  const { nodeUnit, readQueueEnds, ledgerPairs, readBase, commitAfterParent } =
+  const { nodeUnit, ledgerPairs, readBase, commitAfterParent } =
     publishedDepositTraceQueue({ contracts, lucid: () => lucid, liveTail });
   const publisher = deployment.publisherLucid;
   let actor = await createPublishedWatcherBlockActor({
@@ -451,19 +451,14 @@ export const stagePublishedDepositTrace = async (
     commits.push(
       await commitAfterParent(
         block,
-        (anchor, head) => actor.commit(block, anchor, head),
+        (anchor) => actor.commit(block, anchor),
         onStage,
       ),
     );
   };
   /** Continue after the honest predecessor's current queue output. */
-  const anchorAtPredecessor = async () => ({
-    anchor: await one(
-      contracts.stateQueue.spendingScriptAddress,
-      nodeUnit(empty.headerHash),
-    ),
-    head: (await readQueueEnds()).first?.utxo,
-  });
+  const anchorAtPredecessor = () =>
+    one(contracts.stateQueue.spendingScriptAddress, nodeUnit(empty.headerHash));
   const attest = async (block: PublishedWatcherBlock) => {
     const outcome = await actor.attest(block);
     if (outcome.kind !== "attested")
@@ -594,7 +589,7 @@ export const stagePublishedDepositTrace = async (
           ? undefined
           : await headerOutput(resumedBlock.headerHash);
       const predecessorDatum = await Effect.runPromise(
-        SDK.getLinkedListNodeViewFromUTxO((await anchorAtPredecessor()).anchor),
+        SDK.getLinkedListNodeViewFromUTxO(await anchorAtPredecessor()),
       );
       const predecessor = await Effect.runPromise(
         SDK.getHeaderFromStateQueueDatum(predecessorDatum),
@@ -704,11 +699,11 @@ export const stagePublishedDepositTrace = async (
         // Removal spent the predecessor to update its link and replaced the
         // lock. Refetch both through the ordinary commit path before
         // constructing inputs.
-        const { anchor, head } = await anchorAtPredecessor();
+        const anchor = await anchorAtPredecessor();
         await beforeCommit(block);
         const checkpoint = successorCheckpoint;
         try {
-          txHash = await actor.commit(block, anchor, head, async (signed) => {
+          txHash = await actor.commit(block, anchor, async (signed) => {
             checkpoint.signedCommit = signed;
             await onSuccessorCheckpoint(checkpoint);
           });

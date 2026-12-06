@@ -114,7 +114,7 @@ const rowOf = (entry: {
 };
 
 /** H, R and H's end time: the landed queue root's confirmed state. */
-export const ledgerAnchorOf = (queue: LandedStateQueue) =>
+export const ledgerAnchorOf = (queue: Pick<LandedStateQueue, "root">) =>
   Effect.gen(function* () {
     if (queue.root === null)
       return yield* Effect.fail(

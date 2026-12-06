@@ -241,10 +241,7 @@ const openMergeLifecycle = async () => {
     lucid: unknown = lucidService,
     stop?: AbortSignal,
   ): Promise<Either.Either<MergeActionResult, unknown>> => {
-    const mergeConfig = {
-      ...h.production.nodeConfig,
-      MIN_QUEUE_LENGTH_FOR_MERGING: 1,
-    };
+    const mergeConfig = h.production.nodeConfig;
     for (let round = 1; round <= 3; round += 1) {
       const result = await run(
         Effect.either(
@@ -291,7 +288,7 @@ const openMergeLifecycle = async () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-    return { ...lucidService, api };
+    return { ...lucidService, api, mergeApi: api };
   };
 
   // A merge of the oldest block that the node stops waiting on: the node

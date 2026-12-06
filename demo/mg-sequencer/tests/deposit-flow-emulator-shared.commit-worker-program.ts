@@ -69,6 +69,7 @@ export const makeLucidRuntimeService = async ({
 >) => {
   return {
     api: operatorLucid,
+    mergeApi: operatorLucid,
     referenceScriptsApi: referenceScriptsLucid,
     referenceScriptsAddress: await referenceScriptsLucid.wallet().address(),
     switchToOperatorsMainWallet: Effect.sync(() =>

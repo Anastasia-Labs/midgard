@@ -114,7 +114,6 @@ const LINKED_QUEUE_UNHEALTHY = members<LinkedQueueUnhealthyReason>({
   duplicate_key: null,
   cycle: null,
   orphan_node: null,
-  over_cap: null,
 });
 
 export const FOLLOWER_READINESS_ROWS: readonly ReadinessRow[] = [

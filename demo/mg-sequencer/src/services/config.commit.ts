@@ -1,5 +1,6 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { isProductionDeploymentProfileName } from "@al-ft/midgard-core/deployment-profile";
 import { Config, Option } from "effect";
 
 import { positiveSafeInteger } from "../artifact-schema.js";
@@ -11,25 +12,54 @@ import {
   positiveSafeIntegerConfig,
 } from "./config.parse.js";
 
+/** Production default time ceiling between non-empty block commits (15 min). */
+export const PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS = 900_000;
+
+/** Non-production (test/devnet/emulator) default commit interval (1 s). */
+export const NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS = 1_000;
+
+/**
+ * Maximum time a pending L1 user event (deposit, withdrawal, forced tx) waits
+ * for a time-based commit on production profiles (10 min): leaves 8 min of
+ * `max_validity_range_ms` headroom inside the 20-min shift grace period and
+ * 30-min negligence timeout.
+ */
+export const L1_EVENT_COMMIT_CLAMP_MS = 600_000;
+
+/**
+ * Resolves `WAIT_BETWEEN_BLOCK_COMMITMENT` from an optional explicit override
+ * and the active deployment profile (`900_000 ms` on production profiles,
+ * `1_000 ms` on test/devnet profiles).
+ */
+export const resolveWaitBetweenBlockCommitmentMs = ({
+  configured,
+  profileName,
+}: {
+  readonly configured: number | undefined;
+  readonly profileName: string;
+}): number => {
+  if (configured !== undefined) {
+    return positiveSafeInteger(configured, "WAIT_BETWEEN_BLOCK_COMMITMENT");
+  }
+  return isProductionDeploymentProfileName(profileName)
+    ? PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS
+    : NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS;
+};
+
 /**
  * How the node builds, commits and merges blocks: block limits and the build
  * cost model, the commit and merge cadence, the state-queue mutation lease
  * and the operator watchdog.
  */
 export const commitConfig = Config.all({
-  WAIT_BETWEEN_BLOCK_COMMITMENT: integerConfig(
-    "WAIT_BETWEEN_BLOCK_COMMITMENT",
-    1000,
+  WAIT_BETWEEN_BLOCK_COMMITMENT: Config.option(
+    Config.integer("WAIT_BETWEEN_BLOCK_COMMITMENT"),
   ),
   UNCONFIRMED_BLOCK_MAX_AGE_MS: integerConfig(
     "UNCONFIRMED_BLOCK_MAX_AGE_MS",
     180_000,
   ),
   WAIT_BETWEEN_MERGE_TXS: integerConfig("WAIT_BETWEEN_MERGE_TXS", 10000),
-  MIN_QUEUE_LENGTH_FOR_MERGING: integerConfig(
-    "MIN_QUEUE_LENGTH_FOR_MERGING",
-    8,
-  ),
   OPERATOR_WATCHDOG_ENABLED: Config.boolean("OPERATOR_WATCHDOG_ENABLED").pipe(
     Config.withDefault(true),
   ),

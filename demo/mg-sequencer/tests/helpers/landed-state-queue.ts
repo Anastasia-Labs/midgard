@@ -19,6 +19,10 @@ import { getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { followerSqlTx } from "../../src/database/follower-schema.js";
+import {
+  replaceSeededStateQueueOutputsIn,
+  stateQueueProjectionConfig,
+} from "../../src/l1-state-queue/index.js";
 import { type StateQueueContract } from "../../src/services/landed-state-queue.js";
 import { FOLLOWER_GENERATION, followerBlockHash } from "./follower-view.js";
 
@@ -66,6 +70,7 @@ export const writeAddressFacts = (
   address: string,
   utxos: readonly UTxO[],
   slot: number,
+  stateQueuePolicyId?: string,
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -113,30 +118,44 @@ export const writeAddressFacts = (
           ON CONFLICT (id) DO UPDATE SET slot = EXCLUDED.slot, hash = EXCLUDED.hash,
             height = EXCLUDED.height`;
         const tx = yield* followerSqlTx;
+        const seeds = utxos.map((utxo) => ({
+          outRef: {
+            txHash: Buffer.from(utxo.txHash, "hex"),
+            index: utxo.outputIndex,
+          },
+          output: outputSummaryOf(utxo),
+        }));
         yield* Effect.promise(async () => {
           await tx.query("DELETE FROM l1_outputs WHERE address = ?", [
             Buffer.from(getAddressDetails(address).address.hex, "hex"),
           ]);
-          await insertSeedRowsIn(
-            tx,
-            postgresDialect,
-            tipSlot,
-            utxos.map((utxo) => ({
-              outRef: {
-                txHash: Buffer.from(utxo.txHash, "hex"),
-                index: utxo.outputIndex,
-              },
-              output: outputSummaryOf(utxo),
-            })),
-          );
+          await insertSeedRowsIn(tx, postgresDialect, tipSlot, seeds);
+          if (stateQueuePolicyId !== undefined) {
+            await replaceSeededStateQueueOutputsIn(
+              tx,
+              postgresDialect,
+              stateQueueProjectionConfig({
+                spendingScriptAddress: address,
+                policyId: stateQueuePolicyId,
+              }),
+              tipSlot,
+              seeds,
+            );
+          }
         });
       }),
     );
   });
 
-/** The landed queue's facts: `utxos` at `stateQueue`'s address, the cursor at `slot`. */
+/** The landed queue's facts and state-queue projection rows at `slot`. */
 export const seedLandedStateQueue = (
-  stateQueue: Pick<StateQueueContract, "spendingScriptAddress">,
+  stateQueue: StateQueueContract,
   utxos: readonly UTxO[],
   slot = 1,
-) => writeAddressFacts(stateQueue.spendingScriptAddress, utxos, slot);
+) =>
+  writeAddressFacts(
+    stateQueue.spendingScriptAddress,
+    utxos,
+    slot,
+    stateQueue.policyId,
+  );

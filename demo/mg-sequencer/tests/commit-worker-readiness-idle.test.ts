@@ -8,10 +8,10 @@ import {
   FIBER_HALT_SOURCES,
   raiseLivenessIncident,
 } from "../src/services/liveness-halt.js";
-import { provideDatabaseLayers } from "./utils.js";
+import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 const backlog = vi.hoisted(() => ({
-  mempool: 0,
+  mempool: 0n,
   deposits: 0,
   forced: 0,
   withdrawals: 0,
@@ -24,7 +24,10 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
     ...actual,
     MempoolDB: {
       ...actual.MempoolDB,
-      retrieveTxCount: Effect.sync(() => backlog.mempool),
+      retrievePendingSummary: Effect.sync(() => ({
+        count: backlog.mempool,
+        totalBytes: 0,
+      })),
     },
     DepositsDB: {
       ...actual.DepositsDB,
@@ -57,18 +60,19 @@ describe("failed commit worker readiness at the canonical idle preflight", () =>
       false,
       ["commit_worker_failed"],
     ],
-    ["queued transfers", { mempool: 2 }, 0, false, ["commit_worker_failed"]],
+    ["queued transfers", { mempool: 2n }, 0, false, ["commit_worker_failed"]],
     ["processed transfers", {}, 2, false, ["commit_worker_failed"]],
   ] as const)(
     "%s",
     async (_name, pending, processed, expectedSkip, expectedReasons) => {
       Object.assign(
         backlog,
-        { mempool: 0, deposits: 0, forced: 0, withdrawals: 0 },
+        { mempool: 0n, deposits: 0, forced: 0, withdrawals: 0 },
         pending,
       );
       const result = await Effect.runPromise(
         Effect.gen(function* () {
+          yield* resetApplicationTables;
           const globals = yield* Globals;
           yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, processed);
           yield* raiseLivenessIncident(

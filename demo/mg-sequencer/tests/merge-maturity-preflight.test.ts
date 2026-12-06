@@ -1,12 +1,12 @@
 import { performance } from "node:perf_hooks";
 
-import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
-  Duration,
+  Deferred,
   Effect,
   Either,
+  Fiber,
   Layer,
   Logger,
   LogLevel,
@@ -22,7 +22,7 @@ import {
   type FollowerWritePermit,
 } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { L1ControlPlaneTimeoutError } from "../src/services/globals.next-l1-provider-health-evidence.js";
+import { withL1ControlPlane } from "../src/services/globals.l1-control-plane.js";
 import {
   INTENT_JOURNAL_NO_VIEW,
   IntentJournal,
@@ -35,18 +35,14 @@ import {
 } from "../src/services/landed-state-queue.js";
 import { Lucid as LucidService } from "../src/services/lucid.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { PendingPoolLive } from "../src/services/pending-pool.js";
-import type { SubmittedMergeTx } from "../src/transactions/state-queue/merge-to-confirmed-state.js";
 import { TEST_PLAN } from "./helpers/intent-journal.js";
 import { lucidServiceStub } from "./helpers/lucid-service-stub.js";
 
 const landedStateQueueSnapshotMock = vi.hoisted(() => vi.fn());
-const requireLandedStateQueueMock = vi.hoisted(() => vi.fn());
+const isLandedStateQueueHeaderLiveMock = vi.hoisted(() => vi.fn());
 const buildAndSubmitMergeTxMock = vi.hoisted(() => vi.fn());
 const captureMergeLocalLedgerGateMock = vi.hoisted(() => vi.fn());
 const fetchCanonicalMergeCandidateReadinessMock = vi.hoisted(() => vi.fn());
-const tryWithLeaseMock = vi.hoisted(() => vi.fn());
-const revalidateMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => {
   const actual =
@@ -56,8 +52,7 @@ vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => {
   return {
     ...actual,
     landedStateQueueSnapshot: landedStateQueueSnapshotMock,
-    requireLandedStateQueue: requireLandedStateQueueMock,
-    // The post-merge wait reads the same snapshot, as `post_merge`.
+    isLandedStateQueueHeaderLive: isLandedStateQueueHeaderLiveMock,
     awaitPostMergeSnapshot: (stateQueue: unknown) =>
       landedStateQueueSnapshotMock(stateQueue, "post_merge"),
   };
@@ -83,27 +78,11 @@ vi.mock("../src/transactions/state-queue/merge-to-confirmed-state.js", () => ({
     readyAfterUnixTime: readiness.readyAfterUnixTime,
     nowUnixTime: readiness.nowUnixTime,
   }),
+  slotFromUnixTime: (
+    lucid: { readonly unixTimeToSlot: (ms: number) => number },
+    unixTimeMs: number,
+  ) => Effect.sync(() => Number(lucid.unixTimeToSlot(unixTimeMs))),
 }));
-
-// Preserve real table/status exports; replace only merge preflight members.
-vi.mock("../src/database/index.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../src/database/index.js")>();
-  const { Effect: EffectModule } = await import("effect");
-  return {
-    ...actual,
-    MempoolDB: {
-      ...actual.MempoolDB,
-      retrieveTxCount: EffectModule.succeed(0n),
-    },
-    StateQueueMutationLeasesDB: {
-      ...actual.StateQueueMutationLeasesDB,
-      tryWithLease: tryWithLeaseMock,
-      revalidate: revalidateMock,
-      describeActiveLease: () => "holder=test,status=active",
-    },
-  };
-});
 
 import {
   mergeAction,
@@ -120,6 +99,14 @@ const fakeContracts = {
 };
 
 const switchToOperatorsMergingWalletMock = vi.fn();
+const mainApiStub = {
+  kind: "main-api",
+  unixTimeToSlot: (unixTime: number) => Math.floor(unixTime / 1_000),
+} as never;
+const mergeApiStub = {
+  kind: "merge-api",
+  unixTimeToSlot: (unixTime: number) => Math.floor(unixTime / 1_000),
+} as never;
 
 const makeSnapshot = (
   parsedNodeCount: number,
@@ -129,6 +116,7 @@ const makeSnapshot = (
   reason,
   view: { generation: 1, slot: parsedNodeCount },
   blockCount: Math.max(0, parsedNodeCount - 1),
+  hasProvenFraud: false,
   root: {
     outRef: "root#0",
     headerHash: SDK.GENESIS_HEADER_HASH,
@@ -208,21 +196,13 @@ const noCandidate = {
   reason: "confirmed_state_link_empty",
 };
 
-/**
- * How the merge runs: under an intent journal whose follower has a view
- * (`view`, the default) or under none (`none`, a process with no follower).
- * `fixture` adds the model-fixture capability; `recomputing` marks this
- * process's driver as mid-recompute.
- */
 type MergeRunOptions = {
   readonly journal?: "view" | "none";
   readonly fixture?: boolean;
   readonly recomputing?: boolean;
-  /** The process's globals, kept across runs; fresh ones by default. */
   readonly globals?: Globals;
 };
 
-/** A journal whose follower has a view: every plan opens at `TEST_PLAN`. */
 const JournalWithView = Layer.succeed(IntentJournal, {
   ...Effect.runSync(
     Effect.provide(IntentJournal, IntentJournalWithoutFollower),
@@ -237,9 +217,8 @@ const mergeActionProgram = ({
   globals,
 }: MergeRunOptions = {}) => {
   const lucidService = lucidServiceStub({
-    api: {
-      unixTimeToSlot: (unixTime: number) => Math.floor(unixTime / 1_000),
-    } as never,
+    api: mainApiStub,
+    mergeApi: mergeApiStub,
     submitSlotSnapshot: () =>
       Effect.succeed({
         source: "test",
@@ -272,7 +251,6 @@ const mergeActionProgram = ({
     globals === undefined
       ? Effect.provide(Globals.Default)
       : Effect.provideService(Globals, globals),
-    Effect.provide(PendingPoolLive),
     Effect.provide(NodeConfig.layer),
   ) as Effect.Effect<MergeActionResult, unknown, never>;
 };
@@ -280,7 +258,6 @@ const mergeActionProgram = ({
 const runMergeAction = (options: MergeRunOptions = {}) =>
   Effect.runPromise(mergeActionProgram(options));
 
-/** A builder that reports the follower write permit it ran under and merges. */
 const recordPermitAndMerge = (seen: (FollowerWritePermit | null)[]) =>
   Effect.gen(function* () {
     const permit = yield* Effect.serviceOption(FollowerWrite);
@@ -296,12 +273,10 @@ const resetMergeMocks = () => {
   slotAwareDueWorkRegistry.clearAll();
   for (const mock of [
     landedStateQueueSnapshotMock,
-    requireLandedStateQueueMock,
+    isLandedStateQueueHeaderLiveMock,
     buildAndSubmitMergeTxMock,
     captureMergeLocalLedgerGateMock,
     fetchCanonicalMergeCandidateReadinessMock,
-    tryWithLeaseMock,
-    revalidateMock,
     switchToOperatorsMergingWalletMock,
   ])
     mock.mockReset();
@@ -309,62 +284,80 @@ const resetMergeMocks = () => {
     (_stateQueue: unknown, reason: StateQueueSnapshotReason) =>
       Effect.succeed(makeSnapshot(9, reason)),
   );
+  isLandedStateQueueHeaderLiveMock.mockImplementation(() =>
+    Effect.succeed(false),
+  );
   fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
     Effect.succeed(makeCandidate("ready")),
   );
   captureMergeLocalLedgerGateMock.mockImplementation(() =>
     Effect.succeed({ status: "ready" as const }),
   );
-  tryWithLeaseMock.mockImplementation(
-    (
-      _holder: string,
-      run: (token: string) => Effect.Effect<unknown, unknown, unknown>,
-    ) =>
-      Effect.gen(function* () {
-        const value = yield* run("test-lease-token");
-        return { _tag: "Ran" as const, value };
-      }),
-  );
-  revalidateMock.mockImplementation(() => Effect.void);
 };
 
 describe("merge maturity semantic preflight", () => {
   beforeEach(resetMergeMocks);
 
-  it("skips the merge when the candidate changes between the preflight and the leased revalidation", async () => {
-    fetchCanonicalMergeCandidateReadinessMock
-      .mockImplementationOnce(() => Effect.succeed(makeCandidate("ready", "a")))
-      .mockImplementationOnce(() =>
-        Effect.succeed(makeCandidate("ready", "b")),
-      );
+  it("skips not-mature merges on mergeApi without touching main wallet", async () => {
+    fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
+      Effect.succeed(makeCandidate("skipped_oldest_block_not_mature")),
+    );
 
     const result = await runMergeAction();
 
     expect(result).toMatchObject({
-      status: "skipped_merge_candidate_changed",
-      reason: expect.stringContaining("preflight_candidate="),
+      status: "skipped_oldest_block_not_mature",
+      readyAfterUnixTime: 1_700_000_030_000,
+      nowUnixTime: 1_700_000_029_000,
     });
+    expect(fetchCanonicalMergeCandidateReadinessMock).toHaveBeenCalledWith(
+      mergeApiStub,
+      expect.anything(),
+      fakeContracts,
+    );
+    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
+    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
+    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
   });
 
-  it("reports no queued block when there is no merge candidate", async () => {
+  it("skips DA-challenged candidates before calling the builder", async () => {
+    fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
+      Effect.succeed(makeCandidate("skipped_oldest_block_challenged")),
+    );
+
+    const result = await runMergeAction();
+
+    expect(result).toMatchObject({
+      status: "skipped_oldest_block_challenged",
+      reason: expect.stringContaining("current_da_challenge="),
+    });
+    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
+    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
+    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
+  });
+
+  it("returns no_queued_block directly when the root has no queued link", async () => {
     fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
       Effect.succeed(noCandidate),
-    );
-    landedStateQueueSnapshotMock.mockImplementation(
-      (_stateQueue: unknown, reason: StateQueueSnapshotReason) =>
-        Effect.succeed(makeSnapshot(1, reason)),
     );
 
     const result = await runMergeAction();
 
     expect(result).toMatchObject({
       status: "no_queued_block",
-      reason: "queue_length=0",
+      reason: "confirmed_state_link_empty",
       queueLength: 0,
     });
+    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
+    expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
+    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
   });
 
-  it("returns the builder's outcome for a ready candidate", async () => {
+  it("passes mergeApi and pre-fetched candidate to the builder once without wallet switches", async () => {
+    const candidate = makeCandidate("ready");
+    fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
+      Effect.succeed(candidate),
+    );
     buildAndSubmitMergeTxMock.mockImplementation(() =>
       Effect.succeed({
         status: "skipped_oldest_block_local_ledger_not_ready" as const,
@@ -381,6 +374,111 @@ describe("merge maturity semantic preflight", () => {
       status: "skipped_oldest_block_local_ledger_not_ready",
       reason: "local_submit_ledger_still_behind_after_wait",
     });
+    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
+    expect(fetchCanonicalMergeCandidateReadinessMock).toHaveBeenCalledTimes(1);
+    expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();
+    expect(buildAndSubmitMergeTxMock).toHaveBeenCalledTimes(1);
+    expect(buildAndSubmitMergeTxMock).toHaveBeenCalledWith(
+      mergeApiStub,
+      expect.objectContaining({
+        stateQueueAddress: "addr_test1statequeue",
+        stateQueuePolicyId: "00".repeat(28),
+      }),
+      fakeContracts,
+      expect.objectContaining({
+        candidate,
+        localLedgerGateReady: true,
+      }),
+    );
+  });
+
+  it("runs concurrently while L1_CONTROL_PLANE is held and an unconfirmed commit tx is in flight", async () => {
+    const globals = await Effect.runPromise(
+      Effect.provide(Globals, Globals.Default),
+    );
+    const holderEntered = Effect.runSync(Deferred.make<void>());
+    const releaseHolder = Effect.runSync(Deferred.make<void>());
+    const holdersDuringMerge: (string | null)[] = [];
+    buildAndSubmitMergeTxMock.mockImplementation(() =>
+      Effect.gen(function* () {
+        const activity = yield* Ref.get(globals.L1_CONTROL_PLANE_ACTIVITY);
+        holdersDuringMerge.push(activity.holder?.scope ?? null);
+        return yield* recordPermitAndMerge([]);
+      }),
+    );
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* Ref.set(
+          globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
+          "cc".repeat(32),
+        );
+        const holder = yield* Effect.fork(
+          withL1ControlPlane(
+            globals,
+            { scope: "block_commitment", maxHoldMs: 10_000 },
+            Deferred.succeed(holderEntered, undefined).pipe(
+              Effect.zipRight(Deferred.await(releaseHolder)),
+            ),
+          ),
+        );
+        yield* Deferred.await(holderEntered);
+        const mergeOutcome = yield* mergeActionProgram({ globals });
+        yield* Deferred.succeed(releaseHolder, undefined);
+        yield* Fiber.join(holder);
+        return mergeOutcome;
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: "merged",
+      trigger: "mature",
+      postMergeSnapshot: { reason: "post_merge" },
+    });
+    expect(holdersDuringMerge).toEqual(["block_commitment"]);
+    expect(switchToOperatorsMergingWalletMock).not.toHaveBeenCalled();
+  });
+
+  it("serializes concurrent in-process mergeAction calls on MERGE_EXECUTION_LOCK", async () => {
+    const globals = await Effect.runPromise(
+      Effect.provide(Globals, Globals.Default),
+    );
+    const firstEntered = Effect.runSync(Deferred.make<void>());
+    const releaseFirst = Effect.runSync(Deferred.make<void>());
+    const events: string[] = [];
+    let call = 0;
+    buildAndSubmitMergeTxMock.mockImplementation(() => {
+      const id = (call += 1);
+      return Effect.gen(function* () {
+        events.push(`enter:${id}`);
+        if (id === 1) {
+          yield* Deferred.succeed(firstEntered, undefined);
+          yield* Deferred.await(releaseFirst);
+        }
+        events.push(`exit:${id}`);
+        return {
+          status: "skipped_oldest_block_not_mature" as const,
+          headerHash: "aa".repeat(28),
+          reason: "not_mature",
+          readyAfterUnixTime: 1_700_000_030_000,
+          nowUnixTime: 1_700_000_029_000,
+        };
+      });
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const f1 = yield* Effect.fork(mergeActionProgram({ globals }));
+        yield* Deferred.await(firstEntered);
+        const f2 = yield* Effect.fork(mergeActionProgram({ globals }));
+        yield* Effect.yieldNow();
+        expect(events).toEqual(["enter:1"]);
+        yield* Deferred.succeed(releaseFirst, undefined);
+        yield* Fiber.join(f1);
+        yield* Fiber.join(f2);
+      }),
+    );
+    expect(events).toEqual(["enter:1", "exit:1", "enter:2", "exit:2"]);
   });
 });
 
@@ -398,7 +496,6 @@ describe("merge intent journal guard", () => {
       INTENT_JOURNAL_NO_VIEW,
     );
     expect(fetchCanonicalMergeCandidateReadinessMock).not.toHaveBeenCalled();
-    expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
   });
 
@@ -409,7 +506,7 @@ describe("merge intent journal guard", () => {
 
     expect(
       await runMergeAction({ journal: "none", fixture: true }),
-    ).toMatchObject({ status: "merged" });
+    ).toMatchObject({ status: "merged", trigger: "mature" });
   });
 
   it("runs a merge under a journal view, with no follower write permit, while the driver recomputes", async () => {
@@ -420,46 +517,11 @@ describe("merge intent journal guard", () => {
 
     const result = await runMergeAction({ recomputing: true });
 
-    expect(result).toMatchObject({ status: "merged", trigger: "threshold" });
+    expect(result).toMatchObject({ status: "merged", trigger: "mature" });
     expect(seen).toEqual([null]);
   });
 
-  it("hands the builder a pre-submit check of the state-queue lease alone", async () => {
-    type SubmitCheck = () => Effect.Effect<void, unknown, never>;
-    let assertSubmitAuthority: SubmitCheck | undefined;
-    buildAndSubmitMergeTxMock.mockImplementation(
-      (
-        _lucid: unknown,
-        _fetchConfig: unknown,
-        _contracts: unknown,
-        options: { readonly assertSubmitAuthority?: SubmitCheck },
-      ) => {
-        assertSubmitAuthority = options.assertSubmitAuthority;
-        return recordPermitAndMerge([]);
-      },
-    );
-    await runMergeAction({ recomputing: true });
-    expect(assertSubmitAuthority).toBeDefined();
-    /** The check as the builder runs it: its failure. */
-    const failure = () =>
-      Effect.runPromise(
-        assertSubmitAuthority!().pipe(Effect.flip, Effect.option),
-      ).then(Option.getOrUndefined);
-
-    revalidateMock.mockImplementation(() =>
-      Effect.fail(new Error("state-queue lease lost")),
-    );
-    expect(
-      formatUnknownError(await failure(), { includeCause: true }),
-    ).toContain("state-queue lease lost");
-    expect(revalidateMock).toHaveBeenLastCalledWith("test-lease-token");
-
-    // With the lease held it passes: no follower write permit is consulted.
-    revalidateMock.mockImplementation(() => Effect.void);
-    expect(await failure()).toBeUndefined();
-  });
-
-  it("awaits the merge's landing in the follower's queue after releasing the L1 control plane, then refreshes the cached queue under a brief hold", async () => {
+  it("never acquires L1_CONTROL_PLANE before, during, or after merge landing", async () => {
     const holders: (string | null)[] = [];
     const recordHolder = Effect.flatMap(Globals, (globals) =>
       Ref.get(globals.L1_CONTROL_PLANE_ACTIVITY),
@@ -469,19 +531,14 @@ describe("merge intent journal guard", () => {
     );
     landedStateQueueSnapshotMock.mockImplementation(
       (_stateQueue: unknown, reason: StateQueueSnapshotReason) =>
-        Effect.zipRight(
-          reason === "post_merge" ? recordHolder : Effect.void,
-          Effect.succeed(makeSnapshot(9, reason)),
-        ),
+        Effect.zipRight(recordHolder, Effect.succeed(makeSnapshot(9, reason))),
     );
 
     expect(await runMergeAction()).toMatchObject({
       status: "merged",
       postMergeSnapshot: { reason: "post_merge" },
     });
-    // Submission under the hold, the landing wait outside it, the cached
-    // queue's refresh under it again.
-    expect(holders).toEqual(["state_queue_merge", null, "state_queue_merge"]);
+    expect(holders).toEqual([null, null]);
   });
 
   describe("after a landing wait that failed", () => {
@@ -493,7 +550,6 @@ describe("merge intent journal guard", () => {
       reason: `awaiting_landing_tx=${submittedTx}`,
       headerHash: submittedHeader,
     };
-    // The monotonic clock: it moves only when a test or a landing wait moves it.
     let nowMs = 1_000_000;
     let monotonicClock: { mockRestore: () => void } | undefined;
     beforeEach(() => {
@@ -504,11 +560,6 @@ describe("merge intent journal guard", () => {
     });
     afterEach(() => monotonicClock?.mockRestore());
 
-    /**
-     * One process's scheduled ticks: each merge submits `submittedHeader`,
-     * and its landing wait takes `waitMs` and fails until `land()`. The
-     * first wait runs `duringWait` at its end, before it fails.
-     */
     const scheduledTicks = async ({
       waitMs = 0,
       duringWait,
@@ -558,10 +609,9 @@ describe("merge intent journal guard", () => {
           ),
         /** The follower's landed queue shows these headers. */
         queueShows: (headerHashes: readonly string[]) =>
-          requireLandedStateQueueMock.mockImplementation(() =>
-            Effect.succeed({
-              nodes: headerHashes.map((headerHash) => ({ headerHash })),
-            }),
+          isLandedStateQueueHeaderLiveMock.mockImplementation(
+            (headerHash: string) =>
+              Effect.succeed(headerHashes.includes(headerHash)),
           ),
         land: () => {
           landed = true;
@@ -590,7 +640,6 @@ describe("merge intent journal guard", () => {
 
       queueShows([submittedHeader]);
       expectSkipped(await tick());
-      expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
       expect(buildAndSubmitMergeTxMock).toHaveBeenCalledTimes(1);
 
       queueShows(["cc".repeat(28)]);
@@ -601,7 +650,6 @@ describe("merge intent journal guard", () => {
 
     it("merges again once its merge's header stayed queued for a whole landing-wait budget", async () => {
       const { tick, queueShows, land, warnings } = await scheduledTicks();
-      // The merge was dropped: the queue keeps showing its header.
       queueShows([submittedHeader]);
 
       expectTimedOut(await tick());
@@ -623,7 +671,6 @@ describe("merge intent journal guard", () => {
     });
 
     it("counts the budget from when a timed-out landing wait failed, not from the submission", async () => {
-      // A tick that runs while the wait still runs, here at its end.
       const duringWait: Either.Either<unknown, unknown>[] = [];
       const { tick, queueShows, land } = await scheduledTicks({
         waitMs: budgetMs,
@@ -639,7 +686,6 @@ describe("merge intent journal guard", () => {
       nowMs = failedAtMs + budgetMs - 1;
       expectSkipped(await tick());
       expect(buildAndSubmitMergeTxMock).toHaveBeenCalledTimes(1);
-      // Its own wait never expires the record, however long it runs.
       expect(duringWait).toHaveLength(1);
       expectSkipped(duringWait[0]!);
 
@@ -654,79 +700,12 @@ describe("merge intent journal guard", () => {
       queueShows([submittedHeader]);
       expectTimedOut(await tick());
 
-      // Landing shows up late, after the budget too: landing wins.
       nowMs += budgetMs * 2;
       queueShows(["cc".repeat(28)]);
       land();
       expectMerged(await tick());
       expect(buildAndSubmitMergeTxMock).toHaveBeenCalledTimes(2);
       expect(warnings).toEqual([]);
-    });
-  });
-
-  describe("past the L1 control-plane hold timeout", () => {
-    const submittedHeader = "aa".repeat(28);
-    const submittedTx = "bb".repeat(32);
-    /** Submits, then waits 190 s for its confirmation, past the 180 s hold. */
-    const slowConfirmation = (
-      _lucid: unknown,
-      _fetchConfig: unknown,
-      _contracts: unknown,
-      options: {
-        readonly onSubmitted?: (
-          submitted: SubmittedMergeTx,
-        ) => Effect.Effect<void>;
-      },
-    ) =>
-      options.onSubmitted!({
-        headerHash: submittedHeader,
-        txHash: submittedTx,
-      }).pipe(
-        Effect.zipRight(Effect.sleep(Duration.seconds(190))),
-        Effect.as({
-          status: "merged" as const,
-          headerHash: submittedHeader,
-          txHash: submittedTx,
-        }),
-      );
-    const runPastHold = async () => {
-      vi.useFakeTimers();
-      // Production uses perf_hooks; Vitest replaces only global performance.
-      const monotonicClock = vi
-        .spyOn(performance, "now")
-        .mockImplementation(() => globalThis.performance.now());
-      try {
-        const outcome = Effect.runPromise(Effect.either(mergeActionProgram()));
-        await vi.advanceTimersByTimeAsync(200_000);
-        return await outcome;
-      } finally {
-        monotonicClock.mockRestore();
-        vi.useRealTimers();
-      }
-    };
-
-    it("reports a merge submitted before the timeout as merged once it lands", async () => {
-      buildAndSubmitMergeTxMock.mockImplementation(slowConfirmation);
-      const outcome = await runPastHold();
-      expect(Either.isRight(outcome) && outcome.right).toMatchObject({
-        status: "merged",
-        headerHash: submittedHeader,
-        txHash: submittedTx,
-        trigger: "threshold",
-        postMergeSnapshot: { reason: "post_merge" },
-      });
-    });
-
-    it("still reports the timeout when no merge was submitted", async () => {
-      buildAndSubmitMergeTxMock.mockImplementation(() => Effect.never);
-      const outcome = await runPastHold();
-      expect(Either.isLeft(outcome) && outcome.left).toBeInstanceOf(
-        L1ControlPlaneTimeoutError,
-      );
-      expect(landedStateQueueSnapshotMock).not.toHaveBeenCalledWith(
-        expect.anything(),
-        "post_merge",
-      );
     });
   });
 

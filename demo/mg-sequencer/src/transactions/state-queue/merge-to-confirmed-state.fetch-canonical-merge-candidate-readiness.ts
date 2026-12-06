@@ -15,7 +15,7 @@ import { emitQueueStateMetrics } from "../../fibers/queue-metrics.js";
 import { l1NowUnixTimeMs } from "../../l1-heads.js";
 import { Globals } from "../../services/globals.globals.js";
 import {
-  requireLandedStateQueue,
+  requireLandedStateQueueBoundary,
   stateQueueContractOf,
 } from "../../services/landed-state-queue.js";
 import { breakDownTx } from "../../utils.js";
@@ -56,7 +56,6 @@ export type MergeTxResult =
       readonly reason: string;
       readonly headerHash?: string;
       readonly queueLength?: number;
-      readonly minQueueLength?: number;
       readonly readyAfterUnixTime?: number;
       readonly nowUnixTime?: number;
     };
@@ -119,13 +118,13 @@ export const fetchCanonicalMergeCandidateReadiness = (
   SqlClient.SqlClient
 > =>
   Effect.gen(function* () {
-    // The root and its link, from the healthy landed queue.
-    const queue = yield* requireLandedStateQueue(
+    // The root and its link, from the healthy landed queue (O(1) boundary read).
+    const queue = yield* requireLandedStateQueueBoundary(
       stateQueueContractOf(fetchConfig),
       "merge",
     );
     const confirmedUTxO = queue.root?.element;
-    const firstBlockUTxO = queue.nodes[0]?.element;
+    const firstBlockUTxO = queue.head?.element;
     if (confirmedUTxO === undefined || firstBlockUTxO === undefined) {
       return {
         status: "no_candidate",
@@ -265,7 +264,7 @@ export const preflightDecodeBlockTxs = (
     { concurrency: "unbounded" },
   );
 
-/** Blocks in the healthy landed queue, published to the queue gauges. */
+/** Blocks in the healthy landed queue, published to the queue gauges (O(1)). */
 export const getStateQueueLength = (
   fetchConfig: SDKStateQueue.StateQueueFetchConfig,
 ): Effect.Effect<
@@ -275,13 +274,13 @@ export const getStateQueueLength = (
 > =>
   Effect.gen(function* () {
     const globals = yield* Globals;
-    const queue = yield* requireLandedStateQueue(
+    const queue = yield* requireLandedStateQueueBoundary(
       stateQueueContractOf(fetchConfig),
       "merge",
     );
-    yield* Ref.set(globals.BLOCKS_IN_QUEUE, queue.nodes.length);
+    yield* Ref.set(globals.BLOCKS_IN_QUEUE, queue.blockCount);
     yield* emitQueueStateMetrics;
-    return queue.nodes.length;
+    return queue.blockCount;
   });
 
 export const slotFromUnixTime = (

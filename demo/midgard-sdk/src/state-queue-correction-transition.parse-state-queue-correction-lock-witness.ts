@@ -12,7 +12,8 @@ import {
   parseCorrectionIdentity,
   parseStateQueueCorrectionLockDatum,
   type StateQueueCorrectionLockWitness,
-  type StateQueueTransitionNode,
+  type StateQueueDeltaNode,
+  type StateQueueTransitionDelta,
 } from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
 
 export const parseStateQueueCorrectionLockWitness = (
@@ -102,38 +103,108 @@ export const parseStateQueueCorrectionLockWitness = (
   return null;
 };
 
-export const canonicalNodes = (
-  nodes: readonly StateQueueTransitionNode[],
-): boolean => {
-  const exactNodes = nodes.map((candidate) =>
-    exactRecord(candidate, ["headerHash", "outRef"]),
-  );
-  return (
-    nodes.length > 0 &&
-    exactNodes.every((node) => node !== null) &&
-    exactNodes[0]?.headerHash === null &&
-    exactNodes.every(
-      (node, index) =>
-        typeof node!.outRef === "string" &&
-        OUT_REF.test(node!.outRef) &&
-        (index === 0
-          ? node!.headerHash === null
-          : typeof node!.headerHash === "string" &&
-            HEX_28.test(node!.headerHash)),
-    ) &&
-    new Set(exactNodes.map((node) => node!.outRef)).size === nodes.length &&
-    new Set(exactNodes.map((node) => node!.headerHash)).size === nodes.length
-  );
+const parseDeltaNode = (value: unknown): StateQueueDeltaNode | null => {
+  const node = exactRecord(value, ["headerHash", "outRef", "nextHeaderHash"]);
+  if (
+    node === null ||
+    !(
+      node.headerHash === null ||
+      (typeof node.headerHash === "string" && HEX_28.test(node.headerHash))
+    ) ||
+    typeof node.outRef !== "string" ||
+    !OUT_REF.test(node.outRef) ||
+    !(
+      node.nextHeaderHash === null ||
+      (typeof node.nextHeaderHash === "string" &&
+        HEX_28.test(node.nextHeaderHash))
+    )
+  ) {
+    return null;
+  }
+  return Object.freeze({
+    headerHash: node.headerHash as string | null,
+    outRef: node.outRef,
+    nextHeaderHash: node.nextHeaderHash as string | null,
+  });
 };
 
-export const parseCanonicalNodes = (
+const parseDeltaNodeList = (
   value: unknown,
-): readonly StateQueueTransitionNode[] | null => {
-  if (!Array.isArray(value) || !canonicalNodes(value)) return null;
-  return value.map((node) => ({
-    headerHash: (node as StateQueueTransitionNode).headerHash,
-    outRef: (node as StateQueueTransitionNode).outRef,
-  }));
+): readonly StateQueueDeltaNode[] | null => {
+  if (!Array.isArray(value) || value.length > 2) return null;
+  const parsed: StateQueueDeltaNode[] = [];
+  for (const candidate of value) {
+    const node = parseDeltaNode(candidate);
+    if (node === null) return null;
+    parsed.push(node);
+  }
+  if (parsed.length === 2) {
+    const [first, second] = parsed;
+    if (
+      first!.outRef === second!.outRef ||
+      first!.headerHash === second!.headerHash ||
+      second!.headerHash === null ||
+      first!.nextHeaderHash !== second!.headerHash
+    ) {
+      return null;
+    }
+  }
+  return Object.freeze(parsed);
+};
+
+export const parseStateQueueTransitionDelta = (
+  value: unknown,
+): StateQueueTransitionDelta | null => {
+  const record = exactRecord(value, [
+    "previousLength",
+    "nextLength",
+    "consumedNodes",
+    "producedNodes",
+  ]);
+  if (
+    record === null ||
+    typeof record.previousLength !== "number" ||
+    !Number.isSafeInteger(record.previousLength) ||
+    record.previousLength < 0 ||
+    typeof record.nextLength !== "number" ||
+    !Number.isSafeInteger(record.nextLength) ||
+    record.nextLength < 0
+  ) {
+    return null;
+  }
+  const consumedNodes = parseDeltaNodeList(record.consumedNodes);
+  const producedNodes = parseDeltaNodeList(record.producedNodes);
+  if (consumedNodes === null || producedNodes === null) return null;
+  if (
+    record.nextLength !==
+    record.previousLength - consumedNodes.length + producedNodes.length
+  ) {
+    return null;
+  }
+  return Object.freeze({
+    previousLength: record.previousLength,
+    nextLength: record.nextLength,
+    consumedNodes,
+    producedNodes,
+  });
+};
+
+/**
+ * Checks whether `cborHex` is a canonical encoding of `decoded` (either
+ * Lucid's Plutus encoding or Cardano's canonical CBOR encoding), freeing the
+ * temporary `CML.PlutusData` WASM handle when the fallback runs.
+ */
+export const isCanonicalStateQueueRedeemerCbor = (
+  cborHex: string,
+  decoded: StateQueueRedeemerType,
+): boolean => {
+  if (Data.to(decoded, StateQueueRedeemer) === cborHex) return true;
+  const plutusData = CML.PlutusData.from_cbor_hex(cborHex);
+  try {
+    return plutusData.to_canonical_cbor_hex() === cborHex;
+  } finally {
+    plutusData.free();
+  }
 };
 
 export const decodeStateQueueMintRedeemer = (
@@ -163,12 +234,7 @@ export const decodeStateQueueMintRedeemer = (
       matches[0]!.cborHex,
       StateQueueRedeemer,
     ) as StateQueueRedeemerType;
-    const lucidCbor = Data.to(decoded, StateQueueRedeemer);
-    const cardanoCanonicalCbor = CML.PlutusData.from_cbor_hex(
-      matches[0]!.cborHex,
-    ).to_canonical_cbor_hex();
-    return lucidCbor === matches[0]!.cborHex ||
-      cardanoCanonicalCbor === matches[0]!.cborHex
+    return isCanonicalStateQueueRedeemerCbor(matches[0]!.cborHex, decoded)
       ? decoded
       : null;
   } catch {

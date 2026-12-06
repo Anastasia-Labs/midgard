@@ -22,6 +22,7 @@ import { forcedOrderProjection } from "../../src/forced-orders/projection.js";
 import type { DriverHold } from "../../src/l1-events/driver.js";
 import { queueTerminalProjection } from "../../src/l1-queue-terminals/projection.js";
 import { stateQueueProjectionConfig } from "../../src/l1-state-queue/config.js";
+import { stateQueueProjection } from "../../src/l1-state-queue/projection.js";
 import { landedBlockHook } from "../../src/landed-blocks/hook.js";
 import {
   type NodeLandedBlockContext,
@@ -68,6 +69,7 @@ export const openLandedBlocks = async (args: {
     ...projectionStoreOptions(
       [
         eventProjection(events),
+        stateQueueProjection(stateQueue),
         queueTerminalProjection(stateQueue),
         forcedOrderProjection(forcedOrders),
       ],

@@ -1,9 +1,6 @@
 import { type SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import { Effect, Metric } from "effect";
 
-import { DatabaseError } from "../../database/utils/common.js";
-import { Database } from "../../services/index.js";
-
 export const MERGE_CONFIRMATION_PROVIDER_RETRIES = 12;
 
 export const mergeBlockCounter = Metric.counter("merge_block_count", {
@@ -49,35 +46,9 @@ export const diagnoseMissingBlockTxs = (
 };
 
 export type MergeOptions = {
-  readonly bypassQueueLengthGuard?: boolean;
   readonly referenceScriptsAddress?: string;
-  readonly leaseToken?: string;
-  readonly headerHash?: string;
   readonly submitSlotSnapshot?: () => Effect.Effect<
     SubmitSlotSnapshot,
     unknown
   >;
-  /**
-   * Checked immediately before the merge transaction is signed and submitted:
-   * the caller re-proves its state-queue lease, so a lease lost after the
-   * merge started refuses the submission.
-   */
-  readonly assertSubmitAuthority?: () => Effect.Effect<
-    void,
-    DatabaseError,
-    Database
-  >;
-  /**
-   * Called once the merge transaction is submitted, before its L1
-   * confirmation wait. A caller that bounds the attempt with a hold timeout
-   * uses it to tell a merge already submitted when the timeout interrupted
-   * it from one that never left.
-   */
-  readonly onSubmitted?: (submitted: SubmittedMergeTx) => Effect.Effect<void>;
-};
-
-/** A merge transaction this attempt submitted. */
-export type SubmittedMergeTx = {
-  readonly headerHash: string;
-  readonly txHash: string;
 };

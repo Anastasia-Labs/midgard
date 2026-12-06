@@ -8,10 +8,8 @@ import { Effect, Ref } from "effect";
 
 import { MempoolDB } from "../../database/index.js";
 import { l1NowUnixTimeMs } from "../../l1-heads.js";
-import { landedElements } from "../../l1-state-queue/landed.js";
 import { Globals } from "../../services/globals.globals.js";
-import { NodeConfig } from "../../services/index.js";
-import { readLandedStateQueue } from "../../services/landed-state-queue.js";
+import { readLandedStateQueuePage } from "../../services/landed-state-queue.js";
 import { Lucid } from "../../services/lucid.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../../services/pending-pool.js";
@@ -29,10 +27,7 @@ import {
   internalError500,
   stateQueueUnavailable500,
 } from "../listen-response.js";
-import {
-  parseReadPage,
-  stateQueueHeaderPage,
-} from "../listen-state-queue-page.js";
+import { parseReadPage } from "../listen-state-queue-page.js";
 import { OPERATOR_STATUS_ENDPOINT } from "./routes.js";
 
 /**
@@ -48,13 +43,27 @@ export const getStateQueueHandler = Effect.gen(function* () {
       { error: "Invalid page" },
       { status: 400 },
     );
-  const globals = yield* Globals;
   const lucid = yield* Lucid;
   const contracts = yield* MidgardContracts;
-  const nodeConfig = yield* NodeConfig;
-  // The landed queue. An unhealthy queue is still drawn, as far as its
-  // walk reached, with its reason: reads keep serving.
-  const read = yield* readLandedStateQueue(contracts.stateQueue);
+  const page = requestPage.right;
+  const cursorDigest = page.cursor?.subarray(0, 32);
+  const cursorHeaderHex = page.cursor?.subarray(32).toString("hex");
+  // The landed queue, paged in O(limit) over `node_l1_state_queue_outputs`.
+  // An unhealthy queue is still drawn, as far as its walk reached, with its
+  // reason: reads keep serving.
+  const read = yield* readLandedStateQueuePage(contracts.stateQueue, {
+    limit: page.limit,
+    ...(cursorHeaderHex === undefined ? {} : { cursorHeaderHex }),
+  });
+  if (read.kind === "cursor_stale") {
+    return yield* HttpServerResponse.json(
+      {
+        error: "State queue cursor is invalid or its view changed",
+        error_code: "E_HTTP_CURSOR_STALE",
+      },
+      { status: 409 },
+    );
+  }
   if (read.kind !== "ok") {
     return yield* Effect.fail(
       new SDKStateQueue.StateQueueError({
@@ -63,69 +72,50 @@ export const getStateQueueHandler = Effect.gen(function* () {
       }),
     );
   }
-  const landed = read.queue;
-  const sortedUTxOs = landedElements(landed).map(({ element }) => element);
-  const headers = sortedUTxOs.flatMap((u) =>
-    u.datum.key === "Empty" ? [] : [u.datum.key.Key.key],
-  );
   const viewDigest = createHash("sha256")
     .update(
       JSON.stringify({
-        generation: landed.view.generation,
-        point: landed.view.point,
+        generation: read.view.generation,
+        point: read.view.point,
       }),
     )
     .digest();
-  const headerPage = stateQueueHeaderPage(
-    headers,
-    requestPage.right,
-    viewDigest,
-  );
-  if (headerPage.kind !== "page")
+  if (cursorDigest !== undefined && !cursorDigest.equals(viewDigest)) {
     return yield* HttpServerResponse.json(
       {
         error: "State queue cursor is invalid or its view changed",
-        error_code:
-          headerPage.kind === "stale"
-            ? "E_HTTP_CURSOR_STALE"
-            : "E_HTTP_CURSOR_INVALID",
+        error_code: "E_HTTP_CURSOR_STALE",
       },
-      { status: headerPage.kind === "stale" ? 409 : 400 },
+      { status: 409 },
     );
+  }
+  const nextCursor =
+    read.hasMore && read.headers.length > 0
+      ? Buffer.concat([
+          viewDigest,
+          Buffer.from(read.headers.at(-1)!, "hex"),
+        ]).toString("hex")
+      : null;
   const pendingPoolTxs = BigInt((yield* PendingPool).size().txs);
-  const [unconfirmedSubmittedBlockTxHash, mempoolTxCount] = yield* Effect.all(
-    [
-      Ref.get(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH),
-      MempoolDB.retrieveTxCount,
-    ],
-    { concurrency: "unbounded" },
-  );
+  const mempoolTxCount = yield* MempoolDB.retrieveTxCount;
   const mergeReadiness = planMergePreflight({
-    queueLength: headers.length,
-    minQueueLength: nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING,
-    unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
-    pendingPoolTxs,
-    mempoolTxCount,
+    queueLength: read.headerCount,
   });
-  const oldestQueuedBlock = sortedUTxOs.find((u) => u.datum.key !== "Empty");
+  const oldestBlock = read.oldestBlock;
   const oldestBlockReadiness =
-    oldestQueuedBlock === undefined
+    oldestBlock === null
       ? null
       : yield* Effect.gen(function* () {
-          const blockHeader = yield* SDK.getHeaderFromStateQueueDatum(
-            oldestQueuedBlock.datum,
-          );
           const stateQueueNode =
             yield* SDK.getStateQueueNodeFromStateQueueDatum(
-              oldestQueuedBlock.datum,
+              oldestBlock.element.datum,
             );
-          const headerHash = yield* SDK.hashBlockHeader(blockHeader);
           const maturity = mergeMaturityWindow(
             lucid.api,
             Number(stateQueueNode.block_time),
           );
           return classifyOldestQueuedBlockReadiness({
-            headerHash,
+            headerHash: oldestBlock.headerHash,
             currentDaChallenge: stateQueueNode.availability_challenge,
             provenFraud: stateQueueNode.proven_fraud,
             readyAfterUnixTime: maturity.readyAfterUnixTime,
@@ -134,19 +124,19 @@ export const getStateQueueHandler = Effect.gen(function* () {
           });
         });
   yield* Effect.logInfo("State queue read", {
-    headerCount: headers.length,
-    returnedCount: headerPage.entries.length,
+    headerCount: read.headerCount,
+    returnedCount: read.headers.length,
   });
   return yield* HttpServerResponse.json({
-    headers: headerPage.entries,
-    nextCursor: headerPage.nextCursor,
-    headerCount: headers.length,
+    headers: read.headers,
+    nextCursor,
+    headerCount: read.headerCount,
     landedQueue: {
-      healthy: landed.healthy,
-      reason: landed.reason,
-      detail: landed.detail,
-      generation: landed.view.generation,
-      slot: landed.view.point.slot,
+      healthy: read.healthy,
+      reason: read.reason,
+      detail: read.detail,
+      generation: read.view.generation,
+      slot: read.view.point.slot,
     },
     mergeReadiness: {
       ...mergeReadiness,
@@ -159,7 +149,6 @@ export const getStateQueueHandler = Effect.gen(function* () {
   Effect.catchTags({
     HttpBodyError: () => internalError500,
     DataCoercionError: () => internalError500,
-    HashingError: () => internalError500,
     DatabaseError: () => internalError500,
     StateQueueError: () => stateQueueUnavailable500,
   }),

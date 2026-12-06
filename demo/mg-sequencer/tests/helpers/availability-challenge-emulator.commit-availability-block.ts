@@ -65,21 +65,8 @@ export const commitAvailabilityBlock = async (
   const { lucid, contracts } = f;
   const payloadBytes = options.payloadBytes ?? 14_021;
   const elements = await availabilityQueueElements(f);
-  const root = elements.find((element) => element.view.key === "Empty");
   const tail = elements.find((element) => element.view.next === "Empty");
-  if (!root || !tail) throw new Error("The state queue has no root or tail");
-  const queueIsEmpty = tail === root;
-  const headKey = root.view.next;
-  const head =
-    headKey === "Empty"
-      ? undefined
-      : elements.find(
-          (element) =>
-            element.view.key !== "Empty" &&
-            element.view.key.Key.key === headKey.Key.key,
-        );
-  if (!queueIsEmpty && head === undefined)
-    throw new Error("The state queue's head node is missing");
+  if (!tail) throw new Error("The state queue has no tail");
   let anchor: { headerHash: string; utxosRoot: string; endTime: bigint };
   if (tail.view.key === "Empty") {
     const confirmed = Data.castFrom(tail.view.data, SDK.ConfirmedState);
@@ -231,14 +218,6 @@ export const commitAvailabilityBlock = async (
           datum: "Idle",
           assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
         },
-        ...(queueIsEmpty
-          ? {}
-          : {
-              confirmedStateRefInput: root.utxo,
-              ...(head === undefined || head === tail
-                ? {}
-                : { headStateQueueNodeRefInput: head.utxo }),
-            }),
         activeOperatorInput: {
           ...activeOperatorInput,
           datum: activeOperatorInput.datum,

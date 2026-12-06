@@ -32,8 +32,6 @@ validator commit(
           scheduler_ref_input_index,
           active_operators_input_index,
           active_operators_redeemer_index,
-          m_confirmed_state_ref_input_index,
-          m_head_state_queue_node_ref_input_index,
           ..
         }: MintRedeemer
       = utils.get_unique_mint_redeemer(tx.redeemers, state_queue_policy_id)
@@ -51,8 +49,6 @@ validator commit(
       scheduler_ref_input_index,
       active_operators_input_index,
       active_operators_redeemer_index,
-      m_confirmed_state_ref_input_index,
-      m_head_state_queue_node_ref_input_index,
       l1_slot_config,
     )
   }

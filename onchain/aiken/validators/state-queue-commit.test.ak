@@ -166,10 +166,6 @@ const yield_ref_input_index = 0
 
 const scheduler_ref_input_index = 1
 
-const confirmed_state_ref_input_index = 3
-
-const head_ref_input_index = 4
-
 const continued_anchor_output_index = 0
 
 const new_block_output_index = 1
@@ -385,24 +381,10 @@ fn idle_correction_lock_reference_input() -> Input {
 // ## Commit transaction assembly
 
 /// Assemble one commit transaction in the shared layout. `anchor` is the
-/// spent terminal element (the root or the tail node); `queue_references`
-/// are appended after the three fixed reference inputs, at indices 3 and 4.
+/// spent terminal element (the root or the tail node).
 /// The commit is in normal mode: its commit time is the new header's end.
-fn commit_transaction(
-  anchor: Output,
-  new_header: HeaderV1,
-  queue_references: List<Output>,
-  m_confirmed_state_ref_input_index: Option<Int>,
-  m_head_state_queue_node_ref_input_index: Option<Int>,
-) -> Transaction {
-  commit_transaction_at(
-    anchor,
-    new_header,
-    new_header.end_time,
-    queue_references,
-    m_confirmed_state_ref_input_index,
-    m_head_state_queue_node_ref_input_index,
-  )
+fn commit_transaction(anchor: Output, new_header: HeaderV1) -> Transaction {
+  commit_transaction_at(anchor, new_header, new_header.end_time)
 }
 
 /// `commit_transaction` with the new node's `block_time` given. The
@@ -411,9 +393,6 @@ fn commit_transaction_at(
   anchor: Output,
   new_header: HeaderV1,
   block_time: Int,
-  queue_references: List<Output>,
-  m_confirmed_state_ref_input_index: Option<Int>,
-  m_head_state_queue_node_ref_input_index: Option<Int>,
 ) -> Transaction {
   let new_key = header_hash(new_header)
   let anchor_input = Input {
@@ -435,8 +414,6 @@ fn commit_transaction_at(
     scheduler_ref_input_index,
     active_operators_input_index: active_operator_input_index,
     active_operators_redeemer_index: active_operator_redeemer_index,
-    m_confirmed_state_ref_input_index,
-    m_head_state_queue_node_ref_input_index,
   }
   let anchor_spend_redeemer: Data = state_queue.LinkedListMutation
   let active_operator_redeemer: Data = active_operators.UpdateBondHoldNewState {
@@ -455,25 +432,11 @@ fn commit_transaction_at(
   Transaction {
     ..transaction.placeholder,
     inputs: [anchor_input, active_operator_input],
-    reference_inputs: list.concat(
-      [
-        commit_yield_reference_input(),
-        scheduler_reference_input(operator),
-        idle_correction_lock_reference_input(),
-      ],
-      list.indexed_map(
-        queue_references,
-        fn(offset, output) {
-          Input {
-            output_reference: out_ref(
-              reference_inputs_transaction_id,
-              confirmed_state_ref_input_index + offset,
-            ),
-            output,
-          }
-        },
-      ),
-    ),
+    reference_inputs: [
+      commit_yield_reference_input(),
+      scheduler_reference_input(operator),
+      idle_correction_lock_reference_input(),
+    ],
     outputs: [
       relink(anchor, Some(new_key)),
       node_output_at(new_header, block_time, None, None),
@@ -516,9 +479,6 @@ fn honest_root_anchor_commit() -> Transaction {
       confirmed.end_time,
       2_000,
     ),
-    [],
-    None,
-    None,
   )
 }
 
@@ -563,19 +523,11 @@ fn header_after(anchor: HeaderV1) -> HeaderV1 {
 }
 
 /// One-node queue with the given head status: the spent tail is the head.
-/// The root reference's link names it, so no separate head reference is
-/// supplied (`m_head_state_queue_node_ref_input_index = None`).
 fn node_anchor_commit_with_head_status(
   head_status: Option<availability.ChallengeStatus>,
 ) -> Transaction {
   let head = head_header()
-  commit_transaction(
-    node_output(head, head_status, None),
-    header_after(head),
-    [root_output(Some(header_hash(head)))],
-    Some(confirmed_state_ref_input_index),
-    None,
-  )
+  commit_transaction(node_output(head, head_status, None), header_after(head))
 }
 
 /// One-node queue whose unchallenged head is the spent tail.
@@ -584,21 +536,11 @@ fn honest_node_anchor_commit() -> Transaction {
 }
 
 /// Two-node queue: root -> unchallenged head -> unchallenged tail. The spent
-/// anchor is the tail; the head is authenticated by the root's link and a
-/// separate reference input.
+/// anchor is the tail; neither root nor head is referenced, so tail commits
+/// and head merges execute concurrently in the same L1 block.
 fn honest_deep_queue_commit() -> Transaction {
-  let head = head_header()
   let tail = tail_header()
-  commit_transaction(
-    node_output(tail, None, None),
-    header_after(tail),
-    [
-      root_output(Some(header_hash(head))),
-      node_output(head, None, Some(header_hash(tail))),
-    ],
-    Some(confirmed_state_ref_input_index),
-    Some(head_ref_input_index),
-  )
+  commit_transaction(node_output(tail, None, None), header_after(tail))
 }
 
 // ## Mutators for later negatives
@@ -653,28 +595,6 @@ fn without_operator_signature(tx: Transaction) -> Transaction {
   Transaction { ..tx, extra_signatories: [] }
 }
 
-/// Rewrite the state-queue mint redeemer (`CommitBlockHeader`) in place.
-fn with_commit_redeemer(
-  tx: Transaction,
-  rewrite: fn(MintRedeemer) -> MintRedeemer,
-) -> Transaction {
-  Transaction {
-    ..tx,
-    redeemers: list.map(
-      tx.redeemers,
-      fn(pair) {
-        if pair.1st == Mint(state_queue_policy) {
-          expect redeemer: MintRedeemer = pair.2nd
-          let rewritten: Data = rewrite(redeemer)
-          Pair(pair.1st, rewritten)
-        } else {
-          pair
-        }
-      },
-    ),
-  }
-}
-
 // ## Script entry points
 
 /// The `CommitBlockHeader` redeemer the fixture carries for the state-queue
@@ -697,8 +617,6 @@ fn validates_commit(tx: Transaction) -> Bool {
         scheduler_ref_input_index,
         active_operators_input_index,
         active_operators_redeemer_index,
-        m_confirmed_state_ref_input_index,
-        m_head_state_queue_node_ref_input_index,
         ..
       }
     = commit_redeemer_of(tx)
@@ -716,8 +634,6 @@ fn validates_commit(tx: Transaction) -> Bool {
     scheduler_ref_input_index,
     active_operators_input_index,
     active_operators_redeemer_index,
-    m_confirmed_state_ref_input_index,
-    m_head_state_queue_node_ref_input_index,
     test_slot_config,
   )
 }
@@ -799,10 +715,11 @@ test state_queue_commit_rejects_root_anchor_without_operator_signature() fail {
   validates_commit(without_operator_signature(honest_root_anchor_commit()))
 }
 
-/// Refused by the append fence `state_queue_head_allows_append_v1`
-/// (`Some(Challenged { .. }) -> False`): a challenged head halts appends.
-test state_queue_commit_rejects_node_anchor_behind_challenged_head() fail {
-  validates_commit(
+/// Appends remain allowed while a queued node is `Challenged`: commits touch
+/// only the tail and the idle correction lock, so an open DA challenge never
+/// halts L2 block production or collides with head merges.
+test state_queue_commit_accepts_node_anchor_behind_challenged_head() {
+  commit_is_accepted(
     node_anchor_commit_with_head_status(
       Some(availability.Challenged { challenge_asset_name }),
     ),
@@ -851,40 +768,34 @@ test state_queue_commit_rejects_da_verifier_commitment_mismatch() fail {
   )
 }
 
-/// Refused by `authenticated_queue_head_for_append_v1`
-/// (`expect Some(head_ref_input_index) = m_head_state_queue_node_ref_input_index`):
-/// when the tail is not the root's head, the head must be referenced.
-test state_queue_commit_rejects_deep_queue_without_head_reference() fail {
+/// Refused by `correction_lock.references_idle`: once any fraud removal or DA
+/// timeout acquires the correction lock, further commits halt until pruning
+/// finishes.
+test state_queue_commit_rejects_locked_correction_lock() fail {
+  let tx = honest_deep_queue_commit()
+  let locked_lock = Input {
+    ..idle_correction_lock_reference_input(),
+    output: Output {
+      ..idle_correction_lock_reference_input().output,
+      datum: InlineDatum(
+        correction_lock.Locked {
+          target_header_hash: header_hash(head_header()),
+          correction_identity: correction_lock.AvailabilityChallenge {
+            challenge_asset_name,
+          },
+        },
+      ),
+    },
+  }
   validates_commit(
-    with_commit_redeemer(
-      honest_deep_queue_commit(),
-      fn(redeemer) {
-        expect
-            CommitBlockHeader {
-              yield_to_ref_input_index,
-              new_block_output_index,
-              continued_latest_block_output_index,
-              operator,
-              scheduler_ref_input_index,
-              active_operators_input_index,
-              active_operators_redeemer_index,
-              m_confirmed_state_ref_input_index,
-              ..
-            }
-          = redeemer
-        CommitBlockHeader {
-          yield_to_ref_input_index,
-          new_block_output_index,
-          continued_latest_block_output_index,
-          operator,
-          scheduler_ref_input_index,
-          active_operators_input_index,
-          active_operators_redeemer_index,
-          m_confirmed_state_ref_input_index,
-          m_head_state_queue_node_ref_input_index: None,
-        }
-      },
-    ),
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        commit_yield_reference_input(),
+        scheduler_reference_input(operator),
+        locked_lock,
+      ],
+    },
   )
 }
 
@@ -998,9 +909,6 @@ fn root_anchor_commit_with_header(
         2_000,
       ),
     ),
-    [],
-    None,
-    None,
   )
 }
 
@@ -1040,13 +948,7 @@ fn node_anchor_commit_with_header(
   rewrite: fn(HeaderV1) -> HeaderV1,
 ) -> Transaction {
   let head = head_header()
-  commit_transaction(
-    node_output(head, None, None),
-    rewrite(header_after(head)),
-    [root_output(Some(header_hash(head)))],
-    Some(confirmed_state_ref_input_index),
-    None,
-  )
+  commit_transaction(node_output(head, None, None), rewrite(header_after(head)))
 }
 
 /// Re-key the new node: its NFT, the mint and the anchor's link name `key`,
@@ -1383,9 +1285,6 @@ fn catch_up_root_anchor_commit() -> Transaction {
     root_output(None),
     catch_up_header(),
     catch_up_block_time,
-    [],
-    None,
-    None,
   )
 }
 
@@ -1432,14 +1331,7 @@ test state_queue_commit_rejects_l2_block_ending_before_its_block_time() fail {
     validation_trace_count: 1,
   }
   validates_commit(
-    commit_transaction_at(
-      root_output(None),
-      header,
-      catch_up_block_time,
-      [],
-      None,
-      None,
-    ),
+    commit_transaction_at(root_output(None), header, catch_up_block_time),
   )
 }
 
@@ -1455,9 +1347,6 @@ test state_queue_commit_rejects_block_slot_that_disagrees() fail {
         block_slot: slot_ending_at(catch_up_block_time) + 1,
       },
       catch_up_block_time,
-      [],
-      None,
-      None,
     ),
   )
 }
@@ -1480,9 +1369,6 @@ test state_queue_commit_rejects_recommit_of_a_header_at_a_later_time() fail {
         2_000,
       ),
       3_000,
-      [],
-      None,
-      None,
     ),
   )
 }

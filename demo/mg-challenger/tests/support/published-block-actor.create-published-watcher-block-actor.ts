@@ -151,10 +151,6 @@ export const createPublishedWatcherBlockActor = async ({
       throw new Error("No ordinary wallet funding input");
     return value;
   };
-  const rootUnit = toUnit(
-    contracts.stateQueue.policyId,
-    SDK.STATE_QUEUE_ROOT_ASSET_NAME,
-  );
   // The SDK prices the bond from the compiled deployment profile and refuses
   // any other network, so a local-devnet-testing build passes Custom here.
   const bond = SDK.getProtocolParameters(
@@ -362,17 +358,12 @@ export const createPublishedWatcherBlockActor = async ({
   const commit = async (
     block: PublishedCommitBlock,
     anchor: UTxO,
-    head?: UTxO,
     onSigned?: (transaction: {
       txHash: string;
       signedCbor: string;
     }) => Promise<void>,
   ) => {
     onStage(`header commit ${block.headerHash}`);
-    const confirmed = await one(
-      contracts.stateQueue.spendingScriptAddress,
-      rootUnit,
-    );
     const activeInput = await one(
       contracts.activeOperators.spendingScriptAddress,
       activeUnit,
@@ -431,17 +422,6 @@ export const createPublishedWatcherBlockActor = async ({
             datum: "Idle",
             assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
           },
-          ...(anchor.txHash === confirmed.txHash &&
-          anchor.outputIndex === confirmed.outputIndex
-            ? {}
-            : {
-                confirmedStateRefInput: confirmed,
-                ...(head === undefined ||
-                (head.txHash === anchor.txHash &&
-                  head.outputIndex === anchor.outputIndex)
-                  ? {}
-                  : { headStateQueueNodeRefInput: head }),
-              }),
           additionalRefInputs: [
             hub,
             reference("stateQueueSpend"),

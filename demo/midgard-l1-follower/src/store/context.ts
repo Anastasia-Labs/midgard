@@ -2,6 +2,7 @@ import type { TemporalRegistry } from "../registry.js";
 import type { Dialect, SqlBackend, SqlTx } from "../sql/backend.js";
 import type { BlockSummary, Cursor } from "../types.js";
 import type { QualifiedTx } from "./qualify.js";
+import type { SeedOutput } from "./seed.js";
 
 /** What an S3 derivation sees for one applied block. */
 export type DerivationContext = Readonly<{
@@ -15,6 +16,17 @@ export type DerivationContext = Readonly<{
   previous: Cursor;
 }>;
 
+/** What an S3 derivation sees when seed rows are written at the cursor. */
+export type SeedDerivationContext = Readonly<{
+  /** The writer's open transaction: derive in it, never open another. */
+  tx: SqlTx;
+  dialect: Dialect;
+  /** The cursor slot the seed rows were observed at (`seed_slot`). */
+  slot: number;
+  /** Newly inserted seed outputs (skipped duplicates excluded). */
+  outputs: readonly SeedOutput[];
+}>;
+
 /**
  * An S3 derivation: a pure function of facts, class B/C content
  * and the manifest, run in the writer's transaction after the block's facts
@@ -25,6 +37,8 @@ export type DerivationHook = Readonly<{
   name: string;
   writes: readonly string[];
   apply(context: DerivationContext): Promise<void>;
+  /** Optional hook run in the same transaction when seed rows are inserted. */
+  seed?(context: SeedDerivationContext): Promise<void>;
 }>;
 
 /** A table column whose values pin a tx (by hash) or a block (by slot) against pruning. */

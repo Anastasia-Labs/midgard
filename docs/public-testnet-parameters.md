@@ -51,8 +51,8 @@ lovelace); the readable column converts them. "Set at" links the profile line.
 | `timing.operator_shift_ms`                           | `3600000`                                                  | ms                | 1 h         | [L31](../config/deployments/preprod-public.yaml#L31)   |
 | `timing.registration_ms`                             | `30000`                                                    | ms                | 30 s        | [L32](../config/deployments/preprod-public.yaml#L32)   |
 | `timing.event_wait_ms`                               | `1800000`                                                  | ms                | 30 min      | [L33](../config/deployments/preprod-public.yaml#L33)   |
-| `timing.user_events_negligence_timeout_ms`           | `1200000`                                                  | ms                | 20 min      | [L34](../config/deployments/preprod-public.yaml#L34)   |
-| `timing.new_shift_inactivity_grace_period_ms`        | `480000`                                                   | ms                | 8 min       | [L35](../config/deployments/preprod-public.yaml#L35)   |
+| `timing.user_events_negligence_timeout_ms`           | `1800000`                                                  | ms                | 30 min      | [L34](../config/deployments/preprod-public.yaml#L34)   |
+| `timing.new_shift_inactivity_grace_period_ms`        | `1200000`                                                  | ms                | 20 min      | [L35](../config/deployments/preprod-public.yaml#L35)   |
 | `timing.max_validity_range_ms`                       | `480000`                                                   | ms                | 8 min       | [L36](../config/deployments/preprod-public.yaml#L36)   |
 | `timing.max_event_validity_range_ms`                 | `600000`                                                   | ms                | 10 min      | [L37](../config/deployments/preprod-public.yaml#L37)   |
 | `timing.da_small_response_window_ms`                 | `3600000`                                                  | ms                | 1 h         | [L38](../config/deployments/preprod-public.yaml#L38)   |
@@ -159,12 +159,14 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
 - `registration_ms` (30 s): how long after its registration an operator
   becomes active (`registration_duration` in
   `onchain/aiken/validators/operator-directory/registered-operators.ak`).
-- `user_events_negligence_timeout_ms` (N = 20 min): how long a deposit,
+- `user_events_negligence_timeout_ms` (N = 30 min): how long a deposit,
   withdrawal or forced transaction may wait for inclusion before the shift's
   operator can be struck. A strike always cites such an event. N must be shorter than the shift and at least L.
-- `new_shift_inactivity_grace_period_ms` (8 min): the earliest a new shift's
+- `new_shift_inactivity_grace_period_ms` (20 min): the earliest a new shift's
   operator can be struck for an event already overdue at the shift boundary.
-  Must be at least L; set equal to L.
+  Must be at least L; sized so the 10 min L1-event commit clamp plus L (8 min)
+  fits inside the window and the 20 min watchdog progress window covers the
+  15 min production commit cadence.
 - `max_inactivity_strikes` (1,000,000): the strike count that ejects an
   operator. Set out of reach, so on this testnet a strike skips the shift but never
   ejects.
@@ -182,9 +184,9 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
   (`onchain/aiken/validators/user-events/tx-order-v1.ak`). About 10 minutes, so
   orders do not go invalid in flight.
 
-The commit-timing relations hold on this profile: N ≥ L (20 ≥ 8 min);
-W + N = 50 min ≥ 3(d + 1)·slot/f + L = 31 min; W − L = 22 min = 3d·slot/f;
-grace = L.
+The commit-timing relations hold on this profile: N ≥ L (30 ≥ 8 min);
+W + N = 60 min ≥ 3(d + 1)·slot/f + L = 31 min; W − L = 22 min = 3d·slot/f;
+grace ≥ L (20 ≥ 8 min).
 
 ### Data availability timing
 

@@ -167,7 +167,6 @@ export {
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
   type LinkedQueueWalk,
-  type LinkedQueueWalkOptions,
   walkLinkedQueue,
 } from "./linked-queue.js";
 export {
@@ -265,6 +264,7 @@ export type {
   PruneHookContext,
   RetentionPin,
   RetentionPins,
+  SeedDerivationContext,
 } from "./store/context.js";
 export {
   type ApplyResult,
@@ -310,6 +310,7 @@ export {
   changedUtxosIn,
   liveUnitBeforeIn,
   liveUtxosIn,
+  outputsIn,
   type PointRefusal,
   type PointStatus,
   pointStatusIn,

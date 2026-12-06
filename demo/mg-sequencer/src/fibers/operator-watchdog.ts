@@ -39,7 +39,6 @@
  * backoff, and readiness names the failures once they persist
  * (`operator-watchdog.takeover-retry.ts`).
  */
-import { COMMIT_TTL_FUTURE_BUFFER_MS } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import { Effect, Ref, type Schedule } from "effect";
@@ -162,9 +161,9 @@ export const makeOperatorWatchdogTick = <R = never>(
     }
 
     // The shared Lucid's selected wallet belongs to the L1 control-plane holder
-    // (a merge signs with the merge wallet), so the tick reads with the
-    // configured operator identity and selects the operator wallet only once it
-    // holds the permit.
+    // (such as commit or defense), so the tick reads with the configured
+    // operator identity and selects the operator wallet only once it holds the
+    // permit.
     const published = yield* Ref.get(globals.OPERATOR_SET);
     const directory = publishedDirectoryOf(published);
     const deferUnplanned = (reason: string, detail: string) =>
@@ -254,7 +253,6 @@ export const makeOperatorWatchdogTick = <R = never>(
       plan: toWatchdogPlan(planning.plan),
       stateQueue,
       progressWindowMs: Number(SDK.NEW_SHIFT_INACTIVITY_GRACE_PERIOD_MS),
-      commitTtlMs: COMMIT_TTL_FUTURE_BUFFER_MS,
     });
 
     // No takeover is due: the failures in a row are over.

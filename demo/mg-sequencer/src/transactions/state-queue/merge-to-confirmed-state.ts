@@ -28,9 +28,9 @@ export {
   mergeSemanticSkipResult,
   type MergeTxResult,
   preflightDecodeBlockTxs,
+  slotFromUnixTime,
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 export {
   diagnoseMissingBlockTxs,
   MERGE_CONFIRMATION_PROVIDER_RETRIES,
-  type SubmittedMergeTx,
 } from "./merge-to-confirmed-state.merge-options.js";

@@ -7,6 +7,7 @@
  * verdict and landed row are not touched: the commitment covers the bytes,
  * not the replay.
  */
+import type { OutRef } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";
 
@@ -17,10 +18,17 @@ import {
   verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
 import { DaPayloadsDB } from "../database/index.js";
-import type { LandedStateQueue } from "../l1-state-queue/index.js";
+import type {
+  LandedStateQueue,
+  LandedStateQueueOutline,
+} from "../l1-state-queue/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import type { FetchDa } from "./replay-foreign.payload.js";
 import { retrieveHeads } from "./store.js";
+
+export type ReadNodeDatum = (
+  outRef: OutRef,
+) => Effect.Effect<SDK.StateQueueNode | null, unknown>;
 
 /** Copies imported unbound, by header hash, until their node binds them. */
 export type UnboundCopies = Map<string, DaPayloadsDB.InsertInput>;
@@ -50,6 +58,7 @@ export const bindRetainedForeignPayloads = (deps: {
   readonly fetchDa: FetchDa;
   readonly unbound: UnboundCopies;
   readonly authority: ForeignDaBinding["authority"];
+  readonly readNodeDatum?: ReadNodeDatum;
 }) => {
   const checked = new Set<string>();
   const remember = (key: string) => {
@@ -123,20 +132,36 @@ export const bindRetainedForeignPayloads = (deps: {
       );
       return true;
     });
-  return (queue: LandedStateQueue) =>
+  return (queue: LandedStateQueue | LandedStateQueueOutline) =>
     Effect.gen(function* () {
       const foreign = new Set(
         (yield* retrieveHeads)
           .filter((row) => row.kind === "foreign" && row.state === "processed")
           .map((row) => row.headerHash),
       );
-      for (const { headerHash, element, daStatus } of queue.nodes) {
+      for (const entry of queue.nodes) {
+        const { headerHash, daStatus } = entry;
         const key = `${headerHash}/${daStatus ?? ""}`;
         if (checked.has(key) || !foreign.has(headerHash)) continue;
-        const node = yield* Effect.either(
-          SDK.getStateQueueNodeFromStateQueueDatum(element.datum),
-        );
-        if (node._tag === "Left" || node.right.da_commitment.length === 0)
+        const node =
+          "element" in entry
+            ? yield* Effect.either(
+                SDK.getStateQueueNodeFromStateQueueDatum(entry.element.datum),
+              )
+            : deps.readNodeDatum === undefined
+              ? undefined
+              : yield* Effect.either(
+                  deps.readNodeDatum({
+                    txHash: entry.txHash,
+                    index: entry.outputIndex,
+                  }),
+                );
+        if (
+          node === undefined ||
+          node._tag === "Left" ||
+          node.right === null ||
+          node.right.da_commitment.length === 0
+        )
           continue;
         const done = yield* bindOne(
           headerHash,

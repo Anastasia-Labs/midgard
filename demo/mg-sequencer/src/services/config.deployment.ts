@@ -309,6 +309,7 @@ export const deploymentConfig = Config.all({
       return {
         ...settings,
         ...widened,
+        DEPLOYMENT_PROFILE_NAME: profile.name,
         MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
         L1_REFERENCE_SCRIPT_ADDRESS,
         L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS,

@@ -22,6 +22,7 @@ import {
   getHeaderFromStateQueueDatumLocal,
   stateQueueBaseHeaderHash,
   stateQueueOutRef,
+  verifyCommitTailUnchangedLocal,
 } from "./state-queue.js";
 
 const baseRootsFromStateQueueTail = (
@@ -153,26 +154,13 @@ export const assertLiveTailCommitBase = (
   contracts: SDK.MidgardValidators,
   expectedTail: SDKStateQueue.StateQueueUTxO,
 ): Effect.Effect<void, SDKStateQueue.StateQueueError, SqlClient.SqlClient> =>
-  Effect.gen(function* () {
-    const liveTail = yield* fetchExpectedStateQueueTailLocal(
-      {
-        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-        stateQueuePolicyId: contracts.stateQueue.policyId,
-      },
-      expectedTail,
-    );
-    const expectedOutRef = stateQueueOutRef(expectedTail);
-    const liveOutRef = stateQueueOutRef(liveTail);
-    if (expectedOutRef !== liveOutRef) {
-      return yield* Effect.fail(
-        new SDKStateQueue.StateQueueError({
-          message:
-            "Commit base is stale; aborting block build before creating a pending journal",
-          cause: `expected_tail=${expectedOutRef},live_tail=${liveOutRef}`,
-        }),
-      );
-    }
-  });
+  verifyCommitTailUnchangedLocal(
+    {
+      stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+      stateQueuePolicyId: contracts.stateQueue.policyId,
+    },
+    expectedTail,
+  );
 
 export const resolveLiveTailCommitBase = (
   contracts: SDK.MidgardValidators,

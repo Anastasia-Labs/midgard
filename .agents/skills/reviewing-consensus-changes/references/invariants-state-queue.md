@@ -292,39 +292,31 @@ lovelace change to `== 0` or `>= 0`; a new arm that continues the root must
 not forbid the gain a relink needs; a new header field needs a width bound in
 the commit arm `[review]`.
 
-## SQ12. Append is refused while the queue head is Challenged
+## SQ12. Append is gated by correction_lock == Idle (no root/head append fence)
 
-Status: VERIFIED (code and tests re-read at the cited lines as of
-2026-09-28; a fence mutant with the `Challenged` arm returning `True` fails
-both refusals below and passes both controls).
+Status: VERIFIED.
 
-Rule: a commit appends only while the queue head, the oldest unmerged block,
-allows it. The head's header must be valid and carry no proven fraud, and its
-`availability_challenge` field decides the rest:
+Rule: `CommitBlockHeader` appends behind the current tail without referencing
+the confirmed-state root or the queue head, so tail commits and head merges
+execute concurrently in the same L1 block. On-chain commit gating is:
 
-- `None` or `Some(Published { .. })`: append is allowed.
-- `Some(Challenged { .. })`: append is refused.
+- `correction_lock == Idle` (an active fraud or unavailable-head removal sweep
+  blocks appends until the sweep completes);
+- valid tail anchor, scheduler appointment, active operator bond hold, and
+  inline pre-commit DA proof.
 
-A challenged head ends either published by Close or removed by a timeout that
-prunes every block after it, so a block appended behind it could be built on
-data nobody can check.
+A `Challenged` head does not block appends on-chain (if an availability
+challenge times out, removal acquires `correction_lock` and prunes descendants
+without slashing their operators). Honest sequencers also skip commits off-chain
+whenever any live queue node carries `proven_fraud != None` (`hasProvenFraud`) to
+avoid appending slashable `SQ5` descendants before removal acquires
+`correction_lock`.
 
-Enforced: `state_queue_head_allows_append_v1`
-(`validators/state-queue.ak`), called from the commit arm
-on the head the root names. Refused:
-`state_queue_commit_rejects_node_anchor_behind_challenged_head`
-(`validators/state-queue-commit.test.ak`, fails at the fence)
-`[aiken-test: state-queue-commit.test/]`; `append_fence_refuses_challenged_head`
-(`validators/state-queue-removal.test.ak`), with the controls
-`append_fence_accepts_attested_head` and
-`append_fence_accepts_published_head`, and the timeout boundary and
-marker identity pinned by
-`attestation_timeout_append_fence_pins_boundary_and_marker_identity`
-`[aiken-test: state-queue-removal.test/]`.
-
-Spec #685 §4.4 says append is allowed on `Challenged`; that wording is wrong,
-and the code is authoritative. Review action: a change to the DA status type
-must give every new status an explicit arm here `[review]`.
+Enforced: `validate_commit_block_header_v1` (`validators/state-queue.ak`) checks
+`correction_lock == Idle` without taking root or head reference inputs. Pinned:
+`state_queue_commit_accepts_node_anchor_behind_challenged_head` and
+`state_queue_commit_rejects_locked_correction_lock`
+(`validators/state-queue-commit.test.ak`) `[aiken-test: state-queue-commit.test/]`.
 
 ## SQ13. A validation-trace conviction prunes its descendants without slashing them
 

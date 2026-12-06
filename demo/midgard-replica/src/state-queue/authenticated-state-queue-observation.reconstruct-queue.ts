@@ -1,10 +1,10 @@
 import type { FraudProofRawL1Transaction } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import type * as SDK from "@al-ft/midgard-sdk/core";
+import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 import {
   type LockOutput,
-  type QueueNode,
   type QueueOutput,
 } from "./authenticated-state-queue-observation.parse-persisted-header.js";
 import {
@@ -12,111 +12,234 @@ import {
   queueOutput,
 } from "./authenticated-state-queue-observation.queue-output.js";
 
-export const reconstructQueue = ({
-  previousQueue,
+const toDeltaNode = (output: QueueOutput): SDKStateQueue.StateQueueDeltaNode =>
+  Object.freeze({
+    headerHash: output.node.headerHash,
+    outRef: output.node.outRef,
+    nextHeaderHash: output.nextHeaderHash,
+  });
+
+/**
+ * Verifies and computes an O(1) `StateQueueTransitionDelta` for a single L1
+ * transaction without reading or cloning the rest of the queue.
+ */
+export const reconstructQueueDelta = async ({
+  previousLength,
   transactionHash,
   spentInputOutRefs,
   resolvedInputs,
   outputs,
   stateQueueAddress,
   stateQueuePolicyId,
+  lookupLiveOutRef,
+  isHeaderLive,
 }: {
-  previousQueue: readonly QueueNode[];
+  previousLength: number;
   transactionHash: string;
   spentInputOutRefs: readonly string[];
   resolvedInputs: FraudProofRawL1Transaction["resolvedInputs"];
   outputs: readonly QueueOutput[];
   stateQueueAddress: string;
   stateQueuePolicyId: string;
-}): readonly QueueNode[] => {
+  lookupLiveOutRef: (
+    outRef: string,
+  ) => Promise<SDKStateQueue.StateQueueDeltaNode | null>;
+  isHeaderLive: (headerHash: string) => Promise<boolean>;
+}): Promise<SDKStateQueue.StateQueueTransitionDelta> => {
   const spent = new Set(spentInputOutRefs);
-  const consumed = resolvedInputs.flatMap((input) => {
-    const decoded = queueOutput({
-      output: CML.TransactionOutput.from_cbor_hex(input.outputCbor),
-      outRef: input.outRef,
-      stateQueueAddress,
-      stateQueuePolicyId,
-    });
-    return decoded === null ? [] : [decoded];
+  const consumedDecoded = resolvedInputs.flatMap((input) => {
+    const parsed = CML.TransactionOutput.from_cbor_hex(input.outputCbor);
+    try {
+      const decoded = queueOutput({
+        output: parsed,
+        outRef: input.outRef,
+        stateQueueAddress,
+        stateQueuePolicyId,
+      });
+      return decoded === null ? [] : [decoded];
+    } finally {
+      parsed.free();
+    }
   });
-  if (
-    consumed.length === 0 ||
-    consumed.some(
-      ({ node }) =>
-        !previousQueue.some(
-          (prior) =>
-            prior.outRef === node.outRef &&
-            prior.headerHash === node.headerHash,
-        ),
-    )
-  ) {
+
+  // Init from an empty queue: 0 consumed, 1 produced root linking to null.
+  if (previousLength === 0) {
+    if (
+      consumedDecoded.length !== 0 ||
+      outputs.length !== 1 ||
+      outputs[0]!.node.headerHash !== null ||
+      outputs[0]!.nextHeaderHash !== null ||
+      !outputs[0]!.node.outRef.startsWith(`${transactionHash}#`)
+    ) {
+      throw new Error(
+        "state-queue inputs do not extend the authenticated queue cursor",
+      );
+    }
+    return Object.freeze({
+      previousLength: 0,
+      nextLength: 1,
+      consumedNodes: Object.freeze([]),
+      producedNodes: Object.freeze([toDeltaNode(outputs[0]!)]),
+    });
+  }
+
+  if (consumedDecoded.length === 0 || consumedDecoded.length > 2) {
     throw new Error(
       "state-queue inputs do not extend the authenticated queue cursor",
     );
   }
-  const previousIdentities = new Set(
-    previousQueue.map(({ headerHash }) => headerHash),
-  );
-  const outputByIdentity = new Map(
-    outputs.map(({ node }) => [node.headerHash, node]),
-  );
-  if (
-    outputs.some(
-      ({ node }) =>
-        previousIdentities.has(node.headerHash) &&
-        !previousQueue.some(
-          (prior) =>
-            prior.headerHash === node.headerHash && spent.has(prior.outRef),
-        ),
-    )
-  ) {
-    throw new Error(
-      "state-queue continuation was not backed by its exact input",
-    );
+  const consumedLive: SDKStateQueue.StateQueueDeltaNode[] = [];
+  for (const item of consumedDecoded) {
+    if (!spent.has(item.node.outRef)) {
+      throw new Error(
+        "state-queue inputs do not extend the authenticated queue cursor",
+      );
+    }
+    const live = await lookupLiveOutRef(item.node.outRef);
+    if (
+      live === null ||
+      live.headerHash !== item.node.headerHash ||
+      live.nextHeaderHash !== item.nextHeaderHash
+    ) {
+      throw new Error(
+        "state-queue inputs do not extend the authenticated queue cursor",
+      );
+    }
+    consumedLive.push(live);
   }
-  const retained = previousQueue.flatMap((node) => {
-    if (!spent.has(node.outRef)) return [node];
-    const continuation = outputByIdentity.get(node.headerHash);
-    return continuation === undefined ? [] : [continuation];
-  });
-  const introduced = outputs
-    .map(({ node }) => node)
-    .filter(({ headerHash }) => !previousIdentities.has(headerHash));
-  if (
-    introduced.length > 1 ||
-    introduced.some(({ headerHash }) => headerHash === null)
-  ) {
-    throw new Error(
-      "state-queue transaction introduced a non-canonical identity set",
-    );
+
+  // Deinit: 1 consumed root (linking to null), 0 produced outputs.
+  if (outputs.length === 0) {
+    if (
+      previousLength !== 1 ||
+      consumedLive.length !== 1 ||
+      consumedLive[0]!.headerHash !== null ||
+      consumedLive[0]!.nextHeaderHash !== null
+    ) {
+      throw new Error("state-queue transaction removed or misplaced the root");
+    }
+    return Object.freeze({
+      previousLength: 1,
+      nextLength: 0,
+      consumedNodes: Object.freeze([consumedLive[0]!]),
+      producedNodes: Object.freeze([]),
+    });
   }
-  const nextQueue: readonly QueueNode[] = Object.freeze(
-    [...retained, ...introduced].map((node) =>
-      Object.freeze({ headerHash: node.headerHash, outRef: node.outRef }),
-    ),
-  );
-  if (nextQueue.length > 0 && nextQueue[0]!.headerHash !== null) {
-    throw new Error("state-queue transaction removed or misplaced the root");
-  }
-  const expectedLinks = new Map(
-    nextQueue.map((node, index) => [
-      node.headerHash,
-      nextQueue[index + 1]?.headerHash ?? null,
-    ]),
-  );
+
   if (
-    outputs.some(
-      ({ node, nextHeaderHash }) =>
-        expectedLinks.get(node.headerHash) !== nextHeaderHash,
-    ) ||
-    (nextQueue.length > 0 &&
-      nextQueue.every(
-        ({ outRef }) => !outRef.startsWith(`${transactionHash}#`),
-      ))
+    outputs.some(({ node }) => !node.outRef.startsWith(`${transactionHash}#`))
   ) {
     throw new Error("state-queue output links or continuation are invalid");
   }
-  return nextQueue;
+
+  // In-place datum update: 1 consumed, 1 produced with identical headerHash & link.
+  if (consumedLive.length === 1 && outputs.length === 1) {
+    const c = consumedLive[0]!;
+    const p = toDeltaNode(outputs[0]!);
+    if (p.headerHash !== c.headerHash) {
+      throw new Error(
+        "state-queue continuation was not backed by its exact input",
+      );
+    }
+    if (p.nextHeaderHash !== c.nextHeaderHash) {
+      throw new Error("state-queue output links or continuation are invalid");
+    }
+    return Object.freeze({
+      previousLength,
+      nextLength: previousLength,
+      consumedNodes: Object.freeze([c]),
+      producedNodes: Object.freeze([p]),
+    });
+  }
+
+  // Append at tail: 1 consumed tail, 2 produced [continuedTail, newTail].
+  if (consumedLive.length === 1 && outputs.length === 2) {
+    const tail = consumedLive[0]!;
+    if (tail.nextHeaderHash !== null) {
+      throw new Error("state-queue output links or continuation are invalid");
+    }
+    const [a, b] = [toDeltaNode(outputs[0]!), toDeltaNode(outputs[1]!)];
+    const ordered:
+      | readonly [
+          SDKStateQueue.StateQueueDeltaNode,
+          SDKStateQueue.StateQueueDeltaNode,
+        ]
+      | null =
+      a.headerHash === tail.headerHash && b.headerHash !== null
+        ? [a, b]
+        : b.headerHash === tail.headerHash && a.headerHash !== null
+          ? [b, a]
+          : null;
+    if (ordered === null) {
+      throw new Error(
+        "state-queue transaction introduced a non-canonical identity set",
+      );
+    }
+    const [continuedTail, newTail] = ordered;
+    if (
+      newTail.headerHash === null ||
+      newTail.headerHash === tail.headerHash ||
+      (await isHeaderLive(newTail.headerHash))
+    ) {
+      throw new Error(
+        "state-queue continuation was not backed by its exact input",
+      );
+    }
+    if (
+      continuedTail.nextHeaderHash !== newTail.headerHash ||
+      newTail.nextHeaderHash !== null
+    ) {
+      throw new Error("state-queue output links or continuation are invalid");
+    }
+    return Object.freeze({
+      previousLength,
+      nextLength: previousLength + 1,
+      consumedNodes: Object.freeze([tail]),
+      producedNodes: Object.freeze([continuedTail, newTail]),
+    });
+  }
+
+  // Merge or single-node removal: 2 consumed [anchor, removed], 1 produced [continuedAnchor].
+  if (consumedLive.length === 2 && outputs.length === 1) {
+    const [a, b] = consumedLive;
+    const ordered:
+      | readonly [
+          SDKStateQueue.StateQueueDeltaNode,
+          SDKStateQueue.StateQueueDeltaNode,
+        ]
+      | null =
+      b!.headerHash !== null && a!.nextHeaderHash === b!.headerHash
+        ? [a!, b!]
+        : a!.headerHash !== null && b!.nextHeaderHash === a!.headerHash
+          ? [b!, a!]
+          : null;
+    if (ordered === null) {
+      throw new Error("state-queue output links or continuation are invalid");
+    }
+    const [anchor, removed] = ordered;
+    const continuedAnchor = toDeltaNode(outputs[0]!);
+    if (continuedAnchor.headerHash !== anchor.headerHash) {
+      if (anchor.headerHash === null) {
+        throw new Error(
+          "state-queue transaction removed or misplaced the root",
+        );
+      }
+      throw new Error(
+        "state-queue continuation was not backed by its exact input",
+      );
+    }
+    if (continuedAnchor.nextHeaderHash !== removed.nextHeaderHash) {
+      throw new Error("state-queue output links or continuation are invalid");
+    }
+    return Object.freeze({
+      previousLength,
+      nextLength: previousLength - 1,
+      consumedNodes: Object.freeze([anchor, removed]),
+      producedNodes: Object.freeze([continuedAnchor]),
+    });
+  }
+
+  throw new Error("state-queue output links or continuation are invalid");
 };
 
 export const decodeLockOutputs = ({
@@ -186,32 +309,38 @@ export const fraudProofIdentity = ({
   targetHeaderHash: string;
 }): SDK.CorrectionIdentity => {
   const output = CML.TransactionOutput.from_cbor_hex(proof.outputCbor);
-  const core = coreToTxOutput(output);
-  const matching = Object.entries(core.assets).filter(([unit, quantity]) => {
-    const assetName = unit.slice(fraudProofPolicyId.length);
-    return (
-      unit.startsWith(fraudProofPolicyId) &&
-      quantity === 1n &&
-      /^[0-9a-f]{64}$/u.test(assetName) &&
-      assetName.slice(8) === targetHeaderHash
-    );
-  });
-  if (
-    core.address !== fraudProofAddress ||
-    matching.length !== 1 ||
-    Object.entries(core.assets).filter(
-      ([unit, quantity]) =>
-        unit.startsWith(fraudProofPolicyId) && quantity !== 0n,
-    ).length !== 1 ||
-    output.datum()?.as_datum() === undefined
-  ) {
-    throw new Error(
-      "fraud correction reference is not the exact permanent proof",
-    );
+  try {
+    const core = coreToTxOutput(output);
+    const matching = Object.entries(core.assets).filter(([unit, quantity]) => {
+      const assetName = unit.slice(fraudProofPolicyId.length);
+      return (
+        unit.startsWith(fraudProofPolicyId) &&
+        quantity === 1n &&
+        /^[0-9a-f]{64}$/u.test(assetName) &&
+        assetName.slice(8) === targetHeaderHash
+      );
+    });
+    if (
+      core.address !== fraudProofAddress ||
+      matching.length !== 1 ||
+      Object.entries(core.assets).filter(
+        ([unit, quantity]) =>
+          unit.startsWith(fraudProofPolicyId) && quantity !== 0n,
+      ).length !== 1 ||
+      output.datum()?.as_datum() === undefined
+    ) {
+      throw new Error(
+        "fraud correction reference is not the exact permanent proof",
+      );
+    }
+    return {
+      FraudProof: {
+        fraud_proof_asset_name: matching[0]![0].slice(
+          fraudProofPolicyId.length,
+        ),
+      },
+    };
+  } finally {
+    output.free();
   }
-  return {
-    FraudProof: {
-      fraud_proof_asset_name: matching[0]![0].slice(fraudProofPolicyId.length),
-    },
-  };
 };

@@ -398,9 +398,7 @@ node ../midgard-node-tools/dist/index.js e2e-stress-l2-throughput \
 socket's directory is mode 0700, so run as the stack's user. A spread above
 512 synthetic clients is refused when the engine starts.
 
-The generated node environment explicitly sets `MIN_QUEUE_LENGTH_FOR_MERGING=1`
-for these small Preprod journeys. This uses the existing automatic merge worker
-and leaves the operator's general configuration unchanged. Each cycle waits for
+Each cycle waits for
 the deposit's L2 credit, transfers value to the recipient and completes the
 transfer at commit after retrieving the committed payload through public DA
 (libp2p retained DA on `committee-v1`, or the Celestia read pool on

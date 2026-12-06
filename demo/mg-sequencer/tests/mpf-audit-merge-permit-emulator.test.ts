@@ -610,10 +610,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
           Effect.provideService(IntentJournal, production.journal),
         ),
         {
-          nodeConfig: {
-            ...production.nodeConfig,
-            MIN_QUEUE_LENGTH_FOR_MERGING: 1,
-          },
+          nodeConfig: production.nodeConfig,
         },
       );
     expect(
@@ -621,7 +618,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     ).toMatchObject({
       status: "merged",
       headerHash: first.headerHash,
-      trigger: "threshold",
+      trigger: "mature",
     });
     expect(await ownStatus(first.headerHash)).toBe(
       PendingBlockFinalizationsDB.OwnBlockStatus.Folded,

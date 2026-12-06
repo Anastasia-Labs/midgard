@@ -147,8 +147,7 @@ const checkpointsOf = (
       spentInputOutRefs: stored.spentInputOutRefs,
       referenceInputOutRefs: stored.referenceInputOutRefs,
       correctionLockWitness: stored.correctionLockWitness,
-      previousQueue: stored.previousQueue,
-      nextQueue: stored.nextQueue,
+      queueDelta: stored.queueDelta,
     });
     if (checkpoint === null)
       return {

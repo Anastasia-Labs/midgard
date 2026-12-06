@@ -1,96 +1,67 @@
 /**
- * The node's landed state queue: the live state-queue
- * outputs at a follower view, walked from the root to the tail with the
- * follower package's shared walk, and `{healthy, reason}`.
+ * The node's landed state queue, read from the `node_l1_state_queue_outputs`
+ * and `node_l1_state_queue_health` D-t projections at a follower view.
  *
- * - Only live outputs at the queue address that carry the queue policy are
- *   queue elements. What a third party pays to the address carries no queue
- *   token and never enters the queue.
- * - A queue output that is not a root or a V1 node (a malformed NFT or
- *   datum), an orphan, a duplicate key, a cycle, a broken link, more than one
- *   root or more live nodes than the node cap make the queue unhealthy with
- *   that named reason. The walk so far is still served: unhealthy stops
- *   proposals, not reads.
- * - It is a pure function of the follower facts at the view, so it equals a
- *   fresh replay whenever the facts do, and a rewind recomputes it.
+ * - Hot-path readers (`readStateQueueBoundaryIn`,
+ *   `readStateQueueCommitPacingIn`, `readStateQueueHeaderOutRefIn`,
+ *   `readStateQueuePageIn`, `retainedQueueLedgerRootsIn`) run in O(1) /
+ *   O(pageSize) using partial indexes without touching `l1_outputs` for
+ *   non-boundary nodes and without re-decoding CBOR or re-hashing headers.
+ * - Full-walk reads (`landedStateQueueIn`) and lightweight outline reads
+ *   (`readStateQueueOutlineIn`) walk pre-decoded projection rows and hydrate
+ *   only the UTxOs the caller needs.
+ * - Callers run every reader inside a snapshot transaction
+ *   (`store.transaction("read", ...)` or `inFollowerSnapshot`), so multi-query
+ *   reads cannot observe torn state across concurrent blocks or rewinds.
  */
 import {
-  changedUtxosIn,
-  currentViewIn,
-  type Dialect,
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
-  liveUtxosIn,
-  type SqlTx,
   type StoredOutput,
   type View,
-  viewValidIn,
   walkLinkedQueue,
 } from "@al-ft/midgard-l1-follower";
 import { toLucidUtxo } from "@al-ft/midgard-l1-follower/provider";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { Data } from "@lucid-evolution/lucid";
 
+import type { StateQueueProjectionConfig } from "./config.js";
 import {
-  STATE_QUEUE_MAX_NODES,
-  type StateQueueProjectionConfig,
-} from "./config.js";
+  type LandedStateQueue,
+  type LandedStateQueueElement,
+  outRefText,
+} from "./landed.core.js";
 
-/** One element of the landed queue: the root or a block node. */
-export type LandedStateQueueElement = Readonly<{
-  /** `<tx hash hex>#<index>`. */
-  outRef: string;
-  /** The element as the SDK's builders take it. */
-  element: SDKStateQueue.StateQueueUTxO;
-  /** A node: its header hash. The root: the confirmed header hash. */
-  headerHash: string;
-  /** A node: its header's end time. The root: the confirmed state's. */
-  endTimeMs: bigint;
-  /** A node's `block_time` (its commit time); null for the root. */
-  blockTimeMs: bigint | null;
-  /** A node's DA status identity; null for the root. */
-  daStatus: string | null;
-  /** A node's key and asset-name mismatches (it is still walked). */
-  problems: readonly SDKStateQueue.StateQueueOutputProblem[];
-  /** Where the output was created (null for a seeded row). */
-  created: Readonly<{ slot: number; txIndex: number }> | null;
-}>;
-
-export type LandedStateQueue = Readonly<{
-  /** The follower view the queue is read at. */
-  view: View;
-  healthy: boolean;
-  /** Null when healthy. */
-  reason: LinkedQueueUnhealthyReason | null;
-  detail: string | null;
-  root: LandedStateQueueElement | null;
-  /** The walk from the root, in list order (cut where an unhealthy walk failed). */
-  nodes: readonly LandedStateQueueElement[];
-  /** Live queue outputs the walk did not reach, by outref. */
-  strays: readonly string[];
-  /** Live outputs at the address carrying the queue policy. */
-  policyOutputCount: number;
-}>;
-
-/** Why the landed queue cannot be read at a view. */
-export type LandedStateQueueRefusal = Readonly<{
-  kind:
-    | "not_initialized"
-    | "point_not_canonical"
-    | "point_beyond_retention"
-    | "view_moved";
-  detail: string;
-}>;
-
-export type LandedStateQueueRead =
-  | Readonly<{ kind: "ok"; queue: LandedStateQueue }>
-  | LandedStateQueueRefusal;
+export {
+  type LandedStateQueue,
+  type LandedStateQueueBoundary,
+  type LandedStateQueueBoundaryRead,
+  type LandedStateQueueElement,
+  landedStateQueueIn,
+  type LandedStateQueueOutline,
+  type LandedStateQueueOutlineNode,
+  type LandedStateQueueOutlineRead,
+  type LandedStateQueueRead,
+  type LandedStateQueueRefusal,
+  readStateQueueNodeDatumIn,
+  stateQueueHistoryIn,
+  type StateQueueHistoryRead,
+  type StateQueuePageRead,
+} from "./landed.core.js";
+export {
+  readStateQueueBoundaryIn,
+  readStateQueueCommitPacingIn,
+  readStateQueueHeaderOutRefIn,
+  readStateQueueOutlineIn,
+  readStateQueuePageIn,
+  retainedQueueLedgerRootsIn,
+  type StateQueueCommitPacingRead,
+  type StateQueueHeaderOutRefRead,
+} from "./landed.projection-reads.js";
 
 type Entry = LinkedQueueEntry &
   Readonly<{ landed: LandedStateQueueElement | null }>;
-
-const outRefText = (stored: StoredOutput): string =>
-  `${stored.outRef.txHash.toString("hex")}#${stored.outRef.index.toString()}`;
 
 /** One live output at the queue address as a walk entry, or null if it is not a queue output. */
 const entryOf = (
@@ -102,7 +73,7 @@ const entryOf = (
     config.policyId,
   );
   if (decoded === null) return null;
-  const id = outRefText(stored);
+  const id = outRefText(stored.outRef.txHash, stored.outRef.index);
   if (
     decoded.kind === "invalid" ||
     decoded.datum === null ||
@@ -145,7 +116,7 @@ export const walkLandedStateQueue = (
       const entry = entryOf(stored, config);
       return entry === null ? [] : [entry];
     });
-  const walk = walkLinkedQueue(entries, { maxNodes: STATE_QUEUE_MAX_NODES });
+  const walk = walkLinkedQueue(entries);
   return {
     view,
     healthy: walk.healthy,
@@ -160,83 +131,24 @@ export const walkLandedStateQueue = (
   };
 };
 
-/**
- * The landed queue at `at` (default: the follower's current view), read in
- * the caller's transaction. A view the follower rewound past while the read
- * ran is `view_moved`: nothing mixes two chain states.
- */
-export const landedStateQueueIn = async (
-  tx: SqlTx,
-  dialect: Dialect,
-  config: StateQueueProjectionConfig,
-  at?: View,
-): Promise<LandedStateQueueRead> => {
-  const view = at ?? (await currentViewIn(tx, dialect));
-  if (view === null)
-    return { kind: "not_initialized", detail: "the follower has no view yet" };
-  const read = await liveUtxosIn(
-    tx,
-    dialect,
-    { by: "unit", policyId: Buffer.from(config.policyId, "hex") },
-    view.point,
-  );
-  if (read.kind !== "ok") return read;
-  if (!(await viewValidIn(tx, dialect, view)))
-    return {
-      kind: "view_moved",
-      detail: `the follower moved off generation ${view.generation.toString()} at slot ${view.point.slot.toString()}`,
-    };
-  return {
-    kind: "ok",
-    queue: walkLandedStateQueue(view, read.utxos, config),
-  };
+/** Whether a landed block node carries a completed fraud proof (or undecodable datum). */
+export const stateQueueElementHasProvenFraud = (
+  element: LandedStateQueueElement,
+): boolean => {
+  if (element.blockTimeMs === null) return false;
+  try {
+    return (
+      Data.castFrom(element.element.datum.data, SDK.StateQueueNode)
+        .proven_fraud !== null
+    );
+  } catch {
+    return true;
+  }
 };
-
-/** The queue's retained history at a view, or why it cannot be read. */
-export type StateQueueHistoryRead =
-  | Readonly<{ kind: "ok"; elements: readonly LandedStateQueueElement[] }>
-  | LandedStateQueueRefusal;
 
 /** Where a stored output entered the facts: its block's slot, or its seed's. */
 export const enteredSlot = (stored: StoredOutput): number =>
   stored.created?.slot ?? stored.seedSlot ?? 0;
-
-/**
- * Every retained queue output that existed at or before `view`, live or
- * spent since, as queue elements in ledger order: the queue's history within
- * the follower's retention (spent queue outputs stay until the prune passes
- * them). The roots carry every confirmed state, the nodes every header,
- * merged or not. A view the follower rewound past is `view_moved`.
- */
-export const stateQueueHistoryIn = async (
-  tx: SqlTx,
-  dialect: Dialect,
-  config: StateQueueProjectionConfig,
-  view: View,
-): Promise<StateQueueHistoryRead> => {
-  const read = await changedUtxosIn(
-    tx,
-    dialect,
-    { by: "unit", policyId: Buffer.from(config.policyId, "hex") },
-    null,
-  );
-  if (read.kind !== "ok") return read;
-  if (!(await viewValidIn(tx, dialect, view)))
-    return {
-      kind: "view_moved",
-      detail: `the follower moved off generation ${view.generation.toString()} at slot ${view.point.slot.toString()}`,
-    };
-  return {
-    kind: "ok",
-    elements: read.utxos.flatMap((stored) => {
-      const element =
-        enteredSlot(stored) > view.point.slot
-          ? null
-          : queueElementOf(stored, config);
-      return element === null ? [] : [element];
-    }),
-  };
-};
 
 /** A stored output as a queue element, or null if it is not a well-formed one. */
 export const queueElementOf = (
@@ -255,15 +167,25 @@ export const landedElements = (
 
 /** The tail: the last node, or the root of an empty queue. */
 export const landedTail = (
-  queue: LandedStateQueue,
+  queue: Pick<LandedStateQueue, "root" | "nodes">,
 ): LandedStateQueueElement | null => queue.nodes.at(-1) ?? queue.root;
 
 /** A one-line health summary for logs and refusals. */
-export const formatLandedStateQueue = (queue: LandedStateQueue): string =>
+export const formatLandedStateQueue = (
+  queue: Readonly<{
+    view: View;
+    healthy: boolean;
+    reason: LinkedQueueUnhealthyReason | null;
+    detail: string | null;
+    policyOutputCount: number;
+    blockCount?: number;
+    nodes?: readonly unknown[];
+  }>,
+): string =>
   [
     `view=${queue.view.generation.toString()}:${queue.view.point.slot.toString()}`,
     `policy_outputs=${queue.policyOutputCount.toString()}`,
-    `nodes=${queue.nodes.length.toString()}`,
+    `nodes=${(queue.blockCount ?? queue.nodes?.length ?? 0).toString()}`,
     `healthy=${String(queue.healthy)}`,
     ...(queue.reason === null
       ? []

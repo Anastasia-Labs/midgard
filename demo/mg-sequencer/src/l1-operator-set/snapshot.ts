@@ -20,6 +20,7 @@ import { Effect, Either } from "effect";
 
 import type {
   LandedStateQueue,
+  LandedStateQueueBoundary,
   LandedStateQueueElement,
 } from "../l1-state-queue/index.js";
 import { landedTail } from "../l1-state-queue/landed.js";
@@ -99,10 +100,11 @@ export const publishedOperatorSetOf = (input: {
 
 /** The state-queue tail as the SDK planners take it, from the landed queue. */
 export const stateQueueTailOf = (
-  queue: LandedStateQueue,
+  queue: LandedStateQueue | LandedStateQueueBoundary,
 ): SDKOperators.StateQueueTail | null => {
   if (!queue.healthy) return null;
-  const tail: LandedStateQueueElement | null = landedTail(queue);
+  const tail: LandedStateQueueElement | null =
+    "tail" in queue ? queue.tail : landedTail(queue);
   if (tail === null) return null;
   return {
     utxo: tail.element.utxo,

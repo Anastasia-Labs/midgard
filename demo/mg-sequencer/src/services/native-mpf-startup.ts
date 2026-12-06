@@ -8,7 +8,7 @@ import type { NodeConfigDep } from "./config.js";
 import type { Database } from "./database.js";
 import { withFollowerWrite } from "./follower-write-gate.js";
 import type { Globals } from "./globals.js";
-import { requireLandedStateQueue } from "./landed-state-queue.js";
+import { requireLandedStateQueueBoundary } from "./landed-state-queue.js";
 import { configuredLedgerSnapshotPeers } from "./ledger-snapshot-peers.js";
 import {
   ledgerAnchorOf,
@@ -109,7 +109,7 @@ export const initializeArchitectureGOwner = <R = never>(
         // No stamp: the ledger at the landed queue's confirmed header is
         // taken in whole, whatever the store holds.
         const contracts = yield* MidgardContracts;
-        const queue = yield* requireLandedStateQueue(
+        const queue = yield* requireLandedStateQueueBoundary(
           contracts.stateQueue,
           "the ledger take-in",
         );

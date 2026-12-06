@@ -54,10 +54,16 @@ export type DecodedStateQueueOutput = Readonly<{
   daCommitment: string | null;
   /** A node's DA status identity (`daAvailabilityNodeIdentity`). */
   daStatus: string | null;
+  /** A node's completed fraud-proof asset name hex; null at the root or when unproven. */
+  provenFraud: string | null;
   /** The covered window's end: a node's header end, the root's end. */
   endTimeMs: bigint | null;
   /** A node's commit time (`block_time`), every clock's origin; null at the root. */
   blockTimeMs: bigint | null;
+  /** The confirmed UTxO root (root) or block's resulting UTxO root (node); null when invalid. */
+  utxosRoot: string | null;
+  /** A node's previous UTxO root (`header.prevUtxosRoot`); null at the root or when invalid. */
+  prevUtxosRoot: string | null;
   problems: readonly StateQueueOutputProblem[];
   /** The decoded datum; null for an invalid output. */
   datum: LinkedListDatum | null;
@@ -74,8 +80,11 @@ const invalid = (
   headerHash: null,
   daCommitment: null,
   daStatus: null,
+  provenFraud: null,
   endTimeMs: null,
   blockTimeMs: null,
+  utxosRoot: null,
+  prevUtxosRoot: null,
   problems: [problem],
   datum: null,
 });
@@ -161,8 +170,11 @@ export const decodeStateQueueOutput = (
       headerHash: root.headerHash.toLowerCase(),
       daCommitment: null,
       daStatus: null,
+      provenFraud: null,
       endTimeMs: root.endTime,
       blockTimeMs: null,
+      utxosRoot: root.utxoRoot.toLowerCase(),
+      prevUtxosRoot: null,
       problems: [],
       datum,
     };
@@ -190,8 +202,12 @@ export const decodeStateQueueOutput = (
       node.da_commitment.toLowerCase(),
       node.availability_challenge,
     ),
+    provenFraud:
+      node.proven_fraud === null ? null : node.proven_fraud.toLowerCase(),
     endTimeMs: node.header.endTime,
     blockTimeMs: node.block_time,
+    utxosRoot: node.header.utxosRoot.toLowerCase(),
+    prevUtxosRoot: node.header.prevUtxosRoot.toLowerCase(),
     problems,
     datum,
   };

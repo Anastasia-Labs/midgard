@@ -18,7 +18,6 @@ const C = "c".repeat(56);
 const THRESHOLD = 1_000_000;
 const PATIENCE = 120_000;
 const PROGRESS_WINDOW = 480_000;
-const COMMIT_TTL = 30_000;
 
 const base = (
   overrides: Partial<WatchdogPolicyInput> = {},
@@ -34,9 +33,8 @@ const base = (
     newOperatorKey: B,
     thresholdMs: THRESHOLD,
   },
-  stateQueue: { tailBlockTimeMs: null, appendFenceClosesAtMs: null },
+  stateQueue: { tailBlockTimeMs: null, appendHalted: false },
   progressWindowMs: PROGRESS_WINDOW,
-  commitTtlMs: COMMIT_TTL,
   ...overrides,
 });
 
@@ -282,51 +280,37 @@ describe("operator watchdog never strikes progress", () => {
     const tailBlockTimeMs = BigInt(NOW - PROGRESS_WINDOW);
     for (const { plan } of takeovers)
       for (const own of [B, C])
-        expect(
-          at({ tailBlockTimeMs, appendFenceClosesAtMs: null }, plan, own),
-        ).toEqual({
-          action: "wait",
-          reason: "shift_holder_making_progress",
-          untilMs: NOW + 1,
-        });
+        expect(at({ tailBlockTimeMs, appendHalted: false }, plan, own)).toEqual(
+          {
+            action: "wait",
+            reason: "shift_holder_making_progress",
+            untilMs: NOW + 1,
+          },
+        );
   });
 
   it("takes over from a stalled shift holder", () => {
     const tailBlockTimeMs = BigInt(NOW - PROGRESS_WINDOW - 1);
     for (const { plan, action } of takeovers) {
-      expect(
-        at({ tailBlockTimeMs, appendFenceClosesAtMs: null }, plan).action,
-      ).toBe(action);
+      expect(at({ tailBlockTimeMs, appendHalted: false }, plan).action).toBe(
+        action,
+      );
       // A queue of only the confirmed root has no commit to wait on.
       expect(
-        at({ tailBlockTimeMs: null, appendFenceClosesAtMs: null }, plan).action,
+        at({ tailBlockTimeMs: null, appendHalted: false }, plan).action,
       ).toBe(action);
     }
   });
 
-  it("strikes nobody while the queue accepts no append", () => {
-    // Closed from one commit TTL before the fence: no commit planned from
-    // then on can land before it.
-    for (const appendFenceClosesAtMs of [
-      0n,
-      BigInt(NOW),
-      BigInt(NOW + COMMIT_TTL),
-    ])
-      for (const { plan } of takeovers)
-        for (const own of [B, C])
-          expect(
-            at({ tailBlockTimeMs: null, appendFenceClosesAtMs }, plan, own),
-          ).toEqual({ action: "idle", reason: "state_queue_unappendable" });
-    // An unattested deadline still ahead holds nothing.
+  it("strikes nobody while appends are halted", () => {
+    for (const { plan } of takeovers)
+      for (const own of [B, C])
+        expect(
+          at({ tailBlockTimeMs: null, appendHalted: true }, plan, own),
+        ).toEqual({ action: "idle", reason: "state_queue_unappendable" });
     for (const { plan, action } of takeovers)
       expect(
-        at(
-          {
-            tailBlockTimeMs: null,
-            appendFenceClosesAtMs: BigInt(NOW + COMMIT_TTL + 1),
-          },
-          plan,
-        ).action,
+        at({ tailBlockTimeMs: null, appendHalted: false }, plan).action,
       ).toBe(action);
   });
 });

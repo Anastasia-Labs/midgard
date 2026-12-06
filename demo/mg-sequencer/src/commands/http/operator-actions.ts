@@ -3,7 +3,7 @@ import { Effect } from "effect";
 
 import { blockCommitmentAction } from "../../fibers/block-commitment.block-commitment-action.js";
 import { formatLandedStateQueue } from "../../l1-state-queue/landed.js";
-import { readLandedStateQueue } from "../../services/landed-state-queue.js";
+import { readLandedStateQueueBoundary } from "../../services/landed-state-queue.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import * as Initialization from "../../transactions/initialization.js";
 import { internalError500 } from "../listen-response.js";
@@ -16,7 +16,7 @@ import { COMMIT_ENDPOINT, INIT_ENDPOINT } from "./routes.js";
 export const getInitHandler = Effect.gen(function* () {
   yield* Effect.logInfo(`✨ Initialization request received`);
   const contracts = yield* MidgardContracts;
-  const read = yield* readLandedStateQueue(contracts.stateQueue);
+  const read = yield* readLandedStateQueueBoundary(contracts.stateQueue);
   if (read.kind !== "ok") {
     return yield* HttpServerResponse.json(
       {

@@ -13,22 +13,15 @@ import {
 
 import { FollowerWriteFixture } from "../services/follower-write-gate.js";
 import { Globals } from "../services/globals.globals.js";
-import { withL1ControlPlane } from "../services/globals.l1-control-plane.js";
-import { L1ControlPlaneTimeoutError } from "../services/globals.next-l1-provider-health-evidence.js";
 import { Database, NodeConfig } from "../services/index.js";
 import { type IntentJournal, openPlan } from "../services/intent-journal.js";
 import {
   awaitPostMergeSnapshot,
-  findLandedBlock,
+  isLandedStateQueueHeaderLive,
   LANDED_QUEUE_VISIBILITY_BUDGET_MS,
-  landedStateQueueSnapshot,
-  refreshStateQueueGlobalsFromSnapshot,
-  requireLandedStateQueue,
-  type StateQueueSnapshot,
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { PendingPool } from "../services/pending-pool.js";
 import {
   mergeBlockCounter,
   mergeDurationTimer,
@@ -37,13 +30,11 @@ import {
   recordMergeTickIdleness,
   skipIdleMergeTick,
 } from "./merge.idle-backoff.js";
-import { mergeActionWithL1ControlPlaneHeld } from "./merge.merge-action-with-l1-control-plane-held.js";
 import {
   type MergeActionResult,
-  SCHEDULED_MERGE_CONTROL_PLANE_WAIT_MS,
   type SubmittedMerge,
-  withScheduledMergeControlPlaneWait,
 } from "./merge.registered-merge-due-work-skip.js";
+import { runMergeAttempt } from "./merge.run-merge-attempt.js";
 import { emitQueueStateMetrics } from "./queue-metrics.js";
 
 /**
@@ -79,16 +70,14 @@ const requireMergeIntentJournal = Effect.gen(function* () {
 
 /**
  * The single entry point for a merge attempt; the scheduled merge fiber runs
- * it. It waits up to `SCHEDULED_MERGE_CONTROL_PLANE_WAIT_MS` for the L1
- * control plane and skips if the plane stays busy.
+ * it on the dedicated `lucid.mergeApi` handle without contending with
+ * `L1_CONTROL_PLANE` or `StateQueueMutationLeasesDB`.
  *
- * It runs under the process-wide L1 control plane, so merges in one process
- * are serialized, and the state-queue mutation lease taken inside
- * additionally serializes merges against every other process sharing the
- * database. The hold covers the merge transaction up to its L1 confirmation;
- * the wait for the follower's landed queue to show the merge follows it.
- * The merge writes no local ledger: landed-block processing folds the block
- * into `confirmed_ledger` once the landed queue shows the merge.
+ * In-process merge attempts serialize on `globals.MERGE_EXECUTION_LOCK` for
+ * the pre-landing phase (readiness check through L1 confirmation); the wait
+ * for the follower's landed queue to show the merge follows it. The merge
+ * writes no local ledger: landed-block processing folds the block into
+ * `confirmed_ledger` once the landed queue shows the merge.
  *
  * The process keeps a record of the latest merge it submitted that reached
  * the landing wait (`MERGE_AWAITING_LANDING`). A scheduled attempt skips
@@ -99,8 +88,7 @@ const requireMergeIntentJournal = Effect.gen(function* () {
  * never expires, so a wait still running is never cut short. A stamped
  * record expires one landing-wait budget after its wait failed: a merge
  * whose header the queue still shows by then was dropped or rolled back,
- * and the next scheduled attempt clears the record and runs. Neither the
- * lease nor the L1 control plane is held through that wait. The skip is not
+ * and the next scheduled attempt clears the record and runs. The skip is not
  * what keeps the chain safe: a second merge of the same header spends the
  * queue inputs the first spent, so it fails at L1 either way.
  */
@@ -111,16 +99,8 @@ export const mergeAction = () =>
     yield* requireMergeIntentJournal;
     const landingPending = yield* mergeLandingPendingSkip(globals);
     if (landingPending !== undefined) return landingPending;
-    const submitted = yield* Ref.make(Option.none<SubmittedMerge>());
-    const onSubmitted = (merge: SubmittedMerge) =>
-      Ref.set(submitted, Option.some(merge));
-    const held = yield* scheduledMergeAttempt(globals, onSubmitted).pipe(
-      Effect.catchIf(
-        (error): error is L1ControlPlaneTimeoutError =>
-          error instanceof L1ControlPlaneTimeoutError,
-        (timeout) => submittedOverHoldTimeout(submitted, timeout),
-      ),
-    );
+    const held =
+      yield* globals.MERGE_EXECUTION_LOCK.withPermits(1)(runMergeAttempt());
     if (held.status !== "submitted") return held;
     const { txHash } = held;
     yield* Ref.set(globals.MERGE_AWAITING_LANDING, {
@@ -161,12 +141,11 @@ const mergeLandingPendingSkip = (globals: Globals) =>
   Effect.gen(function* () {
     const awaiting = yield* Ref.get(globals.MERGE_AWAITING_LANDING);
     if (awaiting === null) return undefined;
-    const contracts = yield* MidgardContracts;
-    const queue = yield* requireLandedStateQueue(
-      contracts.stateQueue,
+    const headerLive = yield* isLandedStateQueueHeaderLive(
+      awaiting.headerHash,
       "merge_landing_pending",
     );
-    if (findLandedBlock(queue, awaiting.headerHash) === undefined) {
+    if (!headerLive) {
       yield* clearMergeAwaitingLanding(globals, awaiting.txHash);
       return undefined;
     }
@@ -194,30 +173,9 @@ const mergeLandingPendingSkip = (globals: Globals) =>
   });
 
 /**
- * The L1 control plane's hold timeout interrupts a merge attempt that runs
- * too long. A merge transaction already submitted then still lands, so the
- * attempt awaits its landing like any other; only an attempt interrupted
- * before its submission reports the timeout.
- */
-const submittedOverHoldTimeout = (
-  submitted: Ref.Ref<Option.Option<SubmittedMerge>>,
-  timeout: L1ControlPlaneTimeoutError,
-) =>
-  Effect.gen(function* () {
-    const merge = yield* Ref.get(submitted);
-    if (Option.isNone(merge)) return yield* Effect.fail(timeout);
-    yield* Effect.logWarning(
-      `🔸 Merge submitted before the L1 control-plane hold timed out; awaiting its landing (header=${merge.value.headerHash},tx=${merge.value.txHash},timeout=${timeout.message}).`,
-    );
-    return merge.value;
-  });
-
-/**
  * Ends a submitted merge's attempt once the follower's landed queue shows
- * the merge, outside the L1 control-plane hold, and records the merge's
- * metrics. The cached queue state is then refreshed under a brief L1
- * control-plane hold, as block commitment refreshes it, from a snapshot read
- * inside that hold, so it never overwrites a commitment's fresher values.
+ * the merge, records the merge's metrics, and updates the cached queue
+ * length without touching `L1_CONTROL_PLANE` or commitment's cached tail.
  */
 const awaitMergeLanded = ({
   headerHash,
@@ -238,76 +196,14 @@ const awaitMergeLanded = ({
     yield* mergeDurationTimer(
       Effect.succeed(Duration.millis(Date.now() - startedAtMs)),
     );
-    const snapshot = yield* refreshQueueGlobalsAfterMerge(globals, landed);
+    yield* Ref.set(globals.BLOCKS_IN_QUEUE, landed.blockCount);
+    yield* emitQueueStateMetrics;
     return {
       status: "merged",
-      postMergeSnapshot: snapshot,
+      postMergeSnapshot: landed,
       headerHash,
       txHash,
       trigger,
-    } satisfies MergeActionResult;
-  });
-
-/**
- * Re-reads the landed queue under a brief L1 control-plane hold and caches
- * it. The snapshot is read inside the hold, so no commitment's newer cached
- * values are overwritten; if the hold or the read fails, the cache is left
- * as it is (the next commitment refreshes it) and `landed` is returned.
- */
-const refreshQueueGlobalsAfterMerge = (
-  globals: Globals,
-  landed: StateQueueSnapshot,
-) =>
-  withL1ControlPlane(
-    globals,
-    { scope: "state_queue_merge" },
-    Effect.gen(function* () {
-      const contracts = yield* MidgardContracts;
-      const snapshot = yield* landedStateQueueSnapshot(
-        contracts.stateQueue,
-        "post_merge",
-      );
-      yield* refreshStateQueueGlobalsFromSnapshot(globals, snapshot);
-      return snapshot;
-    }),
-  ).pipe(
-    Effect.tap((snapshot) =>
-      Effect.zipRight(
-        emitQueueStateMetrics,
-        Effect.logInfo(
-          `🔸 Refreshed live state-queue tail after merge: tail=${snapshot.tailCommitBase.outRef},snapshot=${snapshot.snapshotId}`,
-        ),
-      ),
-    ),
-    Effect.catchAll((error) =>
-      Effect.as(
-        Effect.logWarning(
-          `🔸 Merge landed; left the cached state-queue tail for the next commitment to refresh (${String(error)}).`,
-        ),
-        landed,
-      ),
-    ),
-  );
-
-const scheduledMergeAttempt = (
-  globals: Globals,
-  onSubmitted: (merge: SubmittedMerge) => Effect.Effect<void>,
-) =>
-  Effect.gen(function* () {
-    const attempt = yield* withScheduledMergeControlPlaneWait({
-      globals,
-      effect: mergeActionWithL1ControlPlaneHeld(onSubmitted),
-    });
-    if (Option.isSome(attempt)) {
-      return attempt.value;
-    }
-    const reason = `l1_control_plane_wait_exceeded_ms=${SCHEDULED_MERGE_CONTROL_PLANE_WAIT_MS.toString()}`;
-    yield* Effect.logInfo(
-      `🔸 Skipping scheduled merge because the L1 control-plane remained busy (${reason}).`,
-    );
-    return {
-      status: "skipped_l1_control_plane_busy",
-      reason,
     } satisfies MergeActionResult;
   });
 
@@ -319,13 +215,7 @@ export const mergeFiber = (
 ): Effect.Effect<
   void,
   never,
-  | Lucid
-  | MidgardContracts
-  | Database
-  | Globals
-  | NodeConfig
-  | IntentJournal
-  | PendingPool
+  Lucid | MidgardContracts | Database | Globals | NodeConfig | IntentJournal
 > =>
   Effect.gen(function* () {
     yield* Effect.logInfo("🟠 Merge fiber started.");

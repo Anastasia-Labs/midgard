@@ -20,7 +20,6 @@
 import { currentViewIn, type IntentState } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
-import { Effect } from "effect";
 
 import { commitAnchorCanonicalText } from "../database/commit-anchor.js";
 import {
@@ -29,9 +28,8 @@ import {
   type OperatorSetMirror,
 } from "../l1-operator-set/set.js";
 import {
-  type LandedStateQueue,
-  landedStateQueueIn,
-  landedTail,
+  type LandedStateQueueBoundary,
+  readStateQueueBoundaryIn,
 } from "../l1-state-queue/landed.js";
 import type { NodeIntentFamily } from "./intent-journal.js";
 import { listInsert } from "./l1-follower.intent-predicates.list-insert.js";
@@ -103,27 +101,6 @@ const awaitAnchorDepth = (
 };
 
 /**
- * The state queue's append fence (`state_queue_head_allows_append_v1`,
- * `onchain/aiken/validators/state-queue.ak`), which a non-empty append checks
- * against the queue's head: no completed fraud proof on the head, and no open
- * availability challenge (`Challenged`). An empty queue (the root is the tail)
- * has no head to check. The head's header validity is the walk's decode (a
- * node of another protocol version is not a queue node).
- */
-const headAllowsAppend = (queue: LandedStateQueue): boolean => {
-  const head = queue.nodes[0];
-  if (head === undefined) return true;
-  const node = Effect.runSync(
-    SDK.getStateQueueNodeFromStateQueueDatum(head.element.datum),
-  );
-  if (node.proven_fraud !== null) return false;
-  return (
-    SDK.daAvailabilityChallengeStatusKind(node.availability_challenge) !==
-    "Challenged"
-  );
-};
-
-/**
  * The scheduler names this operator, and its shift has not ended by the
  * commit's lower validity bound. A bound before the shift's start does not
  * rule the commit out: the state queue checks only that the scheduler names
@@ -151,19 +128,24 @@ const commit = async (read: Read): Promise<boolean> => {
   const anchorHeight = await canonicalAnchorHeight(read, header);
   if (anchorHeight === undefined) return false;
   const queue = await read.queue();
-  if (landedTail(queue)?.outRef !== tail || !spends(read.state, tail))
+  if (queue.tail?.outRef !== tail || !spends(read.state, tail)) return false;
+  if (queue.hasProvenFraud) return false;
+  const operators = await read.operators();
+  if (
+    operators.correctionLock !== null &&
+    operators.correctionLock.datum !== "Idle"
+  )
     return false;
-  if (!headAllowsAppend(queue)) return false;
-  if (!schedulerOurs(read, await read.operators())) return false;
+  if (!schedulerOurs(read, operators)) return false;
   awaitAnchorDepth(read, header, anchorHeight);
   return true;
 };
 
 const merge = async (read: Read): Promise<boolean> => {
   const queue = await read.queue();
-  const head = queue.nodes[0];
+  const head = queue.head;
   return (
-    head !== undefined &&
+    head !== null &&
     queue.root !== null &&
     head.headerHash === contentRefHex(read.state) &&
     spends(read.state, head.outRef) &&
@@ -276,56 +258,44 @@ export const nodeFamilyPredicate = (
     )[state.intent.family];
     if (predicate === undefined)
       throw new Error(`no predicate for family ${state.intent.family}`);
-    // A write transaction for its view check's FOR SHARE; it only reads.
-    return deps.store.transaction(
-      "write",
-      async (tx) => {
-        const { dialect } = deps.store;
-        const view = await currentViewIn(tx, dialect);
-        if (view === null) throw new Error("the follower has no view");
-        let queue: LandedStateQueue | undefined;
-        return predicate({
-          tx,
-          dialect,
-          view,
-          state,
-          deps,
-          queue: async () => {
-            if (queue !== undefined) return queue;
-            const read = await landedStateQueueIn(
-              tx,
-              dialect,
-              deps.stateQueue,
-              view,
+    return deps.store.transaction("read", async (tx) => {
+      const { dialect } = deps.store;
+      const view = await currentViewIn(tx, dialect);
+      if (view === null) throw new Error("the follower has no view");
+      let queue: LandedStateQueueBoundary | undefined;
+      return predicate({
+        tx,
+        dialect,
+        view,
+        state,
+        deps,
+        queue: async () => {
+          if (queue !== undefined) return queue;
+          const read = await readStateQueueBoundaryIn(tx, dialect, view);
+          if (read.kind !== "ok")
+            throw new Error(
+              `the landed state queue is unreadable: ${read.detail}`,
             );
-            if (read.kind !== "ok")
-              throw new Error(
-                `the landed state queue is unreadable: ${read.detail}`,
-              );
-            if (!read.queue.healthy)
-              throw new Error(
-                `the landed state queue is unhealthy (${read.queue.reason ?? "unknown"})`,
-              );
-            queue = read.queue;
-            return queue;
-          },
-          operators: async () => {
-            if (mirror === null)
-              throw new Error(
-                "the operator key is unreadable: no operator set",
-              );
-            const read = await mirror.refresh(tx, dialect);
-            if (read.kind !== "ok")
-              throw new Error(`the operator set is unreadable: ${read.detail}`);
-            if (read.set.unhealthy !== null)
-              throw new Error(
-                `the operator set is unhealthy: ${read.set.unhealthy}`,
-              );
-            return read.set;
-          },
-        });
-      },
-      { onlyReads: true },
-    );
+          if (!read.queue.healthy)
+            throw new Error(
+              `the landed state queue is unhealthy (${read.queue.reason ?? "unknown"})`,
+            );
+          queue = read.queue;
+          return queue;
+        },
+        operators: async () => {
+          if (mirror === null)
+            throw new Error("the operator key is unreadable: no operator set");
+          const read = await mirror.refresh(tx, dialect);
+          if (read.kind !== "ok")
+            throw new Error(`the operator set is unreadable: ${read.detail}`);
+          if (read.set.unhealthy !== null)
+            throw new Error(
+              `the operator set is unhealthy: ${read.set.unhealthy}`,
+            );
+          return read.set;
+        },
+      });
+    });
   };
 };

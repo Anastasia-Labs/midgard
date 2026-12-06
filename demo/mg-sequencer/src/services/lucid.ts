@@ -57,14 +57,16 @@ export const constructLucidOnStartup = (
   ).pipe(Effect.mapError(asStartupConfigError(network)));
 
 /**
- * Builds the Lucid service bundle used by the node, including reference-script
- * and operator-wallet specializations. Both clients read through the one
- * L1 access the process's `L1Adapter` opens (the follower store's in a
- * role, a tool adapter's in a command), on that adapter's slot mapping.
+ * Builds the Lucid service bundle used by the node, including dedicated
+ * merge-wallet and reference-script specializations. All three clients read
+ * through the one L1 access the process's `L1Adapter` opens (the follower
+ * store's in a role, a tool adapter's in a command), on that adapter's slot
+ * mapping.
  */
 const makeLucid: Effect.Effect<
   {
     api: LE.LucidEvolution;
+    mergeApi: LE.LucidEvolution;
     referenceScriptsApi: LE.LucidEvolution;
     operatorMainAddress: string;
     operatorMergeAddress: string;
@@ -137,6 +139,13 @@ const makeLucid: Effect.Effect<
     nodeConfig.NETWORK,
     () => LE.Lucid(access.provider, nodeConfig.NETWORK, { slotConfig }),
   );
+  const mergeApi = yield* constructLucidOnStartup(
+    "merge_lucid_initialization",
+    "An error occurred while initializing merge Lucid",
+    nodeConfig.NETWORK,
+    () => LE.Lucid(lucid.config().provider, nodeConfig.NETWORK, { slotConfig }),
+  );
+  selectNodeWallet(mergeApi, nodeConfig.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX);
   const referenceScriptsApi = yield* constructLucidOnStartup(
     "reference_scripts_lucid_initialization",
     "An error occurred while initializing reference-scripts Lucid",
@@ -190,6 +199,7 @@ const makeLucid: Effect.Effect<
   yield* Effect.logInfo("Lucid built successfully.");
   return {
     api: lucid,
+    mergeApi,
     referenceScriptsApi,
     operatorMainAddress,
     operatorMergeAddress,

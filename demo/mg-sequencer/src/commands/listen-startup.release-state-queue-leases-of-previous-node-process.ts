@@ -6,8 +6,9 @@ import { VALIDATION_TRACE_DEFENSE_LEASE_HOLDER } from "../validation-trace-defen
 
 /**
  * State-queue lease holders that only a node process takes, from fibers that
- * start after startup preparation: block commitment, merge,
- * and the validation-trace Defend.
+ * start after startup preparation: block commitment and the validation-trace
+ * Defend (`"state_queue_merge"` is kept so upgrading from an older node binary
+ * still retires any stale merge lease left behind).
  * `mpf-payload-audit` is deliberately absent: the offline `mpf-audit` command
  * takes it without the node instance lock, so a live one may exist beside this
  * node.

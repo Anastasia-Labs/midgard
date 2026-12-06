@@ -87,17 +87,13 @@ export type QueueHistory = Readonly<{
 /** The retained queue elements at `view`; fails `ViewMoved` if the follower left it. */
 export const readQueueHistory = (
   store: Pick<FactStore, "dialect" | "transaction">,
-  config: StateQueueProjectionConfig,
+  _config: StateQueueProjectionConfig,
   view: View,
 ) =>
   Effect.gen(function* () {
     const read = yield* Effect.tryPromise(() =>
-      // The view check takes FOR SHARE on Postgres: a read-write
-      // transaction that only reads.
-      store.transaction(
-        "write",
-        (tx) => stateQueueHistoryIn(tx, store.dialect, config, view),
-        { onlyReads: true },
+      store.transaction("read", (tx) =>
+        stateQueueHistoryIn(tx, store.dialect, view),
       ),
     );
     if (read.kind === "view_moved")

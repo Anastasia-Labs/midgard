@@ -20,6 +20,8 @@ vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => ({
     typeof import("../src/services/landed-state-queue.js")
   >()),
   landedStateQueueSnapshot: landedStateQueueSnapshotMock,
+  readLandedStateQueuePacing: () =>
+    Effect.succeed({ kind: "not_initialized" as const, detail: "test" }),
   refreshStateQueueGlobalsFromSnapshot: () => Effect.void,
 }));
 
@@ -47,6 +49,9 @@ vi.mock("../src/database/index.js", async () => {
       retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
     MempoolDB: {
+      retrievePendingSummary: EffectModule.suspend(() =>
+        EffectModule.succeed({ count: mempoolState.txCount, totalBytes: 0 }),
+      ),
       retrieveTxCount: EffectModule.suspend(() =>
         EffectModule.succeed(mempoolState.txCount),
       ),

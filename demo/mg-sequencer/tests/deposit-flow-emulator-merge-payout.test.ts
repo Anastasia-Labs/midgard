@@ -231,10 +231,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       // The live operator runs with a batch threshold of 2, so the scheduled
       // fiber merges by threshold while two or more blocks are queued and only
       // the last block goes through the final-tail rule.
-      const nodeConfig = {
-        ...production.nodeConfig,
-        MIN_QUEUE_LENGTH_FOR_MERGING: 2,
-      };
+      const nodeConfig = production.nodeConfig;
       const harness = { fixture, lucidService, globals, production };
 
       const queuedHeaders: SDK.Header[] = [];
@@ -306,7 +303,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           nodeConfig,
         });
         if (merged.status !== "merged") throw new Error("unreachable");
-        expect(merged.trigger).toBe("threshold");
+        expect(merged.trigger).toBe("mature");
         expect(merged.headerHash).toBe(queuedHeaderHashes[index]);
         const after = await confirmedHeaderHash();
         expect(after.queueLength).toBe(2 - index);
@@ -323,7 +320,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         nodeConfig,
       });
       if (tail.status !== "merged") throw new Error("unreachable");
-      expect(tail.trigger).toBe("final_tail_auto_merge");
+      expect(tail.trigger).toBe("mature");
       expect(tail.headerHash).toBe(queuedHeaderHashes[2]);
       const afterTail = await confirmedHeaderHash();
       expect(afterTail.queueLength).toBe(0);

@@ -4,7 +4,8 @@
  * production and under the fork simulator in tests.
  */
 import type { Ledger as RetainedLedger } from "@al-ft/midgard-fault-proofs/ledger-store";
-import type { View } from "@al-ft/midgard-l1-follower";
+import type { OutRef, View } from "@al-ft/midgard-l1-follower";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Data, Effect } from "effect";
 
 import type * as Ledger from "../database/utils/ledger.js";
@@ -12,6 +13,7 @@ import type { DriverHold } from "../l1-events/driver.js";
 import type {
   LandedStateQueue,
   LandedStateQueueElement,
+  LandedStateQueueOutline,
 } from "../l1-state-queue/index.js";
 import type { Database } from "../services/database.js";
 import type { ReplayInput, ReplayOutcome } from "./replay.js";
@@ -50,12 +52,19 @@ export type LandedBlockPorts<R> = Readonly<{
     input: ReplayInput,
   ) => Effect.Effect<ReplayOutcome, unknown, R | Database>;
   /**
+   * Hydrates a single unhydrated outline node's `StateQueueNode` datum by PK
+   * lookup when processing encounters a newly landed block.
+   */
+  readNodeDatum?: (
+    outRef: OutRef,
+  ) => Effect.Effect<SDK.StateQueueNode | null, unknown, R | Database>;
+  /**
    * Checks the retained payload copies of the queue's processed foreign
    * blocks against the availability commitments their nodes now carry
    * (`replay-foreign.bind.ts`); it never fails.
    */
   bindRetained?: (
-    queue: LandedStateQueue,
+    queue: LandedStateQueue | LandedStateQueueOutline,
   ) => Effect.Effect<void, never, R | Database>;
   /**
    * Has the native MPF keep the ledgers the node may still read or restore
@@ -63,7 +72,7 @@ export type LandedBlockPorts<R> = Readonly<{
    * never fails.
    */
   retainLedgers?: (
-    queue: LandedStateQueue,
+    queue: LandedStateQueue | LandedStateQueueOutline,
   ) => Effect.Effect<void, never, R | Database>;
   /**
    * The ledger with `root` from the node's ledger store; fails with

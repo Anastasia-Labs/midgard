@@ -76,12 +76,22 @@ describe("walkLinkedQueue", () => {
     expect(walk.nodes.map((entry) => entry.id)).toEqual(["n-a"]);
   });
 
-  it("is unhealthy over the node cap, and healthy at it", () => {
-    const entries = [root("a"), node("a", "b"), node("b", null)];
-    expect(walkLinkedQueue(entries, { maxNodes: 2 }).healthy).toBe(true);
-    expect(walkLinkedQueue(entries, { maxNodes: 1 })).toMatchObject({
-      healthy: false,
-      reason: "over_cap",
-    });
+  it("walks past 10,000 nodes without an artificial cap", () => {
+    const count = 25_000;
+    const entries: LinkedQueueEntry[] = [root("k0")];
+    for (let i = 0; i < count; i += 1) {
+      entries.push(
+        node(
+          `k${i.toString()}`,
+          i + 1 < count ? `k${(i + 1).toString()}` : null,
+        ),
+      );
+    }
+    const walk = walkLinkedQueue(entries);
+    expect(walk.healthy).toBe(true);
+    expect(walk.reason).toBeNull();
+    expect(walk.nodes.length).toBe(count);
+    expect(walk.nodes[0]?.key).toBe("k0");
+    expect(walk.nodes.at(-1)?.key).toBe(`k${(count - 1).toString()}`);
   });
 });

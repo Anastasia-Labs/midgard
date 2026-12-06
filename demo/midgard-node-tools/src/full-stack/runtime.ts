@@ -137,7 +137,6 @@ export function nodeEnvironment(
           DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
           MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/app/stack/producer.json",
         }),
-    MIN_QUEUE_LENGTH_FOR_MERGING: "1",
     POSTGRES_HOST: "postgres",
     POSTGRES_PORT: "5432",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH:

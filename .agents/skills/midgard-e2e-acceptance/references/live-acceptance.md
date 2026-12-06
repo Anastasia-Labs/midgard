@@ -148,8 +148,8 @@ reconciled against Cardano and its saved records, never repeated.
 | `cycle-N-withdrawal`    | Runs the recipient's `midgard-user withdraw` and waits for the node's automatic payout to the exact destination and value.                                                                                                                                                                                                 | Verifies an already paid payout through its historical transaction.                                                                                                                                                        |
 | `cycle-N-settlement`    | After the payout, observes the deposit's one complete settlement job and the transfer's confirmed-ledger finality in the block it committed in. On a long maturity those blocks mature while the withdrawal's does, so a cycle waits about one maturity.                                                                   | Observes only; never sends anything.                                                                                                                                                                                       |
 
-The generated node environment sets `MIN_QUEUE_LENGTH_FOR_MERGING=1` for these
-small journeys and uses the existing automatic merge worker. No merge, payout
+The generated node environment uses the existing automatic merge worker, which
+merges any mature queued block as soon as its maturity elapses. No merge, payout
 or repair command is ever run. The committee is started and ready before the
 producer's DA preflight, and the node starts only after that preflight.
 

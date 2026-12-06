@@ -12,6 +12,7 @@ import type {
   StoreLocked,
   TrackedSet,
 } from "../types.js";
+import type { DerivationHook } from "./context.js";
 import { outputsIn } from "./reads.js";
 import { readCursor } from "./rows.js";
 import {
@@ -99,6 +100,7 @@ type StoreError = Readonly<{ kind: "error"; error: Error }>;
 /** What the seed writes need from the store. */
 export type SeedWriteContext = Readonly<{
   dialect: Dialect;
+  derivations: readonly DerivationHook[];
   /** Runs a task in the store's writer lane. */
   lane: <T>(task: () => Promise<T>) => Promise<T>;
   /** Why a write may not run now, or null when it may. */
@@ -123,7 +125,7 @@ const asError = (error: unknown): Error =>
 
 /** `FactStore.insertSeedOutputs` and `FactStore.seedWallets`. */
 export const createSeedWrites = (context: SeedWriteContext) => {
-  const { dialect, lane, read, write, live } = context;
+  const { dialect, derivations, lane, read, write, live } = context;
   /**
    * After a seed write failed: a failure during COMMIT leaves its outcome
    * unknown, so the rows may be in and a retry would skip them. Take the
@@ -155,7 +157,7 @@ export const createSeedWrites = (context: SeedWriteContext) => {
       if (refusal !== null) return refusal;
       try {
         const result = await write((tx) =>
-          insertSeedOutputsIn(tx, dialect, at, outputs),
+          insertSeedOutputsIn(tx, dialect, at, outputs, derivations),
         );
         if (result?.kind === "store_locked") return result;
         if (result?.kind === "seeded")
@@ -219,6 +221,7 @@ export const createSeedWrites = (context: SeedWriteContext) => {
             dialect,
             cursor.point,
             outputs,
+            derivations,
           );
           if (written?.kind !== "seeded")
             throw new Error("the cursor moved while the writer lane was held");

@@ -309,21 +309,6 @@
         "index > 0 && input.mintPolicyIds[index - 1]!.localeCompare(policy) >= 0,"
       ]
     },
-    "midgard-sdk/src/state-queue-correction-transition.derive-state-queue-authenticated-transition.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["left.consumedOutRef.localeCompare(right.consumedOutRef),"]
-    },
-    "midgard-sdk/src/state-queue-correction-transition.derive-state-queue-correction-transition.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["left.consumedOutRef.localeCompare(right.consumedOutRef),"]
-    },
-    "midgard-sdk/src/state-queue-correction-transition.parse-state-queue-authenticated-transition.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [
-        "index === 0 || values[index - 1]!.localeCompare(entry) < 0,",
-        "left.consumedOutRef.localeCompare(right.consumedOutRef),"
-      ]
-    },
     "midgard-sdk/src/user-events/history-query.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": [": left.key.localeCompare(right.key),"]

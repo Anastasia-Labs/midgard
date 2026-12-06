@@ -1,16 +1,17 @@
 /**
  * The node's reads of its landed state queue. Every
- * state-queue read in the node goes through here: the follower's facts at
+ * state-queue read in the node goes through here: the follower's projection at
  * its view, in the node database, never an L1 provider.
  *
- * - `readLandedStateQueue` reads the queue (`landedStateQueueIn`) in one SQL
- *   transaction; the view it was read at is part of the result.
+ * - Hot-path operations (`readLandedStateQueueBoundary`, `landedStateQueueTail`,
+ *   `landedStateQueueSnapshot`, `awaitPostMergeSnapshot`,
+ *   `isLandedStateQueueHeaderLive`, `readLandedStateQueuePage`) execute in
+ *   O(1) / O(pageSize) over `node_l1_state_queue_outputs` and
+ *   `node_l1_state_queue_health`.
  * - Everything that proposes (commit, merge, correction) needs a healthy
- *   queue: `requireLandedStateQueue` and the snapshot fail with a
- *   `StateQueueError` naming the unhealthy reason, so the proposal stops.
- *   The follower driver's hook holds `/readyz` on
- *   `STATE_QUEUE_UNHEALTHY` (`landedStateQueueHook`); reads that only
- *   report keep serving.
+ *   queue: `requireLandedStateQueue`, `requireLandedStateQueueBoundary`, and
+ *   the snapshot fail with a `StateQueueError` naming the unhealthy reason, so
+ *   the proposal stops.
  */
 import { postgresDialect } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -18,16 +19,15 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { Duration, Effect, Ref, Schedule } from "effect";
 
-import { followerSqlTx } from "../database/follower-schema.js";
-import { stateQueueProjectionConfig } from "../l1-state-queue/config.js";
+import { inFollowerSnapshot } from "../database/follower-schema.js";
 import {
   formatLandedStateQueue,
-  landedElements,
   type LandedStateQueue,
+  type LandedStateQueueBoundary,
   type LandedStateQueueElement,
-  landedStateQueueIn,
-  type LandedStateQueueRead,
   landedTail,
+  readStateQueueHeaderOutRefIn,
+  stateQueueElementHasProvenFraud,
 } from "../l1-state-queue/landed.js";
 import { isConnectionClassError } from "../provider-retry.js";
 import {
@@ -35,123 +35,31 @@ import {
   serializeStateQueueUTxO,
 } from "../workers/utils/commit-block-header.js";
 import type { Globals } from "./globals.js";
+import {
+  queueError,
+  readLandedStateQueue,
+  requireLandedStateQueueBoundary,
+  type StateQueueContract,
+  unhealthyHeaderOutRefError,
+  unhealthyQueueError,
+} from "./landed-state-queue.reads.js";
 
-/** The deployment's state queue, as the landed read sees it. */
-export type StateQueueContract = Pick<
-  SDK.AuthenticatedValidator,
-  "spendingScriptAddress" | "policyId"
->;
-
-/** The state queue a fetch config names. */
-export const stateQueueContractOf = (
-  fetchConfig: SDKStateQueue.StateQueueFetchConfig,
-): StateQueueContract => ({
-  spendingScriptAddress: fetchConfig.stateQueueAddress,
-  policyId: fetchConfig.stateQueuePolicyId,
-});
-
-const queueError = (message: string, cause: unknown) =>
-  new SDKStateQueue.StateQueueError({ message, cause });
-
-/**
- * The landed queue at the follower's current view, read from the node database in one
- * transaction. A database failure is a `StateQueueError`: no read of the
- * queue falls back to L1.
- */
-export const readLandedStateQueue = (
-  stateQueue: StateQueueContract,
-): Effect.Effect<
-  LandedStateQueueRead,
-  SDKStateQueue.StateQueueError,
-  SqlClient.SqlClient
-> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const config = stateQueueProjectionConfig(stateQueue);
-    return yield* sql.withTransaction(
-      Effect.flatMap(followerSqlTx, (tx) =>
-        Effect.tryPromise(() =>
-          landedStateQueueIn(tx, postgresDialect, config),
-        ),
-      ),
-    );
-  }).pipe(
-    Effect.mapError((cause) =>
-      queueError("The landed state queue is unreadable", cause),
-    ),
-  );
-
-/** Why a read gave no healthy queue, as the error a proposal stops on. */
-export const unhealthyQueueError = (
-  read: LandedStateQueueRead,
-  purpose: string,
-): SDKStateQueue.StateQueueError | null => {
-  if (read.kind !== "ok")
-    return queueError(
-      `The landed state queue is unavailable for ${purpose}`,
-      `${read.kind}: ${read.detail}`,
-    );
-  if (!read.queue.healthy)
-    return queueError(
-      `The landed state queue is unhealthy (${read.queue.reason ?? "unknown"}); ${purpose} stops`,
-      formatLandedStateQueue(read.queue),
-    );
-  return null;
-};
-
-/** The landed queue, failing unless it is readable and healthy (everything that proposes). */
-export const requireLandedStateQueue = (
-  stateQueue: StateQueueContract,
-  purpose: string,
-): Effect.Effect<
-  LandedStateQueue,
-  SDKStateQueue.StateQueueError,
-  SqlClient.SqlClient
-> =>
-  Effect.flatMap(readLandedStateQueue(stateQueue), (read) => {
-    const error = unhealthyQueueError(read, purpose);
-    return error === null && read.kind === "ok"
-      ? Effect.succeed(read.queue)
-      : Effect.fail(
-          error ?? queueError("The landed state queue is unavailable", purpose),
-        );
-  });
-
-/** The healthy landed queue's elements, root first, in list order. */
-export const landedStateQueueUTxOs = (
-  stateQueue: StateQueueContract,
-  purpose: string,
-): Effect.Effect<
-  readonly SDKStateQueue.StateQueueUTxO[],
-  SDKStateQueue.StateQueueError,
-  SqlClient.SqlClient
-> =>
-  Effect.map(requireLandedStateQueue(stateQueue, purpose), (queue) =>
-    landedElements(queue).map(({ element }) => element),
-  );
-
-/** The healthy landed queue's tail (the root of an empty queue). */
-export const landedStateQueueTail = (
-  stateQueue: StateQueueContract,
-  purpose: string,
-): Effect.Effect<
-  SDKStateQueue.StateQueueUTxO,
-  SDKStateQueue.StateQueueError,
-  SqlClient.SqlClient
-> =>
-  Effect.flatMap(requireLandedStateQueue(stateQueue, purpose), (queue) => {
-    const tail = landedTail(queue);
-    return tail === null
-      ? Effect.fail(queueError("The landed state queue has no root", purpose))
-      : Effect.succeed(tail.element);
-  });
-
-/** The live node whose header hash is `headerHash`, if it is in the healthy queue. */
-export const findLandedBlock = (
-  queue: LandedStateQueue,
-  headerHash: string,
-): LandedStateQueueElement | undefined =>
-  queue.nodes.find((node) => node.headerHash === headerHash.toLowerCase());
+export {
+  findLandedBlock,
+  findLandedStateQueueHeaderOutRef,
+  isLandedStateQueueHeaderLive,
+  landedStateQueueTail,
+  landedStateQueueUTxOs,
+  readLandedStateQueue,
+  readLandedStateQueueBoundary,
+  readLandedStateQueuePacing,
+  readLandedStateQueuePage,
+  requireLandedStateQueue,
+  requireLandedStateQueueBoundary,
+  type StateQueueContract,
+  stateQueueContractOf,
+  unhealthyQueueError,
+} from "./landed-state-queue.reads.js";
 
 export type StateQueueSnapshotReason =
   | "startup"
@@ -170,6 +78,8 @@ export type StateQueueSnapshot = {
   readonly view: Readonly<{ generation: number; slot: number }>;
   /** Blocks in the queue (the root excluded). */
   readonly blockCount: number;
+  /** Whether any live queue node carries a completed fraud proof (`proven_fraud != null`). */
+  readonly hasProvenFraud: boolean;
   readonly root: {
     readonly outRef: string;
     readonly headerHash: string;
@@ -219,9 +129,18 @@ const tailRoots = (
     };
   });
 
-/** The snapshot of a healthy landed queue. */
-export const snapshotOfLandedQueue = (
-  queue: LandedStateQueue,
+const snapshotFromBoundary = (
+  queue: Readonly<{
+    view: LandedStateQueueBoundary["view"];
+    healthy: boolean;
+    reason: LandedStateQueueBoundary["reason"];
+    detail: LandedStateQueueBoundary["detail"];
+    policyOutputCount: number;
+    blockCount: number;
+    hasProvenFraud: boolean;
+    root: LandedStateQueueElement | null;
+    tail: LandedStateQueueElement | null;
+  }>,
   reason: StateQueueSnapshotReason,
 ): Effect.Effect<
   StateQueueSnapshot,
@@ -231,8 +150,7 @@ export const snapshotOfLandedQueue = (
   | SDK.CborSerializationError
 > =>
   Effect.gen(function* () {
-    const root = queue.root;
-    const tail = landedTail(queue);
+    const { root, tail } = queue;
     if (!queue.healthy || root === null || tail === null)
       return yield* Effect.fail(
         queueError(
@@ -259,7 +177,8 @@ export const snapshotOfLandedQueue = (
       ].join(":"),
       reason,
       view,
-      blockCount: queue.nodes.length,
+      blockCount: queue.blockCount,
+      hasProvenFraud: queue.hasProvenFraud,
       root: {
         outRef: root.outRef,
         headerHash: root.headerHash,
@@ -275,7 +194,35 @@ export const snapshotOfLandedQueue = (
     };
   });
 
-/** The snapshot of the healthy landed queue at the follower's current view. */
+/** The snapshot of a healthy landed queue (full or boundary). */
+export const snapshotOfLandedQueue = (
+  queue: LandedStateQueue | LandedStateQueueBoundary,
+  reason: StateQueueSnapshotReason,
+): Effect.Effect<
+  StateQueueSnapshot,
+  | SDKStateQueue.StateQueueError
+  | SDK.DataCoercionError
+  | SDK.CmlUnexpectedError
+  | SDK.CborSerializationError
+> =>
+  "blockCount" in queue
+    ? snapshotFromBoundary(queue, reason)
+    : snapshotFromBoundary(
+        {
+          view: queue.view,
+          healthy: queue.healthy,
+          reason: queue.reason,
+          detail: queue.detail,
+          policyOutputCount: queue.policyOutputCount,
+          blockCount: queue.nodes.length,
+          hasProvenFraud: queue.nodes.some(stateQueueElementHasProvenFraud),
+          root: queue.root,
+          tail: landedTail(queue),
+        },
+        reason,
+      );
+
+/** The snapshot of the healthy landed queue at the follower's current view (O(1)). */
 export const landedStateQueueSnapshot = (
   stateQueue: StateQueueContract,
   reason: StateQueueSnapshotReason,
@@ -287,8 +234,8 @@ export const landedStateQueueSnapshot = (
   | SDK.CborSerializationError,
   SqlClient.SqlClient
 > =>
-  Effect.flatMap(requireLandedStateQueue(stateQueue, reason), (queue) =>
-    snapshotOfLandedQueue(queue, reason),
+  Effect.flatMap(requireLandedStateQueueBoundary(stateQueue, reason), (queue) =>
+    snapshotFromBoundary(queue, reason),
   );
 
 /** How often, and how many times, a wait for the follower to land a tx re-reads the queue. */
@@ -373,16 +320,68 @@ export const awaitLandedStateQueueSnapshot = (
     Effect.flatMap((queue) => snapshotOfLandedQueue(queue, reason)),
   );
 
-/** The snapshot once the merge of `headerHash` has landed (its node left the queue). */
+/**
+ * The O(1) snapshot once the merge of `headerHash` has landed (its node left
+ * the queue). Probes `node_l1_state_queue_outputs` by `header_hash` index
+ * instead of walking the full queue on every retry.
+ */
 export const awaitPostMergeSnapshot = (
   stateQueue: StateQueueContract,
   headerHash: string,
-) =>
-  awaitLandedStateQueueSnapshot(
-    stateQueue,
-    "post_merge",
-    (queue) => findLandedBlock(queue, headerHash) === undefined,
-    `the merge of ${headerHash}`,
+  visibility: Readonly<{
+    delay: Duration.DurationInput;
+    retries: number;
+  }> = {
+    delay: LANDED_QUEUE_VISIBILITY_DELAY,
+    retries: LANDED_QUEUE_VISIBILITY_RETRIES,
+  },
+): Effect.Effect<
+  StateQueueSnapshot,
+  | SDKStateQueue.StateQueueError
+  | SDK.DataCoercionError
+  | SDK.CmlUnexpectedError
+  | SDK.CborSerializationError,
+  SqlClient.SqlClient
+> =>
+  inFollowerSnapshot((tx) =>
+    readStateQueueHeaderOutRefIn(tx, postgresDialect, headerHash),
+  ).pipe(
+    Effect.mapError((cause) =>
+      queueError("The landed state queue is unreadable", cause),
+    ),
+    Effect.flatMap((read) => {
+      if (read.kind !== "ok")
+        return Effect.fail(
+          visibilityWait(
+            unhealthyHeaderOutRefError(read, "post_merge") ??
+              queueError("The landed state queue is unavailable", "post_merge"),
+          ),
+        );
+      const unhealthy = unhealthyHeaderOutRefError(read, "post_merge");
+      if (unhealthy !== null) return Effect.fail(unhealthy);
+      return read.outRef === null
+        ? Effect.void
+        : Effect.fail(
+            visibilityWait(
+              queueError(
+                `The landed state queue does not show the merge of ${headerHash} yet`,
+                `outRef=${read.outRef}`,
+              ),
+            ),
+          );
+    }),
+    Effect.retry({
+      schedule: Schedule.intersect(
+        Schedule.spaced(visibility.delay),
+        Schedule.recurs(visibility.retries),
+      ),
+      while: (error) =>
+        VISIBILITY_WAITS.has(error) || isConnectionClassError(error),
+    }),
+    Effect.flatMap(() =>
+      requireLandedStateQueueBoundary(stateQueue, "post_merge"),
+    ),
+    Effect.flatMap((queue) => snapshotFromBoundary(queue, "post_merge")),
   );
 
 /** The node's cached commit base and queue length, from a snapshot. */

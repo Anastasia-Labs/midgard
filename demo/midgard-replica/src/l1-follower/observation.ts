@@ -1,4 +1,3 @@
-import { computeFraudProofRawL1PointId } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import type { FactStore, SqlRow, SqlTx } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
@@ -8,12 +7,24 @@ import {
   admittedHeaders,
   admittedObservations,
   HEX_28,
+  type QueueNode,
   WATCHER_AUTHENTICATED_STATE_QUEUE_OBSERVATION_SCHEMA_VERSION,
   type WatcherAuthenticatedStateQueueObservation,
+  type WatcherCorrectionLockObservation,
   type WatcherReleasedHeaderProof,
   type WatcherStateQueueHeaderObservation,
 } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import { readWatcherCheckpoints } from "./checkpoints.read.js";
+import {
+  anchoredDepth,
+  correctionLockObservation,
+  headerObservation,
+  memoizedQueueNode,
+  minUnfinalizedAnchorOf,
+  observationCacheOf,
+  pointId,
+  queueUnchangedBetween,
+} from "./observation.memo.js";
 import {
   readDepartedAttestedHeader,
   readDepartures,
@@ -22,7 +33,7 @@ import {
   WATCHER_QUEUE_OUTPUTS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
 } from "./tables.js";
-import { readWatcherQueueView, type WatcherQueueHeader } from "./view.js";
+import { readWatcherQueueView } from "./view.js";
 
 /**
  * The authenticated state-queue observation, read from the watcher
@@ -121,46 +132,6 @@ const cursorIn = async (tx: SqlTx): Promise<CursorRow | null> => {
       };
 };
 
-const pointId = (blockHash: string, blockNo: string, slot: string): string =>
-  computeFraudProofRawL1PointId({ blockHash, blockNo, slot });
-
-/** The two header depths the old cursor recorded. */
-const anchoredDepth = (
-  tipHeight: number,
-  anchorHeight: number,
-  releaseDepth: number,
-): string =>
-  (tipHeight - anchorHeight + 1 >= releaseDepth ? releaseDepth : 1).toString();
-
-const headerObservation = (
-  header: WatcherQueueHeader,
-  finalityDepth: string,
-): WatcherStateQueueHeaderObservation => {
-  const node = Data.from(header.stateQueueNodeCborHex, SDK.StateQueueNode);
-  const observed = Object.freeze({
-    headerHash: header.headerHash,
-    headerCborHex: header.headerCborHex,
-    stateQueueNodeCborHex: header.stateQueueNodeCborHex,
-    linkedListDatumCborHex: header.linkedListDatumCborHex,
-    daCommitment: node.da_commitment,
-    availabilityChallenge: node.availability_challenge,
-    queueOutRef: header.queueOutRef,
-    nextHeaderHash: header.nextHeaderHash,
-    observedTransactionHash: header.observedTransactionHash,
-    observedBlockHash: header.observedBlockHash,
-    observedSlot: header.observedSlot,
-    observedBlockNo: header.observedBlockNo,
-    observedChainPointId: pointId(
-      header.observedBlockHash,
-      header.observedBlockNo,
-      header.observedSlot,
-    ),
-    finalityDepth,
-  });
-  admittedHeaders.add(observed);
-  return observed;
-};
-
 /**
  * The observation of the block `depth` blocks deep (the tip is depth 1),
  * or why there is none yet.
@@ -178,25 +149,97 @@ export const readWatcherObservation = async (
   if (!Number.isSafeInteger(input.depth) || input.depth < 1)
     throw new Error("observation depth must be a positive integer");
   const hashes = input.authority.protocolScriptHashes;
+  const cache = observationCacheOf(store);
+  const memos = cache.byDepth;
   return await store.transaction("read", async (tx) => {
     const cursor = await cursorIn(tx);
-    if (cursor === null)
+    if (cursor === null) {
+      memos.clear();
       return {
         kind: "unready",
         reason: "l1_follower_no_cursor",
         detail: "the follower has not applied a block",
       };
+    }
     const tip = await blockAtHeight(tx, cursor.height);
     const block = await blockAtHeight(tx, cursor.height - input.depth + 1);
-    if (tip === null || block === null || block.slot <= cursor.originSlot)
+    if (tip === null || block === null || block.slot <= cursor.originSlot) {
+      memos.delete(input.depth);
       return {
         kind: "unready",
         reason: "l1_follower_short_chain",
         detail: `the follower holds fewer than ${input.depth.toString()} blocks after its origin`,
       };
-    const view = await readWatcherQueueView(tx, block.slot);
-    if (!view.healthy)
-      return { kind: "unready", reason: view.reason, detail: view.detail };
+    }
+    const previousMemo = memos.get(input.depth);
+    if (
+      previousMemo !== undefined &&
+      previousMemo.blockSlot === block.slot &&
+      previousMemo.blockHash.equals(block.hash) &&
+      previousMemo.tipHeight === tip.height &&
+      previousMemo.prunedThroughSlot === cursor.prunedThroughSlot &&
+      previousMemo.releaseDepth === input.releaseDepth &&
+      previousMemo.authorityDigest === input.authority.authorityDigest &&
+      previousMemo.sourceId === input.sourceId
+    ) {
+      return { kind: "ok", observation: previousMemo.observation };
+    }
+
+    const canReuseSnapshot =
+      previousMemo !== undefined &&
+      previousMemo.releaseDepth === input.releaseDepth &&
+      block.slot > previousMemo.blockSlot &&
+      block.parentHash !== null &&
+      block.parentHash.equals(previousMemo.blockHash) &&
+      (previousMemo.minUnfinalizedAnchorHeight === null ||
+        tip.height - previousMemo.minUnfinalizedAnchorHeight + 1 <
+          input.releaseDepth) &&
+      (await queueUnchangedBetween(tx, previousMemo.blockSlot, block.slot));
+
+    let finalizedQueue: readonly QueueNode[];
+    let finalizedHeaders: readonly WatcherStateQueueHeaderObservation[];
+    let finalizedCorrectionLock: WatcherCorrectionLockObservation | null;
+    let minUnfinalizedAnchorHeight: number | null;
+    if (canReuseSnapshot) {
+      finalizedQueue = previousMemo.finalizedQueue;
+      finalizedHeaders = previousMemo.finalizedHeaders;
+      finalizedCorrectionLock = previousMemo.finalizedCorrectionLock;
+      minUnfinalizedAnchorHeight = previousMemo.minUnfinalizedAnchorHeight;
+    } else {
+      const view = await readWatcherQueueView(tx, block.slot);
+      if (!view.healthy) {
+        memos.delete(input.depth);
+        return { kind: "unready", reason: view.reason, detail: view.detail };
+      }
+      finalizedQueue = Object.freeze(
+        view.queue.map((node) => memoizedQueueNode(cache, node)),
+      );
+      finalizedHeaders = Object.freeze(
+        view.headers.map((header) =>
+          headerObservation(
+            cache,
+            header,
+            anchoredDepth(
+              tip.height,
+              Number(header.observedBlockNo),
+              input.releaseDepth,
+            ),
+          ),
+        ),
+      );
+      finalizedCorrectionLock = correctionLockObservation(
+        view.correctionLock,
+        tip.height,
+        input.releaseDepth,
+      );
+      minUnfinalizedAnchorHeight = minUnfinalizedAnchorOf(
+        finalizedHeaders,
+        finalizedCorrectionLock,
+        tip.height,
+        input.releaseDepth,
+      );
+    }
+
     const blockPoint = {
       blockHash: block.hash.toString("hex"),
       slot: block.slot.toString(),
@@ -225,7 +268,6 @@ export const readWatcherObservation = async (
         reason: "state_queue_checkpoints_beyond_retention",
         detail: `block ${blockPoint.slot} is at or below the pruned slot ${checkpoints.prunedThroughSlot.toString()}`,
       };
-    const lock = view.correctionLock;
     const canonical = {
       schemaVersion:
         WATCHER_AUTHENTICATED_STATE_QUEUE_OBSERVATION_SCHEMA_VERSION,
@@ -241,42 +283,9 @@ export const readWatcherObservation = async (
       sourceId: input.sourceId,
       previousObservationDigest: null,
       checkpoints: Object.freeze([...checkpoints.checkpoints]),
-      finalizedQueue: Object.freeze(
-        view.queue.map((node) => Object.freeze({ ...node })),
-      ),
-      finalizedHeaders: Object.freeze(
-        view.headers.map((header) =>
-          headerObservation(
-            header,
-            anchoredDepth(
-              tip.height,
-              Number(header.observedBlockNo),
-              input.releaseDepth,
-            ),
-          ),
-        ),
-      ),
-      finalizedCorrectionLock:
-        lock === null
-          ? null
-          : Object.freeze({
-              outRef: lock.outRef,
-              datum: Data.from(lock.datumCborHex, SDK.CorrectionLockDatum),
-              observedTransactionHash: lock.observedTransactionHash,
-              observedBlockHash: lock.observedBlockHash,
-              observedSlot: lock.observedSlot,
-              observedBlockNo: lock.observedBlockNo,
-              observedChainPointId: pointId(
-                lock.observedBlockHash,
-                lock.observedBlockNo,
-                lock.observedSlot,
-              ),
-              finalityDepth: anchoredDepth(
-                tip.height,
-                Number(lock.observedBlockNo),
-                input.releaseDepth,
-              ),
-            }),
+      finalizedQueue,
+      finalizedHeaders,
+      finalizedCorrectionLock,
       correctionLockWitnesses: Object.freeze([
         ...checkpoints.correctionLockWitnesses,
       ]),
@@ -287,6 +296,20 @@ export const readWatcherObservation = async (
         observationDigest: watcherSha256CanonicalJson(canonical),
       });
     admittedObservations.add(observation);
+    memos.set(input.depth, {
+      blockSlot: block.slot,
+      blockHash: block.hash,
+      tipHeight: tip.height,
+      prunedThroughSlot: cursor.prunedThroughSlot,
+      releaseDepth: input.releaseDepth,
+      authorityDigest: input.authority.authorityDigest,
+      sourceId: input.sourceId,
+      minUnfinalizedAnchorHeight,
+      finalizedQueue,
+      finalizedHeaders,
+      finalizedCorrectionLock,
+      observation,
+    });
     return { kind: "ok", observation };
   });
 };

@@ -138,6 +138,18 @@ export const buildTestContracts = async (
       ],
     ),
   );
+  const mergeYield = makeSpendingValidator(
+    applyAllBlueprintParamsToScript(
+      realBlueprint,
+      "state_queue_yields.merge.withdraw",
+      [
+        stateQueueMinting.policyId,
+        base.hubOracle.policyId,
+        correctionLock.spendingScriptHash,
+        base.settlement.policyId,
+      ],
+    ),
+  );
   const fraudRemovalYield = makeSpendingValidator(
     applyAllBlueprintParamsToScript(
       realBlueprint,
@@ -157,7 +169,9 @@ export const buildTestContracts = async (
     ...base,
     correctionLock,
     commitYield,
+    mergeYield,
     fraudRemovalYield,
+    availabilityChallenge,
     computationThread,
     stateQueue: {
       ...stateQueueMinting,

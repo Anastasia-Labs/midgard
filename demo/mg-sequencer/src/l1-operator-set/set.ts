@@ -40,7 +40,6 @@ import type { UTxO } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 
 import {
-  OPERATOR_LIST_MAX_NODES,
   type OperatorListContract,
   type OperatorSetConfig,
   type OperatorSetContract,
@@ -70,6 +69,7 @@ export type OperatorSet = Readonly<{
   }> | null;
   scheduler: SDK.SchedulerUTxO | null;
   hubOracle: SDK.HubOracleUTxO | null;
+  correctionLock: SDK.CorrectionLockUTxO | null;
   /** This operator's active-node outputs within the follower's retention. */
   ownActivity: readonly OwnActivity[];
   /**
@@ -101,9 +101,16 @@ type Entry =
     }>
   | Readonly<{ kind: "scheduler"; utxo: SDK.SchedulerUTxO }>
   | Readonly<{ kind: "hubOracle"; utxo: SDK.HubOracleUTxO }>
+  | Readonly<{ kind: "correctionLock"; utxo: SDK.CorrectionLockUTxO }>
   | Readonly<{ kind: "invalid"; source: Source; detail: string }>;
 
-type Source = "registered" | "active" | "retired" | "scheduler" | "hubOracle";
+type Source =
+  | "registered"
+  | "active"
+  | "retired"
+  | "scheduler"
+  | "hubOracle"
+  | "correctionLock";
 
 const outRefText = (stored: StoredOutput): string =>
   `${stored.outRef.txHash.toString("hex")}#${stored.outRef.index.toString()}`;
@@ -180,6 +187,11 @@ const entryOf = (
           singleton(SDK.utxosToHubOracleUTxOs([utxo], contract.policyId)),
           (found): Entry => ({ kind: "hubOracle", utxo: found }),
         );
+      case "correctionLock":
+        return Either.map(
+          singleton(SDK.utxosToCorrectionLockUTxOs([utxo], contract.policyId)),
+          (found): Entry => ({ kind: "correctionLock", utxo: found }),
+        );
     }
   })();
   return Either.isRight(result) ? result.right : invalid(result.left);
@@ -214,7 +226,7 @@ const walkList = <N extends SDKOperators.NodeWithDatum>(
       next: node.datum.next === "Empty" ? null : node.datum.next.Key.key,
     } as const;
   });
-  const walk = walkLinkedQueue(entries, { maxNodes: OPERATOR_LIST_MAX_NODES });
+  const walk = walkLinkedQueue(entries);
   const ordered = [
     ...(walk.root === null ? [] : [walk.root]),
     ...walk.nodes,
@@ -252,6 +264,7 @@ const setOf = (
   );
   const schedulers = pick("scheduler");
   const hubs = pick("hubOracle");
+  const locks = pick("correctionLock");
   const retired = pick("retired");
   const problems = [
     ...pick("invalid").map((entry) => `${entry.source}: ${entry.detail}`),
@@ -263,6 +276,9 @@ const setOf = (
     ...(hubs.length === 1
       ? []
       : [`${hubs.length.toString()} hub oracle outputs`]),
+    ...(locks.length <= 1
+      ? []
+      : [`${locks.length.toString()} correction lock outputs`]),
     ...(retired.length <= 1
       ? []
       : [`${retired.length.toString()} own retired nodes`]),
@@ -278,6 +294,7 @@ const setOf = (
         : { node: retired[0].node, createdSlot: retired[0].createdSlot },
     scheduler: schedulers.length === 1 ? schedulers[0]!.utxo : null,
     hubOracle: hubs.length === 1 ? hubs[0]!.utxo : null,
+    correctionLock: locks.length === 1 ? locks[0]!.utxo : null,
     ownActivity: [...activity.values()],
     unhealthy: problems.length === 0 ? null : problems.join("; "),
   };
@@ -312,8 +329,12 @@ export const createOperatorSetMirror = (options: {
       ? {}
       : { assetName: Buffer.from(assetName, "hex") }),
   });
-  // What the set reads: the four policies it holds whole, and the own
-  // retired node by its exact asset.
+  const correctionLockSharesHubPolicy =
+    config.correctionLock !== undefined &&
+    config.correctionLock.policyId === config.hubOracle.policyId;
+  // What the set reads: the four policies it holds whole (with `correctionLock`
+  // folded into the `hubOracle` scan whenever it shares the hub-oracle policy),
+  // and the own retired node by its exact asset.
   const sources: readonly (readonly [
     Source,
     OperatorSetContract,
@@ -323,6 +344,15 @@ export const createOperatorSetMirror = (options: {
     ["active", config.active, unit(config.active)],
     ["scheduler", config.scheduler, unit(config.scheduler)],
     ["hubOracle", config.hubOracle, unit(config.hubOracle)],
+    ...(config.correctionLock === undefined || correctionLockSharesHubPolicy
+      ? []
+      : ([
+          [
+            "correctionLock",
+            config.correctionLock,
+            unit(config.correctionLock, SDK.CORRECTION_LOCK_ASSET_NAME),
+          ],
+        ] as const)),
     ["retired", config.retired, unit(config.retired, ownRetiredName)],
   ];
   const ownActive = unit(config.active, ownActiveName);
@@ -344,7 +374,13 @@ export const createOperatorSetMirror = (options: {
     const id = outRefText(stored);
     if (stored.spent !== null) into.delete(id);
     else {
-      const entry = entryOf(source, contract, stored);
+      const entry =
+        entryOf(source, contract, stored) ??
+        (source === "hubOracle" &&
+        correctionLockSharesHubPolicy &&
+        config.correctionLock !== undefined
+          ? entryOf("correctionLock", config.correctionLock, stored)
+          : null);
       if (entry === null) into.delete(id);
       else into.set(id, entry);
     }

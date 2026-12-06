@@ -126,8 +126,12 @@ exact rational (`"0.05"` is 5/100) and compares in integers. With W =
     overdue at a shift boundary (I + N ≤ shift start). The threshold there is
     shift start + grace, and the successor that inherits the event can plan
     its covering commit only once its shift starts, so the commit lands within
-    L of the shift start, by the threshold. Every profile sets grace = L =
-    480,000 ms. After a fraud removal rolls the tail end back, an event the
+    L of the shift start, by the threshold. Production profiles (`mainnet`,
+    `preprod-public`, `preprod-rehearsal`) set `grace = 1,200,000 ms` (20 min)
+    and `N = 1,800,000 ms` (30 min) so the 10-min L1-event batch clamp plus
+    `L = 8 min` (`18 min`) fits inside both windows and the 20-min watchdog
+    progress window covers the 15-min L2 commit cadence; test profiles keep
+    `grace = L = 480,000 ms`. After a fraud removal rolls the tail end back, an event the
     removal re-exposes is held only to shift start + grace, which may already
     have passed; this is by design.
 - On every profile, a plannable commit: W − B − slot ≥ 3(d + 1)·slot/f, with
@@ -144,9 +148,9 @@ Each profile uses the largest d all bounds admit:
 
 | Profile                        | No-strike largest d | W − B − slot | Plannable largest d | Production largest d | d    |
 | ------------------------------ | ------------------- | ------------ | ------------------- | -------------------- | ---- |
-| `mainnet`                      | 2,180 − 1 = 2,179   | 130,049,000  | 2,167 − 1 = 2,166   | 2,160 (tight)        | 2160 |
-| `preprod-public`               | 42 − 1 = 41         | 1,769,000    | 29 − 1 = 28         | 22                   | 22   |
-| `preprod-rehearsal`            | 42 − 1 = 41         | 1,769,000    | 29 − 1 = 28         | 22                   | 22   |
+| `mainnet`                      | 2,190 − 1 = 2,189   | 130,049,000  | 2,167 − 1 = 2,166   | 2,160 (tight)        | 2160 |
+| `preprod-public`               | 52 − 1 = 51         | 1,769,000    | 29 − 1 = 28         | 22                   | 22   |
+| `preprod-rehearsal`            | 52 − 1 = 51         | 1,769,000    | 29 − 1 = 28         | 22                   | 22   |
 | `preprod-testing`              | 17 − 1 = 16         | 269,000      | 4 − 1 = 3           | —                    | 3    |
 | `local-devnet-testing`         | 17 − 1 = 16         | 269,000      | 4 − 1 = 3           | —                    | 3    |
 | `local-devnet-dispute-testing` | 26 − 1 = 25         | 849,000      | 14 − 1 = 13         | —                    | 3    |
@@ -156,8 +160,9 @@ Each profile uses the largest d all bounds admit:
 The no-strike column divides W + N − L by 60,000 ms, the plannable column
 divides W − B − slot and the production column W − L; each rounds down.
 Mainnet's d also meets d ≤ k with equality. `local-devnet-dispute-testing`
-keeps `local-devnet-testing`'s d = 3, which every bound admits. Every profile has N = 1,200,000
-and L = 480,000, so N ≥ L holds with 720,000 ms to spare.
+keeps `local-devnet-testing`'s d = 3, which every bound admits. Production
+profiles have N = 1,800,000 and test profiles have N = 1,200,000, with
+L = 480,000 on every profile, so N ≥ L holds with at least 720,000 ms to spare.
 
 ### Local execution-dispute drill
 

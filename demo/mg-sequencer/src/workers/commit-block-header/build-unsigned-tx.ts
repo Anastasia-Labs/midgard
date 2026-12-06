@@ -48,8 +48,8 @@ import { coSignCommitExtraSigners } from "./co-sign-extra-signers.js";
 import {
   getLatestBlockDatumEndTime,
   hashBlockHeaderLocal,
-  resolveCommitAppendFenceReferencesLocal,
   updateLatestBlocksDatumAndGetTheNewHeaderLocal,
+  verifyCommitTailUnchangedLocal,
 } from "./state-queue.js";
 
 export {
@@ -234,16 +234,14 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
       if (isCommitTimingDueWork(witnessResult)) {
         return witnessResult;
       }
-      const appendFenceReferences =
-        yield* resolveCommitAppendFenceReferencesLocal(
-          lucid.api,
-          {
-            stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-            stateQueuePolicyId: contracts.stateQueue.policyId,
-          },
-          latestBlock,
-        );
-      witnessContext = { ...witnessResult, ...appendFenceReferences };
+      yield* verifyCommitTailUnchangedLocal(
+        {
+          stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+          stateQueuePolicyId: contracts.stateQueue.policyId,
+        },
+        latestBlock,
+      );
+      witnessContext = witnessResult;
       const preBuildBudget = checkTimingBudget({
         checkpoint: "pre_build",
         resolvedEndTimeMs: witnessEndTime,

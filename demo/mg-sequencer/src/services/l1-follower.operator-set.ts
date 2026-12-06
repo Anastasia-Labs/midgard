@@ -25,7 +25,10 @@ import {
   stateQueueTailOf,
 } from "../l1-operator-set/snapshot.js";
 import { stateQueueStrikeFactsOf } from "../l1-operator-set/strike-facts.js";
-import type { LandedStateQueue } from "../l1-state-queue/index.js";
+import type {
+  LandedStateQueue,
+  LandedStateQueueBoundary,
+} from "../l1-state-queue/index.js";
 import { resolveOwnOperatorKeyHashProgram } from "../transactions/operators/takeover.js";
 import type { NodeConfig } from "./config.js";
 import type { Database } from "./database.js";
@@ -40,7 +43,9 @@ export type FollowerOperatorSet = Readonly<{
    * Records the landed queue of the current driver run (null when it cannot
    * be read): its tail and the watchdog's strike facts.
    */
-  setStateQueue: (queue: LandedStateQueue | null) => void;
+  setStateQueue: (
+    queue: LandedStateQueue | LandedStateQueueBoundary | null,
+  ) => void;
   /** This operator's key hash; undefined when it is unreadable. */
   ownKey: string | undefined;
   /**
@@ -64,13 +69,12 @@ export const followerOperatorSet = (options: {
     const lucid = yield* Lucid;
     const runtime = yield* Effect.runtime<never>();
     const dbRuntime = yield* Effect.runtime<Database | NodeConfig>();
-    let stateQueueTail: ReturnType<typeof stateQueueTailOf> = null;
-    let stateQueueStrikeFacts: ReturnType<typeof stateQueueStrikeFactsOf> =
+    let latestStateQueue: LandedStateQueue | LandedStateQueueBoundary | null =
       null;
-    const setStateQueue = (queue: LandedStateQueue | null) => {
-      stateQueueTail = queue === null ? null : stateQueueTailOf(queue);
-      stateQueueStrikeFacts =
-        queue === null ? null : stateQueueStrikeFactsOf(queue);
+    const setStateQueue = (
+      queue: LandedStateQueue | LandedStateQueueBoundary | null,
+    ) => {
+      latestStateQueue = queue;
     };
     const ownKey = yield* Effect.either(
       resolveOwnOperatorKeyHashProgram(lucid.operatorMainAddress),
@@ -107,8 +111,17 @@ export const followerOperatorSet = (options: {
               publishedOperatorSetOf({
                 set,
                 membership,
-                stateQueueTail,
-                stateQueueStrikeFacts,
+                stateQueueTail:
+                  latestStateQueue === null
+                    ? null
+                    : stateQueueTailOf(latestStateQueue),
+                stateQueueStrikeFacts:
+                  latestStateQueue === null
+                    ? null
+                    : stateQueueStrikeFactsOf(
+                        latestStateQueue,
+                        set.correctionLock,
+                      ),
                 store,
                 retired: config.retired,
                 neglectedEvents: options.neglectedEvents,

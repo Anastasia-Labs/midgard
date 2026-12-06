@@ -70,6 +70,7 @@ export const submitSetupTx = async ({
   readonly fraudProof: UTxO;
   readonly correctionLock: UTxO;
   readonly commitYield: UTxO;
+  readonly mergeYield: UTxO;
   readonly fraudRemovalYield: UTxO;
 }> => {
   const hubOracleAssets = {
@@ -86,6 +87,14 @@ export const submitSetupTx = async ({
       contracts.scheduler.policyId,
       fromText(
         REFERENCE_SCRIPT_AUTH_TOKEN_NAMES["state-queue commit withdrawal"],
+      ),
+    )]: 1n,
+  };
+  const mergeYieldAssets = {
+    [toUnit(
+      contracts.scheduler.policyId,
+      fromText(
+        REFERENCE_SCRIPT_AUTH_TOKEN_NAMES["state-queue merge withdrawal"],
       ),
     )]: 1n,
   };
@@ -199,7 +208,12 @@ export const submitSetupTx = async ({
       { ...correctionLockAssets, lovelace: 5_000_000n },
     )
     .mintAssets(
-      { ...schedulerAssets, ...commitYieldAssets, ...fraudRemovalYieldAssets },
+      {
+        ...schedulerAssets,
+        ...commitYieldAssets,
+        ...mergeYieldAssets,
+        ...fraudRemovalYieldAssets,
+      },
       Data.void(),
     )
     .pay.ToContract(
@@ -227,6 +241,12 @@ export const submitSetupTx = async ({
     .pay.ToAddressWithData(
       walletAddress,
       undefined,
+      { ...mergeYieldAssets, lovelace: 20_000_000n },
+      contracts.mergeYield.spendingScript,
+    )
+    .pay.ToAddressWithData(
+      walletAddress,
+      undefined,
       { ...fraudRemovalYieldAssets, lovelace: 20_000_000n },
       contracts.fraudRemovalYield.spendingScript,
     )
@@ -235,6 +255,9 @@ export const submitSetupTx = async ({
     )
     .register.Stake(
       scriptRewardAddress(network, contracts.commitYield.spendingScript),
+    )
+    .register.Stake(
+      scriptRewardAddress(network, contracts.mergeYield.spendingScript),
     )
     .register.Stake(
       scriptRewardAddress(network, contracts.fraudRemovalYield.spendingScript),
@@ -337,6 +360,10 @@ export const submitSetupTx = async ({
     walletAddress,
     Object.keys(commitYieldAssets)[0]!,
   );
+  const [mergeYield] = await lucid.utxosAtWithUnit(
+    walletAddress,
+    Object.keys(mergeYieldAssets)[0]!,
+  );
   const [fraudRemovalYield] = await lucid.utxosAtWithUnit(
     walletAddress,
     Object.keys(fraudRemovalYieldAssets)[0]!,
@@ -355,6 +382,7 @@ export const submitSetupTx = async ({
     fraudProof === undefined ||
     correctionLock === undefined ||
     commitYield === undefined ||
+    mergeYield === undefined ||
     fraudRemovalYield === undefined
   ) {
     throw new Error("Setup transaction did not produce all expected UTxOs");
@@ -370,6 +398,7 @@ export const submitSetupTx = async ({
     fraudProof,
     correctionLock,
     commitYield,
+    mergeYield,
     fraudRemovalYield,
   };
 };

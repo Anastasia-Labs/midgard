@@ -127,11 +127,17 @@ const overLandedQueue = <A, E>(
   Effect.runPromise(
     provideDatabaseLayers(
       Effect.zipRight(
-        seedLandedStateQueue({ spendingScriptAddress: stateQueueAddress }, [
-          rootLinkingTo(keyOf(nodes[0]!)),
-          ...nodes.map((node) => node.utxo),
-          ...extra,
-        ]),
+        seedLandedStateQueue(
+          {
+            spendingScriptAddress: stateQueueAddress,
+            policyId: config.stateQueuePolicyId,
+          },
+          [
+            rootLinkingTo(keyOf(nodes[0]!)),
+            ...nodes.map((node) => node.utxo),
+            ...extra,
+          ],
+        ),
         effect,
       ),
     ),

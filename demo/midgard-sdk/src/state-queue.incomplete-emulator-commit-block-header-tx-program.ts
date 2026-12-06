@@ -55,19 +55,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
         }),
       );
     }
-    const queueIsEmpty = params.anchorUTxO.datum.key === "Empty";
-    if (
-      queueIsEmpty !== (params.confirmedStateRefInput === undefined) ||
-      (queueIsEmpty && params.headStateQueueNodeRefInput !== undefined)
-    ) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message:
-            "Refusing to build an emulator commit without the canonical root/head append-fence witnesses",
-          cause: `queue_empty=${String(queueIsEmpty)},confirmed_state_ref=${String(params.confirmedStateRefInput !== undefined)},head_ref=${String(params.headStateQueueNodeRefInput !== undefined)}`,
-        }),
-      );
-    }
     const newHeaderHash = yield* hashBlockHeader(params.newHeader);
     const newBlockAssetName =
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHash;
@@ -143,22 +130,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
               params.activeOperatorInput,
               "emulator state-queue commit active operator",
             ),
-            m_confirmed_state_ref_input_index:
-              params.confirmedStateRefInput === undefined
-                ? null
-                : requireReferenceInputIndex(
-                    ctx,
-                    params.confirmedStateRefInput,
-                    "emulator state-queue commit confirmed-state root",
-                  ),
-            m_head_state_queue_node_ref_input_index:
-              params.headStateQueueNodeRefInput === undefined
-                ? null
-                : requireReferenceInputIndex(
-                    ctx,
-                    params.headStateQueueNodeRefInput,
-                    "emulator state-queue commit current head",
-                  ),
           },
         } satisfies StateQueueRedeemer,
         StateQueueRedeemer,
@@ -180,12 +151,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       ...(params.additionalRefInputs ?? []),
       params.schedulerRefInput,
       params.correctionLockRefInput.utxo,
-      ...(params.confirmedStateRefInput === undefined
-        ? []
-        : [params.confirmedStateRefInput]),
-      ...(params.headStateQueueNodeRefInput === undefined
-        ? []
-        : [params.headStateQueueNodeRefInput]),
       params.yieldWitness.referenceInput,
       ...(params.daVerifierScriptRef === undefined
         ? []

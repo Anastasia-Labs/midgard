@@ -77,10 +77,6 @@ export type StateQueueCommitWitnessContext = {
   readonly hubOracleRefInput: UTxO;
   /** Authenticated deployment singleton; append is permitted only while Idle. */
   readonly correctionLockRefInput: CorrectionLockUTxO;
-  /** Authenticated singleton root; required exactly for a non-empty queue. */
-  readonly confirmedStateRefInput?: UTxO;
-  /** Authenticated current head; required when the consumed tail is deeper. */
-  readonly headStateQueueNodeRefInput?: UTxO;
   readonly activeOperatorInput: UTxO & { readonly datum: string };
   readonly activeOperatorsSpendingScript: Script;
   readonly activeOperatorsSpendingScriptRef?: UTxO;
@@ -105,8 +101,6 @@ export type StateQueueCommitLayout = {
   readonly activeOperatorOutputIndex: bigint;
   readonly hubOracleRefInputIndex: bigint;
   readonly stateQueueMintRedeemerIndex: bigint;
-  readonly confirmedStateRefInputIndex: bigint | null;
-  readonly headStateQueueNodeRefInputIndex: bigint | null;
 };
 
 type StateQueueCommitRedeemer = {
@@ -118,8 +112,6 @@ type StateQueueCommitRedeemer = {
     readonly scheduler_ref_input_index: bigint;
     readonly active_operators_input_index: bigint;
     readonly active_operators_redeemer_index: bigint;
-    readonly m_confirmed_state_ref_input_index: bigint | null;
-    readonly m_head_state_queue_node_ref_input_index: bigint | null;
   };
 };
 
@@ -167,9 +159,6 @@ const makeStateQueueCommitRedeemer = (
     scheduler_ref_input_index: layout.schedulerRefInputIndex,
     active_operators_input_index: layout.activeOperatorsInputIndex,
     active_operators_redeemer_index: layout.activeOperatorsRedeemerIndex,
-    m_confirmed_state_ref_input_index: layout.confirmedStateRefInputIndex,
-    m_head_state_queue_node_ref_input_index:
-      layout.headStateQueueNodeRefInputIndex,
   },
 });
 

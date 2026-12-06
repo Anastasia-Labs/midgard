@@ -1,54 +1,49 @@
 /**
  * What the operator watchdog reads of the landed state queue so it never
- * strikes progress: when the tail was committed, and when the queue
- * stops accepting appends. The strike validator checks neither; both are
- * this node's policy.
+ * strikes progress: when the tail was committed, and whether commits are
+ * halted while fraud or correction-lock removal is in progress. The strike
+ * validator checks neither; both are this node's policy.
  */
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Effect, Either } from "effect";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 
-import type { LandedStateQueue } from "../l1-state-queue/index.js";
-import { landedTail } from "../l1-state-queue/landed.js";
+import type {
+  LandedStateQueue,
+  LandedStateQueueBoundary,
+} from "../l1-state-queue/index.js";
+import {
+  landedTail,
+  stateQueueElementHasProvenFraud,
+} from "../l1-state-queue/landed.js";
 
 export type StateQueueStrikeFacts = Readonly<{
   /** The tail node's `block_time`; null when the tail is the root. */
   tailBlockTimeMs: bigint | null;
   /**
-   * The earliest time from which no append can land, or null when nothing in
-   * the queue closes it. The head fails the state queue's append fence
-   * (`state_queue_head_allows_append_v1`) for good once it carries a
-   * completed fraud proof or is Challenged (0).
+   * True while appends are halted because a live queue node carries a
+   * completed fraud proof (`proven_fraud != null`) or `correction_lock` is
+   * locked (`datum != "Idle"`). A `Challenged` head does not halt appends.
    */
-  appendFenceClosesAtMs: bigint | null;
+  appendHalted: boolean;
 }>;
 
 /** The strike facts of a healthy landed queue; null for an unhealthy one. */
 export const stateQueueStrikeFactsOf = (
-  queue: LandedStateQueue,
+  queue: LandedStateQueue | LandedStateQueueBoundary,
+  correctionLock?: SDK.CorrectionLockUTxO | null,
 ): StateQueueStrikeFacts | null => {
   if (!queue.healthy) return null;
-  const tail = landedTail(queue);
+  const tail = "tail" in queue ? queue.tail : landedTail(queue);
   if (tail === null) return null;
-  let closesAt: bigint | null = null;
-  const head = queue.nodes[0];
-  if (head !== undefined) {
-    const node = Effect.runSync(
-      Effect.either(
-        SDK.getStateQueueNodeFromStateQueueDatum(head.element.datum),
-      ),
-    );
-    // An undecodable head accepts no append.
-    if (Either.isLeft(node)) closesAt = 0n;
-    else if (
-      node.right.proven_fraud !== null ||
-      SDK.daAvailabilityChallengeStatusKind(
-        node.right.availability_challenge,
-      ) === "Challenged"
-    )
-      closesAt = 0n;
-  }
+  const hasProvenFraud =
+    "hasProvenFraud" in queue
+      ? queue.hasProvenFraud
+      : queue.nodes.some(stateQueueElementHasProvenFraud);
+  const correctionLocked =
+    correctionLock !== undefined &&
+    correctionLock !== null &&
+    correctionLock.datum !== "Idle";
   return {
     tailBlockTimeMs: tail === queue.root ? null : tail.blockTimeMs,
-    appendFenceClosesAtMs: closesAt,
+    appendHalted: hasProvenFraud || correctionLocked,
   };
 };

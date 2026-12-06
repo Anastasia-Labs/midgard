@@ -121,6 +121,10 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // lifetimes. Child workers and commit-time barriers never acquire it
     // themselves, which keeps the acquisition non-reentrant.
     const L1_CONTROL_PLANE = yield* Effect.makeSemaphore(1);
+    // Serializes in-process merge attempts on the dedicated merge Lucid handle
+    // (`lucid.mergeApi`), independent of `L1_CONTROL_PLANE` so commits and
+    // merges never block each other.
+    const MERGE_EXECUTION_LOCK = yield* Effect.makeSemaphore(1);
     // Raw provider liveness probes intentionally do not use L1_CONTROL_PLANE:
     // they never touch shared Lucid state. This separate permit deduplicates
     // concurrent readiness requests while a long-running Lucid action owns the
@@ -303,6 +307,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       COMMIT_BUILD_ALARMS,
       COMMIT_PIPELINE_PHASE,
       L1_CONTROL_PLANE,
+      MERGE_EXECUTION_LOCK,
       SETTLEMENT_HEALTH,
       L1_PROVIDER_DIRECT_PROBE,
       L1_PROVIDER_HEALTH,

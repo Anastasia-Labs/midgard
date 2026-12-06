@@ -33,12 +33,11 @@ import {
   shouldPruneRetention,
 } from "../database/retention-policy.js";
 import { DatabaseError } from "../database/utils/common.js";
-import { byteaArray } from "../database/utils/statement-size.js";
 import { l1NowUnixTimeMs, L1SlotUnknownError } from "../l1-heads.js";
 import { pruneFinalQueueTerminals } from "../l1-queue-terminals/reads.js";
 import { Globals } from "../services/globals.globals.js";
 import { Database, NodeConfig } from "../services/index.js";
-import { requireLandedStateQueue } from "../services/landed-state-queue.js";
+import { requireLandedStateQueueBoundary } from "../services/landed-state-queue.js";
 import {
   clearLivenessIncident,
   raiseLivenessIncident,
@@ -87,14 +86,11 @@ const publishDaPayloadRetentionDeadline = (
     const exempt =
       view === undefined
         ? sql`TRUE`
-        : sql`NOT ${sql("header_hash")} = ANY(${byteaArray(sql, [
-            view.confirmedHeadHash,
-            ...view.liveQueueHeaderHashes,
-          ])}::bytea[]) AND NOT ${DaPayloadsDB.finalityHeldPayload(
+        : sql`NOT ${DaPayloadsDB.retentionProtectedHeader(
             sql,
-            hubOraclePolicyId,
             "da_payloads.header_hash",
-            view.finalThroughHeight,
+            view,
+            hubOraclePolicyId,
           )}`;
     const rows = yield* sql<{
       readonly oldest_block_time: Date | null;
@@ -149,9 +145,10 @@ export const retentionL1ViewTimeoutMs = (input: {
 };
 
 /**
- * The retention exemption sets from the landed state queue: the
- * confirmed header and every live block header, and the greatest final
- * height at the queue's view (deeper than the deployment's k).
+ * The O(1) retention L1 view from the landed state-queue boundary: the
+ * confirmed header from the root and the greatest final height at that view
+ * (live block headers are checked directly via indexed SQL against
+ * `node_l1_state_queue_outputs`).
  */
 export const fetchRetentionL1View: Effect.Effect<
   DaPayloadsDB.RetentionL1View,
@@ -160,7 +157,7 @@ export const fetchRetentionL1View: Effect.Effect<
 > = Effect.gen(function* () {
   const contracts = yield* MidgardContracts;
   const { securityParameter } = yield* settlementDepthParameters;
-  const queue = yield* requireLandedStateQueue(
+  const queue = yield* requireLandedStateQueueBoundary(
     contracts.stateQueue,
     "the retention sweep",
   );
@@ -168,14 +165,11 @@ export const fetchRetentionL1View: Effect.Effect<
     return yield* Effect.fail(
       new SDK.StateQueueError({
         message: "State queue has no ConfirmedState root node",
-        cause: `nodes=${queue.nodes.length.toString()}`,
+        cause: `nodes=${queue.blockCount.toString()}`,
       }),
     );
   return {
     confirmedHeadHash: Buffer.from(queue.root.headerHash, "hex"),
-    liveQueueHeaderHashes: queue.nodes.map((node) =>
-      Buffer.from(node.headerHash, "hex"),
-    ),
     finalThroughHeight: heightAtDepth(queue.view.height, securityParameter + 1),
   };
 });

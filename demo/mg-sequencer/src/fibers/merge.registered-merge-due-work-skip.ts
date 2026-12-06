@@ -1,10 +1,6 @@
 import { submitLowerBoundSlot } from "@al-ft/midgard-core/ogmios-slot";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import type { LucidEvolution } from "@lucid-evolution/lucid";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 
-import { Globals } from "../services/globals.globals.js";
-import { withL1ControlPlaneWaitTimeout } from "../services/globals.with-l1-control-plane-held.js";
 import { type StateQueueSnapshot } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { type MergeReadinessStatus } from "../transactions/state-queue/merge-readiness.js";
@@ -19,9 +15,9 @@ import {
 /**
  * Background merge flow for confirmed state-queue blocks.
  *
- * The merge fiber switches to the dedicated merge wallet and submits the
- * on-chain merge transaction that folds confirmed queue state into the next
- * durable checkpoint.
+ * The merge fiber uses the dedicated pre-bound `lucid.mergeApi` handle so
+ * merges never contend with block commitment over `lucid.api`, the L1 control
+ * plane, or the state-queue mutation lease.
  */
 
 export type MergeActionResult =
@@ -30,18 +26,15 @@ export type MergeActionResult =
       readonly postMergeSnapshot: StateQueueSnapshot;
       readonly headerHash: string;
       readonly txHash: string;
-      readonly trigger: "threshold" | "final_tail_auto_merge";
+      readonly trigger: "mature";
     }
   | {
       readonly status:
         | Exclude<MergeReadinessStatus, "ready">
-        | "skipped_state_queue_lease_busy"
-        | "skipped_l1_control_plane_busy"
         | "skipped_merge_landing_pending";
       readonly reason: string;
       readonly headerHash?: string;
       readonly queueLength?: number;
-      readonly minQueueLength?: number;
       readonly readyAfterUnixTime?: number;
       readonly nowUnixTime?: number;
     };
@@ -54,30 +47,6 @@ type CurrentMergeDueWorkEvidence = {
   readonly validFromSlot: number;
   readonly targetSlot: number;
 };
-
-export const SCHEDULED_MERGE_CONTROL_PLANE_WAIT_MS = 30_000;
-
-/** How long one merge attempt may hold the L1 control plane. */
-export const MERGE_L1_CONTROL_PLANE_MAX_HOLD_MS = 180_000;
-
-export const withScheduledMergeControlPlaneWait = <A, E, R>({
-  globals,
-  effect,
-  waitTimeoutMs = SCHEDULED_MERGE_CONTROL_PLANE_WAIT_MS,
-}: {
-  readonly globals: Globals;
-  readonly effect: Effect.Effect<A, E, R>;
-  readonly waitTimeoutMs?: number;
-}): Effect.Effect<Option.Option<A>, E | Error, R> =>
-  withL1ControlPlaneWaitTimeout(
-    globals,
-    {
-      scope: "state_queue_merge",
-      waitTimeoutMs,
-      maxHoldMs: MERGE_L1_CONTROL_PLANE_MAX_HOLD_MS,
-    },
-    effect,
-  );
 
 export const registeredMergeDueWorkSkip = (
   currentEvidence: CurrentMergeDueWorkEvidence,
@@ -147,16 +116,7 @@ type SemanticCandidateSkip = Exclude<
   { readonly status: "ready" }
 >;
 
-type MergeCandidateChangedResult = {
-  readonly status: "skipped_merge_candidate_changed";
-  readonly reason: string;
-  readonly headerHash?: string;
-  readonly readyAfterUnixTime?: number;
-  readonly nowUnixTime?: number;
-};
-
 export const logSemanticSkip = (
-  phase: "before lease" | "after leased recheck",
   readiness: SemanticCandidateSkip,
 ): Effect.Effect<void> => {
   const message =
@@ -168,7 +128,7 @@ export const logSemanticSkip = (
           ? "oldest block is a landed own block whose event left the chain, or is built on one; it waits for a landed correction or a rollback that removes it"
           : "oldest block is not mature yet";
   return Effect.logInfo(
-    `🔸 Skipping merge ${phase} because ${message} (${readiness.reason}).`,
+    `🔸 Skipping merge because ${message} (${readiness.reason}).`,
   );
 };
 
@@ -176,62 +136,13 @@ export const mergeActionSemanticSkipResult = (
   readiness: SemanticCandidateSkip,
 ): MergeActionResult => mergeSemanticSkipResult(readiness) as MergeActionResult;
 
-export const mergeValidFromSlot = (
-  lucid: LucidEvolution,
-  validFromUnixTime: number,
-): Effect.Effect<number, SDK.StateQueueError> =>
-  Effect.try({
-    try: () => {
-      const slot = Number(lucid.unixTimeToSlot(validFromUnixTime));
-      if (!Number.isSafeInteger(slot) || slot < 0) {
-        throw new Error(`invalid slot=${slot.toString()}`);
-      }
-      return slot;
-    },
-    catch: (cause) =>
-      new SDK.StateQueueError({
-        message: "Failed to convert merge pre-lease valid-from time to a slot",
-        cause,
-      }),
-  });
-
-export const changedCandidateResult = ({
-  preLeaseCandidate,
-  leasedCandidate,
-}: {
-  readonly preLeaseCandidate: SemanticCandidate;
-  readonly leasedCandidate: CanonicalMergeCandidateReadiness;
-}): MergeCandidateChangedResult => {
-  const preLeaseIdentity = preLeaseCandidate.readiness.candidateIdentity;
-  const leasedIdentity =
-    leasedCandidate.status === "candidate"
-      ? leasedCandidate.readiness.candidateIdentity
-      : leasedCandidate.reason;
-  const readiness =
-    leasedCandidate.status === "candidate"
-      ? leasedCandidate.readiness
-      : preLeaseCandidate.readiness;
-  return {
-    status: "skipped_merge_candidate_changed",
-    reason: `preflight_candidate=${preLeaseIdentity},leased_candidate=${leasedIdentity}`,
-    headerHash: readiness.headerHash,
-    readyAfterUnixTime: readiness.readyAfterUnixTime,
-    nowUnixTime: readiness.nowUnixTime,
-  };
-};
-
-/**
- * Why a merge ran: the queue reached its length threshold, or a mature final
- * tail below it with no pending local work.
- */
 export type MergeTrigger = Extract<
   MergeActionResult,
   { readonly status: "merged" }
 >["trigger"];
 
-/** A merge transaction this attempt submitted under the L1 control plane;
- * the attempt ends once the landed queue shows it. `startedAtMs` is when the
- * attempt took the control plane. */
+/** A merge transaction this attempt submitted; the attempt ends once the
+ * follower's landed queue shows it. */
 export type SubmittedMerge = {
   readonly status: "submitted";
   readonly headerHash: string;

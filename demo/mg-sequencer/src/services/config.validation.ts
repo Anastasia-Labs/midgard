@@ -1,5 +1,6 @@
 import { availableParallelism } from "node:os";
 
+import { isProductionDeploymentProfileName } from "@al-ft/midgard-core/deployment-profile";
 import { Config, Option } from "effect";
 
 import {
@@ -45,6 +46,43 @@ export const resolveValidationG4BucketConcurrency = (
 
 const feeCoefficient = (name: string) =>
   stringConfig(name, "0").pipe(Config.mapAttempt((value) => BigInt(value)));
+
+/**
+ * Validates the L2 linear fee floor (`MIN_FEE_A` per byte + `MIN_FEE_B`).
+ * Negative coefficients are always rejected; production deployment profiles
+ * refuse a zero-fee floor (`MIN_FEE_A === 0n && MIN_FEE_B === 0n`) so a
+ * production node cannot start with free L2 spam enabled by default.
+ */
+export const resolveMinFeeCoefficients = ({
+  minFeeA,
+  minFeeB,
+  profileName,
+}: {
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
+  readonly profileName: string;
+}): { readonly MIN_FEE_A: bigint; readonly MIN_FEE_B: bigint } => {
+  if (minFeeA < 0n) {
+    throw new Error(
+      `MIN_FEE_A must be a non-negative integer, received ${minFeeA.toString()}`,
+    );
+  }
+  if (minFeeB < 0n) {
+    throw new Error(
+      `MIN_FEE_B must be a non-negative integer, received ${minFeeB.toString()}`,
+    );
+  }
+  if (
+    isProductionDeploymentProfileName(profileName) &&
+    minFeeA === 0n &&
+    minFeeB === 0n
+  ) {
+    throw new Error(
+      `MIN_FEE_A and MIN_FEE_B must not both be 0 on production deployment profile ${profileName}`,
+    );
+  }
+  return { MIN_FEE_A: minFeeA, MIN_FEE_B: minFeeB };
+};
 
 /**
  * How the node validates admitted transactions: batching, the worker pool,

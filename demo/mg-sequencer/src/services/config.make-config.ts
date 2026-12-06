@@ -3,13 +3,19 @@ import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import { Config, Context, Data, Effect, Layer, Option } from "effect";
 
 import { daHardeningConfig } from "../da/hardening-config.js";
-import { commitConfig } from "./config.commit.js";
+import {
+  commitConfig,
+  resolveWaitBetweenBlockCommitmentMs,
+} from "./config.commit.js";
 import { databaseConfig } from "./config.database.js";
 import { deploymentConfig } from "./config.deployment.js";
 import { ingressConfig } from "./config.ingress.js";
 import { l1Config } from "./config.l1.js";
 import { mpfConfig } from "./config.mpf.js";
-import { validationConfig } from "./config.validation.js";
+import {
+  resolveMinFeeCoefficients,
+  validationConfig,
+} from "./config.validation.js";
 
 /**
  * The node's settings, one table per concern. Each table reads, defaults and
@@ -38,9 +44,20 @@ const nodeConfig = Config.all([
           fieldName: "L1_VIEW_FATAL_MS",
         }),
         ...validation,
+        ...resolveMinFeeCoefficients({
+          minFeeA: validation.MIN_FEE_A,
+          minFeeB: validation.MIN_FEE_B,
+          profileName: deployment.DEPLOYMENT_PROFILE_NAME,
+        }),
         ...ingress,
         ...database,
         ...commit,
+        WAIT_BETWEEN_BLOCK_COMMITMENT: resolveWaitBetweenBlockCommitmentMs({
+          configured: Option.getOrUndefined(
+            commit.WAIT_BETWEEN_BLOCK_COMMITMENT,
+          ),
+          profileName: deployment.DEPLOYMENT_PROFILE_NAME,
+        }),
         ...mpf,
         ...da,
       };

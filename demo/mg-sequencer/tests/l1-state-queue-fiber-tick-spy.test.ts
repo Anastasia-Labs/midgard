@@ -7,7 +7,7 @@
  * the test, naming the call.
  *
  * Covered ticks: block commitment (the preflight snapshot, the tail, the
- * base revalidation and both append-fence reads), merge
+ * base revalidation and tail-unchanged check), merge
  * (candidate readiness and the queue gauge), DA attestation, the retention
  * sweep, and attestation-timeout correction up to its first non-queue step.
  * The L1 slot comes from a registered tip source, as the follower's covered
@@ -34,6 +34,7 @@ import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
 import type { IntentJournal } from "../src/services/intent-journal.js";
 import {
+  isLandedStateQueueHeaderLive,
   landedStateQueueSnapshot,
   landedStateQueueUTxOs,
 } from "../src/services/landed-state-queue.js";
@@ -49,7 +50,7 @@ import {
 import {
   fetchExpectedStateQueueTailLocal,
   fetchLatestCommittedBlockLocal,
-  resolveCommitAppendFenceReferencesLocal,
+  verifyCommitTailUnchangedLocal,
 } from "../src/workers/commit-block-header/state-queue.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import { attachTestL1Access } from "./helpers/l1-tip.js";
@@ -220,13 +221,7 @@ describe("the planner fibers' state-queue reads", () => {
         expect(yield* fetchExpectedStateQueueTailLocal(fetchConfig, tail)).toBe(
           tail,
         );
-        expect(
-          yield* resolveCommitAppendFenceReferencesLocal(
-            lucid,
-            fetchConfig,
-            tail,
-          ),
-        ).toHaveProperty("confirmedStateRefInput");
+        yield* verifyCommitTailUnchangedLocal(fetchConfig, tail);
 
         // Merge.
         const readiness = yield* fetchCanonicalMergeCandidateReadiness(
@@ -239,9 +234,10 @@ describe("the planner fibers' state-queue reads", () => {
 
         // Retention sweep.
         const view = yield* fetchRetentionL1View;
+        expect(view.liveQueueHeaderHashes).toBeUndefined();
         expect(
-          view.liveQueueHeaderHashes.map((h) => h.toString("hex")),
-        ).toEqual([headerHash]);
+          yield* isLandedStateQueueHeaderLive(headerHash, "retention_check"),
+        ).toBe(true);
 
         // Attestation-timeout correction.
         const correctionQueue = yield* landedStateQueueUTxOs(

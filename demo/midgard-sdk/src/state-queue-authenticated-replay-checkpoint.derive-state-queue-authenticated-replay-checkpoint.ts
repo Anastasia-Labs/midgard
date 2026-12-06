@@ -1,15 +1,11 @@
 import {
-  canonicalQueue,
   canonicalRedeemer,
   type DeriveStateQueueAuthenticatedReplayCheckpointInput,
   digest,
-  exactRecord,
   HEX_28,
   HEX_32,
   NATURAL,
   OUT_REF,
-  outputIndex,
-  sameIdentities,
   STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION,
   type StateQueueAuthenticatedReplayCheckpoint,
   type StateQueueAuthenticatedReplayCheckpointKind,
@@ -17,13 +13,25 @@ import {
 import {
   deriveStateQueueAuthenticatedTransition,
   parseStateQueueCorrectionLockWitness,
-  type StateQueueTransitionNode,
+  parseStateQueueTransitionDelta,
+  type StateQueueAuthenticatedTransition,
   type StateQueueTransitionRedeemer,
 } from "./state-queue-correction-transition.js";
+
+const isTerminalStateQueueRedeemer = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  ("MergeToConfirmedStateV1" in value ||
+    "RemoveFraudulentBlockHeader" in value ||
+    "RemoveUnavailableBlockAfterTimeout" in value);
 
 export const deriveStateQueueAuthenticatedReplayCheckpoint = (
   input: DeriveStateQueueAuthenticatedReplayCheckpointInput,
 ): StateQueueAuthenticatedReplayCheckpoint | null => {
+  const delta = parseStateQueueTransitionDelta(input.queueDelta);
+  const lock = parseStateQueueCorrectionLockWitness(
+    input.correctionLockWitness,
+  );
   if (
     !HEX_28.test(input.hubOraclePolicyId) ||
     !HEX_28.test(input.stateQueuePolicyId) ||
@@ -35,8 +43,8 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
     !NATURAL.test(input.transactionIndex) ||
     !NATURAL.test(input.finalityDepth) ||
     BigInt(input.finalityDepth) === 0n ||
-    !canonicalQueue(input.previousQueue, true) ||
-    !canonicalQueue(input.nextQueue, true) ||
+    delta === null ||
+    lock === null ||
     input.mintPolicyIds.some((policy) => !HEX_28.test(policy)) ||
     new Set(input.mintPolicyIds).size !== input.mintPolicyIds.length ||
     input.mintPolicyIds.some(
@@ -47,51 +55,41 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
     new Set(input.spentInputOutRefs).size !== input.spentInputOutRefs.length ||
     input.referenceInputOutRefs.some((reference) => !OUT_REF.test(reference)) ||
     new Set(input.referenceInputOutRefs).size !==
-      input.referenceInputOutRefs.length ||
-    parseStateQueueCorrectionLockWitness(input.correctionLockWitness) === null
+      input.referenceInputOutRefs.length
   ) {
     return null;
   }
-  const terminal = deriveStateQueueAuthenticatedTransition(input);
+  const decoded = canonicalRedeemer(input);
+  let terminal: StateQueueAuthenticatedTransition | null = null;
   let checkpointKind: StateQueueAuthenticatedReplayCheckpointKind;
   let stateQueueMintRedeemer: StateQueueTransitionRedeemer | null = null;
-  if (terminal !== null) {
+  if (decoded !== null && isTerminalStateQueueRedeemer(decoded.decoded)) {
+    terminal = deriveStateQueueAuthenticatedTransition(input);
+    if (terminal === null) return null;
     checkpointKind = terminal.transitionKind;
     stateQueueMintRedeemer = terminal.stateQueueMintRedeemer;
   } else {
-    const decoded = canonicalRedeemer(input);
-    const previousByIdentity = new Map(
-      input.previousQueue.map((node) => [node.headerHash, node]),
-    );
-    const nextByIdentity = new Map(
-      input.nextQueue.map((node) => [node.headerHash, node]),
-    );
-    const changedPrevious = input.previousQueue.filter(
-      (node) => nextByIdentity.get(node.headerHash)?.outRef !== node.outRef,
-    );
-    const introduced = input.nextQueue.filter(
-      (node) => !previousByIdentity.has(node.headerHash),
-    );
     const spent = new Set(input.spentInputOutRefs);
-    const exactQueueInputs = input.previousQueue
-      .filter(({ outRef }) => spent.has(outRef))
-      .map(({ outRef }) => outRef)
-      .sort();
-    if (
-      exactQueueInputs.length !== changedPrevious.length ||
-      !changedPrevious.every(({ outRef }) => spent.has(outRef))
-    ) {
+    if (!delta.consumedNodes.every(({ outRef }) => spent.has(outRef))) {
       return null;
     }
     if (decoded === null) {
       if (
         input.mintPolicyIds.includes(input.stateQueuePolicyId) ||
-        !sameIdentities(input.previousQueue, input.nextQueue) ||
-        changedPrevious.length !== 1 ||
-        introduced.length !== 0 ||
-        !nextByIdentity
-          .get(changedPrevious[0]!.headerHash)!
-          .outRef.startsWith(`${input.transactionHash}#`)
+        delta.previousLength < 1 ||
+        delta.nextLength !== delta.previousLength ||
+        delta.consumedNodes.length !== 1 ||
+        delta.producedNodes.length !== 1
+      ) {
+        return null;
+      }
+      const consumed = delta.consumedNodes[0]!;
+      const produced = delta.producedNodes[0]!;
+      if (
+        produced.outRef === consumed.outRef ||
+        produced.headerHash !== consumed.headerHash ||
+        produced.nextHeaderHash !== consumed.nextHeaderHash ||
+        !produced.outRef.startsWith(`${input.transactionHash}#`)
       ) {
         return null;
       }
@@ -101,10 +99,13 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
       const value = decoded.decoded;
       if (typeof value === "object" && value !== null && "InitV1" in value) {
         if (
-          input.previousQueue.length !== 0 ||
-          input.nextQueue.length !== 1 ||
-          input.nextQueue[0]!.headerHash !== null ||
-          input.nextQueue[0]!.outRef !==
+          delta.previousLength !== 0 ||
+          delta.nextLength !== 1 ||
+          delta.consumedNodes.length !== 0 ||
+          delta.producedNodes.length !== 1 ||
+          delta.producedNodes[0]!.headerHash !== null ||
+          delta.producedNodes[0]!.nextHeaderHash !== null ||
+          delta.producedNodes[0]!.outRef !==
             `${input.transactionHash}#${value.InitV1.output_index.toString()}`
         ) {
           return null;
@@ -112,10 +113,12 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
         checkpointKind = "init";
       } else if (value === "Deinit") {
         if (
-          input.previousQueue.length !== 1 ||
-          input.previousQueue[0]!.headerHash !== null ||
-          input.nextQueue.length !== 0 ||
-          !spent.has(input.previousQueue[0]!.outRef)
+          delta.previousLength !== 1 ||
+          delta.nextLength !== 0 ||
+          delta.consumedNodes.length !== 1 ||
+          delta.producedNodes.length !== 0 ||
+          delta.consumedNodes[0]!.headerHash !== null ||
+          delta.consumedNodes[0]!.nextHeaderHash !== null
         ) {
           return null;
         }
@@ -126,28 +129,27 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
         "CommitBlockHeader" in value
       ) {
         const commit = value.CommitBlockHeader;
-        const priorTail = input.previousQueue.at(-1);
-        const nextTail = input.nextQueue.at(-1);
-        const continued =
-          priorTail === undefined
-            ? undefined
-            : nextByIdentity.get(priorTail.headerHash);
         if (
-          input.previousQueue.length === 0 ||
-          input.nextQueue.length !== input.previousQueue.length + 1 ||
-          !input.previousQueue.every(
-            (node, index) =>
-              node.headerHash === input.nextQueue[index]?.headerHash,
-          ) ||
-          changedPrevious.length !== 1 ||
-          changedPrevious[0]!.headerHash !== priorTail!.headerHash ||
-          introduced.length !== 1 ||
-          introduced[0]!.headerHash !== nextTail!.headerHash ||
-          continued?.outRef !==
+          delta.previousLength < 1 ||
+          delta.nextLength !== delta.previousLength + 1 ||
+          delta.consumedNodes.length !== 1 ||
+          delta.producedNodes.length !== 2
+        ) {
+          return null;
+        }
+        const priorTail = delta.consumedNodes[0]!;
+        const [continued, introduced] = delta.producedNodes;
+        if (
+          priorTail.nextHeaderHash !== null ||
+          continued!.headerHash !== priorTail.headerHash ||
+          introduced!.headerHash === null ||
+          continued!.nextHeaderHash !== introduced!.headerHash ||
+          introduced!.nextHeaderHash !== null ||
+          continued!.outRef !==
             `${input.transactionHash}#${commit.continued_latest_block_output_index.toString()}` ||
-          introduced[0]!.outRef !==
+          introduced!.outRef !==
             `${input.transactionHash}#${commit.new_block_output_index.toString()}` ||
-          outputIndex(continued.outRef) === outputIndex(introduced[0]!.outRef)
+          continued!.outRef === introduced!.outRef
         ) {
           return null;
         }
@@ -157,9 +159,6 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
       }
     }
   }
-  const lock = parseStateQueueCorrectionLockWitness(
-    input.correctionLockWitness,
-  )!;
   const lockTopologyIsExact =
     checkpointKind === "init"
       ? lock.kind === "genesis" &&
@@ -195,24 +194,8 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
     spentInputOutRefs: input.spentInputOutRefs,
     referenceInputOutRefs: input.referenceInputOutRefs,
     correctionLockWitness: lock,
-    previousQueue: input.previousQueue,
-    nextQueue: input.nextQueue,
+    queueDelta: delta,
     terminalTransition: terminal,
   } satisfies Omit<StateQueueAuthenticatedReplayCheckpoint, "checkpointDigest">;
   return Object.freeze({ ...canonical, checkpointDigest: digest(canonical) });
 };
-
-export const parseNodes = (
-  input: unknown,
-): readonly StateQueueTransitionNode[] | null =>
-  Array.isArray(input)
-    ? input.map((value) => {
-        const node = exactRecord(value, ["headerHash", "outRef"]);
-        return node === null
-          ? ({ headerHash: "invalid", outRef: "invalid" } as const)
-          : {
-              headerHash: node.headerHash as string | null,
-              outRef: node.outRef as string,
-            };
-      })
-    : null;

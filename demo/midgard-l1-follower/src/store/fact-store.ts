@@ -359,10 +359,8 @@ export const createFactStore = (
       }
   };
 
-  const markBroken = (detail: string): Intervention => {
-    broken = integrity(detail);
-    return broken;
-  };
+  const markBroken = (detail: string): Intervention =>
+    (broken = integrity(detail));
   const read = <T>(run: (tx: SqlTx) => Promise<T>, options?: ReadOptions) =>
     backend.transaction("read", run, options);
 
@@ -371,6 +369,7 @@ export const createFactStore = (
 
   const seedWrites = createSeedWrites({
     dialect,
+    derivations,
     lane: (task) => lane.run(task),
     refusal: () =>
       broken !== null

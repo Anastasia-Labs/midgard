@@ -1,5 +1,5 @@
 import { compareCanonicalJsonKeys } from "@al-ft/midgard-core/canonical-json";
-import { CML, Data, toHex } from "@lucid-evolution/lucid";
+import { Data, toHex } from "@lucid-evolution/lucid";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 import {
@@ -9,9 +9,10 @@ import {
 import {
   type StateQueueAuthenticatedTransition,
   type StateQueueCorrectionLockWitness,
-  type StateQueueTransitionNode,
+  type StateQueueTransitionDelta,
   type StateQueueTransitionRedeemer,
 } from "./state-queue-correction-transition.js";
+import { isCanonicalStateQueueRedeemerCbor } from "./state-queue-correction-transition.parse-state-queue-correction-lock-witness.js";
 
 export const STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION =
   "midgard-state-queue-authenticated-replay-checkpoint-v1" as const;
@@ -50,8 +51,7 @@ export type StateQueueAuthenticatedReplayCheckpoint = Readonly<{
   spentInputOutRefs: readonly string[];
   referenceInputOutRefs: readonly string[];
   correctionLockWitness: StateQueueCorrectionLockWitness;
-  previousQueue: readonly StateQueueTransitionNode[];
-  nextQueue: readonly StateQueueTransitionNode[];
+  queueDelta: StateQueueTransitionDelta;
   terminalTransition: StateQueueAuthenticatedTransition | null;
   checkpointDigest: string;
 }>;
@@ -71,8 +71,7 @@ export type DeriveStateQueueAuthenticatedReplayCheckpointInput = Readonly<{
   spentInputOutRefs: readonly string[];
   referenceInputOutRefs: readonly string[];
   correctionLockWitness: StateQueueCorrectionLockWitness;
-  previousQueue: readonly StateQueueTransitionNode[];
-  nextQueue: readonly StateQueueTransitionNode[];
+  queueDelta: StateQueueTransitionDelta;
 }>;
 
 export type Json =
@@ -111,34 +110,6 @@ export const exactRecord = (
     : null;
 };
 
-export const canonicalQueue = (
-  queue: readonly StateQueueTransitionNode[],
-  allowEmpty: boolean,
-): boolean =>
-  (allowEmpty || queue.length > 0) &&
-  (queue.length === 0 || queue[0]?.headerHash === null) &&
-  queue.every(
-    (node, index) =>
-      Object.getPrototypeOf(node) === Object.prototype &&
-      Reflect.ownKeys(node).length === 2 &&
-      Object.prototype.hasOwnProperty.call(node, "headerHash") &&
-      Object.prototype.hasOwnProperty.call(node, "outRef") &&
-      OUT_REF.test(node.outRef) &&
-      (index === 0 ? node.headerHash === null : HEX_28.test(node.headerHash!)),
-  ) &&
-  new Set(queue.map(({ headerHash }) => headerHash)).size === queue.length &&
-  new Set(queue.map(({ outRef }) => outRef)).size === queue.length;
-
-export const outputIndex = (outRef: string): bigint =>
-  BigInt(outRef.split("#")[1]!);
-
-export const sameIdentities = (
-  left: readonly StateQueueTransitionNode[],
-  right: readonly StateQueueTransitionNode[],
-): boolean =>
-  left.length === right.length &&
-  left.every((node, index) => node.headerHash === right[index]?.headerHash);
-
 export const canonicalRedeemer = (
   input: DeriveStateQueueAuthenticatedReplayCheckpointInput,
 ): {
@@ -157,11 +128,7 @@ export const canonicalRedeemer = (
       redeemer.cborHex,
       StateQueueRedeemer,
     ) as StateQueueRedeemerType;
-    if (
-      Data.to(decoded, StateQueueRedeemer) !== redeemer.cborHex &&
-      CML.PlutusData.from_cbor_hex(redeemer.cborHex).to_canonical_cbor_hex() !==
-        redeemer.cborHex
-    ) {
+    if (!isCanonicalStateQueueRedeemerCbor(redeemer.cborHex, decoded)) {
       return null;
     }
     return { redeemer, decoded };

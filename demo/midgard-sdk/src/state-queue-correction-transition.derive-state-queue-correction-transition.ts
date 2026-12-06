@@ -1,9 +1,9 @@
 import type { CorrectionLockDatum } from "./correction-lock.js";
 import { type StateQueueRedeemer as StateQueueRedeemerType } from "./state-queue.js";
 import {
-  canonicalNodes,
   decodeStateQueueMintRedeemer,
   outputReferenceLabel,
+  parseStateQueueTransitionDelta,
   timeoutRemoval,
 } from "./state-queue-correction-transition.parse-state-queue-correction-lock-witness.js";
 import {
@@ -24,6 +24,7 @@ import {
 export const deriveStateQueueCorrectionTransition = (
   input: DeriveStateQueueCorrectionTransitionInput,
 ): StateQueueCorrectionTransition | null => {
+  const delta = parseStateQueueTransitionDelta(input.queueDelta);
   if (
     !HEX_28.test(input.hubOraclePolicyId) ||
     !HEX_28.test(input.stateQueuePolicyId) ||
@@ -34,8 +35,7 @@ export const deriveStateQueueCorrectionTransition = (
     !NATURAL.test(input.blockNo) ||
     !NATURAL.test(input.finalityDepth) ||
     BigInt(input.finalityDepth) === 0n ||
-    !canonicalNodes(input.previousQueue) ||
-    !canonicalNodes(input.nextQueue) ||
+    delta === null ||
     input.spentInputOutRefs.some((outRef) => !OUT_REF.test(outRef)) ||
     new Set(input.spentInputOutRefs).size !== input.spentInputOutRefs.length
   ) {
@@ -52,71 +52,46 @@ export const deriveStateQueueCorrectionTransition = (
   const timeout = timeoutRemoval(decoded);
   if (timeout === null) return null;
   const removalApproach = timeout.name;
-  const nextByHash = new Map(
-    input.nextQueue.map((node) => [node.headerHash, node]),
-  );
-  const removedHeaderHashes = input.previousQueue
-    .filter(
-      (node): node is Readonly<{ headerHash: string; outRef: string }> =>
-        node.headerHash !== null && !nextByHash.has(node.headerHash),
-    )
-    .map(({ headerHash }) => headerHash);
-  const changed = input.previousQueue.filter(
-    (node) => nextByHash.get(node.headerHash)?.outRef !== node.outRef,
-  );
+  if (
+    delta.previousLength < 2 ||
+    delta.nextLength !== delta.previousLength - 1 ||
+    delta.consumedNodes.length !== 2 ||
+    delta.producedNodes.length !== 1
+  ) {
+    return null;
+  }
+  const [anchor, removed] = delta.consumedNodes;
+  const continued = delta.producedNodes[0]!;
+  const removedHeaderHash = removed!.headerHash;
+  if (removedHeaderHash === null) {
+    return null;
+  }
   const spent = new Set(input.spentInputOutRefs);
-  const consumedQueueOutRefs = changed.map(({ outRef }) => outRef).sort();
-  const continuedQueueOutRefs = changed
-    .flatMap((node) => {
-      const next = nextByHash.get(node.headerHash);
-      return next === undefined
-        ? []
-        : [
-            {
-              headerHash: node.headerHash,
-              consumedOutRef: node.outRef,
-              producedOutRef: next.outRef,
-            },
-          ];
-    })
-    .sort((left, right) =>
-      left.consumedOutRef.localeCompare(right.consumedOutRef),
-    );
   const timedOutHeaderHash = timeout.target;
-  const previousHashes = input.previousQueue.map(
-    ({ headerHash }) => headerHash,
-  );
-  const targetIndex = previousHashes.indexOf(timedOutHeaderHash);
-  const removedIndex = timeout.prune ? targetIndex + 1 : targetIndex;
-  const anchorIndex = timeout.prune ? targetIndex : targetIndex - 1;
-  const continuedIdentity = continuedQueueOutRefs[0];
   const exactTopology =
-    targetIndex > 0 &&
-    removedIndex < input.previousQueue.length &&
-    (timeout.prune || targetIndex === input.previousQueue.length - 1) &&
-    changed.length === 2 &&
-    changed.every(({ outRef }) => spent.has(outRef)) &&
-    input.spentInputOutRefs
-      .filter((outRef) =>
-        input.previousQueue.some((node) => node.outRef === outRef),
-      )
-      .every((outRef) => consumedQueueOutRefs.includes(outRef)) &&
-    continuedQueueOutRefs.length === 1 &&
-    continuedIdentity?.headerHash === previousHashes[anchorIndex] &&
-    outputReferenceLabel(timeout.anchor) ===
-      continuedIdentity?.consumedOutRef &&
-    continuedIdentity?.producedOutRef ===
+    spent.has(anchor!.outRef) &&
+    spent.has(removed!.outRef) &&
+    continued.headerHash === anchor!.headerHash &&
+    continued.nextHeaderHash === removed!.nextHeaderHash &&
+    outputReferenceLabel(timeout.anchor) === anchor!.outRef &&
+    continued.outRef ===
       `${input.transactionHash}#${timeout.outputIndex.toString()}` &&
-    removedHeaderHashes.length === 1 &&
-    removedHeaderHashes[0] === previousHashes[removedIndex] &&
-    input.nextQueue.length === input.previousQueue.length - 1 &&
-    input.nextQueue.every(
-      ({ headerHash }, index) =>
-        headerHash === previousHashes[index < removedIndex ? index : index + 1],
-    );
+    (timeout.prune
+      ? anchor!.headerHash === timedOutHeaderHash
+      : removedHeaderHash === timedOutHeaderHash &&
+        removed!.nextHeaderHash === null);
   if (!exactTopology) {
     return null;
   }
+  const consumedQueueOutRefs = [anchor!.outRef, removed!.outRef].sort();
+  const continuedQueueOutRefs = [
+    {
+      headerHash: anchor!.headerHash,
+      consumedOutRef: anchor!.outRef,
+      producedOutRef: continued.outRef,
+    },
+  ];
+  const removedHeaderHashes = [removedHeaderHash];
   const canonical = {
     schemaVersion: STATE_QUEUE_CORRECTION_TRANSITION_SCHEMA_VERSION,
     hubOraclePolicyId: input.hubOraclePolicyId,

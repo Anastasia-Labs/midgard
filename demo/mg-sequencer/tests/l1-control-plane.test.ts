@@ -11,7 +11,6 @@ import {
   runExactGatedDirectL1ProviderProbe,
 } from "../src/commands/http/l1-provider-probe.js";
 import { runL1ProviderPreflight } from "../src/commands/l1-provider-preflight.js";
-import { withScheduledMergeControlPlaneWait } from "../src/fibers/merge.registered-merge-due-work-skip.js";
 import { makeAwaitedWorkerTerminator } from "../src/fibers/worker-lifecycle.js";
 import {
   Globals,
@@ -19,6 +18,7 @@ import {
   nextL1ProviderHealthEvidence,
   withL1ControlPlane,
 } from "../src/services/globals.js";
+import { withL1ControlPlaneWaitTimeout } from "../src/services/globals.with-l1-control-plane-held.js";
 
 describe("L1 control-plane serialization", () => {
   it("makes a commit wait for an in-flight background provider poll", async () => {
@@ -177,7 +177,7 @@ describe("L1 control-plane serialization", () => {
     expect(order).toEqual(["first", "second", "third"]);
   });
 
-  it("bounds a scheduled merge permit wait without leaking its canceled waiter", async () => {
+  it("bounds a permit wait without leaking its canceled waiter", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
@@ -194,20 +194,20 @@ describe("L1 control-plane serialization", () => {
           ),
         );
         yield* Deferred.await(holderEntered);
-        const timedOut = yield* withScheduledMergeControlPlaneWait({
+        const timedOut = yield* withL1ControlPlaneWaitTimeout(
           globals,
-          waitTimeoutMs: 10,
-          effect: Effect.sync(() => {
+          { scope: "bounded_wait", waitTimeoutMs: 10 },
+          Effect.sync(() => {
             timedOutEffectEntered = true;
           }),
-        });
+        );
         yield* Deferred.succeed(releaseHolder, undefined);
         yield* Fiber.join(holder);
-        const reacquired = yield* withScheduledMergeControlPlaneWait({
+        const reacquired = yield* withL1ControlPlaneWaitTimeout(
           globals,
-          waitTimeoutMs: 1_000,
-          effect: Effect.succeed("reacquired"),
-        });
+          { scope: "bounded_wait", waitTimeoutMs: 1_000 },
+          Effect.succeed("reacquired"),
+        );
         return { timedOut, timedOutEffectEntered, reacquired };
       }).pipe(Effect.provide(Globals.Default)),
     );
@@ -217,17 +217,17 @@ describe("L1 control-plane serialization", () => {
     expect(Option.getOrUndefined(result.reacquired)).toBe("reacquired");
   });
 
-  it("does not apply the scheduled merge wait deadline after acquisition", async () => {
+  it("does not apply the wait deadline after acquisition", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        return yield* withScheduledMergeControlPlaneWait({
+        return yield* withL1ControlPlaneWaitTimeout(
           globals,
-          waitTimeoutMs: 10,
-          effect: Effect.sleep(Duration.millis(30)).pipe(
+          { scope: "bounded_wait", waitTimeoutMs: 10 },
+          Effect.sleep(Duration.millis(30)).pipe(
             Effect.as("completed-after-wait-deadline"),
           ),
-        });
+        );
       }).pipe(Effect.provide(Globals.Default)),
     );
 

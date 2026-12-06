@@ -13,6 +13,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { fetchRetentionL1View } from "../fibers/retention-sweeper.js";
+import { liveQueueNodeHeader } from "../l1-queue-terminals/reads.js";
 import { newestTerminalOutcome } from "../l1-queue-terminals/terminal-outcome.js";
 import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { parseNonNegativeIntegerOption } from "./cli-options.js";
@@ -217,14 +218,13 @@ export const retentionCheckProgram = (alertThresholdMs?: number) =>
       readonly header_hash: Buffer;
       readonly block_time: Date;
       readonly terminal_outcome: "merged" | "removed" | null;
+      readonly live_in_queue: boolean;
     }>`
       SELECT payload.header_hash, payload.block_time,
-        ${newestTerminalOutcome(sql, "payload.header_hash")} AS terminal_outcome
+        ${newestTerminalOutcome(sql, "payload.header_hash")} AS terminal_outcome,
+        ${liveQueueNodeHeader(sql, "payload.header_hash")} AS live_in_queue
       FROM da_payloads payload`;
     const confirmedHeadHash = view.confirmedHeadHash.toString("hex");
-    const liveQueueHeaderHashes = new Set(
-      view.liveQueueHeaderHashes.map((hash) => hash.toString("hex")),
-    );
     return evaluateRetentionCheck({
       nowMillis: Date.now(),
       alertThresholdMs,
@@ -241,7 +241,7 @@ export const retentionCheckProgram = (alertThresholdMs?: number) =>
           queueReference:
             headerHash === confirmedHeadHash
               ? "confirmed_head"
-              : liveQueueHeaderHashes.has(headerHash)
+              : row.live_in_queue
                 ? "live_in_queue"
                 : "none",
         };

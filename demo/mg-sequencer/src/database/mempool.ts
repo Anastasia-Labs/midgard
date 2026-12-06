@@ -146,6 +146,13 @@ export const retrievePage = ({
 export const retrieveTxCount: Effect.Effect<bigint, DatabaseError, Database> =
   MempoolInclusionsDB.countPending(tableName);
 
+/** Pending (unmarked) mempool row count and total raw CBOR byte size in one scan. */
+export const retrievePendingSummary: Effect.Effect<
+  Readonly<{ count: bigint; totalBytes: number }>,
+  DatabaseError,
+  Database
+> = MempoolInclusionsDB.pendingSummary(tableName);
+
 export const clearTxs = (
   txHashes: Buffer[],
 ): Effect.Effect<void, DatabaseError, Database> =>

@@ -6,13 +6,11 @@ import {
   STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION,
   type StateQueueAuthenticatedReplayCheckpoint,
 } from "./state-queue-authenticated-replay-checkpoint.canonical-redeemer.js";
-import {
-  deriveStateQueueAuthenticatedReplayCheckpoint,
-  parseNodes,
-} from "./state-queue-authenticated-replay-checkpoint.derive-state-queue-authenticated-replay-checkpoint.js";
+import { deriveStateQueueAuthenticatedReplayCheckpoint } from "./state-queue-authenticated-replay-checkpoint.derive-state-queue-authenticated-replay-checkpoint.js";
 import {
   parseStateQueueAuthenticatedTransition,
   parseStateQueueCorrectionLockWitness,
+  parseStateQueueTransitionDelta,
 } from "./state-queue-correction-transition.js";
 
 export const parseStateQueueAuthenticatedReplayCheckpoint = (
@@ -35,8 +33,7 @@ export const parseStateQueueAuthenticatedReplayCheckpoint = (
     "spentInputOutRefs",
     "referenceInputOutRefs",
     "correctionLockWitness",
-    "previousQueue",
-    "nextQueue",
+    "queueDelta",
     "terminalTransition",
     "checkpointDigest",
   ]);
@@ -48,8 +45,7 @@ export const parseStateQueueAuthenticatedReplayCheckpoint = (
           "index",
           "cborHex",
         ]);
-  const previousQueue = parseNodes(record?.previousQueue);
-  const nextQueue = parseNodes(record?.nextQueue);
+  const queueDelta = parseStateQueueTransitionDelta(record?.queueDelta);
   const terminal =
     record?.terminalTransition === null
       ? null
@@ -77,8 +73,9 @@ export const parseStateQueueAuthenticatedReplayCheckpoint = (
     !Array.isArray(record.referenceInputOutRefs) ||
     record.referenceInputOutRefs.some((value) => typeof value !== "string") ||
     correctionLockWitness === null ||
-    previousQueue === null ||
-    nextQueue === null ||
+    queueDelta === null ||
+    (record.stateQueueMintRedeemer !== null && mint === null) ||
+    (record.terminalTransition !== null && terminal === null) ||
     (mint !== null &&
       (typeof mint.purpose !== "string" ||
         typeof mint.index !== "string" ||
@@ -112,8 +109,7 @@ export const parseStateQueueAuthenticatedReplayCheckpoint = (
     spentInputOutRefs: record.spentInputOutRefs as string[],
     referenceInputOutRefs: record.referenceInputOutRefs as string[],
     correctionLockWitness,
-    previousQueue,
-    nextQueue,
+    queueDelta,
   });
   return derived !== null &&
     derived.checkpointKind === record.checkpointKind &&

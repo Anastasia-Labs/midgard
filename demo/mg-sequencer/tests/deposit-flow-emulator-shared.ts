@@ -821,10 +821,10 @@ export const runMergeUntilMerged = async ({
    */
   readonly nodeConfig?: Awaited<ReturnType<typeof makeNodeConfigForFixture>>;
 }) => {
-  const nodeConfig = nodeConfigOverride ?? {
-    ...(production?.nodeConfig ?? (await makeNodeConfigForFixture(fixture))),
-    MIN_QUEUE_LENGTH_FOR_MERGING: 1,
-  };
+  const nodeConfig =
+    nodeConfigOverride ??
+    production?.nodeConfig ??
+    (await makeNodeConfigForFixture(fixture));
   let lastResult: MergeActionResult | undefined;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {

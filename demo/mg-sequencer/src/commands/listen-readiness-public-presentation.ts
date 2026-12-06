@@ -95,11 +95,7 @@ const observedEnums: ReadonlySet<string> = new Set([
   "whole_instant",
   "ordinary",
   "CommitPlanningNotice",
-  "skipped_unresolved_commitment",
   "no_queued_block",
-  "tail_eligible_final_merge",
-  "skipped_pending_local_work",
-  "skipped_below_min_queue_length",
 ]);
 const enumField =
   /^(?:status|state|mode|kind|phase|source|rescue|holder|type|level|commitPipelinePhase|protocolInit|providerQueryMode|providerQueryEvidenceKind|providerQueryLastObservationKind|providerQueryLastExactObservationKind)$/u;

@@ -96,8 +96,9 @@ clears. A stall therefore leaves the process alive.
 admission processing, along with other readiness conditions. It does not provide a distinct heartbeat for every module in this
 table. Inspect its reasons and the relevant worker logs, not only `/healthz`.
 
-For a blocked merge, inspect its reported blocker and the `stateQueueMutationLease`
-field of `/readyz` before restarting. A lease is one possible cause. See
+For a blocked merge, inspect its reported blocker in `/readyz` and the merge
+fiber logs before restarting (merges run on their dedicated `mergeApi` handle
+without taking `stateQueueMutationLease`). See
 [Server HTTP API](/docs/operators/node/server-http-api).
 
 ## Related

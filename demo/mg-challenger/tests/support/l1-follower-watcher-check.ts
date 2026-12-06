@@ -159,13 +159,42 @@ export const watcherCheck = (seen: Coverage) => {
         rows.every((row) => row.failure === null) &&
         (expected.queue.length > 0 || last.transition !== null)
       ) {
-        const next = (
+        const delta = (
           JSON.parse(last.transition as string) as {
-            nextQueue: readonly { headerHash: string | null; outRef: string }[];
+            queueDelta: {
+              previousLength: number;
+              nextLength: number;
+              consumedNodes: readonly unknown[];
+              producedNodes: readonly {
+                headerHash: string | null;
+                outRef: string;
+                nextHeaderHash: string | null;
+              }[];
+            };
           }
-        ).nextQueue;
-        if (JSON.stringify(next) !== JSON.stringify(expected.queue))
-          return `last transition's next queue ${JSON.stringify(next)} != model`;
+        ).queueDelta;
+        if (
+          delta.nextLength !==
+          delta.previousLength -
+            delta.consumedNodes.length +
+            delta.producedNodes.length
+        )
+          return `last transition's length balance failed: ${JSON.stringify(delta)}`;
+        if (delta.nextLength !== expected.queue.length)
+          return `last transition's nextLength ${delta.nextLength.toString()} != model ${expected.queue.length.toString()}`;
+        for (const produced of delta.producedNodes) {
+          const foundIndex = expected.queue.findIndex(
+            (node) =>
+              node.headerHash === produced.headerHash &&
+              node.outRef === produced.outRef,
+          );
+          if (foundIndex === -1)
+            return `last transition produced ${JSON.stringify(produced)} absent from model queue`;
+          const expectedNext =
+            expected.queue[foundIndex + 1]?.headerHash ?? null;
+          if (produced.nextHeaderHash !== expectedNext)
+            return `last transition produced ${JSON.stringify(produced)} nextHeaderHash != model ${expectedNext ?? "null"}`;
+        }
         seen.transitionsMatched += 1;
       }
     }

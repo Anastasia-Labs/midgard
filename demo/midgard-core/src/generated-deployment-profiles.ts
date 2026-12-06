@@ -18,8 +18,8 @@ export const DEPLOYMENT_PROFILES = {
       operator_shift_ms: 3600000,
       registration_ms: 30000,
       event_wait_ms: 130080000,
-      user_events_negligence_timeout_ms: 1200000,
-      new_shift_inactivity_grace_period_ms: 480000,
+      user_events_negligence_timeout_ms: 1800000,
+      new_shift_inactivity_grace_period_ms: 1200000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
       da_small_response_window_ms: 3600000,
@@ -103,8 +103,8 @@ export const DEPLOYMENT_PROFILES = {
       operator_shift_ms: 3600000,
       registration_ms: 30000,
       event_wait_ms: 1800000,
-      user_events_negligence_timeout_ms: 1200000,
-      new_shift_inactivity_grace_period_ms: 480000,
+      user_events_negligence_timeout_ms: 1800000,
+      new_shift_inactivity_grace_period_ms: 1200000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
       da_small_response_window_ms: 3600000,
@@ -185,8 +185,8 @@ export const DEPLOYMENT_PROFILES = {
       operator_shift_ms: 3600000,
       registration_ms: 30000,
       event_wait_ms: 1800000,
-      user_events_negligence_timeout_ms: 1200000,
-      new_shift_inactivity_grace_period_ms: 480000,
+      user_events_negligence_timeout_ms: 1800000,
+      new_shift_inactivity_grace_period_ms: 1200000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
       da_small_response_window_ms: 3600000,
@@ -621,11 +621,11 @@ export const DEPLOYMENT_PROFILES = {
 } as const;
 
 export const DEPLOYMENT_PROFILE_DIGESTS = {
-  mainnet: "e50c7f2340b743d81016124554f841e6be8aa7f55c1b4314abfece1b6e95a381",
+  mainnet: "ba97d48d415a2c092003a9a8954458197c0568a52be1bb7ef69ecc23a6287c90",
   "preprod-public":
-    "57696c9d17436d01fc6445621472dc9838c2ee81672b32ec8bf6a3f0ef8c7d3f",
+    "d25a6c98a2ed25697f9582b3a07f1b96764b8d04b415f8977b88ce6b4eff5717",
   "preprod-rehearsal":
-    "3799279f1e411015881571d572a50291dd59b5260611d6712ca63cfe1e36152f",
+    "c1b98951782f36a8e88d18ecba15ca046b34bddf726066eb023abd4898bd21e6",
   "preprod-testing":
     "77424a4246d0ebe1ef7d33268a5bcabd01095a3ae595a9e5ded41293961a1616",
   "local-devnet-testing":

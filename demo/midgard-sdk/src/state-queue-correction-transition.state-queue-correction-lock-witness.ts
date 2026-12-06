@@ -26,6 +26,27 @@ export type StateQueueTransitionNode = Readonly<{
   outRef: string;
 }>;
 
+/**
+ * One state-queue node participating in an O(1) transition delta (the 0–2
+ * consumed or produced queue UTxOs touched by a single L1 transaction).
+ */
+export type StateQueueDeltaNode = Readonly<{
+  headerHash: string | null;
+  outRef: string;
+  nextHeaderHash: string | null;
+}>;
+
+/**
+ * O(1) local topology delta for a single state-queue transaction, replacing
+ * O(N) full-queue snapshots on checkpoints and authenticated transitions.
+ */
+export type StateQueueTransitionDelta = Readonly<{
+  previousLength: number;
+  nextLength: number;
+  consumedNodes: readonly StateQueueDeltaNode[];
+  producedNodes: readonly StateQueueDeltaNode[];
+}>;
+
 export type StateQueueTransitionRedeemer = Readonly<{
   purpose: string;
   index: string;
@@ -103,8 +124,7 @@ export type DeriveStateQueueCorrectionTransitionInput = Readonly<{
   mintPolicyIds: readonly string[];
   redeemers: readonly StateQueueTransitionRedeemer[];
   spentInputOutRefs: readonly string[];
-  previousQueue: readonly StateQueueTransitionNode[];
-  nextQueue: readonly StateQueueTransitionNode[];
+  queueDelta: StateQueueTransitionDelta;
 }>;
 
 export type StateQueueAuthenticatedTransitionKind =
@@ -115,7 +135,7 @@ export type StateQueueAuthenticatedTransitionKind =
 /**
  * Pure, service-independent provenance for an accepted state-queue removal.
  * Admission/authentication remains the responsibility of each service's own
- * Kupo/Ogmios chain follower; this exact, digest-bound shape prevents the node,
+ * chain follower; this exact, digest-bound O(1) delta shape prevents the node,
  * watcher and committee scanner from giving the same L1 transition different
  * meanings after admission.
  */
@@ -132,8 +152,7 @@ export type StateQueueAuthenticatedTransition = Readonly<{
   finalityDepth: string;
   transitionKind: StateQueueAuthenticatedTransitionKind;
   stateQueueMintRedeemer: StateQueueTransitionRedeemer;
-  previousQueue: readonly StateQueueTransitionNode[];
-  nextQueue: readonly StateQueueTransitionNode[];
+  queueDelta: StateQueueTransitionDelta;
   consumedQueueOutRefs: readonly string[];
   continuedQueueOutRefs: readonly Readonly<{
     headerHash: string | null;

@@ -6,10 +6,7 @@ import { Effect, Option, Schedule } from "effect";
 
 import { NodeConfig } from "../services/config.make-config.js";
 import type { IntentJournal } from "../services/intent-journal.js";
-import {
-  findLandedBlock,
-  requireLandedStateQueue,
-} from "../services/landed-state-queue.js";
+import { findLandedStateQueueHeaderOutRef } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import {
   ContractDeploymentIdentity,
@@ -133,24 +130,21 @@ const waitForTxConfirmation = (
 
 /** The committed block's outref, once the landed queue holds it. */
 const fetchCommittedBlockOutRef = ({
-  contracts,
   headerHash,
 }: {
-  readonly contracts: SDK.MidgardValidators;
   readonly headerHash: string;
 }): Effect.Effect<string, SDKStateQueue.StateQueueError, SqlClient.SqlClient> =>
-  requireLandedStateQueue(contracts.stateQueue, "the explicit commit").pipe(
-    Effect.flatMap((queue) => {
-      const block = findLandedBlock(queue, headerHash);
-      return block === undefined
+  findLandedStateQueueHeaderOutRef(headerHash, "the explicit commit").pipe(
+    Effect.flatMap((outRef) =>
+      outRef === null
         ? Effect.fail(
             new SDKStateQueue.StateQueueError({
               message: "The committed block is not in the landed state queue",
               cause: `header_hash=${headerHash}`,
             }),
           )
-        : Effect.succeed(block.outRef);
-    }),
+        : Effect.succeed(outRef),
+    ),
     Effect.retry(
       Schedule.intersect(
         Schedule.fixed(EXPLICIT_COMMIT_BLOCK_VISIBILITY_DELAY),
@@ -276,7 +270,6 @@ export const commitExplicitBlockHeaderProgram = (
     }
     const blockOutRef = shouldAwait
       ? yield* fetchCommittedBlockOutRef({
-          contracts,
           headerHash: newHeaderHash,
         })
       : null;

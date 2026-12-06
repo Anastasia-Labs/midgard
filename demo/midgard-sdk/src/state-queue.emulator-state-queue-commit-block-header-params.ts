@@ -83,10 +83,6 @@ export type EmulatorStateQueueCommitBlockHeaderParams = {
   blockTime?: bigint;
   schedulerRefInput: UTxO;
   correctionLockRefInput: CorrectionLockUTxO;
-  /** Required when `anchorUTxO` is a block node; omitted for an empty queue. */
-  confirmedStateRefInput?: UTxO;
-  /** Required when the current head differs from the consumed tail anchor. */
-  headStateQueueNodeRefInput?: UTxO;
   additionalRefInputs?: readonly UTxO[];
   activeOperatorInput: UTxO;
   activeOperatorSpendRedeemer: ActiveOperatorSpendTxRedeemer;

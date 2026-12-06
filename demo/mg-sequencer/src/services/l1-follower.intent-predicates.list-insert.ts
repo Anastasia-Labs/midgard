@@ -12,17 +12,16 @@
  * A queue the follower cannot read throws: S6 keeps the intent live and
  * raises its transient hold.
  */
-import { landedStateQueueIn } from "../l1-state-queue/landed.js";
+import { readStateQueueBoundaryIn } from "../l1-state-queue/landed.js";
 import { keyRest, type Read } from "./l1-follower.intent-predicates.read.js";
 
 export const listInsert = async (read: Read): Promise<boolean> => {
   const [verb] = keyRest(read.state, "list_insert:").split(":");
   switch (verb) {
     case "protocol_init": {
-      const queue = await landedStateQueueIn(
+      const queue = await readStateQueueBoundaryIn(
         read.tx,
         read.dialect,
-        read.deps.stateQueue,
         read.view,
       );
       if (queue.kind !== "ok")

@@ -1,6 +1,9 @@
 /**
  * The landed frontier's floor on the follower prune.
  *
+ * Reads directly from indexed columns in `node_l1_state_queue_outputs` without
+ * scanning `l1_outputs` or decoding CBOR.
+ *
  * - Lagging (the merged root passed the frontier, or a live block waits
  *   unprocessed), the follower keeps every fact from the slot the frontier's
  *   header became the queue root (or, failing that, was appended): the queue
@@ -8,28 +11,18 @@
  *   after it replay, retired ones included.
  * - Caught up or lagging, it also keeps every fact after `T` of a block
  *   starting at the frontier's end, less one slot (`earliestAdmissionSlot`,
- *   the bound the replay's forced-order coverage checks). A block a node
- *   replays starts at or after that end: every node after the frontier may
- *   still leave the queue, and the block after a removed one starts at its
- *   predecessor's end. So the forced orders such a block names stay in the
- *   facts once admitted.
+ *   the bound the replay's forced-order coverage checks).
  * - With the frontier's header outside the facts, it sets no floor.
- *
- * The prune reports how far the floor holds its boundary back, by the
- * floor's name (`floorLags`); readiness shows it as the degraded detail
- * `landed_frontier_prune_floor:<lag slots>`.
  */
-import {
-  changedUtxosIn,
-  type FollowerProjection,
-  type PruneFloor,
-  type StoredOutput,
+import type {
+  FollowerProjection,
+  PruneFloor,
 } from "@al-ft/midgard-l1-follower";
 import { Effect } from "effect";
 
 import type { StateQueueProjectionConfig } from "../l1-state-queue/config.js";
-import { enteredSlot, queueElementOf } from "../l1-state-queue/landed.js";
 import { stateQueueProjection } from "../l1-state-queue/projection.js";
+import { STATE_QUEUE_OUTPUTS_TABLE } from "../l1-state-queue/schema.js";
 import type { Database } from "../services/database.js";
 import { earliestAdmissionSlot } from "./replay-foreign.complete.js";
 import { Frontier, retrieveHeads } from "./store.js";
@@ -54,8 +47,8 @@ export const landedFrontierNeeds = Effect.gen(function* () {
   } satisfies FrontierNeeds;
 });
 
-const earliest = (outputs: readonly StoredOutput[]): number | null =>
-  outputs.length === 0 ? null : Math.min(...outputs.map(enteredSlot));
+const asBuffer = (value: unknown): Buffer =>
+  Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
 
 export const landedFrontierPruneFloor = (options: {
   readonly config: StateQueueProjectionConfig;
@@ -65,7 +58,7 @@ export const landedFrontierPruneFloor = (options: {
   readonly slotOf: (unixTimeMs: number) => number;
 }): PruneFloor => ({
   name: "landed_frontier",
-  floor: async ({ tx, dialect }) => {
+  floor: async ({ tx }) => {
     const needs = await options.needs().then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
@@ -73,45 +66,48 @@ export const landedFrontierPruneFloor = (options: {
     // No frontier yet (or the node is unreadable): keep everything.
     if (!needs.ok || needs.value === undefined) return 0;
     const { frontier, processed } = needs.value;
-    const read = await changedUtxosIn(
-      tx,
-      dialect,
-      { by: "unit", policyId: Buffer.from(options.config.policyId, "hex") },
-      null,
+    const frontierBytes = Buffer.from(frontier.toLowerCase(), "hex");
+    const carryingRows = await tx.query(
+      `SELECT kind, MIN(from_slot) AS min_slot, MAX(end_time_ms) AS end_time_ms
+       FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+       WHERE header_hash = ? AND kind IN ('root', 'node')
+       GROUP BY kind`,
+      [frontierBytes],
     );
-    if (read.kind !== "ok") return 0;
-    const elements = read.utxos.flatMap((stored) => {
-      const element = queueElementOf(stored, options.config);
-      return element === null ? [] : [{ stored, element }];
-    });
-    const isRoot = (entry: (typeof elements)[number]) =>
-      entry.element.element.datum.key === "Empty";
-    const live = elements.filter((entry) => entry.stored.spent === null);
-    const liveRoot = live.find(isRoot);
-    const carrying = (root: boolean) =>
-      elements.filter(
-        (entry) =>
-          isRoot(entry) === root && entry.element.headerHash === frontier,
-      );
-    const header = carrying(true)[0] ?? carrying(false)[0];
-    if (header === undefined) return null;
+    const rootCarry = carryingRows.find((row) => String(row.kind) === "root");
+    const nodeCarry = carryingRows.find((row) => String(row.kind) === "node");
+    const headerRow = rootCarry ?? nodeCarry;
+    if (headerRow === undefined || headerRow.end_time_ms == null) return null;
     const admitted = earliestAdmissionSlot(
-      header.element.endTimeMs,
+      BigInt(headerRow.end_time_ms as string | number | bigint),
       options.slotOf,
     );
     if (admitted === null) return 0;
     const orders = Math.max(0, admitted - 1);
-    if (
-      liveRoot?.element.headerHash === frontier &&
-      live.every(
-        (entry) => isRoot(entry) || processed.has(entry.element.headerHash),
-      )
-    )
-      return orders;
-    const slot =
-      earliest(carrying(true).map((entry) => entry.stored)) ??
-      earliest(carrying(false).map((entry) => entry.stored)) ??
-      0;
+
+    const liveRoots = await tx.query(
+      `SELECT header_hash FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+       WHERE to_slot IS NULL AND kind = 'root'
+       LIMIT 1`,
+    );
+    const liveRootHex =
+      liveRoots[0]?.header_hash == null
+        ? null
+        : asBuffer(liveRoots[0].header_hash).toString("hex");
+    if (liveRootHex === frontier.toLowerCase()) {
+      const liveNodes = await tx.query(
+        `SELECT header_hash FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+         WHERE to_slot IS NULL AND kind = 'node'`,
+      );
+      const allProcessed = liveNodes.every(
+        (row) =>
+          row.header_hash != null &&
+          processed.has(asBuffer(row.header_hash).toString("hex")),
+      );
+      if (allProcessed) return orders;
+    }
+
+    const slot = Number(rootCarry?.min_slot ?? nodeCarry?.min_slot ?? 0);
     return Math.min(orders, Math.max(0, slot - 1));
   },
 });

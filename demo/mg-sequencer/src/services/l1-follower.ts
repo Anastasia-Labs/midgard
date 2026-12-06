@@ -267,7 +267,7 @@ const followL1 = <R>(
                 if (read.kind === "ok")
                   yield* Ref.set(
                     globals.BLOCKS_IN_QUEUE,
-                    read.queue.nodes.length,
+                    read.queue.blockCount,
                   );
                 if (change.kind !== "unchanged")
                   yield* publishL1HeadChange(globals);

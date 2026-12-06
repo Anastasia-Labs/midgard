@@ -5,10 +5,9 @@
  * - its block journal row exists, the tail it spends is still the landed
  *   tail, and the scheduler names this operator at the lower validity bound;
  *   each failing condition is `false`;
- * - the queue's head allows the append (the append fence,
- *   `state-queue.ak:137-158`): a Challenged head, a head with a completed
- *   fraud proof, or an Unattested head whose timeout boundary the inclusive
- *   upper validity bound reaches is `false`;
+ * - commits are allowed while the queue has no proven fraud (including behind a
+ *   Challenged or Published head); any live node with a completed fraud proof
+ *   returns `false`;
  * - its commit anchor is on the follower's chain (`false` when it has none
  *   or a rewind removed it) and the view is at least d blocks above it: a
  *   shallower view, after a rewind, waits under
@@ -18,6 +17,7 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -46,6 +46,7 @@ import {
   NODE_PREFIX,
   nodeDatum,
   queueOutput,
+  simHeader,
 } from "./helpers/state-queue-sim.fixtures.js";
 
 const opened: FactStore[] = [];
@@ -248,7 +249,7 @@ describe("the node's commit predicate over the follower's projections", () => {
 
   const COMMITMENT = "c1".repeat(32);
 
-  it("a Challenged head refuses the append", async () => {
+  it("a Challenged head allows the append", async () => {
     const s = await open();
     await ownShift(s);
     const challenged = await restatusHead(s, {
@@ -259,7 +260,7 @@ describe("the node's commit predicate over the follower's projections", () => {
         },
       },
     });
-    expect(await s.verdict(await commitOn(s, challenged))).toBe(false);
+    expect(await s.verdict(await commitOn(s, challenged))).toBe(true);
   });
 
   it("a Published head allows the append", async () => {
@@ -273,14 +274,83 @@ describe("the node's commit predicate over the follower's projections", () => {
     ).toBe(true);
   });
 
-  it("a head with a completed fraud proof refuses the append", async () => {
+  it("a head with a completed fraud proof refuses the append, even when committing onto a clean later tail", async () => {
     const s = await open();
     await ownShift(s);
-    const fraudulent = await restatusHead(
-      s,
-      { daCommitment: COMMITMENT, availabilityChallenge: null },
-      "f0".repeat(32),
+    const second = simHeader(2, s.firstHash);
+    const secondHash = SDKStateQueue.stateQueueHeaderHash(second);
+    // Append a clean second node, then mark the first (non-tail) node with proven_fraud.
+    const [appendTx] = await s.driver.forward([
+      {
+        inputs: [s.head],
+        outputs: [
+          queueOutput(
+            NODE_PREFIX + s.firstHash,
+            nodeDatum(
+              s.first,
+              { daCommitment: COMMITMENT, availabilityChallenge: null },
+              secondHash,
+            ),
+          ),
+          queueOutput(
+            NODE_PREFIX + secondHash,
+            nodeDatum(
+              second,
+              { daCommitment: COMMITMENT, availabilityChallenge: null },
+              null,
+            ),
+          ),
+        ],
+        nonce: s.nonce(),
+      },
+    ]);
+    const head1 = { txHash: appendTx!, index: 0 };
+    const tail2 = { txHash: appendTx!, index: 1 };
+    expect(await s.verdict(await commitOn(s, tail2))).toBe(true);
+    await s.driver.forward([
+      {
+        inputs: [head1],
+        outputs: [
+          queueOutput(
+            NODE_PREFIX + s.firstHash,
+            nodeDatum(
+              s.first,
+              { daCommitment: COMMITMENT, availabilityChallenge: null },
+              secondHash,
+              "f0".repeat(32),
+            ),
+          ),
+        ],
+        nonce: s.nonce(),
+      },
+    ]);
+    expect(await s.verdict(await commitOn(s, tail2))).toBe(false);
+  });
+
+  it("refuses commits while correction_lock is Locked and allows them again once Idle", async () => {
+    const s = await open();
+    await ownShift(s);
+    const commit = await commitOn(s, s.head);
+    await s.land(
+      s.lists.setCorrectionLock(
+        s.live(),
+        "Idle",
+        s.driver.chain.outsideInput(),
+      ),
     );
-    expect(await s.verdict(await commitOn(s, fraudulent))).toBe(false);
+    expect(await s.verdict(commit)).toBe(true);
+    await s.land(
+      s.lists.setCorrectionLock(s.live(), {
+        Locked: {
+          target_header_hash: s.firstHash,
+          correction_identity: {
+            FraudProof: { fraud_proof_asset_name: "f0".repeat(32) },
+          },
+        },
+      }),
+    );
+    expect(await s.verdict(commit)).toBe(false);
+    await s.land(s.lists.setCorrectionLock(s.live(), "Idle"));
+    expect(await s.verdict(commit)).toBe(true);
   });
 });

@@ -48,6 +48,7 @@ import {
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect";
 
 import * as NodeSchema from "../../src/database/schema.js";
+import { stateQueueProjection } from "../../src/l1-state-queue/projection.js";
 import {
   IntentJournal,
   intentJournalOver,
@@ -229,7 +230,7 @@ export const attachIntentFollower = async (
   if (options.nodeSchema === true) await runtime.runPromise(NodeSchema.ensure);
   const store: FactStore = openPostgresFactStore({
     ...projectionStoreOptions(
-      [intentJournalProjection],
+      [stateQueueProjection(SIM_QUEUE_CONFIG), intentJournalProjection],
       {
         securityParameter: EMULATOR_K,
         trackedSet: {

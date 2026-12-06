@@ -70,8 +70,8 @@ test("every profile binds the commit-event depth and the Cardano consensus it as
   // floor (W − 30,000 − 1,000) / 60,000 − 1 and production (W − L) / 60,000,
   // rounded down. d is the least of them (and of k).
   const expected = {
-    mainnet: [2160, 2179, 2166, 2160],
-    "preprod-public": [22, 41, 28, 22],
+    mainnet: [2160, 2189, 2166, 2160],
+    "preprod-public": [22, 51, 28, 22],
     "preprod-testing": [3, 16, 3, -3],
     "local-devnet-testing": [3, 16, 3, -3],
     "preprod-emulator-testing": [8, 21, 8, 2],
@@ -147,7 +147,7 @@ test("a commit-event depth above the no-strike bound is refused on every profile
   // Mainnet's no-strike bound sits above k; lifting k exposes it.
   const mainnet = structuredClone(readProfiles().mainnet);
   mainnet.l1_finality.security_parameter = 4320;
-  mainnet.l1_finality.commit_event_depth = 2180;
+  mainnet.l1_finality.commit_event_depth = 2190;
   assert.throws(() => validateProfile(mainnet, "mainnet"), noStrike);
 });
 

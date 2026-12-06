@@ -1,11 +1,15 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Ref, Schedule } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { RetentionL1View } from "../src/database/daPayloads.js";
+import {
+  pruneBeyondRetention,
+  type RetentionL1View,
+} from "../src/database/daPayloads.js";
 import {
   fetchRetentionL1View,
   RETENTION_L1_VIEW_STALE,
@@ -276,14 +280,25 @@ describe("retention L1 view exemption sets", () => {
       confirmedHeadHash: "ab".repeat(28),
       liveUtxosRoots: ["71".repeat(32), "72".repeat(32)],
     });
-    const { view, tipHeight } = await Effect.runPromise(
+    const { view, tipHeight, liveNodeHeaders } = await Effect.runPromise(
       provideDatabaseLayers(
         Effect.gen(function* () {
           const view = yield* queue.provide(fetchRetentionL1View);
           const sql = yield* SqlClient.SqlClient;
           const [cursor] = yield* sql<{ readonly height: number | string }>`
             SELECT height FROM l1_follower_cursor`;
-          return { view, tipHeight: Number(cursor!.height) };
+          const liveRows = yield* sql<{ readonly header_hash: Buffer }>`
+            SELECT header_hash
+            FROM node_l1_state_queue_outputs
+            WHERE to_slot IS NULL AND kind = 'node'
+            ORDER BY header_hash ASC`;
+          return {
+            view,
+            tipHeight: Number(cursor!.height),
+            liveNodeHeaders: liveRows.map((row) =>
+              row.header_hash.toString("hex"),
+            ),
+          };
         }).pipe(
           Effect.provideService(
             ContractDeploymentIdentity,
@@ -303,10 +318,76 @@ describe("retention L1 view exemption sets", () => {
       ),
     );
     expect(view.confirmedHeadHash.toString("hex")).toBe("ab".repeat(28));
-    expect(
-      view.liveQueueHeaderHashes.map((hash) => hash.toString("hex")),
-    ).toEqual(queue.liveHeaderHashes);
+    // O(1) view leaves live-header membership to the indexed SQL EXISTS probe
+    // on node_l1_state_queue_outputs rather than materializing a bytea[].
+    expect(view.liveQueueHeaderHashes).toBeUndefined();
+    expect(liveNodeHeaders).toEqual([...queue.liveHeaderHashes].sort());
     expect(new Set(queue.liveHeaderHashes).size).toBe(2);
+  });
+
+  it("prunes expired non-queue DA payloads while retaining live queue and confirmed head via SQL EXISTS", async () => {
+    const confirmedHex = "ab".repeat(28);
+    const expiredHex = "dd".repeat(28);
+    const queue = await makeRetentionL1Queue({
+      confirmedHeadHash: confirmedHex,
+      liveUtxosRoots: ["71".repeat(32), "72".repeat(32)],
+    });
+    const oldTime = new Date(1_000);
+    const cutoff = new Date(10_000_000);
+    const { deleted, remaining } = await Effect.runPromise(
+      provideDatabaseLayers(
+        Effect.gen(function* () {
+          const view = yield* queue.provide(fetchRetentionL1View);
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`DELETE FROM da_payloads`;
+          const insertRow = (hex: string) => sql`
+            INSERT INTO da_payloads (
+              header_hash, consensus_profile_id, version, payload_cbor, payload_sha256,
+              utxos_root, forced_transactions_root, transactions_root, deposits_root,
+              withdrawals_root, transition_trace_root, event_to_step_root, validation_traces_root,
+              withdrawal_count, forced_transaction_count, l2_transaction_count, deposit_count,
+              total_event_count, transition_step_count, validation_trace_count,
+              block_start_time, block_end_time, block_time
+            ) VALUES (
+              ${Buffer.from(hex, "hex")}, ${MIDGARD_CONSENSUS_PROFILE_ID}, 1, ${Buffer.from([1])}, ${Buffer.alloc(32, 1)},
+              ${"00".repeat(32)}, ${"00".repeat(32)}, ${"00".repeat(32)}, ${"0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"},
+              ${"00".repeat(32)}, ${"00".repeat(32)}, ${"00".repeat(32)}, ${"0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"},
+              0, 0, 0, 0, 0, 0, 0,
+              ${oldTime}, ${oldTime}, ${oldTime}
+            )`;
+          for (const hex of [
+            confirmedHex,
+            expiredHex,
+            ...queue.liveHeaderHashes,
+          ]) {
+            yield* insertRow(hex);
+          }
+          expect(view.liveQueueHeaderHashes).toBeUndefined();
+          const deleted = yield* pruneBeyondRetention({
+            challengeableCutoff: cutoff,
+            retentionCutoff: cutoff,
+            view,
+            hubOraclePolicyId: "cd".repeat(28),
+          });
+          const rows = yield* sql<{ readonly header_hash: Buffer }>`
+            SELECT header_hash FROM da_payloads ORDER BY header_hash ASC`;
+          return {
+            deleted,
+            remaining: rows.map((row) => row.header_hash.toString("hex")),
+          };
+        }).pipe(
+          Effect.provideService(
+            ContractDeploymentIdentity,
+            ContractDeploymentIdentity.make({
+              kind: "manifest",
+              hubOraclePolicyId: "cd".repeat(28),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(deleted).toBe(1);
+    expect(remaining).toEqual([confirmedHex, ...queue.liveHeaderHashes].sort());
   });
 });
 

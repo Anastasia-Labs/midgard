@@ -38,8 +38,7 @@ use midgard/state_queue.{
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
   StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
   confirmed_state_asset_name, element_output_has_no_reference_script,
-  finalize_linked_list, get_confirmed_state_root, get_state_queue_node,
-  state_queue_node_min_lovelace_v1,
+  finalize_linked_list, state_queue_node_min_lovelace_v1,
 }
 use midgard/state_queue_yield
 
@@ -123,63 +122,6 @@ pub fn commit_block_header_carries_confirmed_state_v1(
     output_header.prev_header_hash == confirmed_state.header_hash,
     output_header.prev_utxos_root == confirmed_state.utxo_root,
     output_header.start_time == confirmed_state.end_time,
-  }
-}
-
-/// Append fence. Every committed block already carries an upfront verified
-/// `da_commitment`. A queue head accepts descendants unless it has proven fraud
-/// or an active unresolved `Availability challenge`. The head's header is not
-/// re-validated: an authenticated node's header was validated when it was
-/// committed and no transition changes it.
-pub fn state_queue_head_allows_append_v1(head: StateQueueNode) -> Bool {
-  and {
-    head.proven_fraud == None,
-    when head.availability_challenge is {
-      None -> True
-      Some(availability.Challenged { .. }) -> False
-      Some(availability.Published { .. }) -> True
-    },
-  }
-}
-
-/// Resolve the current head observed by a non-empty append. The append helper
-/// has already authenticated `append_anchor_data` as the consumed tail. The
-/// singleton root decides whether that tail is also the head; a deeper queue
-/// must supply the separately authenticated head node. Either way the head is
-/// the node whose authenticated key is the root's link, and a node's key is the
-/// hash of its header from the commit that minted it.
-pub fn authenticated_queue_head_for_append_v1(
-  reference_inputs: List<Input>,
-  state_queue_policy_id: PolicyId,
-  append_anchor_header_hash: ByteArray,
-  append_anchor_data: Data,
-  confirmed_state_ref_input_index: Int,
-  m_head_state_queue_node_ref_input_index: Option<Int>,
-) -> StateQueueNode {
-  let head_header_hash = get_confirmed_state_root(
-    reference_inputs,
-    state_queue_policy_id,
-    confirmed_state_ref_input_index,
-    fn(_confirmed_state, head_link) {
-      expect Some(head_header_hash) = head_link
-      head_header_hash
-    },
-  )
-  if head_header_hash == append_anchor_header_hash {
-    expect m_head_state_queue_node_ref_input_index == None
-    expect authenticated_head: StateQueueNode = append_anchor_data
-    authenticated_head
-  } else {
-    expect Some(head_ref_input_index) = m_head_state_queue_node_ref_input_index
-    get_state_queue_node(
-      reference_inputs,
-      state_queue_policy_id,
-      head_ref_input_index,
-      fn(authenticated_head, authenticated_head_hash) {
-        expect authenticated_head_hash == head_header_hash
-        authenticated_head
-      },
-    )
   }
 }
 
@@ -706,8 +648,6 @@ pub fn validate_commit_block_header_v1(
   scheduler_ref_input_index: Int,
   active_operators_input_index: Int,
   active_operators_redeemer_index: Int,
-  m_confirmed_state_ref_input_index: Option<Int>,
-  m_head_state_queue_node_ref_input_index: Option<Int>,
   l1_slot_config: L1SlotConfigV1,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
@@ -861,25 +801,10 @@ pub fn validate_commit_block_header_v1(
     // node (i.e. latest block in the queue).
     when m_anchor_key is {
       Some(header_hash) -> {
-        // Starvation fence. A non-empty append observes the
-        // singleton root's current head. If the tail anchor is not that
-        // head, a second reference authenticates the head node. Timeout
-        // pruning spends/continues the same head, so an old append
-        // conflicts; the upper-bound rule prevents a refetched append
-        // from extending the queue after the deadline.
-        expect Some(confirmed_state_ref_input_index) = m_confirmed_state_ref_input_index
-        let head_node = authenticated_queue_head_for_append_v1(
-          reference_inputs,
-          own_policy_id,
-          header_hash,
-          anchor_data,
-          confirmed_state_ref_input_index,
-          m_head_state_queue_node_ref_input_index,
-        )
-        expect state_queue_head_allows_append_v1(head_node)
-
         // 10a. New block must properly carry over data from previous
-        //      block.
+        //      block. Commits touch only the queue tail and the idle
+        //      correction lock (never root or head), so tail commits and
+        //      head merges execute concurrently in the same L1 block.
         expect StateQueueNode { header: anchor_header, .. }: StateQueueNode = anchor_data
         expect
           commit_block_header_carries_previous_block_v1(
@@ -892,11 +817,6 @@ pub fn validate_commit_block_header_v1(
         True
       }
       None -> {
-        // The consumed anchor is the root, so the queue is empty and
-        // there is no head to fence or reference.
-        expect m_confirmed_state_ref_input_index == None
-        expect m_head_state_queue_node_ref_input_index == None
-
         // 10b. New block must properly carry over data from confirmed
         //      state.
         expect confirmed: ConfirmedState = anchor_data

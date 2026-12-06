@@ -1360,7 +1360,6 @@ export const createLiveDaBondPoolJourneyPort = async (
             const txId = await actor.commit(
               block,
               tail.utxo,
-              queue.length > 1 ? queue[1]!.utxo : undefined,
               async ({ txHash }) => {
                 signed = { block, interval, txId: txHash, anchor: tail.utxo };
               },

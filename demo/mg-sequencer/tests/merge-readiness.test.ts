@@ -20,67 +20,23 @@ import {
   planMergePreflight,
 } from "../src/transactions/state-queue/merge-readiness.js";
 
-const baseInput = {
-  queueLength: 1,
-  minQueueLength: 8,
-  unresolvedSubmittedBlockTxHash: "",
-  pendingPoolTxs: 0n,
-  mempoolTxCount: 0n,
-};
-
 describe("merge readiness planner", () => {
-  it("bypasses only the queue-length guard for an idle final tail", () => {
-    expect(planMergePreflight(baseInput)).toMatchObject({
-      status: "tail_eligible_final_merge",
-      bypassQueueLengthGuard: true,
-      queueLength: 1,
-      minQueueLength: 8,
+  it("reports no_queued_block when the queue is empty", () => {
+    expect(planMergePreflight({ queueLength: 0 })).toEqual({
+      status: "no_queued_block",
+      reason: "queue_length=0",
+      queueLength: 0,
     });
   });
 
-  it("keeps normal batching behavior when local work is pending", () => {
-    expect(
-      planMergePreflight({
-        ...baseInput,
-        pendingPoolTxs: 1n,
-      }),
-    ).toMatchObject({
-      status: "skipped_pending_local_work",
-      bypassQueueLengthGuard: false,
-    });
-    expect(
-      planMergePreflight({
-        ...baseInput,
-        mempoolTxCount: 1n,
-      }),
-    ).toMatchObject({
-      status: "skipped_pending_local_work",
-      bypassQueueLengthGuard: false,
-    });
-  });
-
-  it("does not bypass unresolved commitment or local finalization guards", () => {
-    expect(
-      planMergePreflight({
-        ...baseInput,
-        unresolvedSubmittedBlockTxHash: "aa".repeat(32),
-      }),
-    ).toMatchObject({
-      status: "skipped_unresolved_commitment",
-      bypassQueueLengthGuard: false,
-    });
-  });
-
-  it("uses the normal threshold path for batched queues", () => {
-    expect(
-      planMergePreflight({
-        ...baseInput,
-        queueLength: 8,
-      }),
-    ).toMatchObject({
-      status: "ready",
-      bypassQueueLengthGuard: false,
-    });
+  it("is ready for any non-empty queue without a minimum queue-length threshold", () => {
+    for (const queueLength of [1, 2, 7, 8, 15_000]) {
+      expect(planMergePreflight({ queueLength })).toEqual({
+        status: "ready",
+        reason: `queue_length=${queueLength.toString()}`,
+        queueLength,
+      });
+    }
   });
 
   it("classifies oldest-block DA challenge and maturity as hard checks", () => {

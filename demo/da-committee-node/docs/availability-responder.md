@@ -94,12 +94,13 @@ reported without submitting a response; timeout remains available through the
 independent challenger workflow.
 
 Answering every challenge before its response deadline is what keeps the pool
-whole: an unanswered challenge on the queue head times out and takes one DA
-bond from the pool. The Timeout also prunes the head's descendants without a
-further slash, so liability is one bond per withholding episode. A challenge
-also stalls the whole chain while it lasts: the state queue refuses every
-Append while its head is `Challenged`, until the challenge is closed, which
-sets the head to `Published`, or times out.
+whole: an unanswered challenge on a queued block times out and takes one DA
+bond from the pool. The Timeout also locks `correction_lock` (halting new
+appends) and prunes the withheld block's descendants without a further slash,
+so liability is one bond per withholding episode. While a challenge is open on
+the queue head, Merge is blocked until the challenge is closed (setting the
+head to `Published`) or times out; appends are gated only by
+`correction_lock == Idle`, not by a `Challenged` head.
 
 The committee's L1 follower supplies the retention evidence: a header's exit
 from the state queue (merged or removed) becomes its terminal record only once

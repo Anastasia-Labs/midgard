@@ -6,7 +6,7 @@ import {
   parseStateQueueAuthenticatedReplayCheckpoint,
   StateQueueRedeemer,
   type StateQueueRedeemer as StateQueueRedeemerType,
-  type StateQueueTransitionNode,
+  type StateQueueTransitionDelta,
 } from "../src/index.js";
 
 const h28 = (byte: string): string => byte.repeat(56);
@@ -25,17 +25,15 @@ const redeemer = (value: StateQueueRedeemerType) => [
     cborHex: Data.to(value, StateQueueRedeemer),
   },
 ];
-const derive = ({
+const deriveRaw = ({
   sequence,
-  previousQueue,
-  nextQueue,
+  queueDelta,
   value,
   spentInputOutRefs,
   withPolicy = true,
 }: {
   sequence: number;
-  previousQueue: readonly StateQueueTransitionNode[];
-  nextQueue: readonly StateQueueTransitionNode[];
+  queueDelta: StateQueueTransitionDelta;
   value?: StateQueueRedeemerType;
   spentInputOutRefs: readonly string[];
   withPolicy?: boolean;
@@ -145,7 +143,7 @@ const derive = ({
     lock.kind === "correction_transition" || lock.kind === "deinit"
       ? [...spentInputOutRefs, lock.consumedOutRef]
       : spentInputOutRefs;
-  const checkpoint = deriveStateQueueAuthenticatedReplayCheckpoint({
+  return deriveStateQueueAuthenticatedReplayCheckpoint({
     hubOraclePolicyId,
     stateQueuePolicyId: policy,
     transactionHash,
@@ -160,9 +158,12 @@ const derive = ({
     spentInputOutRefs: exactSpentInputOutRefs,
     referenceInputOutRefs,
     correctionLockWitness: lock,
-    previousQueue,
-    nextQueue,
+    queueDelta,
   });
+};
+
+const derive = (args: Parameters<typeof deriveRaw>[0]) => {
+  const checkpoint = deriveRaw(args);
   if (checkpoint === null) throw new Error("invalid checkpoint fixture");
   return checkpoint;
 };
@@ -195,16 +196,26 @@ const mergeRedeemer = (root: string): StateQueueRedeemerType => ({
 });
 
 describe("authenticated state-queue replay checkpoint V1", () => {
-  it("embeds exact timeout and fraud-removal terminal envelopes", () => {
-    const anchor = [
-      { headerHash: null, outRef: outRef("0") },
-      { headerHash: header1, outRef: outRef("1") },
-      { headerHash: header2, outRef: outRef("2") },
-    ];
+  it("embeds exact timeout and fraud-removal terminal envelopes using O(1) queueDelta", () => {
+    const h1Ref = outRef("1");
+    const h2Ref = outRef("2");
     const timeout = derive({
       sequence: 6,
-      previousQueue: anchor,
-      nextQueue: [anchor[0]!, { headerHash: header1, outRef: `${h32("6")}#0` }],
+      queueDelta: {
+        previousLength: 3,
+        nextLength: 2,
+        consumedNodes: [
+          { headerHash: header1, nextHeaderHash: header2, outRef: h1Ref },
+          { headerHash: header2, nextHeaderHash: null, outRef: h2Ref },
+        ],
+        producedNodes: [
+          {
+            headerHash: header1,
+            nextHeaderHash: null,
+            outRef: `${h32("6")}#0`,
+          },
+        ],
+      },
       value: {
         RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
@@ -221,12 +232,25 @@ describe("authenticated state-queue replay checkpoint V1", () => {
           },
         },
       },
-      spentInputOutRefs: [anchor[1]!.outRef, anchor[2]!.outRef],
+      spentInputOutRefs: [h1Ref, h2Ref],
     });
     const fraud = derive({
       sequence: 7,
-      previousQueue: anchor,
-      nextQueue: [anchor[0]!, { headerHash: header1, outRef: `${h32("7")}#0` }],
+      queueDelta: {
+        previousLength: 3,
+        nextLength: 2,
+        consumedNodes: [
+          { headerHash: header1, nextHeaderHash: header2, outRef: h1Ref },
+          { headerHash: header2, nextHeaderHash: null, outRef: h2Ref },
+        ],
+        producedNodes: [
+          {
+            headerHash: header1,
+            nextHeaderHash: null,
+            outRef: `${h32("7")}#0`,
+          },
+        ],
+      },
       value: {
         RemoveFraudulentBlockHeader: {
           yield_to_ref_input_index: 0n,
@@ -250,7 +274,7 @@ describe("authenticated state-queue replay checkpoint V1", () => {
           },
         },
       },
-      spentInputOutRefs: [anchor[1]!.outRef, anchor[2]!.outRef],
+      spentInputOutRefs: [h1Ref, h2Ref],
     });
     expect([timeout.checkpointKind, fraud.checkpointKind]).toEqual([
       "timeout_correction",
@@ -265,24 +289,40 @@ describe("authenticated state-queue replay checkpoint V1", () => {
   it("derives init, append, no-mint datum update, merge, and deinit", () => {
     const init = derive({
       sequence: 1,
-      previousQueue: [],
-      nextQueue: [{ headerHash: null, outRef: `${h32("1")}#0` }],
+      queueDelta: {
+        previousLength: 0,
+        nextLength: 1,
+        consumedNodes: [],
+        producedNodes: [
+          { headerHash: null, nextHeaderHash: null, outRef: `${h32("1")}#0` },
+        ],
+      },
       value: { InitV1: { output_index: 0n } },
       spentInputOutRefs: [],
     });
-    const root = init.nextQueue[0]!.outRef;
-    const beforeAppend = [
-      { headerHash: null, outRef: root },
-      { headerHash: header1, outRef: outRef("3") },
-    ];
+    const rootRef = init.queueDelta.producedNodes[0]!.outRef;
+    const h1Ref = outRef("3");
     const append = derive({
       sequence: 2,
-      previousQueue: beforeAppend,
-      nextQueue: [
-        beforeAppend[0]!,
-        { headerHash: header1, outRef: `${h32("2")}#0` },
-        { headerHash: header2, outRef: `${h32("2")}#1` },
-      ],
+      queueDelta: {
+        previousLength: 2,
+        nextLength: 3,
+        consumedNodes: [
+          { headerHash: header1, nextHeaderHash: null, outRef: h1Ref },
+        ],
+        producedNodes: [
+          {
+            headerHash: header1,
+            nextHeaderHash: header2,
+            outRef: `${h32("2")}#0`,
+          },
+          {
+            headerHash: header2,
+            nextHeaderHash: null,
+            outRef: `${h32("2")}#1`,
+          },
+        ],
+      },
       value: {
         CommitBlockHeader: {
           yield_to_ref_input_index: 0n,
@@ -292,42 +332,72 @@ describe("authenticated state-queue replay checkpoint V1", () => {
           scheduler_ref_input_index: 0n,
           active_operators_input_index: 0n,
           active_operators_redeemer_index: 0n,
-          m_confirmed_state_ref_input_index: null,
-          m_head_state_queue_node_ref_input_index: null,
         },
       },
-      spentInputOutRefs: [beforeAppend[1]!.outRef],
+      spentInputOutRefs: [h1Ref],
     });
+    const appendedH1Ref = append.queueDelta.producedNodes[0]!.outRef;
     const update = derive({
       sequence: 3,
-      previousQueue: append.nextQueue,
-      nextQueue: [
-        append.nextQueue[0]!,
-        { headerHash: header1, outRef: `${h32("3")}#0` },
-        append.nextQueue[2]!,
-      ],
-      spentInputOutRefs: [append.nextQueue[1]!.outRef],
+      queueDelta: {
+        previousLength: 3,
+        nextLength: 3,
+        consumedNodes: [
+          {
+            headerHash: header1,
+            nextHeaderHash: header2,
+            outRef: appendedH1Ref,
+          },
+        ],
+        producedNodes: [
+          {
+            headerHash: header1,
+            nextHeaderHash: header2,
+            outRef: `${h32("3")}#0`,
+          },
+        ],
+      },
+      spentInputOutRefs: [appendedH1Ref],
       withPolicy: false,
     });
+    const updatedH1Ref = update.queueDelta.producedNodes[0]!.outRef;
     const merge = derive({
       sequence: 4,
-      previousQueue: update.nextQueue,
-      nextQueue: [
-        { headerHash: null, outRef: `${h32("4")}#0` },
-        update.nextQueue[2]!,
-      ],
-      value: mergeRedeemer(update.nextQueue[0]!.outRef),
-      spentInputOutRefs: [
-        update.nextQueue[0]!.outRef,
-        update.nextQueue[1]!.outRef,
-      ],
+      queueDelta: {
+        previousLength: 3,
+        nextLength: 2,
+        consumedNodes: [
+          { headerHash: null, nextHeaderHash: header1, outRef: rootRef },
+          {
+            headerHash: header1,
+            nextHeaderHash: header2,
+            outRef: updatedH1Ref,
+          },
+        ],
+        producedNodes: [
+          {
+            headerHash: null,
+            nextHeaderHash: header2,
+            outRef: `${h32("4")}#0`,
+          },
+        ],
+      },
+      value: mergeRedeemer(rootRef),
+      spentInputOutRefs: [rootRef, updatedH1Ref],
     });
+    const mergedRootRef = merge.queueDelta.producedNodes[0]!.outRef;
     const deinit = derive({
       sequence: 5,
-      previousQueue: [merge.nextQueue[0]!],
-      nextQueue: [],
+      queueDelta: {
+        previousLength: 1,
+        nextLength: 0,
+        consumedNodes: [
+          { headerHash: null, nextHeaderHash: null, outRef: mergedRootRef },
+        ],
+        producedNodes: [],
+      },
       value: "Deinit",
-      spentInputOutRefs: [merge.nextQueue[0]!.outRef],
+      spentInputOutRefs: [mergedRootRef],
     });
     expect(
       [init, append, update, merge, deinit].map((item) => item.checkpointKind),
@@ -338,15 +408,21 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     }
   });
 
-  it("rejects forged terminal embedding and structurally extended/reordered nodes", () => {
+  it("rejects forged terminal embedding and structurally extended/reordered deltas", () => {
     const root = outRef("0");
     const checkpoint = derive({
       sequence: 1,
-      previousQueue: [
-        { headerHash: null, outRef: root },
-        { headerHash: header1, outRef: outRef("1") },
-      ],
-      nextQueue: [{ headerHash: null, outRef: `${h32("1")}#0` }],
+      queueDelta: {
+        previousLength: 2,
+        nextLength: 1,
+        consumedNodes: [
+          { headerHash: null, nextHeaderHash: header1, outRef: root },
+          { headerHash: header1, nextHeaderHash: null, outRef: outRef("1") },
+        ],
+        producedNodes: [
+          { headerHash: null, nextHeaderHash: null, outRef: `${h32("1")}#0` },
+        ],
+      },
       value: mergeRedeemer(root),
       spentInputOutRefs: [root, outRef("1")],
     });
@@ -359,13 +435,56 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     expect(
       parseStateQueueAuthenticatedReplayCheckpoint({
         ...checkpoint,
-        previousQueue: [...checkpoint.previousQueue].reverse(),
+        queueDelta: {
+          ...checkpoint.queueDelta,
+          consumedNodes: [...checkpoint.queueDelta.consumedNodes].reverse(),
+        },
       }),
     ).toBeNull();
     expect(
       parseStateQueueAuthenticatedReplayCheckpoint({
         ...checkpoint,
         trusted: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("rejects malformed non-null mint redeemer, malformed non-null terminalTransition, and self-referential datum_update", () => {
+    const node = (ref: string) => ({
+      headerHash: header1,
+      nextHeaderHash: null,
+      outRef: ref,
+    });
+    const h1Ref = outRef("1");
+    const update = derive({
+      sequence: 3,
+      queueDelta: {
+        previousLength: 2,
+        nextLength: 2,
+        consumedNodes: [node(h1Ref)],
+        producedNodes: [node(`${h32("3")}#0`)],
+      },
+      spentInputOutRefs: [h1Ref],
+      withPolicy: false,
+    });
+    for (const bad of [
+      { ...update, stateQueueMintRedeemer: { bogus: "redeemer" } },
+      { ...update, terminalTransition: { bogus: "transition" } },
+    ]) {
+      expect(parseStateQueueAuthenticatedReplayCheckpoint(bad)).toBeNull();
+    }
+    const self = node(`${h32("9")}#0`);
+    expect(
+      deriveRaw({
+        sequence: 9,
+        withPolicy: false,
+        spentInputOutRefs: [self.outRef],
+        queueDelta: {
+          previousLength: 2,
+          nextLength: 2,
+          consumedNodes: [self],
+          producedNodes: [self],
+        },
       }),
     ).toBeNull();
   });

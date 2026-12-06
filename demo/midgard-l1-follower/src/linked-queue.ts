@@ -38,9 +38,7 @@ export type LinkedQueueUnhealthyReason =
   | "duplicate_key"
   | "cycle"
   /** A live node the walk from the root never reaches. */
-  | "orphan_node"
-  /** More live nodes than the reader's cap. */
-  | "over_cap";
+  | "orphan_node";
 
 export type LinkedQueueWalk<E extends LinkedQueueEntry> = Readonly<{
   healthy: boolean;
@@ -54,21 +52,14 @@ export type LinkedQueueWalk<E extends LinkedQueueEntry> = Readonly<{
   strays: readonly string[];
 }>;
 
-export type LinkedQueueWalkOptions = Readonly<{
-  /** The most nodes (root excluded) a healthy queue may hold. */
-  maxNodes?: number;
-}>;
-
 /**
  * Walks `entries` from the single root along the links. Healthy means one
- * root, a walk that reaches every node exactly once and ends at a tail, no
- * invalid entry and, with `maxNodes`, no more nodes than the cap. Anything
- * else is unhealthy with a named reason, and the walk so far is kept so a
- * reader can still serve it.
+ * root, a walk that reaches every node exactly once and ends at a tail, and no
+ * invalid entry. Anything else is unhealthy with a named reason, and the walk
+ * so far is kept so a reader can still serve it.
  */
 export const walkLinkedQueue = <E extends LinkedQueueEntry>(
   entries: readonly E[],
-  options: LinkedQueueWalkOptions = {},
 ): LinkedQueueWalk<E> => {
   const roots = entries.filter((entry) => entry.kind === "root");
   const nodes = entries.filter((entry) => entry.kind === "node");
@@ -99,17 +90,12 @@ export const walkLinkedQueue = <E extends LinkedQueueEntry>(
       root,
       [],
     );
-  if (options.maxNodes !== undefined && nodes.length > options.maxNodes)
-    return unhealthy(
-      "over_cap",
-      `${nodes.length.toString()} live nodes; the cap is ${options.maxNodes.toString()}`,
-      root,
-      [],
-    );
   const byKey = new Map<string, E[]>();
   for (const entry of nodes) {
     const key = entry.key ?? "";
-    byKey.set(key, [...(byKey.get(key) ?? []), entry]);
+    const bucket = byKey.get(key);
+    if (bucket === undefined) byKey.set(key, [entry]);
+    else bucket.push(entry);
   }
   const walked: E[] = [];
   const seen = new Set<string>();

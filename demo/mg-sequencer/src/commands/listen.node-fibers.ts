@@ -88,6 +88,13 @@ const heldRestart = <A, E, R>(name: HeldFiber, fiber: Effect.Effect<A, E, R>) =>
   );
 
 /**
+ * Ceiling on the fiber wake-up idle timer for commit/watchdog/MPF loops so a
+ * long production `WAIT_BETWEEN_BLOCK_COMMITMENT` (15 min) never delays
+ * full-block detection, heartbeats, or watchdog checks.
+ */
+const COMMIT_FIBER_MAX_IDLE_MS = 1_000;
+
+/**
  * The scheduled background fibers `runNode` runs for the node's lifetime,
  * keyed by name. `runNodeFiberSet` adds the fibers that need its startup
  * state (the retained-payload server). The HTTP listener is
@@ -102,53 +109,60 @@ export const nodeFibers = ({
 }: {
   readonly nodeConfig: NodeConfigDep;
   readonly withMonitoring: boolean | undefined;
-}) => ({
-  settlement: heldRestart("settlement", settlementFiber),
-  writeBehind: writeBehindFiber,
-  blockCommitment: heldOnHeadChange(
-    "blockCommitment",
+}) => {
+  const commitWakeupMs = Math.min(
     nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
-    blockCommitmentFiber,
-    Duration.millis(Math.min(200, nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT)),
-  ),
-  operatorWatchdog: heldSchedule(
-    "operatorWatchdog",
-    nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
-    operatorWatchdogFiber,
-  ),
-  l1ProviderReadinessRefresher: l1ProviderReadinessRefresherFiber(
-    mkSchedule(L1_PROVIDER_EXACT_REFRESH_INTERVAL_MS),
-  ),
-  retentionSweeper: retentionSweeperFiber(
-    mkSchedule(nodeConfig.WAIT_BETWEEN_RETENTION_SWEEPS),
-  ),
-  merge: heldOnHeadChange(
-    "merge",
-    nodeConfig.WAIT_BETWEEN_MERGE_TXS,
-    mergeFiber,
-  ),
-  validationTraceDefense: validationTraceDefenseFiber(
-    mkSchedule(VALIDATION_TRACE_DEFENSE_TICK_MS),
-  ),
-  nativeMpfOwnerSupervisor: nativeMpfOwnerSupervisorFiber(
-    mkSchedule(nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT),
-  ),
-  monitorMempool: withMonitoring
-    ? monitorMempoolFiber(mkSchedule(1000))
-    : Effect.void,
-  alertSignals: withMonitoring
-    ? alertSignalsFiber(
-        mkSchedule(ALERT_SIGNALS_SAMPLE_INTERVAL_MS),
-        nodeConfig.READINESS_MAX_HEARTBEAT_AGE_MS,
-        nodeRoleWallets(nodeConfig),
-      )
-    : Effect.void,
-  txQueueProcessor: txQueueProcessorFiber(
-    mkSchedule(nodeConfig.TX_QUEUE_POLL_INTERVAL_MS),
-  ),
-  importCheck: importCheckFiber,
-  l2TxPeerForwarder: l2TxPeerForwarderFiber,
-});
+    COMMIT_FIBER_MAX_IDLE_MS,
+  );
+  return {
+    settlement: heldRestart("settlement", settlementFiber),
+    writeBehind: writeBehindFiber,
+    blockCommitment: heldOnHeadChange(
+      "blockCommitment",
+      commitWakeupMs,
+      blockCommitmentFiber,
+      Duration.millis(Math.min(200, nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT)),
+    ),
+    operatorWatchdog: heldSchedule(
+      "operatorWatchdog",
+      commitWakeupMs,
+      operatorWatchdogFiber,
+    ),
+    l1ProviderReadinessRefresher: l1ProviderReadinessRefresherFiber(
+      mkSchedule(L1_PROVIDER_EXACT_REFRESH_INTERVAL_MS),
+    ),
+    retentionSweeper: retentionSweeperFiber(
+      mkSchedule(nodeConfig.WAIT_BETWEEN_RETENTION_SWEEPS),
+    ),
+    merge: heldOnHeadChange(
+      "merge",
+      nodeConfig.WAIT_BETWEEN_MERGE_TXS,
+      mergeFiber,
+      Duration.millis(Math.min(200, nodeConfig.WAIT_BETWEEN_MERGE_TXS)),
+    ),
+    validationTraceDefense: validationTraceDefenseFiber(
+      mkSchedule(VALIDATION_TRACE_DEFENSE_TICK_MS),
+    ),
+    nativeMpfOwnerSupervisor: nativeMpfOwnerSupervisorFiber(
+      mkSchedule(commitWakeupMs),
+    ),
+    monitorMempool: withMonitoring
+      ? monitorMempoolFiber(mkSchedule(1000))
+      : Effect.void,
+    alertSignals: withMonitoring
+      ? alertSignalsFiber(
+          mkSchedule(ALERT_SIGNALS_SAMPLE_INTERVAL_MS),
+          nodeConfig.READINESS_MAX_HEARTBEAT_AGE_MS,
+          nodeRoleWallets(nodeConfig),
+        )
+      : Effect.void,
+    txQueueProcessor: txQueueProcessorFiber(
+      mkSchedule(nodeConfig.TX_QUEUE_POLL_INTERVAL_MS),
+    ),
+    importCheck: importCheckFiber,
+    l2TxPeerForwarder: l2TxPeerForwarderFiber,
+  };
+};
 
 /**
  * The startup fibers whose failure ends the process: none. HTTP acquisition

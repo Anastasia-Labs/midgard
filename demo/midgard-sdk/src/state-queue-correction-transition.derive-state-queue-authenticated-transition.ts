@@ -3,10 +3,10 @@ import {
   deriveStateQueueCorrectionTransition,
 } from "./state-queue-correction-transition.derive-state-queue-correction-transition.js";
 import {
-  canonicalNodes,
   decodeStateQueueMintRedeemer,
   outputReferenceLabel,
   parseStateQueueCorrectionLockWitness,
+  parseStateQueueTransitionDelta,
 } from "./state-queue-correction-transition.parse-state-queue-correction-lock-witness.js";
 import {
   type DeriveStateQueueAuthenticatedTransitionInput,
@@ -28,6 +28,7 @@ import {
 export const deriveStateQueueAuthenticatedTransition = (
   input: DeriveStateQueueAuthenticatedTransitionInput,
 ): StateQueueAuthenticatedTransition | null => {
+  const delta = parseStateQueueTransitionDelta(input.queueDelta);
   if (
     !HEX_28.test(input.hubOraclePolicyId) ||
     !HEX_28.test(input.stateQueuePolicyId) ||
@@ -39,8 +40,7 @@ export const deriveStateQueueAuthenticatedTransition = (
     !NATURAL.test(input.transactionIndex) ||
     !NATURAL.test(input.finalityDepth) ||
     BigInt(input.finalityDepth) === 0n ||
-    !canonicalNodes(input.previousQueue) ||
-    !canonicalNodes(input.nextQueue) ||
+    delta === null ||
     input.spentInputOutRefs.some((reference) => !OUT_REF.test(reference)) ||
     new Set(input.spentInputOutRefs).size !== input.spentInputOutRefs.length ||
     input.referenceInputOutRefs.some((reference) => !OUT_REF.test(reference)) ||
@@ -75,59 +75,36 @@ export const deriveStateQueueAuthenticatedTransition = (
   );
   if (policyIndex < 0 || redeemer === undefined) return null;
 
-  const nextByHash = new Map(
-    input.nextQueue.map((node) => [node.headerHash, node]),
-  );
-  const changed = input.previousQueue.filter(
-    (node) => nextByHash.get(node.headerHash)?.outRef !== node.outRef,
-  );
+  if (
+    delta.previousLength < 2 ||
+    delta.nextLength !== delta.previousLength - 1 ||
+    delta.consumedNodes.length !== 2 ||
+    delta.producedNodes.length !== 1
+  ) {
+    return null;
+  }
+  const [anchor, removed] = delta.consumedNodes;
+  const continuedNode = delta.producedNodes[0]!;
+  const removedHeaderHash = removed!.headerHash;
+  if (removedHeaderHash === null) return null;
   const spent = new Set(input.spentInputOutRefs);
-  const consumedQueueOutRefs = changed.map(({ outRef }) => outRef).sort();
-  const continuedQueueOutRefs = changed
-    .flatMap((node) => {
-      const next = nextByHash.get(node.headerHash);
-      return next === undefined
-        ? []
-        : [
-            {
-              headerHash: node.headerHash,
-              consumedOutRef: node.outRef,
-              producedOutRef: next.outRef,
-            },
-          ];
-    })
-    .sort((left, right) =>
-      left.consumedOutRef.localeCompare(right.consumedOutRef),
-    );
-  const removedHeaderHashes = input.previousQueue
-    .filter(
-      (node): node is Readonly<{ headerHash: string; outRef: string }> =>
-        node.headerHash !== null && !nextByHash.has(node.headerHash),
-    )
-    .map(({ headerHash }) => headerHash);
-  const previousHashes = input.previousQueue.map(
-    ({ headerHash }) => headerHash,
-  );
-  const nextHashes = input.nextQueue.map(({ headerHash }) => headerHash);
   const removalShapeIsExact =
-    changed.length === 2 &&
-    changed.every(({ outRef }) => spent.has(outRef)) &&
-    continuedQueueOutRefs.length === 1 &&
-    continuedQueueOutRefs[0]!.producedOutRef.startsWith(
-      `${input.transactionHash}#`,
-    ) &&
-    removedHeaderHashes.length === 1 &&
-    input.nextQueue.length === input.previousQueue.length - 1 &&
-    nextHashes.every(
-      (hash, index) =>
-        hash ===
-        previousHashes[
-          index < previousHashes.indexOf(removedHeaderHashes[0]!)
-            ? index
-            : index + 1
-        ],
-    );
+    spent.has(anchor!.outRef) &&
+    spent.has(removed!.outRef) &&
+    continuedNode.headerHash === anchor!.headerHash &&
+    continuedNode.nextHeaderHash === removed!.nextHeaderHash &&
+    continuedNode.outRef.startsWith(`${input.transactionHash}#`);
   if (!removalShapeIsExact) return null;
+
+  const consumedQueueOutRefs = [anchor!.outRef, removed!.outRef].sort();
+  const continuedQueueOutRefs = [
+    {
+      headerHash: anchor!.headerHash,
+      consumedOutRef: anchor!.outRef,
+      producedOutRef: continuedNode.outRef,
+    },
+  ];
+  const removedHeaderHashes = [removedHeaderHash];
 
   let transitionKind: StateQueueAuthenticatedTransitionKind;
   let correctionTransition: StateQueueCorrectionTransition | null = null;
@@ -137,44 +114,36 @@ export const deriveStateQueueAuthenticatedTransition = (
     transitionKind = "timeout_correction";
   } else if ("MergeToConfirmedStateV1" in decoded) {
     const merge = decoded.MergeToConfirmedStateV1;
-    const continued = continuedQueueOutRefs[0]!;
     if (
-      removedHeaderHashes[0] !== input.previousQueue[1]?.headerHash ||
-      merge.header_node_key !== removedHeaderHashes[0] ||
-      continued.headerHash !== null ||
+      anchor!.headerHash !== null ||
+      merge.header_node_key !== removed!.headerHash ||
       outputReferenceLabel(merge.confirmed_state_input_outref) !==
-        continued.consumedOutRef ||
+        anchor!.outRef ||
       `${input.transactionHash}#${merge.confirmed_state_output_index.toString()}` !==
-        continued.producedOutRef
+        continuedNode.outRef
     ) {
       return null;
     }
     transitionKind = "merge";
   } else if ("RemoveFraudulentBlockHeader" in decoded) {
     const removal = decoded.RemoveFraudulentBlockHeader;
-    const removedIndex = previousHashes.indexOf(removedHeaderHashes[0]!);
-    const continued = continuedQueueOutRefs[0]!;
     const exactApproach =
       "RemoveLastFraudulentBlock" in removal.block_removal_approach
-        ? removedHeaderHashes[0] === removal.fraudulent_blocks_header_hash &&
-          removedIndex === previousHashes.length - 1 &&
-          continued.headerHash === previousHashes[removedIndex - 1] &&
+        ? removed!.headerHash === removal.fraudulent_blocks_header_hash &&
+          removed!.nextHeaderHash === null &&
           outputReferenceLabel(
             removal.block_removal_approach.RemoveLastFraudulentBlock
               .anchor_element_input_outref,
-          ) === continued.consumedOutRef &&
+          ) === anchor!.outRef &&
           `${input.transactionHash}#${removal.block_removal_approach.RemoveLastFraudulentBlock.anchor_element_output_index.toString()}` ===
-            continued.producedOutRef
-        : continued.headerHash === removal.fraudulent_blocks_header_hash &&
-          removedIndex > 1 &&
-          previousHashes[removedIndex - 1] ===
-            removal.fraudulent_blocks_header_hash &&
+            continuedNode.outRef
+        : anchor!.headerHash === removal.fraudulent_blocks_header_hash &&
           outputReferenceLabel(
             removal.block_removal_approach.RemoveFraudulentBlocksLink
               .fraudulent_node_input_outref,
-          ) === continued.consumedOutRef &&
+          ) === anchor!.outRef &&
           `${input.transactionHash}#${removal.block_removal_approach.RemoveFraudulentBlocksLink.fraudulent_node_output_index.toString()}` ===
-            continued.producedOutRef;
+            continuedNode.outRef;
     if (!exactApproach) return null;
     transitionKind = "fraud_removal";
   } else {
@@ -194,8 +163,7 @@ export const deriveStateQueueAuthenticatedTransition = (
     finalityDepth: input.finalityDepth,
     transitionKind,
     stateQueueMintRedeemer: redeemer,
-    previousQueue: input.previousQueue,
-    nextQueue: input.nextQueue,
+    queueDelta: delta,
     consumedQueueOutRefs,
     continuedQueueOutRefs,
     removedHeaderHashes,

@@ -5,9 +5,6 @@
 import type { TrackedSet } from "@al-ft/midgard-l1-follower";
 import { getAddressDetails } from "@lucid-evolution/lucid";
 
-/** The most nodes (root excluded) a healthy landed queue may hold. */
-export const STATE_QUEUE_MAX_NODES = 10_000;
-
 export type StateQueueProjectionConfig = Readonly<{
   /** The state-queue spending address, as raw address bytes (hex). */
   address: string;

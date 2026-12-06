@@ -73,22 +73,7 @@ const makeCommitActiveOperatorRedeemer = ({
       ActiveOperatorSpendRedeemer,
     )) satisfies BuildTxWithRedeemer;
 
-export const submitCommitHeaderTx = async ({
-  emulator,
-  lucid,
-  contracts,
-  anchor,
-  header,
-  operator,
-  scheduler,
-  hubOracle,
-  correctionLock,
-  commitYield,
-  activeOperatorInput,
-  headerNodeLovelace,
-  validTo = header.endTime + 1n,
-  blockTime,
-}: {
+export type CommitHeaderTxArgs = {
   readonly emulator: Emulator;
   readonly lucid: Awaited<ReturnType<typeof Lucid>>;
   readonly contracts: StateQueueTestContracts;
@@ -105,10 +90,23 @@ export const submitCommitHeaderTx = async ({
   readonly validTo?: bigint;
   /** The node's `block_time`; the builder defaults it to `validTo - 1`. */
   readonly blockTime?: bigint;
-}): Promise<{
-  readonly block: StateQueueUTxO;
-  readonly activeOperatorInput: UTxO;
-}> => {
+};
+
+export const buildCompletedCommitHeaderTx = async ({
+  lucid,
+  contracts,
+  anchor,
+  header,
+  operator,
+  scheduler,
+  hubOracle,
+  correctionLock,
+  commitYield,
+  activeOperatorInput,
+  headerNodeLovelace,
+  validTo = header.endTime + 1n,
+  blockTime,
+}: Omit<CommitHeaderTxArgs, "emulator">) => {
   const orderedStateQueue = await Effect.runPromise(
     fetchSortedStateQueueUTxOsProgram(lucid, {
       stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
@@ -123,10 +121,6 @@ export const submitCommitHeaderTx = async ({
   ) {
     throw new Error("Commit helper received a stale state-queue tail");
   }
-  const confirmedStateRefInput =
-    orderedStateQueue.length === 1 ? undefined : orderedStateQueue[0]!.utxo;
-  const headStateQueueNodeRefInput =
-    orderedStateQueue.length <= 2 ? undefined : orderedStateQueue[1]!.utxo;
   const continuedActiveOperatorDatum = Data.void();
   const validityStartSlot = lucid.currentSlot() + 1;
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
@@ -153,8 +147,6 @@ export const submitCommitHeaderTx = async ({
           datum: "Idle",
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
-        confirmedStateRefInput,
-        headStateQueueNodeRefInput,
         additionalRefInputs: [hubOracle],
         activeOperatorInput,
         validFrom: BigInt(lucid.slotToUnixTime(validityStartSlot)),
@@ -184,7 +176,21 @@ export const submitCommitHeaderTx = async ({
       },
     ),
   );
-  const commitUnsigned = await commitTx.complete({ localUPLCEval: true });
+  return {
+    headerHash,
+    tx: await commitTx.complete({ localUPLCEval: true }),
+  };
+};
+
+export const submitCommitHeaderTx = async (
+  args: CommitHeaderTxArgs,
+): Promise<{
+  readonly block: StateQueueUTxO;
+  readonly activeOperatorInput: UTxO;
+}> => {
+  const { emulator, lucid, contracts } = args;
+  const { headerHash, tx: commitUnsigned } =
+    await buildCompletedCommitHeaderTx(args);
   emulator.awaitSlot(1);
   const commitSigned = await commitUnsigned.sign.withWallet().complete();
   await lucid.awaitTx(await commitSigned.submit());

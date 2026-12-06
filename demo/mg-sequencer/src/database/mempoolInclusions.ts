@@ -105,6 +105,29 @@ export const countPending = (
     sqlErrorToDatabaseError(tableName, "Failed to count the pending rows"),
   );
 
+/** Pending (unmarked) row count and total raw CBOR byte size in one scan. */
+export const pendingSummary = (
+  tableName: PendingTable,
+): Effect.Effect<
+  Readonly<{ count: bigint; totalBytes: number }>,
+  DatabaseError,
+  Database
+> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ count: string; total_bytes: string }>`
+      SELECT COUNT(*) AS count,
+        COALESCE(SUM(octet_length(${sql(Tx.Columns.TX)})), 0) AS total_bytes
+      FROM ${sql(tableName)}
+      WHERE ${sql(INCLUDED_BY)} IS NULL`;
+    return {
+      count: BigInt(rows[0]!.count),
+      totalBytes: Number(rows[0]!.total_bytes),
+    };
+  }).pipe(
+    sqlErrorToDatabaseError(tableName, "Failed to summarize pending rows"),
+  );
+
 /** Marks the rows `txIds` (in either table) as included by `headerHash`. */
 export const markIncluded = (
   headerHash: string | Buffer,

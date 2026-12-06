@@ -194,6 +194,45 @@ export class OperatorSetChain {
     );
   }
 
+  correctionLock(datum: SDK.CorrectionLockDatum): SimOutput {
+    if (this.fixture.config.correctionLock === undefined)
+      throw new Error("no correctionLock contract configured");
+    return beaconed(
+      this.fixture.config.correctionLock,
+      SDK.CORRECTION_LOCK_ASSET_NAME,
+      Data.to<SDK.CorrectionLockDatum>(datum, SDK.CorrectionLockDatum),
+    );
+  }
+
+  liveCorrectionLock(live: readonly SimUtxo[]): SimUtxo | undefined {
+    const lock = this.fixture.config.correctionLock;
+    if (lock === undefined) return undefined;
+    const addr = Buffer.from(lock.address, "hex");
+    return live.find(
+      (utxo) =>
+        utxo.output.address.equals(addr) &&
+        utxo.output.assets
+          ?.get(lock.policyId)
+          ?.has(SDK.CORRECTION_LOCK_ASSET_NAME) === true,
+    );
+  }
+
+  setCorrectionLock(
+    live: readonly SimUtxo[],
+    datum: SDK.CorrectionLockDatum,
+    funding?: OutRef,
+  ): TxParts {
+    const current = this.liveCorrectionLock(live);
+    const input = current?.outRef ?? funding;
+    if (input === undefined)
+      throw new Error("no live correctionLock and no funding input");
+    return {
+      inputs: [input],
+      outputs: [this.correctionLock(datum)],
+      mint: [],
+    };
+  }
+
   /** The deployment: three empty lists, the scheduler and the hub oracle. */
   genesis(funding: OutRef): TxParts {
     return {

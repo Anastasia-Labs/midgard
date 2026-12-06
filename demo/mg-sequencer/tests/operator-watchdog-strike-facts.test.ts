@@ -84,35 +84,109 @@ const queue = (
   }) as unknown as LandedStateQueue;
 
 describe("state-queue strike facts", () => {
-  it("has no commit time and no closed fence for a root-only queue", () => {
+  it("has no commit time and leaves appends open for a root-only queue", () => {
     expect(stateQueueStrikeFactsOf(queue([]))).toEqual({
       tailBlockTimeMs: null,
-      appendFenceClosesAtMs: null,
+      appendHalted: false,
     });
   });
 
-  it("leaves the append fence open for unchallenged pre-committed nodes", () => {
+  it("leaves commits open for unchallenged or Challenged nodes when correction_lock is Idle", () => {
     expect(
       stateQueueStrikeFactsOf(
         queue([element(5_000n, null), element(9_000n, null)]),
       ),
-    ).toEqual({ tailBlockTimeMs: 9_000n, appendFenceClosesAtMs: null });
-  });
-
-  it("closes the fence for good on a challenged or fraud-proven head", () => {
-    for (const head of [
-      element(5_000n, CHALLENGED),
-      element(5_000n, null, "ef".repeat(32)),
-    ])
-      expect(
-        stateQueueStrikeFactsOf(queue([head, element(9_000n, null)])),
-      ).toEqual({ tailBlockTimeMs: 9_000n, appendFenceClosesAtMs: 0n });
-    // A challenged node behind the head leaves appends to the head's fence.
+    ).toEqual({ tailBlockTimeMs: 9_000n, appendHalted: false });
+    // A Challenged head or non-head no longer blocks commits on-chain.
+    expect(
+      stateQueueStrikeFactsOf(
+        queue([element(5_000n, CHALLENGED), element(9_000n, null)]),
+      ),
+    ).toEqual({ tailBlockTimeMs: 9_000n, appendHalted: false });
     expect(
       stateQueueStrikeFactsOf(
         queue([element(5_000n, null), element(9_000n, CHALLENGED)]),
       ),
-    ).toEqual({ tailBlockTimeMs: 9_000n, appendFenceClosesAtMs: null });
+    ).toEqual({ tailBlockTimeMs: 9_000n, appendHalted: false });
+    const idleLock = {
+      datum: "Idle",
+    } as unknown as SDK.CorrectionLockUTxO;
+    expect(
+      stateQueueStrikeFactsOf(queue([element(5_000n, CHALLENGED)]), idleLock),
+    ).toEqual({ tailBlockTimeMs: 5_000n, appendHalted: false });
+  });
+
+  it("halts strikes on proven fraud anywhere in the queue or a locked correction_lock", () => {
+    // Fraud on head halts strikes.
+    expect(
+      stateQueueStrikeFactsOf(
+        queue([element(5_000n, null, "ef".repeat(32)), element(9_000n, null)]),
+      ),
+    ).toEqual({ tailBlockTimeMs: 9_000n, appendHalted: true });
+    // Fraud on a non-head node also halts strikes (honest operators stop appending).
+    expect(
+      stateQueueStrikeFactsOf(
+        queue([element(5_000n, null), element(9_000n, null, "ef".repeat(32))]),
+      ),
+    ).toEqual({ tailBlockTimeMs: 9_000n, appendHalted: true });
+    // A locked correction_lock blocks commits on-chain and holds strikes.
+    const locked = {
+      datum: {
+        Locked: {
+          target_header_hash: "ab".repeat(28),
+          correction_identity: {
+            FraudProof: { fraud_proof_asset_name: "cd".repeat(32) },
+          },
+        },
+      },
+    } as unknown as SDK.CorrectionLockUTxO;
+    expect(
+      stateQueueStrikeFactsOf(queue([element(5_000n, null)]), locked),
+    ).toEqual({ tailBlockTimeMs: 5_000n, appendHalted: true });
+  });
+
+  it("reads strike facts from O(1) LandedStateQueueBoundary inputs", () => {
+    const root = element(null, null);
+    const tail = element(12_000n, null);
+    const boundary = (hasProvenFraud: boolean) =>
+      ({
+        view: {
+          generation: 1,
+          point: { slot: 1, hash: Buffer.alloc(32) },
+          height: 1,
+        },
+        healthy: true,
+        reason: null,
+        detail: null,
+        blockCount: 2,
+        policyOutputCount: 3,
+        root,
+        head: element(5_000n, CHALLENGED),
+        tail,
+        hasProvenFraud,
+      }) as Parameters<typeof stateQueueStrikeFactsOf>[0];
+    expect(
+      stateQueueStrikeFactsOf(boundary(false), {
+        datum: "Idle",
+      } as unknown as SDK.CorrectionLockUTxO),
+    ).toEqual({ tailBlockTimeMs: 12_000n, appendHalted: false });
+    expect(
+      stateQueueStrikeFactsOf(boundary(true), {
+        datum: "Idle",
+      } as unknown as SDK.CorrectionLockUTxO),
+    ).toEqual({ tailBlockTimeMs: 12_000n, appendHalted: true });
+    expect(
+      stateQueueStrikeFactsOf(boundary(false), {
+        datum: {
+          Locked: {
+            target_header_hash: "ab".repeat(28),
+            correction_identity: {
+              FraudProof: { fraud_proof_asset_name: "cd".repeat(32) },
+            },
+          },
+        },
+      } as unknown as SDK.CorrectionLockUTxO),
+    ).toEqual({ tailBlockTimeMs: 12_000n, appendHalted: true });
   });
 
   it("reads nothing from an unhealthy queue", () => {

@@ -158,7 +158,7 @@ describe.each(["sqlite", "postgres"] as const)(
                 ...(read.kind === "ok"
                   ? {
                       healthy: read.queue.healthy,
-                      nodes: read.queue.nodes.length,
+                      nodes: read.queue.blockCount,
                       policyOutputs: read.queue.policyOutputCount,
                     }
                   : {}),

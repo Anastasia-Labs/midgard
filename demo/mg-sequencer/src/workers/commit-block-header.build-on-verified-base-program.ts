@@ -368,7 +368,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     }).pipe(Effect.provideService(Lucid, lucidForEventPlan));
     if (eventPlan.kind === "clock_hold") {
       yield* Effect.logInfo(
-        `Commit clock cannot clear the selected scheduler or append fence: ${eventPlan.clockFit.reason}`,
+        `Commit clock cannot clear the selected scheduler window: ${eventPlan.clockFit.reason}`,
       );
       return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
     }

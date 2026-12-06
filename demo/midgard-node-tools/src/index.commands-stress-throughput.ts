@@ -183,7 +183,7 @@ export const registerStressThroughputCommand = (program: Command): void => {
     .option(
       "--commit-observation-timeout-ms <ms>",
       "Per-transfer background timeout for observing committed status",
-      "600000",
+      "1200000",
     )
     .option(
       "--finality-observer-max-concurrent-requests <count>",

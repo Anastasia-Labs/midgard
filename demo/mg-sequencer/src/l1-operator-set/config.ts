@@ -7,9 +7,6 @@ import type { TrackedSet } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { getAddressDetails } from "@lucid-evolution/lucid";
 
-/** The most nodes (root excluded) a healthy active or registered list holds. */
-export const OPERATOR_LIST_MAX_NODES = 10_000;
-
 export type OperatorSetContract = Readonly<{
   /** The spending address, as raw address bytes (hex). */
   address: string;
@@ -31,6 +28,7 @@ export type OperatorSetConfig = Readonly<{
   retired: OperatorListContract;
   scheduler: OperatorSetContract;
   hubOracle: OperatorSetContract;
+  correctionLock?: OperatorSetContract;
 }>;
 
 type Validator = Readonly<{ spendingScriptAddress: string; policyId: string }>;
@@ -50,6 +48,7 @@ export const operatorSetConfig = (
     retiredOperators: Validator;
     scheduler: Validator;
     hubOracle: Validator;
+    correctionLock?: Readonly<{ spendingScriptAddress: string }>;
   }>,
 ): OperatorSetConfig => ({
   registered: {
@@ -69,6 +68,14 @@ export const operatorSetConfig = (
   },
   scheduler: contractOf(contracts.scheduler),
   hubOracle: contractOf(contracts.hubOracle),
+  ...(contracts.correctionLock === undefined
+    ? {}
+    : {
+        correctionLock: contractOf({
+          spendingScriptAddress: contracts.correctionLock.spendingScriptAddress,
+          policyId: contracts.hubOracle.policyId,
+        }),
+      }),
 });
 
 const contracts = (config: OperatorSetConfig) => [
@@ -77,6 +84,7 @@ const contracts = (config: OperatorSetConfig) => [
   config.retired,
   config.scheduler,
   config.hubOracle,
+  ...(config.correctionLock === undefined ? [] : [config.correctionLock]),
 ];
 
 /**

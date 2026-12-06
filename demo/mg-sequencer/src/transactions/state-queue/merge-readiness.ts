@@ -19,11 +19,7 @@ export const MERGE_MATURITY_DELAY_BUFFER_MS = 20_000;
 
 export type MergeReadinessStatus =
   | "ready"
-  | "tail_eligible_final_merge"
   | "no_queued_block"
-  | "skipped_unresolved_commitment"
-  | "skipped_below_min_queue_length"
-  | "skipped_pending_local_work"
   | "skipped_oldest_block_challenged"
   | "skipped_oldest_block_proven_fraud"
   | "skipped_oldest_block_event_orphaned"
@@ -34,87 +30,28 @@ export type MergeReadinessStatus =
 
 export type MergePreflightInput = {
   readonly queueLength: number;
-  readonly minQueueLength: number;
-  readonly unresolvedSubmittedBlockTxHash: string;
-  readonly pendingPoolTxs: bigint;
-  readonly mempoolTxCount: bigint;
 };
 
 export type MergePreflightDecision = {
-  readonly status: Exclude<
-    MergeReadinessStatus,
-    | "skipped_oldest_block_challenged"
-    | "skipped_oldest_block_proven_fraud"
-    | "skipped_oldest_block_event_orphaned"
-    | "skipped_oldest_block_not_mature"
-    | "skipped_merge_candidate_changed"
-    | "skipped_own_merge_in_flight"
-  >;
+  readonly status: "ready" | "no_queued_block";
   readonly reason: string;
   readonly queueLength: number;
-  readonly minQueueLength: number;
-  readonly bypassQueueLengthGuard: boolean;
 };
-
-const formatIdleReason = (input: MergePreflightInput): string =>
-  `queue_length=${input.queueLength.toString()},min_queue_length=${input.minQueueLength.toString()},pending_pool_txs=${input.pendingPoolTxs.toString()},mempool_tx_count=${input.mempoolTxCount.toString()}`;
 
 export const planMergePreflight = (
   input: MergePreflightInput,
 ): MergePreflightDecision => {
-  if (input.unresolvedSubmittedBlockTxHash !== "") {
-    return {
-      status: "skipped_unresolved_commitment",
-      reason: `submitted_tx=${input.unresolvedSubmittedBlockTxHash}`,
-      queueLength: input.queueLength,
-      minQueueLength: input.minQueueLength,
-      bypassQueueLengthGuard: false,
-    };
-  }
   if (input.queueLength <= 0) {
     return {
       status: "no_queued_block",
       reason: `queue_length=${input.queueLength.toString()}`,
       queueLength: input.queueLength,
-      minQueueLength: input.minQueueLength,
-      bypassQueueLengthGuard: false,
-    };
-  }
-  if (input.queueLength >= input.minQueueLength) {
-    return {
-      status: "ready",
-      reason: formatIdleReason(input),
-      queueLength: input.queueLength,
-      minQueueLength: input.minQueueLength,
-      bypassQueueLengthGuard: false,
-    };
-  }
-
-  const localWorkCount = input.pendingPoolTxs + input.mempoolTxCount;
-  if (input.queueLength === 1 && localWorkCount === 0n) {
-    return {
-      status: "tail_eligible_final_merge",
-      reason: `final_tail_below_min_queue_length,${formatIdleReason(input)}`,
-      queueLength: input.queueLength,
-      minQueueLength: input.minQueueLength,
-      bypassQueueLengthGuard: true,
-    };
-  }
-  if (input.queueLength === 1) {
-    return {
-      status: "skipped_pending_local_work",
-      reason: `final_tail_waiting_for_local_work,${formatIdleReason(input)}`,
-      queueLength: input.queueLength,
-      minQueueLength: input.minQueueLength,
-      bypassQueueLengthGuard: false,
     };
   }
   return {
-    status: "skipped_below_min_queue_length",
-    reason: formatIdleReason(input),
+    status: "ready",
+    reason: `queue_length=${input.queueLength.toString()}`,
     queueLength: input.queueLength,
-    minQueueLength: input.minQueueLength,
-    bypassQueueLengthGuard: false,
   };
 };
 

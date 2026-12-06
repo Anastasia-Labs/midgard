@@ -73,19 +73,6 @@ export const buildCommitBlockHeaderTxProgram = ({
         }),
       );
     }
-    const queueIsEmpty = latestBlock.datum.key === "Empty";
-    if (
-      queueIsEmpty !== (witness.confirmedStateRefInput === undefined) ||
-      (queueIsEmpty && witness.headStateQueueNodeRefInput !== undefined)
-    ) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message:
-            "Refusing to build a commit transaction without the canonical root/head append-fence witnesses",
-          cause: `queue_empty=${String(queueIsEmpty)},confirmed_state_ref=${String(witness.confirmedStateRefInput !== undefined)},head_ref=${String(witness.headStateQueueNodeRefInput !== undefined)}`,
-        }),
-      );
-    }
     const blockTime = commitBlockTimeOfValidTo(validTo);
     if (!isCommitValidityInterval({ validFrom, validTo })) {
       return yield* Effect.fail(

@@ -18,7 +18,11 @@ import {
   HeaderTransitionCommitmentsError,
   validateHeaderTransitionCommitmentsProgram,
 } from "./ledger-state.js";
-import { LinkedListError, LinkedListNodeView } from "./linked-list.js";
+import {
+  LinkedListError,
+  LinkedListNodeView,
+  STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
+} from "./linked-list.js";
 import { StateQueueError } from "./state-queue.build-state-queue-removal-tx.js";
 import {
   findLinkStateQueueUTxO,
@@ -30,7 +34,10 @@ import {
   utxosToStateQueueUTxOs,
   utxoToStateQueueUTxO,
 } from "./state-queue.emulator-state-queue-commit-block-header-params.js";
-import { type StateQueueUTxO } from "./state-queue.state-queue-redeemer-schema.js";
+import {
+  STATE_QUEUE_ROOT_ASSET_NAME,
+  type StateQueueUTxO,
+} from "./state-queue.state-queue-redeemer-schema.js";
 
 /**
  * Builds the canonical V1 state-queue header and linked-list update. It
@@ -203,9 +210,21 @@ export const fetchConfirmedStateAndItsLinkProgram = (
   StateQueueError | LucidError | LinkedListError
 > =>
   Effect.gen(function* () {
-    const allUTxOs = yield* fetchUnsortedStateQueueUTxOsProgram(lucid, config);
+    const rootUnit = config.stateQueuePolicyId + STATE_QUEUE_ROOT_ASSET_NAME;
+    const rootRaw = yield* Effect.tryPromise({
+      try: () => lucid.utxosAtWithUnit(config.stateQueueAddress, rootUnit),
+      catch: (e) =>
+        new LucidError({
+          message: `Failed to fetch state queue root UTxO at: ${config.stateQueueAddress}`,
+          cause: e,
+        }),
+    });
+    const rootUTxOs = yield* utxosToStateQueueUTxOs(
+      rootRaw,
+      config.stateQueuePolicyId,
+    );
     const filteredForConfirmedState = yield* Effect.allSuccesses(
-      allUTxOs.map((u) =>
+      rootUTxOs.map((u) =>
         Effect.gen(function* () {
           const dataAndLink = yield* getConfirmedStateFromStateQueueDatum(
             u.datum,
@@ -217,18 +236,7 @@ export const fetchConfirmedStateAndItsLinkProgram = (
         }),
       ),
     );
-    if (filteredForConfirmedState.length === 1) {
-      const { utxo: confirmedStateUTxO, link: confirmedStatesLink } =
-        filteredForConfirmedState[0];
-      const linkUTxO = yield* findLinkStateQueueUTxO(
-        confirmedStatesLink,
-        allUTxOs,
-      );
-      return {
-        confirmed: confirmedStateUTxO,
-        link: linkUTxO,
-      };
-    } else {
+    if (filteredForConfirmedState.length !== 1) {
       return yield* Effect.fail(
         new StateQueueError({
           message: "Failed to fetch confirmed state and its link",
@@ -236,6 +244,40 @@ export const fetchConfirmedStateAndItsLinkProgram = (
         }),
       );
     }
+    const { utxo: confirmedStateUTxO, link: confirmedStatesLink } =
+      filteredForConfirmedState[0]!;
+    if (confirmedStatesLink === "Empty") {
+      return yield* Effect.fail(
+        new LinkedListError({
+          message: "Failed to find link state queue UTxO",
+          cause: `Given link is "Empty"`,
+        }),
+      );
+    }
+    const headUnit =
+      config.stateQueuePolicyId +
+      STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
+      confirmedStatesLink.Key.key;
+    const headRaw = yield* Effect.tryPromise({
+      try: () => lucid.utxosAtWithUnit(config.stateQueueAddress, headUnit),
+      catch: (e) =>
+        new LucidError({
+          message: `Failed to fetch linked state queue UTxO at: ${config.stateQueueAddress}`,
+          cause: e,
+        }),
+    });
+    const headUTxOs = yield* utxosToStateQueueUTxOs(
+      headRaw,
+      config.stateQueuePolicyId,
+    );
+    const linkUTxO = yield* findLinkStateQueueUTxO(
+      confirmedStatesLink,
+      headUTxOs,
+    );
+    return {
+      confirmed: confirmedStateUTxO,
+      link: linkUTxO,
+    };
   });
 
 export const fetchLatestCommittedBlockProgram = (

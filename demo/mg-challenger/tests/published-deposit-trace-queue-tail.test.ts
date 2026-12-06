@@ -144,16 +144,13 @@ describe("a trace commit on its parent's append point", () => {
   it("commits again on the root when its parent merges under a refused commit", async () => {
     const outputs = [rootOutput(older, parent), nodeOutput(parent, null)];
     const queue = traceQueue(outputs);
-    const anchors: { anchor: string; head: string | undefined }[] = [];
+    const anchors: string[] = [];
     const stages: string[] = [];
     const merged = rootOutput(parent, null);
     const txHash = await queue.commitAfterParent(
       block,
-      async (anchor, head) => {
-        anchors.push({
-          anchor: outRef(anchor),
-          head: head === undefined ? undefined : outRef(head),
-        });
+      async (anchor) => {
+        anchors.push(outRef(anchor));
         if (anchors.length > 1) return "77".repeat(32);
         // Our node merges the parent between the read and the submission.
         outputs.splice(0, outputs.length, merged);
@@ -165,11 +162,8 @@ describe("a trace commit on its parent's append point", () => {
       (name) => stages.push(name),
     );
     expect(txHash).toBe("77".repeat(32));
-    expect(anchors).toEqual([
-      { anchor: anchors[0]!.anchor, head: anchors[0]!.anchor },
-      { anchor: outRef(merged), head: undefined },
-    ]);
-    expect(anchors[0]!.anchor).not.toBe(outRef(merged));
+    expect(anchors).toEqual([anchors[0]!, outRef(merged)]);
+    expect(anchors[0]).not.toBe(outRef(merged));
     expect(stages.join("\n")).toContain("refused on spent anchor");
   });
 
@@ -179,9 +173,8 @@ describe("a trace commit on its parent's append point", () => {
     const anchors: string[] = [];
     await queue.commitAfterParent(
       block,
-      async (anchor, head) => {
+      async (anchor) => {
         anchors.push(outRef(anchor));
-        expect(head).toBeUndefined();
         return "77".repeat(32);
       },
       () => undefined,

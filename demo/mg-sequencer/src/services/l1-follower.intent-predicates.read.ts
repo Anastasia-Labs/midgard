@@ -17,7 +17,7 @@ import {
 import type { OperatorSetConfig } from "../l1-operator-set/config.js";
 import type { OperatorSet } from "../l1-operator-set/set.js";
 import type {
-  LandedStateQueue,
+  LandedStateQueueBoundary,
   StateQueueProjectionConfig,
 } from "../l1-state-queue/index.js";
 
@@ -38,7 +38,7 @@ export type Read = Readonly<{
   view: View;
   state: IntentState;
   deps: NodeFamilyPredicateDeps;
-  queue: () => Promise<LandedStateQueue>;
+  queue: () => Promise<LandedStateQueueBoundary>;
   operators: () => Promise<OperatorSet>;
 }>;
 

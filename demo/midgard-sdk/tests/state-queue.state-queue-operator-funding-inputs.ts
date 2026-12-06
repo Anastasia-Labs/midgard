@@ -159,7 +159,9 @@ export type StateQueueTestContracts = {
   readonly daVerifier: WithdrawalValidator;
   readonly stateQueue: AuthenticatedValidator;
   readonly commitYield: SdkSpendingValidator;
+  readonly mergeYield: SdkSpendingValidator;
   readonly fraudRemovalYield: SdkSpendingValidator;
+  readonly availabilityChallenge: AuthenticatedValidator;
   readonly scheduler: AuthenticatedValidator;
   readonly activeOperators: AuthenticatedValidator;
   readonly retiredOperators: AuthenticatedValidator;

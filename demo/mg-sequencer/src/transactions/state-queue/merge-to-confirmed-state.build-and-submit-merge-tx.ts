@@ -38,9 +38,9 @@ import {
   registerMergeNoInlineSubmitDueWork,
 } from "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
 import {
+  type CanonicalMergeCandidateReadiness,
   failMergeWithCode,
   fetchCanonicalMergeCandidateReadiness,
-  getStateQueueLength,
   mergeSemanticSkipResult,
   type MergeTxResult,
   preflightDecodeBlockTxs,
@@ -56,6 +56,16 @@ import {
   requireMergeWalletInputs,
 } from "./merge-to-confirmed-state.merge-wallet.js";
 
+export type BuildAndSubmitMergeOptions = MergeOptions & {
+  /** Pre-fetched candidate from the merge fiber, avoiding a redundant L1 read. */
+  readonly candidate?: Extract<
+    CanonicalMergeCandidateReadiness,
+    { readonly status: "candidate" }
+  >;
+  /** True when the caller already verified the local submit-ledger gate for `candidate`. */
+  readonly localLedgerGateReady?: boolean;
+};
+
 /**
  * Build and submit the merge transaction.
  *
@@ -66,7 +76,7 @@ export const buildAndSubmitMergeTx = (
   lucid: LucidEvolution,
   fetchConfig: SDK.StateQueueFetchConfig,
   contracts: SDK.MidgardValidators,
-  options?: MergeOptions,
+  options?: BuildAndSubmitMergeOptions,
 ): Effect.Effect<
   MergeTxResult,
   | SDK.CmlDeserializationError
@@ -85,43 +95,23 @@ export const buildAndSubmitMergeTx = (
   Effect.gen(function* () {
     const mergeStartedAt = Date.now();
     const globals = yield* Globals;
-    const nodeConfig = yield* NodeConfig;
     // The plan opens before the merge's first L1 read.
     const plan = yield* openPlan;
-    const currentStateQueueLength = yield* getStateQueueLength(fetchConfig);
-    const minQueueLengthForMerging = nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING;
-    if (currentStateQueueLength <= 0) {
-      return {
-        status: "no_queued_block",
-        reason: `queue_length=${currentStateQueueLength.toString()}`,
-        queueLength: currentStateQueueLength,
-        minQueueLength: minQueueLengthForMerging,
-      } satisfies MergeTxResult;
-    }
-    // Avoid a merge tx if the queue is too short (performing a merge with such
-    // conditions has a chance of wasting the work done for root computations).
-    if (
-      !options?.bypassQueueLengthGuard &&
-      currentStateQueueLength < minQueueLengthForMerging
-    ) {
-      return {
-        status: "skipped_below_min_queue_length",
-        reason: `queue_length=${currentStateQueueLength.toString()},min_queue_length=${minQueueLengthForMerging.toString()}`,
-        queueLength: currentStateQueueLength,
-        minQueueLength: minQueueLengthForMerging,
-      } satisfies MergeTxResult;
-    }
-
     yield* Effect.logInfo("🔸 Merging of oldest block started.");
 
-    yield* Effect.logInfo(
-      "🔸 Fetching confirmed state and the first block in queue from L1...",
-    );
-    const candidate = yield* fetchCanonicalMergeCandidateReadiness(
-      lucid,
-      fetchConfig,
-      contracts,
-    );
+    const candidate: CanonicalMergeCandidateReadiness =
+      options?.candidate !== undefined
+        ? options.candidate
+        : yield* Effect.zipRight(
+            Effect.logInfo(
+              "🔸 Fetching confirmed state and the first block in queue from L1...",
+            ),
+            fetchCanonicalMergeCandidateReadiness(
+              lucid,
+              fetchConfig,
+              contracts,
+            ),
+          );
     if (candidate.status === "candidate") {
       const {
         confirmedUTxO,
@@ -208,22 +198,23 @@ export const buildAndSubmitMergeTx = (
       );
       yield* Effect.logInfo("🔸 Building merge transaction...");
 
-      const localLedgerGate = yield* captureMergeLocalLedgerGate({
-        lucid,
-        validFromUnixTime: mergeMaturity.validFromUnixTime,
-        leaseToken: options?.leaseToken,
-        headerHash: recomputedHeaderHash,
-        candidateIdentity: oldestBlockReadiness.candidateIdentity,
-        submitSlotSnapshot: options?.submitSlotSnapshot,
-      });
-      if (localLedgerGate.status === "retry_later") {
-        return {
-          status: "skipped_oldest_block_local_ledger_not_ready",
+      if (options?.localLedgerGateReady !== true) {
+        const localLedgerGate = yield* captureMergeLocalLedgerGate({
+          lucid,
+          validFromUnixTime: mergeMaturity.validFromUnixTime,
           headerHash: recomputedHeaderHash,
-          reason: localLedgerGate.reason,
-          readyAfterUnixTime: mergeMaturity.readyAfterUnixTime,
-          nowUnixTime: oldestBlockReadiness.nowUnixTime,
-        } satisfies MergeTxResult;
+          candidateIdentity: oldestBlockReadiness.candidateIdentity,
+          submitSlotSnapshot: options?.submitSlotSnapshot,
+        });
+        if (localLedgerGate.status === "retry_later") {
+          return {
+            status: "skipped_oldest_block_local_ledger_not_ready",
+            headerHash: recomputedHeaderHash,
+            reason: localLedgerGate.reason,
+            readyAfterUnixTime: mergeMaturity.readyAfterUnixTime,
+            nowUnixTime: oldestBlockReadiness.nowUnixTime,
+          } satisfies MergeTxResult;
+        }
       }
 
       yield* Effect.logInfo(
@@ -394,9 +385,6 @@ export const buildAndSubmitMergeTx = (
         candidateIdentity: oldestBlockReadiness.candidateIdentity,
         submitSlotSnapshot: options?.submitSlotSnapshot,
       });
-      if (options?.assertSubmitAuthority !== undefined) {
-        yield* options.assertSubmitAuthority();
-      }
       // Only signing and submission; the merge writes no local ledger.
       // Landed-block processing folds the block once the follower's landed
       // queue shows the merge.
@@ -411,14 +399,6 @@ export const buildAndSubmitMergeTx = (
         ),
         submitRecoveryOptions,
       ).pipe(
-        Effect.tap((submission) =>
-          options?.onSubmitted === undefined || submission.lostRace === true
-            ? Effect.void
-            : options.onSubmitted({
-                headerHash: headerHash.toString("hex"),
-                txHash,
-              }),
-        ),
         Effect.map(
           (submission) => ({ status: "submitted", submission }) as const,
         ),
@@ -447,7 +427,7 @@ export const buildAndSubmitMergeTx = (
           options?.submitSlotSnapshot,
         );
         yield* Effect.logInfo(
-          `🔸 Skipping merge after no-inline submit defer (kind=${dueWork.kind},key=${dueWork.key},callerLabel=${dueWork.callerLabel},deferKind=${submitOutcome.defer.kind},current_slot=${dueWork.observedSlot.toString()},due_slot=${dueWork.dueSlot.toString()},wait_ms=${dueWork.waitMs.toString()},slot_source=${dueWork.slotSource},dependency_key=${dueWork.dependencyKey},invalidation_key=${dueWork.invalidationKey},leaseToken=${options?.leaseToken ?? "none"},headerHash=${recomputedHeaderHash}).`,
+          `🔸 Skipping merge after no-inline submit defer (kind=${dueWork.kind},key=${dueWork.key},callerLabel=${dueWork.callerLabel},deferKind=${submitOutcome.defer.kind},current_slot=${dueWork.observedSlot.toString()},due_slot=${dueWork.dueSlot.toString()},wait_ms=${dueWork.waitMs.toString()},slot_source=${dueWork.slotSource},dependency_key=${dueWork.dependencyKey},invalidation_key=${dueWork.invalidationKey},headerHash=${recomputedHeaderHash}).`,
         );
         return {
           status: "skipped_oldest_block_local_ledger_not_ready",
@@ -482,7 +462,6 @@ export const buildAndSubmitMergeTx = (
         status: "no_queued_block",
         reason: "no_first_block_utxo",
         queueLength: 0,
-        minQueueLength: minQueueLengthForMerging,
       } satisfies MergeTxResult;
     }
   });

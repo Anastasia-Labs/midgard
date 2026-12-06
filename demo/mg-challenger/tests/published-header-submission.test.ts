@@ -319,9 +319,9 @@ it("awaits persistence of the exact signed attempt before submission", async () 
     return f.txHash;
   });
 
-  await expect(
-    f.actor.commit(f.block, f.anchor, undefined, onSigned),
-  ).resolves.toBe(f.txHash);
+  await expect(f.actor.commit(f.block, f.anchor, onSigned)).resolves.toBe(
+    f.txHash,
+  );
   expect(onSigned).toHaveBeenCalledOnce();
   expect(f.submit).toHaveBeenCalledOnce();
 });
@@ -333,7 +333,7 @@ it("preserves the signed transaction identity and cause when submission rejects"
   const onSigned = vi.fn(async () => {});
 
   const error = await f.actor
-    .commit(f.block, f.anchor, undefined, onSigned)
+    .commit(f.block, f.anchor, onSigned)
     .catch((error: unknown) => error);
   expect(error).toBeInstanceOf(PublishedTransactionSubmissionError);
   expect(error).toMatchObject({ txHash: f.txHash, cause });
@@ -348,7 +348,7 @@ it("does not submit or classify checkpoint persistence failure as a submission e
   const f = await fixture();
   const cause = new Error("Checkpoint write failed");
   await expect(
-    f.actor.commit(f.block, f.anchor, undefined, async () => {
+    f.actor.commit(f.block, f.anchor, async () => {
       throw cause;
     }),
   ).rejects.toBe(cause);

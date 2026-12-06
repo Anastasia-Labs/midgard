@@ -259,7 +259,7 @@ export const openLocalHistoryEventStage =
         const tail = queue[queue.length - 1];
         if (tail === undefined)
           throw new Error("History commit has no queue root");
-        await actor.commit(block, tail.utxo, queue[1]?.utxo);
+        await actor.commit(block, tail.utxo);
         return one(
           contracts.stateQueue.spendingScriptAddress,
           contracts.stateQueue.policyId +

@@ -1,5 +1,7 @@
-import { Effect, Ref } from "effect";
+import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { Effect, Option, Ref } from "effect";
 
+import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
 import {
   DepositsDB,
   ForcedTransactionsDB,
@@ -8,6 +10,8 @@ import {
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { successorHoldsAllPendingHere } from "../l2-peer/successor-holds-pending.js";
+import { L1_EVENT_COMMIT_CLAMP_MS } from "../services/config.commit.js";
+import { NodeConfig } from "../services/config.make-config.js";
 import { idleCommitBuildAlarms } from "../services/globals.commit-build-alarms.js";
 import { Globals } from "../services/globals.globals.js";
 import {
@@ -20,10 +24,14 @@ import { Database } from "../services/index.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
   landedStateQueueSnapshot,
+  readLandedStateQueuePacing,
   type StateQueueSnapshot,
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
-import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import {
+  ContractDeploymentIdentity,
+  MidgardContracts,
+} from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { WorkerOutput } from "../workers/utils/commit-block-header.js";
 import type { CommitSchedulerStateQueueEvidence } from "../workers/utils/commit-block-planner.js";
 import { COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../workers/utils/commit-end-time.js";
@@ -104,36 +112,104 @@ const pendingUserEventCountUpTo = (
     return depositCount + forcedTransactionCount + withdrawalCount;
   });
 
-export const shouldAttemptCommitPipeline = ({
+export type CommitPipelineDecision =
+  | "attempt"
+  | "no_pending_work"
+  | "proven_fraud_present"
+  | "pacing_wait";
+
+export type CommitPipelineDecisionInput = Readonly<{
+  mempoolTxCount: bigint;
+  mempoolPayloadBytes?: number;
+  processedUnsubmittedTxCount: number;
+  pendingUserEventCount: number;
+  /** True when any live queue node carries a completed fraud proof. */
+  hasProvenFraud?: boolean;
+  /** Elapsed ms since the tail block's `block_time`; `Infinity` when queue is empty or unreadable. */
+  elapsedMs?: number;
+  /** Per-block L2 tx cap (`COMMIT_MAX_L2_TX_COUNT`). */
+  maxL2TxCount?: number;
+  /** Target inner DA payload byte cap for a full block (from active DA backend). */
+  targetDaPayloadBytes?: number;
+  /** Maximum time wait before flushing non-empty work (`WAIT_BETWEEN_BLOCK_COMMITMENT`). */
+  waitBetweenCommitMs?: number;
+  /** Maximum time wait when L1 user events are pending (default 10 min). */
+  l1EventCommitClampMs?: number;
+}>;
+
+/**
+ * Decides whether a block-commitment tick should run the commit pipeline.
+ *
+ * Non-empty work commits (when no live node carries `proven_fraud`) if ANY of:
+ * 1. Full block by tx count (`COMMIT_MAX_L2_TX_COUNT`) or DA payload bytes
+ *    (`targetDaPayloadBytes`) — explicitly NOT `BLOCK_EX_UNITS_BUDGET`;
+ * 2. Pending L1 user event (deposit/withdrawal/forced tx) and
+ *    `elapsedMs >= min(waitBetweenCommitMs, l1EventCommitClampMs)`;
+ * 3. `elapsedMs >= waitBetweenCommitMs`.
+ */
+export const decideCommitPipelineAttempt = ({
   mempoolTxCount,
+  mempoolPayloadBytes = 0,
   processedUnsubmittedTxCount,
   pendingUserEventCount,
-}: {
-  readonly mempoolTxCount: bigint;
-  readonly processedUnsubmittedTxCount: number;
-  readonly pendingUserEventCount: number;
-}): boolean =>
-  mempoolTxCount > 0n ||
-  processedUnsubmittedTxCount > 0 ||
-  pendingUserEventCount > 0;
+  hasProvenFraud = false,
+  elapsedMs = Number.POSITIVE_INFINITY,
+  maxL2TxCount = Number.POSITIVE_INFINITY,
+  targetDaPayloadBytes = Number.POSITIVE_INFINITY,
+  waitBetweenCommitMs = 0,
+  l1EventCommitClampMs = L1_EVENT_COMMIT_CLAMP_MS,
+}: CommitPipelineDecisionInput): CommitPipelineDecision => {
+  const totalPendingL2TxCount =
+    mempoolTxCount + BigInt(Math.max(0, processedUnsubmittedTxCount));
+  const hasPendingWork =
+    totalPendingL2TxCount > 0n || pendingUserEventCount > 0;
+  if (!hasPendingWork) return "no_pending_work";
+  if (hasProvenFraud) return "proven_fraud_present";
+
+  const fullByTxCount =
+    Number.isFinite(maxL2TxCount) &&
+    totalPendingL2TxCount >= BigInt(Math.max(1, Math.floor(maxL2TxCount)));
+  const fullByDaBytes =
+    Number.isFinite(targetDaPayloadBytes) &&
+    mempoolPayloadBytes >= targetDaPayloadBytes;
+  if (fullByTxCount || fullByDaBytes) return "attempt";
+
+  const effectiveL1EventWaitMs = Math.min(
+    waitBetweenCommitMs,
+    l1EventCommitClampMs,
+  );
+  if (pendingUserEventCount > 0 && elapsedMs >= effectiveL1EventWaitMs) {
+    return "attempt";
+  }
+  if (elapsedMs >= waitBetweenCommitMs) return "attempt";
+  return "pacing_wait";
+};
+
+export const shouldAttemptCommitPipeline = (
+  input: CommitPipelineDecisionInput,
+): boolean => decideCommitPipelineAttempt(input) === "attempt";
 
 const COMMIT_PIPELINE_SKIP_LOG_KEY = "block_commitment_idle_skip";
 
 /**
- * True when the tick has no commitment work, so it skips before the L1
- * control plane. The skip is logged once per state change (then at debug);
- * `COMMIT_PIPELINE_IDLE` records whether the tick found no work and
- * `COMMIT_PIPELINE_BACKLOG` what it counted. Skipping never exposes the
- * operator to a strike: a strike must cite an undelivered deposit,
- * withdrawal or tx order, and each one due by the tick counts as work here.
+ * True when the tick should skip before the L1 control plane: either there is
+ * no pending work (marks `COMMIT_PIPELINE_IDLE = true`), a live queue node
+ * holds `proven_fraud` awaiting removal, or hybrid size-or-time commit pacing
+ * is waiting for either a full block or the commit interval (`900_000 ms` on
+ * production profiles, `600_000 ms` clamp for pending L1 user events).
+ * Skipping never exposes the operator to a strike: production strike grace
+ * (20 min) and negligence timeout (30 min) both exceed the 10-min event clamp
+ * plus `max_validity_range_ms` (8 min).
  */
 export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
   function* () {
     const globals = yield* Globals;
+    const nodeConfig = yield* NodeConfig;
     const processedUnsubmittedTxCount = yield* Ref.get(
       globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
     );
-    const mempoolTxCount = yield* MempoolDB.retrieveTxCount;
+    const { count: mempoolTxCount, totalBytes: pendingMempoolBytes } =
+      yield* MempoolDB.retrievePendingSummary;
     const pendingUserEventCount = yield* pendingUserEventCountUpTo(
       new Date(Date.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS),
     );
@@ -141,28 +217,90 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       mempoolTxCount: Number(mempoolTxCount),
       pendingUserEventCount,
     });
+    const hasPendingWork =
+      mempoolTxCount > 0n ||
+      processedUnsubmittedTxCount > 0 ||
+      pendingUserEventCount > 0;
+    if (!hasPendingWork) {
+      globals.ADMISSION_VALIDATION_CERTS.clear();
+      yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
+      yield* clearCommitWorkerFailure(globals);
+      yield* Ref.update(globals.COMMIT_BUILD_ALARMS, idleCommitBuildAlarms);
+      yield* logOnStateChange(
+        globals,
+        COMMIT_PIPELINE_SKIP_LOG_KEY,
+        "no_pending_work",
+        "🔹 No pending tx/user-event work for block commitment; skipping pre-lease scheduler alignment.",
+      );
+      yield* emitQueueStateMetrics;
+      return true;
+    }
+
+    const processedUnsubmittedTxBytes = yield* Ref.get(
+      globals.PROCESSED_UNSUBMITTED_TXS_SIZE,
+    );
+    const mempoolPayloadBytes =
+      pendingMempoolBytes + Math.max(0, processedUnsubmittedTxBytes);
+
+    const pacingRead = yield* Effect.either(readLandedStateQueuePacing());
+    let hasProvenFraud = false;
+    let elapsedMs = Number.POSITIVE_INFINITY;
     if (
-      shouldAttemptCommitPipeline({
-        mempoolTxCount,
-        processedUnsubmittedTxCount,
-        pendingUserEventCount,
-      })
+      pacingRead._tag === "Right" &&
+      pacingRead.right.kind === "ok" &&
+      pacingRead.right.healthy
     ) {
+      hasProvenFraud = pacingRead.right.hasProvenFraud;
+      if (pacingRead.right.tailBlockTimeMs !== null) {
+        elapsedMs = Math.max(
+          0,
+          Date.now() - Number(pacingRead.right.tailBlockTimeMs),
+        );
+      }
+    }
+
+    const deploymentIdentity = Option.getOrUndefined(
+      yield* Effect.serviceOption(ContractDeploymentIdentity),
+    );
+    const targetDaPayloadBytes = maxDaPayloadInnerBytes(
+      nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
+      resolveMaxDaEnvelopeBytes(deploymentIdentity, nodeConfig),
+    );
+
+    const decision = decideCommitPipelineAttempt({
+      mempoolTxCount,
+      mempoolPayloadBytes,
+      processedUnsubmittedTxCount,
+      pendingUserEventCount,
+      hasProvenFraud,
+      elapsedMs,
+      maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+      targetDaPayloadBytes,
+      waitBetweenCommitMs: nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
+    });
+
+    if (decision === "attempt") {
       yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
       yield* forgetLoggedState(globals, COMMIT_PIPELINE_SKIP_LOG_KEY);
       return false;
     }
-    globals.ADMISSION_VALIDATION_CERTS.clear();
-    yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
-    yield* clearCommitWorkerFailure(globals);
-    yield* Ref.update(globals.COMMIT_BUILD_ALARMS, idleCommitBuildAlarms);
+
+    yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
+    if (decision === "proven_fraud_present") {
+      yield* logOnStateChange(
+        globals,
+        COMMIT_PIPELINE_SKIP_LOG_KEY,
+        "proven_fraud_present",
+        "🔹 Skipping block commitment ticks: landed state queue holds a proven-fraud block awaiting removal.",
+      );
+      return true;
+    }
     yield* logOnStateChange(
       globals,
       COMMIT_PIPELINE_SKIP_LOG_KEY,
-      "no_pending_work",
-      "🔹 No pending tx/user-event work for block commitment; skipping pre-lease scheduler alignment.",
+      "pacing_wait",
+      `🔹 Deferring partial block commit for hybrid pacing (elapsed_ms=${Math.round(elapsedMs).toString()}, wait_ms=${nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT.toString()}, mempool_txs=${mempoolTxCount.toString()}, mempool_bytes=${mempoolPayloadBytes.toString()}, pending_l1_events=${pendingUserEventCount.toString()}).`,
     );
-    yield* emitQueueStateMetrics;
     return true;
   },
 );

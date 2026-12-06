@@ -16,12 +16,16 @@
  * - The queue root's confirmed root: the L1-confirmed ledger.
  */
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
+import type { View } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { sqlErrorToDatabaseError } from "../database/utils/common.js";
-import type { LandedStateQueue } from "../l1-state-queue/index.js";
+import type {
+  LandedStateQueue,
+  LandedStateQueueOutline,
+} from "../l1-state-queue/index.js";
 import { Lucid } from "../services/lucid.js";
 import type { NativeMpfOwnerService } from "../services/mpf-native-owner/protocol.js";
 import { decodeHistory } from "./history.js";
@@ -50,17 +54,31 @@ const processedTipRoots = Effect.gen(function* () {
  * `tipMs`. */
 export const retainedLedgerRoots = <R>(
   queueHistory: LandedBlockPorts<R>["queueHistory"],
-  queue: LandedStateQueue,
+  queue: Pick<LandedStateQueue | LandedStateQueueOutline, "view" | "root">,
   tipMs: number,
+  retainedQueueRoots?: (
+    view: View,
+    minBlockTimeMs: number,
+  ) => Effect.Effect<readonly string[], unknown, R | SqlClient.SqlClient>,
 ) =>
   Effect.gen(function* () {
-    const history = decodeHistory(yield* queueHistory(queue.view));
     const roots = new Set(yield* processedTipRoots);
-    for (const [headerHash, header] of history.headers) {
-      const blockTime = Number(history.blockTimes.get(headerHash));
-      if (tipMs < blockTime + MIDGARD_RETENTION_WINDOW.ledgerRetentionMs) {
-        roots.add(header.utxosRoot);
-        roots.add(header.prevUtxosRoot);
+    if (retainedQueueRoots !== undefined) {
+      const minBlockTimeMs = tipMs - MIDGARD_RETENTION_WINDOW.ledgerRetentionMs;
+      for (const root of yield* retainedQueueRoots(
+        queue.view,
+        minBlockTimeMs,
+      )) {
+        roots.add(root);
+      }
+    } else {
+      const history = decodeHistory(yield* queueHistory(queue.view));
+      for (const [headerHash, header] of history.headers) {
+        const blockTime = Number(history.blockTimes.get(headerHash));
+        if (tipMs < blockTime + MIDGARD_RETENTION_WINDOW.ledgerRetentionMs) {
+          roots.add(header.utxosRoot);
+          roots.add(header.prevUtxosRoot);
+        }
       }
     }
     if (queue.root !== null)
@@ -81,8 +99,12 @@ export const retainLandedLedgers =
   <R>(
     queueHistory: LandedBlockPorts<R>["queueHistory"],
     owner: Effect.Effect<Pick<NativeMpfOwnerService, "retain"> | undefined>,
+    retainedQueueRoots?: (
+      view: View,
+      minBlockTimeMs: number,
+    ) => Effect.Effect<readonly string[], unknown, R | SqlClient.SqlClient>,
   ) =>
-  (queue: LandedStateQueue) =>
+  (queue: LandedStateQueue | LandedStateQueueOutline) =>
     Effect.gen(function* () {
       const current = yield* owner;
       if (current === undefined) return;
@@ -91,6 +113,7 @@ export const retainLandedLedgers =
         queueHistory,
         queue,
         lucid.api.slotToUnixTime(queue.view.point.slot),
+        retainedQueueRoots,
       );
       yield* Effect.tryPromise(() => current.retain(roots));
     }).pipe(

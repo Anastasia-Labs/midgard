@@ -151,8 +151,6 @@ export const StateQueueRedeemerSchema = Data.Enum([
       scheduler_ref_input_index: Data.Integer(),
       active_operators_input_index: Data.Integer(),
       active_operators_redeemer_index: Data.Integer(),
-      m_confirmed_state_ref_input_index: Data.Nullable(Data.Integer()),
-      m_head_state_queue_node_ref_input_index: Data.Nullable(Data.Integer()),
     }),
   }),
   Data.Object({

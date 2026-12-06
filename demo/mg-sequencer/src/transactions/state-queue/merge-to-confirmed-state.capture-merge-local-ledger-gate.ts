@@ -14,8 +14,7 @@ import {
 import { submitSlotEvidence } from "../../l1-provider-view.js";
 import { Database } from "../../services/index.js";
 import {
-  findLandedBlock,
-  requireLandedStateQueue,
+  isLandedStateQueueHeaderLive,
   type StateQueueContract,
 } from "../../services/landed-state-queue.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../submit-timing-due-work.js";
@@ -79,10 +78,8 @@ export const mergeSubmitRecoveryOptions = (merge: {
         candidateIdentity,
       }),
       intendedStateOnChain: () =>
-        requireLandedStateQueue(merge.stateQueue, "merge").pipe(
-          Effect.map(
-            (queue) => findLandedBlock(queue, headerHash) === undefined,
-          ),
+        isLandedStateQueueHeaderLive(headerHash, "merge").pipe(
+          Effect.map((live) => !live),
           Effect.orElseSucceed(() => false),
           Effect.provide(database),
         ),
@@ -179,14 +176,12 @@ export const registerMergeNoInlineSubmitDueWork = (
 export const captureMergeLocalLedgerGate = ({
   lucid,
   validFromUnixTime,
-  leaseToken,
   headerHash,
   candidateIdentity,
   submitSlotSnapshot,
 }: {
   readonly lucid: LucidEvolution;
   readonly validFromUnixTime: number;
-  readonly leaseToken?: string;
   readonly headerHash: string;
   readonly candidateIdentity?: string;
   readonly submitSlotSnapshot?: () => Effect.Effect<
@@ -242,7 +237,6 @@ export const captureMergeLocalLedgerGate = ({
       `deltaSlots=${gate.deltaSlots.toString()}`,
       `waitMs=${gate.waitMs.toString()}`,
       `slotSource=${snapshot.source}`,
-      `leaseToken=${leaseToken ?? "none"}`,
       "callerLabel=merge",
       `dependencyKey=${dueWorkEvidence.dependencyKey}`,
       `invalidationKey=${dueWorkEvidence.invalidationKey}`,

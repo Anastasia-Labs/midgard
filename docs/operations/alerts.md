@@ -31,8 +31,9 @@ each detail's code and drops its free text; the node log carries the rest.
 
 **Meaning.** Work is waiting to be committed (`midgard_commit_pipeline_idle`
 is 0), but the end time of the node's latest local block
-(`midgard_local_block_end_time_ms`) is more than ten minutes old. Users'
-transactions are not reaching blocks.
+(`midgard_local_block_end_time_ms`) is more than twenty minutes old (beyond the
+15-minute production commit cadence). Users' transactions are not reaching
+blocks.
 
 **First checks.**
 

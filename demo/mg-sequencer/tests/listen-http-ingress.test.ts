@@ -25,7 +25,6 @@ import {
   withHttpIngress,
 } from "../src/commands/listen-http-ingress.js";
 import { HTTP_LIVENESS_MAX_ENTRIES } from "../src/commands/listen-http-rate-limit.js";
-import { stateQueueHeaderPage } from "../src/commands/listen-state-queue-page.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
@@ -197,31 +196,6 @@ describe("HTTP admission quotas and admin replay", () => {
         ),
       ),
     ).toBe(401);
-  });
-  it("bounds queue pages in chain order and refuses cursors from a changed view", () => {
-    const headers = ["ff", "00", "ab"].map((byte) => byte.repeat(28));
-    const view = Buffer.alloc(32, 1);
-    const first = stateQueueHeaderPage(
-      headers,
-      { limit: 2, cursor: undefined },
-      view,
-    );
-    expect(first.kind).toBe("page");
-    if (first.kind !== "page") throw new Error("Expected queue page");
-    expect(first.entries).toEqual(headers.slice(0, 2));
-    expect(first.nextCursor).not.toBeNull();
-    const cursor = Buffer.from(first.nextCursor!, "hex");
-    expect(stateQueueHeaderPage(headers, { limit: 2, cursor }, view)).toEqual({
-      kind: "page",
-      entries: headers.slice(2),
-      nextCursor: null,
-    });
-    expect(
-      stateQueueHeaderPage(headers, { limit: 2, cursor }, Buffer.alloc(32, 2)),
-    ).toEqual({ kind: "stale" });
-    expect(
-      stateQueueHeaderPage(headers.slice(2), { limit: 2, cursor }, view),
-    ).toEqual({ kind: "stale" });
   });
   it("enforces real socket rate/target/body limits and ignores forged forwarded identities", async () => {
     let invoked = 0;

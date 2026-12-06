@@ -1,7 +1,13 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS,
+  PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS,
+  resolveWaitBetweenBlockCommitmentMs,
+} from "../src/services/config.commit.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
+import { resolveMinFeeCoefficients } from "../src/services/config.validation.js";
 
 const loadConfig = () =>
   Effect.runPromise(
@@ -59,5 +65,136 @@ describe("release-bound economics configuration", () => {
     await expect(loadConfig()).rejects.toThrow(
       /MIDGARD_DEPLOYMENT_PROFILE must match/u,
     );
+  });
+});
+
+describe("production L2 minimum fee floor", () => {
+  it.each(["mainnet", "preprod-public", "preprod-rehearsal"] as const)(
+    "refuses MIN_FEE_A = 0 and MIN_FEE_B = 0 on %s",
+    (profileName) => {
+      expect(() =>
+        resolveMinFeeCoefficients({
+          minFeeA: 0n,
+          minFeeB: 0n,
+          profileName,
+        }),
+      ).toThrow(/MIN_FEE_A and MIN_FEE_B must not both be 0/u);
+    },
+  );
+
+  it.each(["mainnet", "preprod-public", "preprod-rehearsal"] as const)(
+    "accepts positive fee coefficients on %s",
+    (profileName) => {
+      expect(
+        resolveMinFeeCoefficients({
+          minFeeA: 1n,
+          minFeeB: 2_000n,
+          profileName,
+        }),
+      ).toEqual({ MIN_FEE_A: 1n, MIN_FEE_B: 2_000n });
+      expect(
+        resolveMinFeeCoefficients({
+          minFeeA: 0n,
+          minFeeB: 2_000n,
+          profileName,
+        }),
+      ).toEqual({ MIN_FEE_A: 0n, MIN_FEE_B: 2_000n });
+      expect(
+        resolveMinFeeCoefficients({
+          minFeeA: 1n,
+          minFeeB: 0n,
+          profileName,
+        }),
+      ).toEqual({ MIN_FEE_A: 1n, MIN_FEE_B: 0n });
+    },
+  );
+
+  it("allows 0/0 on non-production profiles and rejects negative coefficients everywhere", () => {
+    for (const profileName of [
+      "preprod-testing",
+      "local-devnet-testing",
+      "preprod-emulator-testing",
+    ]) {
+      expect(
+        resolveMinFeeCoefficients({
+          minFeeA: 0n,
+          minFeeB: 0n,
+          profileName,
+        }),
+      ).toEqual({ MIN_FEE_A: 0n, MIN_FEE_B: 0n });
+    }
+    expect(() =>
+      resolveMinFeeCoefficients({
+        minFeeA: -1n,
+        minFeeB: 2_000n,
+        profileName: "preprod-testing",
+      }),
+    ).toThrow(/MIN_FEE_A must be a non-negative integer/u);
+    expect(() =>
+      resolveMinFeeCoefficients({
+        minFeeA: 1n,
+        minFeeB: -1n,
+        profileName: "mainnet",
+      }),
+    ).toThrow(/MIN_FEE_B must be a non-negative integer/u);
+  });
+});
+
+describe("profile-aware WAIT_BETWEEN_BLOCK_COMMITMENT defaults", () => {
+  it.each(["mainnet", "preprod-public", "preprod-rehearsal"] as const)(
+    "defaults to 15 minutes (900_000 ms) on %s when unset",
+    (profileName) => {
+      expect(
+        resolveWaitBetweenBlockCommitmentMs({
+          configured: undefined,
+          profileName,
+        }),
+      ).toBe(PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS);
+    },
+  );
+
+  it.each([
+    "preprod-testing",
+    "local-devnet-testing",
+    "preprod-emulator-testing",
+  ] as const)(
+    "defaults to 1 second (1_000 ms) on %s when unset",
+    (profileName) => {
+      expect(
+        resolveWaitBetweenBlockCommitmentMs({
+          configured: undefined,
+          profileName,
+        }),
+      ).toBe(NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS);
+    },
+  );
+
+  it("pins production default to 900_000 ms and non-production default to 1_000 ms", () => {
+    expect(PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS).toBe(900_000);
+    expect(NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS).toBe(1_000);
+  });
+
+  it("loads WAIT_BETWEEN_BLOCK_COMMITMENT = 1_000 on preprod-testing via loadConfig() when unset", async () => {
+    vi.stubEnv("NETWORK", "Preprod");
+    vi.stubEnv("MIDGARD_DEPLOYMENT_PROFILE", "preprod-testing");
+    vi.stubEnv("WAIT_BETWEEN_BLOCK_COMMITMENT", undefined);
+    await expect(loadConfig()).resolves.toMatchObject({
+      WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
+    });
+  });
+
+  it("honors explicit positive overrides and rejects non-positive values", () => {
+    expect(
+      resolveWaitBetweenBlockCommitmentMs({
+        configured: 30_000,
+        profileName: "mainnet",
+      }),
+    ).toBe(30_000);
+    expect(() =>
+      resolveWaitBetweenBlockCommitmentMs({
+        configured: 0,
+        profileName: "preprod-testing",
+      }),
+    ).toThrow(/WAIT_BETWEEN_BLOCK_COMMITMENT/u);
   });
 });

@@ -5,7 +5,6 @@
  * a rollback between a caller's L1 view and its write cannot release a row
  * the rollback put back.
  */
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
@@ -13,30 +12,24 @@ import {
   type DatabaseError,
   sqlErrorToDatabaseError,
 } from "../database/utils/common.js";
+import { STATE_QUEUE_OUTPUTS_TABLE } from "../l1-state-queue/schema.js";
 import { Database } from "../services/database.js";
 import { QUEUE_TERMINALS_TABLE } from "./schema.js";
 import { newestTerminalOutcome } from "./terminal-outcome.js";
 
-const NODE_PREFIX = Buffer.from(SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX, "hex");
-
 /**
- * True when `headerColumn` names a header the follower's facts hold a live
- * state-queue node for: a live output carrying the node token of that
- * header (prefix and 28-byte header). Read from the facts in the statement,
- * not from a caller's view. Any policy's token counts: an extra hold only
- * keeps a row longer.
+ * True when `headerColumn` names a header that `node_l1_state_queue_outputs`
+ * holds a live state-queue node for (`to_slot IS NULL AND kind = 'node'`).
+ * Re-read in the statement that acts, via the `header_hash` index in O(1).
  */
 export const liveQueueNodeHeader = (
   sql: SqlClient.SqlClient,
   headerColumn: string,
-) => sql`${sql(headerColumn)} IN (
-  SELECT substring(asset.asset_name from ${NODE_PREFIX.length + 1})
-  FROM l1_output_assets AS asset
-  JOIN l1_outputs AS output ON output.tx_hash = asset.tx_hash
-    AND output.output_index = asset.output_index
-  WHERE output.spent_slot IS NULL
-    AND octet_length(asset.asset_name) = ${NODE_PREFIX.length + 28}
-    AND substring(asset.asset_name from 1 for ${NODE_PREFIX.length}) = ${NODE_PREFIX})`;
+) => sql`EXISTS (
+  SELECT 1 FROM ${sql(STATE_QUEUE_OUTPUTS_TABLE)} AS q
+  WHERE q.to_slot IS NULL
+    AND q.kind = 'node'
+    AND q.header_hash = ${sql(headerColumn)})`;
 
 /**
  * True when `headerColumn` names a header with a terminal row that is not

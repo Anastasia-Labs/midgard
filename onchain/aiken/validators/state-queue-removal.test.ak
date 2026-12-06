@@ -493,112 +493,6 @@ test state_queue_removal_rejects_non_terminal_target() fail {
 // Append fence: a challenged or proven-fraud head halts appends.
 // ---------------------------------------------------------------------------
 
-fn append_head_with_status(
-  availability_challenge: Option<availability.ChallengeStatus>,
-) -> state_queue.StateQueueNode {
-  state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: header(faulty_operator, parent_header_hash),
-    block_time: header(faulty_operator, parent_header_hash).end_time,
-    da_commitment: commitment_hash,
-    availability_challenge,
-  }
-}
-
-test append_fence_accepts_unchallenged_head() {
-  state_queue_validator.state_queue_head_allows_append_v1(
-    append_head_with_status(None),
-  )
-}
-
-test append_fence_accepts_published_head() {
-  state_queue_validator.state_queue_head_allows_append_v1(
-    append_head_with_status(
-      Some(availability.Published { terminal_commitment: commitment_hash }),
-    ),
-  )
-}
-
-/// Refused by the `Some(Challenged { .. }) -> False` arm of the append fence:
-/// a challenged queue head halts appends until close or timeout resolves it.
-test append_fence_refuses_challenged_head() {
-  !state_queue_validator.state_queue_head_allows_append_v1(
-    append_head_with_status(
-      Some(availability.Challenged { challenge_asset_name }),
-    ),
-  )
-}
-
-/// The append fence resolves the singleton root's head both when the consumed
-/// tail is that head and when a deeper queue needs a separate authenticated
-/// head reference.
-test append_fence_authenticates_single_and_deep_queue_heads() {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let head_header_hash = hash_header(head_header)
-  let head_node = state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: head_header,
-    block_time: head_header.end_time,
-    da_commitment: commitment_hash,
-    availability_challenge: None,
-  }
-  let head_data: Data = head_node
-  let root = root_input(0, Some(head_header_hash))
-  let head_ref = node_input(1, head_header_hash, head_header, None)
-  let tail_data: Data = state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: header(rotated_operator, head_header_hash),
-    block_time: header(rotated_operator, head_header_hash).end_time,
-    da_commitment: commitment_hash,
-    availability_challenge: None,
-  }
-  and {
-    state_queue_validator.authenticated_queue_head_for_append_v1(
-      [root],
-      state_queue_policy,
-      head_header_hash,
-      head_data,
-      0,
-      None,
-    ) == head_node,
-    state_queue_validator.authenticated_queue_head_for_append_v1(
-      [root, head_ref],
-      state_queue_policy,
-      descendant_header_hash,
-      tail_data,
-      0,
-      Some(1),
-    ) == head_node,
-  }
-}
-
-test append_fence_rejects_missing_deep_head_reference() fail {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let head_header_hash = hash_header(head_header)
-  let root = root_input(0, Some(head_header_hash))
-  let tail_data: Data = state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: header(rotated_operator, head_header_hash),
-    block_time: header(rotated_operator, head_header_hash).end_time,
-    da_commitment: commitment_hash,
-    availability_challenge: None,
-  }
-  state_queue_validator.authenticated_queue_head_for_append_v1(
-    [root],
-    state_queue_policy,
-    descendant_header_hash,
-    tail_data,
-    0,
-    None,
-  ) == state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: head_header,
-    block_time: head_header.end_time,
-    da_commitment: commitment_hash,
-    availability_challenge: None,
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Challenge-timeout correction (works anywhere in the queue).
 // ---------------------------------------------------------------------------
@@ -1391,18 +1285,6 @@ test completed_fraud_by_reference_ignores_second_token_of_same_unit() {
       },
     ),
   }
-}
-
-test completed_fraud_marked_head_cannot_append() {
-  !state_queue_validator.state_queue_head_allows_append_v1(
-    state_queue.StateQueueNode {
-      header: header(faulty_operator, parent_header_hash),
-      block_time: header(faulty_operator, parent_header_hash).end_time,
-      da_commitment: commitment_hash,
-      availability_challenge: None,
-      proven_fraud: Some(completed_fraud_asset()),
-    },
-  )
 }
 
 test completed_fraud_terminal_requires_exact_new_output_marker() {

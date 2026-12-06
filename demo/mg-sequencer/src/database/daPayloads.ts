@@ -321,13 +321,17 @@ export const removeByHeaderHash = (
 
 /**
  * The node's L1 view of the state queue for retention: the header hash in
- * the `ConfirmedState` datum and the hash of every header node in the
- * landed queue (the only payloads exempt from retention pruning), and the
- * greatest final height at that view.
+ * the `ConfirmedState` datum and the greatest final height at that view.
+ *
+ * When `liveQueueHeaderHashes` is omitted (the production O(1) path), live
+ * state-queue headers are exempted directly via an indexed anti-join against
+ * `node_l1_state_queue_outputs` (`liveQueueNodeHeader`), avoiding large
+ * `bytea[]` bind arrays. Explicit `liveQueueHeaderHashes` are honored when
+ * supplied by tests without seeded follower projection rows.
  */
 export type RetentionL1View = {
   readonly confirmedHeadHash: Buffer;
-  readonly liveQueueHeaderHashes: readonly Buffer[];
+  readonly liveQueueHeaderHashes?: readonly Buffer[];
   /**
    * The greatest height deeper than k at the view (`heightAtDepth(tip,
    * k + 1)`): a terminal row at or below it survives every legal rollback.
@@ -335,6 +339,28 @@ export type RetentionL1View = {
    * rollback of at most k it only holds more.
    */
   readonly finalThroughHeight?: number;
+};
+
+/**
+ * True when `headerColumn` is exempted by `view`: either the confirmed head
+ * or a live state-queue node (read via the indexed `node_l1_state_queue_outputs`
+ * projection unless `view.liveQueueHeaderHashes` is explicitly supplied).
+ */
+export const viewExemptHeader = (
+  sql: SqlClient.SqlClient,
+  headerColumn: string,
+  view: RetentionL1View,
+) => {
+  if (view.liveQueueHeaderHashes === undefined) {
+    return sql`(${sql(headerColumn)} = ${view.confirmedHeadHash} OR ${liveQueueNodeHeader(sql, headerColumn)})`;
+  }
+  if (view.liveQueueHeaderHashes.length === 0) {
+    return sql`${sql(headerColumn)} = ${view.confirmedHeadHash}`;
+  }
+  return sql`${sql(headerColumn)} = ANY(${byteaArray(sql, [
+    view.confirmedHeadHash,
+    ...view.liveQueueHeaderHashes,
+  ])}::bytea[])`;
 };
 
 /**
@@ -359,6 +385,25 @@ export const finalityHeldPayload = (
       OR ${latestMergedHeader(sql, headerColumn, finalThroughHeight)})`;
 
 /**
+ * Combined SQL predicate for `viewExemptHeader OR finalityHeldPayload` without
+ * emitting duplicate `liveQueueNodeHeader` correlated subqueries when both
+ * consult the indexed `node_l1_state_queue_outputs` projection.
+ */
+export const retentionProtectedHeader = (
+  sql: SqlClient.SqlClient,
+  headerColumn: string,
+  view: RetentionL1View,
+  hubOraclePolicyId: string | undefined,
+) =>
+  view.liveQueueHeaderHashes === undefined && hubOraclePolicyId !== undefined
+    ? sql`(${sql(headerColumn)} = ${view.confirmedHeadHash}
+      OR ${liveQueueNodeHeader(sql, headerColumn)}
+      OR ${nonFinalTerminalHeader(sql, headerColumn, view.finalThroughHeight)}
+      OR ${latestMergedHeader(sql, headerColumn, view.finalThroughHeight)})`
+    : sql`(${viewExemptHeader(sql, headerColumn, view)}
+      OR ${finalityHeldPayload(sql, hubOraclePolicyId, headerColumn, view.finalThroughHeight)})`;
+
+/**
  * Retention prune (`docs/spec/protocol-decisions.md#retention`), the SQL form of the core
  * `daRetentionPruneDecision`.
  *
@@ -376,22 +421,18 @@ export const pruneBeyondRetention = (args: {
 }): Effect.Effect<number, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const exempt = [
-      args.view.confirmedHeadHash,
-      ...args.view.liveQueueHeaderHashes,
-    ];
+    const headerColumn = `${tableName}.${Columns.HEADER_HASH}`;
     const removed =
       args.hubOraclePolicyId === undefined
         ? sql`FALSE`
-        : removedHeader(sql, `${tableName}.${Columns.HEADER_HASH}`);
+        : removedHeader(sql, headerColumn);
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         const rows = yield* sql<{ readonly header_hash: Buffer }>`
       DELETE FROM ${sql(tableName)}
       WHERE ((${sql(Columns.BLOCK_TIME)} < ${args.challengeableCutoff}
           AND ${sql(Columns.BLOCK_TIME)} < ${args.retentionCutoff}) OR ${removed})
-        AND NOT ${sql(Columns.HEADER_HASH)} = ANY(${byteaArray(sql, exempt)}::bytea[])
-        AND NOT ${finalityHeldPayload(sql, args.hubOraclePolicyId, `${tableName}.${Columns.HEADER_HASH}`, args.view.finalThroughHeight)}
+        AND NOT ${retentionProtectedHeader(sql, headerColumn, args.view, args.hubOraclePolicyId)}
         AND NOT ${args.hubOraclePolicyId === undefined ? sql`FALSE` : recoveryRelevantJournal(sql, Columns.HEADER_HASH)}
       RETURNING ${sql(Columns.HEADER_HASH)}`;
         return rows.length;

@@ -58,7 +58,10 @@ import { Effect } from "effect";
 import type { NamedEvents } from "../database/follower-events.named.js";
 import { type ImportChecks, importChecks } from "../import-check/deadline.js";
 import { type DriverHold, notRetried } from "../l1-events/driver.js";
-import type { LandedStateQueue } from "../l1-state-queue/index.js";
+import type {
+  LandedStateQueue,
+  LandedStateQueueOutline,
+} from "../l1-state-queue/index.js";
 import type { Database } from "../services/database.js";
 import { followerWriteHoldOf } from "../services/follower-write-gate.js";
 import { failureHold } from "../services/l1-follower.failure-hold.js";
@@ -72,7 +75,6 @@ import {
 import {
   decodeHistory,
   type LandedNode,
-  landedNodeOf,
   lineageBack,
   type QueueHistory,
 } from "./history.js";
@@ -87,6 +89,12 @@ import { landedChain, landedStart } from "./ledger.js";
 import { ownBlock } from "./own-check.js";
 import { parentLedger } from "./parent-ledger.js";
 import { type LandedBlockPorts, viewChecked, ViewMoved } from "./ports.js";
+import {
+  itemEndTime,
+  itemHeaderHash,
+  materializeNode,
+  type SequenceItem,
+} from "./process.node-materialize.js";
 import {
   replayOutcomeAlarm,
   replayOutcomeHold,
@@ -104,19 +112,19 @@ type Parent = Readonly<{
   endTime: bigint;
 }>;
 
-const decodeQueue = (queue: LandedStateQueue) =>
+const decodeQueueRoot = (queue: LandedStateQueue | LandedStateQueueOutline) =>
   Effect.gen(function* () {
     const root = queue.root;
     if (root === null) return undefined;
     const state = (yield* SDK.getConfirmedStateFromStateQueueDatum(
       root.element.datum,
     )).data;
-    const nodes: LandedNode[] = [];
-    for (const { headerHash, element, created } of queue.nodes) {
-      nodes.push(
-        yield* landedNodeOf(headerHash, element.datum, created?.slot ?? null),
-      );
-    }
+    const nodes: SequenceItem[] = queue.nodes.map(
+      (entry): SequenceItem =>
+        "element" in entry
+          ? { kind: "element", element: entry }
+          : { kind: "outline", outline: entry },
+    );
     return {
       root: {
         headerHash: state.headerHash,
@@ -290,11 +298,11 @@ export const rebaseNeeded = (rows: readonly LandedBlockHead[]): boolean =>
 
 const run = <R>(
   ports: LandedBlockPorts<R>,
-  queue: LandedStateQueue,
+  queue: LandedStateQueue | LandedStateQueueOutline,
   options: ProcessOptions,
 ) =>
   Effect.gen(function* () {
-    const decoded = yield* decodeQueue(queue);
+    const decoded = yield* decodeQueueRoot(queue);
     if (decoded === undefined) return undefined; // the read holds an unhealthy queue
     const { root, nodes, point } = decoded;
     const holds: DriverHold[] = [];
@@ -352,8 +360,15 @@ const run = <R>(
     const startHash = missed?.anchor ?? root.headerHash;
     const start = yield* landedStart(rows, startHash);
     if (start === undefined) return combineHolds(holds);
-    const sequence =
-      missed === undefined ? nodes : [...missed.headers, ...nodes];
+    const sequence: readonly SequenceItem[] =
+      missed === undefined
+        ? nodes
+        : [
+            ...missed.headers.map(
+              (node): SequenceItem => ({ kind: "landed", node }),
+            ),
+            ...nodes,
+          ];
     // The walk: rows kept, relanded, and where new processing starts.
     // The processed chain to `parent`, which a parent ledger the store no
     // longer retains is rebuilt along (`parent-ledger.ts`).
@@ -368,8 +383,8 @@ const run = <R>(
     };
     let next = 0;
     for (; next < sequence.length; next++) {
-      const node = sequence[next]!;
-      const row = byHash.get(node.headerHash);
+      const item = sequence[next]!;
+      const row = byHash.get(itemHeaderHash(item));
       if (
         row === undefined ||
         row.parentHeaderHash !== parent.headerHash ||
@@ -382,7 +397,7 @@ const run = <R>(
       parent = {
         headerHash: row.headerHash,
         utxosRoot: row.utxosRoot,
-        endTime: node.header.endTime,
+        endTime: itemEndTime(item),
       };
     }
     const left = rows.filter(
@@ -391,7 +406,7 @@ const run = <R>(
     if (left.length > 0 || relands.length > 0)
       yield* viewChecked(ports, queue.view, rollBackRows(left, relands));
     for (; next < sequence.length; next++) {
-      const node = sequence[next]!;
+      const node = yield* materializeNode(ports, sequence[next]!);
       const step = yield* newRow(ports, queue.view, node, parent, lineage);
       if (step.kind === "held") {
         holds.push(step.hold);
@@ -444,7 +459,7 @@ const writeRefusedHold = (error: unknown) => {
  */
 export const processLandedQueue = <R>(
   ports: LandedBlockPorts<R>,
-  queue: LandedStateQueue,
+  queue: LandedStateQueue | LandedStateQueueOutline,
   options: ProcessOptions = {},
 ): Effect.Effect<DriverHold | undefined, never, R | Database> =>
   run(ports, queue, options).pipe(

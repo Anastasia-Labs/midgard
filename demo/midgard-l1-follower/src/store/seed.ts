@@ -12,6 +12,7 @@ import type {
   Point,
   TrackedSet,
 } from "../types.js";
+import type { DerivationHook } from "./context.js";
 import { outputsIn } from "./reads.js";
 import { insertOutputs, readCursor } from "./rows.js";
 import {
@@ -55,18 +56,70 @@ export const insertSeedOutputsIn = async (
   dialect: Dialect,
   at: Point,
   outputs: readonly SeedOutput[],
+  derivations: readonly DerivationHook[] = [],
 ): Promise<SeedResult | SeedCursorMoved | null> => {
   const cursor = await readCursor(tx, dialect, "update");
   if (cursor === null) return null;
   if (cursor.point.slot !== at.slot || !cursor.point.hash.equals(at.hash))
     return { kind: "cursor_moved", cursor };
-  const { inserted, skipped } = await insertSeedRowsIn(
+  const { insertedOutputs, skipped } = await insertSeedRowsDetailedIn(
     tx,
     dialect,
     at.slot,
     outputs,
   );
-  return { kind: "seeded", cursor, inserted, skipped };
+  if (insertedOutputs.length > 0) {
+    for (const derivation of derivations) {
+      if (derivation.seed !== undefined) {
+        await derivation.seed({
+          tx,
+          dialect,
+          slot: at.slot,
+          outputs: insertedOutputs,
+        });
+      }
+    }
+  }
+  return {
+    kind: "seeded",
+    cursor,
+    inserted: insertedOutputs.map(({ outRef }) => outRef),
+    skipped,
+  };
+};
+
+const insertSeedRowsDetailedIn = async (
+  tx: SqlTx,
+  dialect: Dialect,
+  seedSlot: number,
+  outputs: readonly SeedOutput[],
+): Promise<{ insertedOutputs: SeedOutput[]; skipped: OutRef[] }> => {
+  const insertedOutputs: SeedOutput[] = [];
+  const skipped: OutRef[] = [];
+  const stored = await outputsIn(
+    tx,
+    dialect,
+    outputs.map(({ outRef }) => outRef),
+  );
+  const seen = new Set<string>();
+  outputs.forEach((seed, index) => {
+    const key = outRefKey(seed.outRef);
+    if (stored[index] !== null || seen.has(key)) skipped.push(seed.outRef);
+    else {
+      seen.add(key);
+      insertedOutputs.push(seed);
+    }
+  });
+  await insertOutputs(
+    tx,
+    dialect,
+    insertedOutputs.map(({ outRef, output }) => ({
+      outRef,
+      output,
+      placement: { kind: "seed" as const, seedSlot },
+    })),
+  );
+  return { insertedOutputs, skipped };
 };
 
 /**
@@ -81,32 +134,13 @@ export const insertSeedRowsIn = async (
   seedSlot: number,
   outputs: readonly SeedOutput[],
 ): Promise<{ inserted: OutRef[]; skipped: OutRef[] }> => {
-  const inserted: SeedOutput[] = [];
-  const skipped: OutRef[] = [];
-  const stored = await outputsIn(
+  const { insertedOutputs, skipped } = await insertSeedRowsDetailedIn(
     tx,
     dialect,
-    outputs.map(({ outRef }) => outRef),
+    seedSlot,
+    outputs,
   );
-  const seen = new Set<string>();
-  outputs.forEach((seed, index) => {
-    const key = outRefKey(seed.outRef);
-    if (stored[index] !== null || seen.has(key)) skipped.push(seed.outRef);
-    else {
-      seen.add(key);
-      inserted.push(seed);
-    }
-  });
-  await insertOutputs(
-    tx,
-    dialect,
-    inserted.map(({ outRef, output }) => ({
-      outRef,
-      output,
-      placement: { kind: "seed" as const, seedSlot },
-    })),
-  );
-  return { inserted: inserted.map(({ outRef }) => outRef), skipped };
+  return { inserted: insertedOutputs.map(({ outRef }) => outRef), skipped };
 };
 
 /**

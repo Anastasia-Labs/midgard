@@ -240,12 +240,6 @@ export const submitSecondHeaderTx = async ({
     units.correctionLock,
     "correction lock before second header",
   );
-  const stateQueueRootUtxo = await requireUtxoWithUnit(
-    lucid,
-    contracts.stateQueue.spendingScriptAddress,
-    units.stateQueueRoot,
-    "state-queue root before second header",
-  );
   const previousBlockUtxo = await requireUtxoWithUnit(
     lucid,
     contracts.stateQueue.spendingScriptAddress,
@@ -276,7 +270,6 @@ export const submitSecondHeaderTx = async ({
     hubOracleUtxo,
     correctionLockUtxo,
     stateQueueRootUtxo: previousBlockUtxo,
-    confirmedStateRefInput: stateQueueRootUtxo,
     appointedSchedulerUtxo,
     activeOperatorNode,
   });

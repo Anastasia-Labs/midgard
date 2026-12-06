@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  decideCommitPipelineAttempt,
   preLeaseCommitSchedulerTargetMs,
   shouldAttemptCommitPipeline,
 } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
@@ -167,6 +168,105 @@ describe("commit block worker output handling", () => {
         pendingUserEventCount: 1,
       }),
     ).toBe(true);
+  });
+
+  it("applies hybrid size-or-time commit pacing and proven-fraud holds", () => {
+    const prodBase = {
+      mempoolTxCount: 10n,
+      mempoolPayloadBytes: 5_000,
+      processedUnsubmittedTxCount: 0,
+      pendingUserEventCount: 0,
+      hasProvenFraud: false,
+      elapsedMs: 30_000,
+      maxL2TxCount: 10_000,
+      targetDaPayloadBytes: 64 * 1024 * 1024,
+      waitBetweenCommitMs: 900_000,
+    };
+
+    // Partial L2-only batch waits until 15 min (does not early-trigger below tx/DA caps).
+    expect(decideCommitPipelineAttempt(prodBase)).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({ ...prodBase, elapsedMs: 600_000 }),
+    ).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({ ...prodBase, elapsedMs: 899_999 }),
+    ).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({ ...prodBase, elapsedMs: 900_000 }),
+    ).toBe("attempt");
+
+    // Full block by tx count or DA payload bytes commits immediately (zero throughput loss).
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        mempoolTxCount: 10_000n,
+        elapsedMs: 1_000,
+      }),
+    ).toBe("attempt");
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        mempoolTxCount: 200n,
+        mempoolPayloadBytes: 64 * 1024 * 1024,
+        elapsedMs: 1_000,
+      }),
+    ).toBe("attempt");
+
+    // Pending L1 user event clamps at min(900_000, 600_000) = 10 min.
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        mempoolTxCount: 0n,
+        mempoolPayloadBytes: 0,
+        pendingUserEventCount: 1,
+        elapsedMs: 599_999,
+      }),
+    ).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        mempoolTxCount: 0n,
+        mempoolPayloadBytes: 0,
+        pendingUserEventCount: 1,
+        elapsedMs: 600_000,
+      }),
+    ).toBe("attempt");
+
+    // Non-production 1 s profile flushes L1 events at min(1_000, 600_000) = 1_000 ms.
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        waitBetweenCommitMs: 1_000,
+        pendingUserEventCount: 1,
+        elapsedMs: 999,
+      }),
+    ).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        waitBetweenCommitMs: 1_000,
+        pendingUserEventCount: 1,
+        elapsedMs: 1_000,
+      }),
+    ).toBe("attempt");
+
+    // Empty queue (elapsedMs = Infinity) commits immediately.
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        elapsedMs: Number.POSITIVE_INFINITY,
+      }),
+    ).toBe("attempt");
+
+    // Live proven_fraud halts commits even when the block is full and elapsed >= 15 min.
+    expect(
+      decideCommitPipelineAttempt({
+        ...prodBase,
+        mempoolTxCount: 10_000n,
+        elapsedMs: 900_000,
+        hasProvenFraud: true,
+      }),
+    ).toBe("proven_fraud_present");
   });
 
   it("short-circuits idle attempts only after tx and event work are absent", () => {

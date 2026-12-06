@@ -59,8 +59,6 @@ export const publishEmulatorOperatorSet = (
     const queue = yield* readLandedStateQueue(contracts.stateQueue);
     const stateQueueTail =
       queue.kind === "ok" ? stateQueueTailOf(queue.queue) : null;
-    const stateQueueStrikeFacts =
-      queue.kind === "ok" ? stateQueueStrikeFactsOf(queue.queue) : null;
     const store = yield* nodeFactStore;
     const config = operatorSetConfig(contracts);
     const eventHistory = SDK.requireEventHistoryContracts(contracts);
@@ -79,7 +77,10 @@ export const publishEmulatorOperatorSet = (
                 set,
                 membership,
                 stateQueueTail,
-                stateQueueStrikeFacts,
+                stateQueueStrikeFacts:
+                  queue.kind === "ok"
+                    ? stateQueueStrikeFactsOf(queue.queue, set.correctionLock)
+                    : null,
                 store,
                 retired: config.retired,
                 neglectedEvents: neglectedEventSourcesOf(

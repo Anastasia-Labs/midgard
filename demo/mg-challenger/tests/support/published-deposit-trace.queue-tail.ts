@@ -123,16 +123,13 @@ export const publishedDepositTraceQueue = ({
       ledger: await ledgerPairs(datum.key.Key.key),
     };
   };
-  /** Where a block whose parent is `headerHash` goes now, and the first header. */
+  /** Where a block whose parent is `headerHash` goes now. */
   const readAppendPointAfter = async (headerHash: string) => {
-    const { root, last, first } = await readQueueEnds();
-    const anchor = await appendPointAfter(headerHash, {
+    const { root, last } = await readQueueEnds();
+    return appendPointAfter(headerHash, {
       node: last.datum.key === "Empty" ? undefined : last.utxo,
       root: async () => root.utxo,
     });
-    return anchor === undefined
-      ? undefined
-      : { anchor, head: anchor === root.utxo ? undefined : first?.utxo };
   };
   /**
    * Commit `block` on its parent's append point, read again at every
@@ -145,29 +142,26 @@ export const publishedDepositTraceQueue = ({
    */
   const commitAfterParent = async (
     block: Readonly<{ header: SDK.Header; headerHash: string }>,
-    submit: (anchor: UTxO, head: UTxO | undefined) => Promise<string>,
+    submit: (anchor: UTxO) => Promise<string>,
     onStage: (name: string) => void,
   ): Promise<string> => {
     const parent = block.header.prevHeaderHash;
     for (;;) {
-      const point = await readAppendPointAfter(parent);
-      if (point === undefined)
+      const anchor = await readAppendPointAfter(parent);
+      if (anchor === undefined)
         throw new Error(
           `The state queue no longer ends at ${parent}, the parent of ${block.headerHash}`,
         );
       try {
-        return await submit(point.anchor, point.head);
+        return await submit(anchor);
       } catch (error) {
         if (!(error instanceof PublishedTransactionSubmissionError))
           throw error;
         const moved = await readAppendPointAfter(parent);
-        if (
-          moved === undefined ||
-          outRefOf(moved.anchor) === outRefOf(point.anchor)
-        )
+        if (moved === undefined || outRefOf(moved) === outRefOf(anchor))
           throw error;
         onStage(
-          `header commit ${block.headerHash} refused on spent anchor ${outRefOf(point.anchor)}; committing on ${outRefOf(moved.anchor)}`,
+          `header commit ${block.headerHash} refused on spent anchor ${outRefOf(anchor)}; committing on ${outRefOf(moved)}`,
         );
       }
     }

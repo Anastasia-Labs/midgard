@@ -232,13 +232,6 @@ pub type MintRedeemer {
     scheduler_ref_input_index: Int,
     active_operators_input_index: Int,
     active_operators_redeemer_index: Int,
-    /// Required exactly when the queue is non-empty. The singleton root binds
-    /// the append to the current head for the append fence.
-    m_confirmed_state_ref_input_index: Option<Int>,
-    /// Required when the current head differs from the consumed append anchor
-    /// (the tail). Omitted for a one-node queue, where the authenticated anchor
-    /// datum is already the head datum.
-    m_head_state_queue_node_ref_input_index: Option<Int>,
   }
   RemoveFraudulentBlockHeader {
     yield_to_ref_input_index: Int,
@@ -341,33 +334,6 @@ pub fn get_state_queue_node(
     state_queue_policy,
     fn(_lovelace, header_hash, node, _link) { return(node, header_hash) },
   )
-}
-
-/// Authenticate the singleton confirmed-state root and expose its current
-/// head link. Referencing this UTxO lets append and correction paths agree on
-/// one queue head without consuming the root on ordinary appends.
-pub fn get_confirmed_state_root(
-  reference_inputs: List<Input>,
-  state_queue_policy: ByteArray,
-  confirmed_state_ref_input_index: Int,
-  return: fn(ConfirmedState, Option<HeaderHash>) -> result,
-) -> result {
-  expect Some(Input { output, .. }) = reference_inputs
-    |> list.at(confirmed_state_ref_input_index)
-  let linked_list_eval = {
-    let
-        _confirmed_state_address,
-        _confirmed_state_lovelace,
-        m_confirmed_state_key,
-        confirmed_state_data,
-        head_link
-      <- linked_list.get_element_info(output)
-    expect m_confirmed_state_key == None
-    expect confirmed_state: ConfirmedState = confirmed_state_data
-    return(confirmed_state, head_link)
-  }
-  linked_list_eval
-    |> finalize_linked_list(state_queue_policy)
 }
 
 fn get_node_info(

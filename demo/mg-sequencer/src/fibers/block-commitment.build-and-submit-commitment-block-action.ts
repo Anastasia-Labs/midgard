@@ -62,6 +62,12 @@ export const buildAndSubmitCommitmentBlockAction = (
       "commit_preflight",
     );
     yield* refreshStateQueueGlobalsFromSnapshot(globals, snapshot);
+    if (snapshot.hasProvenFraud) {
+      yield* Effect.logWarning(
+        `🔹 Skipping block commitment worker: landed state queue holds a proven-fraud block awaiting removal (snapshot=${snapshot.snapshotId}).`,
+      );
+      return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
+    }
     yield* Effect.logInfo(
       `🔹 Using live state-queue tail commit base ${snapshot.tailCommitBase.outRef} from snapshot ${snapshot.snapshotId}.`,
     );

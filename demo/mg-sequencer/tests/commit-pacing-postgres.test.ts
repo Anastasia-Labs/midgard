@@ -1,0 +1,207 @@
+import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { SqlClient } from "@effect/sql";
+import { Data, toUnit, type UTxO } from "@lucid-evolution/lucid";
+import { Effect, Ref } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { resolveMaxDaEnvelopeBytes } from "../src/da/da-backend.js";
+import { shouldSkipIdleCommitPipelineBeforeSchedulerAlignment } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
+import { Globals } from "../src/services/globals.globals.js";
+import { seedLandedStateQueue } from "./helpers/landed-state-queue.js";
+import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+
+const POLICY = "aa".repeat(28);
+const ADDRESS =
+  "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58";
+
+const makeQueueUtxos = async (
+  blockTimeMs: bigint,
+  provenFraud: string | null = null,
+): Promise<readonly UTxO[]> => {
+  const header: SDK.Header = {
+    prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    utxosRoot: "11".repeat(32),
+    withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    withdrawalCount: 0n,
+    forcedTransactionCount: 0n,
+    l2TransactionCount: 1n,
+    depositCount: 0n,
+    totalEventCount: 1n,
+    transitionStepCount: 1n,
+    validationTraceCount: 0n,
+    startTime: blockTimeMs - 1_000n,
+    endTime: blockTimeMs,
+    blockSlot: 100n,
+    expectedNetworkId: 0n,
+    minFeeA: 0n,
+    minFeeB: 0n,
+    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+    operatorVkey: "22".repeat(28),
+    protocolVersion: 1n,
+  };
+  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  const rootDatum = SDK.encodeLinkedListNodeView({
+    key: "Empty",
+    next: { Key: { key: headerHash } },
+    data: Data.castTo(
+      {
+        headerHash: SDK.GENESIS_HEADER_HASH,
+        prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+        utxoRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        startTime: 0n,
+        endTime: blockTimeMs - 1_000n,
+        protocolVersion: 1n,
+      },
+      SDK.ConfirmedState,
+    ) as SDK.LinkedListNodeView["data"],
+  });
+  const nodeDatum = SDK.encodeLinkedListNodeView({
+    key: { Key: { key: headerHash } },
+    next: "Empty",
+    data: Data.castTo(
+      {
+        header,
+        block_time: blockTimeMs,
+        da_commitment: "33".repeat(32),
+        availability_challenge: null,
+        proven_fraud: provenFraud,
+      },
+      SDK.StateQueueNode,
+    ) as SDK.LinkedListNodeView["data"],
+  });
+  return [
+    {
+      txHash: "10".repeat(32),
+      outputIndex: 0,
+      address: ADDRESS,
+      assets: {
+        lovelace: 3_000_000n,
+        [toUnit(POLICY, SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME)]: 1n,
+      },
+      datum: rootDatum,
+    },
+    {
+      txHash: "20".repeat(32),
+      outputIndex: 0,
+      address: ADDRESS,
+      assets: {
+        lovelace: 3_000_000n,
+        [toUnit(
+          POLICY,
+          `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`,
+        )]: 1n,
+      },
+      datum: nodeDatum,
+    },
+  ];
+};
+
+describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("enforces 15-min pacing, full-by-bytes bypass, 10-min L1 event clamp, and proven_fraud hold", async () => {
+    const tailBlockTimeMs = 1_700_000_000_000;
+    const config = makeTestNodeConfig({
+      WAIT_BETWEEN_BLOCK_COMMITMENT: 900_000,
+      COMMIT_MAX_L2_TX_COUNT: 500,
+    });
+    const targetBytes = maxDaPayloadInnerBytes(
+      config.MIDGARD_DA_PAYLOAD_ENVELOPE,
+      resolveMaxDaEnvelopeBytes(undefined, config),
+    );
+    const cleanUtxos = await makeQueueUtxos(BigInt(tailBlockTimeMs), null);
+    const fraudUtxos = await makeQueueUtxos(
+      BigInt(tailBlockTimeMs),
+      "ff".repeat(32),
+    );
+
+    const runCase = async (options: {
+      readonly nowMs: number;
+      readonly mempoolBytes: number;
+      readonly withDeposit?: boolean;
+      readonly fraud?: boolean;
+    }) => {
+      vi.spyOn(Date, "now").mockReturnValue(options.nowMs);
+      return Effect.runPromise(
+        provideDatabaseLayers(
+          Effect.gen(function* () {
+            yield* resetApplicationTables;
+            const sql = yield* SqlClient.SqlClient;
+            yield* seedLandedStateQueue(
+              { spendingScriptAddress: ADDRESS, policyId: POLICY },
+              options.fraud ? fraudUtxos : cleanUtxos,
+              100,
+            );
+            if (options.mempoolBytes > 0) {
+              yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
+                VALUES (${Buffer.alloc(32, 1)}, ${Buffer.alloc(options.mempoolBytes, 7)}, ${new Date(options.nowMs)})`;
+            }
+            if (options.withDeposit) {
+              yield* sql`INSERT INTO deposits_utxos (
+                event_id, event_info, inclusion_time, deposit_l1_tx_hash,
+                ledger_tx_id, ledger_output, ledger_address, status
+              ) VALUES (
+                ${Buffer.alloc(32, 2)}, ${Buffer.from([1])},
+                ${new Date(options.nowMs - 5_000)}, ${Buffer.alloc(32, 3)},
+                ${Buffer.alloc(32, 4)}, ${Buffer.from([2])}, 'addr_test1test',
+                'projected'
+              )`;
+            }
+            const globals = yield* Globals;
+            const skipped =
+              yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
+            const idle = yield* Ref.get(globals.COMMIT_PIPELINE_IDLE);
+            return { skipped, idle };
+          }).pipe(
+            Effect.ensuring(Effect.orDie(resetApplicationTables)),
+            Effect.provide(Globals.Default),
+            Effect.provideService(NodeConfig, config),
+          ),
+        ),
+      );
+    };
+
+    // 1. Light mempool tx before 15 min -> pacing_wait (skips, but stays non-idle).
+    expect(
+      await runCase({ nowMs: tailBlockTimeMs + 300_000, mempoolBytes: 512 }),
+    ).toEqual({ skipped: true, idle: false });
+
+    // 2. Full-by-DA-bytes mempool payload -> attempts immediately even at elapsed=1s.
+    expect(
+      await runCase({
+        nowMs: tailBlockTimeMs + 1_000,
+        mempoolBytes: targetBytes,
+      }),
+    ).toEqual({ skipped: false, idle: false });
+
+    // 3. Pending L1 deposit at 10-min clamp (600_000 ms < 900_000 ms) -> attempts!
+    expect(
+      await runCase({
+        nowMs: tailBlockTimeMs + 600_000,
+        mempoolBytes: 0,
+        withDeposit: true,
+      }),
+    ).toEqual({ skipped: false, idle: false });
+
+    // 4. Live node carrying proven_fraud -> holds even after full 15-min interval.
+    expect(
+      await runCase({
+        nowMs: tailBlockTimeMs + 950_000,
+        mempoolBytes: 512,
+        fraud: true,
+      }),
+    ).toEqual({ skipped: true, idle: false });
+  });
+});

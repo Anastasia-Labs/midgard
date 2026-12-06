@@ -12,6 +12,7 @@ export const lucidServiceStub = (
 ): Lucid =>
   Lucid.make({
     api: {} as never,
+    mergeApi: overrides.mergeApi ?? overrides.api ?? ({} as never),
     referenceScriptsApi: {} as never,
     operatorMainAddress: "",
     operatorMergeAddress: "",

@@ -18,7 +18,6 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { correctionLockWitness } from "../state-queue/authenticated-state-queue-observation.correction-lock-witness.js";
-import type { QueueNode } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   mintPolicyIds,
   outputHasPolicy,
@@ -31,34 +30,30 @@ import {
 } from "../state-queue/authenticated-state-queue-observation.queue-output.js";
 import {
   decodeLockOutputs,
-  reconstructQueue,
+  reconstructQueueDelta,
   resolvedInOrder,
 } from "../state-queue/authenticated-state-queue-observation.reconstruct-queue.js";
+import {
+  applyDeltaToOverlay,
+  type BlockQueueOverlay,
+  initBlockOverlay,
+  isHeaderLiveIn,
+  lookupLiveOutRefIn,
+} from "./checkpoints.overlay.js";
 import type { WatcherProjectionDeployment } from "./projection.js";
 import { parseOutRefLabel, resolveRawUtxoIn } from "./reads.js";
 import {
   WATCHER_QUEUE_CHECKPOINTS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
 } from "./tables.js";
-import { readWatcherQueueView } from "./view.js";
 
 /**
- * The watcher's state-queue transition checkpoints over the follower's facts.
- * One append-only D-t row per state-queue transaction of a
- * canonical block holds the transition the authenticated observation
- * records for it: mint policies, redeemers, spent and referenced outrefs,
- * the CorrectionLock witness and the queue before and after. A transaction
- * the old derivation refuses is a row with its `failure`.
- *
- * The chain point id and finality depth are read-time inputs: a read at a
- * depth derives the SDK checkpoint (`deriveStateQueueAuthenticatedReplayCheckpoint`)
- * from the row, as the old observation does at its release or inclusion depth.
- *
- * Inputs resolve from the follower's tracked outputs. The tracked set
- * covers every queue, lock and fraud-proof output (by payment credential or
- * policy), so an input that does not resolve carries no protocol unit: the
- * derivation leaves it out of the resolved lists, never substitutes bytes
- * for it, and every decoder it runs looks only for protocol outputs.
+ * The watcher's O(1) delta state-queue transition checkpoints over the
+ * follower's facts. One append-only D-t row per state-queue transaction of a
+ * canonical block holds the compact transition delta (mint policies, redeemers,
+ * spent and referenced outrefs, CorrectionLock witness, and the 0–2 consumed
+ * and produced queue nodes) — O(1) bytes per transaction regardless of queue
+ * length.
  */
 
 export const CHECKPOINT_TEMPORAL_TABLES: readonly TemporalTableSpec[] = [
@@ -95,6 +90,7 @@ CREATE TABLE ${WATCHER_QUEUE_CHECKPOINTS_TABLE} (
   CHECK ((transition IS NULL) <> (failure IS NULL))
 );
 CREATE INDEX ${WATCHER_QUEUE_CHECKPOINTS_TABLE}_tx ON ${WATCHER_QUEUE_CHECKPOINTS_TABLE} (tx_hash);
+CREATE INDEX ${WATCHER_QUEUE_CHECKPOINTS_TABLE}_failure ON ${WATCHER_QUEUE_CHECKPOINTS_TABLE} (block_slot) WHERE failure IS NOT NULL;
 `;
 };
 
@@ -140,7 +136,7 @@ export const transitionRedeemers = (
         Number(left.index) - Number(right.index),
     );
 
-/** One stored transition: everything the SDK checkpoint needs but the read-time point and depth. */
+/** One stored O(1) delta transition: everything the SDK checkpoint needs but read-time point and depth. */
 export type WatcherQueueTransition = Readonly<{
   transactionHash: string;
   transactionIndex: string;
@@ -149,8 +145,7 @@ export type WatcherQueueTransition = Readonly<{
   spentInputOutRefs: readonly string[];
   referenceInputOutRefs: readonly string[];
   correctionLockWitness: SDK.StateQueueCorrectionLockWitness;
-  previousQueue: readonly QueueNode[];
-  nextQueue: readonly QueueNode[];
+  queueDelta: SDK.StateQueueTransitionDelta;
 }>;
 
 type Addresses = Readonly<{
@@ -174,17 +169,20 @@ const resolveTracked = async (
   ).filter((utxo): utxo is FraudProofRawL1Utxo => utxo !== null);
 
 /**
- * One transaction through the old derivation's steps. Null: it does not
- * touch the queue (and moves no lock). Throws what the old derivation
- * throws.
+ * Evaluates one transaction in O(1). Returns null when the tx neither touches
+ * the state queue nor moves the CorrectionLock.
  */
 const transition = async (
   tx: SqlTx,
   entry: DerivationContext["qualified"][number],
-  queue: readonly QueueNode[],
+  getOverlay: () => Promise<BlockQueueOverlay>,
   deployment: WatcherProjectionDeployment,
   addresses: Addresses,
-): Promise<WatcherQueueTransition | null> => {
+): Promise<
+  | Readonly<{ kind: "skip" }>
+  | Readonly<{ kind: "unhealthy"; reason: string }>
+  | Readonly<{ kind: "transition"; value: WatcherQueueTransition }>
+> => {
   const txHash = entry.tx.hash.toString("hex");
   const body = CML.TransactionBody.from_cbor_bytes(entry.tx.bodyCbor);
   try {
@@ -210,15 +208,21 @@ const transition = async (
         rawOutputHasPolicy(outputCbor, deployment.stateQueueMint),
       );
     if (!touchesQueue) {
-      const consumesLock = resolvedInputs.some(
-        ({ outRef, outputCbor }) =>
-          lockOutput({
-            output: CML.TransactionOutput.from_cbor_hex(outputCbor),
-            outRef,
-            correctionLockAddress: addresses.correctionLock,
-            hubOraclePolicyId: deployment.hubOracleMint,
-          }) !== null,
-      );
+      const consumesLock = resolvedInputs.some(({ outRef, outputCbor }) => {
+        const parsed = CML.TransactionOutput.from_cbor_hex(outputCbor);
+        try {
+          return (
+            lockOutput({
+              output: parsed,
+              outRef,
+              correctionLockAddress: addresses.correctionLock,
+              hubOraclePolicyId: deployment.hubOracleMint,
+            }) !== null
+          );
+        } finally {
+          parsed.free();
+        }
+      });
       const producesLock =
         decodeLockOutputs({
           body,
@@ -230,26 +234,34 @@ const transition = async (
         throw new Error(
           "CorrectionLock changed without an authenticated state-queue transition",
         );
-      return null;
+      return { kind: "skip" };
     }
+
+    const overlay = await getOverlay();
+    if (!overlay.healthy) {
+      return {
+        kind: "unhealthy",
+        reason: overlay.unhealthyReason ?? "unknown",
+      };
+    }
+
     const queueOutputs = decodedQueueOutputs({
       body,
       transactionHash: txHash,
       stateQueueAddress: addresses.stateQueue,
       stateQueuePolicyId: deployment.stateQueueMint,
     });
-    const nextQueue =
-      queue.length === 0 && queueOutputs.length === 1
-        ? [queueOutputs[0]!.node]
-        : reconstructQueue({
-            previousQueue: queue,
-            transactionHash: txHash,
-            spentInputOutRefs,
-            resolvedInputs,
-            outputs: queueOutputs,
-            stateQueueAddress: addresses.stateQueue,
-            stateQueuePolicyId: deployment.stateQueueMint,
-          });
+    const queueDelta = await reconstructQueueDelta({
+      previousLength: overlay.length,
+      transactionHash: txHash,
+      spentInputOutRefs,
+      resolvedInputs,
+      outputs: queueOutputs,
+      stateQueueAddress: addresses.stateQueue,
+      stateQueuePolicyId: deployment.stateQueueMint,
+      lookupLiveOutRef: (outRef) => lookupLiveOutRefIn(tx, overlay, outRef),
+      isHeaderLive: (headerHash) => isHeaderLiveIn(tx, overlay, headerHash),
+    });
     const redeemers = transitionRedeemers(entry.tx.redeemers);
     const witness = correctionLockWitness({
       raw: {
@@ -268,22 +280,19 @@ const transition = async (
       availabilityChallengePolicyId: deployment.availabilityChallengeMint,
       inOrder: resolvedInOrder,
     });
+    applyDeltaToOverlay(overlay, queueDelta);
     return {
-      transactionHash: txHash,
-      transactionIndex: entry.tx.index.toString(),
-      mintPolicyIds: policies,
-      redeemers,
-      spentInputOutRefs,
-      referenceInputOutRefs,
-      correctionLockWitness: witness,
-      previousQueue: queue.map(({ headerHash, outRef }) => ({
-        headerHash,
-        outRef,
-      })),
-      nextQueue: nextQueue.map(({ headerHash, outRef }) => ({
-        headerHash,
-        outRef,
-      })),
+      kind: "transition",
+      value: {
+        transactionHash: txHash,
+        transactionIndex: entry.tx.index.toString(),
+        mintPolicyIds: policies,
+        redeemers,
+        spentInputOutRefs,
+        referenceInputOutRefs,
+        correctionLockWitness: witness,
+        queueDelta,
+      },
     };
   } finally {
     body.free();
@@ -310,10 +319,9 @@ const insert = async (
 };
 
 /**
- * The checkpoint derivation. It reads the queue at the previous block from
- * the queue projection's rows (a block's own rows start at its slot, so the
- * order of the two derivations does not matter) and evolves it through the
- * block's transactions in order.
+ * The O(1) checkpoint derivation. Checks queue health and resolves only the
+ * 0–2 consumed queue inputs by PK in `watcher_queue_outputs`, recording an
+ * O(1) `queueDelta` per state-queue transaction.
  */
 export const checkpointDerivation = (
   deployment: WatcherProjectionDeployment,
@@ -329,44 +337,59 @@ export const checkpointDerivation = (
     name: "watcher_state_queue_checkpoints",
     writes: [WATCHER_QUEUE_CHECKPOINTS_TABLE],
     apply: async (context) => {
-      let view: Awaited<ReturnType<typeof readWatcherQueueView>> | null = null;
-      let queue: readonly QueueNode[] = [];
+      let overlay: BlockQueueOverlay | null = null;
+      const getOverlay = async (): Promise<BlockQueueOverlay> => {
+        if (overlay === null) {
+          overlay = await initBlockOverlay(
+            context.tx,
+            context.previous.point.slot,
+          );
+        }
+        return overlay;
+      };
       for (const entry of context.qualified) {
         // A phase-2 failure creates only its collateral return: no queue
         // transition (the old raw reads admit valid transactions only).
         if (!entry.tx.isValid) continue;
-        if (view === null) {
-          view = await readWatcherQueueView(
-            context.tx,
-            context.previous.point.slot,
-          );
-          if (view.healthy) queue = view.queue;
-        }
-        if (!view.healthy) {
-          await insert(context, entry, {
-            transition: null,
-            failure: `the queue before this block is unhealthy: ${view.reason}`,
-          });
-          continue;
-        }
         try {
-          const derived = await transition(
+          const outcome = await transition(
             context.tx,
             entry,
-            queue,
+            getOverlay,
             deployment,
             addresses,
           );
-          if (derived === null) continue;
+          if (outcome.kind === "skip") continue;
+          if (outcome.kind === "unhealthy") {
+            await insert(context, entry, {
+              transition: null,
+              failure: `the queue before this block is unhealthy: ${outcome.reason}`,
+            });
+            continue;
+          }
           await insert(context, entry, {
-            transition: JSON.stringify(derived),
+            transition: JSON.stringify(outcome.value),
             failure: null,
           });
-          queue = derived.nextQueue;
         } catch (error) {
+          const reason = describe(error);
+          if (overlay !== null) {
+            overlay.healthy = false;
+            overlay.unhealthyReason = reason;
+          } else {
+            overlay = {
+              healthy: false,
+              unhealthyReason: reason,
+              length: 0,
+              spentOutRefs: new Set(),
+              createdByOutRef: new Map(),
+              addedHeaders: new Set(),
+              removedHeaders: new Set(),
+            };
+          }
           await insert(context, entry, {
             transition: null,
-            failure: describe(error),
+            failure: reason,
           });
         }
       }

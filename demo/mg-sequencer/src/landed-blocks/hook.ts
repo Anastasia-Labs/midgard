@@ -9,14 +9,19 @@
  * is installed (no snapshot anchor) the hook does nothing: the install sets
  * the frontier, and nothing may set it before.
  */
-import type { DepthParameters, FactStore } from "@al-ft/midgard-l1-follower";
+import type {
+  DepthParameters,
+  FactStore,
+  OutRef,
+} from "@al-ft/midgard-l1-follower";
 import { Effect, Either } from "effect";
 
 import * as SnapshotAnchor from "../database/snapshot-anchor.js";
 import type { ForcedAdmissionDivergences } from "../forced-orders/admission-divergence.js";
 import type { DriverHook } from "../l1-events/driver.js";
 import type { StateQueueProjectionConfig } from "../l1-state-queue/config.js";
-import { readLandedStateQueueFrom } from "../l1-state-queue/hook.js";
+import { readLandedStateQueueOutlineFrom } from "../l1-state-queue/hook.js";
+import { readStateQueueNodeDatumIn } from "../l1-state-queue/landed.js";
 import type { Database } from "../services/database.js";
 import { LANDED_BLOCKS_WAITING } from "./holds.js";
 import type { LandedBlockPorts } from "./ports.js";
@@ -48,9 +53,8 @@ export const landedBlockHook =
     }>;
   }): DriverHook =>
   async (change) => {
-    const read = await readLandedStateQueueFrom(
+    const read = await readLandedStateQueueOutlineFrom(
       options.store,
-      options.config,
       change.view,
     );
     if (read.kind !== "ok" || !read.queue.healthy) return undefined;
@@ -63,8 +67,20 @@ export const landedBlockHook =
     if (installed.right === undefined) return undefined;
     // A cursor read that fails only skips this run's fold prune.
     const cursor = await options.store.cursor().catch(() => null);
+    const ports: LandedBlockPorts<R> =
+      options.ports.readNodeDatum !== undefined
+        ? options.ports
+        : {
+            ...options.ports,
+            readNodeDatum: (outRef: OutRef) =>
+              Effect.tryPromise(() =>
+                options.store.transaction("read", (tx) =>
+                  readStateQueueNodeDatumIn(tx, options.store.dialect, outRef),
+                ),
+              ),
+          };
     const held = await options.run(
-      processLandedQueue(options.ports, read.queue, {
+      processLandedQueue(ports, read.queue, {
         ...(cursor === null
           ? {}
           : { prunedThroughSlot: cursor.prunedThroughSlot }),

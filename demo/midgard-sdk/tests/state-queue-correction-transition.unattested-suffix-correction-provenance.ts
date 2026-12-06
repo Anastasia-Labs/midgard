@@ -16,22 +16,36 @@ import {
 } from "./state-queue-correction-transition.fraud-lock.js";
 
 describe("non-head unavailable suffix correction provenance", () => {
+  const predecessor = h28(0x11);
   const target = h28(0x22);
-  const previousQueue = [
-    { headerHash: null, outRef: outRef(0x00, 0) },
-    { headerHash: h28(0x11), outRef: outRef(0x11, 0) },
-    { headerHash: target, outRef: outRef(0x22, 0) },
-  ];
   const terminal = () => ({
     ...common,
     ...timeoutLock(target, true),
     transactionIndex: "0",
     spentInputOutRefs: [outRef(0x11, 0), outRef(0x22, 0), outRef(0xff, 0)],
-    previousQueue,
-    nextQueue: [
-      previousQueue[0]!,
-      { headerHash: h28(0x11), outRef: outRef(0xcc, 0) },
-    ],
+    queueDelta: {
+      previousLength: 3,
+      nextLength: 2,
+      consumedNodes: [
+        {
+          headerHash: predecessor,
+          nextHeaderHash: target,
+          outRef: outRef(0x11, 0),
+        },
+        {
+          headerHash: target,
+          nextHeaderHash: null,
+          outRef: outRef(0x22, 0),
+        },
+      ],
+      producedNodes: [
+        {
+          headerHash: predecessor,
+          nextHeaderHash: null,
+          outRef: outRef(0xcc, 0),
+        },
+      ],
+    },
     redeemers: timeoutRedeemer({
       RemoveUnavailableBlockAfterTimeout: {
         yield_to_ref_input_index: 0n,
@@ -59,10 +73,17 @@ describe("non-head unavailable suffix correction provenance", () => {
     expect(
       deriveStateQueueAuthenticatedTransition({
         ...terminal(),
-        nextQueue: [
-          { ...previousQueue[0]!, outRef: outRef(0xcc, 2) },
-          terminal().nextQueue[1]!,
-        ],
+        queueDelta: {
+          ...terminal().queueDelta,
+          producedNodes: [
+            {
+              headerHash: null,
+              nextHeaderHash: predecessor,
+              outRef: outRef(0xcc, 2),
+            },
+            terminal().queueDelta.producedNodes[0]!,
+          ],
+        },
       }),
     ).toBeNull();
     expect(
@@ -73,20 +94,35 @@ describe("non-head unavailable suffix correction provenance", () => {
     ).toBeNull();
   });
   it("authenticates suffix pruning behind predecessors and rejects non-descendant removal", () => {
+    const descendant = h28(0x33);
+    const tail = h28(0x44);
     const input = {
       ...terminal(),
       ...timeoutLock(target, false),
       spentInputOutRefs: [outRef(0x22, 0), outRef(0x33, 0), outRef(0xff, 0)],
-      previousQueue: [
-        ...previousQueue,
-        { headerHash: h28(0x33), outRef: outRef(0x33, 0) },
-        { headerHash: h28(0x44), outRef: outRef(0x44, 0) },
-      ],
-      nextQueue: [
-        ...previousQueue.slice(0, 2),
-        { headerHash: target, outRef: outRef(0xcc, 0) },
-        { headerHash: h28(0x44), outRef: outRef(0x44, 0) },
-      ],
+      queueDelta: {
+        previousLength: 5,
+        nextLength: 4,
+        consumedNodes: [
+          {
+            headerHash: target,
+            nextHeaderHash: descendant,
+            outRef: outRef(0x22, 0),
+          },
+          {
+            headerHash: descendant,
+            nextHeaderHash: tail,
+            outRef: outRef(0x33, 0),
+          },
+        ],
+        producedNodes: [
+          {
+            headerHash: target,
+            nextHeaderHash: tail,
+            outRef: outRef(0xcc, 0),
+          },
+        ],
+      },
       redeemers: timeoutRedeemer({
         RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
@@ -105,27 +141,30 @@ describe("non-head unavailable suffix correction provenance", () => {
       }),
     };
     const result = deriveStateQueueAuthenticatedTransition(input);
-    expect(result?.removedHeaderHashes).toEqual([h28(0x33)]);
+    expect(result?.removedHeaderHashes).toEqual([descendant]);
     expect(parseStateQueueAuthenticatedTransition(result)).toEqual(result);
     expect(
       deriveStateQueueAuthenticatedTransition({
         ...input,
-        nextQueue: [
-          ...previousQueue.slice(0, 2),
-          { headerHash: target, outRef: outRef(0xcc, 0) },
-          input.previousQueue[3]!,
-        ],
+        queueDelta: {
+          ...input.queueDelta,
+          producedNodes: [
+            {
+              headerHash: target,
+              nextHeaderHash: descendant,
+              outRef: outRef(0xcc, 0),
+            },
+          ],
+        },
       }),
     ).toBeNull();
     expect(
       deriveStateQueueAuthenticatedTransition({
         ...input,
-        nextQueue: [
-          input.nextQueue[0]!,
-          input.nextQueue[1]!,
-          input.nextQueue[3]!,
-          input.nextQueue[2]!,
-        ],
+        queueDelta: {
+          ...input.queueDelta,
+          consumedNodes: [...input.queueDelta.consumedNodes].reverse(),
+        },
       }),
     ).toBeNull();
   });

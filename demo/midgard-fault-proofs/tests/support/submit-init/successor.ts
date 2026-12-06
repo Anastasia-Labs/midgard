@@ -18,7 +18,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   incompleteEmulatorCommitBlockHeaderTxProgram,
-  STATE_QUEUE_ROOT_ASSET_NAME,
   utxoToStateQueueUTxO,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -189,49 +188,12 @@ export const submitSuccessorBlockTx = async ({
       } satisfies ActiveOperatorSpendRedeemer,
       ActiveOperatorSpendRedeemer,
     )) satisfies BuildTxWithRedeemer;
-  const [confirmedStateRefInput] = await lucid.utxosAtWithUnit(
-    contracts.stateQueue.spendingScriptAddress,
-    toUnit(contracts.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME),
-  );
-  if (confirmedStateRefInput === undefined) {
-    throw new Error("successor commit found no confirmed-state root witness");
-  }
-  const confirmedState = await Effect.runPromise(
-    utxoToStateQueueUTxO(confirmedStateRefInput, contracts.stateQueue.policyId),
-  );
   const [correctionLockUtxo] = await lucid.utxosAtWithUnit(
     contracts.correctionLock.spendingScriptAddress,
     toUnit(contracts.hubOracle.policyId, CORRECTION_LOCK_ASSET_NAME),
   );
   if (correctionLockUtxo === undefined) {
     throw new Error("successor commit found no correction-lock witness");
-  }
-  if (confirmedState.datum.next === "Empty") {
-    throw new Error("successor commit found an empty state-queue root");
-  }
-  const headHeaderHash = confirmedState.datum.next.Key.key;
-  const anchorHeaderHash = anchorBlock.assetName.slice(
-    STATE_QUEUE_NODE_ASSET_NAME_PREFIX.length,
-  );
-  const headStateQueueNodeRefInput =
-    headHeaderHash === anchorHeaderHash
-      ? undefined
-      : (
-          await lucid.utxosAtWithUnit(
-            contracts.stateQueue.spendingScriptAddress,
-            toUnit(
-              contracts.stateQueue.policyId,
-              STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headHeaderHash,
-            ),
-          )
-        )[0];
-  if (
-    headHeaderHash !== anchorHeaderHash &&
-    headStateQueueNodeRefInput === undefined
-  ) {
-    throw new Error(
-      `successor commit found no authenticated queue-head witness ${headHeaderHash}`,
-    );
   }
   const commitYieldRef = await findStateQueueYieldReferenceScript({
     lucid,
@@ -257,10 +219,6 @@ export const submitSuccessorBlockTx = async ({
           datum: "Idle",
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
-        confirmedStateRefInput,
-        ...(headStateQueueNodeRefInput === undefined
-          ? {}
-          : { headStateQueueNodeRefInput }),
         additionalRefInputs: [
           hubOracle,
           ...(contracts.operatorLifecycleReferenceScripts?.initial ?? [])

@@ -1,4 +1,4 @@
-import { CML, Data } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 
 import {
   StateQueueRedeemer,
@@ -7,9 +7,10 @@ import {
 import { parseStateQueueCorrectionTransition } from "./state-queue-correction-transition.derive-state-queue-authenticated-transition.js";
 import { correctionLockWitnessMatchesTransition } from "./state-queue-correction-transition.derive-state-queue-correction-transition.js";
 import {
+  isCanonicalStateQueueRedeemerCbor,
   outputReferenceLabel,
-  parseCanonicalNodes,
   parseStateQueueCorrectionLockWitness,
+  parseStateQueueTransitionDelta,
   timeoutRemoval,
 } from "./state-queue-correction-transition.parse-state-queue-correction-lock-witness.js";
 import {
@@ -41,8 +42,7 @@ export const parseStateQueueAuthenticatedTransition = (
     "finalityDepth",
     "transitionKind",
     "stateQueueMintRedeemer",
-    "previousQueue",
-    "nextQueue",
+    "queueDelta",
     "consumedQueueOutRefs",
     "continuedQueueOutRefs",
     "removedHeaderHashes",
@@ -67,8 +67,7 @@ export const parseStateQueueAuthenticatedTransition = (
   const correctionLockWitness = parseStateQueueCorrectionLockWitness(
     record?.correctionLockWitness,
   );
-  const previousQueue = parseCanonicalNodes(record?.previousQueue);
-  const nextQueue = parseCanonicalNodes(record?.nextQueue);
+  const queueDelta = parseStateQueueTransitionDelta(record?.queueDelta);
   if (
     record === null ||
     record.schemaVersion !==
@@ -91,8 +90,7 @@ export const parseStateQueueAuthenticatedTransition = (
     !NATURAL.test(mintRedeemer.index as string) ||
     typeof mintRedeemer.cborHex !== "string" ||
     !/^(?:[0-9a-f]{2})+$/u.test(mintRedeemer.cborHex) ||
-    previousQueue === null ||
-    nextQueue === null ||
+    queueDelta === null ||
     !Array.isArray(record.consumedQueueOutRefs) ||
     record.consumedQueueOutRefs.some(
       (entry) => !OUT_REF.test(entry as string),
@@ -134,8 +132,7 @@ export const parseStateQueueAuthenticatedTransition = (
       index: mintRedeemer.index as string,
       cborHex: mintRedeemer.cborHex as string,
     },
-    previousQueue,
-    nextQueue,
+    queueDelta,
     consumedQueueOutRefs: record.consumedQueueOutRefs as string[],
     continuedQueueOutRefs: continued.map((entry) => ({
       headerHash: entry!.headerHash as string | null,
@@ -153,80 +150,46 @@ export const parseStateQueueAuthenticatedTransition = (
       StateQueueRedeemer,
     ) as StateQueueRedeemerType;
     if (
-      Data.to(decoded, StateQueueRedeemer) !==
-        canonical.stateQueueMintRedeemer.cborHex &&
-      CML.PlutusData.from_cbor_hex(
+      !isCanonicalStateQueueRedeemerCbor(
         canonical.stateQueueMintRedeemer.cborHex,
-      ).to_canonical_cbor_hex() !== canonical.stateQueueMintRedeemer.cborHex
+        decoded,
+      )
     ) {
       return null;
     }
   } catch {
     return null;
   }
-  const sortedUnique = (values: readonly string[]): boolean =>
-    new Set(values).size === values.length &&
-    values.every(
-      (entry, index) =>
-        index === 0 || values[index - 1]!.localeCompare(entry) < 0,
-    );
-  const continuedConsumed = canonical.continuedQueueOutRefs.map(
-    ({ consumedOutRef }) => consumedOutRef,
-  );
-  const nextByIdentity = new Map(
-    canonical.nextQueue.map((node) => [node.headerHash, node]),
-  );
-  const topologyChanged = canonical.previousQueue.filter(
-    (node) => nextByIdentity.get(node.headerHash)?.outRef !== node.outRef,
-  );
-  const topologyConsumed = topologyChanged.map(({ outRef }) => outRef).sort();
-  const topologyContinued = topologyChanged
-    .flatMap((node) => {
-      const next = nextByIdentity.get(node.headerHash);
-      return next === undefined
-        ? []
-        : [
-            {
-              headerHash: node.headerHash,
-              consumedOutRef: node.outRef,
-              producedOutRef: next.outRef,
-            },
-          ];
-    })
-    .sort((left, right) =>
-      left.consumedOutRef.localeCompare(right.consumedOutRef),
-    );
-  const topologyRemoved = canonical.previousQueue
-    .filter(
-      (node): node is Readonly<{ headerHash: string; outRef: string }> =>
-        node.headerHash !== null && !nextByIdentity.has(node.headerHash),
-    )
-    .map(({ headerHash }) => headerHash)
-    .sort();
-  const expectedSurvivorOrder = canonical.previousQueue
-    .filter(({ headerHash }) => !topologyRemoved.includes(headerHash!))
-    .map(({ headerHash }) => headerHash);
-  const actualSurvivorOrder = canonical.nextQueue.map(
-    ({ headerHash }) => headerHash,
-  );
+  if (
+    queueDelta.previousLength < 2 ||
+    queueDelta.nextLength !== queueDelta.previousLength - 1 ||
+    queueDelta.consumedNodes.length !== 2 ||
+    queueDelta.producedNodes.length !== 1
+  ) {
+    return null;
+  }
+  const [anchor, removed] = queueDelta.consumedNodes;
+  if (removed!.headerHash === null) return null;
+  const continuedNode = queueDelta.producedNodes[0]!;
+  const topologyConsumed = [anchor!.outRef, removed!.outRef].sort();
+  const topologyContinued = [
+    {
+      headerHash: anchor!.headerHash,
+      consumedOutRef: anchor!.outRef,
+      producedOutRef: continuedNode.outRef,
+    },
+  ];
+  const topologyRemoved = [removed!.headerHash];
   const removalTopologyIsCanonical =
-    canonical.consumedQueueOutRefs.length === 2 &&
-    canonical.continuedQueueOutRefs.length === 1 &&
-    canonical.removedHeaderHashes.length === 1 &&
-    sortedUnique(canonical.consumedQueueOutRefs) &&
-    sortedUnique(continuedConsumed) &&
-    sortedUnique(canonical.removedHeaderHashes) &&
+    continuedNode.headerHash === anchor!.headerHash &&
+    continuedNode.nextHeaderHash === removed!.nextHeaderHash &&
+    continuedNode.outRef.startsWith(`${canonical.transactionHash}#`) &&
     stableJson(topologyConsumed) ===
       stableJson(canonical.consumedQueueOutRefs) &&
     stableJson(topologyContinued) ===
       stableJson(canonical.continuedQueueOutRefs) &&
-    stableJson(topologyRemoved) === stableJson(canonical.removedHeaderHashes) &&
-    stableJson(expectedSurvivorOrder) === stableJson(actualSurvivorOrder) &&
-    canonical.continuedQueueOutRefs.every(
-      ({ consumedOutRef, producedOutRef }) =>
-        canonical.consumedQueueOutRefs.includes(consumedOutRef) &&
-        producedOutRef.startsWith(`${canonical.transactionHash}#`),
-    );
+    stableJson(topologyRemoved) === stableJson(canonical.removedHeaderHashes);
+
   let semanticsAreCanonical = false;
   const correctionLockSemanticsAreCanonical =
     correctionLockWitnessMatchesTransition({
@@ -273,25 +236,14 @@ export const parseStateQueueAuthenticatedTransition = (
       nested.timedOutHeaderHash === timeout.target;
     const approachMatches =
       nested.removalApproach === timeout.name &&
-      outputReferenceLabel(timeout.anchor) ===
-        nested.continuedQueueOutRefs[0]?.consumedOutRef &&
+      outputReferenceLabel(timeout.anchor) === anchor!.outRef &&
       `${canonical.transactionHash}#${timeout.outputIndex.toString()}` ===
-        nested.continuedQueueOutRefs[0]?.producedOutRef;
-    const targetIndex = canonical.previousQueue.findIndex(
-      ({ headerHash }) => headerHash === timeout.target,
-    );
-    const removedIndex = timeout.prune ? targetIndex + 1 : targetIndex;
-    const anchorIndex = timeout.prune ? targetIndex : targetIndex - 1;
-    semanticsAreCanonical =
-      outerNestedIdentityMatches &&
-      approachMatches &&
-      targetIndex > 0 &&
-      removedIndex < canonical.previousQueue.length &&
-      (timeout.prune || targetIndex === canonical.previousQueue.length - 1) &&
-      nested.removedHeaderHashes[0] ===
-        canonical.previousQueue[removedIndex]?.headerHash &&
-      nested.continuedQueueOutRefs[0]?.headerHash ===
-        canonical.previousQueue[anchorIndex]?.headerHash;
+        continuedNode.outRef &&
+      (timeout.prune
+        ? anchor!.headerHash === timeout.target
+        : removed!.headerHash === timeout.target &&
+          removed!.nextHeaderHash === null);
+    semanticsAreCanonical = outerNestedIdentityMatches && approachMatches;
   } else if (
     canonical.transitionKind === "merge" &&
     canonical.correctionTransition === null &&
@@ -300,13 +252,12 @@ export const parseStateQueueAuthenticatedTransition = (
     "MergeToConfirmedStateV1" in decoded
   ) {
     const merge = decoded.MergeToConfirmedStateV1;
-    const continued = canonical.continuedQueueOutRefs[0];
     semanticsAreCanonical =
-      canonical.removedHeaderHashes[0] === merge.header_node_key &&
-      continued?.headerHash === null &&
-      continued.consumedOutRef ===
+      anchor!.headerHash === null &&
+      removed!.headerHash === merge.header_node_key &&
+      anchor!.outRef ===
         outputReferenceLabel(merge.confirmed_state_input_outref) &&
-      continued.producedOutRef ===
+      continuedNode.outRef ===
         `${canonical.transactionHash}#${merge.confirmed_state_output_index.toString()}`;
   } else if (
     canonical.transitionKind === "fraud_removal" &&
@@ -316,27 +267,25 @@ export const parseStateQueueAuthenticatedTransition = (
     "RemoveFraudulentBlockHeader" in decoded
   ) {
     const removal = decoded.RemoveFraudulentBlockHeader;
-    const continued = canonical.continuedQueueOutRefs[0];
     semanticsAreCanonical =
-      continued !== undefined &&
-      ("RemoveLastFraudulentBlock" in removal.block_removal_approach
-        ? canonical.removedHeaderHashes[0] ===
-            removal.fraudulent_blocks_header_hash &&
-          continued.consumedOutRef ===
+      "RemoveLastFraudulentBlock" in removal.block_removal_approach
+        ? removed!.headerHash === removal.fraudulent_blocks_header_hash &&
+          removed!.nextHeaderHash === null &&
+          anchor!.outRef ===
             outputReferenceLabel(
               removal.block_removal_approach.RemoveLastFraudulentBlock
                 .anchor_element_input_outref,
             ) &&
-          continued.producedOutRef ===
+          continuedNode.outRef ===
             `${canonical.transactionHash}#${removal.block_removal_approach.RemoveLastFraudulentBlock.anchor_element_output_index.toString()}`
-        : continued.headerHash === removal.fraudulent_blocks_header_hash &&
-          continued.consumedOutRef ===
+        : anchor!.headerHash === removal.fraudulent_blocks_header_hash &&
+          anchor!.outRef ===
             outputReferenceLabel(
               removal.block_removal_approach.RemoveFraudulentBlocksLink
                 .fraudulent_node_input_outref,
             ) &&
-          continued.producedOutRef ===
-            `${canonical.transactionHash}#${removal.block_removal_approach.RemoveFraudulentBlocksLink.fraudulent_node_output_index.toString()}`);
+          continuedNode.outRef ===
+            `${canonical.transactionHash}#${removal.block_removal_approach.RemoveFraudulentBlocksLink.fraudulent_node_output_index.toString()}`;
   }
   return removalTopologyIsCanonical &&
     semanticsAreCanonical &&

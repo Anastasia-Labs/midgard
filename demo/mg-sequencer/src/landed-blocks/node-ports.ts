@@ -5,7 +5,12 @@
  * driver's recompute for the rebase, and the native MPF's ledger store (the
  * ledgers it retains, and its retention).
  */
-import type { FactStore, OriginConfig, View } from "@al-ft/midgard-l1-follower";
+import type {
+  FactStore,
+  OriginConfig,
+  OutRef,
+  View,
+} from "@al-ft/midgard-l1-follower";
 import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
 import { Effect, Ref } from "effect";
 
@@ -13,7 +18,11 @@ import type { ForeignDaCommitmentAuthority } from "../da/foreign-retained-da.js"
 import { followerViewValid } from "../database/follower-schema.js";
 import type { ForcedOrderConfig } from "../forced-orders/index.js";
 import type { DriverHold } from "../l1-events/driver.js";
-import type { StateQueueProjectionConfig } from "../l1-state-queue/index.js";
+import {
+  readStateQueueNodeDatumIn,
+  retainedQueueLedgerRootsIn,
+  type StateQueueProjectionConfig,
+} from "../l1-state-queue/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import type { Globals } from "../services/globals.js";
 import { readQueueHistory } from "./history.js";
@@ -72,25 +81,47 @@ export const nodeLandedBlockPorts = (
   availability: () => ForeignDaCommitmentAuthority,
   globals: Pick<Globals, "NATIVE_MPF_OWNER">,
 ) => {
+  const readNodeDatum = (outRef: OutRef) =>
+    Effect.tryPromise(() =>
+      store.transaction("read", (tx) =>
+        readStateQueueNodeDatumIn(tx, store.dialect, outRef),
+      ),
+    );
   const replayer = foreignBlockReplayer({
     store,
     events: plan.projection,
     forcedOrders: plan.forcedOrders,
     availability,
     hubOracleOneShot: plan.origin?.hubOracleOneShot,
+    readNodeDatum,
   });
   const queueHistory = (view: View) =>
     readQueueHistory(store, plan.stateQueue, view);
+  const retainedQueueRoots = (view: View, minBlockTimeMs: number) =>
+    Effect.gen(function* () {
+      const read = yield* Effect.tryPromise(() =>
+        store.transaction("read", (tx) =>
+          retainedQueueLedgerRootsIn(tx, store.dialect, view, minBlockTimeMs),
+        ),
+      );
+      if (read.kind !== "ok")
+        return yield* Effect.fail(
+          new Error(`retained queue roots unreadable: ${read.detail}`),
+        );
+      return read.roots;
+    });
   const ledgerOwner = startedOwner(globals.NATIVE_MPF_OWNER);
   return {
     confirmView,
     queueHistory,
+    readNodeDatum,
     write: (work) => withFollowerWrite(work),
     replay: heldReplays(replayer.replay),
     bindRetained: replayer.bind,
     retainLedgers: retainLandedLedgers(
       queueHistory,
       Ref.get(globals.NATIVE_MPF_OWNER),
+      retainedQueueRoots,
     ),
     retainedLedger: ownerRetainedLedger(globals.NATIVE_MPF_OWNER),
     persistLedger: (ledger) =>

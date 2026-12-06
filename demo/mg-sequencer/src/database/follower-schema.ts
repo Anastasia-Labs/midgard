@@ -25,14 +25,16 @@ import { Effect, Runtime } from "effect";
 
 import { forcedOrderSchema } from "../forced-orders/schema.js";
 import { queueTerminalSchema } from "../l1-queue-terminals/schema.js";
+import { stateQueueSchema } from "../l1-state-queue/schema.js";
 
 /**
- * The follower's own sets plus the node event, forced-order, queue-terminal
- * and intent journal projections'.
+ * The follower's own sets plus the node event, state-queue, forced-order,
+ * queue-terminal and intent journal projections'.
  */
 export const NODE_FOLLOWER_SCHEMA: readonly SchemaSet[] = [
   followerSchema("postgres"),
   eventSchema("postgres"),
+  stateQueueSchema("postgres"),
   forcedOrderSchema("postgres"),
   queueTerminalSchema("postgres"),
   intentSchema("postgres"),

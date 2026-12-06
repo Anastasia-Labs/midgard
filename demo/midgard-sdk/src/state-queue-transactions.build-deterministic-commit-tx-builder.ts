@@ -42,8 +42,6 @@ const deriveCommitLayoutFromRedeemerContext = ({
   schedulerRefInput,
   hubOracleRefInput,
   activeOperatorInput,
-  confirmedStateRefInput,
-  headStateQueueNodeRefInput,
   stateQueueCommitYieldScriptRef,
   stateQueuePolicyId,
   stateQueueAddress,
@@ -55,8 +53,6 @@ const deriveCommitLayoutFromRedeemerContext = ({
   readonly schedulerRefInput: UTxO;
   readonly hubOracleRefInput: UTxO;
   readonly activeOperatorInput: UTxO;
-  readonly confirmedStateRefInput?: UTxO;
-  readonly headStateQueueNodeRefInput?: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;
   readonly stateQueuePolicyId: string;
   readonly stateQueueAddress: string;
@@ -118,22 +114,6 @@ const deriveCommitLayoutFromRedeemerContext = ({
       stateQueuePolicyId,
       "state-queue commit mint",
     ),
-    confirmedStateRefInputIndex:
-      confirmedStateRefInput === undefined
-        ? null
-        : requireContextReferenceInputIndex(
-            ctx,
-            confirmedStateRefInput,
-            "state-queue commit confirmed-state root",
-          ),
-    headStateQueueNodeRefInputIndex:
-      headStateQueueNodeRefInput === undefined
-        ? null
-        : requireContextReferenceInputIndex(
-            ctx,
-            headStateQueueNodeRefInput,
-            "state-queue commit current head",
-          ),
   };
 };
 
@@ -189,12 +169,6 @@ export const buildDeterministicCommitTxBuilder = ({
       ...(witness.stateQueueMintingScriptRef === undefined
         ? []
         : [witness.stateQueueMintingScriptRef]),
-      ...(witness.confirmedStateRefInput === undefined
-        ? []
-        : [witness.confirmedStateRefInput]),
-      ...(witness.headStateQueueNodeRefInput === undefined
-        ? []
-        : [witness.headStateQueueNodeRefInput]),
       ...(witness.daVerifierScriptRef === undefined
         ? []
         : [witness.daVerifierScriptRef]),
@@ -209,8 +183,6 @@ export const buildDeterministicCommitTxBuilder = ({
         schedulerRefInput: witness.schedulerRefInput,
         hubOracleRefInput: witness.hubOracleRefInput,
         activeOperatorInput: witness.activeOperatorInput,
-        confirmedStateRefInput: witness.confirmedStateRefInput,
-        headStateQueueNodeRefInput: witness.headStateQueueNodeRefInput,
         stateQueueCommitYieldScriptRef: witness.stateQueueCommitYieldScriptRef,
         stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
         stateQueuePolicyId: contracts.stateQueue.policyId,

@@ -339,10 +339,6 @@ export const getReadinessHandler = Effect.gen(function* () {
   }
   const mergeReadiness = planMergePreflight({
     queueLength: stateQueueBlocksInQueue,
-    minQueueLength: nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING,
-    unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
-    pendingPoolTxs,
-    mempoolTxCount,
   });
   const readiness = {
     settlement,

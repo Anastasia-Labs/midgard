@@ -73,6 +73,7 @@ import type { ReplayInput, ReplayOutcome } from "./replay.js";
 import {
   bindRetainedForeignPayloads,
   keepUnbound,
+  type ReadNodeDatum,
   type UnboundCopies,
 } from "./replay-foreign.bind.js";
 import {
@@ -251,6 +252,7 @@ export const foreignBlockReplayer = (deps: {
   readonly forcedOrders: ForcedOrderConfig;
   readonly availability: ForeignDaBinding["authority"];
   readonly hubOracleOneShot?: OutRef;
+  readonly readNodeDatum?: ReadNodeDatum;
 }) => {
   // One memo per replayer: a header whose DA fetch failed waits out its
   // backoff across driver runs.
@@ -468,6 +470,9 @@ export const foreignBlockReplayer = (deps: {
       fetchDa,
       unbound,
       authority: deps.availability,
+      ...(deps.readNodeDatum === undefined
+        ? {}
+        : { readNodeDatum: deps.readNodeDatum }),
     }),
   };
 };

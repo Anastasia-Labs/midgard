@@ -128,7 +128,7 @@ export async function stageJourney(
   // tailOutput(block): what a block built on `block` is committed on, its
   // node while it is the exact tail or the root once it merged. queueHead:
   // the queue's first block, absent when the queue is empty.
-  const { tailOutput, queueHead } = stagingAppendPoint({
+  const { tailOutput } = stagingAppendPoint({
     provider,
     stateQueue: contracts.stateQueue,
     readNode: headerOutput,
@@ -358,7 +358,6 @@ export async function stageJourney(
               history.commitTxHash = await actor.commit(
                 history.block,
                 anchor,
-                await queueHead(),
                 async (signed) => {
                   history.signedCommit = signed;
                   await writeJourneyArtifact(historyPath, history);
@@ -503,7 +502,6 @@ export async function stageJourney(
           checkpoint.commitTxHash = await actor.commit(
             current,
             anchor,
-            await queueHead(),
             async (signed) => {
               checkpoint.signedCommit = signed;
               await writeJourneyArtifact(checkpointPath, checkpoint);
@@ -674,7 +672,6 @@ export async function stageJourney(
           commitTxHash = await successorActor.commit(
             successor,
             anchor,
-            await queueHead(),
             async (signed) => {
               successorCheckpoint.signedCommit = signed;
               await writeJourneyArtifact(successorPath, successorCheckpoint);

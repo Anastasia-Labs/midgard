@@ -62,7 +62,6 @@ const routerConfig = makeTestNodeConfig({
   VALIDATION_WORKER_JOB_TIMEOUT_MS: 60_000,
   STATE_QUEUE_MUTATION_LEASE_MAX_HOLD_MS: 600_000,
   WAIT_BETWEEN_MERGE_TXS: 10_000,
-  MIN_QUEUE_LENGTH_FOR_MERGING: 1,
 });
 
 /** The owner the served node holds; `diagnostics` rejects when unhealthy. */

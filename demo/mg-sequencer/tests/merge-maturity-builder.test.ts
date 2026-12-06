@@ -13,7 +13,7 @@ import {
   type TestL1Tip,
 } from "./helpers/l1-tip.js";
 
-const requireLandedStateQueueMock = vi.hoisted(() => vi.fn());
+const requireLandedStateQueueBoundaryMock = vi.hoisted(() => vi.fn());
 const getStateQueueNodeFromStateQueueDatumMock = vi.hoisted(() => vi.fn());
 const getHeaderFromStateQueueDatumMock = vi.hoisted(() => vi.fn());
 const hashBlockHeaderMock = vi.hoisted(() => vi.fn());
@@ -49,7 +49,7 @@ vi.mock("@al-ft/midgard-sdk/state-queue", async (importOriginal) => {
   };
 });
 
-// The landed queue the builder reads its length, root and link from.
+// The landed queue boundary the builder reads its length, root and link from.
 vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -57,7 +57,7 @@ vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => {
     >();
   return {
     ...actual,
-    requireLandedStateQueue: requireLandedStateQueueMock,
+    requireLandedStateQueueBoundary: requireLandedStateQueueBoundaryMock,
   };
 });
 
@@ -190,12 +190,15 @@ const configureCandidate = ({
   const blockHeader = {
     endTime,
   } as SDK.Header;
-  // Eight queued blocks, above the default minimum queue length.
-  requireLandedStateQueueMock.mockImplementation(() =>
+  const head = { element: makeLink() };
+  requireLandedStateQueueBoundaryMock.mockImplementation(() =>
     Effect.succeed({
       healthy: true,
       root: { element: genesisConfirmed },
-      nodes: Array.from({ length: 8 }, () => ({ element: makeLink() })),
+      head,
+      tail: head,
+      blockCount: 1,
+      hasProvenFraud: false,
     }),
   );
   getStateQueueNodeFromStateQueueDatumMock.mockImplementation(() =>
@@ -262,7 +265,7 @@ describe("merge builder maturity preflight", () => {
           localSlotSnapshotProviderMock() as Effect.Effect<SubmitSlotSnapshot>,
         ),
     });
-    requireLandedStateQueueMock.mockReset();
+    requireLandedStateQueueBoundaryMock.mockReset();
     getStateQueueNodeFromStateQueueDatumMock.mockReset();
     getHeaderFromStateQueueDatumMock.mockReset();
     hashBlockHeaderMock.mockReset();
