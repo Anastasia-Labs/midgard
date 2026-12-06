@@ -1,18 +1,16 @@
+import { createHash } from "node:crypto";
+
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 
 import {
-  P2P_PRIVATE_KEY_SOURCE_ENV,
-  parseOptionalP2pPrivateKeySource,
-} from "../services/config.p2p.js";
-import {
-  createDaLibp2pProducerTransport,
   createNodeLibp2pTransport,
   resolveNodeP2pIdentityFromEnv,
-} from "./libp2p-producer.create-da-libp2p-producer-transport.js";
+  resolveNodeP2pKeySourceFromEnv,
+} from "./libp2p-node-transport.js";
+import { createDaLibp2pProducerTransport } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
   type DaProducerPublicationManifest,
   type DaProducerTransport,
-  LIBP2P_PRIVATE_KEY_SOURCE_ENV,
 } from "./libp2p-producer.parse-committee-peers.js";
 import { publicationTransportKey } from "./libp2p-producer.publish-da-payload-insert.js";
 
@@ -64,16 +62,11 @@ export const getPublicationTransport = async (
 export const getNodeDialTransport = async (
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<DaProducerTransport> => {
+  const source = resolveNodeP2pKeySourceFromEnv(env);
   const key =
-    parseOptionalP2pPrivateKeySource(
-      env[P2P_PRIVATE_KEY_SOURCE_ENV],
-      P2P_PRIVATE_KEY_SOURCE_ENV,
-    ) ??
-    parseOptionalP2pPrivateKeySource(
-      env[LIBP2P_PRIVATE_KEY_SOURCE_ENV],
-      LIBP2P_PRIVATE_KEY_SOURCE_ENV,
-    ) ??
-    "ephemeral";
+    source === undefined
+      ? "ephemeral"
+      : createHash("sha256").update(source).digest("hex");
   const existing = cachedNodeDialTransport;
   if (existing !== undefined) {
     const resolved = await existing;
@@ -82,7 +75,7 @@ export const getNodeDialTransport = async (
     }
     await resolved.transport.close?.();
   }
-  const created = resolveNodeP2pIdentityFromEnv(env)
+  const created = resolveNodeP2pIdentityFromEnv(env, source)
     .then(({ identity }) =>
       createNodeLibp2pTransport({
         privateKey: identity.privateKey,

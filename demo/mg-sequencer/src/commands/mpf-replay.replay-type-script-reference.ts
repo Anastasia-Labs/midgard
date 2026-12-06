@@ -13,7 +13,7 @@ import type { TransitionTraceSourceEvent } from "../mpf/trace-events.js";
 import { buildTransactionsSourceRoot } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { buildTransitionTraceResult } from "../mpf/transition-trace.build-transition-trace-result.js";
 import type { MpfBatchOp } from "../mpf/types.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.js";
 import {
   keyValuePhasNonMembershipProof,
   keyValuePhasProof,

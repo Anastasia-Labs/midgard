@@ -8,7 +8,7 @@ import { FollowerWriteFixture } from "../../src/services/follower-write-gate.js"
 import {
   WriteBehind,
   type WriteBehindService,
-} from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
+} from "../../src/services/write-behind.service.js";
 import type { ProcessedTx } from "../../src/utils.js";
 
 type CrashInput = {

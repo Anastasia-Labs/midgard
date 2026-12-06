@@ -183,6 +183,7 @@ export const publishDaPayloadInsert = async ({
   }
   const announcement = await publishDaPayloadAnnouncement({
     insert,
+    payloadHash,
     manifest,
     transport,
     announcedAtSlot,
@@ -265,18 +266,19 @@ export const submitPayloadToPeer = async ({
 
 const publishDaPayloadAnnouncement = async ({
   insert,
+  payloadHash,
   manifest,
   transport,
-  announcedAtSlot = 0,
+  announcedAtSlot,
 }: {
   readonly insert: DaPayloadsDB.InsertInput;
+  readonly payloadHash: Buffer;
   readonly manifest: DaProducerPublicationManifest;
   readonly transport: DaProducerTransport;
-  readonly announcedAtSlot?: number;
+  readonly announcedAtSlot: number;
 }): Promise<DaProducerAnnouncementResult> => {
   const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
   const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-  const payloadHash = verifyPayloadHash(insert);
   const deploymentFingerprint = daDeploymentFingerprintFromHex(
     manifest.deploymentFingerprint,
   );

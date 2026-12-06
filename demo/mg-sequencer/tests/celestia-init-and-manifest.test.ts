@@ -2,22 +2,23 @@ import {
   DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { CelestiaDaBackend, HttpCelestiaRpcAdapter } from "@al-ft/midgard-da";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import {
+  CelestiaDaBackend,
+  HttpCelestiaRpcAdapter,
+  userNamespaceV0,
+} from "@al-ft/midgard-da";
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import { parseContractDeploymentDisputeBondLovelace } from "@al-ft/midgard-fault-proofs/inspect-contracts";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  CML,
-  Data,
-  paymentCredentialOf,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, Data, paymentCredentialOf, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { verifyDeploymentManifestAgainstConfig } from "../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import { IntentJournalWithoutFollower } from "../src/services/intent-journal.js";
+import { assertDeploymentManifestMatchesConfig } from "../src/services/midgard-contracts.assert-deployment-manifest-matches-config.js";
 import { midgardContractsFromDeploymentManifest } from "../src/services/midgard-contracts.midgard-contracts-from-deployment-manifest.js";
 import {
   buildFraudProofCatalogueDeploymentInfo,
@@ -33,11 +34,11 @@ import {
   registerOperatorProgram,
 } from "../src/transactions/register-active-operator.activate-registered-operator-program.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
-import { coSignCommitExtraSigners } from "../src/workers/commit-block-header/build-unsigned-tx.types.js";
-import { expectManifestRefusesConfigDrift } from "./celestia-init-and-manifest.config-drift.js";
+import { coSignCommitExtraSigners } from "../src/workers/commit-block-header/co-sign-extra-signers.js";
 import {
   appointFirstActiveOperator,
   AUTHORITY_SEED,
+  buildCelestiaCommitFixtureArgs,
   buildFinalizedCelestiaTestManifest,
   initPreprodEmulator,
   makeBlockPayloadEnvelope,
@@ -175,7 +176,87 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       TEST_DISPUTE_BOND_LOVELACE,
     );
 
-    expectManifestRefusesConfigDrift(manifest, refDeployAddr, nonceUtxo);
+    const baseVerifyConfig = {
+      network: SELECTED_DEPLOYMENT_PROFILE.network,
+      referenceScriptDeployAddress: refDeployAddr,
+      hubOracleOneShotTxHash: nonceUtxo.txHash,
+      hubOracleOneShotOutputIndex: nonceUtxo.outputIndex,
+      economicsProfile: SELECTED_DEPLOYMENT_PROFILE.economics.profile,
+    };
+    expect(
+      verifyDeploymentManifestAgainstConfig(manifest, baseVerifyConfig).ok,
+    ).toBe(true);
+    const schemeDrift = verifyDeploymentManifestAgainstConfig(manifest, {
+      ...baseVerifyConfig,
+      daScheme: "committee-v1",
+    });
+    expect(schemeDrift.ok).toBe(false);
+    expect(schemeDrift.mismatches).toEqual([
+      "da.scheme manifest=celestia-v1 config=committee-v1",
+    ]);
+    const otherNamespaceHex = userNamespaceV0(Buffer.from("other")).toString(
+      "hex",
+    );
+    const namespaceDrift = verifyDeploymentManifestAgainstConfig(manifest, {
+      ...baseVerifyConfig,
+      daScheme: "celestia-v1",
+      celestiaNamespaceHex: otherNamespaceHex,
+    });
+    expect(namespaceDrift.ok).toBe(false);
+    expect(namespaceDrift.mismatches).toEqual([
+      expect.stringMatching(/^da\.namespaceHex manifest=/u),
+    ]);
+    const authorityDrift = verifyDeploymentManifestAgainstConfig(manifest, {
+      ...baseVerifyConfig,
+      daScheme: "celestia-v1",
+      celestiaAuthorityKeyHash: "ff".repeat(28),
+    });
+    expect(authorityDrift.ok).toBe(false);
+    expect(authorityDrift.mismatches).toEqual([
+      expect.stringMatching(/^da\.authorityKeyHash manifest=/u),
+    ]);
+
+    const assertCfg = {
+      NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
+      L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS: refDeployAddr,
+      HUB_ORACLE_ONE_SHOT_TX_HASH: nonceUtxo.txHash,
+      HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonceUtxo.outputIndex,
+      DEPLOYMENT_ECONOMICS_PROFILE:
+        SELECTED_DEPLOYMENT_PROFILE.economics.profile,
+      OPERATOR_REQUIRED_BOND_LOVELACE: BigInt(
+        SELECTED_DEPLOYMENT_PROFILE.economics.requiredBondLovelace,
+      ),
+      OPERATOR_SLASHING_PENALTY_LOVELACE: BigInt(
+        SELECTED_DEPLOYMENT_PROFILE.economics.slashingPenaltyLovelace,
+      ),
+    };
+    expect(() =>
+      assertDeploymentManifestMatchesConfig(
+        manifest,
+        "celestia.json",
+        assertCfg,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
+        ...assertCfg,
+        MIDGARD_DA_SCHEME: "committee-v1",
+      }),
+    ).toThrow(/da\.scheme manifest=celestia-v1 config=committee-v1/u);
+    expect(() =>
+      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
+        ...assertCfg,
+        MIDGARD_DA_SCHEME: "celestia-v1",
+        MIDGARD_CELESTIA_NAMESPACE: otherNamespaceHex,
+      }),
+    ).toThrow(/da\.namespaceHex/u);
+    expect(() =>
+      assertDeploymentManifestMatchesConfig(manifest, "celestia.json", {
+        ...assertCfg,
+        MIDGARD_DA_SCHEME: "celestia-v1",
+        MIDGARD_CELESTIA_AUTHORITY_KEY_HASH: "ff".repeat(28),
+      }),
+    ).toThrow(/da\.authorityKeyHash/u);
 
     const restored = midgardContractsFromDeploymentManifest(
       "Preprod",
@@ -241,41 +322,17 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         namespace: TEST_NAMESPACE,
         rpc: new HttpCelestiaRpcAdapter({ url: server.url }),
       });
-      const rootDatum = await Effect.runPromise(
-        SDKStateQueue.getConfirmedStateFromStateQueueDatum(
-          latestAfterInit.datum,
-        ),
-      );
-      emulator.awaitSlot(65);
-      const validFrom = emulator.now();
-      const validTo = validFrom + 60_000;
-      const newHeader: SDK.Header = {
-        prevUtxosRoot: rootDatum.data.utxoRoot,
-        utxosRoot: rootDatum.data.utxoRoot,
-        withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
-        depositsRoot: "d5".repeat(32),
-        transitionTraceRoot: "d5".repeat(32),
-        eventToStepRoot: "d5".repeat(32),
-        depositCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
-        startTime: rootDatum.data.endTime,
-        endTime: BigInt(validTo) - 1n,
-        blockSlot:
-          BigInt(PREPROD_SLOTS.zeroSlot) +
-          (BigInt(validTo) - BigInt(PREPROD_SLOTS.zeroTime)) /
-            BigInt(PREPROD_SLOTS.slotLength) -
-          1n,
-        expectedNetworkId: 0n,
-        minFeeA: 44n,
-        minFeeB: 155381n,
-        prevHeaderHash: rootDatum.data.headerHash,
-        operatorVkey: operatorKeyHash,
-        protocolVersion: 1n,
-      };
-      const newHeaderHash = SDKStateQueue.stateQueueHeaderHash(newHeader);
+      const { newHeader, newHeaderHash, baseCommitArgs } =
+        await buildCelestiaCommitFixtureArgs({
+          emulator,
+          lucid,
+          refLucid,
+          contracts: restored,
+          latestAfterInit,
+          operatorKeyHash,
+          activeNodeUnit,
+          hubOracleUtxo: hubOracleUtxo!,
+        });
       const proof = await celestia.publish({
         headerHash: newHeaderHash,
         payloadEnvelopeCbor: await makeBlockPayloadEnvelope(
@@ -284,66 +341,6 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         ),
       });
       expect(proof.daCommitment).toHaveLength(40);
-
-      const refUtxos = await refLucid.wallet().getUtxos();
-      const findRef = (role: string): UTxO => {
-        const unit = SDKStateQueue.referenceScriptAuthUnit(
-          restored.referenceScriptAuth.policyId,
-          role,
-        );
-        const found = refUtxos.find((u) => u.assets[unit] === 1n);
-        if (found === undefined) throw new Error(`Missing ref script ${role}`);
-        return found;
-      };
-      const [currentScheduler] = await lucid.utxosAtWithUnit(
-        restored.scheduler.spendingScriptAddress,
-        toUnit(restored.scheduler.policyId, SDK.SCHEDULER_ASSET_NAME),
-      );
-      const [correctionLockUtxo] = await lucid.utxosAtWithUnit(
-        restored.correctionLock.spendingScriptAddress,
-        toUnit(restored.hubOracle.policyId, SDK.CORRECTION_LOCK_ASSET_NAME),
-      );
-      const [activeOperatorInput] = await lucid.utxosAtWithUnit(
-        restored.activeOperators.spendingScriptAddress,
-        activeNodeUnit,
-      );
-      const baseCommitArgs = {
-        lucid,
-        contracts: restored,
-        latestBlock: latestAfterInit,
-        updatedNodeDatum: {
-          ...latestAfterInit.datum,
-          next: { Key: { key: newHeaderHash } },
-        },
-        newHeader,
-        validFrom,
-        validTo,
-        witness: {
-          operatorKeyHash,
-          schedulerRefInput: currentScheduler!,
-          hubOracleRefInput: hubOracleUtxo!,
-          correctionLockRefInput: {
-            utxo: correctionLockUtxo!,
-            datum: "Idle" as const,
-            assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
-          },
-          activeOperatorInput: activeOperatorInput! as UTxO & {
-            readonly datum: string;
-          },
-          activeOperatorsSpendingScript:
-            restored.activeOperators.spendingScript,
-          activeOperatorsSpendingScriptRef: findRef(
-            "active-operators spending",
-          ),
-          stateQueueSpendingScriptRef: findRef("state-queue spending"),
-          stateQueueMintingScriptRef: findRef("state-queue minting"),
-          stateQueueCommitYieldScriptRef: findRef(
-            "state-queue commit withdrawal",
-          ),
-          daVerifierScriptRef: findRef("da-verifier withdrawal"),
-          operatorWalletInputs: await lucid.wallet().getUtxos(),
-        },
-      };
 
       // Negative polarity 1: malformed 32-byte commitment is rejected by da_verifier.celestia.withdraw.
       await expect(

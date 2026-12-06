@@ -6,7 +6,7 @@ export {
   WriteBehind,
   type WriteBehindDepths,
   type WriteBehindService,
-} from "./write-behind.summarize-write-behind-telemetry.js";
+} from "./write-behind.service.js";
 export {
   persistWriteBehindInlineOverflowWithRetry,
   takeWriteBehindProjectionBatch,

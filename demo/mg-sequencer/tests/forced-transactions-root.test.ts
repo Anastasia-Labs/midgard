@@ -18,7 +18,7 @@ import { describe, expect } from "vitest";
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import type { DatabaseError } from "../src/database/utils/common.js";
 import { resolveForcedTransactionsRoot } from "../src/workers/commit-block-header/event-roots.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 import { keyValuePhasProof } from "../src/workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
 import { verifyKeyValuePhasMembershipProof } from "../src/workers/utils/mpf/phas.traverse-phas-proof.js";
 import { deterministicFixtureTxHash } from "./utils.js";

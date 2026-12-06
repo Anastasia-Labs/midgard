@@ -13,7 +13,7 @@ import {
   decodeCommitMaterial,
 } from "../src/mpf/commit-material.js";
 import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
-import { WriteBehind } from "../src/services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../src/services/write-behind.service.js";
 import {
   buildTransfer,
   l2Output,

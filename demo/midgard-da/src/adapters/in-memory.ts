@@ -17,6 +17,7 @@ import {
 import {
   maxPayloadInnerBytesForEnvelopeLimit,
   normalizeHeaderHash,
+  normalizeOptionalAuthorityKeyHash,
   verifyCandidateEnvelope,
 } from "../engine/envelope.js";
 import { asAbortError, DaError, resolveOperationSignal } from "../errors.js";
@@ -99,16 +100,9 @@ export class InMemoryDaBackend implements DaPublisher {
     this.verifierScriptHash = (
       config.verifierScriptHash ?? "22".repeat(28)
     ).toLowerCase();
-    if (config.authorityKeyHash !== undefined) {
-      const normalized = config.authorityKeyHash.trim().toLowerCase();
-      if (!/^[0-9a-f]{56}$/u.test(normalized)) {
-        throw new DaError(
-          "config",
-          `Celestia authorityKeyHash must be 28-byte (56-hex) PKH, got "${config.authorityKeyHash}"`,
-        );
-      }
-      this.authorityKeyHash = normalized;
-    }
+    this.authorityKeyHash = normalizeOptionalAuthorityKeyHash(
+      config.authorityKeyHash,
+    );
     this.maxEnvelopeBytes =
       config.maxEnvelopeBytes ??
       (this.scheme === "celestia-v1"

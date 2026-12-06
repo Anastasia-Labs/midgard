@@ -59,6 +59,12 @@ export function withStackNodeSecrets(
     ...Object.fromEntries(
       PUBLIC_NODE_SECRET_NAMES.map((name) => [name, secrets[name]!]),
     ),
+    ...(secrets.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE === undefined
+      ? {}
+      : {
+          MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE:
+            secrets.MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE,
+        }),
   };
 }
 

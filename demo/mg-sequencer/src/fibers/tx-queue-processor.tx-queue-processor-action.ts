@@ -33,7 +33,7 @@ import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
-import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../services/write-behind.service.js";
 import {
   decideAdmissionBatch,
   summarizeRejections,

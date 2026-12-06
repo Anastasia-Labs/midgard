@@ -171,9 +171,21 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
     });
     const url = await server.start();
     const rpc = new HttpCelestiaRpcAdapter({ url, authToken: "secret-token" });
+    const authorityKeyHash = "ab".repeat(28);
+    expect(
+      () =>
+        new CelestiaDaBackend({
+          deploymentIdentity: DEPLOYMENT_ID,
+          verifierScriptHash: VERIFIER_HASH,
+          authorityKeyHash: "deadbeef",
+          namespace: Buffer.from("midgard"),
+          rpc,
+        }),
+    ).toThrow(/28-byte \(56-hex\) PKH/u);
     const backend = new CelestiaDaBackend({
       deploymentIdentity: DEPLOYMENT_ID,
       verifierScriptHash: VERIFIER_HASH,
+      authorityKeyHash: authorityKeyHash.toUpperCase(),
       namespace: Buffer.from("midgard"),
       rpc,
       maxEnvelopeBytes: 512_000,
@@ -194,6 +206,7 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
     expect(proof.scheme).toBe("celestia-v1");
     expect(proof.daCommitment.length).toBe(40);
     expect(proof.extraRefInputs).toEqual([]);
+    expect(proof.extraRequiredSigners).toEqual([authorityKeyHash]);
 
     const { height, shareCommitment } = decodeCelestiaDaCommitment(
       proof.daCommitment,
@@ -390,14 +403,26 @@ describe("CommitteeDaBackend over internal ports", () => {
 
 describe("InMemoryDaBackend + createDaReadSnapshot", () => {
   it("runs the real verification pipeline for both schemes and deduplicates reads", async () => {
+    expect(() => new InMemoryDaBackend({ authorityKeyHash: "bad" })).toThrow(
+      /28-byte \(56-hex\) PKH/u,
+    );
+    const authorityKeyHash = "cd".repeat(28);
     for (const scheme of ["celestia-v1", "committee-v1"] as const) {
-      const backend = new InMemoryDaBackend({ scheme });
+      const backend = new InMemoryDaBackend({
+        scheme,
+        ...(scheme === "celestia-v1"
+          ? { authorityKeyHash: authorityKeyHash.toUpperCase() }
+          : {}),
+      });
       const { headerHash, envelopeCbor, innerCbor } =
         await makeSampleEnvelope(4);
       const proof = await backend.publish({
         headerHash,
         payloadEnvelopeCbor: envelopeCbor,
       });
+      expect(proof.extraRequiredSigners).toEqual(
+        scheme === "celestia-v1" ? [authorityKeyHash] : undefined,
+      );
 
       let fetchCalls = 0;
       const countingReader = {

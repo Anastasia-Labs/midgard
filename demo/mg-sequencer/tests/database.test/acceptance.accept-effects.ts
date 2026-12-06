@@ -17,7 +17,7 @@ import {
   MempoolTxDeltasDB,
 } from "../../src/database/index.js";
 import { resolveTxDeltaForCommit } from "../../src/mpf/commit-rejection.js";
-import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../../src/services/write-behind.service.js";
 import { breakDownTx } from "../../src/utils.js";
 import { insertDeposits } from "../helpers/event-rows.js";
 import { accept } from "./acceptance.fixtures.js";

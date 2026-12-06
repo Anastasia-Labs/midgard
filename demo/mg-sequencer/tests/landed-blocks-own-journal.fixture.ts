@@ -27,7 +27,7 @@ import {
   WithdrawalsDB,
 } from "../src/database/index.js";
 import { Columns as TxColumns } from "../src/database/utils/tx.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 import { journalFixture } from "./helpers/own-journal-fixture.js";
 
 const emptyList = Buffer.from([0x80]);

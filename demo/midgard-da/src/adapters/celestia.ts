@@ -11,6 +11,7 @@ import {
 import {
   maxPayloadInnerBytesForEnvelopeLimit,
   normalizeHeaderHash,
+  normalizeOptionalAuthorityKeyHash,
   verifyCandidateEnvelope,
 } from "../engine/envelope.js";
 import {
@@ -88,16 +89,9 @@ export class CelestiaDaBackend implements DaPublisher {
   constructor(config: CelestiaDaBackendConfig) {
     this.deploymentIdentity = config.deploymentIdentity.toLowerCase();
     this.verifierScriptHash = config.verifierScriptHash.toLowerCase();
-    if (config.authorityKeyHash !== undefined) {
-      const normalized = config.authorityKeyHash.trim().toLowerCase();
-      if (!/^[0-9a-f]{56}$/u.test(normalized)) {
-        throw new DaError(
-          "config",
-          `Celestia authorityKeyHash must be 28-byte (56-hex) PKH, got "${config.authorityKeyHash}"`,
-        );
-      }
-      this.authorityKeyHash = normalized;
-    }
+    this.authorityKeyHash = normalizeOptionalAuthorityKeyHash(
+      config.authorityKeyHash,
+    );
     this.namespace =
       config.namespace.length === 29
         ? validateUserNamespace(config.namespace)

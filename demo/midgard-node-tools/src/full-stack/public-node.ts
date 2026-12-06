@@ -322,13 +322,21 @@ export async function checkPublicInputs(
   assertAllowListedOperatorWallets("public.nodeConfigFile", env);
 }
 
+const OPTIONAL_PUBLIC_NODE_SECRET_NAMES = [
+  "MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE",
+] as const;
+const ALL_PUBLIC_NODE_SECRET_NAMES: readonly string[] = [
+  ...PUBLIC_NODE_SECRET_NAMES,
+  ...OPTIONAL_PUBLIC_NODE_SECRET_NAMES,
+];
+
 /** A public node's .env holds none of its secrets and none of the settings the stack derives. */
 export function assertPublicNodeEnvFile(
   envFile: string,
   env: Record<string, string>,
   nodeConfigLabel: string,
 ) {
-  for (const name of PUBLIC_NODE_SECRET_NAMES)
+  for (const name of ALL_PUBLIC_NODE_SECRET_NAMES)
     if (name in env)
       throw new Error(`Keep ${name} in ${nodeConfigLabel}, not in ${envFile}`);
   for (const name of STACK_DERIVED_SETTINGS)
@@ -359,13 +367,15 @@ export async function loadPublicNodeSecrets(
   const extra = Object.keys(fileEnv).filter(
     (name) =>
       !["MIDGARD_CONFIG_FILE", "MIDGARD_DOTENV_MODE"].includes(name) &&
-      !(PUBLIC_NODE_SECRET_NAMES as readonly string[]).includes(name),
+      !ALL_PUBLIC_NODE_SECRET_NAMES.includes(name),
   );
   if (extra.length > 0)
     throw new Error(
-      `${label} holds only ${PUBLIC_NODE_SECRET_NAMES.join(", ")}; move ${extra.join(", ")} to ${envFile}`,
+      `${label} holds only ${ALL_PUBLIC_NODE_SECRET_NAMES.join(", ")}; move ${extra.join(", ")} to ${envFile}`,
     );
   for (const name of PUBLIC_NODE_SECRET_NAMES) env[name] = fileEnv[name]!;
+  for (const name of OPTIONAL_PUBLIC_NODE_SECRET_NAMES)
+    if (fileEnv[name] !== undefined) env[name] = fileEnv[name];
   refuse(label, () =>
     assertPublicCredentials(env.ADMIN_API_KEY!, env.POSTGRES_PASSWORD!),
   );

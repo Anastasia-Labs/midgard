@@ -29,6 +29,8 @@ import {
   daAvailabilityCommitmentHash,
   daAvailabilityParameters,
   DaParamsDatum,
+  decodeCelestiaDaCommitment,
+  encodeCelestiaDaCommitment,
   encodeDaAttestationSignatureWitnesses,
   encodeDaBondPoolDatum,
   makeCelestiaDaCommitProof,
@@ -72,6 +74,45 @@ const ed25519KeyPair = () => {
     privateKey,
   };
 };
+
+describe("da_verifier unit codecs and witness packing", () => {
+  it("packs Ed25519 signature witnesses in strictly ascending signer-index order", async () => {
+    const packed = await Effect.runPromise(
+      encodeDaAttestationSignatureWitnesses([
+        { signerIndex: 2, signatureHex: "bb".repeat(64) },
+        { signerIndex: 0, signatureHex: "aa".repeat(64) },
+      ]),
+    );
+    expect(packed).toBe(`00${"aa".repeat(64)}02${"bb".repeat(64)}`);
+
+    const dup = await Effect.runPromise(
+      Effect.either(
+        encodeDaAttestationSignatureWitnesses([
+          { signerIndex: 1, signatureHex: "aa".repeat(64) },
+          { signerIndex: 1, signatureHex: "bb".repeat(64) },
+        ]),
+      ),
+    );
+    expect(dup._tag).toBe("Left");
+    if (dup._tag === "Left") {
+      expect(dup.left.reason).toBe("duplicate_signature_witness");
+    }
+  });
+
+  it("round-trips 40-byte Celestia commitments and rejects invalid heights/lengths", () => {
+    const shareCommitment = Buffer.alloc(32, 0x7a);
+    const encoded = encodeCelestiaDaCommitment(1_234_567n, shareCommitment);
+    expect(encoded).toHaveLength(40);
+    expect(decodeCelestiaDaCommitment(encoded)).toEqual({
+      height: 1_234_567n,
+      shareCommitment,
+    });
+    expect(() => encodeCelestiaDaCommitment(0n, shareCommitment)).toThrow();
+    expect(() => encodeCelestiaDaCommitment(1n, Buffer.alloc(31))).toThrow();
+    expect(() => decodeCelestiaDaCommitment(Buffer.alloc(39))).toThrow();
+    expect(() => decodeCelestiaDaCommitment(Buffer.alloc(40))).toThrow();
+  });
+});
 
 describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
   it("accepts valid committee quorum + bonded pool and rejects below-quorum / under-backed pool", async () => {
@@ -395,78 +436,34 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       await (await okTx.sign.withWallet().complete()).submit(),
     );
 
-    // Negative: missing celestia_authority in required_signers is rejected.
-    await expect(
-      lucid
-        .newTx()
-        .withdraw(rewardAddress, 0n, () =>
-          validProof.encodeVerifierRedeemer({
-            refInputIndexOf: () => 0,
-          }),
-        )
-        .attach.Script(celestiaVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+    const validRedeemer = validProof.encodeVerifierRedeemer({
+      refInputIndexOf: () => 0,
+    });
+    const expectCelestiaRejected = (redeemer: string, signerKey?: string) => {
+      let tx = lucid.newTx().withdraw(rewardAddress, 0n, redeemer);
+      if (signerKey !== undefined) tx = tx.addSignerKey(signerKey);
+      return expect(
+        tx.attach
+          .Script(celestiaVerifier.withdrawalScript)
+          .complete({ localUPLCEval: true }),
+      ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+    };
 
-    // Negative: wrong signer in required_signers is rejected.
-    await expect(
-      lucid
-        .newTx()
-        .withdraw(rewardAddress, 0n, () =>
-          validProof.encodeVerifierRedeemer({
-            refInputIndexOf: () => 0,
-          }),
-        )
-        .addSignerKey(otherKeyHash)
-        .attach.Script(celestiaVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+    // Negative: missing or wrong celestia_authority in required_signers is rejected.
+    await expectCelestiaRejected(validRedeemer);
+    await expectCelestiaRejected(validRedeemer, otherKeyHash);
 
-    // Negative: height == 0 in 40B commitment is rejected even when signed by celestia_authority.
-    const zeroHeightRedeemer = Data.to(
-      new Constr(0, [
-        "33".repeat(28),
-        `${"00".repeat(8)}${"ab".repeat(32)}`,
-        0n,
-      ]),
-    );
-    await expect(
-      lucid
-        .newTx()
-        .withdraw(rewardAddress, 0n, zeroHeightRedeemer)
-        .addSignerKey(authorityKeyHash)
-        .attach.Script(celestiaVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
-
-    // Negative: wrong length (32B instead of 40B) is rejected even when signed by celestia_authority.
-    const wrongLenRedeemer = Data.to(
-      new Constr(0, ["33".repeat(28), "ab".repeat(32), 0n]),
-    );
-    await expect(
-      lucid
-        .newTx()
-        .withdraw(rewardAddress, 0n, wrongLenRedeemer)
-        .addSignerKey(authorityKeyHash)
-        .attach.Script(celestiaVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
-
-    // Negative: invalid header_hash length (32B instead of 28B) is rejected even when signed by celestia_authority.
-    const badHeaderLenRedeemer = Data.to(
-      new Constr(0, [
-        "33".repeat(32),
-        `${"00".repeat(7)}2a${"ab".repeat(32)}`,
-        0n,
-      ]),
-    );
-    await expect(
-      lucid
-        .newTx()
-        .withdraw(rewardAddress, 0n, badHeaderLenRedeemer)
-        .addSignerKey(authorityKeyHash)
-        .attach.Script(celestiaVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+    // Negative: height == 0, wrong commitment length (32B), and wrong header_hash length (32B)
+    // are all rejected even when signed by celestia_authority.
+    for (const [headerHash, daCommitment] of [
+      ["33".repeat(28), `${"00".repeat(8)}${"ab".repeat(32)}`],
+      ["33".repeat(28), "ab".repeat(32)],
+      ["33".repeat(32), `${"00".repeat(7)}2a${"ab".repeat(32)}`],
+    ] as const) {
+      await expectCelestiaRejected(
+        Data.to(new Constr(0, [headerHash, daCommitment, 0n])),
+        authorityKeyHash,
+      );
+    }
   }, 60_000);
 });

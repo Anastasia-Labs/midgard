@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { WriteBehind } from "./write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "./write-behind.service.js";
 
 export const writeBehindFiber: Effect.Effect<void, never, WriteBehind> =
   Effect.gen(function* () {

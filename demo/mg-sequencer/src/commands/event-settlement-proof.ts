@@ -15,7 +15,7 @@ import { keyValuePhasProof, MpfError } from "../mpf/index.js";
 import { Database } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.js";
 import { parseEventId } from "./command-utils.js";
 
 export type EventKind = "deposit" | "withdrawal" | "tx-order";

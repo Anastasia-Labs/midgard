@@ -122,7 +122,7 @@ import { MempoolLedgerCache } from "./mempool-ledger-cache.mempool-ledger-cache-
 import type { MidgardContracts } from "./midgard-contracts.js";
 import { initializeArchitectureGOwner } from "./native-mpf-startup.js";
 import { PendingPool } from "./pending-pool.js";
-import { WriteBehind } from "./write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "./write-behind.service.js";
 
 /** The startup preparation failed; the next recompute runs it again. */
 export const STARTUP_PREPARATION_FAILED = "startup_preparation_failed";

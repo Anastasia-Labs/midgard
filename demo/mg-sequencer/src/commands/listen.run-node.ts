@@ -51,7 +51,7 @@ import { PendingPool, PendingPoolLive } from "../services/pending-pool.js";
 import { settlementWalletAddress } from "../services/settlement.js";
 import type { StartupStepFailedError } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
-import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../services/write-behind.service.js";
 import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";

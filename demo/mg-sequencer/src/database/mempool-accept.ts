@@ -8,7 +8,7 @@ import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
-import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../services/write-behind.service.js";
 import { ProcessedTx } from "../utils.js";
 import * as DepositsDB from "./deposits.js";
 import * as MempoolDB from "./mempool.js";

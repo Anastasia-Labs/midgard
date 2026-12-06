@@ -4,7 +4,7 @@ import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { buildAuthenticatedRootFromEncodedEntries } from "../../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../../src/workers/commit-block-header/transition-roots.js";
 
 const CHILD_WITHDRAWAL_ID: SDK.OutputReference = {
   transactionId: "d5".repeat(32),

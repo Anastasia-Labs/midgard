@@ -39,7 +39,7 @@ import {
   type SubmitCheckPool,
 } from "../../src/services/submit-check-pool.js";
 import { ValidationPool } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../../src/services/write-behind.service.js";
 import { makeCardanoSignedMapOutputTxBytes } from "../helpers/cardano-native-fixtures.js";
 
 type SubmitHttpResult = {

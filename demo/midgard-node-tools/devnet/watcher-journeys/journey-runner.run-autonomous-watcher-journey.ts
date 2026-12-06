@@ -19,6 +19,7 @@ export const runAutonomousWatcherJourney = async (
   fixture: JourneyFixture,
   options: {
     waitForAnchors?: boolean;
+    directoryName?: string;
     session?: JourneySession | AttachedJourneySession;
     limit?: AbortSignal;
     excludingLimit?<T>(work: () => Promise<T>): Promise<T>;
@@ -33,6 +34,9 @@ export const runAutonomousWatcherJourney = async (
         {
           fixture,
           waitForAnchors: options.waitForAnchors ?? true,
+          ...(options.directoryName === undefined
+            ? {}
+            : { directoryName: options.directoryName }),
         },
         session,
         signal,

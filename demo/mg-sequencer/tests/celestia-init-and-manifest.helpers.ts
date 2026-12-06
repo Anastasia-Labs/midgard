@@ -274,3 +274,118 @@ export const appointFirstActiveOperator = async (params: {
   );
   await lucid.awaitTx(await (await tx.sign.withWallet().complete()).submit());
 };
+
+export const buildCelestiaCommitFixtureArgs = async (params: {
+  readonly emulator: Emulator;
+  readonly lucid: LucidEvolution;
+  readonly refLucid: LucidEvolution;
+  readonly contracts: SDK.MidgardValidators;
+  readonly latestAfterInit: SDKStateQueue.StateQueueUTxO;
+  readonly operatorKeyHash: string;
+  readonly activeNodeUnit: string;
+  readonly hubOracleUtxo: UTxO;
+}) => {
+  const {
+    emulator,
+    lucid,
+    refLucid,
+    contracts,
+    latestAfterInit,
+    operatorKeyHash,
+    activeNodeUnit,
+    hubOracleUtxo,
+  } = params;
+  const rootDatum = await Effect.runPromise(
+    SDKStateQueue.getConfirmedStateFromStateQueueDatum(latestAfterInit.datum),
+  );
+  emulator.awaitSlot(65);
+  const validFrom = emulator.now();
+  const validTo = validFrom + 60_000;
+  const newHeader: SDK.Header = {
+    prevUtxosRoot: rootDatum.data.utxoRoot,
+    utxosRoot: rootDatum.data.utxoRoot,
+    withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
+    depositsRoot: "d5".repeat(32),
+    transitionTraceRoot: "d5".repeat(32),
+    eventToStepRoot: "d5".repeat(32),
+    depositCount: 1n,
+    totalEventCount: 1n,
+    transitionStepCount: 1n,
+    startTime: rootDatum.data.endTime,
+    endTime: BigInt(validTo) - 1n,
+    blockSlot:
+      BigInt(PREPROD_SLOTS.zeroSlot) +
+      (BigInt(validTo) - BigInt(PREPROD_SLOTS.zeroTime)) /
+        BigInt(PREPROD_SLOTS.slotLength) -
+      1n,
+    expectedNetworkId: 0n,
+    minFeeA: 44n,
+    minFeeB: 155381n,
+    prevHeaderHash: rootDatum.data.headerHash,
+    operatorVkey: operatorKeyHash,
+    protocolVersion: 1n,
+  };
+  const newHeaderHash = SDKStateQueue.stateQueueHeaderHash(newHeader);
+  const refUtxos = await refLucid.wallet().getUtxos();
+  const findRef = (role: string): UTxO => {
+    const unit = SDKStateQueue.referenceScriptAuthUnit(
+      contracts.referenceScriptAuth.policyId,
+      role,
+    );
+    const found = refUtxos.find((u) => u.assets[unit] === 1n);
+    if (found === undefined) throw new Error(`Missing ref script ${role}`);
+    return found;
+  };
+  const [currentScheduler] = await lucid.utxosAtWithUnit(
+    contracts.scheduler.spendingScriptAddress,
+    toUnit(contracts.scheduler.policyId, SDK.SCHEDULER_ASSET_NAME),
+  );
+  const [correctionLockUtxo] = await lucid.utxosAtWithUnit(
+    contracts.correctionLock.spendingScriptAddress,
+    toUnit(contracts.hubOracle.policyId, SDK.CORRECTION_LOCK_ASSET_NAME),
+  );
+  const [activeOperatorInput] = await lucid.utxosAtWithUnit(
+    contracts.activeOperators.spendingScriptAddress,
+    activeNodeUnit,
+  );
+  return {
+    newHeader,
+    newHeaderHash,
+    baseCommitArgs: {
+      lucid,
+      contracts,
+      latestBlock: latestAfterInit,
+      updatedNodeDatum: {
+        ...latestAfterInit.datum,
+        next: { Key: { key: newHeaderHash } },
+      },
+      newHeader,
+      validFrom,
+      validTo,
+      witness: {
+        operatorKeyHash,
+        schedulerRefInput: currentScheduler!,
+        hubOracleRefInput: hubOracleUtxo,
+        correctionLockRefInput: {
+          utxo: correctionLockUtxo!,
+          datum: "Idle" as const,
+          assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
+        },
+        activeOperatorInput: activeOperatorInput! as UTxO & {
+          readonly datum: string;
+        },
+        activeOperatorsSpendingScript: contracts.activeOperators.spendingScript,
+        activeOperatorsSpendingScriptRef: findRef("active-operators spending"),
+        stateQueueSpendingScriptRef: findRef("state-queue spending"),
+        stateQueueMintingScriptRef: findRef("state-queue minting"),
+        stateQueueCommitYieldScriptRef: findRef(
+          "state-queue commit withdrawal",
+        ),
+        daVerifierScriptRef: findRef("da-verifier withdrawal"),
+        operatorWalletInputs: await lucid.wallet().getUtxos(),
+      },
+    },
+  };
+};

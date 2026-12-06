@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { encodeForcedInclusionValueV1 } from "../src/database/forcedTransactions.encode-forced-inclusion-value-v1.js";
 import { ForcedTransactionsDB } from "../src/database/index.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.validate-count-proof.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 
 type GoldenEntry = {
   readonly name: string;

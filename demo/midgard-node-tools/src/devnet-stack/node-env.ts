@@ -159,6 +159,8 @@ export const nodeEnvironment = (input: {
       ? {
           MIDGARD_DA_SCHEME: "celestia-v1",
           MIDGARD_CELESTIA_NAMESPACE: da.namespace,
+          // Reuse the unfunded `daCosigner` identity as the Phase-1 Celestia authority key
+          // (needs 0 ADA; preserves `identities.json` schema compatibility).
           MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE: identities.seeds.daCosigner,
           MIDGARD_DISPUTE_BOND_LOVELACE: "10000000000",
           P2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,

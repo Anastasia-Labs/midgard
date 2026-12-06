@@ -296,22 +296,21 @@ export async function writePublicNodeConfig(
 ) {
   const { env, config } = processes;
   const path = publicNodeConfigPath(servicesDirectory);
-  await writeFile(
-    path,
-    JSON.stringify({
-      ...Object.fromEntries(
-        PUBLIC_NODE_SECRET_NAMES.map((name) => [name, env[name]!]),
-      ),
-      ...(isCelestiaStack(config)
-        ? env.P2P_PRIVATE_KEY_SOURCE?.trim()
-          ? { P2P_PRIVATE_KEY_SOURCE: env.P2P_PRIVATE_KEY_SOURCE }
-          : {}
-        : {
-            DA_LIBP2P_PRIVATE_KEY_SOURCE: env[config.da.producerTransportEnv]!,
-          }),
-    }),
-    { mode: 0o600 },
+  const configData: Record<string, string> = Object.fromEntries(
+    PUBLIC_NODE_SECRET_NAMES.map((name) => [name, env[name]!]),
   );
+  if (isCelestiaStack(config)) {
+    for (const key of [
+      "P2P_PRIVATE_KEY_SOURCE",
+      "MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE",
+    ] as const) {
+      if (env[key]?.trim()) configData[key] = env[key];
+    }
+  } else {
+    configData.DA_LIBP2P_PRIVATE_KEY_SOURCE =
+      env[config.da.producerTransportEnv]!;
+  }
+  await writeFile(path, JSON.stringify(configData), { mode: 0o600 });
   // A container runs as the host user and writes its database under the node directory.
   const db = join(config.nodeRoot, "db");
   await mkdir(db, { recursive: true, mode: 0o700 });
@@ -341,6 +340,7 @@ export async function publicNodeEnvironment(
     ...PUBLIC_NODE_SECRET_NAMES,
     "DA_LIBP2P_PRIVATE_KEY_SOURCE",
     "P2P_PRIVATE_KEY_SOURCE",
+    "MIDGARD_CELESTIA_AUTHORITY_SEED_PHRASE",
   ])
     delete env[name];
   return {

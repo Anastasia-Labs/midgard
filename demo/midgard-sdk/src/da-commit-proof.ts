@@ -100,6 +100,21 @@ export const encodeCelestiaDaVerifierRedeemer = (params: {
     DaVerifierRedeemer,
   );
 
+const VERIFICATION_KEY_HASH_HEX_REGEX = /^[0-9a-f]{56}$/u;
+
+export const normalizeVerificationKeyHash = (
+  value: string,
+  label: string,
+): string => {
+  const normalized = value.trim().toLowerCase();
+  if (!VERIFICATION_KEY_HASH_HEX_REGEX.test(normalized)) {
+    throw new Error(
+      `Invalid ${label}: expected 28-byte (56-hex) VerificationKeyHash, got "${value}"`,
+    );
+  }
+  return normalized;
+};
+
 /** Build a `DaCommitProof` for Phase-1 `celestia-v1`. */
 export const makeCelestiaDaCommitProof = (params: {
   readonly verifierScriptHash: string;
@@ -114,16 +129,15 @@ export const makeCelestiaDaCommitProof = (params: {
     params.shareCommitment,
   );
   const daCommitmentHex = daCommitment.toString("hex");
-  let extraRequiredSigners: readonly string[] | undefined;
-  if (params.authorityKeyHash !== undefined) {
-    const normalized = params.authorityKeyHash.trim().toLowerCase();
-    if (!/^[0-9a-f]{56}$/u.test(normalized)) {
-      throw new Error(
-        `Invalid celestia authority key hash: expected 28-byte (56-hex) PKH, got "${params.authorityKeyHash}"`,
-      );
-    }
-    extraRequiredSigners = [normalized];
-  }
+  const extraRequiredSigners =
+    params.authorityKeyHash === undefined
+      ? undefined
+      : [
+          normalizeVerificationKeyHash(
+            params.authorityKeyHash,
+            "celestia authority key hash",
+          ),
+        ];
   return {
     scheme: "celestia-v1",
     daCommitment,

@@ -11,7 +11,11 @@ import { generateKeyPairSync, sign } from "node:crypto";
 
 import { computeHash28 } from "@al-ft/midgard-core/codec";
 import { peerIdFromSeedHexSync } from "@al-ft/midgard-core/da-libp2p-identity";
-import { fetchDaLedgerSnapshot } from "@al-ft/midgard-core/da-transport";
+import {
+  DaRequestResponseProtocol,
+  daRequestResponseProtocolId,
+  fetchDaLedgerSnapshot,
+} from "@al-ft/midgard-core/da-transport";
 import {
   decodeSoftFeedBatchCbor,
   SOFT_FEED_MAX_MESSAGE_BYTES,
@@ -139,6 +143,18 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
     expect(Buffer.from(receivedFrames[0]!).toString("utf8")).toBe(
       "peer-gossip-frame",
     );
+    // Committee retained-payload protocols are not mounted on a non-manifest host.
+    await expect(
+      l2Client.request(
+        serverAddr!,
+        daRequestResponseProtocolId(
+          POLICY_ID,
+          DaRequestResponseProtocol.payloadByHeader,
+        ),
+        Buffer.from([0xa0]),
+        5_000,
+      ),
+    ).rejects.toThrow();
 
     // 2. Soft-confirmation GossipSub feed over the exact same libp2p host.
     const { signer, operatorKeyHash } = makeOperatorSigner();
@@ -220,15 +236,15 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
     expect(peerSource.deploymentFingerprint).toBe(POLICY_ID);
     expect(peerSource.peers).toHaveLength(1);
 
-    const { signal } = new AbortController();
     const fetched: { outRef: string; output: string }[] = [];
+    const snapshotSignal = new AbortController().signal;
     for await (const entry of fetchDaLedgerSnapshot({
       peerIdentity: peerSource.peers[0]!.identity,
       deploymentFingerprint: peerSource.deploymentFingerprint,
       utxosRoot: ledger.root,
+      signal: snapshotSignal,
       request: (requestCbor) =>
-        peerSource.peers[0]!.request(requestCbor, signal),
-      signal,
+        peerSource.peers[0]!.request(requestCbor, snapshotSignal),
     })) {
       fetched.push({
         outRef: entry.outRef.toString("hex"),

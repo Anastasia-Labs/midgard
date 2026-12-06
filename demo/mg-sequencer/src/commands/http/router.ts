@@ -19,7 +19,7 @@ import {
 } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../../services/pending-pool.js";
 import { ValidationPool } from "../../services/validation-pool.bundled-worker-exec-argv.js";
-import { WriteBehind } from "../../services/write-behind.summarize-write-behind-telemetry.js";
+import { WriteBehind } from "../../services/write-behind.service.js";
 import {
   getAdminSessionHandler,
   withAdminAccess,
