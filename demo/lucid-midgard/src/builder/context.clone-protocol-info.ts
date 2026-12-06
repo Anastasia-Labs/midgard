@@ -15,6 +15,7 @@ import type {
   ProtocolScriptLanguage,
   ProviderDiagnostics,
 } from "../provider.js";
+import { isKnownNetwork, knownNetworkId } from "../provider/convenience.js";
 import type { MidgardWallet } from "../wallet.js";
 
 export type BuilderState = {
@@ -89,20 +90,6 @@ export type SwitchProviderOptions = {
   readonly expectedMidgardNativeTxVersion?: number;
 };
 
-const knownNetworkId = (network: string | undefined): number | undefined => {
-  switch (network) {
-    case "Mainnet":
-      return 1;
-    case "Preprod":
-    case "Preview":
-    case "Custom":
-      return 0;
-    case undefined:
-    default:
-      return undefined;
-  }
-};
-
 export const assertNetworkId = (
   networkId: number | undefined,
   fieldName: string,
@@ -124,7 +111,8 @@ export const resolveNetworkId = (
   network: string | undefined,
 ): number => {
   const networkId = assertNetworkId(
-    configuredNetworkId ?? knownNetworkId(network),
+    configuredNetworkId ??
+      (isKnownNetwork(network) ? Number(knownNetworkId(network)) : undefined),
     "networkId",
   );
   if (networkId === undefined) {
