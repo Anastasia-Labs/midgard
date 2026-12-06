@@ -1,3 +1,5 @@
+import type { Network } from "@lucid-evolution/lucid";
+
 import { ProviderPayloadError } from "../core/errors.js";
 import type {
   MidgardProtocolParameters,
@@ -9,21 +11,22 @@ import { utxoAddress } from "../core/output.js";
 import { cloneSupportedScriptLanguages } from "./payload.js";
 import type { MidgardProtocolInfo } from "./types.js";
 
+/** The networks an address can be derived for. Only Mainnet has network id 1. */
+export const isKnownNetwork = (
+  network: string | undefined,
+): network is Network =>
+  network === "Mainnet" ||
+  network === "Preprod" ||
+  network === "Preview" ||
+  network === "Custom";
+
 export const knownNetworkId = (network: string): bigint => {
-  switch (network) {
-    case "Mainnet":
-      return 1n;
-    case "Preprod":
-    case "Preview":
-    case "Custom":
-      return 0n;
-    default:
-      throw new ProviderPayloadError(
-        "/protocol-info",
-        "unsupported protocol network",
-        network,
-      );
-  }
+  if (isKnownNetwork(network)) return network === "Mainnet" ? 1n : 0n;
+  throw new ProviderPayloadError(
+    "/protocol-info",
+    "unsupported protocol network",
+    network,
+  );
 };
 
 export const protocolInfoToParameters = (

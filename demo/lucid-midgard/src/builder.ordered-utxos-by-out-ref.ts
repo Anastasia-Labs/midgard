@@ -26,6 +26,7 @@ import {
 import { normalizeOutRef, type OutRef, outRefLabel } from "./core/out-ref.js";
 import { type Address, type MidgardUtxo } from "./core/types.js";
 import type { MidgardProvider } from "./provider.js";
+import { isKnownNetwork } from "./provider/convenience.js";
 import {
   assertAddressNetwork,
   type MidgardWallet,
@@ -269,9 +270,7 @@ export const normalizeLucidMidgardConfig = (
     : { ...(networkOrConfig ?? {}) };
 
 export const networkForSeedWallet = (network: string | undefined): Network => {
-  if (network === "Mainnet" || network === "Preprod" || network === "Preview") {
-    return network;
-  }
+  if (isKnownNetwork(network)) return network;
   throw new BuilderInvariantError(
     "Selecting a seed wallet requires a known Cardano network",
     network ?? "undefined",

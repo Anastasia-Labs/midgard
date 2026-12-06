@@ -6,6 +6,7 @@ import {
   assertAddressNetwork,
   assertVKeyWitness,
   BuilderInvariantError,
+  LucidMidgard,
   makeVKeyWitness,
   SigningError,
   verifyVKeyWitness,
@@ -14,10 +15,14 @@ import {
   walletFromSeedPhrase,
 } from "../src/index.js";
 import { enterpriseAddressFor } from "./finalization.fake-provider.js";
+import {
+  makeProvider,
+  protocolInfo,
+} from "./provider-switching-overrides.make-provider.js";
 
 const seedPhrase =
   "test test test test test test test test test test test junk";
-const expectedPreviewAddress =
+const expectedTestnetAddress =
   "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
 const bodyHash = Buffer.from("11".repeat(32), "hex");
 const otherHash = Buffer.from("22".repeat(32), "hex");
@@ -29,8 +34,26 @@ describe("Midgard wallets and signers", () => {
       expectedNetworkId: 0,
     });
 
-    await expect(wallet.address()).resolves.toBe(expectedPreviewAddress);
+    await expect(wallet.address()).resolves.toBe(expectedTestnetAddress);
     await expect(wallet.keyHash()).resolves.toMatch(/^[0-9a-f]{56}$/);
+  });
+
+  it("selects a seed wallet on a Custom network and refuses an unknown one", async () => {
+    const onNetwork = (network: string, networkId?: number) =>
+      LucidMidgard.new(
+        makeProvider({ name: network, info: protocolInfo({ network }) }),
+        { networkId },
+      );
+
+    const custom = await onNetwork("Custom");
+    await expect(
+      custom.selectWallet.fromSeed(seedPhrase).wallet().address(),
+    ).resolves.toBe(expectedTestnetAddress);
+
+    const unknown = await onNetwork("Experimental", 0);
+    expect(() => unknown.selectWallet.fromSeed(seedPhrase)).toThrow(
+      BuilderInvariantError,
+    );
   });
 
   it("signs and verifies Midgard-native body hashes with private keys", async () => {
