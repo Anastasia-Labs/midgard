@@ -71,11 +71,12 @@ Positive publication and lifecycle acceptance must use the shared
 `demo/midgard-fault-proofs/tests/support/emulator/protocol-parameters.ts`
 limits. Raised size/ExUnit limits are diagnostic, not release acceptance.
 
-Run the complete named emulator gate from the repository root; lower
-`MIDGARD_FAULT_PROOF_FORKS` on smaller machines:
+The transaction-preparation emulator lane runs the named sequencer emulator
+files and `tests/submit-init-emulator.test.ts`; the full emulator coverage is
+the `test:slow` suite above:
 
 ```sh
-MIDGARD_FAULT_PROOF_FORKS=8 pnpm --dir demo run test:tx-prep:emulator
+pnpm --dir demo run test:tx-prep:emulator
 ```
 
 ## Release boundary

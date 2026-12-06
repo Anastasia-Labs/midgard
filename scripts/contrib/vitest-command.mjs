@@ -96,7 +96,7 @@ export const summaryLines = (receipt, { limit = 10 } = {}) => {
   ];
   if (receipt.changed)
     lines.push(
-      `  changed since ${receipt.changed.since}: ${receipt.changed.files.length} related file(s)`,
+      `  changed since ${receipt.changed.since}: ${receipt.changed.files.length ? `${receipt.changed.files.length} related file(s)` : "no related file, whole suite run"}`,
     );
   if (receipt.reason) lines.push(`  ${receipt.reason}`);
   if (receipt.reportError) lines.push(`  report: ${receipt.reportError}`);

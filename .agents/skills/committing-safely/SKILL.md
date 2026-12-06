@@ -39,7 +39,7 @@ in-progress merge/rebase/cherry-pick/revert, a message carrying a tool attributi
 while it ran. No paths or no message is a usage error (exit 2).
 
 Formatting is checked on exactly the content being committed, not
-rewritten: `demo/**/*.{ts,tsx,md}` against demo's prettier, `*.ak` against the
+rewritten: demo's `format-check` scope (`demo/**/*.{ts,tsx,md,mjs,cjs}`, `package.json`, `tsconfig*.json`) against demo's prettier, `*.ak` against the
 formatter of the aiken `demo/flake.lock` pins (`scripts/lib/aiken.mjs`) with the trailing-whitespace normalization the
 `aiken-ci.yml` "Run normalized Aiken auto-formatter check" step applies. A
 missing tool (for `.ak`, no nix to build the pinned aiken with) exits 3

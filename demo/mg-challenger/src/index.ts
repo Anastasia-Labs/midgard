@@ -2,22 +2,14 @@ export {
   authenticWatcherDaBondPool,
   deriveWatcherDaBondPoolObservation,
 } from "./availability/pool-observation.js";
-export {
-  openWatcherFaultDecisionJournal,
-  readWatcherFaultDecisionEvidence,
-} from "./fault-proofs/fault-decision-journal.create-journal.js";
+export { readWatcherFaultDecisionEvidence } from "./fault-proofs/fault-decision-journal.create-journal.js";
 export { createWatcherFaultProofReadinessApplication } from "./fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
 export {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   WATCHER_STARTUP_READINESS_HEADER_HASH,
   type WatcherFaultProofStartupReadiness,
 } from "./fault-proofs/fault-proof-application.production-dependencies.js";
-export { createWatcherFaultProofSupervisor } from "./fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
-export {
-  watcherFaultProofDeadline,
-  type WatcherFaultProofJob,
-  type WatcherFaultProofSupervisor,
-} from "./fault-proofs/fault-proof-supervisor.validate-job.js";
+export type { WatcherFaultProofSupervisor } from "./fault-proofs/fault-proof-supervisor.validate-job.js";
 export {
   createWatcherWorkflowFundingProfileBundle,
   loadWatcherWorkflowFundingProfileOverlay,
@@ -70,15 +62,11 @@ export {
   type WatcherProcessConfig,
 } from "./runtime/process-config.fault-proof-infrastructure.js";
 export {
-  loadWatcherProcessConfigFile,
   loadWatcherSecretText,
   parseWatcherProcessConfig,
 } from "./runtime/process-config.parse-watcher-process-config.js";
 export { WatcherPublicDaLibp2pTransport } from "./storage/public-da-libp2p-transport.js";
-export {
-  createWatcherRetainedDaRuntime,
-  createWatcherRetainedDaRuntimeOwner,
-} from "./storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
+export { createWatcherRetainedDaRuntime } from "./storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
 export {
   computeWatcherRuleBundleCommitment,
   makeWatcherCanonicalRuleBundle,

@@ -1,6 +1,7 @@
 import { packageBuildTask } from "../../demo/scripts/package-tasks.mjs";
 // contrib mutate: put one mutant into a TypeScript or JavaScript source file
-// of a workspace package, run the tests that reach it, and put the file back.
+// of a workspace package, run the tests Vitest relates to the uncommitted
+// work (the mutant included), and put the file back.
 //
 // It exists for two hazards of doing this by hand:
 // - a replacement that changes nothing the tests can run (a sed that matches
@@ -151,11 +152,11 @@ export const restoreMutant = async (
 const refused = (reason) => ({ status: "refused", reason, exitCode: 2 });
 
 const verdict = (run, expect) => {
-  if (run.status === "not-reached")
+  if (run.status === "nothing-related")
     return [
       "unreached",
       1,
-      "no test in the package reaches the file, so nothing runs the mutant",
+      "no test in the package imports the file, so nothing runs the mutant",
     ];
   if (run.counts?.failed > 0) {
     if (
@@ -189,7 +190,8 @@ const verdict = (run, expect) => {
 
 /**
  * Replace the one occurrence of `from` in `target` with `to`, run the
- * package's tests that reach `target` (or the named test files), and put the
+ * package's tests related to the uncommitted work, `target` included (or the
+ * named test files), and put the
  * original back. Exit 0 when a test kills the mutant (with `expect`, a
  * failure matching it), 1 when it survives or the restore fails, 2 when the
  * mutation is refused, 3 when the run cannot tell.

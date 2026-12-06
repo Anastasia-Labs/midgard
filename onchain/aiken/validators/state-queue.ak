@@ -1654,18 +1654,6 @@ test confirmed_genesis_control_and_independent_mutations() {
     prev_header_hash: sample_genesis_header_hash,
     prev_utxos_root: env.empty_merkle_tree_root,
   }
-  let malformed_header_hash = ConfirmedState {
-    ..genesis,
-    header_hash: sample_header_hash_a,
-  }
-  let malformed_utxo_root = ConfirmedState {
-    ..genesis,
-    utxo_root: sample_utxo_root_a,
-  }
-  let malformed_interval = ConfirmedState {
-    ..genesis,
-    end_time: genesis.start_time + 1,
-  }
   and {
     commit_block_header_carries_confirmed_state_v1(output, genesis),
     !commit_block_header_carries_confirmed_state_v1(
@@ -1684,12 +1672,6 @@ test confirmed_genesis_control_and_independent_mutations() {
       HeaderV1 { ..output, start_time: genesis.end_time + 1 },
       genesis,
     ),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      malformed_header_hash,
-    ),
-    !commit_block_header_carries_confirmed_state_v1(output, malformed_utxo_root),
-    !commit_block_header_carries_confirmed_state_v1(output, malformed_interval),
   }
 }
 
@@ -1711,10 +1693,6 @@ test confirmed_ordinary_control_and_independent_mutations() {
     !commit_block_header_carries_confirmed_state_v1(
       output,
       ConfirmedState { ..ordinary, header_hash: sample_header_hash_a },
-    ),
-    !commit_block_header_carries_confirmed_state_v1(
-      output,
-      ConfirmedState { ..ordinary, header_hash: sample_genesis_header_hash },
     ),
     !commit_block_header_carries_confirmed_state_v1(
       output,

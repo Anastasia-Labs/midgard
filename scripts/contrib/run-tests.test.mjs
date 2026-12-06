@@ -626,7 +626,7 @@ test("a changed run runs the test files Vitest relates to the changes since the 
     sourceOnly: true,
     env,
   });
-  assert.equal(nothing.status, "not-reached");
+  assert.equal(nothing.status, "nothing-related");
   assert.equal(nothing.exitCode, 0);
   assert.deepEqual(nothing.changed, { since: "HEAD", files: [] });
   assert.deepEqual(

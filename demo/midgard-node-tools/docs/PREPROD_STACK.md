@@ -197,10 +197,11 @@ of every named secret, wallet mnemonics and derived addresses, the committee
 keys and threshold, distinct persistent transport identities, readable watcher
 secret files and the release input shape. It loads the built workspace
 packages, so build them once first. The Compose version, `compose config` and
-the prover/availability seed match run later, after the builds, on a full run. `--setup-only` completes setup
-and readiness checks without the wallet journeys; Compose keeps the services
-running after the command exits. Run the same command again to attach or
-resume. `docker compose restart` on the configured project preserves the
+the prover/availability seed match run later, after the builds, on a full run.
+`--setup-only` completes setup and readiness checks without the wallet
+journeys; Compose keeps the services running after the command exits. Run the
+same command again to attach or resume. `docker compose restart` on the
+configured project preserves the
 running services' generated settings. The generated override is saved in
 `<runDirectory>/services/compose.json`; use the operator Compose wrapper with
 that override when managing this stack. Do not start this stack with the node

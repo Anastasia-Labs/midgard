@@ -16,7 +16,6 @@ import {
   dropRemovedWorktreeDatabases,
   dropTestDatabases,
   invocationDatabasePrefix,
-  postgresServerVersion,
 } from "./databases.mjs";
 import { buildPackage, checkBuild, runDirectory } from "./build.mjs";
 import {
@@ -394,7 +393,7 @@ export const runTests = async (
         schema: "midgard-contrib-changed/v1",
         kind: "test",
         package: pkg.name,
-        status: "not-reached",
+        status: "nothing-related",
         exitCode: 0,
         changed: { since: changed, files: [] },
       };

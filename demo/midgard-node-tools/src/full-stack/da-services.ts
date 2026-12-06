@@ -2,7 +2,6 @@ import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
-import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { formatL1Origin } from "@al-ft/midgard-core/l1-origin";
 import {
   generateDaLibp2pRuntimeManifest,
@@ -72,7 +71,6 @@ export async function generateDaServices(processes: StackProcesses) {
   const directory = join(config.runDirectory, "services");
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const manifestPath = stackPaths(processes).manifest;
-  verifyFinalizedDeploymentManifest(await readJsonIfPresent(manifestPath));
   // A public contract manifest the DA containers read as their own user.
   await shareWithContainers(manifestPath);
   const threshold = Number(env.DA_THRESHOLD);

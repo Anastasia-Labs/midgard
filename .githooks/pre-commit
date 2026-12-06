@@ -6,7 +6,8 @@
 # formatting alone.
 #
 # Scope is deliberately the same as those gates and no wider:
-#   - demo/**/*.{ts,tsx,md}  -> prettier --write, then eslint --fix
+#   - demo/**/*.{ts,tsx,md,mjs,cjs}, demo/**/package.json and
+#     demo/**/tsconfig*.json -> prettier --write, then (ts, tsx) eslint --fix
 #   - **/*.ak                -> `aiken fmt` (the aiken demo/flake.lock pins, via
 #                               scripts/lib/aiken.mjs), then the trailing-
 #                               whitespace normalization the CI step applies
@@ -73,7 +74,9 @@ skipped=()
 for path in "${staged[@]}"; do
   [[ -f "$path" ]] || continue
   case "$path" in
-    demo/*.ts | demo/*.tsx | demo/*.md | demo/**/*.ts | demo/**/*.tsx | demo/**/*.md)
+    demo/*.ts | demo/*.tsx | demo/*.md | demo/*.mjs | demo/*.cjs | \
+      demo/package.json | demo/*/package.json | \
+      demo/tsconfig*.json | demo/*/tsconfig*.json)
       if is_partial "$path"; then skipped+=("$path"); else ts_files+=("$path"); fi
       ;;
     *.ak)

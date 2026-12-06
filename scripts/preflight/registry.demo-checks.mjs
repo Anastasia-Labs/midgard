@@ -435,7 +435,11 @@ export const demoChecks = (root, packages) => {
     format: {
       id: "demo-format",
       title: "Prettier on touched workspace files (CI's format-check scope)",
-      triggers: [`${DEMO}/**/*.{ts,tsx,md}`],
+      triggers: [
+        `${DEMO}/**/*.{ts,tsx,md,mjs,cjs}`,
+        `${DEMO}/**/package.json`,
+        `${DEMO}/**/tsconfig*.json`,
+      ],
       capabilities: ["node-modules"],
       prePush: true,
       display:
@@ -459,13 +463,13 @@ export const demoChecks = (root, packages) => {
     },
     test: suites(
       "demo-test",
-      "Test suites of the reached packages that need no database",
+      "Test suites of the affected packages that need no database",
       (name) => !postgres.has(name),
       ["blueprint"],
     ),
     testDb: suites(
       "demo-test-db",
-      `Postgres-backed test suites (${[...postgres].join(", ")}) of the reached packages`,
+      `Postgres-backed test suites (${[...postgres].join(", ")}) of the affected packages`,
       (name) => postgres.has(name),
       ["blueprint", "postgres", "db-prefix"],
     ),

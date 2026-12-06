@@ -211,7 +211,7 @@ export const createSupervisor = (input: {
   let blockedJob: WatcherFaultProofJob | null = null;
   type PendingJob = Readonly<{
     job: WatcherFaultProofJob;
-    queuedAtMs: string;
+    queuedAtMs: number;
     actuationPermit: WorkflowActuationPermit | null;
     completion: Promise<unknown>;
     resolve(value: unknown): void;
@@ -591,7 +591,7 @@ export const createSupervisor = (input: {
     });
     const entry: PendingJob = Object.freeze({
       job,
-      queuedAtMs: now().toString(),
+      queuedAtMs: now(),
       actuationPermit,
       completion,
       resolve,
@@ -839,10 +839,7 @@ export const createSupervisor = (input: {
         oldestQueuedAtMs:
           queue.length === 0
             ? null
-            : queue
-                .map(({ queuedAtMs }) => BigInt(queuedAtMs))
-                .reduce((oldest, at) => (at < oldest ? at : oldest))
-                .toString(),
+            : Math.min(...queue.map(({ queuedAtMs }) => queuedAtMs)).toString(),
         activeJob,
         blockedJob,
         deadlineHealth,

@@ -63,7 +63,7 @@ staged, unstaged and untracked files. `--changed HEAD` is the uncommitted work
 only. Vitest follows static imports from each test file, so the selection is
 asked from source (`MIDGARD_TEST_WORKSPACE_BUNDLE=0`); the per-run workspace
 bundles would hide every import into another package. The selected files then
-run as any `--file` selection does, with the package's `before` scripts. A
+run together with the package's `before` scripts, which a `--file` run skips. A
 changed `package.json` or Vitest or Vite configuration selects every test
 (Vitest's `forceRerunTriggers`). No related file prints `no test file relates
 to the changes since REF; nothing to run` and exits 0 with a

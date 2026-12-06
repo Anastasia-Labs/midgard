@@ -181,9 +181,6 @@ const firstExceededBudget = (
   ) {
     return "da_payload_budget";
   }
-  if (plan.estimatedCommitBuildMs > limits.maxEstimatedCommitBuildMs) {
-    return "latency_budget";
-  }
   return null;
 };
 
@@ -215,8 +212,6 @@ export const planCommitBatchBudgets = ({
       selectedTransitionStepCount:
         selectedTxCount * limits.estimatedTransitionStepsPerTx,
       estimatedDaPayloadBytes: nextEstimatedDaPayloadBytes,
-      estimatedCommitBuildMs:
-        selectedTxCount * limits.estimatedCommitBuildMsPerTx,
       stopReason: "mempool_exhausted",
     };
     // The DA estimate never keeps out the first transaction: whether one
@@ -246,8 +241,6 @@ export const planCommitBatchBudgets = ({
     selectedTransitionStepCount:
       selectedTxCount * limits.estimatedTransitionStepsPerTx,
     estimatedDaPayloadBytes,
-    estimatedCommitBuildMs:
-      selectedTxCount * limits.estimatedCommitBuildMsPerTx,
     stopReason,
   };
   return {

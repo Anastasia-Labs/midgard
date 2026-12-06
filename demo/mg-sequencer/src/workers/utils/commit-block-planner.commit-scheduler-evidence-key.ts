@@ -19,7 +19,6 @@ export type CommitBatchStopReason =
   | "ledger_ops_budget"
   | "transition_steps_budget"
   | "da_payload_budget"
-  | "latency_budget"
   | "ex_units_budget"
   | "mempool_exhausted";
 
@@ -35,11 +34,9 @@ export type CommitBatchBudgetLimits = {
   readonly maxLedgerOpCount: number;
   readonly maxTransitionStepCount: number;
   readonly maxDaPayloadBytes: number;
-  readonly maxEstimatedCommitBuildMs: number;
   readonly estimatedLedgerOpsPerTx: number;
   readonly estimatedTransitionStepsPerTx: number;
   readonly estimatedDaOverheadBytesPerTx: number;
-  readonly estimatedCommitBuildMsPerTx: number;
   /**
    * The most declared redeemer ex-units the normal transactions of one block
    * may sum to, in each component. Forced transactions are not counted.
@@ -53,7 +50,6 @@ export type CommitBatchPlan = {
   readonly selectedLedgerOpCount: number;
   readonly selectedTransitionStepCount: number;
   readonly estimatedDaPayloadBytes: number;
-  readonly estimatedCommitBuildMs: number;
   readonly stopReason: CommitBatchStopReason;
 };
 
@@ -97,7 +93,6 @@ export const DEFAULT_COMMIT_BATCH_BUDGET_LIMITS: CommitBatchBudgetLimits = {
   // Inner DaPayloadV1 bytes. Zstd has the smaller limit, so this default fits
   // either envelope mode; the commit program passes its configured mode's.
   maxDaPayloadBytes: maxDaPayloadInnerBytes("zstd"),
-  maxEstimatedCommitBuildMs: 30_000,
   estimatedLedgerOpsPerTx: 2,
   estimatedTransitionStepsPerTx: 1,
   // What a plain transfer adds beyond its two copies and ledger growth,
@@ -105,7 +100,6 @@ export const DEFAULT_COMMIT_BATCH_BUDGET_LIMITS: CommitBatchBudgetLimits = {
   // over the transaction), placeholder validation descriptor (195),
   // transition step (129) and event-to-step entry (53).
   estimatedDaOverheadBytesPerTx: 800,
-  estimatedCommitBuildMsPerTx: 1,
   blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
 };
 

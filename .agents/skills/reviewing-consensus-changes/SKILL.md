@@ -130,7 +130,8 @@ and those commands destroy uncommitted work. [review]
 
 - **TypeScript.** Red-check only in a worktree no other session uses, with
   `contrib mutate`: it puts the bug back as a mutant, refuses one that changes
-  no emitted code, runs the tests that reach the file, and puts the file back,
+  no emitted code, runs the tests related to the uncommitted work (the mutant
+  included), and puts the file back,
   verified by hash, even when interrupted
   ([mutation checks](../../../docs/agents/contrib/tests-and-builds.md#mutation-checks)).
   Pass the predicted failure as `--expect`:

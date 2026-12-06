@@ -141,6 +141,9 @@ export const buildMessage = (options, cwd) => {
 // ------------------------------------------------------------ formatting
 
 export const isPrettierPath = (path) =>
-  path.startsWith("demo/") && /\.(?:ts|tsx|md)$/u.test(path);
+  path.startsWith("demo/") &&
+  /(?:\.(?:ts|tsx|md|mjs|cjs)|\/package\.json|\/tsconfig[^/]*\.json)$/u.test(
+    path,
+  );
 
 export const isAikenPath = (path) => path.endsWith(".ak");

@@ -101,11 +101,9 @@ describe("commit block planner", () => {
         maxLedgerOpCount: 1_000,
         maxTransitionStepCount: 1_000,
         maxDaPayloadBytes: 10_000,
-        maxEstimatedCommitBuildMs: 1_000,
         estimatedLedgerOpsPerTx: 1,
         estimatedTransitionStepsPerTx: 1,
         estimatedDaOverheadBytesPerTx: 1,
-        estimatedCommitBuildMsPerTx: 1,
         blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
       },
     });
@@ -140,11 +138,9 @@ describe("commit block planner", () => {
         maxLedgerOpCount: 10,
         maxTransitionStepCount: 10,
         maxDaPayloadBytes: 10,
-        maxEstimatedCommitBuildMs: 10_000,
         estimatedLedgerOpsPerTx: 1,
         estimatedTransitionStepsPerTx: 1,
         estimatedDaOverheadBytesPerTx: 0,
-        estimatedCommitBuildMsPerTx: 1,
         blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
       },
     });

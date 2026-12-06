@@ -17,7 +17,7 @@
 //   2. Builds a temporary index from HEAD and adds only those paths (or, with
 //      --patch, applies only that patch).
 //   3. Checks the formatting of exactly the content being committed: prettier
-//      for demo/**/*.{ts,tsx,md} (demo's own prettier), and for *.ak the
+//      for demo's format-check scope (demo's own prettier), and for *.ak the
 //      pinned Aiken fork's formatter plus the trailing-whitespace
 //      normalization CI applies. It refuses unformatted content; it never
 //      rewrites anything. A missing tool is reported as "could not check",

@@ -12,7 +12,6 @@ import { type Assets } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
-  defaultMidgardNodeEndpoint,
   fetchNodeUtxosByAddress,
   type NodeUtxo,
   parseNodeEndpoint,
@@ -145,7 +144,7 @@ export const parseSubmitL2TransferConfig = ({
   readonly l2Address: string;
   readonly lovelace: string;
   readonly assetSpecs: readonly string[];
-  readonly nodeEndpoint?: string;
+  readonly nodeEndpoint: string;
   readonly readEndpoint?: string;
   readonly submitRequestTimeoutMs?: number;
   readonly utxoRequestTimeoutMs?: number;
@@ -168,9 +167,7 @@ export const parseSubmitL2TransferConfig = ({
       "Transfer lovelace amount must be greater than zero.",
     ),
     additionalAssets: parseAdditionalAssetSpecs(assetSpecs),
-    nodeEndpoint: parseNodeEndpoint(
-      nodeEndpoint ?? defaultMidgardNodeEndpoint(),
-    ),
+    nodeEndpoint: parseNodeEndpoint(nodeEndpoint),
     ...(readEndpoint === undefined
       ? {}
       : { readEndpoint: parseNodeEndpoint(readEndpoint) }),

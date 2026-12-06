@@ -156,7 +156,7 @@ test("a mutant no test kills, or kills only through another failure than --expec
   );
   assert.equal(expected.status, "killed");
   const unreached = await mutate(root, MUTANT, {
-    run: async () => ({ status: "not-reached", exitCode: 0 }),
+    run: async () => ({ status: "nothing-related", exitCode: 0 }),
   });
   assert.equal(unreached.status, "unreached");
   assert.equal(unreached.exitCode, 1);

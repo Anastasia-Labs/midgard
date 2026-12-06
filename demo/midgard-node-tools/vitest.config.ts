@@ -167,6 +167,6 @@ export default defineConfig({
   },
   environments: midgardSourceEnvironments(),
   esbuild: {
-    target: "es2020",
+    target: "es2022",
   },
 });
