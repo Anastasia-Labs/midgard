@@ -24,6 +24,7 @@ registerTransitionTraceFinalCases([
     datumCbor: `${"9f".repeat(511)}00${"ff".repeat(511)}`,
   },
   { assetCount: 3, outputCount: 1, kind: "deposit", datumBytes: 256 },
+  { assetCount: 3, outputCount: 1, kind: "deposit", honest: true },
   { assetCount: 3, outputCount: 1, kind: "deposit", corruptAssetIndex: true },
   {
     assetCount: 3,

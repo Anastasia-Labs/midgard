@@ -113,32 +113,34 @@ follows the landed deposit and waits again.
 
 ### `withdraw`
 
-| Option                        | Meaning                                                          |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `--l2-out-ref <txHash#index>` | the L2 output to withdraw                                        |
-| `--all`                       | withdraw every committed output at the wallet's address instead  |
-| `--select-lovelace <n>`       | withdraw the smallest committed output holding at least `<n>`    |
-| `--l1-address <address>`      | the L1 payout address                                            |
-| `--l1-datum <cbor>`           | Plutus data CBOR for the payout                                  |
-| `--refund-address <address>`  | where a refused withdrawal's ADA returns; default `--l1-address` |
-| `--refund-datum <cbor>`       | Plutus data CBOR for the refund                                  |
-| `--lovelace <n>`              | order lovelace; quoted if omitted                                |
-| `--node-endpoint <url>`       | a Midgard node's public HTTP API serving this deployment         |
+| Option                        | Meaning                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| `--l2-out-ref <txHash#index>` | the L2 output to withdraw                                                    |
+| `--all`                       | withdraw every withdrawable committed output at the wallet's address instead |
+| `--select-lovelace <n>`       | withdraw the smallest withdrawable committed output holding at least `<n>`   |
+| `--l1-policy <hex>`           | repeatable 28-byte L1 policy ID preimage to map a bridged L2 policy offline  |
+| `--l1-address <address>`      | the L1 payout address                                                        |
+| `--l1-datum <cbor>`           | Plutus data CBOR for the payout                                              |
+| `--refund-address <address>`  | where a refused withdrawal's ADA returns; default `--l1-address`             |
+| `--refund-datum <cbor>`       | Plutus data CBOR for the refund                                              |
+| `--lovelace <n>`              | order lovelace; quoted if omitted                                            |
+| `--node-endpoint <url>`       | a Midgard node's public HTTP API serving this deployment                     |
 
 On the first run the tool checks, through the node, that:
 
 - the node serves the same deployment as the manifest;
 - the output is unspent;
 - the transaction that produced it is committed;
-- the output belongs to the signing wallet's payment key.
+- the output belongs to the signing wallet's payment key;
+- every non-ADA policy in the output resolves to an L1 policy preimage via `GET /bridged-policies` (verified client-side) or `--l1-policy <hex>`, translating derived L2 bridged policies back to real L1 policies in `WithdrawalBody.l2_value` and refusing unbridged L2-native tokens upfront.
 
-It then records the output's value. A rerun uses the recorded value and does
+It then records the output's translated L1 value. A rerun uses the recorded value and does
 not contact the node.
 
-`--all` lists the outputs at the wallet's address through the node, keeps
-those whose producing transaction is committed, and withdraws them one at a
-time in out-ref order, each under the submission id `ID/TXHASH#INDEX` and each
-checked as above. It prints one outcome per withdrawal. If it stops (a refusal
+`--all` and `--select-lovelace` list the outputs at the wallet's address through the node, keep
+those whose producing transaction is committed and whose assets are withdrawable (skipping UTxOs
+carrying unbridged L2-native tokens), and `--all` withdraws them one at a
+time in out-ref order, each under the submission id `ID/TXHASH#INDEX`. It prints one outcome per withdrawal. If it stops (a refusal
 or exit 75), rerun it with the same `--submission-id`: withdrawals already
 recorded resume instead of signing again.
 

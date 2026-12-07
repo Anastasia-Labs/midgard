@@ -1,6 +1,5 @@
 use aiken/builtin
 use aiken/cbor
-use aiken/collection/list
 use aiken/crypto.{blake2b_224, blake2b_256, verify_ed25519_signature}
 use aiken/merkle_patricia_forestry as mpf
 use aiken/primitive/bytearray
@@ -8,6 +7,7 @@ use cardano/address
 use cardano/assets
 use cardano/transaction.{NoDatum, OutputReference}
 use env
+use midgard/bridged_asset_v1
 use midgard/cbor_deserialise
 use midgard/common/types.{H32, Proof}
 use midgard/common/utils
@@ -151,62 +151,183 @@ fn signature_matches_body_bytes(
   }
 }
 
+fn validate_tokens_ascending(
+  tokens: Pairs<assets.AssetName, Int>,
+  prev_name: ByteArray,
+  has_prev: Bool,
+  count: Int,
+  limit: Int,
+) -> Int {
+  when tokens is {
+    [] ->
+      if has_prev {
+        count
+      } else {
+        -1
+      }
+    [Pair(name, quantity), ..rest] -> {
+      let next = count + 1
+      if next > limit || quantity <= 0 || bytearray.length(name) > 32 || has_prev && !builtin.less_than_bytearray(
+        prev_name,
+        name,
+      ) {
+        -1
+      } else {
+        validate_tokens_ascending(rest, name, True, next, limit)
+      }
+    }
+  }
+}
+
+fn scan_l2_value_v1(
+  entries: Pairs<assets.PolicyId, Pairs<assets.AssetName, Int>>,
+  seen_ada: Bool,
+  lovelace: Int,
+  asset_count: Int,
+  output_lovelace: Int,
+  output_asset_count: Int,
+  projected: Pairs<assets.PolicyId, Pairs<assets.AssetName, Int>>,
+) -> Option<Pairs<assets.PolicyId, Pairs<assets.AssetName, Int>>> {
+  when entries is {
+    [] ->
+      if lovelace == output_lovelace && asset_count == output_asset_count {
+        Some(projected)
+      } else {
+        None
+      }
+    [Pair(policy, tokens), ..rest] ->
+      if policy == assets.ada_policy_id {
+        if seen_ada {
+          None
+        } else {
+          when tokens is {
+            [Pair(name, quantity)] ->
+              if name == assets.ada_asset_name && quantity > 0 && quantity == output_lovelace {
+                scan_l2_value_v1(
+                  rest,
+                  True,
+                  quantity,
+                  asset_count,
+                  output_lovelace,
+                  output_asset_count,
+                  projected,
+                )
+              } else {
+                None
+              }
+            _ -> None
+          }
+        }
+      } else if bytearray.length(policy) != 28 {
+        None
+      } else {
+        let next_count = validate_tokens_ascending(
+          tokens,
+          #"",
+          False,
+          asset_count,
+          output_asset_count,
+        )
+        if next_count < 0 {
+          None
+        } else {
+          scan_l2_value_v1(
+            rest,
+            seen_ada,
+            lovelace,
+            next_count,
+            output_lovelace,
+            output_asset_count,
+            [
+              Pair(bridged_asset_v1.bridged_l2_policy_id(policy), tokens),
+              ..projected
+            ],
+          )
+        }
+      }
+  }
+}
+
+fn prepend_token_leaves(
+  policy: assets.PolicyId,
+  tokens: Pairs<assets.AssetName, Int>,
+  rest_policies: Pairs<assets.PolicyId, Pairs<assets.AssetName, Int>>,
+) -> List<ByteArray> {
+  when tokens is {
+    [] -> collect_policy_leaves(rest_policies)
+    [Pair(name, quantity), ..more_tokens] ->
+      [
+        ledger_output_commitment_v1.asset_leaf_hash(policy, name, quantity),
+        ..prepend_token_leaves(policy, more_tokens, rest_policies)
+      ]
+  }
+}
+
+fn collect_policy_leaves(
+  policies: Pairs<assets.PolicyId, Pairs<assets.AssetName, Int>>,
+) -> List<ByteArray> {
+  when policies is {
+    [] -> []
+    [Pair(policy, tokens), ..rest] -> prepend_token_leaves(policy, tokens, rest)
+  }
+}
+
 // The admitted descriptor commits address, lovelace and the complete canonical
-// asset frontier. Reconstruct that frontier from the validated withdrawal Value
-// instead of reparsing the full output (which may include a maximum script).
-pub fn output_value_matches_v1(
-  body: ledger_state.WithdrawalBody,
-  value: assets.Value,
+// asset frontier. Reconstruct that frontier directly from `l2_value` in one
+// fused scan + `O(P log P)` bridged-policy merge sort (avoiding `from_asset_list`'s
+// `O(P^2)` L1-order insertion sort).
+pub fn output_value_matches_pairs_v1(
+  l2_value: ledger_state.MidgardValue,
   output_lovelace: Int,
   output_asset_count: Int,
   output_asset_frontier_commitment: ByteArray,
 ) -> Bool {
-  let valid_domains = list.all(
-    body.l2_value,
-    fn(policy) {
-      if policy.1st == #"" {
-        when policy.2nd is {
-          [Pair(name, quantity)] -> name == #"" && quantity > 0
-          _ -> False
-        }
-      } else {
-        bytearray.length(policy.1st) == 28 && list.all(
-          policy.2nd,
-          fn(token) { bytearray.length(token.1st) <= 32 && token.2nd > 0 },
-        )
-      }
-    },
-  )
-  if !valid_domains {
+  if output_asset_count > maximum_withdrawal_asset_count_v1 || output_asset_count < 0 {
     False
   } else {
-    // A `Value` flattens in plain byte order, which is the frontier's order.
-    let leaves = assets.flatten_with(
-      value,
-      fn(policy, name, quantity, keep, skip) {
-        if policy == #"" {
-          skip()
-        } else {
-          keep(
-            ledger_output_commitment_v1.asset_leaf_hash(policy, name, quantity),
-          )
-        }
-      },
-    )
-    if list.length(leaves) != output_asset_count {
-      False
-    } else {
-      let frontier = validation_merkle_v1.build_frontier(leaves)
-      and {
-        assets.lovelace_of(value) == output_lovelace,
+    when
+      scan_l2_value_v1(
+        l2_value,
+        False,
+        0,
+        0,
+        output_lovelace,
+        output_asset_count,
+        [],
+      )
+    is {
+      None -> False
+      Some(projected) -> {
+        // Non-ADA L1 policies in `l2_value` are projected to their derived L2
+        // bridged policy IDs and sorted in plain byte order, which is the
+        // frontier's order. L2-minted tokens live in a disjoint namespace and can
+        // never match.
+        let leaves = projected
+          |> bridged_asset_v1.sort_unique_policies
+          |> collect_policy_leaves
+        let frontier = validation_merkle_v1.build_frontier(leaves)
         validation_merkle_v1.frontier_commitment(
           output_asset_count,
           frontier.peaks,
-        ) == output_asset_frontier_commitment,
-        output_asset_count <= maximum_withdrawal_asset_count_v1,
+        ) == output_asset_frontier_commitment
       }
     }
   }
+}
+
+pub fn output_value_matches_v1(
+  body: ledger_state.WithdrawalBody,
+  _value: assets.Value,
+  output_lovelace: Int,
+  output_asset_count: Int,
+  output_asset_frontier_commitment: ByteArray,
+) -> Bool {
+  output_value_matches_pairs_v1(
+    body.l2_value,
+    output_lovelace,
+    output_asset_count,
+    output_asset_frontier_commitment,
+  )
 }
 
 fn output_core_matches_with_signature_v1(
@@ -214,9 +335,8 @@ fn output_core_matches_with_signature_v1(
   output: AuthenticatedOutputProjectionV1,
   signature_is_valid: Bool,
 ) -> Bool {
-  payment_owner(output.address_bytes) == Some(info.body.l2_owner) && signature_is_valid && output_value_matches_v1(
-    info.body,
-    assets.from_asset_list(info.body.l2_value),
+  payment_owner(output.address_bytes) == Some(info.body.l2_owner) && signature_is_valid && output_value_matches_pairs_v1(
+    info.body.l2_value,
     output.lovelace,
     output.asset_count,
     output.asset_frontier_commitment,
@@ -675,6 +795,7 @@ test rejects_negative_non_ada_asset_as_value_mismatch() {
 
 test descriptor_frontier_matches_mixed_width_value_and_refuses_quantity_change() {
   let policy = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let bridged_policy = bridged_asset_v1.bridged_l2_policy_id(policy)
   let info = ledger_state.WithdrawalInfo {
     ..fixture_info(1_000_000),
     body: ledger_state.WithdrawalBody {
@@ -690,8 +811,8 @@ test descriptor_frontier_matches_mixed_width_value_and_refuses_quantity_change()
     value: native_tx_types.MidgardValue {
       lovelace: 1_000_000,
       assets: [
-        Pair(bytearray.concat(policy, #"0000"), 2),
-        Pair(bytearray.concat(policy, #"ff"), 1),
+        Pair(bytearray.concat(bridged_policy, #"0000"), 2),
+        Pair(bytearray.concat(bridged_policy, #"ff"), 1),
       ],
     },
   }
@@ -701,6 +822,23 @@ test descriptor_frontier_matches_mixed_width_value_and_refuses_quantity_change()
   )
   let projection = authenticated_output_projection_v1(
     ledger_output_commitment_v1.encode(descriptor),
+  )
+  let unbridged_output = native_tx_types.MidgardTxOutput {
+    ..fixture_output(1_000_000),
+    value: native_tx_types.MidgardValue {
+      lovelace: 1_000_000,
+      assets: [
+        Pair(bytearray.concat(policy, #"0000"), 2),
+        Pair(bytearray.concat(policy, #"ff"), 1),
+      ],
+    },
+  }
+  expect Some(unbridged_descriptor) = ledger_output_descriptor_v1.build_v1(
+    0,
+    native_components.encode_midgard_tx_output(unbridged_output),
+  )
+  let unbridged_projection = authenticated_output_projection_v1(
+    ledger_output_commitment_v1.encode(unbridged_descriptor),
   )
   let changed = ledger_state.WithdrawalInfo {
     ..info,
@@ -712,9 +850,9 @@ test descriptor_frontier_matches_mixed_width_value_and_refuses_quantity_change()
       ],
     },
   }
-  output_core_matches_with_signature_v1(info, projection, True) && !output_core_matches_with_signature_v1(
-    changed,
-    projection,
-    True,
-  )
+  and {
+    output_core_matches_with_signature_v1(info, projection, True),
+    !output_core_matches_with_signature_v1(changed, projection, True),
+    !output_core_matches_with_signature_v1(info, unbridged_projection, True),
+  }
 }

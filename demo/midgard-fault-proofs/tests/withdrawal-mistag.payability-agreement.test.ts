@@ -14,6 +14,7 @@
  * pinned verdict is payable.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -235,7 +236,15 @@ const valueOf = (testCase: Case) => ({
 const outputOf = (testCase: Case) =>
   encodeMidgardTxOutput({
     address: midgardAddressFromText(wallet.address),
-    value: valueOf(testCase),
+    value: {
+      lovelace: testCase.lovelace,
+      assets: new Map(
+        [...testCase.assets.entries()].map(([policy, names]) => [
+          deriveBridgedL1PolicyId(policy),
+          names,
+        ]),
+      ),
+    },
   });
 
 const bodyCborOf = (testCase: Case): string =>

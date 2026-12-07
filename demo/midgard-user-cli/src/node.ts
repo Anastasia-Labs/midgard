@@ -21,6 +21,10 @@ export type UserNode = {
   ) => Promise<readonly (OutRef & { readonly assets: Assets })[]>;
   /** The exact status kind (`committed`, `not_found`, `accepted`, …). */
   readonly txStatus: (txHash: string) => Promise<string>;
+  /** Maps derived L2 bridged policy IDs back to their L1 policy IDs. */
+  readonly bridgedPolicies?: (
+    l2PolicyIds: readonly string[],
+  ) => Promise<Readonly<Record<string, string>>>;
 };
 
 export const connectMidgardNode = async (
@@ -49,5 +53,7 @@ export const connectMidgardNode = async (
         }),
       ),
     txStatus: async (txHash) => (await provider.getTxStatus(txHash)).kind,
+    bridgedPolicies: async (l2PolicyIds) =>
+      provider.getBridgedPolicies(l2PolicyIds),
   };
 };

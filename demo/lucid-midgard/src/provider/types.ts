@@ -88,6 +88,9 @@ export type MidgardProvider = {
   getProtocolParameters(): Promise<MidgardProtocolParameters>;
   getCurrentSlot(): Promise<bigint>;
   blocks?(options?: MidgardBlocksQueryOptions): Promise<MidgardBlocksPage>;
+  getBridgedPolicies?(
+    l2PolicyIds: readonly string[],
+  ): Promise<Readonly<Record<string, string>>>;
   submitTx(txCanonicalCborHex: string): Promise<SubmitTxResult>;
   /**
    * The ex-units each Plutus redeemer of a draft transaction spends, as the

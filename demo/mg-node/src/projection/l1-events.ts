@@ -10,6 +10,7 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import {
+  BRIDGED_POLICIES_TABLE,
   eventKeyOfId,
   EVENTS_TABLE,
   RETIREMENTS_TABLE,
@@ -51,6 +52,10 @@ export type L1EventsReader = Readonly<{
   pendingWithdrawalOutRefs(): Promise<ReadonlySet<string>>;
   /** Resolves one L1 deposit by `eventId` and/or `cardanoTxHash`. */
   lookupDeposit(query: DepositLookupQuery): Promise<DepositLookupResult>;
+  /** Maps derived L2 bridged policy IDs (56-char lowercase hex) back to their L1 policy IDs. */
+  bridgedPolicies(
+    l2PolicyIds: readonly string[],
+  ): Promise<Readonly<Record<string, string>>>;
 }>;
 
 const NONE_CBOR = "d87a80";
@@ -257,6 +262,27 @@ export const createFollowerL1EventsReader = (
       }
       return { kind: "found", deposit: decodeDepositRow(rows[0]!, network) };
     },
+
+    bridgedPolicies: async (
+      l2PolicyIds: readonly string[],
+    ): Promise<Readonly<Record<string, string>>> => {
+      const unique = [...new Set(l2PolicyIds)];
+      if (unique.length === 0) {
+        return {};
+      }
+      const rows = await store.transaction("read", (tx) => {
+        const placeholders = unique.map(() => "?").join(", ");
+        return tx.query(
+          `SELECT l2_policy_id, l1_policy_id FROM ${BRIDGED_POLICIES_TABLE} WHERE l2_policy_id IN (${placeholders}) ORDER BY l2_policy_id ASC`,
+          unique,
+        );
+      });
+      const policies: Record<string, string> = {};
+      for (const row of rows) {
+        policies[String(row.l2_policy_id)] = String(row.l1_policy_id);
+      }
+      return policies;
+    },
   });
 };
 
@@ -267,4 +293,5 @@ export const emptyL1EventsReader: L1EventsReader = Object.freeze({
     kind: "not_found",
     message: "Deposit not found",
   }),
+  bridgedPolicies: async (): Promise<Readonly<Record<string, string>>> => ({}),
 });

@@ -16,6 +16,7 @@ import type {
 } from "./core/index.js";
 import { normalizeOutRef } from "./core/out-ref.js";
 import { fetchBlocksPage } from "./provider/blocks.js";
+import { fetchBridgedPolicies } from "./provider/bridged-policies.js";
 import {
   protocolInfoToParameters,
   requestedOutRefLabels,
@@ -210,6 +211,12 @@ export class MidgardNodeProvider implements MidgardProvider {
     options?: MidgardBlocksQueryOptions,
   ): Promise<MidgardBlocksPage> {
     return fetchBlocksPage(this.transport, options);
+  }
+
+  async getBridgedPolicies(
+    l2PolicyIds: readonly string[],
+  ): Promise<Readonly<Record<string, string>>> {
+    return fetchBridgedPolicies(this.transport, l2PolicyIds);
   }
 
   async getUtxos(address: Address): Promise<readonly MidgardUtxo[]> {

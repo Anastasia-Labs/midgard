@@ -6,16 +6,20 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardAddressText,
   midgardAddressFromText,
   protectMidgardAddress,
 } from "@al-ft/midgard-core/codec";
-import { CML } from "@lucid-evolution/lucid";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { CML, Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { type UserNode } from "../src/node.js";
+import { recordDirectory } from "../src/record-store.js";
 import {
+  jsonFile,
   printedOutcome,
   SCENE_TIMEOUT_MS,
   setupUserCliHarness,
@@ -35,18 +39,20 @@ const nextOutRef = () => {
   return `${outRefCounter.toString(16).padStart(2, "0").repeat(32)}#0`;
 };
 
-const withdrawArgs = (submissionId: string, l2OutRef: string) => [
+const selectionArgs = (submissionId: string, ...modeFlags: string[]) => [
   "withdraw",
   "--submission-id",
   submissionId,
-  "--l2-out-ref",
-  l2OutRef,
+  ...modeFlags,
   "--l1-address",
   harness.scene.user.address,
   "--node-endpoint",
   "http://127.0.0.1:9/unused",
   "--json",
 ];
+
+const withdrawArgs = (submissionId: string, l2OutRef: string) =>
+  selectionArgs(submissionId, "--l2-out-ref", l2OutRef);
 
 const ownOutput = (address?: string) => ({
   address: address ?? harness.scene.user.address,
@@ -271,4 +277,222 @@ describe("midgard-user withdraw", () => {
       "The node has no unspent L2 output",
     );
   });
+
+  it("refuses --l2-out-ref holding an unbridged L2-native policy before writing any record", async () => {
+    const l2NativePolicy = "cc".repeat(28);
+    await refusedBeforeAnyRecord(
+      stubNode(harness.hubOraclePolicyId, {
+        address: harness.scene.user.address,
+        assets: { lovelace: 5_000_000n, [`${l2NativePolicy}01`]: 1n },
+      }),
+      `unbridged L2-native policy ${l2NativePolicy}`,
+    );
+  });
+
+  it(
+    "translates bridged L2 policy IDs back to L1 policy IDs in WithdrawalBody.l2_value",
+    async () => {
+      const l1Policy = "aa".repeat(28);
+      const l2Policy = deriveBridgedL1PolicyId(l1Policy);
+      const root = tempDirectory("withdraw-bridged-token");
+      const l2OutRef = nextOutRef();
+      const node = stubNode(
+        harness.hubOraclePolicyId,
+        {
+          address: harness.scene.user.address,
+          assets: { lovelace: 5_000_000n, [`${l2Policy}4d47`]: 7n },
+        },
+        "committed",
+        { [l2Policy]: l1Policy },
+      );
+      const result = await harness.run(withdrawArgs("w-bridged", l2OutRef), {
+        recordDir: root,
+        overrides: { connectNode: async () => node },
+      });
+      expect(result.stderr).not.toContain("midgard-user:");
+      expect(result.code).toBe(0);
+      const intent = jsonFile(
+        join(
+          recordDirectory(
+            root,
+            harness.hubOraclePolicyId,
+            "Withdrawal",
+            "w-bridged",
+          ),
+          "intent.json",
+        ),
+      ) as { intent: { l2ValueCbor: string } };
+      const decoded = Data.from(intent.intent.l2ValueCbor, SDK.Value);
+      expect(decoded.get(l1Policy)?.get("4d47")).toBe(7n);
+      expect(decoded.has(l2Policy)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "skips L2-native UTxOs and withdraws only withdrawable UTxOs with --all",
+    async () => {
+      const l1Policy = "bb".repeat(28);
+      const l2BridgedPolicy = deriveBridgedL1PolicyId(l1Policy);
+      const l2NativePolicy = "dd".repeat(28);
+      const [adaRef, bridgedRef, nativeRef] = [
+        nextOutRef(),
+        nextOutRef(),
+        nextOutRef(),
+      ];
+      const byRef = new Map([
+        [
+          adaRef,
+          {
+            address: harness.scene.user.address,
+            assets: { lovelace: 5_000_000n },
+          },
+        ],
+        [
+          bridgedRef,
+          {
+            address: harness.scene.user.address,
+            assets: { lovelace: 5_000_000n, [`${l2BridgedPolicy}01`]: 3n },
+          },
+        ],
+        [
+          nativeRef,
+          {
+            address: harness.scene.user.address,
+            assets: { lovelace: 2_000_000n, [`${l2NativePolicy}01`]: 1n },
+          },
+        ],
+      ]);
+      const node: UserNode = {
+        ...stubNode(harness.hubOraclePolicyId, ownOutput(), "committed", {
+          [l2BridgedPolicy]: l1Policy,
+        }),
+        utxoByOutRef: async (outRef) =>
+          byRef.get(`${outRef.txHash}#${outRef.outputIndex.toString()}`),
+        utxosAt: async () =>
+          [nativeRef, bridgedRef, adaRef].map((ref) => ({
+            txHash: ref.slice(0, 64),
+            outputIndex: 0,
+            assets: byRef.get(ref)!.assets,
+          })),
+      };
+      const result = await harness.run(selectionArgs("all-mixed", "--all"), {
+        recordDir: tempDirectory("withdraw-all-mixed"),
+        overrides: { connectNode: async () => node },
+      });
+      expect(result.stderr).not.toContain("midgard-user:");
+      expect(result.code).toBe(0);
+      const { withdrawals } = JSON.parse(result.stdout) as {
+        withdrawals: { submissionId: string }[];
+      };
+      expect(withdrawals.map(({ submissionId }) => submissionId)).toEqual(
+        [`all-mixed/${adaRef}`, `all-mixed/${bridgedRef}`].sort(),
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "resolves a bridged policy via --l1-policy when the node omits it, and refuses invalid --l1-policy hex",
+    async () => {
+      const l1Policy = "ee".repeat(28);
+      const l2Policy = deriveBridgedL1PolicyId(l1Policy);
+      const l2OutRef = nextOutRef();
+      const badHex = await harness.run(
+        [...withdrawArgs("bad-l1-policy", l2OutRef), "--l1-policy", "abcd"],
+        {},
+      );
+      expect(badHex.code).toBe(1);
+      expect(badHex.stderr).toContain('Invalid --l1-policy "abcd"');
+
+      const root = tempDirectory("withdraw-manual-l1-policy");
+      const node = stubNode(harness.hubOraclePolicyId, {
+        address: harness.scene.user.address,
+        assets: { lovelace: 5_000_000n, [`${l2Policy}01`]: 4n },
+      });
+      const result = await harness.run(
+        [...withdrawArgs("w-manual", l2OutRef), "--l1-policy", l1Policy],
+        { recordDir: root, overrides: { connectNode: async () => node } },
+      );
+      expect(result.code).toBe(0);
+      const intent = jsonFile(
+        join(
+          recordDirectory(
+            root,
+            harness.hubOraclePolicyId,
+            "Withdrawal",
+            "w-manual",
+          ),
+          "intent.json",
+        ),
+      ) as { intent: { l2ValueCbor: string } };
+      expect(
+        Data.from(intent.intent.l2ValueCbor, SDK.Value)
+          .get(l1Policy)
+          ?.get("01"),
+      ).toBe(4n);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "skips L2-native UTxOs for --select-lovelace and refuses --all when every UTxO is L2-native",
+    async () => {
+      const l2NativePolicy = "ff".repeat(28);
+      const [nativeRef, adaRef] = [nextOutRef(), nextOutRef()];
+      const nativeUtxo = {
+        txHash: nativeRef.slice(0, 64),
+        outputIndex: 0,
+        assets: { lovelace: 4_000_000n, [`${l2NativePolicy}01`]: 1n },
+      };
+      const node: UserNode = {
+        ...stubNode(harness.hubOraclePolicyId, ownOutput()),
+        utxosAt: async () => [
+          nativeUtxo,
+          {
+            txHash: adaRef.slice(0, 64),
+            outputIndex: 0,
+            assets: { lovelace: 6_000_000n },
+          },
+        ],
+      };
+      const selectRoot = tempDirectory("withdraw-select-skip-native");
+      const selectRes = await harness.run(
+        selectionArgs("sel-skip-native", "--select-lovelace", "3000000"),
+        {
+          recordDir: selectRoot,
+          overrides: { connectNode: async () => node },
+        },
+      );
+      expect(selectRes.code).toBe(0);
+      expect(
+        jsonFile(
+          join(
+            recordDirectory(
+              selectRoot,
+              harness.hubOraclePolicyId,
+              "Withdrawal",
+              "sel-skip-native",
+            ),
+            "intent.json",
+          ),
+        ),
+      ).toMatchObject({ intent: { l2OutRef: adaRef } });
+
+      const allNativeNode: UserNode = {
+        ...stubNode(harness.hubOraclePolicyId, ownOutput()),
+        utxosAt: async () => [nativeUtxo],
+      };
+      const allNativeRes = await harness.run(
+        selectionArgs("all-native-only", "--all"),
+        {
+          recordDir: tempDirectory("withdraw-all-native"),
+          overrides: { connectNode: async () => allNativeNode },
+        },
+      );
+      expect(allNativeRes.code).toBe(1);
+      expect(allNativeRes.stderr).toContain("hold unbridged L2-native tokens");
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

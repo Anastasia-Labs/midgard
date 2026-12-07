@@ -101,12 +101,32 @@ pub fn exact_payout_output_bytes_v1(
   )
 }
 
+fn lovelace_of_pairs(l2_value: ledger_state.MidgardValue) -> Int {
+  when l2_value is {
+    [] -> 0
+    [Pair(policy, tokens), ..rest] ->
+      if policy == assets.ada_policy_id {
+        when tokens is {
+          [Pair(name, quantity)] ->
+            if name == assets.ada_asset_name {
+              quantity
+            } else {
+              0
+            }
+          _ -> 0
+        }
+      } else {
+        lovelace_of_pairs(rest)
+      }
+  }
+}
+
 pub fn payout_is_exactly_payable_with_rate_v1(
   body: ledger_state.WithdrawalBody,
   cardano_value_size: Int,
   coins_per_utxo_byte: Int,
 ) -> Bool {
-  let lovelace = assets.lovelace_of(assets.from_asset_list(body.l2_value))
+  let lovelace = lovelace_of_pairs(body.l2_value)
   and {
     cardano_value_size > 0,
     cardano_value_size <= ledger_output_commitment_v1.max_cardano_value_cbor_bytes,
@@ -143,21 +163,19 @@ pub fn establish_mistag_v1(
   let actual_valid = if !input_state.output_present || !input_state.owner_signature_valid {
     False
   } else {
-    let value = assets.from_asset_list(withdrawal_body.l2_value)
     and {
-      step_03.output_value_matches_v1(
-        withdrawal_body,
-        value,
-        input_state.output_lovelace,
-        input_state.output_asset_count,
-        input_state.output_asset_frontier_commitment,
-      ),
       input_state.cardano_value_size > 0,
       input_state.cardano_value_size <= ledger_output_commitment_v1.max_cardano_value_cbor_bytes,
       vm_shared.output_meets_min_ada_v1(
         env.coins_per_utxo_byte,
         exact_output_bytes,
-        assets.lovelace_of(value),
+        input_state.output_lovelace,
+      ),
+      step_03.output_value_matches_pairs_v1(
+        withdrawal_body.l2_value,
+        input_state.output_lovelace,
+        input_state.output_asset_count,
+        input_state.output_asset_frontier_commitment,
       ),
     }
   }

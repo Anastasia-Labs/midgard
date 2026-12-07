@@ -261,7 +261,13 @@ const program = (
     )
     .option(
       "--all",
-      "withdraw every committed L2 UTxO at the wallet's address, each as <submission-id>/<txHash#index>",
+      "withdraw every withdrawable committed L2 UTxO at the wallet's address, each as <submission-id>/<txHash#index>",
+    )
+    .option(
+      "--l1-policy <hex>",
+      "L1 policy ID preimage for bridged tokens (repeatable)",
+      collect,
+      [],
     )
     .requiredOption("--l1-address <address>", "the L1 payout address")
     .option("--l1-datum <cbor>", "Plutus data CBOR for the L1 payout")

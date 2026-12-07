@@ -160,19 +160,18 @@ export const ownedOutputWithdrawalBody = (input: {
 }): SDK.WithdrawalBody => {
   const reference = decodeMidgardSpendInputItem(input.outRef);
   const { output } = input;
+  if (output.value.assets.size > 0) {
+    throw new Error(
+      "ownedOutputWithdrawalBody only supports ADA-only outputs; bridged native assets require L1 policy IDs",
+    );
+  }
   return {
     l2_outref: {
       transactionId: Buffer.from(reference.txId).toString("hex"),
       outputIndex: BigInt(reference.outputIndex),
     },
     l2_owner: input.owner,
-    l2_value: new Map([
-      ["", new Map([["", output.value.lovelace]])],
-      ...Array.from(
-        output.value.assets,
-        ([policy, assets]) => [policy, new Map(assets)] as const,
-      ),
-    ]),
+    l2_value: new Map([["", new Map([["", output.value.lovelace]])]]),
     l1_address: {
       paymentCredential: { PublicKeyCredential: [input.owner] },
       stakeCredential: null,

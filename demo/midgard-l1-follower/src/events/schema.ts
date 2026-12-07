@@ -11,6 +11,7 @@ import type { DialectName } from "../sql/backend.js";
 export const EVENTS_TABLE = "node_l1_events";
 export const RETIREMENTS_TABLE = "node_l1_event_retirements";
 export const REFUSALS_TABLE = "node_l1_event_refusals";
+export const BRIDGED_POLICIES_TABLE = "node_l1_bridged_policies";
 
 export const EVENT_TABLES: readonly TemporalTableSpec[] = [
   {
@@ -31,6 +32,16 @@ export const EVENT_TABLES: readonly TemporalTableSpec[] = [
     shape: "append_only",
     slotColumn: "slot",
     retention: { kind: "created_k_deep" },
+  },
+  {
+    name: BRIDGED_POLICIES_TABLE,
+    shape: "append_only",
+    slotColumn: "first_admitted_slot",
+    retention: {
+      kind: "owner",
+      description:
+        "immutable L2->L1 bridged policy preimage dictionary kept for the lifetime of the deployment",
+    },
   },
 ];
 
@@ -92,6 +103,14 @@ CREATE TABLE ${REFUSALS_TABLE} (
   PRIMARY KEY (tx_hash, output_index)
 );
 CREATE INDEX ${REFUSALS_TABLE}_slot ON ${REFUSALS_TABLE} (slot);
+
+-- class: D-t; retention: forever (owner-managed immutable L2->L1 bridged policy preimages)
+CREATE TABLE ${BRIDGED_POLICIES_TABLE} (
+  l2_policy_id text PRIMARY KEY,
+  l1_policy_id text NOT NULL,
+  first_admitted_slot ${int8} NOT NULL
+);
+CREATE INDEX ${BRIDGED_POLICIES_TABLE}_slot ON ${BRIDGED_POLICIES_TABLE} (first_admitted_slot);
 `;
 };
 

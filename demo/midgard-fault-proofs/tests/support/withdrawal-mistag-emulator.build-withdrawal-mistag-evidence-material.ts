@@ -1,4 +1,5 @@
 import { computeHash32 } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -33,6 +34,7 @@ export const buildWithdrawalMistagEvidenceMaterial = async (
   maximumAssetNames = false,
   /** Raw `l1_datum` CBOR spliced into the committed bytes as written. */
   l1DatumCbor?: string,
+  distinctPolicies = false,
 ) => {
   const privateKey = CML.PrivateKey.generate_ed25519();
   const publicKey = privateKey.to_public();
@@ -63,10 +65,34 @@ export const buildWithdrawalMistagEvidenceMaterial = async (
             : i.toString(16).padStart(4, "0");
     return [name, assetCount === 1304 && i === 1303 ? 256n : 1n] as const;
   });
-  const tokenAssets =
-    assetCount === 0
-      ? new Map<string, Map<string, bigint>>()
-      : new Map([["aa".repeat(28), new Map(tokenEntries)]]);
+  let tokenAssets: Map<string, Map<string, bigint>>;
+  let bridgedTokenAssets: Map<string, Map<string, bigint>>;
+  if (assetCount === 0) {
+    tokenAssets = new Map();
+    bridgedTokenAssets = new Map();
+  } else if (distinctPolicies) {
+    const l1Policies = Array.from(
+      { length: assetCount },
+      (_, i) => `${i.toString(16).padStart(4, "0")}${"aa".repeat(26)}`,
+    );
+    tokenAssets = new Map(
+      l1Policies.map((policy) => [policy, new Map([["01", 1n]])]),
+    );
+    bridgedTokenAssets = new Map(
+      l1Policies
+        .map(
+          (policy) =>
+            [deriveBridgedL1PolicyId(policy), new Map([["01", 1n]])] as const,
+        )
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+    );
+  } else {
+    const l1TokenPolicy = "aa".repeat(28);
+    tokenAssets = new Map([[l1TokenPolicy, new Map(tokenEntries)]]);
+    bridgedTokenAssets = new Map([
+      [deriveBridgedL1PolicyId(l1TokenPolicy), new Map(tokenEntries)],
+    ]);
+  }
   const body: SDK.WithdrawalBody = {
     l2_outref: withdrawalId,
     l2_owner: owner,
@@ -117,7 +143,7 @@ export const buildWithdrawalMistagEvidenceMaterial = async (
   const output = () =>
     encodeMidgardTxOutput({
       address: Buffer.concat([Buffer.from([0x60]), Buffer.from(owner, "hex")]),
-      value: { lovelace, assets: tokenAssets },
+      value: { lovelace, assets: bridgedTokenAssets },
       ...(outputBytes === 0
         ? {}
         : {

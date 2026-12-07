@@ -6,9 +6,12 @@
  *
  * - The ADA policy holds exactly the empty asset name.
  * - The requested lovelace equals the output's lovelace.
- * - The requested non-ADA assets are exactly the output's, with the same
- *   quantities, in any order: admission's `from_asset_list` accepts policies
- *   in any order, and the proof compares the sorted asset leaves.
+ * - Every requested non-ADA L1 policy is projected through
+ *   `deriveBridgedL1PolicyId` to its domain-separated L2 bridged policy ID
+ *   (asset names verbatim). The projected assets must equal the output's
+ *   non-ADA assets in any order: admission's `from_asset_list` accepts
+ *   policies in any order, and the proof compares the sorted bridged leaves.
+ *   Any L2-native (non-bridged) token in the output can never match.
  * - The output holds at most `WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT` non-ADA
  *   assets; lovelace is not counted.
  *
@@ -18,6 +21,10 @@
  * Admission refuses a zero or negative lovelace (`from_asset_list` and
  * `withdrawal_is_funded`).
  */
+import {
+  deriveBridgedL1PolicyId,
+  isPolicyIdHex,
+} from "@al-ft/midgard-core/bridged-assets";
 import type { MidgardValue } from "@al-ft/midgard-core/codec";
 
 import type { Value } from "./common.js";
@@ -43,7 +50,8 @@ export const withdrawalValueMatchesLedgerOutput = (
       lovelace = entries[0]![1];
       continue;
     }
-    const actual = output.assets.get(policy);
+    if (!isPolicyIdHex(policy)) return false;
+    const actual = output.assets.get(deriveBridgedL1PolicyId(policy));
     for (const [name, quantity] of assets.entries()) {
       if (actual?.get(name) !== quantity) return false;
       assetCount += 1;

@@ -1,4 +1,5 @@
 import { encodeCbor } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -95,7 +96,7 @@ const projectedOriginalDepositValue = (
     if (unit === "lovelace") continue;
     if (!/^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/u.test(unit) || quantity <= 0n)
       throw new Error("deposit contains an invalid projected asset");
-    const policyId = unit.slice(0, 56);
+    const policyId = deriveBridgedL1PolicyId(unit.slice(0, 56));
     const assetName = unit.slice(56);
     const policy = policies.get(policyId) ?? new Map<string, bigint>();
     policy.set(assetName, quantity);

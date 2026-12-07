@@ -155,11 +155,13 @@ export const stubNode = (
   hubOraclePolicyId: string,
   output: Awaited<ReturnType<UserNode["utxoByOutRef"]>>,
   producerStatus = "committed",
+  bridgedPolicies: Readonly<Record<string, string>> = {},
 ): UserNode => ({
   hubOraclePolicyId: async () => hubOraclePolicyId,
   utxoByOutRef: async () => output,
   utxosAt: async () => [],
   txStatus: async () => producerStatus,
+  bridgedPolicies: async () => bridgedPolicies,
 });
 
 export const setupUserCliHarness = async () => {

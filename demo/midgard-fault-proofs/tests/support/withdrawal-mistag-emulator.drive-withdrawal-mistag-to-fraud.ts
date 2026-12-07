@@ -41,6 +41,7 @@ export const setupWithdrawalMistagScenario = async ({
   payoutDatumBytes = 0,
   proofLevels = 0,
   maximumAssetNames = false,
+  distinctPolicies = false,
   l1DatumCbor,
   honest = false,
 }: {
@@ -53,6 +54,7 @@ export const setupWithdrawalMistagScenario = async ({
   readonly payoutDatumBytes?: number;
   readonly proofLevels?: number;
   readonly maximumAssetNames?: boolean;
+  readonly distinctPolicies?: boolean;
   /** Raw `l1_datum` CBOR spliced into the committed bytes as written. */
   readonly l1DatumCbor?: string;
   /** Tag the withdrawal honestly instead of mistagging it. */
@@ -67,6 +69,7 @@ export const setupWithdrawalMistagScenario = async ({
     proofLevels,
     maximumAssetNames,
     l1DatumCbor,
+    distinctPolicies,
   );
   const operatorVkey = await funderPaymentKeyHash(harness.funderLucid);
   const startTime =

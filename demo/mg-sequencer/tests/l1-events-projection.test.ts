@@ -1,10 +1,13 @@
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
 import {
+  BRIDGED_POLICIES_TABLE,
   eventProjection,
+  EVENTS_TABLE,
   eventsAt,
   eventTrackedSet,
   type ProjectedEvent,
@@ -365,6 +368,69 @@ describe.each(["sqlite", "postgres"] as const)(
         refundAddress: oldWithdrawal.refund_address.toString("hex"),
         refundDatum: oldWithdrawal.refund_datum.toString("hex"),
       });
+    });
+
+    it("persists bridged L1 policies past node_l1_events pruning and rewinds unfinalized ones", async () => {
+      const d = await driver();
+      const l1FinalPolicy = "ca".repeat(28);
+      const l2FinalPolicy = deriveBridgedL1PolicyId(l1FinalPolicy);
+      const baseDeposit = eventOrder("deposit", nonceRef());
+      const deposit = {
+        ...baseDeposit,
+        order: {
+          ...baseDeposit.order,
+          assets: new Map([
+            ...(baseDeposit.order.assets ?? []),
+            [l1FinalPolicy, new Map([["4d47", 5n]])],
+          ]),
+        },
+      };
+      const [depTx] = await d.forward([admissionTx(deposit, 101)]);
+      await d.forward([
+        retirementTx(deposit, { txHash: depTx!, index: 0 }, "absorbed", 102),
+      ]);
+      // Advance past k = 4 blocks and prune closed events.
+      for (let i = 0; i < 6; i += 1) await d.forward([]);
+      await d.store.prune();
+
+      const remainingEvents = await d.store.transaction("read", (tx) =>
+        tx.query(`SELECT event_key FROM ${EVENTS_TABLE}`, []),
+      );
+      expect(remainingEvents).toHaveLength(0);
+      const persisted = await d.store.transaction("read", (tx) =>
+        tx.query(
+          `SELECT l2_policy_id, l1_policy_id FROM ${BRIDGED_POLICIES_TABLE} ORDER BY l2_policy_id`,
+          [],
+        ),
+      );
+      expect(persisted).toEqual([
+        { l2_policy_id: l2FinalPolicy, l1_policy_id: l1FinalPolicy },
+      ]);
+
+      // Non-final deposit with a second policy rewinds cleanly on rollback.
+      const l1RewoundPolicy = "cb".repeat(28);
+      const secondBase = eventOrder("deposit", nonceRef());
+      const secondDeposit = {
+        ...secondBase,
+        order: {
+          ...secondBase.order,
+          assets: new Map([
+            ...(secondBase.order.assets ?? []),
+            [l1RewoundPolicy, new Map([["01", 1n]])],
+          ]),
+        },
+      };
+      await d.forward([admissionTx(secondDeposit, 103)]);
+      await d.backward(1);
+      const afterRollback = await d.store.transaction("read", (tx) =>
+        tx.query(
+          `SELECT l2_policy_id, l1_policy_id FROM ${BRIDGED_POLICIES_TABLE} ORDER BY l2_policy_id`,
+          [],
+        ),
+      );
+      expect(afterRollback).toEqual([
+        { l2_policy_id: l2FinalPolicy, l1_policy_id: l1FinalPolicy },
+      ]);
     });
   },
 );

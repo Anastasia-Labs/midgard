@@ -3,11 +3,13 @@
 
 use aiken/builtin
 use aiken/cbor
+use aiken/primitive/bytearray
 use cardano/address
 use cardano/assets.{Value}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
 }
+use midgard/bridged_asset_v1
 use midgard/event_history/node_role
 use midgard/event_history/order_facts
 use midgard/event_history/ordering
@@ -282,7 +284,13 @@ test staged_deposit_reopens_without_any_live_reference() {
     source.commitment == retained,
     projected.value.lovelace == 3_000_000,
     projected.value.assets == [
-      Pair(#"3131313131313131313131313131313131313131313131313131313101", 17),
+      Pair(
+        bytearray.concat(
+          bridged_asset_v1.bridged_l2_policy_id(asset_policy),
+          #"01",
+        ),
+        17,
+      ),
     ],
   }
 }

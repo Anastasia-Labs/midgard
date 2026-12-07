@@ -46,6 +46,12 @@
       "import": "./dist/assets.js",
       "require": "./dist/assets.cjs"
     },
+    "./bridged-assets": {
+      "midgard-source": "./src/bridged-assets.ts",
+      "types": "./dist/bridged-assets.d.ts",
+      "import": "./dist/bridged-assets.js",
+      "require": "./dist/bridged-assets.cjs"
+    },
     "./error-format": {
       "midgard-source": "./src/error-format.ts",
       "types": "./dist/error-format.d.ts",
@@ -401,6 +407,16 @@
         "require": {
           "types": "./dist/assets.d.cts",
           "default": "./dist/assets.cjs"
+        }
+      },
+      "./bridged-assets": {
+        "import": {
+          "types": "./dist/bridged-assets.d.ts",
+          "default": "./dist/bridged-assets.js"
+        },
+        "require": {
+          "types": "./dist/bridged-assets.d.cts",
+          "default": "./dist/bridged-assets.cjs"
         }
       },
       "./error-format": {
@@ -1022,6 +1038,7 @@
             "src/ogmios-slot-query.ts",
             "src/ogmios-json-rpc-error.ts",
             "src/assets.ts",
+            "src/bridged-assets.ts",
             "src/blake2b-224-trace.ts",
             "src/blake2b-256-trace.ts",
             "src/bounded-collection.ts",

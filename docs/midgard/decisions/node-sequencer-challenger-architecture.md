@@ -50,7 +50,7 @@ Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on mult
 ### 4. Transport boundaries: HTTP for clients, libp2p for nodes
 
 - **HTTP (client plane only):**
-  - `mg-node` serves the public wallet/dApp RPC: `GET /utxos`, `GET /utxo`, `POST /utxos?by-outrefs`, `GET /blocks`, `GET /block`, `GET /tx`, `GET/POST /tx-status`, `GET /deposit-status`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, local `POST /tx/evaluate`, `POST /submit` forwarding, and opt-in `GET /txs` (`--index-history` / `--archive`).
+  - `mg-node` serves the public wallet/dApp RPC: `GET /utxos`, `GET /utxo`, `POST /utxos?by-outrefs`, `GET /blocks`, `GET /block`, `GET /tx`, `GET/POST /tx-status`, `GET /deposit-status`, `GET /bridged-policies`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, local `POST /tx/evaluate`, `POST /submit` forwarding, and opt-in `GET /txs` (`--index-history` / `--archive`).
   - `mg-node`'s `POST /submit` router accepts multiple `mg-sequencer` endpoints, prefers the currently scheduled active operator (read from its own L1 follower), and fails over if unreachable. Operator-run `mg-node` proxies can be listed in `mg-sequencer`'s `HTTP_TRUSTED_PROXY_PEERS` to forward `X-Midgard-Client-IP`; third-party clients or high-volume callers may also configure separate `readEndpoint` (`mg-node`) and `submitEndpoint` (`mg-sequencer`) URLs in `lucid-midgard`. `mg-node` keeps no per-replica ephemeral `tx-status` cache that breaks behind a load balancer.
   - `mg-sequencer`'s HTTP surface is restricted to `POST /submit`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, and admin routes.
 - **Libp2p (all node-to-node traffic on one host):**

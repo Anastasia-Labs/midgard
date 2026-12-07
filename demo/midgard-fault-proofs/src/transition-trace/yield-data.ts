@@ -1,3 +1,4 @@
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -103,9 +104,12 @@ const deriveTransitionTraceYieldData = ({
     depositAssetIndexes = Object.fromEntries(
       [...value]
         .filter(([policy]) => policy !== "")
-        .flatMap(([policy, names]) =>
-          [...names.keys()].sort().map((name, index) => [policy + name, index]),
-        ),
+        .flatMap(([policy, names]) => {
+          const bridgedPolicy = deriveBridgedL1PolicyId(policy);
+          return [...names.keys()]
+            .sort()
+            .map((name, index) => [bridgedPolicy + name, index]);
+        }),
     );
     depositAssetCount = [...value].reduce(
       (count, [policy, names]) => count + (policy === "" ? 0 : names.size),

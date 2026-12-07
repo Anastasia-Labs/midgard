@@ -14,6 +14,7 @@
  * that the node's verdict equals the pinned one.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -98,9 +99,20 @@ const exactly = (lovelace: bigint, assets: Assets): string =>
 type Case = Readonly<{
   name: string;
   lovelace: bigint;
+  /** L1 policies projected onto L2 via `deriveBridgedL1PolicyId`, unless `rawL2Assets` is set. */
   assets: Assets;
+  /** Explicit L2 ledger assets (used to test unbridged L2-native tokens). */
+  rawL2Assets?: Assets;
   l2Value: string;
 }>;
+
+const bridgedAssets = (l1Assets: Assets): Assets =>
+  new Map(
+    [...l1Assets.entries()].map(([policy, names]) => [
+      deriveBridgedL1PolicyId(policy),
+      names,
+    ]),
+  );
 
 const mixed: Assets = new Map([
   [
@@ -235,6 +247,18 @@ const CASES: readonly Case[] = [
       tokens(SDK.WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT + 1),
     ),
   },
+  {
+    // L2 ledger output holds raw un-derived policy P (e.g., an L2-minted token),
+    // while the withdrawal requests L1 policy P: must be rejected.
+    name: "unbridged_l2_native_policy",
+    lovelace: ADA,
+    assets: new Map(),
+    rawL2Assets: new Map([[P, new Map([["ff", 1n]])]]),
+    l2Value: rawValue([
+      ["", [["", ADA]]],
+      [P, [["ff", 1n]]],
+    ]),
+  },
 ];
 
 const OUTREF = { transactionId: "ab".repeat(32), outputIndex: 0n };
@@ -242,7 +266,10 @@ const OUTREF = { transactionId: "ab".repeat(32), outputIndex: 0n };
 const outputOf = (testCase: Case) =>
   encodeMidgardTxOutput({
     address: midgardAddressFromText(wallet.address),
-    value: { lovelace: testCase.lovelace, assets: testCase.assets },
+    value: {
+      lovelace: testCase.lovelace,
+      assets: testCase.rawL2Assets ?? bridgedAssets(testCase.assets),
+    },
   });
 
 /** The descriptor facts step-03 judges the output by, as the Aiken vector

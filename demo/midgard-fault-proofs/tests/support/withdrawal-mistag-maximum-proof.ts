@@ -14,6 +14,7 @@ import {
 
 export const runWithdrawalMistagMaximumProof = async (
   maximumAssetNames = false,
+  distinctPolicies = false,
 ) => {
   const harness = await makeWithdrawalMistagEmulatorHarness();
   const scenario = await setupWithdrawalMistagScenario({
@@ -24,6 +25,7 @@ export const runWithdrawalMistagMaximumProof = async (
     payoutDatumBytes: 12000,
     proofLevels: 64,
     maximumAssetNames,
+    distinctPolicies,
   });
   const refsByStep: UTxO[][] = [];
   const published = new Map<string, UTxO>();

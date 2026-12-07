@@ -13,6 +13,7 @@
  * function of the block, the stored facts and the config: no clock, no
  * network. The rewind of everything written here is the registry's.
  */
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
@@ -35,7 +36,12 @@ import {
   RETENTION_OUTPUT_UNSEEN,
   retentionUnseenDetail,
 } from "./retention-unseen.js";
-import { EVENTS_TABLE, REFUSALS_TABLE, RETIREMENTS_TABLE } from "./schema.js";
+import {
+  BRIDGED_POLICIES_TABLE,
+  EVENTS_TABLE,
+  REFUSALS_TABLE,
+  RETIREMENTS_TABLE,
+} from "./schema.js";
 
 export type RetirementReason = "absorbed" | "payout_initialized" | "refunded";
 
@@ -141,6 +147,8 @@ export type AdmittedEvent = Readonly<{
   factsCbor: string;
   payloadCbor: string;
   originalAssetsCbor: string;
+  /** `(l2PolicyId, l1PolicyId)` pairs bridged by this deposit; empty for withdrawals. */
+  bridgedPolicies: readonly (readonly [string, string])[];
   /** The retention output an external payload was read from; null inline. */
   retained: Readonly<{ txHash: string; index: number }> | null;
 }>;
@@ -205,6 +213,14 @@ export const openOrder = (
     list.policyId,
     list.kind === "deposit" ? "Deposit" : "Withdrawal",
   );
+  const bridgedPolicies: (readonly [string, string])[] = [];
+  if (list.kind === "deposit") {
+    for (const l1Policy of captured.originalAssets.keys()) {
+      if (l1Policy === "") continue;
+      const normalized = l1Policy.toLowerCase();
+      bridgedPolicies.push([deriveBridgedL1PolicyId(normalized), normalized]);
+    }
+  }
   return {
     key: node.position.Key[0],
     idCbor: Data.to(captured.commitment.event_id, SDK.OutputReference),
@@ -212,6 +228,7 @@ export const openOrder = (
     factsCbor: captured.factsCbor,
     payloadCbor,
     originalAssetsCbor: Data.to(captured.originalAssets, SDK.Value),
+    bridgedPolicies,
     retained:
       retainedDataUtxo === undefined
         ? null
@@ -431,6 +448,12 @@ const admit = async (
       event.retained?.index ?? null,
     ],
   );
+  for (const [l2PolicyId, l1PolicyId] of event.bridgedPolicies) {
+    await context.tx.query(
+      `INSERT INTO ${BRIDGED_POLICIES_TABLE} (l2_policy_id, l1_policy_id, first_admitted_slot) VALUES (?, ?, ?) ON CONFLICT (l2_policy_id) DO NOTHING`,
+      [l2PolicyId, l1PolicyId, block.point.slot],
+    );
+  }
 };
 
 /** The S3 derivation of the node's event lists, events and key set. */
@@ -440,7 +463,12 @@ export const eventDerivation = (
   name: "node_l1_events",
   // It also inserts into the follower's class A `l1_event_keys`, whose
   // rewind is the follower's own; only D-t tables are listed here.
-  writes: [EVENTS_TABLE, RETIREMENTS_TABLE, REFUSALS_TABLE],
+  writes: [
+    EVENTS_TABLE,
+    RETIREMENTS_TABLE,
+    REFUSALS_TABLE,
+    BRIDGED_POLICIES_TABLE,
+  ],
   apply: async (context) => {
     for (const { tx, created } of context.qualified) {
       if (!tx.isValid) continue;

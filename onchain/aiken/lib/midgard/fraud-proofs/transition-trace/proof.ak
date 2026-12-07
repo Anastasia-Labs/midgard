@@ -9,6 +9,7 @@ use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
 }
 use env
+use midgard/bridged_asset_v1
 use midgard/cbor_deserialise
 use midgard/common/types.{Proof}
 use midgard/common/utils
@@ -849,26 +850,30 @@ pub fn deposit_address_to_midgard(
   }
 }
 
-fn cardano_asset_pairs_to_midgard(
-  flattened: List<(ByteArray, ByteArray, Int)>,
+fn prepend_bridged_tokens(
+  policy_id: assets.PolicyId,
+  tokens: Pairs<AssetName, Int>,
+  rest_policies: Pairs<assets.PolicyId, Pairs<AssetName, Int>>,
 ) -> List<Pair<ByteArray, Int>> {
-  when flattened is {
-    [] -> []
-    [asset, ..rest] -> {
-      let (policy_id, asset_name, quantity) = asset
-      if and {
-        policy_id == assets.ada_policy_id,
-        asset_name == assets.ada_asset_name,
-      } {
-        cardano_asset_pairs_to_midgard(rest)
-      } else {
-        expect quantity > 0
-        [
-          Pair(policy_id |> bytearray.concat(asset_name), quantity),
-          ..cardano_asset_pairs_to_midgard(rest)
-        ]
-      }
+  when tokens is {
+    [] -> bridged_asset_pairs_to_midgard(rest_policies)
+    [Pair(asset_name, quantity), ..more_tokens] -> {
+      expect quantity > 0
+      [
+        Pair(policy_id |> bytearray.concat(asset_name), quantity),
+        ..prepend_bridged_tokens(policy_id, more_tokens, rest_policies)
+      ]
     }
+  }
+}
+
+fn bridged_asset_pairs_to_midgard(
+  policies: Pairs<assets.PolicyId, Pairs<AssetName, Int>>,
+) -> List<Pair<ByteArray, Int>> {
+  when policies is {
+    [] -> []
+    [Pair(policy_id, tokens), ..rest] ->
+      prepend_bridged_tokens(policy_id, tokens, rest)
   }
 }
 
@@ -881,6 +886,8 @@ fn deposit_datum_cbor(datum: Option<Data>) -> Option<ByteArray> {
 
 /// Project the original admitted assets retained by the history commitment.
 /// Neither structural ADA nor the history NFT is present in this Value.
+/// Non-ADA L1 policy IDs are mapped into the domain-separated bridged L2
+/// namespace while asset names are preserved verbatim.
 pub fn projected_original_deposit_output(
   deposit_info: ledger_state.DepositInfo,
   original_assets: Value,
@@ -895,8 +902,8 @@ pub fn projected_original_deposit_output(
     value: native_types.MidgardValue {
       lovelace,
       assets: original_assets
-        |> assets.flatten
-        |> cardano_asset_pairs_to_midgard,
+        |> bridged_asset_v1.project_l1_non_ada_policies
+        |> bridged_asset_pairs_to_midgard,
     },
     datum_cbor: deposit_datum_cbor(deposit_info.l2_datum),
     script_ref: None,

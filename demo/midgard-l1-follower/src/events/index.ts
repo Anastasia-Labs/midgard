@@ -40,6 +40,7 @@ export {
 } from "./reads.js";
 export { retentionUnseenRefusalsIn } from "./retention-unseen.js";
 export {
+  BRIDGED_POLICIES_TABLE,
   EVENT_TABLES,
   EVENTS_TABLE,
   eventSchema,

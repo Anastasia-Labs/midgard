@@ -329,4 +329,35 @@ describe("TxBuilder balancing and fees", () => {
       "ff".repeat(32),
     ]);
   });
+
+  it("prefers pure-ADA UTxOs over larger token-carrying UTxOs for ADA-only spends", async () => {
+    const l2NativeToken = `${"cd".repeat(28)}01`;
+    const midgard = await LucidMidgard.new(
+      makeProvider(
+        [
+          makeUtxo(makeOutRef(0x11), {
+            lovelace: 50_000_000n,
+            [l2NativeToken]: 1n,
+          }),
+          makeUtxo(makeOutRef(0x22), { lovelace: 5_000_000n }),
+        ],
+        { minFeeA: 0n, minFeeB: 0n },
+      ),
+      { network: "Preview", networkId: 0 },
+    );
+
+    const completed = await midgard
+      .newTx()
+      .pay.ToAddress(address, { lovelace: 2_000_000n })
+      .complete({ changeAddress: address, feePolicy: "provider" });
+    const tx = decodeMidgardNativeTxFullFromCanonicalCbor(completed.txCbor);
+    const inputs = decodeMidgardNativeByteListPreimage(
+      tx.body.spendInputsPreimageCbor,
+    ).map((bytes) => CML.TransactionInput.from_cbor_bytes(bytes));
+
+    expect(inputs.map((input) => input.transaction_id().to_hex())).toEqual([
+      "22".repeat(32),
+    ]);
+    expect(completed.metadata.changeAssets).toEqual({ lovelace: 3_000_000n });
+  });
 });

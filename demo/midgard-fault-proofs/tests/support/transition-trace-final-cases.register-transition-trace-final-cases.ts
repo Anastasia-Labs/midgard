@@ -1,4 +1,4 @@
-import { outRefLabel } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId, outRefLabel } from "@al-ft/midgard-core";
 import {
   encodeMidgardFieldPreimage,
   encodeMidgardTxOutput,
@@ -123,6 +123,9 @@ export const transitionTraceFinalCaseRunner = (
   }: TransitionTraceFinalCase) => {
     const realBlueprint = readBlueprint(realBlueprintPath);
     const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
+    const policy = "44".repeat(28);
+    const l2Policy =
+      kind === "deposit" ? deriveBridgedL1PolicyId(policy) : policy;
     const names = new Map<string, bigint>();
     for (let i = 0; i < assetCount; i++) {
       const name =
@@ -141,7 +144,7 @@ export const transitionTraceFinalCaseRunner = (
     const depositor = generateEmulatorAccount({ lovelace: 100_000_000n });
     if (kind === "deposit")
       for (const [name, quantity] of names)
-        depositor.assets["44".repeat(28) + name] = quantity;
+        depositor.assets[policy + name] = quantity;
     const publisher = generateEmulatorAccount({ lovelace: 40_000_000_000n });
     const emulator = new Emulator(
       [funder, prover, depositor, publisher],
@@ -266,8 +269,7 @@ export const transitionTraceFinalCaseRunner = (
               : kind === "deposit" && assetCount > 0
                 ? 30_000_000n
                 : 2_000_000n,
-          assets:
-            assetCount === 0 ? new Map() : new Map([["44".repeat(28), names]]),
+          assets: assetCount === 0 ? new Map() : new Map([[l2Policy, names]]),
         },
         ...(outputDatum !== undefined
           ? {
@@ -418,10 +420,7 @@ export const transitionTraceFinalCaseRunner = (
                     : 2_000_000n),
               [unit]: 1n,
               ...Object.fromEntries(
-                [...names].map(([name, quantity]) => [
-                  "44".repeat(28) + name,
-                  quantity,
-                ]),
+                [...names].map(([name, quantity]) => [policy + name, quantity]),
               ),
             },
           )
@@ -802,14 +801,12 @@ export const transitionTraceFinalCaseRunner = (
       catalogue.categories.transitionTrace.categoryId,
     );
     expect(removeResult.stateQueueMutationLease).toBeNull();
-    expect(removeResult.transactions.map((tx) => tx.kind)).toEqual([
-      "remove-target",
-    ]);
-    expect(removeResult.transactions.map((tx) => tx.removedHeaderHash)).toEqual(
-      [traceFixture.headerHash],
-    );
-    expect(removeResult.transactions.map((tx) => tx.slashingApproach)).toEqual([
-      "SlashActiveOperator",
+    expect(removeResult.transactions).toMatchObject([
+      {
+        kind: "remove-target",
+        removedHeaderHash: traceFixture.headerHash,
+        slashingApproach: "SlashActiveOperator",
+      },
     ]);
     await expectStateQueueHeaderOrder({
       lucid: funderLucid,

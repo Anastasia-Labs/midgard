@@ -330,12 +330,21 @@ describe("withdrawalMistag installed cursor actuator", () => {
 });
 
 it.each([
-  { name: "maximum-proof", maximumAssetNames: false },
-  { name: "maximum-asset-names", maximumAssetNames: true },
+  { name: "maximum-proof", maximumAssetNames: false, distinctPolicies: false },
+  {
+    name: "maximum-asset-names",
+    maximumAssetNames: true,
+    distinctPolicies: false,
+  },
+  {
+    name: "maximum-distinct-policies",
+    maximumAssetNames: false,
+    distinctPolicies: true,
+  },
 ])(
   "fits $name with 64-branch openings, maximum output and large payout datum through removal",
-  async ({ maximumAssetNames }) => {
-    await runWithdrawalMistagMaximumProof(maximumAssetNames);
+  async ({ maximumAssetNames, distinctPolicies }) => {
+    await runWithdrawalMistagMaximumProof(maximumAssetNames, distinctPolicies);
   },
   600_000,
 );

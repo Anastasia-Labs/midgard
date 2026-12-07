@@ -339,6 +339,33 @@ export const handleReadRoute = async (
     return true;
   }
 
+  if (method === "GET" && pathname === "/bridged-policies") {
+    const rawValues = params.getAll("l2_policy_id");
+    if (rawValues.length === 0) {
+      sendJson(res, 400, { error: "Missing l2_policy_id" });
+      return true;
+    }
+    const requested = rawValues.flatMap((entry) => entry.split(","));
+    if (requested.length > 100) {
+      sendJson(res, 400, {
+        error: "At most 100 l2_policy_id values may be requested.",
+      });
+      return true;
+    }
+    const unique = new Set<string>();
+    for (const entry of requested) {
+      const parsed = parseFixedHexParam(entry, 28);
+      if (parsed === null) {
+        sendJson(res, 400, { error: "Invalid l2_policy_id" });
+        return true;
+      }
+      unique.add(parsed.toString("hex"));
+    }
+    const policies = await l1Events.bridgedPolicies([...unique]);
+    sendJson(res, 200, { policies });
+    return true;
+  }
+
   if (method === "GET" && pathname === "/txs") {
     if (!projection.indexHistory) {
       sendJson(res, 501, {

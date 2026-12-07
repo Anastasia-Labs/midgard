@@ -57,6 +57,7 @@ const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/tx": ["GET"],
   "/tx-status": ["GET", "POST"],
   "/deposit-status": ["GET"],
+  "/bridged-policies": ["GET"],
   "/txs": ["GET"],
   "/tx/evaluate": ["POST"],
   "/submit": ["POST"],

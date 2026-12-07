@@ -4,6 +4,7 @@ export * from "./blake2b-224-trace.js";
 export * from "./blake2b-256-trace.js";
 export * from "./bounded-collection.js";
 export * from "./bounded-item.js";
+export * from "./bridged-assets.js";
 export * from "./canonical-plutus-data-stream.js";
 export * from "./cek-blob-frontier.js";
 export * from "./cek-data-bytes.js";

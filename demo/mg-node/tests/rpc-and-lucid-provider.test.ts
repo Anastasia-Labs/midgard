@@ -9,6 +9,7 @@ import {
   MidgardNodeProvider,
   outRefToCbor,
 } from "@al-ft/lucid-midgard";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { hashMidgardVersionedScript } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
@@ -116,8 +117,20 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
     const bobOutRef = makeOutRef(b2.txIds[0]!, 0);
     const pendingWithdrawals = new Set<string>([bobOutRef.toString("hex")]);
     const depositEventIdHex = b1.depositEventIds[0]!;
+    const bridgedL1Policy = "aa".repeat(28);
+    const bridgedL2Policy = deriveBridgedL1PolicyId(bridgedL1Policy);
+    let spoofBridgedPolicies = false;
     const l1Events: L1EventsReader = {
       pendingWithdrawalOutRefs: async () => pendingWithdrawals,
+      bridgedPolicies: async (l2PolicyIds) => {
+        if (spoofBridgedPolicies) {
+          return { [bridgedL2Policy]: "bb".repeat(28) };
+        }
+        if (l2PolicyIds.includes(bridgedL2Policy)) {
+          return { [bridgedL2Policy]: bridgedL1Policy };
+        }
+        return {};
+      },
       lookupDeposit: async (query) => {
         if (
           query.eventId?.toString("hex") === depositEventIdHex ||
@@ -419,6 +432,39 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
       expect(submitCalls.map((c) => c.url)).toEqual([
         "http://seq-b.local/submit",
       ]);
+
+      // 4. GET /bridged-policies lookup, batching (>100), validation & preimage verification
+      const missingPolicyRes = await fetch(`${baseUrl}/bridged-policies`);
+      expect(missingPolicyRes.status).toBe(400);
+      expect(await provider.getBridgedPolicies([])).toEqual({});
+      expect(await provider.getBridgedPolicies([bridgedL2Policy])).toEqual({
+        [bridgedL2Policy]: bridgedL1Policy,
+      });
+      expect(await provider.getBridgedPolicies(["cc".repeat(28)])).toEqual({});
+      // Chunking >100 unique IDs (plus duplicates) across multiple bounded HTTP requests
+      const batchQuery = [
+        ...Array.from(
+          { length: 104 },
+          (_, i) => `${i.toString(16).padStart(4, "0")}${"cc".repeat(26)}`,
+        ),
+        bridgedL2Policy,
+        bridgedL2Policy,
+      ];
+      expect(await provider.getBridgedPolicies(batchQuery)).toEqual({
+        [bridgedL2Policy]: bridgedL1Policy,
+      });
+      const badPolicyRes = await fetch(
+        `${baseUrl}/bridged-policies?l2_policy_id=nothex`,
+      );
+      expect(badPolicyRes.status).toBe(400);
+      spoofBridgedPolicies = true;
+      await expect(
+        provider.getBridgedPolicies([bridgedL2Policy]),
+      ).rejects.toMatchObject({
+        message: "Invalid /bridged-policies payload",
+        detail: expect.stringMatching(/does not derive bridged L2 policy/u),
+      });
+      spoofBridgedPolicies = false;
     } finally {
       await runtime.close();
       rmSync(dir, { recursive: true, force: true });

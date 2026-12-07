@@ -243,3 +243,25 @@ A rule that is structurally enforced elsewhere has no proof family. Instead it
 has an adversarial executable test of that enforcement, no unreachable proof
 surface, and an `N/A` row in the coverage matrix. Prose alone does not
 establish it.
+
+## Bridged L1 asset namespace
+
+L2 supports unrestricted native-asset minting and burning (`NativeCardano`
+`0x00`, `PlutusV3` `0x03`, `MidgardV1` `0x80`). To keep the L1 deposit reserve
+cryptographically isolated from L2-minted assets without restricting L2
+minting, every non-ADA L1 native asset `(l1_policy_id, asset_name)` bridged via
+deposit is projected onto L2 under a domain-separated policy ID:
+
+```text
+bridged_l2_policy_id(l1_policy_id) = blake2b_224(0xff || "MidgardBridgedL1PolicyV1" || l1_policy_id)
+```
+
+ADA (`""`) and every `asset_name` are preserved verbatim (preserving CIP-68
+asset-name prefixes and byte-for-byte Cardano `Value` sizes). Because the
+leading `0xff` domain byte is disjoint from every Cardano (`0x00..0x7f`) and
+Midgard (`0x80..0xfe`) script-hash version prefix, no L2 minting policy can
+mint or burn a bridged L1 policy, and no L2-native token can match a
+withdrawal's `WithdrawalBody.l2_value` (which carries real L1 policy IDs
+projected through `bridged_l2_policy_id` on both off-chain classification and
+on-chain `withdrawal-mistag/step-03`).
+

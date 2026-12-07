@@ -2,6 +2,7 @@ import {
   computeHash32,
   ledgerEd25519SignatureReady,
 } from "@al-ft/midgard-core";
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -36,16 +37,15 @@ const makeEvidence = async ({
   lovelace,
   validity,
   outputAssets = new Map(),
+  rawOutputAssets,
   l2Value,
   l1DatumCbor,
 }: {
   readonly lovelace: bigint;
   readonly validity: SDK.WithdrawalValidity;
-  /** The ledger output's non-ADA assets. */
   readonly outputAssets?: Map<string, Map<string, bigint>>;
-  /** The requested value; by default exactly the ledger output's value. */
+  readonly rawOutputAssets?: Map<string, Map<string, bigint>>;
   readonly l2Value?: SDK.Value;
-  /** Raw `l1_datum` CBOR spliced into the committed bytes as written. */
   readonly l1DatumCbor?: string;
 }) => {
   const privateKey = CML.PrivateKey.generate_ed25519();
@@ -97,9 +97,17 @@ const makeEvidence = async ({
           l1DatumCbor,
         );
   const info = Data.from(infoCbor, SDK.WithdrawalInfo);
+  const ledgerAssets =
+    rawOutputAssets ??
+    new Map(
+      [...outputAssets.entries()].map(([policyId, names]) => [
+        deriveBridgedL1PolicyId(policyId),
+        names,
+      ]),
+    );
   const outputCbor = encodeMidgardTxOutput({
     address: Buffer.concat([Buffer.from([0x60]), Buffer.from(owner, "hex")]),
-    value: { lovelace, assets: outputAssets },
+    value: { lovelace, assets: ledgerAssets },
   });
   const material = buildCanonicalMidgardLedgerOutputMaterial({
     outputIndex: 0,
@@ -117,21 +125,38 @@ const makeEvidence = async ({
     ledgerKey,
     material.descriptorCbor,
   );
-
-  const sourceKey = Buffer.from(
-    SDKFraudProof.committedWithdrawalKeyBytes(withdrawalId),
-    "hex",
-  );
-  const sourceValue = Buffer.from(infoCbor, "hex");
-  const source = await buildCountedRoot("WithdrawalsRootDomain", [
-    { key: sourceKey, value: sourceValue },
-  ]);
-  const sourceProof = await keyValuePhasProof(
-    { ...source, root: source.phasRoot },
-    sourceKey,
-    sourceValue,
-  );
-
+  const countedMembership = async <
+    Domain extends
+      | "WithdrawalsRootDomain"
+      | "EventToStepRootDomain"
+      | "TransitionTraceRootDomain",
+    K,
+    V,
+  >(
+    domain: Domain,
+    key: K,
+    value: V,
+    keyBytes: Buffer,
+    valueBytes: Buffer,
+  ) => {
+    const built = await buildCountedRoot(domain, [
+      { key: keyBytes, value: valueBytes },
+    ]);
+    const proof = await keyValuePhasProof(
+      { ...built, root: built.phasRoot },
+      keyBytes,
+      valueBytes,
+    );
+    return {
+      domain,
+      root: built.root,
+      phas_root: built.phasRoot,
+      count: built.count,
+      key,
+      value,
+      proof,
+    };
+  };
   const eventKey: SDK.EventKey = {
     WithdrawalEventKey: { withdrawal_id: withdrawalId },
   };
@@ -139,20 +164,6 @@ const makeEvidence = async ({
     step_index: 0n,
     phase: "Withdrawal",
   };
-  const eventKeyBytes = Buffer.from(Data.to(eventKey, SDK.EventKey), "hex");
-  const eventValueBytes = Buffer.from(
-    Data.to(eventValue, SDK.EventToStepValue),
-    "hex",
-  );
-  const event = await buildCountedRoot("EventToStepRootDomain", [
-    { key: eventKeyBytes, value: eventValueBytes },
-  ]);
-  const eventProof = await keyValuePhasProof(
-    { ...event, root: event.phasRoot },
-    eventKeyBytes,
-    eventValueBytes,
-  );
-
   const transitionValue: SDK.TransitionStep = {
     schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
     step_index: 0n,
@@ -161,50 +172,33 @@ const makeEvidence = async ({
     pre_utxos_root: ledger.root,
     post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
-  const transitionKeyBytes = Buffer.from(Data.to(0n), "hex");
-  const transitionValueBytes = Buffer.from(
-    Data.to(transitionValue, SDK.TransitionStep),
-    "hex",
-  );
-  const trace = await buildCountedRoot("TransitionTraceRootDomain", [
-    { key: transitionKeyBytes, value: transitionValueBytes },
-  ]);
-  const traceProof = await keyValuePhasProof(
-    { ...trace, root: trace.phasRoot },
-    transitionKeyBytes,
-    transitionValueBytes,
-  );
-
   return {
     challengedHeaderHash: "14".repeat(28),
-    committedWithdrawal: {
-      domain: "WithdrawalsRootDomain" as const,
-      root: source.root,
-      phas_root: source.phasRoot,
-      count: source.count,
-      key: withdrawalId,
-      value: info,
-      proof: sourceProof,
-    },
+    committedWithdrawal: await countedMembership(
+      "WithdrawalsRootDomain",
+      withdrawalId,
+      info,
+      Buffer.from(
+        SDKFraudProof.committedWithdrawalKeyBytes(withdrawalId),
+        "hex",
+      ),
+      Buffer.from(infoCbor, "hex"),
+    ),
     committedWithdrawalInfoCbor: infoCbor,
-    eventToStep: {
-      domain: "EventToStepRootDomain" as const,
-      root: event.root,
-      phas_root: event.phasRoot,
-      count: event.count,
-      key: eventKey,
-      value: eventValue,
-      proof: eventProof,
-    },
-    transitionStep: {
-      domain: "TransitionTraceRootDomain" as const,
-      root: trace.root,
-      phas_root: trace.phasRoot,
-      count: trace.count,
-      key: 0n,
-      value: transitionValue,
-      proof: traceProof,
-    },
+    eventToStep: await countedMembership(
+      "EventToStepRootDomain",
+      eventKey,
+      eventValue,
+      Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
+      Buffer.from(Data.to(eventValue, SDK.EventToStepValue), "hex"),
+    ),
+    transitionStep: await countedMembership(
+      "TransitionTraceRootDomain",
+      0n,
+      transitionValue,
+      Buffer.from(Data.to(0n), "hex"),
+      Buffer.from(Data.to(transitionValue, SDK.TransitionStep), "hex"),
+    ),
     ledgerEvidence: {
       PresentLedgerOutput: {
         output_cbor: outputCbor.toString("hex"),
@@ -339,6 +333,20 @@ describe("withdrawal-mistag preparation and lifecycle handoffs", () => {
     );
     expect(prepared.direction).toBe("invalid-marked-valid");
     expect(prepared.coreValid).toBe(false);
+  });
+
+  it("judges an unbridged L2-native token under the raw L1 policy invalid", async () => {
+    const rawAssets = new Map([[policy, new Map([["ff", 1n]])]]);
+    const evidence = await makeEvidence({
+      lovelace: 5_000_000n,
+      validity: "WithdrawalIsValid",
+      outputAssets: rawAssets,
+      rawOutputAssets: rawAssets,
+    });
+    const prepared = await prepareWithdrawalMistag(evidence);
+    expect(prepared.direction).toBe("invalid-marked-valid");
+    expect(prepared.coreValid).toBe(false);
+    expect(await nodeValidity(evidence)).toBe("IncorrectWithdrawalValue");
   });
 });
 

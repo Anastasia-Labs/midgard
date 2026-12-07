@@ -1,4 +1,4 @@
-import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import * as Core from "@al-ft/midgard-core";
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
@@ -19,7 +19,7 @@ import {
   classifyWithdrawalsInOrder,
 } from "../src/workers/utils/mpf/withdrawal-classification.js";
 
-beforeAll(() => ledgerEd25519SignatureReady());
+beforeAll(() => Core.ledgerEd25519SignatureReady());
 
 const wallet = walletFromSeed(
   "test test test test test test test test test test test junk",
@@ -65,6 +65,8 @@ const longInlineDatumCbor = `d87b9f5f${[
 ].join("")}ffff`;
 const ada = (quantity: bigint) =>
   ["", new Map([["", quantity]])] as [string, Map<string, bigint>];
+const bridge = (a: Assets) =>
+  new Map([...a].map(([p, n]) => [Core.deriveBridgedL1PolicyId(p), n]));
 
 const fixture = async (
   options: {
@@ -184,7 +186,7 @@ const fixture = async (
     ? Buffer.from("00", "hex")
     : encodeMidgardTxOutput({
         address: midgardAddressFromText(wallet.address),
-        value: { lovelace, assets },
+        value: { lovelace, assets: bridge(assets) },
       });
   return {
     input: {
@@ -384,18 +386,14 @@ describe("withdrawal classification semantics", () => {
         requested_value_cbor: input.entry.l2_value.toString("hex"),
         actual_assets: { lovelace: "7000000" },
       });
-    } else if (validity === "IncorrectWithdrawalSignature") {
-      expect(result.validityDetail).toEqual({
-        reason: "invalid_signature",
-        public_key_hash: owner,
-      });
-    } else if (validity === "UnpayableWithdrawalValue") {
-      expect(result.validityDetail).toEqual({
-        cardano_value_size: "5",
-        lovelace: "7000000",
-      });
     } else {
-      expect(result.validityDetail).toEqual({});
+      expect(result.validityDetail).toEqual(
+        validity === "IncorrectWithdrawalSignature"
+          ? { reason: "invalid_signature", public_key_hash: owner }
+          : validity === "UnpayableWithdrawalValue"
+            ? { cardano_value_size: "5", lovelace: "7000000" }
+            : {},
+      );
     }
   });
 
@@ -459,42 +457,41 @@ describe("withdrawal classification in trace order", () => {
     return classified.map(({ validity }) => validity);
   };
 
-  it("finds the outref gone for a second valid order on it", async () => {
-    expect(await verdicts({}, {})).toEqual([
-      "WithdrawalIsValid",
-      "NonExistentWithdrawalUtxo",
-    ]);
-  });
-
-  it("lets a valid order follow a non-payable one on the same outref", async () => {
-    expect(await verdicts({ badSignature: true }, {})).toEqual([
-      "IncorrectWithdrawalSignature",
-      "WithdrawalIsValid",
-    ]);
-  });
-
-  it("leaves the outref for a valid order after an unpayable one", async () => {
-    expect(
-      await verdicts({ l1DatumCbor: longInlineDatumCbor }, {}, {}),
-    ).toEqual([
-      "UnpayableWithdrawalValue",
-      "WithdrawalIsValid",
-      "NonExistentWithdrawalUtxo",
-    ]);
-  });
-
-  it("finds a missing outref missing for every order", async () => {
-    expect(await verdicts({ missing: true }, { missing: true })).toEqual([
-      "NonExistentWithdrawalUtxo",
-      "NonExistentWithdrawalUtxo",
-    ]);
-  });
-
-  it("drains the outref once across three orders", async () => {
-    expect(await verdicts({ wrongValue: true }, {}, {})).toEqual([
-      "IncorrectWithdrawalValue",
-      "WithdrawalIsValid",
-      "NonExistentWithdrawalUtxo",
-    ]);
+  it.each<[string, Options[], string[]]>([
+    [
+      "finds the outref gone for a second valid order on it",
+      [{}, {}],
+      ["WithdrawalIsValid", "NonExistentWithdrawalUtxo"],
+    ],
+    [
+      "lets a valid order follow a non-payable one on the same outref",
+      [{ badSignature: true }, {}],
+      ["IncorrectWithdrawalSignature", "WithdrawalIsValid"],
+    ],
+    [
+      "leaves the outref for a valid order after an unpayable one",
+      [{ l1DatumCbor: longInlineDatumCbor }, {}, {}],
+      [
+        "UnpayableWithdrawalValue",
+        "WithdrawalIsValid",
+        "NonExistentWithdrawalUtxo",
+      ],
+    ],
+    [
+      "finds a missing outref missing for every order",
+      [{ missing: true }, { missing: true }],
+      ["NonExistentWithdrawalUtxo", "NonExistentWithdrawalUtxo"],
+    ],
+    [
+      "drains the outref once across three orders",
+      [{ wrongValue: true }, {}, {}],
+      [
+        "IncorrectWithdrawalValue",
+        "WithdrawalIsValid",
+        "NonExistentWithdrawalUtxo",
+      ],
+    ],
+  ])("%s", async (_name, calls, expected) => {
+    expect(await verdicts(...calls)).toEqual(expected);
   });
 });

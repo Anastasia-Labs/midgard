@@ -1,3 +1,4 @@
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { decodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { aikenSerialisedPlutusDataCborPreservingMapOrder as canonical } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -154,7 +155,11 @@ describe("published deposit history capture", () => {
       const output = decodeMidgardTxOutput(insert.outputCbor);
       expect(output.value.lovelace).toBe(5_000_000n);
       expect(output.value.assets.has(policy)).toBe(false);
-      expect(output.value.assets.get("cc".repeat(28))?.get("abcd")).toBe(2n);
+      expect(
+        output.value.assets
+          .get(deriveBridgedL1PolicyId("cc".repeat(28)))
+          ?.get("abcd"),
+      ).toBe(2n);
       // Navigation changes cannot change the saved immutable event opening.
       order.utxo.assets.lovelace = 99_000_000n;
       order.utxo.datum = Data.to(0n);

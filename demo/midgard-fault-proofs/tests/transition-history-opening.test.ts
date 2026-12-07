@@ -1,4 +1,7 @@
-import { decodeMidgardTxOutput } from "@al-ft/midgard-core";
+import {
+  decodeMidgardTxOutput,
+  deriveBridgedL1PolicyId,
+} from "@al-ft/midgard-core";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
@@ -379,7 +382,9 @@ describe("transition deposit retained opening", () => {
     const output = decodeMidgardTxOutput(op.outputCbor);
     expect(output.value.lovelace).toBe(3_000_000n);
     expect(output.value.assets).toEqual(
-      new Map([["78".repeat(28), new Map([["ab", 17n]])]]),
+      new Map([
+        [deriveBridgedL1PolicyId("78".repeat(28)), new Map([["ab", 17n]])],
+      ]),
     );
     expect(output.datum).toEqual({
       kind: "inline",
