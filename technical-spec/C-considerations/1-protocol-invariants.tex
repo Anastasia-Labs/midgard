@@ -22,7 +22,7 @@ An invariant listed here is not a conformance claim; a deployment must demonstra
     If this invariant fails to hold, Midgard's confirmed state may become stuck because some valid block cannot be merged and cannot be removed from the state queue for fraud.
     This would be catastrophic because there would be no way to retrieve any funds from Midgard other than withdrawals that have already been confirmed by previous blocks but not yet paid out.
 
-    The merge branch requires the mature queue head and a DA state of \code{Attested} or \code{Published}, in addition to exact commitment and settlement binding. Liveness therefore also requires that the DA protocol can reach an eligible state and that the required L1 transactions can be submitted.
+    The merge branch requires the mature queue head to carry no proven fraud and no open availability challenge, in addition to exact commitment and settlement binding. A block's DA commitment is verified when the block is committed. Liveness therefore also requires that the operator can obtain that commitment from the deployment's DA backend before committing, that an opened availability challenge is answered before its deadline, and that the required L1 transactions can be submitted. A challenge that times out removes the challenged block and every block after it (see \cref{h:state-queue-unavailable-timeout}).
     Fraud-proof soundness is a separate obligation: the deployed verification scripts must never accept a proof against a valid block.
     See \cref{h:state-queue} and \cref{h:fraud-proof-catalogue}.
 

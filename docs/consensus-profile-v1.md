@@ -40,8 +40,14 @@ submit, build, sign, attest, or challenge. Any non-V1 tuple is rejected.
 
 ## 3. Authenticated block data
 
-The V1 header adds `validation_traces_root`, a counted MPF root keyed by the
-same `EventKey` used by the transition trace. Each value is:
+The V1 header carries `validation_traces_root` and `validation_trace_count`.
+Commit requires the root to be the root of an empty Merkle tree and the count
+to be zero (`header_v1_is_valid`): a block commits each transaction's leaf
+verdict and no validation-trace descriptor.
+
+The DA payload retains one descriptor for each normal and forced transaction,
+keyed by the same `EventKey` used by the transition trace, as derived data the
+header does not commit:
 
 ```text
 ValidationTraceDescriptor {
@@ -56,16 +62,23 @@ ValidationTraceDescriptor {
 }
 ```
 
-`trace_root` is the binary Merkle root of exactly `step_count + 1` machine
-state hashes, padded by repeating the terminal state to the next power of two.
-The descriptor commits both endpoints, the exact count, and the operator's
-verdict. The counted map prevents empty-root/count ambiguity.
+The DA committee admits a payload only when each descriptor is canonical and
+carries the operator's verdict for its event: accepted for a normal
+transaction, and for a forced transaction accepted exactly when its committed
+verdict is `ForcedTxValid`.
+
+The payload descriptors are deterministic placeholders with two leaves and a
+`step_count` of 1; no machine trace is run for them. A dispute trace root is
+the binary Merkle root over state hashes 0..`step_count`, built off-chain by
+repeating the last state to the next power of two; L1 checks only openings at
+indices 0..`step_count`. In a dispute the challenger commits a trace root and a step count, and each
+defending operator commits its own trace root over the same step count.
 
 The DA payload contains the canonical full transactions. It carries neither
 the UTxO set nor the state-hash trace; the prior ledger comes from replaying
-earlier blocks. A challenged operator must reveal requested bisection children
-from the committed tree. Failure to move before its side clock runs out
-(`validation-dispute-v1.ak`) proves the block faulty.
+earlier blocks. In a dispute each side reveals the requested bisection
+midpoints from its own tree. A side that does not move before its clock runs
+out (`validation-case-thread-v1.ak`) loses its thread.
 
 ## 4. Canonical transaction and forced-order data
 
@@ -248,30 +261,45 @@ execution-unit bounds; error, non-constant halt, or budget exhaustion rejects.
 
 ## 7. Interactive dispute
 
-A challenger opens a dispute against one authenticated descriptor and posts a
-bond plus its claimed terminal state. Direct endpoint mismatches resolve
-without bisection. Otherwise:
+A challenger opens a case against one event of a committed block. The header
+commits no validation-trace descriptor, so the opener authenticates the
+event's transition step, its event-to-step member and its transaction source
+under the challenged header, and derives the initial machine state from them
+(`validation-claim-v1.ak`). Only a normal transaction with a non-empty
+redeemer field opens a case; a forced source is refused. The challenger
+commits a trace root and a step count, proves a Terminal Rejected state at leaf
+`step_count` of that root, and posts a bond.
 
-1. operator and challenger bisect the committed interval;
+Each active operator may defend a case once, with its own trace root over the
+same step count and a state at the last step that is not a Terminal state with
+a verdict other than Accepted. Each defense starts one thread between the
+challenger and that defender:
+
+1. defender and challenger bisect the interval, each revealing its midpoint
+   under its own trace root;
 2. each move is bound to the current interval and trace roots;
 3. the interval shrinks until it contains one machine transition;
-4. the L1 one-step verifier computes the successor from the agreed pre-state;
-5. the party whose post-state differs loses.
+4. the L1 one-step verifier computes the successor from the agreed pre-state
+   and checks the challenger's claimed successor against it.
 
-An invalid move, an unavailable node, or a missed response deadline loses.
-Timeout branches are explicit validator transitions, not watcher policy.
-The stateful `validation-trace/dispute-v1` computation-thread validator binds
-the opening claim to an authentic `Header`, the challenged header hash, and
-the block operator key. Operator midpoint moves require that operator's
-signature; challenger moves require the fraud prover's signature. Every move
-reproduces the same computation-thread NFT and exact dispute datum. The final
-resolver accepts only the dispute stored by that UTxO and mints a fraud-proof
-result only when the L1 one-step verifier selects the challenger. If the
-operator owes a move and withholds it, the timeout transition selects the
-challenger.
+Each side has a cumulative move clock, and the side to move loses its thread
+once its remaining clock has passed. Timeout branches are explicit validator
+transitions, not watcher policy. A reveal is proven under the revealing side's
+trace root, so any party may submit it. A thread closes into its case as a
+challenger win, when the defender's turn timed out or the one-step verifier
+certified the challenger's step, or as a defender win, when one of the
+challenger's turns timed out (`validation-case-v1.ak`). A challenger whose
+step does not verify cannot close the thread and loses it on its clock. The
+case closes once no thread is open and either a
+defender has won or the defense window has passed; a case with a thread still
+open closes after D_case, and the block then stands. The case mints a
+fraud-proof result only when no operator defended or the challenger won every
+thread, and the challenger's bond is then refunded. Otherwise the block stands
+and the bond is forfeited.
 
 Dispute version 1 allows at most 32 bisection rounds. A case opens by the
-challenged block's end time plus half maturity (`case_can_open`), and lasts at
+challenged block's commit time (its state-queue `block_time`) plus half
+maturity (`case_can_open`), and lasts at
 most D_case = 2 C + 2 (2 rounds + 3) L_d + R, from the profile's side clock C,
 dispute validity range L_d and resolution allowance R
 (`validation-dispute-v1.ak`): `210,480,000` ms on public timing. Public block
@@ -285,7 +313,8 @@ For a forced order, a terminal verdict different from the operator verdict is
 a fault. Therefore a valid transaction classified invalid/no-op and an invalid
 transaction classified valid/effectful are both challengeable. An invalid
 forced transaction whose no-op transition matches its rejecting terminal
-state remains supported.
+state remains supported. The interactive dispute refuses forced sources, so
+it is not the route for these faults.
 
 ## 8. Transition binding
 
@@ -296,12 +325,10 @@ requires `pre_utxos_root == post_utxos_root`.
 
 The rejecting terminal's no-op obligation is discharged **at this
 transition-binding layer only**, and never by mutating a validation-machine
-state field. Concretely it is enforced three ways: the rejection work witness
+state field. Concretely it is enforced two ways: the rejection work witness
 itself commits `post root = prior root` with an empty operation list
-(`encode_terminal_rejection_witness`); the committed claim requires
-`pre_utxos_root == post_utxos_root` for a `Rejected` descriptor
-(`validation-claim-v1.ak`); and any actual ledger movement on an invalid
-forced transaction is a unilateral fault
+(`encode_terminal_rejection_witness`); and any actual ledger movement on a
+forced transaction committed as `ForcedTxInvalid` is a unilateral fault
 (`fraud-proofs/transition-trace/proof.ak`).
 
 V1 requires the same accepted-transaction transition witness for valid forced

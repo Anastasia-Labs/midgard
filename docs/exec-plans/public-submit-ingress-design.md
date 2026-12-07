@@ -135,7 +135,7 @@ bytes alone.
 | Part        | What it is                                                               | Read by                                |
 | ----------- | ------------------------------------------------------------------------ | -------------------------------------- |
 | Root value  | The transaction's value in the block's transactions root                 | commit (transactions root, DA payload) |
-| Trace value | Its validation-trace entry for an accepted, normally sourced transaction | commit (validation traces root)        |
+| Trace value | Its validation-trace entry for an accepted, normally sourced transaction | commit (DA payload descriptors)        |
 | Candidate   | The checked form Phase B reads (decoded fields, signers, references)     | stateful validation, commit            |
 | Leaves      | The ledger leaf of each output                                           | commit (UTxO root)                     |
 

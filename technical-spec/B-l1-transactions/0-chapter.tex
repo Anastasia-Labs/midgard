@@ -230,6 +230,8 @@ Commit a new block header to the state queue via a transaction that (\cref{fig:t
   \item Updates the operator's bond-unlock time to the future time when the new block header will mature.
   \item Attaches the operator's signature to the transaction.
   \item References the scheduler to verify that the operator has the right to commit a block during the current shift.
+  \item References the \code{Idle} correction lock.
+  \item Withdraws zero from the deployment's DA verifier script to verify the new node's DA commitment (\cref{h:data-availability-commitment}).
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
@@ -249,15 +251,17 @@ Correctness is jointly enforced by these script redeemers:
 Remove a fraudulent block header from the state queue via a transaction that (\cref{fig:tx-remove-fraudulent-block-header}):
 \begin{enumerate}
   \item References a fraud proof to justify removing the block header and slashing its operator.
-  \item Removes the fraudulent block header's node from the state queue.
-  \item Removes the dishonest operator's node from the active operators or retired operators list (depending on where the operator's node resides).
-  \item Slashes the dishonest operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the fraud prover and paying the rest (\code{slashing\_penalty}) as transaction fees.
+  \item Removes one node from the state queue: the fraudulent block header's node once it is the last node, and otherwise the node that currently follows it, so that descendants are removed first, one transaction at a time.
+  \item Spends the correction lock, continuing it as \code{Locked} while descendants remain and returning it to \code{Idle} when the fraudulent node itself is removed.
+  \item Removes the removed block's operator node from the active operators or retired operators list (depending on where the operator's node resides).
+  \item Slashes that operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the fraud prover named by the fraud proof and paying the rest (\code{slashing\_penalty}) as transaction fees.
 \end{enumerate}
+The last two steps are skipped, and no reward is paid, when the removed block's operator has already been slashed, or when the removed node is a descendant of a block convicted under the validation-trace dispute category.
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
   \item Remove Fraudulent Block Header of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Remove Operator Bad State of the active/retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
+  \item Slash Operator, with the bad-state slashing reason, of the active/retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
 \end{itemize}
 
 \begin{figure}[H]
@@ -268,10 +272,11 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-merge-to-confirmed-state}
 \end{figure}
 
-Merge the mature head block header, whose DA state must be \code{Attested} or \code{Published}, to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
+Merge the mature head block header, which must carry no proven fraud and no open availability challenge, to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
 \begin{enumerate}
   \item Removes the block header's node from the state queue.
   \item Updates the state queue's root node datum (i.e. Midgard's confirmed state) to the reflect the information contained in the block header.
+  \item References the \code{Idle} correction lock.
   \item If the header carries L2 material, mint a settlement NFT and create its settlement utxo, binding the header identity and the required roots and counts. The settlement datum commits to transactions, events, and traces; it does not contain their full payloads.
 \end{enumerate}
 

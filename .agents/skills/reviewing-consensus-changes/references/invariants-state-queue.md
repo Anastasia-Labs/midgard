@@ -294,7 +294,9 @@ the commit arm `[review]`.
 
 ## SQ12. Append is gated by correction_lock == Idle (no root/head append fence)
 
-Status: VERIFIED.
+Status: VERIFIED (code and both tests below re-read on 2026-12-07; no mutant
+was run against the lock check). Decision:
+[commits are gated by the correction lock](../../../../docs/midgard/decisions/state-queue-append-fence-removal.md).
 
 Rule: `CommitBlockHeader` appends behind the current tail without referencing
 the confirmed-state root or the queue head, so tail commits and head merges

@@ -45,7 +45,7 @@ Midgard will collect fees from all L2 transactions, in a similar way to how fees
 Furthermore, Midgard may collect fees for processing deposits and withdrawals, as these user events incur costs separate from L2 transactions.
 No fixed fee reduction relative to Cardano is established by this specification.
 
-Some Midgard L1 operating costs are approximately fixed per block, while others vary with transaction size, proof paths, settlement activity, script budgets, congestion, retries, and the number of DA attestations.
+Some Midgard L1 operating costs are approximately fixed per block, while others vary with transaction size, proof paths, settlement activity, script budgets, congestion, retries, and the number of DA committee signatures verified at commit.
 DA storage, replication, retrieval, and retention costs vary with payload size and the deployed availability model.
 Midgard's revenue per block is proportional to the number and complexity of transactions in the block.
 Economies of scale may allow lower L2 fees at higher utilization, but sustainable pricing must be demonstrated against worst-case proof, DA, L1, capital, and operating costs rather than assumed from transaction count alone.

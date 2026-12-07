@@ -70,8 +70,9 @@ It is responsible for:
   default is a quarter of the profile's DA attestation timeout, capped at 15
   minutes: 900000 on the public profiles and 150000 on the testing profiles.
   `da_payloads` pruning always runs, whatever `RETENTION_DAYS` says. A payload is
-  deleted once its block end time is past the challengeability horizon (10.5
-  days) or its header was removed from the state queue under this deployment.
+  deleted once its block's commit time (`block_time`) is past both the
+  challengeability horizon (10.5 days) and the retention window, or its header
+  was removed from the state queue under this deployment.
   The payload of the L1 confirmed head and the payload of every header live in
   the L1 state queue are never deleted. Housekeeping follows a window derived
   from the verified deployment manifest's `da.transportProfile.retentionDays`
@@ -412,7 +413,8 @@ pruning, so with blocks merging more often than the threshold some payload is
 always listed. Treat the output as information about upcoming pruning, not as a
 health gate. The threshold must be below the merged-payload window (block
 maturity / 2, the challengeability horizon minus block maturity), since a
-header merges no earlier than block maturity after its end time; a larger one
+header merges no earlier than block maturity after its commit time (its queue
+node's `block_time`); a larger one
 would list every merged payload from the moment it merges. Without it `alerts`
 is empty and the check never fails on a deadline, since pruning never removes
 still-challengeable evidence.

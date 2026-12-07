@@ -475,8 +475,8 @@ This ledger rule is violated if any of the following violations occur:
 A script purpose of transaction $t$ requires a script hash that is in none of
 $t$'s script sources. The violation is not specific to native scripts: it
 covers every script purpose the validation machine discovers, namely a spent
-input with a script payment credential, a minting policy, a withdrawal, and a
-receive purpose (\code{purpose\_kind} $0$, $1$, $2$ and $3$). A native-script
+input with a script payment credential, a minting policy, a required
+observer, and a receive purpose (\code{purpose\_kind} $0$, $1$, $2$ and $3$). A native-script
 spend is the spend case. Let $purposes(t)$ be the set of
 $(\code{purpose\_kind}, \code{purpose\_index}, \code{required\_script\_hash})$
 triples the validation machine discovers for $t$, and resolve $sources(t)$
@@ -500,27 +500,40 @@ Fraud proof construction (catalogue category \code{missingScriptSource},
   \item A membership proof must be provided that shows that $t$ is included in
         the block, either as a leaf of the normal transaction root (an accepted
         transaction) or as a leaf of the forced transaction root carrying the
-        operator's verdict. The proof binds one purpose
-        (\code{purpose\_kind}, \code{purpose\_index}).
-  \item A membership proof must be provided that shows that $t$'s validation
-        trace descriptor is in the header's \code{validation\_traces\_root}, and
-        that the committed validation-machine state for $t$ is in its
-        script-sources phase with no verdict yet.
-  \item Open the script-sources control of that state and prove that the
-        purpose leaf (\code{purpose\_kind}, \code{purpose\_index},
-        \code{required\_script\_hash}) is a member of its purpose frontier.
-  \item Split the source frontier into the \code{transaction\_source\_count}
-        inline witness sources followed by the
-        \code{resolved\_reference\_source\_count} resolved reference sources.
-  \item Scan the sources in frontier order. Each source descriptor is proved a
-        member of the source frontier at its index, and the scan records whether
-        any source's \code{script\_hash} equals \code{required\_script\_hash}.
-  \item If $t$ was accepted, the scan covers the whole source frontier and the
-        proof succeeds only if no source matched.
-  \item If $t$ was force-rejected with the reason that this purpose's script
-        source is missing, the scan ends at the source the machine's discovery
-        cursor points to, and the proof succeeds only if a source matched: the
-        rejection was wrongful.
+        operator's verdict.
+  \item The header commits no validation-trace descriptor, so the proof opens
+        no committed validation-machine state. The event-to-step member of
+        $t$'s event and the transition step it names must be proved members of
+        the header's \code{event\_to\_step\_root} and
+        \code{transition\_trace\_root}. The step's pre-state root is the root
+        of $utxos_t$.
+  \item Build the source map in one authenticated pass over $sources(t)$: the
+        inline witness scripts of $t$ in item order, and the reference scripts
+        of the outputs that $t$'s spent and reference inputs resolve to, each
+        output opened against the pre-state root. For each script hash the map
+        keeps the first source the validation machine's lookup visits: the
+        resolved-output sources in canonical output-reference order, then the
+        inline witnesses.
+  \item Observed route: the prover selects one purpose
+        (\code{purpose\_kind}, \code{purpose\_index}) of $t$. Its
+        \code{required\_script\_hash} is derived from $t$'s authenticated
+        fields and the pre-state, and that hash is proved a member or a
+        non-member of the source map. The route continues only on a
+        non-member: the purpose's source is missing.
+  \item Claimed route, for a rejected $t$: the purpose named by the
+        rejection reason is reopened and one fact is established for it.
+        Either the purpose cannot exist, or its source is present, or its
+        source is absent. Without an observed missing source the reason must
+        be that a purpose's script source is missing. After one, the reason
+        may also be that a purpose's redeemer is missing.
+  \item If $t$ was accepted, the proof succeeds on an observed missing source.
+  \item If $t$ was rejected, the proof succeeds in three cases. The claimed
+        route alone shows that the purpose named by a missing-source reason
+        cannot exist or has a source: the rejection was wrongful. Or, after
+        an observed missing source, the reopened purpose refutes the leaf's
+        own missing-source or missing-redeemer reason. Or the observed
+        missing source comes strictly before the rejection reason in the
+        validation machine's traversal order.
 \end{enumerate}
 
 \subsection{Rule: Native scripts validated}

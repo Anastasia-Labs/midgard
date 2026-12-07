@@ -5,42 +5,46 @@
 \section{Data availability rules}
 \label{h:data-availability-rules}
 
-\subsection{Rule: Retained block payload matches the L1 header}
+\subsection{Rule: Retained block payload matches its embedded header}
 
-For each queued block header, the data availability committee retains a
-\code{DaPayloadV1} value keyed by \code{header\_hash}.
+In a committee deployment, the data availability committee retains a
+\code{DaPayloadV1} value keyed by \code{header\_hash} for each block it attests.
+The operator submits the payload before committing the header to L1, so the
+committee checks it against its embedded header.
 Before signing an attestation, a committee node must verify:
 \begin{enumerate}
     \item The stored bytes are an exact V1 identity or zstd envelope, and the
       authenticated inner payload CBOR is canonical with version~1.
-    \item The embedded header hashes to the payload's \code{header\_hash}.
-    \item The payload \code{header\_hash} equals the L1 state-queue header hash being attested.
-    \item The embedded header is byte-for-byte the L1 header.
+    \item The embedded header hashes to the payload's \code{header\_hash}, and its \code{protocol\_version} is~1.
+    \item The payload \code{header\_hash} equals the header hash being attested.
     \item Every member array is sorted by canonical key bytes and has no duplicate keys.
-    \item Every final UTxO member contains canonical output-reference and
-      full-output CBOR that folds to one exact
-      \code{LedgerOutputCommitmentV1}; \code{utxos\_root} is recomputed with
-      that descriptor as the MPT value, not with the full output bytes.
-    \item The source roots, \code{utxos\_root},
-      \code{transition\_trace\_root}, \code{event\_to\_step\_root}, and
-      \code{validation\_traces\_root} recompute to the roots in the header.
+    \item The source roots, \code{transition\_trace\_root} and
+      \code{event\_to\_step\_root} recompute to the roots in the header. The
+      payload carries no UTxO set, so \code{utxos\_root} is taken from the
+      header and not recomputed.
+    \item The header's \code{validation\_traces\_root} is the root of an empty
+      Merkle tree and its \code{validation\_trace\_count} is zero.
     \item Every compact normal or forced transaction source has one
       same-key canonical full preimage and regenerates exactly from it.
-    \item Every normal and forced transaction's canonical full preimage and
-      each of its committed field preimages are within the canonical V1 size
-      limits, and the aggregate canonical transaction bytes are within the
-      per-block limit. These are DA-attestation admission rules, not standalone
+    \item Every normal transaction's canonical full preimage and each of its
+      committed field preimages are within the canonical V1 size limits. A
+      forced transaction's preimage must be a canonical forced envelope and is
+      not held to the per-transaction limits. The aggregate canonical
+      transaction bytes, with each forced submission counted at its size plus
+      one byte, and the ledger-operation count are within the per-block
+      limits, and the declared counts are within the V1 maxima. These are DA-attestation admission rules, not standalone
       non-interactive fault-proof categories.
-    \item The declared counts equal the member-array counts and the header counts.
+    \item The declared counts equal the member-array counts. They also equal the header counts, except that the declared \code{validation\_trace\_count} is the number of descriptors in the payload while the header's is zero.
     \item \code{total\_event\_count} equals the sum of the per-source counts.
     \item \code{transition\_step\_count} equals \code{total\_event\_count}.
     \item The transition trace is dense, each trace key equals the opened \code{step\_index}, and each trace phase matches the event-key variant.
     \item Each event-to-step member points to an existing trace step whose event key and phase point back to that member.
-    \item Validation descriptors cover the committed normal and forced transaction events with matching operator verdicts; retained validation witnesses are canonically decoded and authenticated against the descriptor and bound transaction material.
+    \item The payload holds exactly one canonical validation-trace descriptor for each committed normal and forced transaction, and none for any other event. Each descriptor carries the operator's verdict: accepted for a normal transaction, and for a forced transaction accepted exactly when its committed verdict is \code{ForcedTxValid}. The \code{validation\_trace\_witnesses} member is empty.
 \end{enumerate}
 
 If any check fails, the committee node must not sign the DA attestation for that header.
-This fail-closed rule is part of the fraud-proof soundness argument: a challenger can derive transition-trace witnesses only if the DA attestation covers the source members, event-to-step members, trace members, final UTxO members, and counts needed to reconstruct the committed roots.
+This fail-closed rule is part of the fraud-proof soundness argument: a challenger can derive transition-trace witnesses only if the DA attestation covers the source members, event-to-step members, trace members, and counts needed to reconstruct the committed roots.
+The commit transaction accepts the attestation only for a queue node keyed by the attested header hash, so the header committed to L1 is the embedded header.
 
 \subsection{Rule: Normal transaction root projection}
 

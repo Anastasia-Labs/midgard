@@ -194,8 +194,8 @@ grace ≥ L (20 ≥ 8 min).
   the committee's deadline to answer an availability challenge for a small
   payload (up to 64 KiB) or a full one, counted from the challenge's open.
 - `da_challenge_window_ms` (24 h): an availability challenge must open within
-  this window after the block's end time, well above the required 36 min
-  confirmation-and-validity margin.
+  this window after the block's commit time (its state-queue `block_time`),
+  well above the required 36 min confirmation-and-validity margin.
 - `da_slash_grace_ms` (2 d): how long the challenger has to land the timeout
   slash once it is possible. See [open items](#open-items).
 - `da_bond_withdraw_delay_ms` (9 d 8 min): the delay between the two steps of a

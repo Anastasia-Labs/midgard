@@ -7,8 +7,8 @@
 
 Midgard's transaction codec and off-chain evaluator can represent native,
 Plutus V3, and MidgardV1 scripts. Canonical V1 enables that surface through a
-committed deterministic validation trace whose one-step transitions are
-independently verified by L1. The trace covers inline and reference source
+deterministic validation trace whose one-step transitions are independently
+verified by L1. The trace covers inline and reference source
 resolution, redeemer-purpose binding, script-integrity binding, native-script
 evaluation, CEK execution, protected-output receive purposes, observers,
 minting policies, execution budgets, and multi-asset accounting.
@@ -23,21 +23,40 @@ Every enabled script purpose requires all of the following together:
           validator hashes, and version gate.
 \end{enumerate}
 
-The canonical V1 dispute is a stateful computation thread. Opening authenticates
-the validation descriptor and transaction source against the challenged
-\code{HeaderV1}; the thread datum then binds the challenged header hash,
-operator verification key, current bisection interval, both trace roots, the
-agreed lower state, and the response deadline. Operator midpoint moves require
-the committed operator's signature and challenger moves require the fraud
-prover's signature. Each move reproduces the same computation-thread NFT and
-the uniquely derived next datum.
+The canonical V1 dispute is a case with one bisection thread for each
+defending operator. The header commits no validation-trace descriptor, so
+opening authenticates the event's transition step, its event-to-step member
+and its transaction source against the challenged \code{HeaderV1}, and derives
+the initial machine state from them. Only a normal transaction with a
+non-empty redeemer field opens a case; a forced source is refused. The
+challenger commits a trace root and a step count, proves a terminal rejected
+state at the leaf indexed by that step count, and posts a bond. The case datum binds
+the challenged header hash, the event key, the challenger's root and step
+count, the hash of that terminal state, the agreed initial state hash, and
+the opening time.
 
-At an interval of one transition, L1 authenticates both claimed post-state
-memberships and executes the validation-machine instruction from the agreed
-pre-state. Only a challenger win may finalize the computation thread into a
-fraud-proof token. Failure by the operator to make its required move before
-the deadline also selects the challenger. Dispute version 1 fixes 32
-bisection rounds. The exact canonical V1 block maturity is seven days
+Each active operator may defend a case once. A defense commits the
+defender's own trace root over the same step count and proves its state at
+the last step, which must not be a terminal state with a verdict other than
+accepted. Each defense starts one thread, whose datum binds both trace roots,
+the current bisection interval, the agreed lower state hash, both sides' upper
+state hashes, the round, and both sides' clocks. Every midpoint is proved
+under its own side's trace root, so any party may submit either side's reveal.
+
+At an interval of one transition, L1 executes the validation-machine
+instruction from the agreed pre-state and checks the challenger's claimed
+successor against the result. The side to move loses its thread once its
+remaining clock has passed. A thread closes into its case as a challenger
+win, when the defender's turn timed out or the one-step check certified the
+challenger's step, or as a defender win, when one of the challenger's turns
+timed out. A challenger whose step does not verify cannot close the thread
+and loses it on its clock. A case closes once no
+thread is open and either a defender has won or the defense window has
+passed; a case with a thread still open closes once its longest duration has
+passed, and the block then stands. It convicts the block and mints the fraud-proof token only when no
+operator defended or the challenger won every thread; the challenger's bond
+is then refunded. Otherwise the block stands and the bond is forfeited.
+Dispute version 1 allows at most 32 bisection rounds. The exact canonical V1 block maturity is seven days
 ((604{,}800{,}000) milliseconds). A case runs for at most two side clocks, two
 maximum validity ranges for each of its 67 charged moves (twice the rounds plus
 three), and the resolution allowance: (210{,}480{,}000) milliseconds on the

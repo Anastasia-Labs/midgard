@@ -6,15 +6,20 @@
 \label{h:state-queue}
 
 \paragraph{Current representation and authorization.}
-An ordinary node stores \code{StateQueueNode\{header, da\_attestation\}}; its key hashes the immutable header, not the status wrapper.
+An ordinary node stores \code{StateQueueNode\{header, block\_time, da\_commitment, availability\_challenge, proven\_fraud\}}; its key hashes the immutable header, not the other fields.
 The root stores \code{ConfirmedState}.
-The schematic header-only datum below omits this availability status.
-Merge requires status \code{Attested} or \code{Published}, maturity, a valid versioned header, and exact commitment/count binding.
-Append reads the queue head, the oldest unmerged block, which must have a valid header and no proven fraud.
-Append is refused while the queue head is \code{Challenged}, and while the head is \code{Unattested} past its attestation timeout: the commit's inclusive upper bound must lie strictly before the head's end time plus the attestation timeout.
-A \code{Challenged} head either publishes or is removed together with every block after it, so nothing may be appended behind it.
-Spending also permits authenticated DA-attestation and availability-status updates through their coupled policies; only structural list mutations forward to the state-queue mint policy.
-The policy additionally supports attestation-timeout correction and correction-lock ordering, described after the schematic below.
+\code{block\_time} is the inclusive upper bound of the commit transaction's validity range; block maturity and the availability-challenge window are counted from it, and no later transition changes it.
+\code{da\_commitment} is the block's data-availability commitment and is fixed at commit.
+The commit transaction must withdraw zero from the deployment's DA verifier script with a redeemer naming the new node's header hash and its \code{da\_commitment}, so a block enters the queue only with a commitment that verifier accepts (see \cref{h:data-availability-commitment}).
+\code{availability\_challenge} is empty, \code{Challenged}, or \code{Published}, and \code{proven\_fraud} is empty or names a completed fraud proof; a new node must have both empty.
+\code{availability\_challenge} stays empty in a deployment whose DA scheme has no availability challenge.
+Merge requires the queue head to carry no \code{proven\_fraud} and no \code{Challenged} status, maturity counted from \code{block\_time}, and exact commitment/count binding; the header was validated at commit and is not validated again.
+Append continues the last element of the queue, which is the confirmed-state root only when the queue is empty, and takes neither the root nor the queue head, the oldest unmerged block, as a reference input.
+Append requires a reference to the \code{Idle} correction lock, so nothing is appended while a fraud or unavailability removal is in progress.
+A \code{Challenged} or fraud-marked block does not by itself refuse appends behind it: merge refuses such a head, and its removal acquires the correction lock and removes every block after it.
+Spending also permits two in-place updates of a single node: the opening (empty to \code{Challenged}) and closing (\code{Challenged} to \code{Published}) of an availability challenge, authorized by the availability policy's redeemer naming the exact queue input and its continuation, and the recording of a completed fraud proof in \code{proven\_fraud}.
+Only structural list mutations forward to the state-queue mint policy.
+The policy additionally supports removal of an unavailable block after its challenge times out, and correction-lock ordering, described in \cref{h:state-queue-unavailable-timeout}.
 
 The state queue is an L1 data structure that stores Midgard operators' committed block headers until they are confirmed.
 Active operators from the operator directory (see \cref{h:operator-directory}) take turns committing block headers to the state queue according to the rotating schedule enforced by the scheduler (see \cref{h:scheduler}).
@@ -22,13 +27,30 @@ Active operators from the operator directory (see \cref{h:operator-directory}) t
 \subsection{Utxo representation}
 \label{h:state-queue-utxo-representation}
 
-The \code{state\_queue} is implemented as a key-unordered linked list of block headers (see \cref{h:block}).
-Each \code{state\_queue} node's key is its block header's hash.
+The \code{state\_queue} is implemented as a key-unordered linked list (see \cref{h:linked-list}).
+Its root holds the confirmed state (see \cref{h:confirmed-state}).
+Each node holds a committed block header (see \cref{h:block}) with the commit time, data-availability commitment, and correction markers of that block.
 \begin{align*}
-    \T{StateQueueDatum} &\coloneq \T{NodeDatum}(\T{Header}) \\ \\
-    \T{valid\_key}(\T{scd} : \T{StateQueueDatum}) &\coloneq
-        \Bigl( \T{scd.key} \equiv \T{Some}(\T{hash}(\T{scd.data})) \Bigr)
+    \T{StateQueueDatum} &\coloneq \T{Element}(\T{ConfirmedState}, \T{StateQueueNode}) \\
+    \T{StateQueueNode} &\coloneq \left\{
+    \begin{array}{ll}
+        \T{header} : & \T{HeaderV1} \\
+        \T{block\_time} : & \T{PosixTime} \\
+        \T{da\_commitment} : & \T{ByteArray} \\
+        \T{availability\_challenge} : & \T{Option}(\T{ChallengeStatus}) \\
+        \T{proven\_fraud} : & \T{Option}(\T{AssetName})
+    \end{array} \right\} \\
+    \T{ChallengeStatus} &\coloneq \T{Challenged}(\T{challenge\_asset\_name} : \T{AssetName}) \\
+        &\quad\mid \T{Published}(\T{terminal\_commitment} : \T{ByteArray})
 \end{align*}
+
+Each node's key is its block header's hash: the Blake2b-224 hash of the serialized \code{header} field alone, not of the whole node.
+The node's NFT asset name is that key behind the \code{MBLC} prefix, and the root's NFT asset name is \code{MIDGARD\_CONFIRMED\_STATE}.
+\begin{equation*}
+    \T{valid\_key}(\T{key} : \T{ByteArray}, \T{node} : \T{StateQueueNode}) \coloneq
+        \Bigl( \T{key} \equiv \mathcal{H}_\T{Blake2b-224}(\T{node.header}) \Bigr)
+\end{equation*}
+No \code{state\_queue} element utxo carries a reference script.
 
 Committing a block header to the \code{state\_queue} means appending a node containing the block header to the end of the queue.
 After staying there for the \code{maturity\_duration} (a protocol parameter), it becomes eligible, subject to availability and the merge predicates, to merge to the confirmed state (held at the \code{state\_queue} root node) in the first-in-first-out (FIFO) order.
@@ -37,7 +59,15 @@ After staying there for the \code{maturity\_duration} (a protocol parameter), it
 \label{h:state-queue-minting-policy}
 
 The \code{state\_queue} minting policy controls the structural changes to the state queue.
-It is statically parametrized on the \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, and \code{fraud\_proof} minting policies.
+It is statically parametrized on the \code{hub\_oracle} minting policy, the correction-lock script, and the policy that authenticates deployed reference scripts.
+It checks the Init and Deinit conditions itself.
+For each other redeemer it delegates to a rewarding script published for that redeemer:
+\begin{enumerate}
+    \item The redeemer must indicate a reference input that holds a reference script and, under the reference-script authentication policy, exactly one token, named for the redeemer's role (\code{StateQueueCommitYield}, \code{StateQueueMergeYield}, \code{StateQueueFraudRemovalYield}, or \code{StateQueueUnavailableYield}).
+    \item The transaction must withdraw from that script exactly once, with an amount of zero.
+\end{enumerate}
+The rewarding script reads the single \code{state\_queue} minting redeemer of the transaction and checks the conditions listed for it below.
+The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, \code{settlement}, and \code{fraud\_proof} minting policies, the \code{active\_operators} spending address, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
 Redeemers:
 
 \begin{description}
@@ -46,11 +76,23 @@ Redeemers:
         \begin{enumerate}
             \item The transaction must mint the Midgard hub oracle token.
             \item The transaction must Init the \code{state\_queue}.
+              The produced root must not carry a reference script.
+            \item The transaction must mint exactly one correction-lock token and produce exactly one utxo holding it.
+              That utxo must be the dedicated correction lock at the correction-lock script, and its datum must be \code{Idle}.
             \item The validity range of the transaction must be bounded on both ends, and must not be longer than eight minutes.
             \item The inclusive upper bound of the validity range must be used as both the \code{start\_time} and \code{end\_time} of the produced confirmed state data.
             \item \code{header\_hash} and \code{prev\_header\_hash} must have genesis values (28 zero bytes).
             \item \code{utxo\_root} must be set to the root of an empty Merkle tree.
             \item \code{protocol\_version} must be set to the genesis sentinel value \(0\).
+        \end{enumerate}
+
+    \item[Deinit.] Deinitialize the \code{state\_queue} via the Midgard hub oracle.
+      Conditions:
+        \begin{enumerate}
+            \item The transaction must burn the Midgard hub oracle token.
+            \item The transaction must Deinit the \code{state\_queue}: it spends the root, which must have no successor, and burns the root NFT.
+            \item The transaction must spend the correction lock, which must be \code{Idle}, and burn the correction-lock token.
+              No output may hold a correction-lock token.
         \end{enumerate}
 
     \item[Commit Block Header.] An operator commits a block header to the state queue if it is the operator's turn according to the rotating schedule.
@@ -63,7 +105,27 @@ Redeemers:
                 \item The transaction must Append a node to the \code{state\_queue}.
                   Among the transaction outputs, let that node be \code{header\_node} and its predecessor node be \code{previous\_element} (this can be either the confirmed state, or a previous block).
                 \item \code{operator} must be the operator of \code{header\_node}.
-                \item The key of \code{header\_node} must be the hash of its underlying \code{Node} data.
+                \item The key of \code{header\_node} must be the hash of its \code{header}.
+                \item The \code{availability\_challenge} and \code{proven\_fraud} fields of \code{header\_node} must be empty.
+                \item \code{header\_node} must hold at least 5 ADA.
+                  A \code{previous\_element} that is a block must keep its lovelace unchanged; the confirmed state must not lose lovelace.
+                \item Neither \code{header\_node} nor the continued \code{previous\_element} may carry a reference script.
+            \end{enumerate}
+
+            \item Verify the header that \code{header\_node} stores (see \cref{h:block-header}):
+            \begin{enumerate}[resume]
+                \item Its \code{protocol\_version} must be \(1\), and its \code{expected\_network\_id} must be \(0\) or \(1\).
+                \item Its \code{min\_fee\_a} and \code{min\_fee\_b} must be non-negative and less than \(2^{64}\), and its \code{utxos\_root} must be 32 bytes long.
+                \item Its \code{withdrawal\_count}, \code{forced\_transaction\_count}, \code{l2\_transaction\_count}, and \code{deposit\_count} must each be between \(0\) and \(10{,}000\).
+                  Its \code{total\_event\_count} must be their sum and must be positive, and its \code{transition\_step\_count} must equal its \code{total\_event\_count}.
+                \item Each of \code{withdrawals\_root}, \code{forced\_transactions\_root}, \code{transactions\_root}, and \code{deposits\_root} must be the root of an empty Merkle tree if its count is zero, and otherwise a 32-byte value other than that root.
+                  \code{transition\_trace\_root} and \code{event\_to\_step\_root} must each be a 32-byte value other than that root.
+                \item Its \code{validation\_traces\_root} must be the root of an empty Merkle tree, and its \code{validation\_trace\_count} must be zero.
+            \end{enumerate}
+
+            \item Verify the data-availability commitment (see \cref{h:data-availability-commitment}):
+            \begin{enumerate}[resume]
+                \item The transaction must withdraw zero from the deployment's DA verifier script, exactly once, with a redeemer that names the key of \code{header\_node} and its \code{da\_commitment}.
             \end{enumerate}
 
             \item Verify that it is the operator's turn to commit according to the scheduler:
@@ -78,7 +140,10 @@ Redeemers:
             \begin{enumerate}[resume]
                 \item The \code{start\_time} of \code{header\_node} must be equal to the \code{end\_time} of the \code{previous\_element}.
                 \item The commit transaction validity range must be bounded on both ends and no longer than eight minutes.
-                \item The \code{end\_time} of \code{header\_node} must equal the normalized inclusive upper bound of that validity range and must be strictly greater than its \code{start\_time}.
+                \item The \code{block\_time} stored in \code{header\_node} must equal the normalized inclusive upper bound of that validity range.
+                \item The \code{start\_time} of \code{header\_node} must be strictly less than its \code{end\_time}, and its \code{end\_time} must not exceed \code{block\_time}.
+                \item The \code{end\_time} of \code{header\_node} must equal \code{block\_time} unless its \code{l2\_transaction\_count} is zero.
+                \item The \code{block\_slot} of \code{header\_node} must be the L1 slot whose last millisecond is \code{block\_time}, under the deployment's L1 slot configuration.
             \end{enumerate}
             
             \item Update the operator's timestamp in the active operators set:
@@ -89,8 +154,11 @@ Redeemers:
                 \begin{enumerate}[resume]
                   \item Its \code{header\_hash} must be preserved under new node's \code{prev\_header\_hash}.
                   \item Its ledger must be preserved under new node's \code{prev\_utxos\_root}.
-                  \item An ordinary predecessor must carry protocol version \(1\) forward unchanged.
-                    If \code{previous\_element} is the exact authenticated genesis confirmed state at protocol \(0\), the first ordinary header must instead use protocol version \(1\).
+                  \item Its protocol version is not carried over: the new header must use protocol version \(1\) whether \code{previous\_element} is a block, a confirmed state at protocol version \(1\), or the genesis confirmed state at protocol version \(0\).
+                \end{enumerate}
+            \item No fraud or unavailability removal may be in progress:
+                \begin{enumerate}[resume]
+                  \item The transaction must include the correction lock as a reference input, and the lock must be \code{Idle}.
                 \end{enumerate}
         \end{itemize}
 
@@ -100,40 +168,58 @@ Redeemers:
       \item The transaction must Fold the first node of \code{state\_queue} into its root.
         Let \code{header\_node} be the folded node, \code{confirmed\_state\_node\_input} be its predecessor node before removal, and \code{confirmed\_state\_node\_output} be the remaining node after removal.
         \item \code{confirmed\_state\_node\_input} and \code{confirmed\_state\_node\_output} must both be root nodes of \code{state\_queue}.
-        \item \code{header\_node} must be mature---the lower bound of the transaction validity interval meets or exceeds the sum of the \code{end\_time} field of \code{header\_node} and the Midgard \code{maturity\_duration} protocol parameter.
+          \code{confirmed\_state\_node\_output} must not carry a reference script.
+        \item The key of \code{header\_node} must equal the \code{header\_node\_key} redeemer argument.
+        \item The transaction must include the correction lock as a reference input, and the lock must be \code{Idle}.
+        \item The \code{proven\_fraud} field of \code{header\_node} must be empty, and its \code{availability\_challenge} field must be empty or \code{Published}.
+        \item The seven roots and seven counts given in the redeemer (the withdrawals, forced transactions, transactions, deposits, transition trace, event-to-step, and validation traces roots, and the withdrawal, forced transaction, L2 transaction, deposit, total event, transition step, and validation trace counts) must equal those of the header in \code{header\_node}.
+        \item \code{header\_node} must be mature---the inclusive lower bound of the transaction validity interval meets or exceeds the sum of the \code{block\_time} stored in \code{header\_node} and the Midgard \code{maturity\_duration} protocol parameter.
         \item \code{confirmed\_state\_node\_output} must match:
           \begin{enumerate}
             \item \code{start\_time} and \code{header\_hash} from \code{confirmed\_state\_node\_input} under \code{start\_time} and \code{prev\_header\_hash} respectively.
-            \item Key of \code{header\_node} under \code{header\_hash}, along with its ledger and protocol version under \code{utxo\_root} and \code{protocol\_version} respectively.
+            \item Key of \code{header\_node} under \code{header\_hash}, along with its \code{utxos\_root} and \code{end\_time} under \code{utxo\_root} and \code{end\_time} respectively.
+            \item Protocol version \(1\) under \code{protocol\_version}.
           \end{enumerate}
-        \item If either the \code{deposits\_root}, \code{withdrawals\_root}, \code{forced\_transactions\_root}, or \code{transactions\_root} of \code{header\_node} is \emph{not} the MPT root hash of the empty set, a \code{settlement} utxo must be produced via the Spawn redeemer.
-          The redeemer must mention \code{settlement\_id} equal to \code{header\_node} as a coupling medium.
-        \item Otherwise no settlement minting must be present in the transaction.
+        \item If either the \code{deposits\_root}, \code{withdrawals\_root}, \code{forced\_transactions\_root}, or \code{transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, the redeemer must indicate the \code{settlement} minting redeemer of the transaction.
+          That redeemer must be Spawn (see \cref{h:settlement-minting-policy}), and its \code{settlement\_id} must equal the key of \code{header\_node} as a coupling medium.
+        \item Otherwise the redeemer must indicate no \code{settlement} minting redeemer.
     \end{enumerate}
 
     \item[Remove Fraudulent Block Header.] Remove a fraudulent block header or its link from the state queue and slash its operator's ADA bond.
       Grouped conditions:
     \begin{itemize}
         \item Slash the fraudulent operator.
-          Let \code{fraudulent\_operator} be a redeemer argument indicating the operator who committed the fraudulent block header:
+          Let \code{fraudulent\_operator} be a redeemer argument indicating the operator who committed the block that this transaction removes, which is the fraudulent block itself on the last-node route and one of its descendants on the link route.
+          Let \code{fraud\_prover} be the prover named in the datum of the referenced \code{fraud\_proof} utxo.
+          A reward output is an output at the enterprise address of \code{fraud\_prover} that holds exactly the \code{fraud\_prover\_reward} protocol parameter in lovelace, no other tokens, no datum, and no reference script.
+          The cases are:
         \begin{enumerate}
             \item If the operator is active:
                 \begin{enumerate}
-                    \item The transaction must Remove a node from the \code{active\_operators} set via the Remove Operator Bad State redeemer.
+                    \item The transaction must Remove a node from the \code{active\_operators} set via the Slash Operator redeemer (see \cref{h:active-operators-minting-policy}), with the bad-state slashing reason.
                       The \code{slashed\_operator} argument provided to that redeemer must match \code{fraudulent\_operator}.
+                    \item The transaction must have exactly one output at the enterprise address of \code{fraud\_prover}, and it must be a reward output.
                 \end{enumerate}
             \item If the operator is retired:
                 \begin{enumerate}
-                    \item The transaction must Remove a node from the \code{retired\_operators} set via the Remove Operator Bad State redeemer.
+                    \item The transaction must Remove a node from the \code{retired\_operators} set via the Slash Operator redeemer (see \cref{h:retired-operators-minting-policy}), with the bad-state slashing reason.
                       The \code{slashed\_operator} argument provided to that redeemer must match \code{fraudulent\_operator}.
+                    \item The transaction must have exactly one output at the enterprise address of \code{fraud\_prover}, and it must be a reward output.
                 \end{enumerate}
             \item Otherwise, if the operator is already slashed:
                 \begin{enumerate}
                     \item The transaction must refer to elements from both the \code{active\_operators} and \code{retired\_operators} sets and show that neither lists include the fraudulent operator.
+                    \item No output may be a reward output.
                 \end{enumerate}
+            \item If the removal uses the link route below and the name of the referenced \code{fraud\_proof} token starts with the \code{fraud\_category\_id} of the validation-trace dispute category, the removed node is a descendant of the convicted block and its operator is not slashed:
+                \begin{enumerate}
+                    \item The removal must use this case or the already-slashed case, never the active or the retired case.
+                    \item This case requires no \code{active\_operators} or \code{retired\_operators} removal, and no output may be a reward output.
+                \end{enumerate}
+            \item Every other removal, including the last-node removal of a block convicted under any category, must use one of the first three cases.
         \end{enumerate}
 
-        \item Let \code{fraudulent\_block\_header\_hash} be a redeemer argument specifying the header hash of the fraudulent block with a minted proof token.
+        \item Let \code{fraudulent\_block\_header\_hash} be a redeemer argument specifying the header hash of the fraudulent block, the one that the referenced \code{fraud\_proof} token names.
         \item Remove the fraudulent block header or its link.
           Two routes are allowed:
           \begin{itemize}
@@ -142,6 +228,7 @@ Redeemers:
                 \item Let \code{fraudulent\_node} be the anchor node, and \code{removed\_node} be its child node that is being removed.
                 \item Key of \code{fraudulent\_node} must be equal to \code{fraudulent\_block\_header\_hash}.
                 \item \code{operator\_vkey} from the \code{removed\_node} must match \code{fraudulent\_operator}.
+                \item The continued \code{fraudulent\_node} must not lose lovelace and must not carry a reference script.
               \end{enumerate}
             \item Fraudulent block is the last node in state queue and is being removed.
               \begin{enumerate}
@@ -149,53 +236,96 @@ Redeemers:
                 \item Key of \code{fraudulent\_node} must be equal to \code{fraudulent\_block\_header\_hash}.
                 \item \code{operator\_vkey} from the \code{fraudulent\_node} must match \code{fraudulent\_operator}.
                 \item \code{fraudulent\_node} must not link to a child node.
+                \item The continued \code{anchor\_element} must not lose lovelace and must not carry a reference script.
               \end{enumerate}
           \end{itemize}
 
         \item Verify that fraud has been proved for the removed node or its predecessor:
         \begin{enumerate}
             \item The transaction must include a reference input holding a \code{fraud\_proof} token.
-            \item Let \code{fraud\_proof\_block\_hash} be the last 28 bytes of the \code{fraud\_proof} token.
+            \item Let \code{fraud\_proof\_block\_hash} be the asset name of the \code{fraud\_proof} token without its leading 4-byte \code{fraud\_category\_id}.
             \item \code{fraud\_proof\_block\_hash} must match \code{fraudulent\_block\_header\_hash} from the redeemer.
+        \end{enumerate}
+
+        \item Hold the correction lock for the removal:
+        \begin{enumerate}
+            \item The transaction must spend the correction lock.
+            \item The correction-lock spending validator requires the spent lock to be \code{Idle}, or \code{Locked} with \code{fraudulent\_block\_header\_hash} as its target and the \code{FraudProof} identity carrying the name of the referenced \code{fraud\_proof} token.
+            \item That validator requires the lock to continue as \code{Locked} with this target and identity on the link route, and as \code{Idle} on the last-node route.
         \end{enumerate}
     \end{itemize}
 \end{description}
 
-\subsection{Unattested commitment timeout}
-\label{h:state-queue-unattested-timeout}
+\subsection{Unavailable block removal after challenge timeout}
+\label{h:state-queue-unavailable-timeout}
 
-Any pending commitment with status \code{Unattested} becomes removable when the inclusive lower bound of the transaction validity interval reaches its immutable header's \code{end\_time} plus \code{da\_attestation\_timeout} (one hour).
-The target need not immediately follow the confirmed root, and its predecessors need not be mature.
-The target NFT key must match both the redeemer's target hash and the hash of its valid versioned header.
-An authenticated immediate predecessor, either the root or an ordinary node, must link to that target.
+This action exists only in a deployment whose DA scheme has an availability challenge.
+A challenge opened against a queued node marks the node \code{Challenged} with the challenge's asset name; a completed response marks it \code{Published}.
+If the response deadline recorded in the challenge record passes first and the challenge is settled as timed out, the node becomes removable through the Remove Unavailable Block After Timeout redeemer, which names the target header hash, the challenge asset name, and a removal approach.
+The target may be any node in the queue: it need not immediately follow the confirmed root, and its predecessors need not be mature.
 
-Correction proceeds through the existing correction-lock singleton and two coupled state-queue minting actions:
+Removal proceeds through the correction-lock singleton and two removal approaches:
 \begin{enumerate}
-    \item If the target has descendants, reference its immediate predecessor, consume the target and its immediate child, burn that child's NFT, and continue the target with the child's successor link.
-      Consume the correction lock and continue it as \code{Locked} with the target hash and \code{AttestationTimeout} identity.
-      Repeat until the target has no descendants; descendants are removed regardless of operator identity or attestation status because their transitions depend on discarded state.
-    \item Consume the terminal target and its immediate predecessor, burn the target NFT, and continue the predecessor with an empty successor link.
-      Preserve the predecessor's committed data, address, and value, and return the correction lock to \code{Idle}.
+    \item Prune Unavailable Block Descendant.
+      If the target has descendants, consume the target and its immediate successor, burn that successor's NFT, and continue the target with the successor's link.
+      The target's lovelace must not decrease.
+      Consume the correction lock and continue it as \code{Locked} with the target hash and the \code{AvailabilityChallenge} identity carrying the challenge asset name.
+      Repeat until the target has no descendants; descendants are removed regardless of operator identity, availability status, or fraud marker because their transitions depend on discarded state.
+      Their operators are not slashed.
+    \item Remove Last Unavailable Block.
+      Consume the target, which must have no successor, and its immediate predecessor, either the root or an ordinary node; burn the target NFT and continue the predecessor with an empty successor link.
+      An ordinary predecessor's lovelace must not decrease.
+      Return the correction lock to \code{Idle}.
       The remaining prefix is unchanged.
 \end{enumerate}
-Each step rechecks the target's unattested status and deadline.
-The lock may begin Idle or already belong to this exact target and timeout identity; it cannot be taken from another correction.
-Appends and merges require a reference to the Idle lock, so acquiring it atomically with the first removal prevents concurrent structural growth during correction.
-A terminal target can be removed in one transaction that consumes and recreates the Idle lock.
-The state-queue minting policy delegates this action to its authenticated unattested-timeout rewarding validator; state-queue spending and correction-lock spending are coupled to that mint action.
+Each step checks that the target's NFT key equals the redeemer's header hash and that the target is still \code{Challenged} with the redeemer's challenge asset name.
+The transaction that takes the lock from \code{Idle} must burn that challenge token.
+The burn is the availability policy's timeout action: it requires the inclusive lower bound of the transaction validity interval to have reached the response deadline and every tranche of the challenge to be settled with at least one timed out, burns the challenge token and its terminal accumulator token, takes up to one DA bond from the DA bond pool, burns the slash penalty as fee, and pays the remainder to the challenger.
+The correction-lock validator checks the same record and deadline.
+Every later step must find the lock \code{Locked} with this exact target and identity and must neither mint nor burn the challenge token; the deadline is not checked again, and with its record burned the challenge can no longer be closed.
+The lock cannot be taken from another correction.
+Appends and merges require a reference to the \code{Idle} lock, so acquiring it atomically with the first removal prevents concurrent structural growth during correction.
+A target with no descendants is removed in one transaction that consumes and recreates the \code{Idle} lock.
+The state-queue minting policy delegates this action to its authenticated unavailable-timeout rewarding validator; state-queue spending and correction-lock spending are coupled to that mint action.
 
-This is permissionless liveness recovery without fraud slashing.
-It does not change the separate availability-challenge timeout, the operator bond, or DA-attestation refund conditions.
-The operator node drives recovery for expired commitments throughout the pending queue, while watchers observe and alert.
+This is permissionless removal of a block whose committed data was not produced on demand.
+It slashes the pooled DA bond and no operator bond.
 
 \subsection{Spending validator}
 \label{h:state-queue-spending-validator}
 
-For structural list mutations, the spending validator of \code{state\_queue\_addr} forwards to its corresponding minting policy (statically parametrized) and requires the transaction to invoke it.
-It preserves the header while separately authorizing the availability-status transitions described above.
-Conditions:
-\begin{enumerate}
-    \item The transaction must mint or burn tokens of the \code{state\_queue} minting policy.
-\end{enumerate}
+The spending validator of \code{state\_queue\_addr} is statically parametrized on the \code{state\_queue} and \code{fraud\_proof} minting policies and, in a deployment whose DA scheme has an availability challenge, on the availability policy.
+Redeemers:
+
+\begin{description}
+    \item[List Mutation.] Spend an element in a structural change of the queue.
+      Conditions:
+      \begin{enumerate}
+          \item The transaction must mint or burn tokens of the \code{state\_queue} minting policy.
+      \end{enumerate}
+
+    \item[Availability Status Update.] Spend a node to open or close an availability challenge against it.
+      Conditions:
+      \begin{enumerate}
+          \item The deployment's DA scheme must have an availability challenge.
+          \item The redeemer must indicate the spent input, its continuing output, and the availability minting redeemer of the transaction.
+          \item That minting redeemer must be Open Challenge or Close Challenge and must name the same input and output.
+      \end{enumerate}
+      The availability policy checks the update itself: the output keeps the node's address, value, key, link, \code{header}, \code{block\_time}, \code{da\_commitment}, and \code{proven\_fraud}, carries no reference script, and changes \code{availability\_challenge} from empty to \code{Challenged} or from \code{Challenged} to \code{Published}.
+
+    \item[Record Completed Fraud.] Spend a node to record a completed fraud proof against it.
+      Conditions:
+      \begin{enumerate}
+          \item The redeemer must indicate the spent node, its continuing output, and the asset name of a \code{fraud\_proof} token.
+          \item That asset name must be 32 bytes long, and its last 28 bytes must equal the key of the node.
+          \item The transaction must either mint exactly one \code{fraud\_proof} token with that asset name, or include a reference input, indicated by the redeemer, that holds the \code{fraud\_proof} token with that asset name.
+          \item The \code{proven\_fraud} field of the spent node must be empty.
+          \item The transaction validity range must be bounded on both ends and no longer than eight minutes.
+            Its inclusive lower bound must be later than the \code{block\_time} of the node, and its inclusive upper bound must be earlier than the sum of that \code{block\_time} and the Midgard \code{maturity\_duration} protocol parameter.
+          \item The transaction must neither mint nor burn tokens of the \code{state\_queue} minting policy.
+          \item The output must keep the node's address, key, and link, must not hold less lovelace, and must leave the node unchanged except for \code{proven\_fraud}, which must name the \code{fraud\_proof} token.
+          \item Neither the spent node nor the output may carry a reference script.
+      \end{enumerate}
+\end{description}
 
 \end{document}

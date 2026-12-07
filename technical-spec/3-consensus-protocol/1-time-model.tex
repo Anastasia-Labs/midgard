@@ -19,9 +19,10 @@ Midgard partitions time in two different ways:
 
 Operator shifts are evenly sized according to the \code{shift\_duration} Midgard protocol parameter.
 The scheduler assigns operators to shifts by iterating over the list of active operators in key-descending order, allowing new operators into the list at the end of each cycle.
-The state queue enforces this schedule by requiring the time-validity upper bound of every block commitment transaction to fall within its operator's shift.
+The state queue enforces this schedule by requiring every block commitment transaction to reference the scheduler state and to be signed by the operator that state currently appoints; it does not compare the transaction's validity range with the shift interval.
 
-Each block's event interval is between the previous block's time-validity upper bound and its own time-validity upper bound.
+Each block's event interval runs from the previous block's \code{end\_time} to its own \code{end\_time}.
+A block's \code{end\_time} is the time-validity upper bound of its commitment transaction, except that a block with no L2 transactions may end earlier (see \cref{h:state-queue-minting-policy}).
 The block's time-validity lower bound is irrelevant to Midgard's consensus protocol because the causal relationship between blocks is determined by the forward links between state queue nodes, as well as the backwards links between block headers.
 An operator is free to submit blocks at a rapid cadence during their shift.%
 \footnote{Indeed, an operator may commit blocks without waiting for L1 confirmation.
