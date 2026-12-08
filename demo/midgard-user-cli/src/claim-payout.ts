@@ -1,26 +1,40 @@
 /**
- * `midgard-user claim-payout`: permissionless L1 withdrawal payout completion.
- * Reads the initialized payout UTxO directly from L1 via the user's own
- * Kupmios/Blockfrost provider (no operator Postgres required), funds any
- * remaining balance from spendable reserve UTxOs, and concludes the payout to
- * the target L1 address.
+ * `midgard-user claim-payout`: permissionless 1-tx direct L1 withdrawal
+ * settlement (or invalid-withdrawal refund), with automatic targeted deposit
+ * absorption and reactive reserve consolidation when needed.
+ *
+ * Works with zero sequencer dependency via `--node-endpoint <url>` OR 100%
+ * offline from `--da-payload-file <cbor>` / `--proof-file <json>` plus the
+ * user's own L1 provider (Kupmios or Blockfrost).
  */
-import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import {
-  type Assets,
-  Data,
-  type LucidEvolution,
-  type OutRef,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type Assets, type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import {
+  assetsToStrings,
+  ensureReserveReadyForDeficit,
+  resolveClaimReferenceScripts,
+  submitWithdrawalSettlementTx,
+} from "./claim-payout-actions.js";
+import {
+  formatWithdrawalValidity,
+  type InvalidWithdrawalValidity,
+  loadDaPayloadFile,
+  loadProofFile,
+} from "./claim-payout-files.js";
+import {
+  type ClaimProofSources,
+  findSettlementUtxoByHeaderHash,
+  resolveWithdrawalProof,
+  verifyAndBuildMembershipProof,
+  withdrawalInfoCborWithValidity,
+} from "./claim-payout-proof.js";
 import { type UserCliDeps } from "./deps.js";
-import { resolveL1Access } from "./l1-view.js";
+import { requireKupoCoverage, resolveL1Access } from "./l1-view.js";
 import { loadPayoutDeployment, type PayoutDeployment } from "./manifest.js";
 import { parseSubmissionId, refuse } from "./options.js";
 import { readAttempts } from "./record-store.js";
@@ -34,90 +48,62 @@ import {
 export type ClaimPayoutOptions = Omit<CommonOptions, "submissionId"> & {
   readonly submissionId?: string;
   readonly withdrawalEventId?: string;
+  readonly nodeEndpoint?: string;
+  readonly daPayloadFile?: string;
+  readonly proofFile?: string;
   readonly walletSeedPhraseEnv?: string;
   readonly walletSeedPhraseFile?: string;
   readonly dryRun?: boolean;
 };
 
+export type ClaimPayoutPhase =
+  | "already_settled"
+  | "awaiting_finality"
+  | "ready_direct_settle"
+  | "ready_refund_invalid"
+  | "needs_reserve_liquidity"
+  | "settled"
+  | "refunded";
+
 export type ClaimPayoutResult = Readonly<{
   withdrawalEventId: string;
-  payoutUnit: string;
-  phase: "not_initialized" | "partially_funded" | "funded" | "concluded";
+  phase: ClaimPayoutPhase;
   dryRun: boolean;
-  payoutOutRef?: string;
-  remainingAssets: Readonly<Record<string, string>>;
-  fundingTxHashes: readonly string[];
-  concludeTxHash?: string;
+  withdrawalOutRef?: string;
+  settlementHeaderHash?: string;
+  validity?: string;
+  deficitAssets: Readonly<Record<string, string>>;
+  missingReserveAssets?: Readonly<Record<string, string>>;
+  absorbedDepositTxHashes: readonly string[];
+  consolidationTxHashes: readonly string[];
+  settleTxHash?: string;
 }>;
 
-const subtractAssets = (
-  target: Readonly<Assets>,
-  current: Readonly<Assets>,
-): Record<string, bigint> => {
-  const out: Record<string, bigint> = {};
-  for (const [unit, qty] of Object.entries(target)) {
-    const have = current[unit] ?? 0n;
-    if (qty > have) out[unit] = qty - have;
-  }
-  return out;
-};
-
-const isSpendableReserveUtxo = (utxo: UTxO): boolean =>
-  utxo.datum == null && utxo.datumHash == null && utxo.scriptRef == null;
-
-const selectContributingReserveUtxo = (
-  reserveUtxos: readonly UTxO[],
-  needed: Readonly<Record<string, bigint>>,
-): UTxO | undefined => {
-  const candidates = reserveUtxos.filter(
-    (utxo) =>
-      isSpendableReserveUtxo(utxo) &&
-      Object.entries(needed).some(
-        ([unit, qty]) => qty > 0n && (utxo.assets[unit] ?? 0n) > 0n,
-      ),
-  );
-  if (candidates.length === 0) return undefined;
-  // Prefer pure-ADA UTxOs when only lovelace is needed, otherwise largest contributing match.
-  const onlyLovelaceNeeded = Object.keys(needed).every((u) => u === "lovelace");
-  return [...candidates].sort((a, b) => {
-    if (onlyLovelaceNeeded) {
-      const aPure = Object.keys(a.assets).every((u) => u === "lovelace")
-        ? 1
-        : 0;
-      const bPure = Object.keys(b.assets).every((u) => u === "lovelace")
-        ? 1
-        : 0;
-      if (aPure !== bPure) return bPure - aPure;
-    }
-    const aLov = a.assets.lovelace ?? 0n;
-    const bLov = b.assets.lovelace ?? 0n;
-    return aLov > bLov ? -1 : aLov < bLov ? 1 : 0;
-  })[0];
-};
-
-const resolveRefScript = async (
-  lucid: LucidEvolution,
-  outRef: OutRef | undefined,
-): Promise<UTxO | undefined> => {
-  if (!outRef) return undefined;
-  const [utxo] = await lucid.utxosByOutRef([outRef]);
-  return utxo !== undefined && utxo.scriptRef != null ? utxo : undefined;
-};
-
-const minimalContractsForPayout = (
+const minimalContractsForClaim = (
   deployment: PayoutDeployment,
 ): SDKCore.MidgardValidators =>
   ({
     hubOracle: deployment.hubOracle,
-    payout: deployment.payout,
+    registeredOperators: deployment.registeredOperators,
+    activeOperators: deployment.activeOperators,
+    retiredOperators: deployment.retiredOperators,
+    scheduler: deployment.scheduler,
+    stateQueue: deployment.stateQueue,
+    fraudProofCatalogue: deployment.fraudProofCatalogue,
+    fraudProof: deployment.fraudProof,
+    eventHistory: deployment.contracts.eventHistory,
+    deposit: deployment.contracts.deposit,
+    withdrawal: deployment.contracts.withdrawal,
+    txOrder: deployment.txOrder,
+    settlement: deployment.settlement,
     reserve: deployment.reserve,
   }) as unknown as SDKCore.MidgardValidators;
 
-export const runClaimPayout = async (
+const resolveEventIdHex = async (
   options: ClaimPayoutOptions,
   deps: UserCliDeps,
-): Promise<ClaimPayoutResult> => {
-  const deployment = await loadPayoutDeployment(manifestPathOf(options, deps));
+  hubOraclePolicyId: string,
+): Promise<string> => {
   let eventIdHex = options.withdrawalEventId?.trim().toLowerCase();
   if (!eventIdHex) {
     if (!options.submissionId) {
@@ -129,7 +115,7 @@ export const runClaimPayout = async (
     const dir = recordDirectoryOf(
       { ...options, submissionId: subId },
       deps,
-      deployment.hubOraclePolicyId,
+      hubOraclePolicyId,
       "Withdrawal",
       subId,
     );
@@ -147,187 +133,336 @@ export const runClaimPayout = async (
       `--withdrawal-event-id must be even-length hex CBOR, got ${JSON.stringify(eventIdHex)}.`,
     );
   }
+  return eventIdHex;
+};
 
-  const assetName = midgardBlake2b256([
-    Buffer.from(eventIdHex, "hex"),
-  ]).toString("hex");
-  const payoutUnit = toUnit(deployment.payout.policyId, assetName);
+const loadProofSources = async (
+  options: ClaimPayoutOptions,
+  deps: UserCliDeps,
+  hubOraclePolicyId: string,
+): Promise<ClaimProofSources> => {
+  const hasDa =
+    options.daPayloadFile !== undefined && options.daPayloadFile.trim() !== "";
+  const hasProof =
+    options.proofFile !== undefined && options.proofFile.trim() !== "";
+  if (hasDa && hasProof) {
+    return refuse(
+      "Pass at most one of --da-payload-file or --proof-file (they are mutually exclusive).",
+    );
+  }
+  const hasNode =
+    options.nodeEndpoint !== undefined && options.nodeEndpoint.trim() !== "";
+  if (!hasDa && !hasProof && !hasNode) {
+    return refuse(
+      "Provide a proof source: --node-endpoint <url>, --da-payload-file <path>, or --proof-file <path>.",
+    );
+  }
+  const daPayload = hasDa
+    ? await loadDaPayloadFile(options.daPayloadFile!.trim())
+    : undefined;
+  const proofFile = hasProof
+    ? await loadProofFile(options.proofFile!.trim())
+    : undefined;
+  let node = undefined;
+  if (hasNode && !hasDa && !hasProof) {
+    node = await deps.connectNode(options.nodeEndpoint!.trim());
+    const reported = await node.hubOraclePolicyId();
+    if (reported !== undefined && reported !== hubOraclePolicyId) {
+      return refuse(
+        `--node-endpoint serves hubOraclePolicyId ${reported}, which does not match deployment manifest ${hubOraclePolicyId}.`,
+      );
+    }
+  }
+  return {
+    ...(node === undefined ? {} : { node }),
+    ...(daPayload === undefined ? {} : { daPayload }),
+    ...(proofFile === undefined ? {} : { proofFile }),
+  };
+};
+
+const fetchCoinsPerUtxoByte = async (
+  lucid: LucidEvolution,
+): Promise<bigint> => {
+  const params = await lucid.config().provider?.getProtocolParameters();
+  return BigInt(
+    params?.coinsPerUtxoByte ?? MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte,
+  );
+};
+
+export const runClaimPayout = async (
+  options: ClaimPayoutOptions,
+  deps: UserCliDeps,
+): Promise<ClaimPayoutResult> => {
+  const deployment = await loadPayoutDeployment(manifestPathOf(options, deps));
+  const eventHistory = deployment.contracts.eventHistory;
+  if (!eventHistory) {
+    return refuse("Deployment manifest is missing eventHistory contracts.");
+  }
+  const eventIdHex = await resolveEventIdHex(
+    options,
+    deps,
+    deployment.hubOraclePolicyId,
+  );
+  const sources = await loadProofSources(
+    options,
+    deps,
+    deployment.hubOraclePolicyId,
+  );
   const access = resolveL1Access(options, deps.env, deployment.network);
+  const seedPhrase =
+    options.dryRun === true
+      ? undefined
+      : resolveSeedPhrase(seedSourceOf(options), deps.env);
   const view = await deps.openL1View({
     access,
     network: deployment.network,
     slotConfig: deployment.slotConfig,
+    ...(seedPhrase === undefined ? {} : { seedPhrase }),
   });
   const lucid = view.lucid;
-  if (options.dryRun !== true) {
-    const seedPhrase = resolveSeedPhrase(seedSourceOf(options), deps.env);
-    lucid.selectWallet.fromSeed(seedPhrase);
+  if (access.kind === "kupmios") {
+    const walletAddress =
+      seedPhrase === undefined ? undefined : await lucid.wallet().address();
+    await requireKupoCoverage(deps.fetch, access.kupoUrl, [
+      ...(walletAddress === undefined
+        ? []
+        : [{ role: "wallet address", address: walletAddress }]),
+      {
+        role: "withdrawal history list",
+        address: eventHistory.withdrawal.list.spendingScriptAddress,
+      },
+      {
+        role: "withdrawal retention",
+        address: eventHistory.withdrawal.retention.spendingScriptAddress,
+      },
+      {
+        role: "deposit history list",
+        address: eventHistory.deposit.list.spendingScriptAddress,
+      },
+      {
+        role: "deposit retention",
+        address: eventHistory.deposit.retention.spendingScriptAddress,
+      },
+      {
+        role: "state queue",
+        address: deployment.stateQueue.spendingScriptAddress,
+      },
+      {
+        role: "settlement",
+        address: deployment.settlement.spendingScriptAddress,
+      },
+      {
+        role: "reserve",
+        address: deployment.reserve.spendingScriptAddress,
+      },
+    ]);
   }
 
-  const readPayoutUtxo = async (): Promise<UTxO | undefined> => {
-    const utxos = await lucid.utxosAt(deployment.payout.spendingScriptAddress);
-    return utxos.find((u) => (u.assets[payoutUnit] ?? 0n) === 1n);
-  };
-
-  let payoutUtxo = await readPayoutUtxo();
-  if (!payoutUtxo) {
+  const withdrawalHistory = eventHistory.withdrawal;
+  const withdrawalOrders = await Effect.runPromise(
+    SDKUsers.fetchWithdrawalUTxOsProgram(lucid, {
+      policyId: withdrawalHistory.list.policyId,
+      address: withdrawalHistory.list.spendingScriptAddress,
+      retentionAddress: withdrawalHistory.retention.spendingScriptAddress,
+      inlineLimitBytes: withdrawalHistory.recipe.inlineLimitBytes,
+    }),
+  );
+  const withdrawal = withdrawalOrders.find(
+    (candidate) => candidate.idCbor.toString("hex") === eventIdHex,
+  );
+  if (!withdrawal) {
     return {
       withdrawalEventId: eventIdHex,
-      payoutUnit,
-      phase: "not_initialized",
+      phase: "already_settled",
       dryRun: options.dryRun === true,
-      remainingAssets: {},
-      fundingTxHashes: [],
+      deficitAssets: {},
+      absorbedDepositTxHashes: [],
+      consolidationTxHashes: [],
     };
   }
 
-  const computeRemaining = (utxo: UTxO): Record<string, bigint> => {
-    if (!utxo.datum) {
-      return refuse(
-        `Payout UTxO ${outRefLabel(utxo)} is missing its inline PayoutDatum.`,
-      );
-    }
-    const datum = Data.from(utxo.datum, SDKCore.PayoutDatum);
-    const target = SDKUsers.valueToAssets(datum.l2_value);
-    const current: Assets = {};
-    for (const [unit, qty] of Object.entries(utxo.assets)) {
-      if (unit === payoutUnit) continue;
-      current[unit] = qty;
-    }
-    return subtractAssets(target, current);
-  };
+  const targetAssets = SDKUsers.valueToAssets(
+    withdrawal.event.info.body.l2_value,
+  );
+  const deficit: Assets = SDKUsers.normalizeAssets(
+    SDKUsers.subtractAssets(targetAssets, withdrawal.originalAssets),
+  );
+  const withdrawalOutRef = outRefLabel(withdrawal.utxo);
 
-  let remaining = computeRemaining(payoutUtxo);
-  const remainingStrings = (r: Readonly<Record<string, bigint>>) =>
-    Object.fromEntries(
-      Object.entries(r).map(([unit, qty]) => [unit, qty.toString()]),
-    );
-  if (options.dryRun === true) {
+  const resolvedProof = await resolveWithdrawalProof(eventIdHex, sources);
+  if (!resolvedProof) {
     return {
       withdrawalEventId: eventIdHex,
-      payoutUnit,
-      phase:
-        Object.keys(remaining).length === 0 ? "funded" : "partially_funded",
-      dryRun: true,
-      payoutOutRef: outRefLabel(payoutUtxo),
-      remainingAssets: remainingStrings(remaining),
-      fundingTxHashes: [],
+      phase: "awaiting_finality",
+      dryRun: options.dryRun === true,
+      withdrawalOutRef,
+      deficitAssets: assetsToStrings(deficit),
+      absorbedDepositTxHashes: [],
+      consolidationTxHashes: [],
     };
   }
 
-  const contracts = minimalContractsForPayout(deployment);
-  const [
-    payoutSpendingRef,
-    payoutMintingRef,
-    reserveSpendingRef,
-    reserveWithdrawalRef,
-  ] = await Promise.all([
-    resolveRefScript(lucid, deployment.referenceScriptOutRefs.payoutSpending),
-    resolveRefScript(lucid, deployment.referenceScriptOutRefs.payoutMinting),
-    resolveRefScript(lucid, deployment.referenceScriptOutRefs.reserveSpending),
-    resolveRefScript(
-      lucid,
-      deployment.referenceScriptOutRefs.reserveWithdrawal,
-    ),
-  ]);
-  const referenceScripts = {
-    ...(payoutSpendingRef ? { payoutSpending: payoutSpendingRef } : {}),
-    ...(payoutMintingRef ? { payoutMinting: payoutMintingRef } : {}),
-    ...(reserveSpendingRef ? { reserveSpending: reserveSpendingRef } : {}),
-    ...(reserveWithdrawalRef
-      ? { reserveWithdrawal: reserveWithdrawalRef }
-      : {}),
-  };
+  const settlementFound = await findSettlementUtxoByHeaderHash(
+    lucid,
+    deployment.settlement,
+    resolvedProof.proof.headerHash,
+  );
+  const validity = resolvedProof.proof.validity ?? "WithdrawalIsValid";
+  const validityLabel = formatWithdrawalValidity(validity);
+  if (!settlementFound) {
+    return {
+      withdrawalEventId: eventIdHex,
+      phase: "awaiting_finality",
+      dryRun: options.dryRun === true,
+      withdrawalOutRef,
+      settlementHeaderHash: resolvedProof.proof.headerHash,
+      validity: validityLabel,
+      deficitAssets:
+        validity !== "WithdrawalIsValid" ? {} : assetsToStrings(deficit),
+      absorbedDepositTxHashes: [],
+      consolidationTxHashes: [],
+    };
+  }
 
-  const fundingTxHashes: string[] = [];
-  for (
-    let step = 0;
-    step < 16 && Object.keys(remaining).length > 0;
-    step += 1
-  ) {
+  const validityOverride: InvalidWithdrawalValidity | undefined =
+    validity === "WithdrawalIsValid" ? undefined : validity;
+  const membershipProof = await verifyAndBuildMembershipProof({
+    domain: "WithdrawalsRootDomain",
+    expectedRootHex: settlementFound.datum.withdrawals_root,
+    keyCborHex: eventIdHex,
+    valueCborHex: withdrawalInfoCborWithValidity(
+      withdrawal.infoCbor.toString("hex"),
+      validityOverride,
+    ),
+    phasRoot: resolvedProof.proof.phasRoot,
+    count: resolvedProof.proof.count,
+    proof: resolvedProof.proof.proof,
+    sourceLabel: resolvedProof.label,
+  });
+
+  const contracts = minimalContractsForClaim(deployment);
+
+  if (options.dryRun === true) {
+    if (validityOverride !== undefined) {
+      return {
+        withdrawalEventId: eventIdHex,
+        phase: "ready_refund_invalid",
+        dryRun: true,
+        withdrawalOutRef,
+        settlementHeaderHash: resolvedProof.proof.headerHash,
+        validity: validityLabel,
+        deficitAssets: {},
+        absorbedDepositTxHashes: [],
+        consolidationTxHashes: [],
+      };
+    }
+    const coinsPerUtxoByte = await fetchCoinsPerUtxoByte(lucid);
     const reserveUtxos = await lucid.utxosAt(
       deployment.reserve.spendingScriptAddress,
     );
-    const chosen = selectContributingReserveUtxo(reserveUtxos, remaining);
-    if (!chosen) {
-      return refuse(
-        `Reserve has no spendable UTxO contributing to remaining payout assets: ${JSON.stringify(remainingStrings(remaining))}.`,
-      );
-    }
-    const built = await Effect.runPromise(
-      SDKUsers.buildAddReserveFundsToPayoutTxProgram(lucid, contracts, {
-        payoutInput: payoutUtxo,
-        reserveInput: chosen,
-        referenceScripts,
-      }),
+    const selection = SDKUsers.selectReserveFundingInputs(
+      reserveUtxos,
+      deficit,
+      coinsPerUtxoByte,
     );
-    const signed = await built.tx.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await lucid.awaitTx(txHash);
-    fundingTxHashes.push(txHash);
-    payoutUtxo = await readPayoutUtxo();
-    if (!payoutUtxo) {
-      return {
-        withdrawalEventId: eventIdHex,
-        payoutUnit,
-        phase: "concluded",
-        dryRun: false,
-        remainingAssets: {},
-        fundingTxHashes,
-      };
-    }
-    remaining = computeRemaining(payoutUtxo);
-  }
-
-  if (Object.keys(remaining).length > 0) {
     return {
       withdrawalEventId: eventIdHex,
-      payoutUnit,
-      phase: "partially_funded",
-      dryRun: false,
-      payoutOutRef: outRefLabel(payoutUtxo),
-      remainingAssets: remainingStrings(remaining),
-      fundingTxHashes,
+      phase:
+        selection.ok || selection.reason === "needs_consolidation"
+          ? "ready_direct_settle"
+          : "needs_reserve_liquidity",
+      dryRun: true,
+      withdrawalOutRef,
+      settlementHeaderHash: resolvedProof.proof.headerHash,
+      validity: validityLabel,
+      deficitAssets: assetsToStrings(deficit),
+      ...(selection.ok === false && selection.reason === "insufficient_assets"
+        ? { missingReserveAssets: assetsToStrings(selection.missingAssets) }
+        : {}),
+      absorbedDepositTxHashes: [],
+      consolidationTxHashes: [],
     };
   }
 
-  const concludeBuilt = await Effect.runPromise(
-    SDKUsers.buildConcludePayoutTxProgram(lucid, contracts, {
-      payoutInput: payoutUtxo,
-      referenceScripts,
-    }),
-  );
-  const concludeSigned = await concludeBuilt.tx.sign.withWallet().complete();
-  const concludeTxHash = await concludeSigned.submit();
-  await lucid.awaitTx(concludeTxHash);
+  const refs = await resolveClaimReferenceScripts(lucid, deployment);
+  const prep =
+    validityOverride !== undefined
+      ? { absorbedDepositTxHashes: [], consolidationTxHashes: [] }
+      : await ensureReserveReadyForDeficit({
+          lucid,
+          deployment,
+          eventHistory,
+          contracts,
+          deficit,
+          coinsPerUtxoByte: await fetchCoinsPerUtxoByte(lucid),
+          now: deps.now,
+          sources,
+          refs,
+        });
+  const settleTxHash = await submitWithdrawalSettlementTx({
+    lucid,
+    contracts,
+    withdrawal,
+    settlementRefInput: settlementFound.utxo,
+    membershipProof,
+    nowMs: deps.now(),
+    ...(validityOverride === undefined ? {} : { validityOverride }),
+    withdrawalRefs: refs.withdrawalRefs,
+  });
+
   return {
     withdrawalEventId: eventIdHex,
-    payoutUnit,
-    phase: "concluded",
+    phase: validityOverride !== undefined ? "refunded" : "settled",
     dryRun: false,
-    payoutOutRef: outRefLabel(payoutUtxo),
-    remainingAssets: {},
-    fundingTxHashes,
-    concludeTxHash,
+    withdrawalOutRef,
+    settlementHeaderHash: resolvedProof.proof.headerHash,
+    validity: validityLabel,
+    deficitAssets:
+      validityOverride !== undefined ? {} : assetsToStrings(deficit),
+    absorbedDepositTxHashes: prep.absorbedDepositTxHashes,
+    consolidationTxHashes: prep.consolidationTxHashes,
+    settleTxHash,
   };
 };
 
 export const formatClaimPayout = (result: ClaimPayoutResult): string => {
   const lines = [
     `withdrawal event: ${result.withdrawalEventId}`,
-    `payout unit: ${result.payoutUnit}`,
     `phase: ${result.phase}${result.dryRun ? " (dry-run)" : ""}`,
   ];
-  if (result.payoutOutRef) lines.push(`payout outRef: ${result.payoutOutRef}`);
-  if (result.fundingTxHashes.length > 0) {
-    lines.push(`funding txs: ${result.fundingTxHashes.join(", ")}`);
+  if (result.withdrawalOutRef) {
+    lines.push(`withdrawal outRef: ${result.withdrawalOutRef}`);
   }
-  if (result.concludeTxHash) {
-    lines.push(`conclude tx: ${result.concludeTxHash}`);
+  if (result.settlementHeaderHash) {
+    lines.push(`settlement block: ${result.settlementHeaderHash}`);
   }
-  const rem = Object.entries(result.remainingAssets);
-  if (rem.length > 0) {
-    lines.push(`remaining: ${rem.map(([u, q]) => `${q} ${u}`).join(", ")}`);
+  if (result.validity) {
+    lines.push(`validity: ${result.validity}`);
+  }
+  const deficitEntries = Object.entries(result.deficitAssets);
+  if (deficitEntries.length > 0) {
+    lines.push(
+      `reserve deficit: ${deficitEntries.map(([u, q]) => `${q} ${u}`).join(", ")}`,
+    );
+  }
+  const missingEntries = Object.entries(result.missingReserveAssets ?? {});
+  if (missingEntries.length > 0) {
+    lines.push(
+      `missing reserve assets: ${missingEntries.map(([u, q]) => `${q} ${u}`).join(", ")}`,
+    );
+  }
+  if (result.absorbedDepositTxHashes.length > 0) {
+    lines.push(
+      `absorbed deposit txs: ${result.absorbedDepositTxHashes.join(", ")}`,
+    );
+  }
+  if (result.consolidationTxHashes.length > 0) {
+    lines.push(
+      `reserve consolidation txs: ${result.consolidationTxHashes.join(", ")}`,
+    );
+  }
+  if (result.settleTxHash) {
+    lines.push(`settle tx: ${result.settleTxHash}`);
   }
   return `${lines.join("\n")}\n`;
 };

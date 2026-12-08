@@ -23,7 +23,9 @@ command line, the file record and the provider setup.
 midgard-user deposit  [--submission-id ID] --l2-address ADDR --lovelace N [options]
 midgard-user withdraw [--submission-id ID] --l2-out-ref TXHASH#INDEX|--select-lovelace N|--all \
                       --l1-address ADDR --node-endpoint URL [options]
-midgard-user claim-payout (--submission-id ID | --withdrawal-event-id HEX) SEED [--dry-run]
+midgard-user claim-payout (--submission-id ID | --withdrawal-event-id HEX) \
+                          (--node-endpoint URL | --da-payload-file PATH | --proof-file PATH) \
+                          SEED [--dry-run] [--json]
 midgard-user status   (--submission-id ID --kind deposit|withdrawal | --list) [options]
 midgard-user config   init|show [options]
 midgard-user address  (--manifest PATH | --network NETWORK) SEED [--json]
@@ -39,11 +41,25 @@ signs and submits an ordinary L2 transfer (`--asset` adds native assets;
 `--submit-endpoint` names another `/submit`), and with `--wait` polls
 `/tx-status` until the node accepts or commits it. These three keep no record.
 
-`claim-payout` funds an initialized withdrawal payout from the reserve and
-concludes it, for anyone, without the operator's database. It takes the
-withdrawal's `--submission-id` (the event id comes from the local record) or
-`--withdrawal-event-id`; `--dry-run` prints the payout's phase and the funding
-still owed without submitting.
+`claim-payout` permissionlessly settles a finalized L1 withdrawal order in a
+single atomic L1 transaction (or refunds an invalid withdrawal), with zero
+sequencer dependency. It takes `--submission-id` (reading the event id from the
+local record) or `--withdrawal-event-id`, plus a proof source:
+
+- `--node-endpoint <url>`: fetches counted-MPF membership proofs from any
+  `mg-node` (`GET /withdrawal-status`, `GET /deposit-status`);
+- `--da-payload-file <path>`: computes counted-MPF proofs 100% offline from a
+  raw DA block payload CBOR file (zero `mg-node` required);
+- `--proof-file <path>`: loads a standalone JSON proof file (zero `mg-node`
+  required).
+
+Every proof is cryptographically verified locally against the on-chain
+`SettlementDatum.{withdrawals_root,deposits_root}` before any transaction is
+built or signed. If the reserve lacks required assets or is fragmented,
+`claim-payout` automatically absorbs confirmed deposits or consolidates reserve
+UTxOs before submitting the atomic direct-settlement transaction. `--dry-run`
+verifies the proof and reports readiness and any reserve deficit without
+submitting.
 
 `config init` saves non-secret defaults (manifest, L1 provider, node endpoint,
 record directory and where the seed phrase is kept) to

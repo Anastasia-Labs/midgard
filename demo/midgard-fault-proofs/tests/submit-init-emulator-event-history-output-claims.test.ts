@@ -12,12 +12,13 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { SettlementDatum } from "@al-ft/midgard-sdk/state-queue";
 import {
+  type EventHistoryBatchAction,
   EventHistoryNode,
   EventHistoryObserve,
   type EventHistoryOperation,
   type EventHistoryPayload,
+  EventHistoryRetirementArgs,
   eventHistoryRetirementOperation,
-  EventHistoryRetirementWitness,
 } from "@al-ft/midgard-sdk/users";
 import {
   Constr,
@@ -326,33 +327,67 @@ const retireBoth = async (
     const a = h.applied[i]!;
     const predecessor = predecessors[i]!;
     const order = orders[i]!;
-    const witnessFor = (
-      ctx: RedeemerContext,
-    ): EventHistoryRetirementWitness => ({
-      predecessor_input_index: inputAt(ctx, predecessor),
-      order_input_index: inputAt(ctx, order),
-      predecessor_output_index: BigInt(i),
-      funds_output_index:
-        attack === "shared-funds" && i === 1 ? 2n : BigInt(2 + i),
-      structural_refund_output_index:
-        i === 0 ? (attack === "structural-payment-reuse" ? 2n : 4n) : null,
-      confirmed_reference_index: referenceAt(ctx, authority.confirmed),
-      settlement_reference_index: referenceAt(ctx, authority.settlement),
-      external_reference_index: null,
-      membership: authority.memberships[i]!,
-      purpose:
-        i === 0
-          ? "AbsorbDeposit"
-          : {
-              RefundInvalidWithdrawal: {
-                validity: "IncorrectWithdrawalSignature",
+    const actionFor = (ctx: RedeemerContext): EventHistoryBatchAction => {
+      const segments = [
+        {
+          predecessor_input_index: inputAt(ctx, predecessor),
+          predecessor_output_index: BigInt(i),
+          removed_input_indices: [inputAt(ctx, order)],
+        },
+      ];
+      if (i === 0) {
+        return {
+          AbsorbDeposits: {
+            confirmed_reference_index: referenceAt(ctx, authority.confirmed),
+            segments,
+            items: [
+              {
+                settlement_reference_index: referenceAt(
+                  ctx,
+                  authority.settlement,
+                ),
+                external_reference_index: null,
+                structural_refund_output_index:
+                  attack === "structural-payment-reuse" ? 2n : 4n,
+                membership: authority.memberships[i]!,
+              },
+            ],
+            consolidated_reserve_output_index: 2n,
+          },
+        };
+      }
+      return {
+        SettleWithdrawals: {
+          confirmed_reference_index: referenceAt(ctx, authority.confirmed),
+          segments,
+          items: [
+            {
+              funds_output_index: attack === "shared-funds" ? 2n : 3n,
+              settlement_reference_index: referenceAt(
+                ctx,
+                authority.settlement,
+              ),
+              external_reference_index: null,
+              membership: authority.memberships[i]!,
+              purpose: {
+                RefundInvalid: {
+                  validity: "IncorrectWithdrawalSignature",
+                },
               },
             },
-    });
+          ],
+        },
+      };
+    };
     const operationFor = (ctx: RedeemerContext) => {
-      const operation = eventHistoryRetirementOperation(witnessFor(ctx));
-      if (attack === "declared-subset" && i === 0 && "RetireOrder" in operation)
-        operation.RetireOrder.structural_refund_output_index = null;
+      const operation = eventHistoryRetirementOperation(actionFor(ctx));
+      if (
+        attack === "declared-subset" &&
+        i === 0 &&
+        "RetireOrders" in operation
+      ) {
+        operation.RetireOrders.structural_refund_output_indices = [];
+      }
       return operation;
     };
     tx = tx
@@ -372,10 +407,11 @@ const retireBoth = async (
       )
       .withdraw(a.retirement.rewardAddress, 0n, (ctx) =>
         Data.to(
-          new Constr(0, [
-            referenceAt(ctx, h.hub),
-            Data.from(Data.to(witnessFor(ctx), EventHistoryRetirementWitness)),
-          ]),
+          {
+            hub_reference_index: referenceAt(ctx, h.hub),
+            action: actionFor(ctx),
+          },
+          EventHistoryRetirementArgs,
         ),
       )
       .pay.ToContract(

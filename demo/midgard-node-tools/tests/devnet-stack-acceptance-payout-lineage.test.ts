@@ -9,20 +9,14 @@ import {
   target,
 } from "./devnet-stack-acceptance-payout.fixtures.js";
 
-it("follows actual CBOR Order, initialize, unordered multiple funds and exact conclude", () => {
+it("follows actual CBOR Order and single atomic direct-settlement transaction", () => {
   const fixture = payoutFixture();
   const proof = verifyAcceptancePayoutLineage(fixture, config);
   expect(proof.order.txHash).toBe(fixture.record.txHash);
-  expect(proof.beneficiary.txHash).not.toBe(fixture.record.txHash);
+  expect(proof.beneficiary.txHash).toBe(fixture.settlement.observed.txHash);
   expect(proof.beneficiary.outputIndex).toBe(1);
   expect(proof.assets).toEqual(target);
-  expect(proof.lineage.map((item) => item.phase)).toEqual([
-    "order",
-    "initialize",
-    "fund",
-    "fund",
-    "conclude",
-  ]);
+  expect(proof.lineage.map((item) => item.phase)).toEqual(["order", "settle"]);
 });
 it.each([false, true])(
   "verifies %s external payload using its exact committed retained datum",
@@ -51,10 +45,10 @@ it.each([
   ["wrongAddress", /beneficiary address/],
   ["wrongValue", /full value/],
   ["extraAsset", /full value/],
-  ["wrongMintIndex", /mint does not bind exact Order/],
-  ["wrongFundIndex", /fund output/],
-  ["wrongBurnIndex", /burn exact NFT/],
-  ["wrongEvent", /mint exact sole payout/],
+  ["wrongOrderInputIndex", /bind exact Order input/],
+  ["wrongOutputIndex", /beneficiary address/],
+  ["wrongBurn", /burn exact withdrawal Order NFT/],
+  ["refundPurpose", /purpose is not DirectPayout/],
 ] as const)("refuses %s at its exact lineage check", (option, reason) => {
   expect(() =>
     verifyAcceptancePayoutLineage(payoutFixture({ [option]: true }), config),
@@ -97,7 +91,7 @@ it("rejects canonical depth, byte bound and missing source bytes independently",
     ),
   ).toThrow(/missing, malformed/);
 });
-it("refuses receipt hash substitution and a different original Order journal hash", () => {
+it("refuses hash substitution and a different original Order journal hash", () => {
   const input = payoutFixture();
   expect(() =>
     verifyAcceptancePayoutLineage(
@@ -118,37 +112,18 @@ it("refuses receipt hash substitution and a different original Order journal has
     ),
   ).toThrow(/original Order/);
 });
-it("refuses a signed journal from another body despite valid source bytes", () => {
-  const input = payoutFixture();
-  const rows = [...input.settlements];
-  rows[0] = { ...rows[0]!, signedCbor: input.order.observed.transactionCbor! };
-  expect(() =>
-    verifyAcceptancePayoutLineage({ ...input, settlements: rows }, config),
-  ).toThrow(/hash to observed/);
-});
-it("rejects duplicate, incomplete and excessive settlement candidates", () => {
+it("rejects duplicate settlement tx and excessive lineage bounds", () => {
   const input = payoutFixture();
   expect(() =>
     verifyAcceptancePayoutLineage(
-      { ...input, settlements: [...input.settlements, input.settlements[0]!] },
+      { ...input, settlement: input.order },
       config,
     ),
   ).toThrow(/duplicate canonical/);
   expect(() =>
-    verifyAcceptancePayoutLineage(
-      {
-        ...input,
-        settlements: input.settlements.filter(
-          (row) => row.phase !== "conclude",
-        ),
-      },
-      config,
-    ),
-  ).toThrow(/missing canonical conclude/);
-  expect(() =>
     verifyAcceptancePayoutLineage(input, {
       ...config,
-      maxLineageTransactions: 2,
+      maxLineageTransactions: 1,
     }),
   ).toThrow(/explicit transaction bound/);
 });
@@ -166,13 +141,4 @@ it("rejects wrong intent identity, L2 outref, beneficiary and full value", () =>
         config,
       ),
     ).toThrow();
-});
-it("does not accept the fee output index from a corrupt receipt", () => {
-  const input = payoutFixture();
-  const rows = input.settlements.map((row) =>
-    row.phase === "conclude" ? { ...row, requiredOutputs: [0] } : row,
-  );
-  expect(() =>
-    verifyAcceptancePayoutLineage({ ...input, settlements: rows }, config),
-  ).toThrow(/input\/output\/journal index/);
 });

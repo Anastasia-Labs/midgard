@@ -4,7 +4,11 @@
  * output (or every output at the wallet's address), and the status of the
  * transaction that produced it.
  */
-import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
+import {
+  type MidgardDepositStatus,
+  MidgardNodeProvider,
+  type MidgardWithdrawalStatus,
+} from "@al-ft/lucid-midgard";
 import { type Assets, type OutRef } from "@lucid-evolution/lucid";
 
 export type UserNodeUtxo = {
@@ -25,6 +29,14 @@ export type UserNode = {
   readonly bridgedPolicies?: (
     l2PolicyIds: readonly string[],
   ) => Promise<Readonly<Record<string, string>>>;
+  /** Looks up withdrawal inclusion status and counted-MPF membership proof. */
+  readonly withdrawalStatus?: (
+    eventIdHex: string,
+  ) => Promise<MidgardWithdrawalStatus | undefined>;
+  /** Looks up deposit inclusion status and counted-MPF membership proof. */
+  readonly depositStatus?: (
+    eventIdHex: string,
+  ) => Promise<MidgardDepositStatus | undefined>;
 };
 
 export const connectMidgardNode = async (
@@ -55,5 +67,8 @@ export const connectMidgardNode = async (
     txStatus: async (txHash) => (await provider.getTxStatus(txHash)).kind,
     bridgedPolicies: async (l2PolicyIds) =>
       provider.getBridgedPolicies(l2PolicyIds),
+    withdrawalStatus: async (eventIdHex) =>
+      provider.getWithdrawalStatus(eventIdHex),
+    depositStatus: async (eventIdHex) => provider.getDepositStatus(eventIdHex),
   };
 };

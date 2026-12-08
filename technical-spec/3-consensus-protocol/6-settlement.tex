@@ -9,8 +9,8 @@ The settlement contract tracks deposit events, withdrawal orders, and forced L2 
 Each settlement utxo is created whenever a block merges into the confirmed state and includes any deposits, withdrawals, or transaction orders.
 The settlement contains the block's deposits root hash, withdrawals root hash, the forced-transactions root hash for orders, and the normal-transactions root hash.
 Users must reference a settlement utxo to process its confirmed deposits, withdrawals, or transaction orders.
-For deposits, processed means the deposit utxo has been spent into the reserve.
-For valid withdrawals, processed means the withdrawal order utxo has been spent into an authenticated payout accumulator; the later reserve-funding and payout-completion lifecycle is tracked by the payout NFT and payout validator.
+For deposits, processed means the deposit utxo has been absorbed into the reserve (individually or in a batched \code{AbsorbDeposits} transaction).
+For valid withdrawals, processed means the withdrawal order utxo has been retired via \code{SettleWithdrawals} (\code{DirectPayout}), atomically paying \code{l2\_value} to \code{(l1\_address, l1\_datum)} while drawing any deficit directly from the reserve through \code{reserve\_observer}.
 For invalid withdrawals, processed means the withdrawal order utxo has been refunded according to its refund address and datum.
 For transaction orders, processed means the transaction order utxo has been spent through its confirmed settlement path.
 

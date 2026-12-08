@@ -1,8 +1,8 @@
 /**
- * The node predicates of the families that settle events or move the
- * node's own funds and certificates: payouts, reference-script publication,
- * sweep and funding, and stake registrations. Each reads the follower's
- * facts in the predicate's store transaction (`Read`).
+ * The node predicates of the families that move the node's own funds and
+ * certificates: reference-script publication, sweep and funding, and stake
+ * registrations. Each reads the follower's facts in the predicate's store
+ * transaction (`Read`).
  */
 import {
   credentialsRegisteredBy,
@@ -12,46 +12,12 @@ import {
   type OutputSummary,
   readIntentIn,
 } from "@al-ft/midgard-l1-follower";
-import { eventKeyOfId } from "@al-ft/midgard-l1-follower/events";
 
 import {
-  allInputsLive,
   count,
   keyRest,
   type Read,
 } from "./l1-follower.intent-predicates.read.js";
-
-/**
- * Settlement and reserve payouts; the content reference is the settled
- * event's id CBOR. Absorb and initialize retire the list event, so the
- * event must still be listed (its admission identity in the key set) and
- * not retired. Fund and conclude spend the payout the initialize created
- * (the event is retired by then): every input must still be a live fact,
- * so no other transaction settled the payout. Key: `...:<step>`.
- */
-export const payout = async (read: Read): Promise<boolean> => {
-  const step = read.state.intent.workflowKey.split(":").at(-1);
-  const eventId = read.state.intent.contentRef;
-  if (eventId === null) throw new Error("a payout intent names no event");
-  if (step === "absorb" || step === "absorb_deposit" || step === "initialize")
-    return (
-      (await count(
-        read.tx,
-        `SELECT count(*) AS n FROM node_l1_events e JOIN l1_event_keys k
-          ON k.kind = e.kind AND k.key = e.event_key
-          WHERE e.kind = ? AND e.event_key = ? AND e.event_id = ?
-            AND e.retired_slot IS NULL`,
-        [
-          step === "initialize" ? "withdrawal" : "deposit",
-          eventKeyOfId(eventId),
-          eventId,
-        ],
-      )) > 0
-    );
-  if (step !== "fund" && step !== "add_funds" && step !== "conclude")
-    throw new Error(`unknown payout step ${step ?? ""}`);
-  return allInputsLive(read);
-};
 
 /** The intent's own journaled transaction bytes. */
 const ownTxCbor = async (read: Read): Promise<Buffer> => {

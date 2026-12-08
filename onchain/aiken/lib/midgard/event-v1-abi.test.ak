@@ -7,7 +7,6 @@ use midgard/operator_directory
 use midgard/operator_directory/active_operators as active
 use midgard/operator_directory/registered_operators as registered
 use midgard/operator_directory/retired_operators as retired
-use midgard/payout
 use midgard/rejection_reason_v1
 use midgard/reserve
 use midgard/settlement
@@ -165,55 +164,18 @@ test canonical_event_reserve_and_payout_v1_typescript_abi_vectors() {
       },
     ) == #"d8799f010203040506d8799fd8798058203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444440141aa41bb80ffd87980ff",
     cbor.serialise(
-      reserve.Spend {
-        reserve_input_index: 1,
-        payout_input_index: 2,
-        payout_spend_redeemer_index: 3,
-        hub_ref_input_index: 4,
+      reserve.DirectWithdrawal {
+        hub_ref_input_index: 1,
+        authorized_deficit: [],
+        reserve_output_indices: [0, 2],
       },
-    ) == #"d8799f01020304ff",
+    ) == #"d8799f01a09f0002ffff",
     cbor.serialise(
-      payout.Datum {
-        l2_value: [],
-        l1_address: sample_address(),
-        l1_datum: NoDatum,
+      reserve.ConsolidateReserve {
+        hub_ref_input_index: 1,
+        reserve_output_indices: [0],
       },
-    ) == #"d8799fa0d8799fd87a9f581c11111111111111111111111111111111111111111111111111111111ffd87a80ffd87980ff",
-    cbor.serialise(
-      payout.AddFunds {
-        payout_input_index: 1,
-        payout_output_index: 2,
-        reserve_input_index: 3,
-        reserve_change_output_index: Some(4),
-        reserve_spend_redeemer_index: 5,
-        payout_spend_redeemer_index: 6,
-        hub_ref_input_index: 7,
-      },
-    ) == #"d8799f010203d8799f04ff050607ff",
-    cbor.serialise(
-      payout.ConcludeWithdrawal {
-        payout_input_index: 1,
-        l1_output_index: 2,
-        burn_redeemer_index: 3,
-        hub_ref_input_index: 4,
-      },
-    ) == #"d87a9f01020304ff",
-    cbor.serialise(
-      payout.MintPayout {
-        withdrawal_utxo_out_ref: output_reference(),
-        withdrawal_input_index: 1,
-        retirement_withdraw_redeemer_index: 2,
-        hub_ref_input_index: 3,
-      },
-    ) == #"d8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333301ff010203ff",
-    cbor.serialise(
-      payout.BurnPayout {
-        payout_input_index: 1,
-        payout_asset_name: #"aa",
-        payout_spend_redeemer_index: 2,
-        hub_ref_input_index: 3,
-      },
-    ) == #"d87a9f0141aa0203ff",
+    ) == #"d87a9f019f00ffff",
   }
 }
 
@@ -541,9 +503,9 @@ test event_v1_rejects_a_wrong_deposit_datum_arity() fail {
 }
 
 test event_v1_rejects_a_decorative_reserve_version_field() fail {
-  let source = #"d8799f0102030400ff"
+  let source = #"d8799f01a09f00ff00ff"
   expect Some(data) = cbor.deserialise(source)
-  expect decoded: reserve.SpendRedeemer = data
+  expect decoded: reserve.ObserverRedeemer = data
   cbor.serialise(decoded) == source
 }
 

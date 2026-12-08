@@ -32,8 +32,8 @@ import {
   eventOrder,
   EVENTS_CONFIG,
   listOf,
+  retirementAction,
   retirementTx,
-  retirementWitness,
 } from "./helpers/l1-events-chain.js";
 import {
   ChainDriver,
@@ -153,8 +153,8 @@ describe.each(["sqlite", "postgres"] as const)(
         observerRedeemerIndex: 1,
         txHash: retiredBy!.toString("hex"),
         witnessCbor: Data.to(
-          retirementWitness("absorbed"),
-          SDKUsers.EventHistoryRetirementWitness,
+          retirementAction("absorbed"),
+          SDKUsers.EventHistoryBatchAction,
         ),
       });
       expect(retired.location.txHash.equals(moved!)).toBe(true);

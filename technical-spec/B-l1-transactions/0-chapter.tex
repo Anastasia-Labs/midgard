@@ -448,115 +448,44 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-absorb-deposit}
 \end{figure}
 
-Absorb a confirmed deposit into Midgard reserves via a transaction that (\cref{fig:tx-absorb-deposit}):
+Absorb 1..N confirmed deposits across arbitrary sorted segments into Midgard reserves via a single atomic transaction (\cref{fig:tx-absorb-deposit}):
 \begin{enumerate}
-  \item Spends a deposit and burns its deposit NFT.
-  \item Produces an output at the reserve address containing the complete deposit input value minus its NFT, with no datum or reference script.
-  \item De-registers the staking credential witnessing the deposit.
-  \item References a settlement utxo that includes the deposit to prove that it has been confirmed.
+  \item Spends the deposit order utxo(s) and their segment predecessor(s), burning the retired deposit NFTs and stitching predecessor links.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and the settlement utxo(s) containing each deposit's counted-MPF membership proof in \code{deposits\_root}.
+  \item Produces one consolidated datumless, scriptless output at \code{reserve\_addr} containing the exact sum of all retired deposits' net \code{original\_assets} (with any positive \code{structural\_lovelace} refunded to its recorded \code{structural\_refund\_key}).
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
-  \item Transfer to Reserve of the deposit spending validator (\cref{h:deposit-spending-validator}).
-  \item Burn Deposit NFT of the deposit minting policy (\cref{h:deposit-minting-policy}).
-  \item Mint or Burn of the witness staking script (\cref{h:witness-staking-script}).
+  \item \code{AbsorbDeposits} of the deposit history retirement observer (\cref{h:deposit-spending-validator}).
+  \item \code{RetireOrders} of the deposit history observer (\cref{h:deposit-minting-policy}).
 \end{itemize}
 
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/K-init-payout-accumulator.pdf}}
-\end{center}
-\caption[Initialize payout accumulator]{Transform a confirmed withdrawal order into a payout accumulator.}
-\label{fig:tx-initialize-payout-accumulator}
-\end{figure}
-
-Transform a confirmed withdrawal into a payout accumulator via a transaction that (\cref{fig:tx-initialize-payout-accumulator}):
+\paragraph{Settle withdrawals (direct 1-tx payout and invalid refund).}
+Retire 1..N confirmed withdrawal orders across arbitrary sorted segments in a single atomic transaction:
 \begin{enumerate}
-  \item Spends the withdrawal order and burns its NFT.
-  \item Mints its payout NFT and produces a payout accumulator with \code{l2\_value}, \code{l1\_address}, and \code{l1\_datum} datum fields matching those of the withdrawal order.
-  \item The payout accumulator's initial value, excluding the payout NFT, must not exceed \code{l2\_value} for any asset.
-  \item De-registers the staking credential witnessing the withdrawal order.
-  \item References a settlement utxo that includes the withdrawal (marked as valid) to prove that it has been confirmed.
+  \item Spends the withdrawal order utxo(s) and their segment predecessor(s), burning the retired withdrawal NFTs and stitching predecessor links.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and the settlement utxo(s) containing each withdrawal's counted-MPF membership proof in \code{withdrawals\_root}.
+  \item For each valid withdrawal (\code{DirectPayout}), produces a beneficiary output paying exact \code{l2\_value} to \code{(l1\_address, l1\_datum)} with no reference script.
+  \item For each invalid withdrawal (\code{RefundInvalid}), produces a refund output paying exact \code{original\_assets} to \code{(refund\_address, refund\_datum)} with no reference script.
+  \item When total reserve deficit across valid items is non-zero, spends 1..K datumless, scriptless reserve utxos via \code{reserve\_observer} (\code{DirectWithdrawal}), returning all remaining reserve liquidity to datumless, scriptless reserve output(s) at \code{reserve\_addr}.
+  \item Pays transaction fees from non-reserve, non-order inputs.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
-  \item Mint Payout of the payout accumulator minting policy (\cref{h:payout-minting-policy}).
-  \item Initialize Payout of the withdrawal order spending validator (\cref{h:withdrawal-order-spending-validator}).
-  \item Burn Withdrawal NFT of the withdrawal order minting policy (\cref{h:withdrawal-order-minting-policy}).
-  \item Burn or Mint of the witness staking script (\cref{h:witness-staking-script}).
+  \item \code{SettleWithdrawals} of the withdrawal history retirement observer (\cref{h:withdrawal-order-spending-validator}).
+  \item \code{DirectWithdrawal} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and the withdraw-zero guard of \code{reserve.spend} (\cref{h:reserve-spending-validator}) whenever total deficit is non-zero.
 \end{itemize}
 
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/L-refund-invalid-withdrawal.pdf}}
-\end{center}
-\caption[Refund invalid withdrawal]{Send back the min ADA in a confirmed invalid withdrawal order utxo to the refund address.}
-\label{fig:tx-refund-invalid-withdrawal}
-\end{figure}
-
-Refund a confirmed invalid withdrawal to its refund address (\cref{fig:tx-refund-invalid-withdrawal}):
+\paragraph{Consolidate reserve.}
+Permissionlessly compact fragmented reserve utxos ($1 \le M < N$) or split an over-packed multi-asset reserve utxo ($N = 1 \to M = 2$ when \code{Value} CBOR $> 2{,}400$ bytes):
 \begin{enumerate}
-  \item Spends the withdrawal order and burns its NFT.
-  \item Reproduces the utxo at \code{refund\_address}, with \code{refund\_datum} attached to it.
-  \item De-registers the staking credential witnessing the withdrawal order.
-  \item References a settlement utxo that includes the withdrawal (marked as invalid) to prove that it has been confirmed.
+  \item Spends $N$ datumless, scriptless reserve utxos from \code{reserve\_addr} and produces $M$ datumless, scriptless reserve outputs at \code{reserve\_addr} with \code{reserve\_out >= reserve\_in} per asset.
+  \item Mints or burns zero tokens and pays transaction fees from non-reserve inputs.
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Refund of the withdrawal order spending validator (\cref{h:withdrawal-order-spending-validator}).
-  \item Burn Withdrawal NFT of the withdrawal order minting policy (\cref{h:withdrawal-order-minting-policy}).
-  \item Burn or Mint of the witness staking script (\cref{h:witness-staking-script}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/M-collect-reserve-funds.pdf}}
-\end{center}
-\caption[Collect reserve funds]{Collect funds from Midgard reserves into a payout accumulator.}
-\label{fig:tx-collect-reserve-funds}
-\end{figure}
-
-Collect funds from Midgard reserves into a payout accumulator via a transaction that (\cref{fig:tx-collect-reserve-funds}):
-\begin{enumerate}
-  \item Spends a payout accumulator.
-  \item Spends a reserve utxo.
-  \item Produces a payout accumulator output at \code{payout\_addr} with the same payout NFT and exact same payout datum.
-  \item The payout output combines the payout input value, excluding the payout NFT, with the portion of the reserve input needed to approach the payout datum's \code{l2\_value}, without exceeding it for any asset.
-  \item Produces a datumless reserve utxo with no reference script if needed to hold the exact remainder of the reserve input.
-  \item Pays transaction fees from non-reserve, non-payout inputs.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Collect Reserve Funds of the payout accumulator spending validator (\cref{h:payout-spending-validator})
-  \item The sole redeemer of the reserve spending validator (\cref{h:reserve-spending-validator}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/N-complete-payout.pdf}}
-\end{center}
-\caption[Conclude payout]{Conclude a payout from Midgard.}
-\label{fig:tx-conclude-payout}
-\end{figure}
-
-Conclude a payout from Midgard via a transaction that (\cref{fig:tx-conclude-payout}):
-\begin{enumerate}
-  \item Spends a payout accumulator with funds exactly matching the amount defined in its \code{l2\_value} datum field, excluding the payout NFT.
-  \item Produces an output at the address and datum defined by the payout accumulator's \code{l1\_address} and \code{l1\_datum} datum fields.
-  \item The produced output's value exactly matches the payout accumulator's \code{l2\_value}.
-  \item Burns the payout NFT and produces no continuing payout accumulator for the same payout.
-  \item Pays transaction fees from non-reserve, non-payout inputs.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Complete Payout of the payout accumulator spending validator (\cref{h:payout-spending-validator}).
-  \item Burn of the payout accumulator minting policy (\cref{h:payout-minting-policy}).
-\end{itemize}
+Correctness is jointly enforced by \code{ConsolidateReserve} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and \code{reserve.spend} (\cref{h:reserve-spending-validator}).
 
 \section{Fraud proofs}%
 \label{h:midgard-l1-tx-fraud-proofs}%

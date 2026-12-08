@@ -365,7 +365,12 @@ describe("journey accounting", () => {
         unconfirmedSubmittedBlockTxHash: null,
       },
       pendingBlockFinalizations: { oldestActive: null },
-      settlement: { unfinishedJobs: "0", failingJobs: [] },
+      settlement: {
+        state: "waiting",
+        inFlightTxs: "0",
+        readyWithdrawals: "0",
+        readyDeposits: "0",
+      },
     };
     expect(drained(idle)).toBe(true);
     expect(
@@ -380,7 +385,7 @@ describe("journey accounting", () => {
     expect(
       drained({
         ...idle,
-        settlement: { unfinishedJobs: "1", failingJobs: [] },
+        settlement: { ...idle.settlement, inFlightTxs: "1" },
       }),
     ).toBe(false);
     expect(drained({})).toBe(false);
@@ -390,7 +395,7 @@ describe("journey accounting", () => {
 describe("nodeEnvironment", () => {
   it("points every node command at this run's deployment run state", () => {
     const layout = makeLayout(scratch());
-    const run: RunEnv = {
+    const run = {
       runId: "t",
       composeProject: "p",
       networkMagic: 42,
@@ -403,39 +408,36 @@ describe("nodeEnvironment", () => {
       cardanoImage: "c",
       postgresImage: "pg",
       portOffset: 0,
-    };
+    } as RunEnv;
     const identities = {
       schemaVersion: "midgard-devnet-identities-v1",
-      seeds: Object.fromEntries(
-        WALLET_ROLES.map((role) => [role, `seed-${role}`]),
-      ),
+      seeds: Object.fromEntries(WALLET_ROLES.map((r) => [r, `seed-${r}`])),
       libp2p: Object.fromEntries(
         LIBP2P_IDENTITIES.map((id) => [id, "00".repeat(32)]),
       ),
       adminApiKey: "k",
       publicReaderPassword: "r",
     } as Identities;
-    const artifacts = {
-      nativeOwnerBinary: "/bin/o",
-      nativeOwnerSha256: "h",
-      transportBinary: "/bin/c",
+    const base = {
+      layout,
+      run,
+      identities,
+      artifacts: {
+        nativeOwnerBinary: "/bin/o",
+        nativeOwnerSha256: "h",
+        transportBinary: "/bin/c",
+      },
+      oneShot: { txHash: "00".repeat(32), outputIndex: 0 },
+      l1Origin: { slot: 1, blockHash: "11".repeat(32) },
     };
     for (const role of ["command", "listen"] as const)
-      expect(
-        nodeEnvironment({
-          layout,
-          run,
-          identities,
-          artifacts,
-          oneShot: { txHash: "00".repeat(32), outputIndex: 0 },
-          l1Origin: { slot: 1, blockHash: "11".repeat(32) },
-          role,
-        }).MIDGARD_RUN_STATE_PATH,
-      ).toBe(layout.deploymentRunState);
+      expect(nodeEnvironment({ ...base, role }).MIDGARD_RUN_STATE_PATH).toBe(
+        layout.deploymentRunState,
+      );
   });
 });
 
-describe("run locks", () => {
+describe("run locks & supervisor checks", () => {
   it("never counts a recycled PID as the lock's owner", () => {
     const layout = stackLayout();
     writeFileSync(
@@ -443,7 +445,6 @@ describe("run locks", () => {
       `${process.pid} ${processStartTime(process.pid)}`,
     );
     expect(runningSupervisor(layout)).toBe(process.pid);
-    // Same PID, another process: the kernel's start time differs.
     writeFileSync(layout.supervisorPid, `${process.pid} 1`);
     expect(runningSupervisor(layout)).toBeUndefined();
     const release = acquireLock(layout.supervisorPid);
@@ -451,9 +452,7 @@ describe("run locks", () => {
     release();
     expect(existsSync(layout.supervisorPid)).toBe(false);
   });
-});
 
-describe("supervisorRuns", () => {
   it("tells a supervisor started with another service set from one running this set", () => {
     const layout = stackLayout();
     const current = [
@@ -474,7 +473,6 @@ describe("supervisorRuns", () => {
         "code",
       ),
     ).toBe(false);
-    // The same set on rebuilt code is another supervisor's.
     expect(supervisorRuns(layout, current, "rebuilt")).toBe(false);
   });
 });
@@ -482,8 +480,11 @@ describe("supervisorRuns", () => {
 describe("waiting on services", () => {
   it("keeps waiting on a running service only inside its start grace", () => {
     const spec = nodeService("watcher", "0", { startGraceMs: 60_000 });
-    const startedAt = new Date(0).toISOString();
-    const report = { name: "watcher", alive: true, startedAt };
+    const report = {
+      name: "watcher",
+      alive: true,
+      startedAt: new Date(0).toISOString(),
+    };
     expect(insideStartGrace(spec, report, 59_000)).toBe(true);
     expect(insideStartGrace(spec, report, 60_000)).toBe(false);
     expect(insideStartGrace(spec, { ...report, alive: false }, 1)).toBe(false);

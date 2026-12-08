@@ -28,6 +28,10 @@ import {
   trimTrailingSlash,
 } from "./provider/diagnostics.js";
 import {
+  fetchDepositStatus,
+  fetchWithdrawalStatus,
+} from "./provider/event-status.js";
+import {
   buildEvaluateTxRequest,
   isObject,
   normalizeAddressForUtxoQuery,
@@ -52,11 +56,13 @@ import {
 import type {
   MidgardBlocksPage,
   MidgardBlocksQueryOptions,
+  MidgardDepositStatus,
   MidgardEvaluateTxOptions,
   MidgardNodeProviderOptions,
   MidgardProtocolInfo,
   MidgardProvider,
   MidgardRedeemerBudget,
+  MidgardWithdrawalStatus,
   ProviderDiagnostics,
 } from "./provider/types.js";
 import { fetchAddressUtxos } from "./provider/utxos.js";
@@ -65,12 +71,15 @@ export type {
   MidgardBlocksPage,
   MidgardBlocksQueryOptions,
   MidgardBlockSummary,
+  MidgardDepositStatus,
   MidgardEvaluateTxOptions,
+  MidgardEventMembershipProof,
   MidgardFetch,
   MidgardNodeProviderOptions,
   MidgardProtocolInfo,
   MidgardProvider,
   MidgardRedeemerBudget,
+  MidgardWithdrawalStatus,
   ProtocolScriptLanguage,
   ProviderDiagnostics,
 } from "./provider/types.js";
@@ -217,6 +226,18 @@ export class MidgardNodeProvider implements MidgardProvider {
     l2PolicyIds: readonly string[],
   ): Promise<Readonly<Record<string, string>>> {
     return fetchBridgedPolicies(this.transport, l2PolicyIds);
+  }
+
+  async getWithdrawalStatus(
+    eventIdHex: string,
+  ): Promise<MidgardWithdrawalStatus | undefined> {
+    return fetchWithdrawalStatus(this.transport, eventIdHex);
+  }
+
+  async getDepositStatus(
+    eventIdHex: string,
+  ): Promise<MidgardDepositStatus | undefined> {
+    return fetchDepositStatus(this.transport, eventIdHex);
   }
 
   async getUtxos(address: Address): Promise<readonly MidgardUtxo[]> {

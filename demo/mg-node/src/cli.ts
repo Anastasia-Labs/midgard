@@ -310,6 +310,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     verifyScripts: opts.verifyScripts,
     indexHistory: opts.indexHistory,
     archive: opts.archive,
+    blockMaturityMs: Number(cfg.retention?.maturityMs ?? 600_000),
     syncIntervalMs: opts.syncIntervalMs,
     protocolInfo: {
       hubOraclePolicyId: cfg.deployment.hubOracleMint,

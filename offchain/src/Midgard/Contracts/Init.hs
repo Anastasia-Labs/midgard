@@ -73,7 +73,6 @@ initProtocol
             , withdrawal = scriptCurrencySymbol registeredOperatorsPolicy
             , txOrder = scriptCurrencySymbol registeredOperatorsPolicy
             , settlement = scriptCurrencySymbol registeredOperatorsPolicy
-            , payout = scriptCurrencySymbol registeredOperatorsPolicy
             , registeredOperatorsAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , activeOperatorsAddr = scriptHashAddress (scriptHash activeOperatorsValidator)
             , retiredOperatorsAddr = scriptHashAddress (scriptHash retiredOperatorsValidator)
@@ -86,7 +85,6 @@ initProtocol
             , txOrderAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , settlementAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
-            , payoutAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveObserver = scriptHash registeredOperatorsValidator
             }
           C.NoStakeAddress

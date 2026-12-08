@@ -105,7 +105,6 @@ const REQUIRED_PROTOCOL_SPENDING_VALIDATORS = [
   "txOrder",
   "settlement",
   "reserve",
-  "payout",
 ] as const satisfies readonly (keyof SDK.MidgardValidators)[];
 
 /** Committee-only protocol validators omitted on `celestia-v1` deployments. */

@@ -58,22 +58,6 @@ groups:
           summary: "Node {{ $labels.instance }} follower leaves L1 events out ({{ $labels.reason }})"
           runbook: "docs/operations/alerts.md#midgardl1eventrefusals"
 
-      - alert: MidgardSettlementJobsStuck
-        expr: midgard_settlement_jobs_stuck > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: "Node {{ $labels.instance }} has settlement jobs at the retry cap"
-          runbook: "docs/operations/alerts.md#midgardsettlementjobsstuck"
-
-      - alert: MidgardSettlementReconcileStuck
-        expr: midgard_settlement_reconcile_stuck > 0
-        labels:
-          severity: critical
-        annotations:
-          summary: "Node {{ $labels.instance }} cannot reconcile a settlement attempt; new settlement work is blocked"
-          runbook: "docs/operations/alerts.md#midgardsettlementreconcilestuck"
-
       - alert: MidgardMergeFailures
         # Merge attempts keep failing (build, wallet funding or a refused
         # candidate check); one failure that the next attempt clears does not

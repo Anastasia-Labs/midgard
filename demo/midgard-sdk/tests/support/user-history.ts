@@ -171,7 +171,6 @@ export const setupUserHistoryScene = async ({
     withdrawal: pair.withdrawal.list.policyId,
     tx_order: txOrder.policyId,
     settlement: hubPolicy,
-    payout: hubPolicy,
     registered_operators_addr: hubAddressData,
     active_operators_addr: hubAddressData,
     retired_operators_addr: hubAddressData,
@@ -190,7 +189,6 @@ export const setupUserHistoryScene = async ({
     ),
     settlement_addr: hubAddressData,
     reserve_addr: hubAddressData,
-    payout_addr: hubAddressData,
     reserve_observer: hubPolicy,
   };
   const hubUnit = hubPolicy + fromText("MIDGARD_HUB_ORACLE");

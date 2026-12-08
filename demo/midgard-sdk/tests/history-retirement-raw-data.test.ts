@@ -6,7 +6,11 @@ import { Data, type TxBuilder, type TxOutput } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
 import { CardanoDatum } from "../src/ledger-state.js";
-import { __reservePayoutTest as retirement } from "../src/reserve-payout.js";
+import {
+  cardanoDatumCborToOutputDatum,
+  claimOutputWithCardanoDatumIndex,
+  payToAddressWithCardanoDatum,
+} from "../src/reserve-payout.address-data-to-bech32.js";
 import { EventHistoryPayload } from "../src/user-events/history.js";
 
 const owner = "aa".repeat(28);
@@ -35,9 +39,9 @@ const payload: EventHistoryPayload = {
   },
 };
 
-describe("retirement raw output assembly (no ledger evaluation)", () => {
+describe("direct retirement raw output assembly (no ledger evaluation)", () => {
   it.each(["a2020a010b", "a3020a010b020c"])(
-    "retains payout and refund datum %s through output selection",
+    "retains direct l1_datum and refund_datum %s verbatim through output selection",
     (raw) => {
       const payloadCbor = replacePlutusConstrFieldCbor(
         replacePlutusConstrFieldCbor(
@@ -48,34 +52,14 @@ describe("retirement raw output assembly (no ledger evaluation)", () => {
         [2, 0],
         raw,
       );
-      const payout = retirement.withdrawalPayoutDatumCbor(payloadCbor);
-      expect(plutusConstrFieldCbor(payout, [2, 0])).toBe(raw);
-      for (let field = 0; field < 3; field++)
-        expect(plutusConstrFieldCbor(payout, [field])).toBe(
-          plutusConstrFieldCbor(payloadCbor, [0, 1, 0, field + 2]),
-        );
-      const payoutWrapper = replacePlutusConstrFieldCbor(
-        Data.to({ InlineDatum: { data: 0n } }, CardanoDatum),
-        [0],
-        payout,
-      );
-      expect(retirement.cardanoDatumCborToOutputDatum(payoutWrapper)).toEqual({
-        kind: "inline",
-        value: payout,
-      });
-      for (const wrapper of [
-        plutusConstrFieldCbor(payout, [2]),
-        plutusConstrFieldCbor(payloadCbor, [2]),
-      ]) {
+      const bodyCbor = plutusConstrFieldCbor(payloadCbor, [0, 1, 0]);
+      const l1DatumWrapper = plutusConstrFieldCbor(bodyCbor, [4]);
+      const refundWrapper = plutusConstrFieldCbor(payloadCbor, [2]);
+      for (const wrapper of [l1DatumWrapper, refundWrapper]) {
         const pay = vi.fn();
         const tx = { pay: { ToAddressWithData: pay } } as unknown as TxBuilder;
         const assets = { lovelace: 20_000_000n };
-        retirement.payToAddressWithCardanoDatum(
-          tx,
-          "destination",
-          wrapper,
-          assets,
-        );
+        payToAddressWithCardanoDatum(tx, "destination", wrapper, assets);
         expect(pay).toHaveBeenCalledWith(
           "destination",
           { kind: "inline", value: raw },
@@ -87,23 +71,36 @@ describe("retirement raw output assembly (no ledger evaluation)", () => {
           datum: raw,
         };
         const normalized: TxOutput = { ...expected, datum: "a2010b020a" };
-        expect(retirement.outputDatumMatches(normalized, wrapper)).toBe(false);
+        const used = new Set<number>();
         expect(
-          retirement.outputWithCardanoDatumIndex(
-            [normalized, expected],
+          claimOutputWithCardanoDatumIndex(
+            [normalized, expected, expected],
+            used,
             "destination",
             wrapper,
             assets,
-            "destination",
+            "first match",
           ),
         ).toBe(1n);
-        expect(() =>
-          retirement.outputWithCardanoDatumIndex(
-            [normalized],
+        // Second identical withdrawal output claims the next unused index cleanly.
+        expect(
+          claimOutputWithCardanoDatumIndex(
+            [normalized, expected, expected],
+            used,
             "destination",
             wrapper,
             assets,
+            "second match",
+          ),
+        ).toBe(2n);
+        expect(() =>
+          claimOutputWithCardanoDatumIndex(
+            [normalized],
+            new Set(),
             "destination",
+            wrapper,
+            assets,
+            "missing",
           ),
         ).toThrow();
       }
@@ -112,12 +109,10 @@ describe("retirement raw output assembly (no ledger evaluation)", () => {
 
   it("preserves absent/hash datum cases", () => {
     expect(
-      retirement.cardanoDatumCborToOutputDatum(
-        Data.to("NoDatum", CardanoDatum),
-      ),
+      cardanoDatumCborToOutputDatum(Data.to("NoDatum", CardanoDatum)),
     ).toBeUndefined();
     expect(
-      retirement.cardanoDatumCborToOutputDatum(
+      cardanoDatumCborToOutputDatum(
         Data.to({ DatumHash: { hash: "12".repeat(32) } }, CardanoDatum),
       ),
     ).toEqual({ kind: "hash", value: "12".repeat(32) });

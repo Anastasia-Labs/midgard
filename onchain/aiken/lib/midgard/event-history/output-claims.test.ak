@@ -145,10 +145,10 @@ test consumed_other_list_cannot_be_hidden_without_withdrawal() fail {
 test retired_structural_refund_is_a_separate_claim() {
   let retirement = actions.Apply {
     hub_reference_index: 0,
-    operation: actions.RetireOrder {
-      predecessor_output_index: 2,
-      funds_output_index: 3,
-      structural_refund_output_index: Some(1),
+    operation: actions.RetireOrders {
+      predecessor_output_indices: [2],
+      funds_output_indices: [3],
+      structural_refund_output_indices: [1],
     },
   }
   !output_claims.exclusive(paired(retirement), own, other, reclaim(0, 1))
@@ -157,13 +157,25 @@ test retired_structural_refund_is_a_separate_claim() {
 test distinct_retirement_funds_and_structural_refund_pass() {
   let retirement = actions.Apply {
     hub_reference_index: 0,
-    operation: actions.RetireOrder {
-      predecessor_output_index: 2,
-      funds_output_index: 3,
-      structural_refund_output_index: Some(4),
+    operation: actions.RetireOrders {
+      predecessor_output_indices: [2],
+      funds_output_indices: [3, 5],
+      structural_refund_output_indices: [4],
     },
   }
   output_claims.exclusive(paired(retirement), own, other, reclaim(0, 1))
+}
+
+test batched_retire_orders_rejects_duplicate_funds_index() {
+  let retirement = actions.Apply {
+    hub_reference_index: 0,
+    operation: actions.RetireOrders {
+      predecessor_output_indices: [2],
+      funds_output_indices: [3, 3],
+      structural_refund_output_indices: [],
+    },
+  }
+  !output_claims.exclusive(paired(retirement), own, other, reclaim(0, 1))
 }
 
 test initialization_claim_cannot_reuse_a_payment() {

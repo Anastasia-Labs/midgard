@@ -2,9 +2,8 @@ import { CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { entropyToMnemonic } from "bip39";
 
 import type {
+  OrderTokenOutput,
   PayoutConclusion,
-  PayoutTokenOutput,
-  SettlementAttempt,
 } from "../src/full-stack/payout-body.js";
 
 export const recipient = walletFromSeed(entropyToMnemonic("11".repeat(16)), {
@@ -44,33 +43,21 @@ export const exactPayout = payoutBody([
   { address: stranger, lovelace: 3_000_000n },
 ]);
 
-export const INITIALIZE_TX = "65".repeat(32);
-export const FUND_TX = "1f".repeat(32);
+export const ORDER_TX = "65".repeat(32);
+export const MOVE_TX = "1f".repeat(32);
 /**
- * The payout token's outputs as a follower holds them: the initialized
- * payout output, spent by the funding, and the funded one, spent by
- * `conclusion`, or unspent while no conclusion landed.
+ * The order token's outputs as a follower holds them: the admitted order
+ * output, moved by a predecessor update, and the current order output spent
+ * by `conclusion` (direct 1-tx settlement or absorption), or unspent while
+ * unretired.
  */
-export const payoutToken = (
+export const orderToken = (
   conclusion: PayoutConclusion | null,
-): PayoutTokenOutput[] => [
-  { txHash: INITIALIZE_TX, spentTx: FUND_TX, spenderBody: "a0" },
+): OrderTokenOutput[] => [
+  { txHash: ORDER_TX, spentTx: MOVE_TX, spenderBody: "a0" },
   {
-    txHash: FUND_TX,
+    txHash: MOVE_TX,
     spentTx: conclusion?.txHash ?? null,
     spenderBody: conclusion?.bodyCbor ?? null,
   },
-];
-/**
- * The local journal of an operator that lost the initialize race and sent
- * the funding, while another operator sent the conclusion.
- */
-export const fundedOnly: SettlementAttempt[] = [
-  {
-    phase: "initialize",
-    status: "expired",
-    txHash: "47".repeat(32),
-    signedCbor: "",
-  },
-  { phase: "fund", status: "pending", txHash: FUND_TX, signedCbor: "" },
 ];

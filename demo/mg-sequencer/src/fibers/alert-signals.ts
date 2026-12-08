@@ -1,8 +1,5 @@
-import { SqlClient } from "@effect/sql/SqlClient";
-import type { SqlError } from "@effect/sql/SqlError";
 import { Cause, Clock, Effect, Metric, Ref, Schedule } from "effect";
 
-import * as SettlementJournal from "../database/settlement.js";
 import {
   EVENT_IDENTITY_CONFLICT,
   EVENT_UNDECODABLE,
@@ -10,8 +7,6 @@ import {
 import { Globals } from "../services/globals.globals.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import { Lucid } from "../services/lucid.js";
-import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { SETTLEMENT_JOB_FAILURE_CAP } from "../services/settlement-retry.js";
 import { commitPlanningAgeMs } from "../workers/commit-planning-notice.js";
 import {
   type RoleWallet,
@@ -52,21 +47,6 @@ const l1EventRefusalsGauge = Metric.gauge("midgard_l1_event_refusals", {
     "L1 events the follower driver's last applied view left out, by reason",
   bigint: true,
 });
-
-const settlementJobsStuckGauge = Metric.gauge("midgard_settlement_jobs_stuck", {
-  description:
-    "Unfinished settlement jobs whose consecutive failures reached the retry cap",
-  bigint: true,
-});
-
-const settlementReconcileStuckGauge = Metric.gauge(
-  "midgard_settlement_reconcile_stuck",
-  {
-    description:
-      "1 when a settlement attempt's reconcile has failed up to the retry cap and blocks new settlement work",
-    bigint: true,
-  },
-);
 
 /** How often the sampler publishes, well inside a 15 s scrape interval. */
 export const ALERT_SIGNALS_SAMPLE_INTERVAL_MS = 5_000;
@@ -115,37 +95,12 @@ const sampleInMemorySignals = (planMaxAgeMs: number) =>
         "reason",
         reason,
       )(Effect.succeed(BigInt(count)));
-    const settlement = yield* Ref.get(globals.SETTLEMENT_HEALTH);
-    yield* settlementReconcileStuckGauge(
-      flag(settlement.reconcileStuck !== undefined),
-    );
   });
-
-/** Stuck settlement jobs, read as `/readyz` reads them. */
-const sampleSettlementJobs: Effect.Effect<
-  void,
-  SqlError,
-  SqlClient | ContractDeploymentIdentity
-> = Effect.gen(function* () {
-  const { hubOraclePolicyId } = yield* ContractDeploymentIdentity;
-  const stuck =
-    hubOraclePolicyId === undefined
-      ? { count: 0 }
-      : yield* SettlementJournal.stuckJobs(
-          hubOraclePolicyId,
-          SETTLEMENT_JOB_FAILURE_CAP,
-        );
-  yield* settlementJobsStuckGauge(Effect.succeed(BigInt(stuck.count)));
-});
 
 /** Publishes every alert signal once. */
 export const sampleAlertSignals = (
   planMaxAgeMs: number,
-): Effect.Effect<
-  void,
-  SqlError,
-  Globals | SqlClient | ContractDeploymentIdentity
-> => Effect.zipRight(sampleInMemorySignals(planMaxAgeMs), sampleSettlementJobs);
+): Effect.Effect<void, never, Globals> => sampleInMemorySignals(planMaxAgeMs);
 
 /**
  * Repeats `sampleAlertSignals` and the role wallets' balances on `schedule`.
@@ -157,17 +112,12 @@ export const alertSignalsFiber = (
   schedule: Schedule.Schedule<number>,
   planMaxAgeMs: number,
   wallets: readonly RoleWallet[],
-): Effect.Effect<
-  void,
-  never,
-  Globals | SqlClient | ContractDeploymentIdentity | Lucid | IntentJournal
-> =>
+): Effect.Effect<void, never, Globals | Lucid | IntentJournal> =>
   Effect.gen(function* () {
     yield* Effect.logInfo("Alert signal sampler fiber started.");
     const { api: lucid } = yield* Lucid;
     yield* Effect.repeat(
       sampleInMemorySignals(planMaxAgeMs).pipe(
-        Effect.zipRight(sampleSettlementJobs),
         Effect.zipRight(sampleWalletBalances(lucid, wallets)),
         Effect.withSpan("alert-signals-fiber"),
         Effect.catchAllCause((cause) =>

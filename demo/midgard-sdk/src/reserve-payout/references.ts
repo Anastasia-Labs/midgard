@@ -15,15 +15,12 @@ import {
 import * as SDK from "./primitives.js";
 
 export type ReservePayoutReferenceScripts = {
-  readonly depositMinting?: UTxO;
   readonly depositSpending?: UTxO;
   readonly historyList?: UTxO;
   readonly historyRetirement?: UTxO;
-  readonly withdrawalMinting?: UTxO;
   readonly withdrawalSpending?: UTxO;
   readonly reserveSpending?: UTxO;
-  readonly payoutSpending?: UTxO;
-  readonly payoutMinting?: UTxO;
+  readonly reserveObserver?: UTxO;
 };
 
 type MutableReservePayoutReferenceScripts = {
@@ -31,15 +28,12 @@ type MutableReservePayoutReferenceScripts = {
 };
 
 const referenceScriptFields = [
-  ["deposit minting", "depositMinting"],
   ["deposit spending", "depositSpending"],
   ["deposit history retirement", "historyRetirement"],
   ["withdrawal history retirement", "historyRetirement"],
-  ["withdrawal minting", "withdrawalMinting"],
   ["withdrawal spending", "withdrawalSpending"],
   ["reserve spending", "reserveSpending"],
-  ["payout spending", "payoutSpending"],
-  ["payout minting", "payoutMinting"],
+  ["reserve observer", "reserveObserver"],
 ] as const satisfies readonly (readonly [
   string,
   keyof ReservePayoutReferenceScripts,
@@ -51,8 +45,8 @@ const referenceScriptFieldByName = new Map<
 >(referenceScriptFields);
 
 /** Resolves the targets no explicit reference covers, each through its role
- * token under `authPolicy` (the node's live resolution; a payout build runs
- * in the settlement worker's bounded heap, so it never lists the wallet). */
+ * token under `authPolicy` (the node's live resolution; settlement builds run
+ * in a bounded-heap worker, so they never list the wallet). */
 export const resolveReferenceScriptsProgram = (
   lucid: LucidEvolution,
   address: string | undefined,

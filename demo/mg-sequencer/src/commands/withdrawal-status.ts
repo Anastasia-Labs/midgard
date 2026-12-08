@@ -35,8 +35,6 @@ export type WithdrawalStatusResult = {
   readonly settlementUtxoCount: number;
   readonly validity: WithdrawalsDB.Validity | null;
   readonly validityDetail: unknown;
-  readonly payoutUnit: string;
-  readonly payoutUtxoCount: number;
 };
 
 export const parseWithdrawalStatusLookup = ({
@@ -119,10 +117,6 @@ export const withdrawalStatusProgram = (
       entry[WithdrawalsDB.Columns.REFUND_ADDRESS].toString("hex"),
       SDK.AddressData,
     ) as SDK.AddressData;
-    const payoutUnit = toUnit(
-      contracts.payout.policyId,
-      entry[WithdrawalsDB.Columns.ASSET_NAME].toString("hex"),
-    );
     const projectedHeaderHash =
       entry[WithdrawalsDB.Columns.PROJECTED_HEADER_HASH] === null
         ? null
@@ -143,18 +137,6 @@ export const withdrawalStatusProgram = (
                 cause,
               }),
           });
-    const payoutUtxos = yield* Effect.tryPromise({
-      try: () =>
-        lucid.utxosAtWithUnit(
-          contracts.payout.spendingScriptAddress,
-          payoutUnit,
-        ),
-      catch: (cause) =>
-        new SDK.LucidError({
-          message: "Failed to fetch payout UTxOs for withdrawal status",
-          cause,
-        }),
-    });
 
     return {
       eventId: entry[WithdrawalsDB.Columns.ID].toString("hex"),
@@ -178,7 +160,5 @@ export const withdrawalStatusProgram = (
       settlementUtxoCount: settlementUtxos.length,
       validity: entry[WithdrawalsDB.Columns.VALIDITY],
       validityDetail: entry[WithdrawalsDB.Columns.VALIDITY_DETAIL],
-      payoutUnit,
-      payoutUtxoCount: payoutUtxos.length,
     };
   });

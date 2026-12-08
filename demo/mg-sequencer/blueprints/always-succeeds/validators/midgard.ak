@@ -849,20 +849,6 @@ validator plutus_v3_context_probe {
   }
 }
 
-validator payout_spend {
-  else(_) {
-    trace @"Midgard Demo – Payout Spend"
-    True
-  }
-}
-
-validator payout_mint {
-  else(_) {
-    trace @"Midgard Demo – Payout Mint"
-    True
-  }
-}
-
 validator withdrawal_spend {
   else(_) {
     trace @"Midgard Demo – Withdrawal Spend"

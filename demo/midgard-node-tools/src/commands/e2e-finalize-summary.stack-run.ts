@@ -163,7 +163,7 @@ async function checkDeposit(
   if (data.eventId !== eventId || settled.eventId !== eventId)
     throw new Error("journal deposit event differs from its receipt");
   const observed = settled.observed as SettlementObservation | undefined;
-  if (observed?.jobs?.length !== 1 || observed.jobs[0]!.phase !== "complete")
+  if (observed === undefined || payoutConclusion(observed) === undefined)
     throw new Error("deposit settlement was not observed complete");
   const intent = await record(directory, `${prefix}-deposit-intent.json`);
   const balance = await record(directory, `${prefix}-deposit-balance.json`);
@@ -298,8 +298,7 @@ async function checkWithdrawal(
     throw new Error("payout destination or value differs from the withdrawal");
   const conclusion = payoutConclusion(
     (await withdrawalOnL1(eventId)) ?? {
-      jobs: null,
-      attempts: null,
+      orderToken: null,
     },
   );
   if (conclusion === undefined)

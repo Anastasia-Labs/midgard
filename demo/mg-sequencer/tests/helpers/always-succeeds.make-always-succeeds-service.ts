@@ -71,7 +71,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
     const fraudProofCatalogue = yield* mkAuthVal("fraud_proof_catalogue");
     const fraudProof = yield* mkAuthVal("fraud_proof");
     const deposit = yield* mkAuthVal("deposit");
-    const payout = yield* mkAuthVal("payout");
     const withdrawal = yield* mkAuthVal("withdrawal");
     const txOrder = yield* mkAuthVal("tx_order");
     // One always-succeeds spend validator serves the two certificate roles.
@@ -514,7 +513,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
       scriptDecode,
       settlement,
       reserve,
-      payout,
       fraudProofContracts,
       fraudProofs,
     };

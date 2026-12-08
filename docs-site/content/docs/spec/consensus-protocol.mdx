@@ -17,9 +17,10 @@ representation.
 - **Scheduler**: how block-production duty rotates between operators.
 - **Operator directory**: the registry of operators (active, registered, retired)
   maintained as an on-chain linked list.
-- **Reserve and payout**: the **reserve spending validator**, **payout minting
-  policy**, and **payout spending validator** that hold protocol funds and disburse
-  withdrawals.
+- **Reserve and direct settlement**: the withdraw-zero **reserve spending
+  validator** and **reserve observer rewarding validator** that hold protocol
+  funds, fund atomic 1-tx withdrawals (`DirectWithdrawal`), and allow
+  permissionless compaction/splitting (`ConsolidateReserve`).
 - **Midgard hub oracle**: the central config/nonce authority, with its own minting
   policy and spending validator.
 - **Escape hatch**: a target liveness mechanism that lowers the bond for

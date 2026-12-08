@@ -2,6 +2,7 @@ export {
   fromTransportError,
   L1AwaitTxTimeoutError,
   L1CarriagePendingError,
+  L1FollowerNotAtNodeTipError,
   L1LedgerScopeError,
   L1LocalEvaluationOnlyError,
   L1ProviderError,
@@ -28,6 +29,13 @@ export {
   type LedgerTip,
 } from "./ledger-provider.js";
 export { pendingOutsideFacts, type PendingSource } from "./pending.js";
+export {
+  createPendingRead,
+  type CreatePendingReadInput,
+  type PendingAtTip,
+  type PendingRead,
+  withFollowerAtNodeTipRetries,
+} from "./pending-read.js";
 export { type PlainOutputsAnswer } from "./plain-read.js";
 export {
   L1FollowerProvider,

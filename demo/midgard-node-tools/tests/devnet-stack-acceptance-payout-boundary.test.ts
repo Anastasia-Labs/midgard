@@ -28,7 +28,6 @@ const limits = {
   timeoutMs: 10000,
   maxTransactionBytes: 16384,
   maxLineageTransactions: 8,
-  maxSettlementRows: 16,
   maxKupoResponseBytes: 16384,
   maxUtxoResponseBytes: 16384,
   maxReferenceInputs: 4,
@@ -132,8 +131,9 @@ const setup = () => {
       hubOracleMint: { scriptHash: "33".repeat(28) },
       withdrawalMint: { scriptHash: fixture.config.withdrawalPolicyId },
       withdrawalSpend: { scriptHash: fixture.config.withdrawalPolicyId },
-      payoutMint: { scriptHash: fixture.config.payoutPolicyId },
-      payoutSpend: { scriptHash: fixture.config.payoutPolicyId },
+      withdrawalHistoryRetirementWithdraw: {
+        scriptHash: fixture.config.withdrawalRetirementScriptHash,
+      },
     },
     l1Finality: { confirmationDepth: 2160 },
   });

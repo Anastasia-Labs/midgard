@@ -124,7 +124,6 @@ export const setupCompletedFraudQueue = async ({
     withdrawal: queuePolicy,
     tx_order: queuePolicy,
     settlement: queuePolicy,
-    payout: queuePolicy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -137,7 +136,6 @@ export const setupCompletedFraudQueue = async ({
     tx_order_addr: addr,
     settlement_addr: addr,
     reserve_addr: addr,
-    payout_addr: addr,
     reserve_observer: queuePolicy,
   };
   await submit(

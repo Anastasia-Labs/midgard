@@ -97,12 +97,6 @@ const seed = Effect.gen(function* () {
         ${validity}, ${status === "awaiting" ? null : header("events-header")}, ${status},
         'undecodable')`;
   }
-  for (const kind of ["deposit", "withdrawal"] as const)
-    for (const completion of ["unsettled", "complete"] as const)
-      yield* sql`INSERT INTO settlement_jobs (hub_oracle_policy_id, kind, event_id, phase)
-        VALUES (${DEPLOYMENT}, ${kind},
-          ${tx(`${kind}-${completion}`).toString("hex")},
-          ${completion === "complete" ? "complete" : kind === "deposit" ? "absorb" : "initialize"})`;
   yield* journals(
     JOURNALS.map((label, index) => ({
       label,

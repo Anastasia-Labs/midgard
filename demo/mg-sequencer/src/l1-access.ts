@@ -24,6 +24,7 @@ import {
   type MonotonicClock,
   type SlotClock,
 } from "@al-ft/midgard-l1-follower/heads";
+import type { PendingRead } from "@al-ft/midgard-l1-follower/provider";
 import * as LE from "@lucid-evolution/lucid";
 import { Data, Effect, Metric } from "effect";
 
@@ -75,6 +76,8 @@ export type L1AccessAdapter = Readonly<{
   provider: LE.Provider;
   /** The adapter's L1 endpoint, for diagnostics. */
   endpoint: string;
+  /** Optional consistent mempool-at-tip reader for mempool-overlay providers. */
+  pendingRead?: PendingRead;
   /** Lucid's slot configuration for the adapter's network. */
   slotConfig: () => Promise<LE.SlotConfig>;
   /** The adapter's tip slot: the clock's only source. */

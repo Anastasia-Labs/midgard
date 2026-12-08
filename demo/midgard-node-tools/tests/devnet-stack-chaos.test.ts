@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
-import { settlementAttemptDetail } from "mg-sequencer/services/settlement.attempt-detail";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ACCEPTANCE_TRIGGER_TIMEOUT_MS } from "../src/devnet-stack/acceptance-journey.js";
@@ -196,30 +195,37 @@ describe("drillCatalogue", () => {
         stateQueue: { unconfirmedSubmittedBlockTxHash: "ab" },
       }),
     ).toBe(true);
-    const settlement = (state: string, detail: string) => ({
-      settlement: { state, detail },
+    const settlement = (
+      state: string,
+      detail: string,
+      inFlightTxs?: number,
+    ) => ({
+      settlement: {
+        state,
+        detail,
+        ...(inFlightTxs === undefined ? {} : { inFlightTxs }),
+      },
     });
     expect(
-      TRIGGERS.settlement.holds(
-        settlement("running", "settlement queue drained"),
-      ),
+      TRIGGERS.settlement.holds(settlement("waiting", "settlement idle", 0)),
     ).toBe(false);
     expect(
-      TRIGGERS.settlement.holds(
-        settlement("waiting", "settlement eligibility wait until x"),
-      ),
+      TRIGGERS.settlement.holds(settlement("running", "settlement idle", 0)),
     ).toBe(false);
-    // The node's own wording of an unconfirmed settlement transaction.
-    const txHash = "ab".repeat(32);
-    for (const detail of [
-      settlementAttemptDetail.journaled(txHash),
-      settlementAttemptDetail.landed(txHash, 1),
-      settlementAttemptDetail.landed(txHash, 12),
+    // The node's own wording and in-flight count for active direct settlement.
+    for (const sample of [
+      settlement(
+        "running",
+        "submitted 1 settle_withdrawals tx(s); in-flight=1",
+        1,
+      ),
+      settlement("running", "settlement pipeline saturated (4 in-flight)", 4),
+      settlement("running", "E_READINESS_DIAGNOSTIC_REDACTED", 2),
     ])
-      expect([
-        detail,
-        TRIGGERS.settlement.holds(settlement("waiting", detail)),
-      ]).toEqual([detail, true]);
+      expect([sample, TRIGGERS.settlement.holds(sample)]).toEqual([
+        sample,
+        true,
+      ]);
   });
 
   it("lets the acceptance wait past the earliest a withdrawal's settlement can start", () => {

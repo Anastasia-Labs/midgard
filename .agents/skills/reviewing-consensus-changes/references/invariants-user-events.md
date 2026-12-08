@@ -1,6 +1,6 @@
-# User-event invariants: deposits, withdrawals, reserve and payout
+# User-event invariants: deposits, withdrawals, reserve and direct settlement
 
-Scope: `onchain/aiken/validators/payout.ak`, `reserve.ak`,
+Scope: `onchain/aiken/validators/reserve.ak`,
 `validators/user-events/`, `onchain/aiken/lib/midgard/event-history/`, the
 withdrawal and deposit fraud-proof families, the operator-slash economics in
 `lib/midgard/operator-directory.ak`, and their SDK builders.
@@ -8,57 +8,83 @@ withdrawal and deposit fraud-proof families, the operator-slash economics in
 Status and citation conventions are as in
 [invariants-state-queue.md](invariants-state-queue.md).
 
-## UE1. A payout's datum cannot change while it is being funded
+## UE1. Reserve spends require exact conservation via withdraw-zero observer
 
 Status: VERIFIED.
 
-Rule: `AddFunds` spends a payout and reproduces it with the identical datum;
-only value may grow.
+Rule: `validators/reserve.ak` (`reserve.spend`) is a minimal withdraw-zero
+guard that delegates every spend of `reserve_addr` to `reserve.withdraw`
+(`hub.reserve_observer`), which allows only two paths:
+1. `DirectWithdrawal`: requires the `withdrawal_retirement_observer` withdrawal
+   script to run in the same tx, sums all datumless/scriptless `reserve_addr`
+   inputs and outputs, verifies `reserve_out >= reserve_in - total_deficit`
+   (where `total_deficit` is bound directly to the `SettleWithdrawals`
+   retirement redeemer), and rejects any non-reserve-shaped input or output
+   (datum or reference script present).
+2. `ConsolidateReserve`: permissionless compaction (`1 <= M < N`) or over-packed
+   split (`1 -> 2` when single input Value CBOR `> 2,400 B` and both outputs
+   are strictly smaller), with exact value conservation (`reserve_out >=
+   reserve_in`), zero minting/burning, and datumless/scriptless inputs and
+   outputs.
 
-Enforced: `validators/payout.ak` (input and output datum)
-`[aiken-test: payout/]` (`payout_add_funds_rejects_datum_mutation`,
-fail).
+Enforced: `validators/reserve.ak` (`spend`, `withdraw`, `publish`)
+`[aiken-test: reserve/]` and
+`demo/mg-sequencer/tests/reserve-payout-economic-acceptance-emulator.test.ts`
+(5 real Plutus V3 phase-two adversarial mutations rejected on `Withdraw`).
 
-Easy to miss: without the datum equality an attacker injects a large datum
-and the payout can never complete.
+Easy to miss: without requiring `withdrawal_retirement_observer` in
+`DirectWithdrawal` and binding the exact `total_deficit`, an attacker could
+drain the reserve with a spoofed withdrawal redeemer or extract surplus ADA.
 
-## UE2. A payout starts only for a finalized, valid withdrawal
+## UE2. Direct withdrawal settlement runs only for finalized withdrawals
 
-Status: PARTIAL (the retirement arms are tested; the full order-to-payout
-lifecycle has no single emulator test).
+Status: VERIFIED.
 
-Rule: a withdrawal order is retired into a payout only if its event is a
-finalized member of the settlement's withdrawals tree with validity
-`WithdrawalIsValid`; an order the operator marked invalid can only be
-refunded, whole, to its refund address.
+Rule: `SettleWithdrawals` (`lib/midgard/event-history/retirement.ak`) retires
+1..N withdrawal orders across arbitrary sorted multi-segment removals only when
+each order's `inclusion_time <= confirmed_end_time` and its event is a member
+of the referenced settlement UTxO's `withdrawals_root`:
+- `DirectPayout`: requires `event.info.validity == WithdrawalIsValid`, pays
+  `l2_value` directly to `(l1_address, l1_datum)` with no reference script,
+  computes non-negative `item_deficit = l2_value - original_assets`, and binds
+  the summed `total_deficit` to `reserve_observer` (`DirectWithdrawal`) when
+  `total_deficit > 0`.
+- `RefundInvalid { validity }`: requires `validity != WithdrawalIsValid`,
+  patches `WithdrawalInfo.validity` for membership verification against
+  `withdrawals_root`, refunds `original_assets` to `(refund_address,
+  refund_datum)`, and adds zero to `total_deficit`.
 
-Enforced: `lib/midgard/event-history/retirement.ak` (refund and payout start); the payout mint delegates to the retirement
-observer (`validators/payout.ak`)
+Enforced: `lib/midgard/event-history/retirement.ak`
 `[aiken-test: midgard/event-history/retirement.test/]`
 (`settlement_membership_does_not_replace_finality`,
 `valid_withdrawal_cannot_use_invalid_refund_path`,
-`finalized_valid_withdrawal_starts_exact_payout`,
-`payout_cannot_skip_its_authentication_token`,
-`payout_cannot_exceed_withdrawal_target`) and `[aiken-test: payout/]`
-(`payout_mint_requires_retirement_withdrawal`,
-`payout_mint_binds_retiring_order_input`).
+`finalized_valid_withdrawal_direct_payout_binds_exact_deficit`,
+`direct_payout_cannot_exceed_withdrawal_target`), plus full emulator suites in
+`demo/mg-sequencer/tests/deposit-flow-emulator-merge-payout.test.ts` and
+`demo/midgard-user-cli/tests/claim-payout.test.ts`.
 
-## UE3. The payout reaches exactly the withdrawal's value
+## UE3. Batched deposit absorption and direct settlement conserve exact value
 
 Status: VERIFIED.
 
-Rule: reserve top-ups move the payout toward its `l2_value` target and never
-past it; the concluding payment pays exactly the target, with no surplus left
-in the accumulator and no continuing payout output.
+Rule:
+- `AbsorbDeposits` retires 1..N finalized deposit orders across arbitrary sorted
+  multi-segment removals, checks each deposit's counted-MPF proof against its
+  settlement UTxO's `deposits_root`, and sends the exact sum of all
+  `original_assets` into one consolidated, datumless, scriptless reserve UTxO
+  at `reserve_addr` (eliminating reserve UTxO bloat and deposit griefing).
+- `SettleWithdrawals` pays each valid withdrawal's beneficiary output exact
+  `l2_value` in 1 atomic transaction, drawing exact `total_deficit` from
+  `reserve_addr` via `reserve_observer` (`DirectWithdrawal`) with all remaining
+  reserve value returned to datumless, scriptless `reserve_addr` output(s).
 
-Enforced: `validators/payout.ak` (non-negative remaining need,
-positive contribution, exact change; conclude: the payout input equals the target and the L1 output
-pays exactly the target to the datum's address and datum)
-`[aiken-test: payout/]` (no positive contribution, overfunding, second
-reserve input, underfunded target, surplus, continuing output; all fail).
+Enforced: `lib/midgard/event-history/retirement.ak` (`AbsorbDeposits`,
+`SettleWithdrawals`) and `validators/reserve.ak` (`DirectWithdrawal`,
+`ConsolidateReserve`).
 
-Easy to miss: without these bindings one 1 ADA withdrawal draws any amount
-from the reserve, and the mint can change the destination.
+Easy to miss: without exact deficit binding and datumless/scriptless checks on
+reserve outputs, a single withdrawal could draw unbounded reserve funds or lock
+reserve change under an unspendable datum/script.
 
 ## UE4. Withdrawal bytes are the Aiken serialisation, map order preserved
 
@@ -91,18 +117,18 @@ Enforced: `WithdrawalContentV1`
 (`rejects_validity_only_difference` in each, fail). Decision:
 [0007-operator-owned-event-validity.md](../../../../docs/fault-proofs/decisions/0007-operator-owned-event-validity.md).
 
-## UE6. A withdrawal order is funded for both of its exits
+## UE6. A withdrawal order is funded for its refund and direct-payout exits
 
-Status: PARTIAL (the predicate and its test were read).
+Status: VERIFIED.
 
 Rule: an order's locked ADA is non-negative per asset, no more than the
-target's ADA, and enough for both the refund output and the payout output at
-minimum-UTxO; the full target also meets minimum-UTxO.
+target's ADA, and enough for the refund output at minimum-UTxO; the full
+`l2_value` target also meets minimum-UTxO for direct payout to `(l1_address,
+l1_datum)`.
 
 Enforced: `withdrawal_is_funded`
 (`lib/midgard/event-history/funding.ak`)
-`[aiken-test: midgard/event-history/funding.test/]`
-(`withdrawal_funding_checks_initial_payout_refund_and_target`).
+`[aiken-test: midgard/event-history/funding.test/]`.
 
 ## UE7. Slashing transactions pay exactly the penalty as fee
 

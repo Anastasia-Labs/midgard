@@ -1,12 +1,12 @@
 /**
- * The reserve payout steps funded from the node's wallet view on
+ * The reserve settlement steps funded from the node's wallet view on
  * the real compiled validators in the emulator, with the node's
  * follower store and intent journal attached to the settling wallet:
  *
- * - absorb, initialize, add funds and conclude each select their fee input,
- *   coins and collateral from the view: a coin a live own intent spends is
- *   never an input or collateral of any of them, though the provider's
- *   wallet still offers it, and all four land;
+ * - deposit absorption and atomic direct withdrawal settlement each select
+ *   their fee input, coins and collateral from the view: a coin a live own
+ *   intent spends is never an input or collateral of either, though the
+ *   provider's wallet still offers it, and both land;
  * - with every own coin held by a live intent, the absorption is refused by
  *   name before anything is built.
  */
@@ -20,15 +20,10 @@ import {
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import type {
-  IntentJournal,
-  IntentPlan,
-} from "../src/services/intent-journal.js";
+import type { IntentJournal } from "../src/services/intent-journal.js";
 import {
   submitAbsorbConfirmedDepositToReserveProgram,
-  submitAddReserveFundsToPayoutProgram,
-  submitConcludePayoutProgram,
-  submitInitializePayoutProgram,
+  submitSettleWithdrawalProgram,
 } from "../src/transactions/reserve-payout.js";
 import {
   causeTrail,
@@ -45,7 +40,6 @@ import {
 } from "./helpers/intent-journal-emulator.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
 import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
-import { findUtxoWithUnit } from "./reserve-payout-builders.submit-with-wallet.js";
 
 const databases = testDatabases();
 const opened: IntentEmulator[] = [];
@@ -112,19 +106,12 @@ const run = <A, E>(
 const lastAccepted = (env: IntentEmulator): string =>
   [...env.accepted.values()].at(-1)!.toString("hex");
 
-/**
- * Runs one step under a plan opened before the step's first L1 read (as
- * the payout commands open theirs); it must land, never touching `held`,
- * its block followed.
- */
 const step = async (
   env: IntentEmulator,
   held: UTxO,
-  build: (
-    plan: IntentPlan,
-  ) => Promise<Effect.Effect<string, unknown, IntentJournal>>,
+  build: () => Promise<Effect.Effect<string, unknown, IntentJournal>>,
 ): Promise<string> => {
-  const outcome = await run(env, await build(await env.plan()));
+  const outcome = await run(env, await build());
   if (outcome._tag === "Left") throw outcome.left;
   const cbor = lastAccepted(env);
   expect(inputsOf(cbor)).not.toContain(refOf(held));
@@ -133,8 +120,8 @@ const step = async (
   return outcome.right;
 };
 
-describe("reserve payout steps funded from the node wallet view", () => {
-  it("absorbs, initializes, funds and concludes from the view, never touching a coin a live intent holds, and all four land", async () => {
+describe("reserve settlement steps funded from the node wallet view", () => {
+  it("absorbs and directly settles from the view, never touching a coin a live intent holds, and both land", async () => {
     const fixture = await makeReserveLifecycleBuilderFixture();
     const env = await settlingNode(fixture, [60_000_000n, 30_000_000n]);
     const lucid: LucidEvolution = await env.wallet();
@@ -146,11 +133,11 @@ describe("reserve payout steps funded from the node wallet view", () => {
       refOf(held!),
     );
     const {
+      beneficiary,
       contracts,
       deposit,
       depositMembershipProof,
       hubOracleRefInput,
-      payoutUnit,
       referenceScripts,
       referenceScriptsAddress,
       reserveAddress,
@@ -160,89 +147,48 @@ describe("reserve payout steps funded from the node wallet view", () => {
     } = fixture;
 
     const hashes = [
-      await step(env, held!, async (plan) =>
-        submitAbsorbConfirmedDepositToReserveProgram(
-          lucid,
-          contracts,
-          {
-            deposit,
-            hubOracleRefInput,
-            membershipProof: depositMembershipProof,
-            referenceScriptsAddress,
-            nowMs: fixture.emulator.now(),
-            referenceScripts,
-            settlementRefInput,
-          },
-          plan,
-        ),
+      await step(env, held!, async () =>
+        submitAbsorbConfirmedDepositToReserveProgram(lucid, contracts, {
+          deposit,
+          hubOracleRefInput,
+          membershipProof: depositMembershipProof,
+          referenceScriptsAddress,
+          nowMs: fixture.emulator.now(),
+          referenceScripts,
+          settlementRefInput,
+        }),
       ),
     ];
     hashes.push(
-      await step(env, held!, async (plan) =>
-        submitInitializePayoutProgram(
-          lucid,
-          contracts,
-          {
-            hubOracleRefInput,
-            membershipProof: withdrawalMembershipProof,
-            referenceScriptsAddress,
-            nowMs: fixture.emulator.now(),
-            referenceScripts,
-            settlementRefInput,
-            withdrawal,
-          },
-          plan,
-        ),
-      ),
-    );
-    hashes.push(
-      await step(env, held!, async (plan) =>
-        submitAddReserveFundsToPayoutProgram(
-          lucid,
-          contracts,
-          {
-            hubOracleRefInput,
-            payoutInput: findUtxoWithUnit(
-              await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-              payoutUnit,
-            ),
-            referenceScripts,
-            // The absorbed deposit's reserve output.
-            reserveInput: (await lucid.utxosAt(reserveAddress)).find(
-              (utxo) =>
-                utxo.assets.lovelace === 8_000_000n &&
-                Object.keys(utxo.assets).length === 1,
-            )!,
-          },
-          withdrawal.idCbor,
-          plan,
-        ),
-      ),
-    );
-    hashes.push(
-      await step(env, held!, async (plan) =>
-        submitConcludePayoutProgram(
-          lucid,
-          contracts,
-          {
-            hubOracleRefInput,
-            payoutInput: findUtxoWithUnit(
-              await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-              payoutUnit,
-            ),
-            referenceScripts,
-          },
-          withdrawal.idCbor,
-          plan,
-        ),
+      await step(env, held!, async () =>
+        submitSettleWithdrawalProgram(lucid, contracts, {
+          hubOracleRefInput,
+          membershipProof: withdrawalMembershipProof,
+          referenceScriptsAddress,
+          nowMs: fixture.emulator.now(),
+          referenceScripts,
+          settlementRefInput,
+          withdrawal,
+        }),
       ),
     );
 
     expect(await env.stage.run()).toEqual([]);
-    for (const hash of hashes)
-      expect(
-        env.stage.lastReport()!.entry(Buffer.from(hash, "hex"))?.status,
-      ).toMatchObject({ kind: "landed" });
+    for (const hash of hashes) {
+      expect(env.emulator.transactionHistory[hash]).toMatchObject({
+        status: "confirmed",
+      });
+    }
+    expect(
+      (await lucid.utxosAt(beneficiary.address)).some(
+        (utxo) => utxo.assets.lovelace === 7_000_000n,
+      ),
+    ).toBe(true);
+    expect(
+      (await lucid.utxosAt(reserveAddress)).some(
+        (utxo) => utxo.assets.lovelace === 4_000_000n,
+      ),
+    ).toBe(true);
   }, 600_000);
 
   it("refuses the absorption by name when a live intent holds every own coin", async () => {
@@ -251,23 +197,17 @@ describe("reserve payout steps funded from the node wallet view", () => {
     const lucid = await env.wallet();
     await holdWholeWallet(env, lucid, "inputs");
     const before = env.accepted.size;
-    const plan = await env.plan();
     const refused = await run(
       env,
-      submitAbsorbConfirmedDepositToReserveProgram(
-        lucid,
-        fixture.contracts,
-        {
-          deposit: fixture.deposit,
-          hubOracleRefInput: fixture.hubOracleRefInput,
-          membershipProof: fixture.depositMembershipProof,
-          referenceScriptsAddress: fixture.referenceScriptsAddress,
-          nowMs: fixture.emulator.now(),
-          referenceScripts: fixture.referenceScripts,
-          settlementRefInput: fixture.settlementRefInput,
-        },
-        plan,
-      ),
+      submitAbsorbConfirmedDepositToReserveProgram(lucid, fixture.contracts, {
+        deposit: fixture.deposit,
+        hubOracleRefInput: fixture.hubOracleRefInput,
+        membershipProof: fixture.depositMembershipProof,
+        referenceScriptsAddress: fixture.referenceScriptsAddress,
+        nowMs: fixture.emulator.now(),
+        referenceScripts: fixture.referenceScripts,
+        settlementRefInput: fixture.settlementRefInput,
+      }),
     );
     expect(refused._tag).toBe("Left");
     expect(causeTrail(refused)).toContain("wallet_view_empty");

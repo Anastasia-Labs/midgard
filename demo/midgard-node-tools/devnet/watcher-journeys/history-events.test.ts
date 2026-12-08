@@ -173,7 +173,6 @@ const fixture = async (external: boolean, rawDatum?: string) => {
     withdrawal: policyId,
     tx_order: policyId,
     settlement: policyId,
-    payout: policyId,
     registered_operators_addr: scriptAddress,
     active_operators_addr: scriptAddress,
     retired_operators_addr: scriptAddress,
@@ -185,7 +184,6 @@ const fixture = async (external: boolean, rawDatum?: string) => {
     withdrawal_addr: scriptAddress,
     tx_order_addr: scriptAddress,
     settlement_addr: scriptAddress,
-    payout_addr: scriptAddress,
     reserve_addr: scriptAddress,
     reserve_observer: policyId,
   };

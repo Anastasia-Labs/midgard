@@ -18,7 +18,7 @@ import {
   stackEnvironment,
   stackFixture,
 } from "./full-stack-fixtures.js";
-import { payoutBody, payoutToken } from "./full-stack-payout.fixtures.js";
+import { orderToken, payoutBody } from "./full-stack-payout.fixtures.js";
 
 /**
  * The e2e-stack wallet journey (`journey.ts`) over a recording stack: the
@@ -124,7 +124,8 @@ export async function journey() {
         JSON.stringify({
           contracts: {
             hubOracleMint: { scriptHash: "ab".repeat(28) },
-            payoutMint: { scriptHash: "cd".repeat(28) },
+            depositMint: { scriptHash: "bc".repeat(28) },
+            withdrawalMint: { scriptHash: "cd".repeat(28) },
           },
         }),
       );
@@ -132,7 +133,7 @@ export async function journey() {
   };
 }
 
-export const DEPOSIT_EVENT = "de".repeat(32);
+export const DEPOSIT_EVENT = `d8799f5820${"de".repeat(32)}00ff`;
 export const HEADER_HASH = "cd".repeat(28);
 export const TRANSFER_TX = "7a".repeat(32);
 
@@ -229,9 +230,7 @@ export const completedWithdrawal = async (
     { address: value.recipient, lovelace: BigInt(amount) },
   ]);
   processes.responses["settlement-withdrawal-observation"] = {
-    jobs: [{ phase: "complete" }],
-    attempts: null,
-    payoutToken: payoutToken(conclusion),
+    orderToken: orderToken(conclusion),
   };
   const hubOraclePolicyId = "ab".repeat(28);
   const operationsEndpoint = "http://127.0.0.1:9464";

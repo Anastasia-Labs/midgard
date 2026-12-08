@@ -3,6 +3,7 @@ import {
   RETENTION_MS_PER_DAY,
 } from "@al-ft/midgard-core";
 import { deploymentDaRetentionDays } from "@al-ft/midgard-core/da-transport";
+import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -47,7 +48,6 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { settlementDepthParameters } from "../services/settlement.status.js";
 import {
   RETENTION_HISTORY_PRUNE_BUDGET_MS,
   withRetentionHistoryProducer,
@@ -156,7 +156,12 @@ export const fetchRetentionL1View: Effect.Effect<
   MidgardContracts | ContractDeploymentIdentity | SqlClient.SqlClient
 > = Effect.gen(function* () {
   const contracts = yield* MidgardContracts;
-  const { securityParameter } = yield* settlementDepthParameters;
+  const identity = yield* ContractDeploymentIdentity;
+  const securityParameter =
+    identity.kind === "manifest"
+      ? (identity.l1Finality?.automaticRecoveryMaxDepth ??
+        DEPLOYMENT_MANIFEST_L1_FINALITY.automaticRecoveryMaxDepth)
+      : DEPLOYMENT_MANIFEST_L1_FINALITY.automaticRecoveryMaxDepth;
   const queue = yield* requireLandedStateQueueBoundary(
     contracts.stateQueue,
     "the retention sweep",

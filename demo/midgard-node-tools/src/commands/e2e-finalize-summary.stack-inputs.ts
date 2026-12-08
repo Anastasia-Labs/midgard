@@ -9,8 +9,10 @@ import type { StackRunExpectation } from "./e2e-finalize-summary.stack-run.js";
 
 export type StackRunInputs = {
   readonly expectation: StackRunExpectation;
-  /** The deployment's payout minting policy, which names each payout token. */
-  readonly payoutPolicyId: string;
+  /** The deployment's deposit order minting policy. */
+  readonly depositPolicyId: string;
+  /** The deployment's withdrawal order minting policy. */
+  readonly withdrawalPolicyId: string;
   /** The node endpoint the stack configuration binds. */
   readonly endpoint: string;
   /** Public HTTPS TLS trust material when the stack serves over TLS. */
@@ -57,7 +59,10 @@ export async function loadStackRunInputs(
     verifyFinalizedDeploymentManifest(manifest),
   );
   const { contracts } = manifest as {
-    contracts: { payoutMint: { scriptHash: string } };
+    contracts: {
+      depositMint: { scriptHash: string };
+      withdrawalMint: { scriptHash: string };
+    };
   };
   // The controller's own step list, so the expected journal cannot drift from it.
   const stepIds = [
@@ -79,7 +84,8 @@ export async function loadStackRunInputs(
       depositLovelace: config.journey.depositLovelace,
       transferLovelace: config.journey.transferLovelace,
     },
-    payoutPolicyId: contracts.payoutMint.scriptHash,
+    depositPolicyId: contracts.depositMint.scriptHash,
+    withdrawalPolicyId: contracts.withdrawalMint.scriptHash,
     endpoint: config.endpoint,
     ...(nodeTls === undefined ? {} : { nodeTls }),
     // As StackProcesses.node: the stack's own database on its host port.

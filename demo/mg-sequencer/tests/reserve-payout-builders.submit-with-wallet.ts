@@ -31,11 +31,6 @@ export const mkUtxo = (
   assets,
 });
 
-export const scriptRef = {
-  type: "PlutusV3",
-  script: "5900",
-} as const;
-
 export const EMULATOR_PROTOCOL_PARAMETERS = {
   ...PROTOCOL_PARAMETERS_DEFAULT,
   maxTxSize: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize,
@@ -44,9 +39,6 @@ export const EMULATOR_PROTOCOL_PARAMETERS = {
 
 const hashHexBlake2b256 = (hex: string): Promise<string> =>
   Effect.runPromise(SDK.hashHexWithBlake2b(hex, 32));
-
-export const canonicalDatumCbor = (cbor: string): string =>
-  CML.PlutusData.from_cbor_hex(cbor).to_canonical_cbor_hex();
 
 export const expectLeft = <E, A>(
   result:

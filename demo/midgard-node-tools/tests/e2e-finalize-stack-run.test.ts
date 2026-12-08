@@ -166,9 +166,8 @@ describe("e2e-finalize-summary stack-run reader", () => {
     it("refuses a deposit whose settlement was not observed complete", async () => {
       const run = await honestRun();
       await run.editStep("cycle-0-settlement", (data) => {
-        data.deposit.observed.jobs = [
-          { phase: "complete" },
-          { phase: "complete" },
+        data.deposit.observed.orderToken = [
+          { txHash: "11".repeat(32), spentTx: null, spenderBody: null },
         ];
       });
       expect(await refusal(run, "stack_deposit_credit")).toBe(
@@ -234,11 +233,10 @@ describe("e2e-finalize-summary stack-run reader", () => {
     });
     it("refuses a payout no transaction has concluded on L1", async () => {
       const run = await honestRun();
-      // The funded output is still unspent: no conclusion has landed.
+      // The withdrawal order output is still unspent: no direct settlement has landed.
       run.l1 = {
-        ...run.l1!,
-        payoutToken: [
-          { ...run.l1!.payoutToken![0]!, spentTx: null, spenderBody: null },
+        orderToken: [
+          { ...run.l1!.orderToken![0]!, spentTx: null, spenderBody: null },
         ],
       };
       expect(await refusal(run, "stack_withdrawal_payout")).toBe(

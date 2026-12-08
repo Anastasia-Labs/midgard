@@ -1,18 +1,17 @@
-use aiken/collection/list
+use aiken/builtin
 use aiken/crypto.{ScriptHash}
 use cardano/address.{Address, Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/certificate.{Certificate, RegisterCredential}
-use cardano/transaction.{OutputReference, Transaction}
-use midgard/common/utils
-use midgard/event_history/actions.{Apply, Initialize, Observe}
+use cardano/transaction.{Input, OutputReference, Transaction}
+use midgard/common/value_data
+use midgard/event_history/actions.{Apply, Observe}
 use midgard/event_history/admission
 use midgard/event_history/node_role
 use midgard/event_history/order_facts.{Deposit, Kind, Withdrawal}
 use midgard/event_history/ordering
 use midgard/event_history/output_claims
 use midgard/event_history/retirement
-use midgard/hub_oracle as hub
 
 /// One multi-purpose script per kind. Spending and minting invoke exactly its
 /// own zero-withdrawal observer. Each observer operation validates the complete
@@ -35,59 +34,149 @@ validator history(
     own_ref: OutputReference,
     tx: Transaction,
   ) {
-    expect Some(input) = list.at(tx.inputs, input_index)
-    expect input.output_reference == own_ref
-    expect Script(own_policy) = input.output.address.payment_credential
-    expect _ = ordering.authenticate(
-      input.output,
-      own_policy,
-      address.from_script(own_policy),
+    let Input { output_reference, output } = value_data.at_8x(
+      tx.inputs,
+      input_index,
     )
-    list.has(tx.withdrawals, Pair(Script(own_policy), 0))
+    let out_ref_data: Data = output_reference
+    let own_ref_data: Data = own_ref
+    expect builtin.equals_data(out_ref_data, own_ref_data)
+    let pay_cred_data: Data = output.address.payment_credential
+    // Every `history.withdraw` operation accounts for all spent inputs matching
+    // `payment_credential == Script(own_policy)` and enforces enterprise address,
+    // so delegating directly via raw-`Data` zero withdrawal cuts spend ExUnits
+    // ~4x on large batches while keeping staked-address bypasses impossible.
+    value_data.has_zero_withdrawal(tx.withdrawals, pay_cred_data)
   }
 
   mint(_redeemer: Data, own_policy: PolicyId, tx: Transaction) {
-    list.has(tx.withdrawals, Pair(Script(own_policy), 0))
+    value_data.has_zero_withdrawal(
+      tx.withdrawals,
+      value_data.script_credential_data(builtin.b_data(own_policy)),
+    )
   }
 
-  withdraw(redeemer: Observe, own_credential: Credential, tx: Transaction) {
+  withdraw(
+    redeemer_data: Data<Observe>,
+    own_credential: Credential,
+    tx: Transaction,
+  ) {
     expect Script(own_policy) = own_credential
-    let params = admission.Parameters {
-      policy: own_policy,
-      address: address.from_script(own_policy),
-      retention_address,
-      kind,
-      protection_duration,
-      inline_limit,
-      max_payload_bytes,
-      max_payload_nodes,
-    }
-    when redeemer is {
-      Initialize { nonce_input_index, root_output_index } ->
-        admission.initialize(
-          tx,
-          params,
-          one_shot,
-          nonce_input_index,
-          root_output_index,
+    let own_policy_b_data = builtin.b_data(own_policy)
+    let own_addr_data = value_data.enterprise_script_address_data(
+      own_policy_b_data,
+    )
+    let red_pair = builtin.un_constr_data(redeemer_data)
+    if builtin.fst_pair(red_pair) == 0 {
+      // `Initialize { nonce_input_index, root_output_index }`
+      let rf = builtin.snd_pair(red_pair)
+      admission.initialize(
+        tx,
+        admission.Parameters {
+          policy: own_policy,
+          address: address.from_script(own_policy),
+          retention_address,
+          kind,
+          protection_duration,
+          inline_limit,
+          max_payload_bytes,
+          max_payload_nodes,
+        },
+        one_shot,
+        builtin.un_i_data(builtin.head_list(rf)),
+        builtin.un_i_data(builtin.head_list(builtin.tail_list(rf))),
+      )
+    } else {
+      // `Apply { hub_reference_index, operation }`
+      expect builtin.fst_pair(red_pair) == 1
+      let af = builtin.snd_pair(red_pair)
+      let hub_ref_data = builtin.head_list(af)
+      let hub_reference_index = builtin.un_i_data(hub_ref_data)
+      let op_data = builtin.head_list(builtin.tail_list(af))
+
+      let hf = value_data.hub_oracle_fields(
+        tx.reference_inputs,
+        hub_oracle,
+        hub_reference_index,
+      )
+      // HubOracle.Datum indices: 7: deposit, 8: withdrawal, 18: deposit_addr, 19: withdrawal_addr
+      let hf7 = value_data.drop_4x(hf, 7)
+      let dep_policy_b_data = builtin.head_list(hf7)
+      let hf8 = builtin.tail_list(hf7)
+      let wd_policy_b_data = builtin.head_list(hf8)
+      let hf18 = value_data.drop_8x(hf8, 10)
+      let dep_addr_data = builtin.head_list(hf18)
+      let wd_addr_data = builtin.head_list(builtin.tail_list(hf18))
+      let (policy_b_data, list_addr_data, other_policy_b_data) = when kind is {
+        Deposit -> (dep_policy_b_data, dep_addr_data, wd_policy_b_data)
+        Withdrawal -> (wd_policy_b_data, wd_addr_data, dep_policy_b_data)
+      }
+      expect builtin.equals_data(policy_b_data, own_policy_b_data)
+      expect builtin.equals_data(list_addr_data, own_addr_data)
+
+      let op_pair = builtin.un_constr_data(op_data)
+      if builtin.fst_pair(op_pair) == 4 {
+        // Hot path: `RetireOrders { predecessor_output_indices, funds_output_indices, structural_refund_output_indices }`
+        let of = builtin.snd_pair(op_pair)
+        let pred_outs_data = builtin.un_list_data(builtin.head_list(of))
+        let of1 = builtin.tail_list(of)
+        let funds_outs_data = builtin.un_list_data(builtin.head_list(of1))
+        let struct_outs_data = builtin.un_list_data(
+          builtin.head_list(builtin.tail_list(of1)),
         )
-      Apply { hub_reference_index, operation } -> {
-        let authority = hub.get_datum(
-          tx.reference_inputs,
-          hub_oracle,
-          hub_reference_index,
+        let retire_cred_data = value_data.script_credential_data(
+          builtin.b_data(retirement_observer),
         )
-        let (policy, list_address) = when kind is {
-          Deposit -> (authority.deposit, authority.deposit_addr)
-          Withdrawal -> (authority.withdrawal, authority.withdrawal_addr)
+        expect value_data.has_zero_withdrawal(tx.withdrawals, retire_cred_data)
+        let delegated_data = value_data.lookup_withdraw_redeemer_data(
+          tx.redeemers,
+          retire_cred_data,
+        )
+        when
+          output_claims.resolve_other_claims_for_retire(
+            tx,
+            own_policy_b_data,
+            other_policy_b_data,
+          )
+        is {
+          None -> False
+          Some((output_count, other_indices, other_count)) ->
+            when
+              retirement.claimed_outputs_match_and_collect_raw(
+                delegated_data,
+                hub_ref_data,
+                pred_outs_data,
+                funds_outs_data,
+                struct_outs_data,
+                output_count,
+                other_indices,
+                other_count,
+              )
+            is {
+              None -> False
+              Some((all_indices, total_count)) ->
+                output_claims.distinct_bounded_outputs(
+                  all_indices,
+                  total_count,
+                  output_count,
+                )
+            }
         }
-        expect policy == own_policy
-        expect list_address == params.address
-        let other_policy = when kind is {
-          Deposit -> authority.withdrawal
-          Withdrawal -> authority.deposit
-        }
+      } else {
+        expect redeemer: Observe = redeemer_data
+        expect Apply { operation, .. } = redeemer
+        let other_policy = builtin.un_b_data(other_policy_b_data)
         expect output_claims.exclusive(tx, own_policy, other_policy, redeemer)
+        let params = admission.Parameters {
+          policy: own_policy,
+          address: address.from_script(own_policy),
+          retention_address,
+          kind,
+          protection_duration,
+          inline_limit,
+          max_payload_bytes,
+          max_payload_nodes,
+        }
         when operation is {
           actions.InsertFiller {
             predecessor_input_index,
@@ -147,24 +236,7 @@ validator history(
               predecessor_output_index,
               refund_output_index,
             )
-          actions.RetireOrder {
-            predecessor_output_index,
-            funds_output_index,
-            structural_refund_output_index,
-          } -> {
-            expect
-              list.has(tx.withdrawals, Pair(Script(retirement_observer), 0))
-            expect delegated: retirement.Args = utils.get_unique_withdraw_redeemer(
-              tx.redeemers,
-              retirement_observer,
-            )
-            and {
-              delegated.hub_reference_index == hub_reference_index,
-              delegated.witness.predecessor_output_index == predecessor_output_index,
-              delegated.witness.funds_output_index == funds_output_index,
-              delegated.witness.structural_refund_output_index == structural_refund_output_index,
-            }
-          }
+          actions.RetireOrders { .. } -> fail
         }
       }
     }

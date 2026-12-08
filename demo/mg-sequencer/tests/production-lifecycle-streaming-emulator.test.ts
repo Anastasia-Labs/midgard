@@ -14,6 +14,7 @@ import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history
 import { COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/workers/utils/commit-end-time.js";
 import { resolveCurrentOperatorSchedulerWindow } from "../src/workers/utils/scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
 import {
+  absorbConfirmedDepositToReserveProgram,
   advanceEmulatorPastLatestBlockEndTime,
   advanceHistoryAdmissionClock,
   alignCommitSchedulerBeforeTestWorker,
@@ -27,23 +28,22 @@ import {
   expectedAuthenticatedEventRoot,
   fetchLatestCommittedBlock,
   paymentCredentialOf,
-  payoutStatusProgram,
   resolveEventSettlementProofProgram,
   runCommitWorker,
   SDK,
+  settleWithdrawalProgram,
   utxosProgram,
   walletFromSeed,
 } from "./deposit-flow-emulator-shared.js";
-import { openAutomaticSettlement } from "./helpers/automatic-settlement-lifecycle.js";
 import { EMULATOR_SLOTS_PER_BLOCK } from "./helpers/follower-emulator.chain.js";
+import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 /** Successful node classification and actual mature merge establish both
  * settlement frontiers; the stand-in's block hashes and heights are synthetic. */
-it("streams public raw events through production reconciliation, native commitment, refund, payout and reclaim", async () => {
+it("streams public raw events through production reconciliation, native commitment, refund, direct settlement and reclaim", async () => {
   const h = await openProductionLifecycle({
     eventHistoryProtectionDurationMs: 120_000n,
   });
-  const automatic = await openAutomaticSettlement(h);
   const { fixture, lucidService, globals } = h;
   const context = { fixture, lucidService, globals, production: h.production };
   const lucid = fixture.operatorLucid;
@@ -312,8 +312,13 @@ it("streams public raw events through production reconciliation, native commitme
       depositBlock.settlementUtxo,
     );
     await ensureSeparateCollateralUtxo(lucid);
-    const absorbed = await automatic.runPhase(depositId, "absorb");
-    expect(absorbed.event_id).toBe(depositId);
+    const absorbed = await command(
+      withoutFollowerJournal(
+        absorbConfirmedDepositToReserveProgram({ eventId: depositId }),
+      ),
+    );
+    expect(absorbed.eventId).toBe(depositId);
+    await h.synchronize();
     expect((await liveOrders()).deposits).toHaveLength(0);
     const reserve = (
       await lucid.utxosAt(fixture.contracts.reserve.spendingScriptAddress)
@@ -612,7 +617,7 @@ it("streams public raw events through production reconciliation, native commitme
     const refundOutputs = await lucid.utxosByOutRef([
       {
         txHash: refundHash,
-        outputIndex: Number(refunded.layout.refundOutputIndex),
+        outputIndex: Number(refunded.layout.fundsOutputIndices[0]!),
       },
     ]);
     expect(refundOutputs).toHaveLength(1);
@@ -620,9 +625,6 @@ it("streams public raw events through production reconciliation, native commitme
     expect(refundOutputs[0]!.assets).toEqual(invalidWithdrawal.originalAssets);
     expect(ordered(refundOutputs[0]!.datum!)).toBe(ordered(rawRefundDatum));
     expect((await liveOrders()).withdrawals).toHaveLength(0);
-    expect(
-      await lucid.utxosAt(fixture.contracts.payout.spendingScriptAddress),
-    ).toHaveLength(0);
     expect(
       await lucid.utxosAt(fixture.contracts.reserve.spendingScriptAddress),
     ).toEqual(reservesBeforeRefund);
@@ -740,29 +742,14 @@ it("streams public raw events through production reconciliation, native commitme
     );
     expect(emptyL2.utxoCount).toBe(0);
     const eventId = withdrawal.idCbor.toString("hex");
-    await automatic.runPhase(eventId, "initialize");
-    const payoutUnit = fixture.contracts.payout.policyId + withdrawal.assetName;
-    const payout = (
-      await lucid.utxosAt(fixture.contracts.payout.spendingScriptAddress)
-    ).find((output) => output.assets[payoutUnit] === 1n);
-    expect(payout).toBeDefined();
-    expect(field(payout!.datum!, [2, 0])).toBe(ordered(rawDestinationDatum));
-    for (let index = 0; index < 3; index++)
-      expect(ordered(field(payout!.datum!, [index]))).toBe(
-        ordered(field(bodyCbor, [index + 2])),
-      );
-    expect((await liveOrders()).withdrawals).toHaveLength(0);
     await ensureSeparateCollateralUtxo(lucid);
-    await automatic.runPhase(eventId, "fund");
-    expect((await command(payoutStatusProgram(eventId))).phase).toBe("funded");
-    const fundedPayout = (
-      await lucid.utxosAt(fixture.contracts.payout.spendingScriptAddress)
-    ).find((output) => output.assets[payoutUnit] === 1n);
-    expect(fundedPayout?.datum).toBe(payout!.datum);
-    await automatic.runPhase(eventId, "conclude");
-    expect((await command(payoutStatusProgram(eventId))).phase).toBe(
-      "concluded",
+    const settled = await command(
+      withoutFollowerJournal(settleWithdrawalProgram({ eventId })),
     );
+    expect(settled.eventId).toBe(eventId);
+    expect(settled.details.kind).toBe("direct_payout");
+    await h.synchronize();
+    expect((await liveOrders()).withdrawals).toHaveLength(0);
     const destination = (await lucid.utxosAt(ownerAddress)).find(
       (output) =>
         output.assets.lovelace === 12_000_000n &&
@@ -826,7 +813,6 @@ it("streams public raw events through production reconciliation, native commitme
     ).toHaveLength(3);
   } finally {
     try {
-      automatic.close();
       await h.close();
     } finally {
       vi.useRealTimers();

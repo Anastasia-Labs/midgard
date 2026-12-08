@@ -99,10 +99,10 @@ const signed = (nonce: number) => {
   };
 };
 
-it("commit and settlement refusals raised in a worker thread fail the main process's /readyz by name", async () => {
+it("commit and merge refusals raised in a worker thread fail the main process's /readyz by name", async () => {
   await db(resetApplicationTables);
   const commit = signed(1);
-  const settlement = signed(2);
+  const merge = signed(2);
   // Each family names its content; these name none, so the journal refuses.
   expect(
     (
@@ -110,9 +110,9 @@ it("commit and settlement refusals raised in a worker thread fail the main proce
         records: [
           { family: "commit", workflowKey: "commit:probe", ...commit },
           {
-            family: "settlement",
-            workflowKey: "settlement:probe",
-            ...settlement,
+            family: "merge",
+            workflowKey: "merge:probe",
+            ...merge,
           },
         ],
       })
@@ -139,7 +139,7 @@ it("commit and settlement refusals raised in a worker thread fail the main proce
         (readiness.report.readiness as readonly { detail: string }[]).map(
           ({ detail }) => detail.split(":")[0],
         ),
-      ).toEqual(["commit commit", "settlement settlement"]);
+      ).toEqual(["commit commit", "merge merge"]);
     }),
   );
 }, 300_000);

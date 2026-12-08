@@ -11,7 +11,6 @@ import {
   encodeReadPage,
   type MgNodeHeadParam,
   parseAddressParam,
-  parseDepositStatusLookup,
   parseFixedHexParam,
   parseHeadParam,
   parseReadPage,
@@ -19,6 +18,7 @@ import {
   resolveHeadMode,
   SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
+import { handleEventStatusRoute } from "./routes-event-status.js";
 import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
 const txStatusEntry = (
@@ -64,6 +64,9 @@ export const handleReadRoute = async (
   ctx: ReadRouteContext,
 ): Promise<boolean> => {
   if (await handleUtxoReadRoute(method, pathname, params, req, res, ctx)) {
+    return true;
+  }
+  if (await handleEventStatusRoute(method, pathname, params, res, ctx)) {
     return true;
   }
 
@@ -293,48 +296,6 @@ export const handleReadRoute = async (
             : undefined;
         return txStatusEntry(txIdHex, found, soft);
       }),
-    });
-    return true;
-  }
-
-  if (method === "GET" && pathname === "/deposit-status") {
-    let lookup;
-    try {
-      lookup = parseDepositStatusLookup(params);
-    } catch {
-      sendJson(res, 400, { error: "Invalid request" });
-      return true;
-    }
-    const result = await l1Events.lookupDeposit(lookup);
-    if (result.kind === "not_found") {
-      sendJson(res, 404, { error: result.message });
-      return true;
-    }
-    if (result.kind === "conflict") {
-      sendJson(res, 409, { error: result.message });
-      return true;
-    }
-    const dep = result.deposit;
-    const projected = projection.queryDepositProjection(
-      Buffer.from(dep.eventIdHex, "hex"),
-    );
-    const status =
-      dep.retiredReason !== null
-        ? "consumed"
-        : projected !== undefined
-          ? "projected"
-          : "awaiting";
-    sendJson(res, 200, {
-      eventId: dep.eventIdHex,
-      eventInfo: dep.eventInfoHex,
-      inclusionTime: new Date(dep.inclusionTimeMs).toISOString(),
-      cardanoTxHash: dep.cardanoTxHashHex,
-      ledgerTxId: dep.ledgerTxIdHex,
-      ledgerOutput: dep.ledgerOutputHex,
-      ledgerAddress: dep.ledgerAddress,
-      projectedHeaderHash: projected?.headerHashHex ?? null,
-      status,
-      ...(projected === undefined ? {} : { headLevel: projected.headLevel }),
     });
     return true;
   }

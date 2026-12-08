@@ -79,6 +79,10 @@ export const DEPLOYMENT_MANIFEST_MISSING = "deployment_manifest_missing";
 export const AVAILABILITY_REWARD_ACCOUNT_UNREGISTERED =
   "availability_reward_account_unregistered";
 
+/** The reserve observer reward account is not registered. */
+export const RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED =
+  "reserve_observer_reward_account_unregistered";
+
 /** The DA provider assertions read failed with a retryable provider error
  * (`listen.run-node.ts`). */
 export const DA_PROVIDER_ASSERTIONS_UNAVAILABLE =

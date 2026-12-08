@@ -28,7 +28,10 @@ export type ProjectionWriteStmts = Readonly<{
   pruneTxsBelowSeq: StatementSync;
   insertDeposit: StatementSync;
   deleteDepositsByHeader: StatementSync;
-  pruneDepositsBelowSeq: StatementSync;
+  pruneDepositsBeforeEndTime: StatementSync;
+  insertWithdrawal: StatementSync;
+  deleteWithdrawalsByHeader: StatementSync;
+  pruneWithdrawalsBeforeEndTime: StatementSync;
   insertAddressHistory?: StatementSync;
   deleteAddressHistoryByHeader?: StatementSync;
   upsertRetainedPayload: StatementSync;
@@ -60,10 +63,11 @@ export const prepareWriteStmts = (
   pruneUndoBelowSeq: db.prepare("DELETE FROM block_undo WHERE seq < ?"),
   insertBlock: db.prepare(
     `INSERT OR REPLACE INTO landed_blocks (
-      header_hash, parent_hash, utxos_root, start_time_ms, end_time_ms, block_time_ms,
+      header_hash, parent_hash, utxos_root, deposits_root, withdrawals_root,
+      start_time_ms, end_time_ms, block_time_ms,
       l2_transaction_count, deposit_count, withdrawal_count, forced_transaction_count,
       total_event_count, head_level, head_rank, seq
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ),
   deleteBlock: db.prepare("DELETE FROM landed_blocks WHERE header_hash = ?"),
   updateBlockHead: db.prepare(
@@ -80,13 +84,22 @@ export const prepareWriteStmts = (
   ),
   pruneTxsBelowSeq: db.prepare("DELETE FROM tx_inclusions WHERE seq <= ?"),
   insertDeposit: db.prepare(
-    "INSERT OR REPLACE INTO block_deposits (event_id, header_hash, seq) VALUES (?, ?, ?)",
+    "INSERT OR REPLACE INTO block_deposits (event_id, header_hash, deposit_info_cbor, end_time_ms, seq) VALUES (?, ?, ?, ?, ?)",
   ),
   deleteDepositsByHeader: db.prepare(
     "DELETE FROM block_deposits WHERE header_hash = ?",
   ),
-  pruneDepositsBelowSeq: db.prepare(
-    "DELETE FROM block_deposits WHERE seq <= ?",
+  pruneDepositsBeforeEndTime: db.prepare(
+    "DELETE FROM block_deposits WHERE end_time_ms < ?",
+  ),
+  insertWithdrawal: db.prepare(
+    "INSERT OR REPLACE INTO block_withdrawals (event_id, header_hash, withdrawal_info_cbor, end_time_ms, seq) VALUES (?, ?, ?, ?, ?)",
+  ),
+  deleteWithdrawalsByHeader: db.prepare(
+    "DELETE FROM block_withdrawals WHERE header_hash = ?",
+  ),
+  pruneWithdrawalsBeforeEndTime: db.prepare(
+    "DELETE FROM block_withdrawals WHERE end_time_ms < ?",
   ),
   ...(options.indexHistory
     ? {
@@ -108,6 +121,24 @@ export const prepareWriteStmts = (
     "DELETE FROM retained_da_payloads WHERE seq <= ?",
   ),
 });
+
+export const insertBlockEvents = (
+  stmt: StatementSync,
+  payloadEntries: readonly (readonly [string, string])[],
+  headerHashBuf: Buffer,
+  endTimeMs: number,
+  seq: number,
+): void => {
+  for (const [eventIdHex, infoHex] of payloadEntries) {
+    stmt.run(
+      Buffer.from(eventIdHex, "hex"),
+      headerHashBuf,
+      infoHex.length > 0 ? Buffer.from(infoHex, "hex") : Buffer.alloc(0),
+      endTimeMs,
+      seq,
+    );
+  }
+};
 
 export const decodeLiveRow = (
   outRefBuf: Buffer,

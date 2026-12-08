@@ -24,7 +24,7 @@ import {
   WITHDRAWAL_EVENT,
 } from "./e2e-finalize-stack-run.fixture.js";
 import { step } from "./e2e-summary.stress-summary.js";
-import { fundedOnly, payoutToken } from "./full-stack-payout.fixtures.js";
+import { orderToken } from "./full-stack-payout.fixtures.js";
 
 const uuid = (n: number) =>
   `${n.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`;
@@ -147,7 +147,11 @@ describe("e2e-finalize-summary stack attempts (process.ts)", () => {
 });
 
 describe("e2e-finalize-summary stack database (storage.ts, payout-body.ts)", () => {
-  const complete = [{ phase: "complete" }];
+  const absorbedDeposit = {
+    orderToken: [
+      { txHash: "11".repeat(32), spentTx: "22".repeat(32), spenderBody: "a0" },
+    ],
+  };
   async function database(
     change: (settlements: Map<string, any>) => void = () => {},
   ) {
@@ -162,20 +166,11 @@ describe("e2e-finalize-summary stack database (storage.ts, payout-body.ts)", () 
       INTENT_DIGEST,
     );
     const settlements = new Map<string, any>([
-      [`deposit:${DEPOSIT_EVENT}`, { jobs: complete, attempts: [] }],
+      [`deposit:${DEPOSIT_EVENT}`, { ...absorbedDeposit }],
       [
         `withdrawal:${WITHDRAWAL_EVENT}`,
         {
-          jobs: complete,
-          attempts: [
-            {
-              phase: "conclude",
-              status: "pending",
-              txHash: run.payout.txHash,
-              signedCbor: run.payout.cbor,
-            },
-          ],
-          payoutToken: payoutToken(run.payout),
+          orderToken: orderToken(run.payout),
         },
       ],
     ]);
@@ -223,56 +218,47 @@ describe("e2e-finalize-summary stack database (storage.ts, payout-body.ts)", () 
       details: { reason: "the database has no stack identity" },
     });
   });
-  it("accepts a payout another operator concluded", async () => {
+  it("refuses a withdrawal whose order token has not been settled on L1", async () => {
     const value = await database((settlements) => {
-      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).attempts = fundedOnly;
-    });
-    expect(gates(value)[1]).toMatchObject({
-      status: "satisfied",
-      details: { "cycle-0": "verified" },
-    });
-  });
-  it("refuses a withdrawal with no confirmed payout", async () => {
-    const value = await database((settlements) => {
-      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).payoutToken =
-        payoutToken(null);
+      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).orderToken =
+        orderToken(null);
     });
     expect(gates(value)[1]).toMatchObject({
       status: "failed",
       details: {
-        "cycle-0":
-          "withdrawal settlement has no confirmed payout of a complete job",
+        "cycle-0": "withdrawal order token has not been settled on L1",
       },
     });
   });
-  it("refuses a second confirmed payout for the same withdrawal", async () => {
+  it("refuses a withdrawal order token burned by two transactions", async () => {
     const value = await database((settlements) => {
-      const attempts = settlements.get(
-        `withdrawal:${WITHDRAWAL_EVENT}`,
-      ).attempts;
-      attempts.push({ ...attempts[0], txHash: "0f".repeat(32) });
+      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).orderToken.push({
+        txHash: "c".repeat(64),
+        spentTx: "0f".repeat(32),
+        spenderBody: "a0",
+      });
     });
     expect(gates(value)[1].details["cycle-0"]).toBe(
-      "More than one unexpired payout transaction for the same withdrawal",
+      "More than one transaction burned the same event token",
     );
   });
   it("refuses a confirmed payout that is not the journal's", async () => {
     const value = await database((settlements) => {
-      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).payoutToken[1].spentTx =
+      settlements.get(`withdrawal:${WITHDRAWAL_EVENT}`).orderToken[1].spentTx =
         "0f".repeat(32);
     });
     expect(gates(value)[1].details["cycle-0"]).toBe(
       "confirmed payout differs from the journal's payout",
     );
   });
-  it("refuses a deposit whose settlement job is not complete", async () => {
+  it("refuses a deposit whose order token has not been absorbed on L1", async () => {
     const value = await database((settlements) => {
-      settlements.get(`deposit:${DEPOSIT_EVENT}`).jobs = [
-        { phase: "absorbing" },
+      settlements.get(`deposit:${DEPOSIT_EVENT}`).orderToken = [
+        { txHash: "11".repeat(32), spentTx: null, spenderBody: null },
       ];
     });
     expect(gates(value)[1].details["cycle-0"]).toBe(
-      "deposit settlement job is not complete",
+      "deposit order token has not been absorbed on L1",
     );
   });
 });

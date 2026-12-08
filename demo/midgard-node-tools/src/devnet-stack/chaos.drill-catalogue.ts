@@ -38,12 +38,11 @@ export type Drill =
 export const section = (body: Json, key: string) => (body[key] ?? {}) as Json;
 
 /**
- * Settlement details the node reports while a journaled settlement
- * transaction is not yet confirmed: S6 is sending it, or a block holds it
- * short of confirmation depth (the node's settlement.attempt-detail.ts).
+ * Settlement details the node reports while stateless settlement transactions
+ * are in flight (the node's settlement.worker-program.ts).
  */
 const SETTLEMENT_IN_FLIGHT =
-  /^settlement transaction [0-9a-f]{64} (journaled; S6 sends its exact bytes until it lands|landed at depth \d+; waiting for confirmation depth)$/u;
+  /^(?:submitted [1-9]\d* |settlement pipeline saturated \([1-9]\d* in-flight\)$)/u;
 
 export const TRIGGERS = {
   admission: {
@@ -63,13 +62,17 @@ export const TRIGGERS = {
   },
   settlement: {
     endpoint: "/readyz",
-    description: "a journaled settlement transaction is in flight",
+    description: "a settlement transaction is in flight",
     holds: (body) => {
-      const { state, detail } = section(body, "settlement");
+      const { state, inFlightTxs, detail } = section(body, "settlement");
+      const inFlight =
+        typeof inFlightTxs === "number"
+          ? inFlightTxs > 0
+          : typeof inFlightTxs === "string" && /^[1-9]\d*$/u.test(inFlightTxs);
       return (
-        state === "waiting" &&
-        typeof detail === "string" &&
-        SETTLEMENT_IN_FLIGHT.test(detail)
+        state === "running" &&
+        (inFlight ||
+          (typeof detail === "string" && SETTLEMENT_IN_FLIGHT.test(detail)))
       );
     },
   },

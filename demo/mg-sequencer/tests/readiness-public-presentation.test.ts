@@ -47,9 +47,7 @@ describe("public readiness database diagnostics", () => {
         "l1_driver_recompute_pending",
         `settlement_worker_failing:4:${arbitrary}`,
       ],
-      details: [
-        `settlement_jobs_stuck:1:withdrawal:${"dd".repeat(34)}:conclude:${arbitrary}`,
-      ],
+      details: [],
       dbError: "E_READINESS_DATABASE_UNAVAILABLE:query_cancelled",
       providerQueryError: arbitrary,
       localLedgerSlot: {
@@ -63,14 +61,6 @@ describe("public readiness database diagnostics", () => {
         observedAt: 50,
         detail: arbitrary,
         workerFailures: { count: 4, since: 10, last: arbitrary },
-      },
-      settlementStuckJobs: {
-        count: 1,
-        first: {
-          kind: "withdrawal",
-          eventId: "dd".repeat(34),
-          phase: "conclude",
-        },
       },
       l1Follower: {
         lastError: arbitrary,
@@ -148,7 +138,6 @@ describe("public readiness database diagnostics", () => {
     expect(presented.commitPlanningProgress).toEqual(
       body.commitPlanningProgress,
     );
-    expect(presented.settlementStuckJobs).toEqual(body.settlementStuckJobs);
     expect(presented.deploymentFingerprint).toBe(body.deploymentFingerprint);
     expect(presented.observedAtMs).toBe(body.observedAtMs);
     expect(publicReadinessPresentation(body, "preprod-testing")).toBe(body);

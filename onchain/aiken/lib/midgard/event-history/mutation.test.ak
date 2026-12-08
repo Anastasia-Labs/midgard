@@ -1,9 +1,12 @@
+use aiken/builtin
+use aiken/collection/list
 use aiken/interval
-use cardano/address
+use cardano/address.{Inline, VerificationKey}
 use cardano/assets
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
 }
+use midgard/common/value_data
 use midgard/event_history/mutation
 use midgard/event_history/ordering.{Key, Link, Root}
 
@@ -427,6 +430,185 @@ test removed_node_and_predecessor_must_be_distinct() fail {
     0,
     0,
     0,
+  )
+  True
+}
+
+fn run_remove_batch_data(
+  tx: Transaction,
+  segments: List<mutation.RemovalSegment>,
+) -> List<mutation.RemovedNodeData> {
+  let policy_b_data = builtin.b_data(policy)
+  let segs_d: Data = segments
+  mutation.remove_batch_data(
+    tx,
+    policy_b_data,
+    value_data.enterprise_script_address_data(policy_b_data),
+    value_data.script_credential_data(policy_b_data),
+    200,
+    builtin.un_list_data(segs_d),
+  )
+}
+
+test remove_batch_data_supports_contiguous_scattered_and_out_of_order_segments() {
+  // Contiguous 1x2 run: Root -> low -> middle -> high; remove [low, middle]
+  let contiguous_tx = Transaction {
+    ..placeholder,
+    inputs: [
+      input(node(Root, Some(low), 300), 0),
+      input(node(Key(low), Some(middle), 300), 1),
+      input(node(Key(middle), Some(high), 300), 2),
+    ],
+    outputs: [output(node(Root, Some(high), 600))],
+    mint: assets.from_asset(policy, low, -1) |> assets.add(policy, middle, -1),
+    validity_range: interval.between(300, 400),
+  }
+  let contiguous_removed = run_remove_batch_data(
+    contiguous_tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1, 2],
+      },
+    ],
+  )
+  // Scattered 2x1 segments: Root -> low -> middle -> high -> None; remove low & high
+  let scattered_tx = Transaction {
+    ..placeholder,
+    inputs: [
+      input(node(Root, Some(low), 300), 0),
+      input(node(Key(low), Some(middle), 300), 1),
+      input(node(Key(middle), Some(high), 300), 2),
+      input(node(Key(high), None, 300), 3),
+    ],
+    outputs: [
+      output(node(Root, Some(middle), 600)),
+      output(node(Key(middle), None, 600)),
+    ],
+    mint: assets.from_asset(policy, low, -1) |> assets.add(policy, high, -1),
+    validity_range: interval.between(300, 400),
+  }
+  let ascending_removed = run_remove_batch_data(
+    scattered_tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+      mutation.RemovalSegment {
+        predecessor_input_index: 2,
+        predecessor_output_index: 1,
+        removed_input_indices: [3],
+      },
+    ],
+  )
+  // Out-of-order segments exercise backward `seek_8x` and `remove_burn_exact`.
+  let reversed_removed = run_remove_batch_data(
+    scattered_tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 2,
+        predecessor_output_index: 1,
+        removed_input_indices: [3],
+      },
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+    ],
+  )
+  and {
+    list.length(contiguous_removed) == 2,
+    list.length(ascending_removed) == 2,
+    list.length(reversed_removed) == 2,
+  }
+}
+
+test remove_batch_data_rejects_empty_segments() fail {
+  expect _ = run_remove_batch_data(removal(), [])
+  True
+}
+
+test remove_batch_data_rejects_overlapping_predecessor_and_removed_across_segments() fail {
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      input(node(Root, Some(low), 300), 0),
+      input(node(Key(low), Some(middle), 300), 1),
+      input(node(Key(middle), None, 300), 2),
+    ],
+    outputs: [
+      output(node(Root, Some(middle), 600)),
+      output(node(Key(low), None, 600)),
+    ],
+    mint: assets.from_asset(policy, low, -1) |> assets.add(policy, middle, -1),
+    validity_range: interval.between(300, 400),
+  }
+  expect _ = run_remove_batch_data(
+    tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+      mutation.RemovalSegment {
+        predecessor_input_index: 1,
+        predecessor_output_index: 1,
+        removed_input_indices: [2],
+      },
+    ],
+  )
+  True
+}
+
+test remove_batch_data_rejects_staked_list_input() fail {
+  let base = removal()
+  let staked = Input {
+    output_reference: OutputReference {
+      transaction_id: tx_id,
+      output_index: 99,
+    },
+    output: Output {
+      ..output(node(Key(high), None, 300)),
+      address: address.Address {
+        payment_credential: address.Script(policy),
+        stake_credential: Some(Inline(VerificationKey(policy))),
+      },
+    },
+  }
+  let tx = Transaction { ..base, inputs: list.concat(base.inputs, [staked]) }
+  expect _ = run_remove_batch_data(
+    tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+    ],
+  )
+  True
+}
+
+test remove_batch_data_rejects_extra_policy_burn() fail {
+  let base = removal()
+  let tx = Transaction {
+    ..base,
+    mint: assets.from_asset(policy, low, -1) |> assets.add(policy, middle, -1),
+  }
+  expect _ = run_remove_batch_data(
+    tx,
+    [
+      mutation.RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+    ],
   )
   True
 }

@@ -15,23 +15,21 @@ import {
   type L1SlotConfig,
   parseL1SlotConfig,
 } from "@al-ft/midgard-core/l1-slot-config";
+import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   type AuthenticatedValidator,
   authenticatedValidatorFromManifest,
   type SpendingValidator,
+  spendingValidatorFromManifest,
   type WithdrawalValidator,
+  withdrawalValidatorFromManifest,
 } from "@al-ft/midgard-sdk/core";
 import {
   type UserHistoryContracts,
   userHistoryContractsFromDeploymentManifest,
   type UserHistoryReferenceScripts,
 } from "@al-ft/midgard-sdk/users";
-import {
-  credentialToAddress,
-  type Network,
-  type OutRef,
-  scriptHashToCredential,
-} from "@lucid-evolution/lucid";
+import { type Network, type OutRef } from "@lucid-evolution/lucid";
 
 import { refuse } from "./options.js";
 
@@ -134,23 +132,37 @@ export const loadTxOrderDeployment = async (
 
 export type PayoutDeployment = UserDeployment & {
   readonly hubOracle: AuthenticatedValidator;
-  readonly payout: AuthenticatedValidator;
+  readonly registeredOperators: AuthenticatedValidator;
+  readonly activeOperators: AuthenticatedValidator;
+  readonly retiredOperators: AuthenticatedValidator;
+  readonly scheduler: AuthenticatedValidator;
+  readonly stateQueue: AuthenticatedValidator;
+  readonly fraudProofCatalogue: AuthenticatedValidator;
+  readonly fraudProof: AuthenticatedValidator;
+  readonly txOrder: AuthenticatedValidator;
+  readonly settlement: AuthenticatedValidator;
   readonly reserve: SpendingValidator & WithdrawalValidator;
   readonly referenceScriptOutRefs: Readonly<{
-    payoutSpending?: OutRef;
-    payoutMinting?: OutRef;
+    depositSpending?: OutRef;
+    depositHistoryRetirement?: OutRef;
+    withdrawalSpending?: OutRef;
+    withdrawalHistoryRetirement?: OutRef;
     reserveSpending?: OutRef;
-    reserveWithdrawal?: OutRef;
+    reserveObserver?: OutRef;
   }>;
 };
 
 const manifestRefOutRef = (
   manifest: DeploymentManifest,
-  name: string,
+  contractName: string,
+  roleName: string,
 ): OutRef | undefined => {
-  const ref = manifest.contracts[name]?.refScriptUTxO;
-  if (!ref) return undefined;
-  return { txHash: ref.txHash, outputIndex: ref.outputIndex };
+  const ref = manifest.contracts[contractName]?.refScriptUTxO;
+  if (ref) return { txHash: ref.txHash, outputIndex: ref.outputIndex };
+  const roleRef = manifest.referenceScripts?.[roleName]?.outRef;
+  if (!roleRef) return undefined;
+  const parsed = parseOutRefLabel(roleRef);
+  return { txHash: parsed.txHash, outputIndex: parsed.outputIndex };
 };
 
 export const loadPayoutDeployment = async (
@@ -159,86 +171,103 @@ export const loadPayoutDeployment = async (
   const verified = await readVerifiedManifest(path);
   const deployment = userDeploymentOf(path, verified);
   return usable(path, () => {
-    const hubOracle = authenticatedValidatorFromManifest(
-      verified.network,
-      verified.manifest,
-      path,
-      "hubOracleMint",
-      "hubOracleMint",
-    );
-    const payout = authenticatedValidatorFromManifest(
-      verified.network,
-      verified.manifest,
-      path,
-      "payoutSpend",
-      "payoutMint",
-    );
-    const reserveSpendEntry = verified.manifest.contracts.reserveSpend;
-    const reserveWithdrawEntry = verified.manifest.contracts.reserveWithdraw;
-    if (!reserveSpendEntry || !reserveWithdrawEntry) {
-      throw new Error(
-        "Deployment manifest is missing reserveSpend or reserveWithdraw",
-      );
-    }
-    const spendingScript = {
-      type: "PlutusV3" as const,
-      script: reserveSpendEntry.contract.cborHex,
-    };
-    const withdrawalScript = {
-      type: "PlutusV3" as const,
-      script: reserveWithdrawEntry.contract.cborHex,
-    };
-    const reserve: SpendingValidator & WithdrawalValidator = {
-      spendingScript,
-      spendingScriptCBOR: reserveSpendEntry.contract.cborHex,
-      spendingScriptHash: reserveSpendEntry.scriptHash,
-      spendingScriptAddress: credentialToAddress(
+    const loadAuth = (spendKey: string, mintKey: string) =>
+      authenticatedValidatorFromManifest(
         verified.network,
-        scriptHashToCredential(reserveSpendEntry.scriptHash),
+        verified.manifest,
+        path,
+        spendKey,
+        mintKey,
+      );
+    const hubOracle = deployment.contracts.hubOracle;
+    const registeredOperators = loadAuth(
+      "registeredOperatorsSpend",
+      "registeredOperatorsMint",
+    );
+    const activeOperators = loadAuth(
+      "activeOperatorsSpend",
+      "activeOperatorsMint",
+    );
+    const retiredOperators = loadAuth(
+      "retiredOperatorsSpend",
+      "retiredOperatorsMint",
+    );
+    const scheduler = loadAuth("schedulerSpend", "schedulerMint");
+    const stateQueue = loadAuth("stateQueueSpend", "stateQueueMint");
+    const fraudProofCatalogue = loadAuth(
+      "fraudProofCatalogueSpend",
+      "fraudProofCatalogueMint",
+    );
+    const fraudProof = loadAuth("fraudProofSpend", "fraudProofMint");
+    const txOrder = loadAuth("txOrderSpend", "txOrderMint");
+    const settlement = loadAuth("settlementSpend", "settlementMint");
+    const reserve: SpendingValidator & WithdrawalValidator = {
+      ...spendingValidatorFromManifest(
+        verified.network,
+        verified.manifest,
+        path,
+        "reserveSpend",
       ),
-      withdrawalScript,
-      withdrawalScriptCBOR: reserveWithdrawEntry.contract.cborHex,
-      withdrawalScriptHash: reserveWithdrawEntry.scriptHash,
+      ...withdrawalValidatorFromManifest(
+        verified.manifest,
+        path,
+        "reserveWithdraw",
+      ),
     };
+    const depositSpending = manifestRefOutRef(
+      verified.manifest,
+      "depositSpend",
+      "deposit spending",
+    );
+    const depositHistoryRetirement = manifestRefOutRef(
+      verified.manifest,
+      "depositHistoryRetirementWithdraw",
+      "deposit history retirement",
+    );
+    const withdrawalSpending = manifestRefOutRef(
+      verified.manifest,
+      "withdrawalSpend",
+      "withdrawal spending",
+    );
+    const withdrawalHistoryRetirement = manifestRefOutRef(
+      verified.manifest,
+      "withdrawalHistoryRetirementWithdraw",
+      "withdrawal history retirement",
+    );
+    const reserveSpending = manifestRefOutRef(
+      verified.manifest,
+      "reserveSpend",
+      "reserve spending",
+    );
+    const reserveObserver = manifestRefOutRef(
+      verified.manifest,
+      "reserveWithdraw",
+      "reserve observer",
+    );
     return {
       ...deployment,
       hubOracle,
-      payout,
+      registeredOperators,
+      activeOperators,
+      retiredOperators,
+      scheduler,
+      stateQueue,
+      fraudProofCatalogue,
+      fraudProof,
+      txOrder,
+      settlement,
       reserve,
       referenceScriptOutRefs: {
-        ...(manifestRefOutRef(verified.manifest, "payoutSpend") === undefined
+        ...(depositSpending === undefined ? {} : { depositSpending }),
+        ...(depositHistoryRetirement === undefined
           ? {}
-          : {
-              payoutSpending: manifestRefOutRef(
-                verified.manifest,
-                "payoutSpend",
-              )!,
-            }),
-        ...(manifestRefOutRef(verified.manifest, "payoutMint") === undefined
+          : { depositHistoryRetirement }),
+        ...(withdrawalSpending === undefined ? {} : { withdrawalSpending }),
+        ...(withdrawalHistoryRetirement === undefined
           ? {}
-          : {
-              payoutMinting: manifestRefOutRef(
-                verified.manifest,
-                "payoutMint",
-              )!,
-            }),
-        ...(manifestRefOutRef(verified.manifest, "reserveSpend") === undefined
-          ? {}
-          : {
-              reserveSpending: manifestRefOutRef(
-                verified.manifest,
-                "reserveSpend",
-              )!,
-            }),
-        ...(manifestRefOutRef(verified.manifest, "reserveWithdraw") ===
-        undefined
-          ? {}
-          : {
-              reserveWithdrawal: manifestRefOutRef(
-                verified.manifest,
-                "reserveWithdraw",
-              )!,
-            }),
+          : { withdrawalHistoryRetirement }),
+        ...(reserveSpending === undefined ? {} : { reserveSpending }),
+        ...(reserveObserver === undefined ? {} : { reserveObserver }),
       },
     };
   });

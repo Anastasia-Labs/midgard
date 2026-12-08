@@ -339,12 +339,14 @@ describe("journey waits", () => {
     expect(argAfter(cli.calls[0]!, "--lovelace")).toBe("3000000");
   });
 
-  it("retries payout-status and the Kupo read through outages", async () => {
-    const cli = scriptedCli(
-      () => exited(1, "ECONNREFUSED 127.0.0.1:5432"),
-      () => exited(0, { phase: "concluded" }),
-    );
-    const kupo = [
+  it("retries withdrawal-status and the Kupo read through outages", async () => {
+    const responses = [
+      () => {
+        throw new TypeError("fetch failed", {
+          cause: { code: "ECONNREFUSED" },
+        });
+      },
+      () => json(200, { status: "settled" }),
       () => {
         throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
       },
@@ -352,11 +354,8 @@ describe("journey waits", () => {
       () => json(200, [{ value: { coins: 9_000_000 } }]),
     ];
     const fetch = (async () =>
-      kupo.shift()!()) as unknown as typeof globalThis.fetch;
-    const { journey, logs } = makeJourney(fakeContext(), {
-      runCli: cli.runCli,
-      fetch,
-    });
+      responses.shift()!()) as unknown as typeof globalThis.fetch;
+    const { journey, logs } = makeJourney(fakeContext(), { fetch });
     await journey.waitPaidOut({
       user: "userA",
       l2OutRef: "aa#0",
@@ -369,15 +368,13 @@ describe("journey waits", () => {
   });
 
   it("fails at once when a payout exceeds the withdrawn value", async () => {
-    const cli = scriptedCli(() => exited(0, { phase: "concluded" }));
-    const fetch = (async () =>
-      json(200, [
-        { value: { coins: 10_000_000 } },
-      ])) as unknown as typeof globalThis.fetch;
-    const { journey } = makeJourney(fakeContext(), {
-      runCli: cli.runCli,
-      fetch,
-    });
+    const fetch = (async (input: string | URL) =>
+      String(input).includes("/withdrawal-status")
+        ? json(200, { status: "settled" })
+        : json(200, [
+            { value: { coins: 10_000_000 } },
+          ])) as unknown as typeof globalThis.fetch;
+    const { journey } = makeJourney(fakeContext(), { fetch });
     await expect(
       journey.waitPaidOut({
         user: "userA",

@@ -15,10 +15,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   submitAbsorbAfterProtectionProgram,
-  submitInitializePayoutAfterProtectionProgram,
+  submitSettleWithdrawalAfterProtectionProgram,
 } from "../src/commands/reserve-payout.retry-after-retirement-protection.js";
 import { openL1Access } from "../src/l1-access.js";
-import { openPlan } from "../src/services/intent-journal.js";
 import {
   L1LedgerBehindError,
   ledgerSubmitSlotSnapshot,
@@ -247,12 +246,15 @@ describe("time-gated operator transactions against a block-sized ledger tip", ()
 });
 
 describe("history retirements against a block-sized ledger tip", () => {
-  it.each(["absorb", "initialize"] as const)(
+  it.each(["absorb", "settle"] as const)(
     "%s waits for the observed tip to pass a protected Order's bound, then rebuilds and submits",
     async (retirement) => {
       // Protected at the first build by the wall clock as well as by the tip.
       const protectedUntil = BigInt(Date.now() + 12_000);
-      const f = await makeReserveLifecycleBuilderFixture({ protectedUntil });
+      const f = await makeReserveLifecycleBuilderFixture({
+        protectedUntil,
+        seedReserveLovelace: 10_000_000n,
+      });
       const common = {
         hubOracleRefInput: f.hubOracleRefInput,
         referenceScripts: f.referenceScripts,
@@ -271,29 +273,17 @@ describe("history retirements against a block-sized ledger tip", () => {
       );
 
       const txHash = await runWithoutFollower(
-        Effect.flatMap(openPlan, (plan) =>
-          retirement === "absorb"
-            ? submitAbsorbAfterProtectionProgram(
-                f.lucid,
-                f.contracts,
-                {
-                  ...common,
-                  deposit: f.deposit,
-                  membershipProof: f.depositMembershipProof,
-                },
-                plan,
-              )
-            : submitInitializePayoutAfterProtectionProgram(
-                f.lucid,
-                f.contracts,
-                {
-                  ...common,
-                  withdrawal: f.withdrawal,
-                  membershipProof: f.withdrawalMembershipProof,
-                },
-                plan,
-              ),
-        ),
+        retirement === "absorb"
+          ? submitAbsorbAfterProtectionProgram(f.lucid, f.contracts, {
+              ...common,
+              deposit: f.deposit,
+              membershipProof: f.depositMembershipProof,
+            })
+          : submitSettleWithdrawalAfterProtectionProgram(f.lucid, f.contracts, {
+              ...common,
+              withdrawal: f.withdrawal,
+              membershipProof: f.withdrawalMembershipProof,
+            }),
       );
 
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);

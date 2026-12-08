@@ -85,8 +85,6 @@ export const protocolRecipes = {
   scriptDecodeDataWithdraw: withdraw((c) => c.scriptDecode.stakers.data),
   settlementSpend: spend((c) => c.settlement),
   settlementMint: mint((c) => c.settlement),
-  payoutSpend: spend((c) => c.payout),
-  payoutMint: mint((c) => c.payout),
   reserveSpend: spend((c) => c.reserve),
   reserveWithdraw: withdraw((c) => c.reserve),
   phasMembershipWithdraw: phasMembership,

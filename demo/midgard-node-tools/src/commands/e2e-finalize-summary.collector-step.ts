@@ -20,7 +20,7 @@ export type FinalizeSummaryOptions = {
   /** The `e2e-stack` run whose records and database the summary reads. */
   readonly stackRun: Pick<
     StackRunInputs,
-    "expectation" | "payoutPolicyId" | "endpoint"
+    "expectation" | "depositPolicyId" | "withdrawalPolicyId" | "endpoint"
   >;
   readonly outDir?: string;
   readonly mode?: "attach" | "resume" | "fresh" | "unknown";

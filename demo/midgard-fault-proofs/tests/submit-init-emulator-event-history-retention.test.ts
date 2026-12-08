@@ -94,7 +94,6 @@ const setup = async (
     withdrawal: policy,
     tx_order: policy,
     settlement: policy,
-    payout: policy,
     registered_operators_addr: fixtureAddress,
     active_operators_addr: fixtureAddress,
     retired_operators_addr: fixtureAddress,
@@ -106,7 +105,6 @@ const setup = async (
     withdrawal_addr: fixtureAddress,
     tx_order_addr: fixtureAddress,
     settlement_addr: fixtureAddress,
-    payout_addr: fixtureAddress,
     reserve_addr: fixtureAddress,
     reserve_observer: policy,
   };

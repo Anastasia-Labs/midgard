@@ -1,14 +1,11 @@
 export {
-  addReserveFundsToPayoutProgram,
-  concludePayoutProgram,
-  initializePayoutProgram,
-} from "./reserve-payout.add-reserve-funds-to-payout-program.js";
-export {
   absorbConfirmedDepositToReserveProgram,
-  type AddReserveFundsConfig,
+  consolidateReserveProgram,
   type EventIdConfig,
   type PayoutCommandResult,
   retryAfterRetirementProtection,
+  settleWithdrawalProgram,
   submitAbsorbAfterProtectionProgram,
-  submitInitializePayoutAfterProtectionProgram,
+  submitRefundInvalidWithdrawalAfterProtectionProgram,
+  submitSettleWithdrawalAfterProtectionProgram,
 } from "./reserve-payout.retry-after-retirement-protection.js";

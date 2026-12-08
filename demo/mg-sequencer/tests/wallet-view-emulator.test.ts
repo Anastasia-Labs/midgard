@@ -66,15 +66,9 @@ const open = async () => {
   return env;
 };
 
-/** A payout funding step's intent (content: the settled event's id), under
- * `plan`, opened before the wallet-view reads its build rests on. */
+/** A live-input-wanted intent under `plan`, opened before the wallet-view read. */
 const intent = (label: string, plan: IntentPlan) =>
-  journaledIntent(
-    "reserve_payout",
-    `reserve_payout:${label}:add_funds`,
-    plan,
-    Buffer.alloc(36, 1),
-  );
+  journaledIntent("dispute_defense", `dispute_defense:${label}`, plan);
 
 const refOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;
@@ -104,6 +98,7 @@ const buildFromView = async (
   return lucid
     .newTx()
     .pay.ToAddress(env.payee.address, { lovelace })
+    .validTo(lucid.slotToUnixTime(1_000_000))
     .complete({ presetWalletInputs: inputs });
 };
 
@@ -156,6 +151,7 @@ describe("the node wallet view on the emulator", () => {
       .newTx()
       .collectFrom([seed!, extra!])
       .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+      .validTo(lucid.slotToUnixTime(1_000_000))
       .complete({ presetWalletInputs: [seed!, extra!] });
     const signed = await (
       await Effect.runPromise(
@@ -361,6 +357,7 @@ describe("the node wallet view on the emulator", () => {
       .newTx()
       .collectFrom([seed])
       .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+      .validTo(lucid.slotToUnixTime(1_000_000))
       .complete({ presetWalletInputs: [seed], coinSelection: false });
     const tx = CML.Transaction.from_cbor_hex(unsigned.toCBOR());
     const body = tx.body();
@@ -415,6 +412,7 @@ describe("the node wallet view on the emulator", () => {
     const unsigned = await lucid
       .newTx()
       .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+      .validTo(lucid.slotToUnixTime(1_000_000))
       .complete({
         presetWalletInputs: [seed!],
         changeAddress: env.payee.address,

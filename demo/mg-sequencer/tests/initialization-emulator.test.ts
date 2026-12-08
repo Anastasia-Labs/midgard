@@ -387,18 +387,18 @@ describe("initialization emulator", () => {
         true,
       );
     }
-    for (const history of Object.values(
-      SDKUsers.requireEventHistoryContracts(contracts),
-    )) {
-      for (const { withdrawalScript } of [history.list, history.retirement]) {
-        expect(
-          (
-            await lucid.rewardAccountAt(
-              SDK.scriptRewardAddress("Preprod", withdrawalScript),
-            )
-          ).registered,
-        ).toBe(true);
-      }
+    const observerScripts = [
+      ...Object.values(
+        SDKUsers.requireEventHistoryContracts(contracts),
+      ).flatMap((h) => [
+        h.list.withdrawalScript,
+        h.retirement.withdrawalScript,
+      ]),
+      contracts.reserve.withdrawalScript,
+    ];
+    for (const script of observerScripts) {
+      const addr = SDK.scriptRewardAddress("Preprod", script);
+      expect((await lucid.rewardAccountAt(addr)).registered).toBe(true);
     }
     expect(runtimeReferenceScriptNames).toContain("state-queue spending");
     expect(runtimeReferenceScriptNames).toContain("deposit minting");

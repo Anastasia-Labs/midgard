@@ -15,23 +15,22 @@ export type JourneyDeadlines = {
   /** Block production, DA attestation and the state queue append on L1. */
   readonly txCommittedMs: number;
   /**
-   * Block maturity (900 s) and merge, then the settlement worker's absorb,
-   * initialize, fund and conclude phases.
+   * Block maturity (900 s) and merge, then the stateless settlement worker's
+   * direct 1-tx reserve settlement (and deposit absorption if reserve needs liquidity).
    */
   readonly payoutMs: number;
-  /** Kupo showing the concluded payout at the payout address. */
+  /** Kupo showing the direct settlement payout at the payout address. */
   readonly payoutVisibleMs: number;
   /**
    * Every remaining merge (900 s maturity each), local finalization and the
-   * settlement worker's remaining jobs (e.g. the absorb of a late deposit).
+   * settlement worker's remaining ready deposits/withdrawals and in-flight txs.
    */
   readonly drainMs: number;
   /** The node answering /readyz again. */
   readonly readyMs: number;
   /**
-   * How long the awaited settlement job may keep failing, or the worker keep
-   * crashing, without a break before a payout wait gives up: such a job never
-   * pays out, and the whole payout deadline would only hide it.
+   * How long settlement health may stay in error for this withdrawal, or the
+   * worker keep crashing, without a break before a payout wait gives up.
    */
   readonly settlementErrorMs: number;
   /** A read of the local L2 ledger view (the `utxos` command). */
@@ -52,11 +51,12 @@ export const DEFAULT_DEADLINES: JourneyDeadlines = {
 };
 
 /**
- * When a payout wait first saw its own settlement job failing, and when it
- * first saw the settlement worker failing, each without a break since.
+ * When a payout wait first saw settlement health reporting an error for this
+ * withdrawal, and when it first saw the settlement worker failing, each without
+ * a break since.
  */
 export type SettlementWatch = {
-  jobFailingSince?: number;
+  errorSince?: number;
   workerFailingSince?: number;
 };
 

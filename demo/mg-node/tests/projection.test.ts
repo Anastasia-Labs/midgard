@@ -52,7 +52,10 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
       "SELECT tx_id, header_hash, tx_cbor FROM tx_inclusions ORDER BY tx_id ASC",
     ),
     blockDeposits: dump(
-      "SELECT event_id, header_hash FROM block_deposits ORDER BY event_id ASC",
+      "SELECT event_id, header_hash, deposit_info_cbor FROM block_deposits ORDER BY event_id ASC",
+    ),
+    blockWithdrawals: dump(
+      "SELECT event_id, header_hash, withdrawal_info_cbor FROM block_withdrawals ORDER BY event_id ASC",
     ),
     addressHistory: store.indexHistory
       ? dump(
@@ -296,6 +299,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
       path: join(dir, "projection.sqlite"),
       txRetentionBlocks: 1,
       retainedDaPayloadBlocks: 1,
+      blockMaturityMs: 5_000,
     });
     const driver = createEagerLandedTipDriver({
       store: ledger.store,

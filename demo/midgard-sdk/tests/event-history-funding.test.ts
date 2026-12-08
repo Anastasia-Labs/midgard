@@ -81,20 +81,6 @@ describe("history future-output funding envelope", () => {
         }
     expect(cases).toBe(84);
   });
-  it("allows insertion of a distinct full-width payout NFT without underestimating minimum ADA", () => {
-    for (const assets of assetVectors)
-      for (const datum of datums) {
-        expect(
-          eventHistoryMinimumOutputLovelace(assets, datum, true),
-        ).toBeGreaterThanOrEqual(
-          actualMinimum(
-            addresses[1]!,
-            { ...assets, ["ee".repeat(28) + eventKey]: 1n },
-            datum,
-          ),
-        );
-      }
-  });
   it("funds the widest pointer and timestamp continuation", () => {
     const node: EventHistoryNode = {
       position: { Key: [eventKey] },

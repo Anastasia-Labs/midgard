@@ -1,20 +1,12 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { assetsEqual, valueToAssets } from "@al-ft/midgard-sdk/users";
-import { Data as LucidData } from "@lucid-evolution/lucid";
-
-import { DepositsDB, WithdrawalsDB } from "../database/index.js";
-import { canonicalDataCbor } from "./state-reconciliation.check-deposits.js";
+import { DepositsDB } from "../database/index.js";
 import {
   type LedgerPoint,
   type PendingTxDelta,
   type ReconciliationCheck,
   type SqlDepositRow,
-  type SqlWithdrawalRow,
 } from "./state-reconciliation.compares.js";
 import {
-  assetsLabel,
   type Context,
-  describeError,
   finishCheck,
   isMerged,
   newAccumulator,
@@ -22,105 +14,6 @@ import {
   rootsDiff,
   skipCheck,
 } from "./state-reconciliation.walk-merged-chain.js";
-
-export const checkPayouts = (
-  ctx: Context,
-  allowInFlight: boolean,
-): ReconciliationCheck => {
-  if (ctx.l1 === null) {
-    return skipCheck("payouts", `L1 unavailable: ${ctx.l1UnavailableReason}`);
-  }
-  const acc = newAccumulator();
-  const byAssetName = new Map<string, SqlWithdrawalRow[]>();
-  for (const row of ctx.sql.withdrawals) {
-    const list = byAssetName.get(row.payload.assetName) ?? [];
-    list.push(row);
-    byAssetName.set(row.payload.assetName, list);
-  }
-  const seen = new Map<string, string>();
-  for (const payout of ctx.l1.payouts) {
-    const label = `payout ${payout.outRef}`;
-    if (payout.tokens.length !== 1 || payout.tokens[0]!.quantity !== "1") {
-      acc.failures.push(
-        `${label}: expected exactly one payout token, found ${payout.tokens.map((t) => `${t.assetName}x${t.quantity}`).join(",") || "none"}`,
-      );
-      continue;
-    }
-    const assetName = payout.tokens[0]!.assetName;
-    const duplicate = seen.get(assetName);
-    if (duplicate !== undefined) {
-      acc.failures.push(
-        `${label}: payout token ${assetName} also held by ${duplicate}`,
-      );
-    }
-    seen.set(assetName, payout.outRef);
-    const rows = byAssetName.get(assetName) ?? [];
-    if (rows.length !== 1) {
-      acc.failures.push(
-        `${label}: ${rows.length === 0 ? "no SQL withdrawal" : `${rows.length.toString()} SQL withdrawals`} carry asset name ${assetName}`,
-      );
-      continue;
-    }
-    const row = rows[0]!;
-    const rowLabel = `${label} (withdrawal ${row.payload.eventId})`;
-    if (row.status !== WithdrawalsDB.Status.Finalized) {
-      acc.failures.push(
-        `${rowLabel}: SQL status is ${row.status}, expected finalized`,
-      );
-    }
-    if (row.validity !== WithdrawalsDB.Validity.WithdrawalIsValid) {
-      acc.failures.push(
-        `${rowLabel}: SQL validity is ${row.validity ?? "<unclassified>"}, expected WithdrawalIsValid`,
-      );
-    }
-    if (
-      row.projectedHeaderHash === null ||
-      !isMerged(ctx, row.projectedHeaderHash)
-    ) {
-      acc.failures.push(
-        `${rowLabel}: withdrawal header ${row.projectedHeaderHash ?? "<none>"} is not merged`,
-      );
-    }
-    if (payout.decodeError !== null || payout.l2Value === null) {
-      acc.failures.push(
-        `${rowLabel}: payout datum undecodable: ${payout.decodeError ?? "missing"}`,
-      );
-      continue;
-    }
-    try {
-      const sqlAssets = valueToAssets(
-        LucidData.from(row.payload.l2Value, SDK.Value) as SDK.Value,
-      );
-      if (!assetsEqual(sqlAssets, payout.l2Value)) {
-        acc.failures.push(
-          `${rowLabel}: payout l2_value {${assetsLabel(payout.l2Value)}} != SQL l2_value {${assetsLabel(sqlAssets)}}`,
-        );
-      }
-      if (
-        canonicalDataCbor(row.payload.l1Address, SDK.AddressData) !==
-        payout.l1AddressCbor
-      ) {
-        acc.failures.push(`${rowLabel}: payout l1_address differs from SQL`);
-      }
-      if (
-        canonicalDataCbor(row.payload.l1Datum, SDK.CardanoDatum) !==
-        payout.l1DatumCbor
-      ) {
-        acc.failures.push(`${rowLabel}: payout l1_datum differs from SQL`);
-      }
-    } catch (error) {
-      acc.failures.push(
-        `${rowLabel}: SQL payout fields undecodable: ${describeError(error)}`,
-      );
-    }
-  }
-  return finishCheck(
-    "payouts",
-    acc,
-    allowInFlight,
-    `${plural(ctx.l1.payouts.length, "L1 payout")} match finalized valid SQL withdrawals with equal l2_value, l1_address and l1_datum`,
-  );
-};
 
 export const checkSettlements = (
   ctx: Context,

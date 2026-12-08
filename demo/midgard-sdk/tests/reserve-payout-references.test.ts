@@ -79,7 +79,7 @@ it.each(["deposit", "withdrawal"] as const)(
   },
 );
 
-it("resolves a payout reference only from the holder of its role token", async () => {
+it("resolves a reserve observer reference only from the holder of its role token", async () => {
   const address = credentialToAddress("Preprod", {
     type: "Key",
     hash: "cd".repeat(28),
@@ -88,7 +88,7 @@ it("resolves a payout reference only from the holder of its role token", async (
     type: "PlutusV3",
     script: applyDoubleCborEncoding(`5820${"01".repeat(32)}`),
   };
-  const unit = referenceScriptAuthUnit(policyId, "payout spending");
+  const unit = referenceScriptAuthUnit(policyId, "reserve observer");
   // The same script at the same address, with a lower outRef, but no role
   // token: anyone can publish that, so it must not be picked.
   const imposter: UTxO = {
@@ -118,7 +118,7 @@ it("resolves a payout reference only from the holder of its role token", async (
         resolveReferenceScriptsProgram(
           lucid,
           address,
-          [{ name: "payout spending", script }],
+          [{ name: "reserve observer", script }],
           { policyId },
         ),
       ),
@@ -128,10 +128,14 @@ it("resolves a payout reference only from the holder of its role token", async (
   const accepted = await resolveFrom([imposter, genuine]);
   expect(accepted.utxosAtWithUnit).toHaveBeenCalledWith(address, unit);
   expect(accepted.result._tag).toBe("Right");
-  if (accepted.result._tag === "Right")
+  if (accepted.result._tag === "Right") {
     expect(accepted.result.right).toEqual([
-      { name: "payout spending", utxo: genuine },
+      { name: "reserve observer", utxo: genuine },
     ]);
+    expect(
+      mergeReferenceScripts(undefined, accepted.result.right).reserveObserver,
+    ).toBe(genuine);
+  }
 
   const refused = await resolveFrom([imposter]);
   expect(refused.result._tag).toBe("Left");

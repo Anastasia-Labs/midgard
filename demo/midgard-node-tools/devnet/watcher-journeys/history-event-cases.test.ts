@@ -541,12 +541,11 @@ it.each(["Deposit", "Withdrawal"] as const)(
     let retired = deposits[0]!;
     const history: VerifiableJourneyBlock[] = [];
     if (kind === "Withdrawal") {
+      await stage.retire(deposits[0]!, deposited, settlement);
       history.push(deposited);
+      const owner = stage.ownerKey.to_public().hash().to_hex();
       retired = await stage.publishWithdrawal(
-        journeyWithdrawalBody({
-          predecessor: deposited,
-          owner: stage.ownerKey.to_public().hash().to_hex(),
-        }),
+        journeyWithdrawalBody({ predecessor: deposited, owner }),
         0,
       );
       const withdrawalEnd = closeMinute(retired.inclusionTime);

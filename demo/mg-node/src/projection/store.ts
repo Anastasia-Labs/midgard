@@ -19,6 +19,7 @@ import {
   decodeUndoRows,
   encodeOutRefList,
   encodeUndoRows,
+  ensureProjectionSchemaUpgrades,
   HEAD_LEVEL_RANK,
   isReplicaHeadLevel,
   type LiveUtxoRow,
@@ -27,10 +28,12 @@ import {
   RETAINED_DA_PAYLOADS_DDL,
 } from "./schema.js";
 import {
+  type BlockEventEntryRow,
   type LandedBlockRow,
   type ProjectedDepositRow,
   type ProjectedTxInclusion,
   type ProjectedTxStatusRow,
+  type ProjectedWithdrawalRow,
   type ProjectionTip,
   type RetainedDaPayloadMeta,
   type RetainedDaPayloadRow,
@@ -39,15 +42,18 @@ import {
 import {
   collectTxAddresses,
   decodeLiveRow,
+  insertBlockEvents,
   prepareWriteStmts,
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
 
 export type {
+  BlockEventEntryRow,
   LandedBlockRow,
   ProjectedDepositRow,
   ProjectedTxInclusion,
   ProjectedTxStatusRow,
+  ProjectedWithdrawalRow,
   ProjectionTip,
   RetainedDaPayloadMeta,
   RetainedDaPayloadRow,
@@ -55,6 +61,7 @@ export type {
 
 export const DEFAULT_TX_RETENTION_BLOCKS = 4_096;
 export const DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS = 512;
+export const DEFAULT_BLOCK_MATURITY_MS = 600_000;
 
 export type MgNodeProjectionOptions = Readonly<{
   path: string;
@@ -62,6 +69,8 @@ export type MgNodeProjectionOptions = Readonly<{
   archive?: boolean;
   txRetentionBlocks?: number;
   retainedDaPayloadBlocks?: number;
+  /** Block maturity duration in ms; `block_deposits` and `block_withdrawals` are retained for `>= 2 * blockMaturityMs`. */
+  blockMaturityMs?: number;
 }>;
 
 export class MgNodeProjectionStore {
@@ -70,6 +79,7 @@ export class MgNodeProjectionStore {
   readonly indexHistory: boolean;
   private readonly txRetentionBlocks: number;
   private readonly retainedDaPayloadBlocks: number;
+  private readonly eventRetentionMs: number;
   private readonly queries: MgNodeProjectionQueries;
   private readonly stmts: ProjectionWriteStmts;
   private nextSeq = 0;
@@ -81,10 +91,14 @@ export class MgNodeProjectionStore {
       options.txRetentionBlocks ?? DEFAULT_TX_RETENTION_BLOCKS;
     this.retainedDaPayloadBlocks =
       options.retainedDaPayloadBlocks ?? DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS;
+    const blockMaturityMs =
+      options.blockMaturityMs ?? DEFAULT_BLOCK_MATURITY_MS;
+    this.eventRetentionMs = Math.max(0, blockMaturityMs * 2);
 
     this.db = new DatabaseSync(options.path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     this.db.exec(PROJECTION_CORE_DDL);
+    ensureProjectionSchemaUpgrades(this.db);
     if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
     this.db.exec(RETAINED_DA_PAYLOADS_DDL);
 
@@ -149,7 +163,7 @@ export class MgNodeProjectionStore {
     };
     this.inTransaction(() => {
       this.db.exec(
-        "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM retained_da_payloads;",
+        "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_payloads;",
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
       for (const row of entries) {
@@ -169,6 +183,9 @@ export class MgNodeProjectionStore {
     const headerHashBuf = Buffer.from(block.headerHash, "hex");
     const parentHashBuf = Buffer.from(block.prevHeaderHash, "hex");
     const utxosRootBuf = Buffer.from(block.header.utxosRoot, "hex");
+    const depositsRootBuf = Buffer.from(block.header.depositsRoot, "hex");
+    const withdrawalsRootBuf = Buffer.from(block.header.withdrawalsRoot, "hex");
+    const endTimeMs = Number(block.header.endTime);
     const producedRows: LiveUtxoRow[] = [];
     const producedOutRefs: Buffer[] = [];
     for (const [outRefHex, outputBuf] of block.produced) {
@@ -221,8 +238,10 @@ export class MgNodeProjectionStore {
         headerHashBuf,
         parentHashBuf,
         utxosRootBuf,
+        depositsRootBuf,
+        withdrawalsRootBuf,
         Number(block.header.startTime),
-        Number(block.header.endTime),
+        endTimeMs,
         block.blockTimeMs,
         l2Count,
         depCount,
@@ -256,13 +275,21 @@ export class MgNodeProjectionStore {
         }
       }
 
-      for (const eventIdHex of block.depositIds) {
-        this.stmts.insertDeposit.run(
-          Buffer.from(eventIdHex, "hex"),
-          headerHashBuf,
-          seq,
-        );
-      }
+      insertBlockEvents(
+        this.stmts.insertDeposit,
+        block.payload.block_body.deposits,
+        headerHashBuf,
+        endTimeMs,
+        seq,
+      );
+      insertBlockEvents(
+        this.stmts.insertWithdrawal,
+        block.payload.block_body.withdrawals,
+        headerHashBuf,
+        endTimeMs,
+        seq,
+      );
+
       this.stmts.upsertRetainedPayload.run(
         headerHashBuf,
         payloadSha256,
@@ -273,10 +300,14 @@ export class MgNodeProjectionStore {
         const txFloor = seq - this.txRetentionBlocks;
         if (txFloor > 0) {
           this.stmts.pruneTxsBelowSeq.run(txFloor);
-          this.stmts.pruneDepositsBelowSeq.run(txFloor);
         }
         const daFloor = seq - this.retainedDaPayloadBlocks;
         if (daFloor > 0) this.stmts.pruneRetainedPayloadsBelowSeq.run(daFloor);
+        const eventCutoffMs = endTimeMs - this.eventRetentionMs;
+        if (eventCutoffMs > 0) {
+          this.stmts.pruneDepositsBeforeEndTime.run(eventCutoffMs);
+          this.stmts.pruneWithdrawalsBeforeEndTime.run(eventCutoffMs);
+        }
       }
 
       if (seq === 1 && this.queries.anchorHeadLevel() === undefined) {
@@ -327,6 +358,7 @@ export class MgNodeProjectionStore {
         this.stmts.deleteBlock.run(headerHashBuf);
         this.stmts.deleteTxsByHeader.run(headerHashBuf);
         this.stmts.deleteDepositsByHeader.run(headerHashBuf);
+        this.stmts.deleteWithdrawalsByHeader.run(headerHashBuf);
         this.stmts.deleteAddressHistoryByHeader?.run(headerHashBuf);
         this.stmts.deleteRetainedPayloadByHeader.run(headerHashBuf);
       }
@@ -411,6 +443,12 @@ export class MgNodeProjectionStore {
   ) => this.queries.queryTxStatuses(txIds, minHeadLevel);
   queryDepositProjection = (eventId: Buffer) =>
     this.queries.queryDepositProjection(eventId);
+  queryBlockDepositEntries = (headerHash: Buffer) =>
+    this.queries.queryBlockDepositEntries(headerHash);
+  queryWithdrawalProjection = (eventId: Buffer) =>
+    this.queries.queryWithdrawalProjection(eventId);
+  queryBlockWithdrawalEntries = (headerHash: Buffer) =>
+    this.queries.queryBlockWithdrawalEntries(headerHash);
   queryAddressHistory = (
     input: Parameters<MgNodeProjectionQueries["queryAddressHistory"]>[0],
   ) => this.queries.queryAddressHistory(input);

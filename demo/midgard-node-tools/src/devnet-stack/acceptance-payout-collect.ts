@@ -15,13 +15,11 @@ import type {
 import type { AcceptanceNativePayoutScope } from "./acceptance-native-boundary.js";
 import { verifyAcceptancePayoutLineage } from "./acceptance-payout-lineage.js";
 import { acceptanceRemainingMs } from "./acceptance-payout-sources.js";
-import type { AcceptanceSettlementSnapshot } from "./acceptance-payout-sql.js";
 import { decodeAcceptanceCanonicalTransaction } from "./acceptance-payout-transaction.js";
 import {
   type AcceptanceCanonicalTransaction,
   type AcceptanceOutRef,
   type AcceptancePayoutConfig,
-  type AcceptanceSettlementTransaction,
   requireAcceptance,
 } from "./acceptance-payout-types.js";
 import type { WithdrawalRecord } from "./journey-values.js";
@@ -30,14 +28,13 @@ import type { WithdrawalRecord } from "./journey-values.js";
 export const collectAcceptancePayoutLineages = async (input: {
   scope: AcceptanceNativePayoutScope;
   records: readonly WithdrawalRecord[];
-  snapshot: AcceptanceSettlementSnapshot;
   config: AcceptancePayoutConfig;
   kupoUrl: string;
   fetchImpl: FetchLike;
   blockScanLimit: number;
   maxReferenceInputs: number;
 }) => {
-  const { scope, records, snapshot, config, kupoUrl, fetchImpl } = input;
+  const { scope, records, config, kupoUrl, fetchImpl } = input;
   requireAcceptance(
     records.length === 4 &&
       new Set(records.map((row) => row.withdrawalEventId)).size === 4,
@@ -151,24 +148,12 @@ export const collectAcceptancePayoutLineages = async (input: {
         "committed external Order payload unavailable",
       );
     }
-    const rows = snapshot.attempts.filter(
-      (row) => row.event_id === record.withdrawalEventId,
-    );
-    requireAcceptance(
-      rows.length >= 2 && rows.length + 1 <= config.maxLineageTransactions,
-      "settlement lineage missing or exceeds explicit bound",
-    );
-    const initializers = rows.filter((row) => row.phase === "initialize");
-    requireAcceptance(
-      initializers.length === 1,
-      "initializer receipt missing or ambiguous",
-    );
     const successors: AcceptanceCanonicalTransaction[] = [];
-    let initialize: AcceptanceCanonicalTransaction | undefined;
+    let settlement: AcceptanceCanonicalTransaction | undefined;
     const visited = new Set([record.txHash]);
     for (;;) {
       requireAcceptance(
-        1 + successors.length + rows.length <= config.maxLineageTransactions,
+        2 + successors.length <= config.maxLineageTransactions,
         "Order and settlement lineage exceeds explicit bound",
       );
       const spend = await fetchKupoSpend({ ...hints(), outRef: current });
@@ -178,42 +163,21 @@ export const collectAcceptancePayoutLineages = async (input: {
         "Order spend missing or cyclic",
       );
       visited.add(spend.transactionId);
-      if (spend.transactionId !== initializers[0]!.tx_hash)
-        requireAcceptance(
-          2 + successors.length + rows.length <= config.maxLineageTransactions,
-          "Order and settlement lineage exceeds explicit bound",
-        );
       const tx = await canonical(spend.transactionId, spend.point);
-      if (spend.transactionId === initializers[0]!.tx_hash) {
-        initialize = tx;
-        break;
-      }
       const moved = decodeAcceptanceCanonicalTransaction(tx, config);
       const next = moved.outputs.flatMap((output, index) =>
         output.assets[unit] === undefined ? [] : [index],
       );
+      if (next.length === 0 && moved.mint[unit] === -1n) {
+        settlement = tx;
+        break;
+      }
       requireAcceptance(
         next.length === 1,
-        "Order spend neither preserves NFT nor matches initializer receipt",
+        "Order spend neither preserves NFT nor burns it in direct settlement",
       );
       successors.push(tx);
       current = { txHash: tx.observed.txHash, outputIndex: next[0]! };
-    }
-    const settlements: AcceptanceSettlementTransaction[] = [];
-    for (const row of rows) {
-      const tx =
-        row.tx_hash === initialize.observed.txHash
-          ? initialize
-          : await fromRef({
-              txHash: row.tx_hash,
-              outputIndex: row.required_outputs[0]!,
-            });
-      settlements.push({
-        ...tx,
-        phase: row.phase,
-        signedCbor: row.signed_cbor,
-        requiredOutputs: row.required_outputs,
-      });
     }
     proofs.push(
       verifyAcceptancePayoutLineage(
@@ -221,7 +185,7 @@ export const collectAcceptancePayoutLineages = async (input: {
           record,
           order,
           orderSuccessors: successors,
-          settlements,
+          settlement,
           ...(externalDatum === undefined ? {} : { externalDatum }),
         },
         config,

@@ -19,14 +19,12 @@ import {
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import { __reservePayoutTest } from "../src/transactions/reserve-payout.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   findRedeemerDataCbor,
   getRedeemerPointersInContextOrder,
 } from "./helpers/redeemer-inspection.js";
 import {
-  canonicalDatumCbor,
   decodeRedeemer,
   EMULATOR_PROTOCOL_PARAMETERS,
   findPureAdaUtxo,
@@ -147,24 +145,10 @@ export const makeReservePayoutBuilderFixture = async ({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });
-  const l1Address = beneficiary.address;
-  const l1AddressData = await Effect.runPromise(
-    SDK.addressDataFromBech32(l1Address),
-  );
-
-  const payoutAssetName = "aa";
-  const payoutUnit = toUnit(contracts.payout.policyId, payoutAssetName);
   const hubUnit = toUnit(
     contracts.hubOracle.policyId,
     SDK.HUB_ORACLE_ASSET_NAME,
   );
-  const targetAssets: Assets = { lovelace: 7_000_000n };
-  const payoutDatum: SDK.PayoutDatum = {
-    l2_value: __reservePayoutTest.assetsToValue(targetAssets),
-    l1_address: l1AddressData,
-    l1_datum: "NoDatum",
-  };
-  const payoutDatumCbor = Data.to(payoutDatum, SDK.PayoutDatum);
   const hubDatum = await Effect.runPromise(SDK.makeHubOracleDatum(contracts));
   const hubDatumCbor = Data.to(hubDatum, SDK.HubOracleDatum);
   const hubOracleAddress = credentialToAddress(
@@ -191,22 +175,12 @@ export const makeReservePayoutBuilderFixture = async ({
       makeSeededScriptAccount({
         address: operator.address,
         assets: { lovelace: 3_000_000n },
-        scriptRef: contracts.payout.spendingScript,
-      }),
-      makeSeededScriptAccount({
-        address: operator.address,
-        assets: { lovelace: 3_000_000n },
-        scriptRef: contracts.payout.mintingScript,
+        scriptRef: contracts.reserve.withdrawalScript,
       }),
       makeSeededScriptAccount({
         address: hubOracleAddress,
         assets: { lovelace: 3_000_000n, [hubUnit]: 1n },
         inlineDatum: hubDatumCbor,
-      }),
-      makeSeededScriptAccount({
-        address: contracts.payout.spendingScriptAddress,
-        assets: { lovelace: 3_000_000n, [payoutUnit]: 1n },
-        inlineDatum: canonicalDatumCbor(payoutDatumCbor),
       }),
       ...(plantedDatumReserve
         ? [
@@ -219,11 +193,16 @@ export const makeReservePayoutBuilderFixture = async ({
         : []),
       makeSeededScriptAccount({
         address: contracts.reserve.spendingScriptAddress,
+        assets: { lovelace: 4_000_000n },
+      }),
+      makeSeededScriptAccount({
+        address: contracts.reserve.spendingScriptAddress,
         assets: { lovelace: 8_000_000n },
       }),
     ],
     EMULATOR_PROTOCOL_PARAMETERS,
   );
+  registerZeroRewardScript(emulator, contracts.reserve.withdrawalScript);
   const lucid = await makeLucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(operator.seedPhrase);
 
@@ -231,25 +210,17 @@ export const makeReservePayoutBuilderFixture = async ({
     await lucid.utxosAt(hubOracleAddress),
     hubUnit,
   );
-  const payoutInput = findUtxoWithUnit(
-    await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-    payoutUnit,
+  const reserveUtxos = await lucid.utxosAt(
+    contracts.reserve.spendingScriptAddress,
   );
-  const reserveInput = (
-    await lucid.utxosAt(contracts.reserve.spendingScriptAddress)
-  ).find((utxo) => utxo.assets.lovelace === 8_000_000n);
-  if (reserveInput === undefined) {
-    throw new Error("Missing seeded reserve input");
-  }
+  const reserveInputs = reserveUtxos.filter((utxo) => utxo.datum == null);
   const referenceUtxos = await lucid.utxosAt(operator.address);
 
   return {
     contracts,
     hubOracleRefInput,
-    l1Address,
+    l1Address: beneficiary.address,
     lucid,
-    payoutInput,
-    payoutUnit,
     feeInputs: [
       findPureAdaUtxo(referenceUtxos, 10_000_000n),
       findPureAdaUtxo(referenceUtxos, 11_000_000n),
@@ -259,15 +230,12 @@ export const makeReservePayoutBuilderFixture = async ({
         referenceUtxos,
         contracts.reserve.spendingScript,
       ),
-      payoutSpending: findReferenceScriptUtxo(
+      reserveObserver: findReferenceScriptUtxo(
         referenceUtxos,
-        contracts.payout.spendingScript,
-      ),
-      payoutMinting: findReferenceScriptUtxo(
-        referenceUtxos,
-        contracts.payout.mintingScript,
+        contracts.reserve.withdrawalScript,
       ),
     },
-    reserveInput,
+    reserveInputs,
+    reserveUtxos,
   };
 };

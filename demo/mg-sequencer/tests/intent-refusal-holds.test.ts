@@ -271,7 +271,7 @@ describe("intent-journal refusal holds", () => {
   it("a phase-2-failed tx that lands with the refused tx's input as collateral clears the hold", async () => {
     const s = await open();
     await withJournals(async ({ worker, main }) => {
-      await record(worker, "settlement", s.spend([s.spare(0)]));
+      await record(worker, "commit", s.spend([s.spare(0)]));
       expect(await reasons(main)).toEqual([INTENT_CONTENT_REF_MISSING]);
       // A valid tx naming it only as collateral consumes nothing.
       await s.land([s.spare(1)], { collaterals: [s.spare(0)] });

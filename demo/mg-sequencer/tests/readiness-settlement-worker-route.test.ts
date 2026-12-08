@@ -1,5 +1,4 @@
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -13,10 +12,9 @@ import {
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { SettlementHealth } from "../src/services/settlement.js";
-import { SETTLEMENT_JOB_FAILURE_CAP } from "../src/services/settlement-retry.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import { provideDatabaseLayers } from "./utils.js";
 
 // Only the settings /readyz reads. Fresh exact provider evidence keeps the
 // handler off Lucid and the contracts, so those are never dereferenced.
@@ -37,7 +35,7 @@ type ReadyzSettlement = {
   readonly settlement: SettlementHealth;
 };
 
-const readyz = (health: SettlementHealth, hubOraclePolicyId?: string) =>
+const readyz = (health: SettlementHealth) =>
   Effect.runPromise(
     provideDatabaseLayers(
       Effect.gen(function* () {
@@ -89,14 +87,7 @@ const readyz = (health: SettlementHealth, hubOraclePolicyId?: string) =>
         Effect.provideService(MidgardContracts, {} as MidgardContracts),
         Effect.provideService(
           ContractDeploymentIdentity,
-          hubOraclePolicyId === undefined
-            ? ContractDeploymentIdentity.make({
-                kind: "derived",
-              })
-            : ({
-                kind: "manifest",
-                hubOraclePolicyId,
-              } as unknown as ContractDeploymentIdentity),
+          ContractDeploymentIdentity.make({ kind: "derived" }),
         ),
         Effect.provide(Globals.Default),
       ) as unknown as Effect.Effect<ReadyzSettlement, unknown, never>,
@@ -122,7 +113,7 @@ describe("GET /readyz settlement worker", () => {
         "settlement eligibility wait until 2026-09-30T20:00:00.000Z",
       ),
       health("waiting", "waiting for authenticated confirmation depth"),
-      health("waiting", "waiting for the previous settlement ownership lease"),
+      health("waiting", "settlement idle"),
       health(
         "error",
         "settlement deferred until 2026-09-30: No spendable reserve UTxO",
@@ -164,62 +155,5 @@ describe("GET /readyz settlement worker", () => {
       (await readyz(health("running", "settlement queue drained")))
         .settlementReasons,
     ).toEqual([]);
-  });
-
-  it("names a stuck settlement job as a detail and stays ready on it", async () => {
-    const hubOraclePolicyId = "a2".repeat(28);
-    const insertJob = (eventId: string, failures: number, error: string) =>
-      Effect.runPromise(
-        provideDatabaseLayers(
-          Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient;
-            yield* sql`INSERT INTO settlement_jobs
-              (hub_oracle_policy_id, kind, event_id, phase, failures, last_error)
-              VALUES (${hubOraclePolicyId}, 'withdrawal', ${eventId}, 'conclude',
-                ${failures}, ${error})`;
-          }),
-        ),
-      );
-    await Effect.runPromise(provideDatabaseLayers(resetApplicationTables));
-    const running = health("running", "settlement progress checkpointed");
-    await insertJob("cc".repeat(34), SETTLEMENT_JOB_FAILURE_CAP - 1, "failing");
-    expect(await readyz(running, hubOraclePolicyId)).toMatchObject({
-      settlementReasons: [],
-      settlementDetails: [],
-    });
-    await insertJob(
-      "dd".repeat(34),
-      SETTLEMENT_JOB_FAILURE_CAP,
-      "settlement withdrawal conclude: builder refused\n    at stack",
-    );
-    expect(await readyz(running, hubOraclePolicyId)).toMatchObject({
-      settlementReasons: [],
-      settlementDetails: [
-        `settlement_jobs_stuck:1:withdrawal:${"dd".repeat(34)}:conclude:settlement withdrawal conclude: builder refused`,
-      ],
-    });
-    // Another deployment's stuck jobs are not this node's.
-    expect((await readyz(running, "b3".repeat(28))).settlementDetails).toEqual(
-      [],
-    );
-  });
-
-  it("names a stuck blocking reconcile as a detail and stays ready on it", async () => {
-    const txHash = "ee".repeat(32);
-    expect(
-      await readyz({
-        ...health("error", "settlement reconcile retry at later: timeout"),
-        reconcileStuck: {
-          txHash,
-          failures: SETTLEMENT_JOB_FAILURE_CAP,
-          lastError: "transactionStatus: timeout\n    at stack",
-        },
-      }),
-    ).toMatchObject({
-      settlementReasons: [],
-      settlementDetails: [
-        `settlement_reconcile_stuck:${txHash}:transactionStatus: timeout`,
-      ],
-    });
   });
 });

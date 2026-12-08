@@ -28,14 +28,21 @@ import {
   type TxSignBuilder,
   type UTxO,
   validatorToAddress,
+  validatorToRewardAddress,
+  validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import { realBlueprintPath } from "./support/emulator/blueprints.js";
+import {
+  alwaysSucceedsBlueprintPath,
+  readBlueprint,
+  realBlueprintPath,
+} from "./support/emulator/blueprints.js";
 import { inputAt } from "./support/emulator/history-pair.index.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
+import { alwaysScript } from "./support/emulator/validators.make-isolated-always-succeeds-authenticated-validator.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
 
@@ -147,6 +154,20 @@ export const setup = async (
   });
   const addr = Effect.runSync(addressDataFromBech32(hubAddress));
   const listAddr = Effect.runSync(addressDataFromBech32(applied.address));
+  const reserveObserverScript = {
+    type: "PlutusV3" as const,
+    script: alwaysScript(
+      readBlueprint(alwaysSucceedsBlueprintPath),
+      "midgard",
+      "reserve",
+      "withdraw",
+    ),
+  };
+  const reserveObserverHash = validatorToScriptHash(reserveObserverScript);
+  const reserveObserverReward = validatorToRewardAddress(
+    "Custom",
+    reserveObserverScript,
+  );
   const hubDatum: HubOracleDatum = {
     registered_operators: hubPolicy,
     active_operators: hubPolicy,
@@ -159,7 +180,6 @@ export const setup = async (
     withdrawal: kind === "Withdrawal" ? applied.policyId : counterpart.policyId,
     tx_order: hubPolicy,
     settlement: hubPolicy,
-    payout: hubPolicy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -178,8 +198,7 @@ export const setup = async (
     tx_order_addr: addr,
     settlement_addr: addr,
     reserve_addr: addr,
-    payout_addr: addr,
-    reserve_observer: hubPolicy,
+    reserve_observer: reserveObserverHash,
   };
   const hubUnit = toUnit(hubPolicy, fromText("MIDGARD_HUB_ORACLE"));
   const funding = async () =>
@@ -285,6 +304,8 @@ export const setup = async (
     issuer,
     hubPolicy,
     hubAddress,
+    reserveObserverScript,
+    reserveObserverReward,
   };
 };
 

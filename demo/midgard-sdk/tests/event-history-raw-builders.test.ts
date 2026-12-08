@@ -136,7 +136,6 @@ const hub = Object.fromEntries([
     "withdrawal",
     "tx_order",
     "settlement",
-    "payout",
     "reserve_observer",
   ].map((field) => [field, policy]),
   ...[
@@ -152,7 +151,6 @@ const hub = Object.fromEntries([
     "tx_order",
     "settlement",
     "reserve",
-    "payout",
   ].map((field) => [field + "_addr", addressData]),
 ]) as HubOracleDatum;
 const context: EventHistoryBuildContext = {

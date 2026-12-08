@@ -74,6 +74,6 @@ it("requires each moved Order's depth and charges it to the same explicit bound"
     ),
   ).toThrow(/selected-chain depth/);
   expect(() =>
-    verifyAcceptancePayoutLineage(payoutFixture({ orderMoves: 4 }), config),
+    verifyAcceptancePayoutLineage(payoutFixture({ orderMoves: 7 }), config),
   ).toThrow(/explicit transaction bound/);
 });

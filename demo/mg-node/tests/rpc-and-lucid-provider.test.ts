@@ -29,7 +29,10 @@ import {
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import type { L1EventsReader } from "../src/projection/l1-events.js";
+import {
+  emptyL1EventsReader,
+  type L1EventsReader,
+} from "../src/projection/l1-events.js";
 import { startMgNodeRuntime } from "../src/runtime.js";
 import { V1_SUBMISSION_MEDIA_TYPE } from "../src/submit/router.js";
 import {
@@ -121,6 +124,7 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
     const bridgedL2Policy = deriveBridgedL1PolicyId(bridgedL1Policy);
     let spoofBridgedPolicies = false;
     const l1Events: L1EventsReader = {
+      ...emptyL1EventsReader,
       pendingWithdrawalOutRefs: async () => pendingWithdrawals,
       bridgedPolicies: async (l2PolicyIds) => {
         if (spoofBridgedPolicies) {

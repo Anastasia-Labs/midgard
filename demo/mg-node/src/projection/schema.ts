@@ -1,6 +1,8 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "1";
+export const PROJECTION_SCHEMA_VERSION = "2";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -76,6 +78,8 @@ CREATE TABLE IF NOT EXISTS landed_blocks (
   header_hash BLOB PRIMARY KEY,
   parent_hash BLOB NOT NULL,
   utxos_root BLOB NOT NULL,
+  deposits_root BLOB NOT NULL DEFAULT X'',
+  withdrawals_root BLOB NOT NULL DEFAULT X'',
   start_time_ms INTEGER NOT NULL,
   end_time_ms INTEGER NOT NULL,
   block_time_ms INTEGER NOT NULL,
@@ -107,13 +111,59 @@ CREATE INDEX IF NOT EXISTS idx_tx_inclusions_seq
 CREATE TABLE IF NOT EXISTS block_deposits (
   event_id BLOB PRIMARY KEY,
   header_hash BLOB NOT NULL,
+  deposit_info_cbor BLOB NOT NULL DEFAULT X'',
+  end_time_ms INTEGER NOT NULL DEFAULT 0,
   seq INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_block_deposits_header
   ON block_deposits (header_hash);
-CREATE INDEX IF NOT EXISTS idx_block_deposits_seq
-  ON block_deposits (seq);
+
+CREATE TABLE IF NOT EXISTS block_withdrawals (
+  event_id BLOB PRIMARY KEY,
+  header_hash BLOB NOT NULL,
+  withdrawal_info_cbor BLOB NOT NULL,
+  end_time_ms INTEGER NOT NULL,
+  seq INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_block_withdrawals_header
+  ON block_withdrawals (header_hash);
+CREATE INDEX IF NOT EXISTS idx_block_withdrawals_end_time
+  ON block_withdrawals (end_time_ms);
 `;
+
+export const ensureProjectionSchemaUpgrades = (db: DatabaseSync): void => {
+  const columnsOf = (table: string): ReadonlySet<string> => {
+    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
+    return new Set(rows.map((row) => row.name));
+  };
+  const landedCols = columnsOf("landed_blocks");
+  if (!landedCols.has("deposits_root")) {
+    db.exec(
+      "ALTER TABLE landed_blocks ADD COLUMN deposits_root BLOB NOT NULL DEFAULT X''",
+    );
+  }
+  if (!landedCols.has("withdrawals_root")) {
+    db.exec(
+      "ALTER TABLE landed_blocks ADD COLUMN withdrawals_root BLOB NOT NULL DEFAULT X''",
+    );
+  }
+  const depositCols = columnsOf("block_deposits");
+  if (!depositCols.has("deposit_info_cbor")) {
+    db.exec(
+      "ALTER TABLE block_deposits ADD COLUMN deposit_info_cbor BLOB NOT NULL DEFAULT X''",
+    );
+  }
+  if (!depositCols.has("end_time_ms")) {
+    db.exec(
+      "ALTER TABLE block_deposits ADD COLUMN end_time_ms INTEGER NOT NULL DEFAULT 0",
+    );
+  }
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_block_deposits_end_time ON block_deposits (end_time_ms)",
+  );
+};
 
 export const ADDRESS_HISTORY_DDL = `
 CREATE TABLE IF NOT EXISTS address_history (

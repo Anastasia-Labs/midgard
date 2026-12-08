@@ -217,28 +217,25 @@ export class Journey extends JourneyUserSubmissions {
       `payout of withdrawal ${record.withdrawalEventId}`,
       timeoutMs,
       async () => {
-        const status = await this.cli(
-          undefined,
-          ["payout-status", "--withdrawal-event-id", record.withdrawalEventId],
-          "payout-status",
+        const { status, body } = await this.http(
+          `/withdrawal-status?event_id=${record.withdrawalEventId}`,
+          this.readUrl,
         );
-        if (status.phase === "concluded") return status;
+        if (status === 200 && body.status === "settled") return body;
+        if (status === 200 && body.status === "refunded")
+          throw new FatalJourneyError(
+            `withdrawal ${record.withdrawalEventId} was refunded as invalid instead of settled`,
+          );
         // Thrown as "not yet", so the wait's reports and deadline name the
-        // settlement worker's error (e.g. a payout no reserve UTxO can fund)
-        // and its health; this withdrawal's job failing without a break, or a
-        // crash-looping worker, ends the wait early.
-        const failing = await this.failingSettlementJob(
-          "withdrawal",
-          record.withdrawalEventId,
-        );
+        // settlement worker's health; persistent error naming this withdrawal,
+        // or a crash-looping worker, ends the wait early.
         const health = await this.settlementHealth(
           watch,
           record.withdrawalEventId,
-          failing,
         );
-        throw new Error(
-          `${failing ?? `payout in phase ${String(status.phase)}`}; settlement ${health}`,
-        );
+        const phase =
+          status === 200 ? String(body.status) : `http ${String(status)}`;
+        throw new Error(`withdrawal in status ${phase}; settlement ${health}`);
       },
     );
     // Kupo may still be catching up with the concluding transaction, so less

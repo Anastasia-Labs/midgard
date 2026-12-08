@@ -21,23 +21,11 @@ export const collectorFixture = (
       ? []
       : [input.externalPublication]),
     ...(input.orderSuccessors ?? []),
-    ...input.settlements,
+    input.settlement,
   ]);
   const snapshot: AcceptanceSettlementSnapshot = {
     generation: "9",
-    attempts: inputs
-      .flatMap((input) =>
-        input.settlements.map((row) => ({
-          event_id: input.record.withdrawalEventId,
-          tx_hash: row.observed.txHash,
-          phase: row.phase,
-          signed_cbor: row.signedCbor,
-          required_outputs: [...row.requiredOutputs],
-        })),
-      )
-      .sort((a, b) =>
-        a.tx_hash < b.tx_hash ? -1 : a.tx_hash > b.tx_hash ? 1 : 0,
-      ),
+    hubOraclePolicyId: "33".repeat(28),
   };
   const controller = new AbortController();
   const scope: AcceptanceNativePayoutScope = {

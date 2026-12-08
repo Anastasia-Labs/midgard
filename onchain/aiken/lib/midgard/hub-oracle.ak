@@ -19,7 +19,6 @@ pub type Datum {
   withdrawal: PolicyId,
   tx_order: PolicyId,
   settlement: PolicyId,
-  payout: PolicyId,
   registered_operators_addr: Address,
   active_operators_addr: Address,
   retired_operators_addr: Address,
@@ -32,7 +31,6 @@ pub type Datum {
   tx_order_addr: Address,
   settlement_addr: Address,
   reserve_addr: Address,
-  payout_addr: Address,
   reserve_observer: ScriptHash,
 }
 
@@ -56,13 +54,12 @@ pub fn get_datum(
         registered_operators_data, active_operators_data, retired_operators_data,
         scheduler_data, state_queue_data, fraud_proof_catalogue_data,
         fraud_proof_data, deposit_data, withdrawal_data, tx_order_data,
-        settlement_data, payout_data, registered_operators_addr_data,
+        settlement_data, registered_operators_addr_data,
         active_operators_addr_data, retired_operators_addr_data,
         scheduler_addr_data, state_queue_addr_data,
         fraud_proof_catalogue_addr_data, fraud_proof_addr_data,
         deposit_addr_data, withdrawal_addr_data, tx_order_addr_data,
-        settlement_addr_data, reserve_addr_data, payout_addr_data,
-        reserve_observer_data,
+        settlement_addr_data, reserve_addr_data, reserve_observer_data,
       ]
     = hub_fields
   expect registered_operators_addr: Address = registered_operators_addr_data
@@ -77,7 +74,6 @@ pub fn get_datum(
   expect tx_order_addr: Address = tx_order_addr_data
   expect settlement_addr: Address = settlement_addr_data
   expect reserve_addr: Address = reserve_addr_data
-  expect payout_addr: Address = payout_addr_data
 
   Datum {
     registered_operators: builtin.un_b_data(registered_operators_data),
@@ -91,7 +87,6 @@ pub fn get_datum(
     withdrawal: builtin.un_b_data(withdrawal_data),
     tx_order: builtin.un_b_data(tx_order_data),
     settlement: builtin.un_b_data(settlement_data),
-    payout: builtin.un_b_data(payout_data),
     registered_operators_addr,
     active_operators_addr,
     retired_operators_addr,
@@ -104,7 +99,6 @@ pub fn get_datum(
     tx_order_addr,
     settlement_addr,
     reserve_addr,
-    payout_addr,
     reserve_observer: builtin.un_b_data(reserve_observer_data),
   }
 }

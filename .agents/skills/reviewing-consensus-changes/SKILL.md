@@ -29,8 +29,9 @@ The skill applies when a change touches any of these:
   `hub-oracle.ts`, `settlement.ts`, `scheduler.ts`);
 - DA bond and availability: `availability-challenge*`, `da-verifier*`,
   `da-params-governor`, and their SDK and watcher code;
-- deposits and withdrawals: `validators/user-events/**`, `reserve`, `payout`,
-  `demo/midgard-sdk/src/user-events/**`, `withdrawal-*.ts`;
+- deposits and withdrawals: `validators/user-events/**`, `reserve`,
+  `demo/midgard-sdk/src/user-events/**`, `demo/midgard-sdk/src/reserve-payout/**`,
+  `withdrawal-*.ts`;
 - watcher adjudication: `demo/mg-challenger/src/fault-proofs/**` and
   `demo/mg-challenger/src/verification/**`;
 - canonical codecs and their twins: `demo/midgard-core/src/codec/**`, the

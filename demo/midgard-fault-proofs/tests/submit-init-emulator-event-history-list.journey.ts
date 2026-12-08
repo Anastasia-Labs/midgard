@@ -4,7 +4,6 @@ import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-
 import {
   addressDataFromBech32,
   EVENT_WAIT_DURATION_MS,
-  PayoutDatum,
 } from "@al-ft/midgard-sdk/core";
 import {
   buildEventHistoryAdmission,
@@ -448,34 +447,12 @@ export const runJourney = async (
     for (;;) {
       const floor = eventHistoryWithdrawalFunding(payload, orderLovelace);
       const required =
-        floor.payoutMinimum > floor.refundMinimum
-          ? floor.payoutMinimum
+        floor.targetMinimum > floor.refundMinimum
+          ? floor.targetMinimum
           : floor.refundMinimum;
       if (orderLovelace >= required) break;
       orderLovelace = required;
     }
-  }
-  if (retirement === "settle" && "WithdrawalPayload" in payload) {
-    const body = payload.WithdrawalPayload.event.info.body;
-    const payoutDatum = Data.to(
-      {
-        l2_value: body.l2_value,
-        l1_address: body.l1_address,
-        l1_datum: body.l1_datum,
-      },
-      PayoutDatum,
-    );
-    const minimum = calculateMinLovelaceFromUTxO(
-      EMULATOR_PROTOCOL_PARAMETERS.coinsPerUtxoByte,
-      {
-        txHash: "00".repeat(32),
-        outputIndex: 0,
-        address: h.hubAddress,
-        datum: payoutDatum,
-        assets: { lovelace: orderLovelace, [toUnit(h.hubPolicy, h.key)]: 1n },
-      },
-    );
-    if (minimum > orderLovelace) orderLovelace = minimum;
   }
   if (fundingFault === "node") {
     orderLovelace = calculateMinLovelaceFromUTxO(

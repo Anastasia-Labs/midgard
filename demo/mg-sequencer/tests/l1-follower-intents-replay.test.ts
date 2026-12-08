@@ -237,8 +237,8 @@ const chainWithIntents = async (store: FactStore) => {
     return txCbor;
   };
   const wanted = await record(
-    "reserve_payout",
-    "reserve_payout:test:add_funds",
+    "dispute_defense",
+    "dispute_defense:test",
     1,
     "01".repeat(36),
   );

@@ -147,12 +147,6 @@ describe("contract deployment info", () => {
         expect(manifest.contracts.reserveSpend.scriptHash).toEqual(
           contracts.reserve.spendingScriptHash,
         );
-        expect(manifest.contracts.payoutSpend.scriptHash).toEqual(
-          contracts.payout.spendingScriptHash,
-        );
-        expect(manifest.contracts.payoutMint.scriptHash).toEqual(
-          contracts.payout.policyId,
-        );
         expect(manifest.contracts.depositMint.refScriptUTxO).toBeNull();
         expect(
           manifest.contracts.fraudProofInvalidRange.refScriptUTxO,

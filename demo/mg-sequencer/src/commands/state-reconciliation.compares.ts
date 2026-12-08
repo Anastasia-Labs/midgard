@@ -1,5 +1,4 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import { type Assets } from "@lucid-evolution/lucid";
 
 export type CheckStatus = "PASS" | "FAIL" | "SKIPPED";
 
@@ -10,7 +9,6 @@ export const STATE_RECONCILIATION_CHECK_IDS = [
   "state-queue-tail-root",
   "deposits",
   "withdrawals",
-  "payouts",
   "settlements",
   "ledger-cache",
   "da-attestation",
@@ -65,8 +63,6 @@ export const COMPARES: Record<CheckId, string> = {
     "L1 deposit orders (provider, decoded exactly as ingestion does) vs deposits_utxos payload, status and projected header; every SQL deposit whose header is not merged vs the L1 deposit orders; every SQL header assignment vs the L1 queue and the merged chain",
   withdrawals:
     "L1 withdrawal orders (provider, decoded exactly as ingestion does) vs withdrawal_utxos payload (including l2_value), status and projected header; every SQL header assignment vs the L1 queue and the merged chain",
-  payouts:
-    "L1 payout UTxOs and their PayoutDatum (provider) vs the withdrawal_utxos row with the same asset name: finalized, WithdrawalIsValid, merged header, equal l2_value, l1_address and l1_datum",
   settlements:
     "L1 settlement UTxOs and their SettlementDatum (provider) vs the merged chain and the expected event roots of the journal for that header (SQL)",
   "ledger-cache":
@@ -134,19 +130,6 @@ export type L1EventOrder<P> = {
   readonly decodeError: string | null;
 };
 
-export type L1Payout = {
-  readonly outRef: string;
-  /** Asset names carried under the payout policy (each with its quantity). */
-  readonly tokens: readonly {
-    readonly assetName: string;
-    readonly quantity: string;
-  }[];
-  readonly l2Value: Assets | null;
-  readonly l1AddressCbor: string | null;
-  readonly l1DatumCbor: string | null;
-  readonly decodeError: string | null;
-};
-
 export type L1Settlement = {
   readonly outRef: string;
   readonly tokens: readonly {
@@ -167,7 +150,6 @@ export type L1StateView = {
   readonly unmerged: readonly L1QueueHeader[];
   readonly deposits: readonly L1EventOrder<DepositPayload>[];
   readonly withdrawals: readonly L1EventOrder<WithdrawalPayload>[];
-  readonly payouts: readonly L1Payout[];
   readonly settlements: readonly L1Settlement[];
 };
 

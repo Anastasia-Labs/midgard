@@ -297,11 +297,8 @@ export const quoteUserHistoryFunding = ({
       plan.payloadCbor,
       EVENT_HISTORY_MAX_PROTECTION_TIME,
     );
-    const needed = [
-      nodeMinimum,
-      minimum.payoutMinimum,
-      minimum.refundMinimum,
-    ].reduce((left, right) => (left > right ? left : right));
+    const needed =
+      nodeMinimum > minimum.refundMinimum ? nodeMinimum : minimum.refundMinimum;
     structural = 0n;
     assets = { lovelace: withdrawalLovelace ?? needed };
   }

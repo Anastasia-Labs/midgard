@@ -21,7 +21,6 @@ import {
   buildRealActiveOperatorsValidator,
   buildRealCorrectionLockValidator,
   buildRealFieldGrammarCertificateValidator,
-  buildRealPayoutValidator,
   buildRealRegisteredOperatorsValidator,
   buildRealReserveValidator,
   buildRealRetiredOperatorsValidator,
@@ -247,14 +246,9 @@ export const withRealStateQueueAndOperatorContracts = (
       deploymentParameters.l1SlotConfig,
       committeeContracts?.availabilityChallenge.policyId ?? null,
     );
-    const realPayout = yield* buildRealPayoutValidator(network, {
-      hubOracle: realHubOracle,
-      deposit: eventHistory.deposit.list,
-      withdrawal: eventHistory.withdrawal.list,
-      eventHistory,
-    });
     const realReserve = yield* buildRealReserveValidator(network, {
       hubOracle: realHubOracle,
+      eventHistory,
     });
 
     return {
@@ -290,7 +284,6 @@ export const withRealStateQueueAndOperatorContracts = (
       settlement: realSettlement,
       daVerifier: realDaVerifier,
       stateQueue: realStateQueue,
-      payout: realPayout,
       reserve: realReserve,
     };
   });

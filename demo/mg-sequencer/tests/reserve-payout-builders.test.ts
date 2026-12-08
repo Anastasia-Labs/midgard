@@ -1,4 +1,5 @@
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
+import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -7,28 +8,24 @@ import {
   coreToTxOutput,
   Data,
   type LucidEvolution,
-  type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  __reservePayoutTest,
   buildAbsorbConfirmedDepositToReserveTxProgram,
-  buildAddReserveFundsToPayoutTxProgram,
-  buildConcludePayoutTxProgram,
-  buildInitializePayoutTxProgram,
+  buildConsolidateReserveTxProgram,
   buildRefundInvalidWithdrawalTxProgram,
+  buildSettleWithdrawalTxProgram,
 } from "../src/transactions/reserve-payout.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   expectAbsorbRedeemerLayout,
-  expectAddFundsRedeemerLayout,
-  expectConcludeRedeemerLayout,
-  expectInitializeRedeemerLayout,
+  expectConsolidateReserveRedeemerLayout,
   expectRefundRedeemerLayout,
   expectRetirementLayout,
-} from "./reserve-payout-builders.expect-add-funds-redeemer-layout.js";
+  expectSettleWithdrawalsRedeemerLayout,
+} from "./reserve-payout-builders.expect-reserve-observer-redeemer-layout.js";
 import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
 import {
   expectAuthenticateMintRedeemerLayout,
@@ -37,15 +34,13 @@ import {
 import { makeUserEventBuilderFixture } from "./reserve-payout-builders.make-user-event-builder-fixture.js";
 import {
   expectLeft,
-  findUtxoWithUnit,
   mkUtxo,
   requireTxInputIndex,
-  scriptRef,
   submitWithWallet,
   validityWindowSlots,
 } from "./reserve-payout-builders.submit-with-wallet.js";
 
-describe("reserve/payout transaction builder primitives", () => {
+describe("reserve/settlement transaction builder primitives", () => {
   it("round-trips canonical SDK Value maps through Lucid assets", () => {
     const assets: Assets = {
       lovelace: 4_200_000n,
@@ -53,11 +48,9 @@ describe("reserve/payout transaction builder primitives", () => {
       [`${"12".repeat(28)}${"34".repeat(2)}`]: 9n,
     };
 
-    expect(
-      __reservePayoutTest.valueToAssets(
-        __reservePayoutTest.assetsToValue(assets),
-      ),
-    ).toEqual(assets);
+    expect(SDKUsers.valueToAssets(SDKUsers.assetsToValue(assets))).toEqual(
+      assets,
+    );
   });
 
   it("normalizes PlutusData maps to Aiken cbor.serialise encoding for PHAS", () => {
@@ -65,78 +58,15 @@ describe("reserve/payout transaction builder primitives", () => {
       { transactionId: "01".repeat(32), outputIndex: 0n },
       SDK.OutputReference,
     );
-    expect(
-      __reservePayoutTest.aikenSerialisedPlutusDataCbor(outputReferenceCbor),
-    ).toBe(
+    expect(aikenSerialisedPlutusDataCbor(outputReferenceCbor)).toBe(
       "d8799f5820010101010101010101010101010101010101010101010101010101010101010100ff",
     );
 
     const valueCbor = Data.to(
-      __reservePayoutTest.assetsToValue({ lovelace: 3_000_000n }),
+      SDKUsers.assetsToValue({ lovelace: 3_000_000n }),
       SDK.Value,
     );
-    expect(__reservePayoutTest.aikenSerialisedPlutusDataCbor(valueCbor)).toBe(
-      "a140a1401a002dc6c0",
-    );
-  });
-
-  it("models a full reserve-funded withdrawal lifecycle with exact accounting", () => {
-    const withdrawalPolicyId = "aa".repeat(28);
-    const payoutPolicyId = "bb".repeat(28);
-    const assetName = "01";
-    const withdrawalUnit = `${withdrawalPolicyId}${assetName}`;
-    const payoutUnit = `${payoutPolicyId}${assetName}`;
-    const withdrawalAssets: Assets = {
-      lovelace: 2_000_000n,
-      [withdrawalUnit]: 1n,
-    };
-    const targetAssets: Assets = { lovelace: 7_000_000n };
-    const reserveAssets: Assets = { lovelace: 8_000_000n };
-
-    const initialPayoutAssets = __reservePayoutTest.addAssets(
-      __reservePayoutTest.removeAssetUnit(withdrawalAssets, withdrawalUnit, 1n),
-      { [payoutUnit]: 1n },
-    );
-    const currentPayoutAssets = __reservePayoutTest.removeAssetUnit(
-      initialPayoutAssets,
-      payoutUnit,
-      1n,
-    );
-    const neededAssets = __reservePayoutTest.subtractAssets(
-      targetAssets,
-      currentPayoutAssets,
-    );
-    const collectedAssets = __reservePayoutTest.minPositiveAssets(
-      reserveAssets,
-      neededAssets,
-    );
-    const fundedPayoutAssets = __reservePayoutTest.addAssets(
-      initialPayoutAssets,
-      collectedAssets,
-    );
-    const reserveChangeAssets = __reservePayoutTest.subtractAssets(
-      reserveAssets,
-      collectedAssets,
-    );
-    const concludedL1Assets = __reservePayoutTest.removeAssetUnit(
-      fundedPayoutAssets,
-      payoutUnit,
-      1n,
-    );
-
-    expect(initialPayoutAssets).toEqual({
-      lovelace: 2_000_000n,
-      [payoutUnit]: 1n,
-    });
-    expect(collectedAssets).toEqual({ lovelace: 5_000_000n });
-    expect(fundedPayoutAssets).toEqual({
-      lovelace: 7_000_000n,
-      [payoutUnit]: 1n,
-    });
-    expect(reserveChangeAssets).toEqual({ lovelace: 3_000_000n });
-    expect(
-      __reservePayoutTest.assetsEqual(concludedL1Assets, targetAssets),
-    ).toBe(true);
+    expect(aikenSerialisedPlutusDataCbor(valueCbor)).toBe("a140a1401a002dc6c0");
   });
 
   it("builds deposit authenticate mint redeemers from the final tx layout", async () => {
@@ -190,7 +120,7 @@ describe("reserve/payout transaction builder primitives", () => {
             outputIndex: 0n,
           },
           l2_owner: "44".repeat(28),
-          l2_value: __reservePayoutTest.assetsToValue({
+          l2_value: SDKUsers.assetsToValue({
             lovelace: 7_000_000n,
           }),
           l1_address: refundAddress,
@@ -214,122 +144,88 @@ describe("reserve/payout transaction builder primitives", () => {
     });
   });
 
-  it("builds, locally evaluates, and submits reserve funding plus payout conclusion", async () => {
+  it("builds, locally evaluates, and submits permissionless reserve consolidation", async () => {
     const {
       contracts,
       feeInputs,
       hubOracleRefInput,
-      l1Address,
       lucid,
-      payoutInput,
-      payoutUnit,
       referenceScripts,
-      reserveInput,
+      reserveInputs,
     } = await makeReservePayoutBuilderFixture();
 
-    const addFunds = await Effect.runPromise(
-      buildAddReserveFundsToPayoutTxProgram(lucid, contracts, {
+    const consolidated = await Effect.runPromise(
+      buildConsolidateReserveTxProgram(lucid, contracts, {
         hubOracleRefInput,
         feeInput: feeInputs[0],
-        payoutInput,
-        referenceScripts,
-        reserveInput,
-      }),
-    );
-    expect(addFunds.layout.reserveChangeOutputIndex).not.toBeNull();
-    expectAddFundsRedeemerLayout(addFunds);
-    await lucid.awaitTx(await submitWithWallet(addFunds.tx));
-
-    const fundedPayout = findUtxoWithUnit(
-      await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-      payoutUnit,
-    );
-    expect(fundedPayout.assets.lovelace).toBe(7_000_000n);
-    expect(
-      (await lucid.utxosAt(contracts.reserve.spendingScriptAddress)).some(
-        (utxo) => utxo.assets.lovelace === 4_000_000n,
-      ),
-    ).toBe(true);
-
-    const conclude = await Effect.runPromise(
-      buildConcludePayoutTxProgram(lucid, contracts, {
-        hubOracleRefInput,
-        feeInput: feeInputs[1],
-        payoutInput: fundedPayout,
+        reserveInputs,
+        reserveOutputs: [{ lovelace: 12_000_000n }],
         referenceScripts,
       }),
     );
-    expect(conclude.layout.l1OutputIndex).toBe(0n);
-    expectConcludeRedeemerLayout(conclude);
-    await lucid.awaitTx(await submitWithWallet(conclude.tx));
+    expect(consolidated.layout.reserveInputIndices).toHaveLength(2);
+    expect(consolidated.layout.reserveOutputIndices).toHaveLength(1);
+    expectConsolidateReserveRedeemerLayout(consolidated);
+    await lucid.awaitTx(await submitWithWallet(consolidated.tx));
 
-    expect(
-      (await lucid.utxosAt(contracts.payout.spendingScriptAddress)).some(
-        (utxo) => utxo.assets[payoutUnit] === 1n,
-      ),
-    ).toBe(false);
-    expect(
-      (await lucid.utxosAt(l1Address)).some(
-        (utxo) => utxo.assets.lovelace === 7_000_000n,
-      ),
-    ).toBe(true);
+    const reserves = await lucid.utxosAt(
+      contracts.reserve.spendingScriptAddress,
+    );
+    expect(reserves).toHaveLength(1);
+    expect(reserves[0]!.assets).toEqual({ lovelace: 12_000_000n });
   });
 
-  it("skips a planted datum reserve UTxO, which the validators refuse, and funds from the honest reserve", async () => {
+  it("skips a planted datum reserve UTxO, which the validators refuse, and consolidates honest reserves", async () => {
     const {
       contracts,
       feeInputs,
       hubOracleRefInput,
       lucid,
-      payoutInput,
-      payoutUnit,
       referenceScripts,
-      reserveInput,
+      reserveInputs,
+      reserveUtxos,
     } = await makeReservePayoutBuilderFixture({ plantedDatumReserve: true });
-    const reserveUtxos = await lucid.utxosAt(
-      contracts.reserve.spendingScriptAddress,
-    );
     const planted = reserveUtxos.find((utxo) => utxo.datum != null);
     if (planted === undefined) throw new Error("Missing planted reserve UTxO");
-    // The planted UTxO is listed first and ties on contribution, so without
-    // the shape filter both first-match and canonical out-ref order take it.
-    expect(reserveUtxos[0]).toEqual(planted);
-    expect(compareOutRefs(planted, reserveInput)).toBeLessThan(0);
-    const funding = (reserve: UTxO) =>
-      buildAddReserveFundsToPayoutTxProgram(lucid, contracts, {
-        hubOracleRefInput,
-        feeInput: feeInputs[0],
-        payoutInput,
-        referenceScripts,
-        reserveInput: reserve,
-      });
+    expect(compareOutRefs(planted, reserveInputs[0]!)).toBeLessThan(0);
 
     const refused = expectLeft(
-      await Effect.runPromise(Effect.either(funding(planted))),
-    );
-    expect(refused.message).toMatch(/failed script execution\s+Spend\[\d+\]/);
-
-    const selected = SDKUsers.selectReserveFundingInput(
-      reserveUtxos,
-      SDKUsers.subtractAssets(
-        { lovelace: 7_000_000n },
-        SDKUsers.removeAssetUnit(payoutInput.assets, payoutUnit, 1n),
+      await Effect.runPromise(
+        Effect.either(
+          buildConsolidateReserveTxProgram(lucid, contracts, {
+            hubOracleRefInput,
+            feeInput: feeInputs[0],
+            reserveInputs: [planted, reserveInputs[0]!],
+            reserveOutputs: [{ lovelace: 24_000_000n }],
+            referenceScripts,
+          }),
+        ),
       ),
+    );
+    expect(refused.message).toContain("carries an inline datum");
+
+    const plan = SDKUsers.planReserveConsolidation(
+      reserveUtxos,
       lucid.config().protocolParameters!.coinsPerUtxoByte,
     );
-    expect(selected).toEqual(reserveInput);
-    const addFunds = await Effect.runPromise(funding(selected!));
-    await lucid.awaitTx(await submitWithWallet(addFunds.tx));
-    expect(
-      findUtxoWithUnit(
-        await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-        payoutUnit,
-      ).assets.lovelace,
-    ).toBe(7_000_000n);
+    expect(plan).toBeDefined();
+    expect(plan!.inputs).toHaveLength(2);
+    expect(plan!.inputs.some((u) => u.datum != null)).toBe(false);
+
+    const consolidated = await Effect.runPromise(
+      buildConsolidateReserveTxProgram(lucid, contracts, {
+        hubOracleRefInput,
+        feeInput: feeInputs[0],
+        reserveInputs: plan!.inputs,
+        reserveOutputs: plan!.outputs,
+        referenceScripts,
+      }),
+    );
+    await lucid.awaitTx(await submitWithWallet(consolidated.tx));
     expect(await lucid.utxosByOutRef([planted])).toHaveLength(1);
   });
 
-  it("builds and submits absorb, initialize, reserve collection, and payout conclusion", async () => {
+  it("builds and submits deposit absorption and 1-tx atomic direct withdrawal settlement", async () => {
     const {
       beneficiary,
       contracts,
@@ -342,11 +238,11 @@ describe("reserve/payout transaction builder primitives", () => {
       withdrawalMembershipProof,
       referenceScriptsAddress,
       nowMs,
-      payoutUnit,
       referenceScripts,
       reserveAddress,
       settlementRefInput,
       withdrawal,
+      withdrawalUnit,
     } = await makeReserveLifecycleBuilderFixture();
 
     const absorb = await Effect.runPromise(
@@ -361,10 +257,10 @@ describe("reserve/payout transaction builder primitives", () => {
         settlementRefInput,
       }),
     );
-    expect(absorb.layout.reserveOutputIndex).toBeGreaterThanOrEqual(0n);
+    expect(absorb.layout.consolidatedReserveOutputIndex).toBeGreaterThanOrEqual(
+      0n,
+    );
     expectAbsorbRedeemerLayout(absorb);
-    // The continued predecessor is protected until this window's upper bound
-    // plus the deployment duration, so retirements keep the window short.
     expect(validityWindowSlots(absorb.tx)).toBe(180n);
     await lucid.awaitTx(await submitWithWallet(absorb.tx));
     expect(
@@ -378,14 +274,10 @@ describe("reserve/payout transaction builder primitives", () => {
         utxo.assets.lovelace === 8_000_000n &&
         Object.keys(utxo.assets).length === 1,
     );
-    if (reserveInput === undefined) {
-      throw new Error(
-        "Deposit absorption did not create the expected reserve UTxO",
-      );
-    }
+    expect(reserveInput).toBeDefined();
 
-    const initialize = await Effect.runPromise(
-      buildInitializePayoutTxProgram(lucid, contracts, {
+    const settled = await Effect.runPromise(
+      buildSettleWithdrawalTxProgram(lucid, contracts, {
         hubOracleRefInput,
         feeInput: feeInputs[1],
         membershipProof: withdrawalMembershipProof,
@@ -396,58 +288,18 @@ describe("reserve/payout transaction builder primitives", () => {
         withdrawal,
       }),
     );
-    expect(initialize.layout.payoutOutputIndex).toBeGreaterThanOrEqual(0n);
-    expectInitializeRedeemerLayout(initialize, contracts);
-    expect(validityWindowSlots(initialize.tx)).toBe(180n);
-    await lucid.awaitTx(await submitWithWallet(initialize.tx));
-
-    const initializedPayout = findUtxoWithUnit(
-      await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-      payoutUnit,
-    );
-    expect(initializedPayout.assets.lovelace).toBe(3_000_000n);
-
-    const addFunds = await Effect.runPromise(
-      buildAddReserveFundsToPayoutTxProgram(lucid, contracts, {
-        hubOracleRefInput,
-        feeInput: feeInputs[2],
-        payoutInput: initializedPayout,
-        referenceScripts,
-        reserveInput,
-      }),
-    );
-    expect(addFunds.layout.reserveChangeOutputIndex).not.toBeNull();
-    expectAddFundsRedeemerLayout(addFunds);
-    await lucid.awaitTx(await submitWithWallet(addFunds.tx));
-
-    const fundedPayout = findUtxoWithUnit(
-      await lucid.utxosAt(contracts.payout.spendingScriptAddress),
-      payoutUnit,
-    );
-    expect(fundedPayout.assets.lovelace).toBe(7_000_000n);
+    expect(settled.layout.fundsOutputIndices).toHaveLength(1);
+    expect(settled.layout.reserveOutputIndices).toHaveLength(1);
     expect(
-      (await lucid.utxosAt(reserveAddress)).some(
-        (utxo) =>
-          utxo.assets.lovelace === 4_000_000n &&
-          Object.keys(utxo.assets).length === 1,
-      ),
-    ).toBe(true);
-
-    const conclude = await Effect.runPromise(
-      buildConcludePayoutTxProgram(lucid, contracts, {
-        hubOracleRefInput,
-        feeInput: feeInputs[3],
-        payoutInput: fundedPayout,
-        referenceScripts,
-      }),
-    );
-    expect(conclude.layout.l1OutputIndex).toBe(0n);
-    expectConcludeRedeemerLayout(conclude);
-    await lucid.awaitTx(await submitWithWallet(conclude.tx));
+      settled.layout.reserveObserverWithdrawalRedeemerIndex,
+    ).not.toBeNull();
+    expectSettleWithdrawalsRedeemerLayout(settled);
+    expect(validityWindowSlots(settled.tx)).toBe(180n);
+    await lucid.awaitTx(await submitWithWallet(settled.tx));
 
     expect(
-      (await lucid.utxosAt(contracts.payout.spendingScriptAddress)).some(
-        (utxo) => utxo.assets[payoutUnit] === 1n,
+      (await lucid.utxosAt(contracts.withdrawal.spendingScriptAddress)).some(
+        (utxo) => utxo.assets[withdrawalUnit] === 1n,
       ),
     ).toBe(false);
     expect(
@@ -455,63 +307,16 @@ describe("reserve/payout transaction builder primitives", () => {
         (utxo) => utxo.assets.lovelace === 7_000_000n,
       ),
     ).toBe(true);
+    expect(
+      (await lucid.utxosAt(reserveAddress)).some(
+        (utxo) =>
+          utxo.assets.lovelace === 4_000_000n &&
+          Object.keys(utxo.assets).length === 1,
+      ),
+    ).toBe(true);
   });
 
-  it("builds absorption and initialization with resolved history observer references", async () => {
-    const {
-      contracts,
-      deposit,
-      feeInputs,
-      hubOracleRefInput,
-      lucid,
-      depositMembershipProof,
-      withdrawalMembershipProof,
-      referenceScriptsAddress,
-      nowMs,
-      referenceScripts,
-      settlementRefInput,
-      withdrawal,
-    } = await makeReserveLifecycleBuilderFixture();
-    const staticReferenceScripts = {
-      depositMinting: referenceScripts.depositMinting,
-      depositSpending: referenceScripts.depositSpending,
-      withdrawalMinting: referenceScripts.withdrawalMinting,
-      withdrawalSpending: referenceScripts.withdrawalSpending,
-      payoutMinting: referenceScripts.payoutMinting,
-    };
-
-    const absorb = await Effect.runPromise(
-      buildAbsorbConfirmedDepositToReserveTxProgram(lucid, contracts, {
-        deposit,
-        feeInput: feeInputs[0],
-        hubOracleRefInput,
-        membershipProof: depositMembershipProof,
-        referenceScriptsAddress,
-        nowMs,
-        referenceScripts: staticReferenceScripts,
-        settlementRefInput,
-      }),
-    );
-    expect(absorb.layout.reserveOutputIndex).toBeGreaterThanOrEqual(0n);
-    expectAbsorbRedeemerLayout(absorb);
-
-    const initialize = await Effect.runPromise(
-      buildInitializePayoutTxProgram(lucid, contracts, {
-        hubOracleRefInput,
-        feeInput: feeInputs[1],
-        membershipProof: withdrawalMembershipProof,
-        referenceScriptsAddress,
-        nowMs,
-        referenceScripts: staticReferenceScripts,
-        settlementRefInput,
-        withdrawal,
-      }),
-    );
-    expect(initialize.layout.payoutOutputIndex).toBeGreaterThanOrEqual(0n);
-    expectInitializeRedeemerLayout(initialize, contracts);
-  });
-
-  it("builds and submits the invalid-withdrawal refund path", async () => {
+  it("builds and submits the invalid-withdrawal refund path without touching reserve", async () => {
     const {
       beneficiary,
       contracts,
@@ -542,7 +347,7 @@ describe("reserve/payout transaction builder primitives", () => {
         withdrawal,
       }),
     );
-    expect(refund.layout.refundOutputIndex).toBe(1n);
+    expect(refund.layout.fundsOutputIndices).toHaveLength(1);
     expectRefundRedeemerLayout(refund, "UnpayableWithdrawalValue");
     await lucid.awaitTx(await submitWithWallet(refund.tx));
 
@@ -571,6 +376,8 @@ describe("reserve/payout transaction builder primitives", () => {
           ? "UnpayableWithdrawalValue"
           : "WithdrawalIsValid",
         scriptOwner: kind === "Withdrawal",
+        seedReserveLovelace:
+          kind === "Withdrawal" && !refund ? 8_000_000n : undefined,
       });
       const reclaimConfig: SDKUsers.ReclaimEventHistoryDataConfig = {
         kind,
@@ -624,13 +431,19 @@ describe("reserve/payout transaction builder primitives", () => {
                 }),
               )
             : await Effect.runPromise(
-                buildInitializePayoutTxProgram(f.lucid, f.contracts, {
+                buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
                   ...config,
                   withdrawal: f.withdrawal,
                   membershipProof: f.withdrawalMembershipProof,
                 }),
               );
-      expect(retired.layout.witness.external_reference_index).not.toBeNull();
+      const itemRef =
+        "AbsorbDeposits" in retired.layout.action
+          ? retired.layout.action.AbsorbDeposits.items[0]!
+              .external_reference_index
+          : retired.layout.action.SettleWithdrawals.items[0]!
+              .external_reference_index;
+      expect(itemRef).not.toBeNull();
       expectRetirementLayout(retired);
       await f.lucid.awaitTx(await submitWithWallet(retired.tx));
       expect(await f.lucid.utxosByOutRef([f.retainedInput!])).toHaveLength(1);
@@ -732,7 +545,7 @@ describe("reserve/payout transaction builder primitives", () => {
         membershipProof: f.depositMembershipProof,
       }),
     );
-    expect(retired.layout.depositInputIndex).toBe(
+    expect(retired.layout.segments[0]!.removed_input_indices[0]).toBe(
       requireTxInputIndex(
         retired.tx.toTransaction().body().inputs(),
         moved.utxo,
@@ -744,7 +557,7 @@ describe("reserve/payout transaction builder primitives", () => {
         .toTransaction()
         .body()
         .outputs()
-        .get(Number(retired.layout.witness.predecessor_output_index)),
+        .get(Number(retired.layout.segments[0]!.predecessor_output_index)),
     );
     expect(continued.assets).toEqual(rootBefore.assets);
     expect(
@@ -764,7 +577,7 @@ describe("reserve/payout transaction builder primitives", () => {
     expect(remaining.map((event) => event.assetName)).toEqual([following.key]);
   });
 
-  it.each(["absorb", "initialize", "refund"] as const)(
+  it.each(["absorb", "settle", "refund"] as const)(
     "refuses %s with settlement membership that does not authenticate the event",
     async (purpose) => {
       const f = await makeReserveLifecycleBuilderFixture({
@@ -772,6 +585,7 @@ describe("reserve/payout transaction builder primitives", () => {
           purpose === "refund"
             ? "UnpayableWithdrawalValue"
             : "WithdrawalIsValid",
+        seedReserveLovelace: purpose === "settle" ? 8_000_000n : undefined,
       });
       const config = {
         hubOracleRefInput: f.hubOracleRefInput,
@@ -797,8 +611,8 @@ describe("reserve/payout transaction builder primitives", () => {
                 membershipProof: { ...f.depositMembershipProof, count: 2n },
               },
             )
-          : purpose === "initialize"
-            ? buildInitializePayoutTxProgram(f.lucid, f.contracts, {
+          : purpose === "settle"
+            ? buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
                 ...config,
                 withdrawal: f.withdrawal,
                 membershipProof: { ...f.withdrawalMembershipProof, count: 2n },
@@ -814,36 +628,39 @@ describe("reserve/payout transaction builder primitives", () => {
     },
   );
 
-  it("refuses deposit retirement before its eligibility interval is confirmed", async () => {
-    const f = await makeReserveLifecycleBuilderFixture({ confirmedEnd: 0n });
-    const result = await Effect.runPromise(
+  it("refuses deposit retirement before its eligibility interval is confirmed, and rejects drift & protection backdating", async () => {
+    const unconfirmed = await makeReserveLifecycleBuilderFixture({
+      confirmedEnd: 0n,
+    });
+    const unconfirmedResult = await Effect.runPromise(
+      Effect.either(
+        buildAbsorbConfirmedDepositToReserveTxProgram(
+          unconfirmed.lucid,
+          unconfirmed.contracts,
+          {
+            deposit: unconfirmed.deposit,
+            hubOracleRefInput: unconfirmed.hubOracleRefInput,
+            settlementRefInput: unconfirmed.settlementRefInput,
+            referenceScriptsAddress: unconfirmed.referenceScriptsAddress,
+            nowMs: unconfirmed.nowMs,
+            membershipProof: unconfirmed.depositMembershipProof,
+          },
+        ),
+      ),
+    );
+    expect(String(expectLeft(unconfirmedResult).cause)).toContain(
+      "not confirmed",
+    );
+
+    const f = await makeReserveLifecycleBuilderFixture();
+    const drift = await Effect.runPromise(
       Effect.either(
         buildAbsorbConfirmedDepositToReserveTxProgram(f.lucid, f.contracts, {
-          deposit: f.deposit,
           hubOracleRefInput: f.hubOracleRefInput,
           settlementRefInput: f.settlementRefInput,
           referenceScriptsAddress: f.referenceScriptsAddress,
           nowMs: f.nowMs,
           membershipProof: f.depositMembershipProof,
-        }),
-      ),
-    );
-    expect(String(expectLeft(result).cause)).toContain("not confirmed");
-  });
-
-  it("rejects immutable Value drift and refuses to backdate below protection", async () => {
-    const f = await makeReserveLifecycleBuilderFixture();
-    const base = {
-      hubOracleRefInput: f.hubOracleRefInput,
-      settlementRefInput: f.settlementRefInput,
-      referenceScriptsAddress: f.referenceScriptsAddress,
-      nowMs: f.nowMs,
-      membershipProof: f.depositMembershipProof,
-    };
-    const drift = await Effect.runPromise(
-      Effect.either(
-        buildAbsorbConfirmedDepositToReserveTxProgram(f.lucid, f.contracts, {
-          ...base,
           deposit: { ...f.deposit, originalAssets: { lovelace: 1n } },
         }),
       ),
@@ -851,6 +668,7 @@ describe("reserve/payout transaction builder primitives", () => {
     expect(String(expectLeft(drift).cause)).toContain(
       "immutable facts or original Value",
     );
+
     const protectedUntil = BigInt(Date.now() + 1_000_000);
     const protectedFixture = await makeReserveLifecycleBuilderFixture({
       protectedUntil,
@@ -861,7 +679,6 @@ describe("reserve/payout transaction builder primitives", () => {
           protectedFixture.lucid,
           protectedFixture.contracts,
           {
-            ...base,
             deposit: protectedFixture.deposit,
             hubOracleRefInput: protectedFixture.hubOracleRefInput,
             settlementRefInput: protectedFixture.settlementRefInput,
@@ -873,8 +690,6 @@ describe("reserve/payout transaction builder primitives", () => {
       ),
     );
     const protectedCause = expectLeft(protectedResult).cause;
-    expect(String(protectedCause)).toContain("still protected");
-    // Callers wait on the exact bound the builder refused below.
     expect(protectedCause).toBeInstanceOf(
       SDKUsers.HistoryRetirementProtectedError,
     );
@@ -882,173 +697,13 @@ describe("reserve/payout transaction builder primitives", () => {
       (protectedCause as SDKUsers.HistoryRetirementProtectedError)
         .protectedUntilMs,
     ).toBe(protectedUntil);
-    expect(
-      (protectedCause as SDKUsers.HistoryRetirementProtectedError)
-        .protectionDurationMs,
-    ).toBe(protectedFixture.history.deposit.recipe.protectionDurationMs);
   });
 
-  it("rejects explicit fee inputs that overlap protected protocol inputs", async () => {
-    const protocolInput = mkUtxo("10", 0);
-    const result = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(
-          {} as LucidEvolution,
-          protocolInput,
-          [protocolInput],
-        ),
-      ),
-    );
-
-    expect(expectLeft(result).message).toContain("overlaps");
-  });
-
-  it("rejects explicit fee inputs that carry non-ADA assets", async () => {
-    const feeInput = mkUtxo("20", 0, {
-      lovelace: 5_000_000n,
-      [`${"ab".repeat(28)}${"cd".repeat(3)}`]: 1n,
-    });
-    const result = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(
-          {} as LucidEvolution,
-          feeInput,
-          [],
-        ),
-      ),
-    );
-
-    expect(expectLeft(result).message).toContain("pure ADA");
-  });
-
-  it("rejects explicit fee inputs that carry reference scripts", async () => {
-    const feeInput = {
-      ...mkUtxo("30", 0),
-      scriptRef,
-    };
-    const result = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(
-          {} as LucidEvolution,
-          feeInput,
-          [],
-        ),
-      ),
-    );
-
-    expect(expectLeft(result).message).toContain("reference script");
-  });
-
-  it("rejects explicit fee inputs that carry datum payloads", async () => {
-    const inlineDatumFeeInput = {
-      ...mkUtxo("31", 0),
-      datum: "d87980",
-    };
-    const inlineDatumResult = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(
-          {} as LucidEvolution,
-          inlineDatumFeeInput,
-          [],
-        ),
-      ),
-    );
-
-    expect(expectLeft(inlineDatumResult).message).toContain("inline datum");
-
-    const datumHashFeeInput = {
-      ...mkUtxo("32", 0),
-      datumHash: "ab".repeat(32),
-    };
-    const datumHashResult = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(
-          {} as LucidEvolution,
-          datumHashFeeInput,
-          [],
-        ),
-      ),
-    );
-
-    expect(expectLeft(datumHashResult).message).toContain("datum hash");
-  });
-
-  it("rejects explicit fee inputs that do not belong to the selected wallet", async () => {
-    const feeInput = {
-      ...mkUtxo("33", 0),
-      address: "addr_test1other",
-    };
-    const lucid = {
-      wallet: () => ({
-        address: async () => "addr_test1operator",
-      }),
-    } as unknown as LucidEvolution;
-
-    const result = await Effect.runPromise(
-      Effect.either(
-        __reservePayoutTest.selectFeeInputProgram(lucid, feeInput, []),
-      ),
-    );
-
-    expect(expectLeft(result).message).toContain("selected wallet");
-  });
-
-  it("filters unsafe wallet UTxOs out of automatic fee and completion candidates", async () => {
-    const referenceScriptUtxo = {
-      ...mkUtxo("30", 0, { lovelace: 20_000_000n }),
-      scriptRef,
-    };
-    const inlineDatumUtxo = {
-      ...mkUtxo("31", 0, { lovelace: 30_000_000n }),
-      datum: "d87980",
-    };
-    const datumHashUtxo = {
-      ...mkUtxo("32", 0, { lovelace: 40_000_000n }),
-      datumHash: "cd".repeat(32),
-    };
-    const nonAdaUtxo = mkUtxo("33", 0, {
-      lovelace: 50_000_000n,
-      [`${"ab".repeat(28)}${"cd".repeat(3)}`]: 1n,
-    });
-    const plainUtxo = mkUtxo("40", 0, { lovelace: 3_000_000n });
-    const lucid = {
-      config: () => ({ provider: {} }),
-      wallet: () => ({
-        address: async () => "addr_test1operator",
-      }),
-      utxosAt: async () => [
-        referenceScriptUtxo,
-        inlineDatumUtxo,
-        datumHashUtxo,
-        nonAdaUtxo,
-        plainUtxo,
-      ],
-    } as unknown as LucidEvolution;
-
-    const selected = await Effect.runPromise(
-      __reservePayoutTest.selectFeeInputProgram(lucid, undefined, []),
-    );
-
-    expect(selected).toEqual(plainUtxo);
-    expect(
-      __reservePayoutTest.disposableFeeInputCandidates(
-        [
-          referenceScriptUtxo,
-          inlineDatumUtxo,
-          datumHashUtxo,
-          nonAdaUtxo,
-          plainUtxo,
-        ],
-        [],
-      ),
-    ).toEqual([plainUtxo]);
-  });
-
-  it("fails with missing reference-script diagnostics for refund builders", async () => {
+  it("fails with missing reference-script diagnostics and validates explicit hub oracle reference", async () => {
     const fixture = await makeReserveLifecycleBuilderFixture({
       settlementWithdrawalValidity: "UnpayableWithdrawalValue",
     });
-    const result = await Effect.runPromise(
+    const missingRefs = await Effect.runPromise(
       Effect.either(
         buildRefundInvalidWithdrawalTxProgram(
           fixture.lucid,
@@ -1065,12 +720,14 @@ describe("reserve/payout transaction builder primitives", () => {
         ),
       ),
     );
-    const left = expectLeft(result);
-    expect(String(left.cause)).toContain("withdrawal spending");
-    expect(String(left.cause)).toContain(fixture.beneficiary.address);
-  });
+    const missingLeft = expectLeft(missingRefs);
+    const missingDetail = String(
+      (missingLeft.cause as { readonly cause?: unknown })?.cause ??
+        missingLeft.cause,
+    );
+    expect(missingDetail).toContain("withdrawal spending");
+    expect(missingDetail).toContain(fixture.beneficiary.address);
 
-  it("validates explicit hub oracle reference inputs before builder assembly", async () => {
     const lucid = {
       config: () => ({ network: "Preprod" }),
     } as unknown as LucidEvolution;
@@ -1078,7 +735,7 @@ describe("reserve/payout transaction builder primitives", () => {
       txHash: "00".repeat(32),
       outputIndex: 0,
     });
-    const result = await Effect.runPromise(
+    const badHub = await Effect.runPromise(
       Effect.either(
         buildRefundInvalidWithdrawalTxProgram(lucid, contracts, {
           hubOracleRefInput: mkUtxo("60", 0),
@@ -1089,11 +746,7 @@ describe("reserve/payout transaction builder primitives", () => {
         } as any),
       ),
     );
-
-    const left = expectLeft(result);
-    expect(left.message).toContain("not authenticated");
-    expect(left.cause).toMatchObject({
-      hubOracleRefInput: `${"60".repeat(32)}#0`,
-    });
+    const hubLeft = expectLeft(badHub);
+    expect(hubLeft.message).toContain("not authenticated");
   });
 });

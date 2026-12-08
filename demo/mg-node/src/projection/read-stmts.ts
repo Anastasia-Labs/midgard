@@ -15,6 +15,9 @@ export type ProjectionReadStmts = Readonly<{
   selectTxByHash: StatementSync;
   selectTxStatusByHash: StatementSync;
   selectDepositByEventId: StatementSync;
+  selectDepositsByHeader: StatementSync;
+  selectWithdrawalByEventId: StatementSync;
+  selectWithdrawalsByHeader: StatementSync;
   selectAddressHistory?: StatementSync;
   selectRetainedPayload: StatementSync;
   selectRetainedPayloadMeta: StatementSync;
@@ -68,9 +71,22 @@ export const prepareReadStmts = (
       WHERE t.tx_id = ?`,
   ),
   selectDepositByEventId: db.prepare(
-    `SELECT d.header_hash, b.head_level
+    `SELECT d.header_hash, d.deposit_info_cbor, b.head_level, b.deposits_root
       FROM block_deposits d JOIN landed_blocks b ON b.header_hash = d.header_hash
       WHERE d.event_id = ?`,
+  ),
+  selectDepositsByHeader: db.prepare(
+    `SELECT event_id, deposit_info_cbor
+      FROM block_deposits WHERE header_hash = ? ORDER BY event_id ASC`,
+  ),
+  selectWithdrawalByEventId: db.prepare(
+    `SELECT w.header_hash, w.withdrawal_info_cbor, b.head_level, b.withdrawals_root
+      FROM block_withdrawals w JOIN landed_blocks b ON b.header_hash = w.header_hash
+      WHERE w.event_id = ?`,
+  ),
+  selectWithdrawalsByHeader: db.prepare(
+    `SELECT event_id, withdrawal_info_cbor
+      FROM block_withdrawals WHERE header_hash = ? ORDER BY event_id ASC`,
   ),
   ...(options.indexHistory
     ? {

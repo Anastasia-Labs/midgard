@@ -9,7 +9,6 @@ import {
 } from "../src/devnet-stack/journey.js";
 import { describeNodeReadiness } from "../src/devnet-stack/journey-node-readiness.js";
 import {
-  argAfter,
   crash,
   exited,
   fakeContext,
@@ -216,33 +215,36 @@ describe("journey drain and payout name the settlement worker's state", () => {
       unconfirmedSubmittedBlockTxHash: null,
     },
     pendingBlockFinalizations: { oldestActive: null },
-    settlement: { unfinishedJobs: "0", failingJobs: [] },
-  };
-  const unpayable =
-    "No spendable reserve UTxO can fund the payout of event-cc#0";
-  const failingJob = {
-    kind: "withdrawal",
-    eventId: "event-cc#0",
-    phase: "fund",
-    failures: 4,
-    lastError: unpayable,
-    dueAt: "2026-09-30T00:00:00.000Z",
+    settlement: {
+      state: "waiting",
+      inFlightTxs: "0",
+      readyWithdrawals: "0",
+      readyDeposits: "0",
+    },
   };
 
-  it("is drained only once no settlement job is unfinished", () => {
+  it("is drained only once no stateless settlement work remains", () => {
     expect(drainResidue(idle)).toEqual([]);
     expect(drained(idle)).toBe(true);
     const { settlement: _settlement, ...withoutSettlement } = idle;
     expect(drainResidue(withoutSettlement)).toEqual([
-      "settlement.unfinishedJobs is missing",
+      "settlement.inFlightTxs is missing",
+      "settlement.readyWithdrawals is missing",
+      "settlement.readyDeposits is missing",
     ]);
-    const stuck = {
+    const busy = {
       ...idle,
-      settlement: { unfinishedJobs: "2", failingJobs: [failingJob] },
+      settlement: {
+        state: "running",
+        inFlightTxs: "2",
+        readyWithdrawals: "1",
+        readyDeposits: "0",
+      },
     };
-    expect(drained(stuck)).toBe(false);
-    expect(drainResidue(stuck)).toEqual([
-      `settlement.unfinishedJobs is "2"; withdrawal event-cc#0 fund failed 4 times: ${unpayable}`,
+    expect(drained(busy)).toBe(false);
+    expect(drainResidue(busy)).toEqual([
+      'settlement.inFlightTxs is "2"',
+      'settlement.readyWithdrawals is "1"',
     ]);
     expect(
       drainResidue({
@@ -252,27 +254,28 @@ describe("journey drain and payout name the settlement worker's state", () => {
     ).toEqual(["stateQueue.queueLength is 1"]);
   });
 
-  it("names the payout's failing settlement job when the payout wait times out", async () => {
-    const cli = scriptedCli(() => exited(0, { phase: "fund" }));
-    const fetch = (async () =>
-      json(200, {
-        ...idle,
+  it("names settlement health when the payout wait times out", async () => {
+    const fetch = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/withdrawal-status"))
+        return json(200, { status: "projected" });
+      return json(503, {
+        ready: false,
         settlement: {
-          unfinishedJobs: "2",
-          failingJobs: [{ ...failingJob, eventId: "event-other" }, failingJob],
+          state: "error",
+          detail: "No spendable reserve UTxO can fund the payout of event-cc#0",
         },
-      })) as unknown as typeof globalThis.fetch;
+      });
+    }) as unknown as typeof globalThis.fetch;
     const { journey } = makeJourney(fakeContext(), {
-      runCli: cli.runCli,
       fetch,
       deadlines: { payoutMs: 0 },
     });
     await expect(
       journey.waitPaidOut(withdrawal("userC", "cc#0")),
     ).rejects.toThrow(
-      `settlement job withdrawal event-cc#0 is in phase fund after 4 failed attempts: ${unpayable}`,
+      "withdrawal in status projected; settlement error: No spendable reserve UTxO can fund the payout of event-cc#0",
     );
-    expect(argAfter(cli.calls[0]!, "--withdrawal-event-id")).toBe("event-cc#0");
   });
 });
 

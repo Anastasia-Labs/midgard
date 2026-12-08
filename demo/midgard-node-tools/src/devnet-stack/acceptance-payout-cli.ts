@@ -13,7 +13,6 @@ const flags = {
   timeoutMs: "--timeout-ms",
   maxTransactionBytes: "--max-transaction-bytes",
   maxLineageTransactions: "--max-lineage-transactions",
-  maxSettlementRows: "--max-settlement-rows",
   maxKupoResponseBytes: "--max-kupo-response-bytes",
   maxUtxoResponseBytes: "--max-utxo-response-bytes",
   maxReferenceInputs: "--max-reference-inputs",

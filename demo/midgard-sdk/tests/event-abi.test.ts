@@ -20,15 +20,10 @@ import {
   RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
 } from "../src/linked-list.js";
 import {
-  PayoutDatum,
-  PayoutMintRedeemer,
-  PayoutSpendRedeemer,
-} from "../src/payout.js";
-import {
   DuplicateOperatorStatus,
   RegisteredOperatorMintRedeemer,
 } from "../src/registered-operators.js";
-import { ReserveSpendRedeemer } from "../src/reserve.js";
+import { ReserveObserverRedeemer } from "../src/reserve.js";
 import {
   fetchRetiredOperatorUTxOs,
   RetiredOperatorDatum,
@@ -117,8 +112,12 @@ describe("canonical event and operator V1 ABI", () => {
         "d8799f0102030405060708ff",
         WithdrawalSpendRedeemer,
       ],
-      ["reserve adjacent tag", "d87a80", ReserveSpendRedeemer],
-      ["reserve wrong arity", "d8799f010203ff", ReserveSpendRedeemer],
+      ["reserve observer adjacent tag", "d87b80", ReserveObserverRedeemer],
+      [
+        "reserve observer wrong arity",
+        "d8799f01a09f00ff00ff",
+        ReserveObserverRedeemer,
+      ],
       ["slashing reason adjacent tag", "d87b80", SlashingReason],
       ["slashing arguments wrong arity", "d8799f01020304ff", SlashingArguments],
       [
@@ -151,9 +150,6 @@ describe("canonical event and operator V1 ABI", () => {
         "d87d9f01ff",
         RetiredOperatorMintRedeemer,
       ],
-      ["payout datum wrong arity", "d8799f0102ff", PayoutDatum],
-      ["payout spend adjacent tag", "d87b80", PayoutSpendRedeemer],
-      ["payout mint adjacent tag", "d87b80", PayoutMintRedeemer],
       ["settlement datum wrong arity", "d8799f01020304ff", SettlementDatum],
       ["settlement event adjacent tag", "d87c80", EventType],
       ["settlement spend adjacent tag", "d87c80", SettlementSpendRedeemer],

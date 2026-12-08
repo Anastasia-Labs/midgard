@@ -39,6 +39,14 @@ export class L1ProviderTransientError extends L1ProviderError {
   }
 }
 
+/** The follower's committed view is behind or ahead of the node's tip. */
+export class L1FollowerNotAtNodeTipError extends L1ProviderTransientError {
+  override readonly name = "L1FollowerNotAtNodeTipError";
+  constructor(readonly detail: string) {
+    super("follower", detail);
+  }
+}
+
 /**
  * A submission whose outcome is unknown: the transport stopped waiting for
  * the node's answer, or the sidecar exited, while it was in flight. The node

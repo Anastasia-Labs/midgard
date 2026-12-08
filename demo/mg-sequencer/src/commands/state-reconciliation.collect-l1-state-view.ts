@@ -1,7 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { valueToAssets } from "@al-ft/midgard-sdk/users";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 
@@ -25,7 +24,6 @@ import {
   type DepositPayload,
   type JournalSummary,
   type L1EventOrder,
-  type L1Payout,
   type L1QueueHeader,
   type L1Settlement,
   type L1StateView,
@@ -166,40 +164,6 @@ export const collectL1StateView: Effect.Effect<
       ),
     ),
   );
-  const payoutUtxos = yield* lucidPromise("Failed to fetch payout UTxOs", () =>
-    lucid.utxosAt(contracts.payout.spendingScriptAddress),
-  );
-  const payouts = payoutUtxos
-    .map((utxo): L1Payout | null => {
-      const tokens = policyTokens(utxo, contracts.payout.policyId);
-      if (tokens.length === 0) return null;
-      try {
-        if (utxo.datum == null)
-          throw new Error("payout UTxO has no inline datum");
-        const datum = LucidData.from(
-          utxo.datum,
-          SDK.PayoutDatum,
-        ) as SDK.PayoutDatum;
-        return {
-          outRef: outRefOf(utxo),
-          tokens,
-          l2Value: valueToAssets(datum.l2_value),
-          l1AddressCbor: LucidData.to(datum.l1_address, SDK.AddressData),
-          l1DatumCbor: LucidData.to(datum.l1_datum, SDK.CardanoDatum),
-          decodeError: null,
-        };
-      } catch (error) {
-        return {
-          outRef: outRefOf(utxo),
-          tokens,
-          l2Value: null,
-          l1AddressCbor: null,
-          l1DatumCbor: null,
-          decodeError: describeError(error),
-        };
-      }
-    })
-    .filter((payout): payout is L1Payout => payout !== null);
   const settlementUtxos = yield* lucidPromise(
     "Failed to fetch settlement UTxOs",
     () => lucid.utxosAt(contracts.settlement.spendingScriptAddress),
@@ -246,7 +210,6 @@ export const collectL1StateView: Effect.Effect<
     unmerged,
     deposits,
     withdrawals,
-    payouts,
     settlements,
   };
 });
@@ -262,7 +225,6 @@ export const l1Fingerprint = (view: L1StateView): string =>
     view.unmerged.map((h) => h.outRef),
     view.deposits.map((d) => d.outRef).sort(),
     view.withdrawals.map((w) => w.outRef).sort(),
-    view.payouts.map((p) => p.outRef).sort(),
     view.settlements.map((s) => s.outRef).sort(),
   ]);
 

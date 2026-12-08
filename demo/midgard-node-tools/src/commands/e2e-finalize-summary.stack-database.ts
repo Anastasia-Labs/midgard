@@ -5,9 +5,9 @@ import type { Database } from "mg-sequencer/services/database";
 import type { DbEvidence } from "../e2e/summary.parse-step-retry-summary.js";
 import type { StackJournal } from "../full-stack/journal.js";
 import {
+  type OrderTokenOutput,
+  orderTokenQuery,
   payoutConclusion,
-  type PayoutTokenOutput,
-  payoutTokenQuery,
   type SettlementObservation,
 } from "../full-stack/payout-body.js";
 
@@ -54,10 +54,10 @@ export function stackSettlementTargets(
   return targets;
 }
 
-/** The stack database's identity row and the settlement rows and L1 facts payout.ts reads. */
+/** The stack database's identity row and the L1 event-token facts payout.ts reads. */
 export const collectStackDatabase = (
-  hubOraclePolicyId: string,
-  payoutPolicyId: string,
+  depositPolicyId: string,
+  withdrawalPolicyId: string,
   targets: readonly Pick<StackSettlementTarget, "kind" | "eventId">[],
 ): Effect.Effect<StackDatabaseObservation, never, Database> =>
   Effect.gen(function* () {
@@ -76,30 +76,13 @@ export const collectStackDatabase = (
       : [];
     const settlements = new Map<string, SettlementObservation>();
     for (const { kind, eventId } of targets) {
-      const jobs = yield* sql<{ readonly phase: string }>`
-        SELECT phase FROM settlement_jobs
-          WHERE hub_oracle_policy_id = ${hubOraclePolicyId} AND kind = ${kind} AND event_id = ${eventId}
-      `;
-      const attempts = yield* sql<{
-        readonly phase: string;
-        readonly status: string;
-        readonly txHash: string;
-        readonly signedCbor: string;
-      }>`
-        SELECT phase, status, tx_hash AS "txHash", signed_cbor AS "signedCbor"
-          FROM settlement_attempts
-          WHERE hub_oracle_policy_id = ${hubOraclePolicyId} AND kind = ${kind} AND event_id = ${eventId}
-      `;
-      const [token] =
-        kind === "withdrawal"
-          ? yield* sql.unsafe<{
-              readonly outputs: PayoutTokenOutput[] | null;
-            }>(payoutTokenQuery(payoutPolicyId, eventId))
-          : [];
+      const orderPolicyId =
+        kind === "deposit" ? depositPolicyId : withdrawalPolicyId;
+      const [token] = yield* sql.unsafe<{
+        readonly outputs: OrderTokenOutput[] | null;
+      }>(orderTokenQuery(orderPolicyId, eventId));
       settlements.set(settlementKey(kind, eventId), {
-        jobs: jobs.map(({ phase }) => ({ phase })),
-        attempts: attempts.map((attempt) => ({ ...attempt })),
-        ...(token === undefined ? {} : { payoutToken: token.outputs }),
+        orderToken: token?.outputs ?? null,
       });
     }
     return {
@@ -111,13 +94,13 @@ export const collectStackDatabase = (
     };
   }).pipe(Effect.orDie);
 
-/** One withdrawal's settlement rows and payout-token L1 facts, as `collectStackDatabase` reads them. */
+/** One withdrawal's order-token L1 facts, as `collectStackDatabase` reads them. */
 export const withdrawalOnL1 = (
-  hubOraclePolicyId: string,
-  payoutPolicyId: string,
+  depositPolicyId: string,
+  withdrawalPolicyId: string,
   eventId: string,
 ): Effect.Effect<SettlementObservation | undefined, never, Database> =>
-  collectStackDatabase(hubOraclePolicyId, payoutPolicyId, [
+  collectStackDatabase(depositPolicyId, withdrawalPolicyId, [
     { kind: "withdrawal", eventId },
   ]).pipe(
     Effect.map(({ settlements }) =>
@@ -130,14 +113,18 @@ function settlementFailure(
   observation: StackDatabaseObservation,
   cycle: number,
 ): string | undefined {
-  const deposit = stepData(journal, `cycle-${cycle}-deposit`).eventId;
-  const jobs =
-    typeof deposit === "string"
-      ? observation.settlements.get(settlementKey("deposit", deposit))?.jobs
+  const depositId = stepData(journal, `cycle-${cycle}-deposit`).eventId;
+  const deposit =
+    typeof depositId === "string"
+      ? observation.settlements.get(settlementKey("deposit", depositId))
       : undefined;
-  // journey.ts deposit step: exactly one job for the event, and it is complete.
-  if (jobs?.length !== 1 || jobs[0]!.phase !== "complete")
-    return "deposit settlement job is not complete";
+  if (deposit === undefined) return "deposit settlement is missing";
+  try {
+    if (payoutConclusion(deposit) === undefined)
+      return "deposit order token has not been absorbed on L1";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
   const payout = stepData(journal, `cycle-${cycle}-withdrawal`);
   const withdrawal =
     typeof payout.eventId === "string"
@@ -151,7 +138,7 @@ function settlementFailure(
     return error instanceof Error ? error.message : String(error);
   }
   if (conclusion === undefined)
-    return "withdrawal settlement has no confirmed payout of a complete job";
+    return "withdrawal order token has not been settled on L1";
   if (conclusion.txHash !== payout.txHash)
     return "confirmed payout differs from the journal's payout";
   return undefined;
@@ -159,9 +146,9 @@ function settlementFailure(
 
 /**
  * The database the finalizer reads is this run's (storage.ts identity row),
- * and per cycle it still holds one complete deposit job and the journal's
- * payout as the L1 conclusion of a complete job (payout-body.ts
- * `payoutConclusion`), whichever operator sent it.
+ * and per cycle it holds the L1 deposit absorption and the journal's
+ * direct 1-tx withdrawal settlement (payout-body.ts `payoutConclusion`),
+ * whichever operator or user submitted them.
  */
 export function stackDatabaseGates({
   journal,

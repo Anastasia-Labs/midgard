@@ -4,7 +4,6 @@ use cardano/transaction.{InlineDatum, NoDatum, Output, OutputReference}
 use midgard/event_history/funding
 use midgard/event_history/ordering.{Key, Link}
 use midgard/ledger_state.{WithdrawalBody}
-use midgard/payout
 
 const policy = #"11111111111111111111111111111111111111111111111111111111"
 
@@ -43,7 +42,6 @@ test admission_funds_future_pointer_and_timestamp_at_the_exact_floor() {
   let floor = funding.minimum_output_lovelace(
     filler_value(),
     InlineDatum(worst),
-    False,
   )
   and {
     funding.node_is_funded(
@@ -61,7 +59,6 @@ test deposit_structural_ada_cannot_subsidize_its_reserve_output() {
   let floor = funding.minimum_output_lovelace(
     assets.from_lovelace(4_000_000),
     NoDatum,
-    False,
   )
   and {
     funding.deposit_is_funded(assets.from_lovelace(floor)),
@@ -80,17 +77,11 @@ fn withdrawal_body() -> WithdrawalBody {
   }
 }
 
-test withdrawal_funding_checks_initial_payout_refund_and_target() {
+test withdrawal_funding_checks_direct_payout_refund_and_target() {
   let body = withdrawal_body()
-  let datum: Data = payout.Datum {
-    l2_value: body.l2_value,
-    l1_address: body.l1_address,
-    l1_datum: body.l1_datum,
-  }
   let floor = funding.minimum_output_lovelace(
     assets.from_lovelace(4_000_000),
-    InlineDatum(datum),
-    True,
+    NoDatum,
   )
   and {
     funding.withdrawal_is_funded(assets.from_lovelace(floor), body, NoDatum),

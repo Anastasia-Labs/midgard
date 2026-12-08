@@ -1,6 +1,6 @@
 ---
 title: "Consensus Validators"
-description: "The validators that run Midgard's consensus on L1, from the hub oracle to reserve and payout."
+description: "The validators that run Midgard's consensus on L1, from the hub oracle to the reserve observer."
 ---
 
 These validators, under
@@ -20,8 +20,7 @@ enforce the consensus and settlement machinery described in the
 - **`scheduler`**: rotates block-production duty between operators and advances
   shifts according to the protocol's time model.
 - **`settlement`**: handles settlement claims for confirmed state.
-- **`reserve`**: governs the protocol reserve funds.
-- **`payout`**: governs withdrawal payout minting and spending.
+- **`reserve`**: withdraw-zero spending & rewarding (`reserve_observer`) validator governing protocol reserve funds for atomic direct withdrawals (`DirectWithdrawal`) and permissionless compaction/splitting (`ConsolidateReserve`).
 
 <Callout type="info" title="Datums and redeemers">
   Each validator defines its own datum (the state it protects) and redeemer (the

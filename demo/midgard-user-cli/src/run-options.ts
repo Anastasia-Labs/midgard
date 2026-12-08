@@ -2,6 +2,11 @@ import { type UserSubmissionOutcome } from "@al-ft/midgard-sdk/users";
 import { type Command, Option } from "commander";
 
 import {
+  type ClaimPayoutOptions,
+  formatClaimPayout,
+  runClaimPayout,
+} from "./claim-payout.js";
+import {
   applyContextDefaults,
   loadUserContext,
   saveUserContext,
@@ -228,6 +233,61 @@ export const registerConfigCommands = (
           : loaded.context === undefined
             ? `No user context saved at ${loaded.path}\n`
             : `${loaded.path}:\n${JSON.stringify(loaded.context, null, 2)}\n`,
+      );
+      setExit(EXIT_CONFIRMED);
+    });
+};
+
+export const registerClaimPayoutCommand = (
+  root: Command,
+  deps: UserCliDeps,
+  setExit: (code: number) => void,
+): void => {
+  l1AccessOptions(
+    seedOptions(
+      manifestOption(
+        root
+          .command("claim-payout")
+          .description(
+            "Permissionlessly settle a finalized L1 withdrawal in 1 atomic tx (with automatic deposit absorption and reserve consolidation when needed).",
+          )
+          .exitOverride(),
+      ),
+    ),
+  )
+    .option(
+      "--withdrawal-event-id <hex>",
+      "Canonical OutputReference CBOR withdrawal event id",
+    )
+    .option(
+      "--submission-id <id>",
+      "Withdrawal submission id (reads eventId from saved local record)",
+    )
+    .option("--record-dir <path>", "Submission record directory")
+    .option(
+      "--node-endpoint <url>",
+      "an mg-node public HTTP API serving withdrawal/deposit MPF membership proofs",
+    )
+    .option(
+      "--da-payload-file <path>",
+      "Offline DA block payload CBOR file (computes MPF proofs locally with zero mg-node)",
+    )
+    .option(
+      "--proof-file <path>",
+      "Offline standalone JSON proof file (verifies MPF proofs locally with zero mg-node)",
+    )
+    .option(
+      "--dry-run",
+      "Verify proofs and inspect settlement readiness / reserve deficit without submitting",
+    )
+    .option("--json", "print the result as JSON")
+    .action(async (raw: ClaimPayoutOptions) => {
+      const options = withContext(root, raw, deps);
+      const result = await runClaimPayout(options, deps);
+      deps.stdout(
+        options.json === true
+          ? `${JSON.stringify(result)}\n`
+          : formatClaimPayout(result),
       );
       setExit(EXIT_CONFIRMED);
     });

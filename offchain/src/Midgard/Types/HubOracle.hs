@@ -20,7 +20,6 @@ data Datum = Datum
   , withdrawal :: CurrencySymbol
   , txOrder :: CurrencySymbol
   , settlement :: CurrencySymbol
-  , payout :: CurrencySymbol
   , registeredOperatorsAddr :: Address
   , activeOperatorsAddr :: Address
   , retiredOperatorsAddr :: Address
@@ -33,7 +32,6 @@ data Datum = Datum
   , txOrderAddr :: Address
   , settlementAddr :: Address
   , reserveAddr :: Address
-  , payoutAddr :: Address
   , reserveObserver :: ScriptHash
   }
   deriving stock (Eq, Show, Generic)

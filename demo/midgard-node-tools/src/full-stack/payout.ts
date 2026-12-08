@@ -5,9 +5,9 @@ import { readJsonIfPresent } from "./journal.js";
 import { hostL1Node } from "./native-ledger.js";
 import {
   includedPayout,
+  orderTokenQuery,
   payoutConclusion,
   payoutOutRef,
-  payoutTokenQuery,
   type SettlementObservation,
 } from "./payout-body.js";
 import { poll, type StackProcesses } from "./process.js";
@@ -22,20 +22,18 @@ export async function settlementEvidence(
     stackPaths(processes).manifest,
   )) as {
     contracts: {
-      hubOracleMint: { scriptHash: string };
-      payoutMint: { scriptHash: string };
+      depositMint: { scriptHash: string };
+      withdrawalMint: { scriptHash: string };
     };
   };
-  const hubOraclePolicyId = manifest.contracts.hubOracleMint.scriptHash;
-  if (!/^[0-9a-f]{56}$/.test(hubOraclePolicyId))
-    throw new Error("Noncanonical hub-oracle policy id");
-  // A withdrawal's payout is judged from the follower's L1 facts, since any
-  // operator may send its conclusion; the local rows only gate its depth.
-  const payoutToken =
-    kind === "withdrawal"
-      ? `, 'payoutToken', (${payoutTokenQuery(manifest.contracts.payoutMint.scriptHash, eventId)})`
-      : "";
-  const query = `SELECT json_build_object('jobs', (SELECT json_agg(json_build_object('phase', phase)) FROM settlement_jobs WHERE hub_oracle_policy_id='${hubOraclePolicyId}' AND kind='${kind}' AND event_id='${eventId}'), 'attempts', (SELECT json_agg(json_build_object('phase',phase,'status',status,'txHash',tx_hash,'signedCbor',signed_cbor)) FROM settlement_attempts WHERE hub_oracle_policy_id='${hubOraclePolicyId}' AND kind='${kind}' AND event_id='${eventId}')${payoutToken})`;
+  const orderPolicyId =
+    kind === "deposit"
+      ? manifest.contracts.depositMint.scriptHash
+      : manifest.contracts.withdrawalMint.scriptHash;
+  // Both deposit absorption and 1-tx direct withdrawal settlement are judged
+  // from the follower's L1 facts: the transaction that burns the event's order
+  // token, whoever sent it.
+  const query = `SELECT json_build_object('orderToken', (${orderTokenQuery(orderPolicyId, eventId)}))`;
   return (await processes.compose(`settlement-${kind}-observation`, [
     "exec",
     "-T",
@@ -73,9 +71,10 @@ async function queryPayoutOutput(
 }
 
 /**
- * Waits until the withdrawal's payout is concluded on L1, by any operator,
- * with the exact payout output. A provider that cannot answer yet is waited
- * out, never a failure; a conclusion that is not the exact payout is refused.
+ * Waits until the withdrawal is directly settled on L1, by any operator or
+ * user, with the exact beneficiary payout output. A provider that cannot
+ * answer yet is waited out, never a failure; a retirement transaction that
+ * does not carry the exact payout output is refused.
  */
 export async function awaitExactPayout(
   processes: StackProcesses,

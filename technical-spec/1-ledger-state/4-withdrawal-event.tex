@@ -56,8 +56,7 @@ In particular, the exact \code{l2\_value} must satisfy the L1 output's minimum-A
 If exact payment is not possible, the withdrawal must be tagged as \code{UnpayableWithdrawalValue} and follow the invalid-withdrawal refund path.
 
 Suppose the block containing the withdrawal event is confirmed, with the withdrawal event tagged as valid.
-The L1 withdrawal request utxo will be sent to the \code{payout} contract, after which it can be gradually funded from the reserve.
-Once fully funded, its utxo can be transfered to \code{l1\_address} with \code{l1\_datum} attached.
+The L1 withdrawal request utxo can be settled atomically in a single direct-settlement transaction (individually or in a \code{SettleWithdrawals} batch) that draws any deficit from the reserve via \code{reserve\_observer} and pays \code{l2\_value} directly to \code{l1\_address} with \code{l1\_datum} attached.
 
 As observable from the \code{validity} field, withdrawal orders are optimistic in the sense that their declared information is not validated at the time of creation.
 However, since inclusion of the orders is obligatory, operators can tag any invalid orders by pointing where the error is present.

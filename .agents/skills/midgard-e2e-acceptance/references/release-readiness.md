@@ -31,7 +31,7 @@ checks the stack made before confirming each step:
   records exactly the steps it runs, all `complete`, and
   `journey-summary.json` was written from that journal;
 - `stack_deposit_credit`: each `cycle-N-deposit` receipt's event and the exact
-  configured L2 credit, and the same event's complete settlement job in
+  configured L2 credit, and the same event's canonical L1 retirement in
   `cycle-N-settlement`;
 - `stack_transfer_finality`: each saved signed transfer's identity and fee,
   its commitment, its confirmed-ledger finality in the same block (from
@@ -41,8 +41,8 @@ checks the stack made before confirming each step:
   payout included on Cardano with the exact destination and value, and the
   exact L2 debit;
 - `stack_storage_identity` and `stack_settlement`: the database is this run's,
-  and still holds one complete deposit job and exactly one confirmed payout,
-  the journal's own, per cycle.
+  and still holds one canonical L1 deposit retirement (`absorbed`) and exactly
+  one confirmed withdrawal settlement (`settled`), the journal's own, per cycle.
 
 With `--mode fresh`, `stack_fresh_deployment` also requires that this run
 directory's `attempts/` ran every command that creates the deployment, and

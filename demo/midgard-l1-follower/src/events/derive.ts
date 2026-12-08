@@ -22,16 +22,15 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data, datumToHash, type UTxO } from "@lucid-evolution/lucid";
 
-import { encodeOutRef, sortRedeemers } from "../codec.js";
+import { encodeOutRef } from "../codec.js";
 import type { DerivationContext, DerivationHook } from "../store/context.js";
-import type {
-  OutputSummary,
-  OutRef,
-  RedeemerSummary,
-  TxSummary,
-  WithdrawalSummary,
-} from "../types.js";
+import type { OutputSummary, OutRef, TxSummary } from "../types.js";
 import type { EventListConfig, EventProjectionConfig } from "./config.js";
+import {
+  resolveTxRetirementEvidence,
+  type RetirementEvidence,
+  type RetirementReason,
+} from "./derive-retirement.js";
 import {
   RETENTION_OUTPUT_UNSEEN,
   retentionUnseenDetail,
@@ -43,7 +42,7 @@ import {
   RETIREMENTS_TABLE,
 } from "./schema.js";
 
-export type RetirementReason = "absorbed" | "payout_initialized" | "refunded";
+export type { RetirementReason };
 
 const hex = (bytes: Buffer): string => bytes.toString("hex");
 
@@ -59,84 +58,6 @@ const lucidUtxo = (outRef: OutRef, output: OutputSummary): UTxO => {
     ...(output.datum === null ? {} : { datum: hex(output.datum) }),
     ...(output.datumHash === null ? {} : { datumHash: hex(output.datumHash) }),
   };
-};
-
-/** Ledger order of reward accounts: network, script before key, then hash. */
-const compareRewardAccounts = (a: Buffer, b: Buffer): number => {
-  const network = ((a[0] ?? 0) & 0x0f) - ((b[0] ?? 0) & 0x0f);
-  if (network !== 0) return network;
-  const script = (((b[0] ?? 0) >> 4) & 1) - (((a[0] ?? 0) >> 4) & 1);
-  if (script !== 0) return script;
-  return Buffer.compare(a.subarray(1), b.subarray(1));
-};
-
-/** The redeemer of the zero withdrawal from `scriptHash` on `networkId`, if exactly one. */
-const zeroWithdrawalRedeemer = (
-  tx: Pick<TxSummary, "withdrawals" | "redeemers">,
-  scriptHash: string,
-  networkId: number,
-): Readonly<{ redeemer: RedeemerSummary; ordinal: number }> | null => {
-  const account = Buffer.concat([
-    Buffer.of(0xf0 | networkId),
-    Buffer.from(scriptHash, "hex"),
-  ]);
-  const sorted: WithdrawalSummary[] = [...tx.withdrawals].sort((a, b) =>
-    compareRewardAccounts(a.rewardAccount, b.rewardAccount),
-  );
-  const index = sorted.findIndex((w) => w.rewardAccount.equals(account));
-  if (index < 0 || sorted[index]!.amount !== 0n) return null;
-  const ordered = sortRedeemers(tx.redeemers);
-  const ordinal = ordered.findIndex(
-    (r) => r.purpose === "reward" && r.index === index,
-  );
-  return ordinal < 0 ? null : { redeemer: ordered[ordinal]!, ordinal };
-};
-
-const REASONS = {
-  AbsorbDeposit: "absorbed",
-  InitializeWithdrawalPayout: "payout_initialized",
-} as const;
-
-/** The retirement observer's reason and witness, or nulls when it is absent or unreadable. */
-const retirementEvidence = (
-  tx: TxSummary,
-  list: EventListConfig,
-  networkId: number,
-): Readonly<{
-  reason: RetirementReason | null;
-  observerRedeemerIndex: number | null;
-  witnessCbor: Buffer | null;
-}> => {
-  const observed = zeroWithdrawalRedeemer(
-    tx,
-    list.retirementScriptHash,
-    networkId,
-  );
-  if (observed === null)
-    return { reason: null, observerRedeemerIndex: null, witnessCbor: null };
-  try {
-    const { witness } = Data.from(
-      hex(observed.redeemer.data),
-      SDKUsers.EventHistoryRetirementArgs,
-    );
-    return {
-      reason:
-        typeof witness.purpose === "string"
-          ? REASONS[witness.purpose]
-          : "refunded",
-      observerRedeemerIndex: observed.ordinal,
-      witnessCbor: Buffer.from(
-        Data.to(witness, SDKUsers.EventHistoryRetirementWitness),
-        "hex",
-      ),
-    };
-  } catch {
-    return {
-      reason: null,
-      observerRedeemerIndex: observed.ordinal,
-      witnessCbor: null,
-    };
-  }
 };
 
 /** The admitted event's immutable content, byte-equal to the old journal's. */
@@ -295,7 +216,7 @@ const retire = async (
   tx: TxSummary,
   list: EventListConfig,
   key: Buffer,
-  networkId: number,
+  lookupEvidence: (spentOrderOutRef: OutRef) => RetirementEvidence,
 ): Promise<void> => {
   const { block } = context;
   const spent = (
@@ -310,7 +231,11 @@ const retire = async (
     throw new Error(
       `retirement of ${list.kind} ${hex(key)} in ${hex(tx.hash)} spends no stored Order`,
     );
-  const evidence = retirementEvidence(tx, list, networkId);
+  const spentOutRef: OutRef = {
+    txHash: Buffer.from(spent.tx_hash as Uint8Array),
+    index: Number(spent.output_index),
+  };
+  const evidence = lookupEvidence(spentOutRef);
   await context.tx.query(
     `UPDATE ${EVENTS_TABLE} SET retired_slot = ? WHERE kind = ? AND event_key = ? AND retired_slot IS NULL`,
     [block.point.slot, list.kind, key],
@@ -473,11 +398,20 @@ export const eventDerivation = (
     for (const { tx, created } of context.qualified) {
       if (!tx.isValid) continue;
       for (const list of config.lists) {
+        let lookupEvidence:
+          | ((spentOrderOutRef: OutRef) => RetirementEvidence)
+          | undefined;
         for (const [name, quantity] of tx.mint.get(list.policyId) ?? []) {
           if (quantity !== -1n || name.length !== 64) continue;
           const key = Buffer.from(name, "hex");
-          if (await isLive(context, list.kind, key))
-            await retire(context, tx, list, key, config.networkId);
+          if (await isLive(context, list.kind, key)) {
+            lookupEvidence ??= resolveTxRetirementEvidence(
+              tx,
+              list,
+              config.networkId,
+            );
+            await retire(context, tx, list, key, lookupEvidence);
+          }
         }
         for (const entry of created) {
           if (hex(entry.output.address) !== list.listAddress) continue;

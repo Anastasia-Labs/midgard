@@ -27,10 +27,9 @@ export const registerWithdrawalStatusReconciliationCases = () => {
       );
     });
 
-    it("withdrawals fails alone when a merged header's withdrawal, not paid out yet, is not finalized", () => {
+    it("withdrawals fails alone when a merged header's withdrawal, not settled yet, is not finalized", () => {
       const report = evaluateStateReconciliation(
-        input(({ l1, sql }) => ({
-          l1: { ...l1, payouts: [] },
+        input(({ sql }) => ({
           sql: {
             ...sql,
             withdrawals: sql.withdrawals.map((w) =>

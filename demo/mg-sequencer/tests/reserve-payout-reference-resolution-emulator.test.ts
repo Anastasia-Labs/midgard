@@ -1,5 +1,5 @@
 /**
- * A payout conclusion resolves its reference scripts through their role
+ * Reserve consolidation resolves its reference scripts through their role
  * tokens. Anyone can pay the same script, without the role token, to the
  * reference-script address at a lower outRef; the transaction still
  * references the genuine holder, and with only such UTxOs there the build is
@@ -25,22 +25,21 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  __reservePayoutTest,
-  buildConcludePayoutTxProgram,
-} from "../src/transactions/reserve-payout.js";
+import { buildConsolidateReserveTxProgram } from "../src/transactions/reserve-payout.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
-import { makeSeededScriptAccount } from "./reserve-payout-builders.make-reserve-payout-builder-fixture.js";
 import {
-  canonicalDatumCbor,
+  makeSeededScriptAccount,
+  registerZeroRewardScript,
+} from "./reserve-payout-builders.make-reserve-payout-builder-fixture.js";
+import {
   EMULATOR_PROTOCOL_PARAMETERS,
   findPureAdaUtxo,
   findUtxoWithUnit,
   submitWithWallet,
 } from "./reserve-payout-builders.submit-with-wallet.js";
 
-const payoutRoles = ["payout spending", "payout minting"] as const;
-type PayoutRole = (typeof payoutRoles)[number];
+const reserveRoles = ["reserve spending", "reserve observer"] as const;
+type ReserveRole = (typeof reserveRoles)[number];
 
 /** A token named like the role under a policy that is not the deployment's
  * reference-script auth policy. */
@@ -48,17 +47,15 @@ const FOREIGN_POLICY = "ab".repeat(28);
 
 const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
   const operator = generateEmulatorAccount({ lovelace: 30_000_000_000n });
-  const beneficiary = generateEmulatorAccount({ lovelace: 2_000_000n });
   const contracts = await loadRealMidgardContractsForTest({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });
   const authPolicy = contracts.referenceScriptAuth.policyId;
-  const scripts: Record<PayoutRole, Script> = {
-    "payout spending": contracts.payout.spendingScript,
-    "payout minting": contracts.payout.mintingScript,
+  const scripts: Record<ReserveRole, Script> = {
+    "reserve spending": contracts.reserve.spendingScript,
+    "reserve observer": contracts.reserve.withdrawalScript,
   };
-  const payoutUnit = toUnit(contracts.payout.policyId, "aa");
   const hubUnit = toUnit(
     contracts.hubOracle.policyId,
     SDK.HUB_ORACLE_ASSET_NAME,
@@ -67,18 +64,11 @@ const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
     "Custom",
     scriptHashToCredential(contracts.hubOracle.policyId),
   );
-  const payoutDatum: SDK.PayoutDatum = {
-    l2_value: __reservePayoutTest.assetsToValue({ lovelace: 7_000_000n }),
-    l1_address: await Effect.runPromise(
-      SDK.addressDataFromBech32(beneficiary.address),
-    ),
-    l1_datum: "NoDatum",
-  };
-  const foreignRoleUnit = (role: PayoutRole): string =>
+  const foreignRoleUnit = (role: ReserveRole): string =>
     SDKStateQueue.referenceScriptAuthUnit(FOREIGN_POLICY, role);
   // Genesis outputs share one transaction id and take their account's
   // position as output index, so these sort before every genuine holder.
-  const imposters = payoutRoles.flatMap((role) => [
+  const imposters = reserveRoles.flatMap((role) => [
     makeSeededScriptAccount({
       address: operator.address,
       assets: { lovelace: 4_000_000n },
@@ -91,7 +81,7 @@ const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
     }),
   ]);
   const holders = genuine
-    ? payoutRoles.map((role) =>
+    ? reserveRoles.map((role) =>
         makeSeededScriptAccount({
           address: operator.address,
           assets: {
@@ -105,7 +95,6 @@ const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
   const emulator = new Emulator(
     [
       operator,
-      beneficiary,
       ...imposters,
       ...holders,
       makeSeededScriptAccount({
@@ -121,56 +110,57 @@ const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
         ),
       }),
       makeSeededScriptAccount({
-        address: contracts.payout.spendingScriptAddress,
-        assets: { lovelace: 7_000_000n, [payoutUnit]: 1n },
-        inlineDatum: canonicalDatumCbor(Data.to(payoutDatum, SDK.PayoutDatum)),
+        address: contracts.reserve.spendingScriptAddress,
+        assets: { lovelace: 3_000_000n },
+      }),
+      makeSeededScriptAccount({
+        address: contracts.reserve.spendingScriptAddress,
+        assets: { lovelace: 4_000_000n },
       }),
     ],
     EMULATOR_PROTOCOL_PARAMETERS,
   );
+  registerZeroRewardScript(emulator, contracts.reserve.withdrawalScript);
   const lucid = await makeLucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(operator.seedPhrase);
 
   const walletUtxos = await lucid.utxosAt(operator.address);
-  const withScript = (role: PayoutRole) =>
+  const withScript = (role: ReserveRole) =>
     walletUtxos.filter(
       (utxo) =>
         utxo.scriptRef != null &&
         validatorToScriptHash(utxo.scriptRef) ===
           validatorToScriptHash(scripts[role]),
     );
-  const holding = (role: PayoutRole) =>
+  const holding = (role: ReserveRole) =>
     withScript(role).filter(
       (utxo) =>
         utxo.assets[SDKStateQueue.referenceScriptAuthUnit(authPolicy, role)],
     );
-  // Effect values are lazy, so each run of `conclude()` reads the chain
-  // afresh.
-  const conclude = () =>
+  const consolidate = () =>
     Effect.gen(function* () {
       const read = (address: string) =>
         Effect.promise(() => lucid.utxosAt(address));
-      return yield* buildConcludePayoutTxProgram(lucid, contracts, {
+      const reserveInputs = yield* read(
+        contracts.reserve.spendingScriptAddress,
+      );
+      return yield* buildConsolidateReserveTxProgram(lucid, contracts, {
         hubOracleRefInput: findUtxoWithUnit(
           yield* read(hubOracleAddress),
           hubUnit,
         ),
         feeInput: findPureAdaUtxo(walletUtxos, 11_000_000n),
-        payoutInput: findUtxoWithUnit(
-          yield* read(contracts.payout.spendingScriptAddress),
-          payoutUnit,
-        ),
+        reserveInputs,
+        reserveOutputs: [{ lovelace: 7_000_000n }],
         referenceScriptsAddress: operator.address,
       });
     });
   return {
-    beneficiary,
-    conclude,
+    consolidate,
     contracts,
     holding,
     lucid,
     operator,
-    payoutUnit,
     withScript,
   };
 };
@@ -183,16 +173,16 @@ const referenceInputLabels = (tx: TxSignBuilder): readonly string[] => {
   });
 };
 
-describe("payout conclusion reference-script resolution", () => {
+describe("reserve consolidation reference-script resolution", () => {
   it("references the role-token holder, not a lower-outRef copy of the script without its role token", async () => {
     const fixture = await makeFixture({ genuine: true });
-    const { contracts, lucid, payoutUnit } = fixture;
+    const { contracts, lucid } = fixture;
 
-    const built = await Effect.runPromise(fixture.conclude());
+    const built = await Effect.runPromise(fixture.consolidate());
     const labels = referenceInputLabels(built.tx);
     await lucid.awaitTx(await submitWithWallet(built.tx));
 
-    for (const role of payoutRoles) {
+    for (const role of reserveRoles) {
       const [holder, ...others] = fixture.holding(role);
       expect(holder).toBeDefined();
       expect(others).toHaveLength(0);
@@ -206,31 +196,30 @@ describe("payout conclusion reference-script resolution", () => {
       }
       expect(labels).toContain(outRefLabel(holder!));
     }
-    expect(
-      (await lucid.utxosAt(contracts.payout.spendingScriptAddress)).some(
-        (utxo) => utxo.assets[payoutUnit] === 1n,
-      ),
-    ).toBe(false);
-    expect(
-      (await lucid.utxosAt(fixture.beneficiary.address)).some(
-        (utxo) =>
-          utxo.assets.lovelace === 7_000_000n &&
-          Object.keys(utxo.assets).length === 1,
-      ),
-    ).toBe(true);
+    const finalReserves = await lucid.utxosAt(
+      contracts.reserve.spendingScriptAddress,
+    );
+    expect(finalReserves).toHaveLength(1);
+    expect(finalReserves[0]!.assets).toEqual({ lovelace: 7_000_000n });
   });
 
   it("refuses to build when only copies of the script without its role token are published", async () => {
     const fixture = await makeFixture({ genuine: false });
-    expect(fixture.withScript("payout spending")).toHaveLength(2);
-    expect(fixture.holding("payout spending")).toHaveLength(0);
+    expect(fixture.withScript("reserve spending")).toHaveLength(2);
+    expect(fixture.holding("reserve spending")).toHaveLength(0);
 
-    const error = await Effect.runPromise(Effect.flip(fixture.conclude()));
-    expect(error).toBeInstanceOf(SDKStateQueue.StateQueueError);
-    expect(error.message).toBe("Missing reference script");
-    expect(String((error as SDKStateQueue.StateQueueError).cause)).toMatch(
+    const error = await Effect.runPromise(Effect.flip(fixture.consolidate()));
+    const cause =
+      error instanceof SDKStateQueue.StateQueueError
+        ? error
+        : (error as { readonly cause?: unknown }).cause;
+    expect(cause).toBeInstanceOf(SDKStateQueue.StateQueueError);
+    expect((cause as SDKStateQueue.StateQueueError).message).toBe(
+      "Missing reference script",
+    );
+    expect(String((cause as SDKStateQueue.StateQueueError).cause)).toMatch(
       new RegExp(
-        `^payout (spending|minting) at ${fixture.operator.address} with role token Payout(Spend|Mint)`,
+        `^reserve (spending|observer) at ${fixture.operator.address} with role token Reserve(Spend|Observer)`,
         "u",
       ),
     );

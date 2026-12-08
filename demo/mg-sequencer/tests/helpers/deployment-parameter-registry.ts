@@ -110,7 +110,6 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
   const elseTitles: Readonly<Record<string, string>> = {
     fraudProofCatalogueSpend: "fraud_proof_catalogue.spend.else",
     fraudProofSpend: "fraud_proof.spend.else",
-    reserveWithdraw: "reserve.withdraw.else",
     depositMint: "user_events/history.history.spend",
     withdrawalMint: "user_events/history.history.spend",
     validationTraceDisputeProofItem:

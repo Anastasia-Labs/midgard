@@ -9,12 +9,12 @@ This runbook covers the operator-facing preprod flow for:
 5. waiting for automatic withdrawal finalization and the exact L1 payout.
 
 Keep `listen` running throughout. Its commit and merge workers advance the
-state queue; its settlement worker absorbs consumed deposits and initializes,
-funds, and concludes valid withdrawal payouts. The normal flow below only
-submits user actions and observes those workers. Do not call `/commit`,
-`absorb-confirmed-deposit-to-reserve`, `initialize-payout`,
-`add-reserve-funds-to-payout`, or `conclude-payout` alongside the workers:
-they compete for the same protocol UTxOs and bypass the worker's receipts.
+state queue; its stateless settlement worker absorbs confirmed deposits and
+settles finalized withdrawals directly on L1 (`SettleWithdrawals`). The normal
+flow below only submits user actions and observes those workers. Do not call
+`/commit`, `absorb-confirmed-deposit-to-reserve`, `settle-withdrawal`, or
+`consolidate-reserve` alongside the workers: they compete for the same protocol
+UTxOs.
 
 A status of `committed` alone means immutable database inclusion, not confirmed
 ledger merge. Use the explicit merge evidence below. Settlement proof resolution
@@ -247,18 +247,19 @@ using an interrupted submission ID.
 ## 5. Wait For The Deposit To Reach The Reserve
 
 Once a merge folds the deposit into confirmed state, `/deposit-status` reports
-it `consumed` and the settlement worker queues its absorb. Wait for that, then
-check the reserve:
+it `projected` (then `consumed` once absorbed on L1) and the stateless
+settlement worker absorbs it into the reserve. Wait for that, then check the
+reserve:
 
 ```sh
 curl -fsS "$MG_NODE_URL/deposit-status?eventId=$DEPOSIT_EVENT_ID" | jq .
 node dist/index.js reserve-utxos | jq .
 ```
 
-The worker waits for authenticated L1 progress and may retry provider or
-funding failures. Inspect the reserve and the settlement job for this event;
-reserve funding can also spend an absorbed output before a later snapshot. `/readyz` reports the worker's state under
-`settlement`.
+The worker derives unretired work directly from L1 + mempool overlay and
+retries transient provider or funding failures on the next tick. Reserve funding
+can also spend an absorbed output before a later snapshot. `/readyz` reports
+the worker's state under `settlement`.
 
 ## 6. Select A Destination L2 UTxO For Withdrawal
 
@@ -347,35 +348,34 @@ CLI provider calls have their own timeouts; the attempt limit is not a precise
 20-minute wall-clock guarantee. An invalid withdrawal does not enter the valid
 payout path. Diagnose `validity` and `validityDetail` instead.
 
-Do not require a live `settlementOutRef` before continuing: the settlement worker may already have initialized or concluded
-this payout. `resolve-event-settlement-proof` can inspect an available
+Do not require a live `settlementOutRef` before continuing: the settlement worker may already have settled
+this withdrawal directly on L1. `resolve-event-settlement-proof` can inspect an available
 settlement reference, but its absence after automatic consumption is not proof
 that merge failed.
 
-## 9. Wait For The Automatic Payout
+## 9. Wait For The Automatic Direct Settlement
 
-The settlement worker queues the payout as soon as the withdrawal is finalized
-and valid. It initializes the payout, funds it from the reserve with as many
-reserve inputs as it needs, and concludes it by paying exactly the withdrawn
-L2 value to the recorded L1 address. Poll the payout until it is concluded:
+The stateless settlement worker settles finalized valid withdrawals directly in
+1 tx (`SettleWithdrawals`), drawing any deficit from the reserve (`DirectWithdrawal`)
+and paying exactly the withdrawn L2 value to the recorded L1 address and datum.
+Poll `GET /withdrawal-status` on `mg-node` until its status is `settled` (or run
+`midgard-user claim-payout` to self-settle permissionlessly):
 
 ```sh
-PAYOUT_PHASE=""
+WD_STATUS=""
 for attempt in $(seq 1 120); do
-  PAYOUT_STATUS_JSON="$(node dist/index.js payout-status \
-    --withdrawal-event-id "$WITHDRAWAL_EVENT_ID")" || PAYOUT_STATUS_JSON=""
-  PAYOUT_PHASE="$(printf '%s\n' "$PAYOUT_STATUS_JSON" | jq -r '.phase // empty')"
-  printf 'PAYOUT_PHASE=%s\n' "$PAYOUT_PHASE"
-  test "$PAYOUT_PHASE" = "concluded" && break
+  WD_STATUS_JSON="$(curl -fsS "$MG_NODE_URL/withdrawal-status?event_id=$WITHDRAWAL_EVENT_ID")" || WD_STATUS_JSON=""
+  WD_STATUS="$(printf '%s\n' "$WD_STATUS_JSON" | jq -r '.status // empty')"
+  printf 'WITHDRAWAL_STATUS=%s\n' "$WD_STATUS"
+  test "$WD_STATUS" = "settled" && break
   sleep 15
 done
-test "$PAYOUT_PHASE" = "concluded"
+test "$WD_STATUS" = "settled"
 ```
 
-The phase moves through `not_initialized`, `initialized`, `partially_funded`
-and `funded` to `concluded`. The wait is bounded by 120 attempts, plus the CLI calls' own provider
-timeouts. Each step follows the deployment's authenticated confirmation policy.
-`concluded` alone is not an exact-value payment proof; perform the next check.
+The status moves from `awaiting` to `projected` to `settled` (or `refunded` for
+invalid withdrawals). The wait is bounded by 120 attempts. `settled` alone is
+not an exact-value payment proof; perform the next check.
 
 ## 10. Final Balance Checks
 
@@ -463,28 +463,27 @@ withdrawal list address. Add the missing pattern (or run Kupo with
 
 ### Withdrawal Status Is Invalid
 
-Do not initialize payout for invalid withdrawals. Inspect `validity` and
-`validityDetail`. Invalid withdrawals are committed into the withdrawal root
-and must use the invalid-withdrawal refund path instead of the payout path.
+Invalid withdrawals are committed into the withdrawal root and refunded directly
+to their recorded refund address (`RefundInvalid`) rather than drawing from the
+reserve. Inspect `validity` and `validityDetail`.
 
-### The Deposit Absorb Or Payout Does Not Progress
+### The Deposit Absorb Or Direct Settlement Does Not Progress
 
-Check `/readyz`: its `settlement` block reports the worker's state and detail.
-The worker retries a failed step with backoff and records the reason in the
-`settlement_jobs` table's `last_error`, so read that row for the event rather
-than rerunning the step by hand. Common causes: the settlement wallet ran out of
-fee funds or lost its ADA-only collateral UTxO; the withdrawal block has not been
-merged yet, so its settlement UTxO does not exist; or the reserve cannot fund
-the payout (next section).
+Check `/readyz`: its `settlement` block reports `state`, `detail`,
+`inFlightTxs`, `readyWithdrawals`, `readyDeposits`, and `workerFailures`. The
+stateless worker re-derives all unretired work from L1 on every tick. Common
+causes: the settlement wallet ran out of fee funds or lost its ADA-only
+collateral UTxO; the withdrawal block has not been merged yet, so its settlement
+UTxO does not exist; or the reserve cannot fund the withdrawal deficit (next
+section).
 
-### The Reserve Cannot Fund A Payout
+### The Reserve Cannot Fund A Withdrawal
 
-Run `reserve-utxos` and compare its `spendableTotals` with
-`payout-status.remainingAssets`. `totals` also counts UTxOs marked
+Run `reserve-utxos` and compare its `spendableTotals` with the withdrawal's
+deficit (`l2_value - locked_ada`). `totals` also counts UTxOs marked
 `spendable: false` (their `unspendableReason` names the datum or reference
-script), which the validators refuse to spend. Funding only consumes spendable
-reserve UTxOs that contribute to the remaining target value, and a reserve UTxO
-that holds tokens cannot leave change below the minimum UTxO lovelace. A reserve
-whose lovelace sits only in token-bearing UTxOs can therefore hold enough in
-total and still fail to fund a lovelace-heavy payout. Paying a pure-ADA,
-datum-free UTxO to the reserve address gives the worker an input it can use.
+script), which the reserve validator refuses to spend. Funding only consumes
+spendable reserve UTxOs that contribute to the remaining deficit, and a reserve
+UTxO that holds tokens cannot leave change below the minimum UTxO lovelace.
+Paying a pure-ADA, datum-free UTxO to the reserve address gives the worker an
+input it can use.

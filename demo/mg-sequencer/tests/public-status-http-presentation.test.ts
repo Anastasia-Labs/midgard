@@ -74,7 +74,6 @@ const PRIVATE_LEASE = "private-lease-token:token/SECRET/==";
 const PRIVATE_JOB = "upstream payout error password=opaque/base64==";
 const DEPLOYMENT = "a1".repeat(28);
 const PENDING_BLOCK_TX_HASH = "b2".repeat(32);
-const EVENT_ID = `d8799f5820${"a2".repeat(32)}00ff`;
 
 const seedLease = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -274,9 +273,14 @@ describe("public status HTTP presentation", () => {
             globals.UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
             Date.now() - 1_000,
           );
-          const sql = yield* SqlClient.SqlClient;
-          yield* sql`INSERT INTO settlement_jobs (hub_oracle_policy_id, kind, event_id, phase, last_error, failures)
-        VALUES (${DEPLOYMENT}, 'withdrawal', ${EVENT_ID}, 'fund', ${PRIVATE_JOB}, 3)`;
+          yield* Ref.set(globals.SETTLEMENT_HEALTH, {
+            observedAt: Date.now(),
+            state: "running",
+            inFlightTxs: 2,
+            readyWithdrawals: 3,
+            readyDeposits: 1,
+            detail: PRIVATE_JOB,
+          });
           const handler = yield* NodeHttpServer.makeHandler(
             HttpRouter.empty.pipe(
               HttpRouter.get("/pipeline-status", getPipelineStatusHandler),
@@ -326,16 +330,11 @@ describe("public status HTTP presentation", () => {
               activeLease: { holder: "commit", status: "active" },
             },
             settlement: {
-              unfinishedJobs: "1",
-              failingJobs: [
-                {
-                  kind: "withdrawal",
-                  eventId: EVENT_ID,
-                  phase: "fund",
-                  failures: 3,
-                  dueAt: expect.any(String),
-                },
-              ],
+              state: "running",
+              inFlightTxs: "2",
+              readyWithdrawals: "3",
+              readyDeposits: "1",
+              observedAt: expect.any(String),
             },
           });
         }).pipe(

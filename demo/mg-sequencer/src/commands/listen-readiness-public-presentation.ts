@@ -102,7 +102,7 @@ const enumField =
 const identityField =
   /^(?:deploymentFingerprint|hubOraclePolicyId|headerHash|baseHeaderHash|baseUtxosRoot|hash|root|durableRoot|eventId|event_id|intendedTxHash|submittedTxHash|txHash|ownerEpoch)$/u;
 const pipelineCountPath =
-  /^(?:pendingPool\.txs|localResidue\.(?:mempoolTxCount|processedMempoolTxCount)|settlement\.unfinishedJobs|pendingBlockFinalizations\.live|pendingBlockFinalizations\.countsByStatus\.(?:unlanded|landed|applied|folded))$/u;
+  /^(?:pendingPool\.txs|localResidue\.(?:mempoolTxCount|processedMempoolTxCount)|settlement\.(?:inFlightTxs|readyWithdrawals|readyDeposits)|pendingBlockFinalizations\.live|pendingBlockFinalizations\.countsByStatus\.(?:unlanded|landed|applied|folded))$/u;
 
 /** Public presentation only: readiness decisions and typed observation fields are unchanged.
  * Free-form diagnostic fields and mutation tokens are not public authority facts.
@@ -184,7 +184,7 @@ export const publicReadinessPresentation = (
       )
         return safe;
       if (
-        /^(?:dbNow|acquiredAt|expiresAt|releasedAt|blockedUntil|createdAt|updatedAt|now|dueAt|observedConfirmedAt)$/u.test(
+        /^(?:dbNow|acquiredAt|expiresAt|releasedAt|blockedUntil|createdAt|updatedAt|now|dueAt|observedAt|observedConfirmedAt)$/u.test(
           key,
         ) &&
         /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u.test(

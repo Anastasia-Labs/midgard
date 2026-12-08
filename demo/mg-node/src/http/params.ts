@@ -189,13 +189,16 @@ export const parseRecentBlocksPage = (params: URLSearchParams) => {
   return { page, decodedCursor };
 };
 
-export const parseDepositStatusLookup = (
+export const parseEventStatusLookup = (
   params: URLSearchParams,
 ): DepositLookupQuery => {
-  const eventIdParam = params.get("eventId");
-  const cardanoTxHashParam = params.get("cardanoTxHash");
+  const eventIdParam = params.get("event_id") ?? params.get("eventId");
+  const cardanoTxHashParam =
+    params.get("cardano_tx_hash") ?? params.get("cardanoTxHash");
   if (eventIdParam === null && cardanoTxHashParam === null) {
-    throw new Error("GET /deposit-status requires eventId or cardanoTxHash.");
+    throw new Error(
+      "Event status lookup requires event_id (or eventId) or cardanoTxHash.",
+    );
   }
   let eventId: Buffer | undefined;
   if (eventIdParam !== null) {

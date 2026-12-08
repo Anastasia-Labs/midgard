@@ -14,13 +14,8 @@ import { NodeConfig } from "../../services/index.js";
 import { l1FollowerReadiness } from "../../services/l1-follower.readiness.js";
 import { activeLivenessReasons } from "../../services/liveness-halt.js";
 import { Lucid } from "../../services/lucid.js";
-import { ContractDeploymentIdentity } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../../services/pending-pool.js";
-import {
-  settlementReadinessReason,
-  settlementReconcileStuckDetail,
-  settlementStuckDetail,
-} from "../../services/settlement-readiness.js";
+import { settlementReadinessReason } from "../../services/settlement-readiness.js";
 import { ValidationPool } from "../../services/validation-pool.bundled-worker-exec-argv.js";
 import { planMergePreflight } from "../../transactions/state-queue/merge-readiness.js";
 import { validationTraceDefenseReadiness } from "../../validation-trace-defense/health.js";
@@ -63,10 +58,7 @@ export const getReadinessHandler = Effect.gen(function* () {
   const validationPool = yield* ValidationPool;
   const validationPoolStats = yield* validationPool.stats;
 
-  const deploymentIdentity = yield* ContractDeploymentIdentity;
-  const databaseState = yield* Effect.either(
-    readReadinessDatabaseState(deploymentIdentity.hubOraclePolicyId),
-  );
+  const databaseState = yield* Effect.either(readReadinessDatabaseState());
   if (databaseState._tag === "Left") {
     return yield* HttpServerResponse.json(
       publicReadinessPresentation({
@@ -87,7 +79,6 @@ export const getReadinessHandler = Effect.gen(function* () {
     leaseInspection,
     journalAges,
     ownLandedForcedOrphans,
-    stuckSettlementJobs,
   } = databaseState.right;
   const nowMillis = Date.now();
   const stateQueueBlocksInQueue = yield* Ref.get(globals.BLOCKS_IN_QUEUE);
@@ -328,10 +319,6 @@ export const getReadinessHandler = Effect.gen(function* () {
     ownLandedForcedOrphans,
   );
   if (forcedOrphanDetail !== undefined) details.push(forcedOrphanDetail);
-  const stuckSettlementDetail = settlementStuckDetail(stuckSettlementJobs);
-  if (stuckSettlementDetail !== undefined) details.push(stuckSettlementDetail);
-  const stuckReconcileDetail = settlementReconcileStuckDetail(settlement);
-  if (stuckReconcileDetail !== undefined) details.push(stuckReconcileDetail);
   if (pendingPoolOldestAgeMs > nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS) {
     reasons.push(
       `pending_pool_age_exceeded:${pendingPoolOldestAgeMs}:${nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS}`,

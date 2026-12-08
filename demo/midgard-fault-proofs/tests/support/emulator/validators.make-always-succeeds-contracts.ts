@@ -132,7 +132,6 @@ export const makeAlwaysSucceedsContracts = (
     scriptDecode,
     settlement: alwaysAuthenticated(blueprint, "settlement"),
     reserve,
-    payout: alwaysAuthenticated(blueprint, "payout"),
     fraudProofContracts,
     fraudProofs,
   };

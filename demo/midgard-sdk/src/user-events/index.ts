@@ -5,7 +5,10 @@ export * from "./history-build.js";
 export * from "./history-contracts-from-manifest.js";
 export * from "./history-data.js";
 export * from "./history-deployment.js";
-export type { EventHistoryFetchConfig } from "./history-events.js";
+export {
+  type EventHistoryFetchConfig,
+  historyEventFromPresence,
+} from "./history-events.js";
 export * from "./history-funding.js";
 export * from "./history-payload.js";
 export * from "./history-proof.js";

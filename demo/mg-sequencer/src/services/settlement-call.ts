@@ -45,10 +45,10 @@ export const describeSettlementError = (error: unknown): string => {
   }
 };
 
-/** A provider, signer, indexer or journal-inspection call on the settlement
- * path failed. The message names the operation and carries the underlying
- * error chain, so a health report says which call failed and what the
- * provider answered instead of Effect's "An unknown error occurred". */
+/** A provider, signer, or indexer call on the settlement path failed.
+ * The message names the operation and carries the underlying error chain, so a
+ * health report says which call failed and what the provider answered instead
+ * of Effect's "An unknown error occurred". */
 export class SettlementCallError extends Data.TaggedError(
   "SettlementCallError",
 )<{
@@ -80,23 +80,6 @@ export const settlementCheck = <A>(
   Effect.try({
     try: check,
     catch: (cause) => callError(operation, cause),
-  });
-
-/** A settlement job's step failed; names the job so a report, and the
- * job's `last_error`, can be traced to the event it settles. */
-export class SettlementJobError extends Data.TaggedError("SettlementJobError")<{
-  readonly message: string;
-  readonly cause: unknown;
-}> {}
-
-export const settlementJobError = (
-  job: { readonly kind: string; readonly event_id: string },
-  step: string,
-  cause: unknown,
-) =>
-  new SettlementJobError({
-    message: `settlement ${job.kind} ${job.event_id} ${step}: ${describeSettlementError(cause)}`,
-    cause,
   });
 
 /** A health report's detail for a failed tick or worker program: every

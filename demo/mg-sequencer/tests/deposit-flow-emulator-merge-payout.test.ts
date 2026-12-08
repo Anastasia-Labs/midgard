@@ -18,7 +18,6 @@ import {
 } from "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import {
   absorbConfirmedDepositToReserveProgram,
-  addReserveFundsToPayoutProgram,
   advanceEmulatorPastLatestBlockEndTime,
   advanceEmulatorPastUnixTime,
   advanceHistoryAdmissionClock,
@@ -28,7 +27,6 @@ import {
   buildTransferTx,
   CML,
   commitLandAndMerge,
-  concludePayoutProgram,
   Data,
   Database,
   decodeNodeUtxo,
@@ -38,19 +36,17 @@ import {
   expectDaCommitteeAcceptsPersistedPayload,
   expectedAuthenticatedEventRoot,
   fetchSchedulerDatum,
-  findUtxoWithUnit,
-  initializePayoutProgram,
   MempoolDB,
   MempoolLedgerDB,
   mergeMaturityWindow,
   paymentCredentialOf,
-  payoutStatusProgram,
   PendingBlockFinalizationsDB,
   reserveUtxosProgram,
   resolveEventSettlementProofProgram,
   runMergeUntilMerged,
   runNodeDatabaseEffect,
   SDK,
+  settleWithdrawalProgram,
   stateQueueFetchConfig,
   submitWithdrawalWithDiagnostics,
   toUnit,
@@ -808,77 +804,37 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       expect(projectedAfterWithdrawal.utxoCount).toEqual(0);
 
-      const initialize = await run(
-        initializePayoutProgram({ eventId: withdrawalEventIdHex }),
-      );
       await ensureSeparateCollateralUtxo(fixture.operatorLucid);
-      expect(initialize.details.withdrawalOutRef).toEqual(
+      const settled = await run(
+        settleWithdrawalProgram({ eventId: withdrawalEventIdHex }),
+      );
+      expect(settled.details.kind).toEqual("direct_payout");
+      expect(settled.details.withdrawalOutRef).toEqual(
         `${withdrawalUtxo.utxo.txHash}#${withdrawalUtxo.utxo.outputIndex.toString()}`,
       );
-      const initializedStatus = await run(
-        payoutStatusProgram(withdrawalEventIdHex),
-      );
-      expect(["initialized", "partially_funded"]).toContain(
-        initializedStatus.phase,
-      );
-      const payoutUnit = initializedStatus.payoutUnit;
-      const initializedPayout = findUtxoWithUnit(
-        await fixture.operatorLucid.utxosAt(
-          fixture.contracts.payout.spendingScriptAddress,
-        ),
-        payoutUnit,
-      );
-      expect(initializedPayout.assets[payoutUnit]).toEqual(1n);
-      await expectReconciled("after initialize-payout", h);
-
-      const addFunds = await run(
-        addReserveFundsToPayoutProgram({ eventId: withdrawalEventIdHex }),
-      );
-      expect(addFunds.details.reserveOutRef).toEqual(
-        `${reserveAfterAbsorb.txHash}#${reserveAfterAbsorb.outputIndex.toString()}`,
-      );
-      const fundedStatus = await run(payoutStatusProgram(withdrawalEventIdHex));
-      expect(fundedStatus.phase).toEqual("funded");
-      const fundedPayout = findUtxoWithUnit(
-        await fixture.operatorLucid.utxosAt(
-          fixture.contracts.payout.spendingScriptAddress,
-        ),
-        payoutUnit,
-      );
-      expect(fundedPayout.assets.lovelace).toEqual(10_000_000n);
-      await expectReconciled("after add-reserve-funds-to-payout", h);
-
-      const conclude = await run(
-        concludePayoutProgram({ eventId: withdrawalEventIdHex }),
-      );
-      expect(conclude.details.payoutUnit).toEqual(payoutUnit);
-      const concludedStatus = await run(
-        payoutStatusProgram(withdrawalEventIdHex),
-      );
-      expect(concludedStatus.phase).toEqual("concluded");
-      await expectReconciled("after conclude-payout", h);
+      await expectReconciled("after settle-withdrawal", h);
 
       expect(
-        (
-          await fixture.operatorLucid.utxosAt(
-            fixture.contracts.payout.spendingScriptAddress,
-          )
-        ).some((utxo) => utxo.assets[payoutUnit] === 1n),
-      ).toBe(false);
+        await Effect.runPromise(
+          SDK.fetchWithdrawalUTxOsProgram(fixture.operatorLucid, {
+            ...SDK.eventHistoryDeploymentFromContracts(
+              SDK.requireEventHistoryContracts(fixture.contracts).withdrawal,
+            ),
+          }),
+        ),
+      ).toHaveLength(0);
       expect(
         (await fixture.operatorLucid.utxosAt(l2Address)).some(
           (utxo) => utxo.assets.lovelace === 10_000_000n,
         ),
       ).toBe(true);
-      // The node, following this chain, records each of its intents and
-      // judges it wanted at the block before it landed.
-      const replayed = await expectFixtureFlowReplayed(
+      // The node, following this chain, records each of its journaled intents and
+      // judges it wanted at the block before it landed (settlement is stateless).
+      await expectFixtureFlowReplayed(
         fixture,
-        [...TO_MERGED_BLOCK, "reserve_payout"],
+        TO_MERGED_BLOCK,
         depositBlock.queuedHeaderHash,
       );
-      // Absorb, initialize, add funds and conclude.
-      expect(replayed.reserve_payout).toHaveLength(4);
     } finally {
       await closeLifecycle(h);
     }

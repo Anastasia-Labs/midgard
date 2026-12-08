@@ -139,16 +139,6 @@ const consistentL1 = (): L1StateView => ({
       decodeError: null,
     },
   ],
-  payouts: [
-    {
-      outRef: `${h32("0f")}#0`,
-      tokens: [{ assetName: "a0", quantity: "1" }],
-      l2Value: { lovelace: 5_000_000n },
-      l1AddressCbor: addressCbor,
-      l1DatumCbor: datumCbor,
-      decodeError: null,
-    },
-  ],
   settlements: [
     {
       outRef: `${h32("5e")}#0`,

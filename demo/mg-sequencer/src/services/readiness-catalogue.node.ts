@@ -63,8 +63,6 @@ export const NODE_READINESS_ROWS: readonly ReadinessRow[] = [
   reason(MPF_CLOSURE_MISSING),
   // Settlement (`settlement-readiness.ts`): the last error is free text.
   reason("settlement_worker_failing", COUNT, TEXT),
-  detail("settlement_jobs_stuck", COUNT, TEXT),
-  detail("settlement_reconcile_stuck", TEXT),
   // The L1 control plane's wedge and hold timeouts
   // (`globals.l1-control-plane.activity.ts`) name holders and scopes.
   reason("l1_control_plane_wedged", TEXT),

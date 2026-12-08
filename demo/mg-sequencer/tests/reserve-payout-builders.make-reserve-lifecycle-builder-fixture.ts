@@ -1,3 +1,4 @@
+import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -16,7 +17,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { __reservePayoutTest } from "../src/transactions/reserve-payout.js";
 import { bindNodeFollower } from "./helpers/follower-emulator.host.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
@@ -38,6 +38,8 @@ export const makeReserveLifecycleBuilderFixture = async ({
   confirmedEnd = 1n,
   protectedUntil = 0n,
   scriptOwner = false,
+  seedReserveLovelace,
+  plantedDatumReserve = false,
 }: {
   readonly settlementWithdrawalValidity?: SDK.WithdrawalValidity;
   readonly externalKind?: "Deposit" | "Withdrawal";
@@ -45,6 +47,8 @@ export const makeReserveLifecycleBuilderFixture = async ({
   readonly confirmedEnd?: bigint;
   readonly protectedUntil?: bigint;
   readonly scriptOwner?: boolean;
+  readonly seedReserveLovelace?: bigint;
+  readonly plantedDatumReserve?: boolean;
 } = {}) => {
   const operator = generateEmulatorAccount({
     lovelace: 30_000_000_000n,
@@ -98,7 +102,7 @@ export const makeReserveLifecycleBuilderFixture = async ({
       body: {
         l2_outref: { transactionId: "33".repeat(32), outputIndex: 0n },
         l2_owner: "44".repeat(28),
-        l2_value: __reservePayoutTest.assetsToValue({ lovelace: 7_000_000n }),
+        l2_value: SDKUsers.assetsToValue({ lovelace: 7_000_000n }),
         l1_address: l1AddressData,
         l1_datum: "NoDatum",
       },
@@ -174,13 +178,11 @@ export const makeReserveLifecycleBuilderFixture = async ({
     withdrawal: boolean,
   ) => ({
     idCbor: Buffer.from(
-      __reservePayoutTest.aikenSerialisedPlutusDataCbor(
-        Data.to(event.id, SDK.OutputReference),
-      ),
+      aikenSerialisedPlutusDataCbor(Data.to(event.id, SDK.OutputReference)),
       "hex",
     ),
     infoCbor: Buffer.from(
-      __reservePayoutTest.aikenSerialisedPlutusDataCbor(
+      aikenSerialisedPlutusDataCbor(
         withdrawal
           ? Data.to(withdrawalEvent.info, SDK.WithdrawalInfo)
           : Data.to(depositEvent.info, SDK.DepositInfo),
@@ -197,7 +199,7 @@ export const makeReserveLifecycleBuilderFixture = async ({
   const withdrawalValueCbor =
     settlementWithdrawalValidity === withdrawalEvent.info.validity
       ? withdrawalEventCbors.infoCbor.toString("hex")
-      : __reservePayoutTest.aikenSerialisedPlutusDataCbor(
+      : aikenSerialisedPlutusDataCbor(
           Data.to(settlementWithdrawalInfo, SDK.WithdrawalInfo),
         );
   const [depositsRoot, withdrawalsRoot] = await Promise.all([
@@ -262,8 +264,7 @@ export const makeReserveLifecycleBuilderFixture = async ({
     ["withdrawal minting", contracts.withdrawal.mintingScript],
     ["withdrawal spending", contracts.withdrawal.spendingScript],
     ["reserve spending", contracts.reserve.spendingScript],
-    ["payout spending", contracts.payout.spendingScript],
-    ["payout minting", contracts.payout.mintingScript],
+    ["reserve observer", contracts.reserve.withdrawalScript],
     ["deposit history retirement", depositRetirementScript],
     ["withdrawal history retirement", withdrawalRetirementScript],
   ] as const;
@@ -354,6 +355,23 @@ export const makeReserveLifecycleBuilderFixture = async ({
         assets: { lovelace: 3_000_000n, [settlementUnit]: 1n },
         inlineDatum: Data.to(settlementDatum, SDKStateQueue.SettlementDatum),
       }),
+      ...(plantedDatumReserve
+        ? [
+            makeSeededScriptAccount({
+              address: contracts.reserve.spendingScriptAddress,
+              assets: { lovelace: 20_000_000n },
+              inlineDatum: Data.void(),
+            }),
+          ]
+        : []),
+      ...(seedReserveLovelace !== undefined
+        ? [
+            makeSeededScriptAccount({
+              address: contracts.reserve.spendingScriptAddress,
+              assets: { lovelace: seedReserveLovelace },
+            }),
+          ]
+        : []),
     ],
     EMULATOR_PROTOCOL_PARAMETERS,
   );
@@ -363,6 +381,7 @@ export const makeReserveLifecycleBuilderFixture = async ({
   registerZeroRewardScript(emulator, withdrawalRetirementScript);
   registerZeroRewardScript(emulator, history.deposit.list.withdrawalScript);
   registerZeroRewardScript(emulator, history.withdrawal.list.withdrawalScript);
+  registerZeroRewardScript(emulator, contracts.reserve.withdrawalScript);
 
   registerZeroRewardScript(emulator, authorizationScript);
   const lucid = await makeLucid(emulator, "Custom");
@@ -399,13 +418,9 @@ export const makeReserveLifecycleBuilderFixture = async ({
       referenceUtxos,
       contracts.reserve.spendingScript,
     ),
-    payoutSpending: findReferenceScriptUtxo(
+    reserveObserver: findReferenceScriptUtxo(
       referenceUtxos,
-      contracts.payout.spendingScript,
-    ),
-    payoutMinting: findReferenceScriptUtxo(
-      referenceUtxos,
-      contracts.payout.mintingScript,
+      contracts.reserve.withdrawalScript,
     ),
   };
 
@@ -467,7 +482,6 @@ export const makeReserveLifecycleBuilderFixture = async ({
     referenceScriptsAddress: operator.address,
     nowMs: emulator.time,
     emulator,
-    payoutUnit: toUnit(contracts.payout.policyId, withdrawalAssetName),
     referenceScripts,
     reserveAddress: contracts.reserve.spendingScriptAddress,
     settlementRefInput,

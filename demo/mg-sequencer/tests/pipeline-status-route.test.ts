@@ -1,6 +1,6 @@
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { SqlClient } from "@effect/sql";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -88,8 +88,11 @@ const getPipelineStatus = Effect.gen(function* () {
       readonly oldestActive: Record<string, unknown> | null;
     };
     readonly settlement: {
-      readonly unfinishedJobs: string;
-      readonly failingJobs: readonly Record<string, unknown>[];
+      readonly state: string;
+      readonly inFlightTxs: string;
+      readonly readyWithdrawals: string;
+      readonly readyDeposits: string;
+      readonly observedAt: string;
     };
   };
   return { status: webResponse.status, body };
@@ -233,44 +236,30 @@ describe("GET /pipeline-status pending-finalization reporting", () => {
     ).toBeNull();
   });
 
-  it("counts the deployment's unfinished settlement jobs and names the failing ones with their last error", async () => {
-    const hubOraclePolicyId = "a1".repeat(28);
-    const unpayable =
-      "No spendable reserve UTxO can fund the payout of withdrawal 02";
+  it("reports stateless settlement worker health from in-memory SettlementHealth", async () => {
+    const observedAt = Date.UTC(2026, 11, 7, 12, 0, 0);
     const result = await runAgainstShard(
       Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        const job = (
-          deployment: string,
-          kind: "deposit" | "withdrawal",
-          eventId: string,
-          phase: string,
-          lastError: string | null,
-        ) => sql`INSERT INTO settlement_jobs
-          (hub_oracle_policy_id, kind, event_id, phase, last_error, failures)
-          VALUES (${deployment}, ${kind}, ${eventId}, ${phase}, ${lastError},
-            ${lastError === null ? 0 : 3})`;
-        yield* job(hubOraclePolicyId, "deposit", "01", "absorb", null);
-        yield* job(hubOraclePolicyId, "withdrawal", "02", "fund", unpayable);
-        yield* job(hubOraclePolicyId, "withdrawal", "03", "complete", null);
-        // Another deployment's leftovers are not this node's backlog.
-        yield* job("b2".repeat(28), "withdrawal", "04", "fund", "stale");
+        const globals = yield* Globals;
+        yield* Ref.set(globals.SETTLEMENT_HEALTH, {
+          observedAt,
+          state: "running",
+          detail: "submitted 2 settle_withdrawals tx(s); in-flight=2",
+          inFlightTxs: 2,
+          readyWithdrawals: 3,
+          readyDeposits: 14,
+        });
         return yield* getPipelineStatus;
       }),
-      hubOraclePolicyId,
     );
 
     expect(result.status).toBe(200);
-    expect(result.body.settlement.unfinishedJobs).toBe("2");
-    expect(result.body.settlement.failingJobs).toEqual([
-      {
-        kind: "withdrawal",
-        eventId: "02",
-        phase: "fund",
-        failures: 3,
-        lastError: unpayable,
-        dueAt: expect.any(String),
-      },
-    ]);
+    expect(result.body.settlement).toEqual({
+      state: "running",
+      inFlightTxs: "2",
+      readyWithdrawals: "3",
+      readyDeposits: "14",
+      observedAt: new Date(observedAt).toISOString(),
+    });
   });
 });

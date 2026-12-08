@@ -197,29 +197,56 @@ export const admissionTx = (
   nonce,
 });
 
-const PURPOSES = {
-  absorbed: "AbsorbDeposit",
-  payout_initialized: "InitializeWithdrawalPayout",
-} as const;
-
-/** The retirement observer redeemer's witness for a retirement with `reason`. */
-export const retirementWitness = (
-  reason: "absorbed" | "payout_initialized" | "refunded",
-): SDK.EventHistoryRetirementWitness => ({
-  predecessor_input_index: 0n,
-  order_input_index: 1n,
-  predecessor_output_index: 0n,
-  funds_output_index: 1n,
-  structural_refund_output_index: null,
-  confirmed_reference_index: 0n,
-  settlement_reference_index: 1n,
-  external_reference_index: null,
-  membership: { phas_root: repeat("99", 32), count: 1n, proof: [] },
-  purpose:
-    reason === "refunded"
-      ? { RefundInvalidWithdrawal: { validity: "WithdrawalIsValid" } }
-      : PURPOSES[reason],
-});
+/** The retirement observer redeemer's batch action for a single retirement with `reason`. */
+export const retirementAction = (
+  reason: "absorbed" | "settled" | "refunded",
+): SDK.EventHistoryBatchAction =>
+  reason === "absorbed"
+    ? {
+        AbsorbDeposits: {
+          confirmed_reference_index: 0n,
+          segments: [
+            {
+              predecessor_input_index: 0n,
+              predecessor_output_index: 0n,
+              removed_input_indices: [0n],
+            },
+          ],
+          items: [
+            {
+              settlement_reference_index: 1n,
+              external_reference_index: null,
+              structural_refund_output_index: null,
+              membership: { phas_root: repeat("99", 32), count: 1n, proof: [] },
+            },
+          ],
+          consolidated_reserve_output_index: 1n,
+        },
+      }
+    : {
+        SettleWithdrawals: {
+          confirmed_reference_index: 0n,
+          segments: [
+            {
+              predecessor_input_index: 0n,
+              predecessor_output_index: 0n,
+              removed_input_indices: [0n],
+            },
+          ],
+          items: [
+            {
+              funds_output_index: 1n,
+              settlement_reference_index: 1n,
+              external_reference_index: null,
+              membership: { phas_root: repeat("99", 32), count: 1n, proof: [] },
+              purpose:
+                reason === "refunded"
+                  ? { RefundInvalid: { validity: "WithdrawalIsValid" } }
+                  : "DirectPayout",
+            },
+          ],
+        },
+      };
 
 /**
  * The tx that retires the event at `orderOutRef`: it spends the Order,
@@ -230,7 +257,7 @@ export const retirementWitness = (
 export const retirementTx = (
   order: Pick<EventOrder, "kind" | "key">,
   orderOutRef: OutRef,
-  reason: "absorbed" | "payout_initialized" | "refunded",
+  reason: "absorbed" | "settled" | "refunded",
   nonce: number,
 ): SimTx => {
   const config = listOf(order.kind);
@@ -245,7 +272,7 @@ export const retirementTx = (
   ]);
   const args: SDK.EventHistoryRetirementArgs = {
     hub_reference_index: 0n,
-    witness: retirementWitness(reason),
+    action: retirementAction(reason),
   };
   return {
     inputs: [orderOutRef],

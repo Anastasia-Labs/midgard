@@ -301,49 +301,14 @@ export class JourneyRuntime {
   }
 
   /**
-   * The settlement job of an event whose last attempt failed, described with
-   * the worker's error, as /pipeline-status lists it; null when it is not
-   * failing, undefined when the status cannot be read.
-   */
-  async failingSettlementJob(
-    kind: string,
-    eventId: string,
-  ): Promise<string | null | undefined> {
-    let status: Json;
-    try {
-      status = await this.pipeline();
-    } catch {
-      return undefined;
-    }
-    const job = (
-      ((status.settlement as Json | undefined)?.failingJobs ?? []) as Json[]
-    ).find(
-      (candidate) => candidate.kind === kind && candidate.eventId === eventId,
-    );
-    return job === undefined
-      ? null
-      : `settlement job ${kind} ${eventId} is in phase ${String(job.phase)} after ${String(job.failures)} failed attempts: ${String(job.lastError)}`;
-  }
-
-  /**
    * The node's settlement health as "<state>: <first line of detail>", read
    * from /readyz whether or not the node is ready. Throws a FatalJourneyError
-   * once, at every read for settlementErrorMs, the awaited job has kept
-   * failing or the worker has kept failing; each is timed on its own.
-   *
-   * The awaited job is timed from its own record: `failing`, the job as
-   * /pipeline-status lists it (see failingSettlementJob), stays set through
-   * the job's backoff, whatever the worker reports for other jobs between
-   * its turns. Its pending body's failing reconcile is not recorded on the
-   * job, so a health 'error' naming `eventId` (the node labels a job's
-   * failures with its kind and event id) counts too. Another job's
-   * persistent error never ends the wait: that event may never settle while
-   * this one does.
+   * once, at every read for settlementErrorMs, settlement health keeps
+   * reporting an error naming `eventId` or the worker keeps crashing.
    */
   async settlementHealth(
     watch: SettlementWatch,
     eventId: string,
-    failing: string | null | undefined,
   ): Promise<string> {
     let health: Json | undefined;
     let unreadable: string | undefined;
@@ -365,20 +330,16 @@ export class JourneyRuntime {
       state === "error" &&
       typeof health?.detail === "string" &&
       health.detail.includes(eventId);
-    if (typeof failing === "string" || awaitedError) {
-      const since = (watch.jobFailingSince ??= now);
+    if (awaitedError) {
+      const since = (watch.errorSince ??= now);
       if (now - since >= bound)
         throw new FatalJourneyError(
-          typeof failing === "string"
-            ? `the settlement of ${eventId} has kept failing ${elapsed(since)}: ${failing}`
-            : `settlement health has been 'error' for ${eventId} ${elapsed(since)}: ${detail}`,
+          `settlement health has been 'error' for ${eventId} ${elapsed(since)}: ${detail}`,
         );
-    } else if (failing === null && health !== undefined)
-      delete watch.jobFailingSince;
+    } else if (health !== undefined) delete watch.errorSince;
     if (health === undefined) return unreadable!;
     // The node keeps a worker's failure streak on every report until a
-    // replacement completes settlement ticks in a row, including the
-    // 'starting' reports of a worker that dies waiting for the ownership lease.
+    // replacement completes settlement ticks in a row.
     const failures = (health.workerFailures ?? {}) as Json;
     const failedRuns = typeof failures.count === "number" ? failures.count : 0;
     if (failedRuns === 0) delete watch.workerFailingSince;

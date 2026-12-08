@@ -434,6 +434,7 @@ export const incompleteInitializationTxProgram = (
 
     for (const validator of [
       midgardValidators.daVerifier,
+      midgardValidators.reserve,
       midgardValidators.stateQueue.yields.commit,
       midgardValidators.stateQueue.yields.unavailableTimeout,
       midgardValidators.stateQueue.yields.fraudRemoval,

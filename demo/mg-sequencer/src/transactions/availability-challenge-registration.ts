@@ -17,6 +17,54 @@ export class AvailabilityRewardAccountUnregisteredError extends Data.TaggedError
   "AvailabilityRewardAccountUnregisteredError",
 )<SDK.GenericErrorFields> {}
 
+/** The reserve observer's reward account is not registered. */
+export class ReserveObserverRewardAccountUnregisteredError extends Data.TaggedError(
+  "ReserveObserverRewardAccountUnregisteredError",
+)<SDK.GenericErrorFields> {}
+
+/** Verifies the reserve withdraw-zero observer's reward account is registered. */
+export const assertReserveObserverRewardAccountRegisteredProgram = (
+  lucid: Pick<LucidEvolution, "config" | "rewardAccountAt">,
+  contracts: Pick<SDK.MidgardValidators, "reserve">,
+): Effect.Effect<
+  void,
+  SDKStateQueue.StateQueueError | ReserveObserverRewardAccountUnregisteredError
+> =>
+  Effect.gen(function* () {
+    const network = lucid.config().network;
+    if (network === undefined) {
+      return yield* Effect.fail(
+        new SDKStateQueue.StateQueueError({
+          message:
+            "Reserve observer reward-account readiness requires a configured network",
+          cause: "lucid.config().network is undefined",
+        }),
+      );
+    }
+    const rewardAddress = validatorToRewardAddress(
+      network,
+      contracts.reserve.withdrawalScript,
+    );
+    const account = yield* Effect.tryPromise({
+      try: () => lucid.rewardAccountAt(rewardAddress),
+      catch: (cause) =>
+        new SDKStateQueue.StateQueueError({
+          message:
+            "Failed to inspect reserve observer reward-account readiness",
+          cause,
+        }),
+    });
+    if (!account.registered) {
+      return yield* Effect.fail(
+        new ReserveObserverRewardAccountUnregisteredError({
+          message:
+            "Reserve observer reward account is not registered; complete protocol initialization before using this deployment",
+          cause: `rewardAddress=${rewardAddress},scriptHash=${contracts.reserve.withdrawalScriptHash}`,
+        }),
+      );
+    }
+  });
+
 /** Check ledger readiness without changing deployment or wallet state. */
 export const assertAvailabilityChallengeRewardAccountsRegisteredProgram = (
   lucid: Pick<LucidEvolution, "config" | "rewardAccountAt">,

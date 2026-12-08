@@ -7,12 +7,11 @@ import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
-import { Context, Effect, Option } from "effect";
+import { Effect } from "effect";
 
 import {
   type IntentJournal,
-  type IntentPlan,
-  journaledIntent,
+  unjournaledSubmission,
 } from "../services/intent-journal.js";
 import { observedLedgerTip } from "./ledger-tip-lower-bound.js";
 import {
@@ -27,19 +26,28 @@ import { readSelectedWalletViewInputs } from "./utils.wallet-view.js";
 export {
   __reservePayoutTest,
   type AbsorbConfirmedDepositConfig,
-  type AddReserveFundsConfig,
+  type AbsorbDepositsBatchConfig,
+  type AbsorbDepositsBatchItem,
+  type AbsorbDepositsBatchLayout,
   assetsToValue,
   buildAbsorbConfirmedDepositToReserveTxProgram,
-  buildAddReserveFundsToPayoutTxProgram,
-  buildConcludePayoutTxProgram,
-  buildInitializePayoutTxProgram,
+  buildAbsorbDepositsBatchTxProgram,
+  buildConsolidateReserveTxProgram,
   buildRefundInvalidWithdrawalTxProgram,
+  buildSettleWithdrawalsBatchTxProgram,
+  buildSettleWithdrawalTxProgram,
   type BuiltReservePayoutTx,
-  type ConcludePayoutConfig,
-  type InitializePayoutConfig,
+  type ConsolidateReserveConfig,
+  type ConsolidateReserveLayout,
+  planReserveConsolidation,
   type RefundInvalidWithdrawalConfig,
   type ReservePayoutReferenceScripts,
   ReservePayoutTxError,
+  selectReserveFundingInputs,
+  type SettleWithdrawalBatchItem,
+  type SettleWithdrawalConfig,
+  type SettleWithdrawalsBatchConfig,
+  type SettleWithdrawalsBatchLayout,
   valueToAssets,
 } from "@al-ft/midgard-sdk/users";
 
@@ -54,83 +62,28 @@ type ReservePayoutSubmitError =
   | TxExpiredError
   | TxSignError;
 
-/** The automatic worker checkpoints a signed body before transporting it.
- * Operator commands retain their synchronous submit/confirm behavior. */
-export const ReservePayoutTransport = Context.GenericTag<{
-  readonly prepare: (
-    tx: SDK.BuiltReservePayoutTx<unknown>["tx"],
-    requiredOutputIndexes: readonly number[],
-  ) => Effect.Effect<string, ReservePayoutSubmitError>;
-}>("midgard/ReservePayoutTransport");
-
-/** The reserve payout steps, as journaled workflow keys. */
 type ReservePayoutStep =
   | "absorb_deposit"
-  | "initialize"
-  | "add_funds"
-  | "conclude";
+  | "settle_withdrawal"
+  | "consolidate_reserve";
 
-/**
- * Sends one step. `eventId` is the settled event's id CBOR, the intent's
- * content reference (the family predicate reads the event by it); `plan` is
- * the command's plan, opened before its first L1 read.
- */
-const send = (
-  lucid: LucidEvolution,
-  tx: SDK.BuiltReservePayoutTx<unknown>["tx"],
-  step: ReservePayoutStep,
-  eventId: Buffer,
-  plan: IntentPlan,
-  requiredOutputIndexes: readonly number[] = [],
-  evidenceOutputIndexes: readonly number[] = requiredOutputIndexes,
-): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
-  Effect.gen(function* () {
-    const transport = yield* Effect.serviceOption(ReservePayoutTransport);
-    return yield* Option.isSome(transport)
-      ? transport.value.prepare(tx, evidenceOutputIndexes)
-      : handleSignSubmit(
-          lucid,
-          tx,
-          journaledIntent(
-            "reserve_payout",
-            `reserve_payout:${eventId.toString("hex")}:${step}`,
-            plan,
-            eventId,
-          ),
-          { requiredOutputIndexes },
-        );
-  });
-
-/**
- * `config` with the selected wallet's view as its `walletInputs`: the
- * builder selects its fee input, coins and collateral from exactly those and
- * never reads the provider. An empty view is refused by name.
- */
 const fundedFromView = <C extends { readonly walletInputs?: readonly UTxO[] }>(
   lucid: LucidEvolution,
   config: C,
   step: ReservePayoutStep,
 ): Effect.Effect<C, SDK.ReservePayoutTxError, IntentJournal> =>
-  readSelectedWalletViewInputs(lucid, `the reserve payout ${step} step`).pipe(
+  readSelectedWalletViewInputs(lucid, `the reserve ${step} step`).pipe(
     Effect.mapError(
       (cause) =>
         new SDK.ReservePayoutTxError({
-          message: `Failed to read the wallet view to fund the reserve payout ${step} step: ${cause.message}`,
+          message: `Failed to read the wallet view to fund the reserve ${step} step: ${cause.message}`,
           cause,
         }),
     ),
     Effect.map((walletInputs) => ({ ...config, walletInputs })),
   );
 
-/**
- * `config` with the history retirement's clock taken from the observed L1
- * ledger tip: the latest lower bound already admissible there (the submit
- * margin behind the tip's slot), through the shared helper. The builder
- * judges the Order's protection against that clock and backdates its lower
- * bound from it, so a retirement is never built ahead of the tip however far
- * the wall clock has run since the last block. A caller's own `nowMs` wins.
- */
-const retirementClockAtTip = <C extends { readonly nowMs?: number }>(
+export const retirementClockAtTip = <C extends { readonly nowMs?: number }>(
   lucid: LucidEvolution,
   config: C,
 ): Effect.Effect<C, SDK.ReservePayoutTxError> =>
@@ -158,7 +111,6 @@ export const submitAbsorbConfirmedDepositToReserveProgram = (
   lucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
   config: SDK.AbsorbConfirmedDepositConfig,
-  plan: IntentPlan,
 ): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
   Effect.gen(function* () {
     const built = yield* SDK.buildAbsorbConfirmedDepositToReserveTxProgram(
@@ -170,82 +122,97 @@ export const submitAbsorbConfirmedDepositToReserveProgram = (
         "absorb_deposit",
       ),
     );
-    return yield* send(
+    return yield* handleSignSubmit(
       lucid,
       built.tx,
-      "absorb_deposit",
-      config.deposit.idCbor,
-      plan,
-      [Number(built.layout.reserveOutputIndex)],
+      unjournaledSubmission(
+        "no_follower",
+        `absorb_deposit:${config.deposit.idCbor.toString("hex")}`,
+      ),
+      {
+        requiredOutputIndexes: [
+          Number(built.layout.consolidatedReserveOutputIndex),
+        ],
+      },
     );
   });
 
-export const submitInitializePayoutProgram = (
+export const submitSettleWithdrawalProgram = (
   lucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
-  config: SDK.InitializePayoutConfig,
-  plan: IntentPlan,
+  config: SDK.SettleWithdrawalConfig,
 ): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
   Effect.gen(function* () {
-    const built = yield* SDK.buildInitializePayoutTxProgram(
+    const built = yield* SDK.buildSettleWithdrawalTxProgram(
       lucid,
       contracts,
       yield* fundedFromView(
         lucid,
         yield* retirementClockAtTip(lucid, config),
-        "initialize",
+        "settle_withdrawal",
       ),
     );
-    return yield* send(
+    return yield* handleSignSubmit(
       lucid,
       built.tx,
-      "initialize",
-      config.withdrawal.idCbor,
-      plan,
-      [Number(built.layout.payoutOutputIndex)],
+      unjournaledSubmission(
+        "no_follower",
+        `settle_withdrawal:${config.withdrawal.idCbor.toString("hex")}`,
+      ),
+      {
+        requiredOutputIndexes: built.layout.fundsOutputIndices.map(Number),
+      },
     );
   });
 
-export const submitAddReserveFundsToPayoutProgram = (
+export const submitRefundInvalidWithdrawalProgram = (
   lucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
-  config: SDK.AddReserveFundsConfig,
-  /** The withdrawal event id CBOR the payout settles. */
-  eventId: Buffer,
-  plan: IntentPlan,
+  config: SDK.RefundInvalidWithdrawalConfig,
 ): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
   Effect.gen(function* () {
-    const built = yield* SDK.buildAddReserveFundsToPayoutTxProgram(
+    const built = yield* SDK.buildRefundInvalidWithdrawalTxProgram(
       lucid,
       contracts,
-      yield* fundedFromView(lucid, config, "add_funds"),
+      yield* fundedFromView(
+        lucid,
+        yield* retirementClockAtTip(lucid, config),
+        "settle_withdrawal",
+      ),
     );
-    return yield* send(lucid, built.tx, "add_funds", eventId, plan, [
-      Number(built.layout.payoutOutputIndex),
-    ]);
-  });
-
-export const submitConcludePayoutProgram = (
-  lucid: LucidEvolution,
-  contracts: SDKCore.MidgardValidators,
-  config: SDK.ConcludePayoutConfig,
-  /** The withdrawal event id CBOR the payout settles. */
-  eventId: Buffer,
-  plan: IntentPlan,
-): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
-  Effect.gen(function* () {
-    const built = yield* SDK.buildConcludePayoutTxProgram(
-      lucid,
-      contracts,
-      yield* fundedFromView(lucid, config, "conclude"),
-    );
-    return yield* send(
+    return yield* handleSignSubmit(
       lucid,
       built.tx,
-      "conclude",
-      eventId,
-      plan,
-      [],
-      [Number(built.layout.l1OutputIndex)],
+      unjournaledSubmission(
+        "no_follower",
+        `refund_invalid_withdrawal:${config.withdrawal.idCbor.toString("hex")}`,
+      ),
+      {
+        requiredOutputIndexes: built.layout.fundsOutputIndices.map(Number),
+      },
+    );
+  });
+
+export const submitConsolidateReserveProgram = (
+  lucid: LucidEvolution,
+  contracts: SDKCore.MidgardValidators,
+  config: SDK.ConsolidateReserveConfig,
+): Effect.Effect<string, ReservePayoutSubmitError, IntentJournal> =>
+  Effect.gen(function* () {
+    const built = yield* SDK.buildConsolidateReserveTxProgram(
+      lucid,
+      contracts,
+      yield* fundedFromView(lucid, config, "consolidate_reserve"),
+    );
+    return yield* handleSignSubmit(
+      lucid,
+      built.tx,
+      unjournaledSubmission(
+        "no_follower",
+        `consolidate_reserve:${built.tx.toHash()}`,
+      ),
+      {
+        requiredOutputIndexes: built.layout.reserveOutputIndices.map(Number),
+      },
     );
   });

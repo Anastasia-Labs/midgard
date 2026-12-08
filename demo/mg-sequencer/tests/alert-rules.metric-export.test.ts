@@ -32,7 +32,6 @@ import {
   IntentJournal,
   IntentJournalWithoutFollower,
 } from "../src/services/intent-journal.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { mergeFailureCounter } from "../src/transactions/state-queue/merge-to-confirmed-state.merge-options.js";
 import { txExpiredCounter } from "../src/transactions/utils.tx-expiry.js";
 import {
@@ -46,13 +45,6 @@ import {
   startPrometheusExporter,
 } from "./prometheus-scrape.fixture.js";
 import { runningFollower } from "./readiness-l1-follower.fixture.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
-
-// Only the hub-oracle policy id the sampler reads settlement jobs under.
-const identity = {
-  kind: "manifest",
-  hubOraclePolicyId: "a7".repeat(28),
-} as unknown as ContractDeploymentIdentity;
 
 /** Every role wallet, each view empty. */
 const wallets = nodeRoleWallets({
@@ -87,44 +79,40 @@ afterAll(async () => {
 /** The families a monitored node exports once each signal has a value. */
 const exportedFamilies = () =>
   Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        const globals = yield* Globals;
-        yield* applyCommitPlanningNotice(
-          globals,
-          makeCommitPlanningNotice(commitPlanningSelection("normal")),
-        );
-        yield* Ref.set(globals.L1_FOLLOWER, runningFollower());
-        yield* sampleAlertSignals(120_000);
-        yield* sampleWalletBalances({} as LucidEvolution, wallets).pipe(
-          Effect.provide(emptyWalletViews),
-        );
-        // Reading the production counter registers its series, unchanged.
-        yield* Metric.value(
-          Metric.tagged(
-            forcedAdmissionDivergenceCounter,
-            "refusal_code",
-            SCREEN_FAILED,
-          ),
-        );
-        yield* Metric.value(mergeFailureCounter);
-        yield* Metric.value(txExpiredCounter);
-        yield* Metric.value(
-          Metric.tagged(
-            livenessReasonAgeGauge,
-            "source",
-            COMMIT_SCHEDULER_SOURCE,
-          ),
-        );
-        return prometheusFamilies(
-          yield* Effect.promise(() => exporter.scrape()),
-        );
-      }),
-    ).pipe(
-      Effect.provideService(ContractDeploymentIdentity, identity),
-      Effect.provide(Globals.Default),
-    ) as Effect.Effect<ReadonlySet<string>, unknown, never>,
+    Effect.gen(function* () {
+      const globals = yield* Globals;
+      yield* applyCommitPlanningNotice(
+        globals,
+        makeCommitPlanningNotice(commitPlanningSelection("normal")),
+      );
+      yield* Ref.set(globals.L1_FOLLOWER, runningFollower());
+      yield* sampleAlertSignals(120_000);
+      yield* sampleWalletBalances({} as LucidEvolution, wallets).pipe(
+        Effect.provide(emptyWalletViews),
+      );
+      // Reading the production counter registers its series, unchanged.
+      yield* Metric.value(
+        Metric.tagged(
+          forcedAdmissionDivergenceCounter,
+          "refusal_code",
+          SCREEN_FAILED,
+        ),
+      );
+      yield* Metric.value(mergeFailureCounter);
+      yield* Metric.value(txExpiredCounter);
+      yield* Metric.value(
+        Metric.tagged(
+          livenessReasonAgeGauge,
+          "source",
+          COMMIT_SCHEDULER_SOURCE,
+        ),
+      );
+      return prometheusFamilies(yield* Effect.promise(() => exporter.scrape()));
+    }).pipe(Effect.provide(Globals.Default)) as Effect.Effect<
+      ReadonlySet<string>,
+      unknown,
+      never
+    >,
   );
 
 describe("the node's alert rules", () => {

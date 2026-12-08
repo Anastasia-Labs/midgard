@@ -39,6 +39,7 @@ import {
  */
 const followerL1Adapter = (
   refuseFirst: (config: NodeConfigDep) => Effect.Effect<void, ConfigError>,
+  options?: Readonly<{ withPendingOverlay?: boolean }>,
 ) =>
   Layer.effect(
     L1Adapter,
@@ -65,7 +66,7 @@ const followerL1Adapter = (
             }
             const opened = index;
             return yield* openAdapterScoped(config, () =>
-              openNodeL1AccessFromConfig(config, opened),
+              openNodeL1AccessFromConfig(config, opened, options),
             );
           }),
       };
@@ -74,6 +75,12 @@ const followerL1Adapter = (
 
 /** The role adapter, after `refuseNonFollowerL1`. */
 export const FollowerL1AdapterLive = followerL1Adapter(refuseNonFollowerL1);
+
+/** Follower adapter with mempool overlay, for stateless settlement chaining. */
+export const FollowerOverlayL1AdapterLive = followerL1Adapter(
+  refuseNonFollowerL1,
+  { withPendingOverlay: true },
+);
 
 /** An operator command's Lucid under `--l1 node`, which is no refusal here:
  * its running node's reader. It requires the contract services. */
@@ -90,5 +97,11 @@ export const FollowerLucidLive = Lucid.Default.pipe(
 /** A role process's Lucid and contract services, the contracts beneath the
  * Lucid so both share one resolution. */
 export const FollowerLucidAndContracts = FollowerLucidLive.pipe(
+  Layer.provideMerge(FollowerMidgardContractServices),
+);
+
+/** Mempool-overlaid Lucid and contracts for the stateless settlement worker. */
+export const FollowerOverlayLucidAndContracts = Lucid.Default.pipe(
+  Layer.provide(FollowerOverlayL1AdapterLive),
   Layer.provideMerge(FollowerMidgardContractServices),
 );

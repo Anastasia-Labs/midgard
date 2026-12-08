@@ -53,7 +53,7 @@ export const SIM_SLOT_TIME: SlotTime = {
   slotLength: 1_000,
 };
 
-const REASONS = ["absorbed", "payout_initialized", "refunded"] as const;
+const REASONS = ["absorbed", "settled", "refunded"] as const;
 
 const other = (kind: EventKind): EventKind =>
   kind === "deposit" ? "withdrawal" : "deposit";

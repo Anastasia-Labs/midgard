@@ -54,7 +54,7 @@ describe("the readiness catalogue", () => {
       expect(textRows.map((row) => row.code)).toEqual(
         expect.arrayContaining([
           "forced_admission_divergence",
-          "settlement_reconcile_stuck",
+          "settlement_worker_failing",
         ]),
       );
       const secret = "upstream text c2VjcmV0:with:colons";

@@ -283,7 +283,6 @@ fn test_hub_datum(state_queue_policy: ByteArray) -> hub.Datum {
     withdrawal: test_misc_policy,
     tx_order: test_misc_policy,
     settlement: test_misc_policy,
-    payout: test_misc_policy,
     registered_operators_addr: misc_address,
     active_operators_addr: misc_address,
     retired_operators_addr: misc_address,
@@ -296,7 +295,6 @@ fn test_hub_datum(state_queue_policy: ByteArray) -> hub.Datum {
     tx_order_addr: misc_address,
     settlement_addr: misc_address,
     reserve_addr: misc_address,
-    payout_addr: misc_address,
     reserve_observer: test_misc_policy,
   }
 }

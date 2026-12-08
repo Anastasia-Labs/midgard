@@ -12,6 +12,8 @@ import {
   buildCommitteeDaVerifierValidator,
   buildDaBondPoolValidator,
   buildDaParamsGovernorValidator,
+  buildEventHistoryDeployments,
+  buildReserveValidator,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
   DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
   DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
@@ -23,6 +25,7 @@ import {
   makeSpendingValidator,
   makeWithdrawalValidator,
   parseFaultProofBlueprint,
+  RESERVE_SCRIPT_TITLES,
 } from "../src/index.js";
 
 const blueprint = parseFaultProofBlueprint(
@@ -219,12 +222,68 @@ describe("public protocol deployment recipes", () => {
     }
   });
 
-  it("finds no per-block bond yield in the blueprint", () => {
+  it("finds no per-block bond yield or retired payout validators in the blueprint", () => {
     expect(
       blueprint.validators.filter((validator) =>
         validator.title.startsWith("availability_challenge_yields.bond."),
       ),
     ).toEqual([]);
+    expect(
+      blueprint.validators.filter((validator) =>
+        validator.title.startsWith("payout."),
+      ),
+    ).toEqual([]);
+  });
+
+  it("builds reserve spend and withdraw validators in the blueprint's slots", () => {
+    expect(blueprintParameterTitles(RESERVE_SCRIPT_TITLES.withdraw)).toEqual([
+      "hub_oracle",
+      "withdrawal_retirement_observer",
+    ]);
+    expect(blueprintParameterTitles(RESERVE_SCRIPT_TITLES.spend)).toEqual([
+      "reserve_observer",
+    ]);
+    const eventHistory = buildEventHistoryDeployments({
+      blueprint,
+      network: NETWORK,
+      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+      initializationNonce: { txHash: "66".repeat(32), outputIndex: 0 },
+      protectionDurationMs: 60_000n,
+      bounds: {
+        inlineLimitBytes: 1_024n,
+        maxPayloadBytes: 8_192n,
+        maxPayloadNodes: 256n,
+      },
+    });
+    const built = buildReserveValidator(blueprint, NETWORK, {
+      hubOracle: {
+        policyId: HUB_ORACLE_POLICY_ID,
+        spendingScriptCBOR: "",
+        spendingScript: { type: "PlutusV3", script: "" },
+        spendingScriptHash: HUB_ORACLE_POLICY_ID,
+        spendingScriptAddress: "",
+        mintingScriptCBOR: "",
+        mintingScript: { type: "PlutusV3", script: "" },
+      },
+      eventHistory,
+    });
+    const expectedWithdraw = makeWithdrawalValidator(
+      applyByTitle(RESERVE_SCRIPT_TITLES.withdraw, {
+        hub_oracle: HUB_ORACLE_POLICY_ID,
+        withdrawal_retirement_observer:
+          eventHistory.withdrawal.retirement.withdrawalScriptHash,
+      }),
+    );
+    const expectedSpend = makeSpendingValidator(
+      NETWORK,
+      applyByTitle(RESERVE_SCRIPT_TITLES.spend, {
+        reserve_observer: expectedWithdraw.withdrawalScriptHash,
+      }),
+    );
+    expect(built.withdrawalScriptHash).toBe(
+      expectedWithdraw.withdrawalScriptHash,
+    );
+    expect(built.spendingScriptHash).toBe(expectedSpend.spendingScriptHash);
   });
 
   // The on-chain scripts trust their availability parameters, so these

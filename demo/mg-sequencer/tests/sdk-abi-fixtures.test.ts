@@ -206,59 +206,18 @@ describe("SDK canonical ABI fixtures", () => {
 
     expect(
       blueprintAbi
-        .ref("midgard/payout/MintRedeemer")
-        .constructorTitled("MintPayout").fieldTitles,
+        .ref("midgard/reserve/ObserverRedeemer")
+        .constructorTitled("DirectWithdrawal").fieldTitles,
     ).toEqual([
-      "withdrawal_utxo_out_ref",
-      "withdrawal_input_index",
-      "retirement_withdraw_redeemer_index",
       "hub_ref_input_index",
+      "authorized_deficit",
+      "reserve_output_indices",
     ]);
     expect(
       blueprintAbi
-        .ref("midgard/payout/MintRedeemer")
-        .constructorTitled("BurnPayout").fieldTitles,
-    ).toEqual([
-      "payout_input_index",
-      "payout_asset_name",
-      "payout_spend_redeemer_index",
-      "hub_ref_input_index",
-    ]);
-    const addFundsFields = blueprintAbi
-      .ref("midgard/payout/SpendRedeemer")
-      .constructorTitled("AddFunds").fieldTitles;
-    expect(addFundsFields).toEqual([
-      "payout_input_index",
-      "payout_output_index",
-      "reserve_input_index",
-      "reserve_change_output_index",
-      "reserve_spend_redeemer_index",
-      "payout_spend_redeemer_index",
-      "hub_ref_input_index",
-    ]);
-    expect(addFundsFields).not.toContain("settlement_ref_input_index");
-    expect(addFundsFields).not.toContain("membership_proof");
-    const concludeFields = blueprintAbi
-      .ref("midgard/payout/SpendRedeemer")
-      .constructorTitled("ConcludeWithdrawal").fieldTitles;
-    expect(concludeFields).toEqual([
-      "payout_input_index",
-      "l1_output_index",
-      "burn_redeemer_index",
-      "hub_ref_input_index",
-    ]);
-    expect(concludeFields).not.toContain("settlement_ref_input_index");
-    expect(concludeFields).not.toContain("membership_proof");
-    expect(
-      blueprintAbi
-        .ref("midgard/reserve/SpendRedeemer")
-        .constructorTitled("Spend").fieldTitles,
-    ).toEqual([
-      "reserve_input_index",
-      "payout_input_index",
-      "payout_spend_redeemer_index",
-      "hub_ref_input_index",
-    ]);
+        .ref("midgard/reserve/ObserverRedeemer")
+        .constructorTitled("ConsolidateReserve").fieldTitles,
+    ).toEqual(["hub_ref_input_index", "reserve_output_indices"]);
   });
 
   it("matches transition trace golden ABI fixture files", () => {
@@ -332,7 +291,6 @@ describe("SDK canonical ABI fixtures", () => {
       withdrawal: h28,
       tx_order: h28,
       settlement: h28,
-      payout: h28,
       registered_operators_addr: address,
       active_operators_addr: address,
       retired_operators_addr: address,
@@ -345,7 +303,6 @@ describe("SDK canonical ABI fixtures", () => {
       tx_order_addr: address,
       settlement_addr: address,
       reserve_addr: address,
-      payout_addr: address,
       reserve_observer: h28,
     };
     expect(Object.keys(roundTrip(hubOracleDatum, SDK.HubOracleDatum))).toEqual([
@@ -360,7 +317,6 @@ describe("SDK canonical ABI fixtures", () => {
       "withdrawal",
       "tx_order",
       "settlement",
-      "payout",
       "registered_operators_addr",
       "active_operators_addr",
       "retired_operators_addr",
@@ -373,7 +329,6 @@ describe("SDK canonical ABI fixtures", () => {
       "tx_order_addr",
       "settlement_addr",
       "reserve_addr",
-      "payout_addr",
       "reserve_observer",
     ]);
 
@@ -928,73 +883,26 @@ describe("SDK canonical ABI fixtures", () => {
     expect(negativeCount._tag).toBe("Left");
   });
 
-  it("encodes reserve and datum-based payout fixtures", () => {
-    const payoutDatum: SDK.PayoutDatum = {
-      l2_value: value,
-      l1_address: address,
-      l1_datum: "NoDatum",
-    };
-    expectRoundTrip(payoutDatum, SDK.PayoutDatum);
-
+  it("encodes reserve observer direct-withdrawal and consolidation redeemers", () => {
     expectRoundTrip(
       {
-        MintPayout: {
-          withdrawal_utxo_out_ref: { transactionId: h32, outputIndex: 0n },
-          withdrawal_input_index: 1n,
-          retirement_withdraw_redeemer_index: 2n,
-          hub_ref_input_index: 3n,
+        DirectWithdrawal: {
+          hub_ref_input_index: 0n,
+          authorized_deficit: value,
+          reserve_output_indices: [1n, 2n],
         },
       },
-      SDK.PayoutMintRedeemer,
+      SDK.ReserveObserverRedeemer,
     );
 
     expectRoundTrip(
       {
-        BurnPayout: {
-          payout_input_index: 0n,
-          payout_asset_name: h32,
-          payout_spend_redeemer_index: 1n,
-          hub_ref_input_index: 2n,
+        ConsolidateReserve: {
+          hub_ref_input_index: 0n,
+          reserve_output_indices: [0n],
         },
       },
-      SDK.PayoutMintRedeemer,
-    );
-
-    expectRoundTrip(
-      {
-        AddFunds: {
-          payout_input_index: 0n,
-          payout_output_index: 1n,
-          reserve_input_index: 2n,
-          reserve_change_output_index: null,
-          reserve_spend_redeemer_index: 3n,
-          payout_spend_redeemer_index: 4n,
-          hub_ref_input_index: 5n,
-        },
-      },
-      SDK.PayoutSpendRedeemer,
-    );
-
-    expectRoundTrip(
-      {
-        ConcludeWithdrawal: {
-          payout_input_index: 0n,
-          l1_output_index: 1n,
-          burn_redeemer_index: 2n,
-          hub_ref_input_index: 3n,
-        },
-      },
-      SDK.PayoutSpendRedeemer,
-    );
-
-    expectRoundTrip(
-      {
-        reserve_input_index: 0n,
-        payout_input_index: 1n,
-        payout_spend_redeemer_index: 2n,
-        hub_ref_input_index: 3n,
-      },
-      SDK.ReserveSpendRedeemer,
+      SDK.ReserveObserverRedeemer,
     );
   });
 });

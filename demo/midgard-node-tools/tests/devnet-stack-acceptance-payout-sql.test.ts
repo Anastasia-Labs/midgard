@@ -10,7 +10,6 @@ const prefix = process.env.MIDGARD_TEST_DATABASE_PREFIX;
 if (prefix === undefined || !/^[a-z][a-z0-9_]*$/u.test(prefix))
   throw new Error("payout SQL probe requires a safe unique test prefix");
 const database = `${prefix}_sql_${process.pid}`;
-// CI runs Postgres on POSTGRES_PORT (5432); the local test server is 5433.
 const host = process.env.POSTGRES_HOST ?? "127.0.0.1";
 const port = Number(process.env.POSTGRES_PORT ?? "5433");
 const deployment = "33".repeat(28);
@@ -47,7 +46,7 @@ const noReaders = async () => {
       WHERE datname = ${database} AND application_name = 'midgard-exact-payout-reader'`;
     if (active[0]!.n === "0") return;
     if (Date.now() > deadline)
-      throw new Error("read backend exceeded its5s statement budget");
+      throw new Error("read backend exceeded its 5s statement budget");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 };
@@ -63,23 +62,8 @@ beforeAll(async () => {
        OR current_setting('statement_timeout') <> '5s' THEN RAISE EXCEPTION 'read flags refused'; END IF;
     RETURN true; END $$`);
   await sql`CREATE VIEW node_follower_write_gate AS SELECT * FROM gate_fixture WHERE assert_read_only()`;
-  await sql`CREATE TABLE settlement_jobs (hub_oracle_policy_id text, kind text, event_id text, phase text)`;
-  await sql`CREATE TABLE settlement_attempts (hub_oracle_policy_id text, kind text, event_id text,
-    tx_hash text, phase text, signed_cbor text, required_outputs integer[], status text)`;
-  const { attempts } = collectorFixture().snapshot;
-  for (const event of new Set(attempts.map((row) => row.event_id)))
-    await sql`INSERT INTO settlement_jobs (hub_oracle_policy_id, kind, event_id, phase)
-    VALUES (${deployment}, 'withdrawal', ${event}, 'complete')`;
-  // A complete job's attempts are its receipts, final or not yet (their
-  // L1 outcome is the intent journal's); an expired one never is.
-  for (const [index, row] of attempts.entries())
-    await sql`INSERT INTO settlement_attempts
-    (hub_oracle_policy_id,kind,event_id,tx_hash,phase,signed_cbor,required_outputs,status)
-    VALUES (${deployment}, 'withdrawal', ${row.event_id}, ${row.tx_hash}, ${row.phase}, ${row.signed_cbor}, ${row.required_outputs}, ${index % 2 === 0 ? "final" : "pending"})`;
-  const first = attempts[0]!;
-  await sql`INSERT INTO settlement_attempts
-    (hub_oracle_policy_id,kind,event_id,tx_hash,phase,signed_cbor,required_outputs,status)
-    VALUES (${deployment}, 'withdrawal', ${first.event_id}, ${"ee".repeat(32)}, ${first.phase}, ${first.signed_cbor}, ${first.required_outputs}, 'expired')`;
+  await sql`CREATE TABLE node_deployment (singleton boolean PRIMARY KEY, hub_oracle_policy_id text NOT NULL)`;
+  await sql`INSERT INTO node_deployment (singleton, hub_oracle_policy_id) VALUES (true, ${deployment})`;
 });
 afterAll(async () => {
   await sql.end();
@@ -91,30 +75,14 @@ afterAll(async () => {
 });
 const read = (
   fixture: ReturnType<typeof collectorFixture>,
-  rows = 16,
-  bytes = 16384,
-) =>
-  readAcceptanceSettlements(
-    run,
-    fixture.scope,
-    deployment,
-    fixture.records.map((row) => row.withdrawalEventId),
-    rows,
-    bytes,
-  );
+  hubOraclePolicyId = deployment,
+) => readAcceptanceSettlements(run, fixture.scope, hubOraclePolicyId);
 
 it.skipIf(process.env.MIDGARD_SKIP_DB_TESTS === "1")(
-  "uses actual startup default-read-only plus transaction read-only and5s statement timeout",
+  "uses actual startup default-read-only plus transaction read-only and 5s statement timeout",
   async () => {
     const result = await read(collectorFixture());
-    expect(result.generation).toBe("9");
-    expect(result.attempts).toHaveLength(16);
-    expect(result.attempts.map((row) => row.tx_hash)).not.toContain(
-      "ee".repeat(32),
-    );
-    expect(
-      (await sql`SELECT count(*)::text AS n FROM settlement_attempts`)[0]!.n,
-    ).toBe("17");
+    expect(result).toEqual({ generation: "9", hubOraclePolicyId: deployment });
     await noReaders();
     expect(
       (
@@ -124,25 +92,11 @@ it.skipIf(process.env.MIDGARD_SKIP_DB_TESTS === "1")(
   },
 );
 it.skipIf(process.env.MIDGARD_SKIP_DB_TESTS === "1")(
-  "refuses excess rows, oversized CBOR, foreign deployment and an unpublished follower view before acknowledgement",
+  "refuses foreign deployment and an unpublished follower view before acknowledgement",
   async () => {
-    await expect(read(collectorFixture(), 15)).rejects.toThrow(
-      /read-only settlement source refused/,
+    await expect(read(collectorFixture(), "44".repeat(28))).rejects.toThrow(
+      /refused/,
     );
-    await expect(read(collectorFixture(), 16, 1)).rejects.toThrow(
-      /read-only settlement source refused/,
-    );
-    const fixture = collectorFixture();
-    await expect(
-      readAcceptanceSettlements(
-        run,
-        fixture.scope,
-        "44".repeat(28),
-        fixture.records.map((row) => row.withdrawalEventId),
-        16,
-        16384,
-      ),
-    ).rejects.toThrow(/refused/);
     await sql`UPDATE gate_fixture SET pending_reason = 'l1_driver_recompute_pending'`;
     try {
       await expect(read(collectorFixture())).rejects.toThrow(/refused/);
@@ -185,7 +139,6 @@ it.skipIf(process.env.MIDGARD_SKIP_DB_TESTS === "1")(
       expect(sockets.every((socket) => socket.closed && socket.destroyed)).toBe(
         true,
       );
-      // Client physical close is immediate; PostgreSQL may notice it after the5s statement timeout.
       await noReaders();
     } finally {
       opening.mockRestore();

@@ -89,7 +89,6 @@ fn dummy_hub_datum() -> hub_oracle.Datum {
     withdrawal: h28_a,
     tx_order: h28_a,
     settlement: h28_a,
-    payout: h28_a,
     registered_operators_addr: dummy_address(),
     active_operators_addr: dummy_address(),
     retired_operators_addr: dummy_address(),
@@ -102,7 +101,6 @@ fn dummy_hub_datum() -> hub_oracle.Datum {
     tx_order_addr: dummy_address(),
     settlement_addr: dummy_address(),
     reserve_addr: dummy_address(),
-    payout_addr: dummy_address(),
     reserve_observer: h28_a,
   }
 }

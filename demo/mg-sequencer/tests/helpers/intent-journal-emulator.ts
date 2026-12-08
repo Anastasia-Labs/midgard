@@ -433,7 +433,11 @@ export const signedPayment = async (
   lovelace: bigint,
 ) => {
   const signed = await (
-    await lucid.newTx().pay.ToAddress(to, { lovelace }).complete()
+    await lucid
+      .newTx()
+      .pay.ToAddress(to, { lovelace })
+      .validTo(lucid.slotToUnixTime(1_000_000))
+      .complete()
   ).sign
     .withWallet()
     .complete();

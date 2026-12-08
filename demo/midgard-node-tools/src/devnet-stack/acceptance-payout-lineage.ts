@@ -6,10 +6,7 @@ import { CML, Data, datumToHash } from "@lucid-evolution/lucid";
 import { addressDataToBech32 } from "mg-sequencer/commands/withdrawal-utils";
 
 import { traceAcceptanceOrderSuccessors } from "./acceptance-payout-order.js";
-import {
-  decodeAcceptanceCanonicalTransaction as canonical,
-  decodeAcceptanceTransaction,
-} from "./acceptance-payout-transaction.js";
+import { decodeAcceptanceCanonicalTransaction as canonical } from "./acceptance-payout-transaction.js";
 import {
   type AcceptanceOutRef,
   acceptanceOutRefKey,
@@ -37,26 +34,6 @@ const redeemer = (
   requireAcceptance(raw !== undefined, "missing exact purpose/index redeemer");
   return raw!;
 };
-const redeemerPosition = (
-  tx: AcceptanceTransaction,
-  tag: CML.RedeemerTag,
-  index: number,
-) =>
-  [...tx.redeemers.keys()]
-    .sort((a, b) => {
-      const [at, ai] = a.split(":").map(BigInt);
-      const [bt, bi] = b.split(":").map(BigInt);
-      return at! < bt!
-        ? -1
-        : at! > bt!
-          ? 1
-          : ai! < bi!
-            ? -1
-            : ai! > bi!
-              ? 1
-              : 0;
-    })
-    .indexOf(`${tag}:${index}`);
 const inputIndex = (tx: AcceptanceTransaction, ref: AcceptanceOutRef) => {
   const index = tx.inputs.findIndex(
     (input) => acceptanceOutRefKey(input) === acceptanceOutRefKey(ref),
@@ -67,51 +44,18 @@ const inputIndex = (tx: AcceptanceTransaction, ref: AcceptanceOutRef) => {
   );
   return index;
 };
-const onePayout = (
-  tx: AcceptanceTransaction,
-  unit: string,
-  config: AcceptancePayoutConfig,
-  fields: readonly string[],
-) => {
-  const indexes = tx.outputs.flatMap((output, index) =>
-    output.assets[unit] === undefined ? [] : [index],
-  );
-  requireAcceptance(
-    indexes.length === 1,
-    "payout NFT has no unique exact output",
-  );
-  const index = indexes[0]!;
-  const output = tx.outputs[index]!;
-  requireAcceptance(
-    output.assets[unit] === 1n &&
-      output.address === config.payoutAddress &&
-      output.datum !== undefined &&
-      output.datumHash === undefined &&
-      output.scriptRef === undefined,
-    "payout NFT address/datum/quantity mismatch",
-  );
-  Data.from(output.datum!, SDK.PayoutDatum);
-  requireAcceptance(
-    fields.every(
-      (field, index) => plutusConstrFieldCbor(output.datum!, [index]) === field,
-    ),
-    "payout datum does not preserve exact withdrawal body fields",
-  );
-  return { txHash: tx.txHash, outputIndex: index };
-};
-const policyMint = (tx: AcceptanceTransaction, policy: string) =>
-  Object.fromEntries(
-    Object.entries(tx.mint).filter(([unit]) => unit.startsWith(policy)),
-  );
 
-/** Pure verification. Actual inclusion/depth/current generation are supplied by the bounded source owner. */
+/** Pure verification of a 1-tx direct withdrawal settlement lineage. */
 export const verifyAcceptancePayoutLineage = (
   input: AcceptancePayoutInput,
   config: AcceptancePayoutConfig,
 ): AcceptancePayoutProof => {
-  for (const policy of [config.withdrawalPolicyId, config.payoutPolicyId])
+  for (const hash of [
+    config.withdrawalPolicyId,
+    config.withdrawalRetirementScriptHash,
+  ])
     requireAcceptance(
-      /^[0-9a-f]{56}$/u.test(policy),
+      /^[0-9a-f]{56}$/u.test(hash),
       "invalid deployment policy",
     );
   requireAcceptance(
@@ -120,9 +64,8 @@ export const verifyAcceptancePayoutLineage = (
   );
   requireAcceptance(
     Number.isSafeInteger(config.maxLineageTransactions) &&
-      config.maxLineageTransactions >= 3 &&
-      1 + (input.orderSuccessors?.length ?? 0) + input.settlements.length <=
-        config.maxLineageTransactions,
+      config.maxLineageTransactions >= 2 &&
+      2 + (input.orderSuccessors?.length ?? 0) <= config.maxLineageTransactions,
     "lineage exceeds explicit transaction bound",
   );
   const record = input.record;
@@ -220,36 +163,7 @@ export const verifyAcceptancePayoutLineage = (
         record.l2OutRef,
     "withdrawal body does not match exact journey intent",
   );
-  const payoutFields = [2, 3, 4].map((field) =>
-    plutusConstrFieldCbor(payloadCbor, [0, 1, 0, field]),
-  );
-  const payoutUnit = config.payoutPolicyId + eventKey;
-  requireAcceptance(
-    assets[payoutUnit] === undefined,
-    "withdrawal target contains its reserved payout NFT",
-  );
-  const rows = input.settlements.map((row) => {
-    const tx = canonical(row, config);
-    decodeAcceptanceTransaction(
-      row.signedCbor,
-      tx.txHash,
-      config.maxTransactionBytes,
-    );
-    requireAcceptance(
-      row.requiredOutputs.length === 1 &&
-        Number.isSafeInteger(row.requiredOutputs[0]) &&
-        row.requiredOutputs[0]! >= 0,
-      "journal has no single exact required output",
-    );
-    return { row, tx };
-  });
-  requireAcceptance(
-    new Set(rows.map(({ tx }) => tx.txHash)).size === rows.length,
-    "duplicate canonical settlement transaction",
-  );
-  const initial = rows.filter(({ row }) => row.phase === "initialize");
-  requireAcceptance(initial.length === 1, "initialize is missing or ambiguous");
-  const { row: initRow, tx: init } = initial[0]!;
+
   const orderRef = { txHash: order.txHash, outputIndex: orderIndex };
   const orderUpdates = traceAcceptanceOrderSuccessors(
     order,
@@ -259,155 +173,92 @@ export const verifyAcceptancePayoutLineage = (
     input.orderSuccessors ?? [],
   );
   const currentOrder = orderUpdates.current;
-  const orderInputIndex = inputIndex(init, currentOrder);
+
+  const settle = canonical(input.settlement, config);
   requireAcceptance(
-    assetsEqual(policyMint(init, config.payoutPolicyId), { [payoutUnit]: 1n }),
-    "initialize does not mint exact sole payout NFT",
+    settle.txHash !== order.txHash &&
+      !orderUpdates.lineage.some((item) => item.txHash === settle.txHash),
+    "duplicate canonical settlement transaction",
   );
-  const mintIndex = init.policies.indexOf(config.payoutPolicyId);
-  const mint = Data.from(
-    redeemer(init, CML.RedeemerTag.Mint, mintIndex),
-    SDK.PayoutMintRedeemer,
+  const orderInputIndex = inputIndex(settle, currentOrder);
+  requireAcceptance(
+    settle.mint[orderUnit] === -1n &&
+      !settle.outputs.some((out) => out.assets[orderUnit] !== undefined),
+    "direct settlement does not burn exact withdrawal Order NFT",
+  );
+  const retirementIndex = settle.withdrawals.indexOf(
+    config.withdrawalRetirementScriptHash,
   );
   requireAcceptance(
-    "MintPayout" in mint &&
-      mint.MintPayout.withdrawal_input_index === BigInt(orderInputIndex) &&
-      mint.MintPayout.withdrawal_utxo_out_ref.transactionId ===
-        currentOrder.txHash &&
-      mint.MintPayout.withdrawal_utxo_out_ref.outputIndex ===
-        BigInt(currentOrder.outputIndex),
-    "initialize mint does not bind exact Order input",
+    retirementIndex >= 0,
+    "direct settlement missing withdrawal history retirement observer",
   );
-  let current = onePayout(init, payoutUnit, config, payoutFields);
+  const retirementArgs = Data.from(
+    redeemer(settle, CML.RedeemerTag.Reward, retirementIndex),
+    SDKUsers.EventHistoryRetirementArgs,
+  );
   requireAcceptance(
-    initRow.requiredOutputs[0] === current.outputIndex,
-    "initialize journal output index mismatch",
+    "SettleWithdrawals" in retirementArgs.action,
+    "direct settlement observer action is not SettleWithdrawals",
   );
-  let currentOutput = init.outputs[current.outputIndex]!;
-  const lineage = [
-    { phase: "order", txHash: order.txHash },
-    ...orderUpdates.lineage,
-    { phase: "initialize", txHash: init.txHash },
-  ];
-  const remaining = rows.filter(({ row }) => row.phase !== "initialize");
-  while (remaining.length > 0) {
-    const next = remaining.filter(({ tx }) =>
-      tx.inputs.some(
-        (ref) => acceptanceOutRefKey(ref) === acceptanceOutRefKey(current),
-      ),
-    );
-    requireAcceptance(
-      next.length === 1,
-      "payout next spend is missing or ambiguous",
-    );
-    const item = next[0]!;
-    remaining.splice(remaining.indexOf(item), 1);
-    const { tx, row } = item;
-    const index = inputIndex(tx, current);
-    const spend = Data.from(
-      redeemer(tx, CML.RedeemerTag.Spend, index),
-      SDK.PayoutSpendRedeemer,
-    );
-    if (row.phase === "fund") {
-      requireAcceptance("AddFunds" in spend, "fund is not AddFunds");
-      const args = spend.AddFunds;
-      const outputIndex = numberIndex(
-        args.payout_output_index,
-        tx.outputs.length,
-      );
-      requireAcceptance(
-        args.payout_input_index === BigInt(index) &&
-          args.payout_spend_redeemer_index ===
-            BigInt(redeemerPosition(tx, CML.RedeemerTag.Spend, index)),
-        "fund redeemer input/self index mismatch",
-      );
-      requireAcceptance(
-        Object.keys(policyMint(tx, config.payoutPolicyId)).length === 0,
-        "fund mints or burns payout policy",
-      );
-      const funded = onePayout(tx, payoutUnit, config, payoutFields);
-      requireAcceptance(
-        outputIndex === funded.outputIndex &&
-          row.requiredOutputs[0] === outputIndex,
-        "fund output/redeemer/journal index mismatch",
-      );
-      current = funded;
-      currentOutput = tx.outputs[outputIndex]!;
-      lineage.push({ phase: "fund", txHash: tx.txHash });
-      continue;
-    }
-    requireAcceptance(
-      row.phase === "conclude" &&
-        "ConcludeWithdrawal" in spend &&
-        remaining.length === 0,
-      "lineage does not terminate with exact conclude",
-    );
-    const args = spend.ConcludeWithdrawal;
-    const outputIndex = numberIndex(args.l1_output_index, tx.outputs.length);
-    requireAcceptance(
-      args.payout_input_index === BigInt(index) &&
-        row.requiredOutputs[0] === outputIndex,
-      "conclude input/output/journal index mismatch",
-    );
-    requireAcceptance(
-      assetsEqual(currentOutput.assets, { ...assets, [payoutUnit]: 1n }),
-      "conclude input is not exact funded value plus NFT",
-    );
-    const burnIndex = tx.policies.indexOf(config.payoutPolicyId);
-    requireAcceptance(
-      assetsEqual(policyMint(tx, config.payoutPolicyId), {
-        [payoutUnit]: -1n,
-      }) &&
-        args.burn_redeemer_index ===
-          BigInt(redeemerPosition(tx, CML.RedeemerTag.Mint, burnIndex)),
-      "conclude does not burn exact NFT with indexed witness",
-    );
-    const burn = Data.from(
-      redeemer(tx, CML.RedeemerTag.Mint, burnIndex),
-      SDK.PayoutMintRedeemer,
-    );
-    requireAcceptance(
-      "BurnPayout" in burn &&
-        burn.BurnPayout.payout_input_index === BigInt(index) &&
-        burn.BurnPayout.payout_asset_name === eventKey &&
-        burn.BurnPayout.payout_spend_redeemer_index ===
-          BigInt(redeemerPosition(tx, CML.RedeemerTag.Spend, index)),
-      "burn does not bind exact payout spend",
-    );
-    const output = tx.outputs[outputIndex]!;
-    requireAcceptance(
-      output.address === record.l1Address &&
-        assetsEqual(output.assets, assets) &&
-        output.scriptRef === undefined,
-      "beneficiary address/full value/reference script mismatch",
-    );
-    const datum = body.l1_datum;
-    let expectedDatum: string | undefined;
-    let expectedDatumHash: string | undefined;
-    if (typeof datum === "object" && "InlineDatum" in datum)
-      expectedDatum = plutusConstrFieldCbor(payloadCbor, [0, 1, 0, 4, 0]);
-    if (typeof datum === "object" && "DatumHash" in datum)
-      expectedDatumHash = datum.DatumHash.hash;
-    requireAcceptance(
-      output.datum === expectedDatum && output.datumHash === expectedDatumHash,
-      "beneficiary exact datum mismatch",
-    );
-    lineage.push({ phase: "conclude", txHash: tx.txHash });
-    return {
-      eventId: record.withdrawalEventId,
-      eventKey,
-      order: orderRef,
-      currentOrder,
-      payout: current,
-      beneficiary: { txHash: tx.txHash, outputIndex },
-      address: record.l1Address,
-      assets,
-      ...(expectedDatum === undefined ? {} : { datum: expectedDatum }),
-      ...(expectedDatumHash === undefined
-        ? {}
-        : { datumHash: expectedDatumHash }),
-      lineage,
-    };
-  }
-  throw new Error("exact payout: missing canonical conclude transaction");
+  const batch = retirementArgs.action.SettleWithdrawals;
+  const removedInputIndices = batch.segments.flatMap(
+    (segment) => segment.removed_input_indices,
+  );
+  requireAcceptance(
+    removedInputIndices.length === batch.items.length,
+    "direct settlement removed_input_indices/items length mismatch",
+  );
+  const matches = removedInputIndices.flatMap((idx, position) =>
+    idx === BigInt(orderInputIndex) ? [position] : [],
+  );
+  requireAcceptance(
+    matches.length === 1,
+    "direct settlement redeemer does not bind exact Order input",
+  );
+  const item = batch.items[matches[0]!]!;
+  requireAcceptance(
+    item.purpose === "DirectPayout",
+    "direct settlement item purpose is not DirectPayout",
+  );
+  const outputIndex = numberIndex(
+    item.funds_output_index,
+    settle.outputs.length,
+  );
+  const output = settle.outputs[outputIndex]!;
+  requireAcceptance(
+    output.address === record.l1Address &&
+      assetsEqual(output.assets, assets) &&
+      output.scriptRef === undefined,
+    "beneficiary address/full value/reference script mismatch",
+  );
+  const datum = body.l1_datum;
+  let expectedDatum: string | undefined;
+  let expectedDatumHash: string | undefined;
+  if (typeof datum === "object" && "InlineDatum" in datum)
+    expectedDatum = plutusConstrFieldCbor(payloadCbor, [0, 1, 0, 4, 0]);
+  if (typeof datum === "object" && "DatumHash" in datum)
+    expectedDatumHash = datum.DatumHash.hash;
+  requireAcceptance(
+    output.datum === expectedDatum && output.datumHash === expectedDatumHash,
+    "beneficiary exact datum mismatch",
+  );
+  return {
+    eventId: record.withdrawalEventId,
+    eventKey,
+    order: orderRef,
+    currentOrder,
+    beneficiary: { txHash: settle.txHash, outputIndex },
+    address: record.l1Address,
+    assets,
+    ...(expectedDatum === undefined ? {} : { datum: expectedDatum }),
+    ...(expectedDatumHash === undefined
+      ? {}
+      : { datumHash: expectedDatumHash }),
+    lineage: [
+      { phase: "order", txHash: order.txHash },
+      ...orderUpdates.lineage,
+      { phase: "settle", txHash: settle.txHash },
+    ],
+  };
 };

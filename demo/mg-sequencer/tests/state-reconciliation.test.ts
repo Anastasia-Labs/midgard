@@ -48,7 +48,7 @@ describe("state reconciliation evaluator", () => {
     expect(report.ok).toBe(true);
     expect(report.exitCode).toBe(0);
     expect(formatStateReconciliationReport(report)).toContain(
-      "10 PASS, 0 FAIL, 0 SKIPPED",
+      "9 PASS, 0 FAIL, 0 SKIPPED",
     );
   });
 
@@ -85,7 +85,6 @@ describe("state reconciliation evaluator", () => {
       "state-queue-tail-root",
       "deposits",
       "withdrawals",
-      "payouts",
       "settlements",
     ] as const) {
       expect(byId[id]).toBe("PASS");
@@ -590,37 +589,6 @@ describe("state reconciliation evaluator", () => {
     expectOnlyFailure(report, "withdrawals", "not on the L1 queue, not merged");
   });
 
-  it("payouts fails alone when the payout amount differs from the SQL withdrawal", () => {
-    const report = evaluateStateReconciliation(
-      input(({ l1 }) => ({
-        l1: {
-          ...l1,
-          payouts: l1.payouts.map((p) => ({
-            ...p,
-            l2Value: { lovelace: 4_999_999n },
-          })),
-        },
-      })),
-    );
-    expectOnlyFailure(report, "payouts", "l2_value");
-  });
-
-  it("payouts fails alone when the payout's withdrawal is not finalized-valid", () => {
-    const report = evaluateStateReconciliation(
-      input(({ sql }) => ({
-        sql: {
-          ...sql,
-          withdrawals: sql.withdrawals.map((w) =>
-            w.payload.assetName === "a0"
-              ? { ...w, validity: "WithdrawalIsInvalid" }
-              : w,
-          ),
-        },
-      })),
-    );
-    expectOnlyFailure(report, "payouts", "WithdrawalIsValid");
-  });
-
   it("settlements fails alone when a settlement's roots differ from the journal", () => {
     const report = evaluateStateReconciliation(
       input(({ l1 }) => ({
@@ -754,7 +722,6 @@ describe("state reconciliation evaluator", () => {
       "state-queue-tail-root",
       "deposits",
       "withdrawals",
-      "payouts",
       "settlements",
       "da-attestation",
     ] as const) {

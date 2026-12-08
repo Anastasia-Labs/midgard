@@ -63,12 +63,12 @@ describe.each(["sqlite", "postgres"] as const)(
   (dialect) => {
     it("resubmits the journaled bytes of live, wanted intents once per tip and abandons a header family the landed queue no longer holds", async () => {
       const s = await openScenario(dialect);
-      // A payout funding step: wanted while its inputs are live facts.
+      // A dispute defense step: wanted while its inputs are live facts.
       const funding = await s.record(
-        "reserve_payout",
+        "dispute_defense",
         s.spend(s.spare(0)),
         "01".repeat(36),
-        "reserve_payout:test:add_funds",
+        "dispute_defense:test",
       );
       const liveMerge = await s.record(
         "merge",
@@ -97,7 +97,7 @@ describe.each(["sqlite", "postgres"] as const)(
           .intents.map((entry) => [entry.intent.workflowKey, entry.action]),
       );
       expect(Object.fromEntries(actions)).toEqual({
-        "reserve_payout:test:add_funds": "resubmit",
+        "dispute_defense:test": "resubmit",
         "merge:live": "resubmit",
         "merge:stale": "abandon",
         "commit:test": "wait_in_mempool",
@@ -131,7 +131,7 @@ describe.each(["sqlite", "postgres"] as const)(
     it("never sends a landed intent or one a foreign transaction beat to its input", async () => {
       const s = await openScenario(dialect);
       const landedTx = s.spend(s.spare(0));
-      await s.record("reserve_payout", landedTx);
+      await s.record("dispute_defense", landedTx);
       await s.record("retire", s.spend(s.spare(1)));
       // A foreign transaction (never journaled) spends the retire's input.
       await s.chain.forward([landedTx, s.spend(s.spare(1))]);
@@ -148,7 +148,7 @@ describe.each(["sqlite", "postgres"] as const)(
           ]),
       );
       expect(byFamily).toEqual({
-        reserve_payout: ["landed", "follow"],
+        dispute_defense: ["landed", "follow"],
         retire: ["conflicted", "dead"],
       });
       stage.close();
@@ -201,10 +201,10 @@ describe.each(["sqlite", "postgres"] as const)(
       const s = await openScenario(dialect);
       const add = s.spend(s.spare(0));
       const funding = await s.record(
-        "reserve_payout",
+        "dispute_defense",
         add,
         "01".repeat(36),
-        "reserve_payout:test:add_funds",
+        "dispute_defense:test",
       );
       s.transport.refuse.add(txId(funding));
       const stage = s.stage();
@@ -216,7 +216,7 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(held.map((hold) => hold.reason)).toEqual([
         INTENT_RESUBMIT_REJECTED,
       ]);
-      expect(held[0]!.detail).toContain("reserve_payout:");
+      expect(held[0]!.detail).toContain("dispute_defense:");
       expect(held[0]!.detail).toContain(txId(funding));
       expect(await s.events(funding)).toEqual([
         "signed",
@@ -235,10 +235,10 @@ describe.each(["sqlite", "postgres"] as const)(
     it("abandons an intent the ledger refuses at a third distinct tip at or past its lower bound (ledger_rejected), and the hold clears", async () => {
       const s = await openScenario(dialect);
       const funding = await s.record(
-        "reserve_payout",
+        "dispute_defense",
         s.spend(s.spare(0)),
         "01".repeat(36),
-        "reserve_payout:test:add_funds",
+        "dispute_defense:test",
       );
       s.transport.refuse.add(txId(funding));
       const stage = s.stage();
@@ -251,7 +251,7 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(await stage.run()).toEqual([]);
       const entry = stage
         .lastReport()!
-        .intents.find((e) => e.intent.family === "reserve_payout")!;
+        .intents.find((e) => e.intent.family === "dispute_defense")!;
       expect([entry.action, entry.rejection]).toEqual([
         "abandon",
         Buffer.from("refused").toString("hex"),
@@ -283,10 +283,10 @@ describe.each(["sqlite", "postgres"] as const)(
     it("keeps holding, and never abandons, an intent the ledger refuses three times at one tip", async () => {
       const s = await openScenario(dialect);
       const funding = await s.record(
-        "reserve_payout",
+        "dispute_defense",
         s.spend(s.spare(0)),
         "01".repeat(36),
-        "reserve_payout:test:add_funds",
+        "dispute_defense:test",
       );
       s.transport.refuse.add(txId(funding));
       const stage = s.stage();
@@ -316,22 +316,22 @@ describe.each(["sqlite", "postgres"] as const)(
     it("clears a resend-refusal hold once a resend is accepted, and once the intent's validity has passed; refusals below its lower bound never abandon it", async () => {
       const s = await openScenario(dialect);
       const accepted = await s.record(
-        "reserve_payout",
+        "dispute_defense",
         s.spend(s.spare(0)),
         "01".repeat(36),
-        "reserve_payout:a:add_funds",
+        "dispute_defense:a",
       );
       const tip = s.chain.chain.tip.point.slot;
       const expiring = await s.record(
-        "settlement",
+        "merge",
         // Valid from a slot past every tip it is refused at below.
         {
-          ...s.spend(s.spare(1)),
+          ...s.spend([s.root, s.head]),
           invalidBefore: tip + 5,
           invalidAfter: tip + 6,
         },
-        "02".repeat(36),
-        "settlement:b:add_funds",
+        s.firstHash,
+        "merge:b",
       );
       for (const tx of [accepted, expiring]) s.transport.refuse.add(txId(tx));
       const stage = s.stage();
@@ -339,12 +339,12 @@ describe.each(["sqlite", "postgres"] as const)(
       await s.chain.forward([]);
       expect(
         (await stage.run()).map((hold) => hold.detail.split(":")[0]),
-      ).toEqual(["reserve_payout", "settlement"]);
+      ).toEqual(["dispute_defense", "merge"]);
       s.transport.refuse.delete(txId(accepted));
       await s.chain.forward([]);
       expect(
         (await stage.run()).map((hold) => hold.detail.split(":")[0]),
-      ).toEqual(["settlement"]);
+      ).toEqual(["merge"]);
       // Three refusals at distinct tips, all below its lower bound: held, not abandoned.
       expect(s.chain.chain.tip.point.slot).toBeLessThan(tip + 5);
       expect(await s.events(expiring)).toEqual([

@@ -26,7 +26,7 @@ import {
   assertWithdrawalDebit,
 } from "./journey-balances.js";
 import { awaitExactPayout, settlementEvidence } from "./payout.js";
-import { equalAssets } from "./payout-body.js";
+import { equalAssets, payoutConclusion } from "./payout-body.js";
 import { getJson, poll, type StackProcesses } from "./process.js";
 import { verifyPublicDa } from "./public-da.js";
 import { confirmRuntimeReadiness } from "./runtime.js";
@@ -444,8 +444,7 @@ export function journeySteps(
               "deposit",
               deposit.eventId,
             );
-            return evidence.jobs?.length === 1 &&
-              evidence.jobs[0]!.phase === "complete"
+            return payoutConclusion(evidence) !== undefined
               ? evidence
               : undefined;
           },

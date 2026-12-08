@@ -1,28 +1,6 @@
 -- The node database schema, created whole on an empty database. A database
 -- created from a different text of this file is refused at open; recreate it.
 
--- Enqueues the settlement job of a consumed deposit or a valid finalized
--- withdrawal, for the deployment `node_deployment` records.
-CREATE FUNCTION public.enqueue_automatic_settlement() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE event_kind text; initial_phase text;
-BEGIN
-  IF TG_TABLE_NAME = 'deposits_utxos' THEN
-    IF NEW.status <> 'consumed' THEN RETURN NEW; END IF;
-    event_kind := 'deposit'; initial_phase := 'absorb';
-  ELSE
-    IF NEW.status <> 'finalized' OR NEW.validity IS DISTINCT FROM 'WithdrawalIsValid' THEN RETURN NEW; END IF;
-    event_kind := 'withdrawal'; initial_phase := 'initialize';
-  END IF;
-  INSERT INTO settlement_jobs (hub_oracle_policy_id, kind, event_id, phase)
-    SELECT hub_oracle_policy_id, event_kind, encode(NEW.event_id, 'hex'), initial_phase
-    FROM node_deployment WHERE singleton
-    ON CONFLICT DO NOTHING;
-  RETURN NEW;
-END;
-$$;
-
 CREATE TABLE public.confirmed_ledger (
     tx_id bytea NOT NULL,
     outref bytea NOT NULL,
@@ -279,9 +257,8 @@ CREATE TABLE public.node_confirmed_merges (
     CONSTRAINT node_confirmed_merges_withdrawals_check CHECK ((jsonb_typeof(withdrawals) = 'array'::text))
 );
 
--- The deployment (its hub-oracle policy id) whose settlement jobs this node enqueues,
--- recorded by the startup preparation before the driver's first view, so
--- before any write that consumes a deposit or finalizes a withdrawal.
+-- The deployment (its hub-oracle policy id) bound to this node's database,
+-- recorded by startup initialization before any protocol state is written.
 CREATE TABLE public.node_deployment (
     singleton boolean DEFAULT true NOT NULL,
     hub_oracle_policy_id text NOT NULL,
@@ -637,45 +614,6 @@ CREATE TABLE public.processed_mempool (
     CONSTRAINT processed_mempool_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'peer'::text])))
 );
 
--- class: B; retention: a settlement attempt's row is never deleted: it keeps the signed body and its fee reservation
-CREATE TABLE public.settlement_attempts (
-    hub_oracle_policy_id text NOT NULL,
-    tx_hash text NOT NULL,
-    kind text NOT NULL,
-    event_id text NOT NULL,
-    phase text NOT NULL,
-    signed_cbor text NOT NULL,
-    required_outputs integer[] NOT NULL,
-    fee_inputs text[] NOT NULL,
-    status text NOT NULL,
-    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT settlement_attempts_fee_inputs_check CHECK ((cardinality(fee_inputs) > 0)),
-    CONSTRAINT settlement_attempts_phase_check CHECK ((phase = ANY (ARRAY['absorb'::text, 'initialize'::text, 'fund'::text, 'conclude'::text]))),
-    CONSTRAINT settlement_attempts_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'final'::text, 'expired'::text]))),
-    CONSTRAINT settlement_attempts_tx_hash_check CHECK ((tx_hash ~ '^[0-9a-f]{64}$'::text))
-);
-
--- Operational journals are committed before a signed transaction leaves the node.
-CREATE TABLE public.settlement_jobs (
-    hub_oracle_policy_id text NOT NULL,
-    kind text NOT NULL,
-    event_id text NOT NULL,
-    phase text NOT NULL,
-    due_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    last_error text,
-    failures integer DEFAULT 0 NOT NULL,
-    CONSTRAINT settlement_jobs_kind_check CHECK ((kind = ANY (ARRAY['deposit'::text, 'withdrawal'::text]))),
-    CONSTRAINT settlement_jobs_phase_check CHECK ((phase = ANY (ARRAY['absorb'::text, 'initialize'::text, 'fund'::text, 'conclude'::text, 'complete'::text])))
-);
-
-CREATE TABLE public.settlement_owners (
-    hub_oracle_policy_id text NOT NULL,
-    wallet_address text NOT NULL,
-    owner_token uuid NOT NULL,
-    lease_until timestamp with time zone NOT NULL
-);
-
 CREATE TABLE public.state_queue_mutation_leases (
     token text NOT NULL,
     scope text NOT NULL,
@@ -872,18 +810,6 @@ ALTER TABLE ONLY public.pending_block_finalizations
 ALTER TABLE ONLY public.processed_mempool
     ADD CONSTRAINT processed_mempool_pkey PRIMARY KEY (tx_id);
 
-ALTER TABLE ONLY public.settlement_attempts
-    ADD CONSTRAINT settlement_attempts_pkey PRIMARY KEY (tx_hash);
-
-ALTER TABLE ONLY public.settlement_jobs
-    ADD CONSTRAINT settlement_jobs_pkey PRIMARY KEY (hub_oracle_policy_id, kind, event_id);
-
-ALTER TABLE ONLY public.settlement_owners
-    ADD CONSTRAINT settlement_owners_pkey PRIMARY KEY (hub_oracle_policy_id);
-
-ALTER TABLE ONLY public.settlement_owners
-    ADD CONSTRAINT settlement_owners_wallet_address_key UNIQUE (wallet_address);
-
 ALTER TABLE ONLY public.state_queue_mutation_leases
     ADD CONSTRAINT state_queue_mutation_leases_pkey PRIMARY KEY (token);
 
@@ -960,12 +886,6 @@ CREATE INDEX idx_withdrawal_utxos_projected_header_hash ON public.withdrawal_utx
 
 CREATE INDEX idx_withdrawal_utxos_status_inclusion_time_event_id ON public.withdrawal_utxos USING btree (status, inclusion_time, event_id);
 
-CREATE INDEX settlement_attempts_event ON public.settlement_attempts USING btree (hub_oracle_policy_id, kind, event_id, created_at);
-
-CREATE INDEX settlement_attempts_open ON public.settlement_attempts USING btree (hub_oracle_policy_id, created_at, tx_hash) WHERE (status = 'pending'::text);
-
-CREATE INDEX settlement_jobs_due ON public.settlement_jobs USING btree (hub_oracle_policy_id, due_at, created_at) WHERE (phase <> 'complete'::text);
-
 CREATE UNIQUE INDEX uniq_mempool_ledger_source_event_id ON public.mempool_ledger USING btree (source_event_id) WHERE (source_event_id IS NOT NULL);
 
 CREATE UNIQUE INDEX uniq_node_landed_blocks_processed_parent ON public.node_landed_blocks USING btree (parent_header_hash) WHERE (state = 'processed'::text);
@@ -973,10 +893,6 @@ CREATE UNIQUE INDEX uniq_node_landed_blocks_processed_parent ON public.node_land
 CREATE UNIQUE INDEX uniq_state_queue_mutation_leases_active_scope ON public.state_queue_mutation_leases USING btree (scope) WHERE (status = 'active'::text);
 
 CREATE UNIQUE INDEX uniq_tx_rejections_tx_id ON public.tx_rejections USING btree (tx_id);
-
-CREATE TRIGGER deposit_automatic_settlement AFTER INSERT OR UPDATE OF status ON public.deposits_utxos FOR EACH ROW EXECUTE FUNCTION public.enqueue_automatic_settlement();
-
-CREATE TRIGGER withdrawal_automatic_settlement AFTER INSERT OR UPDATE OF status, validity ON public.withdrawal_utxos FOR EACH ROW EXECUTE FUNCTION public.enqueue_automatic_settlement();
 
 ALTER TABLE ONLY public.mempool_ledger
     ADD CONSTRAINT mempool_ledger_source_event_id_fkey FOREIGN KEY (source_event_id) REFERENCES public.deposits_utxos(event_id) ON DELETE RESTRICT;
@@ -1013,9 +929,6 @@ ALTER TABLE ONLY public.pending_block_finalization_validation_traces
 
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.settlement_attempts
-    ADD CONSTRAINT settlement_attempts_hub_oracle_policy_id_kind_event_id_fkey FOREIGN KEY (hub_oracle_policy_id, kind, event_id) REFERENCES public.settlement_jobs(hub_oracle_policy_id, kind, event_id);
 
 ALTER TABLE ONLY public.tx_rejection_causes
     ADD CONSTRAINT tx_rejection_causes_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES public.tx_rejections(tx_id) ON DELETE CASCADE;

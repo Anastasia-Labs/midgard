@@ -76,16 +76,14 @@ export function payoutTransaction(
 }
 
 /**
- * The stack database's L1 facts for a payout that `conclusion` burned: the
- * complete job and the payout token's funded output, spent by it.
+ * The stack database's L1 facts for an event whose order token `conclusion`
+ * burned directly on L1.
  */
 export const payoutOnL1 = (conclusion: {
   readonly txHash: string;
   readonly bodyCbor: string;
 }): SettlementObservation => ({
-  jobs: [{ phase: "complete" }],
-  attempts: [],
-  payoutToken: [
+  orderToken: [
     {
       txHash: FUND_TX,
       spentTx: conclusion.txHash,
@@ -220,7 +218,15 @@ export async function honestRun(): Promise<HonestRun> {
     "cycle-0-settlement": {
       deposit: {
         eventId: DEPOSIT_EVENT,
-        observed: { jobs: [{ phase: "complete" }], attempts: null },
+        observed: {
+          orderToken: [
+            {
+              txHash: "11".repeat(32),
+              spentTx: "22".repeat(32),
+              spenderBody: "a0",
+            },
+          ],
+        },
       },
       transfer: {
         merged: {

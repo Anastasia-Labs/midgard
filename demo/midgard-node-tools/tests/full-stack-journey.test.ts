@@ -89,8 +89,9 @@ describe("wallet journey order on a long maturity", () => {
     await value.writeManifest();
     await savedDeposit(value);
     value.processes.responses["settlement-deposit-observation"] = {
-      jobs: [{ phase: "absorbed" }],
-      attempts: null,
+      orderToken: [
+        { txHash: "11".repeat(32), spentTx: null, spenderBody: null },
+      ],
     };
     const deposit = value.byId("cycle-0-deposit");
     // Not yet spendable: the step waits and records no credit.
@@ -153,17 +154,25 @@ describe("wallet journey order on a long maturity", () => {
     await savedDeposit(value);
     await savedTransfer(value);
     const settlement = value.byId("cycle-0-settlement");
-    const observed = (phase: string) => ({ jobs: [{ phase }], attempts: null });
-    // The deposit's settlement job has not completed.
+    const observed = (retired: boolean) => ({
+      orderToken: [
+        {
+          txHash: "11".repeat(32),
+          spentTx: retired ? "22".repeat(32) : null,
+          spenderBody: retired ? "a0" : null,
+        },
+      ],
+    });
+    // The deposit's order token has not been absorbed on L1.
     value.processes.responses["settlement-deposit-observation"] =
-      observed("absorbed");
+      observed(false);
     value.txStatus(committedTransfer(true));
     await expect(settlement.reconcile(undefined)).rejects.toThrow(
       "deposit settlement did not complete within 1ms",
     );
     // The transfer's block has not merged into the confirmed ledger.
     value.processes.responses["settlement-deposit-observation"] =
-      observed("complete");
+      observed(true);
     value.txStatus(committedTransfer(false));
     await expect(settlement.reconcile(undefined)).rejects.toThrow(
       "transfer merge did not complete within 1ms",
@@ -172,7 +181,7 @@ describe("wallet journey order on a long maturity", () => {
     await expect(settlement.reconcile(undefined)).resolves.toEqual({
       status: "complete",
       data: {
-        deposit: { eventId: DEPOSIT_EVENT, observed: observed("complete") },
+        deposit: { eventId: DEPOSIT_EVENT, observed: observed(true) },
         transfer: { merged: committedTransfer(true) },
       },
     });

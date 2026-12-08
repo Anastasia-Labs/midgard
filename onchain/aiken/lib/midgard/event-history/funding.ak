@@ -14,27 +14,17 @@ use cardano/transaction.{Datum, InlineDatum, NoDatum, Output}
 use env
 use midgard/event_history/ordering.{Link}
 use midgard/ledger_state.{WithdrawalBody}
-use midgard/payout
 
 /// Conservative canonical Cardano output envelope: 160 ledger entry bytes,
 /// then 96 bytes for a Shelley address (including pointer addresses), map keys,
 /// array/tag/bytes framing and datum-option framing. Plutus Value serialization
 /// upper-bounds the corresponding ledger Value. Reference scripts are forbidden.
 /// The existing compiled coins_per_utxo_byte pin is part of deployment identity.
-pub fn minimum_output_lovelace(
-  value: Value,
-  datum: Datum,
-  added_nft: Bool,
-) -> Int {
-  let nft_bytes = if added_nft {
-    80
-  } else {
-    0
-  }
+pub fn minimum_output_lovelace(value: Value, datum: Datum) -> Int {
   env.coins_per_utxo_byte * (
     160 + 96 + bytearray.length(cbor.serialise(value)) + bytearray.length(
       cbor.serialise(datum),
-    ) + nft_bytes
+    )
   )
 }
 
@@ -51,7 +41,6 @@ pub fn node_is_funded(value: Value, node: Link<Data>) -> Bool {
   assets.lovelace_of(value) >= minimum_output_lovelace(
     value,
     InlineDatum(worst),
-    False,
   )
 }
 
@@ -59,23 +48,17 @@ pub fn deposit_is_funded(original_assets: Value) -> Bool {
   assets.lovelace_of(original_assets) >= minimum_output_lovelace(
     original_assets,
     NoDatum,
-    False,
   )
 }
 
-/// The locked ADA starts the payout accumulator, so it must fit both possible
-/// retirement outputs and must not exceed the requested payout. The complete
-/// target must also fit the accumulator before its concluding L1 payment.
+/// The locked ADA funds the invalid-withdrawal refund output and must not exceed
+/// the requested payout's ADA (so the reserve deficit is non-negative). The full
+/// target value must also meet Cardano minimum-UTxO for the direct L1 payout.
 pub fn withdrawal_is_funded(
   locked: Value,
   body: WithdrawalBody,
   refund_datum: Datum,
 ) -> Bool {
-  let payout_data: Data = payout.Datum {
-    l2_value: body.l2_value,
-    l1_address: body.l1_address,
-    l1_datum: body.l1_datum,
-  }
   let target = assets.from_asset_list(body.l2_value)
   let locked_ada = assets.lovelace_of(locked)
   let target_ada = assets.lovelace_of(target)
@@ -88,17 +71,8 @@ pub fn withdrawal_is_funded(
       },
     ),
     locked_ada <= target_ada,
-    locked_ada >= minimum_output_lovelace(locked, refund_datum, False),
-    locked_ada >= minimum_output_lovelace(
-      locked,
-      InlineDatum(payout_data),
-      True,
-    ),
-    target_ada >= minimum_output_lovelace(
-      target,
-      InlineDatum(payout_data),
-      True,
-    ),
+    locked_ada >= minimum_output_lovelace(locked, refund_datum),
+    target_ada >= minimum_output_lovelace(target, body.l1_datum),
   }
 }
 

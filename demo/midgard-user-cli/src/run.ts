@@ -12,11 +12,6 @@ import { Command, CommanderError, Option } from "commander";
 import { type AddressOptions, formatAddress, runAddress } from "./address.js";
 import { type BalanceOptions, formatBalance, runBalance } from "./balance.js";
 import {
-  type ClaimPayoutOptions,
-  formatClaimPayout,
-  runClaimPayout,
-} from "./claim-payout.js";
-import {
   type DepositOptions,
   runDeposit,
   waitForDepositProjection,
@@ -43,6 +38,7 @@ import {
   l2Options,
   manifestOption,
   printOutcome,
+  registerClaimPayoutCommand,
   registerConfigCommands,
   seedOptions,
   submitOptions,
@@ -325,42 +321,7 @@ const program = (
       },
     );
 
-  l1AccessOptions(
-    seedOptions(
-      manifestOption(
-        root
-          .command("claim-payout")
-          .description(
-            "Permissionlessly fund (from reserve) and conclude an initialized L1 withdrawal payout without operator Postgres.",
-          )
-          .exitOverride(),
-      ),
-    ),
-  )
-    .option(
-      "--withdrawal-event-id <hex>",
-      "Canonical OutputReference CBOR withdrawal event id",
-    )
-    .option(
-      "--submission-id <id>",
-      "Withdrawal submission id (reads eventId from saved local record)",
-    )
-    .option("--record-dir <path>", "Submission record directory")
-    .option(
-      "--dry-run",
-      "Inspect payout phase and remaining reserve funding without submitting",
-    )
-    .option("--json", "print the result as JSON")
-    .action(async (raw: ClaimPayoutOptions) => {
-      const options = withContext(root, raw, deps);
-      const result = await runClaimPayout(options, deps);
-      deps.stdout(
-        options.json === true
-          ? `${JSON.stringify(result)}\n`
-          : formatClaimPayout(result),
-      );
-      setExit(EXIT_CONFIRMED);
-    });
+  registerClaimPayoutCommand(root, deps, setExit);
 
   l1AccessOptions(
     l2Options(

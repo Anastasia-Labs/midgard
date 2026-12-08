@@ -22,18 +22,9 @@ import {
 import { RECORD_ONLY } from "./intent-journal.js";
 import type { IntentEmulator } from "./intent-journal-emulator.js";
 
-/**
- * An own payment's journaled intent (a payout funding step's; content: a
- * settled event's id) under `plan`, opened before the wallet-view read its
- * build rests on.
- */
+/** An own payment's journaled intent under `plan`, opened before the wallet-view read. */
 const ownPaymentIntent = (label: string, plan: IntentPlan) =>
-  journaledIntent(
-    "reserve_payout",
-    `reserve_payout:${label}:add_funds`,
-    plan,
-    Buffer.alloc(36, 1),
-  );
+  journaledIntent("dispute_defense", `dispute_defense:${label}`, plan);
 
 export const refOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;
@@ -138,6 +129,7 @@ export const holdWholeWallet = async (
     .newTx()
     .collectFrom(spent)
     .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+    .validTo(lucid.slotToUnixTime(1_000_000))
     .complete({
       presetWalletInputs: spent,
       coinSelection: false,
@@ -213,6 +205,7 @@ export const holdCoin = async (
     .newTx()
     .collectFrom([coin])
     .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+    .validTo(lucid.slotToUnixTime(1_000_000))
     .complete({
       presetWalletInputs: [coin],
       coinSelection: false,

@@ -10,21 +10,17 @@ import {
   PENDING_FINALIZATION_AGE_BOUND_MS,
   retrieveLiveJournalAges,
 } from "../../database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
-import * as SettlementJournal from "../../database/settlement.js";
 import {
   L1_OWN_BLOCK_FORCED_ORDER_ORPHANED,
   readOwnLandedForcedOrphans,
 } from "../../forced-orders/own-landed-orphans.js";
-import { SETTLEMENT_JOB_FAILURE_CAP } from "../../services/settlement-retry.js";
 
 /**
  * Every database read `/readyz` makes, run only after the connectivity probe
  * passed. A read failing here means the database is not serving, which
  * readiness reports as `db_unhealthy`, never as a server error.
  */
-export const readReadinessDatabaseState = (
-  hubOraclePolicyId: string | undefined,
-) =>
+export const readReadinessDatabaseState = () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient;
     yield* sql`SELECT 1 AS ok`;
@@ -35,13 +31,6 @@ export const readReadinessDatabaseState = (
       }),
       journalAges: yield* retrieveLiveJournalAges,
       ownLandedForcedOrphans: (yield* readOwnLandedForcedOrphans).length,
-      stuckSettlementJobs:
-        hubOraclePolicyId === undefined
-          ? { count: 0, first: undefined }
-          : yield* SettlementJournal.stuckJobs(
-              hubOraclePolicyId,
-              SETTLEMENT_JOB_FAILURE_CAP,
-            ),
     };
   });
 

@@ -230,7 +230,8 @@ export const registerE2eCommands = (program: Command): void => {
         E2EFinalizeSummaryCommand.finalizeE2ESummaryProgram({
           stackRun: {
             expectation: stackRun.expectation,
-            payoutPolicyId: stackRun.payoutPolicyId,
+            depositPolicyId: stackRun.depositPolicyId,
+            withdrawalPolicyId: stackRun.withdrawalPolicyId,
             endpoint: stackRun.endpoint,
           },
           ...(typeof opts.outDir === "string" ? { outDir: opts.outDir } : {}),

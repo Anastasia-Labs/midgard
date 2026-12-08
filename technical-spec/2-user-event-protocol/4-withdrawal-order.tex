@@ -33,17 +33,14 @@ According to Midgard's ledger rules:
 
 The withdrawal order's outcome is determined as follows:
 \begin{itemize}
-  \item If the withdrawal event is included in a settlement utxo with a \code{WithdrawalIsValid} validity, its utxo can be transferred to the payout contract so that it can be funded from the Midgard reserve.
-  \item If the withdrawal event is included in a settlement utxo with a validity other than \code{WithdrawalIsValid}, then the withdrawal order utxo can be refunded to its user according to the \code{refund\_address} and \code{refund\_datum} fields.
+  \item If the withdrawal event is included in a settlement utxo with a \code{WithdrawalIsValid} validity, its utxo is retired via \code{SettleWithdrawals} (\code{DirectPayout}), atomically paying \code{l2\_value} directly to \code{(l1\_address, l1\_datum)} while drawing any reserve deficit through \code{reserve\_observer}.
+  \item If the withdrawal event is included in a settlement utxo with a validity other than \code{WithdrawalIsValid}, then the withdrawal order utxo is retired via \code{SettleWithdrawals} (\code{RefundInvalid}), refunding its original assets to its \code{refund\_address} and \code{refund\_datum} fields.
 \end{itemize}
 
-The withdrawal order's \code{witness} staking credential must be deregistered when the withdrawal order utxo is spent.
-
-\subsection{Minting policy}
+\subsection{History list observer (mint/burn)}
 \label{h:withdrawal-order-minting-policy}
 
-The \code{withdrawal} minting policy is statically parametrized on the \code{hub\_oracle} minting policy.
-It oversees correctness of datums, and registration/unregistration of events' corresponding witness staking scripts.
+The \code{withdrawal} history validator is statically parametrized on the \code{hub\_oracle} minting policy and governs sorted linked-list admission and retirement.
 
 \begin{description}
   \item[Authenticate Withdrawal.] Properly record a new withdrawal order event from L2 to L1.
@@ -60,64 +57,36 @@ It oversees correctness of datums, and registration/unregistration of events' co
         \item The hash of the witness script must be correctly stored in the withdrawal datum.
         \item Validity of the withdrawal must be set to \code{WithdrawalIsValid}.
       \end{enumerate}
-    \item[Burn Withdrawal NFT.] Require the event NFT burn and witness deregistration when the order either initializes payout or follows the invalid-order refund path.
+    \item[Burn Withdrawal NFT.] Require the event NFT burn when the order is retired through \code{SettleWithdrawals} (\code{DirectPayout} or \code{RefundInvalid}) via the withdrawal history-retirement observer.
     Conditions:
       \begin{enumerate}
-        \item Let \code{l1\_id} be the corresponding ID of the target withdrawal order, provided via the redeemer.
-        \item An NFT with own policy ID and asset name of \code{l1\_id} must be burnt.
-        \item The witness staking script, instantiated with \code{l1\_id} must be unregistered in the transaction.
-        \item The redeemer used for unregistrering the witness script must be correct. Namely, it must be \code{MintOrBurn} carrying the \code{withdrawal} policy ID.
+        \item Every retired order's authentication token under the withdrawal history policy is burned in the batch.
+        \item Predecessor links across all sorted removal segments are stitched cleanly by the history list validator.
       \end{enumerate}
 \end{description}
 
-\subsection{Spending validator}
+\subsection{Retirement observer (\code{SettleWithdrawals})}
 \label{h:withdrawal-order-spending-validator}
 
-The \code{withdrawal} spending validator is statically parametrized on the \code{hub\_oracle} minting policy.
-It's responsible for initializing the funding phase of a withdrawal order by reproducing its utxo at the \code{payout} contract, or refunding invalid withdrawal orders.
+The withdrawal history retirement observer validates batched withdrawal retirements (1..N orders across arbitrary sorted multi-segment removals, mixing valid \code{DirectPayout} and invalid \code{RefundInvalid} items in one transaction).
+Each retired order must have \code{inclusion\_time <= confirmed\_end\_time} (against the referenced confirmed state-queue node) and a valid counted-MPF membership proof against its referenced settlement utxo's \code{withdrawals\_root}.
 
 \begin{description}
-  \item[Initialize Payout.] Transaction for reproducing the order at the payout contract to be filled up from the Midgard reserve.
+  \item[DirectPayout.] Atomically pay a confirmed valid withdrawal directly to its beneficiary.
     Conditions:
     \begin{enumerate}
-      \item Let \code{settlement} be the referenced settlement node.
-      \item The withdrawal order must be included in the withdrawals tree of \code{settlement} with a validity of \code{WithdrawalIsValid}.
-      \item Let \code{payout\_addr} be the address of the intermediary payout contract retrieved from hub oracle.
-      \item The utxo produced at \code{payout\_addr} must have the same \code{value} as the withdrawal order utxo, without the withdrawal NFT, and with the \code{payout} NFT (same asset name) added.
-      \item The \code{BurnEventNFT} endpoint of the withdrawal minting script must be invoked with the corresponding \code{l1\_id} of the withdrawal utxo.
-      \item The minting logic from \code{payout} must be invoked, minting an NFT with the same asset name as the withdrawal NFT being burnt in the transaction.
-      \item After removing the payout NFT, the initial accumulator must not exceed the target quantity of any asset or introduce an extra asset.
-      \item The datum attached to the payout accumulator utxo must take over \code{l2\_value}, \code{l1\_address} and \code{l1\_datum} unchanged.
-      \item No reference script must be attached to the payout accumulator utxo.
+      \item The withdrawal order's \code{event.info.validity} must be \code{WithdrawalIsValid}, proven in the referenced settlement utxo's \code{withdrawals\_root}.
+      \item Let \code{item\_deficit = l2\_value - original\_assets} per asset; every asset quantity in \code{item\_deficit} must be non-negative.
+      \item The designated funds output at \code{funds\_output\_index} must pay exact \code{l2\_value} to \code{body.l1\_address} with datum \code{body.l1\_datum} and no reference script.
+      \item Across the batch, if the summed \code{total\_deficit} is non-zero, the transaction must invoke \code{hub.reserve\_observer} via \code{tx.withdrawals} with \code{DirectWithdrawal} binding that exact \code{total\_deficit}.
     \end{enumerate}
-  \item[Refund.] 
+  \item[RefundInvalid.] Refund a confirmed invalid withdrawal order to its refund destination.
     Conditions:
     \begin{enumerate}
-      \item Let \code{settlement} be the referenced settlement node.
-      \item Let \code{validity\_override} be the expected validity of the withdrawal stored in withdrawals tree of \code{settlement}, provided via the redeemer.
-      \item The withdrawal order must be included in the withdrawals tree of \code{settlement} with a validity other than \code{WithdrawalIsValid}.
-      \item Let \code{refund\_address} be the refund address retrieved from the withdrawal order utxo.
-      \item Let \code{refund\_datum} be the datum information for the refund utxo retrieved from the withdrawal order utxo.
-      \item The utxo produced at \code{refund\_address} must have the same \code{value} as the withdrawal order utxo, without the withdrawal NFT, and with the \code{refund\_datum} attached.
-      \item The \code{BurnEventNFT} endpoint of the withdrawal minting script must be invoked with the corresponding \code{l1\_id} of the withdrawal utxo.
-      \item No reference script must be attached to the refund output.
+      \item The provided \code{validity} must not be \code{WithdrawalIsValid}, and \code{WithdrawalInfo} patched with \code{validity} must be proven in the referenced settlement utxo's \code{withdrawals\_root}.
+      \item The designated funds output at \code{funds\_output\_index} must pay exact \code{original\_assets} to \code{refund\_address} with datum \code{refund\_datum} and no reference script.
+      \item Adds zero to the batch's reserve deficit.
     \end{enumerate}
 \end{description}
-
-\subsection{Staking script}
-\label{h:withdrawal-order-staking-script}
-The \code{witness} script is parameterized by an ID that is obtained from the output reference of a specified utxo on L1, which is serialized and then hashed with Blake2b256.
-The registration state of this script is the mechanism that allows related fraud proofs to function.
-Conditions:
-
-\begin{enumerate}
-  \item Let \code{l1\_id} be the Blake2b256 hash of withdrawal event's \code{withdrawal\_id} (L1 nonce output reference).
-  \item Let \code{withdrawal\_minting\_policy} be the policy ID of the withdrawal NFT, accessed via the redeemer.
-  \item Registration/unregsitration of this witness script is respectively tied to the \code{withdrawal\_minting\_policy}'s mint/burn logic. 
-    \begin{itemize}
-      \item Registeration is allowed if a withdrawal NFT with asset name of \code{l1\_id} is minted.
-      \item Unregistration is allowed if a withdrawal NFT with asset name of \code{l1\_id} is burnt.
-    \end{itemize}
-\end{enumerate}
 
 \end{document}

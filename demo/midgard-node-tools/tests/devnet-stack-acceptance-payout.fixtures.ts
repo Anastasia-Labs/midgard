@@ -16,12 +16,11 @@ import type {
   AcceptanceOutRef,
   AcceptancePayoutConfig,
   AcceptancePayoutInput,
-  AcceptanceSettlementTransaction,
 } from "../src/devnet-stack/acceptance-payout-types.js";
 
 export const hash = (byte: string) => byte.repeat(32);
 const withdrawalPolicy = "31".repeat(28);
-const payoutPolicy = "32".repeat(28);
+const withdrawalRetirementHash = "32".repeat(28);
 const payment = {
   paymentCredential: { PublicKeyCredential: ["41".repeat(28)] },
   stakeCredential: null,
@@ -29,10 +28,6 @@ const payment = {
 const withdrawalAddress = credentialToAddress("Custom", {
   type: "Script",
   hash: withdrawalPolicy,
-});
-const payoutAddress = credentialToAddress("Custom", {
-  type: "Script",
-  hash: payoutPolicy,
 });
 export const beneficiaryAddress = addressDataToBech32("Custom", payment);
 const feeAddress = credentialToAddress("Custom", {
@@ -47,8 +42,7 @@ export const config: AcceptancePayoutConfig = {
   network: "Custom",
   withdrawalPolicyId: withdrawalPolicy,
   withdrawalAddress,
-  payoutPolicyId: payoutPolicy,
-  payoutAddress,
+  withdrawalRetirementScriptHash: withdrawalRetirementHash,
   confirmationDepth: 2160n,
   maxTransactionBytes: 16_384,
   maxLineageTransactions: 8,
@@ -60,6 +54,7 @@ export const transaction = (
   mint: Record<string, bigint> = {},
   redeemers: readonly [CML.RedeemerTag, number, string][] = [],
   referenceInputs: readonly AcceptanceOutRef[] = [],
+  withdrawals: readonly string[] = [],
 ): AcceptanceCanonicalTransaction => {
   const allocated: { free(): void }[] = [];
   const own = <T extends { free(): void }>(value: T) => {
@@ -120,6 +115,24 @@ export const transaction = (
         );
       body.set_mint(values);
     }
+    if (withdrawals.length > 0) {
+      const wMap = own(CML.MapRewardAccountToCoin.new());
+      for (const scriptHash of withdrawals)
+        wMap.insert(
+          own(
+            CML.RewardAddress.new(
+              0,
+              own(
+                CML.Credential.new_script(
+                  own(CML.ScriptHash.from_hex(scriptHash)),
+                ),
+              ),
+            ),
+          ),
+          0n,
+        );
+      body.set_withdrawals(wMap);
+    }
     const witness = own(CML.TransactionWitnessSet.new());
     if (redeemers.length > 0) {
       const map = own(CML.MapRedeemerKeyToRedeemerVal.new());
@@ -156,16 +169,6 @@ export const transaction = (
   }
 };
 const fee = { address: feeAddress, assets: { lovelace: 2_000_000n } };
-const step = (
-  value: AcceptanceCanonicalTransaction,
-  phase: AcceptanceSettlementTransaction["phase"],
-  outputIndex: number,
-): AcceptanceSettlementTransaction => ({
-  ...value,
-  phase,
-  signedCbor: value.observed.transactionCbor!,
-  requiredOutputs: [outputIndex],
-});
 
 export const payoutFixture = (
   options: {
@@ -177,10 +180,10 @@ export const payoutFixture = (
     wrongAddress?: boolean;
     wrongValue?: boolean;
     extraAsset?: boolean;
-    wrongMintIndex?: boolean;
-    wrongFundIndex?: boolean;
-    wrongBurnIndex?: boolean;
-    wrongEvent?: boolean;
+    wrongOrderInputIndex?: boolean;
+    wrongOutputIndex?: boolean;
+    wrongBurn?: boolean;
+    refundPurpose?: boolean;
     datum?: SDK.CardanoDatum;
   } = {},
 ): AcceptancePayoutInput & {
@@ -297,85 +300,7 @@ export const payoutFixture = (
     orderSuccessors.push(successor);
     orderRef = { txHash: successor.observed.txHash, outputIndex: 1 };
   }
-  const unit = payoutPolicy + (options.wrongEvent ? hash("98") : eventKey);
-  const payoutDatum = Data.to(
-    {
-      l2_value: body.l2_value,
-      l1_address: body.l1_address,
-      l1_datum: body.l1_datum,
-    },
-    SDK.PayoutDatum,
-  );
-  const payout = (assets: Record<string, bigint>) => ({
-    address: payoutAddress,
-    assets: { ...assets, [unit]: 1n },
-    datum: payoutDatum,
-  });
-  const initInput = [orderRef, { txHash: hash("00"), outputIndex: 0 }];
-  const initialize = transaction(
-    initInput,
-    [fee, payout({ lovelace: 2_000_000n })],
-    { [unit]: 1n },
-    [
-      [
-        CML.RedeemerTag.Mint,
-        0,
-        Data.to(
-          {
-            MintPayout: {
-              withdrawal_utxo_out_ref: {
-                transactionId: orderRef.txHash,
-                outputIndex: BigInt(orderRef.outputIndex),
-              },
-              withdrawal_input_index: options.wrongMintIndex ? 0n : 1n,
-              retirement_withdraw_redeemer_index: 0n,
-              hub_ref_input_index: 0n,
-            },
-          },
-          SDK.PayoutMintRedeemer,
-        ),
-      ],
-    ],
-  );
-  const initRef = { txHash: initialize.observed.txHash, outputIndex: 1 };
-  const funds = (
-    previous: AcceptanceOutRef,
-    assets: Record<string, bigint>,
-    wrong = false,
-  ) => {
-    const inputs = [previous, { txHash: hash("00"), outputIndex: 0 }];
-    const value = transaction(inputs, [fee, payout(assets)], {}, [
-      [
-        CML.RedeemerTag.Spend,
-        1,
-        Data.to(
-          {
-            AddFunds: {
-              payout_input_index: 1n,
-              payout_output_index: wrong ? 0n : 1n,
-              reserve_input_index: 0n,
-              reserve_change_output_index: null,
-              reserve_spend_redeemer_index: 0n,
-              payout_spend_redeemer_index: 0n,
-              hub_ref_input_index: 0n,
-            },
-          },
-          SDK.PayoutSpendRedeemer,
-        ),
-      ],
-    ]);
-    return step(value, "fund", 1);
-  };
-  const fund1 = funds(
-    initRef,
-    { lovelace: 4_000_000n },
-    options.wrongFundIndex,
-  );
-  const fund2 = funds(
-    { txHash: fund1.observed.txHash, outputIndex: 1 },
-    target,
-  );
-  const last = { txHash: fund2.observed.txHash, outputIndex: 1 };
+  const orderUnit = withdrawalPolicy + eventKey;
   const paidAssets = {
     ...target,
     ...(options.wrongValue ? { lovelace: target.lovelace - 1n } : {}),
@@ -388,8 +313,9 @@ export const payoutFixture = (
       : typeof datum === "object" && "DatumHash" in datum
         ? { datumHash: datum.DatumHash.hash }
         : {};
-  const conclude = transaction(
-    [last, { txHash: hash("00"), outputIndex: 0 }],
+  // Inputs sorted lexicographically: 00...#0 is index 0, orderRef is index 1.
+  const settlement = transaction(
+    [orderRef, { txHash: hash("00"), outputIndex: 0 }],
     [
       fee,
       {
@@ -398,39 +324,54 @@ export const payoutFixture = (
         ...outputDatum,
       },
     ],
-    { [unit]: -1n },
+    options.wrongBurn ? {} : { [orderUnit]: -1n },
     [
       [
-        CML.RedeemerTag.Spend,
-        1,
-        Data.to(
-          {
-            ConcludeWithdrawal: {
-              payout_input_index: 1n,
-              l1_output_index: 1n,
-              burn_redeemer_index: options.wrongBurnIndex ? 0n : 1n,
-              hub_ref_input_index: 0n,
-            },
-          },
-          SDK.PayoutSpendRedeemer,
-        ),
-      ],
-      [
-        CML.RedeemerTag.Mint,
+        CML.RedeemerTag.Reward,
         0,
         Data.to(
           {
-            BurnPayout: {
-              payout_input_index: 1n,
-              payout_asset_name: eventKey,
-              payout_spend_redeemer_index: 0n,
-              hub_ref_input_index: 0n,
+            hub_reference_index: 0n,
+            action: {
+              SettleWithdrawals: {
+                confirmed_reference_index: 1n,
+                segments: [
+                  {
+                    predecessor_input_index: 0n,
+                    predecessor_output_index: 0n,
+                    removed_input_indices: [
+                      options.wrongOrderInputIndex ? 0n : 1n,
+                    ],
+                  },
+                ],
+                items: [
+                  {
+                    funds_output_index: options.wrongOutputIndex ? 0n : 1n,
+                    settlement_reference_index: 2n,
+                    external_reference_index: null,
+                    membership: {
+                      phas_root: hash("aa"),
+                      count: 1n,
+                      proof: [],
+                    },
+                    purpose: options.refundPurpose
+                      ? {
+                          RefundInvalid: {
+                            validity: "IncorrectWithdrawalSignature",
+                          },
+                        }
+                      : "DirectPayout",
+                  },
+                ],
+              },
             },
           },
-          SDK.PayoutMintRedeemer,
+          SDKUsers.EventHistoryRetirementArgs,
         ),
       ],
     ],
+    [],
+    [withdrawalRetirementHash],
   );
   return {
     record: {
@@ -445,12 +386,7 @@ export const payoutFixture = (
     },
     order,
     orderSuccessors,
-    settlements: [
-      step(initialize, "initialize", 1),
-      fund2,
-      step(conclude, "conclude", 1),
-      fund1,
-    ],
+    settlement,
     ...(options.external ? { externalDatum, externalPublication } : {}),
   };
 };

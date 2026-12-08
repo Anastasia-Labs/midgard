@@ -212,7 +212,7 @@ export const buildRealSettlementValidator = (
 
 export const buildRealReserveValidator = (
   network: Network,
-  contracts: Pick<SDK.MidgardValidators, "hubOracle">,
+  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "eventHistory">,
 ): Effect.Effect<SDK.SpendingValidator & SDK.WithdrawalValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -221,21 +221,5 @@ export const buildRealReserveValidator = (
         SDKDeployment.buildReserveValidator(blueprint, network, contracts),
       catch: (cause) =>
         new Error("Failed to build ReserveValidator", { cause }),
-    });
-  });
-
-export const buildRealPayoutValidator = (
-  network: Network,
-  contracts: Pick<
-    SDK.MidgardValidators,
-    "hubOracle" | "deposit" | "withdrawal" | "eventHistory"
-  >,
-): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
-  Effect.gen(function* () {
-    const blueprint = yield* loadRealBlueprint();
-    return yield* Effect.try({
-      try: () =>
-        SDKDeployment.buildPayoutValidator(blueprint, network, contracts),
-      catch: (cause) => new Error("Failed to build PayoutValidator", { cause }),
     });
   });

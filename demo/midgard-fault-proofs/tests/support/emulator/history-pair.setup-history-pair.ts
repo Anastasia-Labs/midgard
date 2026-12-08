@@ -135,7 +135,6 @@ export const setupHistoryPair = async ({
     withdrawal: applied[1]!.policyId,
     tx_order: hubPolicy,
     settlement: hubPolicy,
-    payout: hubPolicy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -148,7 +147,6 @@ export const setupHistoryPair = async ({
     tx_order_addr: addr,
     settlement_addr: addr,
     reserve_addr: addr,
-    payout_addr: addr,
     reserve_observer: hubPolicy,
   };
   const funding = async () =>

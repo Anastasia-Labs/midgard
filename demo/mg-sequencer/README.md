@@ -96,11 +96,11 @@ It is responsible for:
   time, and skips to the next sweep when refused.
   `deposits_utxos` and `withdrawal_utxos` are retained because settlement proofs
   recompute the whole header's root, including completed siblings of unpaid
-  events. Local consumed/finalized status and a completed settlement job do not
-  prove L1 payout finality: confirmed settlement receipts currently retain no
-  block identity or depth. Bounded event retirement requires durable canonical
-  terminal receipts beyond the manifest recovery depth and whole-header proof
-  material retirement after every event exit and recovery obligation completes.
+  events. Local consumed/finalized status alone does not prove L1 payout
+  finality; the L1 follower's `node_l1_event_retirements` table records
+  canonical L1 retirement depth and tx identity, and bounded event retirement
+  retains whole-header proof material until every event exit and recovery
+  obligation completes beyond confirmation depth.
 - Each sweep reads the state queue from L1 first. If that read fails, the
   sweeper logs `retention_pass_skipped` and deletes no DA payload. Once the last
   successful read is older than `L1_VIEW_FATAL_MS`, the sweeper stops sweeping
@@ -472,44 +472,39 @@ authoritative route graph.
 
 ## Automatic L1 settlement
 
-`listen` starts and supervises settlement in its own worker thread. After a
-Deposit is committed and its settlement proof is available, the worker moves it
-into reserve. Valid finalized Withdrawals progress through payout initialization,
-reserve funding (as many inputs as needed), and payment to the recorded L1
-address and datum. History retirement protection and manifest confirmation depth
-still apply. Invalid withdrawals retain their existing refund flow.
+`listen` starts and supervises a stateless settlement runner in its own worker
+thread. Every tick derives all pending work directly from the L1 follower +
+local mempool overlay (`createPendingRead`) and confirmed event proofs—there are
+no `settlement_jobs`, `settlement_attempts`, or `settlement_owners` Postgres
+tables, and no `IntentJournal` rows for settlement:
 
-Configure `L1_SETTLEMENT_SEED_PHRASE` with a
-funded wallet distinct from the commitment, merge and reference-script wallets.
-Keep both fee funds and a separate ADA-only collateral UTxO in it. Treat it as
-node-owned: do not use it in another process or manually spend its inputs.
-The process devnet funds this role along with the other wallets. No additional
-service or periodic operator command is required.
+- **Priority 1 (never starved):** Finalized withdrawals (`SettleWithdrawals`, up
+  to 20 per atomic tx across mixed valid `DirectPayout` and invalid
+  `RefundInvalid` items), drawing any reserve deficit directly from
+  `reserve_addr` via the withdraw-zero `reserve_observer` (`DirectWithdrawal`).
+  If the reserve lacks required assets, the runner targets only the missing
+  clean deposits (`AbsorbDeposits`); if the reserve is fragmented above the
+  direct-withdrawal input limit or overpacked (`> 2,400 B`), it runs a reactive
+  `ConsolidateReserve` tx.
+- **Priority 2 (idle only):** When zero ready withdrawals exist, the runner
+  batch-absorbs up to 30 homogeneous confirmed deposits per `AbsorbDeposits` tx
+  into one consolidated reserve output (`<= 2,400 B`).
+- **Mempool chaining & dynamic halving:** Up to `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4`
+  settlement transactions may chain in the mempool (counted by verified VKey
+  witnesses for the settlement wallet), and oversized batches halve dynamically
+  against measured Plutus V3 ExUnits and tx byte size.
 
-The worker builds one transaction at a time, uses a two-connection database pool,
-and polls every five seconds. Event finalization enqueues work transactionally;
-idle polling uses indexes rather than scanning completed event history. UPLC
-execution and L1 confirmation waits stay outside L2 admission, commitment and
-merge workers. This isolates the main event loop and wallet inputs; the worker
-still consumes CPU, database and provider capacity on the same host.
+Configure `L1_SETTLEMENT_SEED_PHRASE` with a funded wallet distinct from the
+commitment, merge and reference-script wallets. Keep both fee funds and a
+separate ADA-only collateral UTxO in it. Treat it as node-owned: do not use it
+in another process or manually spend its inputs. The process devnet funds this
+role along with the other wallets.
 
-Signed bytes and fee inputs are persisted before submission. An attempt's L1
-outcome is the intent journal's derived status, never stored before it is final:
-landed at the confirmation depth lets its job take the next phase, a rollback
-below that depth reverts it, and the follower's prune step stores `final` once it
-landed more than k blocks deep. No other body is journaled while an attempt reads
-short of the confirmation depth. Rebuilding requires expiry and synchronized
-chain/indexer evidence; ambiguous submissions stay journaled. Attempts not yet
-final hold the history evidence they need.
-
-`/readyz` includes `settlement` health separately from L2 readiness. The
-`settlement_jobs` table retains retry deadlines and last errors, and
-`settlement_attempts` retains each signed attempt and whether it is final or
-expired. Fund the fee wallet
-when depleted; resolve an unhealthy provider or an ambiguous journal against the
-canonical chain rather than deleting journal rows. Previously completed manual
-settlements without a node receipt require reconciliation; missing UTxOs alone
-are never treated as proof of payment.
+UPLC execution and L1 confirmation stay outside L2 admission, commitment, and
+merge workers. `/readyz` reports `settlement` health (`state`, `detail`,
+`inFlightTxs`, `readyWithdrawals`, `readyDeposits`, `workerFailures`) separately
+from L2 readiness. Any user can also self-settle any finalized withdrawal
+permissionlessly in 1 tx via `midgard-user claim-payout`.
 
 ## Operator Lifecycle
 

@@ -174,14 +174,18 @@ export const withRedeemer = (
   signedCbor: string,
   inputIndex: bigint,
   data: string,
+  tag: CML.RedeemerTag = CML.RedeemerTag.Spend,
 ): string => {
   const tx = Buffer.from(signedCbor, "hex");
   const witnesses = cborMap(tx, cborEntries(tx, 0, 4)?.[1]);
   if (witnesses === undefined)
     throw new Error("Expected complete transaction witnesses");
   const redeemersSpan = cborMapValue(tx, witnesses, 5n);
-  const targeted = (tag: CborSpan | undefined, index: CborSpan | undefined) =>
-    cborUnsigned(tx, tag) === BigInt(CML.RedeemerTag.Spend) &&
+  const targeted = (
+    tagSpan: CborSpan | undefined,
+    index: CborSpan | undefined,
+  ) =>
+    cborUnsigned(tx, tagSpan) === BigInt(tag) &&
     cborUnsigned(tx, index) === inputIndex;
   const replacements: CborSpan[] = [];
   // Both ledger encodings are valid. Replace only the data item, retaining

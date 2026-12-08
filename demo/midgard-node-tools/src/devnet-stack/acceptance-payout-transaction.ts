@@ -77,6 +77,23 @@ export const decodeAcceptanceTransaction = (
         }
       }
     }
+    const withdrawalEntries: { sortKey: string; scriptHash: string }[] = [];
+    const rawWithdrawals = body.withdrawals();
+    if (rawWithdrawals !== undefined) {
+      own(rawWithdrawals);
+      const rewardAddrs = own(rawWithdrawals.keys());
+      for (let i = 0; i < rewardAddrs.len(); i++) {
+        const rewardAddr = own(rewardAddrs.get(i));
+        const sortKey = own(rewardAddr.to_address()).to_hex();
+        const cred = own(rewardAddr.payment());
+        const script = cred.as_script();
+        const scriptHash = script === undefined ? "" : own(script).to_hex();
+        withdrawalEntries.push({ sortKey, scriptHash });
+      }
+      withdrawalEntries.sort((a, b) =>
+        a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0,
+      );
+    }
     const redeemers = new Map<string, string>();
     const add = (tag: CML.RedeemerTag, index: bigint, data: CML.PlutusData) => {
       const key = `${tag}:${index}`;
@@ -117,6 +134,7 @@ export const decodeAcceptanceTransaction = (
       policies: [
         ...new Set(Object.keys(mint).map((unit) => unit.slice(0, 56))),
       ].sort(),
+      withdrawals: withdrawalEntries.map((entry) => entry.scriptHash),
       redeemers,
     };
   } finally {

@@ -1,8 +1,9 @@
 /**
  * `@al-ft/midgard-sdk/core`: the SDK's lowest layer. Shared encodings and
  * helpers, the ledger state and header, operator sets and the scheduler,
- * payouts, the hub oracle, withdrawal checks, and the fault-proof contract
- * identity modules (catalogue, blueprint, native) the protocol builders use.
+ * the reserve observer, the hub oracle, withdrawal checks, and the fault-proof
+ * contract identity modules (catalogue, blueprint, native) the protocol
+ * builders use.
  * It imports no other layer.
  */
 export * from "../active-operators.js";
@@ -55,7 +56,6 @@ export * from "../ledger-constants.js";
 export * from "../ledger-state.js";
 export * from "../linked-list.js";
 export * from "../native-tx-field-access.js";
-export * from "../payout.js";
 export * from "../phas-membership.js";
 export * from "../protocol-parameters.js";
 export * from "../registered-operators.js";

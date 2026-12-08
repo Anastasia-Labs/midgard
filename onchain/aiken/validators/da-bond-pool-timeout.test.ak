@@ -525,7 +525,6 @@ fn hub_reference_input() -> Input {
     withdrawal: foreign_policy,
     tx_order: foreign_policy,
     settlement: foreign_policy,
-    payout: foreign_policy,
     registered_operators_addr: other,
     active_operators_addr: other,
     retired_operators_addr: other,
@@ -538,7 +537,6 @@ fn hub_reference_input() -> Input {
     tx_order_addr: other,
     settlement_addr: other,
     reserve_addr: other,
-    payout_addr: other,
     reserve_observer: foreign_policy,
   }
   Input {

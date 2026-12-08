@@ -65,7 +65,6 @@ export const captureRetainedPlutusIdentityOrigins = async (
     withdrawal: withdrawalPolicy,
     tx_order: orderPolicy,
     settlement: dummy,
-    payout: dummy,
     registered_operators_addr: addressData(dummy),
     active_operators_addr: addressData(dummy),
     retired_operators_addr: addressData(dummy),
@@ -78,7 +77,6 @@ export const captureRetainedPlutusIdentityOrigins = async (
     tx_order_addr: addressData(orderPolicy),
     settlement_addr: addressData(dummy),
     reserve_addr: addressData(dummy),
-    payout_addr: addressData(dummy),
     reserve_observer: dummy,
   };
   const submitted = deriveMidgardForcedTxProofSource(

@@ -11,11 +11,10 @@ import * as WithdrawalsDB from "../database/withdrawals.js";
 // Through the mpf barrel on purpose: tests/settlement-worker-module-graph.test.ts
 // checks that the settlement worker's graph, on this path through
 // mpf/event-window.*, stays off the fault-proofs root barrel.
-import { keyValuePhasProof, MpfError } from "../mpf/index.js";
+import { keyValuePhasRootAndProof, MpfError } from "../mpf/index.js";
 import { Database } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.js";
 import { parseEventId } from "./command-utils.js";
 
 export type EventKind = "deposit" | "withdrawal" | "tx-order";
@@ -204,27 +203,7 @@ const buildSourceMembershipProof = ({
   EventSettlementProofError | MpfError
 > =>
   Effect.gen(function* () {
-    const root = yield* buildAuthenticatedRootFromEncodedEntries(
-      domain,
-      entries,
-    );
-    if (root.root !== expectedRoot) {
-      return yield* Effect.fail(
-        rootProofError(
-          `Recomputed ${label} root does not match settlement datum`,
-          {
-            expected: expectedRoot,
-            actual: root.root,
-            phasRoot: root.phasRoot,
-            count: root.count.toString(),
-          },
-        ),
-      );
-    }
-
-    const matchingEntry = root.entries.find((entry) =>
-      entry.key.equals(targetKey),
-    );
+    const matchingEntry = entries.find((entry) => entry.key.equals(targetKey));
     if (matchingEntry === undefined) {
       return yield* Effect.fail(
         rootProofError(`${label} event is not present in projected root`, {
@@ -233,16 +212,41 @@ const buildSourceMembershipProof = ({
       );
     }
 
-    const proof = yield* keyValuePhasProof(
-      root.entries.map((entry) => entry.key),
-      root.entries.map((entry) => entry.value),
+    const { phasRoot, count, proof } = yield* keyValuePhasRootAndProof(
+      entries.map((entry) => entry.key),
+      entries.map((entry) => entry.value),
       targetKey,
     );
+    const root = yield* SDK.commitCountedRootProgram({
+      domain,
+      phasRoot,
+      count,
+    }).pipe(
+      Effect.mapError((cause) =>
+        MpfError.phasRoot(
+          new Error("Failed to commit authenticated root count", { cause }),
+        ),
+      ),
+    );
+    if (root !== expectedRoot) {
+      return yield* Effect.fail(
+        rootProofError(
+          `Recomputed ${label} root does not match settlement datum`,
+          {
+            expected: expectedRoot,
+            actual: root,
+            phasRoot,
+            count: count.toString(),
+          },
+        ),
+      );
+    }
+
     return {
       domain,
-      root: root.root,
-      phas_root: root.phasRoot,
-      count: root.count,
+      root,
+      phas_root: phasRoot,
+      count,
       key: matchingEntry.key.toString("hex"),
       value: matchingEntry.value.toString("hex"),
       proof,

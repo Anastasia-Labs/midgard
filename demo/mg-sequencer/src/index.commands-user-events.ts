@@ -236,8 +236,10 @@ export const registerUserEventCommands = (program: Command): void => {
     });
 
   program
-    .command("initialize-payout")
-    .description("Initialize payout for a valid confirmed withdrawal event")
+    .command("settle-withdrawal")
+    .description(
+      "Settle a finalized withdrawal directly from reserve (or refund if invalid) in one L1 transaction",
+    )
     .requiredOption(
       "--withdrawal-event-id <hex>",
       "Canonical OutputReference CBOR withdrawal event id",
@@ -245,7 +247,7 @@ export const registerUserEventCommands = (program: Command): void => {
     .action(async (_args, options) => {
       const opts = options.opts();
       const mainEffect = provideDatabaseTxServices(
-        ReservePayoutCommand.initializePayoutProgram({
+        ReservePayoutCommand.settleWithdrawalProgram({
           eventId: opts.withdrawalEventId,
         }).pipe(tapJson()),
       );
@@ -254,41 +256,13 @@ export const registerUserEventCommands = (program: Command): void => {
     });
 
   program
-    .command("add-reserve-funds-to-payout")
-    .description("Move reserve funds into an initialized payout accumulator")
-    .requiredOption(
-      "--withdrawal-event-id <hex>",
-      "Canonical OutputReference CBOR withdrawal event id",
+    .command("consolidate-reserve")
+    .description(
+      "Compact fragmented reserve dust UTxOs or split an over-packed reserve UTxO",
     )
-    .option(
-      "--reserve-out-ref <txHash#outputIndex>",
-      "Reserve UTxO to spend instead of the automatic selection",
-    )
-    .action(async (_args, options) => {
-      const opts = options.opts();
-      const mainEffect = provideDatabaseTxServices(
-        ReservePayoutCommand.addReserveFundsToPayoutProgram({
-          eventId: opts.withdrawalEventId,
-          reserveOutRef: opts.reserveOutRef,
-        }).pipe(tapJson()),
-      );
-
-      runCliEffect(mainEffect);
-    });
-
-  program
-    .command("conclude-payout")
-    .description("Conclude a fully funded payout to the withdrawal target")
-    .requiredOption(
-      "--withdrawal-event-id <hex>",
-      "Canonical OutputReference CBOR withdrawal event id",
-    )
-    .action(async (_args, options) => {
-      const opts = options.opts();
-      const mainEffect = provideDatabaseTxServices(
-        ReservePayoutCommand.concludePayoutProgram({
-          eventId: opts.withdrawalEventId,
-        }).pipe(tapJson()),
+    .action(async () => {
+      const mainEffect = provideOperatorTxServices(
+        ReservePayoutCommand.consolidateReserveProgram.pipe(tapJson()),
       );
 
       runCliEffect(mainEffect);
@@ -328,24 +302,6 @@ export const registerUserEventCommands = (program: Command): void => {
     .action(async () => {
       const mainEffect = provideOperatorTxServices(
         ReserveInspectionCommand.reserveUtxosProgram.pipe(tapJson()),
-      );
-
-      runCliEffect(mainEffect);
-    });
-
-  program
-    .command("payout-status")
-    .description("Print payout accumulator status for a withdrawal event")
-    .requiredOption(
-      "--withdrawal-event-id <hex>",
-      "Canonical OutputReference CBOR withdrawal event id",
-    )
-    .action(async (_args, options) => {
-      const opts = options.opts();
-      const mainEffect = provideDatabaseTxServices(
-        ReserveInspectionCommand.payoutStatusProgram(
-          opts.withdrawalEventId,
-        ).pipe(tapJson()),
       );
 
       runCliEffect(mainEffect);

@@ -22,8 +22,6 @@ export const NODE_INTENT_FAMILIES = [
   "takeover",
   "retire",
   "recover_bond",
-  "reserve_payout",
-  "settlement",
   "reference_publication",
   "reference_sweep",
   "reference_funding",
@@ -35,12 +33,10 @@ export const NODE_INTENT_FAMILIES = [
 
 export type NodeIntentFamily = (typeof NODE_INTENT_FAMILIES)[number];
 
-/** The families whose intent names its content: the header, or the event settled. */
+/** The families whose intent names its content: the header. */
 export const CONTENT_REF_FAMILIES: ReadonlySet<NodeIntentFamily> = new Set([
   "commit",
   "merge",
-  "reserve_payout",
-  "settlement",
 ]);
 
 /**
@@ -113,9 +109,9 @@ export type RecordOutcome =
 
 /**
  * Why a family records: `send` when it sends the bytes itself right after
- * (the submit seam), so the record also takes S6's
- * send decision in its transaction; `record_only` when S6 sends them
- * (settlement). `slotTime` maps an L1 slot to its POSIX ms, for the
+ * (the submit seam), so the record also takes S6's send decision in its
+ * transaction; `record_only` when a caller records bytes without sending
+ * immediately. `slotTime` maps an L1 slot to its POSIX ms, for the
  * node-behind hold.
  */
 export type RecordPurpose =

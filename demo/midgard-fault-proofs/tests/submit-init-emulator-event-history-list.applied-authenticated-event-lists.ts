@@ -169,18 +169,6 @@ describe("applied authenticated event lists", { timeout: 60_000 }, () => {
       false,
       "withdrawal-target",
     ));
-  it("refuses insufficient future payout ADA and reclaims unused data", async () =>
-    journey(
-      "Withdrawal",
-      true,
-      "settle",
-      undefined,
-      true,
-      0,
-      candidateBounds,
-      false,
-      "withdrawal-payout",
-    ));
   it("refuses insufficient future refund ADA and reclaims unused data", async () =>
     journey(
       "Withdrawal",

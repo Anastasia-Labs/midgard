@@ -24,7 +24,6 @@ import { queueTerminalProjection } from "../l1-queue-terminals/projection.js";
 import { landedStateQueueProjection } from "../landed-blocks/prune-floor.js";
 import type { Database } from "./database.js";
 import type { NodeIndexPlan } from "./l1-follower.plan.js";
-import { settlementProjection } from "./settlement.final-hook.js";
 
 /** The plan fields the projections read. */
 export type NodeProjectionPlan = Pick<
@@ -69,9 +68,6 @@ export const nodeFollowerProjections = (
     queueTerminalProjection(plan.stateQueue),
     operatorSetProjection(plan.operatorSet, () => activity.record),
     forcedOrderProjection(plan.forcedOrders),
-    // Stores a settlement attempt's `final` in the prune step that prunes
-    // its journal entry.
-    settlementProjection,
     intentJournalProjection,
   ];
   return {

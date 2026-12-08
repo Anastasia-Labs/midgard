@@ -1,52 +1,48 @@
 ---
-title: "Reserve & Payout"
-description: "Operating the protocol reserve and running withdrawal payouts."
+title: "Reserve & Settlement"
+description: "Operating the protocol reserve and settling withdrawals directly on L1."
 ---
 
-The reserve holds protocol funds. A payout moves funds out of the reserve to settle a
-valid withdrawal on L1. These operator commands drive the flow that the
-[`reserve` and `payout` validators](/docs/onchain/consensus-validators) enforce on-chain.
+The reserve holds protocol funds on Cardano L1. Confirmed deposits are absorbed into the
+reserve (`AbsorbDeposits`), and finalized withdrawals settle directly in a single atomic L1
+transaction (`SettleWithdrawals`) under the withdraw-zero
+[`reserve` observer validator](/docs/onchain/consensus-validators).
 
-Reserve payout matters when a user has submitted a withdrawal order, the order has been
-classified valid, and its event has settled. Funds move from the L1 reserve
-through a payout accumulator to the user. Initialization and funding are also
-L1 transactions; conclusion is the final transfer to the payout target.
+Valid finalized withdrawals pay directly from the withdrawal order + reserve inputs to the
+recorded L1 beneficiary address and datum (no intermediate payout accumulator UTxO). Invalid
+withdrawals refund their locked order ADA directly to the recorded refund address and datum.
 
-The node's `settlement` fiber runs these steps itself: for each settled event it
-absorbs a deposit into the reserve, or initializes, funds and concludes a
-withdrawal's payout, one transaction at a time from its settlement wallet. The
-commands below run the same steps by hand.
+The node's stateless `settlement` worker thread runs these steps automatically from the L1
+follower + mempool overlay (`MAX_IN_FLIGHT_SETTLEMENT_TXS = 4`), prioritizing withdrawals
+over batched deposit absorption and running reactive reserve compaction (`ConsolidateReserve`)
+when needed. Any user can also self-settle any finalized withdrawal permissionlessly in 1 tx
+via `midgard-user claim-payout`.
 
-<Callout type="error" title="A concluded payout cannot be reversed">
-  `conclude-payout` settles on L1. There is no undo. Confirm the withdrawal
-  order, the payout's target, and the reserve balance before concluding.
+<Callout type="error" title="Direct settlement cannot be reversed">
+  `settle-withdrawal` settles directly to the recorded L1 address and datum. There is no undo.
+  Confirm the withdrawal order, settlement proof, and reserve balance before running manually.
 </Callout>
 
 ## Commands
 
-Run the mutation commands in order, waiting for their L1 confirmation. Inspect
-status between steps; reserve funding may require multiple contributing UTxOs.
-The initializer requires a valid withdrawal settlement proof, and conclusion
-requires the accumulator to cover the target value.
-
-| Command                       | Effect                                                                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `reserve-utxos`               | Reads the reserve UTxOs. Read-only, safe to run at any time.                                                                      |
-| `initialize-payout`           | Consumes the settled valid withdrawal order and moves its value into a payout accumulator; reserve funding may still be required. |
-| `add-reserve-funds-to-payout` | Spends reserve funds into the payout. Value leaves the reserve here.                                                              |
-| `conclude-payout`             | Settles the payout on L1 and completes the withdrawal. Irreversible.                                                              |
-| `payout-status`               | Reports where a payout is in the sequence above. Read-only.                                                                       |
+| Command                               | Effect                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `reserve-utxos`                       | Reads the reserve UTxOs. Read-only, safe to run at any time.                                                                         |
+| `absorb-confirmed-deposit-to-reserve` | Consumes a confirmed deposit order and absorbs its funds into the L1 reserve.                                                        |
+| `settle-withdrawal`                   | Retires a finalized withdrawal order and settles directly to the beneficiary (drawing any deficit from reserve) or refunds if invalid.|
+| `consolidate-reserve`                 | Compacts fragmented reserve UTxOs (`N -> 1`) or splits an overpacked (`> 2,400 B`) reserve UTxO (`1 -> 2`). Permissionless.          |
+| `midgard-user claim-payout`           | Permissionless user CLI: absorbs missing deposits, compacts reserve if needed, and settles a finalized withdrawal directly in 1 tx.  |
 
 <Mermaid
   chart={`flowchart LR
-  W0["settled valid withdrawal"] --> I["initialize-payout"]
-  I --> A["add-reserve-funds-to-payout"]
-  R["L1 reserve"] --> A
-  A --> C["conclude-payout"]
-  C --> W["withdrawal settled"]`}
+  D["confirmed deposits"] --> AD["AbsorbDeposits (up to 30/tx)"]
+  AD --> R["L1 reserve"]
+  W0["finalized withdrawals"] --> SW["SettleWithdrawals (up to 20/tx)"]
+  R -->|DirectWithdrawal deficit| SW
+  SW --> W["beneficiaries / refunds"]`}
 />
 
 ## Related
 
-- SDK builders: [`midgard-sdk` reserve &amp; payout](/docs/sdk/midgard-sdk/reserve-and-payout)
+- SDK builders: [`midgard-sdk` reserve &amp; settlement](/docs/sdk/midgard-sdk/reserve-and-payout)
 - [CLI Reference](/docs/operators/node/cli-reference)

@@ -199,6 +199,9 @@ deadline:
   Point the node at the deployment's network, or deploy for this one.
 - `availability_reward_account_unregistered` (a `failedReason`): an
   availability-challenge reward account is not registered. Register it.
+- `reserve_observer_reward_account_unregistered` (a `failedReason`): the
+  `reserve_observer` withdraw-zero reward account is not registered. Register
+  it before starting the node.
 - `da_provider_assertions_unavailable`: the DA provider assertions read
   failed on the L1 provider. Check the L1 node.
 - `da_capability_quorum_pending`: too few DA committee peers answered
@@ -267,15 +270,6 @@ Core checks (`src/commands/readiness.ts`, the readiness handler):
 - `settlement_worker_failing:<count>:<error>`: the settlement worker died
   `<count>` times in a row for over two minutes. Read the named error; a
   provider or Postgres outage reports its own reason first.
-- `settlement_jobs_stuck:<count>:<kind>:<event>:<phase>:<error>` (a
-  detail): that many settlement jobs have failed
-  `SETTLEMENT_JOB_FAILURE_CAP` times in a row; the earliest due is named
-  with its last error. Payouts wait; admission and
-  blocks do not. Read the named job's `last_error`.
-- `settlement_reconcile_stuck:<tx_hash>:<error>` (a detail): the reconcile
-  of the named settlement attempt has failed `SETTLEMENT_JOB_FAILURE_CAP`
-  times in a row, and no new
-  settlement work starts until it resolves. Read the named error.
 - `da_publication_conflict:<n>`: a DA committee member answered `conflict`
   for a retained payload this node owes. Read `last_error` on the
   `da_payload_publications` rows with status `conflict`.

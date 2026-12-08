@@ -7,8 +7,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  reserveFundingRejection,
-  selectReserveFundingInput,
+  planReserveConsolidation,
+  reserveInputShapeRejection,
+  reserveValueCborBytes,
+  selectReserveFundingInputs,
 } from "../src/reserve-payout/reserve-inputs.js";
 
 const COINS_PER_UTXO_BYTE = 4_310n;
@@ -22,9 +24,10 @@ const reserveUtxo = (
   txHashByte: string,
   assets: Assets,
   extra: Partial<UTxO> = {},
+  outputIndex = 0,
 ): UTxO => ({
   txHash: txHashByte.repeat(32),
-  outputIndex: 0,
+  outputIndex,
   address: RESERVE_ADDRESS,
   assets,
   ...extra,
@@ -33,83 +36,113 @@ const reserveUtxo = (
 const minChangeLovelace = (assets: Assets): bigint =>
   calculateMinLovelaceFromUTxO(COINS_PER_UTXO_BYTE, reserveUtxo("00", assets));
 
-describe("reserve funding input selection", () => {
+describe("multi-UTxO reserve funding input selection & consolidation", () => {
   const needed: Assets = { lovelace: 4_000_000n };
 
   it.each([
-    ["an inline datum", { datum: "d87980" }, "carries an inline datum"],
-    ["a datum hash", { datumHash: "ef".repeat(32) }, "carries a datum hash"],
-    [
-      "a reference script",
-      { scriptRef: { type: "PlutusV3", script: "5900" } },
-      "carries a reference script",
-    ],
-  ] as const)(
-    "refuses a reserve UTxO with %s, which the validators never spend",
-    (_label, extra, reason) => {
-      const planted = reserveUtxo("11", { lovelace: 20_000_000n }, extra);
-      expect(
-        reserveFundingRejection(planted, needed, COINS_PER_UTXO_BYTE),
-      ).toBe(reason);
-      expect(
-        selectReserveFundingInput([planted], needed, COINS_PER_UTXO_BYTE),
-      ).toBeUndefined();
-    },
-  );
-
-  it("refuses a reserve UTxO that holds none of the still-needed units", () => {
+    ["an inline datum", { datum: "d87980" }],
+    ["a datum hash", { datumHash: "ef".repeat(32) }],
+    ["a reference script", { scriptRef: { type: "PlutusV3", script: "5900" } }],
+  ] as const)("skips reserve UTxOs carrying %s", (_label, extra) => {
+    const planted = reserveUtxo("11", { lovelace: 20_000_000n }, extra);
+    expect(reserveInputShapeRejection(planted)).toBeDefined();
     expect(
-      reserveFundingRejection(
-        reserveUtxo("11", { lovelace: 5_000_000n, [TOKEN]: 3n }),
-        { [TOKEN]: 0n, [`${"cd".repeat(28)}02`]: 1n },
-        COINS_PER_UTXO_BYTE,
-      ),
-    ).toBe("contributes no still-needed payout asset");
+      selectReserveFundingInputs([planted], needed, COINS_PER_UTXO_BYTE),
+    ).toEqual({
+      ok: false,
+      reason: "insufficient_assets",
+      missingAssets: { lovelace: 4_000_000n },
+    });
   });
 
-  it("refuses reserve change below the minimum UTxO lovelace, at the exact boundary", () => {
-    const minimum = minChangeLovelace({ lovelace: 1_000_000n });
-    const at = reserveUtxo("11", { lovelace: 4_000_000n + minimum });
-    const below = reserveUtxo("22", { lovelace: 4_000_000n + minimum - 1n });
-    expect(reserveFundingRejection(at, needed, COINS_PER_UTXO_BYTE)).toBe(
-      undefined,
+  it("handles dust 0.5 ADA change via extra UTxO or fee-wallet top-up (no min-ADA deadlock)", () => {
+    const dust = reserveUtxo("11", { lovelace: 4_500_000n });
+    const solo = selectReserveFundingInputs(
+      [dust],
+      needed,
+      COINS_PER_UTXO_BYTE,
     );
-    expect(reserveFundingRejection(below, needed, COINS_PER_UTXO_BYTE)).toBe(
-      "leaves reserve change below the minimum UTxO lovelace",
+    expect(solo.ok).toBe(true);
+    if (solo.ok) {
+      expect(solo.inputs).toEqual([dust]);
+      const expectedMin = minChangeLovelace({ lovelace: 500_000n });
+      expect(solo.changeOutputs).toEqual([{ lovelace: expectedMin }]);
+      expect(solo.topUpLovelace).toBe(expectedMin - 500_000n);
+    }
+
+    // With a second clean ADA UTxO available, adds it instead of requiring top-up.
+    const helper = reserveUtxo("22", { lovelace: 3_000_000n });
+    const paired = selectReserveFundingInputs(
+      [dust, helper],
+      needed,
+      COINS_PER_UTXO_BYTE,
     );
-    // Taking all lovelace leaves token-only change, which no output can hold.
-    expect(
-      reserveFundingRejection(
-        reserveUtxo("33", { lovelace: 3_000_000n, [TOKEN]: 1n }),
-        needed,
-        COINS_PER_UTXO_BYTE,
-      ),
-    ).toBe("leaves reserve change below the minimum UTxO lovelace");
-    // Exhausting the UTxO entirely leaves no change output at all.
-    expect(
-      reserveFundingRejection(
-        reserveUtxo("44", { lovelace: 3_000_000n }),
-        needed,
-        COINS_PER_UTXO_BYTE,
-      ),
-    ).toBe(undefined);
+    expect(paired.ok).toBe(true);
+    if (paired.ok) {
+      expect(paired.inputs).toEqual([dust, helper]);
+      expect(paired.changeOutputs).toEqual([{ lovelace: 3_500_000n }]);
+      expect(paired.topUpLovelace).toBe(0n);
+    }
   });
 
-  it("skips a larger planted datum UTxO and prefers the largest fundable contribution", () => {
-    const planted = reserveUtxo(
-      "00",
+  it("selects largest-contributing multi-asset inputs and flags consolidation above 24 inputs", () => {
+    const smalls = Array.from({ length: 26 }, (_, i) =>
+      reserveUtxo("33", { lovelace: 2_000_000n }, {}, i),
+    );
+    const fragmented = selectReserveFundingInputs(
+      smalls,
       { lovelace: 50_000_000n },
-      { datum: "d87980" },
+      COINS_PER_UTXO_BYTE,
     );
-    const small = reserveUtxo("11", { lovelace: 2_000_000n });
-    const large = reserveUtxo("22", { lovelace: 9_000_000n });
-    const tie = reserveUtxo("33", { lovelace: 9_000_000n });
-    expect(
-      selectReserveFundingInput(
-        [planted, small, tie, large],
-        needed,
-        COINS_PER_UTXO_BYTE,
-      ),
-    ).toBe(large);
+    expect(fragmented).toEqual({
+      ok: false,
+      reason: "needs_consolidation",
+      availableCount: 26,
+      selectedCount: 25,
+    });
+
+    const plan = planReserveConsolidation(smalls, COINS_PER_UTXO_BYTE);
+    expect(plan?.kind).toBe("compact");
+    if (plan?.kind === "compact") {
+      expect(plan.inputs).toHaveLength(26);
+      expect(plan.outputs).toEqual([{ lovelace: 52_000_000n }]);
+      expect(plan.topUpLovelace).toBe(0n);
+    }
+  });
+
+  it("plans a strict 1 -> 2 split for an over-packed (> 2,400 B) multi-asset reserve UTxO", () => {
+    const packedAssets: Record<string, bigint> = { lovelace: 20_000_000n };
+    for (let i = 0; i < 200; i++) {
+      packedAssets[
+        `${"cd".repeat(28)}746f6b656e5f${i.toString(16).padStart(8, "0")}`
+      ] = 10n;
+    }
+    const overpacked = reserveUtxo("44", packedAssets as Assets);
+    const inBytes = reserveValueCborBytes(overpacked.assets);
+    expect(inBytes).toBeGreaterThan(2_400);
+    const plan = planReserveConsolidation([overpacked], COINS_PER_UTXO_BYTE);
+    expect(plan?.kind).toBe("split_overpacked");
+    if (plan?.kind === "split_overpacked") {
+      expect(plan.inputs).toEqual([overpacked]);
+      expect(reserveValueCborBytes(plan.outputs[0])).toBeLessThan(inBytes);
+      expect(reserveValueCborBytes(plan.outputs[1])).toBeLessThan(inBytes);
+    }
+  });
+
+  it("prefers token-holding reserve UTxOs when deficit includes native assets", () => {
+    const adaOnly = reserveUtxo("11", { lovelace: 50_000_000n });
+    const withTok = reserveUtxo("22", { lovelace: 5_000_000n, [TOKEN]: 10n });
+    const result = selectReserveFundingInputs(
+      [adaOnly, withTok],
+      { lovelace: 2_000_000n, [TOKEN]: 6n },
+      COINS_PER_UTXO_BYTE,
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.inputs).toEqual([withTok]);
+      expect(result.changeOutputs).toEqual([
+        { lovelace: 3_000_000n, [TOKEN]: 4n },
+      ]);
+    }
   });
 });

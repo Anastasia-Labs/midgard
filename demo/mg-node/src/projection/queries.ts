@@ -6,6 +6,12 @@ import type {
   ReplicaTrackedTip,
 } from "@al-ft/midgard-replica";
 
+import {
+  queryBlockDepositEntryRows,
+  queryBlockWithdrawalEntryRows,
+  queryDepositProjectionRow,
+  queryWithdrawalProjectionRow,
+} from "./event-proofs.js";
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
 import {
   decodeOutRefList,
@@ -15,10 +21,12 @@ import {
   type LiveUtxoRow,
 } from "./schema.js";
 import {
+  type BlockEventEntryRow,
   type LandedBlockRow,
   type ProjectedDepositRow,
   type ProjectedTxInclusion,
   type ProjectedTxStatusRow,
+  type ProjectedWithdrawalRow,
   type ProjectionTip,
   type RetainedDaPayloadMeta,
   type RetainedDaPayloadRow,
@@ -419,19 +427,20 @@ export class MgNodeProjectionQueries {
     return result;
   }
 
-  queryDepositProjection(eventId: Buffer): ProjectedDepositRow | undefined {
-    const row = this.stmts.selectDepositByEventId.get(eventId) as
-      | { header_hash: Uint8Array; head_level: string }
-      | undefined;
-    return row === undefined
-      ? undefined
-      : {
-          headerHashHex: toBuffer(row.header_hash).toString("hex"),
-          headLevel: isReplicaHeadLevel(row.head_level)
-            ? row.head_level
-            : "landed",
-        };
-  }
+  queryDepositProjection = (eventId: Buffer): ProjectedDepositRow | undefined =>
+    queryDepositProjectionRow(this.stmts, eventId);
+  queryBlockDepositEntries = (
+    headerHash: Buffer,
+  ): readonly BlockEventEntryRow[] =>
+    queryBlockDepositEntryRows(this.stmts, headerHash);
+  queryWithdrawalProjection = (
+    eventId: Buffer,
+  ): ProjectedWithdrawalRow | undefined =>
+    queryWithdrawalProjectionRow(this.stmts, eventId);
+  queryBlockWithdrawalEntries = (
+    headerHash: Buffer,
+  ): readonly BlockEventEntryRow[] =>
+    queryBlockWithdrawalEntryRows(this.stmts, headerHash);
 
   queryAddressHistory(
     input: Readonly<{
@@ -475,12 +484,11 @@ export class MgNodeProjectionQueries {
     const row = this.stmts.selectRetainedPayloadMeta.get(headerHash) as
       | { payload_sha256: Uint8Array; payload_bytes: number }
       | undefined;
-    return row === undefined
-      ? undefined
-      : {
-          payloadSha256: toBuffer(row.payload_sha256),
-          payloadBytes: Number(row.payload_bytes),
-        };
+    if (row === undefined) return undefined;
+    return {
+      payloadSha256: toBuffer(row.payload_sha256),
+      payloadBytes: Number(row.payload_bytes),
+    };
   }
 
   queryRetainedDaPayloadSha256(headerHash: Buffer): Buffer | undefined {

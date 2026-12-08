@@ -122,7 +122,7 @@ const admitAndRetire = async (
   const [admitted] = await chain.forward([
     admissionTx(order, chain.chain.nonce()),
   ]);
-  const reason = kind === "deposit" ? "absorbed" : "payout_initialized";
+  const reason = kind === "deposit" ? "absorbed" : "settled";
   await chain.forward([
     retirementTx(
       order,

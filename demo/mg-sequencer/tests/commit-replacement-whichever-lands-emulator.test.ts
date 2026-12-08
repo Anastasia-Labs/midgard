@@ -50,12 +50,7 @@ const open = async () => {
 };
 
 const intent = (label: string, plan: IntentPlan) =>
-  journaledIntent(
-    "reserve_payout",
-    `reserve_payout:${label}:add_funds`,
-    plan,
-    Buffer.alloc(36, label.length),
-  );
+  journaledIntent("dispute_defense", `dispute_defense:${label}`, plan);
 
 const spent = (cbor: string) =>
   decodeTransaction(Buffer.from(cbor, "hex")).inputs.map(

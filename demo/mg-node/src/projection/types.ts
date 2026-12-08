@@ -39,6 +39,20 @@ export type ProjectedTxStatusRow = Readonly<{
 export type ProjectedDepositRow = Readonly<{
   headerHashHex: string;
   headLevel: ReplicaHeadLevel;
+  depositsRootHex: string;
+  depositInfoCborHex: string;
+}>;
+
+export type ProjectedWithdrawalRow = Readonly<{
+  headerHashHex: string;
+  headLevel: ReplicaHeadLevel;
+  withdrawalsRootHex: string;
+  withdrawalInfoCborHex: string;
+}>;
+
+export type BlockEventEntryRow = Readonly<{
+  eventId: Buffer;
+  infoCbor: Buffer;
 }>;
 
 export type RetainedDaPayloadRow = Readonly<{

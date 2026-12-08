@@ -4,9 +4,7 @@
  *
  * - merge: the header it names is the queue's head, and it spends the head
  *   and the root;
- * - attestation: the header it names is landed;
- * - payout absorb/initialize: the event it names is listed and not
- *   retired; fund/conclude: every input is still a live fact.
+ * - dispute_defense: every input is still a live fact.
  *
  * The commit predicate is in `l1-follower-intent-predicates-commit.test.ts`,
  * the operator-set transitions in
@@ -17,7 +15,6 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { eventIdOf, listEvent } from "./helpers/intent-predicates-commit.js";
 import { openPredicateScenario } from "./helpers/intent-predicates-scenario.js";
 import {
   loadOperatorSetChainFixture,
@@ -62,45 +59,17 @@ describe("the node's family predicates over the follower's projections", () => {
     expect(await s.verdict(headOnly)).toBe(false);
   });
 
-  it("payout absorb/initialize: wanted while the event is listed and not retired", async () => {
+  it("dispute_defense: wanted while every input is live", async () => {
     const s = await open();
-    const deposit = eventIdOf(0x51);
-    const withdrawal = eventIdOf(0x52);
-    const absorb = await s.record(
-      "settlement",
-      `settlement:deposit:${deposit.toString("hex")}:absorb`,
+    const defense = await s.record(
+      "dispute_defense",
+      "dispute_defense:case:step",
       s.spend([s.spare(0)]),
-      deposit,
+      null,
     );
-    const initialize = await s.record(
-      "reserve_payout",
-      `reserve_payout:${withdrawal.toString("hex")}:initialize`,
-      s.spend([s.spare(1)]),
-      withdrawal,
-    );
-    expect(await s.verdict(absorb)).toBe(false);
-    expect(await s.verdict(initialize)).toBe(false);
-    await listEvent(s, "deposit", deposit, 1);
-    await listEvent(s, "withdrawal", withdrawal, 1);
-    expect(await s.verdict(absorb)).toBe(true);
-    expect(await s.verdict(initialize)).toBe(true);
-    await s.sql("UPDATE node_l1_events SET retired_slot = 0");
-    expect(await s.verdict(absorb)).toBe(false);
-    expect(await s.verdict(initialize)).toBe(false);
-  });
-
-  it("payout fund/conclude: wanted while every input is live", async () => {
-    const s = await open();
-    const eventId = eventIdOf(0x53);
-    const conclude = await s.record(
-      "settlement",
-      `settlement:withdrawal:${eventId.toString("hex")}:conclude`,
-      s.spend([s.spare(0)]),
-      eventId,
-    );
-    expect(await s.verdict(conclude)).toBe(true);
-    // Another transaction spends the payout input.
+    expect(await s.verdict(defense)).toBe(true);
+    // Another transaction spends the defense input.
     await s.driver.forward([s.spend([s.spare(0)], { nonce: s.nonce() })]);
-    expect(await s.verdict(conclude)).toBe(false);
+    expect(await s.verdict(defense)).toBe(false);
   });
 });

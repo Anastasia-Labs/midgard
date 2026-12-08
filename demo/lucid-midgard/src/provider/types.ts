@@ -77,6 +77,39 @@ export type MidgardEvaluateTxOptions = Readonly<{
   head?: MidgardHeadLevel;
 }>;
 
+export type MidgardEventMembershipProof = Readonly<{
+  phasRoot: string;
+  count: bigint;
+  proofCbor: string;
+}>;
+
+export type MidgardWithdrawalStatus = Readonly<{
+  eventId: string;
+  status: "awaiting" | "projected" | "settled" | "refunded";
+  cardanoTxHash: string | null;
+  inclusionTime: string | null;
+  retiredReason: "settled" | "refunded" | null;
+  headerHash: string | null;
+  withdrawalsRoot: string | null;
+  headLevel?: MidgardHeadLevel;
+  withdrawalInfoCbor: string | null;
+  validity: string | null;
+  validityCbor: string | null;
+  membership: MidgardEventMembershipProof | null;
+}>;
+
+export type MidgardDepositStatus = Readonly<{
+  eventId: string;
+  eventInfo: string | null;
+  status: "awaiting" | "projected" | "consumed";
+  cardanoTxHash: string | null;
+  inclusionTime: string | null;
+  projectedHeaderHash: string | null;
+  depositsRoot: string | null;
+  headLevel?: MidgardHeadLevel;
+  membership: MidgardEventMembershipProof | null;
+}>;
+
 export type MidgardProvider = {
   getUtxos(address: Address): Promise<readonly MidgardUtxo[]>;
   getUtxoByOutRef(outRef: OutRef): Promise<MidgardUtxo | undefined>;
@@ -102,6 +135,12 @@ export type MidgardProvider = {
   ): Promise<readonly MidgardRedeemerBudget[]>;
   getTxStatus(txId: TxHash): Promise<TxStatus>;
   getTxStatuses?(txIds: readonly TxHash[]): Promise<readonly TxStatus[]>;
+  getWithdrawalStatus?(
+    eventIdHex: string,
+  ): Promise<MidgardWithdrawalStatus | undefined>;
+  getDepositStatus?(
+    eventIdHex: string,
+  ): Promise<MidgardDepositStatus | undefined>;
   diagnostics(): ProviderDiagnostics;
 };
 

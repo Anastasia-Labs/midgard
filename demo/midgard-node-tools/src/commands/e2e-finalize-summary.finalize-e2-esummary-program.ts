@@ -47,8 +47,8 @@ export const finalizeE2ESummaryProgram = (
       readStackRun(expectation, (eventId) =>
         runPromise(
           withdrawalOnL1(
-            expectation.hubOraclePolicyId,
-            options.stackRun.payoutPolicyId,
+            options.stackRun.depositPolicyId,
+            options.stackRun.withdrawalPolicyId,
             eventId,
           ),
         ),
@@ -61,8 +61,8 @@ export const finalizeE2ESummaryProgram = (
           )
         : undefined;
     const stackDatabase = yield* collectStackDatabase(
-      expectation.hubOraclePolicyId,
-      options.stackRun.payoutPolicyId,
+      options.stackRun.depositPolicyId,
+      options.stackRun.withdrawalPolicyId,
       stackSettlementTargets(stackRun.journal, expectation.cycles),
     );
     const runId = stackRun.journal?.runId ?? `e2e-run-${timestampForPath()}`;

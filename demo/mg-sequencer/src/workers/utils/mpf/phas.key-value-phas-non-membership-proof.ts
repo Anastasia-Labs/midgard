@@ -118,11 +118,20 @@ export const keyValuePhasRoot = (
     Effect.map((result) => result.root),
   );
 
-export const keyValuePhasProof = (
+export const keyValuePhasRootAndProof = (
   keys: readonly Buffer[],
   values: readonly Buffer[],
   key: Buffer,
-): Effect.Effect<SDK.Proof, MpfError, never> =>
+): Effect.Effect<
+  Readonly<{
+    phasRoot: string;
+    count: bigint;
+    entries: readonly KeyValuePhasEntry[];
+    proof: SDK.Proof;
+  }>,
+  MpfError,
+  never
+> =>
   Effect.gen(function* () {
     const entries = yield* canonicalizeKeyValuePhasEntries(keys, values);
     if (entries.length === 0) {
@@ -147,7 +156,7 @@ export const keyValuePhasProof = (
         ),
       );
     }
-    return yield* Effect.try({
+    const decodedProof = yield* Effect.try({
       try: () =>
         LucidData.from(
           proof.cbor.toString("hex"),
@@ -155,7 +164,22 @@ export const keyValuePhasProof = (
         ) as SDK.Proof,
       catch: (e) => MpfError.phasRoot(e),
     });
+    return {
+      phasRoot: root,
+      count: BigInt(entries.length),
+      entries,
+      proof: decodedProof,
+    };
   });
+
+export const keyValuePhasProof = (
+  keys: readonly Buffer[],
+  values: readonly Buffer[],
+  key: Buffer,
+): Effect.Effect<SDK.Proof, MpfError, never> =>
+  keyValuePhasRootAndProof(keys, values, key).pipe(
+    Effect.map((result) => result.proof),
+  );
 
 export const NON_MEMBERSHIP_DUMMY_VALUE = Buffer.alloc(0);
 

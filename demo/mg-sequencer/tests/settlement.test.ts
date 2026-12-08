@@ -1,60 +1,106 @@
+import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
+import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
+  type Assets,
   CML,
+  credentialToAddress,
   generateSeedPhrase,
+  type TxSignBuilder,
+  type UTxO,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { SettlementAttempt } from "../src/database/settlement.js";
 import {
-  canExpireSettlementAttempt,
-  inspectSettlementAttempt,
-  settlementNextPhase,
+  planNextSettlementAction,
+  type ReadyWithdrawalCandidate,
+} from "../src/services/settlement.planner.js";
+import {
+  buildWithDynamicHalving,
+  countOwnInFlightSettlementTxs,
+  settlementTick,
+  type SettlementTickEnv,
+} from "../src/services/settlement.scheduler.js";
+import {
+  SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
+  SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
+  SETTLEMENT_TX_MEM_LIMIT,
+  SETTLEMENT_TX_SIZE_LIMIT_BYTES,
   settlementWalletAddress,
-} from "../src/services/settlement.reconcile-attempt.js";
-import { settlementLevel } from "../src/services/settlement.status.js";
+} from "../src/services/settlement.types.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
 
-// These tests pin the new scheduler's replay boundary, which the synchronous
-// reserve/payout builder tests do not exercise.
-describe("automatic settlement recovery", () => {
-  const expired = {
-    status: "not_found",
-    validToSlot: 120,
-    beforeSlot: 121,
-    afterSlot: 121,
-    beforeHash: "aa",
-    afterHash: "aa",
-    allInputsUnspent: true,
-  };
-  it.each([
-    { ...expired, status: "pending" },
-    { ...expired, status: "failed" },
-    { ...expired, status: "confirmed" },
-    { ...expired, beforeSlot: 119, afterSlot: 119 },
-    { ...expired, afterSlot: 122 },
-    { ...expired, afterHash: "bb" },
-    { ...expired, allInputsUnspent: false },
-  ])("does not replace an ambiguous body: %j", (input) => {
-    expect(canExpireSettlementAttempt(input)).toBe(false);
+const COINS_PER_BYTE = 4_310n;
+const TEST_RESERVE_ADDR = credentialToAddress("Preprod", {
+  type: "Script",
+  hash: "ab".repeat(28),
+});
+
+const mkReserve = (index: number, assets: Assets): UTxO => ({
+  txHash: "aa".repeat(32),
+  outputIndex: index,
+  address: TEST_RESERVE_ADDR,
+  assets,
+});
+
+const mkDeposit = (
+  index: number,
+  originalAssets: Assets,
+): SDKUsers.DepositUTxO =>
+  ({
+    kind: "Deposit",
+    assetName: index.toString(16).padStart(64, "0"),
+    idCbor: Buffer.from(index.toString(16).padStart(64, "0"), "hex"),
+    originalAssets,
+    facts: { inclusion_time: BigInt(1_000 + index) },
+  }) as unknown as SDKUsers.DepositUTxO;
+
+const plan = (args: Partial<Parameters<typeof planNextSettlementAction>[0]>) =>
+  planNextSettlementAction({
+    readyWithdrawals: [],
+    liveReadyDeposits: [],
+    reserveUtxos: [],
+    coinsPerUtxoByte: COINS_PER_BYTE,
+    ...args,
   });
-  it("permits rebuilding only after expiry with a stable indexed tip and unspent fee inputs", () => {
-    expect(canExpireSettlementAttempt(expired)).toBe(true);
-    expect(
-      canExpireSettlementAttempt({
-        ...expired,
-        beforeSlot: 120,
-        afterSlot: 120,
-      }),
-    ).toBe(true);
-  });
-  it("does not treat initialization or reserve funding as a completed withdrawal", () => {
-    expect(settlementNextPhase("initialize")).toBe("fund");
-    expect(settlementNextPhase("fund")).toBe("fund");
-    expect(settlementNextPhase("conclude")).toBe("complete");
-    expect(settlementNextPhase("absorb")).toBe("complete");
-  });
-  it("isolates the fee wallet from all existing operational wallets", () => {
+
+const mkWithdrawal = (
+  index: number,
+  options: {
+    readonly kind?: "direct_payout" | "refund_invalid";
+    readonly deficit?: Assets;
+    readonly inclusionTime?: bigint;
+  } = {},
+): ReadyWithdrawalCandidate => ({
+  withdrawal: {
+    kind: "Withdrawal",
+    assetName: index.toString(16).padStart(64, "b"),
+    idCbor: Buffer.from(index.toString(16).padStart(64, "b"), "hex"),
+    originalAssets: { lovelace: 2_000_000n },
+    facts: { inclusion_time: options.inclusionTime ?? BigInt(2_000 + index) },
+  } as unknown as SDKUsers.WithdrawalUTxO,
+  kind: options.kind ?? "direct_payout",
+  ...(options.kind === "refund_invalid"
+    ? { validityOverride: "IncorrectWithdrawalSignature" as const }
+    : {}),
+  settlementRefInput: mkReserve(999, { lovelace: 2_000_000n }),
+  membershipProof: {
+    domain: "withdrawals",
+    root: "00".repeat(32),
+    phas_root: "00".repeat(32),
+    count: 1n,
+    key: "00",
+    value: "00",
+    proof: [],
+  } as unknown as SDKCore.RawRootMembershipProof,
+  deficit: options.deficit ?? { lovelace: 5_000_000n },
+});
+
+describe("stateless settlement wallet isolation & planner", () => {
+  it("isolates the settlement fee wallet from all existing operational wallets", () => {
     const main = generateSeedPhrase(),
       merge = generateSeedPhrase(),
       refs = generateSeedPhrase(),
@@ -77,77 +123,369 @@ describe("automatic settlement recovery", () => {
       settlementWalletAddress({ ...config, L1_SETTLEMENT_SEED_PHRASE: "" }),
     ).toThrow("requires a funded");
   });
-  it("reads an attempt confirmed only once it landed cd deep, and final only past k", () => {
-    const depths = { confirmationDepth: 3, securityParameter: 10 };
-    const landed = (depth: number) =>
-      ({ kind: "landed", slot: 100, height: 50, depth }) as const;
-    expect(settlementLevel(landed(1), depths)).toBe("open");
-    expect(settlementLevel(landed(2), depths)).toBe("open");
-    expect(settlementLevel(landed(3), depths)).toBe("safe");
-    expect(settlementLevel(landed(10), depths)).toBe("safe");
-    expect(settlementLevel(landed(11), depths)).toBe("final");
-    // Landed failing phase 2, live, dead or not journaled: never confirmed.
-    expect(
-      settlementLevel(
-        { kind: "failed_landed", slot: 100, height: 50, depth: 11 },
-        depths,
-      ),
-    ).toBe("open");
-    expect(
-      settlementLevel({ kind: "live", inputsAvailable: true }, depths),
-    ).toBe("open");
-    expect(settlementLevel({ kind: "expired", validToSlot: 120 }, depths)).toBe(
-      "open",
+
+  it("prioritizes withdrawals over a 200-deposit griefing flood with zero deposit absorption", () => {
+    const spamDeposits = Array.from({ length: 200 }, (_, i) =>
+      mkDeposit(i, { lovelace: 2_000_000n }),
     );
-    expect(settlementLevel(null, depths)).toBe("open");
+    const withdrawals = [
+      mkWithdrawal(1, { deficit: { lovelace: 5_000_000n } }),
+      mkWithdrawal(2, { kind: "refund_invalid", deficit: {} }),
+    ];
+    const action = plan({
+      readyWithdrawals: withdrawals,
+      liveReadyDeposits: spamDeposits,
+      reserveUtxos: [mkReserve(0, { lovelace: 20_000_000n })],
+    });
+    expect(action.kind).toBe("settle_withdrawals");
+    if (action.kind !== "settle_withdrawals") return;
+    expect(action.items).toHaveLength(2);
+    expect(action.items.map((item) => item.kind)).toEqual([
+      "direct_payout",
+      "refund_invalid",
+    ]);
   });
-  it("checks body identity, finite validity and reserved inputs on every replay", () => {
-    const inputs = CML.TransactionInputList.new();
-    inputs.add(
-      CML.TransactionInput.new(
-        CML.TransactionHash.from_hex("ab".repeat(32)),
-        0n,
+
+  it("triggers targeted deposit absorption only for deposits carrying the missing asset", () => {
+    const tokenUnit = `${"cd".repeat(28)}cafe`;
+    const adaOnlyDeposits = Array.from({ length: 50 }, (_, i) =>
+      mkDeposit(i, { lovelace: 2_000_000n }),
+    );
+    const tokenDeposit = mkDeposit(500, {
+      lovelace: 2_000_000n,
+      [tokenUnit]: 10n,
+    });
+    const action = plan({
+      readyWithdrawals: [
+        mkWithdrawal(1, {
+          deficit: { lovelace: 1_000_000n, [tokenUnit]: 5n },
+        }),
+      ],
+      liveReadyDeposits: [...adaOnlyDeposits, tokenDeposit],
+      reserveUtxos: [mkReserve(0, { lovelace: 50_000_000n })],
+    });
+    expect(action.kind).toBe("absorb_deposits");
+    if (action.kind !== "absorb_deposits") return;
+    expect(action.reason).toBe("targeted_for_withdrawal");
+    expect(action.deposits).toEqual([tokenDeposit]);
+  });
+
+  it("triggers reactive dust compaction when 30x2 ADA fragmented reserve cannot fund in <= 24 inputs", () => {
+    const fragmented = Array.from({ length: 30 }, (_, i) =>
+      mkReserve(i, { lovelace: 2_000_000n }),
+    );
+    const action = plan({
+      readyWithdrawals: [
+        mkWithdrawal(1, { deficit: { lovelace: 52_000_000n } }),
+      ],
+      reserveUtxos: fragmented,
+    });
+    expect(action.kind).toBe("consolidate_reserve");
+    if (action.kind !== "consolidate_reserve") return;
+    expect(action.reason).toBe("dust_compaction");
+    expect(action.inputs.length).toBe(30);
+    expect(action.outputs).toEqual([{ lovelace: 60_000_000n }]);
+  });
+
+  it("caps planned withdrawal and deposit batches at SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH (20) and SETTLEMENT_MAX_DEPOSITS_PER_BATCH (30)", () => {
+    const wdAction = plan({
+      readyWithdrawals: Array.from({ length: 25 }, (_, i) =>
+        mkWithdrawal(i + 1, { deficit: { lovelace: 2_000_000n } }),
+      ),
+      reserveUtxos: [mkReserve(0, { lovelace: 200_000_000n })],
+    });
+    expect(wdAction.kind).toBe("settle_withdrawals");
+    if (wdAction.kind === "settle_withdrawals") {
+      expect(wdAction.items).toHaveLength(SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH);
+      expect(wdAction.items).toHaveLength(20);
+    }
+
+    const depAction = plan({
+      liveReadyDeposits: Array.from({ length: 35 }, (_, i) =>
+        mkDeposit(i + 1, { lovelace: 5_000_000n }),
+      ),
+    });
+    expect(depAction.kind).toBe("absorb_deposits");
+    if (depAction.kind === "absorb_deposits") {
+      expect(depAction.deposits).toHaveLength(
+        SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
+      );
+      expect(depAction.deposits).toHaveLength(30);
+    }
+  });
+
+  it("dynamically halves batches on build failure, oversized bytes (>15.5 KB), or oversized mem (>11M)", async () => {
+    const tried: number[] = [];
+    const built = await Effect.runPromise(
+      buildWithDynamicHalving(
+        Array.from({ length: 20 }, (_, i) => i),
+        (slice) => {
+          tried.push(slice.length);
+          return slice.length === 20
+            ? Effect.fail(new Error("maxTxSize"))
+            : Effect.succeed(slice.length as unknown as TxSignBuilder);
+        },
+        1,
+        (tx) => {
+          const n = tx as unknown as number;
+          if (n === 10)
+            return {
+              bytes: SETTLEMENT_TX_SIZE_LIMIT_BYTES + 1,
+              mem: 5_000_000n,
+            };
+          if (n === 5)
+            return { bytes: 8_000, mem: SETTLEMENT_TX_MEM_LIMIT + 1n };
+          return { bytes: 4_000, mem: 3_000_000n };
+        },
       ),
     );
-    const outputs = CML.TransactionOutputList.new();
-    const address = walletFromSeed(generateSeedPhrase(), {
-      network: "Preprod",
-    }).address;
-    outputs.add(
-      CML.TransactionOutput.new(
-        CML.Address.from_bech32(address),
-        CML.Value.from_coin(2_000_000n),
-      ),
-    );
-    const body = CML.TransactionBody.new(inputs, outputs, 200_000n);
-    body.set_ttl(120n);
-    const tx = CML.Transaction.new(body, CML.TransactionWitnessSet.new(), true);
-    const attempt: SettlementAttempt = {
-      hub_oracle_policy_id: "cd".repeat(28),
-      kind: "deposit",
-      event_id: "01",
-      phase: "absorb",
-      signed_cbor: tx.to_cbor_hex(),
-      tx_hash: CML.hash_transaction(body).to_hex(),
-      required_outputs: [0],
-      fee_inputs: [`${"ab".repeat(32)}#0`],
-      status: "pending",
+    expect(tried).toEqual([20, 10, 5, 2]);
+    expect(built as unknown as number).toBe(2);
+  });
+
+  it("keeps over-packed 1->2 splits strictly reactive (never burns idle fees on attacker junk)", () => {
+    const tokenT = `${"fe".repeat(28)}01`;
+    const makeOverpacked = (prefix: string, extra: Assets = {}): Assets => {
+      const packed: Assets = { lovelace: 20_000_000n, ...extra };
+      for (let i = 0; i < 95; i++) {
+        packed[`${prefix}${i.toString(16).padStart(54, "1")}aa`] = 1n;
+      }
+      return packed;
     };
-    expect(inspectSettlementAttempt(attempt).validToSlot).toBe(120);
-    expect(() =>
-      inspectSettlementAttempt({ ...attempt, tx_hash: "00".repeat(32) }),
-    ).toThrow("hash mismatch");
-    expect(() =>
-      inspectSettlementAttempt({ ...attempt, required_outputs: [1] }),
-    ).toThrow("output index");
-    expect(() =>
-      inspectSettlementAttempt({ ...attempt, fee_inputs: [] }),
-    ).toThrow("fee reservation");
-    expect(() =>
-      inspectSettlementAttempt({
-        ...attempt,
-        fee_inputs: [`${"ee".repeat(32)}#0`],
-      }),
-    ).toThrow("fee reservation");
+    const attackerJunk = makeOverpacked("aa");
+    expect(SDKUsers.reserveValueCborBytes(attackerJunk)).toBeGreaterThan(2_400);
+
+    // Idle planner must NOT burn fees splitting an attacker-sent >2,400 B junk UTxO.
+    expect(plan({ reserveUtxos: [mkReserve(0, attackerJunk)] })).toEqual({
+      kind: "idle",
+    });
+
+    // Reactive: 25 overpacked UTxOs (> 24 max inputs) holding a needed token trigger 1->2 split on one carrying tokenT.
+    const overpackedNeeded = Array.from({ length: 25 }, (_, i) =>
+      mkReserve(
+        i + 1,
+        makeOverpacked((0x10 + i).toString(16), { [tokenT]: 10n }),
+      ),
+    );
+    const reactive = plan({
+      readyWithdrawals: [mkWithdrawal(1, { deficit: { [tokenT]: 250n } })],
+      reserveUtxos: [mkReserve(0, attackerJunk), ...overpackedNeeded],
+    });
+    expect(reactive.kind).toBe("consolidate_reserve");
+    if (reactive.kind !== "consolidate_reserve") return;
+    expect(reactive.reason).toBe("overpacked_split");
+    expect(reactive.inputs).toHaveLength(1);
+    expect(reactive.inputs[0]!.assets[tokenT]).toBe(10n);
+    expect(reactive.outputs).toHaveLength(2);
   });
+
+  it("batches homogeneous deposits cleanly (pure-ADA separate from tokens; prefers clean ADA deposits for targeted ADA deficits)", () => {
+    const tokenA = `${"aa".repeat(28)}01`;
+    const tokenB = `${"bb".repeat(28)}02`;
+    const ada1 = mkDeposit(1, { lovelace: 5_000_000n });
+    const ada2 = mkDeposit(2, { lovelace: 4_000_000n });
+    const ada3 = mkDeposit(3, { lovelace: 3_000_000n });
+    const depA1 = mkDeposit(4, { lovelace: 10_000_000n, [tokenA]: 5n });
+    const depA2 = mkDeposit(5, { lovelace: 8_000_000n, [tokenA]: 5n });
+    const depB1 = mkDeposit(6, { lovelace: 20_000_000n, [tokenB]: 5n });
+
+    // Idle batch_absorb picks the largest homogeneous group (3 pure-ADA) without mixing token deposits.
+    const idleAda = plan({
+      liveReadyDeposits: [depB1, depA1, ada2, depA2, ada1, ada3],
+    });
+    expect(idleAda.kind).toBe("absorb_deposits");
+    if (idleAda.kind !== "absorb_deposits") return;
+    expect(idleAda.reason).toBe("batch_absorb");
+    expect(idleAda.deposits).toEqual([ada1, ada2, ada3]);
+
+    // When only token deposits remain, batches identical tokenA deposits without mixing tokenB.
+    const idleTok = plan({ liveReadyDeposits: [depB1, depA2, depA1] });
+    expect(idleTok.kind).toBe("absorb_deposits");
+    if (idleTok.kind !== "absorb_deposits") return;
+    expect(idleTok.deposits).toEqual([depA1, depA2]);
+
+    // Targeted ADA deficit prefers pure-ADA deposits over larger token-heavy ones and stops once covered.
+    const targeted = plan({
+      readyWithdrawals: [
+        mkWithdrawal(1, { deficit: { lovelace: 4_000_000n } }),
+      ],
+      liveReadyDeposits: [depB1, ada2, ada1],
+    });
+    expect(targeted.kind).toBe("absorb_deposits");
+    if (targeted.kind !== "absorb_deposits") return;
+    expect(targeted.reason).toBe("targeted_for_withdrawal");
+    expect(targeted.deposits).toEqual([ada1]);
+  });
+
+  it("falls back to fundable ready withdrawals instead of head-of-line blocking on an unfunded one", () => {
+    const missingToken = `${"ef".repeat(28)}01`;
+    const blocked = mkWithdrawal(1, {
+      deficit: { [missingToken]: 1n },
+      inclusionTime: 1_000n,
+    });
+    const fundable = mkWithdrawal(2, {
+      deficit: { lovelace: 5_000_000n },
+      inclusionTime: 2_000n,
+    });
+    const action = plan({
+      readyWithdrawals: [blocked, fundable],
+      reserveUtxos: [mkReserve(0, { lovelace: 10_000_000n })],
+    });
+    expect(action.kind).toBe("settle_withdrawals");
+    if (action.kind !== "settle_withdrawals") return;
+    expect(action.items).toEqual([fundable]);
+  });
+
+  it("counts only settlement-wallet-signed mempool txs and ignores third-party dust paid directly to the settlement wallet", () => {
+    const mkSigner = () => {
+      const priv = CML.PrivateKey.generate_ed25519();
+      const pub = priv.to_public();
+      const addr = CML.BaseAddress.new(
+        0,
+        CML.Credential.new_pub_key(pub.hash()),
+        CML.Credential.new_pub_key(pub.hash()),
+      )
+        .to_address()
+        .to_bech32();
+      return { priv, addr };
+    };
+    const own = mkSigner();
+    const attacker = mkSigner();
+    const makeSignedPending = (
+      txHash: string,
+      outAddr: string,
+      signer: CML.PrivateKey,
+      spentRef?: string,
+    ): PendingTransaction => {
+      const ws = CML.TransactionWitnessSet.new();
+      const list = CML.VkeywitnessList.new();
+      list.add(
+        CML.Vkeywitness.new(
+          signer.to_public(),
+          signer.sign(Buffer.from(txHash, "hex")),
+        ),
+      );
+      ws.set_vkeywitnesses(list);
+      const witnessSetCbor = ws.to_cbor_hex();
+      return {
+        txHash,
+        bodyCbor: "",
+        witnessSetCbor,
+        spends: spentRef ? [spentRef] : [],
+        reads: [],
+        validTo: undefined,
+        creates: [
+          {
+            outRef: `${txHash}#0`,
+            utxo: {
+              txHash,
+              outputIndex: 0,
+              address: outAddr,
+              assets: { lovelace: 5_000_000n },
+            },
+            raw: {
+              outRef: `${txHash}#0`,
+              outputCbor: "",
+              datumCbor: null,
+              referenceScriptCbor: null,
+            },
+          },
+        ],
+      };
+    };
+
+    const spamToOwnWallet = Array.from({ length: 8 }, (_, i) =>
+      makeSignedPending(
+        i.toString(16).padStart(64, "1"),
+        own.addr,
+        attacker.priv,
+      ),
+    );
+    const ownTxs = [
+      makeSignedPending("aa".repeat(32), own.addr, own.priv),
+      makeSignedPending(
+        "bb".repeat(32),
+        own.addr,
+        own.priv,
+        `${"aa".repeat(32)}#0`,
+      ),
+    ];
+    expect(
+      countOwnInFlightSettlementTxs([...spamToOwnWallet, ...ownTxs], own.addr),
+    ).toBe(2);
+    expect(countOwnInFlightSettlementTxs(spamToOwnWallet, own.addr)).toBe(0);
+  });
+});
+
+describe("stateless settlementTick end-to-end on real contracts & mempool overlay", () => {
+  it("runs targeted deposit absorption then 1-tx direct withdrawal settlement with zero SQL settlement state", async () => {
+    const f = await makeReserveLifecycleBuilderFixture();
+    let depositProofCalls = 0;
+    const env: SettlementTickEnv = {
+      lucid: f.lucid,
+      contracts: f.contracts,
+      walletAddress: f.operator.address,
+      referenceScriptsAddress: f.referenceScriptsAddress,
+      readPendingTxs: async () => [],
+      readNowMs: () => Effect.succeed(f.emulator.now()),
+      proofs: {
+        resolveDepositProof: () => {
+          depositProofCalls += 1;
+          return Effect.succeed({
+            kind: "deposit" as const,
+            eventId: f.deposit.idCbor.toString("hex"),
+            headerHash: "cc",
+            settlementRefInput: f.settlementRefInput,
+            settlementDatum: {} as any,
+            root: f.depositMembershipProof.root,
+            proof: f.depositMembershipProof,
+            proofCbor: "",
+            status: "consumed" as any,
+            entry: {} as any,
+          });
+        },
+        resolveWithdrawalProof: () =>
+          Effect.succeed({
+            kind: "withdrawal" as const,
+            eventId: f.withdrawal.idCbor.toString("hex"),
+            headerHash: "cc",
+            settlementRefInput: f.settlementRefInput,
+            settlementDatum: {} as any,
+            root: f.withdrawalMembershipProof.root,
+            proof: f.withdrawalMembershipProof,
+            proofCbor: "",
+            status: "finalized" as any,
+            validity: "WithdrawalIsValid" as any,
+            entry: {} as any,
+          }),
+      },
+      refCache: {},
+      maxInFlight: 1,
+    };
+
+    // Tick 1: reserve is empty -> scheduler does targeted deposit absorption.
+    const tick1 = await Effect.runPromise(settlementTick(env));
+    expect(tick1.submittedTxHashes).toHaveLength(1);
+    expect(tick1.lastAction).toBe("absorb_deposits");
+    expect(depositProofCalls).toBe(1);
+    await f.lucid.awaitTx(tick1.submittedTxHashes[0]!);
+
+    // Tick 2: reserve now holds 8 ADA -> scheduler settles withdrawal atomically in 1 tx.
+    const tick2 = await Effect.runPromise(settlementTick(env));
+    expect(tick2.submittedTxHashes).toHaveLength(1);
+    expect(tick2.lastAction).toBe("settle_withdrawals");
+    expect(depositProofCalls).toBe(1);
+    await f.lucid.awaitTx(tick2.submittedTxHashes[0]!);
+
+    expect(
+      (await f.lucid.utxosAt(f.beneficiary.address)).some(
+        (utxo) => utxo.assets.lovelace === 7_000_000n,
+      ),
+    ).toBe(true);
+    expect(
+      (await f.lucid.utxosAt(f.reserveAddress)).some(
+        (utxo) => utxo.assets.lovelace === 4_000_000n,
+      ),
+    ).toBe(true);
+  }, 120_000);
 });

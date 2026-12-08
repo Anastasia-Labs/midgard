@@ -76,7 +76,6 @@ export const HubOracleDatumSchema = Data.Object({
   withdrawal: ScriptHashSchema,
   tx_order: ScriptHashSchema,
   settlement: ScriptHashSchema,
-  payout: ScriptHashSchema,
   registered_operators_addr: AddressSchema,
   active_operators_addr: AddressSchema,
   retired_operators_addr: AddressSchema,
@@ -89,7 +88,6 @@ export const HubOracleDatumSchema = Data.Object({
   tx_order_addr: AddressSchema,
   settlement_addr: AddressSchema,
   reserve_addr: AddressSchema,
-  payout_addr: AddressSchema,
   reserve_observer: ScriptHashSchema,
 });
 export type HubOracleDatum = Data.Static<typeof HubOracleDatumSchema>;
@@ -133,7 +131,6 @@ export const makeHubOracleDatum = (
       withdrawalAddr,
       txOrderAddr,
       settlementAddr,
-      payoutAddr,
     ] = yield* Effect.all(
       [
         validators.registeredOperators,
@@ -147,7 +144,6 @@ export const makeHubOracleDatum = (
         validators.withdrawal,
         validators.txOrder,
         validators.settlement,
-        validators.payout,
       ].map((authVal: AuthenticatedValidator) =>
         addressDataFromBech32(authVal.spendingScriptAddress),
       ),
@@ -170,7 +166,6 @@ export const makeHubOracleDatum = (
       withdrawal: validators.withdrawal.policyId,
       tx_order: validators.txOrder.policyId,
       settlement: validators.settlement.policyId,
-      payout: validators.payout.policyId,
       registered_operators_addr: registeredOperatorsAddr,
       active_operators_addr: activeOperatorsAddr,
       retired_operators_addr: retiredOperatorsAddr,
@@ -183,7 +178,6 @@ export const makeHubOracleDatum = (
       tx_order_addr: txOrderAddr,
       settlement_addr: settlementAddr,
       reserve_addr: reserveAddr,
-      payout_addr: payoutAddr,
       reserve_observer: validators.reserve.withdrawalScriptHash,
     };
   });

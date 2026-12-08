@@ -6,10 +6,9 @@ import {
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
 } from "../../database/index.js";
-import * as SettlementJournal from "../../database/settlement.js";
 import { Globals } from "../../services/globals.globals.js";
-import { ContractDeploymentIdentity } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../../services/pending-pool.js";
+import type { SettlementHealth } from "../../services/settlement.types.js";
 import { publicReadinessPresentation } from "../listen-readiness-public-presentation.js";
 import { internalError500 } from "../listen-response.js";
 import { TX_STATUS_COMMITTED_MEANINGS } from "../tx-status.js";
@@ -36,25 +35,12 @@ type PipelineStatusCountOnlyRow = {
 const bigintString = (value: bigint | number | string): string =>
   BigInt(value).toString();
 
-/** How many failing settlement jobs `/pipeline-status` names. */
-export const PIPELINE_STATUS_FAILING_SETTLEMENT_JOB_LIMIT = 20;
-
-export const encodePipelineStatusSettlement = ({
-  unfinishedJobs,
-  failingJobs,
-}: {
-  readonly unfinishedJobs: bigint;
-  readonly failingJobs: readonly SettlementJournal.SettlementFailingJob[];
-}) => ({
-  unfinishedJobs: unfinishedJobs.toString(),
-  failingJobs: failingJobs.map((job) => ({
-    kind: job.kind,
-    eventId: job.event_id,
-    phase: job.phase,
-    failures: job.failures,
-    lastError: job.last_error,
-    dueAt: job.due_at.toISOString(),
-  })),
+export const encodePipelineStatusSettlement = (health: SettlementHealth) => ({
+  state: health.state,
+  inFlightTxs: (health.inFlightTxs ?? 0).toString(),
+  readyWithdrawals: (health.readyWithdrawals ?? 0).toString(),
+  readyDeposits: (health.readyDeposits ?? 0).toString(),
+  observedAt: new Date(health.observedAt).toISOString(),
 });
 
 export const encodePipelineStatusOldestActive = (
@@ -87,7 +73,6 @@ export const encodePipelineStatusCounts = (
 export const getPipelineStatusHandler = Effect.gen(function* () {
   const globals = yield* Globals;
   const sql = yield* SqlClient;
-  const { hubOraclePolicyId } = yield* ContractDeploymentIdentity;
   const now = new Date();
   const dead = PendingBlockFinalizationsDB.deadHeadersOf(
     yield* PendingBlockFinalizationsDB.deadJournals,
@@ -105,7 +90,6 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
     mempoolTxCountRows,
     processedMempoolTxCountRows,
     leaseInspection,
-    settlementBacklog,
   ] = yield* Effect.all(
     [
       sql<PipelineStatusCountRow>`SELECT status, COUNT(*)::bigint AS count
@@ -130,12 +114,6 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
       sql<PipelineStatusCountOnlyRow>`SELECT COUNT(*)::bigint AS count FROM mempool WHERE included_by IS NULL`,
       sql<PipelineStatusCountOnlyRow>`SELECT COUNT(*)::bigint AS count FROM processed_mempool WHERE included_by IS NULL`,
       StateQueueMutationLeasesDB.inspect({ recentLimit: 5 }),
-      hubOraclePolicyId === undefined
-        ? Effect.succeed({ unfinishedJobs: 0n, failingJobs: [] })
-        : SettlementJournal.inspectBacklog(
-            hubOraclePolicyId,
-            PIPELINE_STATUS_FAILING_SETTLEMENT_JOB_LIMIT,
-          ),
     ],
     { concurrency: "unbounded" },
   );
@@ -146,6 +124,7 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
   const unconfirmedSubmittedBlockSinceMs = yield* Ref.get(
     globals.UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
   );
+  const settlementHealth = yield* Ref.get(globals.SETTLEMENT_HEALTH);
   const oldestActive = oldestActiveRows[0];
   return yield* HttpServerResponse.json(
     publicReadinessPresentation({
@@ -184,7 +163,7 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
       },
       stateQueueMutationLease:
         StateQueueMutationLeasesDB.encodeInspectionJson(leaseInspection),
-      settlement: encodePipelineStatusSettlement(settlementBacklog),
+      settlement: encodePipelineStatusSettlement(settlementHealth),
     }),
   );
 }).pipe(

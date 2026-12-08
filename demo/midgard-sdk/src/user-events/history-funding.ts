@@ -8,7 +8,6 @@ import { type Assets, Constr, Data } from "@lucid-evolution/lucid";
 
 import { Value } from "../common.js";
 import { CardanoDatum } from "../ledger-state.js";
-import { PayoutDatum } from "../payout.js";
 import { assetsToValue, valueToAssets } from "../reserve-payout/assets.js";
 import {
   EVENT_HISTORY_MAX_PROTECTION_TIME,
@@ -24,7 +23,6 @@ const bytes = (cbor: string) =>
 export const eventHistoryMinimumOutputLovelace = (
   assets: Assets,
   datum: CardanoDatum | string,
-  addedNft = false,
 ): bigint =>
   BigInt(MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte) *
   (160n +
@@ -34,8 +32,7 @@ export const eventHistoryMinimumOutputLovelace = (
       typeof datum === "string" && datum !== "NoDatum"
         ? datum
         : Data.to(datum, CardanoDatum),
-    ) +
-    (addedNft ? 80n : 0n));
+    ));
 
 const inlineDatumCbor = (dataCbor: string): string =>
   replacePlutusConstrFieldCbor(
@@ -80,28 +77,13 @@ export const eventHistoryWithdrawalFunding = (
     throw new Error("Withdrawal funding requires a withdrawal payload");
   const body = decoded.WithdrawalPayload.event.info.body;
   const bodyCbor = plutusConstrFieldCbor(payloadCbor, [0, 1, 0]);
-  let payoutCbor = Data.to(
-    {
-      l2_value: body.l2_value,
-      l1_address: body.l1_address,
-      l1_datum: body.l1_datum,
-    },
-    PayoutDatum,
-  );
-  for (let field = 0; field < 3; field++)
-    payoutCbor = replacePlutusConstrFieldCbor(
-      payoutCbor,
-      [field],
-      plutusConstrFieldCbor(bodyCbor, [field + 2]),
-    );
-  const payout = inlineDatumCbor(payoutCbor);
+  const l1DatumCbor = plutusConstrFieldCbor(bodyCbor, [4]);
   const refund = plutusConstrFieldCbor(payloadCbor, [2]);
   const target = valueToAssets(body.l2_value);
   const locked = { lovelace: lockedLovelace };
   return {
     refundMinimum: eventHistoryMinimumOutputLovelace(locked, refund),
-    payoutMinimum: eventHistoryMinimumOutputLovelace(locked, payout, true),
-    targetMinimum: eventHistoryMinimumOutputLovelace(target, payout, true),
+    targetMinimum: eventHistoryMinimumOutputLovelace(target, l1DatumCbor),
     targetLovelace: target.lovelace ?? 0n,
   };
 };
@@ -164,11 +146,10 @@ export const assertEventHistoryAdmissionFunding = (
       structuralLovelace !== 0n ||
       locked.lovelace > minimum.targetLovelace ||
       locked.lovelace < minimum.refundMinimum ||
-      locked.lovelace < minimum.payoutMinimum ||
       minimum.targetLovelace < minimum.targetMinimum
     ) {
       throw new Error(
-        "Withdrawal funding cannot complete both payout and refund retirement paths",
+        "Withdrawal funding cannot complete both direct payout and refund retirement paths",
       );
     }
   }

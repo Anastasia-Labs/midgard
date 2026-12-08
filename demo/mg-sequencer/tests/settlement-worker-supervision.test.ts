@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   type SettlementSupervision,
-  type SettlementWorkerData,
   superviseSettlementWorker,
 } from "../src/fibers/settlement.js";
 import type { SettlementHealth } from "../src/services/settlement.js";
@@ -21,19 +20,8 @@ import {
 } from "../src/services/settlement-readiness.js";
 
 const OWNERSHIP_ERROR =
-  "Error: Settlement wallet identity changed or another node owns settlement\n    at renew (settlement.ts:45)";
-const LEASE_WAIT =
-  "waiting for the previous settlement ownership lease: Settlement wallet identity changed or another node owns settlement";
-
-const UNWRITTEN_HOLD = {
-  family: "settlement",
-  hold: {
-    reason: "intent_input_untracked",
-    detail: "settlement settlement:probe: input not tracked",
-  },
-  txHash: "ab".repeat(32),
-  signedTxCbor: "84a0a0f5f6",
-};
+  "Error: Automatic settlement requires a funded L1_SETTLEMENT_SEED_PHRASE\n    at settlementProgram (settlement.worker-program.ts:56)";
+const LEASE_WAIT = "settlement worker starting";
 
 /** One worker run, chosen by `behaviour`. */
 const WORKER = `
@@ -57,8 +45,7 @@ switch (workerData.behaviour) {
     process.exit(1);
     break;
   case "lease-wait": {
-    // What settlement.build-job.ts reports while another token's lease is
-    // live, until the wait runs out and the program fails.
+    // Worker stays in 'starting' before failing during initialization.
     const wait = setInterval(
       () => report("starting", ${JSON.stringify(LEASE_WAIT)}),
       5,
@@ -75,11 +62,10 @@ switch (workerData.behaviour) {
     setInterval(() => {}, 1_000);
     break;
   case "tick-errors": {
-    // A run that stays up while every tick fails (settlement.build-job.ts
-    // reports each failed tick as 'error', never as a completed tick), for
-    // longer than any stable period, then dies.
+    // A run that stays up while every tick fails (reporting 'error', never a
+    // completed tick) for longer than any stable period, then dies.
     const ticks = setInterval(
-      () => report("error", "settlement withdrawal event-a#0 initialize reconcile: indexer sync: fetch failed"),
+      () => report("error", "settlement tick failed: indexer sync: fetch failed"),
       5,
     );
     setTimeout(() => {
@@ -95,7 +81,7 @@ switch (workerData.behaviour) {
     let ticks = 0;
     const cheap = setInterval(() => {
       ticks += 1;
-      report("waiting", "settlement transaction abababababababababababababababababababababababababababababababab journaled; S6 sends its exact bytes until it lands", true);
+      report("waiting", "settlement tick idle", true);
       if (ticks < workerData.recoveryTicks - 1) return;
       clearInterval(cheap);
       setTimeout(() => {
@@ -110,27 +96,14 @@ switch (workerData.behaviour) {
     let ticks = 0;
     const flap = setInterval(() => {
       ticks += 1;
-      if (ticks % 2 === 0) report("error", "settlement withdrawal event-a#0 fund: indexer sync: fetch failed");
-      else report("running", "settlement progress checkpointed", true);
+      if (ticks % 2 === 0) report("error", "settlement tick failed: indexer sync: fetch failed");
+      else report("running", "settlement tick completed", true);
     }, 5);
     setTimeout(() => {
       clearInterval(flap);
       process.exitCode = 1;
       parentPort.close();
     }, workerData.leaseWaitMs);
-    break;
-  }
-  case "unwritten-holds": {
-    // A tick whose journal refused an intent and could not write the hold
-    // (settlement.build-job.ts hands it over in its report), then healthy
-    // ticks with nothing left to hand over.
-    parentPort.postMessage({
-      observedAt: Date.now(),
-      state: "error",
-      detail: "settlement payout: intent journal refused",
-      intentRefusalHolds: [${JSON.stringify(UNWRITTEN_HOLD)}],
-    });
-    setInterval(() => report("running", "settlement queue drained", true), 5);
     break;
   }
   case "healthy": {
@@ -146,7 +119,6 @@ switch (workerData.behaviour) {
 `;
 
 type Run = {
-  readonly token: string;
   readonly spawnedAt: number;
   exitedAt?: number;
 };
@@ -162,13 +134,12 @@ const supervise = async (
   // Runs whose thread had not exited when a later run was spawned.
   const live = new Set<Run>();
   const overlaps: Run[] = [];
-  const spawn = (data: SettlementWorkerData) => {
+  const spawn = () => {
     overlaps.push(...live);
-    const run: Run = { token: data.ownerToken, spawnedAt: performance.now() };
+    const run: Run = { spawnedAt: performance.now() };
     const worker = new Worker(WORKER, {
       eval: true,
       workerData: {
-        ...data,
         behaviour: behaviour(runs.length),
         leaseWaitMs: LEASE_WAIT_MS,
         recoveryTicks: SETTLEMENT_WORKER_RECOVERY_TICKS,
@@ -251,7 +222,7 @@ describe("settlement worker supervision", () => {
     expect(health.detail).toBe("no error reported (worker exited 1)");
   });
 
-  it("stops a silent worker, awaiting each run's termination before the next, all under one token", async () => {
+  it("stops a silent worker, awaiting each run's termination before the next", async () => {
     const { health, runs, overlaps } = await supervise(
       () => "silent",
       (_, runs) => runs.length >= 3,
@@ -259,7 +230,6 @@ describe("settlement worker supervision", () => {
     );
     expect(health.detail).toBe("Settlement worker stopped reporting progress");
     expect(overlaps).toEqual([]);
-    expect(new Set(runs.map((run) => run.token)).size).toBe(1);
     for (const [index, run] of runs.slice(1).entries()) {
       const previous = runs[index]!;
       expect(previous.exitedAt).toBeDefined();
@@ -301,7 +271,7 @@ describe("settlement worker supervision", () => {
         failures.since + SETTLEMENT_WORKER_FAILURE_WINDOW_MS,
       ),
     ).toBe(
-      "settlement_worker_failing:3:Error: Settlement wallet identity changed or another node owns settlement",
+      "settlement_worker_failing:3:Error: Automatic settlement requires a funded L1_SETTLEMENT_SEED_PHRASE",
     );
   });
 
@@ -313,7 +283,7 @@ describe("settlement worker supervision", () => {
     const failures = health.workerFailures!;
     expect(failures.count).toBe(3);
     expect(health.detail).toBe(
-      "settlement withdrawal event-a#0 initialize reconcile: indexer sync: fetch failed (worker exited 1)",
+      "settlement tick failed: indexer sync: fetch failed (worker exited 1)",
     );
     expect(
       settlementReadinessReason(
@@ -321,7 +291,7 @@ describe("settlement worker supervision", () => {
         failures.since + SETTLEMENT_WORKER_FAILURE_WINDOW_MS,
       ),
     ).toBe(
-      "settlement_worker_failing:3:settlement withdrawal event-a#0 initialize reconcile: indexer sync: fetch failed (worker exited 1)",
+      "settlement_worker_failing:3:settlement tick failed: indexer sync: fetch failed (worker exited 1)",
     );
     expect(logs.some((line) => line.includes("recovered"))).toBe(false);
     // Its failed-tick reports carry the streak the whole time.
@@ -414,16 +384,5 @@ describe("settlement worker supervision", () => {
     const { health, logs } = await supervise(() => "flapping", failed(3));
     expect(health.workerFailures!.count).toBe(3);
     expect(logs.some((line) => line.includes("recovered"))).toBe(false);
-  });
-
-  it("hands a run's unwritten refusal holds to the node's journal, and never publishes them as health", async () => {
-    const adopted: unknown[] = [];
-    const { seen } = await supervise(
-      () => "unwritten-holds",
-      (health) => health.state === "running" && adopted.length > 0,
-      { adoptRefusalHolds: (holds) => adopted.push(...holds) },
-    );
-    expect(adopted).toEqual([UNWRITTEN_HOLD]);
-    expect(seen.some((health) => "intentRefusalHolds" in health)).toBe(false);
   });
 });

@@ -72,14 +72,9 @@ const open = async () => {
 const statusOf = (env: IntentEmulator, hash: string) =>
   env.stage.lastReport()!.entry(Buffer.from(hash, "hex"));
 
-/** A payout funding step's intent (content: the settled event's id). */
+/** A live-input-wanted intent (`dispute_defense`). */
 const fundingIntent = (label: string, plan: IntentPlan) =>
-  journaledIntent(
-    "reserve_payout",
-    `reserve_payout:${label}:add_funds`,
-    plan,
-    Buffer.alloc(36, 1),
-  );
+  journaledIntent("dispute_defense", `dispute_defense:${label}`, plan);
 
 describe("the node intent journal on the emulator", () => {
   it("the journaled bytes are sent by S6 after a lost first send, and land", async () => {
@@ -164,6 +159,7 @@ describe("the node intent journal on the emulator", () => {
     const unsigned = await lucid
       .newTx()
       .pay.ToAddress(env.payee.address, { lovelace: 2_000_000n })
+      .validTo(lucid.slotToUnixTime(1_000_000))
       .complete();
     const order: string[] = [];
     const provider = lucid.config().provider!;
@@ -193,7 +189,7 @@ describe("the node intent journal on the emulator", () => {
     expect(await env.stage.run()).toEqual([]);
     const entry = statusOf(env, hash)!;
     expect(entry.status.kind).toBe("landed");
-    expect(entry.intent.family).toBe("reserve_payout");
+    expect(entry.intent.family).toBe("dispute_defense");
     const landed = env.accepted.get(hash)!.toString("hex");
     expect(order).toEqual([`record ${landed}`, `submit ${landed}`]);
     expect(env.sent).toEqual([]);
@@ -223,6 +219,7 @@ const signedOwnPayment = async (env: IntentEmulator, lovelace = 2_000_000n) => {
   const unsigned: TxSignBuilder = await lucid
     .newTx()
     .pay.ToAddress(env.payee.address, { lovelace })
+    .validTo(lucid.slotToUnixTime(1_000_000))
     .complete();
   const signed = await unsigned.sign.withWallet().complete();
   const provider = lucid.config().provider!;

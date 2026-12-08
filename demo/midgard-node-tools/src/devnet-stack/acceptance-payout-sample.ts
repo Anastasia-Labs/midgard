@@ -27,7 +27,6 @@ export type AcceptancePayoutReadLimits = Readonly<{
   timeoutMs: number;
   maxTransactionBytes: number;
   maxLineageTransactions: number;
-  maxSettlementRows: number;
   maxKupoResponseBytes: number;
   maxUtxoResponseBytes: number;
   maxReferenceInputs: number;
@@ -109,7 +108,7 @@ export const sampleAcceptancePayouts = async (
     const hash = manifest.contracts[name]?.scriptHash;
     requireAcceptance(
       typeof hash === "string" && /^[0-9a-f]{56}$/u.test(hash),
-      "deployment payout contract missing",
+      `deployment withdrawal contract missing: ${name}`,
     );
     return hash;
   };
@@ -120,11 +119,9 @@ export const sampleAcceptancePayouts = async (
       type: "Script",
       hash: scriptHash("withdrawalSpend"),
     }),
-    payoutPolicyId: scriptHash("payoutMint"),
-    payoutAddress: credentialToAddress(manifest.network, {
-      type: "Script",
-      hash: scriptHash("payoutSpend"),
-    }),
+    withdrawalRetirementScriptHash: scriptHash(
+      "withdrawalHistoryRetirementWithdraw",
+    ),
     confirmationDepth: BigInt(manifest.l1Finality.confirmationDepth),
     maxTransactionBytes: limits.maxTransactionBytes,
     maxLineageTransactions: limits.maxLineageTransactions,
@@ -144,19 +141,11 @@ export const sampleAcceptancePayouts = async (
       );
       try {
         const readSnapshot = () =>
-          readAcceptanceSettlements(
-            run,
-            scope,
-            hubOraclePolicyId,
-            records.map((record) => record.withdrawalEventId),
-            limits.maxSettlementRows,
-            limits.maxTransactionBytes,
-          );
+          readAcceptanceSettlements(run, scope, hubOraclePolicyId);
         const snapshot = await readSnapshot();
         const proofs = await collectAcceptancePayoutLineages({
           scope,
           records,
-          snapshot,
           config,
           kupoUrl,
           fetchImpl: kupo.fetchImpl,
@@ -173,8 +162,7 @@ export const sampleAcceptancePayouts = async (
         const refreshed = await readSnapshot();
         requireAcceptance(
           refreshed.generation === snapshot.generation &&
-            JSON.stringify(refreshed.attempts) ===
-              JSON.stringify(snapshot.attempts),
+            refreshed.hubOraclePolicyId === snapshot.hubOraclePolicyId,
           "settlement evidence changed during final capture",
         );
         const current = verifyAcceptanceCurrentPayouts(
@@ -206,7 +194,6 @@ export const sampleAcceptancePayouts = async (
             eventKey: proof.eventKey,
             order: proof.order,
             currentOrder: proof.currentOrder,
-            payout: proof.payout,
             beneficiary: proof.beneficiary,
             lineage: proof.lineage,
           })),

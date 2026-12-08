@@ -112,7 +112,7 @@ describe("node-runtime reference-script registry", () => {
         "Missing node-runtime reference scripts",
       );
       expect(String(result.left.cause)).toContain("reserve spending");
-      expect(String(result.left.cause)).toContain("payout minting");
+      expect(String(result.left.cause)).toContain("reserve observer");
     }
   });
 

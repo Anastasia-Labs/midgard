@@ -204,37 +204,30 @@ again: it re-reads the chain and skips what already landed.
 **Escalate** when transactions keep expiring while L1 produces blocks
 normally.
 
-### MidgardSettlementJobsStuck
+### MidgardSettlementStalled
 
-**Meaning.** One or more settlement jobs reached the retry cap of consecutive
-failures (`midgard_settlement_jobs_stuck`). A stuck job is retried once an
-hour, so a long outage still clears without an operator. Block production is
-unaffected.
+**Meaning.** The stateless settlement runner on `mg-sequencer` has finalized
+deposits or withdrawals ready on L1 (`readyDeposits > 0` or
+`readyWithdrawals > 0`) that are not clearing, or its loop reported an error
+(there is no `settlement_jobs` / `settlement_attempts` Postgres queue). Block
+production is unaffected, and users can always self-settle any finalized
+withdrawal permissionlessly via `midgard-user claim-payout`.
 
-**First checks.** `GET /readyz` details carry
-`settlement_jobs_stuck:<count>:<kind>:<eventId>:<phase>:<lastError>` for the
-earliest-due job.
+**First checks.** Read `GET /readyz` on `mg-sequencer` for `settlement`:
+`state`, `inFlightTxs` (bounded by `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4`),
+`readyDeposits`, `readyWithdrawals`, `detail`, and `workerFailures` (`count`,
+`since`, `last`).
 
-**Action.** Fix what `lastError` names (provider, wallet funds, Postgres).
-The next hourly retry clears the job; a success resets its count.
+**Action.** Fix what `detail` or `workerFailures.last` names (L1 provider
+reachability, settlement wallet plain ADA, or reserve liquidity/fragmentation).
+On the next tick the runner re-derives all unretired work directly from L1 and
+resumes.
 
-**Escalate** when the job fails again after its cause is fixed.
+**Escalate** when ready items persist after provider and wallet health recover.
 
-### MidgardSettlementReconcileStuck
-
-**Meaning.** The node cannot read the outcome of a submitted settlement
-transaction: its reconcile failed up to the retry cap
-(`midgard_settlement_reconcile_stuck` is 1). New settlement work waits behind
-it; the reconcile keeps polling.
-
-**First checks.** The `GET /readyz` detail
-`settlement_reconcile_stuck:<txHash>:<lastError>`; look the transaction up on
-an L1 explorer or the node's own provider.
-
-**Action.** Restore the provider the reconcile reads. Settlement resumes
-within five minutes of the provider answering.
-
-**Escalate** when the provider answers but the reconcile keeps failing.
+*(Note: `MidgardSettlementStalled` is an operator runbook condition read from
+`GET /readyz`; `alert-rules.yml` alerts on `MidgardWalletBalanceLow` for the
+settlement wallet and `MidgardLivenessReasonPersistent` for worker failures.)*
 
 ### MidgardWalletBalanceLow
 
@@ -250,7 +243,7 @@ node builds its transactions from, every five seconds.
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
 | `operator`         | The defense reserve [validation-trace-defense.md](../../demo/mg-sequencer/docs/validation-trace-defense.md) asks for (2 × 82.4 + 5 + 10 ADA) plus one commit's 5 ADA block node, about 184.8 ADA | Commits, or a validation-trace Defend, cannot be funded |
 | `merge`            | No requirement of its own; the 5 ADA collateral a merge presents (the collateral floor)                                                                                                          | Merges fail; see MidgardMergeFailures                   |
-| `settlement`       | No requirement of its own; the 5 ADA collateral a settlement transaction presents (the collateral floor). Exported only when the node has a settlement wallet                                    | Settlement jobs fail; see MidgardSettlementJobsStuck    |
+| `settlement`       | No requirement of its own; the 5 ADA collateral a settlement transaction presents (the collateral floor). Exported only when the node has a settlement wallet                                    | Settlement ticks fail; see MidgardSettlementStalled     |
 | `reference_script` | None: publication tops it up from the operator wallet                                                                                                                                            | No rule                                                 |
 | `defense_pocket`   | None: an empty pocket is its normal state, and a Defend pays it its collateral output                                                                                                            | No rule                                                 |
 

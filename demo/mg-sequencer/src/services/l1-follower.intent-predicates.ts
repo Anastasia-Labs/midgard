@@ -12,8 +12,8 @@
  *   intent live and raises a named transient `/readyz` hold.
  * - A predicate that a later view will decide throws `IntentPredicateWait`
  *   with its own named hold (`INTENT_COMMIT_ANCHOR_NOT_DEEP`).
- * - Every node family has a predicate (`PREDICATES`); the payout,
- *   reference-script and stake-registration families are in
+ * - Every node family has a predicate (`PREDICATES`); the reference-script
+ *   and stake-registration families are in
  *   `l1-follower.intent-predicates.wallet.ts`, the list inserts in
  *   `l1-follower.intent-predicates.list-insert.ts`.
  */
@@ -43,7 +43,6 @@ import {
   validFromMs,
 } from "./l1-follower.intent-predicates.read.js";
 import {
-  payout,
   referenceFunding,
   referencePublication,
   referenceSweep,
@@ -229,8 +228,6 @@ const PREDICATES: Readonly<
   takeover: operatorTransition,
   retire: operatorTransition,
   recover_bond: operatorTransition,
-  reserve_payout: payout,
-  settlement: payout,
   reference_publication: referencePublication,
   reference_sweep: referenceSweep,
   reference_funding: referenceFunding,

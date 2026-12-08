@@ -19,6 +19,7 @@ import {
   DEPLOYMENT_MANIFEST_MISSING,
   DEPLOYMENT_MANIFEST_UNVERIFIABLE,
   L1_SLOT_CONFIG_MISMATCH,
+  RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED,
   retryStartupStep,
   REWARD_ACCOUNT_STATUS_UNAVAILABLE,
   startupStepFailed,
@@ -26,7 +27,9 @@ import {
 } from "../services/startup-waiting.js";
 import {
   assertAvailabilityChallengeRewardAccountsRegisteredProgram,
+  assertReserveObserverRewardAccountRegisteredProgram,
   AvailabilityRewardAccountUnregisteredError,
+  ReserveObserverRewardAccountUnregisteredError,
 } from "../transactions/availability-challenge-registration.js";
 import * as ContractDeploymentInfo from "./contract-deployment-info.js";
 
@@ -39,19 +42,25 @@ import * as ContractDeploymentInfo from "./contract-deployment-info.js";
 const assertRewardAccountsRegisteredWithStartupRetry = (
   assertRegistered: Effect.Effect<
     void,
-    SDK.StateQueueError | AvailabilityRewardAccountUnregisteredError
+    | SDK.StateQueueError
+    | AvailabilityRewardAccountUnregisteredError
+    | ReserveObserverRewardAccountUnregisteredError
   >,
   options: { readonly maxAttempts: number; readonly retryDelayMs: number },
+  key = "availability_reward_accounts",
 ): Effect.Effect<void, StartupStepFailedError> => {
   const retryDelayMs = Math.max(0, Math.floor(options.retryDelayMs));
   return retryStartupStep(assertRegistered, {
-    key: "availability_reward_accounts",
+    key,
     reason: (error) =>
       error instanceof AvailabilityRewardAccountUnregisteredError
         ? AVAILABILITY_REWARD_ACCOUNT_UNREGISTERED
-        : REWARD_ACCOUNT_STATUS_UNAVAILABLE,
+        : error instanceof ReserveObserverRewardAccountUnregisteredError
+          ? RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED
+          : REWARD_ACCOUNT_STATUS_UNAVAILABLE,
     retryable: (error) =>
       !(error instanceof AvailabilityRewardAccountUnregisteredError) &&
+      !(error instanceof ReserveObserverRewardAccountUnregisteredError) &&
       isRetryableProviderError(error),
     budget: { maxAttempts: options.maxAttempts },
     initialMs: retryDelayMs,
@@ -121,16 +130,22 @@ export const ensureProtocolInitializedOnStartup = Effect.gen(function* () {
     );
   }
   const contracts = yield* MidgardContracts;
+  const rewardAccountRetry = {
+    maxAttempts: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,
+    retryDelayMs: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_RETRY_DELAY_MS,
+  };
+  yield* assertRewardAccountsRegisteredWithStartupRetry(
+    assertReserveObserverRewardAccountRegisteredProgram(lucid.api, contracts),
+    rewardAccountRetry,
+    "reserve_observer_reward_account",
+  );
   if (contracts.daScheme !== "celestia-v1") {
     yield* assertRewardAccountsRegisteredWithStartupRetry(
       assertAvailabilityChallengeRewardAccountsRegisteredProgram(
         lucid.api,
         requireCommitteeMidgardValidators(contracts),
       ),
-      {
-        maxAttempts: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,
-        retryDelayMs: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_RETRY_DELAY_MS,
-      },
+      rewardAccountRetry,
     );
   }
   yield* Effect.logInfo(

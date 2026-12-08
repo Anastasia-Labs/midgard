@@ -149,7 +149,6 @@ fn hub_datum() -> hub.Datum {
     withdrawal: withdrawal_policy,
     tx_order: tx_order_policy,
     settlement: other_policy,
-    payout: other_policy,
     registered_operators_addr: address.from_script(registered_operators_policy),
     active_operators_addr: address.from_script(active_operators_policy),
     retired_operators_addr: other,
@@ -162,7 +161,6 @@ fn hub_datum() -> hub.Datum {
     tx_order_addr: address.from_script(tx_order_policy),
     settlement_addr: other,
     reserve_addr: other,
-    payout_addr: other,
     reserve_observer: other_policy,
   }
 }

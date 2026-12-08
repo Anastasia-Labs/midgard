@@ -72,7 +72,7 @@ export type L2Utxo = { readonly outRef: string; readonly value: Value };
 /**
  * What keeps `/pipeline-status` from being drained, one entry per unfinished
  * kind of work: admitted, queued, uncommitted, unmerged or unfinalized local
- * work, and unfinished settlement jobs (named with their last error).
+ * work, and in-flight or ready stateless settlement work.
  */
 export const drainResidue = (status: Json): string[] => {
   const residue = status.localResidue as Json | undefined;
@@ -110,17 +110,23 @@ export const drainResidue = (status: Json): string[] => {
     pending?.oldestActive,
     pending?.oldestActive === null,
   );
-  if (String(settlement?.unfinishedJobs) !== "0")
-    problems.push(
-      `settlement.unfinishedJobs is ${JSON.stringify(settlement?.unfinishedJobs) ?? "missing"}${(
-        (settlement?.failingJobs ?? []) as Json[]
-      )
-        .map(
-          (job) =>
-            `; ${String(job.kind)} ${String(job.eventId)} ${String(job.phase)} failed ${String(job.failures)} times: ${String(job.lastError)}`,
-        )
-        .join("")}`,
-    );
+  expect(
+    "settlement.inFlightTxs",
+    settlement?.inFlightTxs,
+    String(settlement?.inFlightTxs) === "0",
+  );
+  expect(
+    "settlement.readyWithdrawals",
+    settlement?.readyWithdrawals,
+    String(settlement?.readyWithdrawals) === "0",
+  );
+  expect(
+    "settlement.readyDeposits",
+    settlement?.readyDeposits,
+    String(settlement?.readyDeposits) === "0",
+  );
+  if (settlement?.state === "error")
+    problems.push(`settlement.state is "error"`);
   return problems;
 };
 

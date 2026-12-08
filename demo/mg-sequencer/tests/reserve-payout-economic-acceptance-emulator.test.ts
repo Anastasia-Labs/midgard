@@ -21,9 +21,7 @@ import {
   Effect,
   ensureSeparateCollateralUtxo,
   expectedAuthenticatedEventRoot,
-  initializePayoutProgram,
   paymentCredentialOf,
-  payoutStatusProgram,
   resolveEventSettlementProofProgram,
   SDK,
   utxosProgram,
@@ -31,7 +29,10 @@ import {
 } from "./deposit-flow-emulator-shared.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
-import { findRedeemerDataCbor } from "./helpers/redeemer-inspection.js";
+import {
+  findRedeemerDataCbor,
+  getRedeemerPointersInContextOrder,
+} from "./helpers/redeemer-inspection.js";
 import {
   evaluationContext,
   outputValue,
@@ -39,10 +40,10 @@ import {
   withRedeemer,
 } from "./reserve-payout-economic-acceptance-emulator.evaluation-context.js";
 
-/** Real owner-backed settlement establishes payout authority. Mutants are
- * evaluated only; their unchanged signatures/integrity hashes do not constitute
- * ledger-valid transactions, and none are submitted to the emulator. */
-it("enforces reserve sibling/accounting and exact payout economics on a real settled withdrawal", async () => {
+/** Real owner-backed settlement establishes direct withdrawal authority. Mutants
+ * are evaluated only; their unchanged signatures/integrity hashes do not
+ * constitute ledger-valid transactions, and none are submitted to the emulator. */
+it("enforces reserve accounting and exact direct-withdrawal payout economics on a real settled withdrawal", async () => {
   const h = await openProductionLifecycle();
   const { fixture, lucidService, globals, production } = h;
   const context = { fixture, lucidService, globals, production };
@@ -64,7 +65,6 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
     replay: Awaited<ReturnType<typeof evaluationContext>>,
     label: string,
     mutatedCbor: string,
-    targetedSpendIndex: bigint,
   ) => {
     const originalBody = CML.Transaction.from_cbor_hex(
       replay.evidence.signedCbor,
@@ -97,17 +97,11 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
       `${label} must fail actual phase-two evaluation`,
     ).toBeDefined();
     const message = String(failure);
-    failures.push({ label, mutatedCbor, targetedSpendIndex, error: message });
+    failures.push({ label, mutatedCbor, error: message });
     expect(message).toMatch(
       /(?:Validator returned false|EvaluationFailure|failed script execution)/i,
     );
-    // The error must identify this real spending purpose, not a decode failure.
-    expect(message).toMatch(
-      new RegExp(
-        `Spend[\\[(: ]+${targetedSpendIndex.toString()}[\\]): ,]`,
-        "i",
-      ),
-    );
+    expect(message).toMatch(/(?:Reward|Withdraw)[[(: ]+\d+[\]): ,]/i);
   };
   try {
     await advanceEmulatorPastLatestBlockEndTime(fixture);
@@ -241,103 +235,44 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
       ]),
     );
     expect((await h.command(utxosProgram(ownerAddress))).utxoCount).toBe(0);
-    const eventId = withdrawal.idCbor.toString("hex");
-    await h.command(
-      withoutFollowerJournal(initializePayoutProgram({ eventId })),
-    );
-    const payoutUnit = fixture.contracts.payout.policyId + withdrawal.assetName;
-    const payoutInputs = await lucid.utxosAtWithUnit(
-      fixture.contracts.payout.spendingScriptAddress,
-      payoutUnit,
-    );
-    expect(payoutInputs).toHaveLength(1);
-    const payout = payoutInputs[0]!;
-    const initialized = await h.command(payoutStatusProgram(eventId));
-    // Retirement carries the withdrawal Order's original funds into the
-    // accumulator; structural list funds are refunded separately.
-    expect(initialized.phase).toBe("partially_funded");
-    expect(initialized.currentAssets).toEqual(withdrawal.originalAssets);
-    expect(initialized.targetAssets).toEqual({ lovelace: 12_000_000n });
-    expect(initialized.remainingAssets).toEqual({
-      lovelace: 12_000_000n - withdrawal.originalAssets.lovelace!,
-    });
-    expect(payout.assets).toEqual({
-      ...withdrawal.originalAssets,
-      [payoutUnit]: 1n,
-    });
 
     await ensureSeparateCollateralUtxo(lucid);
-    const references = {
-      referenceScriptsAddress: fixture.referenceScriptsAccount.address,
-    };
-    const funding = await Effect.runPromise(
-      SDK.buildAddReserveFundsToPayoutTxProgram(lucid, fixture.contracts, {
-        ...references,
-        payoutInput: payout,
-        reserveInput: reserve,
+    const settled = await Effect.runPromise(
+      SDK.buildSettleWithdrawalTxProgram(lucid, fixture.contracts, {
+        withdrawal,
+        settlementRefInput: resolution.settlementRefInput,
+        membershipProof: resolution.proof,
+        referenceScriptsAddress: fixture.referenceScriptsAccount.address,
+        nowMs: fixture.emulator.now(),
       }),
     );
-    const fundingSigned = await funding.tx.sign.withWallet().complete();
-    const fundingCbor = fundingSigned.toCBOR();
-    const fundingReplay = await evaluationContext(lucid, fundingCbor);
-    const addFundsCbor = findRedeemerDataCbor(
-      CML.Transaction.from_cbor_hex(fundingCbor),
-      { tag: CML.RedeemerTag.Spend, index: funding.layout.payoutInputIndex },
-    );
-    if (addFundsCbor === undefined) throw new Error("Missing funding redeemer");
-    expect(
-      fundingReplay.evaluate(
-        withRedeemer(
-          fundingCbor,
-          funding.layout.payoutInputIndex,
-          addFundsCbor,
-        ),
-      ),
-    ).toEqual(fundingReplay.evidence.positive);
-    const addFunds = Data.from(addFundsCbor, SDK.PayoutSpendRedeemer);
-    if (!("AddFunds" in addFunds)) throw new Error("Expected AddFunds");
-    expect(addFunds.AddFunds.reserve_spend_redeemer_index).toBe(
-      funding.layout.reserveSpendRedeemerIndex,
-    );
-    expect(funding.layout.reserveSpendRedeemerIndex).not.toBe(
-      funding.layout.payoutSpendRedeemerIndex,
-    );
-    const sibling = withRedeemer(
-      fundingCbor,
-      funding.layout.payoutInputIndex,
-      Data.to(
-        {
-          AddFunds: {
-            ...addFunds.AddFunds,
-            reserve_spend_redeemer_index:
-              funding.layout.payoutSpendRedeemerIndex,
-          },
-        },
-        SDK.PayoutSpendRedeemer,
-      ),
-    );
-    // Only the payout spend reads its own reserve sibling index.
-    reject(
-      fundingReplay,
-      "wrong-reserve-sibling-redeemer",
-      sibling,
-      funding.layout.payoutInputIndex,
-    );
-    if (funding.layout.reserveChangeOutputIndex === null)
-      throw new Error("Expected exact reserve change");
-    const fundingBody = CML.Transaction.from_cbor_hex(fundingCbor).body();
-    const reserveIndex = Number(funding.layout.reserveChangeOutputIndex);
+    const settledSigned = await settled.tx.sign.withWallet().complete();
+    const settledCbor = settledSigned.toCBOR();
+    const replay = await evaluationContext(lucid, settledCbor);
+    const settledTx = CML.Transaction.from_cbor_hex(settledCbor);
+    const settledBody = settledTx.body();
+    const paymentIndex = Number(settled.layout.fundsOutputIndices[0]!);
+    const reserveChangeIndex = Number(settled.layout.reserveOutputIndices[0]!);
+    const payment = settledBody.outputs().get(paymentIndex);
+    const paid = coreToTxOutput(payment);
+    expect(paid.address).toBe(ownerAddress);
+    expect(paid.assets).toEqual(deposit.originalAssets);
+    expect(ordered(paid.datum!)).toBe(ordered(rawDestinationDatum));
+
     const operatorAddress = await lucid.wallet().address();
-    const changeIndex = Array.from(
-      { length: fundingBody.outputs().len() },
+    const feeChangeIndex = Array.from(
+      { length: settledBody.outputs().len() },
       (_, i) => i,
     ).find(
       (i) =>
-        coreToTxOutput(fundingBody.outputs().get(i)).address ===
-        operatorAddress,
+        i !== paymentIndex &&
+        i !== reserveChangeIndex &&
+        coreToTxOutput(settledBody.outputs().get(i)).address ===
+          operatorAddress,
     );
-    if (changeIndex === undefined)
+    if (feeChangeIndex === undefined)
       throw new Error("Missing ordinary fee change");
+
     const moveLovelace = (
       cbor: string,
       sourceIndex: number,
@@ -369,119 +304,81 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
       expect(outputValue(mutated)).toEqual(outputValue(cbor));
       return mutated;
     };
-    // Increase reserve change by 1m and reduce ordinary fee change by exactly
-    // 1m. Global Value balances; the reserve/payout sub-transition does not.
-    const unbalanced = moveLovelace(
-      fundingCbor,
-      changeIndex,
-      reserveIndex,
-      1_000_000n,
-    );
-    reject(
-      fundingReplay,
-      "unbalanced-reserve-payout-accounting",
-      unbalanced,
-      funding.layout.payoutInputIndex,
-    );
-    expect(await lucid.utxosByOutRef([payout, reserve])).toHaveLength(2);
-    const fundingHash = await fundingSigned.submit();
-    expect(await lucid.awaitTx(fundingHash)).toBe(true);
-    await h.synchronize();
-    const fundedOutputs = await lucid.utxosByOutRef([
-      {
-        txHash: fundingHash,
-        outputIndex: Number(funding.layout.payoutOutputIndex),
-      },
-      { txHash: fundingHash, outputIndex: reserveIndex },
-    ]);
-    expect(fundedOutputs).toHaveLength(2);
-    const funded = fundedOutputs.find(
-      (utxo) => utxo.assets[payoutUnit] === 1n,
-    )!;
-    const reserveChange = fundedOutputs.find(
-      (utxo) => utxo.outputIndex === reserveIndex,
-    )!;
-    expect(funded.assets).toEqual({
-      ...deposit.originalAssets,
-      [payoutUnit]: 1n,
-    });
-    expect(funded.datum).toBe(payout.datum);
-    expect(SDK.addAssets(funded.assets, reserveChange.assets)).toEqual(
-      SDK.addAssets(payout.assets, reserve.assets),
-    );
-    expect((await h.command(payoutStatusProgram(eventId))).phase).toBe(
-      "funded",
-    );
 
-    const conclusion = await Effect.runPromise(
-      SDK.buildConcludePayoutTxProgram(lucid, fixture.contracts, {
-        ...references,
-        payoutInput: funded,
-      }),
-    );
-    const conclusionSigned = await conclusion.tx.sign.withWallet().complete();
-    const conclusionCbor = conclusionSigned.toCBOR();
-    const conclusionReplay = await evaluationContext(lucid, conclusionCbor);
-    const conclusionBody = CML.Transaction.from_cbor_hex(conclusionCbor).body();
-    const paymentIndex = Number(conclusion.layout.l1OutputIndex);
-    const payment = conclusionBody.outputs().get(paymentIndex);
-    const paid = coreToTxOutput(payment);
-    expect(paid.address).toBe(ownerAddress);
-    expect(paid.assets).toEqual(deposit.originalAssets);
-    expect(ordered(paid.datum!)).toBe(ordered(rawDestinationDatum));
-    const burn = conclusionBody
-      .mint()!
-      .get_assets(CML.ScriptHash.from_hex(fixture.contracts.payout.policyId))!;
-    expect(burn.get(CML.AssetName.from_hex(withdrawal.assetName))).toBe(-1n);
-    const terminalChangeIndex = Array.from(
-      { length: conclusionBody.outputs().len() },
-      (_, i) => i,
-    ).find(
-      (i) =>
-        i !== paymentIndex &&
-        coreToTxOutput(conclusionBody.outputs().get(i)).address ===
-          operatorAddress,
-    );
-    if (terminalChangeIndex === undefined)
-      throw new Error("Missing terminal fee change");
+    // 1. Recipient underpayment
     reject(
-      conclusionReplay,
-      "terminal-underpayment",
-      moveLovelace(
-        conclusionCbor,
-        paymentIndex,
-        terminalChangeIndex,
-        1_000_000n,
-      ),
-      conclusion.layout.payoutInputIndex,
+      replay,
+      "direct-withdrawal-underpayment",
+      moveLovelace(settledCbor, paymentIndex, feeChangeIndex, 1_000_000n),
     );
+    // 2. Wrong recipient address
     const wrongAddress = CML.TransactionOutput.from_cbor_hex(
       payment.to_cbor_hex(),
     );
     wrongAddress.set_address(CML.Address.from_bech32(operatorAddress));
     reject(
-      conclusionReplay,
-      "terminal-wrong-address",
-      withOutputs(conclusionCbor, new Map([[paymentIndex, wrongAddress]])),
-      conclusion.layout.payoutInputIndex,
+      replay,
+      "direct-withdrawal-wrong-address",
+      withOutputs(settledCbor, new Map([[paymentIndex, wrongAddress]])),
     );
+    // 3. Wrong raw inline datum
     const wrongDatum = CML.TransactionOutput.new(
       payment.address(),
       payment.amount(),
       CML.DatumOption.new_datum(CML.PlutusData.from_cbor_hex("a3020a010b020d")),
     );
     reject(
-      conclusionReplay,
-      "terminal-wrong-raw-datum",
-      withOutputs(conclusionCbor, new Map([[paymentIndex, wrongDatum]])),
-      conclusion.layout.payoutInputIndex,
+      replay,
+      "direct-withdrawal-wrong-raw-datum",
+      withOutputs(settledCbor, new Map([[paymentIndex, wrongDatum]])),
     );
-    expect(await lucid.utxosByOutRef([funded])).toHaveLength(1);
-    const conclusionHash = await conclusionSigned.submit();
-    expect(await lucid.awaitTx(conclusionHash)).toBe(true);
+    // 4. Reserve drain (short-change reserve output to operator fee change)
+    reject(
+      replay,
+      "direct-withdrawal-reserve-drain",
+      moveLovelace(settledCbor, reserveChangeIndex, feeChangeIndex, 1_000_000n),
+    );
+    // 5. Inflated authorized_deficit in reserve_observer redeemer
+    const observerPointer =
+      getRedeemerPointersInContextOrder(settledTx)[
+        Number(settled.layout.reserveObserverWithdrawalRedeemerIndex!)
+      ]!;
+    const observerCbor = findRedeemerDataCbor(settledTx, observerPointer);
+    if (observerCbor === undefined)
+      throw new Error("Missing reserve observer redeemer");
+    const observerRedeemer = Data.from(
+      observerCbor,
+      SDK.ReserveObserverRedeemer,
+    );
+    if (!("DirectWithdrawal" in observerRedeemer))
+      throw new Error("Expected DirectWithdrawal redeemer");
+    const inflatedObserver = withRedeemer(
+      settledCbor,
+      observerPointer.index,
+      Data.to(
+        {
+          DirectWithdrawal: {
+            ...observerRedeemer.DirectWithdrawal,
+            authorized_deficit: assetsToValue({
+              lovelace: 12_000_000n,
+            }),
+          },
+        },
+        SDK.ReserveObserverRedeemer,
+      ),
+      CML.RedeemerTag.Reward,
+    );
+    reject(replay, "direct-withdrawal-inflated-deficit", inflatedObserver);
+
+    // Original transaction still succeeds cleanly on chain.
+    expect(await lucid.utxosByOutRef([withdrawal.utxo, reserve])).toHaveLength(
+      2,
+    );
+    const settledHash = await settledSigned.submit();
+    expect(await lucid.awaitTx(settledHash)).toBe(true);
     await h.synchronize();
     const terminalOutputs = await lucid.utxosByOutRef([
-      { txHash: conclusionHash, outputIndex: paymentIndex },
+      { txHash: settledHash, outputIndex: paymentIndex },
     ]);
     expect(terminalOutputs).toHaveLength(1);
     expect(terminalOutputs[0]!.address).toBe(ownerAddress);
@@ -489,26 +386,12 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
     expect(ordered(terminalOutputs[0]!.datum!)).toBe(
       ordered(rawDestinationDatum),
     );
-    expect(await lucid.utxosByOutRef([funded])).toHaveLength(0);
-    expect(
-      await lucid.utxosAtWithUnit(
-        fixture.contracts.payout.spendingScriptAddress,
-        payoutUnit,
-      ),
-    ).toHaveLength(0);
-    expect((await h.command(payoutStatusProgram(eventId))).phase).toBe(
-      "concluded",
+    expect(await lucid.utxosByOutRef([withdrawal.utxo])).toHaveLength(0);
+    const receipts = h.receipts.filter(
+      ({ transaction }) => transaction.txHash === settledHash,
     );
-    for (const [hash, signedCbor] of [
-      [fundingHash, fundingCbor],
-      [conclusionHash, conclusionCbor],
-    ]) {
-      const receipts = h.receipts.filter(
-        ({ transaction }) => transaction.txHash === hash,
-      );
-      expect(receipts).toHaveLength(1);
-      expect(receipts[0]!.signedCbor).toBe(signedCbor);
-    }
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]!.signedCbor).toBe(settledCbor);
     expect(failures).toHaveLength(5);
   } finally {
     try {

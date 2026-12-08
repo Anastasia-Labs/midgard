@@ -192,7 +192,6 @@ export type MidgardValidators = {
   scriptDecode: ScriptDecodeValidator;
   settlement: AuthenticatedValidator;
   reserve: SpendingValidator & WithdrawalValidator;
-  payout: AuthenticatedValidator;
   /** Full ordered validator chains for every registered fraud category. */
   fraudProofContracts: FaultProofContractChains;
   /** First-step validators only, used to construct the catalogue MPF. */

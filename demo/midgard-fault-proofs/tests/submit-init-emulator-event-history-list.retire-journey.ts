@@ -1,26 +1,23 @@
 import { inspect } from "node:util";
 
-import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
-  commitCountedRootProgram,
   ConfirmedState,
-  DepositInfo,
   EMPTY_MERKLE_TREE_ROOT,
-  OutputReference,
-  PayoutDatum,
-  Proof,
-  WithdrawalInfo,
+  ReserveObserverRedeemer,
 } from "@al-ft/midgard-sdk/core";
 import { SettlementDatum } from "@al-ft/midgard-sdk/state-queue";
 import {
-  __reservePayoutTest,
+  addressDataToBech32,
+  assetsToValue,
+  type EventHistoryBatchAction,
   EventHistoryNode,
   EventHistoryObserve,
-  EventHistoryPayload,
+  type EventHistoryPayload,
+  EventHistoryRetirementArgs,
   eventHistoryRetirementOperation,
-  EventHistoryRetirementWitness,
   type EventHistoryWitness,
   fetchEventHistoryWitness,
+  valueToAssets,
 } from "@al-ft/midgard-sdk/users";
 import {
   Constr,
@@ -31,20 +28,19 @@ import {
   toUnit,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { expect } from "vitest";
 
 import {
-  buildCountedRoot,
-  keyValuePhasProof,
-} from "../src/transition-trace/phas.js";
+  buildRetirementProofMaterial,
+  outRefKey,
+  pureAdaCandidates,
+} from "./submit-init-emulator-event-history-list.retire-proof.js";
 import {
   awaitProtection,
   type RetirementFault,
   setup,
 } from "./submit-init-emulator-event-history-list.setup.js";
 import { inputAt, referenceAt } from "./support/emulator/history-pair.index.js";
-import { syntheticDeepMembershipProof } from "./support/synthetic-deep-proof.js";
 
 export const retireJourney = async (
   h: Awaited<ReturnType<typeof setup>>,
@@ -55,55 +51,12 @@ export const retireJourney = async (
   retirementFault?: RetirementFault,
 ) => {
   const deposit = "DepositPayload" in payload;
-  const keyBytes = Buffer.from(Data.to(h.originalId, OutputReference), "hex");
-  const info = deposit
-    ? payload.DepositPayload.event.info
-    : {
-        ...payload.WithdrawalPayload.event.info,
-        validity:
-          mode === "refund"
-            ? ("IncorrectWithdrawalSignature" as const)
-            : ("WithdrawalIsValid" as const),
-      };
-  const infoCbor = aikenSerialisedPlutusDataCborPreservingMapOrder(
-    deposit
-      ? Data.to(payload.DepositPayload.event.info, DepositInfo)
-      : Data.to(info as WithdrawalInfo, WithdrawalInfo),
+  const { counted, membership } = await buildRetirementProofMaterial(
+    h.originalId,
+    payload,
+    mode,
+    branchLevels,
   );
-  const domain = deposit ? "DepositsRootDomain" : "WithdrawalsRootDomain";
-  const valueBytes = Buffer.from(infoCbor, "hex");
-  const singleton = await buildCountedRoot(domain, [
-    { key: keyBytes, value: valueBytes },
-  ]);
-  const deep =
-    branchLevels === 0
-      ? undefined
-      : syntheticDeepMembershipProof({
-          key: keyBytes,
-          value: valueBytes,
-          branchLevels,
-        });
-  const phasRoot = deep?.transactionsPhasRoot ?? singleton.phasRoot;
-  // 15 sibling leaves per branch plus the selected leaf fits the 10k event cap.
-  // This tests proof carriage and execution, not the cost of grinding keys.
-  const count =
-    deep === undefined ? singleton.count : BigInt(1 + 15 * branchLevels);
-  const counted = {
-    phasRoot,
-    count,
-    root: await Effect.runPromise(
-      commitCountedRootProgram({ domain, phasRoot, count }),
-    ),
-  };
-  const proof =
-    deep === undefined
-      ? await keyValuePhasProof(
-          { ...singleton, root: phasRoot },
-          keyBytes,
-          valueBytes,
-        )
-      : Data.from(deep.proofCbor, Proof);
-  const membership = { phas_root: phasRoot, count, proof };
   const retirementScript = h.applied.retirement.validator;
   const retirementHash = validatorToScriptHash(retirementScript);
   const retirementReward = h.applied.retirement.rewardAddress;
@@ -161,6 +114,8 @@ export const retireJourney = async (
       .mintAssets({ [confirmedUnit]: 1n, [settlementUnit]: 1n })
       .attach.MintingPolicy(h.issuer)
       .register.Stake(retirementReward)
+      .register.Stake(h.reserveObserverReward, Data.void())
+      .attach.CertificateValidator(h.reserveObserverScript)
       .pay.ToContract(
         h.hubAddress,
         { kind: "inline", value: rootDatum },
@@ -205,13 +160,28 @@ export const retireJourney = async (
     await h.lucid
       .newTx()
       .collectFrom(await h.funding())
-      .pay.ToAddress(h.wallet.address, { lovelace: 100_000_000n })
+      .pay.ToAddress(h.wallet.address, { lovelace: 150_000_000n })
       .pay.ToAddress(h.wallet.address, { lovelace: 20_000_000n })
       .complete({ coinSelection: false, localUPLCEval: true }),
   );
   const walletBeforeRetirement = await h.lucid.utxosAt(h.wallet.address);
-  const unrelatedTokenInputs = walletBeforeRetirement.filter((utxo) =>
-    Object.keys(utxo.assets).some((unit) => unit !== "lovelace"),
+  const targetAssets =
+    !deposit && mode === "settle"
+      ? valueToAssets(payload.WithdrawalPayload.event.info.body.l2_value)
+      : undefined;
+  const neededNonAdaUnits = new Set(
+    Object.keys(targetAssets ?? {}).filter((u) => u !== "lovelace"),
+  );
+  const targetTokenInputs =
+    neededNonAdaUnits.size === 0
+      ? []
+      : walletBeforeRetirement.filter((utxo) =>
+          Object.keys(utxo.assets).some((unit) => neededNonAdaUnits.has(unit)),
+        );
+  const unrelatedTokenInputs = walletBeforeRetirement.filter(
+    (utxo) =>
+      !targetTokenInputs.some((t) => outRefKey(t) === outRefKey(utxo)) &&
+      Object.keys(utxo.assets).some((unit) => unit !== "lovelace"),
   );
   awaitProtection(
     h.emulator,
@@ -240,60 +210,86 @@ export const retireJourney = async (
     present.anchor.utxo,
     h.eventNonce,
     h.predecessorNonce,
+    ...targetTokenInputs,
     ...refs,
   ];
-  const feeInput = await Effect.runPromise(
-    __reservePayoutTest.selectFeeInputProgram(
-      h.lucid,
-      undefined,
-      fundingExclusions,
-    ),
-  );
-  const collateralInputs = __reservePayoutTest.disposableFeeInputCandidates(
-    walletBeforeRetirement,
-    [...fundingExclusions, feeInput],
-  );
+  const adaPool = pureAdaCandidates(walletBeforeRetirement, fundingExclusions);
+  const feeInput = adaPool[0]!;
+  const collateralInputs = adaPool.slice(1);
+  expect(feeInput).toBeDefined();
   expect(Object.keys(feeInput.assets)).toEqual(["lovelace"]);
   expect(collateralInputs.length).toBeGreaterThan(0);
   for (const utxo of collateralInputs)
     expect(Object.keys(utxo.assets)).toEqual(["lovelace"]);
-  const witnessFor = (ctx: RedeemerContext): EventHistoryRetirementWitness => ({
-    predecessor_input_index: inputAt(ctx, predecessor),
-    order_input_index: inputAt(ctx, present.anchor.utxo),
-    predecessor_output_index: 0n,
-    funds_output_index: 1n,
-    structural_refund_output_index: deposit ? 2n : null,
-    confirmed_reference_index: referenceAt(ctx, confirmedRef),
-    settlement_reference_index: referenceAt(ctx, settlementRef),
-    external_reference_index:
+
+  const actionFor = (ctx: RedeemerContext): EventHistoryBatchAction => {
+    const segments = [
+      {
+        predecessor_input_index: inputAt(ctx, predecessor),
+        predecessor_output_index: 0n,
+        removed_input_indices: [inputAt(ctx, present.anchor.utxo)],
+      },
+    ];
+    const externalReferenceIndex =
       present.retainedDataUtxo === undefined
         ? null
-        : referenceAt(ctx, present.retainedDataUtxo),
-    membership,
-    purpose: deposit
-      ? "AbsorbDeposit"
-      : mode === "settle"
-        ? "InitializeWithdrawalPayout"
-        : {
-            RefundInvalidWithdrawal: {
-              validity: "IncorrectWithdrawalSignature",
+        : referenceAt(ctx, present.retainedDataUtxo);
+    if (deposit) {
+      return {
+        AbsorbDeposits: {
+          confirmed_reference_index: referenceAt(ctx, confirmedRef),
+          segments,
+          items: [
+            {
+              settlement_reference_index: referenceAt(ctx, settlementRef),
+              external_reference_index: externalReferenceIndex,
+              structural_refund_output_index: 2n,
+              membership,
             },
+          ],
+          consolidated_reserve_output_index: 1n,
+        },
+      };
+    }
+    return {
+      SettleWithdrawals: {
+        confirmed_reference_index: referenceAt(ctx, confirmedRef),
+        segments,
+        items: [
+          {
+            funds_output_index: 1n,
+            settlement_reference_index: referenceAt(ctx, settlementRef),
+            external_reference_index: externalReferenceIndex,
+            membership,
+            purpose:
+              mode === "settle"
+                ? "DirectPayout"
+                : {
+                    RefundInvalid: {
+                      validity: "IncorrectWithdrawalSignature",
+                    },
+                  },
           },
-  });
+        ],
+      },
+    };
+  };
+
   let tx = h.lucid
     .newTx()
-    .collectFrom([feeInput])
+    .collectFrom([feeInput, ...targetTokenInputs])
     .collectFrom([predecessor], (ctx) => Data.to(inputAt(ctx, predecessor)))
     .collectFrom([present.anchor.utxo], (ctx) =>
       Data.to(inputAt(ctx, present.anchor.utxo)),
     )
     .readFrom(refs)
+    .mintAssets({ [toUnit(h.applied.policyId, h.key)]: -1n }, Data.void())
     .withdraw(h.applied.rewardAddress, 0n, (ctx) =>
       Data.to(
         {
           Apply: {
             hub_reference_index: referenceAt(ctx, h.hub),
-            operation: eventHistoryRetirementOperation(witnessFor(ctx)),
+            operation: eventHistoryRetirementOperation(actionFor(ctx)),
           },
         },
         EventHistoryObserve,
@@ -301,10 +297,11 @@ export const retireJourney = async (
     )
     .withdraw(retirementReward, 0n, (ctx) =>
       Data.to(
-        new Constr(0, [
-          referenceAt(ctx, h.hub),
-          Data.from(Data.to(witnessFor(ctx), EventHistoryRetirementWitness)),
-        ]),
+        {
+          hub_reference_index: referenceAt(ctx, h.hub),
+          action: actionFor(ctx),
+        },
+        EventHistoryRetirementArgs,
       ),
     )
     .pay.ToContract(
@@ -331,42 +328,46 @@ export const retireJourney = async (
     });
   } else {
     const body = payload.WithdrawalPayload.event.info.body;
-    const payoutUnit = toUnit(h.hubPolicy, h.key);
-    // Keep the serialized mint map in policy order as well as its redeemers.
-    // The provider validates native policies when locating Mint indices too.
-    if (h.hubPolicy < h.applied.policyId) {
-      tx = tx
-        .mintAssets({ [payoutUnit]: 1n })
-        .mintAssets({ [toUnit(h.applied.policyId, h.key)]: -1n }, Data.void());
+    const recipientAddress = addressDataToBech32("Custom", body.l1_address);
+    const l1Datum = body.l1_datum;
+    if (l1Datum === "NoDatum") {
+      tx = tx.pay.ToAddress(recipientAddress, targetAssets!);
+    } else if ("InlineDatum" in l1Datum) {
+      tx = tx.pay.ToAddressWithData(
+        recipientAddress,
+        { kind: "inline", value: Data.to(l1Datum.InlineDatum.data) },
+        targetAssets!,
+      );
     } else {
-      tx = tx
-        .mintAssets({ [toUnit(h.applied.policyId, h.key)]: -1n }, Data.void())
-        .mintAssets({ [payoutUnit]: 1n });
+      tx = tx.pay.ToAddressWithData(
+        recipientAddress,
+        { kind: "hash", value: l1Datum.DatumHash.hash },
+        targetAssets!,
+      );
     }
-    tx = tx.attach.MintingPolicy(h.issuer).pay.ToContract(
-      h.hubAddress,
-      {
-        kind: "inline",
-        value: Data.to(
-          {
-            l2_value: body.l2_value,
-            l1_address: body.l1_address,
-            l1_datum: body.l1_datum,
-          },
-          PayoutDatum,
-        ),
-      },
-      { lovelace: present.anchor.utxo.assets.lovelace, [payoutUnit]: 1n },
-    );
+    const deficitAssets: Record<string, bigint> = {};
+    for (const [unit, qty] of Object.entries(targetAssets!)) {
+      const orig = originalAssets[unit] ?? 0n;
+      if (qty > orig) deficitAssets[unit] = qty - orig;
+    }
+    if (Object.keys(deficitAssets).length > 0) {
+      tx = tx
+        .withdraw(h.reserveObserverReward, 0n, (ctx) =>
+          Data.to(
+            {
+              DirectWithdrawal: {
+                hub_ref_input_index: referenceAt(ctx, h.hub),
+                authorized_deficit: assetsToValue(deficitAssets),
+                reserve_output_indices: [],
+              },
+            },
+            ReserveObserverRedeemer,
+          ),
+        )
+        .attach.WithdrawalValidator(h.reserveObserverScript);
+    }
   }
-  if (deposit || mode === "refund")
-    tx = tx.mintAssets(
-      { [toUnit(h.applied.policyId, h.key)]: -1n },
-      Data.void(),
-    );
   if (retirementFault !== undefined) {
-    // Settlement membership, funds and list inputs remain genuine for this
-    // applied-script fixture; change only CT timing or its authentication token.
     const refusal = await tx
       .complete({
         coinSelection: false,
@@ -378,25 +379,19 @@ export const retireJourney = async (
         (error: unknown) => error,
       );
     expect(inspect(refusal, { depth: 10 })).toMatch(/failed script execution/);
-    expect((await h.lucid.utxosByOutRef([present.anchor.utxo]))[0]).toEqual(
+    const expectedUnspent = [
       present.anchor.utxo,
-    );
-    expect((await h.lucid.utxosByOutRef([predecessor]))[0]).toEqual(
       predecessor,
-    );
-    expect((await h.lucid.utxosByOutRef([settlementRef]))[0]).toEqual(
       settlementRef,
-    );
-    expect((await h.lucid.utxosByOutRef([confirmedRef]))[0]).toEqual(
       confirmedRef,
-    );
-    if (present.retainedDataUtxo !== undefined)
-      expect(
-        (await h.lucid.utxosByOutRef([present.retainedDataUtxo]))[0],
-      ).toEqual(present.retainedDataUtxo);
-    expect((await h.lucid.utxosByOutRef([feeInput]))[0]).toEqual(feeInput);
-    for (const untouched of unrelatedTokenInputs)
-      expect((await h.lucid.utxosByOutRef([untouched]))[0]).toEqual(untouched);
+      ...(present.retainedDataUtxo === undefined
+        ? []
+        : [present.retainedDataUtxo]),
+      feeInput,
+      ...unrelatedTokenInputs,
+    ];
+    for (const utxo of expectedUnspent)
+      expect((await h.lucid.utxosByOutRef([utxo]))[0]).toEqual(utxo);
     return;
   }
   const retirementTxHash = await h.submit(
@@ -419,9 +414,7 @@ export const retireJourney = async (
     { txHash: retirementTxHash, outputIndex: 1 },
   ]);
   expect(fundsOutput?.assets).toEqual(
-    deposit || mode === "refund"
-      ? originalAssets
-      : { ...originalAssets, [toUnit(h.hubPolicy, h.key)]: 1n },
+    deposit || mode === "refund" ? originalAssets : targetAssets!,
   );
   const absence = await fetchEventHistoryWitness(
     h.lucid,
@@ -435,7 +428,6 @@ export const retireJourney = async (
   );
   expect(absence.kind).toBe("Absent");
   if (present.retainedDataUtxo !== undefined) {
-    const reclaimRefs = [absence.anchor.utxo, h.hub];
     await h.submit(
       "reclaim-retired-data",
       await h.lucid
@@ -448,7 +440,7 @@ export const retireJourney = async (
             ]),
           ),
         )
-        .readFrom(reclaimRefs)
+        .readFrom([absence.anchor.utxo, h.hub])
         .attach.SpendingValidator(h.applied.retention.validator)
         .addSignerKey(h.owner)
         .complete({ localUPLCEval: true }),

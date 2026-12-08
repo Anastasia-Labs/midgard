@@ -5,6 +5,7 @@ export {
   keyValuePhasProof,
   type KeyValuePhasRoot,
   keyValuePhasRoot,
+  keyValuePhasRootAndProof,
   keyValuePhasRootWithCount,
 } from "../workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
 export {

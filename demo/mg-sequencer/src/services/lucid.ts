@@ -1,5 +1,6 @@
 import type { TransportReadiness } from "@al-ft/l1-node-transport";
 import { type SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
+import type { PendingRead } from "@al-ft/midgard-l1-follower/provider";
 import * as LE from "@lucid-evolution/lucid";
 import { Effect, type Scope } from "effect";
 
@@ -86,6 +87,8 @@ const makeLucid: Effect.Effect<
     l1Endpoint?: string;
     /** The ledger's raw `protocol_params` answer, read now. */
     l1ProtocolParametersCbor?: () => Promise<Uint8Array>;
+    /** Consistent mempool-at-tip reader when opened with pending overlay. */
+    pendingRead?: PendingRead;
     switchToOperatorsMainWallet: Effect.Effect<void>;
     switchToOperatorsMergingWallet: Effect.Effect<void>;
     switchToReferenceScriptWallet: Effect.Effect<void>;
@@ -219,6 +222,9 @@ const makeLucid: Effect.Effect<
     l1TransportReadiness: access.transportReadiness,
     l1Endpoint: access.endpoint,
     l1ProtocolParametersCbor: access.protocolParametersCbor,
+    ...(access.pendingRead === undefined
+      ? {}
+      : { pendingRead: access.pendingRead }),
     switchToOperatorsMainWallet: Effect.sync(() =>
       selectNodeWallet(lucid, nodeConfig.L1_OPERATOR_SEED_PHRASE, {
         defensePocket: true,

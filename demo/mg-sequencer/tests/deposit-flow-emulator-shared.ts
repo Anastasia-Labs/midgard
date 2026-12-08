@@ -53,16 +53,12 @@ import {
 } from "../src/commands/command-utils.js";
 import { resolveEventSettlementProofProgram } from "../src/commands/event-settlement-proof.js";
 import { seedLatestLocalBlockBoundaryOnStartup } from "../src/commands/listen-startup.seed-latest-local-block-boundary-on-startup.js";
+import { reserveUtxosProgram } from "../src/commands/reserve-inspection.js";
 import {
-  payoutStatusProgram,
-  reserveUtxosProgram,
-} from "../src/commands/reserve-inspection.js";
-import {
-  addReserveFundsToPayoutProgram,
-  concludePayoutProgram,
-  initializePayoutProgram,
-} from "../src/commands/reserve-payout.add-reserve-funds-to-payout-program.js";
-import { absorbConfirmedDepositToReserveProgram } from "../src/commands/reserve-payout.retry-after-retirement-protection.js";
+  absorbConfirmedDepositToReserveProgram,
+  consolidateReserveProgram,
+  settleWithdrawalProgram,
+} from "../src/commands/reserve-payout.retry-after-retirement-protection.js";
 import { buildTransferTx } from "../src/commands/transfer-build-core.build-terminal-drain-tx.js";
 import { utxosProgram } from "../src/commands/utxos.js";
 import { withdrawalStatusProgram } from "../src/commands/withdrawal-status.js";
@@ -1368,7 +1364,6 @@ export {
 // every binding a test body needs from this one module.
 export {
   absorbConfirmedDepositToReserveProgram,
-  addReserveFundsToPayoutProgram,
   assetsToValue,
   buildTransferTx,
   canonicalSlotConfigForLucid,
@@ -1378,8 +1373,8 @@ export {
   commitTimingBudget,
   commitTxDeltaCacheHitCounter,
   commitTxDeltaFallbackDecodedCounter,
-  concludePayoutProgram,
   confirmedLedgerFullScanCounter,
+  consolidateReserveProgram,
   ContractDeploymentIdentity,
   createHash,
   DA_TRANSPORT_LIMITS,
@@ -1393,7 +1388,6 @@ export {
   ForcedTransactionsDB,
   Globals,
   ingestEmulatorEventsUnowned,
-  initializePayoutProgram,
   Ledger,
   LucidService,
   makeLucid,
@@ -1408,7 +1402,6 @@ export {
   NodeConfig,
   Option,
   paymentCredentialOf,
-  payoutStatusProgram,
   PendingBlockFinalizationsDB,
   processedTxFromValidatedTx,
   Queue,
@@ -1422,6 +1415,7 @@ export {
   SDK,
   seedLatestLocalBlockBoundaryOnStartup,
   serializeStateQueueUTxO,
+  settleWithdrawalProgram,
   SqlClient,
   StateQueueMutationLeasesDB,
   syncEmulatorFollower,

@@ -81,11 +81,6 @@ export const RESERVE_SCRIPT_TITLES = {
   withdraw: deployedTitle("reserveWithdraw"),
 } as const;
 
-export const PAYOUT_SCRIPT_TITLES = {
-  mint: deployedTitle("payoutMint"),
-  spend: deployedTitle("payoutSpend"),
-} as const;
-
 export const FRAUD_PROOF_CATALOGUE_SCRIPT_TITLES = {
   mint: deployedTitle("fraudProofCatalogueMint"),
   spend: deployedTitle("fraudProofCatalogueSpend"),
@@ -399,38 +394,25 @@ export const buildSettlementValidator = (
 export const buildReserveValidator = (
   blueprint: FaultProofBlueprint,
   network: Network,
-  contracts: { readonly hubOracle: { readonly policyId: string } },
+  contracts: Pick<MidgardValidators, "hubOracle" | "eventHistory">,
 ): SpendingValidator & WithdrawalValidator => {
   const spendValidator = RESERVE_SCRIPT_TITLES.spend;
   const withdrawValidator = RESERVE_SCRIPT_TITLES.withdraw;
-  const withdrawScriptCBOR = getUnappliedScript(blueprint, withdrawValidator);
-
+  const withdrawalRetirementObserverHash =
+    requireEventHistoryContracts(contracts).withdrawal.retirement
+      .withdrawalScriptHash;
+  const withdrawScriptCBOR = applyBlueprintParams(
+    blueprint,
+    withdrawValidator,
+    [contracts.hubOracle.policyId, withdrawalRetirementObserverHash],
+  );
+  const withdrawal = makeWithdrawalValidator(withdrawScriptCBOR);
   const spendingScriptCBOR = applyBlueprintParams(blueprint, spendValidator, [
-    contracts.hubOracle.policyId,
+    withdrawal.withdrawalScriptHash,
   ]);
 
   return {
     ...makeSpendingValidator(network, spendingScriptCBOR),
-    ...makeWithdrawalValidator(withdrawScriptCBOR),
+    ...withdrawal,
   };
 };
-
-export const buildPayoutValidator = (
-  blueprint: FaultProofBlueprint,
-  network: Network,
-  contracts: Pick<
-    MidgardValidators,
-    "hubOracle" | "deposit" | "withdrawal" | "eventHistory"
-  >,
-): AuthenticatedValidator =>
-  buildAuthenticatedBlueprintValidator(
-    blueprint,
-    network,
-    PAYOUT_SCRIPT_TITLES,
-    [
-      contracts.hubOracle.policyId,
-      requireEventHistoryContracts(contracts).withdrawal.retirement
-        .withdrawalScriptHash,
-    ],
-    () => [contracts.hubOracle.policyId],
-  );

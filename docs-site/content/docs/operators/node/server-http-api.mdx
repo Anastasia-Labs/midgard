@@ -51,8 +51,9 @@ see [Request rate limits](#request-rate-limits).
 Reads, explorer queries and evaluation are served by mg-node
 (`demo/mg-node`, default port 3002, compose profile `mg-node`), at `/healthz`,
 `/readyz`, `/protocol-info`, `/utxos` (`GET` and `POST`), `/utxo`, `/blocks`,
-`/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/deposit-status`, `/txs`,
-`/tx/evaluate` and `/submit`; its `/submit` forwards to the sequencer.
+`/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/deposit-status`,
+`/withdrawal-status`, `/txs`, `/tx/evaluate` and `/submit`; its `/submit`
+forwards to the sequencer.
 
 ### Health and readiness
 

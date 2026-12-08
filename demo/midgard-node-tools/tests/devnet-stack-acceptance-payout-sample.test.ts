@@ -18,7 +18,8 @@ it("reads four distinct exact canonical graphs, including moving Order predecess
         2,
     ),
   ).toBe(true);
-  expect(fixture.scope.readExactTransaction).toHaveBeenCalledTimes(28);
+  // 4 orders * (1 original + 2 moves + 1 direct settle) = 16 canonical reads.
+  expect(fixture.scope.readExactTransaction).toHaveBeenCalledTimes(16);
 });
 it("refuses stale selected-chain depth and locator/native point mismatch", async () => {
   const shallow = collectorFixture();
@@ -55,22 +56,14 @@ it("refuses loss after an awaited canonical read before any next read", async ()
   expect(fixture.scope.canonicalBlockDepth).not.toHaveBeenCalled();
 });
 it("bounds Order traversal before reading an extra transaction", async () => {
-  const fixture = collectorFixture({ orderMoves: 4 });
+  const fixture = collectorFixture({ orderMoves: 7 });
   await expect(collectAcceptancePayoutLineages(fixture)).rejects.toThrow(
     /exceeds explicit bound/,
   );
-  // original +three movements; fourth would exceed admission+4 settlements+8 total.
-  expect(fixture.scope.readExactTransaction).toHaveBeenCalledTimes(4);
+  // 1 original + 6 moves + 1 settle = 8 maxLineageTransactions; 7th move stops before read.
+  expect(fixture.scope.readExactTransaction).toHaveBeenCalledTimes(8);
 });
-it("refuses duplicate initializer receipts and missing completed events", async () => {
-  const fixture = collectorFixture();
-  const initial = fixture.snapshot.attempts.find(
-    (row) => row.phase === "initialize",
-  )!;
-  fixture.snapshot.attempts = [...fixture.snapshot.attempts, initial];
-  await expect(collectAcceptancePayoutLineages(fixture)).rejects.toThrow(
-    /initializer receipt.*ambiguous/,
-  );
+it("refuses missing completed events", async () => {
   await expect(
     collectAcceptancePayoutLineages({ ...collectorFixture(), records: [] }),
   ).rejects.toThrow(/four distinct/);

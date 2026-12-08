@@ -75,18 +75,6 @@ export const protocolUserEventsMembers = defineDeploymentFamily("protocol", {
     validatorTitle: "user_events/tx_order_v1.mint.mint",
     familyPaths: [],
   },
-  payoutSpend: {
-    purpose: "spend",
-    reference: { role: "payout spending", token: "PayoutSpend" },
-    validatorTitle: "payout.spend.spend",
-    familyPaths: [],
-  },
-  payoutMint: {
-    purpose: "mint",
-    reference: { role: "payout minting", token: "PayoutMint" },
-    validatorTitle: "payout.mint.mint",
-    familyPaths: [],
-  },
   reserveSpend: {
     purpose: "spend",
     reference: { role: "reserve spending", token: "ReserveSpend" },
@@ -96,7 +84,7 @@ export const protocolUserEventsMembers = defineDeploymentFamily("protocol", {
   reserveWithdraw: {
     purpose: "withdraw",
     reference: { role: "reserve observer", token: "ReserveObserver" },
-    validatorTitle: "reserve.withdraw.else",
+    validatorTitle: "reserve.withdraw.withdraw",
     familyPaths: [],
   },
 });

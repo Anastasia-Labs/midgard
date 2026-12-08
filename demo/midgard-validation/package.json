@@ -108,6 +108,12 @@
       "import": "./dist/phase-b.js",
       "require": "./dist/phase-b.cjs"
     },
+    "./phas-proof": {
+      "midgard-source": "./src/phas-proof.ts",
+      "types": "./dist/phas-proof.d.ts",
+      "import": "./dist/phas-proof.js",
+      "require": "./dist/phas-proof.cjs"
+    },
     "./plutus-data": {
       "midgard-source": "./src/plutus-data.ts",
       "types": "./dist/plutus-data.d.ts",
@@ -414,6 +420,16 @@
         "require": {
           "types": "./dist/phase-b.d.cts",
           "default": "./dist/phase-b.cjs"
+        }
+      },
+      "./phas-proof": {
+        "import": {
+          "types": "./dist/phas-proof.d.ts",
+          "default": "./dist/phas-proof.js"
+        },
+        "require": {
+          "types": "./dist/phas-proof.d.cts",
+          "default": "./dist/phas-proof.cjs"
         }
       },
       "./plutus-data": {
@@ -790,6 +806,7 @@
             "src/midgard-redeemers.ts",
             "src/phase-a.ts",
             "src/phase-b.ts",
+            "src/phas-proof.ts",
             "src/plutus-data.ts",
             "src/script-context.ts",
             "src/script-source.ts",

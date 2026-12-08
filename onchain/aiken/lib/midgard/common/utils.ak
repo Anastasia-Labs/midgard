@@ -15,6 +15,11 @@ use cardano/transaction.{
 use env
 use midgard/common/types.{H28, H32, MerkleRoot, PosixTime, Proof}
 
+/// 40-byte zero mask (320 bits), exceeding Cardano's physical `maxTxSize`
+/// input/output ceiling with zero `replicate_byte` allocation.
+pub const zero_mask_40: ByteArray =
+  #"00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+
 /// Inclusive bounds of a closed validity range at most `max_length` long.
 pub fn get_inclusive_bounds_of_a_bounded_validity_range(
   interval: Interval,

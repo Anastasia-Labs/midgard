@@ -122,42 +122,87 @@ export const EventHistoryNode = asDataType<EventHistoryNode>(
   EventHistoryNodeSchema,
 );
 
-export const EventHistoryRetirementWitnessSchema = Data.Object({
+export const EventHistoryRemovalSegmentSchema = Data.Object({
   predecessor_input_index: Data.Integer(),
-  order_input_index: Data.Integer(),
   predecessor_output_index: Data.Integer(),
-  funds_output_index: Data.Integer(),
-  structural_refund_output_index: Data.Nullable(Data.Integer()),
-  confirmed_reference_index: Data.Integer(),
+  removed_input_indices: Data.Array(Data.Integer()),
+});
+export type EventHistoryRemovalSegment = Data.Static<
+  typeof EventHistoryRemovalSegmentSchema
+>;
+export const EventHistoryRemovalSegment =
+  asDataType<EventHistoryRemovalSegment>(EventHistoryRemovalSegmentSchema);
+
+export const EventHistoryMembershipSchema = Data.Object({
+  phas_root: keySchema,
+  count: Data.Integer({ minimum: 1 }),
+  proof: ProofSchema,
+});
+export type EventHistoryMembership = Data.Static<
+  typeof EventHistoryMembershipSchema
+>;
+
+export const EventHistoryDepositRetirementItemSchema = Data.Object({
   settlement_reference_index: Data.Integer(),
   external_reference_index: Data.Nullable(Data.Integer()),
-  membership: Data.Object({
-    phas_root: keySchema,
-    count: Data.Integer({ minimum: 1 }),
-    proof: ProofSchema,
-  }),
-  purpose: Data.Enum([
-    Data.Literal("AbsorbDeposit"),
-    Data.Literal("InitializeWithdrawalPayout"),
-    Data.Object({
-      RefundInvalidWithdrawal: Data.Object({
-        validity: WithdrawalValiditySchema,
-      }),
-    }),
-  ]),
+  structural_refund_output_index: Data.Nullable(Data.Integer()),
+  membership: EventHistoryMembershipSchema,
 });
-export type EventHistoryRetirementWitness = Data.Static<
-  typeof EventHistoryRetirementWitnessSchema
+export type EventHistoryDepositRetirementItem = Data.Static<
+  typeof EventHistoryDepositRetirementItemSchema
 >;
-export const EventHistoryRetirementWitness =
-  asDataType<EventHistoryRetirementWitness>(
-    EventHistoryRetirementWitnessSchema,
-  );
+
+export const EventHistoryWithdrawalPurposeSchema = Data.Enum([
+  Data.Literal("DirectPayout"),
+  Data.Object({
+    RefundInvalid: Data.Object({
+      validity: WithdrawalValiditySchema,
+    }),
+  }),
+]);
+export type EventHistoryWithdrawalPurpose = Data.Static<
+  typeof EventHistoryWithdrawalPurposeSchema
+>;
+
+export const EventHistoryWithdrawalRetirementItemSchema = Data.Object({
+  funds_output_index: Data.Integer(),
+  settlement_reference_index: Data.Integer(),
+  external_reference_index: Data.Nullable(Data.Integer()),
+  membership: EventHistoryMembershipSchema,
+  purpose: EventHistoryWithdrawalPurposeSchema,
+});
+export type EventHistoryWithdrawalRetirementItem = Data.Static<
+  typeof EventHistoryWithdrawalRetirementItemSchema
+>;
+
+export const EventHistoryBatchActionSchema = Data.Enum([
+  Data.Object({
+    AbsorbDeposits: Data.Object({
+      confirmed_reference_index: Data.Integer(),
+      segments: Data.Array(EventHistoryRemovalSegmentSchema),
+      items: Data.Array(EventHistoryDepositRetirementItemSchema),
+      consolidated_reserve_output_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    SettleWithdrawals: Data.Object({
+      confirmed_reference_index: Data.Integer(),
+      segments: Data.Array(EventHistoryRemovalSegmentSchema),
+      items: Data.Array(EventHistoryWithdrawalRetirementItemSchema),
+    }),
+  }),
+]);
+export type EventHistoryBatchAction = Data.Static<
+  typeof EventHistoryBatchActionSchema
+>;
+export const EventHistoryBatchAction = asDataType<EventHistoryBatchAction>(
+  EventHistoryBatchActionSchema,
+);
 
 /** Exact redeemer of the deployment's zero-withdrawal retirement observer. */
 export const EventHistoryRetirementArgsSchema = Data.Object({
   hub_reference_index: Data.Integer(),
-  witness: EventHistoryRetirementWitnessSchema,
+  action: EventHistoryBatchActionSchema,
 });
 export type EventHistoryRetirementArgs = Data.Static<
   typeof EventHistoryRetirementArgsSchema
@@ -201,10 +246,10 @@ export const EventHistoryOperationSchema = Data.Enum([
     }),
   }),
   Data.Object({
-    RetireOrder: Data.Object({
-      predecessor_output_index: Data.Integer(),
-      funds_output_index: Data.Integer(),
-      structural_refund_output_index: Data.Nullable(Data.Integer()),
+    RetireOrders: Data.Object({
+      predecessor_output_indices: Data.Array(Data.Integer()),
+      funds_output_indices: Data.Array(Data.Integer()),
+      structural_refund_output_indices: Data.Array(Data.Integer()),
     }),
   }),
 ]);
@@ -233,16 +278,40 @@ export const EventHistoryObserve = asDataType<EventHistoryObserve>(
   EventHistoryObserveSchema,
 );
 
-/** The delegated witness and list observer must bind exactly these indexes. */
+/** The delegated batch action and list observer must bind exactly these indexes. */
 export const eventHistoryRetirementOperation = (
-  witness: EventHistoryRetirementWitness,
-): EventHistoryOperation => ({
-  RetireOrder: {
-    predecessor_output_index: witness.predecessor_output_index,
-    funds_output_index: witness.funds_output_index,
-    structural_refund_output_index: witness.structural_refund_output_index,
-  },
-});
+  action: EventHistoryBatchAction,
+): EventHistoryOperation => {
+  if ("AbsorbDeposits" in action) {
+    return {
+      RetireOrders: {
+        predecessor_output_indices: action.AbsorbDeposits.segments.map(
+          (segment) => segment.predecessor_output_index,
+        ),
+        funds_output_indices: [
+          action.AbsorbDeposits.consolidated_reserve_output_index,
+        ],
+        structural_refund_output_indices: action.AbsorbDeposits.items.flatMap(
+          (item) =>
+            item.structural_refund_output_index === null
+              ? []
+              : [item.structural_refund_output_index],
+        ),
+      },
+    };
+  }
+  return {
+    RetireOrders: {
+      predecessor_output_indices: action.SettleWithdrawals.segments.map(
+        (segment) => segment.predecessor_output_index,
+      ),
+      funds_output_indices: action.SettleWithdrawals.items.map(
+        (item) => item.funds_output_index,
+      ),
+      structural_refund_output_indices: [],
+    },
+  };
+};
 
 /** Provisional recipe: callers must supply measured bounds, never implicit defaults. */
 export type EventHistoryRecipe = {

@@ -135,12 +135,14 @@ const fetchOptionalL2Status = async (
   eventId: string | undefined,
   fetchImpl: typeof fetch,
 ): Promise<Readonly<Record<string, unknown>> | undefined> => {
-  if (!nodeEndpoint || !eventId || kind !== "Deposit") return undefined;
+  if (!nodeEndpoint || !eventId) return undefined;
   try {
     const base = nodeEndpoint.replace(/\/+$/u, "");
-    const response = await fetchImpl(
-      `${base}/deposit-status?eventId=${encodeURIComponent(eventId)}`,
-    );
+    const url =
+      kind === "Deposit"
+        ? `${base}/deposit-status?eventId=${encodeURIComponent(eventId)}`
+        : `${base}/withdrawal-status?event_id=${encodeURIComponent(eventId)}`;
+    const response = await fetchImpl(url);
     if (!response.ok) return undefined;
     const parsed = (await response.json()) as unknown;
     return typeof parsed === "object" && parsed !== null

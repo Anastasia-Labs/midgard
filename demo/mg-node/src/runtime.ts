@@ -51,6 +51,8 @@ export type MgNodeRuntimeOptions = Readonly<{
   verifyScripts?: ReplicaScriptVerificationMode;
   indexHistory?: boolean;
   archive?: boolean;
+  /** Block maturity duration in ms; event proof tables retain `>= 2 * blockMaturityMs`. */
+  blockMaturityMs?: number;
   http?: Readonly<{ host?: string; port: number }>;
   p2p?: Readonly<{
     deploymentFingerprint: string;
@@ -138,6 +140,7 @@ export const startMgNodeRuntime = async (
       path: projectionPath,
       indexHistory: options.indexHistory,
       archive: options.archive,
+      blockMaturityMs: options.blockMaturityMs,
     });
 
     const softFeedEnabled = options.softFeed?.enabled === true;

@@ -1,9 +1,8 @@
 /**
  * The deployment this node's database serves (`node_deployment`): the
- * hub-oracle policy id whose settlement jobs the enqueue trigger keys,
- * recorded by the startup's database initialization, under the instance lock
- * and before any other startup step writes
- * (`listen-startup.initialize-database.ts`).
+ * hub-oracle policy id bound to this database, recorded by startup database
+ * initialization under the instance lock and before any other startup step
+ * writes (`listen-startup.initialize-database.ts`).
  *
  * The first record binds the database to that deployment. A later start
  * under another hub-oracle policy id is refused: the database holds another

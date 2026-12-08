@@ -30,28 +30,46 @@ export type FollowerDepositRecord = Readonly<{
   ledgerTxIdHex: string;
   ledgerOutputHex: string;
   ledgerAddress: string;
-  retiredReason: "absorbed" | "payout_initialized" | "refunded" | null;
+  retiredReason: "absorbed" | "settled" | "refunded" | null;
 }>;
 
-export type DepositLookupQuery = Readonly<{
+export type FollowerWithdrawalRecord = Readonly<{
+  eventIdHex: string;
+  inclusionTimeMs: number;
+  cardanoTxHashHex: string;
+  retiredReason: "settled" | "refunded" | null;
+}>;
+
+export type EventLookupQuery = Readonly<{
   eventId?: Buffer;
   cardanoTxHash?: Buffer;
 }>;
+export type DepositLookupQuery = EventLookupQuery;
+export type WithdrawalLookupQuery = EventLookupQuery;
 
 export type DepositLookupResult =
   | Readonly<{ kind: "found"; deposit: FollowerDepositRecord }>
   | Readonly<{ kind: "not_found"; message: string }>
   | Readonly<{ kind: "conflict"; message: string }>;
 
+export type WithdrawalLookupResult =
+  | Readonly<{ kind: "found"; withdrawal: FollowerWithdrawalRecord }>
+  | Readonly<{ kind: "not_found"; message: string }>
+  | Readonly<{ kind: "conflict"; message: string }>;
+
 /**
  * Keyless L1 user-event facts consumed by `mg-node` for spendable-UTxO
- * pending-withdrawal filtering and `GET /deposit-status`.
+ * pending-withdrawal filtering, `GET /deposit-status`, and `GET /withdrawal-status`.
  */
 export type L1EventsReader = Readonly<{
   /** Canonical 38-byte ledger outref hexes named by unretired L1 withdrawal orders. */
   pendingWithdrawalOutRefs(): Promise<ReadonlySet<string>>;
   /** Resolves one L1 deposit by `eventId` and/or `cardanoTxHash`. */
   lookupDeposit(query: DepositLookupQuery): Promise<DepositLookupResult>;
+  /** Resolves one L1 withdrawal by `eventId` and/or `cardanoTxHash`. */
+  lookupWithdrawal(
+    query: WithdrawalLookupQuery,
+  ): Promise<WithdrawalLookupResult>;
   /** Maps derived L2 bridged policy IDs (56-char lowercase hex) back to their L1 policy IDs. */
   bridgedPolicies(
     l2PolicyIds: readonly string[],
@@ -115,7 +133,7 @@ const decodeDepositRow = (
   const output = Buffer.from(operation.outputCbor);
   const retiredReason =
     row.reason === "absorbed" ||
-    row.reason === "payout_initialized" ||
+    row.reason === "settled" ||
     row.reason === "refunded"
       ? row.reason
       : null;
@@ -144,6 +162,78 @@ const decodeWithdrawalOutRefHex = (payloadCborHex: string): string | null => {
   } catch {
     return null;
   }
+};
+
+const lookupEventRow = async (
+  store: Pick<FactStore, "transaction">,
+  kind: "deposit" | "withdrawal",
+  selectCols: string,
+  query: EventLookupQuery,
+): Promise<
+  | Readonly<{ kind: "found"; row: Record<string, unknown> }>
+  | Readonly<{ kind: "not_found"; message: string }>
+  | Readonly<{ kind: "conflict"; message: string }>
+> => {
+  const label = kind === "deposit" ? "Deposit" : "Withdrawal";
+  const plural = kind === "deposit" ? "deposits" : "withdrawals";
+  if (query.eventId !== undefined) {
+    const key = eventKeyOfId(query.eventId);
+    const rows = await store.transaction("read", (tx) =>
+      tx.query(
+        `SELECT ${selectCols}
+          FROM ${EVENTS_TABLE} e
+          LEFT JOIN ${RETIREMENTS_TABLE} r
+            ON r.kind = e.kind AND r.event_key = e.event_key
+          WHERE e.kind = ? AND e.event_key = ?`,
+        [kind, key],
+      ),
+    );
+    const row = rows[0];
+    if (row === undefined || !toBuffer(row.event_id).equals(query.eventId)) {
+      return {
+        kind: "not_found",
+        message: `${label} not found for eventId ${query.eventId.toString("hex")}`,
+      };
+    }
+    if (
+      query.cardanoTxHash !== undefined &&
+      !toBuffer(row.admission_tx_hash).equals(query.cardanoTxHash)
+    ) {
+      return {
+        kind: "conflict",
+        message: `Provided eventId and cardanoTxHash do not refer to the same ${kind}.`,
+      };
+    }
+    return { kind: "found", row };
+  }
+  if (query.cardanoTxHash === undefined) {
+    return { kind: "not_found", message: `${label} not found` };
+  }
+  const cardanoTxHash = query.cardanoTxHash;
+  const rows = await store.transaction("read", (tx) =>
+    tx.query(
+      `SELECT ${selectCols}
+        FROM ${EVENTS_TABLE} e
+        LEFT JOIN ${RETIREMENTS_TABLE} r
+          ON r.kind = e.kind AND r.event_key = e.event_key
+        WHERE e.kind = ? AND e.admission_tx_hash = ?
+        ORDER BY e.admission_output_index ASC`,
+      [kind, cardanoTxHash],
+    ),
+  );
+  if (rows.length === 0) {
+    return {
+      kind: "not_found",
+      message: `${label} not found for cardanoTxHash ${cardanoTxHash.toString("hex")}`,
+    };
+  }
+  if (rows.length > 1) {
+    return {
+      kind: "conflict",
+      message: `Multiple ${plural} found for the provided cardanoTxHash; query by eventId to disambiguate.`,
+    };
+  }
+  return { kind: "found", row: rows[0]! };
 };
 
 /**
@@ -193,74 +283,42 @@ export const createFollowerL1EventsReader = (
     lookupDeposit: async (
       query: DepositLookupQuery,
     ): Promise<DepositLookupResult> => {
-      const selectCols = `e.event_id, e.inclusion_time, e.payload_cbor,
-        e.original_assets_cbor, e.admission_tx_hash, r.reason`;
-
-      if (query.eventId !== undefined) {
-        const key = eventKeyOfId(query.eventId);
-        const rows = await store.transaction("read", (tx) =>
-          tx.query(
-            `SELECT ${selectCols}
-              FROM ${EVENTS_TABLE} e
-              LEFT JOIN ${RETIREMENTS_TABLE} r
-                ON r.kind = e.kind AND r.event_key = e.event_key
-              WHERE e.kind = 'deposit' AND e.event_key = ?`,
-            [key],
-          ),
-        );
-        const row = rows[0];
-        if (
-          row === undefined ||
-          !toBuffer(row.event_id).equals(query.eventId)
-        ) {
-          return {
-            kind: "not_found",
-            message: `Deposit not found for eventId ${query.eventId.toString("hex")}`,
-          };
-        }
-        if (
-          query.cardanoTxHash !== undefined &&
-          !toBuffer(row.admission_tx_hash).equals(query.cardanoTxHash)
-        ) {
-          return {
-            kind: "conflict",
-            message:
-              "Provided eventId and cardanoTxHash do not refer to the same deposit.",
-          };
-        }
-        return { kind: "found", deposit: decodeDepositRow(row, network) };
-      }
-
-      if (query.cardanoTxHash === undefined) {
-        return { kind: "not_found", message: "Deposit not found" };
-      }
-      const cardanoTxHash = query.cardanoTxHash;
-
-      const rows = await store.transaction("read", (tx) =>
-        tx.query(
-          `SELECT ${selectCols}
-            FROM ${EVENTS_TABLE} e
-            LEFT JOIN ${RETIREMENTS_TABLE} r
-              ON r.kind = e.kind AND r.event_key = e.event_key
-            WHERE e.kind = 'deposit' AND e.admission_tx_hash = ?
-            ORDER BY e.admission_output_index ASC`,
-          [cardanoTxHash],
-        ),
+      const found = await lookupEventRow(
+        store,
+        "deposit",
+        "e.event_id, e.inclusion_time, e.payload_cbor, e.original_assets_cbor, e.admission_tx_hash, r.reason",
+        query,
       );
-      if (rows.length === 0) {
-        return {
-          kind: "not_found",
-          message: `Deposit not found for cardanoTxHash ${query.cardanoTxHash.toString("hex")}`,
-        };
-      }
-      if (rows.length > 1) {
-        return {
-          kind: "conflict",
-          message:
-            "Multiple deposits found for the provided cardanoTxHash; query by eventId to disambiguate.",
-        };
-      }
-      return { kind: "found", deposit: decodeDepositRow(rows[0]!, network) };
+      return found.kind === "found"
+        ? { kind: "found", deposit: decodeDepositRow(found.row, network) }
+        : found;
+    },
+
+    lookupWithdrawal: async (
+      query: WithdrawalLookupQuery,
+    ): Promise<WithdrawalLookupResult> => {
+      const found = await lookupEventRow(
+        store,
+        "withdrawal",
+        "e.event_id, e.inclusion_time, e.admission_tx_hash, r.reason",
+        query,
+      );
+      if (found.kind !== "found") return found;
+      const row = found.row;
+      return {
+        kind: "found",
+        withdrawal: {
+          eventIdHex: toBuffer(row.event_id).toString("hex"),
+          inclusionTimeMs: Number(
+            row.inclusion_time as string | number | bigint,
+          ),
+          cardanoTxHashHex: toBuffer(row.admission_tx_hash).toString("hex"),
+          retiredReason:
+            row.reason === "settled" || row.reason === "refunded"
+              ? row.reason
+              : null,
+        },
+      };
     },
 
     bridgedPolicies: async (
@@ -292,6 +350,10 @@ export const emptyL1EventsReader: L1EventsReader = Object.freeze({
   lookupDeposit: async (): Promise<DepositLookupResult> => ({
     kind: "not_found",
     message: "Deposit not found",
+  }),
+  lookupWithdrawal: async (): Promise<WithdrawalLookupResult> => ({
+    kind: "not_found",
+    message: "Withdrawal not found",
   }),
   bridgedPolicies: async (): Promise<Readonly<Record<string, string>>> => ({}),
 });

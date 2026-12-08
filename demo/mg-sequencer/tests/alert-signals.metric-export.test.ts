@@ -1,4 +1,3 @@
-import { SqlClient } from "@effect/sql";
 import {
   generateSeedPhrase,
   type LucidEvolution,
@@ -29,8 +28,6 @@ import {
   type L1FollowerHandle,
   startingStatus,
 } from "../src/services/l1-follower.readiness.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { SETTLEMENT_JOB_FAILURE_CAP } from "../src/services/settlement-retry.js";
 import {
   applyCommitPlanningNotice,
   makeCommitPlanningNotice,
@@ -40,9 +37,6 @@ import {
   sampleValue,
   startPrometheusExporter,
 } from "./prometheus-scrape.fixture.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
-
-const hubOraclePolicyId = "a7".repeat(28);
 
 /** The node's default `READINESS_MAX_HEARTBEAT_AGE_MS`, which `/readyz`
  * applies to a selected plan. */
@@ -83,21 +77,6 @@ const runningFollower = (
   refused: () => refused,
 });
 
-const insertStuckJob = (eventId: string, failures: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO settlement_jobs
-      (hub_oracle_policy_id, kind, event_id, phase, failures, last_error)
-      VALUES (${hubOraclePolicyId}, 'withdrawal', ${eventId}, 'conclude',
-        ${failures}, 'builder refused')`;
-  });
-
-// Only the hub-oracle policy id the sampler reads settlement jobs under.
-const identity = {
-  kind: "manifest",
-  hubOraclePolicyId,
-} as unknown as ContractDeploymentIdentity;
-
 let exporter: Awaited<ReturnType<typeof startPrometheusExporter>>;
 beforeAll(async () => {
   exporter = await startPrometheusExporter();
@@ -113,19 +92,11 @@ const run = <A>(
   ) => Effect.Effect<A, unknown, unknown>,
 ) =>
   Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        return yield* body(
-          sampleAlertSignals(PLAN_MAX_AGE_MS).pipe(
-            Effect.zipRight(Effect.promise(() => exporter.scrape())),
-          ),
-        );
-      }),
-    ).pipe(
-      Effect.provideService(ContractDeploymentIdentity, identity),
-      Effect.provide(Globals.Default),
-    ) as Effect.Effect<A, unknown, never>,
+    body(
+      sampleAlertSignals(PLAN_MAX_AGE_MS).pipe(
+        Effect.zipRight(Effect.promise(() => exporter.scrape())),
+      ),
+    ).pipe(Effect.provide(Globals.Default)) as Effect.Effect<A, unknown, never>,
   );
 
 describe("alert signal metrics", () => {
@@ -280,50 +251,6 @@ describe("alert signal metrics", () => {
           sampleValue(stopped, "midgard_l1_event_refusals", {
             reason: EVENT_IDENTITY_CONFLICT,
           }),
-        ).toBe(0);
-      }),
-    );
-  });
-
-  it("exports stuck settlement jobs and a stuck reconcile, and clears them once resolved", async () => {
-    await run((sampleAndScrape) =>
-      Effect.gen(function* () {
-        const globals = yield* Globals;
-        const sql = yield* SqlClient.SqlClient;
-        // Failing below the cap is not stuck.
-        yield* insertStuckJob("cc".repeat(34), SETTLEMENT_JOB_FAILURE_CAP - 1);
-        const failing = yield* sampleAndScrape;
-        expect(sampleValue(failing, "midgard_settlement_jobs_stuck")).toBe(0);
-        expect(sampleValue(failing, "midgard_settlement_reconcile_stuck")).toBe(
-          0,
-        );
-
-        yield* insertStuckJob("dd".repeat(34), SETTLEMENT_JOB_FAILURE_CAP);
-        yield* insertStuckJob("ee".repeat(34), SETTLEMENT_JOB_FAILURE_CAP + 3);
-        yield* Ref.update(globals.SETTLEMENT_HEALTH, (health) => ({
-          ...health,
-          reconcileStuck: {
-            txHash: "ff".repeat(32),
-            failures: SETTLEMENT_JOB_FAILURE_CAP,
-            lastError: "provider refused",
-          },
-        }));
-        const stuck = yield* sampleAndScrape;
-        expect(sampleValue(stuck, "midgard_settlement_jobs_stuck")).toBe(2);
-        expect(sampleValue(stuck, "midgard_settlement_reconcile_stuck")).toBe(
-          1,
-        );
-
-        yield* sql`UPDATE settlement_jobs SET phase = 'complete'
-          WHERE hub_oracle_policy_id = ${hubOraclePolicyId}`;
-        yield* Ref.update(globals.SETTLEMENT_HEALTH, (health) => ({
-          ...health,
-          reconcileStuck: undefined,
-        }));
-        const resolved = yield* sampleAndScrape;
-        expect(sampleValue(resolved, "midgard_settlement_jobs_stuck")).toBe(0);
-        expect(
-          sampleValue(resolved, "midgard_settlement_reconcile_stuck"),
         ).toBe(0);
       }),
     );

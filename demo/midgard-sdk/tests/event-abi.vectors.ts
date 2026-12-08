@@ -8,16 +8,11 @@ import {
 } from "../src/active-operators.js";
 import { LinkedListDatum } from "../src/linked-list.js";
 import {
-  PayoutDatum,
-  PayoutMintRedeemer,
-  PayoutSpendRedeemer,
-} from "../src/payout.js";
-import {
   DuplicateOperatorStatus,
   RegisteredOperatorDatum,
   RegisteredOperatorMintRedeemer,
 } from "../src/registered-operators.js";
-import { ReserveSpendRedeemer } from "../src/reserve.js";
+import { ReserveObserverRedeemer } from "../src/reserve.js";
 import {
   RetiredOperatorDatum,
   RetiredOperatorMintRedeemer,
@@ -45,7 +40,6 @@ import {
 import {
   ACTIVE_OPERATOR_DATUM,
   activeOperatorData,
-  ADDRESS,
   BAD_SETTLEMENT_SLASHING_REASON,
   DEPOSIT_DATUM,
   EMPTY_VALUE,
@@ -167,14 +161,25 @@ export const vectors: readonly Vector[] = [
     schema: WithdrawalSpendRedeemer,
   },
   {
-    label: "reserve spend sole constructor/4",
+    label: "reserve observer direct withdrawal tag0/3",
     value: {
-      reserve_input_index: 1n,
-      payout_input_index: 2n,
-      payout_spend_redeemer_index: 3n,
-      hub_ref_input_index: 4n,
+      DirectWithdrawal: {
+        hub_ref_input_index: 1n,
+        authorized_deficit: EMPTY_VALUE,
+        reserve_output_indices: [0n, 2n],
+      },
     },
-    schema: ReserveSpendRedeemer,
+    schema: ReserveObserverRedeemer,
+  },
+  {
+    label: "reserve observer consolidate tag1/2",
+    value: {
+      ConsolidateReserve: {
+        hub_ref_input_index: 1n,
+        reserve_output_indices: [0n],
+      },
+    },
+    schema: ReserveObserverRedeemer,
   },
   {
     label: "slashing reason state tag0/1",
@@ -499,66 +504,6 @@ export const vectors: readonly Vector[] = [
       link: null,
     },
     schema: LinkedListDatum,
-  },
-  {
-    label: "payout datum record/3",
-    value: {
-      l2_value: EMPTY_VALUE,
-      l1_address: ADDRESS,
-      l1_datum: "NoDatum",
-    },
-    schema: PayoutDatum,
-  },
-  {
-    label: "payout spend add funds tag0/7",
-    value: {
-      AddFunds: {
-        payout_input_index: 1n,
-        payout_output_index: 2n,
-        reserve_input_index: 3n,
-        reserve_change_output_index: 4n,
-        reserve_spend_redeemer_index: 5n,
-        payout_spend_redeemer_index: 6n,
-        hub_ref_input_index: 7n,
-      },
-    },
-    schema: PayoutSpendRedeemer,
-  },
-  {
-    label: "payout spend conclude tag1/4",
-    value: {
-      ConcludeWithdrawal: {
-        payout_input_index: 1n,
-        l1_output_index: 2n,
-        burn_redeemer_index: 3n,
-        hub_ref_input_index: 4n,
-      },
-    },
-    schema: PayoutSpendRedeemer,
-  },
-  {
-    label: "payout mint payout tag0/4",
-    value: {
-      MintPayout: {
-        withdrawal_utxo_out_ref: OUTPUT_REFERENCE,
-        withdrawal_input_index: 1n,
-        retirement_withdraw_redeemer_index: 2n,
-        hub_ref_input_index: 3n,
-      },
-    },
-    schema: PayoutMintRedeemer,
-  },
-  {
-    label: "payout mint burn tag1/4",
-    value: {
-      BurnPayout: {
-        payout_input_index: 1n,
-        payout_asset_name: "aa",
-        payout_spend_redeemer_index: 2n,
-        hub_ref_input_index: 3n,
-      },
-    },
-    schema: PayoutMintRedeemer,
   },
   {
     label: "settlement resolution claim record/2",

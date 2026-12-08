@@ -34,9 +34,11 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import type { NativeLedgerNetwork } from "@al-ft/midgard-l1-follower/native-reward-account";
 import {
+  createPendingRead,
   fromTransportError,
   L1FollowerProvider,
   L1ProviderTransientError,
+  type PendingRead,
 } from "@al-ft/midgard-l1-follower/provider";
 import type { SlotConfig } from "@lucid-evolution/lucid";
 
@@ -170,6 +172,11 @@ export type NodeL1AccessOverInput = Readonly<{
    * no abort signal of its own. The transport's default when absent.
    */
   requestTimeoutMs?: number;
+  /**
+   * When true, overlays the local node's mempool onto the follower provider's
+   * UTxO reads via `createPendingRead` so chained txs see unconfirmed outputs.
+   */
+  withPendingOverlay?: boolean;
 }>;
 
 export type OpenNodeL1AccessInput = Omit<NodeL1AccessOverInput, "endpoint"> &
@@ -225,13 +232,28 @@ export const nodeL1AccessOver = (
         : { readDeadlineMs: input.requestTimeoutMs }),
     },
   });
-  const provider = new L1FollowerProvider({ store, transport });
   const nowMs = input.nowMs ?? Date.now;
-  const readSlotConfig = (): Promise<SlotConfig> => provider.cachedSlotConfig();
   const ledgerTip = async (): Promise<L1ViewPoint> =>
     ledgerTipPointOf(
       await transportCall(() => transport.query({ query: "chain_point" })),
     );
+  const pendingRead: PendingRead | undefined =
+    input.withPendingOverlay === true
+      ? createPendingRead({
+          store,
+          node: transport,
+          nodeTip: async () => {
+            const tip = await ledgerTip();
+            return { slot: tip.slot, hash: tip.id };
+          },
+        })
+      : undefined;
+  const provider = new L1FollowerProvider({
+    store,
+    transport,
+    ...(pendingRead === undefined ? {} : { pending: pendingRead.latest }),
+  });
+  const readSlotConfig = (): Promise<SlotConfig> => provider.cachedSlotConfig();
   const viewPoint = async (options?: L1ReadOptions): Promise<L1ViewPoint> => {
     let cursor;
     try {
@@ -254,6 +276,7 @@ export const nodeL1AccessOver = (
     transport,
     ledgerTip,
     endpoint: input.endpoint,
+    ...(pendingRead === undefined ? {} : { pendingRead }),
     slotConfig: readSlotConfig,
     // The clock's tip is the follower's covered tip, the same tip
     // `depth()` counts from.
@@ -330,6 +353,7 @@ export type NodeL1AccessConfig = Pick<
 export const openNodeL1AccessFromConfig = async (
   config: NodeL1AccessConfig,
   index: NodeL1AccessOverInput["index"],
+  options?: Readonly<{ withPendingOverlay?: boolean }>,
 ): Promise<NodeL1Access> => {
   if (config.L1_NATIVE_LEDGER === undefined)
     throw new Error(NODE_L1_ACCESS_UNCONFIGURED);
@@ -339,5 +363,8 @@ export const openNodeL1AccessFromConfig = async (
     connectionString: nodeDatabaseConnectionString(config),
     index,
     nodeBehindMaxMs: config.L1_NODE_BEHIND_MAX_MS,
+    ...(options?.withPendingOverlay === true
+      ? { withPendingOverlay: true }
+      : {}),
   });
 };

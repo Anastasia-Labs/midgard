@@ -1372,7 +1372,6 @@ pub fn hub_reference_input_with_nft_policy(nft_policy: ByteArray) -> Input {
     withdrawal: h28_x,
     tx_order: h28_x,
     settlement: h28_x,
-    payout: h28_x,
     registered_operators_addr: dummy_addr,
     active_operators_addr: dummy_addr,
     retired_operators_addr: dummy_addr,
@@ -1385,7 +1384,6 @@ pub fn hub_reference_input_with_nft_policy(nft_policy: ByteArray) -> Input {
     tx_order_addr: dummy_addr,
     settlement_addr: dummy_addr,
     reserve_addr: dummy_addr,
-    payout_addr: dummy_addr,
     reserve_observer: h28_x,
   }
   let hub_datum_data: Data = hub_datum

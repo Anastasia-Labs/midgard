@@ -1,24 +1,13 @@
 import type { Journal } from "./journal.js";
 
 /**
- * Operator liquidity provisioning for the reserve, not a repair. It works
- * around a protocol-level fragmentation gap:
+ * Operator pure-ADA liquidity float provisioning for the reserve (not a repair).
  *
- * each absorbed deposit becomes its own NoDatum reserve UTxO holding the
- * deposit's original assets, and one AddFunds step takes min(held,
- * still-needed) of every unit from one reserve UTxO, lovelace included. A
- * reserve UTxO whose change would keep tokens but fall below the minimum-UTxO
- * lovelace cannot be taken (midgard-sdk reserve-payout/reserve-inputs.ts), and
- * the payout validator makes that greedy take mandatory
- * (`no_change_for_still_needed_assets`), so no off-chain selector avoids it.
- * When nothing qualifies, the payout's fund step fails and settlement retries
- * it forever.
- *
- * One large pure-ADA reserve UTxO removes the lovelace dimension: it covers a
- * payout's whole lovelace need in one step, leaving pure-ADA change, and the
- * token-bearing UTxOs are then taken only for tokens, with all their lovelace
- * kept as change. The reserve validator accepts any NoDatum, script-free UTxO
- * at its address and anyone may pay one in.
+ * Keeps one clean pure-ADA, datum-free UTxO at `reserve_addr` so direct
+ * withdrawal settlements (`DirectWithdrawal`) can always draw ADA liquidity in
+ * a single input without dipping into token-bearing reserve UTxOs' min-ADA
+ * floors. The reserve validator accepts any `NoDatum`, script-free UTxO at its
+ * address and anyone may pay one in.
  */
 
 const ADA = 1_000_000n;

@@ -24,10 +24,10 @@ pub type Operation {
     predecessor_output_index: Int,
     refund_output_index: Int,
   }
-  RetireOrder {
-    predecessor_output_index: Int,
-    funds_output_index: Int,
-    structural_refund_output_index: Option<Int>,
+  RetireOrders {
+    predecessor_output_indices: List<Int>,
+    funds_output_indices: List<Int>,
+    structural_refund_output_indices: List<Int>,
   }
 }
 

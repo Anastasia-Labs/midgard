@@ -40,21 +40,15 @@ import {
 } from "./history-events.retain-journey-withdrawals.js";
 import { journeyDaSignerConfig } from "./journey-network.js";
 
-/** A published event together with the inclusion time its datum authenticates. */
 export type StagedLocalHistoryEvent = StagedHistoryEvent & {
   inclusionTime: bigint;
 };
-
 type LocalDeployment = Awaited<ReturnType<typeof publishWorkflowDeployment>>;
-
-/** The confirmed state a committed local history must chain from. */
 type LocalConfirmedState = {
   headerHash: string;
   utxoRoot: string;
   endTime: bigint;
 };
-
-/** The staging chain a local event fixture publishes its L1 events on. */
 export type LocalHistoryEventStage = {
   deployment: LocalDeployment;
   operatorVkey: string;
@@ -414,6 +408,12 @@ export const openLocalHistoryEventStage =
           throw new Error("Retirement has no ordinary funding input");
         lucid.overrideUTxOs(funding);
         const name = deposit ? "deposit" : "withdrawal";
+        const reserveRefs = deposit
+          ? {}
+          : {
+              reserveSpending: reference("reserveSpend"),
+              reserveObserver: reference("reserveWithdraw"),
+            };
         const config = {
           feeInput: funding[0],
           settlementRefInput: settlement,
@@ -430,38 +430,34 @@ export const openLocalHistoryEventStage =
           referenceScripts: {
             historyList: reference(`${name}Spend`),
             historyRetirement: reference(`${name}HistoryRetirementWithdraw`),
-            ...(deposit ? {} : { payoutMinting: reference("payoutMint") }),
+            ...reserveRefs,
           },
         };
-        const built = await (
+        const buildTx =
           order.kind === "Deposit"
-            ? Effect.runPromise(
-                SDKUsers.buildAbsorbConfirmedDepositToReserveTxProgram(
-                  lucid,
-                  contracts,
-                  { ...config, deposit: order },
-                ),
-              )
-            : Effect.runPromise(
-                SDKUsers.buildInitializePayoutTxProgram(lucid, contracts, {
-                  ...config,
-                  withdrawal: order,
-                }),
-              )
-        ).finally(() => lucid.clearUTxOOverride());
-        const signed = await built.tx.sign.withWallet().complete();
+            ? SDKUsers.buildAbsorbConfirmedDepositToReserveTxProgram(
+                lucid,
+                contracts,
+                { ...config, deposit: order },
+              ).pipe(Effect.map((b) => b.tx))
+            : SDKUsers.buildSettleWithdrawalTxProgram(lucid, contracts, {
+                ...config,
+                withdrawal: order,
+              }).pipe(Effect.map((b) => b.tx));
+        const tx = await Effect.runPromise(buildTx).finally(() =>
+          lucid.clearUTxOOverride(),
+        );
+        const signed = await tx.sign.withWallet().complete();
         const txHash = await signed.submit();
         await lucid.awaitTx(txHash, 200);
-        // Re-read the complete authenticated list after the retirement lands.
         const witness = await SDKUsers.fetchEventHistoryWitness(
-          { utxosAt: (address) => lucid.utxosAt(address) },
+          lucid,
           SDKUsers.eventHistoryDeploymentFromContracts(
             SDKUsers.requireEventHistoryContracts(contracts)[name],
           ),
           order.event.id,
         );
-        if (witness.kind !== "Absent")
-          throw new Error("Retired event remains in the authenticated history");
+        if (witness.kind !== "Absent") throw new Error("Retired event remains");
         return { txHash, signedCbor: signed.toCBOR(), witness };
       };
       return {

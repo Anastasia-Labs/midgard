@@ -161,7 +161,7 @@ export type EventHistoryPresence = Extract<
 
 /** Open only a node authenticated by its complete list NFT. Payload bytes and
  * operator archives alone never confer authority. */
-const openHistoryOrder = (
+export const openHistoryOrder = (
   anchor: AuthenticatedHistoryNode,
   deployment: EventHistoryDeployment,
   retainedUtxos: readonly UTxO[],
@@ -243,7 +243,7 @@ export const readEventHistoryOrder = (
 };
 
 /** A full event scan must not silently accept a partial provider snapshot. */
-const completeHistorySnapshot = (
+export const completeHistorySnapshot = (
   nodes: readonly AuthenticatedHistoryNode[],
 ) => {
   const ordered = [...nodes].sort((left, right) =>

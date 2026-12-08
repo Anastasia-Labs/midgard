@@ -89,7 +89,7 @@ export const buildTestContracts = async (
       Effect.map((addressData) => Data.from(Data.to(addressData, AddressData))),
     ),
   );
-  const computationThread = alwaysAuthenticated(alwaysBlueprint, "payout");
+  const computationThread = alwaysAuthenticated(alwaysBlueprint, "deposit");
   const availabilityChallenge = alwaysAuthenticated(
     alwaysBlueprint,
     "escape_hatch",

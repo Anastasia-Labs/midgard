@@ -38,9 +38,9 @@ const SETTLEMENT_TARGETS = [
   "deposit spending",
   "deposit history retirement",
   "withdrawal spending",
-  "payout minting",
-  "payout spending",
+  "withdrawal history retirement",
   "reserve spending",
+  "reserve observer",
 ];
 
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
@@ -175,7 +175,7 @@ describe("settlement reference-script resolution under the worker heap limit", (
 
 describe("role-token resolution keeps refusing a UTxO without the target's script", () => {
   const target = {
-    name: "payout spending",
+    name: "reserve observer",
     script: lucidScript(kupoScript(64)),
   };
   const utxo = (txHash: string, script: Script): UTxO => ({
