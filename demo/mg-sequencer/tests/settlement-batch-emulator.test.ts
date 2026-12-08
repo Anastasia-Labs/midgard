@@ -3,7 +3,7 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { measureTxBudget } from "../src/services/settlement.read.js";
+import { measureTxBudget } from "./helpers/tx-inspection.js";
 import {
   mkBatchProof,
   setupMultiSegmentBatchFixture,

@@ -23,7 +23,7 @@ import * as SDK from "./primitives.js";
 /**
  * Max reserve inputs in one `DirectWithdrawal` tx before reactive compaction.
  * Measured on Plutus V3 (`validators/reserve.ak` has no cap): 24 inputs stay
- * well inside the 11M mem / 15.5 KB settlement budget.
+ * well inside Cardano's protocol tx size and ExUnit limits.
  */
 export const RESERVE_DIRECT_WITHDRAWAL_MAX_INPUTS = 24;
 

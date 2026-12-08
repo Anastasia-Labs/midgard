@@ -479,7 +479,7 @@ no `settlement_jobs`, `settlement_attempts`, or `settlement_owners` Postgres
 tables, and no `IntentJournal` rows for settlement:
 
 - **Priority 1 (never starved):** Finalized withdrawals (`SettleWithdrawals`, up
-  to 20 per atomic tx across mixed valid `DirectPayout` and invalid
+  to 27 per atomic tx across mixed valid `DirectPayout` and invalid
   `RefundInvalid` items), drawing any reserve deficit directly from
   `reserve_addr` via the withdraw-zero `reserve_observer` (`DirectWithdrawal`).
   If the reserve lacks required assets, the runner targets only the missing
@@ -487,12 +487,13 @@ tables, and no `IntentJournal` rows for settlement:
   direct-withdrawal input limit or overpacked (`> 2,400 B`), it runs a reactive
   `ConsolidateReserve` tx.
 - **Priority 2 (idle only):** When zero ready withdrawals exist, the runner
-  batch-absorbs up to 30 homogeneous confirmed deposits per `AbsorbDeposits` tx
+  batch-absorbs up to 32 homogeneous confirmed deposits per `AbsorbDeposits` tx
   into one consolidated reserve output (`<= 2,400 B`).
-- **Mempool chaining & dynamic halving:** Up to `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4`
-  settlement transactions may chain in the mempool (counted by verified VKey
-  witnesses for the settlement wallet), and oversized batches halve dynamically
-  against measured Plutus V3 ExUnits and tx byte size.
+- **Mempool chaining & binary-search batch sizing:** Up to
+  `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4` settlement transactions may chain in the
+  mempool (counted by verified VKey witnesses for the settlement wallet);
+  batches that exceed Cardano's live tx size or Plutus V3 ExUnit limits
+  binary-search down to the largest fitting prefix.
 
 Configure `L1_SETTLEMENT_SEED_PHRASE` with a funded wallet distinct from the
 commitment, merge and reference-script wallets. Keep both fee funds and a

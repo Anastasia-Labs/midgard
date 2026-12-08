@@ -4,6 +4,7 @@ import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
+  type Assets,
   CML,
   Data as LucidData,
   getAddressDetails,
@@ -24,7 +25,6 @@ import {
 } from "./settlement.planner.js";
 import {
   fetchConfirmedRoot,
-  measureTxBudget,
   readReadyLiveOrders,
   resolveCachedReferenceScripts,
   type SettlementReferenceBundle,
@@ -34,8 +34,6 @@ import {
   MAX_IN_FLIGHT_SETTLEMENT_TXS,
   SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
   SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
-  SETTLEMENT_TX_MEM_LIMIT,
-  SETTLEMENT_TX_SIZE_LIMIT_BYTES,
 } from "./settlement.types.js";
 import { settlementCall } from "./settlement-call.js";
 
@@ -136,35 +134,45 @@ export const countOwnInFlightSettlementTxs = (
   return count;
 };
 
-export const buildWithDynamicHalving = <T>(
+/**
+ * Builds the largest prefix of `items` (at least `minSize`) that fits within
+ * Cardano's live tx size and Plutus V3 ExUnit limits: tries the full batch
+ * first (1-build fast path), then binary-searches `[floor, n - 1]` on failure.
+ */
+export const buildLargestFittingBatch = <T>(
   items: readonly T[],
   build: (slice: readonly T[]) => Effect.Effect<TxSignBuilder, unknown>,
   minSize = 1,
-  measure: (
-    tx: TxSignBuilder,
-  ) => Readonly<{ bytes: number; mem: bigint }> = measureTxBudget,
 ): Effect.Effect<TxSignBuilder, unknown> =>
   Effect.gen(function* () {
-    const floor = Math.min(minSize, items.length);
-    let size = items.length;
-    for (;;) {
-      const slice = items.slice(0, size);
-      const attempt = yield* Effect.either(build(slice));
-      if (attempt._tag === "Right") {
-        if (size === floor) return attempt.right;
-        const { bytes, mem } = measure(attempt.right);
-        if (
-          bytes <= SETTLEMENT_TX_SIZE_LIMIT_BYTES &&
-          mem <= SETTLEMENT_TX_MEM_LIMIT
-        ) {
-          return attempt.right;
-        }
-        size = Math.max(floor, Math.floor(size / 2));
-        continue;
-      }
-      if (size === floor) return yield* Effect.fail(attempt.left);
-      size = Math.max(floor, Math.floor(size / 2));
+    if (items.length === 0) {
+      return yield* Effect.fail(
+        new Error("Cannot build empty settlement batch"),
+      );
     }
+    const floor = Math.max(1, Math.min(minSize, items.length));
+    const fullAttempt = yield* Effect.either(build(items));
+    if (fullAttempt._tag === "Right") return fullAttempt.right;
+    if (items.length === floor) return yield* Effect.fail(fullAttempt.left);
+
+    let lo = floor;
+    let hi = items.length - 1;
+    let best: TxSignBuilder | undefined;
+    let lastError: unknown = fullAttempt.left;
+
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const attempt = yield* Effect.either(build(items.slice(0, mid)));
+      if (attempt._tag === "Right") {
+        best = attempt.right;
+        lo = mid + 1;
+      } else {
+        lastError = attempt.left;
+        hi = mid - 1;
+      }
+    }
+    if (best !== undefined) return best;
+    return yield* Effect.fail(lastError);
   });
 
 const buildActionTx = (
@@ -172,13 +180,14 @@ const buildActionTx = (
   action: Exclude<PlannedSettlementAction, { readonly kind: "idle" }>,
   refs: SettlementReferenceBundle,
   confirmedRefInput: UTxO,
+  reserveUtxos: readonly UTxO[],
   walletInputs: readonly UTxO[],
   nowMs: number,
   coinsPerUtxoByte: bigint,
 ): Effect.Effect<TxSignBuilder | null, unknown> =>
   Effect.gen(function* () {
     if (action.kind === "consolidate_reserve") {
-      return yield* buildWithDynamicHalving(
+      return yield* buildLargestFittingBatch(
         action.inputs,
         (slice) =>
           SDKUsers.buildConsolidateReserveTxProgram(env.lucid, env.contracts, {
@@ -198,46 +207,74 @@ const buildActionTx = (
     }
 
     if (action.kind === "settle_withdrawals") {
-      return yield* buildWithDynamicHalving(action.items, (slice) =>
-        Effect.gen(function* () {
-          const isFullBatch = slice.length === action.items.length;
-          const batchItems: SDKUsers.SettleWithdrawalBatchItem[] = slice.map(
-            (item) =>
-              item.kind === "direct_payout"
-                ? {
-                    kind: "direct_payout",
-                    withdrawal: item.withdrawal,
-                    settlementRefInput: item.settlementRefInput,
-                    membershipProof: item.membershipProof,
-                  }
-                : {
-                    kind: "refund_invalid",
-                    withdrawal: item.withdrawal,
-                    settlementRefInput: item.settlementRefInput,
-                    membershipProof: item.membershipProof,
-                    validityOverride: item.validityOverride!,
-                  },
+      const allBatchItems: SDKUsers.SettleWithdrawalBatchItem[] =
+        action.items.map((item) =>
+          item.kind === "direct_payout"
+            ? {
+                kind: "direct_payout",
+                withdrawal: item.withdrawal,
+                settlementRefInput: item.settlementRefInput,
+                membershipProof: item.membershipProof,
+              }
+            : {
+                kind: "refund_invalid",
+                withdrawal: item.withdrawal,
+                settlementRefInput: item.settlementRefInput,
+                membershipProof: item.membershipProof,
+                validityOverride: item.validityOverride!,
+              },
+        );
+      let spendableReserve: readonly UTxO[] | undefined;
+      return yield* buildLargestFittingBatch(action.items, (slice) => {
+        let reserve:
+          | Readonly<{
+              reserveInputs: readonly UTxO[];
+              reserveChangeOutputs: readonly Assets[];
+            }>
+          | undefined;
+        if (slice.length === action.items.length) {
+          if (action.reserveInputs.length > 0) {
+            reserve = {
+              reserveInputs: action.reserveInputs,
+              reserveChangeOutputs: action.reserveChangeOutputs,
+            };
+          }
+        } else {
+          const sliceDeficit = SDKUsers.normalizeAssets(
+            slice.reduce<Assets>(
+              (acc, item) => SDKUsers.addAssets(acc, item.deficit),
+              {},
+            ),
           );
-          const built = yield* SDKUsers.buildSettleWithdrawalsBatchTxProgram(
-            env.lucid,
-            env.contracts,
-            {
-              items: batchItems,
-              confirmedRefInput,
-              ...(isFullBatch
-                ? {
-                    reserveInputs: action.reserveInputs,
-                    reserveChangeOutputs: action.reserveChangeOutputs,
-                  }
-                : {}),
-              referenceScripts: refs.withdrawal,
-              walletInputs,
-              nowMs,
-            },
-          );
-          return built.tx;
-        }),
-      );
+          if (SDKUsers.hasNonZeroAssetQuantity(sliceDeficit)) {
+            spendableReserve ??= reserveUtxos.filter(
+              (u) => SDKUsers.reserveInputShapeRejection(u) === undefined,
+            );
+            const sel = SDKUsers.selectReserveFundingInputs(
+              spendableReserve,
+              sliceDeficit,
+              coinsPerUtxoByte,
+            );
+            if (!sel.ok) return Effect.fail(new Error(sel.reason));
+            reserve = {
+              reserveInputs: sel.inputs,
+              reserveChangeOutputs: sel.changeOutputs,
+            };
+          }
+        }
+        return SDKUsers.buildSettleWithdrawalsBatchTxProgram(
+          env.lucid,
+          env.contracts,
+          {
+            items: allBatchItems.slice(0, slice.length),
+            confirmedRefInput,
+            ...reserve,
+            referenceScripts: refs.withdrawal,
+            walletInputs,
+            nowMs,
+          },
+        ).pipe(Effect.map((built) => built.tx));
+      });
     }
 
     // Resolve deposit proofs ONLY for the selected batch.
@@ -253,7 +290,7 @@ const buildActionTx = (
     }
     if (provedItems.length === 0) return null;
 
-    return yield* buildWithDynamicHalving(provedItems, (slice) =>
+    return yield* buildLargestFittingBatch(provedItems, (slice) =>
       SDKUsers.buildAbsorbDepositsBatchTxProgram(env.lucid, env.contracts, {
         items: slice,
         confirmedRefInput,
@@ -323,17 +360,15 @@ export const settlementTick = (
 
       readyDepositsCount = liveDeposits.length;
 
-      const orderedLiveWithdrawals = [...liveWithdrawals].sort((a, b) =>
-        a.facts.inclusion_time !== b.facts.inclusion_time
-          ? a.facts.inclusion_time < b.facts.inclusion_time
-            ? -1
-            : 1
-          : a.assetName < b.assetName
-            ? -1
-            : a.assetName > b.assetName
-              ? 1
-              : 0,
-      );
+      const orderedLiveWithdrawals = [...liveWithdrawals].sort((a, b) => {
+        const dt = a.facts.inclusion_time - b.facts.inclusion_time;
+        if (dt !== 0n) return dt < 0n ? -1 : 1;
+        return a.assetName < b.assetName
+          ? -1
+          : a.assetName > b.assetName
+            ? 1
+            : 0;
+      });
       const readyWithdrawals: ReadyWithdrawalCandidate[] = [];
       for (const withdrawal of orderedLiveWithdrawals) {
         if (
@@ -415,6 +450,7 @@ export const settlementTick = (
         action,
         refs,
         confirmed.utxo,
+        reserveUtxos,
         walletUtxos,
         nowMs,
         coinsPerUtxoByte,

@@ -12,12 +12,8 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { measureTxBudget } from "../src/services/settlement.read.js";
-import {
-  SETTLEMENT_TX_MEM_LIMIT,
-  SETTLEMENT_TX_SIZE_LIMIT_BYTES,
-} from "../src/services/settlement.types.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
+import { measureTxBudget } from "./helpers/tx-inspection.js";
 import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
 import {
   makeSeededScriptAccount,
@@ -189,8 +185,8 @@ describe("ConsolidateReserve worst-case Plutus V3 ExUnits budgets (F5)", () => {
 
     for (const count of [SDKUsers.RESERVE_DIRECT_WITHDRAWAL_MAX_INPUTS, 35]) {
       const m = await measureDirectWithdrawal(count);
-      expect(m.bytes).toBeLessThanOrEqual(SETTLEMENT_TX_SIZE_LIMIT_BYTES);
-      expect(m.mem).toBeLessThanOrEqual(SETTLEMENT_TX_MEM_LIMIT);
+      expect(m.bytes).toBeLessThanOrEqual(16_384);
+      expect(m.mem).toBeLessThanOrEqual(13_200_000n);
       expect(m.cpu).toBeLessThanOrEqual(8_000_000_000n);
     }
   }, 180_000);

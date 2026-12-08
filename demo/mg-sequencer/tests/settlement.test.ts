@@ -18,7 +18,7 @@ import {
   type ReadyWithdrawalCandidate,
 } from "../src/services/settlement.planner.js";
 import {
-  buildWithDynamicHalving,
+  buildLargestFittingBatch,
   countOwnInFlightSettlementTxs,
   settlementTick,
   type SettlementTickEnv,
@@ -26,8 +26,6 @@ import {
 import {
   SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
   SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
-  SETTLEMENT_TX_MEM_LIMIT,
-  SETTLEMENT_TX_SIZE_LIMIT_BYTES,
   settlementWalletAddress,
 } from "../src/services/settlement.types.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -187,60 +185,63 @@ describe("stateless settlement wallet isolation & planner", () => {
     expect(action.outputs).toEqual([{ lovelace: 60_000_000n }]);
   });
 
-  it("caps planned withdrawal and deposit batches at SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH (20) and SETTLEMENT_MAX_DEPOSITS_PER_BATCH (30)", () => {
+  it("caps planned withdrawal and deposit batches at SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH (27) and SETTLEMENT_MAX_DEPOSITS_PER_BATCH (32)", () => {
     const wdAction = plan({
-      readyWithdrawals: Array.from({ length: 25 }, (_, i) =>
+      readyWithdrawals: Array.from({ length: 35 }, (_, i) =>
         mkWithdrawal(i + 1, { deficit: { lovelace: 2_000_000n } }),
       ),
       reserveUtxos: [mkReserve(0, { lovelace: 200_000_000n })],
     });
+    expect(SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH).toBe(27);
     expect(wdAction.kind).toBe("settle_withdrawals");
-    if (wdAction.kind === "settle_withdrawals") {
-      expect(wdAction.items).toHaveLength(SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH);
-      expect(wdAction.items).toHaveLength(20);
-    }
+    if (wdAction.kind === "settle_withdrawals")
+      expect(wdAction.items).toHaveLength(27);
 
     const depAction = plan({
-      liveReadyDeposits: Array.from({ length: 35 }, (_, i) =>
+      liveReadyDeposits: Array.from({ length: 40 }, (_, i) =>
         mkDeposit(i + 1, { lovelace: 5_000_000n }),
       ),
     });
+    expect(SETTLEMENT_MAX_DEPOSITS_PER_BATCH).toBe(32);
     expect(depAction.kind).toBe("absorb_deposits");
-    if (depAction.kind === "absorb_deposits") {
-      expect(depAction.deposits).toHaveLength(
-        SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
-      );
-      expect(depAction.deposits).toHaveLength(30);
-    }
+    if (depAction.kind === "absorb_deposits")
+      expect(depAction.deposits).toHaveLength(32);
   });
 
-  it("dynamically halves batches on build failure, oversized bytes (>15.5 KB), or oversized mem (>11M)", async () => {
-    const tried: number[] = [];
-    const built = await Effect.runPromise(
-      buildWithDynamicHalving(
-        Array.from({ length: 20 }, (_, i) => i),
-        (slice) => {
-          tried.push(slice.length);
-          return slice.length === 20
-            ? Effect.fail(new Error("maxTxSize"))
-            : Effect.succeed(slice.length as unknown as TxSignBuilder);
-        },
-        1,
-        (tx) => {
-          const n = tx as unknown as number;
-          if (n === 10)
-            return {
-              bytes: SETTLEMENT_TX_SIZE_LIMIT_BYTES + 1,
-              mem: 5_000_000n,
-            };
-          if (n === 5)
-            return { bytes: 8_000, mem: SETTLEMENT_TX_MEM_LIMIT + 1n };
-          return { bytes: 4_000, mem: 3_000_000n };
-        },
-      ),
-    );
-    expect(tried).toEqual([20, 10, 5, 2]);
-    expect(built as unknown as number).toBe(2);
+  it("binary-searches the exact largest fitting batch (fast path, convergence, and failures)", async () => {
+    const probe = async (n: number, maxFit: number, minSize = 1) => {
+      const tried: number[] = [];
+      const res = await Effect.runPromise(
+        Effect.either(
+          buildLargestFittingBatch(
+            Array.from({ length: n }, (_, i) => i),
+            (s) => {
+              tried.push(s.length);
+              return s.length <= maxFit
+                ? Effect.succeed(s.length as unknown as TxSignBuilder)
+                : Effect.fail(new Error(`too_big:${s.length}`));
+            },
+            minSize,
+          ),
+        ),
+      );
+      return {
+        tried,
+        size: res._tag === "Right" ? (res.right as unknown as number) : null,
+      };
+    };
+
+    expect(await probe(27, 27)).toEqual({ tried: [27], size: 27 });
+    expect(await probe(27, 13)).toEqual({
+      tried: [27, 13, 20, 16, 14],
+      size: 13,
+    });
+    expect(await probe(32, 25)).toEqual({
+      tried: [32, 16, 24, 28, 26, 25],
+      size: 25,
+    });
+    expect((await probe(10, 1, 2)).size).toBeNull();
+    expect((await probe(0, 1)).size).toBeNull();
   });
 
   it("keeps over-packed 1->2 splits strictly reactive (never burns idle fees on attacker junk)", () => {
