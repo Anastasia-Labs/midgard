@@ -242,6 +242,8 @@ fn confirmed_state() -> ConfirmedState {
     start_time: 0,
     end_time: 1_000,
     protocol_version: protocol_version_v1,
+    event_blocks_count: 0,
+    mmr_root: #"0000000000000000000000000000000000000000000000000000000000000000",
   }
 }
 

@@ -83,9 +83,8 @@ datum/redeemer intent.
 | Validator (module)                        | Purpose                                                                                     | Details                                                    |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `hub_oracle`                              | Mints the singleton hub NFT that anchors protocol-wide parameters (policy IDs, addresses).  | [Consensus](/docs/onchain/consensus-validators)            |
-| `state_queue`                             | Linked-list queue of committed block headers; the spine of the rollup's confirmed state.    | [Consensus](/docs/onchain/consensus-validators)            |
+| `state_queue`                             | Linked-list queue of committed block headers and singleton `ConfirmedState` bagged MMR root. | [Consensus](/docs/onchain/consensus-validators)            |
 | `scheduler`                               | Tracks the active operator's shift and enforces operator rotation.                          | [Consensus](/docs/onchain/consensus-validators)            |
-| `settlement`                              | Settlement queue nodes and resolution claims for maturing blocks.                           | [Consensus](/docs/onchain/consensus-validators)            |
 | `reserve`                                 | Withdraw-zero protocol reserve validator funding direct 1-tx withdrawals and compaction.    | [Consensus](/docs/onchain/consensus-validators)            |
 | `operator_directory/registered_operators` | Linked list of registered (bonded) operators.                                               | [Operator directory](/docs/onchain/operator-directory)     |
 | `operator_directory/active_operators`     | Linked list of currently active operators.                                                  | [Operator directory](/docs/onchain/operator-directory)     |

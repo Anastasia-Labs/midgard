@@ -149,7 +149,7 @@ export const makeForcedOrderSettlementScenario = async (
   } = {},
 ) => {
   const h = await makeFaultProofEmulatorHarness({
-    contractOptions: { realTxOrder: true, realSettlement: true },
+    contractOptions: { realTxOrder: true },
   });
   // The order builder dates `inclusion_time` from the compiled profile's
   // event wait, which the SDK refuses to read on any other network. The
@@ -319,22 +319,27 @@ export const makeForcedOrderSettlementScenario = async (
   const orders = minted.filter((order) => order !== undefined);
   const order = orders[0]!;
   const datum = Data.from(order.datum!, SDKUsers.TxOrderDatum);
-  await runEmulatorLifecycleStage("forced.settlement-mint", () =>
+  await runEmulatorLifecycleStage("forced.confirmed-merge", () =>
     settleOldestCrossBlockHeader(h),
   );
-  const [settlement] = await lucid.utxosAtWithUnit(
-    h.contracts.settlement.spendingScriptAddress,
-    toUnit(h.contracts.settlement.policyId, setup.headerHash),
+  const [confirmedStateUtxo] = await lucid.utxosAtWithUnit(
+    h.contracts.stateQueue.spendingScriptAddress,
+    toUnit(
+      h.contracts.stateQueue.policyId,
+      SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,
+    ),
   );
-  if (settlement === undefined)
-    throw new Error("real settlement mint did not create its output");
-  const phas = SDK.phasMembershipWithdrawalScriptFromBlueprint(h.realBlueprint);
-  const phasAddress = SDK.phasMembershipRewardAddress("Custom", phas);
+  if (confirmedStateUtxo === undefined)
+    throw new Error("merged confirmed state UTxO not found after merge");
+  const mmrLeaf = {
+    withdrawalsRoot: header.withdrawalsRoot,
+    forcedTransactionsRoot: header.forcedTransactionsRoot,
+  };
+  const blockProof = SDK.buildEventBlockProof([mmrLeaf], 0);
   const spendReferences: UTxO[] = [];
   for (const [label, script] of [
     ["order mint", h.contracts.txOrder.mintingScript],
     ["order spend", h.contracts.txOrder.spendingScript],
-    ["PHAS membership", phas],
   ] as const) {
     spendReferences.push(
       (
@@ -361,15 +366,6 @@ export const makeForcedOrderSettlementScenario = async (
       key,
       value,
     );
-    const witness: SDK.RawRootMembershipProof = {
-      domain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      root: root.root,
-      phas_root: root.phasRoot,
-      count: root.count,
-      key: key.toString("hex"),
-      value: value.toString("hex"),
-      proof,
-    };
     const unit = Object.keys(order.assets).find((unit) => unit !== "lovelace")!;
     const assetName = unit.slice(56);
     const certificate =
@@ -384,17 +380,22 @@ export const makeForcedOrderSettlementScenario = async (
             setup.hubOracle,
             "hub",
           ),
-          settlement_ref_input_index: SDK.requireReferenceInputIndex(
+          confirmed_state_ref_input_index: SDK.requireReferenceInputIndex(
             ctx,
-            settlement,
-            "settlement",
+            confirmedStateUtxo,
+            "confirmed state",
           ),
           burn_redeemer_index: SDK.requireMintRedeemerIndex(
             ctx,
             h.contracts.txOrder.policyId,
             "order burn",
           ),
-          membership_proof: witness,
+          block_proof: SDK.toEventBlockProofData(blockProof),
+          membership: {
+            phas_root: root.phasRoot,
+            count: root.count,
+            proof,
+          },
           validity_override: claimedVerdict,
         },
         SDKUsers.TxOrderSpendRedeemer,
@@ -413,17 +414,11 @@ export const makeForcedOrderSettlementScenario = async (
         },
         SDKUsers.TxOrderMintRedeemer,
       );
-    const proofData = Data.to([
-      root.phasRoot,
-      key.toString("hex"),
-      value.toString("hex"),
-      Data.castTo(proof, SDK.Proof),
-    ]);
     const tx = await payOrderCloseOut(
       lucid
         .newTx()
         .collectFrom([order], spend)
-        .readFrom([setup.hubOracle, settlement, ...spendReferences]),
+        .readFrom([setup.hubOracle, confirmedStateUtxo, ...spendReferences]),
       network,
       order,
     )
@@ -435,7 +430,6 @@ export const makeForcedOrderSettlementScenario = async (
         ),
       )
       .attach.CertificateValidator(certificate)
-      .withdraw(phasAddress, 0n, proofData)
       .complete({ localUPLCEval: true });
     const signed = await tx.sign.withWallet().complete();
     await lucid.awaitTx(await signed.submit());
@@ -452,7 +446,7 @@ export const makeForcedOrderSettlementScenario = async (
     orders,
     minted,
     refusals,
-    settlement,
+    confirmedStateUtxo,
     bytes,
     settle,
     settleOrder,

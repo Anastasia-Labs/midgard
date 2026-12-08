@@ -165,6 +165,8 @@ const rootMinUtxo = (
       startTime: MAX_BOUNDED_INT,
       endTime: MAX_BOUNDED_INT,
       protocolVersion: 1n,
+      eventBlocksCount: MAX_BOUNDED_INT,
+      mmrRoot: h32(0x03),
     }) as LinkedListNodeView["data"],
   };
   return elementMinUtxo(

@@ -82,7 +82,6 @@ export const buildTestContracts = async (
     activeOperators: alwaysAuthenticated(alwaysBlueprint, "active_operators"),
     retiredOperators: alwaysAuthenticated(alwaysBlueprint, "retired_operators"),
     fraudProof: alwaysAuthenticated(alwaysBlueprint, "fraud_proof"),
-    settlement: alwaysAuthenticated(alwaysBlueprint, "settlement"),
   };
   const activeOperatorsAddressData = await Effect.runPromise(
     addressDataFromBech32(base.activeOperators.spendingScriptAddress).pipe(
@@ -146,7 +145,6 @@ export const buildTestContracts = async (
         stateQueueMinting.policyId,
         base.hubOracle.policyId,
         correctionLock.spendingScriptHash,
-        base.settlement.policyId,
       ],
     ),
   );

@@ -1,5 +1,5 @@
 import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
-import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
@@ -84,7 +84,14 @@ const mkWithdrawal = (
   ...(options.kind === "refund_invalid"
     ? { validityOverride: "IncorrectWithdrawalSignature" as const }
     : {}),
-  settlementRefInput: mkReserve(999, { lovelace: 2_000_000n }),
+  blockProof: {
+    withdrawalsRoot: "00".repeat(32),
+    forcedTransactionsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
+    pathBits: 0n,
+    siblings: [],
+    prefixPeaks: [],
+    tailBag: SDKCore.MMR_EMPTY_ROOT,
+  },
   membershipProof: {
     domain: "withdrawals",
     root: "00".repeat(32),
@@ -185,7 +192,7 @@ describe("stateless settlement wallet isolation & planner", () => {
     expect(action.outputs).toEqual([{ lovelace: 60_000_000n }]);
   });
 
-  it("caps planned withdrawal and deposit batches at SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH (27) and SETTLEMENT_MAX_DEPOSITS_PER_BATCH (32)", () => {
+  it("caps planned withdrawal and deposit batches at SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH (27) and SETTLEMENT_MAX_DEPOSITS_PER_BATCH (64)", () => {
     const wdAction = plan({
       readyWithdrawals: Array.from({ length: 35 }, (_, i) =>
         mkWithdrawal(i + 1, { deficit: { lovelace: 2_000_000n } }),
@@ -198,14 +205,14 @@ describe("stateless settlement wallet isolation & planner", () => {
       expect(wdAction.items).toHaveLength(27);
 
     const depAction = plan({
-      liveReadyDeposits: Array.from({ length: 40 }, (_, i) =>
+      liveReadyDeposits: Array.from({ length: 70 }, (_, i) =>
         mkDeposit(i + 1, { lovelace: 5_000_000n }),
       ),
     });
-    expect(SETTLEMENT_MAX_DEPOSITS_PER_BATCH).toBe(32);
+    expect(SETTLEMENT_MAX_DEPOSITS_PER_BATCH).toBe(64);
     expect(depAction.kind).toBe("absorb_deposits");
     if (depAction.kind === "absorb_deposits")
-      expect(depAction.deposits).toHaveLength(32);
+      expect(depAction.deposits).toHaveLength(64);
   });
 
   it("binary-searches the exact largest fitting batch (fast path, convergence, and failures)", async () => {
@@ -421,7 +428,6 @@ describe("stateless settlement wallet isolation & planner", () => {
 describe("stateless settlementTick end-to-end on real contracts & mempool overlay", () => {
   it("runs targeted deposit absorption then 1-tx direct withdrawal settlement with zero SQL settlement state", async () => {
     const f = await makeReserveLifecycleBuilderFixture();
-    let depositProofCalls = 0;
     const env: SettlementTickEnv = {
       lucid: f.lucid,
       contracts: f.contracts,
@@ -430,28 +436,13 @@ describe("stateless settlementTick end-to-end on real contracts & mempool overla
       readPendingTxs: async () => [],
       readNowMs: () => Effect.succeed(f.emulator.now()),
       proofs: {
-        resolveDepositProof: () => {
-          depositProofCalls += 1;
-          return Effect.succeed({
-            kind: "deposit" as const,
-            eventId: f.deposit.idCbor.toString("hex"),
-            headerHash: "cc",
-            settlementRefInput: f.settlementRefInput,
-            settlementDatum: {} as any,
-            root: f.depositMembershipProof.root,
-            proof: f.depositMembershipProof,
-            proofCbor: "",
-            status: "consumed" as any,
-            entry: {} as any,
-          });
-        },
         resolveWithdrawalProof: () =>
           Effect.succeed({
             kind: "withdrawal" as const,
             eventId: f.withdrawal.idCbor.toString("hex"),
             headerHash: "cc",
-            settlementRefInput: f.settlementRefInput,
-            settlementDatum: {} as any,
+            confirmedStateRefInput: f.confirmedRefInput,
+            blockProof: f.withdrawalBlockProof,
             root: f.withdrawalMembershipProof.root,
             proof: f.withdrawalMembershipProof,
             proofCbor: "",
@@ -464,18 +455,16 @@ describe("stateless settlementTick end-to-end on real contracts & mempool overla
       maxInFlight: 1,
     };
 
-    // Tick 1: reserve is empty -> scheduler does targeted deposit absorption.
+    // Tick 1: reserve is empty -> scheduler does targeted zero-MPF deposit absorption.
     const tick1 = await Effect.runPromise(settlementTick(env));
     expect(tick1.submittedTxHashes).toHaveLength(1);
     expect(tick1.lastAction).toBe("absorb_deposits");
-    expect(depositProofCalls).toBe(1);
     await f.lucid.awaitTx(tick1.submittedTxHashes[0]!);
 
     // Tick 2: reserve now holds 8 ADA -> scheduler settles withdrawal atomically in 1 tx.
     const tick2 = await Effect.runPromise(settlementTick(env));
     expect(tick2.submittedTxHashes).toHaveLength(1);
     expect(tick2.lastAction).toBe("settle_withdrawals");
-    expect(depositProofCalls).toBe(1);
     await f.lucid.awaitTx(tick2.submittedTxHashes[0]!);
 
     expect(

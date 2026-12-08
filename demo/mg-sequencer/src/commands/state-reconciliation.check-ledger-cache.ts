@@ -14,7 +14,7 @@ import {
 import {
   attemptIsClean,
   attemptLedgerCache,
-  checkSettlements,
+  checkConfirmedMmr,
 } from "./state-reconciliation.check-payouts.js";
 import {
   checkStateQueueJournal,
@@ -160,7 +160,7 @@ export const evaluateStateReconciliation = (
     checkTailRoot(ctx, input.native, allow),
     checkDeposits(ctx, allow),
     checkWithdrawals(ctx, allow),
-    checkSettlements(ctx, allow),
+    checkConfirmedMmr(ctx, allow),
     checkLedgerCache(ctx, allow),
     checkDaAttestation(ctx, allow),
   ];

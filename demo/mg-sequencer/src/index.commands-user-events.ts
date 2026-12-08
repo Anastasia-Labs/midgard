@@ -7,6 +7,7 @@ import {
   collectStringOption,
   errorMessage,
   failCli,
+  provideDatabaseServices,
   provideDatabaseTxServices,
   provideOperatorTxServices,
   runCliEffect,
@@ -181,7 +182,7 @@ export const registerUserEventCommands = (program: Command): void => {
   program
     .command("resolve-event-settlement-proof")
     .description(
-      "Resolve a deposit, withdrawal, or tx-order event's settlement UTxO and membership proof",
+      "Resolve a deposit, withdrawal, or tx-order event's ConfirmedState MMR block proof and membership proof",
     )
     .requiredOption(
       "--kind <kind>",
@@ -289,7 +290,7 @@ export const registerUserEventCommands = (program: Command): void => {
         return;
       }
 
-      const mainEffect = provideDatabaseTxServices(
+      const mainEffect = provideDatabaseServices(
         WithdrawalStatusCommand.withdrawalStatusProgram(lookup).pipe(tapJson()),
       );
 

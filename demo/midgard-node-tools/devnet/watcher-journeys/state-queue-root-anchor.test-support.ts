@@ -72,6 +72,8 @@ export const rootOutput = (hash: string, next: string | null): UTxO => ({
       startTime: header.startTime,
       endTime: header.endTime,
       protocolVersion: header.protocolVersion,
+      eventBlocksCount: 0n,
+      mmrRoot: "00".repeat(32),
     }) as SDK.LinkedListNodeView["data"],
   }),
 });

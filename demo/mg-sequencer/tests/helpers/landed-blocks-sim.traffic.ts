@@ -111,6 +111,8 @@ export const genesisState = (universe: SimUniverse): SDK.ConfirmedState => ({
   startTime: 0n,
   endTime: 0n,
   protocolVersion: 1n,
+  eventBlocksCount: 0n,
+  mmrRoot: "00".repeat(32),
 });
 
 /** A root element's confirmed state, decoded from its datum. */
@@ -323,6 +325,8 @@ export const landedBlocksTraffic = (
                   startTime: header.startTime,
                   endTime: header.endTime,
                   protocolVersion: 1n,
+                  eventBlocksCount: 0n,
+                  mmrRoot: "00".repeat(32),
                 },
                 head.link,
               ),

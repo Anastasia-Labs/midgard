@@ -90,18 +90,27 @@ Status: PARTIAL (merge refusals for DA status and the correction lock are
 tested only off-chain).
 
 Rule: merge consumes only the head that has matured, whose DA status is
-Attested or Published, whose `proven_fraud` marker is `None`, and whose
-redeemer roots equal the header. A settlement is spawned if and only if the
-header carries L2 material. The correction lock must be Idle.
+Attested or Published, and whose `proven_fraud` marker is `None`. When the
+merged header carries withdrawals or forced transaction orders
+(`withdrawals_root != empty || forced_transactions_root != empty`), the merge
+must supply `Some(MmrAppendWitness)` and advance
+`ConfirmedState.{event_blocks_count, mmr_root}` via `mmr_append`; otherwise
+(pure-L2 or deposit-only blocks) `mmr_append_witness` must be `None` and both
+MMR fields stay unchanged. If the block producer (`header.operator_vkey`) did
+not sign the transaction, `producer_reimbursement_output_index` must name an
+ADA-only, datumless, scriptless output at `from_verification_key(operator_vkey)`
+holding at least `max(0, input_header_lovelace - 1_000_000)`. The correction
+lock must be Idle.
 
 Enforced: the merge arm of `validators/state-queue.ak` (unproven and matured,
-DA status, roots, settlement with `header_carries_l2_material`, Idle lock)
+DA status, bagged MMR append/preservation, producer reimbursement, Idle lock)
 `[aiken-test: state-queue-merge.test/]`. Off-chain readiness refusals:
 `demo/mg-sequencer/tests/merge-readiness.test.ts`.
 
-Easy to miss: a merge that reads roots from its redeemer without equating
-them to the header, and a merge that races a terminal fraud proof (the
-completed-fraud marker, SQ8, closes the race).
+Easy to miss: a merge that skips `mmr_append` on a withdrawal/forced-tx block,
+or allows an unsigned permissionless merger to steal the producer's
+`StateQueueNode` min-ADA, or races a terminal fraud proof (the completed-fraud
+marker, SQ8, closes the race).
 
 ## SQ5. Every slash names the operator of the block it removes
 
@@ -141,7 +150,7 @@ already-slashed arm and the validation-trace descendant exemption pay nothing.
 
 Enforced: the shared `operator_directory.bounty_routing_is_exact_v1`
 (`lib/midgard/operator-directory.ak`, also used by the
-duplicate-registration and bad-settlement slashes) on the bond-consuming arms
+duplicate-registration slash) on the bond-consuming arms
 of `validators/state-queue.ak`, and
 `no_output_pays_fraud_prover_reward_v1` on the already-slashed arm
 and the exemption arm `[aiken-test: state-queue/]`
@@ -347,8 +356,8 @@ Enforced:
   The arm itself checks `no_output_pays_fraud_prover_reward_v1`
   (`validators/state-queue.ak`), as `OperatorAlreadySlashed` does. The check stays although neither arm consumes a bond: a
   directory spend in the same transaction that releases a bond
-  (`SlashDuplicateOperator` and `SlashOperatorForBadSettlement`, which pay
-  their own claimant, or `RecoverOperatorBond`) could otherwise fund an
+  (`SlashDuplicateOperator`, which pays
+  its own claimant, or `RecoverOperatorBond`) could otherwise fund an
   output of the reward's exact shape to the prover. The guard refuses only
   that exact shape: such a spend can still move lovelace to the prover in any
   other shape (one lovelace more than the reward, or change), so the guard

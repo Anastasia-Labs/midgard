@@ -112,12 +112,6 @@ export const bootstrapClaimEmulator = async (options?: {
   });
   const stateQueuePolicy = mintingPolicyToId(stateQueueScript);
   const stateQueueAddress = validatorToAddress("Custom", stateQueueScript);
-  const settlementScript = scriptFromNative({
-    type: "any",
-    scripts: [{ type: "sig", keyHash: deployerKeyHash }],
-  });
-  const settlementPolicy = mintingPolicyToId(settlementScript);
-  const settlementAddress = validatorToAddress("Custom", settlementScript);
 
   const pair: EventHistoryContractPair = buildEventHistoryDeployments({
     blueprint: BLUEPRINT,
@@ -153,7 +147,6 @@ export const bootstrapClaimEmulator = async (options?: {
     deposit: pair.deposit.list.policyId,
     withdrawal: pair.withdrawal.list.policyId,
     tx_order: txOrder.policyId,
-    settlement: settlementPolicy,
     registered_operators_addr: hubAddressData,
     active_operators_addr: hubAddressData,
     retired_operators_addr: hubAddressData,
@@ -170,7 +163,6 @@ export const bootstrapClaimEmulator = async (options?: {
     tx_order_addr: Effect.runSync(
       addressDataFromBech32(txOrder.spendingScriptAddress),
     ),
-    settlement_addr: Effect.runSync(addressDataFromBech32(settlementAddress)),
     reserve_addr: Effect.runSync(
       addressDataFromBech32(reserve.spendingScriptAddress),
     ),
@@ -348,9 +340,6 @@ export const bootstrapClaimEmulator = async (options?: {
     stateQueueScript,
     stateQueuePolicy,
     stateQueueAddress,
-    settlementScript,
-    settlementPolicy,
-    settlementAddress,
     pair,
     txOrder,
     reserve,

@@ -179,7 +179,6 @@ export const setup = async (
     deposit: kind === "Deposit" ? applied.policyId : counterpart.policyId,
     withdrawal: kind === "Withdrawal" ? applied.policyId : counterpart.policyId,
     tx_order: hubPolicy,
-    settlement: hubPolicy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -196,7 +195,6 @@ export const setup = async (
         ? listAddr
         : Effect.runSync(addressDataFromBech32(counterpart.address)),
     tx_order_addr: addr,
-    settlement_addr: addr,
     reserve_addr: addr,
     reserve_observer: reserveObserverHash,
   };

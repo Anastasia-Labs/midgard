@@ -109,45 +109,50 @@ export const journal = (
   ...overrides,
 });
 
-const consistentL1 = (): L1StateView => ({
-  confirmed: {
-    outRef: `${h32("0c")}#0`,
-    headerHash: CONFIRMED,
-    utxoRoot: R0,
-    endTimeMs: 500,
-  },
-  unmerged: [
+const consistentL1 = (): L1StateView => {
+  const confirmedMmrLeaves = [
     {
-      outRef: `${h32("0a")}#0`,
-      headerHash: TIP,
-      recomputedHeaderHash: TIP,
-      prevHeaderHash: CONFIRMED,
-      blockTimeMs: 3_000,
-      endTimeMs: 3_000,
-      roots: { utxos: R1, ...ROOTS },
-      daStatus: null,
-      decodeError: null,
+      leafIndex: 0,
+      headerHash: CONFIRMED,
+      withdrawalsRoot: CONFIRMED_ROOTS.withdrawals,
+      forcedTransactionsRoot: CONFIRMED_ROOTS.forcedTransactions,
     },
-  ],
-  deposits: [
-    { outRef: `${h32("0d")}#0`, payload: depositPayload, decodeError: null },
-  ],
-  withdrawals: [
-    {
-      outRef: `${h32("0e")}#0`,
-      payload: withdrawalPayload("d8799f0201", "a1"),
-      decodeError: null,
+  ];
+  return {
+    confirmed: {
+      outRef: `${h32("0c")}#0`,
+      headerHash: CONFIRMED,
+      utxoRoot: R0,
+      endTimeMs: 500,
+      eventBlocksCount: confirmedMmrLeaves.length,
+      mmrRoot: SDK.computeMmrRoot(confirmedMmrLeaves),
     },
-  ],
-  settlements: [
-    {
-      outRef: `${h32("5e")}#0`,
-      tokens: [{ assetName: CONFIRMED, quantity: "1" }],
-      roots: CONFIRMED_ROOTS,
-      decodeError: null,
-    },
-  ],
-});
+    unmerged: [
+      {
+        outRef: `${h32("0a")}#0`,
+        headerHash: TIP,
+        recomputedHeaderHash: TIP,
+        prevHeaderHash: CONFIRMED,
+        blockTimeMs: 3_000,
+        endTimeMs: 3_000,
+        roots: { utxos: R1, ...ROOTS },
+        daStatus: null,
+        decodeError: null,
+      },
+    ],
+    deposits: [
+      { outRef: `${h32("0d")}#0`, payload: depositPayload, decodeError: null },
+    ],
+    withdrawals: [
+      {
+        outRef: `${h32("0e")}#0`,
+        payload: withdrawalPayload("d8799f0201", "a1"),
+        decodeError: null,
+      },
+    ],
+    confirmedMmrLeaves,
+  };
+};
 
 export const tipEntries = new Map([
   ["0a", OUT_A],

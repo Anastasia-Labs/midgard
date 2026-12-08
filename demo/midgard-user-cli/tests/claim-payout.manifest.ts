@@ -24,8 +24,6 @@ export const writeClaimManifest = (
     hubPolicy,
     stateQueueScript,
     stateQueuePolicy,
-    settlementScript,
-    settlementPolicy,
     pair,
     txOrder,
     reserve,
@@ -123,8 +121,6 @@ export const writeClaimManifest = (
       ),
       stateQueueMint: manifestEntry(stateQueueScript, stateQueuePolicy),
       stateQueueSpend: manifestEntry(stateQueueScript, stateQueuePolicy),
-      settlementMint: manifestEntry(settlementScript, settlementPolicy),
-      settlementSpend: manifestEntry(settlementScript, settlementPolicy),
       reserveSpend: manifestEntry(
         reserve.spendingScript,
         reserve.spendingScriptHash,

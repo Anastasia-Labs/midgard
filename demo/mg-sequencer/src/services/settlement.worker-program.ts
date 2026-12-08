@@ -4,12 +4,15 @@ import {
 } from "@al-ft/midgard-core/ogmios-slot";
 import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
 import { withFollowerAtNodeTipRetries } from "@al-ft/midgard-l1-follower/provider";
+import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
+import type { UTxO } from "@lucid-evolution/lucid";
 import { Effect, Layer } from "effect";
 
 import {
-  type EventSettlementProofResolution,
   resolveEventSettlementProofProgram,
+  resolveWithdrawalProofsBatchProgram,
+  type WithdrawalSettlementProofResolution,
 } from "../commands/event-settlement-proof.js";
 import { observedLedgerTip } from "../transactions/ledger-tip-lower-bound.js";
 import { selectNodeWallet } from "../transactions/utils.wallet-view.js";
@@ -74,25 +77,27 @@ export const settlementProgram = (report: (health: SettlementHealth) => void) =>
       return at.pending;
     };
 
-    const resolveOptionalProof = <K extends "deposit" | "withdrawal">(
-      kind: K,
-      eventId: Buffer,
-    ) =>
-      resolveEventSettlementProofProgram({ kind, eventId }).pipe(
+    const resolveOptionalWithdrawalProof = (eventId: Buffer) =>
+      resolveEventSettlementProofProgram({ kind: "withdrawal", eventId }).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
         Effect.provideService(Lucid, settlementLucid),
         Effect.provideService(MidgardContracts, contracts),
         Effect.map((res) =>
-          res.kind === kind
-            ? (res as Extract<
-                EventSettlementProofResolution,
-                { readonly kind: K }
-              >)
+          res.kind === "withdrawal"
+            ? (res as WithdrawalSettlementProofResolution)
             : null,
         ),
         Effect.catchTag("EventSettlementProofError", () =>
           Effect.succeed(null),
         ),
+      );
+
+    const resolveOptionalWithdrawalProofs = (
+      eventIds: readonly Buffer[],
+      confirmed: Readonly<{ utxo: UTxO; state: SDKCore.ConfirmedState }>,
+    ) =>
+      resolveWithdrawalProofsBatchProgram(eventIds, confirmed).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
       );
 
     const env: SettlementTickEnv = {
@@ -112,10 +117,8 @@ export const settlementProgram = (report: (health: SettlementHealth) => void) =>
           ),
         ),
       proofs: {
-        resolveDepositProof: (eventId) =>
-          resolveOptionalProof("deposit", eventId),
-        resolveWithdrawalProof: (eventId) =>
-          resolveOptionalProof("withdrawal", eventId),
+        resolveWithdrawalProof: resolveOptionalWithdrawalProof,
+        resolveWithdrawalProofs: resolveOptionalWithdrawalProofs,
       },
       refCache,
     };

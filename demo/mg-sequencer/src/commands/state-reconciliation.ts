@@ -3,8 +3,8 @@
  *
  * Compares the four places a node's view of the rollup lives:
  *
- * - L1, read through the node's configured Lucid provider (state queue,
- *   deposit and withdrawal orders, settlements);
+ * - L1, read through the node's configured Lucid provider (state queue and
+ *   ConfirmedState MMR, deposit and withdrawal orders);
  * - SQL, read inside one `REPEATABLE READ, READ ONLY` transaction so every
  *   table is observed at the same database instant;
  * - the persisted native ledger root (the Architecture-G owner's durable root,
@@ -40,10 +40,10 @@ export {
   type DepositPayload,
   type HeaderRoots,
   type JournalSummary,
+  type L1ConfirmedMmrLeaf,
   type L1EventOrder,
   type L1Observation,
   type L1QueueHeader,
-  type L1Settlement,
   type L1StateView,
   type LedgerPoint,
   type LedgerPointResult,

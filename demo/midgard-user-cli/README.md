@@ -46,20 +46,20 @@ single atomic L1 transaction (or refunds an invalid withdrawal), with zero
 sequencer dependency. It takes `--submission-id` (reading the event id from the
 local record) or `--withdrawal-event-id`, plus a proof source:
 
-- `--node-endpoint <url>`: fetches counted-MPF membership proofs from any
-  `mg-node` (`GET /withdrawal-status`, `GET /deposit-status`);
-- `--da-payload-file <path>`: computes counted-MPF proofs 100% offline from a
-  raw DA block payload CBOR file (zero `mg-node` required);
+- `--node-endpoint <url>`: fetches withdrawal counted-MPF membership proofs and
+  confirmed-state MMR block proofs from any `mg-node` (`GET /withdrawal-status`);
+- `--da-payload-file <path>`: computes withdrawal counted-MPF proofs 100%
+  offline from a raw DA block payload CBOR file (zero `mg-node` required);
 - `--proof-file <path>`: loads a standalone JSON proof file (zero `mg-node`
   required).
 
-Every proof is cryptographically verified locally against the on-chain
-`SettlementDatum.{withdrawals_root,deposits_root}` before any transaction is
-built or signed. If the reserve lacks required assets or is fragmented,
-`claim-payout` automatically absorbs confirmed deposits or consolidates reserve
-UTxOs before submitting the atomic direct-settlement transaction. `--dry-run`
-verifies the proof and reports readiness and any reserve deficit without
-submitting.
+Every withdrawal proof is cryptographically verified locally against the on-chain
+`ConfirmedState.mmr_root` before any transaction is built or signed. If the
+reserve lacks required assets or is fragmented, `claim-payout` automatically
+absorbs confirmed deposits (`inclusion_time <= ConfirmedState.end_time`, zero
+MPF proof required) or consolidates reserve UTxOs before submitting the atomic
+direct-settlement transaction. `--dry-run` verifies the proof and reports
+readiness and any reserve deficit without submitting.
 
 `config init` saves non-secret defaults (manifest, L1 provider, node endpoint,
 record directory and where the seed phrase is kept) to

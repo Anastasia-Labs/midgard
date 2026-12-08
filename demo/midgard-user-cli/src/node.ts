@@ -5,7 +5,6 @@
  * transaction that produced it.
  */
 import {
-  type MidgardDepositStatus,
   MidgardNodeProvider,
   type MidgardWithdrawalStatus,
 } from "@al-ft/lucid-midgard";
@@ -33,10 +32,6 @@ export type UserNode = {
   readonly withdrawalStatus?: (
     eventIdHex: string,
   ) => Promise<MidgardWithdrawalStatus | undefined>;
-  /** Looks up deposit inclusion status and counted-MPF membership proof. */
-  readonly depositStatus?: (
-    eventIdHex: string,
-  ) => Promise<MidgardDepositStatus | undefined>;
 };
 
 export const connectMidgardNode = async (
@@ -69,6 +64,5 @@ export const connectMidgardNode = async (
       provider.getBridgedPolicies(l2PolicyIds),
     withdrawalStatus: async (eventIdHex) =>
       provider.getWithdrawalStatus(eventIdHex),
-    depositStatus: async (eventIdHex) => provider.getDepositStatus(eventIdHex),
   };
 };

@@ -29,11 +29,11 @@ describe("DA deployment fixture", () => {
     const contracts = {
       ...(fixture.contracts as Record<string, unknown>),
     };
-    delete contracts.settlementMint;
+    delete contracts.depositSpend;
 
     await expect(
       buildDaDeploymentFixture({ ...fixture, contracts }),
-    ).rejects.toThrow(/settlementMint/u);
+    ).rejects.toThrow(/depositSpend/u);
   });
 
   it("derives each manifest contract from its named source record", async () => {

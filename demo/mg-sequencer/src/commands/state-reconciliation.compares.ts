@@ -9,7 +9,7 @@ export const STATE_RECONCILIATION_CHECK_IDS = [
   "state-queue-tail-root",
   "deposits",
   "withdrawals",
-  "settlements",
+  "confirmed-mmr",
   "ledger-cache",
   "da-attestation",
 ] as const;
@@ -63,8 +63,8 @@ export const COMPARES: Record<CheckId, string> = {
     "L1 deposit orders (provider, decoded exactly as ingestion does) vs deposits_utxos payload, status and projected header; every SQL deposit whose header is not merged vs the L1 deposit orders; every SQL header assignment vs the L1 queue and the merged chain",
   withdrawals:
     "L1 withdrawal orders (provider, decoded exactly as ingestion does) vs withdrawal_utxos payload (including l2_value), status and projected header; every SQL header assignment vs the L1 queue and the merged chain",
-  settlements:
-    "L1 settlement UTxOs and their SettlementDatum (provider) vs the merged chain and the expected event roots of the journal for that header (SQL)",
+  "confirmed-mmr":
+    "L1 ConfirmedState (event_blocks_count, mmr_root) vs local node_l1_confirmed_mmr_leaves, the merged chain, and the expected event roots of each header's journal (SQL)",
   "ledger-cache":
     "SQL mempool_ledger vs the ledger recomputed at the committed tip (or active journal) plus unincluded projected deposit rows plus the effects of every mempool and processed_mempool transaction",
   "da-attestation":
@@ -130,14 +130,11 @@ export type L1EventOrder<P> = {
   readonly decodeError: string | null;
 };
 
-export type L1Settlement = {
-  readonly outRef: string;
-  readonly tokens: readonly {
-    readonly assetName: string;
-    readonly quantity: string;
-  }[];
-  readonly roots: Omit<HeaderRoots, "utxos"> | null;
-  readonly decodeError: string | null;
+export type L1ConfirmedMmrLeaf = {
+  readonly leafIndex: number;
+  readonly headerHash: string;
+  readonly withdrawalsRoot: string;
+  readonly forcedTransactionsRoot: string;
 };
 
 export type L1StateView = {
@@ -146,11 +143,13 @@ export type L1StateView = {
     readonly headerHash: string;
     readonly utxoRoot: string;
     readonly endTimeMs: number;
+    readonly eventBlocksCount: number;
+    readonly mmrRoot: string;
   };
   readonly unmerged: readonly L1QueueHeader[];
   readonly deposits: readonly L1EventOrder<DepositPayload>[];
   readonly withdrawals: readonly L1EventOrder<WithdrawalPayload>[];
-  readonly settlements: readonly L1Settlement[];
+  readonly confirmedMmrLeaves: readonly L1ConfirmedMmrLeaf[];
 };
 
 export type JournalSummary = {

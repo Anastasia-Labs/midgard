@@ -1377,7 +1377,6 @@ fn hub_reference_input() -> Input {
     deposit: miscellaneous_policy,
     withdrawal: miscellaneous_policy,
     tx_order: miscellaneous_policy,
-    settlement: miscellaneous_policy,
     registered_operators_addr: script_address,
     active_operators_addr: script_address,
     retired_operators_addr: script_address,
@@ -1388,7 +1387,6 @@ fn hub_reference_input() -> Input {
     deposit_addr: script_address,
     withdrawal_addr: script_address,
     tx_order_addr: script_address,
-    settlement_addr: script_address,
     reserve_addr: script_address,
     reserve_observer: miscellaneous_policy,
   }

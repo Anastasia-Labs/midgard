@@ -152,11 +152,6 @@ export const setupMultiSegmentBatchFixture = async () => {
       return {
         key: await Effect.runPromise(SDKUsers.eventHistoryKey(id)),
         event,
-        idCbor: idCborOf(id),
-        infoCbor: Buffer.from(
-          aikenSerialisedPlutusDataCbor(Data.to(event.info, SDK.DepositInfo)),
-          "hex",
-        ),
         structuralLovelace: i % 2 === 0 ? 2_000_000n : 0n,
       };
     }),
@@ -231,15 +226,7 @@ export const setupMultiSegmentBatchFixture = async () => {
     confirmedWds.slice(4, 7),
   ];
 
-  const [depTree1, depTree2, wdTree1, wdTree2] = await Promise.all([
-    buildCountedRoot(
-      SDK.ROOT_DOMAINS.deposits,
-      depBlock1.map((d) => ({ key: d.idCbor, value: d.infoCbor })),
-    ),
-    buildCountedRoot(
-      SDK.ROOT_DOMAINS.deposits,
-      depBlock2.map((d) => ({ key: d.idCbor, value: d.infoCbor })),
-    ),
+  const [wdTree1, wdTree2] = await Promise.all([
     buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       wdBlock1.map((w) => ({ key: w.idCbor, value: w.settlementInfoCbor })),
@@ -259,8 +246,18 @@ export const setupMultiSegmentBatchFixture = async () => {
     contracts.hubOracle.policyId,
     SDK.HUB_ORACLE_ASSET_NAME,
   );
-  const setUnit1 = toUnit(contracts.settlement.policyId, "aa");
-  const setUnit2 = toUnit(contracts.settlement.policyId, "bb");
+  const mmrLeaves: readonly SDK.MmrLeafInput[] = [
+    {
+      withdrawalsRoot: wdTree1.root,
+      forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    },
+    {
+      withdrawalsRoot: wdTree2.root,
+      forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    },
+  ];
+  const blockProof1 = SDK.buildEventBlockProof(mmrLeaves, 0);
+  const blockProof2 = SDK.buildEventBlockProof(mmrLeaves, 1);
   const confirmedDatum = Data.to(
     new Constr(0, [
       new Constr(0, [
@@ -273,6 +270,8 @@ export const setupMultiSegmentBatchFixture = async () => {
               startTime: 0n,
               endTime: 10n,
               protocolVersion: 1n,
+              eventBlocksCount: BigInt(mmrLeaves.length),
+              mmrRoot: SDK.computeMmrRoot(mmrLeaves),
             },
             SDK.ConfirmedState,
           ),
@@ -333,25 +332,6 @@ export const setupMultiSegmentBatchFixture = async () => {
         },
         inlineDatum: confirmedDatum,
       }),
-      ...[
-        [setUnit1, depTree1.root, wdTree1.root, "77".repeat(32)],
-        [setUnit2, depTree2.root, wdTree2.root, "88".repeat(32)],
-      ].map(([unit, dRoot, wRoot, txRoot]) =>
-        makeSeededScriptAccount({
-          address: contracts.settlement.spendingScriptAddress,
-          assets: { lovelace: 3_000_000n, [unit!]: 1n },
-          inlineDatum: Data.to(
-            {
-              deposits_root: dRoot!,
-              withdrawals_root: wRoot!,
-              forced_transactions_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-              transactions_root: txRoot!,
-              resolution_claim: null,
-            },
-            SDKStateQueue.SettlementDatum,
-          ),
-        }),
-      ),
       ...mkListAccounts(
         rawDeposits,
         contracts.deposit.policyId,
@@ -407,9 +387,6 @@ export const setupMultiSegmentBatchFixture = async () => {
   const lucid = await makeLucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(operator.seedPhrase);
   emulator.awaitBlock(5);
-  const setUtxos = await lucid.utxosAt(
-    contracts.settlement.spendingScriptAddress,
-  );
   const opUtxos = await lucid.utxosAt(operator.address);
   return {
     lucid,
@@ -420,16 +397,14 @@ export const setupMultiSegmentBatchFixture = async () => {
     refundRecipient,
     depBlock1,
     depBlock2,
-    depTree1,
-    depTree2,
     wdBlock1,
     wdBlock2,
     wdTree1,
     wdTree2,
     unconfirmedDepKey: rawDeposits[unconfirmedDepIdx]!.key,
     unconfirmedWdKey: preparedWds[unconfirmedWdIdx]!.key,
-    setRef1: setUtxos.find((u) => u.assets[setUnit1] === 1n)!,
-    setRef2: setUtxos.find((u) => u.assets[setUnit2] === 1n)!,
+    blockProof1,
+    blockProof2,
     opUtxos,
     refByScript: (script: string) =>
       opUtxos.find((u) => u.scriptRef?.script === script)!,

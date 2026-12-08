@@ -127,6 +127,8 @@ export const confirmedState = (
   startTime: 0n,
   endTime,
   protocolVersion: 1n,
+  eventBlocksCount: 0n,
+  mmrRoot: "00".repeat(32),
 });
 
 /** The landed queue at the follower's view: `root`, then `blocks` in order,

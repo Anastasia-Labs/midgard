@@ -8,6 +8,10 @@ import {
 } from "../src/active-operators.js";
 import { LinkedListDatum } from "../src/linked-list.js";
 import {
+  EventBlockProofDataSchema,
+  MmrAppendWitnessDataSchema,
+} from "../src/mmr.js";
+import {
   DuplicateOperatorStatus,
   RegisteredOperatorDatum,
   RegisteredOperatorMintRedeemer,
@@ -17,40 +21,24 @@ import {
   RetiredOperatorDatum,
   RetiredOperatorMintRedeemer,
 } from "../src/retired-operators.js";
-import {
-  EventType,
-  ResolutionClaim,
-  SettlementDatum,
-  SettlementMintRedeemer,
-  SettlementSpendRedeemer,
-} from "../src/settlement.js";
-import {
-  DepositDatum,
-  DepositSpendRedeemer,
-} from "../src/user-events/deposit.js";
+import { DepositDatum } from "../src/user-events/deposit.js";
 import {
   UserEventMintRedeemer,
   UserEventWitnessPublishRedeemer,
 } from "../src/user-events/internals.js";
-import {
-  WithdrawalOrderDatum,
-  WithdrawalSpendPurpose,
-  WithdrawalSpendRedeemer,
-} from "../src/user-events/withdrawal.js";
+import { WithdrawalOrderDatum } from "../src/user-events/withdrawal.js";
 import {
   ACTIVE_OPERATOR_DATUM,
   activeOperatorData,
-  BAD_SETTLEMENT_SLASHING_REASON,
   DEPOSIT_DATUM,
   EMPTY_VALUE,
   emptyOperatorRootData,
+  EVENT_BLOCK_PROOF,
   H28_A,
   H28_B,
-  H32_A,
-  H32_B,
+  LOST_DEFENSE_SLASHING_REASON,
+  MMR_APPEND_WITNESS,
   OUTPUT_REFERENCE,
-  RAW_DEPOSIT_PROOF,
-  RAW_WITHDRAWAL_PROOF,
   REGISTERED_OPERATOR_DATUM,
   registeredOperatorData,
   RETIRED_OPERATOR_DATUM,
@@ -116,49 +104,9 @@ export const vectors: readonly Vector[] = [
     schema: DepositDatum,
   },
   {
-    label: "deposit spend record/6",
-    value: {
-      input_index: 1n,
-      output_index: 2n,
-      hub_ref_input_index: 3n,
-      settlement_ref_input_index: 4n,
-      mint_redeemer_index: 5n,
-      membership_proof: RAW_DEPOSIT_PROOF,
-    },
-    schema: DepositSpendRedeemer,
-  },
-  {
     label: "withdrawal datum record/5",
     value: WITHDRAWAL_DATUM,
     schema: WithdrawalOrderDatum,
-  },
-  {
-    label: "withdrawal purpose initialize tag0/0",
-    value: "InitializePayout",
-    schema: WithdrawalSpendPurpose,
-  },
-  {
-    label: "withdrawal purpose refund tag1/1",
-    value: {
-      Refund: {
-        validity_override: "IncorrectWithdrawalSignature",
-      },
-    },
-    schema: WithdrawalSpendPurpose,
-  },
-  {
-    label: "withdrawal spend record/8",
-    value: {
-      input_index: 1n,
-      output_index: 2n,
-      hub_ref_input_index: 3n,
-      settlement_ref_input_index: 4n,
-      burn_redeemer_index: 5n,
-      payout_mint_redeemer_index: 6n,
-      membership_proof: RAW_WITHDRAWAL_PROOF,
-      purpose: "InitializePayout",
-    },
-    schema: WithdrawalSpendRedeemer,
   },
   {
     label: "reserve observer direct withdrawal tag0/3",
@@ -191,8 +139,8 @@ export const vectors: readonly Vector[] = [
     schema: SlashingReason,
   },
   {
-    label: "slashing reason settlement tag1/3",
-    value: BAD_SETTLEMENT_SLASHING_REASON,
+    label: "slashing reason lost defense tag1/1",
+    value: LOST_DEFENSE_SLASHING_REASON,
     schema: SlashingReason,
   },
   {
@@ -240,22 +188,7 @@ export const vectors: readonly Vector[] = [
     schema: ActiveOperatorSpendRedeemer,
   },
   {
-    label: "active operator spend update settlement tag2/7",
-    value: {
-      UpdateBondHoldNewSettlement: {
-        active_operator: H28_A,
-        active_node_input_index: 1n,
-        active_node_output_index: 2n,
-        hub_oracle_ref_input_index: 3n,
-        settlement_input_index: 4n,
-        settlement_redeemer_index: 5n,
-        resolution_time: 6n,
-      },
-    },
-    schema: ActiveOperatorSpendRedeemer,
-  },
-  {
-    label: "active operator spend strike tag3/7",
+    label: "active operator spend strike tag2/7",
     value: {
       StrikeForInactivity: {
         active_node_input_index: 1n,
@@ -265,6 +198,17 @@ export const vectors: readonly Vector[] = [
         scheduler_input_index: 3n,
         scheduler_redeemer_index: 4n,
         hub_oracle_ref_input_index: 5n,
+      },
+    },
+    schema: ActiveOperatorSpendRedeemer,
+  },
+  {
+    label: "active operator spend update defense tag3/3",
+    value: {
+      UpdateBondHoldNewDefense: {
+        active_operator: H28_A,
+        active_node_input_index: 1n,
+        active_node_output_index: 2n,
       },
     },
     schema: ActiveOperatorSpendRedeemer,
@@ -506,135 +450,13 @@ export const vectors: readonly Vector[] = [
     schema: LinkedListDatum,
   },
   {
-    label: "settlement resolution claim record/2",
-    value: {
-      resolution_time: 1n,
-      operator: H28_A,
-    },
-    schema: ResolutionClaim,
+    label: "mmr append witness record/2",
+    value: MMR_APPEND_WITNESS,
+    schema: MmrAppendWitnessDataSchema,
   },
   {
-    label: "settlement datum record/5 none",
-    value: {
-      deposits_root: H32_A,
-      withdrawals_root: H32_B,
-      forced_transactions_root: H32_A,
-      transactions_root: H32_B,
-      resolution_claim: null,
-    },
-    schema: SettlementDatum,
-  },
-  {
-    label: "settlement datum record/5 some",
-    value: {
-      deposits_root: H32_A,
-      withdrawals_root: H32_B,
-      forced_transactions_root: H32_A,
-      transactions_root: H32_B,
-      resolution_claim: {
-        resolution_time: 1n,
-        operator: H28_A,
-      },
-    },
-    schema: SettlementDatum,
-  },
-  {
-    label: "settlement event deposit tag0/0",
-    value: "Deposit",
-    schema: EventType,
-  },
-  {
-    label: "settlement event withdrawal tag1/1",
-    value: {
-      Withdrawal: {
-        validity_override: "IncorrectWithdrawalValue",
-      },
-    },
-    schema: EventType,
-  },
-  {
-    label: "settlement event tx order tag2/1",
-    value: {
-      TxOrder: {
-        validity_override: "ForcedTxValid",
-      },
-    },
-    schema: EventType,
-  },
-  {
-    label: "settlement event tx order tag2/1 rejected",
-    value: {
-      TxOrder: {
-        validity_override: {
-          ForcedTxInvalid: { reason: "EmptyInputs" },
-        },
-      },
-    },
-    schema: EventType,
-  },
-  {
-    label: "settlement spend attach tag0/7",
-    value: {
-      AttachResolutionClaim: {
-        settlement_input_index: 1n,
-        settlement_output_index: 2n,
-        hub_ref_input_index: 3n,
-        active_operators_node_input_index: 4n,
-        active_operators_redeemer_index: 5n,
-        operator: H28_A,
-        scheduler_ref_input_index: 6n,
-      },
-    },
-    schema: SettlementSpendRedeemer,
-  },
-  {
-    label: "settlement spend disprove tag1/10",
-    value: {
-      DisproveResolutionClaim: {
-        settlement_input_index: 1n,
-        settlement_output_index: 2n,
-        hub_ref_input_index: 3n,
-        operators_redeemer_index: 4n,
-        operator: H28_A,
-        operator_is_active: true,
-        unresolved_event_ref_input_index: 5n,
-        unresolved_event_asset_name: "aa",
-        event_type: "Deposit",
-        membership_proof: RAW_DEPOSIT_PROOF,
-      },
-    },
-    schema: SettlementSpendRedeemer,
-  },
-  {
-    label: "settlement spend resolve tag2/1",
-    value: {
-      Resolve: {
-        settlement_id: "aa",
-      },
-    },
-    schema: SettlementSpendRedeemer,
-  },
-  {
-    label: "settlement mint spawn tag0/4",
-    value: {
-      Spawn: {
-        settlement_id: "aa",
-        output_index: 1n,
-        state_queue_merge_redeemer_index: 2n,
-        hub_ref_input_index: 3n,
-      },
-    },
-    schema: SettlementMintRedeemer,
-  },
-  {
-    label: "settlement mint remove tag1/3",
-    value: {
-      Remove: {
-        settlement_id: "aa",
-        input_index: 1n,
-        spend_redeemer_index: 2n,
-      },
-    },
-    schema: SettlementMintRedeemer,
+    label: "event block proof record/6",
+    value: EVENT_BLOCK_PROOF,
+    schema: EventBlockProofDataSchema,
   },
 ];

@@ -12,9 +12,10 @@ import {
   ForcedTxProofSource,
   TxOrderEventSchema,
 } from "../ledger-state.js";
+import { EventBlockProofDataSchema } from "../mmr.js";
 import { FieldCarriageSchema } from "../native-tx-field-access.js";
 import { OperatorVerdictSchema } from "../rejection-reason.js";
-import { RawRootMembershipProofSchema } from "../transition-trace.js";
+import { EventHistoryMembershipSchema } from "./history.js";
 import {
   userEventCborFieldsFromInlineDatum,
   UserEventExtraFields,
@@ -99,9 +100,10 @@ export const TxOrderSpendRedeemerSchema = Data.Object({
   input_index: Data.Integer(),
   output_index: Data.Integer(),
   hub_ref_input_index: Data.Integer(),
-  settlement_ref_input_index: Data.Integer(),
+  confirmed_state_ref_input_index: Data.Integer(),
   burn_redeemer_index: Data.Integer(),
-  membership_proof: RawRootMembershipProofSchema,
+  block_proof: EventBlockProofDataSchema,
+  membership: EventHistoryMembershipSchema,
   validity_override: OperatorVerdictSchema,
 });
 

@@ -1371,7 +1371,6 @@ pub fn hub_reference_input_with_nft_policy(nft_policy: ByteArray) -> Input {
     deposit: h28_x,
     withdrawal: h28_x,
     tx_order: h28_x,
-    settlement: h28_x,
     registered_operators_addr: dummy_addr,
     active_operators_addr: dummy_addr,
     retired_operators_addr: dummy_addr,
@@ -1382,7 +1381,6 @@ pub fn hub_reference_input_with_nft_policy(nft_policy: ByteArray) -> Input {
     deposit_addr: dummy_addr,
     withdrawal_addr: dummy_addr,
     tx_order_addr: dummy_addr,
-    settlement_addr: dummy_addr,
     reserve_addr: dummy_addr,
     reserve_observer: h28_x,
   }

@@ -29,28 +29,9 @@ describe("Blocker #2 multi-item Plutus V3 batch retirement E2E", () => {
     );
     const builtAbsorb = await Effect.runPromise(
       SDKUsers.buildAbsorbDepositsBatchTxProgram(f.lucid, f.contracts, {
-        items: await Promise.all([
-          ...f.depBlock1.map(async (d) => ({
-            deposit: depByKey.get(d.key)!,
-            settlementRefInput: f.setRef1,
-            membershipProof: await mkBatchProof(
-              SDK.ROOT_DOMAINS.deposits,
-              f.depTree1,
-              d.idCbor,
-              d.infoCbor,
-            ),
-          })),
-          ...f.depBlock2.map(async (d) => ({
-            deposit: depByKey.get(d.key)!,
-            settlementRefInput: f.setRef2,
-            membershipProof: await mkBatchProof(
-              SDK.ROOT_DOMAINS.deposits,
-              f.depTree2,
-              d.idCbor,
-              d.infoCbor,
-            ),
-          })),
-        ]),
+        deposits: [...f.depBlock1, ...f.depBlock2].map(
+          (d) => depByKey.get(d.key)!,
+        ),
         feeInput: f.opUtxos.find((u) => u.assets.lovelace === 30_000_000n)!,
         nowMs: f.emulator.now(),
         referenceScripts: {
@@ -94,7 +75,7 @@ describe("Blocker #2 multi-item Plutus V3 batch retirement E2E", () => {
     const mkWdItem = async (
       w: (typeof f.wdBlock1)[number],
       tree: typeof f.wdTree1,
-      settlementRefInput: typeof f.setRef1,
+      blockProof: typeof f.blockProof1,
     ): Promise<SDKUsers.SettleWithdrawalBatchItem> => {
       const membershipProof = await mkBatchProof(
         SDK.ROOT_DOMAINS.withdrawals,
@@ -106,22 +87,22 @@ describe("Blocker #2 multi-item Plutus V3 batch retirement E2E", () => {
         ? {
             kind: "refund_invalid",
             withdrawal: wdByKey.get(w.key)!,
-            settlementRefInput,
+            blockProof,
             membershipProof,
             validityOverride: "IncorrectWithdrawalSignature",
           }
         : {
             kind: "direct_payout",
             withdrawal: wdByKey.get(w.key)!,
-            settlementRefInput,
+            blockProof,
             membershipProof,
           };
     };
     const builtSettle = await Effect.runPromise(
       SDKUsers.buildSettleWithdrawalsBatchTxProgram(f.lucid, f.contracts, {
         items: await Promise.all([
-          ...f.wdBlock1.map((w) => mkWdItem(w, f.wdTree1, f.setRef1)),
-          ...f.wdBlock2.map((w) => mkWdItem(w, f.wdTree2, f.setRef2)),
+          ...f.wdBlock1.map((w) => mkWdItem(w, f.wdTree1, f.blockProof1)),
+          ...f.wdBlock2.map((w) => mkWdItem(w, f.wdTree2, f.blockProof2)),
         ]),
         feeInput: f.opUtxos.find((u) => u.assets.lovelace === 31_000_000n)!,
         nowMs: f.emulator.now(),

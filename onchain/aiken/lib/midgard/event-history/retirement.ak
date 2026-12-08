@@ -1,22 +1,24 @@
 //// Batched event-history retirement. Authority parameters come from the
 //// deployment's authenticated hub oracle. Supports:
-//// - `AbsorbDeposits`: retires 1..N confirmed deposits and sums their
-////   `original_assets` into one consolidated reserve output.
+//// - `AbsorbDeposits`: retires 1..N confirmed deposits gated solely on
+////   `deposit.inclusion_time <= ConfirmedState.end_time` (zero MPF/MMR proofs)
+////   and sums their `original_assets` into one consolidated reserve output.
 //// - `SettleWithdrawals`: retires 1..N finalized withdrawals (mixed valid
-////   `DirectPayout` and invalid `RefundInvalid`), paying valid withdrawals
-////   directly to `(l1_address, l1_datum, l2_value)` and binding the exact total
-////   reserve deficit to `reserve_observer` (`DirectWithdrawal`).
+////   `DirectPayout` and invalid `RefundInvalid`), authenticating block roots
+////   against `ConfirmedState.mmr_root`, paying valid withdrawals directly to
+////   `(l1_address, l1_datum, l2_value)`, and binding the exact total reserve
+////   deficit to `reserve_observer` (`DirectWithdrawal`).
 ////
 //// Hot-path ExUnit design:
 //// - `retire_data` operates directly on raw `Data` (`Data<Args>`), keeping
 ////   narrow-tuple loops while inlining all common-case fast paths (`Inline`
-////   payloads, zero `structural_lovelace`, same-block settlement root cache
-////   hits, pure-ADA token merges, and consecutive `+1` output cursors) so hot
+////   payloads, zero `structural_lovelace`, single-block `head_list` root read,
+////   pure-ADA token merges, and consecutive `+1` output cursors) so hot
 ////   iterations avoid cross-function CEK call overhead.
 //// - Relies on immutable admission invariants (`order_facts.admit`):
 ////   `out_ref_to_nonce(event_id) == key`, payload size bounds, and
 ////   `payload_id == event_id` were enforced once when the Order NFT was minted.
-//// - Verifies proofs via flattened `mpf_fast.has_data_checked_root`.
+//// - Verifies withdrawal proofs via flattened `mpf_fast.has_data_checked_root`.
 
 use aiken/builtin
 use aiken/crypto.{ScriptHash}
@@ -24,7 +26,7 @@ use aiken/merkle_patricia_forestry as mpf
 use cardano/address.{Address}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
-use env
+use midgard/common/mmr.{EventBlockProof}
 use midgard/common/mpf_fast
 use midgard/common/value_data
 use midgard/event_history/admission.{Parameters}
@@ -34,24 +36,17 @@ use midgard/ledger_state
 
 pub type Authority {
   state_queue_policy: PolicyId,
-  settlement_policy: PolicyId,
   reserve_address: Address,
   reserve_observer: ScriptHash,
 }
 
-/// Root/domain and leaf bytes are derived from authenticated inputs. Only the
-/// root count opening and trie path travel in the redeemer.
-pub type Membership {
+/// Per-block MMR + counted-root witness verified ONCE per distinct block in
+/// `SettleWithdrawals.block_proofs` so items never carry duplicate or unread
+/// `(phas_root, count)` fields.
+pub type WithdrawalBlockWitness {
+  block_proof: EventBlockProof,
   phas_root: ByteArray,
   count: Int,
-  proof: mpf.Proof,
-}
-
-pub type DepositRetirementItem {
-  settlement_reference_index: Int,
-  external_reference_index: Option<Int>,
-  structural_refund_output_index: Option<Int>,
-  membership: Membership,
 }
 
 pub type WithdrawalPurpose {
@@ -61,9 +56,10 @@ pub type WithdrawalPurpose {
 
 pub type WithdrawalRetirementItem {
   funds_output_index: Int,
-  settlement_reference_index: Int,
+  /// Index into `SettleWithdrawals.block_proofs`.
+  block_index: Int,
   external_reference_index: Option<Int>,
-  membership: Membership,
+  proof: mpf.Proof,
   purpose: WithdrawalPurpose,
 }
 
@@ -71,13 +67,19 @@ pub type BatchAction {
   AbsorbDeposits {
     confirmed_reference_index: Int,
     segments: List<RemovalSegment>,
-    items: List<DepositRetirementItem>,
+    /// One entry per retired deposit in segment-walk order: `-1` when
+    /// `structural_lovelace == 0`, otherwise the output index refunding
+    /// `structural_lovelace` to `structural_refund_key`.
+    structural_refund_output_indices: List<Int>,
     consolidated_reserve_output_index: Int,
   }
   SettleWithdrawals {
     confirmed_reference_index: Int,
     segments: List<RemovalSegment>,
     items: List<WithdrawalRetirementItem>,
+    /// Verified ONCE per distinct block in the batch against
+    /// `ConfirmedState.mmr_root` and its counted withdrawals PHAS root.
+    block_proofs: List<WithdrawalBlockWitness>,
   }
 }
 
@@ -95,17 +97,9 @@ const withdrawals_domain_prefix: ByteArray =
     builtin.serialise_data(builtin.constr_data(0, [])),
   )
 
-/// `counted_root_tag <> cbor.serialise(DepositsRootDomain)` (constructor 3).
-const deposits_domain_prefix: ByteArray =
-  builtin.append_bytearray(
-    counted_root_tag,
-    builtin.serialise_data(builtin.constr_data(3, [])),
-  )
-
-/// Initial uncached settlement ref-index sentinel paired with `cached_phas_root = #""`.
-/// Even if an untrusted item passes `settlement_reference_index = -1`, `mpf_fast`
-/// always returns a 32-byte `blake2b_256` digest, which can never equal 0-byte `#""`.
-const uncached_idx_data: Data = builtin.i_data(-1)
+/// Sentinel `-1` encoded as `Data` in `AbsorbDeposits.structural_refund_output_indices`
+/// to mark zero structural refund.
+const neg_one_int_data: Data = builtin.i_data(-1)
 
 fn match_and_collect_preds_raw(
   segments: List<Data>,
@@ -154,47 +148,37 @@ fn match_and_collect_preds_raw(
 }
 
 fn match_and_collect_dep_refunds_raw(
-  items: List<Data>,
+  refund_indices: List<Data>,
   expected: List<Data>,
   output_count: Int,
   acc: List<Int>,
   count: Int,
 ) -> Option<(List<Int>, Int)> {
-  when items is {
+  when refund_indices is {
     [] ->
       if expected == [] {
         Some((acc, count))
       } else {
         None
       }
-    [item, ..rest_items] -> {
-      let fields = builtin.snd_pair(builtin.un_constr_data(item))
-      // `DepositRetirementItem` field 2 is `structural_refund_output_index: Option<Int>`.
-      let opt_data = builtin.head_list(
-        builtin.tail_list(builtin.tail_list(fields)),
-      )
-      if builtin.equals_data(opt_data, value_data.none_ref_data) {
+    [idx_data, ..rest_indices] ->
+      if builtin.equals_data(idx_data, neg_one_int_data) {
         match_and_collect_dep_refunds_raw(
-          rest_items,
+          rest_indices,
           expected,
           output_count,
           acc,
           count,
         )
       } else {
-        let opt_pair = builtin.un_constr_data(opt_data)
-        expect builtin.fst_pair(opt_pair) == 0
         when expected is {
           [] -> None
           [exp_ref, ..rest_exp] ->
-            if builtin.equals_data(
-              builtin.head_list(builtin.snd_pair(opt_pair)),
-              exp_ref,
-            ) {
+            if builtin.equals_data(idx_data, exp_ref) {
               let idx = builtin.un_i_data(exp_ref)
               if idx >= 0 && idx < output_count {
                 match_and_collect_dep_refunds_raw(
-                  rest_items,
+                  rest_indices,
                   rest_exp,
                   output_count,
                   [idx, ..acc],
@@ -208,7 +192,6 @@ fn match_and_collect_dep_refunds_raw(
             }
         }
       }
-    }
   }
 }
 
@@ -413,37 +396,40 @@ fn open_external_payload_data(
   builtin.head_list(builtin.tail_list(ev_fields))
 }
 
-/// Cold path called only on settlement root cache miss (once per distinct L2
-/// block in a batch) to authenticate the settlement UTxO and verify
-/// `counted_root_is_consistent`.
-fn verify_counted_root_miss(
-  reference_inputs: List<Input>,
-  settlement_policy_b_data: Data,
-  root_field_index: Int,
-  domain_prefix: ByteArray,
-  settlement_ref_idx_data: Data,
-  phas_root_data: Data,
-  count_data: Data,
-) -> ByteArray {
-  let root = value_data.settlement_root_at(
-    reference_inputs,
-    settlement_policy_b_data,
-    builtin.un_i_data(settlement_ref_idx_data),
-    root_field_index,
-  )
-  let phas_root = builtin.un_b_data(phas_root_data)
-  expect builtin.length_of_bytearray(phas_root) == 32
-  expect builtin.un_i_data(count_data) > 0
-  expect !builtin.equals_bytearray(phas_root, env.empty_merkle_tree_root)
-  expect !builtin.equals_bytearray(root, env.empty_merkle_tree_root)
-  let expected_root = builtin.blake2b_256(
-    builtin.append_bytearray(
-      domain_prefix,
-      builtin.append_bytearray(phas_root, builtin.serialise_data(count_data)),
-    ),
-  )
-  expect builtin.equals_bytearray(root, expected_root)
-  phas_root
+/// Verifies every `WithdrawalBlockWitness` in `block_proofs_data` once upfront
+/// against `mmr_root` and its counted withdrawals PHAS root, returning the
+/// verified 32-byte `phas_root` digests in the same positional order.
+fn verify_block_proofs_data(
+  expected_mmr_root: ByteArray,
+  block_proofs_data: List<Data>,
+) -> List<ByteArray> {
+  when block_proofs_data is {
+    [] -> []
+    [witness_data, ..rest] -> {
+      let w_pair = builtin.un_constr_data(witness_data)
+      expect builtin.fst_pair(w_pair) == 0
+      expect [block_proof_data,
+            phas_root_data, count_data] = builtin.snd_pair(w_pair)
+      let wd_root = mmr.verify_withdrawals_block_proof_data(
+        expected_mmr_root,
+        block_proof_data,
+      )
+      let phas_root = builtin.un_b_data(phas_root_data)
+      expect builtin.length_of_bytearray(phas_root) == 32
+      expect builtin.un_i_data(count_data) > 0
+      let expected_root = builtin.blake2b_256(
+        builtin.append_bytearray(
+          withdrawals_domain_prefix,
+          builtin.append_bytearray(
+            phas_root,
+            builtin.serialise_data(count_data),
+          ),
+        ),
+      )
+      expect builtin.equals_bytearray(wd_root, expected_root)
+      [phas_root, ..verify_block_proofs_data(expected_mmr_root, rest)]
+    }
+  }
 }
 
 /// Cold path called only when `structural_lovelace > 0`.
@@ -451,11 +437,10 @@ fn check_structural_refund_nonzero_data(
   outputs: List<Output>,
   structural_lovelace: Int,
   structural_refund_key_b_data: Data,
-  opt_idx_data: Data,
+  idx_data: Data,
 ) -> Bool {
-  let opt_pair = builtin.un_constr_data(opt_idx_data)
-  expect builtin.fst_pair(opt_pair) == 0
-  let idx = builtin.un_i_data(builtin.head_list(builtin.snd_pair(opt_pair)))
+  let idx = builtin.un_i_data(idx_data)
+  expect idx >= 0
   let Output { address, value, datum, reference_script } = value_data.at_8x(
     outputs,
     idx,
@@ -490,7 +475,7 @@ fn strip_multi_asset_deposit_data(
   key_b_data: Data,
   structural_lovelace: Int,
   structural_refund_key_b_data: Data,
-  refund_opt_data: Data,
+  refund_idx_data: Data,
   acc_tokens: Pairs<Data, Data>,
 ) -> (Int, Pairs<Data, Data>) {
   let (net_ada, net_toks) = value_data.strip_order_nft_and_ada(
@@ -501,42 +486,38 @@ fn strip_multi_asset_deposit_data(
   )
   expect
     if structural_lovelace == 0 {
-      builtin.equals_data(refund_opt_data, value_data.none_ref_data)
+      builtin.equals_data(refund_idx_data, neg_one_int_data)
     } else {
       check_structural_refund_nonzero_data(
         outputs,
         structural_lovelace,
         structural_refund_key_b_data,
-        refund_opt_data,
+        refund_idx_data,
       )
     }
   (net_ada, value_data.merge_token_maps_opt(acc_tokens, net_toks))
 }
 
 fn fold_deposit_items_data(
-  tx: Transaction,
+  outputs: List<Output>,
   policy_b_data: Data,
-  retention_addr_data: Data,
-  settlement_policy_b_data: Data,
   confirmed_end_time: Int,
   removed_nodes: List<RemovedNodeData>,
-  items_data: List<Data>,
-  cached_idx_data: Data,
-  cached_phas_root: ByteArray,
+  refund_indices_data: List<Data>,
   acc_ada: Int,
   acc_tokens: Pairs<Data, Data>,
 ) -> (Int, Pairs<Data, Data>) {
   when removed_nodes is {
     [] -> {
-      expect items_data == []
+      expect refund_indices_data == []
       (acc_ada, acc_tokens)
     }
     [removed, ..rest_nodes] -> {
-      expect [item_data, ..rest_items] = items_data
+      expect [refund_idx_data, ..rest_refunds] = refund_indices_data
       // `node_role.Order { facts }` = `Constr(2, [facts_data])`.
       let role_pair = builtin.un_constr_data(removed.payload_data)
       expect builtin.fst_pair(role_pair) == 2
-      // `Facts`: single-constructor record minted exclusively by `order_facts.admit`.
+      // `Facts`: `[event_id, inclusion_time, location, structural_lovelace, structural_refund_key]`.
       let ff1 = builtin.tail_list(
         builtin.snd_pair(
           builtin.un_constr_data(builtin.head_list(builtin.snd_pair(role_pair))),
@@ -544,174 +525,72 @@ fn fold_deposit_items_data(
       )
       let inclusion_time = builtin.un_i_data(builtin.head_list(ff1))
       expect inclusion_time > 0 && inclusion_time <= confirmed_end_time
-      let ff2 = builtin.tail_list(ff1)
-      let location_data = builtin.head_list(ff2)
-      let ff3 = builtin.tail_list(ff2)
+      let ff3 = builtin.tail_list(builtin.tail_list(ff1))
       let structural_lovelace = builtin.un_i_data(builtin.head_list(ff3))
 
-      // `DepositRetirementItem`: `[settlement_ref_idx, external_ref_idx, structural_refund_out_idx, membership]`
-      let item_pair = builtin.un_constr_data(item_data)
-      expect builtin.fst_pair(item_pair) == 0
-      let itf = builtin.snd_pair(item_pair)
-      let settlement_ref_idx_data = builtin.head_list(itf)
-      let itf1 = builtin.tail_list(itf)
-      let ext_opt_data = builtin.head_list(itf1)
-      let itf2 = builtin.tail_list(itf1)
-      let refund_opt_data = builtin.head_list(itf2)
-      let membership_data = builtin.head_list(builtin.tail_list(itf2))
-
-      // Inlined `Inline` fast path (avoids 5-arg call per deposit).
-      let loc_pair = builtin.un_constr_data(location_data)
-      let payload_data = if builtin.fst_pair(loc_pair) == 0 {
-        expect builtin.equals_data(ext_opt_data, value_data.none_ref_data)
-        builtin.head_list(builtin.snd_pair(loc_pair))
-      } else {
-        expect builtin.fst_pair(loc_pair) == 1
-        open_external_payload_data(
-          builtin.un_b_data(builtin.head_list(builtin.snd_pair(loc_pair))),
-          ext_opt_data,
-          tx,
-          retention_addr_data,
-          removed.key_b_data,
-        )
-      }
-      // `DepositPayload { event }` = `Constr(0, [DepositEvent { id, info }])`.
-      let pay_pair = builtin.un_constr_data(payload_data)
-      expect builtin.fst_pair(pay_pair) == 0
-      let evf = builtin.snd_pair(
-        builtin.un_constr_data(builtin.head_list(builtin.snd_pair(pay_pair))),
-      )
-      let id_data = builtin.head_list(evf)
-      let info_data = builtin.head_list(builtin.tail_list(evf))
-
-      // Inlined cache-hit fast path: after the first authenticated block lookup,
-      // `cached_phas_root` is the unique `blake2b_256` opening of
-      // `reference_inputs[cached_idx]` (and initial `#""` can never match a 32B hash).
-      let m_pair = builtin.un_constr_data(membership_data)
-      expect builtin.fst_pair(m_pair) == 0
-      let mf = builtin.snd_pair(m_pair)
-      let mf1 = builtin.tail_list(mf)
-      let proof_steps = builtin.un_list_data(
-        builtin.head_list(builtin.tail_list(mf1)),
-      )
-      let phas_root = if builtin.equals_data(
-        settlement_ref_idx_data,
-        cached_idx_data,
-      ) {
-        cached_phas_root
-      } else {
-        verify_counted_root_miss(
-          tx.reference_inputs,
-          settlement_policy_b_data,
-          0,
-          deposits_domain_prefix,
-          settlement_ref_idx_data,
-          builtin.head_list(mf),
-          builtin.head_list(mf1),
-        )
-      }
-      expect
-        mpf_fast.has_data_checked_root(
-          phas_root,
-          builtin.serialise_data(id_data),
-          builtin.serialise_data(info_data),
-          proof_steps,
-        )
-
-      // Inlined ADA-only deposit fast path; multi-asset deposits delegate to
-      // `strip_multi_asset_deposit_data`.
+      // Inlined ADA-only deposit fast path (a 2-policy deposit order always
+      // holds ADA first and its order NFT policy second); multi-asset deposits
+      // delegate to `strip_multi_asset_deposit_data`.
       when builtin.un_map_data(removed.val_data) is {
-        [p_ada, p_nft] ->
-          if builtin.equals_data(
-            builtin.fst_pair(p_ada),
-            value_data.ada_policy_data,
-          ) && builtin.equals_data(builtin.fst_pair(p_nft), policy_b_data) {
-            expect
-              builtin.equals_data(
-                builtin.snd_pair(p_nft),
-                builtin.map_data(
-                  [Pair(removed.key_b_data, value_data.one_int_data)],
-                ),
-              )
-            let ada = builtin.un_i_data(
-              builtin.snd_pair(
-                builtin.head_list(builtin.un_map_data(builtin.snd_pair(p_ada))),
+        [p_ada, p_nft] -> {
+          expect
+            builtin.equals_data(
+              builtin.fst_pair(p_ada),
+              value_data.ada_policy_data,
+            ) && builtin.equals_data(builtin.fst_pair(p_nft), policy_b_data)
+          expect
+            builtin.equals_data(
+              builtin.snd_pair(p_nft),
+              builtin.map_data(
+                [Pair(removed.key_b_data, value_data.one_int_data)],
               ),
             )
-            let net_ada = if structural_lovelace == 0 {
-              expect
-                builtin.equals_data(refund_opt_data, value_data.none_ref_data)
-              ada
-            } else {
-              expect structural_lovelace > 0 && structural_lovelace <= ada
-              expect
-                check_structural_refund_nonzero_data(
-                  tx.outputs,
-                  structural_lovelace,
-                  builtin.head_list(builtin.tail_list(ff3)),
-                  refund_opt_data,
-                )
-              ada - structural_lovelace
-            }
-            fold_deposit_items_data(
-              tx,
-              policy_b_data,
-              retention_addr_data,
-              settlement_policy_b_data,
-              confirmed_end_time,
-              rest_nodes,
-              rest_items,
-              settlement_ref_idx_data,
-              phas_root,
-              acc_ada + net_ada,
-              acc_tokens,
-            )
+          let ada = builtin.un_i_data(
+            builtin.snd_pair(
+              builtin.head_list(builtin.un_map_data(builtin.snd_pair(p_ada))),
+            ),
+          )
+          let net_ada = if structural_lovelace == 0 {
+            expect builtin.equals_data(refund_idx_data, neg_one_int_data)
+            ada
           } else {
-            let (net_ada, next_tokens) = strip_multi_asset_deposit_data(
-              tx.outputs,
-              removed.val_data,
-              policy_b_data,
-              removed.key_b_data,
-              structural_lovelace,
-              builtin.head_list(builtin.tail_list(ff3)),
-              refund_opt_data,
-              acc_tokens,
-            )
-            fold_deposit_items_data(
-              tx,
-              policy_b_data,
-              retention_addr_data,
-              settlement_policy_b_data,
-              confirmed_end_time,
-              rest_nodes,
-              rest_items,
-              settlement_ref_idx_data,
-              phas_root,
-              acc_ada + net_ada,
-              next_tokens,
-            )
+            expect structural_lovelace > 0 && structural_lovelace <= ada
+            expect
+              check_structural_refund_nonzero_data(
+                outputs,
+                structural_lovelace,
+                builtin.head_list(builtin.tail_list(ff3)),
+                refund_idx_data,
+              )
+            ada - structural_lovelace
           }
+          fold_deposit_items_data(
+            outputs,
+            policy_b_data,
+            confirmed_end_time,
+            rest_nodes,
+            rest_refunds,
+            acc_ada + net_ada,
+            acc_tokens,
+          )
+        }
         _ -> {
           let (net_ada, next_tokens) = strip_multi_asset_deposit_data(
-            tx.outputs,
+            outputs,
             removed.val_data,
             policy_b_data,
             removed.key_b_data,
             structural_lovelace,
             builtin.head_list(builtin.tail_list(ff3)),
-            refund_opt_data,
+            refund_idx_data,
             acc_tokens,
           )
           fold_deposit_items_data(
-            tx,
+            outputs,
             policy_b_data,
-            retention_addr_data,
-            settlement_policy_b_data,
             confirmed_end_time,
             rest_nodes,
-            rest_items,
-            settlement_ref_idx_data,
-            phas_root,
+            rest_refunds,
             acc_ada + net_ada,
             next_tokens,
           )
@@ -725,14 +604,12 @@ fn fold_withdrawal_items_data(
   tx: Transaction,
   policy_b_data: Data,
   retention_addr_data: Data,
-  settlement_policy_b_data: Data,
+  verified_phas_roots: List<ByteArray>,
   confirmed_end_time: Int,
   out_cur_idx: Int,
   out_cur_tail: List<Output>,
   removed_nodes: List<RemovedNodeData>,
   items_data: List<Data>,
-  cached_idx_data: Data,
-  cached_phas_root: ByteArray,
   acc_ada: Int,
   acc_tokens: Pairs<Data, Data>,
 ) -> (Int, Pairs<Data, Data>) {
@@ -756,18 +633,18 @@ fn fold_withdrawal_items_data(
       expect inclusion_time > 0 && inclusion_time <= confirmed_end_time
       let location_data = builtin.head_list(builtin.tail_list(ff1))
 
-      // `WithdrawalRetirementItem`: `[funds_out_idx, settlement_ref_idx, external_ref_idx, membership, purpose]`
+      // `WithdrawalRetirementItem`: `[funds_out_idx, block_idx, external_ref_idx, proof, purpose]`
       let item_pair = builtin.un_constr_data(item_data)
       expect builtin.fst_pair(item_pair) == 0
-      let itf = builtin.snd_pair(item_pair)
-      let funds_out_idx = builtin.un_i_data(builtin.head_list(itf))
-      let itf1 = builtin.tail_list(itf)
-      let settlement_ref_idx_data = builtin.head_list(itf1)
-      let itf2 = builtin.tail_list(itf1)
-      let ext_opt_data = builtin.head_list(itf2)
-      let itf3 = builtin.tail_list(itf2)
-      let membership_data = builtin.head_list(itf3)
-      let purpose_data = builtin.head_list(builtin.tail_list(itf3))
+      expect
+          [
+            funds_out_data, block_idx_data, ext_opt_data, proof_data,
+            purpose_data,
+          ]
+        = builtin.snd_pair(item_pair)
+      let funds_out_idx = builtin.un_i_data(funds_out_data)
+      let block_idx = builtin.un_i_data(block_idx_data)
+      let proof_steps = builtin.un_list_data(proof_data)
 
       let loc_pair = builtin.un_constr_data(location_data)
       let payload_data = if builtin.fst_pair(loc_pair) == 0 {
@@ -791,39 +668,25 @@ fn fold_withdrawal_items_data(
       let id_data = builtin.head_list(evf)
       let info_data = builtin.head_list(builtin.tail_list(evf))
 
-      // Inlined ADA-only order NFT fast path for withdrawal node value.
-      let locked_ada = when builtin.un_map_data(removed.val_data) is {
-        [p_ada, p_nft] ->
-          if builtin.equals_data(
-            builtin.fst_pair(p_ada),
-            value_data.ada_policy_data,
-          ) && builtin.equals_data(builtin.fst_pair(p_nft), policy_b_data) {
-            expect
-              builtin.equals_data(
-                builtin.snd_pair(p_nft),
-                builtin.map_data(
-                  [Pair(removed.key_b_data, value_data.one_int_data)],
-                ),
-              )
-            builtin.un_i_data(
-              builtin.snd_pair(
-                builtin.head_list(builtin.un_map_data(builtin.snd_pair(p_ada))),
-              ),
-            )
-          } else {
-            value_data.ada_and_verify_policy_singleton(
-              removed.val_data,
-              policy_b_data,
-              removed.key_b_data,
-            )
-          }
-        _ ->
-          value_data.ada_and_verify_policy_singleton(
-            removed.val_data,
-            policy_b_data,
-            removed.key_b_data,
-          )
-      }
+      // `order_facts.admit` pins every withdrawal order UTxO to exact
+      // `lovelace + (policy, key, 1)` (strictly 2 policies).
+      expect [p_ada, p_nft] = builtin.un_map_data(removed.val_data)
+      expect
+        builtin.equals_data(builtin.fst_pair(p_ada), value_data.ada_policy_data) && builtin.equals_data(
+          builtin.fst_pair(p_nft),
+          policy_b_data,
+        )
+      expect
+        builtin.equals_data(
+          builtin.snd_pair(p_nft),
+          builtin.map_data([Pair(removed.key_b_data, value_data.one_int_data)]),
+        )
+      let locked_ada = builtin.un_i_data(
+        builtin.snd_pair(
+          builtin.head_list(builtin.un_map_data(builtin.snd_pair(p_ada))),
+        ),
+      )
+
       // Inlined `+1` fast path avoids 4-arg `seek_8x` call on consecutive outputs.
       let next_out_tail = if funds_out_idx == out_cur_idx + 1 {
         builtin.tail_list(out_cur_tail)
@@ -844,28 +707,10 @@ fn fold_withdrawal_items_data(
       let out_ref_data: Data = out_ref
       expect builtin.equals_data(out_ref_data, value_data.none_ref_data)
 
-      let m_pair = builtin.un_constr_data(membership_data)
-      expect builtin.fst_pair(m_pair) == 0
-      let mf = builtin.snd_pair(m_pair)
-      let mf1 = builtin.tail_list(mf)
-      let proof_steps = builtin.un_list_data(
-        builtin.head_list(builtin.tail_list(mf1)),
-      )
-      let phas_root = if builtin.equals_data(
-        settlement_ref_idx_data,
-        cached_idx_data,
-      ) {
-        cached_phas_root
+      let phas_root = if block_idx == 0 {
+        builtin.head_list(verified_phas_roots)
       } else {
-        verify_counted_root_miss(
-          tx.reference_inputs,
-          settlement_policy_b_data,
-          1,
-          withdrawals_domain_prefix,
-          settlement_ref_idx_data,
-          builtin.head_list(mf),
-          builtin.head_list(mf1),
-        )
+        value_data.at_8x(verified_phas_roots, block_idx)
       }
 
       // `DirectPayout` = `Constr(0, [])` == `no_datum_data`; avoids `un_constr_data` on hot path.
@@ -897,77 +742,36 @@ fn fold_withdrawal_items_data(
             builtin.serialise_data(info_data),
             proof_steps,
           )
-        // Inlined ADA-only payout fast path avoids `split_ada_and_tokens` tuple.
-        when builtin.un_map_data(out_val_data) is {
-          [only] ->
-            if builtin.equals_data(
-              builtin.fst_pair(only),
-              value_data.ada_policy_data,
-            ) {
-              let target_ada = builtin.un_i_data(
-                builtin.snd_pair(
-                  builtin.head_list(builtin.un_map_data(builtin.snd_pair(only))),
-                ),
-              )
-              expect locked_ada <= target_ada
-              fold_withdrawal_items_data(
-                tx,
-                policy_b_data,
-                retention_addr_data,
-                settlement_policy_b_data,
-                confirmed_end_time,
-                funds_out_idx,
-                next_out_tail,
-                rest_nodes,
-                rest_items,
-                settlement_ref_idx_data,
-                phas_root,
-                acc_ada + ( target_ada - locked_ada ),
-                acc_tokens,
-              )
-            } else {
-              let (target_ada, target_toks) = value_data.split_ada_and_tokens(
-                out_val_data,
-              )
-              expect locked_ada <= target_ada
-              fold_withdrawal_items_data(
-                tx,
-                policy_b_data,
-                retention_addr_data,
-                settlement_policy_b_data,
-                confirmed_end_time,
-                funds_out_idx,
-                next_out_tail,
-                rest_nodes,
-                rest_items,
-                settlement_ref_idx_data,
-                phas_root,
-                acc_ada + ( target_ada - locked_ada ),
-                value_data.merge_token_maps_opt(acc_tokens, target_toks),
-              )
-            }
-          _ -> {
-            let (target_ada, target_toks) = value_data.split_ada_and_tokens(
-              out_val_data,
-            )
-            expect locked_ada <= target_ada
-            fold_withdrawal_items_data(
-              tx,
-              policy_b_data,
-              retention_addr_data,
-              settlement_policy_b_data,
-              confirmed_end_time,
-              funds_out_idx,
-              next_out_tail,
-              rest_nodes,
-              rest_items,
-              settlement_ref_idx_data,
-              phas_root,
-              acc_ada + ( target_ada - locked_ada ),
-              value_data.merge_token_maps_opt(acc_tokens, target_toks),
-            )
-          }
+        // Every Cardano output carries positive ADA as the first policy map entry.
+        expect [p_out_ada, ..target_toks] = builtin.un_map_data(out_val_data)
+        expect
+          builtin.equals_data(
+            builtin.fst_pair(p_out_ada),
+            value_data.ada_policy_data,
+          )
+        let target_ada = builtin.un_i_data(
+          builtin.snd_pair(
+            builtin.head_list(builtin.un_map_data(builtin.snd_pair(p_out_ada))),
+          ),
+        )
+        expect locked_ada <= target_ada
+        let next_tokens = when target_toks is {
+          [] -> acc_tokens
+          _ -> value_data.merge_token_maps_opt(acc_tokens, target_toks)
         }
+        fold_withdrawal_items_data(
+          tx,
+          policy_b_data,
+          retention_addr_data,
+          verified_phas_roots,
+          confirmed_end_time,
+          funds_out_idx,
+          next_out_tail,
+          rest_nodes,
+          rest_items,
+          acc_ada + ( target_ada - locked_ada ),
+          next_tokens,
+        )
       } else {
         // `RefundInvalid { validity }`: tag 1; `validity` tag must be != 0 (`WithdrawalIsValid`).
         let purpose_pair = builtin.un_constr_data(purpose_data)
@@ -982,7 +786,7 @@ fn fold_withdrawal_items_data(
         expect
           builtin.equals_data(
             out_val_data,
-            value_data.ada_only_value_data(locked_ada),
+            value_data.build_value_data(locked_ada, []),
           )
         let info_fields = builtin.snd_pair(builtin.un_constr_data(info_data))
         let body_data = builtin.head_list(info_fields)
@@ -1002,14 +806,12 @@ fn fold_withdrawal_items_data(
           tx,
           policy_b_data,
           retention_addr_data,
-          settlement_policy_b_data,
+          verified_phas_roots,
           confirmed_end_time,
           funds_out_idx,
           next_out_tail,
           rest_nodes,
           rest_items,
-          settlement_ref_idx_data,
-          phas_root,
           acc_ada,
           acc_tokens,
         )
@@ -1028,7 +830,6 @@ pub fn retire_data(
   retention_addr_data: Data,
   protection_duration: Int,
   state_queue_policy_b_data: Data,
-  settlement_policy_b_data: Data,
   reserve_addr_data: Data,
   reserve_observer_b_data: Data,
   hub_reference_index: Int,
@@ -1041,7 +842,7 @@ pub fn retire_data(
   let af1 = builtin.tail_list(af)
   let segments_data = builtin.un_list_data(builtin.head_list(af1))
   let af2 = builtin.tail_list(af1)
-  let items_data = builtin.un_list_data(builtin.head_list(af2))
+  let items_or_refunds_data = builtin.un_list_data(builtin.head_list(af2))
   let pay_cred_data = value_data.script_credential_data(policy_b_data)
 
   let removed_nodes = mutation.remove_batch_data(
@@ -1052,28 +853,24 @@ pub fn retire_data(
     protection_duration,
     segments_data,
   )
-  let confirmed_end_time = value_data.confirmed_state_end_time(
-    tx.reference_inputs,
-    state_queue_policy_b_data,
-    confirmed_ref_idx,
-  )
 
   if action_tag == 0 {
-    // `AbsorbDeposits`
+    // `AbsorbDeposits`: horizon-gated on `ConfirmedState.end_time` only (zero MPF/MMR).
     expect kind == Deposit
+    let confirmed_end_time = value_data.confirmed_state_end_time(
+      tx.reference_inputs,
+      state_queue_policy_b_data,
+      confirmed_ref_idx,
+    )
     let reserve_out_idx = builtin.un_i_data(
       builtin.head_list(builtin.tail_list(af2)),
     )
     let (total_ada, total_toks) = fold_deposit_items_data(
-      tx,
+      tx.outputs,
       policy_b_data,
-      retention_addr_data,
-      settlement_policy_b_data,
       confirmed_end_time,
       removed_nodes,
-      items_data,
-      uncached_idx_data,
-      #"",
+      items_or_refunds_data,
       0,
       [],
     )
@@ -1095,21 +892,31 @@ pub fn retire_data(
       builtin.equals_data(res_ref_data, value_data.none_ref_data),
     }
   } else {
-    // `SettleWithdrawals`
+    // `SettleWithdrawals`: authenticates block roots against `ConfirmedState.mmr_root`.
     expect action_tag == 1
     expect kind == Withdrawal
+    let (confirmed_end_time, mmr_root) = value_data.confirmed_state_end_time_and_mmr_root(
+      tx.reference_inputs,
+      state_queue_policy_b_data,
+      confirmed_ref_idx,
+    )
+    let block_proofs_data = builtin.un_list_data(
+      builtin.head_list(builtin.tail_list(af2)),
+    )
+    let verified_phas_roots = verify_block_proofs_data(
+      mmr_root,
+      block_proofs_data,
+    )
     let (total_ada, total_toks) = fold_withdrawal_items_data(
       tx,
       policy_b_data,
       retention_addr_data,
-      settlement_policy_b_data,
+      verified_phas_roots,
       confirmed_end_time,
       0,
       tx.outputs,
       removed_nodes,
-      items_data,
-      uncached_idx_data,
-      #"",
+      items_or_refunds_data,
       0,
       [],
     )
@@ -1164,7 +971,6 @@ pub fn retire(
     retention_addr_data,
     params.protection_duration,
     builtin.b_data(authority.state_queue_policy),
-    builtin.b_data(authority.settlement_policy),
     reserve_addr_data,
     builtin.b_data(authority.reserve_observer),
     hub_reference_index,

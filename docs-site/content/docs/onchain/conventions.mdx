@@ -70,15 +70,14 @@ purpose.
   its purpose. Comments can go stale, but numbered checks make it far easier to
   discuss a specific piece of logic during review.
 
-The following excerpt from `settlement.ak` shows the numbered-check style in
-practice:
+The following excerpt shows the numbered-check style in practice:
 
 ```rust
-// 1. The spent input must not have a resolution claim.
-expect resolution_claim == None
-
-// 2. The transaction must be signed by the resolution claim's operator.
+// 1. The transaction must be signed by the appointed operator.
 expect operator |> utils.has_signed(extra_signatories)
+
+// 2. The transaction validity interval must be bounded.
+expect Finite(valid_to) = validity_range.upper_bound.bound_type
 ```
 
 ## Review workflow

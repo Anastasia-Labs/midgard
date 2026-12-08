@@ -2,9 +2,10 @@
  * Proof acquisition and local cryptographic verification for permissionless
  * `midgard-user claim-payout`. Every proof (`--node-endpoint`, `--proof-file`,
  * or `--da-payload-file`) is locally verified against on-chain
- * `SettlementDatum.{withdrawals_root,deposits_root}` using the L1 order's
- * authenticated `event.id` and map-order-preserving `event.info` before any
- * transaction is built, signed, or submitted.
+ * `ConfirmedState.mmr_root` (bagged MMR) and the opened leaf's
+ * `withdrawals_root` using the L1 order's authenticated `event.id` and
+ * map-order-preserving `event.info` before any transaction is built, signed, or
+ * submitted.
  */
 import { ensureHash32 } from "@al-ft/midgard-core/codec/hash";
 import {
@@ -19,12 +20,7 @@ import {
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { buildPhasMembershipProof } from "@al-ft/midgard-validation/phas-proof";
-import {
-  Data,
-  type LucidEvolution,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -95,26 +91,50 @@ export const withdrawalInfoCborWithValidity = (
         ),
       );
 
-export const findSettlementUtxoByHeaderHash = async (
+export const fetchConfirmedStateUtxo = async (
   lucid: LucidEvolution,
-  settlement: SDKCore.AuthenticatedValidator,
-  headerHash: string,
+  stateQueue: SDKCore.AuthenticatedValidator,
 ): Promise<
-  Readonly<{ utxo: UTxO; datum: SDKStateQueue.SettlementDatum }> | undefined
+  Readonly<{ utxo: UTxO; state: SDKCore.ConfirmedState }> | undefined
 > => {
-  const unit = toUnit(settlement.policyId, headerHash);
-  const utxos = await lucid.utxosAtWithUnit(
-    settlement.spendingScriptAddress,
-    unit,
+  const fetched = await Effect.runPromise(
+    Effect.either(
+      SDKStateQueue.fetchConfirmedStateUTxOProgram(lucid, {
+        stateQueueAddress: stateQueue.spendingScriptAddress,
+        stateQueuePolicyId: stateQueue.policyId,
+      }),
+    ),
   );
-  const utxo = utxos.find((candidate) => (candidate.assets[unit] ?? 0n) === 1n);
-  if (!utxo) return undefined;
-  if (!utxo.datum) {
+  if (fetched._tag === "Left") {
+    const err = fetched.left;
+    if (
+      err instanceof SDKStateQueue.StateQueueError &&
+      String(err.cause ?? "").includes("(got 0)")
+    ) {
+      return undefined;
+    }
     return refuse(
-      `On-chain settlement UTxO for block ${headerHash} is missing its inline SettlementDatum.`,
+      `Failed to read on-chain ConfirmedState UTxO: ${err.message} (${String(err.cause ?? "")}).`,
     );
   }
-  return { utxo, datum: Data.from(utxo.datum, SDKStateQueue.SettlementDatum) };
+  return { utxo: fetched.right.utxo.utxo, state: fetched.right.state };
+};
+
+export const verifyBlockProofAgainstConfirmedState = (input: {
+  readonly confirmedState: SDKCore.ConfirmedState;
+  readonly blockProof: SDKCore.EventBlockProof;
+  readonly sourceLabel: string;
+}): void => {
+  if (
+    !SDKCore.mmrVerifyEventBlockProof(
+      input.confirmedState.mmrRoot,
+      input.blockProof,
+    )
+  ) {
+    return refuse(
+      `MMR block proof from ${input.sourceLabel} failed local verification against on-chain ConfirmedState.mmr_root (${input.confirmedState.mmrRoot}).`,
+    );
+  }
 };
 
 export const verifyAndBuildMembershipProof = async (input: {
@@ -156,7 +176,7 @@ export const verifyAndBuildMembershipProof = async (input: {
   );
   if (computedCountedRoot !== input.expectedRootHex.toLowerCase()) {
     return refuse(
-      `MPF membership proof from ${input.sourceLabel} does not open on-chain SettlementDatum root (computed ${computedCountedRoot} !== on-chain ${input.expectedRootHex}).`,
+      `MPF membership proof from ${input.sourceLabel} does not open ConfirmedState MMR leaf root (computed ${computedCountedRoot} !== leaf ${input.expectedRootHex}).`,
     );
   }
   return {
@@ -197,17 +217,35 @@ const buildDaEntryProof = async (
 export const resolveWithdrawalProof = async (
   eventIdHex: string,
   sources: ClaimProofSources,
+  confirmedState: SDKCore.ConfirmedState,
 ): Promise<
-  Readonly<{ proof: ResolvedEventProof; label: string }> | undefined
+  | Readonly<{
+      proof: ResolvedEventProof;
+      blockProof: SDKCore.EventBlockProof;
+      label: string;
+    }>
+  | undefined
 > => {
   if (sources.proofFile !== undefined) {
-    return { proof: sources.proofFile.withdrawal, label: "--proof-file" };
+    return {
+      proof: sources.proofFile.withdrawal,
+      blockProof: sources.proofFile.mmrProof,
+      label: "--proof-file",
+    };
   }
   if (sources.daPayload !== undefined) {
     const infoHex = sources.daPayload.withdrawalByEventId.get(eventIdHex);
     if (infoHex === undefined) {
       return refuse(
         `Withdrawal event ${eventIdHex} was not found in --da-payload-file (block ${sources.daPayload.headerHash}).`,
+      );
+    }
+    if (confirmedState.eventBlocksCount === 0n) {
+      return undefined;
+    }
+    if (confirmedState.eventBlocksCount > 1n) {
+      return refuse(
+        `ConfirmedState already holds ${confirmedState.eventBlocksCount.toString()} MMR event blocks; a single --da-payload-file cannot construct a multi-block MMR proof. Use --proof-file (including mmrProof) or --node-endpoint.`,
       );
     }
     const validity = Data.from(
@@ -222,6 +260,15 @@ export const resolveWithdrawalProof = async (
         infoHex,
         validity,
       ),
+      blockProof: SDKCore.buildEventBlockProof(
+        [
+          {
+            withdrawalsRoot: sources.daPayload.withdrawalsRoot,
+            forcedTransactionsRoot: sources.daPayload.forcedTransactionsRoot,
+          },
+        ],
+        0,
+      ),
       label: "--da-payload-file",
     };
   }
@@ -235,7 +282,8 @@ export const resolveWithdrawalProof = async (
     if (
       status === undefined ||
       status.headerHash === null ||
-      status.membership === null
+      status.membership === null ||
+      status.mmrProof === null
     ) {
       return undefined;
     }
@@ -255,56 +303,7 @@ export const resolveWithdrawalProof = async (
         ),
         ...(validity === undefined ? {} : { validity }),
       },
-      label: "--node-endpoint",
-    };
-  }
-  return undefined;
-};
-
-export const resolveDepositProof = async (
-  eventIdHex: string,
-  sources: ClaimProofSources,
-): Promise<
-  Readonly<{ proof: ResolvedEventProof; label: string }> | undefined
-> => {
-  if (sources.proofFile !== undefined) {
-    const entry = sources.proofFile.deposits.get(eventIdHex);
-    return entry === undefined
-      ? undefined
-      : { proof: entry, label: "--proof-file" };
-  }
-  if (sources.daPayload !== undefined) {
-    const infoHex = sources.daPayload.depositByEventId.get(eventIdHex);
-    if (infoHex === undefined) return undefined;
-    return {
-      proof: await buildDaEntryProof(
-        sources.daPayload.headerHash,
-        sources.daPayload.deposits,
-        eventIdHex,
-        infoHex,
-      ),
-      label: "--da-payload-file",
-    };
-  }
-  if (sources.node?.depositStatus !== undefined) {
-    const status = await sources.node.depositStatus(eventIdHex);
-    if (
-      status === undefined ||
-      status.projectedHeaderHash === null ||
-      status.membership === null
-    ) {
-      return undefined;
-    }
-    return {
-      proof: {
-        headerHash: status.projectedHeaderHash,
-        phasRoot: status.membership.phasRoot,
-        count: status.membership.count,
-        proof: decodeProofCbor(
-          status.membership.proofCbor,
-          "mg-node deposit proofCbor",
-        ),
-      },
+      blockProof: status.mmrProof,
       label: "--node-endpoint",
     };
   }

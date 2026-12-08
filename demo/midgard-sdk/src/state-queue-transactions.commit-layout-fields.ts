@@ -24,8 +24,6 @@ export const ACTIVE_OPERATOR_MATURITY_DURATION_MS = BigInt(
   MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs,
 );
 
-export const MIN_SETTLEMENT_OUTPUT_LOVELACE = 5_000_000n;
-
 // Aiken's sole fieldless constructor is represented by Plutus `Constr 0 []`.
 
 export const COMMIT_MAX_VALIDITY_RANGE_MS =

@@ -71,11 +71,6 @@ export const SCHEDULER_SCRIPT_TITLES = {
   spend: deployedTitle("schedulerSpend"),
 } as const;
 
-export const SETTLEMENT_SCRIPT_TITLES = {
-  mint: deployedTitle("settlementMint"),
-  spend: deployedTitle("settlementSpend"),
-} as const;
-
 export const RESERVE_SCRIPT_TITLES = {
   spend: deployedTitle("reserveSpend"),
   withdraw: deployedTitle("reserveWithdraw"),
@@ -377,19 +372,6 @@ export const buildSchedulerValidator = (
     ],
   );
 };
-
-export const buildSettlementValidator = (
-  blueprint: FaultProofBlueprint,
-  network: Network,
-  contracts: { readonly hubOracle: { readonly policyId: string } },
-): AuthenticatedValidator =>
-  buildAuthenticatedBlueprintValidator(
-    blueprint,
-    network,
-    SETTLEMENT_SCRIPT_TITLES,
-    [contracts.hubOracle.policyId],
-    (policyId) => [contracts.hubOracle.policyId, policyId],
-  );
 
 export const buildReserveValidator = (
   blueprint: FaultProofBlueprint,

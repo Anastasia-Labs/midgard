@@ -7,9 +7,13 @@ export {
   makeHubOracleDatum,
 } from "../hub-oracle.js";
 export { CardanoDatum, WithdrawalValidity } from "../ledger-state.js";
+export {
+  type EventBlockProof,
+  mmrVerifyEventBlockProof,
+  toWithdrawalBlockWitnessData,
+} from "../mmr.js";
 export { ReserveObserverRedeemer } from "../reserve.js";
-export { SettlementDatum } from "../settlement.js";
 export { StateQueueError } from "../state-queue.js";
-export type { RawRootMembershipProof } from "../transition-trace.js";
 export type { DepositUTxO } from "../user-events/deposit.js";
+export type { EventHistoryMembership } from "../user-events/history.js";
 export type { WithdrawalUTxO } from "../user-events/withdrawal.js";

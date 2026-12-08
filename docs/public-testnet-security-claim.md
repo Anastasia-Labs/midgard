@@ -113,7 +113,7 @@ manifest.
   above it. It does not replay the history below the confirmed state, and it
   needs one node to serve that ledger and the retained payloads above it. The
   public profile configures 120-day payload retention.
-- Escape hatch and settlement claims are unsupported.
+- The escape hatch is unsupported.
 
 This is a testnet. A later protocol phase requires a separately announced
 regenesis; testnet state will not automatically carry over. A sunset notice must

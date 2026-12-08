@@ -27,7 +27,6 @@ import {
   buildTransferTx,
   CML,
   commitLandAndMerge,
-  Data,
   Database,
   decodeNodeUtxo,
   Effect,
@@ -81,7 +80,7 @@ const depositUtxos = (fixture: EmulatorFixture) =>
   );
 
 describe("deposit flow emulator", { concurrent: false }, () => {
-  it("merges a committed deposit-only block into confirmed state and spawns settlement with real contracts", async () => {
+  it("merges a committed deposit-only block into confirmed state without touching MMR", async () => {
     const h = await openProductionLifecycle();
     const { fixture, lucidService, globals, production } = h;
     try {
@@ -192,29 +191,22 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       expect(burnedHeaderUtxos).toHaveLength(0);
 
-      const settlementUnit = toUnit(
-        fixture.contracts.settlement.policyId,
-        queuedHeaderHash,
+      const confirmedQueueAfter = await Effect.runPromise(
+        SDK.fetchSortedStateQueueUTxOsProgram(
+          fixture.operatorLucid,
+          stateQueueFetchConfig(fixture.contracts),
+        ),
       );
-      const settlementUtxos = await fixture.operatorLucid.utxosAtWithUnit(
-        fixture.contracts.settlement.spendingScriptAddress,
-        settlementUnit,
+      expect(confirmedQueueAfter).toHaveLength(1);
+      const confirmedAfter = await Effect.runPromise(
+        SDK.getConfirmedStateFromStateQueueDatum(confirmedQueueAfter[0]!.datum),
       );
-      expect(settlementUtxos).toHaveLength(1);
-      expect(settlementUtxos[0]!.assets[settlementUnit]).toEqual(1n);
-
-      const settlementDatum = Data.from(
-        settlementUtxos[0]!.datum!,
-        SDK.SettlementDatum,
+      expect(confirmedAfter.data.headerHash).toEqual(queuedHeaderHash);
+      expect(confirmedAfter.data.utxoRoot).toEqual(
+        queuedHeaderBeforeMerge.utxosRoot,
       );
-      expect(settlementDatum).toEqual({
-        deposits_root: queuedHeaderBeforeMerge.depositsRoot,
-        withdrawals_root: queuedHeaderBeforeMerge.withdrawalsRoot,
-        forced_transactions_root:
-          queuedHeaderBeforeMerge.forcedTransactionsRoot,
-        transactions_root: queuedHeaderBeforeMerge.transactionsRoot,
-        resolution_claim: null,
-      });
+      expect(confirmedAfter.data.eventBlocksCount).toEqual(0n);
+      expect(confirmedAfter.data.mmrRoot).toEqual(SDK.MMR_EMPTY_ROOT);
     } finally {
       await closeLifecycle(h);
     }
@@ -322,18 +314,8 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(afterTail.queueLength).toBe(0);
       expect(afterTail.confirmed.headerHash).toBe(queuedHeaderHashes[2]);
       expect(afterTail.confirmed.utxoRoot).toBe(queuedHeaders[2]!.utxosRoot);
-      for (const headerHash of queuedHeaderHashes) {
-        const settlementUnit = toUnit(
-          fixture.contracts.settlement.policyId,
-          headerHash,
-        );
-        expect(
-          await fixture.operatorLucid.utxosAtWithUnit(
-            fixture.contracts.settlement.spendingScriptAddress,
-            settlementUnit,
-          ),
-        ).toHaveLength(1);
-      }
+      expect(afterTail.confirmed.eventBlocksCount).toBe(0n);
+      expect(afterTail.confirmed.mmrRoot).toBe(SDK.MMR_EMPTY_ROOT);
       await expectReconciled("after the final-tail merge", h);
     } finally {
       await closeLifecycle(h);
@@ -396,9 +378,14 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           eventId: Buffer.from(depositUtxo.idCbor),
         }),
       );
-      expect(depositResolution.root).toEqual(expectedDepositRoot);
-      expect(depositResolution.settlementRefInput.txHash).toEqual(
-        depositBlock.settlementUtxo.txHash,
+      if (depositResolution.kind !== "deposit") {
+        throw new Error("Expected deposit settlement proof resolution.");
+      }
+      expect(depositResolution.confirmedStateRefInput.txHash).toEqual(
+        depositBlock.confirmedStateUtxo.txHash,
+      );
+      expect(depositResolution.confirmedEndTime).toBeGreaterThanOrEqual(
+        depositUtxo.facts.inclusion_time,
       );
       await ensureSeparateCollateralUtxo(fixture.operatorLucid);
       const absorb = await run(
@@ -779,15 +766,15 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           eventId: Buffer.from(withdrawalUtxo.idCbor),
         }),
       );
-      expect(withdrawalResolution.root).toEqual(expectedWithdrawalRoot);
       if (withdrawalResolution.kind !== "withdrawal") {
         throw new Error("Expected withdrawal settlement proof resolution.");
       }
+      expect(withdrawalResolution.root).toEqual(expectedWithdrawalRoot);
       expect(withdrawalResolution.validity).toEqual(
         WithdrawalsDB.Validity.WithdrawalIsValid,
       );
-      expect(withdrawalResolution.settlementRefInput.txHash).toEqual(
-        withdrawalBlock.settlementUtxo.txHash,
+      expect(withdrawalResolution.confirmedStateRefInput.txHash).toEqual(
+        withdrawalBlock.confirmedStateUtxo.txHash,
       );
       const withdrawalStatus = await run(
         withdrawalStatusProgram({
@@ -798,7 +785,8 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(withdrawalStatus.validity).toEqual(
         WithdrawalsDB.Validity.WithdrawalIsValid,
       );
-      expect(withdrawalStatus.settlementOutRef).not.toBeNull();
+      expect(withdrawalStatus.mergedInMmr).toBe(true);
+      expect(withdrawalStatus.mmrLeafIndex).toBe(0);
       const projectedAfterWithdrawal = await Effect.runPromise(
         utxosProgram(l2Address).pipe(Effect.provide(Database.layer)),
       );

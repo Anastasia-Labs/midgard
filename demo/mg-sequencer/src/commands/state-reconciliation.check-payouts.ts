@@ -1,3 +1,5 @@
+import * as SDK from "@al-ft/midgard-sdk/core";
+
 import { DepositsDB } from "../database/index.js";
 import {
   type LedgerPoint,
@@ -11,47 +13,53 @@ import {
   isMerged,
   newAccumulator,
   plural,
-  rootsDiff,
   skipCheck,
 } from "./state-reconciliation.walk-merged-chain.js";
 
-export const checkSettlements = (
+export const checkConfirmedMmr = (
   ctx: Context,
   allowInFlight: boolean,
 ): ReconciliationCheck => {
   if (ctx.l1 === null || ctx.merged === null) {
     return skipCheck(
-      "settlements",
+      "confirmed-mmr",
       `L1 unavailable: ${ctx.l1UnavailableReason}`,
     );
   }
   const acc = newAccumulator();
   const merged = ctx.merged;
-  const seen = new Map<string, string>();
+  const leaves = ctx.l1.confirmedMmrLeaves;
+  if (leaves.length !== ctx.l1.confirmed.eventBlocksCount) {
+    acc.failures.push(
+      `confirmed MMR leaf count ${leaves.length.toString()} differs from L1 ConfirmedState.event_blocks_count ${ctx.l1.confirmed.eventBlocksCount.toString()}`,
+    );
+  }
+  const recomputedMmrRoot = SDK.computeMmrRoot(leaves);
+  if (recomputedMmrRoot !== ctx.l1.confirmed.mmrRoot.toLowerCase()) {
+    acc.failures.push(
+      `recomputed bagged MMR root ${recomputedMmrRoot} differs from L1 ConfirmedState.mmr_root ${ctx.l1.confirmed.mmrRoot}`,
+    );
+  }
+  const seen = new Map<string, number>();
   let compared = 0;
-  for (const settlement of ctx.l1.settlements) {
-    const label = `settlement ${settlement.outRef}`;
-    if (
-      settlement.tokens.length !== 1 ||
-      settlement.tokens[0]!.quantity !== "1"
-    ) {
+  for (let i = 0; i < leaves.length; i += 1) {
+    const leaf = leaves[i]!;
+    const headerLabel = `confirmed MMR leaf #${leaf.leafIndex.toString()} (header ${leaf.headerHash})`;
+    if (leaf.leafIndex !== i) {
       acc.failures.push(
-        `${label}: expected exactly one settlement token, found ${settlement.tokens.map((t) => `${t.assetName}x${t.quantity}`).join(",") || "none"}`,
+        `${headerLabel}: expected contiguous leaf_index ${i.toString()}`,
       );
-      continue;
     }
-    const headerHash = settlement.tokens[0]!.assetName;
-    const duplicate = seen.get(headerHash);
+    const duplicate = seen.get(leaf.headerHash);
     if (duplicate !== undefined) {
       acc.failures.push(
-        `${label}: settlement for header ${headerHash} also at ${duplicate}`,
+        `${headerLabel}: header also present at leaf #${duplicate.toString()}`,
       );
     }
-    seen.set(headerHash, settlement.outRef);
-    const headerLabel = `${label} (header ${headerHash})`;
-    const journal = ctx.journals.get(headerHash);
-    if (!merged.headers.has(headerHash)) {
-      if (ctx.onChainUnmerged.has(headerHash)) {
+    seen.set(leaf.headerHash, leaf.leafIndex);
+    const journal = ctx.journals.get(leaf.headerHash);
+    if (!merged.headers.has(leaf.headerHash)) {
+      if (ctx.onChainUnmerged.has(leaf.headerHash)) {
         acc.failures.push(
           `${headerLabel}: header is still unmerged on the L1 queue`,
         );
@@ -73,17 +81,18 @@ export const checkSettlements = (
         `${headerLabel}: header lies beyond the locally known merged chain (${merged.stopReason}); roots still compared`,
       );
     }
-    if (settlement.roots === null) {
-      acc.failures.push(
-        `${headerLabel}: settlement datum undecodable: ${settlement.decodeError ?? "missing"}`,
-      );
-      continue;
-    }
     if (journal !== undefined) {
       compared += 1;
-      acc.failures.push(
-        ...rootsDiff(headerLabel, settlement.roots, journal.expected),
-      );
+      if (leaf.withdrawalsRoot !== journal.expected.withdrawals) {
+        acc.failures.push(
+          `${headerLabel}: withdrawals root differs (mmr=${leaf.withdrawalsRoot}, journal=${journal.expected.withdrawals})`,
+        );
+      }
+      if (leaf.forcedTransactionsRoot !== journal.expected.forcedTransactions) {
+        acc.failures.push(
+          `${headerLabel}: forcedTransactions root differs (mmr=${leaf.forcedTransactionsRoot}, journal=${journal.expected.forcedTransactions})`,
+        );
+      }
     } else {
       acc.notes.push(
         `${headerLabel}: merged header without a local journal; roots not comparable`,
@@ -91,10 +100,10 @@ export const checkSettlements = (
     }
   }
   return finishCheck(
-    "settlements",
+    "confirmed-mmr",
     acc,
     allowInFlight,
-    `${plural(ctx.l1.settlements.length, "L1 settlement")} belong to merged headers; ${plural(compared, "settlement datum", "settlement datums")} equal the local expected event roots`,
+    `${plural(leaves.length, "confirmed MMR leaf", "confirmed MMR leaves")} reproduce ConfirmedState.mmr_root; ${plural(compared, "leaf")} equal the local expected event roots`,
   );
 };
 

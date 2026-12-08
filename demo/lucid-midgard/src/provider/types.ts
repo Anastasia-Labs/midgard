@@ -3,6 +3,7 @@ import type {
   ScriptLanguageTag,
 } from "@al-ft/midgard-core/codec";
 import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import type { EventBlockProof } from "@al-ft/midgard-core/mmr";
 
 import type {
   Address,
@@ -83,6 +84,8 @@ export type MidgardEventMembershipProof = Readonly<{
   proofCbor: string;
 }>;
 
+export type MidgardEventBlockProof = EventBlockProof;
+
 export type MidgardWithdrawalStatus = Readonly<{
   eventId: string;
   status: "awaiting" | "projected" | "settled" | "refunded";
@@ -96,6 +99,7 @@ export type MidgardWithdrawalStatus = Readonly<{
   validity: string | null;
   validityCbor: string | null;
   membership: MidgardEventMembershipProof | null;
+  mmrProof: MidgardEventBlockProof | null;
 }>;
 
 export type MidgardDepositStatus = Readonly<{
@@ -107,7 +111,6 @@ export type MidgardDepositStatus = Readonly<{
   projectedHeaderHash: string | null;
   depositsRoot: string | null;
   headLevel?: MidgardHeadLevel;
-  membership: MidgardEventMembershipProof | null;
 }>;
 
 export type MidgardProvider = {

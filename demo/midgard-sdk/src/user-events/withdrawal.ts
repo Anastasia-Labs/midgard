@@ -15,9 +15,7 @@ import {
   WithdrawalBody,
   WithdrawalEventSchema,
   WithdrawalSignature,
-  WithdrawalValiditySchema,
 } from "../ledger-state.js";
-import { RawRootMembershipProofSchema } from "../transition-trace.js";
 import { EventHistoryPayload } from "./history.js";
 import { buildEventHistoryAdmission } from "./history-build.js";
 import {
@@ -56,36 +54,6 @@ export type WithdrawalOrderDatum = Data.Static<
 >;
 export const WithdrawalOrderDatum = asDataType<WithdrawalOrderDatum>(
   WithdrawalOrderDatumSchema,
-);
-export const WithdrawalSpendPurposeSchema = Data.Enum([
-  Data.Literal("InitializePayout"),
-  Data.Object({
-    Refund: Data.Object({
-      validity_override: WithdrawalValiditySchema,
-    }),
-  }),
-]);
-export type WithdrawalSpendPurpose = Data.Static<
-  typeof WithdrawalSpendPurposeSchema
->;
-export const WithdrawalSpendPurpose = asDataType<WithdrawalSpendPurpose>(
-  WithdrawalSpendPurposeSchema,
-);
-export const WithdrawalSpendRedeemerSchema = Data.Object({
-  input_index: Data.Integer(),
-  output_index: Data.Integer(),
-  hub_ref_input_index: Data.Integer(),
-  settlement_ref_input_index: Data.Integer(),
-  burn_redeemer_index: Data.Integer(),
-  payout_mint_redeemer_index: Data.Integer(),
-  membership_proof: RawRootMembershipProofSchema,
-  purpose: WithdrawalSpendPurposeSchema,
-});
-export type WithdrawalSpendRedeemer = Data.Static<
-  typeof WithdrawalSpendRedeemerSchema
->;
-export const WithdrawalSpendRedeemer = asDataType<WithdrawalSpendRedeemer>(
-  WithdrawalSpendRedeemerSchema,
 );
 
 const toWithdrawalUTxO = (

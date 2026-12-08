@@ -35,6 +35,7 @@ export {
   CompletedFraudWitness,
   CompletedFraudWitnessSchema,
   encodeStateQueueYieldRedeemer,
+  MERGE_BOUNTY_CAP_LOVELACE,
   SlashingApproach,
   SlashingApproachSchema,
   STATE_QUEUE_NODE_MIN_LOVELACE,
@@ -48,7 +49,9 @@ export {
   UnavailableRemovalApproachSchema,
 } from "./state-queue.state-queue-redeemer-schema.js";
 export {
+  type ConfirmedStateFetchResult,
   fetchConfirmedStateAndItsLinkProgram,
+  fetchConfirmedStateUTxOProgram,
   fetchLatestCommittedBlock,
   fetchLatestCommittedBlockProgram,
   fetchSortedStateQueueUTxOs,

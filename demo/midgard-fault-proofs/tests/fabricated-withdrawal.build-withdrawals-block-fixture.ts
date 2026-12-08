@@ -289,7 +289,6 @@ const hubOracleDatumWithWithdrawalPolicy = (
   deposit: DEPOSIT_POLICY_ID,
   withdrawal: withdrawalScriptHash,
   tx_order: h28(0x1a),
-  settlement: h28(0x1b),
   registered_operators_addr: hubScriptAddress(0x11),
   active_operators_addr: hubScriptAddress(0x12),
   retired_operators_addr: hubScriptAddress(0x13),
@@ -300,7 +299,6 @@ const hubOracleDatumWithWithdrawalPolicy = (
   deposit_addr: hubScriptAddress(0x18),
   withdrawal_addr: hubScriptAddress(0x19),
   tx_order_addr: hubScriptAddress(0x1a),
-  settlement_addr: hubScriptAddress(0x1b),
   reserve_addr: hubScriptAddress(0x1c),
   reserve_observer: h28(0x1e),
 });

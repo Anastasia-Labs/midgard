@@ -134,15 +134,15 @@ describe("reserve settlement steps funded from the node wallet view", () => {
     );
     const {
       beneficiary,
+      confirmedRefInput,
       contracts,
       deposit,
-      depositMembershipProof,
       hubOracleRefInput,
       referenceScripts,
       referenceScriptsAddress,
       reserveAddress,
-      settlementRefInput,
       withdrawal,
+      withdrawalBlockProof,
       withdrawalMembershipProof,
     } = fixture;
 
@@ -151,11 +151,10 @@ describe("reserve settlement steps funded from the node wallet view", () => {
         submitAbsorbConfirmedDepositToReserveProgram(lucid, contracts, {
           deposit,
           hubOracleRefInput,
-          membershipProof: depositMembershipProof,
+          confirmedRefInput,
           referenceScriptsAddress,
           nowMs: fixture.emulator.now(),
           referenceScripts,
-          settlementRefInput,
         }),
       ),
     ];
@@ -163,11 +162,12 @@ describe("reserve settlement steps funded from the node wallet view", () => {
       await step(env, held!, async () =>
         submitSettleWithdrawalProgram(lucid, contracts, {
           hubOracleRefInput,
+          confirmedRefInput,
+          blockProof: withdrawalBlockProof,
           membershipProof: withdrawalMembershipProof,
           referenceScriptsAddress,
           nowMs: fixture.emulator.now(),
           referenceScripts,
-          settlementRefInput,
           withdrawal,
         }),
       ),
@@ -202,11 +202,10 @@ describe("reserve settlement steps funded from the node wallet view", () => {
       submitAbsorbConfirmedDepositToReserveProgram(lucid, fixture.contracts, {
         deposit: fixture.deposit,
         hubOracleRefInput: fixture.hubOracleRefInput,
-        membershipProof: fixture.depositMembershipProof,
+        confirmedRefInput: fixture.confirmedRefInput,
         referenceScriptsAddress: fixture.referenceScriptsAddress,
         nowMs: fixture.emulator.now(),
         referenceScripts: fixture.referenceScripts,
-        settlementRefInput: fixture.settlementRefInput,
       }),
     );
     expect(refused._tag).toBe("Left");

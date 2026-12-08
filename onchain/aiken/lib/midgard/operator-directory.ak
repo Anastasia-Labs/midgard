@@ -13,18 +13,12 @@ use env
 use midgard/common/types.{Empty}
 use midgard/common/utils
 use midgard/hub_oracle as hub
-use midgard/settlement
 use midgard/state_queue
 use midgard/validation_case_v1.{LostDefenseReceiptV1}
 use midgard/validation_dispute_v1.{NeitherClaimValid}
 
 pub type SlashingReason {
   SlashOperatorForBadState { state_queue_redeemer_index: Int }
-  SlashOperatorForBadSettlement {
-    settlement_input_index: Int,
-    settlement_redeemer_index: Int,
-    bounty_claimant: VerificationKeyHash,
-  }
   /// The operator lost a defense of a validation case: the input at
   /// `receipt_index` holds its lost-defense receipt, which this slash burns.
   SlashOperatorForLostDefense { receipt_index: Int }
@@ -343,13 +337,11 @@ pub fn validate_transferred_operator_insertion(
 /// - Proper penalties are paid through transaction fees.
 /// - Removal of the list node.
 /// - Correctness of the operator PKH against the removed node key.
-/// - Depending on slashing reason, cross validates with state queue or
-///   settlement contract. A bad-settlement slash also requires the bounty
-///   claimant's signature and pays it exactly the fraud-prover reward. A
-///   lost-defense slash burns the operator's receipt, held under
-///   `lost_defense_receipt_policy_id`, and pays the fraud-prover reward to the
-///   receipt's `bounty_claimant`, or to the treasury when neither claim of
-///   the thread was valid.
+/// - Depending on slashing reason, cross validates with the state queue or a
+///   lost-defense receipt. A lost-defense slash burns the operator's receipt,
+///   held under `lost_defense_receipt_policy_id`, and pays the fraud-prover
+///   reward to the receipt's `bounty_claimant`, or to the treasury when neither
+///   claim of the thread was valid.
 ///
 /// Returns various info extracted from the slashing arguments, list node
 /// removal, and script context (`tx`).
@@ -388,7 +380,6 @@ pub fn slash_fraudulent_operator_and_get_info(
         mint,
         fee,
         redeemers,
-        extra_signatories,
         ..
       }
     = tx
@@ -439,7 +430,7 @@ pub fn slash_fraudulent_operator_and_get_info(
   //    `env.fraud_prover_reward` to the bounty claimant, is checked per
   //    slashing reason in step 8: by the state queue's
   //    `RemoveFraudulentBlockHeader` handler for a bad state, and here for a
-  //    bad settlement. Fee and bounty belong to this slash alone because a
+  //    lost-defense slash. Fee and bounty belong to this slash alone because a
   //    transaction carries one operator slash (see
   //    `other_directory_is_untouched_v1`).
   expect
@@ -488,35 +479,8 @@ pub fn slash_fraudulent_operator_and_get_info(
 
       True
     }
-    SlashOperatorForBadSettlement {
-      settlement_input_index,
-      settlement_redeemer_index,
-      bounty_claimant,
-    } -> {
-      // 8b. A settlement UTxO must be getting spent via the
-      //     `DisproveResolutionClaim` redeemer.
-      expect settlement.DisproveResolutionClaim { operator, .. } = utils.get_spending_redeemer_data_at(
-        hub_datum.settlement_addr,
-        settlement_input_index,
-        settlement_redeemer_index,
-        inputs,
-        redeemers,
-      )
-      expect operator == slashed_operator
-
-      // 8b-i. The bounty claimant named in the slashing reason must sign: no
-      //       earlier step of a settlement disproof authenticates it.
-      expect bounty_claimant |> utils.has_signed(extra_signatories)
-
-      // 8b-ii. Exactly `env.fraud_prover_reward` must reach the claimant.
-      bounty_routing_is_exact_v1(
-        outputs,
-        bounty_address_v1(bounty_claimant),
-        env.fraud_prover_reward,
-      )
-    }
     SlashOperatorForLostDefense { receipt_index } -> {
-      // 8c. The receipt input holds the receipt token named by its datum.
+      // 8b. The receipt input holds the receipt token named by its datum.
       //     A receipt token is minted only by a thread close, into one output
       //     with this datum, and that output is spent only when the token is
       //     burned, so the token authenticates the datum.

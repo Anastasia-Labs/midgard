@@ -170,7 +170,7 @@ export type WatcherEventDiagnostic = Sequenced &
   Readonly<{
     kind: "event";
     eventDigest: string;
-    eventKind: "deposit" | "withdrawal" | "forced_order" | "settlement";
+    eventKind: "deposit" | "withdrawal" | "forced_order";
     status: "unprocessed" | "processed" | "invalid";
     inclusionAtMs: string;
     updatedAtMs: string;

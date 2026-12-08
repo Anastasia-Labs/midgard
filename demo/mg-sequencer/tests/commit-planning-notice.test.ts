@@ -158,6 +158,8 @@ it("real driver epochs cross the compiled planning notifier and dispatcher lossl
                 startTime: 0n,
                 endTime: 100n,
                 protocolVersion: 1n,
+                eventBlocksCount: 0n,
+                mmrRoot: "00".repeat(32),
               }) as SDK.LinkedListNodeView["data"],
             },
           },

@@ -487,8 +487,8 @@ tables, and no `IntentJournal` rows for settlement:
   direct-withdrawal input limit or overpacked (`> 2,400 B`), it runs a reactive
   `ConsolidateReserve` tx.
 - **Priority 2 (idle only):** When zero ready withdrawals exist, the runner
-  batch-absorbs up to 32 homogeneous confirmed deposits per `AbsorbDeposits` tx
-  into one consolidated reserve output (`<= 2,400 B`).
+  batch-absorbs up to 64 homogeneous confirmed deposits per zero-MPF
+  `AbsorbDeposits` tx into one consolidated reserve output (`<= 2,400 B`).
 - **Mempool chaining & binary-search batch sizing:** Up to
   `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4` settlement transactions may chain in the
   mempool (counted by verified VKey witnesses for the settlement wallet);

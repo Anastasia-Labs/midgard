@@ -134,7 +134,7 @@ with no datum or reference script, and over- and under-payment are refused
 alike
 `[aiken-test: state-queue/]` (predicate `bounty_routing_is_exact_v1`,
 `onchain/aiken/lib/midgard/operator-directory.ak`). The duplicate-registration
-and bad-settlement slashes pay their bounty through the same predicate. A
+slash pays its bounty through the same predicate. A
 transaction carries one operator slash (`other_directory_is_untouched_v1`), so one pinned fee and one bounty account for one bond.
 
 Ask:
@@ -147,11 +147,7 @@ Ask:
 - Does an equality such as `fee == penalty` survive the off-chain builder?
   Lucid charges a change output's own fee on top of `setMinFee`, so an exact
   fee needs a builder with no Lucid-managed change
-  (`demo/midgard-sdk/src/operator-lifecycle/exact-fee.ts`). The bad-settlement
-  slash builder, `incompleteResolveSettlementProgram` in
-  `demo/midgard-sdk/src/settlement.incomplete-resolve-settlement-program.ts`,
-  uses a bare
-  `setMinFee` (see
+  (`demo/midgard-sdk/src/operator-lifecycle/exact-fee.ts`; see
   [invariants-user-events.md](invariants-user-events.md) UE7).
 - Mint and burn: is each minted token's quantity, name and destination
   pinned, and can a burn be skipped?

@@ -64,8 +64,8 @@ export const checkDeposits = (
     const label = `SQL deposit ${row.payload.eventId}`;
     const header = row.projectedHeaderHash;
     const placement = placeHeader(ctx, header);
-    // Only a settlement, which the merge creates, lets a deposit order be
-    // spent, so every deposit whose header is not merged keeps its order.
+    // Only advancing ConfirmedState.end_time via a merge lets a deposit order
+    // be absorbed, so every deposit whose header is not merged keeps its order.
     if (placement !== "merged" && placement !== "unknown") {
       unmerged += 1;
       if (!l1EventIds.has(row.payload.eventId)) {

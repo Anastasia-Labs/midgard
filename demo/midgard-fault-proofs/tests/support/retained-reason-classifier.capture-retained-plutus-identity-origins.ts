@@ -64,7 +64,6 @@ export const captureRetainedPlutusIdentityOrigins = async (
     deposit: depositPolicy,
     withdrawal: withdrawalPolicy,
     tx_order: orderPolicy,
-    settlement: dummy,
     registered_operators_addr: addressData(dummy),
     active_operators_addr: addressData(dummy),
     retired_operators_addr: addressData(dummy),
@@ -75,7 +74,6 @@ export const captureRetainedPlutusIdentityOrigins = async (
     deposit_addr: addressData(depositPolicy),
     withdrawal_addr: addressData(withdrawalPolicy),
     tx_order_addr: addressData(orderPolicy),
-    settlement_addr: addressData(dummy),
     reserve_addr: addressData(dummy),
     reserve_observer: dummy,
   };

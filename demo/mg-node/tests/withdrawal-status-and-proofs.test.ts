@@ -1,11 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 
 import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  computeMmrRoot,
+  mmrVerifyEventBlockProof,
+} from "@al-ft/midgard-core/mmr";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   createEagerLandedTipDriver,
@@ -197,6 +200,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
       expect(wd1Status!.withdrawalsRoot).toBe(b2.header.withdrawalsRoot);
       expect(wd1Status!.validity).toBe("WithdrawalIsValid");
       expect(wd1Status!.membership).not.toBeNull();
+      expect(wd1Status!.mmrProof).toBeNull();
       expect(wd1Status!.membership!.count).toBe(2n);
       expect(
         await verifyCountedMembershipProof({
@@ -244,7 +248,34 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
         membership: null,
       });
 
-      // 4. Settled & Refunded lifecycle transitions
+      // 4. Advance b1 and b2 to merged -> mmrProof becomes available and verifies against the bagged MMR root
+      // (Note b1 is deposit-only so it does NOT enter the MMR; b2 is leaf 0!)
+      chain.setCanonical({
+        tipHeight: 110,
+        tipSlot: 1_100,
+        confirmed: {
+          headerHash: b2.headerHash,
+          utxosRoot: b2.header.utxosRoot,
+          endTimeMs: b2.header.endTime,
+          isFinal: false,
+        },
+        queue: [],
+      });
+      expect((await runtime.sync()).status).toBe("synced");
+      const wd1Merged = await provider.getWithdrawalStatus(wd1EventId);
+      expect(wd1Merged!.headLevel).toBe("merged");
+      expect(wd1Merged!.mmrProof).not.toBeNull();
+      const expectedMmrRoot = computeMmrRoot([
+        {
+          withdrawalsRoot: b2.header.withdrawalsRoot,
+          forcedTransactionsRoot: b2.header.forcedTransactionsRoot,
+        },
+      ]);
+      expect(
+        mmrVerifyEventBlockProof(expectedMmrRoot, wd1Merged!.mmrProof!),
+      ).toBe(true);
+
+      // 5. Settled & Refunded lifecycle transitions
       wd1Retired = "settled";
       wd2Retired = "refunded";
       expect((await provider.getWithdrawalStatus(wd1EventId))!.status).toBe(
@@ -261,22 +292,12 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
       );
       expect(await provider.getWithdrawalStatus(missingId)).toBeUndefined();
 
-      // 6. Deposit status works even when L1 follower returns not_found, returning verified MPF proof!
+      // 6. Deposit status works even when L1 follower returns not_found (zero-MPF Tier 1: no MPF proof needed).
       const dep1Status = await provider.getDepositStatus(dep1EventId);
       expect(dep1Status).toBeDefined();
       expect(dep1Status!.status).toBe("projected");
       expect(dep1Status!.projectedHeaderHash).toBe(b1.headerHash);
       expect(dep1Status!.depositsRoot).toBe(b1.header.depositsRoot);
-      expect(dep1Status!.membership).not.toBeNull();
-      expect(
-        await verifyCountedMembershipProof({
-          domain: "DepositsRootDomain",
-          expectedRootHex: b1.header.depositsRoot,
-          eventIdHex: dep1EventId,
-          infoCborHex: dep1Info,
-          ...dep1Status!.membership!,
-        }),
-      ).toBe(true);
     } finally {
       await runtime.close();
       rmSync(dir, { recursive: true, force: true });
@@ -448,45 +469,6 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
       archiveProjection.close();
       await ledger.close();
       await archiveLedger.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("upgrades an existing v1 projection SQLite DB cleanly without failing on missing end_time_ms", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mg-node-v1-upgrade-"));
-    const dbPath = join(dir, "projection.sqlite");
-    try {
-      const legacy = new DatabaseSync(dbPath);
-      legacy.exec(`
-        CREATE TABLE landed_blocks (
-          header_hash BLOB PRIMARY KEY,
-          parent_hash BLOB NOT NULL,
-          utxos_root BLOB NOT NULL,
-          start_time_ms INTEGER NOT NULL,
-          end_time_ms INTEGER NOT NULL,
-          block_time_ms INTEGER NOT NULL,
-          l2_transaction_count INTEGER NOT NULL,
-          deposit_count INTEGER NOT NULL,
-          withdrawal_count INTEGER NOT NULL,
-          forced_transaction_count INTEGER NOT NULL,
-          total_event_count INTEGER NOT NULL,
-          head_level TEXT NOT NULL,
-          head_rank INTEGER NOT NULL,
-          seq INTEGER NOT NULL
-        );
-        CREATE TABLE block_deposits (
-          event_id BLOB PRIMARY KEY,
-          header_hash BLOB NOT NULL,
-          seq INTEGER NOT NULL
-        );
-      `);
-      legacy.close();
-      const upgraded = new MgNodeProjectionStore({ path: dbPath });
-      expect(
-        upgraded.queryDepositProjection(Buffer.alloc(32, 1)),
-      ).toBeUndefined();
-      upgraded.close();
-    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

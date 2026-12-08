@@ -1,4 +1,8 @@
-import { LucidEvolution, paymentCredentialOf } from "@lucid-evolution/lucid";
+import {
+  LucidEvolution,
+  paymentCredentialOf,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -10,6 +14,7 @@ import {
 } from "./common.js";
 import { LucidError, makeReturn } from "./common.js";
 import {
+  type ConfirmedState,
   confirmedStateNextHeaderProtocolVersion,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
@@ -202,6 +207,78 @@ export const fetchSortedStateQueueUTxOs = (
   config: StateQueueFetchConfig,
 ) => makeReturn(fetchSortedStateQueueUTxOsProgram(lucid, config)).unsafeRun();
 
+export type ConfirmedStateFetchResult = {
+  readonly utxo: StateQueueUTxO;
+  readonly state: ConfirmedState;
+  readonly link: LinkedListNodeView["next"];
+};
+
+/**
+ * Fetches and authenticates the singleton `state_queue` confirmed-state root
+ * UTxO (or verifies an explicitly supplied `OutRef`), returning its UTxO,
+ * decoded `ConfirmedState`, and linked-list `next` pointer.
+ */
+export const fetchConfirmedStateUTxOProgram = (
+  lucid: {
+    utxosAtWithUnit(address: string, unit: string): Promise<UTxO[]>;
+    utxosByOutRef?: (
+      outRefs: { txHash: string; outputIndex: number }[],
+    ) => Promise<UTxO[]>;
+  },
+  config: StateQueueFetchConfig,
+  explicitOutRef?: { readonly txHash: string; readonly outputIndex: number },
+): Effect.Effect<ConfirmedStateFetchResult, StateQueueError | LucidError> =>
+  Effect.gen(function* () {
+    const rootUnit = config.stateQueuePolicyId + STATE_QUEUE_ROOT_ASSET_NAME;
+    const rootRaw = yield* Effect.tryPromise({
+      try: () =>
+        explicitOutRef !== undefined && lucid.utxosByOutRef !== undefined
+          ? lucid.utxosByOutRef([
+              {
+                txHash: explicitOutRef.txHash,
+                outputIndex: explicitOutRef.outputIndex,
+              },
+            ])
+          : lucid.utxosAtWithUnit(config.stateQueueAddress, rootUnit),
+      catch: (e) =>
+        new LucidError({
+          message: `Failed to fetch state queue root UTxO at: ${config.stateQueueAddress}`,
+          cause: e,
+        }),
+    });
+    const atAddress = rootRaw.filter(
+      (u) =>
+        u.address === config.stateQueueAddress && u.assets[rootUnit] === 1n,
+    );
+    const rootUTxOs = yield* utxosToStateQueueUTxOs(
+      atAddress,
+      config.stateQueuePolicyId,
+    );
+    const decoded = yield* Effect.allSuccesses(
+      rootUTxOs.map((u) =>
+        Effect.gen(function* () {
+          const dataAndLink = yield* getConfirmedStateFromStateQueueDatum(
+            u.datum,
+          );
+          return {
+            utxo: u,
+            state: dataAndLink.data,
+            link: dataAndLink.link,
+          };
+        }),
+      ),
+    );
+    if (decoded.length !== 1) {
+      return yield* Effect.fail(
+        new StateQueueError({
+          message: "Failed to fetch confirmed state UTxO",
+          cause: `Exactly 1 authentic confirmed state UTxO was expected (got ${decoded.length})`,
+        }),
+      );
+    }
+    return decoded[0]!;
+  });
+
 export const fetchConfirmedStateAndItsLinkProgram = (
   lucid: LucidEvolution,
   config: StateQueueFetchConfig,
@@ -210,42 +287,8 @@ export const fetchConfirmedStateAndItsLinkProgram = (
   StateQueueError | LucidError | LinkedListError
 > =>
   Effect.gen(function* () {
-    const rootUnit = config.stateQueuePolicyId + STATE_QUEUE_ROOT_ASSET_NAME;
-    const rootRaw = yield* Effect.tryPromise({
-      try: () => lucid.utxosAtWithUnit(config.stateQueueAddress, rootUnit),
-      catch: (e) =>
-        new LucidError({
-          message: `Failed to fetch state queue root UTxO at: ${config.stateQueueAddress}`,
-          cause: e,
-        }),
-    });
-    const rootUTxOs = yield* utxosToStateQueueUTxOs(
-      rootRaw,
-      config.stateQueuePolicyId,
-    );
-    const filteredForConfirmedState = yield* Effect.allSuccesses(
-      rootUTxOs.map((u) =>
-        Effect.gen(function* () {
-          const dataAndLink = yield* getConfirmedStateFromStateQueueDatum(
-            u.datum,
-          );
-          return {
-            ...dataAndLink,
-            utxo: u,
-          };
-        }),
-      ),
-    );
-    if (filteredForConfirmedState.length !== 1) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message: "Failed to fetch confirmed state and its link",
-          cause: "Exactly 1 authentic confirmed state UTxO was expected",
-        }),
-      );
-    }
     const { utxo: confirmedStateUTxO, link: confirmedStatesLink } =
-      filteredForConfirmedState[0]!;
+      yield* fetchConfirmedStateUTxOProgram(lucid, config);
     if (confirmedStatesLink === "Empty") {
       return yield* Effect.fail(
         new LinkedListError({

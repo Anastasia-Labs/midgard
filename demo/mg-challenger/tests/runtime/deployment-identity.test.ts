@@ -509,7 +509,7 @@ describe("watcher deployment identity", () => {
     [
       "applied script-byte drift",
       (manifest: MutableRecord) => {
-        manifest.contracts.settlementSpend.contract.cborHex = "02";
+        manifest.contracts.reserveSpend.contract.cborHex = "02";
       },
     ],
     [
@@ -575,7 +575,7 @@ describe("watcher deployment identity", () => {
           ...fixture.policy,
           appliedScriptHashes: {
             ...fixture.policy.appliedScriptHashes,
-            settlementSpend: "aa".repeat(28),
+            reserveSpend: "aa".repeat(28),
           },
         };
       },

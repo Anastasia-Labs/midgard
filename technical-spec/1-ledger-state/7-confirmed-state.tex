@@ -5,8 +5,7 @@
 \section{Confirmed state}
 \label{h:confirmed-state}
 
-When a Midgard block becomes confirmed, a selection of its block header fields is split into two groups (discarding the rest).
-These groups are used to populate the fields of two record types in Midgard's confirmed state:
+When a Midgard block becomes confirmed, its state commitment advances the singleton \code{ConfirmedState} datum held at the \code{state\_queue} root utxo:
 \begingroup
 \allowdisplaybreaks
 \begin{align*}
@@ -18,21 +17,9 @@ These groups are used to populate the fields of two record types in Midgard's co
         \T{start\_time} : & \T{PosixTime} \\
         \T{end\_time} : & \T{PosixTime} \\
         \T{protocol\_version} : & \T{Int} \\
-    \end{array} \right\} \\
-    \T{Settlement} &\coloneq \left\{
-    \begin{array}{ll}
-        \T{deposits\_root} : & \T{MPTR} \\
-        \T{withdrawals\_root} : & \T{MPTR} \\
-        \T{forced\_transactions\_root} : & \T{MPTR} \\
-        \T{transactions\_root} : & \T{MPTR} \\
-        \T{resolution\_claim}: & \T{Option}(\T{ResolutionClaim})
-    \end{array} \right\} \\
-    \T{ResolutionClaim} &\coloneq \left\{
-    \begin{array}{ll}
-        \T{resolution\_time}: & \T{PosixTime} \\
-        \T{operator}: & \T{VerificationKeyHash}
-    \end{array}
-    \right\}
+        \T{event\_blocks\_count} : & \T{Int} \\
+        \T{mmr\_root} : & \T{ByteArray}
+    \end{array} \right\}
 \end{align*}
 \endgroup
 
@@ -45,17 +32,15 @@ At genesis, \code{ConfirmedState} is set as follows:
             \T{utxo\_root} \coloneq & \T{MPTR}_\T{empty} \\
             \T{start\_time} \coloneq & \T{system\_start} \\
             \T{end\_time} \coloneq & \T{system\_start} \\
-            \T{protocol\_version} \coloneq & 0
+            \T{protocol\_version} \coloneq & 0 \\
+            \T{event\_blocks\_count} \coloneq & 0 \\
+            \T{mmr\_root} \coloneq & \T{0x00}^{32}
         \end{array} \right\}
 \end{equation*}
 
-Midgard only stores the latest confirmed block's \code{ConfirmedState} on L1, always overwriting the previous one.
-By contrast, its \code{Settlement} never overwrites that of the previous block.
-Instead, the \code{Settlement} spins into a separate settlement utxo that users and operators can reference to process deposits, withdrawal and transaction orders.
-
-The current operator can optimistically attach a resolution claim to any settlement utxo, indicating that all deposits, withdrawals, and transaction orders in the datum have been processed and that the utxo can be spent at the given resolution time.
-For valid withdrawals, processed means the withdrawal order utxo has been retired and paid directly to the recorded L1 beneficiary address and datum via \code{SettleWithdrawals} (drawing any deficit directly from the reserve under \code{reserve\_observer}); invalid withdrawals are refunded directly to their recorded refund address and datum.
-The resolution time is set to the claim's attachment time, shifted forward by Midgard's \code{maturity\_duration} protocol parameter, in order to provide an opportunity fraud proofs to be verified on L1 that disprove the operator's claim that the settlement is resolved.
-The operator is slashed if their claim is disproved; otherwise, starting from the resolution time, the operator can spend the settlement utxo and recover its min-ADA and some fees for processing the deposits/withdrawals/transactions.
+Midgard stores only this singleton \code{ConfirmedState} utxo on L1, updating it in place on each merge (no per-block settlement utxos are spawned).
+Whenever a merged block carries withdrawals or forced transaction orders (\code{withdrawals\_root} or \code{forced\_transactions\_root} non-empty), its pair \code{(withdrawals\_root, forced\_transactions\_root)} is appended as a leaf into the constant-size 32-byte bagged Merkle Mountain Range committed in \code{mmr\_root}, incrementing \code{event\_blocks\_count} by 1.
+Pure-L2 blocks and deposit-only blocks leave \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
+Deposits are absorbed into the reserve via \code{AbsorbDeposits} gated solely on \code{deposit.inclusion\_time <= ConfirmedState.end\_time} (requiring no MPF or MMR proof); withdrawals (\code{SettleWithdrawals}) and forced transaction orders (\code{tx\_order\_v1.spend}) authenticate their block roots against \code{ConfirmedState.mmr\_root} using an \code{EventBlockProof}.
 
 \end{document}

@@ -74,8 +74,6 @@ const asset = (
 
 export const datum = (cborHex: string): Buffer => Buffer.from(cborHex, "hex");
 
-const ZERO_ROOT = "00".repeat(32);
-
 export const redeemer = (value: SDKStateQueue.StateQueueRedeemer) => [
   {
     purpose: "mint" as const,
@@ -338,21 +336,8 @@ export const mergeTx = (
           outputIndex: BigInt(root.outRef.index),
         },
         confirmed_state_output_index: 0n,
-        m_settlement_redeemer_index: null,
-        merged_block_withdrawals_root: ZERO_ROOT,
-        merged_block_forced_transactions_root: ZERO_ROOT,
-        merged_block_transactions_root: ZERO_ROOT,
-        merged_block_deposits_root: ZERO_ROOT,
-        merged_block_transition_trace_root: ZERO_ROOT,
-        merged_block_event_to_step_root: ZERO_ROOT,
-        merged_block_validation_traces_root: ZERO_ROOT,
-        merged_block_withdrawal_count: 0n,
-        merged_block_forced_transaction_count: 0n,
-        merged_block_l2_transaction_count: 0n,
-        merged_block_deposit_count: 0n,
-        merged_block_total_event_count: 0n,
-        merged_block_transition_step_count: 0n,
-        merged_block_validation_trace_count: 0n,
+        mmr_append_witness: null,
+        producer_reimbursement_output_index: null,
       },
     }),
     nonce: nonceOf(first.outRef) + 2,

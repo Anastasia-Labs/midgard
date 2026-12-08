@@ -281,6 +281,12 @@
       "import": "./dist/mpf-proof-fold.js",
       "require": "./dist/mpf-proof-fold.cjs"
     },
+    "./mmr": {
+      "midgard-source": "./src/mmr.ts",
+      "types": "./dist/mmr.d.ts",
+      "import": "./dist/mmr.js",
+      "require": "./dist/mmr.cjs"
+    },
     "./retention-window": {
       "midgard-source": "./src/retention-window.ts",
       "types": "./dist/retention-window.d.ts",
@@ -800,6 +806,16 @@
           "default": "./dist/mpf-proof-fold.cjs"
         }
       },
+      "./mmr": {
+        "import": {
+          "types": "./dist/mmr.d.ts",
+          "default": "./dist/mmr.js"
+        },
+        "require": {
+          "types": "./dist/mmr.d.cts",
+          "default": "./dist/mmr.cjs"
+        }
+      },
       "./retention-window": {
         "import": {
           "types": "./dist/retention-window.d.ts",
@@ -1059,6 +1075,7 @@
             "src/ledger-output-proof.ts",
             "src/ledger-output-scan.ts",
             "src/mpf-proof-fold.ts",
+            "src/mmr.ts",
             "src/native-script-decoding-engine.ts",
             "src/native-script-scan.ts",
             "src/script-proof.ts",

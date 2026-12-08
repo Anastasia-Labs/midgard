@@ -17,6 +17,7 @@
 import {
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
+  type SqlTx,
   type StoredOutput,
   type View,
   walkLinkedQueue,
@@ -28,12 +29,16 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { StateQueueProjectionConfig } from "./config.js";
 import {
+  asBuffer,
+  type ConfirmedMmrLeafRow,
   type LandedStateQueue,
   type LandedStateQueueElement,
   outRefText,
 } from "./landed.core.js";
+import { CONFIRMED_MMR_LEAVES_TABLE } from "./schema.js";
 
 export {
+  type ConfirmedMmrLeafRow,
   type LandedStateQueue,
   type LandedStateQueueBoundary,
   type LandedStateQueueBoundaryRead,
@@ -191,3 +196,47 @@ export const formatLandedStateQueue = (
       ? []
       : [`reason=${queue.reason}`, `detail=${queue.detail ?? ""}`]),
   ].join(",");
+
+const parseConfirmedMmrLeafRow = (
+  row: Record<string, unknown>,
+): ConfirmedMmrLeafRow => ({
+  leafIndex: Number(row.leaf_index),
+  headerHash: asBuffer(row.header_hash).toString("hex"),
+  withdrawalsRoot: row.withdrawals_root as string,
+  forcedTransactionsRoot: row.forced_transactions_root as string,
+  fromSlot: Number(row.from_slot),
+});
+
+/**
+ * Reads all confirmed MMR leaves in canonical ascending `leaf_index` order
+ * inside a snapshot transaction.
+ */
+export const readConfirmedMmrLeavesIn = async (
+  tx: SqlTx,
+): Promise<readonly ConfirmedMmrLeafRow[]> => {
+  const rows = await tx.query(
+    `SELECT leaf_index, header_hash, withdrawals_root, forced_transactions_root, from_slot
+     FROM ${CONFIRMED_MMR_LEAVES_TABLE}
+     ORDER BY leaf_index ASC`,
+    [],
+  );
+  return rows.map(parseConfirmedMmrLeafRow);
+};
+
+/**
+ * Indexed point lookup of a confirmed MMR leaf by `headerHashHex` inside a
+ * snapshot transaction.
+ */
+export const readConfirmedMmrLeafByHeaderIn = async (
+  tx: SqlTx,
+  headerHashHex: string,
+): Promise<ConfirmedMmrLeafRow | undefined> => {
+  const rows = await tx.query(
+    `SELECT leaf_index, header_hash, withdrawals_root, forced_transactions_root, from_slot
+     FROM ${CONFIRMED_MMR_LEAVES_TABLE}
+     WHERE header_hash = ?
+     LIMIT 1`,
+    [Buffer.from(headerHashHex, "hex")],
+  );
+  return rows.length === 0 ? undefined : parseConfirmedMmrLeafRow(rows[0]!);
+};

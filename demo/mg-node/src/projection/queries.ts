@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { EventBlockProofJson } from "@al-ft/midgard-core/mmr";
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
   ReplicaHeadLevel,
@@ -7,12 +8,17 @@ import type {
 } from "@al-ft/midgard-replica";
 
 import {
-  queryBlockDepositEntryRows,
+  MergedMmrProofCache,
   queryBlockWithdrawalEntryRows,
   queryDepositProjectionRow,
   queryWithdrawalProjectionRow,
 } from "./event-proofs.js";
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
+import {
+  queryRetainedDaPayloadMetaRow,
+  queryRetainedDaPayloadRow,
+  queryRetainedDaPayloadSha256Row,
+} from "./retained-da.js";
 import {
   decodeOutRefList,
   decodeUndoRows,
@@ -42,6 +48,7 @@ const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
 
 export class MgNodeProjectionQueries {
   private readonly stmts: ProjectionReadStmts;
+  private readonly mergedMmrCache = new MergedMmrProofCache();
   private cachedTip: ProjectionTip | undefined;
   private cachedAnchor: ProjectionTip | undefined;
 
@@ -429,10 +436,6 @@ export class MgNodeProjectionQueries {
 
   queryDepositProjection = (eventId: Buffer): ProjectedDepositRow | undefined =>
     queryDepositProjectionRow(this.stmts, eventId);
-  queryBlockDepositEntries = (
-    headerHash: Buffer,
-  ): readonly BlockEventEntryRow[] =>
-    queryBlockDepositEntryRows(this.stmts, headerHash);
   queryWithdrawalProjection = (
     eventId: Buffer,
   ): ProjectedWithdrawalRow | undefined =>
@@ -441,6 +444,17 @@ export class MgNodeProjectionQueries {
     headerHash: Buffer,
   ): readonly BlockEventEntryRow[] =>
     queryBlockWithdrawalEntryRows(this.stmts, headerHash);
+  queryMergedEventBlockProof = (
+    headerHashHex: string,
+  ): EventBlockProofJson | null =>
+    this.mergedMmrCache.queryProof(
+      this.stmts,
+      this.cachedAnchor?.headerHash,
+      headerHashHex,
+    );
+  invalidateMergedMmrCache = (): void => {
+    this.mergedMmrCache.invalidate();
+  };
 
   queryAddressHistory(
     input: Readonly<{
@@ -461,40 +475,16 @@ export class MgNodeProjectionQueries {
     }));
   }
 
-  queryRetainedDaPayload(headerHash: Buffer): RetainedDaPayloadRow | undefined {
-    const row = this.stmts.selectRetainedPayload.get(headerHash) as
-      | {
-          header_hash: Uint8Array;
-          payload_sha256: Uint8Array;
-          payload_cbor: Uint8Array;
-        }
-      | undefined;
-    return row === undefined
-      ? undefined
-      : {
-          headerHash: toBuffer(row.header_hash),
-          payloadSha256: toBuffer(row.payload_sha256),
-          payloadCbor: toBuffer(row.payload_cbor),
-        };
-  }
-
-  queryRetainedDaPayloadMeta(
+  queryRetainedDaPayload = (
     headerHash: Buffer,
-  ): RetainedDaPayloadMeta | undefined {
-    const row = this.stmts.selectRetainedPayloadMeta.get(headerHash) as
-      | { payload_sha256: Uint8Array; payload_bytes: number }
-      | undefined;
-    if (row === undefined) return undefined;
-    return {
-      payloadSha256: toBuffer(row.payload_sha256),
-      payloadBytes: Number(row.payload_bytes),
-    };
-  }
+  ): RetainedDaPayloadRow | undefined =>
+    queryRetainedDaPayloadRow(this.stmts, headerHash);
 
-  queryRetainedDaPayloadSha256(headerHash: Buffer): Buffer | undefined {
-    const row = this.stmts.selectRetainedPayloadSha256.get(headerHash) as
-      | { payload_sha256: Uint8Array }
-      | undefined;
-    return row === undefined ? undefined : toBuffer(row.payload_sha256);
-  }
+  queryRetainedDaPayloadMeta = (
+    headerHash: Buffer,
+  ): RetainedDaPayloadMeta | undefined =>
+    queryRetainedDaPayloadMetaRow(this.stmts, headerHash);
+
+  queryRetainedDaPayloadSha256 = (headerHash: Buffer): Buffer | undefined =>
+    queryRetainedDaPayloadSha256Row(this.stmts, headerHash);
 }

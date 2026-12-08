@@ -11,7 +11,6 @@ import { Effect } from "effect";
 import { addressDataFromBech32, LucidError } from "../common.js";
 import { POSIXTimeSchema } from "../common.js";
 import { DepositEventSchema } from "../ledger-state.js";
-import { RawRootMembershipProofSchema } from "../transition-trace.js";
 import { EventHistoryPayload } from "./history.js";
 import { buildEventHistoryAdmission } from "./history-build.js";
 import {
@@ -45,20 +44,6 @@ export const DepositDatumSchema = Data.Object({
 });
 export type DepositDatum = Data.Static<typeof DepositDatumSchema>;
 export const DepositDatum = asDataType<DepositDatum>(DepositDatumSchema);
-export const DepositSpendRedeemerSchema = Data.Object({
-  input_index: Data.Integer(),
-  output_index: Data.Integer(),
-  hub_ref_input_index: Data.Integer(),
-  settlement_ref_input_index: Data.Integer(),
-  mint_redeemer_index: Data.Integer(),
-  membership_proof: RawRootMembershipProofSchema,
-});
-export type DepositSpendRedeemer = Data.Static<
-  typeof DepositSpendRedeemerSchema
->;
-export const DepositSpendRedeemer = asDataType<DepositSpendRedeemer>(
-  DepositSpendRedeemerSchema,
-);
 
 const midgardNativeNetworkId = (
   network: NonNullable<ReturnType<LucidEvolution["config"]>["network"]>,

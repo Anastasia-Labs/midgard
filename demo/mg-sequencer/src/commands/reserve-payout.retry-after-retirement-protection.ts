@@ -280,13 +280,6 @@ export const absorbConfirmedDepositToReserveProgram = (
     const lucidService = yield* Lucid;
     const contracts = yield* MidgardContracts;
     yield* lucidService.switchToOperatorsMainWallet;
-    const resolution = requireResolution(
-      yield* resolveEventSettlementProofProgram({
-        kind: "deposit",
-        eventId,
-      }),
-      "deposit",
-    );
     const deposit = yield* fetchDepositUtxoByEventId(eventId);
     const history = SDKUsers.requireEventHistoryContracts(contracts);
     const refs = yield* fetchReferenceScripts([
@@ -301,8 +294,6 @@ export const absorbConfirmedDepositToReserveProgram = (
       contracts,
       {
         deposit,
-        settlementRefInput: resolution.settlementRefInput,
-        membershipProof: resolution.proof,
         referenceScripts: refs,
       },
     );
@@ -310,7 +301,6 @@ export const absorbConfirmedDepositToReserveProgram = (
       txHash,
       eventId: eventId.toString("hex"),
       details: {
-        settlementOutRef: outRefLabel(resolution.settlementRefInput),
         depositOutRef: outRefLabel(deposit.utxo),
         depositAssets: deposit.utxo.assets,
       },
@@ -389,7 +379,8 @@ export const settleWithdrawalProgram = (
           contracts,
           {
             withdrawal,
-            settlementRefInput: resolution.settlementRefInput,
+            confirmedRefInput: resolution.confirmedStateRefInput,
+            blockProof: resolution.blockProof,
             membershipProof: resolution.proof,
             referenceScripts: refs,
           },
@@ -399,7 +390,8 @@ export const settleWithdrawalProgram = (
           contracts,
           {
             withdrawal,
-            settlementRefInput: resolution.settlementRefInput,
+            confirmedRefInput: resolution.confirmedStateRefInput,
+            blockProof: resolution.blockProof,
             membershipProof: resolution.proof,
             validityOverride: invalidValidity!,
             referenceScripts: refs,
@@ -410,7 +402,7 @@ export const settleWithdrawalProgram = (
       eventId: eventId.toString("hex"),
       details: {
         kind: isValid ? "direct_payout" : "refund_invalid",
-        settlementOutRef: outRefLabel(resolution.settlementRefInput),
+        confirmedStateOutRef: outRefLabel(resolution.confirmedStateRefInput),
         withdrawalOutRef: outRefLabel(withdrawal.utxo),
       },
     };

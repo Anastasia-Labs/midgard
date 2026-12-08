@@ -37,7 +37,7 @@ On the other hand, suppose a fraud proof is verified on L1 to prove that a block
 When this block header and all its descendants are removed, the state queue enforces that the next committed block header's event interval must contain all of those removed block headers' event intervals.
 Therefore, Midgard's ledger rules require this new block header to include all deposit events that should have been included in the removed block headers.
 
-The deposit can be absorbed into the Midgard reserve whenever a settlement utxo is available such that its deposits tree contains the deposit event.
+The deposit can be absorbed into the Midgard reserve once the canonical \code{ConfirmedState} has advanced past its \code{inclusion\_time} (i.e., \code{inclusion\_time <= confirmed\_end\_time}), with no per-deposit Merkle proof required.
 
 The deposit's \code{witness} staking credential must be deregistered when the deposit utxo is spent.
 
@@ -75,22 +75,21 @@ It oversees correctness of datums, and registration/unregistration of events' co
       \end{enumerate}
 \end{description}
 
-\subsection{Spending validator}
+\subsection{Retirement observer (\code{AbsorbDeposits})}
 \label{h:deposit-spending-validator}
 
-The \code{deposit} spending validator is statically parametrized on the \code{hub\_oracle} minting policy.
-It's responsible for concluding deposits and transferring them to Midgard reserve.
+The deposit history retirement observer validates batched zero-MPF deposit absorption (1..N confirmed deposits across arbitrary sorted multi-segment removals in one transaction).
 
 \begin{description}
-  \item[Spend.] Transaction for moving funds of finalized deposit events into Midgard reserve.
+  \item[AbsorbDeposits.] Transaction for moving funds of confirmed deposit events into Midgard reserve.
     Conditions:
     \begin{enumerate}
-      \item Let \code{settlement} be the referenced settlement utxo.
-      \item The deposit must be included in the deposit tree of \code{settlement}.
+      \item Let \code{confirmed\_state} be the referenced canonical \code{ConfirmedState} root utxo of the state queue.
+      \item Every retired deposit order must satisfy \code{inclusion\_time <= confirmed\_state.end\_time}.
+      \item Every retired deposit order's authentication token under the deposit history policy must be burned and its segment predecessor link stitched cleanly.
       \item Let \code{reserve\_addr} be the address of the Midgard reserve retrieved from hub oracle.
-      \item The utxo produced at \code{reserve\_addr} must contain all the tokens from the deposit utxo, except for the deposit NFT.
-      \item The \code{BurnEventNFT} endpoint of the deposit minting script must be invoked with the corresponding \code{l2\_id} of the deposit utxo.
-      \item No datum and no reference script must be attached to the reserve utxo.
+      \item One consolidated datumless, scriptless output at \code{reserve\_addr} must contain the exact sum of all retired deposits' net \code{original\_assets} (value minus deposit NFT and declared \code{structural\_lovelace}).
+      \item Each retired deposit with positive \code{structural\_lovelace} must refund its exact \code{structural\_lovelace} to a distinct datumless, scriptless output at \code{structural\_refund\_key}.
     \end{enumerate}
 \end{description}
 

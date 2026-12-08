@@ -64,6 +64,14 @@ export type DecodedStateQueueOutput = Readonly<{
   utxosRoot: string | null;
   /** A node's previous UTxO root (`header.prevUtxosRoot`); null at the root or when invalid. */
   prevUtxosRoot: string | null;
+  /** A node's withdrawals root (`header.withdrawalsRoot`); null at the root or when invalid. */
+  withdrawalsRoot: string | null;
+  /** A node's forced-transactions root (`header.forcedTransactionsRoot`); null at the root or when invalid. */
+  forcedTransactionsRoot: string | null;
+  /** The confirmed state's MMR event-block count (`ConfirmedState.eventBlocksCount`); null on nodes or when invalid. */
+  eventBlocksCount: bigint | null;
+  /** The confirmed state's bagged MMR root (`ConfirmedState.mmrRoot`); null on nodes or when invalid. */
+  mmrRoot: string | null;
   problems: readonly StateQueueOutputProblem[];
   /** The decoded datum; null for an invalid output. */
   datum: LinkedListDatum | null;
@@ -85,6 +93,10 @@ const invalid = (
   blockTimeMs: null,
   utxosRoot: null,
   prevUtxosRoot: null,
+  withdrawalsRoot: null,
+  forcedTransactionsRoot: null,
+  eventBlocksCount: null,
+  mmrRoot: null,
   problems: [problem],
   datum: null,
 });
@@ -175,6 +187,10 @@ export const decodeStateQueueOutput = (
       blockTimeMs: null,
       utxosRoot: root.utxoRoot.toLowerCase(),
       prevUtxosRoot: null,
+      withdrawalsRoot: null,
+      forcedTransactionsRoot: null,
+      eventBlocksCount: root.eventBlocksCount,
+      mmrRoot: root.mmrRoot.toLowerCase(),
       problems: [],
       datum,
     };
@@ -208,6 +224,10 @@ export const decodeStateQueueOutput = (
     blockTimeMs: node.block_time,
     utxosRoot: node.header.utxosRoot.toLowerCase(),
     prevUtxosRoot: node.header.prevUtxosRoot.toLowerCase(),
+    withdrawalsRoot: node.header.withdrawalsRoot.toLowerCase(),
+    forcedTransactionsRoot: node.header.forcedTransactionsRoot.toLowerCase(),
+    eventBlocksCount: null,
+    mmrRoot: null,
     problems,
     datum,
   };

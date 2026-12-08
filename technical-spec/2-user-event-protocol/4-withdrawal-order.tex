@@ -33,8 +33,8 @@ According to Midgard's ledger rules:
 
 The withdrawal order's outcome is determined as follows:
 \begin{itemize}
-  \item If the withdrawal event is included in a settlement utxo with a \code{WithdrawalIsValid} validity, its utxo is retired via \code{SettleWithdrawals} (\code{DirectPayout}), atomically paying \code{l2\_value} directly to \code{(l1\_address, l1\_datum)} while drawing any reserve deficit through \code{reserve\_observer}.
-  \item If the withdrawal event is included in a settlement utxo with a validity other than \code{WithdrawalIsValid}, then the withdrawal order utxo is retired via \code{SettleWithdrawals} (\code{RefundInvalid}), refunding its original assets to its \code{refund\_address} and \code{refund\_datum} fields.
+  \item If the withdrawal event is confirmed in a block committed to \code{ConfirmedState.mmr\_root} with a \code{WithdrawalIsValid} validity, its utxo is retired via \code{SettleWithdrawals} (\code{DirectPayout}), atomically paying \code{l2\_value} directly to \code{(l1\_address, l1\_datum)} while drawing any reserve deficit through \code{reserve\_observer}.
+  \item If the withdrawal event is confirmed in a block committed to \code{ConfirmedState.mmr\_root} with a validity other than \code{WithdrawalIsValid}, then the withdrawal order utxo is retired via \code{SettleWithdrawals} (\code{RefundInvalid}), refunding its original assets to its \code{refund\_address} and \code{refund\_datum} fields.
 \end{itemize}
 
 \subsection{History list observer (mint/burn)}
@@ -69,13 +69,13 @@ The \code{withdrawal} history validator is statically parametrized on the \code{
 \label{h:withdrawal-order-spending-validator}
 
 The withdrawal history retirement observer validates batched withdrawal retirements (1..N orders across arbitrary sorted multi-segment removals, mixing valid \code{DirectPayout} and invalid \code{RefundInvalid} items in one transaction).
-Each retired order must have \code{inclusion\_time <= confirmed\_end\_time} (against the referenced confirmed state-queue node) and a valid counted-MPF membership proof against its referenced settlement utxo's \code{withdrawals\_root}.
+Each retired order must have \code{inclusion\_time <= confirmed\_end\_time} (against the referenced confirmed state-queue node) and a valid counted-MPF membership proof against a \code{withdrawals\_root} proven in \code{ConfirmedState.mmr\_root} via a per-block \code{WithdrawalBlockWitness} (\code{block\_proof}, \code{phas\_root}, \code{count}).
 
 \begin{description}
   \item[DirectPayout.] Atomically pay a confirmed valid withdrawal directly to its beneficiary.
     Conditions:
     \begin{enumerate}
-      \item The withdrawal order's \code{event.info.validity} must be \code{WithdrawalIsValid}, proven in the referenced settlement utxo's \code{withdrawals\_root}.
+      \item The withdrawal order's \code{event.info.validity} must be \code{WithdrawalIsValid}, proven against its block witness's verified \code{phas\_root} (opened from \code{ConfirmedState.mmr\_root}).
       \item Let \code{item\_deficit = l2\_value - original\_assets} per asset; every asset quantity in \code{item\_deficit} must be non-negative.
       \item The designated funds output at \code{funds\_output\_index} must pay exact \code{l2\_value} to \code{body.l1\_address} with datum \code{body.l1\_datum} and no reference script.
       \item Across the batch, if the summed \code{total\_deficit} is non-zero, the transaction must invoke \code{hub.reserve\_observer} via \code{tx.withdrawals} with \code{DirectWithdrawal} binding that exact \code{total\_deficit}.
@@ -83,7 +83,7 @@ Each retired order must have \code{inclusion\_time <= confirmed\_end\_time} (aga
   \item[RefundInvalid.] Refund a confirmed invalid withdrawal order to its refund destination.
     Conditions:
     \begin{enumerate}
-      \item The provided \code{validity} must not be \code{WithdrawalIsValid}, and \code{WithdrawalInfo} patched with \code{validity} must be proven in the referenced settlement utxo's \code{withdrawals\_root}.
+      \item The provided \code{validity} must not be \code{WithdrawalIsValid}, and \code{WithdrawalInfo} patched with \code{validity} must be proven against its block witness's verified \code{phas\_root} (opened from \code{ConfirmedState.mmr\_root}).
       \item The designated funds output at \code{funds\_output\_index} must pay exact \code{original\_assets} to \code{refund\_address} with datum \code{refund\_datum} and no reference script.
       \item Adds zero to the batch's reserve deficit.
     \end{enumerate}

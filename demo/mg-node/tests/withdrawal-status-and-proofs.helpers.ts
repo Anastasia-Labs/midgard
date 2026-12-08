@@ -242,35 +242,41 @@ export const buildEventBlock = async (input: {
     currentRoot = postRoot;
   }
 
-  const depositsRoot = (
-    await buildCountedRoot(
-      "DepositsRootDomain",
-      body.deposits.map(([k, v]) => ({
-        key: Buffer.from(k, "hex"),
-        value: Buffer.from(v, "hex"),
-      })),
-    )
-  ).root;
-  const withdrawalsRoot = (
-    await buildCountedRoot(
-      "WithdrawalsRootDomain",
-      body.withdrawals.map(([k, v]) => ({
-        key: Buffer.from(k, "hex"),
-        value: Buffer.from(v, "hex"),
-      })),
-    )
-  ).root;
+  const depositsRoot =
+    body.deposits.length === 0
+      ? SDK.EMPTY_MERKLE_TREE_ROOT
+      : (
+          await buildCountedRoot(
+            "DepositsRootDomain",
+            body.deposits.map(([k, v]) => ({
+              key: Buffer.from(k, "hex"),
+              value: Buffer.from(v, "hex"),
+            })),
+          )
+        ).root;
+  const withdrawalsRoot =
+    body.withdrawals.length === 0
+      ? SDK.EMPTY_MERKLE_TREE_ROOT
+      : (
+          await buildCountedRoot(
+            "WithdrawalsRootDomain",
+            body.withdrawals.map(([k, v]) => ({
+              key: Buffer.from(k, "hex"),
+              value: Buffer.from(v, "hex"),
+            })),
+          )
+        ).root;
 
   const header: SDK.Header = {
     prevUtxosRoot: preRoot,
     utxosRoot: currentRoot,
     withdrawalsRoot,
-    forcedTransactionsRoot: ZERO_ROOT,
-    transactionsRoot: ZERO_ROOT,
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     depositsRoot,
     transitionTraceRoot: ZERO_ROOT,
     eventToStepRoot: ZERO_ROOT,
-    validationTracesRoot: ZERO_ROOT,
+    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: BigInt(body.withdrawals.length),
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,

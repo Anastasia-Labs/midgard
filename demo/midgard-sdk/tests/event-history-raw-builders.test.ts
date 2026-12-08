@@ -135,7 +135,6 @@ const hub = Object.fromEntries([
     "deposit",
     "withdrawal",
     "tx_order",
-    "settlement",
     "reserve_observer",
   ].map((field) => [field, policy]),
   ...[
@@ -149,7 +148,6 @@ const hub = Object.fromEntries([
     "deposit",
     "withdrawal",
     "tx_order",
-    "settlement",
     "reserve",
   ].map((field) => [field + "_addr", addressData]),
 ]) as HubOracleDatum;

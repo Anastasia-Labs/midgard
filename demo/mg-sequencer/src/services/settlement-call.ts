@@ -57,7 +57,7 @@ export class SettlementCallError extends Data.TaggedError(
   readonly cause: unknown;
 }> {}
 
-const callError = (operation: string, cause: unknown) =>
+export const settlementCallError = (operation: string, cause: unknown) =>
   new SettlementCallError({
     operation,
     message: `${operation}: ${describeSettlementError(cause)}`,
@@ -70,7 +70,7 @@ export const settlementCall = <A>(
 ): Effect.Effect<A, SettlementCallError> =>
   Effect.tryPromise({
     try: () => call(),
-    catch: (cause) => callError(operation, cause),
+    catch: (cause) => settlementCallError(operation, cause),
   });
 
 export const settlementCheck = <A>(
@@ -79,7 +79,7 @@ export const settlementCheck = <A>(
 ): Effect.Effect<A, SettlementCallError> =>
   Effect.try({
     try: check,
-    catch: (cause) => callError(operation, cause),
+    catch: (cause) => settlementCallError(operation, cause),
   });
 
 /** A health report's detail for a failed tick or worker program: every

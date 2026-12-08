@@ -9,9 +9,8 @@
 //// transaction: which output the certificate lands in, which token exists
 //// afterwards, and who may make it stop existing.
 ////
-//// Fixture convention follows `validators/settlement-handlers.test.ak`: one
-//// honest builder per handler, and one `fail` test per guard whose body is the
-//// honest fixture mutated so that **exactly one conjunct flips**. The
+//// Fixture convention: one honest builder per handler, and one `fail` test per
+//// guard whose body is the honest fixture mutated so that **exactly one conjunct flips**. The
 //// invariant is the conjunct, not the edit: a vector may touch more than one
 //// field when the extra edits are what keep the *other* conjuncts satisfied
 //// (`..._mint_rejects_two_certificates_in_one_transaction` adds the second

@@ -64,6 +64,7 @@ export const rootDatum = (
   headerHash: string,
   link: string | null,
   endTime = 0n,
+  mmr?: Readonly<{ eventBlocksCount: bigint; mmrRoot: string }>,
 ): Buffer =>
   datumOf({
     data: {
@@ -76,6 +77,8 @@ export const rootDatum = (
             startTime: 0n,
             endTime,
             protocolVersion: 1n,
+            eventBlocksCount: mmr?.eventBlocksCount ?? 0n,
+            mmrRoot: mmr?.mmrRoot ?? "00".repeat(32),
           },
           SDK.ConfirmedState,
         ),

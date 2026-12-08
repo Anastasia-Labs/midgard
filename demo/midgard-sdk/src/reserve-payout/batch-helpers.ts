@@ -1,28 +1,27 @@
 import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
-  type Assets,
   type BuildTxWithRedeemer,
-  credentialToAddress,
   Data,
   type LucidEvolution,
-  type Network,
   type RedeemerContext,
   type TxBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  claimDistinctOutputIndex,
-  outputHasNoDatum,
-} from "../reserve-payout.address-data-to-bech32.js";
+import { claimDistinctOutputIndex } from "../reserve-payout.address-data-to-bech32.js";
 import {
   requireInputIndex,
   requireOwnMintPurpose,
 } from "../tx-context-redeemer.js";
 import { outputDatumCborMatches } from "../tx-output-utils.js";
-import type { EventHistoryRemovalSegment } from "../user-events/history.js";
-import { eventHistoryMinimumOutputLovelace } from "../user-events/history-funding.js";
+import {
+  type EventHistoryBatchAction,
+  EventHistoryObserve,
+  type EventHistoryRemovalSegment,
+  EventHistoryRetirementArgs,
+  eventHistoryRetirementOperation,
+} from "../user-events/history.js";
 import { assetsEqual } from "./assets.js";
 import { fail, ReservePayoutTxError } from "./errors.js";
 import { fetchHubOracleReferenceProgram } from "./hub-reference.js";
@@ -52,11 +51,6 @@ export const validateExplicitReserveInputsProgram = (
     }
   });
 
-export type StructuralRefundPlan = Readonly<{
-  address: string;
-  assets: Assets;
-}>;
-
 export const fetchHubOracleOrFail = (
   lucid: LucidEvolution,
   contracts: SDK.MidgardValidators,
@@ -73,26 +67,38 @@ export const fetchHubOracleOrFail = (
     ),
   );
 
-export const planStructuralRefund = (
-  network: Network,
-  facts: Readonly<{
-    structural_lovelace: bigint;
-    structural_refund_key: string;
-  }>,
-): StructuralRefundPlan | undefined => {
-  if (facts.structural_lovelace === 0n) return undefined;
-  const address = credentialToAddress(network, {
-    type: "Key",
-    hash: facts.structural_refund_key,
-  });
-  const minimum = eventHistoryMinimumOutputLovelace(
-    { lovelace: facts.structural_lovelace },
-    "NoDatum",
-  );
-  const lovelace =
-    facts.structural_lovelace > minimum ? facts.structural_lovelace : minimum;
-  return { address, assets: { lovelace } };
-};
+export const makeRetirementRedeemers = (
+  resolveLayout: (ctx: RedeemerContext) => {
+    readonly hubRefInputIndex: bigint;
+    readonly action: EventHistoryBatchAction;
+  },
+): {
+  readonly retirementRedeemer: BuildTxWithRedeemer;
+  readonly listWithdrawRedeemer: BuildTxWithRedeemer;
+} => ({
+  retirementRedeemer: (ctx) => {
+    const layout = resolveLayout(ctx);
+    return Data.to(
+      {
+        hub_reference_index: layout.hubRefInputIndex,
+        action: layout.action,
+      },
+      EventHistoryRetirementArgs,
+    );
+  },
+  listWithdrawRedeemer: (ctx) => {
+    const layout = resolveLayout(ctx);
+    return Data.to(
+      {
+        Apply: {
+          hub_reference_index: layout.hubRefInputIndex,
+          operation: eventHistoryRetirementOperation(layout.action),
+        },
+      },
+      EventHistoryObserve,
+    );
+  },
+});
 
 export const resolveRemovalSegments = <TRequest>(
   ctx: RedeemerContext,
@@ -130,25 +136,6 @@ export const resolveRemovalSegments = <TRequest>(
       removed_input_indices: removedInputIndices,
     };
   });
-
-export const resolveStructuralRefundOutputIndex = (
-  ctx: RedeemerContext,
-  usedOutputs: Set<number>,
-  refundPlan: StructuralRefundPlan | undefined,
-  label: string,
-): bigint | null =>
-  refundPlan === undefined
-    ? null
-    : claimDistinctOutputIndex(
-        ctx.outputs,
-        usedOutputs,
-        (out) =>
-          out.address === refundPlan.address &&
-          outputHasNoDatum(out) &&
-          out.scriptRef === undefined &&
-          assetsEqual(out.assets, refundPlan.assets),
-        label,
-      );
 
 export const collectHistoryInputs = (
   tx: TxBuilder,

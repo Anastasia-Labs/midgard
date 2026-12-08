@@ -1,7 +1,6 @@
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   commitCountedRootProgram,
-  DepositInfo,
   OutputReference,
   Proof,
   WithdrawalInfo,
@@ -44,27 +43,22 @@ export const pureAdaCandidates = (
 
 export const buildRetirementProofMaterial = async (
   originalId: OutputReference,
-  payload: EventHistoryPayload,
+  payload: Extract<EventHistoryPayload, { WithdrawalPayload: unknown }>,
   mode: "settle" | "refund",
   branchLevels: number,
 ) => {
-  const deposit = "DepositPayload" in payload;
   const keyBytes = Buffer.from(Data.to(originalId, OutputReference), "hex");
-  const info = deposit
-    ? payload.DepositPayload.event.info
-    : {
-        ...payload.WithdrawalPayload.event.info,
-        validity:
-          mode === "refund"
-            ? ("IncorrectWithdrawalSignature" as const)
-            : ("WithdrawalIsValid" as const),
-      };
+  const info: WithdrawalInfo = {
+    ...payload.WithdrawalPayload.event.info,
+    validity:
+      mode === "refund"
+        ? ("IncorrectWithdrawalSignature" as const)
+        : ("WithdrawalIsValid" as const),
+  };
   const infoCbor = aikenSerialisedPlutusDataCborPreservingMapOrder(
-    deposit
-      ? Data.to(payload.DepositPayload.event.info, DepositInfo)
-      : Data.to(info as WithdrawalInfo, WithdrawalInfo),
+    Data.to(info, WithdrawalInfo),
   );
-  const domain = deposit ? "DepositsRootDomain" : "WithdrawalsRootDomain";
+  const domain = "WithdrawalsRootDomain" as const;
   const valueBytes = Buffer.from(infoCbor, "hex");
   const singleton = await buildCountedRoot(domain, [
     { key: keyBytes, value: valueBytes },
@@ -96,7 +90,6 @@ export const buildRetirementProofMaterial = async (
         )
       : Data.from(deep.proofCbor, Proof);
   return {
-    deposit,
     counted,
     membership: { phas_root: phasRoot, count, proof },
   };

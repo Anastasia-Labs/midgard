@@ -169,7 +169,7 @@ describe("ConsolidateReserve worst-case Plutus V3 ExUnits budgets (F5)", () => {
       const built = await Effect.runPromise(
         SDKUsers.buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
           withdrawal: f.withdrawal,
-          settlementRefInput: f.settlementRefInput,
+          blockProof: f.withdrawalBlockProof,
           membershipProof: f.withdrawalMembershipProof,
           reserveInputs,
           reserveChangeOutputs: [{ lovelace: totalReserveAda - deficitAda }],

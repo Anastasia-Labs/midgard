@@ -216,7 +216,6 @@ export const midgardContractsFromDeploymentManifest = (
     fieldPreimageCertificate,
     fieldGrammarCertificate,
     scriptDecode,
-    settlement: auth("settlementSpend", "settlementMint"),
     reserve: {
       ...spend("reserveSpend"),
       ...withdraw("reserveWithdraw"),

@@ -1,7 +1,13 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import {
+  credentialToAddress,
+  Data,
+  getAddressDetails,
+  keyHashToCredential,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -19,10 +25,10 @@ import {
 
 /**
  * A hand-built merge of the queue head into the confirmed state. The fixture
- * block carries no L2 material, so `merge_to_confirmed_state` requires
- * `m_settlement_redeemer_index == None` and spawns no settlement (the SDK
- * merge builder always spawns one). Outputs: the continued root (0), then the
- * wallet's change, which takes the merged node's lovelace.
+ * block carries no withdrawals or forced transactions, so
+ * `merge_to_confirmed_state` requires `mmr_append_witness == None` and leaves
+ * `event_blocks_count` / `mmr_root` unchanged. Outputs: the continued root (0),
+ * an outref-tagged producer reimbursement (1) when permissionless, then change.
  */
 export const buildEmptyBlockMerge = async (
   f: AvailabilityFixture,
@@ -44,6 +50,8 @@ export const buildEmptyBlockMerge = async (
     startTime: confirmed.startTime,
     endTime: header.endTime,
     protocolVersion: header.protocolVersion,
+    eventBlocksCount: confirmed.eventBlocksCount,
+    mmrRoot: confirmed.mmrRoot,
   };
   const continuedDatum = SDK.encodeLinkedListNodeView({
     ...rootView,
@@ -54,13 +62,19 @@ export const buildEmptyBlockMerge = async (
   });
   const mergeYield = f.reference("state-queue merge withdrawal");
   const references = [
-    f.hubOracleRefInput,
     f.correctionLockUtxo,
     mergeYield,
     f.reference("state-queue spending"),
     f.reference("state-queue minting"),
   ];
-  const tx = f.lucid
+  const walletPkh = getAddressDetails(await f.lucid.wallet().address())
+    .paymentCredential?.hash;
+  const producerSigns = walletPkh === header.operatorVkey;
+  const reimbursementLovelace =
+    queue.assets.lovelace > SDKStateQueue.MERGE_BOUNTY_CAP_LOVELACE
+      ? queue.assets.lovelace - SDKStateQueue.MERGE_BOUNTY_CAP_LOVELACE
+      : 0n;
+  let tx = f.lucid
     .newTx()
     .validFrom(f.emulator.now())
     .collectFrom(
@@ -68,7 +82,25 @@ export const buildEmptyBlockMerge = async (
       Data.to("LinkedListMutation", SDKStateQueue.StateQueueSpendRedeemer),
     )
     .readFrom(references)
-    .pay.ToContract(root.address, inline(continuedDatum), root.assets)
+    .pay.ToContract(root.address, inline(continuedDatum), root.assets);
+  if (producerSigns) {
+    tx = tx.addSignerKey(header.operatorVkey);
+  } else {
+    const funding = (await f.lucid.wallet().getUtxos()).find(
+      (utxo) =>
+        Object.keys(utxo.assets).length === 1 &&
+        utxo.assets.lovelace >= 5_000_000n,
+    );
+    if (funding !== undefined) {
+      tx = tx.collectFrom([funding]);
+    }
+    tx = tx.pay.ToAddressWithData(
+      credentialToAddress("Preprod", keyHashToCredential(header.operatorVkey)),
+      inline(Data.to(SDK.outputReferenceFromUTxO(queue), SDK.OutputReference)),
+      { lovelace: reimbursementLovelace },
+    );
+  }
+  tx = tx
     .mintAssets({ [f.queueUnit]: -1n }, (ctx) =>
       Data.to(
         {
@@ -77,23 +109,8 @@ export const buildEmptyBlockMerge = async (
             header_node_key: f.target.headerHash,
             confirmed_state_input_outref: SDK.outputReferenceFromUTxO(root),
             confirmed_state_output_index: 0n,
-            m_settlement_redeemer_index: null,
-            merged_block_withdrawals_root: header.withdrawalsRoot,
-            merged_block_forced_transactions_root:
-              header.forcedTransactionsRoot,
-            merged_block_transactions_root: header.transactionsRoot,
-            merged_block_deposits_root: header.depositsRoot,
-            merged_block_transition_trace_root: header.transitionTraceRoot,
-            merged_block_event_to_step_root: header.eventToStepRoot,
-            merged_block_validation_traces_root: header.validationTracesRoot,
-            merged_block_withdrawal_count: header.withdrawalCount,
-            merged_block_forced_transaction_count:
-              header.forcedTransactionCount,
-            merged_block_l2_transaction_count: header.l2TransactionCount,
-            merged_block_deposit_count: header.depositCount,
-            merged_block_total_event_count: header.totalEventCount,
-            merged_block_transition_step_count: header.transitionStepCount,
-            merged_block_validation_trace_count: header.validationTraceCount,
+            mmr_append_witness: null,
+            producer_reimbursement_output_index: producerSigns ? null : 1n,
           },
         },
         SDKStateQueue.StateQueueRedeemer,

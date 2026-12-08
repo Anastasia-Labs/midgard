@@ -26,21 +26,6 @@ export const ADDRESS = {
 
 export const EMPTY_VALUE = new Map<string, Map<string, bigint>>();
 
-export const RAW_DEPOSIT_PROOF = {
-  domain: "DepositsRootDomain",
-  root: H32_A,
-  phas_root: H32_B,
-  count: 1n,
-  key: "aa",
-  value: "bb",
-  proof: [],
-};
-
-export const RAW_WITHDRAWAL_PROOF = {
-  ...RAW_DEPOSIT_PROOF,
-  domain: "WithdrawalsRootDomain",
-};
-
 export const DEPOSIT_DATUM = {
   event: {
     id: OUTPUT_REFERENCE,
@@ -87,13 +72,24 @@ export const SLASHING_ARGUMENTS = {
   },
 };
 
-/** Names `H28_B` as the bounty claimant. */
-export const BAD_SETTLEMENT_SLASHING_REASON = {
-  SlashOperatorForBadSettlement: {
-    settlement_input_index: 1n,
-    settlement_redeemer_index: 2n,
-    bounty_claimant: H28_B,
+export const LOST_DEFENSE_SLASHING_REASON = {
+  SlashOperatorForLostDefense: {
+    receipt_index: 1n,
   },
+};
+
+export const MMR_APPEND_WITNESS = {
+  carry_peaks: [H32_A],
+  tail_bag: H32_B,
+};
+
+export const EVENT_BLOCK_PROOF = {
+  withdrawals_root: H32_A,
+  forced_transactions_root: H32_B,
+  path_bits: 0n,
+  siblings: [],
+  prefix_peaks: [H32_A],
+  tail_bag: H32_B,
 };
 
 export const ACTIVE_OPERATOR_DATUM = {

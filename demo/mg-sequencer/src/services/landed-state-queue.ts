@@ -50,6 +50,8 @@ export {
   isLandedStateQueueHeaderLive,
   landedStateQueueTail,
   landedStateQueueUTxOs,
+  readConfirmedMmrLeafByHeader,
+  readConfirmedMmrLeaves,
   readLandedStateQueue,
   readLandedStateQueueBoundary,
   readLandedStateQueuePacing,

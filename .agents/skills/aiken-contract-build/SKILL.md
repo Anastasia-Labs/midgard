@@ -60,7 +60,7 @@ each prints the largest unit-test memory and CPU units with their share of the
   `midgard/native_tx_field_access_v1` also runs
   `midgard/native_tx_field_access_v1.test` and
   `midgard/native_tx_field_access_v1_golden.test`. A top-level validators
-  module has no `/` in its name, so select it as `settlement_handlers.{..}`.
+  module has no `/` in its name, so select it as `state_queue_merge.{..}`.
   It prints one JSON line per selector: the collected count and the `exUnits`
   summary.
 

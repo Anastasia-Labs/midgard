@@ -10,7 +10,7 @@ import type { ReadRouteContext } from "./routes-utxo.js";
 /**
  * Handles `GET /deposit-status` and `GET /withdrawal-status` on `mg-node`,
  * returning L1 follower status, projection head level, validity fields, and
- * on-demand counted-MPF membership proofs against the block's committed roots.
+ * on-demand withdrawal counted-MPF + ConfirmedState MMR proofs.
  */
 export const handleEventStatusRoute = async (
   method: string,
@@ -55,18 +55,6 @@ export const handleEventStatusRoute = async (
         : projected !== undefined
           ? "projected"
           : "awaiting";
-    const membership =
-      projected === undefined
-        ? null
-        : await computeEventMembershipProof({
-            domain: "DepositsRootDomain",
-            expectedRootHex: projected.depositsRootHex,
-            entries: projection.queryBlockDepositEntries(
-              Buffer.from(projected.headerHashHex, "hex"),
-            ),
-            eventId: eventIdBuf!,
-            infoCbor: Buffer.from(projected.depositInfoCborHex, "hex"),
-          });
     sendJson(res, 200, {
       eventId: eventIdHex,
       eventInfo:
@@ -85,7 +73,6 @@ export const handleEventStatusRoute = async (
         projected !== undefined && projected.depositsRootHex.length === 64
           ? projected.depositsRootHex
           : null,
-      membership,
       status,
       ...(projected === undefined ? {} : { headLevel: projected.headLevel }),
     });
@@ -146,6 +133,11 @@ export const handleEventStatusRoute = async (
             eventId: eventIdBuf!,
             infoCbor: Buffer.from(projected.withdrawalInfoCborHex, "hex"),
           });
+    const mmrProof =
+      projected !== undefined &&
+      (projected.headLevel === "merged" || projected.headLevel === "final")
+        ? projection.queryMergedEventBlockProof(projected.headerHashHex)
+        : null;
     sendJson(res, 200, {
       eventId: eventIdHex,
       cardanoTxHash: wd?.cardanoTxHashHex ?? null,
@@ -166,6 +158,7 @@ export const handleEventStatusRoute = async (
       validity: validityFields.validity,
       validityCbor: validityFields.validityCbor,
       membership,
+      mmrProof,
     });
     return true;
   }

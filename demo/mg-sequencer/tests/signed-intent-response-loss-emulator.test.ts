@@ -257,11 +257,10 @@ it("retains the exact durable signed commitment after an accepted submission los
       production,
     });
     expect(merged.postMergeSnapshot.blockCount).toBe(0);
-    const settled = await lucid.utxosAtWithUnit(
-      fixture.contracts.settlement.spendingScriptAddress,
-      fixture.contracts.settlement.policyId + accepted.headerHash,
-    );
-    expect(settled).toHaveLength(1);
+    expect(merged.status).toBe("merged");
+    if (merged.status === "merged") {
+      expect(merged.headerHash).toBe(accepted.headerHash);
+    }
     const finalRow = await readSignedCommitJournal(accepted.txHash);
     expectSignedCommit(finalRow, accepted.txHash, accepted.signedCbor);
     expect(finalRow.status).toBe(Pending.OwnBlockStatus.Folded);

@@ -49,8 +49,6 @@ export const DEPLOYMENT_MANIFEST_BASE_CONTRACT_NAMES = Object.freeze([
   "fieldPreimageCertificateMint",
   "scriptDecodeSpend",
   "scriptDecodeMint",
-  "settlementSpend",
-  "settlementMint",
   "reserveSpend",
   "reserveWithdraw",
   "phasMembershipWithdraw",

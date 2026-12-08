@@ -26,6 +26,15 @@ import {
   STATE_QUEUE_OUTPUTS_TABLE,
 } from "./schema.js";
 
+/** One merged event-bearing block leaf in the ConfirmedState bagged MMR. */
+export type ConfirmedMmrLeafRow = Readonly<{
+  leafIndex: number;
+  headerHash: string;
+  withdrawalsRoot: string;
+  forcedTransactionsRoot: string;
+  fromSlot: number;
+}>;
+
 /** One element of the landed queue: the root or a block node. */
 export type LandedStateQueueElement = Readonly<{
   /** `<tx hash hex>#<index>`. */
@@ -165,7 +174,7 @@ export type ProjectedRow = Readonly<{
   created: Readonly<{ slot: number; txIndex: number }> | null;
 }>;
 
-const asBuffer = (value: unknown): Buffer =>
+export const asBuffer = (value: unknown): Buffer =>
   Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
 
 const asBigIntOrNull = (value: unknown): bigint | null =>

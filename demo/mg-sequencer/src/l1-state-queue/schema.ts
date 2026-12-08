@@ -17,6 +17,7 @@ import type {
 
 export const STATE_QUEUE_OUTPUTS_TABLE = "node_l1_state_queue_outputs";
 export const STATE_QUEUE_HEALTH_TABLE = "node_l1_state_queue_health";
+export const CONFIRMED_MMR_LEAVES_TABLE = "node_l1_confirmed_mmr_leaves";
 
 export const STATE_QUEUE_TABLES: readonly TemporalTableSpec[] = [
   {
@@ -32,6 +33,16 @@ export const STATE_QUEUE_TABLES: readonly TemporalTableSpec[] = [
     startColumn: "from_slot",
     endColumn: "to_slot",
     retention: { kind: "closed_k_deep" },
+  },
+  {
+    name: CONFIRMED_MMR_LEAVES_TABLE,
+    shape: "append_only",
+    slotColumn: "from_slot",
+    retention: {
+      kind: "owner",
+      description:
+        "retained forever so merges build MmrAppendWitness and settlements prove EventBlockProof against ConfirmedState.mmr_root",
+    },
   },
 ];
 
@@ -55,6 +66,10 @@ CREATE TABLE ${STATE_QUEUE_OUTPUTS_TABLE} (
   proven_fraud text,
   utxos_root text,
   prev_utxos_root text,
+  withdrawals_root text,
+  forced_transactions_root text,
+  event_blocks_count ${int8},
+  mmr_root text,
   problems text NOT NULL,
   created_tx_index integer,
   from_slot ${int8} NOT NULL,
@@ -81,6 +96,17 @@ CREATE TABLE ${STATE_QUEUE_HEALTH_TABLE} (
   policy_output_count integer NOT NULL
 );
 CREATE INDEX ${STATE_QUEUE_HEALTH_TABLE}_to ON ${STATE_QUEUE_HEALTH_TABLE} (to_slot);
+
+-- class: D-t; retention: forever (owner-retained; rewound by from_slot on L1 rollback)
+CREATE TABLE ${CONFIRMED_MMR_LEAVES_TABLE} (
+  leaf_index integer NOT NULL PRIMARY KEY,
+  header_hash ${bytes} NOT NULL,
+  withdrawals_root text NOT NULL,
+  forced_transactions_root text NOT NULL,
+  from_slot ${int8} NOT NULL
+);
+CREATE INDEX ${CONFIRMED_MMR_LEAVES_TABLE}_from ON ${CONFIRMED_MMR_LEAVES_TABLE} (from_slot);
+CREATE INDEX ${CONFIRMED_MMR_LEAVES_TABLE}_header ON ${CONFIRMED_MMR_LEAVES_TABLE} (header_hash);
 `;
 };
 

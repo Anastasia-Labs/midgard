@@ -15,11 +15,10 @@ enforce the consensus and settlement machinery described in the
 - **`hub-oracle`**: the central hub / oracle authority. Holds protocol-level
   configuration that other validators reference. Its mint policy binds the hub
   NFT and correction-lock NFT to the one-shot initialization input.
-- **`state-queue`**: the on-chain queue of committed block headers. Governs the
-  commit → confirm → merge lifecycle of blocks awaiting settlement.
+- **`state-queue`**: the on-chain queue of committed block headers and singleton
+  `ConfirmedState` root holding the bagged MMR of confirmed event blocks.
 - **`scheduler`**: rotates block-production duty between operators and advances
   shifts according to the protocol's time model.
-- **`settlement`**: handles settlement claims for confirmed state.
 - **`reserve`**: withdraw-zero spending & rewarding (`reserve_observer`) validator governing protocol reserve funds for atomic direct withdrawals (`DirectWithdrawal`) and permissionless compaction/splitting (`ConsolidateReserve`).
 
 <Callout type="info" title="Datums and redeemers">

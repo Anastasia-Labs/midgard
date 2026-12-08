@@ -96,6 +96,10 @@ const MIRRORS = {
   EventHistoryRetirementArgsSchema: "midgard/event_history/retirement/Args",
   EventHistoryObserveSchema: "midgard/event_history/actions/Observe",
   ReserveObserverRedeemerSchema: "midgard/reserve/ObserverRedeemer",
+  MmrAppendWitnessDataSchema: "midgard/common/mmr/MmrAppendWitness",
+  EventBlockProofDataSchema: "midgard/common/mmr/EventBlockProof",
+  WithdrawalBlockWitnessDataSchema:
+    "midgard/event_history/retirement/WithdrawalBlockWitness",
 } as const satisfies Partial<Record<SdkExport, string>>;
 
 /**

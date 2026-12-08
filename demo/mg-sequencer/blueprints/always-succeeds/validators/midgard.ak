@@ -876,17 +876,3 @@ validator tx_order_mint {
     True
   }
 }
-
-validator settlement_spend {
-  else(_) {
-    trace @"Midgard Demo – Settlement Spend"
-    True
-  }
-}
-
-validator settlement_mint {
-  else(_) {
-    trace @"Midgard Demo – Settlement Mint"
-    True
-  }
-}

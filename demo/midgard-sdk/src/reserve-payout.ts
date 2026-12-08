@@ -2,7 +2,6 @@ export {
   __reservePayoutTest,
   type AbsorbConfirmedDepositConfig,
   type AbsorbDepositsBatchConfig,
-  type AbsorbDepositsBatchItem,
   addressDataToBech32,
   type ConsolidateReserveConfig,
   type RefundInvalidWithdrawalConfig,

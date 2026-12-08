@@ -9,13 +9,13 @@ export type ProjectionReadStmts = Readonly<{
   selectBlockHeadByHash: StatementSync;
   selectLatestBlockAtRank: StatementSync;
   selectTrackedBlocksAsc: StatementSync;
+  selectMergedMmrCandidateBlocksAsc: StatementSync;
   selectRecentBlocksFirst: StatementSync;
   selectRecentBlocksAfter: StatementSync;
   selectBlockTxHashes: StatementSync;
   selectTxByHash: StatementSync;
   selectTxStatusByHash: StatementSync;
   selectDepositByEventId: StatementSync;
-  selectDepositsByHeader: StatementSync;
   selectWithdrawalByEventId: StatementSync;
   selectWithdrawalsByHeader: StatementSync;
   selectAddressHistory?: StatementSync;
@@ -49,6 +49,10 @@ export const prepareReadStmts = (
   selectTrackedBlocksAsc: db.prepare(
     "SELECT header_hash, parent_hash, utxos_root, head_level FROM landed_blocks ORDER BY seq ASC",
   ),
+  selectMergedMmrCandidateBlocksAsc: db.prepare(
+    `SELECT header_hash, withdrawals_root, forced_transactions_root, forced_transaction_count
+      FROM landed_blocks WHERE head_rank >= 2 ORDER BY seq ASC`,
+  ),
   selectRecentBlocksFirst: db.prepare(
     `SELECT * FROM landed_blocks WHERE head_rank >= ?
       ORDER BY end_time_ms DESC, header_hash DESC LIMIT ?`,
@@ -74,10 +78,6 @@ export const prepareReadStmts = (
     `SELECT d.header_hash, d.deposit_info_cbor, b.head_level, b.deposits_root
       FROM block_deposits d JOIN landed_blocks b ON b.header_hash = d.header_hash
       WHERE d.event_id = ?`,
-  ),
-  selectDepositsByHeader: db.prepare(
-    `SELECT event_id, deposit_info_cbor
-      FROM block_deposits WHERE header_hash = ? ORDER BY event_id ASC`,
   ),
   selectWithdrawalByEventId: db.prepare(
     `SELECT w.header_hash, w.withdrawal_info_cbor, b.head_level, b.withdrawals_root

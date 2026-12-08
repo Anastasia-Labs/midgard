@@ -236,7 +236,6 @@ describe("fault-proof emulator integration", () => {
           contracts.scheduler.spendingScript,
           "schedulerSpend",
         ),
-        settlementMint: { scriptHash: contracts.settlement.policyId },
       },
       referenceScriptAuthPolicyDeploymentInfo(contracts.referenceScriptAuth),
     );

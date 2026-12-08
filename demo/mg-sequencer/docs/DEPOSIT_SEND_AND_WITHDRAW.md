@@ -17,9 +17,10 @@ flow below only submits user actions and observes those workers. Do not call
 UTxOs.
 
 A status of `committed` alone means immutable database inclusion, not confirmed
-ledger merge. Use the explicit merge evidence below. Settlement proof resolution
-is an optional diagnostic while the settlement reference remains unspent;
-automatic absorb or payout may already have spent it by the time you inspect it.
+ledger merge. Use the explicit merge evidence below. `resolve-event-settlement-proof`
+is an optional diagnostic that inspects the live `ConfirmedState` MMR witness;
+automatic absorb or payout may already have retired the order UTxO by the time
+you inspect it.
 
 For fresh-deploy acceptance and retained evidence, follow
 [live-acceptance.md](../../../.agents/skills/midgard-e2e-acceptance/references/live-acceptance.md).
@@ -348,10 +349,10 @@ CLI provider calls have their own timeouts; the attempt limit is not a precise
 20-minute wall-clock guarantee. An invalid withdrawal does not enter the valid
 payout path. Diagnose `validity` and `validityDetail` instead.
 
-Do not require a live `settlementOutRef` before continuing: the settlement worker may already have settled
-this withdrawal directly on L1. `resolve-event-settlement-proof` can inspect an available
-settlement reference, but its absence after automatic consumption is not proof
-that merge failed.
+`resolve-event-settlement-proof` can inspect the live `ConfirmedState` MMR
+block proof and counted-MPF proof for a merged withdrawal; deposits absorb
+directly once `deposit.inclusion_time <= ConfirmedState.end_time` without
+needing any MPF or MMR proof.
 
 ## 9. Wait For The Automatic Direct Settlement
 
@@ -473,9 +474,9 @@ Check `/readyz`: its `settlement` block reports `state`, `detail`,
 `inFlightTxs`, `readyWithdrawals`, `readyDeposits`, and `workerFailures`. The
 stateless worker re-derives all unretired work from L1 on every tick. Common
 causes: the settlement wallet ran out of fee funds or lost its ADA-only
-collateral UTxO; the withdrawal block has not been merged yet, so its settlement
-UTxO does not exist; or the reserve cannot fund the withdrawal deficit (next
-section).
+collateral UTxO; the withdrawal block has not been merged into
+`ConfirmedState.mmr_root` yet; or the reserve cannot fund the withdrawal
+deficit (next section).
 
 ### The Reserve Cannot Fund A Withdrawal
 

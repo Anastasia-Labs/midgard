@@ -252,12 +252,10 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
               },
             },
           },
-          settlement: h.contracts.settlement,
         } as unknown as MidgardValidators,
         confirmedUTxO,
         firstBlockUTxO,
         validFrom: h.lucidMerge.slotToUnixTime(h.lucidMerge.currentSlot() + 1),
-        hubOracleRefInput: h.setup.hubOracle,
         correctionLockRefInput: {
           utxo: h.setup.correctionLock,
           datum: "Idle",

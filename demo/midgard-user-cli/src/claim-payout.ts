@@ -28,9 +28,10 @@ import {
 } from "./claim-payout-files.js";
 import {
   type ClaimProofSources,
-  findSettlementUtxoByHeaderHash,
+  fetchConfirmedStateUtxo,
   resolveWithdrawalProof,
   verifyAndBuildMembershipProof,
+  verifyBlockProofAgainstConfirmedState,
   withdrawalInfoCborWithValidity,
 } from "./claim-payout-proof.js";
 import { type UserCliDeps } from "./deps.js";
@@ -95,7 +96,6 @@ const minimalContractsForClaim = (
     deposit: deployment.contracts.deposit,
     withdrawal: deployment.contracts.withdrawal,
     txOrder: deployment.txOrder,
-    settlement: deployment.settlement,
     reserve: deployment.reserve,
   }) as unknown as SDKCore.MidgardValidators;
 
@@ -248,10 +248,6 @@ export const runClaimPayout = async (
         address: deployment.stateQueue.spendingScriptAddress,
       },
       {
-        role: "settlement",
-        address: deployment.settlement.spendingScriptAddress,
-      },
-      {
         role: "reserve",
         address: deployment.reserve.spendingScriptAddress,
       },
@@ -289,7 +285,24 @@ export const runClaimPayout = async (
   );
   const withdrawalOutRef = outRefLabel(withdrawal.utxo);
 
-  const resolvedProof = await resolveWithdrawalProof(eventIdHex, sources);
+  const confirmed = await fetchConfirmedStateUtxo(lucid, deployment.stateQueue);
+  if (!confirmed) {
+    return {
+      withdrawalEventId: eventIdHex,
+      phase: "awaiting_finality",
+      dryRun: options.dryRun === true,
+      withdrawalOutRef,
+      deficitAssets: assetsToStrings(deficit),
+      absorbedDepositTxHashes: [],
+      consolidationTxHashes: [],
+    };
+  }
+
+  const resolvedProof = await resolveWithdrawalProof(
+    eventIdHex,
+    sources,
+    confirmed.state,
+  );
   if (!resolvedProof) {
     return {
       withdrawalEventId: eventIdHex,
@@ -302,33 +315,19 @@ export const runClaimPayout = async (
     };
   }
 
-  const settlementFound = await findSettlementUtxoByHeaderHash(
-    lucid,
-    deployment.settlement,
-    resolvedProof.proof.headerHash,
-  );
   const validity = resolvedProof.proof.validity ?? "WithdrawalIsValid";
   const validityLabel = formatWithdrawalValidity(validity);
-  if (!settlementFound) {
-    return {
-      withdrawalEventId: eventIdHex,
-      phase: "awaiting_finality",
-      dryRun: options.dryRun === true,
-      withdrawalOutRef,
-      settlementHeaderHash: resolvedProof.proof.headerHash,
-      validity: validityLabel,
-      deficitAssets:
-        validity !== "WithdrawalIsValid" ? {} : assetsToStrings(deficit),
-      absorbedDepositTxHashes: [],
-      consolidationTxHashes: [],
-    };
-  }
+  verifyBlockProofAgainstConfirmedState({
+    confirmedState: confirmed.state,
+    blockProof: resolvedProof.blockProof,
+    sourceLabel: resolvedProof.label,
+  });
 
   const validityOverride: InvalidWithdrawalValidity | undefined =
     validity === "WithdrawalIsValid" ? undefined : validity;
   const membershipProof = await verifyAndBuildMembershipProof({
     domain: "WithdrawalsRootDomain",
-    expectedRootHex: settlementFound.datum.withdrawals_root,
+    expectedRootHex: resolvedProof.blockProof.withdrawalsRoot,
     keyCborHex: eventIdHex,
     valueCborHex: withdrawalInfoCborWithValidity(
       withdrawal.infoCbor.toString("hex"),
@@ -396,14 +395,16 @@ export const runClaimPayout = async (
           deficit,
           coinsPerUtxoByte: await fetchCoinsPerUtxoByte(lucid),
           now: deps.now,
-          sources,
+          confirmedRefInput: confirmed.utxo,
+          confirmedStateEndTime: confirmed.state.endTime,
           refs,
         });
   const settleTxHash = await submitWithdrawalSettlementTx({
     lucid,
     contracts,
     withdrawal,
-    settlementRefInput: settlementFound.utxo,
+    confirmedRefInput: confirmed.utxo,
+    blockProof: resolvedProof.blockProof,
     membershipProof,
     nowMs: deps.now(),
     ...(validityOverride === undefined ? {} : { validityOverride }),

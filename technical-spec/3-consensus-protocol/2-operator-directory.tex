@@ -47,7 +47,7 @@ It separates operators into three groups based on their status, primarily using 
 \end{itemize}
 
 The Operator Directory keeps track of the activation time of every registered operator in their node keys, which indicates when the operator will become eligible for activation.
-The active and retired operator sets also keep track of any holds on the ADA bonds of operators, which prevent those operators from recovering their bonds until their latest committed blocks and latest settlement resolution claims mature.
+The active and retired operator sets also keep track of any holds on the ADA bonds of operators, which prevent those operators from recovering their bonds until their latest committed blocks mature.
 \begin{align*}
     \T{RegisteredOperator}    &\coloneq \Bigl( \T{operator}:
         \T{PubKeyHash} \Bigr) \\
@@ -110,15 +110,14 @@ They must wait until their latest commitment matures, recover their remaining bo
 \subsection{Operator slashing}
 \label{h:operator-slashing}
 
-There are four ways for operators to get slashed of their ADA bonds, either fully or partially:
+There are three ways for operators to get slashed of their ADA bonds, either fully or partially:
 \begin{enumerate}
   \item Committing a bad block.
-  \item Incorrectly claiming a settlement utxo as fully resolved.
   \item Registering while already present in any of the operator directory sets.
   \item Be proven inactive multiple times.
 \end{enumerate}
 
-Operators can be slashed from the active or retired operators set for bad blocks or settlement resolution claims.
+Operators can be slashed from the active or retired operators set for bad blocks.
 This is enforced through the active and retired set minting policies with dedicated endpoints.
 Conditions:
 \begin{enumerate}
@@ -131,11 +130,7 @@ Conditions:
     For paritally slashed operators, this penalty is attained by \code{slashing\_penalty} minus \code{inactivity\_slashing\_penalty}, as the latter is already deduced from their bonds.
     For operators with their bonds fully intact, this penalty is \code{slashing\_penalty}.
   \item The transaction must include the Midgard hub oracle NFT in a reference input.
-  \item Depending on the slashing reason (bad block or bad resolution claim), hub oracle's datum must be used to retrieve corresponding script hashes:
-    \begin{itemize}
-      \item If the operator is getting slashed for a bad block commitment, the transaction must verify the state queue's mint script is invoked via the \code{RemoveFraudulentBlockHeader} redeemer, with a matching operator key.
-      \item If the reason is a bad settlement resolution claim, verify the expenditure of a settlement utxo via the \code{DisproveResolutionClaim} with a matching operator key.
-    \end{itemize}
+  \item Using the \code{state\_queue} policy ID from the hub oracle's datum, verify the state queue's mint script is invoked via the \code{RemoveFraudulentBlockHeader} redeemer, with a matching operator key.
 \end{enumerate}
 
 Throughout this section we refer to the above conditions as \textbf{Slashed} for short.
@@ -317,7 +312,7 @@ Redeemers:
                 This value is used by the scheduler spending script (Rewind -- Operator Removal).
             \end{enumerate}
         \end{itemize}
-    \item[Slash Operator.] Remove an operator's node from the \code{active\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue, or attaching a fraudulent resolution claim to a settlement utxo.
+    \item[Slash Operator.] Remove an operator's node from the \code{active\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue.
       Grouped conditions:
         \begin{itemize}
             \item The operator must be Slashed.
@@ -329,7 +324,7 @@ Redeemers:
 \label{h:active-operators-spending-validator}
 
 The spending validator of \code{active\_operators\_addr} forwards to its corresponding minting policy (statically parametrized) when the transaction invokes it.
-When the minting policy isn't invoked, the spending validator updates the bond unlock time of an operator that commits a new block to the state queue or attaches a resolution claim to a settlement utxo.
+When the minting policy isn't invoked, the spending validator updates the bond unlock time of an operator that commits a new block to the state queue.
 Redeemers:
 \begin{description}
     \item[List State Transition.] Forward to minting policy.
@@ -355,30 +350,6 @@ Redeemers:
                 \item The transaction must include the Midgard hub oracle NFT in a reference input.
                 \item Let \code{state\_queue} be the policy ID in the corresponding field of the Midgard hub oracle.
                 \item The transaction must Append a node into the \code{state\_queue} via the Commit Block Header redeemer.
-                  The redeemer's \code{operator} field must match the \code{key} field of the \code{active\_node}.
-            \end{enumerate}
-        \end{itemize}
-    \item[Update Bond Hold New Settlement.] Update an operator's bond unlock time when they attach a resolution claim to a settlement utxo.
-      Grouped conditions:
-        \begin{itemize}
-            \item Update the bond unlock time of a operator:
-            \begin{enumerate} 
-                \item The transaction must \emph{not} mint or burn tokens of the \code{active\_operators} minting policy.
-                \item Let \code{active\_node} be an output of the transaction indicated by a redeemer argument.
-                \item \code{active\_node} must be an \code{active\_operators} node that matches the datum argument of the spending validator on the \code{key} and \code{link} fields.
-                \item Let \code{resolution\_time} be a redeemer argument.
-                \item Let \code{fresh\_bond\_unlock\_time} be the sum of the Midgard \code{maturity\_duration} parameter and the upper bound of the transaction validity interval.
-                \item \code{resolution\_time} must match \code{fresh\_bond\_unlock\_time}.
-                  This value is used by the settlement validator as the resolution claim's \code{resolution\_time}.
-                \item If the operator has prior commitments, let \code{old\_bond\_unlock\_time} be its value.
-                \item The \code{bond\_unlock\_time} field of \code{active\_node} must be the bigger value between \code{old\_bond\_unlock\_time} and \code{fresh\_bond\_unlock\_time}.
-                \item The \code{inactivity\_strikes} field of \code{active\_node} must remain unchanged.
-            \end{enumerate}
-            \item Verify that the operator is currently attaching a resolution claim to a settlement utxo:
-            \begin{enumerate}[resume]
-                \item The transaction must include the Midgard hub oracle NFT in a reference input.
-                \item Let \code{settlement\_addr} be the script address in the corresponding field of the Midgard hub oracle.
-                \item The transaction must spend a settlement utxo with the Attach Resolution Claim redeemer.
                   The redeemer's \code{operator} field must match the \code{key} field of the \code{active\_node}.
             \end{enumerate}
         \end{itemize}
@@ -436,7 +407,7 @@ Redeemers:
             \item If the \code{bond\_unlock\_time} field of \code{retired\_node} is \emph{not} \code{None}, then the lower bound of the transaction validity interval must meet or exceed the \code{bond\_unlock\_time}.
         \end{itemize}
     The operator consents to the transaction, so the ADA bond is assumed to be returned to the operator's control.
-    \item[Slash Operator.] Remove an operator's node from the \code{retired\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue, or attaching a fraudulent resolution claim to a settlement utxo.
+    \item[Slash Operator.] Remove an operator's node from the \code{retired\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue.
       The only condition is for the operator to be Slashed (see \cref{h:operator-slashing}).
 \end{description}
 

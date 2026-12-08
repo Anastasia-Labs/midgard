@@ -30,6 +30,7 @@ import {
   WithdrawalEventSchema,
   WithdrawalValiditySchema,
 } from "../ledger-state.js";
+import { WithdrawalBlockWitnessDataSchema } from "../mmr.js";
 import {
   applyEventHistoryRetentionValidator,
   EventHistoryKind,
@@ -142,16 +143,6 @@ export type EventHistoryMembership = Data.Static<
   typeof EventHistoryMembershipSchema
 >;
 
-export const EventHistoryDepositRetirementItemSchema = Data.Object({
-  settlement_reference_index: Data.Integer(),
-  external_reference_index: Data.Nullable(Data.Integer()),
-  structural_refund_output_index: Data.Nullable(Data.Integer()),
-  membership: EventHistoryMembershipSchema,
-});
-export type EventHistoryDepositRetirementItem = Data.Static<
-  typeof EventHistoryDepositRetirementItemSchema
->;
-
 export const EventHistoryWithdrawalPurposeSchema = Data.Enum([
   Data.Literal("DirectPayout"),
   Data.Object({
@@ -166,9 +157,9 @@ export type EventHistoryWithdrawalPurpose = Data.Static<
 
 export const EventHistoryWithdrawalRetirementItemSchema = Data.Object({
   funds_output_index: Data.Integer(),
-  settlement_reference_index: Data.Integer(),
+  block_index: Data.Integer(),
   external_reference_index: Data.Nullable(Data.Integer()),
-  membership: EventHistoryMembershipSchema,
+  proof: ProofSchema,
   purpose: EventHistoryWithdrawalPurposeSchema,
 });
 export type EventHistoryWithdrawalRetirementItem = Data.Static<
@@ -180,7 +171,7 @@ export const EventHistoryBatchActionSchema = Data.Enum([
     AbsorbDeposits: Data.Object({
       confirmed_reference_index: Data.Integer(),
       segments: Data.Array(EventHistoryRemovalSegmentSchema),
-      items: Data.Array(EventHistoryDepositRetirementItemSchema),
+      structural_refund_output_indices: Data.Array(Data.Integer()),
       consolidated_reserve_output_index: Data.Integer(),
     }),
   }),
@@ -189,6 +180,7 @@ export const EventHistoryBatchActionSchema = Data.Enum([
       confirmed_reference_index: Data.Integer(),
       segments: Data.Array(EventHistoryRemovalSegmentSchema),
       items: Data.Array(EventHistoryWithdrawalRetirementItemSchema),
+      block_proofs: Data.Array(WithdrawalBlockWitnessDataSchema),
     }),
   }),
 ]);
@@ -291,12 +283,10 @@ export const eventHistoryRetirementOperation = (
         funds_output_indices: [
           action.AbsorbDeposits.consolidated_reserve_output_index,
         ],
-        structural_refund_output_indices: action.AbsorbDeposits.items.flatMap(
-          (item) =>
-            item.structural_refund_output_index === null
-              ? []
-              : [item.structural_refund_output_index],
-        ),
+        structural_refund_output_indices:
+          action.AbsorbDeposits.structural_refund_output_indices.filter(
+            (index) => index >= 0n,
+          ),
       },
     };
   }

@@ -173,6 +173,8 @@ const genesisConfirmed = {
       startTime: 0n,
       endTime: 0n,
       protocolVersion: 0n,
+      eventBlocksCount: 0n,
+      mmrRoot: "00".repeat(32),
     }),
   },
   assetName: SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,

@@ -273,8 +273,8 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
   );
   yield* Effect.logInfo(
     daScheme === "celestia-v1"
-      ? "🔐 Contract source selected: da_scheme=celestia-v1, state_queue=real, da_verifier=real(celestia), hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, settlement=real, reserve=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real"
-      : "🔐 Contract source selected: da_scheme=committee-v1, state_queue=real, da_verifier=real(committee), da_params_governor=real, da_bond_pool=real, hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, settlement=real, reserve=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real",
+      ? "🔐 Contract source selected: da_scheme=celestia-v1, state_queue=real, da_verifier=real(celestia), hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, reserve=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real"
+      : "🔐 Contract source selected: da_scheme=committee-v1, state_queue=real, da_verifier=real(committee), da_params_governor=real, da_bond_pool=real, hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, reserve=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real",
   );
   const runtime: MidgardContractRuntimeValue = {
     contracts: resolvedContracts,

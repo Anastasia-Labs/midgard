@@ -2,7 +2,7 @@ use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
 use aiken/math.{max}
 use aiken_design_patterns/linked_list
-use cardano/assets.{PolicyId, Value}
+use cardano/assets.{PolicyId}
 use cardano/transaction.{
   Input, Mint, Output, OutputReference, Redeemer, ScriptPurpose, Transaction,
   ValidityRange,
@@ -21,13 +21,12 @@ use midgard/operator_directory/active_operators.{
   ActivateOperator, Datum, Deinit, Init, ListStateTransition, MintRedeemer,
   NodeData, OperatorRemovalSchedulerSync, RetireOperator, ShowOperatorIsInactive,
   ShowSchedulerIsAdvancing, SlashOperator, SpendRedeemer, StrikeForInactivity,
-  UpdateBondHoldNewDefense, UpdateBondHoldNewSettlement, UpdateBondHoldNewState,
-  finalize_linked_list, root_asset_name,
+  UpdateBondHoldNewDefense, UpdateBondHoldNewState, finalize_linked_list,
+  root_asset_name,
 }
 use midgard/operator_directory/registered_operators
 use midgard/operator_directory/retired_operators
 use midgard/scheduler
-use midgard/settlement
 use midgard/state_queue
 
 validator spend(
@@ -65,140 +64,66 @@ validator spend(
             }
           = self
 
-        // 1. Common validations for spending and reproducing an active operator
-        //    node must pass.
-        let
-            new_bond_unlock_time,
-            old_bond_unlock_time,
-            active_node_output_data,
+        // 1. Spend and reproduce the active operator node without altering the
+        //    linked list structure, preserving bond lovelace and inactivity
+        //    strikes while advancing `bond_unlock_time` monotonically.
+        {
+          let
+              _active_node_address,
+              lovelace_change,
+              m_operator,
+              active_node_input_data,
+              active_node_output_data,
+              _active_node_link
+            <- linked_list.spend_for_updating_elements_data(
+            element_input_index: active_node_input_index,
+            continued_element_output_index: active_node_output_index,
+            element_input_outref: own_out_ref,
+            inputs: inputs,
+            outputs: outputs,
+            tx_mint: mint,
+          )
+          expect lovelace_change >= 0
+          expect Some(active_operator) == m_operator
+          expect
+              NodeData {
+                inactivity_strikes,
+                bond_unlock_time: old_bond_unlock_time,
+              }
+            = active_node_input_data
+          let valid_to = utils.get_inclusive_upper_bound_of_interval(
+            validity_range,
+          )
+          let new_bond_unlock_time = valid_to + ledger_state.block_maturity_duration_v1
+          let expected_active_node_output_data: Data = NodeData {
+            bond_unlock_time: Some(
+              max_bond_unlock_time(new_bond_unlock_time, old_bond_unlock_time),
+            ),
             inactivity_strikes,
-            hub_datum
-          <- spend_for_updating_bond_unlock_time(
-          active_operator,
-          active_operators_mint_script_hash,
-          hub_oracle_script_hash,
-          active_node_input_index,
-          active_node_output_index,
-          hub_oracle_ref_input_index,
-          own_out_ref,
-          inputs,
-          outputs,
-          reference_inputs,
-          mint,
-          validity_range,
-        )
+          }
+          expect active_node_output_data == expected_active_node_output_data
 
-        // 2. The reproduced node must preserve inactivity strike count and
-        //    properly store the monotonic bond unlock time.
-        let expected_active_node_output_data: Data = NodeData {
-          bond_unlock_time: Some(
-            max_bond_unlock_time(new_bond_unlock_time, old_bond_unlock_time),
-          ),
-          inactivity_strikes,
+          // 2. Transaction must mint a block node at state queue with the
+          //    CommitBlockHeader redeemer for this operator.
+          let hub_datum = hub.get_datum(
+            reference_inputs,
+            hub_oracle_script_hash,
+            hub_oracle_ref_input_index,
+          )
+          expect
+              state_queue.CommitBlockHeader {
+                operator: state_queue_redeemer_operator,
+                ..
+              }
+            = redeemers
+            |> utils.get_redeemer_at(
+                expected_purpose: Mint(hub_datum.state_queue),
+                redeemer_index: state_queue_redeemer_index,
+              )
+          expect state_queue_redeemer_operator == active_operator
+          True
         }
-        expect active_node_output_data == expected_active_node_output_data
-
-        // 3. Transaction must mint block node at state queue with the Commit
-        //    Block HeaderV1 redeemer. The operator's signature should be
-        //    validated there.
-        expect
-            state_queue.CommitBlockHeader {
-              operator: state_queue_redeemer_operator,
-              ..
-            }
-          = redeemers
-          |> utils.get_redeemer_at(
-              expected_purpose: Mint(hub_datum.state_queue),
-              redeemer_index: state_queue_redeemer_index,
-            )
-
-        // 4. The operator specified in state queue's redeemer must match the
-        //    key of the spending active operator node.
-        expect state_queue_redeemer_operator == active_operator
-
-        // Done.
-        True
-      }
-      UpdateBondHoldNewSettlement {
-        active_operator,
-        active_node_input_index,
-        active_node_output_index,
-        hub_oracle_ref_input_index,
-        settlement_input_index,
-        settlement_redeemer_index,
-        resolution_time,
-      } -> {
-        let
-            Transaction {
-              inputs,
-              outputs,
-              reference_inputs,
-              redeemers,
-              mint,
-              validity_range,
-              ..
-            }
-          = self
-
-        // 1. Common validations for spending and reproducing an active operator
-        //    node must pass.
-        let
-            computed_resolution_time,
-            old_bond_unlock_time,
-            active_node_output_data,
-            inactivity_strikes,
-            hub_datum
-          <- spend_for_updating_bond_unlock_time(
-          active_operator,
-          active_operators_mint_script_hash,
-          hub_oracle_script_hash,
-          active_node_input_index,
-          active_node_output_index,
-          hub_oracle_ref_input_index,
-          own_out_ref,
-          inputs,
-          outputs,
-          reference_inputs,
-          mint,
-          validity_range,
-        )
-
-        // 2. The resolution time in the redeemer must be valid for other
-        //    contracts to rely on.
-        expect computed_resolution_time == resolution_time
-
-        // 3. The reproduced node must preserve inactivity strike count and
-        //    properly store the monotonic bond unlock time.
-        let expected_active_node_output_data: Data = NodeData {
-          bond_unlock_time: Some(
-            max_bond_unlock_time(resolution_time, old_bond_unlock_time),
-          ),
-          inactivity_strikes,
-        }
-        expect active_node_output_data == expected_active_node_output_data
-
-        // 4. Transaction must spend a UTxO from settlement with the Attach
-        //    Resolution Claim redeemer. The operator's signature should be
-        //    validated there.
-        expect
-            settlement.AttachResolutionClaim {
-              operator: settlement_redeemer_operator,
-              ..
-            }
-          = utils.get_spending_redeemer_data_at(
-          hub_datum.settlement_addr,
-          settlement_input_index,
-          settlement_redeemer_index,
-          inputs,
-          redeemers,
-        )
-
-        // 5. The operator specified in settlement's redeemer must match the
-        //    key of the spending active operator node.
-        expect settlement_redeemer_operator == active_operator
-
-        // Done.
-        True
+          |> finalize_linked_list(active_operators_mint_script_hash)
       }
       UpdateBondHoldNewDefense {
         active_operator,
@@ -639,77 +564,6 @@ validator mint(
   else(_) {
     fail
   }
-}
-
-fn spend_for_updating_bond_unlock_time(
-  active_operator: VerificationKeyHash,
-  active_operators_mint_script_hash: ByteArray,
-  hub_oracle_script_hash: PolicyId,
-  active_node_input_index: Int,
-  active_node_output_index: Int,
-  hub_oracle_ref_input_index: Int,
-  own_out_ref: OutputReference,
-  inputs: List<Input>,
-  outputs: List<Output>,
-  reference_inputs: List<Input>,
-  mint: Value,
-  validity_range: ValidityRange,
-  return: fn(PosixTime, Option<PosixTime>, Data, Int, hub.Datum) -> Bool,
-) -> Bool {
-  // 1. An element from the active operators directory must be spent and
-  //    reproduced without affecting the linked list structure.
-  {
-    let
-        _active_node_address,
-        lovelace_change,
-        m_operator,
-        active_node_input_data,
-        active_node_output_data,
-        _active_node_link
-      <- linked_list.spend_for_updating_elements_data(
-      element_input_index: active_node_input_index,
-      continued_element_output_index: active_node_output_index,
-      element_input_outref: own_out_ref,
-      inputs: inputs,
-      outputs: outputs,
-      tx_mint: mint,
-    )
-
-    // 2. Node's ADA bond must be preserved.
-    expect lovelace_change >= 0
-
-    // 3. The spent element must be a node (i.e. not root) such that its key
-    //    matches the operator pub key hash specified in the redeemer. This
-    //    allows other contracts to rely on the key in the spending redeemer.
-    expect Some(active_operator) == m_operator
-
-    // 4. The input node data is exposed to callers so they can decide whether
-    //    the output hold should be the fresh maturity time or a monotonic value.
-    expect
-        NodeData { inactivity_strikes, bond_unlock_time: old_bond_unlock_time }
-      = active_node_input_data
-
-    // 5. The fresh bond unlock time must be equal to the transaction's
-    //    validity range upper bound plus the maturity duration.
-    let valid_to = utils.get_inclusive_upper_bound_of_interval(validity_range)
-    let new_bond_unlock_time = valid_to + ledger_state.block_maturity_duration_v1
-
-    // 6. Transaction must have the hub oracle's UTxO referenced.
-    let hub_datum = hub.get_datum(
-      reference_inputs,
-      hub_oracle_script_hash,
-      hub_oracle_ref_input_index,
-    )
-
-    return(
-      new_bond_unlock_time,
-      old_bond_unlock_time,
-      active_node_output_data,
-      inactivity_strikes,
-      hub_datum,
-    )
-  }
-    |> finalize_linked_list(active_operators_mint_script_hash)
 }
 
 fn max_bond_unlock_time(

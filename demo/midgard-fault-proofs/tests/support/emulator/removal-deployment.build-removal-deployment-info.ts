@@ -415,7 +415,6 @@ export const buildRemovalDeploymentInfo = (
         contracts.scheduler.spendingScript,
         "schedulerSpend",
       ),
-      settlementMint: { scriptHash: contracts.settlement.policyId },
     },
     referenceScriptAuthPolicyDeploymentInfo(
       requireReferenceScriptAuthPolicy(contracts.referenceScriptAuth),

@@ -89,9 +89,9 @@ export const checkStateQueueJournal = (
     const onChain = ctx.onChainUnmerged.has(journal.headerHash);
     const isMergedHeader = merged.headers.has(journal.headerHash);
     if (isAppliedJournal(journal) && !onChain && !isMergedHeader) {
-      if (ctx.settlementHeaders.has(journal.headerHash)) {
+      if (ctx.confirmedMmrHeaders.has(journal.headerHash)) {
         acc.notes.push(
-          `applied journal ${journal.headerHash} is merged per its settlement (merged walk: ${merged.stopReason})`,
+          `applied journal ${journal.headerHash} is merged per the confirmed MMR (merged walk: ${merged.stopReason})`,
         );
       } else if (
         !merged.complete &&

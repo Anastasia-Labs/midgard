@@ -24,6 +24,7 @@ import {
   GENESIS_PROTOCOL_VERSION,
   HUB_ORACLE_ASSET_NAME,
   HubOracleDatum,
+  MMR_EMPTY_ROOT,
   REFERENCE_SCRIPT_AUTH_TOKEN_NAMES,
   requireUniqueOutputIndex,
   RETIRED_OPERATORS_ROOT_ASSET_NAME,
@@ -135,6 +136,8 @@ export const submitSetupTx = async ({
     startTime: stateQueueGenesisTime,
     endTime: stateQueueGenesisTime,
     protocolVersion: GENESIS_PROTOCOL_VERSION,
+    eventBlocksCount: 0n,
+    mmrRoot: MMR_EMPTY_ROOT,
   };
   const rootNodeDatum = (data: unknown): string =>
     encodeLinkedListNodeView({
@@ -163,7 +166,6 @@ export const submitSetupTx = async ({
       deposit: contracts.fraudProof.policyId,
       withdrawal: contracts.fraudProof.policyId,
       tx_order: contracts.fraudProof.policyId,
-      settlement: contracts.settlement.policyId,
       registered_operators_addr: sharedAddressData,
       active_operators_addr: sharedAddressData,
       retired_operators_addr: sharedAddressData,
@@ -174,7 +176,6 @@ export const submitSetupTx = async ({
       deposit_addr: fraudProofAddressData,
       withdrawal_addr: fraudProofAddressData,
       tx_order_addr: fraudProofAddressData,
-      settlement_addr: sharedAddressData,
       reserve_addr: sharedAddressData,
       reserve_observer: contracts.activeOperators.policyId,
     },

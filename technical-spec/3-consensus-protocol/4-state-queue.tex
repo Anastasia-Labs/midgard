@@ -67,7 +67,7 @@ For each other redeemer it delegates to a rewarding script published for that re
     \item The transaction must withdraw from that script exactly once, with an amount of zero.
 \end{enumerate}
 The rewarding script reads the single \code{state\_queue} minting redeemer of the transaction and checks the conditions listed for it below.
-The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, \code{settlement}, and \code{fraud\_proof} minting policies, the \code{active\_operators} spending address, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
+The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, and \code{fraud\_proof} minting policies, the \code{active\_operators} spending address, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
 Redeemers:
 
 \begin{description}
@@ -172,17 +172,16 @@ Redeemers:
         \item The key of \code{header\_node} must equal the \code{header\_node\_key} redeemer argument.
         \item The transaction must include the correction lock as a reference input, and the lock must be \code{Idle}.
         \item The \code{proven\_fraud} field of \code{header\_node} must be empty, and its \code{availability\_challenge} field must be empty or \code{Published}.
-        \item The seven roots and seven counts given in the redeemer (the withdrawals, forced transactions, transactions, deposits, transition trace, event-to-step, and validation traces roots, and the withdrawal, forced transaction, L2 transaction, deposit, total event, transition step, and validation trace counts) must equal those of the header in \code{header\_node}.
         \item \code{header\_node} must be mature---the inclusive lower bound of the transaction validity interval meets or exceeds the sum of the \code{block\_time} stored in \code{header\_node} and the Midgard \code{maturity\_duration} protocol parameter.
         \item \code{confirmed\_state\_node\_output} must match:
           \begin{enumerate}
             \item \code{start\_time} and \code{header\_hash} from \code{confirmed\_state\_node\_input} under \code{start\_time} and \code{prev\_header\_hash} respectively.
             \item Key of \code{header\_node} under \code{header\_hash}, along with its \code{utxos\_root} and \code{end\_time} under \code{utxo\_root} and \code{end\_time} respectively.
             \item Protocol version \(1\) under \code{protocol\_version}.
+            \item If either \code{withdrawals\_root} or \code{forced\_transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, \code{mmr\_append\_witness} must be \code{Some(witness)}, \code{event\_blocks\_count} must increment by \(1\), and \code{mmr\_root} must equal \code{mmr\_append(old\_count, old\_mmr\_root, withdrawals\_root, forced\_transactions\_root, witness)}.
+            \item Otherwise \code{mmr\_append\_witness} must be \code{None}, and \code{event\_blocks\_count} and \code{mmr\_root} must remain unchanged.
           \end{enumerate}
-        \item If either the \code{deposits\_root}, \code{withdrawals\_root}, \code{forced\_transactions\_root}, or \code{transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, the redeemer must indicate the \code{settlement} minting redeemer of the transaction.
-          That redeemer must be Spawn (see \cref{h:settlement-minting-policy}), and its \code{settlement\_id} must equal the key of \code{header\_node} as a coupling medium.
-        \item Otherwise the redeemer must indicate no \code{settlement} minting redeemer.
+        \item Producer min-ADA reimbursement: if \code{header.operator\_vkey} signs the transaction, \code{producer\_reimbursement\_output\_index} must be \code{None}; otherwise it must be \code{Some(idx)} naming an ADA-only, datumless, scriptless output at \code{from\_verification\_key(header.operator\_vkey)} holding at least \(\max(0, \T{input\_header\_lovelace} - 1{,}000{,}000)\).
     \end{enumerate}
 
     \item[Remove Fraudulent Block Header.] Remove a fraudulent block header or its link from the state queue and slash its operator's ADA bond.

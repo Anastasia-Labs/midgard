@@ -1,5 +1,6 @@
 import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core/consensus-profile";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { MMR_EMPTY_ROOT } from "@al-ft/midgard-core/mmr";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -33,6 +34,8 @@ export const ConfirmedStateSchema = Data.Object({
   startTime: POSIXTimeSchema,
   endTime: POSIXTimeSchema,
   protocolVersion: Data.Integer(),
+  eventBlocksCount: Data.Integer({ minimum: 0 }),
+  mmrRoot: MerkleRootSchema,
 });
 
 export type ConfirmedState = Data.Static<typeof ConfirmedStateSchema>;
@@ -56,6 +59,8 @@ export const makeGenesisConfirmedState = (
     startTime: genesisTime,
     endTime: genesisTime,
     protocolVersion: GENESIS_PROTOCOL_VERSION,
+    eventBlocksCount: 0n,
+    mmrRoot: MMR_EMPTY_ROOT,
   };
 };
 
@@ -74,7 +79,9 @@ export const confirmedStateNextHeaderProtocolVersion = (
     confirmedState.prevHeaderHash === GENESIS_HEADER_HASH &&
     confirmedState.utxoRoot === EMPTY_MERKLE_TREE_ROOT &&
     confirmedState.startTime >= 0n &&
-    confirmedState.startTime === confirmedState.endTime;
+    confirmedState.startTime === confirmedState.endTime &&
+    confirmedState.eventBlocksCount === 0n &&
+    confirmedState.mmrRoot === MMR_EMPTY_ROOT;
   if (isGenesis) {
     return protocol;
   }
@@ -83,7 +90,8 @@ export const confirmedStateNextHeaderProtocolVersion = (
     confirmedState.protocolVersion === protocol &&
     confirmedState.headerHash !== GENESIS_HEADER_HASH &&
     confirmedState.startTime >= 0n &&
-    confirmedState.startTime <= confirmedState.endTime;
+    confirmedState.startTime <= confirmedState.endTime &&
+    confirmedState.eventBlocksCount >= 0n;
   return isOrdinary ? protocol : null;
 };
 

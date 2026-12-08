@@ -21,32 +21,22 @@ describe("state-queue ABI", () => {
     expect(initCbor).toBe("d8799f02ff");
     expect(roundTrip(init, StateQueueRedeemer)).toEqual(init);
 
-    const proofMerge = {
+    const proofMerge: StateQueueRedeemer = {
       MergeToConfirmedStateV1: {
         yield_to_ref_input_index: 0n,
         header_node_key: "11".repeat(28),
         confirmed_state_input_outref: outputReference,
         confirmed_state_output_index: 0n,
-        m_settlement_redeemer_index: 1n,
-        merged_block_withdrawals_root: "21".repeat(32),
-        merged_block_forced_transactions_root: "22".repeat(32),
-        merged_block_transactions_root: "23".repeat(32),
-        merged_block_deposits_root: "24".repeat(32),
-        merged_block_transition_trace_root: "25".repeat(32),
-        merged_block_event_to_step_root: "26".repeat(32),
-        merged_block_validation_traces_root: "27".repeat(32),
-        merged_block_withdrawal_count: 1n,
-        merged_block_forced_transaction_count: 2n,
-        merged_block_l2_transaction_count: 3n,
-        merged_block_deposit_count: 4n,
-        merged_block_total_event_count: 10n,
-        merged_block_transition_step_count: 10n,
-        merged_block_validation_trace_count: 5n,
+        mmr_append_witness: {
+          carry_peaks: ["21".repeat(32)],
+          tail_bag: "00".repeat(32),
+        },
+        producer_reimbursement_output_index: 1n,
       },
-    } as const;
+    };
     const mergeCbor = Data.to(proofMerge, StateQueueRedeemer);
     expect(mergeCbor).toBe(
-      "d87e9f00581c11111111111111111111111111111111111111111111111111111111d8799f5820444444444444444444444444444444444444444444444444444444444444444400ff00d8799f01ff58202121212121212121212121212121212121212121212121212121212121212121582022222222222222222222222222222222222222222222222222222222222222225820232323232323232323232323232323232323232323232323232323232323232358202424242424242424242424242424242424242424242424242424242424242424582025252525252525252525252525252525252525252525252525252525252525255820262626262626262626262626262626262626262626262626262626262626262658202727272727272727272727272727272727272727272727272727272727272727010203040a0a05ff",
+      "d87e9f00581c11111111111111111111111111111111111111111111111111111111d8799f5820444444444444444444444444444444444444444444444444444444444444444400ff00d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffffd8799f01ffff",
     );
     expect(roundTrip(proofMerge, StateQueueRedeemer)).toEqual(proofMerge);
     expect(initCbor.startsWith("d8799f")).toBe(true);

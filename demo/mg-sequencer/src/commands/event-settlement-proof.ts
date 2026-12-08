@@ -1,7 +1,7 @@
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import { Data as LucidData, toUnit, type UTxO } from "@lucid-evolution/lucid";
+import { Data as LucidData, type UTxO } from "@lucid-evolution/lucid";
 import { Data as EffectData, Effect, Option } from "effect";
 
 import * as DepositsDB from "../database/deposits.js";
@@ -13,6 +13,7 @@ import * as WithdrawalsDB from "../database/withdrawals.js";
 // mpf/event-window.*, stays off the fault-proofs root barrel.
 import { keyValuePhasRootAndProof, MpfError } from "../mpf/index.js";
 import { Database } from "../services/index.js";
+import { readConfirmedMmrLeaves } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { parseEventId } from "./command-utils.js";
@@ -29,11 +30,8 @@ export type EventSettlementProofResolution =
       readonly kind: "deposit";
       readonly eventId: string;
       readonly headerHash: string;
-      readonly settlementRefInput: UTxO;
-      readonly settlementDatum: SDKStateQueue.SettlementDatum;
-      readonly root: string;
-      readonly proof: SDK.RawRootMembershipProof;
-      readonly proofCbor: string;
+      readonly confirmedStateRefInput: UTxO;
+      readonly confirmedEndTime: bigint;
       readonly status: DepositsDB.Status;
       readonly entry: DepositsDB.Entry;
     }
@@ -41,8 +39,8 @@ export type EventSettlementProofResolution =
       readonly kind: "withdrawal";
       readonly eventId: string;
       readonly headerHash: string;
-      readonly settlementRefInput: UTxO;
-      readonly settlementDatum: SDKStateQueue.SettlementDatum;
+      readonly confirmedStateRefInput: UTxO;
+      readonly blockProof: SDK.EventBlockProof;
       readonly root: string;
       readonly proof: SDK.RawRootMembershipProof;
       readonly proofCbor: string;
@@ -54,8 +52,8 @@ export type EventSettlementProofResolution =
       readonly kind: "tx-order";
       readonly eventId: string;
       readonly headerHash: string;
-      readonly settlementRefInput: UTxO;
-      readonly settlementDatum: SDKStateQueue.SettlementDatum;
+      readonly confirmedStateRefInput: UTxO;
+      readonly blockProof: SDK.EventBlockProof;
       readonly root: string;
       readonly proof: SDK.RawRootMembershipProof;
       readonly proofCbor: string;
@@ -64,13 +62,19 @@ export type EventSettlementProofResolution =
       readonly entry: ForcedTransactionsDB.Entry;
     };
 
+export type WithdrawalSettlementProofResolution = Extract<
+  EventSettlementProofResolution,
+  { readonly kind: "withdrawal" }
+>;
+
 export type SerializedEventSettlementProofResolution = {
   readonly kind: EventKind;
   readonly eventId: string;
   readonly headerHash: string;
-  readonly settlementOutRef: string;
-  readonly root: string;
-  readonly proofCbor: string;
+  readonly confirmedStateOutRef: string;
+  readonly root?: string;
+  readonly proofCbor?: string;
+  readonly blockProof?: SDK.EventBlockProofJson;
   readonly status: string;
   readonly validity?: string | null;
 };
@@ -119,65 +123,87 @@ const requireProjectedHeaderHash = (
       )
     : Effect.succeed(headerHash);
 
-const fetchSettlementRefInput = (
-  headerHash: Buffer,
-): Effect.Effect<
-  { readonly utxo: UTxO; readonly datum: SDKStateQueue.SettlementDatum },
+const fetchConfirmedStateRefInput = (): Effect.Effect<
+  { readonly utxo: UTxO; readonly state: SDK.ConfirmedState },
   EventSettlementProofError | SDK.LucidError,
   Lucid | MidgardContracts
 > =>
   Effect.gen(function* () {
     const { api: lucid } = yield* Lucid;
     const contracts = yield* MidgardContracts;
-    const unit = toUnit(
-      contracts.settlement.policyId,
-      headerHash.toString("hex"),
+    const { utxo, state } = yield* SDKStateQueue.fetchConfirmedStateUTxOProgram(
+      lucid,
+      {
+        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+        stateQueuePolicyId: contracts.stateQueue.policyId,
+      },
+    ).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof SDK.LucidError
+          ? cause
+          : new EventSettlementProofError({
+              message: "Failed to resolve state-queue confirmed-state UTxO",
+              cause,
+            }),
+      ),
     );
-    const candidates = yield* Effect.tryPromise({
-      try: () =>
-        lucid.utxosAtWithUnit(contracts.settlement.spendingScriptAddress, unit),
-      catch: (cause) =>
-        new SDK.LucidError({
-          message: "Failed to fetch settlement UTxOs",
-          cause,
-        }),
-    });
-    const matches = candidates.filter(
-      (utxo) => (utxo.assets[unit] ?? 0n) === 1n,
+    return { utxo: utxo.utxo, state };
+  });
+
+const resolveConfirmedBlockProof = (
+  headerHash: Buffer,
+): Effect.Effect<
+  {
+    readonly confirmedStateRefInput: UTxO;
+    readonly confirmedState: SDK.ConfirmedState;
+    readonly blockProof: SDK.EventBlockProof;
+  },
+  EventSettlementProofError | SDK.LucidError,
+  Database | Lucid | MidgardContracts
+> =>
+  Effect.gen(function* () {
+    const confirmed = yield* fetchConfirmedStateRefInput();
+    const leaves = yield* readConfirmedMmrLeaves().pipe(
+      Effect.mapError(
+        (cause) =>
+          new EventSettlementProofError({
+            message: "Failed to read confirmed MMR leaves",
+            cause,
+          }),
+      ),
     );
-    if (matches.length !== 1) {
+    const headerHashHex = headerHash.toString("hex");
+    const leafIndex = leaves.findIndex(
+      (leaf) => leaf.headerHash === headerHashHex,
+    );
+    if (leafIndex < 0) {
       return yield* Effect.fail(
         new EventSettlementProofError({
-          message: "Expected exactly one settlement UTxO for header hash",
+          message: "Header hash is not yet merged into ConfirmedState MMR",
+          cause: { headerHash: headerHashHex, leafCount: leaves.length },
+        }),
+      );
+    }
+    const blockProof = SDK.buildEventBlockProof(leaves, leafIndex);
+    if (!SDK.mmrVerifyEventBlockProof(confirmed.state.mmrRoot, blockProof)) {
+      return yield* Effect.fail(
+        new EventSettlementProofError({
+          message:
+            "Local confirmed MMR proof does not verify against live ConfirmedState.mmr_root",
           cause: {
-            headerHash: headerHash.toString("hex"),
-            found: matches.length,
+            headerHash: headerHashHex,
+            onChainMmrRoot: confirmed.state.mmrRoot,
+            onChainCount: confirmed.state.eventBlocksCount.toString(),
+            localCount: leaves.length,
           },
         }),
       );
     }
-    const utxo = matches[0]!;
-    if (utxo.datum === undefined) {
-      return yield* Effect.fail(
-        new EventSettlementProofError({
-          message: "Settlement UTxO has no inline datum",
-          cause: `${utxo.txHash}#${utxo.outputIndex.toString()}`,
-        }),
-      );
-    }
-    const datum = yield* Effect.try({
-      try: () =>
-        LucidData.from(
-          utxo.datum!,
-          SDKStateQueue.SettlementDatum,
-        ) as SDKStateQueue.SettlementDatum,
-      catch: (cause) =>
-        new EventSettlementProofError({
-          message: "Failed to decode settlement datum",
-          cause,
-        }),
-    });
-    return { utxo, datum };
+    return {
+      confirmedStateRefInput: confirmed.utxo,
+      confirmedState: confirmed.state,
+      blockProof,
+    };
   });
 
 const rootProofError = (
@@ -231,7 +257,7 @@ const buildSourceMembershipProof = ({
     if (root !== expectedRoot) {
       return yield* Effect.fail(
         rootProofError(
-          `Recomputed ${label} root does not match settlement datum`,
+          `Recomputed ${label} root does not match ConfirmedState MMR block leaf`,
           {
             expected: expectedRoot,
             actual: root,
@@ -277,28 +303,28 @@ export const resolveEventSettlementProofProgram = (
         lookup.eventId,
         entry[DepositsDB.Columns.PROJECTED_HEADER_HASH],
       );
-      const settlement = yield* fetchSettlementRefInput(headerHash);
-      const entries =
-        yield* DepositsDB.retrieveByProjectedHeaderHash(headerHash);
-      const proof = yield* buildSourceMembershipProof({
-        domain: SDK.ROOT_DOMAINS.deposits,
-        expectedRoot: settlement.datum.deposits_root,
-        entries: entries.map((row) => ({
-          key: row[DepositsDB.Columns.ID],
-          value: row[DepositsDB.Columns.INFO],
-        })),
-        targetKey: lookup.eventId,
-        label: "deposit",
-      });
+      const confirmed = yield* fetchConfirmedStateRefInput();
+      const inclusionTimeMs = BigInt(
+        entry[DepositsDB.Columns.INCLUSION_TIME].getTime(),
+      );
+      if (inclusionTimeMs > confirmed.state.endTime) {
+        return yield* Effect.fail(
+          new EventSettlementProofError({
+            message: "Deposit inclusion_time is after ConfirmedState.end_time",
+            cause: {
+              eventId: lookup.eventId.toString("hex"),
+              inclusionTimeMs: inclusionTimeMs.toString(),
+              confirmedEndTime: confirmed.state.endTime.toString(),
+            },
+          }),
+        );
+      }
       return {
         kind: "deposit",
         eventId: lookup.eventId.toString("hex"),
         headerHash: headerHash.toString("hex"),
-        settlementRefInput: settlement.utxo,
-        settlementDatum: settlement.datum,
-        root: proof.root,
-        proof,
-        proofCbor: LucidData.to(proof, SDK.RawRootMembershipProof),
+        confirmedStateRefInput: confirmed.utxo,
+        confirmedEndTime: confirmed.state.endTime,
         status: entry[DepositsDB.Columns.STATUS],
         entry,
       };
@@ -326,10 +352,11 @@ export const resolveEventSettlementProofProgram = (
         entries,
         WithdrawalsDB.toRootKeyValue,
       );
-      const settlement = yield* fetchSettlementRefInput(headerHash);
+      const { confirmedStateRefInput, blockProof } =
+        yield* resolveConfirmedBlockProof(headerHash);
       const proof = yield* buildSourceMembershipProof({
         domain: SDK.ROOT_DOMAINS.withdrawals,
-        expectedRoot: settlement.datum.withdrawals_root,
+        expectedRoot: blockProof.withdrawalsRoot,
         entries: keyValues,
         targetKey: lookup.eventId,
         label: "withdrawal",
@@ -338,8 +365,8 @@ export const resolveEventSettlementProofProgram = (
         kind: "withdrawal",
         eventId: lookup.eventId.toString("hex"),
         headerHash: headerHash.toString("hex"),
-        settlementRefInput: settlement.utxo,
-        settlementDatum: settlement.datum,
+        confirmedStateRefInput,
+        blockProof,
         root: proof.root,
         proof,
         proofCbor: LucidData.to(proof, SDK.RawRootMembershipProof),
@@ -368,10 +395,11 @@ export const resolveEventSettlementProofProgram = (
     );
     const entries =
       yield* ForcedTransactionsDB.retrieveByProjectedHeaderHash(headerHash);
-    const settlement = yield* fetchSettlementRefInput(headerHash);
+    const { confirmedStateRefInput, blockProof } =
+      yield* resolveConfirmedBlockProof(headerHash);
     const proof = yield* buildSourceMembershipProof({
       domain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      expectedRoot: settlement.datum.forced_transactions_root,
+      expectedRoot: blockProof.forcedTransactionsRoot,
       entries: entries.map(ForcedTransactionsDB.toRootKeyValue),
       targetKey: lookup.eventId,
       label: "tx-order",
@@ -380,8 +408,8 @@ export const resolveEventSettlementProofProgram = (
       kind: "tx-order",
       eventId: lookup.eventId.toString("hex"),
       headerHash: headerHash.toString("hex"),
-      settlementRefInput: settlement.utxo,
-      settlementDatum: settlement.datum,
+      confirmedStateRefInput,
+      blockProof,
       root: proof.root,
       proof,
       proofCbor: LucidData.to(proof, SDK.RawRootMembershipProof),
@@ -391,17 +419,22 @@ export const resolveEventSettlementProofProgram = (
     };
   });
 
+export { resolveWithdrawalProofsBatchProgram } from "./event-settlement-proof.batch.js";
+
 export const serializeEventSettlementProofResolution = (
   resolution: EventSettlementProofResolution,
 ): SerializedEventSettlementProofResolution => ({
   kind: resolution.kind,
   eventId: resolution.eventId,
   headerHash: resolution.headerHash,
-  settlementOutRef: outRefLabel(resolution.settlementRefInput),
-  root: resolution.root,
-  proofCbor: resolution.proofCbor,
+  confirmedStateOutRef: outRefLabel(resolution.confirmedStateRefInput),
+  ...(resolution.kind === "deposit"
+    ? {}
+    : {
+        root: resolution.root,
+        proofCbor: resolution.proofCbor,
+        blockProof: SDK.eventBlockProofToJson(resolution.blockProof),
+        validity: resolution.validity,
+      }),
   status: resolution.status,
-  ...(resolution.kind === "withdrawal" || resolution.kind === "tx-order"
-    ? { validity: resolution.validity }
-    : {}),
 });

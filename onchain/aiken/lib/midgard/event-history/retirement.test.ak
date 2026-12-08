@@ -14,6 +14,8 @@ use cardano/transaction.{
   placeholder,
 }
 use env
+use midgard/common/mmr.{EventBlockProof}
+use midgard/common/value_data
 use midgard/event_history/admission as semantics
 use midgard/event_history/mutation.{RemovalSegment}
 use midgard/event_history/node_role.{Order, RootContent}
@@ -22,15 +24,15 @@ use midgard/event_history/order_facts.{
 }
 use midgard/event_history/ordering.{Key, Link, Root}
 use midgard/event_history/retirement.{
-  AbsorbDeposits, BatchAction, DepositRetirementItem, DirectPayout, Membership,
-  RefundInvalid, SettleWithdrawals, WithdrawalPurpose, WithdrawalRetirementItem,
+  AbsorbDeposits, BatchAction, DirectPayout, RefundInvalid, SettleWithdrawals,
+  WithdrawalBlockWitness, WithdrawalPurpose, WithdrawalRetirementItem,
 }
+use midgard/hub_oracle as hub
 use midgard/ledger_state.{
   DepositEvent, DepositInfo, WithdrawalBody, WithdrawalEvent, WithdrawalInfo,
   WithdrawalIsValid,
 }
 use midgard/reserve
-use midgard/settlement
 use midgard/state_queue
 use midgard/transition_trace
 use midgard/user_events
@@ -183,7 +185,6 @@ fn refund_output(lovelace: Int) -> Output {
 fn authority() -> retirement.Authority {
   retirement.Authority {
     state_queue_policy: retention,
-    settlement_policy: owner,
     reserve_address: address.from_script(reserve_spend_hash),
     reserve_observer: reserve_observer_hash,
   }
@@ -209,7 +210,11 @@ fn reference(
   }
 }
 
-fn frontier(end_time: Int) -> Input {
+fn frontier(
+  end_time: Int,
+  event_blocks_count: Int,
+  mmr_root: ByteArray,
+) -> Input {
   let confirmed: Data = ledger_state.ConfirmedState {
     header_hash: #"01",
     prev_header_hash: #"02",
@@ -217,6 +222,8 @@ fn frontier(end_time: Int) -> Input {
     start_time: 0,
     end_time,
     protocol_version: ledger_state.protocol_version_v1,
+    event_blocks_count,
+    mmr_root,
   }
   let root_el: linked_list.Element<Data, Data> = linked_list.Element {
     data: linked_list.Root { data: confirmed },
@@ -225,24 +232,11 @@ fn frontier(end_time: Int) -> Input {
   reference(retention, state_queue.confirmed_state_asset_name, root_el, 10)
 }
 
-fn singleton_deposit_proof(id: OutputReference) -> (ByteArray, Membership) {
-  expect DepositPayload { event } = deposit_payload_for(id)
-  let info = cbor.serialise(event.info)
-  let phas_root = mpf.insert(mpf.empty, cbor.serialise(id), info, [])
-    |> mpf.root
-  let root_hash = transition_trace.commit_counted_root(
-    transition_trace.DepositsRootDomain,
-    phas_root,
-    1,
-  )
-  (root_hash, Membership { phas_root, count: 1, proof: [] })
-}
-
 fn singleton_withdrawal_proof(
   id: OutputReference,
   target_ada: Int,
   purpose: WithdrawalPurpose,
-) -> (ByteArray, Membership) {
+) -> (ByteArray, ByteArray, Int, mpf.Proof) {
   expect WithdrawalPayload { event, .. } = withdrawal_payload_for(
     id,
     target_ada,
@@ -259,27 +253,70 @@ fn singleton_withdrawal_proof(
     phas_root,
     1,
   )
-  (root_hash, Membership { phas_root, count: 1, proof: [] })
+  (root_hash, phas_root, 1, [])
 }
 
-fn settlement_ref(
-  deposits_root: ByteArray,
-  withdrawals_root: ByteArray,
-  token: ByteArray,
-  idx: Int,
-) -> Input {
-  let roots = settlement.Datum {
-    deposits_root,
-    withdrawals_root,
+fn single_block_mmr(wd_root: ByteArray) -> (ByteArray, EventBlockProof) {
+  let root = mmr.mmr_append(
+    0,
+    mmr.mmr_empty_root,
+    wd_root,
+    env.empty_merkle_tree_root,
+    mmr.MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root },
+  )
+  (
+    root,
+    EventBlockProof {
+      withdrawals_root: wd_root,
+      forced_transactions_root: env.empty_merkle_tree_root,
+      path_bits: 0,
+      siblings: [],
+      prefix_peaks: [],
+      tail_bag: mmr.mmr_empty_root,
+    },
+  )
+}
+
+fn two_block_mmr(
+  wd_root_a: ByteArray,
+  wd_root_b: ByteArray,
+) -> (ByteArray, EventBlockProof, EventBlockProof) {
+  let leaf_a = mmr.leaf_hash(wd_root_a, env.empty_merkle_tree_root)
+  let leaf_b = mmr.leaf_hash(wd_root_b, env.empty_merkle_tree_root)
+  let r1 = mmr.mmr_append(
+    0,
+    mmr.mmr_empty_root,
+    wd_root_a,
+    env.empty_merkle_tree_root,
+    mmr.MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root },
+  )
+  let r2 = mmr.mmr_append(
+    1,
+    r1,
+    wd_root_b,
+    env.empty_merkle_tree_root,
+    mmr.MmrAppendWitness { carry_peaks: [leaf_a], tail_bag: mmr.mmr_empty_root },
+  )
+  let proof_a = EventBlockProof {
+    withdrawals_root: wd_root_a,
     forced_transactions_root: env.empty_merkle_tree_root,
-    transactions_root: env.empty_merkle_tree_root,
-    resolution_claim: None,
+    path_bits: 0,
+    siblings: [leaf_b],
+    prefix_peaks: [],
+    tail_bag: mmr.mmr_empty_root,
   }
-  reference(owner, token, roots, idx)
+  let proof_b = EventBlockProof {
+    withdrawals_root: wd_root_b,
+    forced_transactions_root: env.empty_merkle_tree_root,
+    path_bits: 1,
+    siblings: [leaf_a],
+    prefix_peaks: [],
+    tail_bag: mmr.mmr_empty_root,
+  }
+  (r2, proof_a, proof_b)
 }
 
 fn single_deposit_tx_and_action() -> (Transaction, BatchAction) {
-  let (dep_root, mem) = singleton_deposit_proof(nonce)
   let key = user_events.out_ref_to_nonce(nonce)
   let tx = Transaction {
     ..placeholder,
@@ -291,8 +328,7 @@ fn single_deposit_tx_and_action() -> (Transaction, BatchAction) {
       ),
     ],
     reference_inputs: [
-      frontier(deposit_facts_for(nonce).inclusion_time),
-      settlement_ref(dep_root, env.empty_merkle_tree_root, #"01", 11),
+      frontier(deposit_facts_for(nonce).inclusion_time, 0, mmr.mmr_empty_root),
     ],
     outputs: [
       root(None, 100_200),
@@ -316,14 +352,7 @@ fn single_deposit_tx_and_action() -> (Transaction, BatchAction) {
         removed_input_indices: [1],
       },
     ],
-    items: [
-      DepositRetirementItem {
-        settlement_reference_index: 1,
-        external_reference_index: None,
-        structural_refund_output_index: Some(2),
-        membership: mem,
-      },
-    ],
+    structural_refund_output_indices: [2],
     consolidated_reserve_output_index: 1,
   }
   (tx, action)
@@ -334,7 +363,12 @@ fn single_withdrawal_tx_and_action(
   locked_ada: Int,
   target_ada: Int,
 ) -> (Transaction, BatchAction) {
-  let (wd_root, mem) = singleton_withdrawal_proof(nonce, target_ada, purpose)
+  let (wd_root, phas_root, count, proof) = singleton_withdrawal_proof(
+    nonce,
+    target_ada,
+    purpose,
+  )
+  let (mmr_root, block_proof) = single_block_mmr(wd_root)
   let key = user_events.out_ref_to_nonce(nonce)
   let deficit_ada = when purpose is {
     DirectPayout -> target_ada - locked_ada
@@ -364,8 +398,11 @@ fn single_withdrawal_tx_and_action(
       ),
     ],
     reference_inputs: [
-      frontier(withdrawal_facts_for(nonce, target_ada).inclusion_time),
-      settlement_ref(env.empty_merkle_tree_root, wd_root, #"01", 11),
+      frontier(
+        withdrawal_facts_for(nonce, target_ada).inclusion_time,
+        1,
+        mmr_root,
+      ),
     ],
     outputs: [
       root(None, 100_200),
@@ -396,42 +433,32 @@ fn single_withdrawal_tx_and_action(
     items: [
       WithdrawalRetirementItem {
         funds_output_index: 1,
-        settlement_reference_index: 1,
+        block_index: 0,
         external_reference_index: None,
-        membership: mem,
+        proof,
         purpose,
       },
     ],
+    block_proofs: [WithdrawalBlockWitness { block_proof, phas_root, count }],
   }
   (tx, action)
 }
 
-test deposit_unlinks_only_after_frontier_and_settlement() {
+test deposit_unlinks_only_after_confirmed_horizon() {
   let (tx, action) = single_deposit_tx_and_action()
   retirement.retire(tx, params(Deposit), authority(), 0, action)
 }
 
-test absorb_deposits_consolidates_multi_block_batch_into_one_reserve_output() {
-  let (root_a, mem_a) = singleton_deposit_proof(nonce)
-  let (root_b, mem_b) = singleton_deposit_proof(nonce_b)
+test absorb_deposits_consolidates_multi_deposit_batch_into_one_reserve_output() {
   let key_a = user_events.out_ref_to_nonce(nonce)
   let key_b = user_events.out_ref_to_nonce(nonce_b)
-  // Order keys: place whichever is smaller first in the chain.
-  let
-      (
-        first_id,
-        first_key,
-        first_mem,
-        first_ref_idx,
-        second_id,
-        second_key,
-        second_mem,
-        second_ref_idx,
-      )
-    = if builtin.less_than_bytearray(key_a, key_b) {
-    (nonce, key_a, mem_a, 1, nonce_b, key_b, mem_b, 2)
+  let (first_id, first_key, second_id, second_key) = if builtin.less_than_bytearray(
+    key_a,
+    key_b,
+  ) {
+    (nonce, key_a, nonce_b, key_b)
   } else {
-    (nonce_b, key_b, mem_b, 2, nonce, key_a, mem_a, 1)
+    (nonce_b, key_b, nonce, key_a)
   }
   let tx = Transaction {
     ..placeholder,
@@ -452,9 +479,7 @@ test absorb_deposits_consolidates_multi_block_batch_into_one_reserve_output() {
       ),
     ],
     reference_inputs: [
-      frontier(deposit_facts_for(nonce).inclusion_time),
-      settlement_ref(root_a, env.empty_merkle_tree_root, #"01", 11),
-      settlement_ref(root_b, env.empty_merkle_tree_root, #"02", 12),
+      frontier(deposit_facts_for(nonce).inclusion_time, 0, mmr.mmr_empty_root),
     ],
     outputs: [
       root(None, 100_200),
@@ -481,20 +506,7 @@ test absorb_deposits_consolidates_multi_block_batch_into_one_reserve_output() {
         removed_input_indices: [1, 2],
       },
     ],
-    items: [
-      DepositRetirementItem {
-        settlement_reference_index: first_ref_idx,
-        external_reference_index: None,
-        structural_refund_output_index: Some(2),
-        membership: first_mem,
-      },
-      DepositRetirementItem {
-        settlement_reference_index: second_ref_idx,
-        external_reference_index: None,
-        structural_refund_output_index: Some(3),
-        membership: second_mem,
-      },
-    ],
+    structural_refund_output_indices: [2, 3],
     consolidated_reserve_output_index: 1,
   }
   let args_data: Data = retirement.Args { hub_reference_index: 0, action }
@@ -504,15 +516,17 @@ test absorb_deposits_consolidates_multi_block_batch_into_one_reserve_output() {
   }
 }
 
-test settlement_membership_does_not_replace_finality() fail {
+test deposit_rejects_unconfirmed_inclusion_time() fail {
   let (tx, action) = single_deposit_tx_and_action()
-  expect [_, settlement_ref_in] = tx.reference_inputs
   retirement.retire(
     Transaction {
       ..tx,
       reference_inputs: [
-        frontier(deposit_facts_for(nonce).inclusion_time - 1),
-        settlement_ref_in,
+        frontier(
+          deposit_facts_for(nonce).inclusion_time - 1,
+          0,
+          mmr.mmr_empty_root,
+        ),
       ],
     },
     params(Deposit),
@@ -547,8 +561,8 @@ test deposit_requires_structural_refund() fail {
       AbsorbDeposits {
         confirmed_reference_index,
         segments,
-        items: [item],
         consolidated_reserve_output_index,
+        ..
       }
     = action
   retirement.retire(
@@ -559,9 +573,7 @@ test deposit_requires_structural_refund() fail {
     AbsorbDeposits {
       confirmed_reference_index,
       segments,
-      items: [
-        DepositRetirementItem { ..item, structural_refund_output_index: None },
-      ],
+      structural_refund_output_indices: [-1],
       consolidated_reserve_output_index,
     },
   )
@@ -586,35 +598,60 @@ test structural_refund_can_be_topped_up() {
   )
 }
 
-test retirement_rejects_a_forged_membership_root() fail {
-  let (tx, action) = single_deposit_tx_and_action()
+test withdrawal_retirement_rejects_a_forged_membership_root() fail {
+  let (tx, action) = single_withdrawal_tx_and_action(
+    DirectPayout,
+    20_000_000,
+    20_000_000,
+  )
   expect
-      AbsorbDeposits {
+      SettleWithdrawals {
         confirmed_reference_index,
         segments,
-        items: [item],
-        consolidated_reserve_output_index,
+        items,
+        block_proofs: [witness],
       }
     = action
   retirement.retire(
     tx,
-    params(Deposit),
+    params(Withdrawal),
     authority(),
     0,
-    AbsorbDeposits {
+    SettleWithdrawals {
       confirmed_reference_index,
       segments,
-      items: [
-        DepositRetirementItem {
-          ..item,
-          membership: Membership {
-            ..item.membership,
-            phas_root: #"abababababababababababababababababababababababababababababababab",
-          },
+      items,
+      block_proofs: [
+        WithdrawalBlockWitness {
+          ..witness,
+          phas_root: #"abababababababababababababababababababababababababababababababab",
         },
       ],
-      consolidated_reserve_output_index,
     },
+  )
+}
+
+test withdrawal_retirement_rejects_forged_mmr_block_proof() fail {
+  let (tx, action) = single_withdrawal_tx_and_action(
+    DirectPayout,
+    20_000_000,
+    20_000_000,
+  )
+  retirement.retire(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        frontier(
+          withdrawal_facts_for(nonce, 20_000_000).inclusion_time,
+          1,
+          #"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+      ],
+    },
+    params(Withdrawal),
+    authority(),
+    0,
+    action,
   )
 }
 
@@ -700,7 +737,7 @@ test zero_deficit_withdrawal_rejects_reserve_observer_withdrawal() fail {
 }
 
 test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batch() {
-  let (root_a, mem_a) = singleton_withdrawal_proof(
+  let (root_a, phas_a, count_a, proof_steps_a) = singleton_withdrawal_proof(
     nonce,
     20_000_000,
     DirectPayout,
@@ -708,11 +745,12 @@ test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batc
   let invalid_purpose = RefundInvalid {
     validity: ledger_state.IncorrectWithdrawalSignature,
   }
-  let (root_b, mem_b) = singleton_withdrawal_proof(
+  let (root_b, phas_b, count_b, proof_steps_b) = singleton_withdrawal_proof(
     nonce_b,
     25_000_000,
     invalid_purpose,
   )
+  let (mmr_root, proof_a, proof_b) = two_block_mmr(root_a, root_b)
   let key_a = user_events.out_ref_to_nonce(nonce)
   let key_b = user_events.out_ref_to_nonce(nonce_b)
   let a_first = builtin.less_than_bytearray(key_a, key_b)
@@ -733,16 +771,16 @@ test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batc
       ),
       WithdrawalRetirementItem {
         funds_output_index: 1,
-        settlement_reference_index: 1,
+        block_index: 0,
         external_reference_index: None,
-        membership: mem_a,
+        proof: proof_steps_a,
         purpose: DirectPayout,
       },
       WithdrawalRetirementItem {
         funds_output_index: 2,
-        settlement_reference_index: 2,
+        block_index: 1,
         external_reference_index: None,
-        membership: mem_b,
+        proof: proof_steps_b,
         purpose: invalid_purpose,
       },
       refund_output(20_000_000),
@@ -765,16 +803,16 @@ test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batc
       ),
       WithdrawalRetirementItem {
         funds_output_index: 1,
-        settlement_reference_index: 2,
+        block_index: 1,
         external_reference_index: None,
-        membership: mem_b,
+        proof: proof_steps_b,
         purpose: invalid_purpose,
       },
       WithdrawalRetirementItem {
         funds_output_index: 2,
-        settlement_reference_index: 1,
+        block_index: 0,
         external_reference_index: None,
-        membership: mem_a,
+        proof: proof_steps_a,
         purpose: DirectPayout,
       },
       refund_output(8_000_000),
@@ -794,9 +832,11 @@ test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batc
       history_input(in2, 4),
     ],
     reference_inputs: [
-      frontier(withdrawal_facts_for(nonce, 20_000_000).inclusion_time),
-      settlement_ref(env.empty_merkle_tree_root, root_a, #"01", 11),
-      settlement_ref(env.empty_merkle_tree_root, root_b, #"02", 12),
+      frontier(
+        withdrawal_facts_for(nonce, 20_000_000).inclusion_time,
+        2,
+        mmr_root,
+      ),
     ],
     outputs: [root(None, 100_200), out1, out2],
     mint: assets.from_asset(policy, key_a, -1) |> assets.add(policy, key_b, -1),
@@ -816,23 +856,31 @@ test settle_withdrawals_mixes_valid_direct_payout_and_invalid_refund_in_one_batc
       },
     ],
     items: [item1, item2],
+    block_proofs: [
+      WithdrawalBlockWitness {
+        block_proof: proof_a,
+        phas_root: phas_a,
+        count: count_a,
+      },
+      WithdrawalBlockWitness {
+        block_proof: proof_b,
+        phas_root: phas_b,
+        count: count_b,
+      },
+    ],
   }
   retirement.retire(tx, params(Withdrawal), authority(), 0, action)
 }
 
-test claimed_outputs_match_rejects_mismatched_indices() {
-  let (_, action) = single_deposit_tx_and_action()
-  let args_data: Data = retirement.Args { hub_reference_index: 0, action }
-  and {
-    !retirement.claimed_outputs_match_data(args_data, 0, [0], [9], [2]),
-    !retirement.claimed_outputs_match_data(args_data, 0, [0], [1], []),
-    !retirement.claimed_outputs_match_data(args_data, 0, [1], [1], [2]),
-  }
-}
-
-test absorb_deposits_handles_same_block_cache_hit_zero_structural_and_multi_asset() {
-  expect DepositPayload { event: ev_a } = deposit_payload_for(nonce)
-  expect DepositPayload { event: ev_b } = deposit_payload_for(nonce_b)
+test settle_withdrawals_shares_same_block_witness_across_items() {
+  expect WithdrawalPayload { event: ev_a, .. } = withdrawal_payload_for(
+    nonce,
+    10_000_000,
+  )
+  expect WithdrawalPayload { event: ev_b, .. } = withdrawal_payload_for(
+    nonce_b,
+    12_000_000,
+  )
   let ka = cbor.serialise(nonce)
   let va = cbor.serialise(ev_a.info)
   let kb = cbor.serialise(nonce_b)
@@ -850,38 +898,59 @@ test absorb_deposits_handles_same_block_cache_hit_zero_structural_and_multi_asse
   let phas_root = mpf.insert(mpf.empty, ka, va, [])
     |> mpf.insert(kb, vb, [leaf_a])
     |> mpf.root
-  let root_hash = transition_trace.commit_counted_root(
-    transition_trace.DepositsRootDomain,
+  let wd_root = transition_trace.commit_counted_root(
+    transition_trace.WithdrawalsRootDomain,
     phas_root,
     2,
   )
-  let mem_a = Membership { phas_root, count: 2, proof: [leaf_b] }
-  let mem_b = Membership { phas_root, count: 2, proof: [leaf_a] }
-  let tok_policy = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  let tok_name = #"746f6b"
+  let (mmr_root, block_proof) = single_block_mmr(wd_root)
+  let proof_a = [leaf_b]
+  let proof_b = [leaf_a]
   let key_a = user_events.out_ref_to_nonce(nonce)
   let key_b = user_events.out_ref_to_nonce(nonce_b)
-  let facts_a = Facts { ..deposit_facts_for(nonce), structural_lovelace: 0 }
-  let facts_b = Facts { ..deposit_facts_for(nonce_b), structural_lovelace: 0 }
-  let (first_key, in1, in2, first_mem, second_mem) = if builtin.less_than_bytearray(
+  let (first_key, in1, in2, first_proof, second_proof, out1, out2) = if builtin.less_than_bytearray(
     key_a,
     key_b,
   ) {
-    let out1 = order_output(facts_a, Some(key_b), 200, 10_000_000)
-    let out2_base = order_output(facts_b, None, 200, 12_000_000)
-    let out2 = Output {
-      ..out2_base,
-      value: out2_base.value |> assets.add(tok_policy, tok_name, 42),
-    }
-    (key_a, out1, out2, mem_a, mem_b)
+    (
+      key_a,
+      order_output(
+        withdrawal_facts_for(nonce, 10_000_000),
+        Some(key_b),
+        200,
+        10_000_000,
+      ),
+      order_output(
+        withdrawal_facts_for(nonce_b, 12_000_000),
+        None,
+        200,
+        12_000_000,
+      ),
+      proof_a,
+      proof_b,
+      refund_output(10_000_000),
+      refund_output(12_000_000),
+    )
   } else {
-    let out1_base = order_output(facts_b, Some(key_a), 200, 12_000_000)
-    let out1 = Output {
-      ..out1_base,
-      value: out1_base.value |> assets.add(tok_policy, tok_name, 42),
-    }
-    let out2 = order_output(facts_a, None, 200, 10_000_000)
-    (key_b, out1, out2, mem_b, mem_a)
+    (
+      key_b,
+      order_output(
+        withdrawal_facts_for(nonce_b, 12_000_000),
+        Some(key_a),
+        200,
+        12_000_000,
+      ),
+      order_output(
+        withdrawal_facts_for(nonce, 10_000_000),
+        None,
+        200,
+        10_000_000,
+      ),
+      proof_b,
+      proof_a,
+      refund_output(12_000_000),
+      refund_output(10_000_000),
+    )
   }
   let tx = Transaction {
     ..placeholder,
@@ -891,9 +960,88 @@ test absorb_deposits_handles_same_block_cache_hit_zero_structural_and_multi_asse
       history_input(in2, 4),
     ],
     reference_inputs: [
-      frontier(facts_a.inclusion_time),
-      settlement_ref(root_hash, env.empty_merkle_tree_root, #"01", 11),
+      frontier(
+        withdrawal_facts_for(nonce, 10_000_000).inclusion_time,
+        1,
+        mmr_root,
+      ),
     ],
+    outputs: [root(None, 100_200), out1, out2],
+    mint: assets.from_asset(policy, key_a, -1) |> assets.add(policy, key_b, -1),
+    validity_range: interval.between(99_900, 100_000),
+  }
+  let action = SettleWithdrawals {
+    confirmed_reference_index: 0,
+    segments: [
+      RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1, 2],
+      },
+    ],
+    items: [
+      WithdrawalRetirementItem {
+        funds_output_index: 1,
+        block_index: 0,
+        external_reference_index: None,
+        proof: first_proof,
+        purpose: DirectPayout,
+      },
+      WithdrawalRetirementItem {
+        funds_output_index: 2,
+        block_index: 0,
+        external_reference_index: None,
+        proof: second_proof,
+        purpose: DirectPayout,
+      },
+    ],
+    block_proofs: [WithdrawalBlockWitness { block_proof, phas_root, count: 2 }],
+  }
+  retirement.retire(tx, params(Withdrawal), authority(), 0, action)
+}
+
+test claimed_outputs_match_rejects_mismatched_indices() {
+  let (_, action) = single_deposit_tx_and_action()
+  let args_data: Data = retirement.Args { hub_reference_index: 0, action }
+  and {
+    !retirement.claimed_outputs_match_data(args_data, 0, [0], [9], [2]),
+    !retirement.claimed_outputs_match_data(args_data, 0, [0], [1], []),
+    !retirement.claimed_outputs_match_data(args_data, 0, [1], [1], [2]),
+  }
+}
+
+test absorb_deposits_handles_zero_structural_and_multi_asset() {
+  let tok_policy = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tok_name = #"746f6b"
+  let key_a = user_events.out_ref_to_nonce(nonce)
+  let key_b = user_events.out_ref_to_nonce(nonce_b)
+  let facts_a = Facts { ..deposit_facts_for(nonce), structural_lovelace: 0 }
+  let facts_b = Facts { ..deposit_facts_for(nonce_b), structural_lovelace: 0 }
+  let (first_key, in1, in2) = if builtin.less_than_bytearray(key_a, key_b) {
+    let out1 = order_output(facts_a, Some(key_b), 200, 10_000_000)
+    let out2_base = order_output(facts_b, None, 200, 12_000_000)
+    let out2 = Output {
+      ..out2_base,
+      value: out2_base.value |> assets.add(tok_policy, tok_name, 42),
+    }
+    (key_a, out1, out2)
+  } else {
+    let out1_base = order_output(facts_b, Some(key_a), 200, 12_000_000)
+    let out1 = Output {
+      ..out1_base,
+      value: out1_base.value |> assets.add(tok_policy, tok_name, 42),
+    }
+    let out2 = order_output(facts_a, None, 200, 10_000_000)
+    (key_b, out1, out2)
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      history_input(root(Some(first_key), 200), 2),
+      history_input(in1, 3),
+      history_input(in2, 4),
+    ],
+    reference_inputs: [frontier(facts_a.inclusion_time, 0, mmr.mmr_empty_root)],
     outputs: [
       root(None, 100_200),
       Output {
@@ -907,7 +1055,6 @@ test absorb_deposits_handles_same_block_cache_hit_zero_structural_and_multi_asse
     mint: assets.from_asset(policy, key_a, -1) |> assets.add(policy, key_b, -1),
     validity_range: interval.between(99_900, 100_000),
   }
-  // Both items reference index 1 so item 2 exercises the same-block root cache hit.
   let action = AbsorbDeposits {
     confirmed_reference_index: 0,
     segments: [
@@ -917,40 +1064,319 @@ test absorb_deposits_handles_same_block_cache_hit_zero_structural_and_multi_asse
         removed_input_indices: [1, 2],
       },
     ],
-    items: [
-      DepositRetirementItem {
-        settlement_reference_index: 1,
-        external_reference_index: None,
-        structural_refund_output_index: None,
-        membership: first_mem,
-      },
-      DepositRetirementItem {
-        settlement_reference_index: 1,
-        external_reference_index: None,
-        structural_refund_output_index: None,
-        membership: second_mem,
-      },
-    ],
+    structural_refund_output_indices: [-1, -1],
     consolidated_reserve_output_index: 1,
   }
-  retirement.retire(tx, params(Deposit), authority(), 0, action)
+  let args_data: Data = retirement.Args { hub_reference_index: 0, action }
+  and {
+    retirement.retire(tx, params(Deposit), authority(), 0, action),
+    retirement.claimed_outputs_match_data(args_data, 0, [0], [1], []),
+  }
 }
 
-test retirement_rejects_negative_one_settlement_reference_index() fail {
-  let (tx, action) = single_deposit_tx_and_action()
+test withdrawal_retirement_rejects_negative_one_block_index() fail {
+  let (tx, action) = single_withdrawal_tx_and_action(
+    DirectPayout,
+    20_000_000,
+    20_000_000,
+  )
   expect
-      AbsorbDeposits {
+      SettleWithdrawals {
         confirmed_reference_index,
         segments,
         items: [item],
-        consolidated_reserve_output_index,
+        block_proofs,
       }
     = action
-  let bad = AbsorbDeposits {
+  let bad = SettleWithdrawals {
     confirmed_reference_index,
     segments,
-    items: [DepositRetirementItem { ..item, settlement_reference_index: -1 }],
-    consolidated_reserve_output_index,
+    items: [WithdrawalRetirementItem { ..item, block_index: -1 }],
+    block_proofs,
+  }
+  retirement.retire(tx, params(Withdrawal), authority(), 0, bad)
+}
+
+test withdrawal_retirement_rejects_out_of_bounds_block_index() fail {
+  let (tx, action) = single_withdrawal_tx_and_action(
+    DirectPayout,
+    20_000_000,
+    20_000_000,
+  )
+  expect
+      SettleWithdrawals {
+        confirmed_reference_index,
+        segments,
+        items: [item],
+        block_proofs,
+      }
+    = action
+  let bad = SettleWithdrawals {
+    confirmed_reference_index,
+    segments,
+    items: [WithdrawalRetirementItem { ..item, block_index: 1 }],
+    block_proofs,
+  }
+  retirement.retire(tx, params(Withdrawal), authority(), 0, bad)
+}
+
+test withdrawal_retirement_rejects_unconfirmed_inclusion_time() fail {
+  let (tx, action) = single_withdrawal_tx_and_action(
+    DirectPayout,
+    20_000_000,
+    20_000_000,
+  )
+  expect [confirmed_in] = tx.reference_inputs
+  let (_, phas_root, _, _) = singleton_withdrawal_proof(
+    nonce,
+    20_000_000,
+    DirectPayout,
+  )
+  let wd_root = transition_trace.commit_counted_root(
+    transition_trace.WithdrawalsRootDomain,
+    phas_root,
+    1,
+  )
+  let (mmr_root, _) = single_block_mmr(wd_root)
+  expect
+    confirmed_in.output_reference == OutputReference {
+      transaction_id: tx_id,
+      output_index: 10,
+    }
+  retirement.retire(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        frontier(
+          withdrawal_facts_for(nonce, 20_000_000).inclusion_time - 1,
+          1,
+          mmr_root,
+        ),
+      ],
+    },
+    params(Withdrawal),
+    authority(),
+    0,
+    action,
+  )
+}
+
+test deposit_rejects_non_sentinel_refund_index_when_structural_zero() fail {
+  let key = user_events.out_ref_to_nonce(nonce)
+  let facts = Facts { ..deposit_facts_for(nonce), structural_lovelace: 0 }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      history_input(root(Some(key), 200), 2),
+      history_input(order_output(facts, None, 200, 10_000_000), 3),
+    ],
+    reference_inputs: [frontier(facts.inclusion_time, 0, mmr.mmr_empty_root)],
+    outputs: [
+      root(None, 100_200),
+      Output {
+        address: authority().reserve_address,
+        value: assets.from_lovelace(10_000_000),
+        datum: NoDatum,
+        reference_script: None,
+      },
+      refund_output(2_000_000),
+    ],
+    mint: assets.from_asset(policy, key, -1),
+    validity_range: interval.between(99_900, 100_000),
+  }
+  let bad = AbsorbDeposits {
+    confirmed_reference_index: 0,
+    segments: [
+      RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+    ],
+    structural_refund_output_indices: [2],
+    consolidated_reserve_output_index: 1,
   }
   retirement.retire(tx, params(Deposit), authority(), 0, bad)
+}
+
+test settle_withdrawals_supports_multi_asset_direct_payout() {
+  let tok_policy = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tok_name = #"746f6b"
+  let target_val = [
+    Pair(#"", [Pair(#"", 15_000_000)]), Pair(tok_policy, [Pair(tok_name, 7)]),
+  ]
+  let payload = WithdrawalPayload {
+    event: WithdrawalEvent {
+      id: nonce,
+      info: WithdrawalInfo {
+        body: WithdrawalBody {
+          l2_outref: nonce,
+          l2_owner: owner,
+          l2_value: target_val,
+          l1_address: address.from_verification_key(owner),
+          l1_datum: NoDatum,
+        },
+        signature: Pair(
+          #"5555555555555555555555555555555555555555555555555555555555555555",
+          #"66666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666",
+        ),
+        validity: WithdrawalIsValid,
+      },
+    },
+    refund_address: address.from_verification_key(owner),
+    refund_datum: NoDatum,
+  }
+  expect WithdrawalPayload { event, .. } = payload
+  let phas_root = mpf.insert(
+    mpf.empty,
+    cbor.serialise(nonce),
+    cbor.serialise(event.info),
+    [],
+  )
+    |> mpf.root
+  let wd_root = transition_trace.commit_counted_root(
+    transition_trace.WithdrawalsRootDomain,
+    phas_root,
+    1,
+  )
+  let (mmr_root, block_proof) = single_block_mmr(wd_root)
+  let facts = Facts {
+    ..deposit_facts_for(nonce),
+    location: Inline { payload },
+    structural_lovelace: 0,
+  }
+  let key = user_events.out_ref_to_nonce(nonce)
+  let reserve_obs_redeemer: Data = reserve.DirectWithdrawal {
+    hub_ref_input_index: 0,
+    authorized_deficit: [
+      Pair(#"", [Pair(#"", 5_000_000)]), Pair(tok_policy, [Pair(tok_name, 7)]),
+    ],
+    reserve_output_indices: [],
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      history_input(root(Some(key), 200), 2),
+      history_input(order_output(facts, None, 200, 10_000_000), 3),
+    ],
+    reference_inputs: [frontier(facts.inclusion_time, 1, mmr_root)],
+    outputs: [
+      root(None, 100_200),
+      Output {
+        address: address.from_verification_key(owner),
+        value: assets.from_lovelace(15_000_000)
+          |> assets.add(tok_policy, tok_name, 7),
+        datum: NoDatum,
+        reference_script: None,
+      },
+    ],
+    mint: assets.from_asset(policy, key, -1),
+    withdrawals: [Pair(Script(reserve_observer_hash), 0)],
+    redeemers: [
+      Pair(Withdraw(Script(reserve_observer_hash)), reserve_obs_redeemer),
+    ],
+    validity_range: interval.between(99_900, 100_000),
+  }
+  let action = SettleWithdrawals {
+    confirmed_reference_index: 0,
+    segments: [
+      RemovalSegment {
+        predecessor_input_index: 0,
+        predecessor_output_index: 0,
+        removed_input_indices: [1],
+      },
+    ],
+    items: [
+      WithdrawalRetirementItem {
+        funds_output_index: 1,
+        block_index: 0,
+        external_reference_index: None,
+        proof: [],
+        purpose: DirectPayout,
+      },
+    ],
+    block_proofs: [WithdrawalBlockWitness { block_proof, phas_root, count: 1 }],
+  }
+  retirement.retire(tx, params(Withdrawal), authority(), 0, action)
+}
+
+test value_data_positional_readers_match_typed_hub_and_confirmed_state() {
+  let s = address.from_script
+  let hub_policy = #"c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  let typed_hub = hub.Datum {
+    registered_operators: #"a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+    active_operators: #"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    retired_operators: #"a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    scheduler: #"a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+    state_queue: retention,
+    fraud_proof_catalogue: #"a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+    fraud_proof: #"a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6",
+    deposit: policy,
+    withdrawal: #"a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8",
+    tx_order: #"a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9",
+    registered_operators_addr: s(
+      #"b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    ),
+    active_operators_addr: s(
+      #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    ),
+    retired_operators_addr: s(
+      #"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    ),
+    scheduler_addr: s(
+      #"b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3",
+    ),
+    state_queue_addr: s(retention),
+    fraud_proof_catalogue_addr: s(
+      #"b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+    ),
+    fraud_proof_addr: s(
+      #"b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6",
+    ),
+    deposit_addr: s(policy),
+    withdrawal_addr: s(
+      #"b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8",
+    ),
+    tx_order_addr: s(
+      #"b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9",
+    ),
+    reserve_addr: s(reserve_spend_hash),
+    reserve_observer: reserve_observer_hash,
+  }
+  let hub_data: Data = typed_hub
+  let hub_ref = reference(hub_policy, hub.asset_name, hub_data, 11)
+  let mmr_root = #"9999999999999999999999999999999999999999999999999999999999999999"
+  let cs_ref = frontier(123_456, 7, mmr_root)
+  let hf = value_data.hub_oracle_fields([hub_ref, cs_ref], hub_policy, 0)
+  let hf4 = value_data.drop_4x(hf, 4)
+  let hf7 = value_data.drop_4x(hf, 7)
+  let hf8 = builtin.tail_list(hf7)
+  let hf17 = value_data.drop_8x(hf8, 9)
+  let hf18 = builtin.tail_list(hf17)
+  let hf20 = builtin.tail_list(builtin.tail_list(hf18))
+  let hf21 = builtin.tail_list(hf20)
+  let dep_addr_d: Data = typed_hub.deposit_addr
+  let wd_addr_d: Data = typed_hub.withdrawal_addr
+  let res_addr_d: Data = typed_hub.reserve_addr
+  let (end_time_pair, mmr_root_pair) = value_data.confirmed_state_end_time_and_mmr_root(
+    [hub_ref, cs_ref],
+    builtin.b_data(retention),
+    1,
+  )
+  and {
+    builtin.un_b_data(builtin.head_list(hf4)) == typed_hub.state_queue,
+    builtin.un_b_data(builtin.head_list(hf7)) == typed_hub.deposit,
+    builtin.un_b_data(builtin.head_list(hf8)) == typed_hub.withdrawal,
+    builtin.equals_data(builtin.head_list(hf17), dep_addr_d),
+    builtin.equals_data(builtin.head_list(hf18), wd_addr_d),
+    builtin.equals_data(builtin.head_list(hf20), res_addr_d),
+    builtin.un_b_data(builtin.head_list(hf21)) == typed_hub.reserve_observer,
+    value_data.confirmed_state_end_time(
+      [hub_ref, cs_ref],
+      builtin.b_data(retention),
+      1,
+    ) == 123_456,
+    end_time_pair == 123_456,
+    mmr_root_pair == mmr_root,
+  }
 }

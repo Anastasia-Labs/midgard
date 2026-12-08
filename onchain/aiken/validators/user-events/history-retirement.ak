@@ -31,24 +31,21 @@ validator retirement_observer(
       hub_reference_index,
     )
     // HubOracle.Datum indices:
-    //  4: state_queue, 7: deposit, 8: withdrawal, 10: settlement,
-    // 18: deposit_addr, 19: withdrawal_addr, 22: reserve_addr, 23: reserve_observer
+    //  4: state_queue, 7: deposit, 8: withdrawal,
+    // 17: deposit_addr, 18: withdrawal_addr, 20: reserve_addr, 21: reserve_observer
     let hf4 = value_data.drop_4x(hf, 4)
     let state_queue_b_data = builtin.head_list(hf4)
     let hf7 = builtin.tail_list(builtin.tail_list(builtin.tail_list(hf4)))
     let deposit_b_data = builtin.head_list(hf7)
     let hf8 = builtin.tail_list(hf7)
     let withdrawal_b_data = builtin.head_list(hf8)
-    let settlement_b_data = builtin.head_list(
-      builtin.tail_list(builtin.tail_list(hf8)),
-    )
-    let hf18 = value_data.drop_8x(hf8, 10)
-    let deposit_addr_data = builtin.head_list(hf18)
-    let hf19 = builtin.tail_list(hf18)
-    let withdrawal_addr_data = builtin.head_list(hf19)
-    let hf22 = builtin.tail_list(builtin.tail_list(builtin.tail_list(hf19)))
-    let reserve_addr_data = builtin.head_list(hf22)
-    let reserve_observer_b_data = builtin.head_list(builtin.tail_list(hf22))
+    let hf17 = value_data.drop_8x(hf8, 9)
+    let deposit_addr_data = builtin.head_list(hf17)
+    let hf18 = builtin.tail_list(hf17)
+    let withdrawal_addr_data = builtin.head_list(hf18)
+    let hf20 = builtin.tail_list(builtin.tail_list(hf18))
+    let reserve_addr_data = builtin.head_list(hf20)
+    let reserve_observer_b_data = builtin.head_list(builtin.tail_list(hf20))
 
     let (policy_b_data, list_addr_data) = when kind is {
       Deposit -> (deposit_b_data, deposit_addr_data)
@@ -68,7 +65,6 @@ validator retirement_observer(
       retention_addr_data,
       protection_duration,
       state_queue_b_data,
-      settlement_b_data,
       reserve_addr_data,
       reserve_observer_b_data,
       hub_reference_index,

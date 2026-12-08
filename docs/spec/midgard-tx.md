@@ -990,7 +990,7 @@ is normative for how that transaction's material reaches L1.
 
 **Durable availability is L1 history plus digest addressing, not a live UTxO.**
 The order **mint** is the only on-chain reader of the material. The order's spend
-path verifies settlement `forced_transactions_root` membership and never touches
+path verifies `forced_transactions_root` membership against `ConfirmedState.mmr_root` and never touches
 a preimage; a later dispute re-carries the bytes digest-checked under this
 section. So once the mint has authenticated a field's preimage against its
 committed hash, those bytes are permanent L1 history — which is what the operator

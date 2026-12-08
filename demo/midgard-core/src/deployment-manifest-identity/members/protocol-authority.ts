@@ -167,18 +167,6 @@ export const protocolAuthorityMembers = defineDeploymentFamily("protocol", {
     validatorTitle: "operator_directory/retired_operators.mint.mint",
     familyPaths: [],
   },
-  settlementSpend: {
-    purpose: "spend",
-    reference: null,
-    validatorTitle: "settlement.spend.spend",
-    familyPaths: [],
-  },
-  settlementMint: {
-    purpose: "mint",
-    reference: { role: "settlement minting", token: "SettlementMint" },
-    validatorTitle: "settlement.mint.mint",
-    familyPaths: [],
-  },
   correctionLockSpend: {
     purpose: "spend",
     reference: {

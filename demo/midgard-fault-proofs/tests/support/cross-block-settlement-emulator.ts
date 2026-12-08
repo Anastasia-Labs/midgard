@@ -1,10 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  type Emulator,
-  type LucidEvolution,
-  toUnit,
-} from "@lucid-evolution/lucid";
+import { type Emulator, type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 
 import type { ReferenceScriptPublishingContracts } from "./emulator/reference-script-publisher.js";
@@ -13,8 +9,8 @@ import {
   publishStateQueueYieldReferenceScript,
 } from "./emulator/reference-scripts.js";
 
-/** The deployment pieces settlement reads: real state-queue, merge yield and
- * settlement scripts over the scaffold DA policy. */
+/** The deployment pieces merge reads: real state-queue and merge yield scripts
+ * over the scaffold DA policy. */
 export type QueueSettlementSubject = {
   readonly contracts: ReferenceScriptPublishingContracts;
   readonly funderLucid: LucidEvolution;
@@ -54,13 +50,6 @@ export const buildOldestQueueHeaderMerge = async (
       arm: "merge",
     })
   ).utxo;
-  const mintRef = (
-    await publishPlainReferenceScriptUtxo({
-      lucid: h.funderLucid,
-      script: h.contracts.settlement.mintingScript,
-      label: "real settlement mint",
-    })
-  ).utxo;
   const stateMintRef = (
     await publishPlainReferenceScriptUtxo({
       lucid: h.funderLucid,
@@ -75,12 +64,6 @@ export const buildOldestQueueHeaderMerge = async (
       label: "real state spend",
     })
   ).utxo;
-  const hub = (
-    await h.funderLucid.utxosAtWithUnit(
-      h.contracts.hubOracle.spendingScriptAddress,
-      toUnit(h.contracts.hubOracle.policyId, SDK.HUB_ORACLE_ASSET_NAME),
-    )
-  )[0]!;
   const correction = await Effect.runPromise(
     SDK.fetchCorrectionLockUTxOProgram(h.funderLucid, {
       correctionLockAddress: h.contracts.correctionLock.spendingScriptAddress,
@@ -107,6 +90,15 @@ export const buildOldestQueueHeaderMerge = async (
             ) as SDK.LinkedListNodeView["data"],
           },
         };
+  const firstNode = Effect.runSync(
+    SDK.getStateQueueNodeFromStateQueueDatum(firstBlockUTxO.datum),
+  );
+  const mmrAppendWitness = SDK.headerNeedsMmrEntry(
+    firstNode.header.withdrawalsRoot,
+    firstNode.header.forcedTransactionsRoot,
+  )
+    ? SDK.buildMmrAppendWitness([])
+    : null;
   const merged = await Effect.runPromise(
     Effect.either(
       SDKStateQueue.buildMergeToConfirmedStateTxProgram({
@@ -116,11 +108,10 @@ export const buildOldestQueueHeaderMerge = async (
         confirmedUTxO: pair.confirmed,
         firstBlockUTxO,
         validFrom: h.emulator.now() - 1000,
-        hubOracleRefInput: hub,
         correctionLockRefInput: correction,
         stateQueueMergeYieldRefInput: mergeRef,
+        mmrAppendWitness,
         referenceScripts: {
-          settlementMinting: mintRef,
           stateQueueMinting: stateMintRef,
           stateQueueSpending: stateSpendRef,
         },

@@ -14,7 +14,6 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type CML,
-  Data,
   paymentCredentialOf,
   toUnit,
   type UTxO,
@@ -64,20 +63,21 @@ export type LocalHistoryEventStage = {
   ): Promise<StagedLocalHistoryEvent>;
   /** The live confirmed state of the staging chain's state queue. */
   confirmedState(): Promise<LocalConfirmedState>;
+  /** The live confirmed-state root UTxO on the staging chain's state queue. */
+  confirmedUtxo(): Promise<UTxO>;
   /**
    * Commit, attest and merge one block through the protocol's own state queue
-   * so that its settlement output exists on the staging chain. Maturity is
-   * reached by advancing the emulator clock. Callers publishing later events
-   * must synchronize Date with that clock because the SDK dates admissions.
+   * so that ConfirmedState advances on the staging chain. Maturity is reached
+   * by advancing the emulator clock. Callers publishing later events must
+   * synchronize Date with that clock because the SDK dates admissions.
    */
   settle(block: VerifiableJourneyBlock): Promise<UTxO>;
   /** Commit against the current queue tail without attesting or merging. */
   commit(block: VerifiableJourneyBlock): Promise<UTxO>;
-  /** Retire an actual source leaf against its merged settlement and current frontier. */
+  /** Retire an actual source leaf against ConfirmedState and current frontier. */
   retire(
     event: StagedLocalHistoryEvent,
     settled: VerifiableJourneyBlock & { payload: SDKDa.DaPayload },
-    settlement: UTxO,
   ): Promise<{
     txHash: string;
     signedCbor: string;
@@ -261,6 +261,10 @@ export const openLocalHistoryEventStage =
             block.headerHash,
         );
       };
+      const confirmedUtxo = () =>
+        one(contracts.stateQueue.spendingScriptAddress, rootUnit);
+      const mergedMmrLeaves: SDK.MmrLeafInput[] = [];
+      const mergedMmrLeafIndexByHeader = new Map<string, number>();
       const settle = async (block: VerifiableJourneyBlock) => {
         await commit(block);
         const actor = await actorForCommit();
@@ -296,27 +300,26 @@ export const openLocalHistoryEventStage =
           throw new Error(
             "The committed block is not the oldest queued header",
           );
-        const [hub, correctionLock] = await Promise.all([
-          Effect.runPromise(
-            SDK.fetchHubOracleUTxOProgram(lucid, {
-              hubOracleAddress: contracts.hubOracle.spendingScriptAddress,
-              hubOraclePolicyId: contracts.hubOracle.policyId,
-            }),
-          ),
-          Effect.runPromise(
-            SDK.fetchCorrectionLockUTxOProgram(lucid, {
-              correctionLockAddress:
-                contracts.correctionLock.spendingScriptAddress,
-              hubOraclePolicyId: contracts.hubOracle.policyId,
-            }),
-          ),
-        ]);
+        const correctionLock = await Effect.runPromise(
+          SDK.fetchCorrectionLockUTxOProgram(lucid, {
+            correctionLockAddress:
+              contracts.correctionLock.spendingScriptAddress,
+            hubOraclePolicyId: contracts.hubOracle.policyId,
+          }),
+        );
         const funding = (await lucid.utxosAt(address)).filter(
           isOrdinaryFunding,
         );
         if (funding.length === 0)
-          throw new Error("Settlement has no ordinary funding input");
+          throw new Error("Merge has no ordinary funding input");
         lucid.overrideUTxOs(funding);
+        const needsMmr = SDK.headerNeedsMmrEntry(
+          block.header.withdrawalsRoot,
+          block.header.forcedTransactionsRoot,
+        );
+        const mmrAppendWitness = needsMmr
+          ? SDK.buildMmrAppendWitness(mergedMmrLeaves)
+          : null;
         const merged = await Effect.runPromise(
           SDKStateQueue.buildMergeToConfirmedStateTxProgram({
             lucid,
@@ -326,124 +329,105 @@ export const openLocalHistoryEventStage =
             firstBlockUTxO: queue.link,
             validFrom,
             presetWalletInputs: funding,
-            hubOracleRefInput: hub.utxo,
             correctionLockRefInput: correctionLock,
             stateQueueMergeYieldRefInput: reference("stateQueueMergeWithdraw"),
+            mmrAppendWitness,
             referenceScripts: {
               stateQueueSpending: reference("stateQueueSpend"),
               stateQueueMinting: reference("stateQueueMint"),
-              settlementMinting: reference("settlementMint"),
             },
           }),
         ).finally(() => lucid.clearUTxOOverride());
         const signed = await merged.tx.sign.withWallet().complete();
         await lucid.awaitTx(await signed.submit(), 200);
-        const settlement = await one(
-          contracts.settlement.spendingScriptAddress,
-          contracts.settlement.policyId + block.headerHash,
-        );
-        const datum = Data.from(
-          settlement.datum!,
-          SDKStateQueue.SettlementDatum,
-        );
-        if (
-          datum.deposits_root !== block.header.depositsRoot ||
-          datum.withdrawals_root !== block.header.withdrawalsRoot
-        )
-          throw new Error(
-            "Settlement does not preserve the retained event roots",
+        if (needsMmr) {
+          mergedMmrLeafIndexByHeader.set(
+            block.headerHash,
+            mergedMmrLeaves.length,
           );
-        return settlement;
+          mergedMmrLeaves.push({
+            withdrawalsRoot: block.header.withdrawalsRoot,
+            forcedTransactionsRoot: block.header.forcedTransactionsRoot,
+          });
+        }
+        return confirmedUtxo();
       };
       const retire: LocalHistoryEventStage["retire"] = async (
         event,
         settled,
-        settlement,
       ) => {
         const order = event.order;
-        const deposit = order.kind === "Deposit";
-        const entries = deposit
-          ? settled.payload.block_body.deposits
-          : settled.payload.block_body.withdrawals;
-        const key = deposit
-          ? SDKFraudProof.committedDepositKeyBytes(order.event.id)
-          : SDKFraudProof.committedWithdrawalKeyBytes(order.event.id);
-        const captured = captureStagedHistoryEvent(event);
-        const value = canonical(
-          plutusConstrFieldCbor(captured.openingCbor, [0, 0, 1]),
-        );
-        const entry = entries.find(([candidate]) => candidate === key);
-        if (entry?.[1] !== value)
-          throw new Error(
-            "Retirement source does not contain the exact admitted event",
-          );
-        const tree = await buildCountedRoot(
-          deposit ? SDK.ROOT_DOMAINS.deposits : SDK.ROOT_DOMAINS.withdrawals,
-          entries.map(([key, value]) => ({
-            key: Buffer.from(key, "hex"),
-            value: Buffer.from(value, "hex"),
-          })),
-        );
-        const root = deposit
-          ? settled.header.depositsRoot
-          : settled.header.withdrawalsRoot;
-        if (
-          tree.root !== root ||
-          settlement.assets[
-            contracts.settlement.policyId + settled.headerHash
-          ] !== 1n
-        )
-          throw new Error(
-            "Retirement source differs from its actual settlement",
-          );
-        const proof = await keyValuePhasProof(
-          { ...tree, root: tree.phasRoot },
-          Buffer.from(key, "hex"),
-          Buffer.from(value, "hex"),
-        );
+        const confirmedRefInput = await confirmedUtxo();
         const funding = (await lucid.utxosAt(address)).filter(
           isOrdinaryFunding,
         );
         if (funding[0] === undefined)
           throw new Error("Retirement has no ordinary funding input");
         lucid.overrideUTxOs(funding);
-        const name = deposit ? "deposit" : "withdrawal";
-        const reserveRefs = deposit
-          ? {}
-          : {
+        const name = order.kind === "Deposit" ? "deposit" : "withdrawal";
+        const common = {
+          feeInput: funding[0],
+          confirmedRefInput,
+          nowMs: chain.now(),
+        };
+        const baseRefs = {
+          historyList: reference(`${name}Spend`),
+          historyRetirement: reference(`${name}HistoryRetirementWithdraw`),
+        };
+        let buildTx;
+        if (order.kind === "Deposit") {
+          buildTx = SDKUsers.buildAbsorbConfirmedDepositToReserveTxProgram(
+            lucid,
+            contracts,
+            { ...common, deposit: order, referenceScripts: baseRefs },
+          ).pipe(Effect.map((b) => b.tx));
+        } else {
+          const entries = settled.payload.block_body.withdrawals;
+          const key = SDKFraudProof.committedWithdrawalKeyBytes(order.event.id);
+          const value = canonical(
+            plutusConstrFieldCbor(
+              captureStagedHistoryEvent(event).openingCbor,
+              [0, 0, 1],
+            ),
+          );
+          if (entries.find(([c]) => c === key)?.[1] !== value)
+            throw new Error(
+              "Retirement source does not contain the exact admitted event",
+            );
+          const tree = await buildCountedRoot(
+            SDK.ROOT_DOMAINS.withdrawals,
+            entries.map(([k, v]) => ({
+              key: Buffer.from(k, "hex"),
+              value: Buffer.from(v, "hex"),
+            })),
+          );
+          const leafIndex = mergedMmrLeafIndexByHeader.get(settled.headerHash);
+          if (
+            tree.root !== settled.header.withdrawalsRoot ||
+            leafIndex === undefined
+          )
+            throw new Error("Retirement source differs from merged MMR state");
+          const proof = await keyValuePhasProof(
+            { ...tree, root: tree.phasRoot },
+            Buffer.from(key, "hex"),
+            Buffer.from(value, "hex"),
+          );
+          buildTx = SDKUsers.buildSettleWithdrawalTxProgram(lucid, contracts, {
+            ...common,
+            withdrawal: order,
+            blockProof: SDK.buildEventBlockProof(mergedMmrLeaves, leafIndex),
+            membershipProof: {
+              phas_root: tree.phasRoot,
+              count: tree.count,
+              proof,
+            },
+            referenceScripts: {
+              ...baseRefs,
               reserveSpending: reference("reserveSpend"),
               reserveObserver: reference("reserveWithdraw"),
-            };
-        const config = {
-          feeInput: funding[0],
-          settlementRefInput: settlement,
-          membershipProof: {
-            key,
-            value,
-            domain: tree.domain,
-            root: tree.root,
-            phas_root: tree.phasRoot,
-            count: tree.count,
-            proof,
-          },
-          nowMs: chain.now(),
-          referenceScripts: {
-            historyList: reference(`${name}Spend`),
-            historyRetirement: reference(`${name}HistoryRetirementWithdraw`),
-            ...reserveRefs,
-          },
-        };
-        const buildTx =
-          order.kind === "Deposit"
-            ? SDKUsers.buildAbsorbConfirmedDepositToReserveTxProgram(
-                lucid,
-                contracts,
-                { ...config, deposit: order },
-              ).pipe(Effect.map((b) => b.tx))
-            : SDKUsers.buildSettleWithdrawalTxProgram(lucid, contracts, {
-                ...config,
-                withdrawal: order,
-              }).pipe(Effect.map((b) => b.tx));
+            },
+          }).pipe(Effect.map((b) => b.tx));
+        }
         const tx = await Effect.runPromise(buildTx).finally(() =>
           lucid.clearUTxOOverride(),
         );
@@ -468,6 +452,7 @@ export const openLocalHistoryEventStage =
         rawAuthority: recorder.authority,
         recorded: recorder.rows,
         confirmedState,
+        confirmedUtxo,
         commit,
         settle,
         retire,

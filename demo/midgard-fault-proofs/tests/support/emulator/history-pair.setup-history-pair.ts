@@ -134,7 +134,6 @@ export const setupHistoryPair = async ({
     deposit: applied[0]!.policyId,
     withdrawal: applied[1]!.policyId,
     tx_order: hubPolicy,
-    settlement: hubPolicy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -145,7 +144,6 @@ export const setupHistoryPair = async ({
     deposit_addr: Effect.runSync(addressDataFromBech32(applied[0]!.address)),
     withdrawal_addr: Effect.runSync(addressDataFromBech32(applied[1]!.address)),
     tx_order_addr: addr,
-    settlement_addr: addr,
     reserve_addr: addr,
     reserve_observer: hubPolicy,
   };

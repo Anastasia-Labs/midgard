@@ -38,10 +38,11 @@ flowchart LR
 ## Deposits
 
 <InvariantBox>
-  The reserve is on Cardano L1. Absorption requires a settled deposit event and
-  its authenticated settlement proof. Local projection is provisional: the
-  output remains hidden from spendable queries until confirmation assigns its
-  block header, and recovery can invalidate the matching assignment.
+  The reserve is on Cardano L1. Absorption requires only that the deposit's
+  `inclusion_time <= ConfirmedState.end_time` against the canonical state-queue
+  root UTxO (zero per-deposit Merkle proof). Local projection is provisional:
+  the output remains hidden from spendable queries until confirmation assigns
+  its block header, and recovery can invalidate the matching assignment.
 </InvariantBox>
 
 | Command                               | Effect                                                                                                                  |
@@ -49,7 +50,7 @@ flowchart LR
 | `midgard-user deposit`                | The user's own tool: builds, records and submits the L1 deposit transaction. Funds move to the deposit validator.       |
 | `midgard-user status`                 | The user's own tool, read-only: reports a recorded deposit or withdrawal's transactions and their L1 status by tx hash. |
 | `reconcile deposit-projected`         | Read-only: inspects visibility and projection. The running node projects due deposits; there is no CLI repair.          |
-| `absorb-confirmed-deposit-to-reserve` | Moves a settled deposit's funds into the L1 protocol reserve using its settlement proof.                                |
+| `absorb-confirmed-deposit-to-reserve` | Moves a confirmed deposit's funds into the L1 protocol reserve once `inclusion_time <= ConfirmedState.end_time`.        |
 
 Submission, due-time projection, confirmed-header assignment and settlement are
 separate milestones. Inspect inclusion time and the projected header when a
@@ -85,7 +86,8 @@ see [background fibers](/docs/operators/node/background-fibers). The
 Maturity: <StatePill state="demo" />
 
 The public `mg-node` HTTP API exposes both deposit and withdrawal status (including on-demand
-counted-MPF membership proofs for permissionless `midgard-user claim-payout`). See the
+counted-MPF + `ConfirmedState` MMR membership proofs on `/withdrawal-status` for permissionless
+`midgard-user claim-payout`). See the
 [CLI Reference](/docs/operators/node/cli-reference) and
 [Server HTTP API](/docs/operators/node/server-http-api).
 

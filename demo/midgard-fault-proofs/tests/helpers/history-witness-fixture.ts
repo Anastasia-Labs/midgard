@@ -27,7 +27,6 @@ export const historyWitnessFixture = async (
     deposit: policy,
     withdrawal: policy,
     tx_order: policy,
-    settlement: policy,
     registered_operators_addr: addr,
     active_operators_addr: addr,
     retired_operators_addr: addr,
@@ -38,7 +37,6 @@ export const historyWitnessFixture = async (
     deposit_addr: addr,
     withdrawal_addr: addr,
     tx_order_addr: addr,
-    settlement_addr: addr,
     reserve_addr: addr,
     reserve_observer: policy,
   };

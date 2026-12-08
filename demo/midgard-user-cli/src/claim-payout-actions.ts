@@ -15,16 +15,11 @@ import {
 import { Effect } from "effect";
 
 import { type InvalidWithdrawalValidity } from "./claim-payout-files.js";
-import {
-  type ClaimProofSources,
-  findSettlementUtxoByHeaderHash,
-  resolveDepositProof,
-  verifyAndBuildMembershipProof,
-} from "./claim-payout-proof.js";
 import { type PayoutDeployment } from "./manifest.js";
 import { refuse } from "./options.js";
 
 const MAX_ABSORB_STEPS = 8;
+const MAX_ABSORB_DEPOSITS_PER_BATCH = 16;
 const MAX_CONSOLIDATION_STEPS = 8;
 
 export const assetsToStrings = (
@@ -111,7 +106,8 @@ export const ensureReserveReadyForDeficit = async (input: {
   readonly deficit: Assets;
   readonly coinsPerUtxoByte: bigint;
   readonly now: () => number;
-  readonly sources: ClaimProofSources;
+  readonly confirmedRefInput: UTxO;
+  readonly confirmedStateEndTime: bigint;
   readonly refs: ClaimReferenceScriptSets;
 }): Promise<
   Readonly<{
@@ -127,7 +123,8 @@ export const ensureReserveReadyForDeficit = async (input: {
     deficit,
     coinsPerUtxoByte,
     now,
-    sources,
+    confirmedRefInput,
+    confirmedStateEndTime,
     refs,
   } = input;
   const absorbedDepositTxHashes: string[] = [];
@@ -164,56 +161,57 @@ export const ensureReserveReadyForDeficit = async (input: {
         inlineLimitBytes: depositHistory.recipe.inlineLimitBytes,
       }),
     );
-    let absorbedOne = false;
+    const remaining: Record<string, bigint> = Object.fromEntries(
+      Object.entries(missing).filter(([, qty]) => qty > 0n),
+    );
+    const selectedDeposits: SDKUsers.DepositUTxO[] = [];
     for (const deposit of depositOrders) {
-      const contributes = Object.entries(missing).some(
-        ([unit, qty]) => qty > 0n && (deposit.originalAssets[unit] ?? 0n) > 0n,
-      );
+      if (selectedDeposits.length >= MAX_ABSORB_DEPOSITS_PER_BATCH) break;
+      if (deposit.facts.inclusion_time > confirmedStateEndTime) continue;
+      let contributes = false;
+      for (const [unit, need] of Object.entries(remaining)) {
+        if (need <= 0n) continue;
+        const avail = deposit.originalAssets[unit] ?? 0n;
+        if (avail > 0n) {
+          contributes = true;
+          remaining[unit] = avail >= need ? 0n : need - avail;
+        }
+      }
       if (!contributes) continue;
-      const depEventId = deposit.idCbor.toString("hex");
-      const depResolved = await resolveDepositProof(depEventId, sources);
-      if (!depResolved) continue;
-      const depSettlement = await findSettlementUtxoByHeaderHash(
-        lucid,
-        deployment.settlement,
-        depResolved.proof.headerHash,
+      selectedDeposits.push(deposit);
+      if (Object.values(remaining).every((need) => need <= 0n)) break;
+    }
+    if (selectedDeposits.length === 0) {
+      return refuse(
+        `Reserve lacks required withdrawal assets (${JSON.stringify(assetsToStrings(missing))}) and no confirmed contributing deposit (inclusion_time <= ConfirmedState.end_time) was found to absorb.`,
       );
-      if (!depSettlement) continue;
-      const depMembership = await verifyAndBuildMembershipProof({
-        domain: "DepositsRootDomain",
-        expectedRootHex: depSettlement.datum.deposits_root,
-        keyCborHex: depEventId,
-        valueCborHex: deposit.infoCbor.toString("hex"),
-        phasRoot: depResolved.proof.phasRoot,
-        count: depResolved.proof.count,
-        proof: depResolved.proof.proof,
-        sourceLabel: depResolved.label,
-      });
-      const builtAbsorb = await Effect.runPromise(
-        SDKUsers.buildAbsorbConfirmedDepositToReserveTxProgram(
-          lucid,
-          contracts,
-          {
-            deposit,
-            settlementRefInput: depSettlement.utxo,
-            membershipProof: depMembership,
+    }
+    let builtAbsorb:
+      | SDKUsers.BuiltReservePayoutTx<SDKUsers.AbsorbDepositsBatchLayout>
+      | undefined;
+    let absorbSize = selectedDeposits.length;
+    for (;;) {
+      const attempt = await Effect.runPromise(
+        Effect.either(
+          SDKUsers.buildAbsorbDepositsBatchTxProgram(lucid, contracts, {
+            deposits: selectedDeposits.slice(0, absorbSize),
+            confirmedRefInput,
             nowMs: now(),
             referenceScripts: refs.depositRefs,
-          },
+          }),
         ),
       );
-      const signedAbsorb = await builtAbsorb.tx.sign.withWallet().complete();
-      const absorbHash = await signedAbsorb.submit();
-      await lucid.awaitTx(absorbHash);
-      absorbedDepositTxHashes.push(absorbHash);
-      absorbedOne = true;
-      break;
+      if (attempt._tag === "Right") {
+        builtAbsorb = attempt.right;
+        break;
+      }
+      if (absorbSize <= 1) throw attempt.left;
+      absorbSize = Math.max(1, Math.floor(absorbSize / 2));
     }
-    if (!absorbedOne) {
-      return refuse(
-        `Reserve lacks required withdrawal assets (${JSON.stringify(assetsToStrings(missing))}) and no finalized contributing deposit could be absorbed from the provided proof source.`,
-      );
-    }
+    const signedAbsorb = await builtAbsorb.tx.sign.withWallet().complete();
+    const absorbHash = await signedAbsorb.submit();
+    await lucid.awaitTx(absorbHash);
+    absorbedDepositTxHashes.push(absorbHash);
     state = await readReserveSelection();
   }
 
@@ -289,7 +287,8 @@ export const submitWithdrawalSettlementTx = async (input: {
   readonly lucid: LucidEvolution;
   readonly contracts: SDKCore.MidgardValidators;
   readonly withdrawal: SDKUsers.WithdrawalUTxO;
-  readonly settlementRefInput: UTxO;
+  readonly confirmedRefInput: UTxO;
+  readonly blockProof: SDKCore.EventBlockProof;
   readonly membershipProof: SDKCore.RawRootMembershipProof;
   readonly nowMs: number;
   readonly validityOverride?: InvalidWithdrawalValidity;
@@ -302,7 +301,8 @@ export const submitWithdrawalSettlementTx = async (input: {
           input.contracts,
           {
             withdrawal: input.withdrawal,
-            settlementRefInput: input.settlementRefInput,
+            confirmedRefInput: input.confirmedRefInput,
+            blockProof: input.blockProof,
             membershipProof: input.membershipProof,
             nowMs: input.nowMs,
             validityOverride: input.validityOverride,
@@ -311,7 +311,8 @@ export const submitWithdrawalSettlementTx = async (input: {
         )
       : SDKUsers.buildSettleWithdrawalTxProgram(input.lucid, input.contracts, {
           withdrawal: input.withdrawal,
-          settlementRefInput: input.settlementRefInput,
+          confirmedRefInput: input.confirmedRefInput,
+          blockProof: input.blockProof,
           membershipProof: input.membershipProof,
           nowMs: input.nowMs,
           referenceScripts: input.withdrawalRefs,

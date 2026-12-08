@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS landed_blocks (
   utxos_root BLOB NOT NULL,
   deposits_root BLOB NOT NULL DEFAULT X'',
   withdrawals_root BLOB NOT NULL DEFAULT X'',
+  forced_transactions_root BLOB NOT NULL DEFAULT X'',
   start_time_ms INTEGER NOT NULL,
   end_time_ms INTEGER NOT NULL,
   block_time_ms INTEGER NOT NULL,
@@ -147,6 +148,11 @@ export const ensureProjectionSchemaUpgrades = (db: DatabaseSync): void => {
   if (!landedCols.has("withdrawals_root")) {
     db.exec(
       "ALTER TABLE landed_blocks ADD COLUMN withdrawals_root BLOB NOT NULL DEFAULT X''",
+    );
+  }
+  if (!landedCols.has("forced_transactions_root")) {
+    db.exec(
+      "ALTER TABLE landed_blocks ADD COLUMN forced_transactions_root BLOB NOT NULL DEFAULT X''",
     );
   }
   const depositCols = columnsOf("block_deposits");

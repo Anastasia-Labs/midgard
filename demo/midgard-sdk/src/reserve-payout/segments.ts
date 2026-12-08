@@ -5,6 +5,7 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
+  type Assets,
   Constr,
   Data,
   type LucidEvolution,
@@ -12,12 +13,9 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { getLinkedListNodeViewFromUTxO } from "../linked-list.js";
+import { type ConfirmedState } from "../ledger-state.js";
 import { HISTORY_RETIREMENT_VALIDITY_RANGE_MS } from "../reserve-payout.address-data-to-bech32.js";
-import {
-  getConfirmedStateFromStateQueueDatum,
-  STATE_QUEUE_ROOT_ASSET_NAME,
-} from "../state-queue.js";
+import { fetchConfirmedStateUTxOProgram } from "../state-queue.js";
 import {
   EVENT_HISTORY_MAX_PROTECTION_TIME,
   type EventHistoryNode,
@@ -40,7 +38,6 @@ import * as SDK from "./primitives.js";
 export type PreparedRemovalItem<TRequest> = {
   readonly request: TRequest;
   readonly event: SDK.DepositUTxO | SDK.WithdrawalUTxO;
-  readonly settlement: UTxO;
   readonly retainedRef: UTxO | undefined;
 };
 
@@ -56,9 +53,9 @@ export type PreparedRemovalSegment<TRequest> = {
 export type PreparedRetirementBatch<TRequest> = {
   readonly history: EventHistoryContracts;
   readonly confirmed: UTxO;
+  readonly confirmedState: ConfirmedState;
   readonly segments: readonly PreparedRemovalSegment<TRequest>[];
   readonly orderedItems: readonly PreparedRemovalItem<TRequest>[];
-  readonly uniqueSettlementRefs: readonly UTxO[];
   readonly uniqueExternalRefs: readonly UTxO[];
   readonly validFrom: number;
   readonly validTo: number;
@@ -69,11 +66,7 @@ export type PreparedRetirementBatch<TRequest> = {
  * minimal maximal-contiguous-run `RemovalSegment`s, validates confirmation &
  * protection windows, and prepares updated predecessor inline datums.
  */
-export const prepareHistoryRetirementBatch = async <
-  TRequest extends {
-    readonly settlementRefInput: UTxO;
-  },
->(
+export const prepareHistoryRetirementBatch = async <TRequest>(
   lucid: LucidEvolution,
   contracts: SDK.MidgardValidators,
   kind: "Deposit" | "Withdrawal",
@@ -116,76 +109,35 @@ export const prepareHistoryRetirementBatch = async <
       .map((entry) => [entry.key!, entry]),
   );
 
-  // Only fetch retention UTxOs if at least one requested order uses External carriage.
-  const needsRetention = requests.some((request) => {
-    const anchor = anchorByKey.get(getEvent(request).assetName);
-    return (
-      anchor !== undefined &&
-      anchor.node.payload !== "RootContent" &&
-      "Order" in anchor.node.payload &&
-      "External" in anchor.node.payload.Order.facts.location
-    );
-  });
+  // Only withdrawals read External payloads on-chain; Tier 1 zero-MPF
+  // AbsorbDeposits never opens deposit payloads or references retention UTxOs.
+  const needsRetention =
+    kind === "Withdrawal" &&
+    requests.some((request) => {
+      const anchor = anchorByKey.get(getEvent(request).assetName);
+      return (
+        anchor !== undefined &&
+        anchor.node.payload !== "RootContent" &&
+        "Order" in anchor.node.payload &&
+        "External" in anchor.node.payload.Order.facts.location
+      );
+    });
   const retained = needsRetention
     ? await lucid.utxosAt(deployment.retentionAddress)
     : [];
 
-  const confirmedUnit =
-    contracts.stateQueue.policyId + STATE_QUEUE_ROOT_ASSET_NAME;
-  const confirmedCandidates =
-    options.confirmedRefInput === undefined
-      ? await lucid.utxosAtWithUnit(
-          contracts.stateQueue.spendingScriptAddress,
-          confirmedUnit,
-        )
-      : await lucid.utxosByOutRef([options.confirmedRefInput]);
-  if (
-    confirmedCandidates.length !== 1 ||
-    confirmedCandidates[0]!.assets[confirmedUnit] !== 1n ||
-    confirmedCandidates[0]!.address !==
-      contracts.stateQueue.spendingScriptAddress ||
-    confirmedCandidates[0]!.datum == null
-  ) {
-    throw new Error("Missing authenticated confirmed-state reference");
-  }
-  const confirmedNode = await Effect.runPromise(
-    getLinkedListNodeViewFromUTxO(confirmedCandidates[0]!),
+  const confirmedResult = await Effect.runPromise(
+    fetchConfirmedStateUTxOProgram(
+      lucid,
+      {
+        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+        stateQueuePolicyId: contracts.stateQueue.policyId,
+      },
+      options.confirmedRefInput,
+    ),
   );
-  const confirmedState = await Effect.runPromise(
-    getConfirmedStateFromStateQueueDatum(confirmedNode),
-  );
-
-  // Batch-fetch all unique settlement references in one RPC and authenticate each once.
-  const uniqueSettlementRequests = new Map<string, UTxO>();
-  for (const request of requests) {
-    const refKey = outRefLabel(request.settlementRefInput);
-    if (!uniqueSettlementRequests.has(refKey)) {
-      uniqueSettlementRequests.set(refKey, request.settlementRefInput);
-    }
-  }
-  const fetchedSettlements = await lucid.utxosByOutRef([
-    ...uniqueSettlementRequests.values(),
-  ]);
-  const settlementByKey = new Map<string, UTxO>();
-  for (const found of fetchedSettlements) {
-    const refKey = outRefLabel(found);
-    if (!uniqueSettlementRequests.has(refKey)) continue;
-    if (
-      found.datum == null ||
-      found.address !== contracts.settlement.spendingScriptAddress ||
-      Object.entries(found.assets).filter(
-        ([unit, quantity]) =>
-          unit.startsWith(contracts.settlement.policyId) && quantity === 1n,
-      ).length !== 1
-    ) {
-      throw new Error("Missing current authenticated settlement reference");
-    }
-    Data.from(found.datum, SDK.SettlementDatum);
-    settlementByKey.set(refKey, found);
-  }
-  if (settlementByKey.size !== uniqueSettlementRequests.size) {
-    throw new Error("Missing current authenticated settlement reference");
-  }
+  const confirmedUtxo = confirmedResult.utxo.utxo;
+  const confirmedState = confirmedResult.state;
 
   const resolvedByKey = new Map<
     string,
@@ -207,46 +159,92 @@ export const prepareHistoryRetirementBatch = async <
       );
     }
     const anchor = anchorByKey.get(requested.assetName);
-    if (anchor === undefined) {
+    if (
+      anchor === undefined ||
+      anchor.node.payload === "RootContent" ||
+      !("Order" in anchor.node.payload)
+    ) {
       throw new Error("Event is no longer an authenticated live Order");
     }
-    const presence = openHistoryOrder(anchor, deployment, retained);
-    const event = historyEventFromPresence(presence, deployment);
-    if (
-      event.kind !== requested.kind ||
-      aikenSerialisedPlutusDataCborPreservingMapOrder(
-        plutusConstrFieldCbor(event.utxo.datum!, [3, 0]),
-      ) !==
+
+    let event: SDK.DepositUTxO | SDK.WithdrawalUTxO;
+    let retainedRef: UTxO | undefined;
+    if (kind === "Deposit") {
+      // Zero-MPF AbsorbDeposits only depends on `anchor.utxo` and `facts`
+      // (`inclusion_time`, `structural_lovelace`, `structural_refund_key`).
+      const liveFacts = anchor.node.payload.Order.facts;
+      const nftUnit = deployment.policyId + requested.assetName;
+      const liveOriginalAssets: Assets = {};
+      for (const [unit, qty] of Object.entries(anchor.utxo.assets)) {
+        if (unit === nftUnit) continue;
+        if (unit === "lovelace") {
+          const net = qty - liveFacts.structural_lovelace;
+          if (net < 0n) {
+            throw new Error(
+              "Deposit order lovelace is below declared structural_lovelace",
+            );
+          }
+          if (net > 0n) liveOriginalAssets.lovelace = net;
+        } else if (qty > 0n) {
+          liveOriginalAssets[unit] = qty;
+        }
+      }
+      if (
         aikenSerialisedPlutusDataCborPreservingMapOrder(
-          plutusConstrFieldCbor(requested.utxo.datum!, [3, 0]),
-        ) ||
-      event.history.payloadCbor !== requested.history.payloadCbor ||
-      !assetsEqual(event.originalAssets, requested.originalAssets)
-    ) {
-      throw new Error(
-        "Authenticated event immutable facts or original Value changed",
-      );
+          plutusConstrFieldCbor(anchor.utxo.datum!, [3, 0]),
+        ) !==
+          aikenSerialisedPlutusDataCborPreservingMapOrder(
+            plutusConstrFieldCbor(requested.utxo.datum!, [3, 0]),
+          ) ||
+        !assetsEqual(liveOriginalAssets, requested.originalAssets)
+      ) {
+        throw new Error(
+          "Authenticated event immutable facts or original Value changed",
+        );
+      }
+      event = {
+        ...(requested as SDK.DepositUTxO),
+        utxo: anchor.utxo,
+        facts: liveFacts,
+        originalAssets: liveOriginalAssets,
+      };
+      retainedRef = undefined;
+    } else {
+      const presence = openHistoryOrder(anchor, deployment, retained);
+      event = historyEventFromPresence(presence, deployment);
+      if (
+        event.kind !== requested.kind ||
+        aikenSerialisedPlutusDataCborPreservingMapOrder(
+          plutusConstrFieldCbor(event.utxo.datum!, [3, 0]),
+        ) !==
+          aikenSerialisedPlutusDataCborPreservingMapOrder(
+            plutusConstrFieldCbor(requested.utxo.datum!, [3, 0]),
+          ) ||
+        event.history.payloadCbor !== requested.history.payloadCbor ||
+        !assetsEqual(event.originalAssets, requested.originalAssets)
+      ) {
+        throw new Error(
+          "Authenticated event immutable facts or original Value changed",
+        );
+      }
+      retainedRef = presence.retainedDataUtxo;
     }
+
     if (
       event.facts.inclusion_time <= 0n ||
-      event.facts.inclusion_time > confirmedState.data.endTime
+      event.facts.inclusion_time > confirmedState.endTime
     ) {
       throw new Error("Event eligibility interval is not confirmed");
     }
-
-    const settlement = settlementByKey.get(
-      outRefLabel(request.settlementRefInput),
-    )!;
 
     resolvedByKey.set(requested.assetName, {
       item: {
         request,
         event,
-        settlement,
-        retainedRef: presence.retainedDataUtxo,
+        retainedRef,
       },
-      protectedUntil: presence.anchor.node.protected_until,
-      next: presence.anchor.node.next,
+      protectedUntil: anchor.node.protected_until,
+      next: anchor.node.next,
     });
   }
 
@@ -379,10 +377,10 @@ export const prepareHistoryRetirementBatch = async <
 
   return {
     history,
-    confirmed: confirmedCandidates[0]!,
+    confirmed: confirmedUtxo,
+    confirmedState,
     segments,
     orderedItems,
-    uniqueSettlementRefs: [...settlementByKey.values()],
     uniqueExternalRefs: [...externalByKey.values()],
     validFrom,
     validTo,

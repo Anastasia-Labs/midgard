@@ -290,6 +290,8 @@ fn root_input(output_index: Int, link: Option<ByteArray>) -> Input {
         start_time: 0,
         end_time: 1_000,
         protocol_version: protocol_version_v1,
+        event_blocks_count: 0,
+        mmr_root: empty_root,
       },
     ),
     link,

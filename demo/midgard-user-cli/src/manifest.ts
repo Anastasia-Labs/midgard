@@ -140,7 +140,6 @@ export type PayoutDeployment = UserDeployment & {
   readonly fraudProofCatalogue: AuthenticatedValidator;
   readonly fraudProof: AuthenticatedValidator;
   readonly txOrder: AuthenticatedValidator;
-  readonly settlement: AuthenticatedValidator;
   readonly reserve: SpendingValidator & WithdrawalValidator;
   readonly referenceScriptOutRefs: Readonly<{
     depositSpending?: OutRef;
@@ -200,7 +199,6 @@ export const loadPayoutDeployment = async (
     );
     const fraudProof = loadAuth("fraudProofSpend", "fraudProofMint");
     const txOrder = loadAuth("txOrderSpend", "txOrderMint");
-    const settlement = loadAuth("settlementSpend", "settlementMint");
     const reserve: SpendingValidator & WithdrawalValidator = {
       ...spendingValidatorFromManifest(
         verified.network,
@@ -255,7 +253,6 @@ export const loadPayoutDeployment = async (
       fraudProofCatalogue,
       fraudProof,
       txOrder,
-      settlement,
       reserve,
       referenceScriptOutRefs: {
         ...(depositSpending === undefined ? {} : { depositSpending }),

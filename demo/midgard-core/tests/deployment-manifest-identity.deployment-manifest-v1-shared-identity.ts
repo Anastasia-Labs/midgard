@@ -76,7 +76,7 @@ describe("DeploymentManifestV1 shared identity", () => {
     const tokenNames = Object.values(tokenNameByRole);
     expect(new Set(tokenNames).size).toBe(tokenNames.length);
     // The only registered contracts without a reference-script role are the
-    // five core validators the deployment applies directly; every fraud-proof
+    // four core validators the deployment applies directly; every fraud-proof
     // validator must be published.
     expect(
       contractNames.filter((name) => !publishedContracts.includes(name)),
@@ -85,7 +85,6 @@ describe("DeploymentManifestV1 shared identity", () => {
       "fraudProofSpend",
       "txOrderSpend",
       "txOrderMint",
-      "settlementSpend",
     ]);
     // Every auth-token role names a deployment member. A token whose role has
     // no member is published nowhere, yet still sits in every manifest's

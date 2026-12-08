@@ -88,7 +88,7 @@ Link those authorities instead of copying blocker lists into multiple pages.
 - Keep useful rationale in ADRs and remove delivered plans. Historical context
   alone does not justify a second copy of an operating procedure.
 - Use precise lifecycle terms: admission, accepted, committed, merged, challenged.
-  A queued block remains challengeable; settlement is a separate protocol object.
+  A queued block remains challengeable until merged into the singleton `ConfirmedState` root.
 - Treat `@al-ft/*` packages as workspace packages unless publication is verified.
 - Use “fraud proof” for the protocol and “fault proof” for the tooling names.
 - Update source consumers and relevant CI path triggers when adding a new

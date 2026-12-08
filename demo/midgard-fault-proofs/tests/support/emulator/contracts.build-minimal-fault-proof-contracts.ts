@@ -160,7 +160,6 @@ export const buildMinimalFaultProofContracts = async (
     realWithdrawnReferenceInput = false,
     realMinFee = false,
     realDoubleWithdraw = false,
-    realSettlement = false,
     realTxOrder = false,
     realL2TxMistag = false,
     realWithdrawnInput = false,
@@ -221,7 +220,6 @@ export const buildMinimalFaultProofContracts = async (
     readonly realWithdrawnReferenceInput?: boolean;
     readonly realMinFee?: boolean;
     readonly realDoubleWithdraw?: boolean;
-    readonly realSettlement?: boolean;
     readonly realTxOrder?: boolean;
     readonly realL2TxMistag?: boolean;
     readonly realWithdrawnInput?: boolean;
@@ -307,11 +305,6 @@ export const buildMinimalFaultProofContracts = async (
       scriptHashToCredential(hubOracle.policyId),
     ),
   };
-  const settlementMinting = makeMintingValidator(
-    applyCompiledScript(parsedBlueprint, "settlement.mint.mint", [
-      hubOracle.policyId,
-    ]),
-  );
   const withHubOracle = {
     ...base,
     hubOracle: hubOracleAuth,
@@ -321,19 +314,6 @@ export const buildMinimalFaultProofContracts = async (
           network,
           hubOraclePolicyId: hubOracle.policyId,
         })
-      : {}),
-    ...(realSettlement
-      ? {
-          settlement: {
-            ...settlementMinting,
-            ...makeSpendingValidator(
-              applyCompiledScript(parsedBlueprint, "settlement.spend.spend", [
-                hubOracle.policyId,
-                settlementMinting.policyId,
-              ]),
-            ),
-          },
-        }
       : {}),
   };
 
@@ -685,7 +665,6 @@ export const buildMinimalFaultProofContracts = async (
       retiredOperatorsPolicyId: withScheduler.retiredOperators.policyId,
       schedulerPolicyId: withScheduler.scheduler.policyId,
       fraudProofPolicyId: doubleSpendContracts.fraudProof.policyId,
-      settlementPolicyId: withScheduler.settlement.policyId,
       daVerifierScriptHash: withScheduler.daVerifier.withdrawalScriptHash,
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId:

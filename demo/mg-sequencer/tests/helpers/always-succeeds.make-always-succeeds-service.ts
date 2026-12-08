@@ -95,7 +95,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
         SDK.SCRIPT_DECODE_STAKER_CLASS_NAMES.map((c) => [c, stateQueueYield]),
       ) as SDK.ScriptDecodeStakerValidators,
     };
-    const settlement = yield* mkAuthVal("settlement");
 
     // Reserve
     const reserveSpendingValidator = yield* makeSpendingValidator(
@@ -511,7 +510,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
       fieldPreimageCertificate,
       fieldGrammarCertificate: fieldPreimageCertificate,
       scriptDecode,
-      settlement,
       reserve,
       fraudProofContracts,
       fraudProofs,

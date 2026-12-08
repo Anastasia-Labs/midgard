@@ -204,6 +204,8 @@ export const confirmedAt = (target: Block | "genesis", root: string) =>
         startTime: 0n,
         endTime: 0n,
         protocolVersion: 1n,
+        eventBlocksCount: 0n,
+        mmrRoot: "00".repeat(32),
       }
     : {
         headerHash: target.hash,
@@ -212,6 +214,8 @@ export const confirmedAt = (target: Block | "genesis", root: string) =>
         startTime: target.header.startTime,
         endTime: target.header.endTime,
         protocolVersion: 1n,
+        eventBlocksCount: 0n,
+        mmrRoot: "00".repeat(32),
       };
 
 export type Harness = {

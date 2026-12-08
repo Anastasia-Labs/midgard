@@ -1052,13 +1052,13 @@ describe("loadCommitteeConfig", () => {
     const manifestPath = join(dir, "manifest.json");
     const deploymentInfoPath = join(dir, "deployment.json");
     const deploymentInfo = await readDaDeploymentFixture();
-    delete (deploymentInfo.contracts as Record<string, unknown>).settlementMint;
+    delete (deploymentInfo.contracts as Record<string, unknown>).depositSpend;
     const manifest = libp2pManifest("01".repeat(32), ["committee"]);
     await writeFile(manifestPath, JSON.stringify(manifest));
     await writeFile(deploymentInfoPath, JSON.stringify(deploymentInfo));
     await expect(
       loadCommitteeConfig(libp2pConfigEnv(manifestPath, deploymentInfoPath)),
-    ).rejects.toThrow(/contracts\.settlementMint is required/);
+    ).rejects.toThrow(/contracts\.depositSpend is required/);
   });
 });
 

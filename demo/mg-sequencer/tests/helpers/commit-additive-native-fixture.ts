@@ -165,6 +165,8 @@ export const openNativeFrameFixture = async (
         startTime: BigInt(time - 2_000),
         endTime: BigInt(time - 1_000),
         protocolVersion: 1n,
+        eventBlocksCount: 0n,
+        mmrRoot: "00".repeat(32),
       }) as SDK.LinkedListNodeView["data"],
     },
   });

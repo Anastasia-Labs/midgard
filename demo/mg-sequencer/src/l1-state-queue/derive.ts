@@ -33,6 +33,7 @@ import {
   writeHealthIn,
 } from "./derive.health.js";
 import {
+  CONFIRMED_MMR_LEAVES_TABLE,
   STATE_QUEUE_HEALTH_TABLE,
   STATE_QUEUE_OUTPUTS_TABLE,
 } from "./schema.js";
@@ -59,10 +60,32 @@ type DecodedQueueRow = Readonly<{
   provenFraud: string | null;
   utxosRoot: string | null;
   prevUtxosRoot: string | null;
+  withdrawalsRoot: string | null;
+  forcedTransactionsRoot: string | null;
+  eventBlocksCount: bigint | null;
+  mmrRoot: string | null;
   problems: string;
   createdTxIndex: number | null;
   fromSlot: number;
 }>;
+
+type SpentQueueRow = TopologyDeltaRow &
+  Readonly<{
+    headerHash: Buffer | null;
+    withdrawalsRoot: string | null;
+    forcedTransactionsRoot: string | null;
+    eventBlocksCount: bigint | null;
+  }>;
+
+const asBufferOrNull = (value: unknown): Buffer | null =>
+  value == null
+    ? null
+    : Buffer.isBuffer(value)
+      ? value
+      : Buffer.from(value as Uint8Array);
+
+const asBigIntOrNull = (value: unknown): bigint | null =>
+  value == null ? null : BigInt(value as string | number | bigint);
 
 const decodeQueueRow = (
   outRef: OutRef,
@@ -94,6 +117,10 @@ const decodeQueueRow = (
       provenFraud: null,
       utxosRoot: null,
       prevUtxosRoot: null,
+      withdrawalsRoot: null,
+      forcedTransactionsRoot: null,
+      eventBlocksCount: null,
+      mmrRoot: null,
       problems: JSON.stringify(decoded.problems),
       createdTxIndex,
       fromSlot,
@@ -117,6 +144,10 @@ const decodeQueueRow = (
     provenFraud: decoded.provenFraud,
     utxosRoot: decoded.utxosRoot,
     prevUtxosRoot: decoded.prevUtxosRoot,
+    withdrawalsRoot: decoded.withdrawalsRoot,
+    forcedTransactionsRoot: decoded.forcedTransactionsRoot,
+    eventBlocksCount: decoded.eventBlocksCount,
+    mmrRoot: decoded.mmrRoot,
     problems: JSON.stringify(decoded.problems),
     createdTxIndex,
     fromSlot,
@@ -132,7 +163,10 @@ const insertQueueRowsIn = async (
   for (let start = 0; start < rows.length; start += CHUNK) {
     const chunk = rows.slice(start, start + CHUNK);
     const placeholders = chunk
-      .map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)")
+      .map(
+        () =>
+          "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+      )
       .join(", ");
     const params: SqlValue[] = [];
     for (const row of chunk) {
@@ -150,6 +184,10 @@ const insertQueueRowsIn = async (
         row.provenFraud,
         row.utxosRoot,
         row.prevUtxosRoot,
+        row.withdrawalsRoot,
+        row.forcedTransactionsRoot,
+        row.eventBlocksCount === null ? null : row.eventBlocksCount.toString(),
+        row.mmrRoot,
         row.problems,
         row.createdTxIndex,
         row.fromSlot,
@@ -159,7 +197,8 @@ const insertQueueRowsIn = async (
       `INSERT INTO ${STATE_QUEUE_OUTPUTS_TABLE} (
         tx_hash, output_index, kind, asset_name, node_key, next_key,
         header_hash, end_time_ms, block_time_ms, da_status, proven_fraud,
-        utxos_root, prev_utxos_root, problems, created_tx_index,
+        utxos_root, prev_utxos_root, withdrawals_root, forced_transactions_root,
+        event_blocks_count, mmr_root, problems, created_tx_index,
         from_slot, to_slot
       ) VALUES ${placeholders}`,
       params,
@@ -172,13 +211,21 @@ const closeSpentQueueRowsIn = async (
   dialect: Dialect,
   slot: number,
   spent: readonly OutRef[],
-): Promise<TopologyDeltaRow[]> => {
+): Promise<SpentQueueRow[]> => {
   if (spent.length === 0) return [];
-  const parse = (rows: readonly SqlRow[]): TopologyDeltaRow[] =>
+  const parse = (rows: readonly SqlRow[]): SpentQueueRow[] =>
     rows.map((row) => ({
       kind: row.kind as QueueOutputKind,
       nodeKey: row.node_key == null ? null : (row.node_key as string),
       nextKey: row.next_key == null ? null : (row.next_key as string),
+      headerHash: asBufferOrNull(row.header_hash),
+      withdrawalsRoot:
+        row.withdrawals_root == null ? null : (row.withdrawals_root as string),
+      forcedTransactionsRoot:
+        row.forced_transactions_root == null
+          ? null
+          : (row.forced_transactions_root as string),
+      eventBlocksCount: asBigIntOrNull(row.event_blocks_count),
     }));
 
   if (dialect.name === "postgres") {
@@ -189,7 +236,8 @@ const closeSpentQueueRowsIn = async (
        WHERE q.tx_hash = v.tx_hash
          AND q.output_index = v.output_index
          AND q.to_slot IS NULL
-       RETURNING q.kind, q.node_key, q.next_key`,
+       RETURNING q.kind, q.node_key, q.next_key, q.header_hash,
+         q.withdrawals_root, q.forced_transactions_root, q.event_blocks_count`,
       [
         slot,
         spent.map((outRef) => outRef.txHash),
@@ -199,7 +247,7 @@ const closeSpentQueueRowsIn = async (
     return parse(rows);
   }
 
-  const closed: TopologyDeltaRow[] = [];
+  const closed: SpentQueueRow[] = [];
   for (let start = 0; start < spent.length; start += SPENT_CHUNK) {
     const chunk = spent.slice(start, start + SPENT_CHUNK);
     const clause = chunk
@@ -211,12 +259,37 @@ const closeSpentQueueRowsIn = async (
       `UPDATE ${STATE_QUEUE_OUTPUTS_TABLE}
        SET to_slot = ?
        WHERE to_slot IS NULL AND (${clause})
-       RETURNING kind, node_key, next_key`,
+       RETURNING kind, node_key, next_key, header_hash,
+         withdrawals_root, forced_transactions_root, event_blocks_count`,
       params,
     );
     closed.push(...parse(rows));
   }
   return closed;
+};
+
+const insertConfirmedMmrLeafIn = async (
+  tx: SqlTx,
+  leaf: Readonly<{
+    leafIndex: number;
+    headerHash: Buffer;
+    withdrawalsRoot: string;
+    forcedTransactionsRoot: string;
+    fromSlot: number;
+  }>,
+): Promise<void> => {
+  await tx.query(
+    `INSERT INTO ${CONFIRMED_MMR_LEAVES_TABLE} (
+      leaf_index, header_hash, withdrawals_root, forced_transactions_root, from_slot
+    ) VALUES (?, ?, ?, ?, ?)`,
+    [
+      leaf.leafIndex,
+      leaf.headerHash,
+      leaf.withdrawalsRoot,
+      leaf.forcedTransactionsRoot,
+      leaf.fromSlot,
+    ],
+  );
 };
 
 /**
@@ -233,6 +306,7 @@ export const replaceSeededStateQueueOutputsIn = async (
   const address = Buffer.from(config.address, "hex");
   await tx.query(`DELETE FROM ${STATE_QUEUE_OUTPUTS_TABLE}`);
   await tx.query(`DELETE FROM ${STATE_QUEUE_HEALTH_TABLE}`);
+  await tx.query(`DELETE FROM ${CONFIRMED_MMR_LEAVES_TABLE}`);
   const rows: DecodedQueueRow[] = [];
   for (const { outRef, output } of outputs) {
     const decoded = decodeQueueRow(
@@ -257,7 +331,11 @@ export const stateQueueDerivation = (
   const address = Buffer.from(config.address, "hex");
   return {
     name: STATE_QUEUE_OUTPUTS_TABLE,
-    writes: [STATE_QUEUE_OUTPUTS_TABLE, STATE_QUEUE_HEALTH_TABLE],
+    writes: [
+      STATE_QUEUE_OUTPUTS_TABLE,
+      STATE_QUEUE_HEALTH_TABLE,
+      CONFIRMED_MMR_LEAVES_TABLE,
+    ],
     apply: async (context) => {
       const slot = context.block.point.slot;
       let changed = false;
@@ -300,6 +378,35 @@ export const stateQueueDerivation = (
           else health = next;
         }
         await insertQueueRowsIn(context.tx, createdRows);
+        const spentRoot = spentRows.find((r) => r.kind === "root");
+        const createdRoot = createdRows.find((r) => r.kind === "root");
+        if (
+          spentRoot !== undefined &&
+          createdRoot !== undefined &&
+          spentRoot.eventBlocksCount !== null &&
+          createdRoot.eventBlocksCount === spentRoot.eventBlocksCount + 1n &&
+          createdRoot.headerHash !== null
+        ) {
+          const mergedNode = spentRows.find(
+            (r) =>
+              r.kind === "node" &&
+              r.headerHash !== null &&
+              r.headerHash.equals(createdRoot.headerHash!),
+          );
+          if (
+            mergedNode !== undefined &&
+            mergedNode.withdrawalsRoot !== null &&
+            mergedNode.forcedTransactionsRoot !== null
+          ) {
+            await insertConfirmedMmrLeafIn(context.tx, {
+              leafIndex: Number(spentRoot.eventBlocksCount),
+              headerHash: createdRoot.headerHash,
+              withdrawalsRoot: mergedNode.withdrawalsRoot,
+              forcedTransactionsRoot: mergedNode.forcedTransactionsRoot,
+              fromSlot: slot,
+            });
+          }
+        }
       }
 
       if (!changed) return;

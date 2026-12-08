@@ -55,6 +55,7 @@ export * from "../hub-oracle.js";
 export * from "../ledger-constants.js";
 export * from "../ledger-state.js";
 export * from "../linked-list.js";
+export * from "../mmr.js";
 export * from "../native-tx-field-access.js";
 export * from "../phas-membership.js";
 export * from "../protocol-parameters.js";

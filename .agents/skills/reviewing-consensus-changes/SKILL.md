@@ -24,9 +24,9 @@ The skill applies when a change touches any of these:
 - `onchain/aiken/validators/**` and `onchain/aiken/lib/**`;
 - the fraud-proof families: `onchain/aiken/lib/midgard/fraud-proofs/**`,
   `demo/midgard-fault-proofs/**`, `demo/midgard-sdk/src/fraud-proof/**`;
-- the state queue, settlement, scheduler, operator directory and hub oracle,
+- the state queue, scheduler, operator directory and hub oracle,
   on chain and in their SDK builders (`demo/midgard-sdk/src/state-queue*.ts`,
-  `hub-oracle.ts`, `settlement.ts`, `scheduler.ts`);
+  `hub-oracle.ts`, `mmr.ts`, `scheduler.ts`);
 - DA bond and availability: `availability-challenge*`, `da-verifier*`,
   `da-params-governor`, and their SDK and watcher code;
 - deposits and withdrawals: `validators/user-events/**`, `reserve`,

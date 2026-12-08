@@ -1,5 +1,5 @@
 //// Event-history temporal predicates. Inputs named authenticated must come
-//// from canonical queue/settlement or list authentication at their call site.
+//// from canonical state-queue or list authentication at their call site.
 //// These predicates do not turn an off-chain timestamp into L1 authority.
 
 use midgard/ledger_state.{block_maturity_duration_v1}
@@ -41,9 +41,10 @@ pub fn capture_permitted(
   }
 }
 
-/// Finalized interval authority is required in addition to authorized
-/// settlement membership/payout/refund. A later settlement reusing an ID does
-/// not establish that its actual eligibility interval has finalized.
+/// Finalized interval authority (`ConfirmedState.end_time`) is required for
+/// deposit absorption and alongside MMR membership for withdrawal settlement.
+/// A later block reusing an ID does not establish that an order's actual
+/// eligibility interval has finalized.
 pub fn retirement_permitted(
   inclusion_time: Int,
   authenticated_finalized_end: Int,

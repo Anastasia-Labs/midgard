@@ -21,7 +21,6 @@ export const buildRealStateQueueValidator = (
     | "retiredOperators"
     | "scheduler"
     | "fraudProof"
-    | "settlement"
     | "daVerifier"
   >,
   referenceScriptAuthPolicyId: string,
@@ -40,7 +39,6 @@ export const buildRealStateQueueValidator = (
       retiredOperatorsPolicyId: contracts.retiredOperators.policyId,
       schedulerPolicyId: contracts.scheduler.policyId,
       fraudProofPolicyId: contracts.fraudProof.policyId,
-      settlementPolicyId: contracts.settlement.policyId,
       daVerifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId,
@@ -193,20 +191,6 @@ export const buildRealFieldGrammarCertificateValidator = (
         }),
       catch: (cause) =>
         new Error("Failed to derive the field grammar certificate", { cause }),
-    });
-  });
-
-export const buildRealSettlementValidator = (
-  network: Network,
-  contracts: Pick<SDK.MidgardValidators, "hubOracle">,
-): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
-  Effect.gen(function* () {
-    const blueprint = yield* loadRealBlueprint();
-    return yield* Effect.try({
-      try: () =>
-        SDKDeployment.buildSettlementValidator(blueprint, network, contracts),
-      catch: (cause) =>
-        new Error("Failed to build SettlementValidator", { cause }),
     });
   });
 

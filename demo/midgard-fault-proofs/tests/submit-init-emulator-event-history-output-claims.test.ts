@@ -3,14 +3,15 @@ import { readFileSync } from "node:fs";
 
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
+  buildEventBlockProof,
+  computeMmrRoot,
   ConfirmedState,
-  DepositInfo,
   EMPTY_MERKLE_TREE_ROOT,
   OutputReference,
   parseFaultProofBlueprint,
+  toWithdrawalBlockWitnessData,
   WithdrawalInfo,
 } from "@al-ft/midgard-sdk/core";
-import { SettlementDatum } from "@al-ft/midgard-sdk/state-queue";
 import {
   type EventHistoryBatchAction,
   EventHistoryNode,
@@ -175,44 +176,47 @@ const settlementForBoth = async (
   h: Awaited<ReturnType<typeof setup>>,
   payloads: EventHistoryPayload[],
 ) => {
-  const memberships = [];
-  const roots = [];
-  for (let i = 0; i < 2; i++) {
-    const payload = payloads[i]!;
-    const event =
-      "DepositPayload" in payload
-        ? payload.DepositPayload.event
-        : payload.WithdrawalPayload.event;
-    const key = Buffer.from(Data.to(event.id, OutputReference), "hex");
-    const info =
-      "DepositPayload" in payload
-        ? Data.to(payload.DepositPayload.event.info, DepositInfo)
-        : Data.to(
-            {
-              ...payload.WithdrawalPayload.event.info,
-              validity: "IncorrectWithdrawalSignature",
-            },
-            WithdrawalInfo,
-          );
-    const value = Buffer.from(
-      aikenSerialisedPlutusDataCborPreservingMapOrder(info),
-      "hex",
-    );
-    const tree = await buildCountedRoot(
-      i === 0 ? "DepositsRootDomain" : "WithdrawalsRootDomain",
-      [{ key, value }],
-    );
-    const proof = await keyValuePhasProof(
-      { ...tree, root: tree.phasRoot },
-      key,
-      value,
-    );
-    memberships.push({ phas_root: tree.phasRoot, count: tree.count, proof });
-    roots.push(tree.root);
+  const withdrawalPayload = payloads[1]!;
+  if (!("WithdrawalPayload" in withdrawalPayload)) {
+    throw new Error("Expected WithdrawalPayload at index 1");
   }
+  const withdrawalEvent = withdrawalPayload.WithdrawalPayload.event;
+  const withdrawalKey = Buffer.from(
+    Data.to(withdrawalEvent.id, OutputReference),
+    "hex",
+  );
+  const withdrawalValue = Buffer.from(
+    aikenSerialisedPlutusDataCborPreservingMapOrder(
+      Data.to(
+        {
+          ...withdrawalEvent.info,
+          validity: "IncorrectWithdrawalSignature",
+        },
+        WithdrawalInfo,
+      ),
+    ),
+    "hex",
+  );
+  const withdrawalTree = await buildCountedRoot("WithdrawalsRootDomain", [
+    { key: withdrawalKey, value: withdrawalValue },
+  ]);
+  const withdrawalProof = await keyValuePhasProof(
+    { ...withdrawalTree, root: withdrawalTree.phasRoot },
+    withdrawalKey,
+    withdrawalValue,
+  );
+  const withdrawalMembership = {
+    phas_root: withdrawalTree.phasRoot,
+    count: withdrawalTree.count,
+    proof: withdrawalProof,
+  };
   h.emulator.awaitBlock(10);
   const confirmedUnit = h.hubPolicy + fromText("MIDGARD_CONFIRMED_STATE");
-  const settlementUnit = h.hubPolicy + fromText("event-history-settlement");
+  const withdrawalBlockLeaf = {
+    withdrawalsRoot: withdrawalTree.root,
+    forcedTransactionsRoot: EMPTY_MERKLE_TREE_ROOT,
+  };
+  const withdrawalBlockProof = buildEventBlockProof([withdrawalBlockLeaf], 0);
   const confirmed = Data.from(
     Data.to(
       {
@@ -222,6 +226,8 @@ const settlementForBoth = async (
         startTime: 0n,
         endTime: BigInt(h.emulator.now()),
         protocolVersion: 1n,
+        eventBlocksCount: 1n,
+        mmrRoot: computeMmrRoot([withdrawalBlockLeaf]),
       },
       ConfirmedState,
     ),
@@ -232,34 +238,17 @@ const settlementForBoth = async (
   let publish = h.lucid
     .newTx()
     .collectFrom(await h.funding())
-    .mintAssets({ [confirmedUnit]: 1n, [settlementUnit]: 1n })
+    .mintAssets({ [confirmedUnit]: 1n })
     .attach.MintingPolicy(h.issuer)
     .pay.ToContract(
       h.hubAddress,
       { kind: "inline", value: datum },
       { lovelace: 5_000_000n, [confirmedUnit]: 1n },
-    )
-    .pay.ToContract(
-      h.hubAddress,
-      {
-        kind: "inline",
-        value: Data.to(
-          {
-            deposits_root: roots[0]!,
-            withdrawals_root: roots[1]!,
-            forced_transactions_root: EMPTY_MERKLE_TREE_ROOT,
-            transactions_root: EMPTY_MERKLE_TREE_ROOT,
-            resolution_claim: null,
-          },
-          SettlementDatum,
-        ),
-      },
-      { lovelace: 5_000_000n, [settlementUnit]: 1n },
     );
   for (const a of h.applied)
     publish = publish.register.Stake(a.retirement.rewardAddress);
   await h.submit(
-    "publish-finalized-settlement-fixture",
+    "publish-finalized-confirmed-fixture",
     await publish.complete({ coinSelection: false, localUPLCEval: true }),
   );
   for (const a of h.applied)
@@ -278,9 +267,9 @@ const settlementForBoth = async (
     );
   const utxos = await h.lucid.utxosAt(h.hubAddress);
   return {
-    memberships,
+    withdrawalMembership,
+    withdrawalBlockProof,
     confirmed: utxos.find((u) => u.assets[confirmedUnit] === 1n)!,
-    settlement: utxos.find((u) => u.assets[settlementUnit] === 1n)!,
     retirementScripts: h.applied.map(
       (a) =>
         utxos.find(
@@ -313,7 +302,6 @@ const retireBoth = async (
     h.hub,
     ...h.scripts,
     authority.confirmed,
-    authority.settlement,
     ...authority.retirementScripts,
   ];
   const b = h.bounds();
@@ -340,17 +328,8 @@ const retireBoth = async (
           AbsorbDeposits: {
             confirmed_reference_index: referenceAt(ctx, authority.confirmed),
             segments,
-            items: [
-              {
-                settlement_reference_index: referenceAt(
-                  ctx,
-                  authority.settlement,
-                ),
-                external_reference_index: null,
-                structural_refund_output_index:
-                  attack === "structural-payment-reuse" ? 2n : 4n,
-                membership: authority.memberships[i]!,
-              },
+            structural_refund_output_indices: [
+              attack === "structural-payment-reuse" ? 2n : 4n,
             ],
             consolidated_reserve_output_index: 2n,
           },
@@ -363,18 +342,22 @@ const retireBoth = async (
           items: [
             {
               funds_output_index: attack === "shared-funds" ? 2n : 3n,
-              settlement_reference_index: referenceAt(
-                ctx,
-                authority.settlement,
-              ),
+              block_index: 0n,
               external_reference_index: null,
-              membership: authority.memberships[i]!,
+              proof: authority.withdrawalMembership.proof,
               purpose: {
                 RefundInvalid: {
                   validity: "IncorrectWithdrawalSignature",
                 },
               },
             },
+          ],
+          block_proofs: [
+            toWithdrawalBlockWitnessData(
+              authority.withdrawalBlockProof,
+              authority.withdrawalMembership.phas_root,
+              authority.withdrawalMembership.count,
+            ),
           ],
         },
       };

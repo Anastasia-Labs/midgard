@@ -48,9 +48,9 @@ test("rejects unusable selector arguments", () => {
     () => parseSelectors(["state_queue.{..}", "state_queue.{..}"]),
     /unique/u,
   );
-  assert.deepEqual(parseSelectors(["midgard/state_queue", "settlement.{..}"]), [
+  assert.deepEqual(parseSelectors(["midgard/state_queue", "reserve.{..}"]), [
     "midgard/state_queue",
-    "settlement.{..}",
+    "reserve.{..}",
   ]);
 });
 

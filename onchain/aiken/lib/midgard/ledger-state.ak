@@ -20,6 +20,7 @@ use aiken/primitive/bytearray
 use cardano/address.{Address}
 use cardano/transaction.{Datum as CardanoDatum, OutputReference}
 use env
+use midgard/common/mmr
 use midgard/common/types.{H28, H32, MerkleRoot, PosixTime, ValuePairs}
 use midgard/rejection_reason_v1.{OperatorVerdictV1}
 use midgard/validation_trace_v1
@@ -77,6 +78,11 @@ pub type ConfirmedState {
   start_time: PosixTime,
   end_time: PosixTime,
   protocol_version: Int,
+  /// Count of merged blocks appended to the MMR (blocks carrying at least one
+  /// withdrawal or forced transaction order).
+  event_blocks_count: Int,
+  /// Fixed 32-byte bagged MMR root over all merged withdrawal/forced-tx blocks.
+  mmr_root: ByteArray,
 }
 
 pub const genesis_header_hash: HeaderHash =
@@ -103,6 +109,8 @@ pub fn genesis_confirmed_state_v1(genesis_time: Int) -> Option<ConfirmedState> {
         start_time: genesis_time,
         end_time: genesis_time,
         protocol_version: genesis_protocol_version,
+        event_blocks_count: 0,
+        mmr_root: mmr.mmr_empty_root,
       },
     )
   }

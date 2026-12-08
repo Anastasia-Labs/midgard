@@ -1,3 +1,11 @@
+import {
+  buildEventBlockProof,
+  EMPTY_MERKLE_TREE_ROOT,
+  type EventBlockProofJson,
+  eventBlockProofToJson,
+  headerNeedsMmrEntry,
+  type MmrLeafInput,
+} from "@al-ft/midgard-core/mmr";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   buildCountedRoot,
@@ -20,18 +28,6 @@ export type EventMembershipProofPayload = Readonly<{
   count: string;
   proofCbor: string;
 }>;
-
-const queryBlockEvents = (
-  stmt: ProjectionReadStmts["selectDepositsByHeader"],
-  headerHash: Buffer,
-  infoCol: "deposit_info_cbor" | "withdrawal_info_cbor",
-): readonly BlockEventEntryRow[] => {
-  const rows = stmt.all(headerHash) as Record<string, unknown>[];
-  return rows.map((row) => ({
-    eventId: toBuffer(row.event_id),
-    infoCbor: toBuffer(row[infoCol]),
-  }));
-};
 
 export const queryDepositProjectionRow = (
   stmts: ProjectionReadStmts,
@@ -56,16 +52,6 @@ export const queryDepositProjectionRow = (
         depositInfoCborHex: toBuffer(row.deposit_info_cbor).toString("hex"),
       };
 };
-
-export const queryBlockDepositEntryRows = (
-  stmts: ProjectionReadStmts,
-  headerHash: Buffer,
-): readonly BlockEventEntryRow[] =>
-  queryBlockEvents(
-    stmts.selectDepositsByHeader,
-    headerHash,
-    "deposit_info_cbor",
-  );
 
 export const queryWithdrawalProjectionRow = (
   stmts: ProjectionReadStmts,
@@ -96,17 +82,105 @@ export const queryWithdrawalProjectionRow = (
 export const queryBlockWithdrawalEntryRows = (
   stmts: ProjectionReadStmts,
   headerHash: Buffer,
-): readonly BlockEventEntryRow[] =>
-  queryBlockEvents(
-    stmts.selectWithdrawalsByHeader,
-    headerHash,
-    "withdrawal_info_cbor",
-  );
+): readonly BlockEventEntryRow[] => {
+  const rows = stmts.selectWithdrawalsByHeader.all(headerHash) as {
+    event_id: Uint8Array;
+    withdrawal_info_cbor: Uint8Array;
+  }[];
+  return rows.map((row) => ({
+    eventId: toBuffer(row.event_id),
+    infoCbor: toBuffer(row.withdrawal_info_cbor),
+  }));
+};
+
+type CachedMergedMmr =
+  | { readonly complete: false }
+  | {
+      readonly complete: true;
+      readonly leaves: readonly MmrLeafInput[];
+      readonly leafIndexByHeader: ReadonlyMap<string, number>;
+      readonly proofByHeader: Map<string, EventBlockProofJson>;
+    };
 
 /**
- * Computes an on-demand counted-MPF membership proof for a deposit or
- * withdrawal leaf inside a projected block, verifying the computed counted
- * root matches the block header's committed root before returning.
+ * Lazily loads merged (`head_rank >= 2`) MMR leaves once per merged-tip epoch
+ * and caches per-block `EventBlockProofJson` payloads until invalidated by a
+ * merge, rollback, or snapshot bootstrap.
+ */
+export class MergedMmrProofCache {
+  private state: CachedMergedMmr | undefined;
+
+  invalidate(): void {
+    this.state = undefined;
+  }
+
+  queryProof(
+    stmts: ProjectionReadStmts,
+    anchorHeaderHash: string | undefined,
+    targetHeaderHashHex: string,
+  ): EventBlockProofJson | null {
+    if (anchorHeaderHash !== SDK.GENESIS_HEADER_HASH) return null;
+    if (this.state === undefined) {
+      this.state = this.load(stmts);
+    }
+    if (!this.state.complete) return null;
+    const normalizedTarget = targetHeaderHashHex.toLowerCase();
+    const cached = this.state.proofByHeader.get(normalizedTarget);
+    if (cached !== undefined) return cached;
+    const leafIndex = this.state.leafIndexByHeader.get(normalizedTarget);
+    if (leafIndex === undefined) return null;
+    const json = eventBlockProofToJson(
+      buildEventBlockProof(this.state.leaves, leafIndex),
+    );
+    this.state.proofByHeader.set(normalizedTarget, json);
+    return json;
+  }
+
+  private load(stmts: ProjectionReadStmts): CachedMergedMmr {
+    const rows = stmts.selectMergedMmrCandidateBlocksAsc.all() as {
+      header_hash: Uint8Array;
+      withdrawals_root: Uint8Array;
+      forced_transactions_root: Uint8Array;
+      forced_transaction_count: number;
+    }[];
+    const leaves: MmrLeafInput[] = [];
+    const leafIndexByHeader = new Map<string, number>();
+    for (const row of rows) {
+      const withdrawalsRootBuf = toBuffer(row.withdrawals_root);
+      const forcedRootBuf = toBuffer(row.forced_transactions_root);
+      if (withdrawalsRootBuf.length !== 32) return { complete: false };
+      let forcedTransactionsRoot: string;
+      if (forcedRootBuf.length === 32) {
+        forcedTransactionsRoot = forcedRootBuf.toString("hex");
+      } else if (
+        forcedRootBuf.length === 0 &&
+        Number(row.forced_transaction_count) === 0
+      ) {
+        forcedTransactionsRoot = EMPTY_MERKLE_TREE_ROOT;
+      } else {
+        return { complete: false };
+      }
+      const withdrawalsRoot = withdrawalsRootBuf.toString("hex");
+      if (!headerNeedsMmrEntry(withdrawalsRoot, forcedTransactionsRoot)) {
+        continue;
+      }
+      const headerHashHex = toBuffer(row.header_hash).toString("hex");
+      leafIndexByHeader.set(headerHashHex, leaves.length);
+      leaves.push({ withdrawalsRoot, forcedTransactionsRoot });
+    }
+    return {
+      complete: true,
+      leaves,
+      leafIndexByHeader,
+      proofByHeader: new Map(),
+    };
+  }
+}
+
+/**
+ * Computes an on-demand counted-MPF membership proof for a withdrawal leaf
+ * inside a projected block, verifying the computed counted root matches the
+ * block header's committed root before returning.
  */
 export const computeEventMembershipProof = async (input: {
   readonly domain: SDK.RootDomain;
@@ -117,21 +191,21 @@ export const computeEventMembershipProof = async (input: {
 }): Promise<EventMembershipProofPayload | null> => {
   const { domain, expectedRootHex, entries, eventId, infoCbor } = input;
   if (
-    entries.length === 0 ||
-    infoCbor.length === 0 ||
     expectedRootHex.length !== 64 ||
-    entries.some((entry) => entry.infoCbor.length === 0)
+    entries.length === 0 ||
+    infoCbor.length === 0
   ) {
     return null;
   }
+  const hasEntry = entries.some(
+    (entry) => entry.eventId.equals(eventId) && entry.infoCbor.equals(infoCbor),
+  );
+  if (!hasEntry) return null;
   const tree = await buildCountedRoot(
     domain,
-    entries.map((entry) => ({
-      key: entry.eventId,
-      value: entry.infoCbor,
-    })),
+    entries.map((entry) => ({ key: entry.eventId, value: entry.infoCbor })),
   );
-  if (tree.root !== expectedRootHex.toLowerCase()) {
+  if (tree.root !== expectedRootHex.toLowerCase() || tree.count <= 0n) {
     return null;
   }
   const proof = await keyValuePhasProof(
@@ -146,14 +220,10 @@ export const computeEventMembershipProof = async (input: {
   };
 };
 
-/**
- * Extracts the exact validity CBOR (field 2 of `WithdrawalInfo`) and decoded
- * validity tag name without re-serializing maps.
- */
 export const decodeWithdrawalValidityFields = (
-  withdrawalInfoCborHex: string,
+  withdrawalInfoCborHex: string | null,
 ): Readonly<{ validity: string | null; validityCbor: string | null }> => {
-  if (withdrawalInfoCborHex.length === 0) {
+  if (withdrawalInfoCborHex === null || withdrawalInfoCborHex.length === 0) {
     return { validity: null, validityCbor: null };
   }
   try {

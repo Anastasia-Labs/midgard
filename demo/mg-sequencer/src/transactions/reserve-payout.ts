@@ -27,7 +27,6 @@ export {
   __reservePayoutTest,
   type AbsorbConfirmedDepositConfig,
   type AbsorbDepositsBatchConfig,
-  type AbsorbDepositsBatchItem,
   type AbsorbDepositsBatchLayout,
   assetsToValue,
   buildAbsorbConfirmedDepositToReserveTxProgram,

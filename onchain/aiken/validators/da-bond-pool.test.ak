@@ -1,8 +1,7 @@
 //// Executable handler coverage for `validators/da-bond-pool.ak`.
 ////
 //// Every test drives the real `da_bond_pool.da_bond_pool.mint` / `.spend` /
-//// `.else` handlers. Fixture convention follows
-//// `validators/settlement-handlers.test.ak`: named constants for every script
+//// `.else` handlers. Fixture convention: named constants for every script
 //// hash, one `honest_*` builder per action returning a fully populated
 //// `Transaction`, and one `fail` test per guard whose body is the honest
 //// fixture with a single minimal mutation. The honest control named beside
@@ -629,7 +628,6 @@ fn hub_datum() -> hub.Datum {
     deposit: foreign_policy,
     withdrawal: foreign_policy,
     tx_order: foreign_policy,
-    settlement: foreign_policy,
     registered_operators_addr: other,
     active_operators_addr: other,
     retired_operators_addr: other,
@@ -640,7 +638,6 @@ fn hub_datum() -> hub.Datum {
     deposit_addr: other,
     withdrawal_addr: other,
     tx_order_addr: other,
-    settlement_addr: other,
     reserve_addr: other,
     reserve_observer: foreign_policy,
   }

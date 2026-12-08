@@ -1,11 +1,13 @@
 use aiken/builtin
 use aiken/collection/list
+use aiken/merkle_patricia_forestry as mpf
 use aiken/primitive/bytearray
 use cardano/address.{Address, Credential, Inline, Script, VerificationKey}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{
   Datum as CardanoDatum, DatumHash, InlineDatum, Input, Output,
 }
+use midgard/common/mmr.{EventBlockProof}
 use midgard/common/utils
 use midgard/fraud_proofs/native_tx/codec.{decode_canonical_int_at}
 use midgard/fraud_proofs/native_tx/compact.{
@@ -31,7 +33,6 @@ use midgard/native_tx_field_access_v1.{
 }
 use midgard/rejection_reason_v1.{OperatorVerdictV1}
 use midgard/script_language_views_v1.{empty_script_integrity_hash}
-use midgard/transition_trace
 use midgard/user_events
 
 pub type Datum =
@@ -135,13 +136,22 @@ fn refund_datum_hash_is_32_bytes(refund_datum: CardanoDatum) -> Bool {
   }
 }
 
+/// Counted-root PHAS membership proof for a forced transaction order inside
+/// `EventBlockProof.forced_transactions_root`.
+pub type Membership {
+  phas_root: ByteArray,
+  count: Int,
+  proof: mpf.Proof,
+}
+
 pub type SpendRedeemer {
   input_index: Int,
   output_index: Int,
   hub_ref_input_index: Int,
-  settlement_ref_input_index: Int,
+  confirmed_state_ref_input_index: Int,
   burn_redeemer_index: Int,
-  membership_proof: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
+  block_proof: EventBlockProof,
+  membership: Membership,
   validity_override: OperatorVerdictV1,
 }
 
@@ -304,8 +314,9 @@ fn authenticate_material_fields(
 ///
 /// Durable availability is **L1 history plus digest addressing**, not a live
 /// UTxO. This mint is the only on-chain reader of the material: the spend path
-/// verifies settlement `forced_transactions_root` membership and never touches a
-/// preimage, and a later dispute re-carries the bytes digest-checked under §8
+/// verifies `ConfirmedState` MMR (`EventBlockProof`) and
+/// `forced_transactions_root` membership and never touches a preimage, and a
+/// later dispute re-carries the bytes digest-checked under §8
 /// (§8.7's mandatory content addressing — carriage is identified by digests,
 /// never by `OutputReference`). So
 /// once this mint has hashed the bytes against the commitment, they are permanent

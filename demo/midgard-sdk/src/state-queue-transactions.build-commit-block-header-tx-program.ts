@@ -1,21 +1,10 @@
-import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import {
-  type BuildTxWithRedeemer,
-  Data,
-  type LucidEvolution,
-  toUnit,
-  type TxSignBuilder,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type BuildTxWithRedeemer, Data, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { castActiveOperatorDatumToData } from "./active-operators.js";
 import { scriptRewardAddress } from "./cardano-addresses.js";
-import type { HashingError, MidgardValidators } from "./common.js";
-import {
-  CorrectionLockDatum,
-  type CorrectionLockUTxO,
-} from "./correction-lock.js";
+import type { HashingError } from "./common.js";
+import { CorrectionLockDatum } from "./correction-lock.js";
 import { castStateQueueNodeToData, hashBlockHeader } from "./ledger-state.js";
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
@@ -28,8 +17,6 @@ import {
 import {
   STATE_QUEUE_NODE_MIN_LOVELACE,
   StateQueueError,
-  type StateQueueFetchConfig,
-  type StateQueueUTxO,
 } from "./state-queue.js";
 import {
   buildDeterministicCommitTxBuilder,
@@ -212,64 +199,4 @@ export const buildCommitBlockHeaderTxProgram = ({
     });
 
     return { tx, newHeaderHash };
-  });
-
-export type StateQueueMergeReferenceScripts = {
-  readonly stateQueueSpending?: UTxO;
-  readonly stateQueueMinting?: UTxO;
-  readonly settlementMinting?: UTxO;
-};
-
-export type MergeToConfirmedStateParams = {
-  readonly lucid: LucidEvolution;
-  readonly fetchConfig: StateQueueFetchConfig;
-  readonly contracts: MidgardValidators;
-  readonly confirmedUTxO: StateQueueUTxO;
-  readonly firstBlockUTxO: StateQueueUTxO;
-  readonly validFrom: number;
-  readonly presetWalletInputs?: readonly UTxO[];
-  readonly hubOracleRefInput: UTxO;
-  /** Authenticated deployment singleton; merge is permitted only while Idle. */
-  readonly correctionLockRefInput: CorrectionLockUTxO;
-  readonly stateQueueMergeYieldRefInput: UTxO;
-  readonly referenceScripts?: StateQueueMergeReferenceScripts;
-  readonly settlementOutputLovelace?: bigint;
-};
-
-export type MergeRedeemerLayout = {
-  readonly yieldToRefInputIndex: number;
-  readonly confirmedStateOutputIndex: number;
-  readonly settlementOutputIndex: number;
-  readonly stateQueueRedeemerIndex: number;
-  readonly settlementRedeemerIndex: number;
-  readonly hubOracleRefInputIndex: number;
-};
-
-export type MergeToConfirmedStateResult = {
-  readonly tx: TxSignBuilder;
-};
-
-const makeJsonSafe = (value: unknown): unknown => {
-  try {
-    return JSON.parse(
-      JSON.stringify(value, (_key, nestedValue) =>
-        typeof nestedValue === "bigint" ? nestedValue.toString() : nestedValue,
-      ),
-    ) as unknown;
-  } catch {
-    return formatUnknownError(value);
-  }
-};
-
-export const mergeStateQueueError = (
-  errorCode: string,
-  message: string,
-  cause: unknown,
-): StateQueueError =>
-  new StateQueueError({
-    message: `${errorCode}: ${message}`,
-    cause: {
-      error_code: errorCode,
-      details: makeJsonSafe(cause),
-    },
   });

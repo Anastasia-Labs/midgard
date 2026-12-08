@@ -22,7 +22,7 @@ package conventions and configured lint rules.
    Almost all of the library counterparts have dedicated definitions of `Datum`,
    `SpendRedeemer`, `MintRedeemer`, etc. for their corresponding validators.
    This—instead of having datums and redeemers having more explicit names such
-   as `SettlementDatum`—allows us to have a consistent interface which makes it
+   as `SchedulerDatum`—allows us to have a consistent interface which makes it
    easier for validators to interact with one another (e.g. one validator
    relying on the execution of a specific endpoint of another validator).
 3. Library counterparts are meant to define logically related datatypes and

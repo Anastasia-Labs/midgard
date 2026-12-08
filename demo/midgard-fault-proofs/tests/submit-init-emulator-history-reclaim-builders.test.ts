@@ -65,8 +65,6 @@ it("reclaims both retained event kinds only through their exact published author
     fraudProofCatalogue: fixtureIssuer,
     fraudProof: fixtureIssuer,
     txOrder: fixtureIssuer,
-    settlement: fixtureIssuer,
-    payout: fixtureIssuer,
     reserve: { ...fixtureIssuer, withdrawalScriptHash: h.hubPolicy },
     deposit: history[0]!.list,
     withdrawal: history[1]!.list,

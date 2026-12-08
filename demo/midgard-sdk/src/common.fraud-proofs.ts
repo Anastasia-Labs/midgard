@@ -190,7 +190,6 @@ export type MidgardValidators = {
    * blueprint.
    */
   scriptDecode: ScriptDecodeValidator;
-  settlement: AuthenticatedValidator;
   reserve: SpendingValidator & WithdrawalValidator;
   /** Full ordered validator chains for every registered fraud category. */
   fraudProofContracts: FaultProofContractChains;

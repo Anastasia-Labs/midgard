@@ -5,16 +5,14 @@ import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
-  CML,
   Data as LucidData,
-  getAddressDetails,
   type LucidEvolution,
   type TxSignBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { EventSettlementProofResolution } from "../commands/event-settlement-proof.js";
+import type { WithdrawalSettlementProofResolution } from "../commands/event-settlement-proof.js";
 import * as WithdrawalsDB from "../database/withdrawals.js";
 import { signOverSpentOutputs } from "../transactions/utils.wallet-view.js";
 import { IntentJournalWithoutFollower } from "./intent-journal.js";
@@ -24,6 +22,7 @@ import {
   type ReadyWithdrawalCandidate,
 } from "./settlement.planner.js";
 import {
+  countOwnInFlightSettlementTxs,
   fetchConfirmedRoot,
   readReadyLiveOrders,
   resolveCachedReferenceScripts,
@@ -37,25 +36,20 @@ import {
 } from "./settlement.types.js";
 import { settlementCall } from "./settlement-call.js";
 
-export type { SettlementReferenceCache } from "./settlement.read.js";
+export {
+  countOwnInFlightSettlementTxs,
+  type SettlementReferenceCache,
+} from "./settlement.read.js";
 
 export type SettlementTickProofs = Readonly<{
-  resolveDepositProof: (
-    eventId: Buffer,
-  ) => Effect.Effect<
-    Extract<
-      EventSettlementProofResolution,
-      { readonly kind: "deposit" }
-    > | null,
-    unknown
-  >;
   resolveWithdrawalProof: (
     eventId: Buffer,
+  ) => Effect.Effect<WithdrawalSettlementProofResolution | null, unknown>;
+  resolveWithdrawalProofs?: (
+    eventIds: readonly Buffer[],
+    confirmed: Readonly<{ utxo: UTxO; state: SDKCore.ConfirmedState }>,
   ) => Effect.Effect<
-    Extract<
-      EventSettlementProofResolution,
-      { readonly kind: "withdrawal" }
-    > | null,
+    ReadonlyMap<string, WithdrawalSettlementProofResolution | null>,
     unknown
   >;
 }>;
@@ -80,59 +74,6 @@ export type SettlementTickOutcome = Readonly<{
   readyDeposits: number;
   lastAction: PlannedSettlementAction["kind"];
 }>;
-
-const txHasPaymentKeyWitness = (
-  witnessSetCbor: string,
-  paymentKeyHash: string,
-): boolean => {
-  if (witnessSetCbor === "") return false;
-  let witnessSet: CML.TransactionWitnessSet | undefined;
-  let vkeys: CML.VkeywitnessList | undefined;
-  try {
-    witnessSet = CML.TransactionWitnessSet.from_cbor_hex(witnessSetCbor);
-    vkeys = witnessSet.vkeywitnesses();
-    if (vkeys === undefined) return false;
-    for (let i = 0; i < vkeys.len(); i += 1) {
-      const witness = vkeys.get(i);
-      const vkey = witness.vkey();
-      const hash = vkey.hash();
-      const match = hash.to_hex().toLowerCase() === paymentKeyHash;
-      hash.free();
-      vkey.free();
-      witness.free();
-      if (match) return true;
-    }
-    return false;
-  } catch {
-    return false;
-  } finally {
-    vkeys?.free();
-    witnessSet?.free();
-  }
-};
-
-/**
- * Counts mempool transactions signed by this settlement wallet's payment key.
- * Relying on the wallet's verified VKey witness (checked by `cardano-node` on
- * mempool admission) makes the count immune to third-party dust payments sent
- * directly to `walletAddress` while accurately counting chained own txs even
- * under a mempool-overlaid UTxO view.
- */
-export const countOwnInFlightSettlementTxs = (
-  pendingTxs: readonly PendingTransaction[],
-  walletAddress: string,
-): number => {
-  const cred = getAddressDetails(walletAddress).paymentCredential;
-  if (cred === undefined || cred.type !== "Key") return 0;
-  const paymentKeyHash = cred.hash.toLowerCase();
-  let count = 0;
-  for (const tx of pendingTxs) {
-    if (txHasPaymentKeyWitness(tx.witnessSetCbor, paymentKeyHash)) {
-      count += 1;
-    }
-  }
-  return count;
-};
 
 /**
  * Builds the largest prefix of `items` (at least `minSize`) that fits within
@@ -213,13 +154,13 @@ const buildActionTx = (
             ? {
                 kind: "direct_payout",
                 withdrawal: item.withdrawal,
-                settlementRefInput: item.settlementRefInput,
+                blockProof: item.blockProof,
                 membershipProof: item.membershipProof,
               }
             : {
                 kind: "refund_invalid",
                 withdrawal: item.withdrawal,
-                settlementRefInput: item.settlementRefInput,
+                blockProof: item.blockProof,
                 membershipProof: item.membershipProof,
                 validityOverride: item.validityOverride!,
               },
@@ -277,22 +218,11 @@ const buildActionTx = (
       });
     }
 
-    // Resolve deposit proofs ONLY for the selected batch.
-    const provedItems: SDKUsers.AbsorbDepositsBatchItem[] = [];
-    for (const deposit of action.deposits) {
-      const proof = yield* env.proofs.resolveDepositProof(deposit.idCbor);
-      if (proof === null) continue;
-      provedItems.push({
-        deposit,
-        settlementRefInput: proof.settlementRefInput,
-        membershipProof: proof.proof,
-      });
-    }
-    if (provedItems.length === 0) return null;
-
-    return yield* buildLargestFittingBatch(provedItems, (slice) =>
+    // Tier 1 Zero-MPF Deposit Absorption: no deposit MPF proof or settlement UTxO needed.
+    if (action.deposits.length === 0) return null;
+    return yield* buildLargestFittingBatch(action.deposits, (slice) =>
       SDKUsers.buildAbsorbDepositsBatchTxProgram(env.lucid, env.contracts, {
-        items: slice,
+        deposits: slice,
         confirmedRefInput,
         referenceScripts: refs.deposit,
         walletInputs,
@@ -323,17 +253,21 @@ export const settlementTick = (
       env.readPendingTxs(),
     );
     let inFlight = countOwnInFlightSettlementTxs(pendingTxs, env.walletAddress);
-    // Tick-local memo so chaining iterations 2..N don't re-prove unchanged events.
+    // Tick-local memo keyed by ConfirmedState.mmrRoot so chaining iterations
+    // 2..N reuse unchanged proofs while never serving stale MMR witnesses if a
+    // merge lands mid-tick.
     const withdrawalProofCache = new Map<
       string,
-      Extract<
-        EventSettlementProofResolution,
-        { readonly kind: "withdrawal" }
-      > | null
+      WithdrawalSettlementProofResolution | null
     >();
+    let cachedMmrRoot: string | undefined;
 
     while (inFlight < maxInFlight && submittedTxHashes.length < maxInFlight) {
       const confirmed = yield* fetchConfirmedRoot(env.lucid, env.contracts);
+      if (cachedMmrRoot !== confirmed.state.mmrRoot) {
+        withdrawalProofCache.clear();
+        cachedMmrRoot = confirmed.state.mmrRoot;
+      }
       const nowMs = yield* env.readNowMs();
       const nowBig = BigInt(nowMs);
 
@@ -370,55 +304,76 @@ export const settlementTick = (
             : 0;
       });
       const readyWithdrawals: ReadyWithdrawalCandidate[] = [];
-      for (const withdrawal of orderedLiveWithdrawals) {
-        if (
-          readyWithdrawals.length >=
-          SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH * 2
-        ) {
-          break;
-        }
-        const cacheKey = withdrawal.idCbor.toString("hex");
-        let proof = withdrawalProofCache.get(cacheKey);
-        if (proof === undefined && !withdrawalProofCache.has(cacheKey)) {
-          proof = yield* env.proofs.resolveWithdrawalProof(withdrawal.idCbor);
-          withdrawalProofCache.set(cacheKey, proof);
-        }
-        if (proof === null || proof === undefined || proof.validity === null) {
-          continue;
-        }
-        const isValid =
-          proof.validity === WithdrawalsDB.Validity.WithdrawalIsValid;
-        if (isValid) {
-          const target = SDKUsers.valueToAssets(
-            withdrawal.event.info.body.l2_value,
+      for (
+        let offset = 0;
+        offset < orderedLiveWithdrawals.length &&
+        readyWithdrawals.length < SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH * 2;
+        offset += SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH * 2
+      ) {
+        const window = orderedLiveWithdrawals.slice(
+          offset,
+          offset + SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH * 2,
+        );
+        if (env.proofs.resolveWithdrawalProofs !== undefined) {
+          const uncached = window.filter(
+            (w) => !withdrawalProofCache.has(w.idCbor.toString("hex")),
           );
-          const deficit = SDKUsers.normalizeAssets(
-            SDKUsers.subtractAssets(target, withdrawal.originalAssets),
-          );
-          readyWithdrawals.push({
-            withdrawal,
-            kind: "direct_payout",
-            settlementRefInput: proof.settlementRefInput,
-            membershipProof: proof.proof,
-            deficit,
-          });
-        } else {
-          const infoBuf =
-            proof.entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
-          if (infoBuf === null) continue;
-          const validityOverride = LucidData.from(
-            plutusConstrFieldCbor(infoBuf.toString("hex"), [2]),
-            SDKCore.WithdrawalValidity,
-          );
-          if (validityOverride === "WithdrawalIsValid") continue;
-          readyWithdrawals.push({
-            withdrawal,
-            kind: "refund_invalid",
-            validityOverride,
-            settlementRefInput: proof.settlementRefInput,
-            membershipProof: proof.proof,
-            deficit: {},
-          });
+          if (uncached.length > 0) {
+            const batch = yield* env.proofs.resolveWithdrawalProofs(
+              uncached.map((w) => w.idCbor),
+              confirmed,
+            );
+            for (const w of uncached) {
+              const key = w.idCbor.toString("hex");
+              withdrawalProofCache.set(key, batch.get(key) ?? null);
+            }
+          }
+        }
+        for (const withdrawal of window) {
+          if (
+            readyWithdrawals.length >=
+            SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH * 2
+          ) {
+            break;
+          }
+          const cacheKey = withdrawal.idCbor.toString("hex");
+          let proof = withdrawalProofCache.get(cacheKey);
+          if (proof === undefined && !withdrawalProofCache.has(cacheKey)) {
+            proof = yield* env.proofs.resolveWithdrawalProof(withdrawal.idCbor);
+            withdrawalProofCache.set(cacheKey, proof);
+          }
+          if (!proof || proof.validity === null) continue;
+          if (proof.validity === WithdrawalsDB.Validity.WithdrawalIsValid) {
+            const target = SDKUsers.valueToAssets(
+              withdrawal.event.info.body.l2_value,
+            );
+            readyWithdrawals.push({
+              withdrawal,
+              kind: "direct_payout",
+              blockProof: proof.blockProof,
+              membershipProof: proof.proof,
+              deficit: SDKUsers.normalizeAssets(
+                SDKUsers.subtractAssets(target, withdrawal.originalAssets),
+              ),
+            });
+          } else {
+            const infoBuf =
+              proof.entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
+            if (infoBuf === null) continue;
+            const validityOverride = LucidData.from(
+              plutusConstrFieldCbor(infoBuf.toString("hex"), [2]),
+              SDKCore.WithdrawalValidity,
+            );
+            if (validityOverride === "WithdrawalIsValid") continue;
+            readyWithdrawals.push({
+              withdrawal,
+              kind: "refund_invalid",
+              validityOverride,
+              blockProof: proof.blockProof,
+              membershipProof: proof.proof,
+              deficit: {},
+            });
+          }
         }
       }
       readyWithdrawalsCount = readyWithdrawals.length;

@@ -118,16 +118,16 @@ export const keyValuePhasRoot = (
     Effect.map((result) => result.root),
   );
 
-export const keyValuePhasRootAndProof = (
+export const keyValuePhasRootAndProofs = (
   keys: readonly Buffer[],
   values: readonly Buffer[],
-  key: Buffer,
+  targetKeys: readonly Buffer[],
 ): Effect.Effect<
   Readonly<{
     phasRoot: string;
     count: bigint;
     entries: readonly KeyValuePhasEntry[];
-    proof: SDK.Proof;
+    proofsByKeyHex: ReadonlyMap<string, SDK.Proof>;
   }>,
   MpfError,
   never
@@ -142,35 +142,64 @@ export const keyValuePhasRootAndProof = (
       );
     }
     const mpf = yield* createPhasScratch("phas-proof", entries);
-    const proof = yield* mpf.prove(key);
     const root = yield* mpf.rootHex();
-    const verifiedRoot = yield* mpf
-      .verify(proof, true)
-      .pipe(Effect.map((verified) => verified.toString("hex")));
-    if (verifiedRoot !== root) {
-      return yield* Effect.fail(
-        MpfError.phasRoot(
-          new Error(
-            `Generated PHAS membership proof does not open committed root: root=${root},verified=${verifiedRoot}`,
+    const proofsByKeyHex = new Map<string, SDK.Proof>();
+    for (const key of targetKeys) {
+      const keyHex = key.toString("hex");
+      if (proofsByKeyHex.has(keyHex)) continue;
+      const proof = yield* mpf.prove(key);
+      const verifiedRoot = yield* mpf
+        .verify(proof, true)
+        .pipe(Effect.map((verified) => verified.toString("hex")));
+      if (verifiedRoot !== root) {
+        return yield* Effect.fail(
+          MpfError.phasRoot(
+            new Error(
+              `Generated PHAS membership proof does not open committed root: root=${root},verified=${verifiedRoot}`,
+            ),
           ),
-        ),
-      );
+        );
+      }
+      const decodedProof = yield* Effect.try({
+        try: () =>
+          LucidData.from(
+            proof.cbor.toString("hex"),
+            SDK.Proof as never,
+          ) as SDK.Proof,
+        catch: (e) => MpfError.phasRoot(e),
+      });
+      proofsByKeyHex.set(keyHex, decodedProof);
     }
-    const decodedProof = yield* Effect.try({
-      try: () =>
-        LucidData.from(
-          proof.cbor.toString("hex"),
-          SDK.Proof as never,
-        ) as SDK.Proof,
-      catch: (e) => MpfError.phasRoot(e),
-    });
     return {
       phasRoot: root,
       count: BigInt(entries.length),
       entries,
-      proof: decodedProof,
+      proofsByKeyHex,
     };
   });
+
+export const keyValuePhasRootAndProof = (
+  keys: readonly Buffer[],
+  values: readonly Buffer[],
+  key: Buffer,
+): Effect.Effect<
+  Readonly<{
+    phasRoot: string;
+    count: bigint;
+    entries: readonly KeyValuePhasEntry[];
+    proof: SDK.Proof;
+  }>,
+  MpfError,
+  never
+> =>
+  keyValuePhasRootAndProofs(keys, values, [key]).pipe(
+    Effect.map(({ phasRoot, count, entries, proofsByKeyHex }) => ({
+      phasRoot,
+      count,
+      entries,
+      proof: proofsByKeyHex.get(key.toString("hex"))!,
+    })),
+  );
 
 export const keyValuePhasProof = (
   keys: readonly Buffer[],

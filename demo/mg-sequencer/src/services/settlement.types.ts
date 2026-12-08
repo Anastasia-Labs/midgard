@@ -8,8 +8,8 @@ export const MAX_IN_FLIGHT_SETTLEMENT_TXS = 4;
 /** Maximum finalized withdrawals retired per atomic `SettleWithdrawals` tx. */
 export const SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH = 27;
 
-/** Maximum confirmed deposits absorbed per atomic `AbsorbDeposits` tx. */
-export const SETTLEMENT_MAX_DEPOSITS_PER_BATCH = 32;
+/** Maximum confirmed deposits absorbed per atomic zero-MPF `AbsorbDeposits` tx. */
+export const SETTLEMENT_MAX_DEPOSITS_PER_BATCH = 64;
 
 /** Fallback polling interval (ms) when the L1 follower tip has not moved. */
 export const SETTLEMENT_TICK_INTERVAL_MS = 3_000;

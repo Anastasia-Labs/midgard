@@ -78,7 +78,14 @@ const mkWithdrawal = (
     facts: { inclusion_time: BigInt(index) * 1_000n },
   } as unknown as SDKUsers.WithdrawalUTxO,
   kind: "direct_payout",
-  settlementRefInput: mkReserve(99, { lovelace: 2_000_000n }),
+  blockProof: {
+    withdrawalsRoot: "00".repeat(32),
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    pathBits: 0n,
+    siblings: [],
+    prefixPeaks: [],
+    tailBag: SDK.MMR_EMPTY_ROOT,
+  },
   membershipProof: {
     domain: SDK.ROOT_DOMAINS.withdrawals,
     root: "00".repeat(32),

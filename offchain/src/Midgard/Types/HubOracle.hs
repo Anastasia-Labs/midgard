@@ -19,7 +19,6 @@ data Datum = Datum
   , deposit :: CurrencySymbol
   , withdrawal :: CurrencySymbol
   , txOrder :: CurrencySymbol
-  , settlement :: CurrencySymbol
   , registeredOperatorsAddr :: Address
   , activeOperatorsAddr :: Address
   , retiredOperatorsAddr :: Address
@@ -30,7 +29,6 @@ data Datum = Datum
   , depositAddr :: Address
   , withdrawalAddr :: Address
   , txOrderAddr :: Address
-  , settlementAddr :: Address
   , reserveAddr :: Address
   , reserveObserver :: ScriptHash
   }

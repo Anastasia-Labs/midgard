@@ -11,6 +11,7 @@ import { Effect } from "effect";
 
 import { inFollowerSnapshot } from "../database/follower-schema.js";
 import {
+  type ConfirmedMmrLeafRow,
   formatLandedStateQueue,
   landedElements,
   type LandedStateQueue,
@@ -19,6 +20,8 @@ import {
   type LandedStateQueueElement,
   landedStateQueueIn,
   type LandedStateQueueRead,
+  readConfirmedMmrLeafByHeaderIn,
+  readConfirmedMmrLeavesIn,
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
@@ -100,6 +103,27 @@ export const readLandedStateQueuePage = (
   SDKStateQueue.StateQueueError,
   SqlClient.SqlClient
 > => readSnapshot((tx) => readStateQueuePageIn(tx, postgresDialect, options));
+
+/**
+ * Reads all confirmed MMR leaves in ascending `leaf_index` order from the
+ * follower's rollback-safe `node_l1_confirmed_mmr_leaves` table.
+ */
+export const readConfirmedMmrLeaves = (): Effect.Effect<
+  readonly ConfirmedMmrLeafRow[],
+  SDKStateQueue.StateQueueError,
+  SqlClient.SqlClient
+> => readSnapshot((tx) => readConfirmedMmrLeavesIn(tx));
+
+/**
+ * Indexed point lookup of a confirmed MMR leaf by `headerHashHex`.
+ */
+export const readConfirmedMmrLeafByHeader = (
+  headerHashHex: string,
+): Effect.Effect<
+  ConfirmedMmrLeafRow | undefined,
+  SDKStateQueue.StateQueueError,
+  SqlClient.SqlClient
+> => readSnapshot((tx) => readConfirmedMmrLeafByHeaderIn(tx, headerHashHex));
 
 /** Why a read gave no healthy queue, as the error a proposal stops on. */
 export const unhealthyQueueError = (

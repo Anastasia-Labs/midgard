@@ -8,14 +8,18 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   addressDataFromBech32,
+  buildEventBlockProof,
   castConfirmedStateToData,
   commitCountedRootProgram,
+  computeMmrRoot,
   type ConfirmedState,
   EMPTY_MERKLE_TREE_ROOT,
   encodeLinkedListNodeView,
   hashBlockHeader,
   type Header,
+  headerNeedsMmrEntry,
   type LinkedListNodeView,
+  type MmrLeafInput,
   WithdrawalValidity,
 } from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -32,7 +36,6 @@ import {
   getAddressDetails,
   Lucid,
   type LucidEvolution,
-  toUnit,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -65,9 +68,6 @@ export const setupClaimScene = async (options?: {
     stateQueueScript,
     stateQueuePolicy,
     stateQueueAddress,
-    settlementScript,
-    settlementPolicy,
-    settlementAddress,
     pair,
     reserve,
     depListRef,
@@ -75,6 +75,7 @@ export const setupClaimScene = async (options?: {
     userContracts,
   } = ctx;
   const { dir, manifestPath, seedFile } = writeClaimManifest(ctx);
+  const mmrLeaves: MmrLeafInput[] = [];
   const admitDeposit = async (lovelace: bigint) => {
     const now = emulator.now();
     const built = await Effect.runPromise(
@@ -194,42 +195,11 @@ export const setupClaimScene = async (options?: {
       return [w.eventIdHex, info] as const;
     });
 
-    const depositsRoot =
-      depositEntries.length === 0
-        ? await Effect.runPromise(
-            commitCountedRootProgram({
-              domain: "DepositsRootDomain",
-              phasRoot: EMPTY_MERKLE_TREE_ROOT,
-              count: 0n,
-            }),
-          )
-        : await (async () => {
-            const built = await buildPhasMembershipProof(
-              depositEntries.map(([k, v]) => ({
-                key: Buffer.from(k, "hex"),
-                value: Buffer.from(v, "hex"),
-              })),
-              Buffer.from(depositEntries[0]![0], "hex"),
-              Buffer.from(depositEntries[0]![1], "hex"),
-            );
-            return await Effect.runPromise(
-              commitCountedRootProgram({
-                domain: "DepositsRootDomain",
-                phasRoot: built.phasRoot,
-                count: built.count,
-              }),
-            );
-          })();
+    const depositsRoot = EMPTY_MERKLE_TREE_ROOT;
 
     const withdrawalsRoot =
       withdrawalEntries.length === 0
-        ? await Effect.runPromise(
-            commitCountedRootProgram({
-              domain: "WithdrawalsRootDomain",
-              phasRoot: EMPTY_MERKLE_TREE_ROOT,
-              count: 0n,
-            }),
-          )
+        ? EMPTY_MERKLE_TREE_ROOT
         : await (async () => {
             const built = await buildPhasMembershipProof(
               withdrawalEntries.map(([k, v]) => ({
@@ -277,8 +247,17 @@ export const setupClaimScene = async (options?: {
     };
     const headerHash = await Effect.runPromise(hashBlockHeader(header));
 
-    // Mint StateQueue confirmed-state UTxO (root node) with end_time >= inclusion_time
-    // AND SettlementDatum UTxO carrying (settlementPolicy, headerHash)
+    // Update StateQueue confirmed-state UTxO (root node) with end_time >= inclusion_time
+    // and bagged MMR root covering every block carrying withdrawals or forced tx-orders.
+    let blockMmrLeafIndex = -1;
+    if (headerNeedsMmrEntry(withdrawalsRoot, header.forcedTransactionsRoot)) {
+      blockMmrLeafIndex = mmrLeaves.length;
+      mmrLeaves.push({
+        withdrawalsRoot,
+        forcedTransactionsRoot: header.forcedTransactionsRoot,
+      });
+    }
+    const mmrRoot = computeMmrRoot(mmrLeaves);
     const stateQueueUnit = `${stateQueuePolicy}${STATE_QUEUE_ROOT_ASSET_NAME}`;
     const confirmedState: ConfirmedState = {
       headerHash,
@@ -287,6 +266,8 @@ export const setupClaimScene = async (options?: {
       startTime: header.startTime,
       endTime: header.endTime,
       protocolVersion: header.protocolVersion,
+      eventBlocksCount: BigInt(mmrLeaves.length),
+      mmrRoot,
     };
     const confirmedNodeDatum: LinkedListNodeView = {
       key: "Empty",
@@ -295,43 +276,24 @@ export const setupClaimScene = async (options?: {
         confirmedState,
       ) as LinkedListNodeView["data"],
     };
-    const settlementUnit = toUnit(settlementPolicy, headerHash);
-    const settlementDatum: SDKStateQueue.SettlementDatum = {
-      deposits_root: depositsRoot,
-      withdrawals_root: withdrawalsRoot,
-      transactions_root: EMPTY_MERKLE_TREE_ROOT,
-      forced_transactions_root: EMPTY_MERKLE_TREE_ROOT,
-      resolution_claim: null,
-    };
     // Spend any existing state-queue confirmed node first so there's always 1 confirmed node
     const existingSq = await operator.utxosAt(stateQueueAddress);
     let tx = operator
       .newTx()
       .collectFrom([...(await funding()), ...existingSq])
       .attach.SpendingValidator(stateQueueScript)
-      .attach.MintingPolicy(stateQueueScript)
-      .attach.MintingPolicy(settlementScript);
+      .attach.MintingPolicy(stateQueueScript);
     if (existingSq.length === 0) {
       tx = tx.mintAssets({ [stateQueueUnit]: 1n });
     }
-    tx = tx
-      .mintAssets({ [settlementUnit]: 1n })
-      .pay.ToContract(
-        stateQueueAddress,
-        {
-          kind: "inline",
-          value: encodeLinkedListNodeView(confirmedNodeDatum),
-        },
-        { lovelace: 5_000_000n, [stateQueueUnit]: 1n },
-      )
-      .pay.ToContract(
-        settlementAddress,
-        {
-          kind: "inline",
-          value: Data.to(settlementDatum, SDKStateQueue.SettlementDatum),
-        },
-        { lovelace: 5_000_000n, [settlementUnit]: 1n },
-      );
+    tx = tx.pay.ToContract(
+      stateQueueAddress,
+      {
+        kind: "inline",
+        value: encodeLinkedListNodeView(confirmedNodeDatum),
+      },
+      { lovelace: 5_000_000n, [stateQueueUnit]: 1n },
+    );
     await submit(
       await tx.complete({ coinSelection: false, localUPLCEval: true }),
     );
@@ -366,17 +328,6 @@ export const setupClaimScene = async (options?: {
     const daPayloadPath = join(dir, `da-${headerHash.slice(0, 8)}.cbor`);
     writeFileSync(daPayloadPath, daPayloadCbor);
 
-    const buildDepositProof = async (depEventIdHex: string) => {
-      const info = depositEntries.find(([k]) => k === depEventIdHex)![1];
-      return buildPhasMembershipProof(
-        depositEntries.map(([k, v]) => ({
-          key: Buffer.from(k, "hex"),
-          value: Buffer.from(v, "hex"),
-        })),
-        Buffer.from(depEventIdHex, "hex"),
-        Buffer.from(info, "hex"),
-      );
-    };
     const buildWithdrawalProof = async (wdEventIdHex: string) => {
       const info = withdrawalEntries.find(([k]) => k === wdEventIdHex)![1];
       return buildPhasMembershipProof(
@@ -389,12 +340,17 @@ export const setupClaimScene = async (options?: {
       );
     };
 
+    const mmrProof =
+      blockMmrLeafIndex >= 0
+        ? buildEventBlockProof(mmrLeaves, blockMmrLeafIndex)
+        : null;
+
     return {
       headerHash,
       depositsRoot,
       withdrawalsRoot,
+      mmrProof,
       daPayloadPath,
-      buildDepositProof,
       buildWithdrawalProof,
     };
   };

@@ -1,11 +1,14 @@
 import { inspect } from "node:util";
 
 import {
+  buildEventBlockProof,
+  computeMmrRoot,
   ConfirmedState,
   EMPTY_MERKLE_TREE_ROOT,
+  MMR_EMPTY_ROOT,
   ReserveObserverRedeemer,
+  toWithdrawalBlockWitnessData,
 } from "@al-ft/midgard-sdk/core";
-import { SettlementDatum } from "@al-ft/midgard-sdk/state-queue";
 import {
   addressDataToBech32,
   assetsToValue,
@@ -51,12 +54,14 @@ export const retireJourney = async (
   retirementFault?: RetirementFault,
 ) => {
   const deposit = "DepositPayload" in payload;
-  const { counted, membership } = await buildRetirementProofMaterial(
-    h.originalId,
-    payload,
-    mode,
-    branchLevels,
-  );
+  const withdrawalMaterial = deposit
+    ? undefined
+    : await buildRetirementProofMaterial(
+        h.originalId,
+        payload,
+        mode,
+        branchLevels,
+      );
   const retirementScript = h.applied.retirement.validator;
   const retirementHash = validatorToScriptHash(retirementScript);
   const retirementReward = h.applied.retirement.rewardAddress;
@@ -68,16 +73,23 @@ export const retireJourney = async (
         : "MIDGARD_CONFIRMED_STATE",
     ),
   );
-  const settlementUnit = toUnit(
-    h.hubPolicy,
-    fromText("event-history-settlement"),
-  );
   if (
     present.anchor.node.payload === "RootContent" ||
     !("Order" in present.anchor.node.payload)
   )
     throw new Error("Missing order facts");
   const facts = present.anchor.node.payload.Order.facts;
+  const withdrawalBlockLeaf =
+    withdrawalMaterial === undefined
+      ? undefined
+      : {
+          withdrawalsRoot: withdrawalMaterial.counted.root,
+          forcedTransactionsRoot: EMPTY_MERKLE_TREE_ROOT,
+        };
+  const withdrawalBlockProof =
+    withdrawalBlockLeaf === undefined
+      ? undefined
+      : buildEventBlockProof([withdrawalBlockLeaf], 0);
   const confirmed = Data.from(
     Data.to(
       {
@@ -89,6 +101,11 @@ export const retireJourney = async (
           facts.inclusion_time -
           (retirementFault === "before-inclusion" ? 1n : 0n),
         protocolVersion: 1n,
+        eventBlocksCount: deposit ? 0n : 1n,
+        mmrRoot:
+          withdrawalBlockLeaf === undefined
+            ? MMR_EMPTY_ROOT
+            : computeMmrRoot([withdrawalBlockLeaf]),
       },
       ConfirmedState,
     ),
@@ -96,22 +113,12 @@ export const retireJourney = async (
   const rootDatum = Data.to(
     new Constr(0, [new Constr(0, [confirmed]), new Constr(1, [])]),
   );
-  const settlementDatum = Data.to(
-    {
-      deposits_root: counted.root,
-      withdrawals_root: counted.root,
-      forced_transactions_root: EMPTY_MERKLE_TREE_ROOT,
-      transactions_root: EMPTY_MERKLE_TREE_ROOT,
-      resolution_claim: null,
-    },
-    SettlementDatum,
-  );
   await h.submit(
-    "publish-settlement-authority",
+    "publish-confirmed-authority",
     await h.lucid
       .newTx()
       .collectFrom(await h.funding())
-      .mintAssets({ [confirmedUnit]: 1n, [settlementUnit]: 1n })
+      .mintAssets({ [confirmedUnit]: 1n })
       .attach.MintingPolicy(h.issuer)
       .register.Stake(retirementReward)
       .register.Stake(h.reserveObserverReward, Data.void())
@@ -120,11 +127,6 @@ export const retireJourney = async (
         h.hubAddress,
         { kind: "inline", value: rootDatum },
         { lovelace: 5_000_000n, [confirmedUnit]: 1n },
-      )
-      .pay.ToContract(
-        h.hubAddress,
-        { kind: "inline", value: settlementDatum },
-        { lovelace: 5_000_000n, [settlementUnit]: 1n },
       )
       .pay.ToAddressWithData(
         h.hubAddress,
@@ -137,9 +139,6 @@ export const retireJourney = async (
   const authorityUtxos = await h.lucid.utxosAt(h.hubAddress);
   const confirmedRef = authorityUtxos.find(
     (u) => u.assets[confirmedUnit] === 1n,
-  )!;
-  const settlementRef = authorityUtxos.find(
-    (u) => u.assets[settlementUnit] === 1n,
   )!;
   const retirementRef = authorityUtxos.find(
     (u) =>
@@ -199,11 +198,10 @@ export const retireJourney = async (
     h.hub,
     h.script,
     confirmedRef,
-    settlementRef,
     retirementRef,
-    ...(present.retainedDataUtxo === undefined
-      ? []
-      : [present.retainedDataUtxo]),
+    ...(!deposit && present.retainedDataUtxo !== undefined
+      ? [present.retainedDataUtxo]
+      : []),
   ];
   const fundingExclusions = [
     predecessor,
@@ -230,27 +228,21 @@ export const retireJourney = async (
         removed_input_indices: [inputAt(ctx, present.anchor.utxo)],
       },
     ];
-    const externalReferenceIndex =
-      present.retainedDataUtxo === undefined
-        ? null
-        : referenceAt(ctx, present.retainedDataUtxo);
     if (deposit) {
       return {
         AbsorbDeposits: {
           confirmed_reference_index: referenceAt(ctx, confirmedRef),
           segments,
-          items: [
-            {
-              settlement_reference_index: referenceAt(ctx, settlementRef),
-              external_reference_index: externalReferenceIndex,
-              structural_refund_output_index: 2n,
-              membership,
-            },
-          ],
+          structural_refund_output_indices: [2n],
           consolidated_reserve_output_index: 1n,
         },
       };
     }
+    const externalReferenceIndex =
+      present.retainedDataUtxo === undefined
+        ? null
+        : referenceAt(ctx, present.retainedDataUtxo);
+    const membership = withdrawalMaterial!.membership;
     return {
       SettleWithdrawals: {
         confirmed_reference_index: referenceAt(ctx, confirmedRef),
@@ -258,9 +250,9 @@ export const retireJourney = async (
         items: [
           {
             funds_output_index: 1n,
-            settlement_reference_index: referenceAt(ctx, settlementRef),
+            block_index: 0n,
             external_reference_index: externalReferenceIndex,
-            membership,
+            proof: membership.proof,
             purpose:
               mode === "settle"
                 ? "DirectPayout"
@@ -270,6 +262,13 @@ export const retireJourney = async (
                     },
                   },
           },
+        ],
+        block_proofs: [
+          toWithdrawalBlockWitnessData(
+            withdrawalBlockProof!,
+            membership.phas_root,
+            membership.count,
+          ),
         ],
       },
     };
@@ -382,11 +381,10 @@ export const retireJourney = async (
     const expectedUnspent = [
       present.anchor.utxo,
       predecessor,
-      settlementRef,
       confirmedRef,
-      ...(present.retainedDataUtxo === undefined
-        ? []
-        : [present.retainedDataUtxo]),
+      ...(!deposit && present.retainedDataUtxo !== undefined
+        ? [present.retainedDataUtxo]
+        : []),
       feeInput,
       ...unrelatedTokenInputs,
     ];

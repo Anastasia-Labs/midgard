@@ -106,21 +106,6 @@ pub fn split_ada_and_tokens(val_data: Data) -> (Int, Pairs<Data, Data>) {
   }
 }
 
-pub fn ada_only_value_data(ada: Int) -> Data {
-  if ada == 0 {
-    builtin.map_data([])
-  } else {
-    builtin.map_data(
-      [
-        Pair(
-          ada_policy_data,
-          builtin.map_data([Pair(ada_policy_data, builtin.i_data(ada))]),
-        ),
-      ],
-    )
-  }
-}
-
 pub fn build_value_data(ada: Int, tokens: Pairs<Data, Data>) -> Data {
   if ada == 0 {
     builtin.map_data(tokens)
@@ -325,16 +310,6 @@ fn has_policy_singleton_go(
   }
 }
 
-pub fn ada_and_verify_policy_singleton(
-  val_data: Data,
-  policy_b_data: Data,
-  key_b_data: Data,
-) -> Int {
-  let (ada, toks) = split_ada_and_tokens(val_data)
-  expect has_policy_singleton_go(toks, policy_b_data, key_b_data)
-  ada
-}
-
 pub fn has_policy_singleton(
   val_data: Data,
   policy_b_data: Data,
@@ -391,25 +366,6 @@ fn has_sole_non_ada_singleton(
         builtin.snd_pair(only),
         builtin.map_data([Pair(asset_b_data, one_int_data)]),
       )
-    _ -> False
-  }
-}
-
-/// Checks that `val_data` holds exactly one non-ADA token `(policy, _, 1)`.
-fn has_sole_non_ada_policy_singleton(
-  val_data: Data,
-  policy_b_data: Data,
-) -> Bool {
-  when non_ada_pairs(val_data) is {
-    [only] ->
-      if builtin.equals_data(builtin.fst_pair(only), policy_b_data) {
-        when builtin.un_map_data(builtin.snd_pair(only)) is {
-          [tok] -> builtin.equals_data(builtin.snd_pair(tok), one_int_data)
-          _ -> False
-        }
-      } else {
-        False
-      }
     _ -> False
   }
 }
@@ -478,7 +434,7 @@ pub fn lookup_withdraw_redeemer_data(
 /// Authenticates the `hub_oracle` reference input (matching `hub.get_datum`
 /// checks: payment_credential == Script(hub_oracle), exact sole non-ADA NFT
 /// `(hub_oracle, "MIDGARD_HUB_ORACLE", 1)`, `InlineDatum(Constr(0, fields))`)
-/// and returns its raw 24-element field list without decoding all 12 `Address`
+/// and returns its raw 22-element field list without decoding all 11 `Address`
 /// structs.
 pub fn hub_oracle_fields(
   reference_inputs: List<Input>,
@@ -500,14 +456,11 @@ pub fn hub_oracle_fields(
   builtin.snd_pair(inner_pair)
 }
 
-/// Authenticates the `state_queue` confirmed-state root reference input and
-/// extracts only `ConfirmedState.end_time` (field 4) without decoding the full
-/// `ConfirmedState` struct.
-pub fn confirmed_state_end_time(
+fn confirmed_state_fields_from_4(
   reference_inputs: List<Input>,
   state_queue_policy_b_data: Data,
   confirmed_ref_input_index: Int,
-) -> Int {
+) -> List<Data> {
   let Output { value, datum, .. } = at_8x(
     reference_inputs,
     confirmed_ref_input_index,
@@ -531,35 +484,45 @@ pub fn confirmed_state_end_time(
     builtin.head_list(builtin.snd_pair(root_wrapper)),
   )
   expect builtin.fst_pair(cs_pair) == 0
-  // `ConfirmedState` field 4 is `end_time: PosixTime`.
-  builtin.un_i_data(builtin.head_list(drop_4x(builtin.snd_pair(cs_pair), 4)))
+  drop_4x(builtin.snd_pair(cs_pair), 4)
 }
 
-/// Extracts `deposits_root` (field 0) or `withdrawals_root` (field 1) from an
-/// authenticated `settlement` reference input without decoding all 5 fields.
-pub fn settlement_root_at(
+/// Authenticates the `state_queue` confirmed-state root reference input and
+/// extracts only `ConfirmedState.end_time` (field 4) without decoding the full
+/// `ConfirmedState` struct.
+pub fn confirmed_state_end_time(
   reference_inputs: List<Input>,
-  settlement_policy_b_data: Data,
-  settlement_ref_input_index: Int,
-  field_index: Int,
-) -> ByteArray {
-  let Output { value, datum, .. } = at_8x(
-    reference_inputs,
-    settlement_ref_input_index,
-  ).output
-  let val_data: Data = value
-  expect has_sole_non_ada_policy_singleton(val_data, settlement_policy_b_data)
-  expect InlineDatum(datum_inner) = datum
-  let datum_pair = builtin.un_constr_data(datum_inner)
-  expect builtin.fst_pair(datum_pair) == 0
-  let fields = builtin.snd_pair(datum_pair)
-  builtin.un_b_data(
-    if field_index == 0 {
-      builtin.head_list(fields)
-    } else {
-      builtin.head_list(builtin.tail_list(fields))
-    },
+  state_queue_policy_b_data: Data,
+  confirmed_ref_input_index: Int,
+) -> Int {
+  builtin.un_i_data(
+    builtin.head_list(
+      confirmed_state_fields_from_4(
+        reference_inputs,
+        state_queue_policy_b_data,
+        confirmed_ref_input_index,
+      ),
+    ),
   )
+}
+
+/// Authenticates the `state_queue` confirmed-state root reference input and
+/// extracts `ConfirmedState.end_time` (field 4) and `ConfirmedState.mmr_root`
+/// (field 7) in one pass without decoding the full `ConfirmedState` struct.
+pub fn confirmed_state_end_time_and_mmr_root(
+  reference_inputs: List<Input>,
+  state_queue_policy_b_data: Data,
+  confirmed_ref_input_index: Int,
+) -> (Int, ByteArray) {
+  // `ConfirmedState`: field 4 = `end_time`, field 7 = `mmr_root`.
+  let cs4 = confirmed_state_fields_from_4(
+    reference_inputs,
+    state_queue_policy_b_data,
+    confirmed_ref_input_index,
+  )
+  let end_time = builtin.un_i_data(builtin.head_list(cs4))
+  let cs7 = builtin.tail_list(builtin.tail_list(builtin.tail_list(cs4)))
+  (end_time, builtin.un_b_data(builtin.head_list(cs7)))
 }
 
 test data_tag_assumptions_match_aiken_types() {

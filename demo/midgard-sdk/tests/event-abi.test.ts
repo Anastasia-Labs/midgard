@@ -20,6 +20,10 @@ import {
   RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
 } from "../src/linked-list.js";
 import {
+  EventBlockProofDataSchema,
+  MmrAppendWitnessDataSchema,
+} from "../src/mmr.js";
+import {
   DuplicateOperatorStatus,
   RegisteredOperatorMintRedeemer,
 } from "../src/registered-operators.js";
@@ -29,25 +33,12 @@ import {
   RetiredOperatorDatum,
   RetiredOperatorMintRedeemer,
 } from "../src/retired-operators.js";
-import {
-  EventType,
-  SettlementDatum,
-  SettlementMintRedeemer,
-  SettlementSpendRedeemer,
-} from "../src/settlement.js";
-import {
-  DepositDatum,
-  DepositSpendRedeemer,
-} from "../src/user-events/deposit.js";
+import { DepositDatum } from "../src/user-events/deposit.js";
 import {
   UserEventMintRedeemer,
   UserEventWitnessPublishRedeemer,
 } from "../src/user-events/internals.js";
-import {
-  WithdrawalOrderDatum,
-  WithdrawalSpendPurpose,
-  WithdrawalSpendRedeemer,
-} from "../src/user-events/withdrawal.js";
+import { WithdrawalOrderDatum } from "../src/user-events/withdrawal.js";
 import { EXPECTED_CBOR_BY_LABEL } from "./event-abi.expected-cbor-by-label.js";
 import { vectors } from "./event-abi.vectors.js";
 import {
@@ -79,7 +70,7 @@ describe("canonical event and operator V1 ABI", () => {
 
   it("rejects adjacent tags, wrong arities, decorative versions, and malformed nested values", () => {
     const activeStrikeWithMalformedLink = EXPECTED_CBOR_BY_LABEL[
-      "active operator spend strike tag3/7"
+      "active operator spend strike tag2/7"
     ].replace("d8799f41aaff", "01");
     const depositDatumWithDecorativeVersion = `${EXPECTED_CBOR_BY_LABEL[
       "deposit datum record/3"
@@ -99,19 +90,7 @@ describe("canonical event and operator V1 ABI", () => {
         depositDatumWithDecorativeVersion,
         DepositDatum,
       ],
-      [
-        "deposit spend wrong arity",
-        "d8799f010203040506ff",
-        DepositSpendRedeemer,
-      ],
       ["withdrawal datum wrong arity", "d87980", WithdrawalOrderDatum],
-      ["withdrawal purpose adjacent tag", "d87b80", WithdrawalSpendPurpose],
-      ["withdrawal purpose wrong arity", "d87a80", WithdrawalSpendPurpose],
-      [
-        "withdrawal spend wrong arity",
-        "d8799f0102030405060708ff",
-        WithdrawalSpendRedeemer,
-      ],
       ["reserve observer adjacent tag", "d87b80", ReserveObserverRedeemer],
       [
         "reserve observer wrong arity",
@@ -150,10 +129,16 @@ describe("canonical event and operator V1 ABI", () => {
         "d87d9f01ff",
         RetiredOperatorMintRedeemer,
       ],
-      ["settlement datum wrong arity", "d8799f01020304ff", SettlementDatum],
-      ["settlement event adjacent tag", "d87c80", EventType],
-      ["settlement spend adjacent tag", "d87c80", SettlementSpendRedeemer],
-      ["settlement mint adjacent tag", "d87b80", SettlementMintRedeemer],
+      [
+        "mmr append witness wrong arity",
+        "d8799f80ff",
+        MmrAppendWitnessDataSchema,
+      ],
+      [
+        "event block proof wrong arity",
+        "d8799f00ff",
+        EventBlockProofDataSchema,
+      ],
     ];
 
     for (const [label, cbor, schema] of invalid) {

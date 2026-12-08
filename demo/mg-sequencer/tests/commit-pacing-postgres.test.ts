@@ -61,6 +61,8 @@ const makeQueueUtxos = async (
         startTime: 0n,
         endTime: blockTimeMs - 1_000n,
         protocolVersion: 1n,
+        eventBlocksCount: 0n,
+        mmrRoot: "00".repeat(32),
       },
       SDK.ConfirmedState,
     ) as SDK.LinkedListNodeView["data"],

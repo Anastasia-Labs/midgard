@@ -33,22 +33,14 @@ export type CommonBuilderConfig = {
   readonly referenceScriptsAddress?: string;
 };
 
-export type AbsorbDepositsBatchItem = {
-  readonly deposit: SDK.DepositUTxO;
-  readonly settlementRefInput: UTxO;
-  readonly membershipProof: SDK.RawRootMembershipProof;
-};
-
 export type AbsorbDepositsBatchConfig = CommonBuilderConfig & {
-  readonly items: readonly AbsorbDepositsBatchItem[];
+  readonly deposits: readonly SDK.DepositUTxO[];
   readonly confirmedRefInput?: UTxO;
   readonly nowMs?: number;
 };
 
 export type AbsorbConfirmedDepositConfig = CommonBuilderConfig & {
   readonly deposit: SDK.DepositUTxO;
-  readonly settlementRefInput: UTxO;
-  readonly membershipProof: SDK.RawRootMembershipProof;
   readonly confirmedRefInput?: UTxO;
   readonly nowMs?: number;
 };
@@ -57,14 +49,14 @@ export type SettleWithdrawalBatchItem =
   | {
       readonly kind: "direct_payout";
       readonly withdrawal: SDK.WithdrawalUTxO;
-      readonly settlementRefInput: UTxO;
-      readonly membershipProof: SDK.RawRootMembershipProof;
+      readonly blockProof: SDK.EventBlockProof;
+      readonly membershipProof: SDK.EventHistoryMembership;
     }
   | {
       readonly kind: "refund_invalid";
       readonly withdrawal: SDK.WithdrawalUTxO;
-      readonly settlementRefInput: UTxO;
-      readonly membershipProof: SDK.RawRootMembershipProof;
+      readonly blockProof: SDK.EventBlockProof;
+      readonly membershipProof: SDK.EventHistoryMembership;
       readonly validityOverride: Exclude<
         SDK.WithdrawalValidity,
         "WithdrawalIsValid"
@@ -85,8 +77,8 @@ export type SettleWithdrawalsBatchConfig = CommonBuilderConfig & {
 
 export type SettleWithdrawalConfig = CommonBuilderConfig & {
   readonly withdrawal: SDK.WithdrawalUTxO;
-  readonly settlementRefInput: UTxO;
-  readonly membershipProof: SDK.RawRootMembershipProof;
+  readonly blockProof: SDK.EventBlockProof;
+  readonly membershipProof: SDK.EventHistoryMembership;
   readonly reserveInputs?: readonly UTxO[];
   readonly reserveChangeOutputs?: readonly Assets[];
   readonly confirmedRefInput?: UTxO;
@@ -95,8 +87,8 @@ export type SettleWithdrawalConfig = CommonBuilderConfig & {
 
 export type RefundInvalidWithdrawalConfig = CommonBuilderConfig & {
   readonly withdrawal: SDK.WithdrawalUTxO;
-  readonly settlementRefInput: UTxO;
-  readonly membershipProof: SDK.RawRootMembershipProof;
+  readonly blockProof: SDK.EventBlockProof;
+  readonly membershipProof: SDK.EventHistoryMembership;
   readonly confirmedRefInput?: UTxO;
   readonly nowMs?: number;
   readonly validityOverride: Exclude<

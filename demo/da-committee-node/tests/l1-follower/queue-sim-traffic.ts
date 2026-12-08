@@ -115,6 +115,8 @@ export const rootDatum = (
             startTime: 0n,
             endTime: BigInt(endTimeMs),
             protocolVersion: 1n,
+            eventBlocksCount: 0n,
+            mmrRoot: "00".repeat(32),
           },
           SDK.ConfirmedState,
         ),

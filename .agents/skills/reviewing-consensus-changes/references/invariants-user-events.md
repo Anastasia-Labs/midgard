@@ -43,7 +43,8 @@ Status: VERIFIED.
 Rule: `SettleWithdrawals` (`lib/midgard/event-history/retirement.ak`) retires
 1..N withdrawal orders across arbitrary sorted multi-segment removals only when
 each order's `inclusion_time <= confirmed_end_time` and its event is a member
-of the referenced settlement UTxO's `withdrawals_root`:
+of a `withdrawals_root` proven against `ConfirmedState.mmr_root` via its
+per-block `WithdrawalBlockWitness` (`block_proof`, `phas_root`, `count`):
 - `DirectPayout`: requires `event.info.validity == WithdrawalIsValid`, pays
   `l2_value` directly to `(l1_address, l1_datum)` with no reference script,
   computes non-negative `item_deficit = l2_value - original_assets`, and binds
@@ -51,8 +52,8 @@ of the referenced settlement UTxO's `withdrawals_root`:
   `total_deficit > 0`.
 - `RefundInvalid { validity }`: requires `validity != WithdrawalIsValid`,
   patches `WithdrawalInfo.validity` for membership verification against
-  `withdrawals_root`, refunds `original_assets` to `(refund_address,
-  refund_datum)`, and adds zero to `total_deficit`.
+  that block witness's verified `phas_root`, refunds `original_assets` to
+  `(refund_address, refund_datum)`, and adds zero to `total_deficit`.
 
 Enforced: `lib/midgard/event-history/retirement.ak`
 `[aiken-test: midgard/event-history/retirement.test/]`
@@ -68,11 +69,12 @@ Enforced: `lib/midgard/event-history/retirement.ak`
 Status: VERIFIED.
 
 Rule:
-- `AbsorbDeposits` retires 1..N finalized deposit orders across arbitrary sorted
-  multi-segment removals, checks each deposit's counted-MPF proof against its
-  settlement UTxO's `deposits_root`, and sends the exact sum of all
-  `original_assets` into one consolidated, datumless, scriptless reserve UTxO
-  at `reserve_addr` (eliminating reserve UTxO bloat and deposit griefing).
+- `AbsorbDeposits` retires 1..N confirmed deposit orders across arbitrary sorted
+  multi-segment removals using zero-MPF time finality
+  (`inclusion_time <= confirmed_end_time` against `ConfirmedState`), and sends
+  the exact sum of all `original_assets` into one consolidated, datumless,
+  scriptless reserve UTxO at `reserve_addr` (eliminating reserve UTxO bloat and
+  deposit griefing).
 - `SettleWithdrawals` pays each valid withdrawal's beneficiary output exact
   `l2_value` in 1 atomic transaction, drawing exact `total_deficit` from
   `reserve_addr` via `reserve_observer` (`DirectWithdrawal`) with all remaining
@@ -153,7 +155,7 @@ Enforced: `fraudulent_operator_slash_economics_are_exact_v1`
 `[aiken-test: midgard/operator-directory/]`
 (`fraud_slash_fee_is_the_held_tranche_penalty_up_to_the_full_penalty`); through the whole handler in
 `validators/operator-slash-bounty.test.ak` ("Slashed node holding more than
-its tranche": active and retired, bad-state and bad-settlement,
+its tranche": active and retired bad-state slashes,
 padded nodes accepted at the capped fee and refused one lovelace either side
 of it or below the smaller tranche); built transaction in
 `demo/midgard-fault-proofs/tests/submit-init-emulator-held-bond-slash.test.ts`
@@ -166,13 +168,6 @@ policies and by the duplicate-registration slash for the retired policy; the
 bundles are refused in `validators/operator-slash-bounty.test.ak`); SDK
 exact-fee completion for operator exit in
 `demo/midgard-sdk/src/operator-lifecycle/exact-fee.ts` `[review]`.
-
-Open gap (from reading; not executed): the bad-settlement slash builder,
-`incompleteResolveSettlementProgram` in
-`demo/midgard-sdk/src/settlement.incomplete-resolve-settlement-program.ts`,
-uses a bare
-`.setMinFee(params.slashingPenaltyLovelace)` with Lucid-managed change, has
-no caller in `demo/`, and has no emulator test.
 
 ## Miss patterns in this subtree
 

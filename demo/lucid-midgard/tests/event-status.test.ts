@@ -39,6 +39,14 @@ describe("MidgardNodeProvider event-status endpoints", () => {
           count: "3",
           proofCbor: PROOF_CBOR,
         },
+        mmrProof: {
+          withdrawalsRoot: ROOT_HEX,
+          forcedTransactionsRoot: "55".repeat(32),
+          pathBits: "1",
+          siblings: ["66".repeat(32)],
+          prefixPeaks: ["77".repeat(32)],
+          tailBag: "00".repeat(32),
+        },
       });
     });
 
@@ -61,10 +69,18 @@ describe("MidgardNodeProvider event-status endpoints", () => {
         count: 3n,
         proofCbor: PROOF_CBOR,
       },
+      mmrProof: {
+        withdrawalsRoot: ROOT_HEX,
+        forcedTransactionsRoot: "55".repeat(32),
+        pathBits: 1n,
+        siblings: ["66".repeat(32)],
+        prefixPeaks: ["77".repeat(32)],
+        tailBag: "00".repeat(32),
+      },
     });
   });
 
-  it("fetches and parses GET /deposit-status with membership proof and nullable follower fields", async () => {
+  it("fetches and parses GET /deposit-status with nullable follower fields", async () => {
     const provider = await makeProvider(async (input) => {
       const url = new URL(String(input));
       expect(url.pathname).toBe("/deposit-status");
@@ -78,11 +94,6 @@ describe("MidgardNodeProvider event-status endpoints", () => {
         projectedHeaderHash: HEADER_HASH,
         depositsRoot: ROOT_HEX,
         headLevel: "final",
-        membership: {
-          phasRoot: PHAS_ROOT,
-          count: "2",
-          proofCbor: PROOF_CBOR,
-        },
       });
     });
 
@@ -95,11 +106,6 @@ describe("MidgardNodeProvider event-status endpoints", () => {
       projectedHeaderHash: HEADER_HASH,
       depositsRoot: ROOT_HEX,
       headLevel: "final",
-      membership: {
-        phasRoot: PHAS_ROOT,
-        count: 2n,
-        proofCbor: PROOF_CBOR,
-      },
     });
   });
 

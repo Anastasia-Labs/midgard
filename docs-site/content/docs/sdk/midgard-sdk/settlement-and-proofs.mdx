@@ -6,12 +6,9 @@ description: "Building settlement, transition-trace, and fraud-proof transaction
 These modules cover post-merge user-event settlement and the operator/challenger sides of the
 [proof protocol](/docs/spec/proof-protocol).
 
-## `settlement`
+## `mmr` & Confirmed-State Event Proofs
 
-Settlement-claim transactions for confirmed state. Key exported types include
-`SettlementDatum`, `ResolutionClaim`, `EventType`, and `SettlementSpendRedeemer`. The
-node command `resolve-event-settlement-proof` resolves existing settlement
-membership evidence; it does not submit a resolution claim.
+Bagged Merkle Mountain Range (MMR) witnesses (`MmrAppendWitness`, `EventBlockProof`, `WithdrawalBlockWitness`) committed inside `ConfirmedState.mmr_root` on the state-queue root UTxO. The node command `resolve-event-settlement-proof` resolves `ConfirmedState` MMR block proofs and counted-MPF membership evidence for withdrawals and forced transaction orders (deposits are absorbed zero-MPF once `inclusion_time <= ConfirmedState.end_time`).
 
 ## `transition-trace`
 

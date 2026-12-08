@@ -194,12 +194,12 @@ describe("a value memoized for the run", () => {
 
   it("gives every call its own copy, so one caller's edit never reaches another", async () => {
     const derived = memoizeForRun("editable", async () => ({
-      contracts: { settlementMint: { scriptHash: "aa" } },
+      contracts: { stateQueueMint: { scriptHash: "aa" } },
     }));
     const edited = await derived();
-    delete edited.contracts.settlementMint;
+    delete edited.contracts.stateQueueMint;
     assert.deepEqual(await derived(), {
-      contracts: { settlementMint: { scriptHash: "aa" } },
+      contracts: { stateQueueMint: { scriptHash: "aa" } },
     });
   });
 

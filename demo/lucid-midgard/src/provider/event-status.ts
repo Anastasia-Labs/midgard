@@ -1,3 +1,5 @@
+import { parseEventBlockProofJson } from "@al-ft/midgard-core/mmr";
+
 import {
   ProviderCapabilityError,
   ProviderHttpError,
@@ -8,6 +10,7 @@ import { isObject } from "./payload.validate-supported-script-languages.js";
 import type { MidgardNodeTransport } from "./transport.js";
 import type {
   MidgardDepositStatus,
+  MidgardEventBlockProof,
   MidgardEventMembershipProof,
   MidgardWithdrawalStatus,
 } from "./types.js";
@@ -63,6 +66,22 @@ const parseMembership = (
     count: BigInt(count),
     proofCbor,
   };
+};
+
+const parseEventBlockProof = (
+  raw: unknown,
+  endpoint: string,
+): MidgardEventBlockProof | null => {
+  if (raw === null || raw === undefined) return null;
+  try {
+    return parseEventBlockProofJson(raw, "mmrProof");
+  } catch (cause) {
+    throw new ProviderPayloadError(
+      endpoint,
+      `Invalid ${endpoint} payload`,
+      cause instanceof Error ? cause.message : String(cause),
+    );
+  }
 };
 
 const normalizeEventIdHex = (eventIdHex: string, endpoint: string): string => {
@@ -152,6 +171,7 @@ const parseWithdrawalStatusResponse = (
     validity,
     validityCbor,
     membership: parseMembership(payload.membership, endpoint),
+    mmrProof: parseEventBlockProof(payload.mmrProof, endpoint),
   };
 };
 
@@ -212,7 +232,6 @@ const parseDepositStatusResponse = (
     projectedHeaderHash,
     depositsRoot,
     ...(headLevel === undefined ? {} : { headLevel }),
-    membership: parseMembership(payload.membership, endpoint),
   };
 };
 

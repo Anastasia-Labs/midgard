@@ -1,14 +1,20 @@
+import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import {
+  CML,
+  getAddressDetails,
+  type LucidEvolution,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
   fetchReferenceScriptUtxosProgram,
   type ReferenceScriptTarget,
 } from "../transactions/reference-scripts.js";
-import { settlementCall } from "./settlement-call.js";
+import { settlementCallError } from "./settlement-call.js";
 
 export type SettlementReferenceBundle = Readonly<{
   deposit: SDKUsers.ReservePayoutReferenceScripts;
@@ -23,32 +29,23 @@ export type SettlementReferenceCache = {
 export const fetchConfirmedRoot = (
   lucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
-): Effect.Effect<Readonly<{ utxo: UTxO; endTime: bigint }>, unknown> =>
-  Effect.gen(function* () {
-    const rootUnit =
-      contracts.stateQueue.policyId + SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME;
-    const candidates = yield* settlementCall(
-      "read state queue confirmed root",
-      () =>
-        lucid.utxosAtWithUnit(
-          contracts.stateQueue.spendingScriptAddress,
-          rootUnit,
-        ),
-    );
-    const matches = candidates.filter((u) => (u.assets[rootUnit] ?? 0n) === 1n);
-    if (matches.length !== 1) {
-      return yield* Effect.fail(
-        new Error(
-          `Expected 1 confirmed state queue root UTxO, found ${matches.length}`,
-        ),
-      );
-    }
-    const utxo = matches[0]!;
-    const node = yield* SDKCore.getLinkedListNodeViewFromUTxO(utxo);
-    const confirmed =
-      yield* SDKStateQueue.getConfirmedStateFromStateQueueDatum(node);
-    return { utxo, endTime: confirmed.data.endTime };
-  });
+): Effect.Effect<
+  Readonly<{ utxo: UTxO; state: SDKCore.ConfirmedState; endTime: bigint }>,
+  unknown
+> =>
+  SDKStateQueue.fetchConfirmedStateUTxOProgram(lucid, {
+    stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+    stateQueuePolicyId: contracts.stateQueue.policyId,
+  }).pipe(
+    Effect.mapError((cause) =>
+      settlementCallError("read state queue confirmed root", cause),
+    ),
+    Effect.map(({ utxo, state }) => ({
+      utxo: utxo.utxo,
+      state,
+      endTime: state.endTime,
+    })),
+  );
 
 export const readReadyLiveOrders = async <K extends "Deposit" | "Withdrawal">(
   lucid: LucidEvolution,
@@ -165,3 +162,56 @@ export const resolveCachedReferenceScripts = (
     refCache.refs = bundle;
     return bundle;
   });
+
+const txHasPaymentKeyWitness = (
+  witnessSetCbor: string,
+  paymentKeyHash: string,
+): boolean => {
+  if (witnessSetCbor === "") return false;
+  let witnessSet: CML.TransactionWitnessSet | undefined;
+  let vkeys: CML.VkeywitnessList | undefined;
+  try {
+    witnessSet = CML.TransactionWitnessSet.from_cbor_hex(witnessSetCbor);
+    vkeys = witnessSet.vkeywitnesses();
+    if (vkeys === undefined) return false;
+    for (let i = 0; i < vkeys.len(); i += 1) {
+      const witness = vkeys.get(i);
+      const vkey = witness.vkey();
+      const hash = vkey.hash();
+      const match = hash.to_hex().toLowerCase() === paymentKeyHash;
+      hash.free();
+      vkey.free();
+      witness.free();
+      if (match) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    vkeys?.free();
+    witnessSet?.free();
+  }
+};
+
+/**
+ * Counts mempool transactions signed by this settlement wallet's payment key.
+ * Relying on the wallet's verified VKey witness (checked by `cardano-node` on
+ * mempool admission) makes the count immune to third-party dust payments sent
+ * directly to `walletAddress` while accurately counting chained own txs even
+ * under a mempool-overlaid UTxO view.
+ */
+export const countOwnInFlightSettlementTxs = (
+  pendingTxs: readonly PendingTransaction[],
+  walletAddress: string,
+): number => {
+  const cred = getAddressDetails(walletAddress).paymentCredential;
+  if (cred === undefined || cred.type !== "Key") return 0;
+  const paymentKeyHash = cred.hash.toLowerCase();
+  let count = 0;
+  for (const tx of pendingTxs) {
+    if (txHasPaymentKeyWitness(tx.witnessSetCbor, paymentKeyHash)) {
+      count += 1;
+    }
+  }
+  return count;
+};

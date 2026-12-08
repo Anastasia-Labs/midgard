@@ -3,35 +3,31 @@ use aiken/crypto
 use aiken/interval.{between}
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/address
+use cardano/address.{from_verification_key, with_delegation_key}
 use cardano/assets
 use cardano/transaction.{
-  InlineDatum, Input, Mint, Output, OutputReference, Transaction,
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
 }
 use env
 use midgard/availability_challenge as availability
+use midgard/common/mmr.{MmrAppendWitness}
 use midgard/correction_lock
 use midgard/ledger_state
-use midgard/settlement
 use midgard/state_queue
 use state_queue as state_queue_validator
 
 const canonical_root =
   #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-const substituted_root =
-  #"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+const second_root =
+  #"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
 const canonical_header_key =
   #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-const substituted_header_key =
-  #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+const other_vkey = #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 
-const settlement_policy =
-  #"11111111111111111111111111111111111111111111111111111111"
-
-const other_mint_policy =
+const foreign_policy =
   #"22222222222222222222222222222222222222222222222222222222"
 
 fn canonical_header() -> ledger_state.HeaderV1 {
@@ -136,260 +132,183 @@ fn single_deposit_header() -> ledger_state.HeaderV1 {
   }
 }
 
-fn canonical_commitments() -> state_queue_validator.MergeCommitments {
-  let header = canonical_header()
-  state_queue_validator.MergeCommitments {
-    withdrawals_root: header.withdrawals_root,
-    forced_transactions_root: header.forced_transactions_root,
-    transactions_root: header.transactions_root,
-    deposits_root: header.deposits_root,
-    transition_trace_root: header.transition_trace_root,
-    event_to_step_root: header.event_to_step_root,
-    validation_traces_root: header.validation_traces_root,
-    withdrawal_count: header.withdrawal_count,
-    forced_transaction_count: header.forced_transaction_count,
-    l2_transaction_count: header.l2_transaction_count,
-    deposit_count: header.deposit_count,
-    total_event_count: header.total_event_count,
-    transition_step_count: header.transition_step_count,
-    validation_trace_count: header.validation_trace_count,
-  }
-}
-
-test merge_commitments_production_guard_accepts_exact_header() {
-  state_queue_validator.merge_commitments_match_header(
-    canonical_commitments(),
-    canonical_header(),
-  )
-}
-
-test merge_commitments_production_guard_rejects_each_independent_field_substitution() {
-  let header = canonical_header()
-  let commitments = canonical_commitments()
+test header_needs_mmr_entry_filters_to_withdrawals_and_forced_txs() {
   and {
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        withdrawals_root: substituted_root,
-      },
-      header,
+    state_queue_validator.header_needs_mmr_entry(canonical_header()),
+    state_queue_validator.header_needs_mmr_entry(single_withdrawal_header()),
+    state_queue_validator.header_needs_mmr_entry(
+      single_forced_transaction_header(),
     ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        forced_transactions_root: substituted_root,
-      },
-      header,
+    !state_queue_validator.header_needs_mmr_entry(empty_material_header()),
+    !state_queue_validator.header_needs_mmr_entry(
+      single_l2_transaction_header(),
     ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        transactions_root: substituted_root,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        deposits_root: substituted_root,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        transition_trace_root: substituted_root,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        event_to_step_root: substituted_root,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        validation_traces_root: substituted_root,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        withdrawal_count: commitments.withdrawal_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        forced_transaction_count: commitments.forced_transaction_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        l2_transaction_count: commitments.l2_transaction_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        deposit_count: commitments.deposit_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        total_event_count: commitments.total_event_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        transition_step_count: commitments.transition_step_count + 1,
-      },
-      header,
-    ),
-    !state_queue_validator.merge_commitments_match_header(
-      state_queue_validator.MergeCommitments {
-        ..commitments,
-        validation_trace_count: commitments.validation_trace_count + 1,
-      },
-      header,
-    ),
+    !state_queue_validator.header_needs_mmr_entry(single_deposit_header()),
   }
 }
 
-test merge_settlement_production_guard_binds_presence_and_identity() {
-  let header = canonical_header()
-  let empty_header = empty_material_header()
-  let withdrawal_header = single_withdrawal_header()
-  let forced_transaction_header = single_forced_transaction_header()
-  let l2_transaction_header = single_l2_transaction_header()
-  let deposit_header = single_deposit_header()
-  and {
-    state_queue_validator.merge_settlement_binding_matches_header(
-      header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      header,
-      canonical_header_key,
-      None,
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      header,
-      canonical_header_key,
-      Some(substituted_header_key),
-    ),
-    state_queue_validator.merge_settlement_binding_matches_header(
-      empty_header,
-      canonical_header_key,
-      None,
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      empty_header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    state_queue_validator.merge_settlement_binding_matches_header(
-      withdrawal_header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      withdrawal_header,
-      canonical_header_key,
-      None,
-    ),
-    state_queue_validator.merge_settlement_binding_matches_header(
-      forced_transaction_header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      forced_transaction_header,
-      canonical_header_key,
-      None,
-    ),
-    state_queue_validator.merge_settlement_binding_matches_header(
-      l2_transaction_header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      l2_transaction_header,
-      canonical_header_key,
-      None,
-    ),
-    state_queue_validator.merge_settlement_binding_matches_header(
-      deposit_header,
-      canonical_header_key,
-      Some(canonical_header_key),
-    ),
-    !state_queue_validator.merge_settlement_binding_matches_header(
-      deposit_header,
-      canonical_header_key,
-      None,
-    ),
+fn reimbursement_output_for(
+  header_outref: OutputReference,
+  lovelace: Int,
+) -> Output {
+  let tag: Data = header_outref
+  Output {
+    address: from_verification_key(canonical_header_key),
+    value: assets.from_lovelace(lovelace),
+    datum: InlineDatum(tag),
+    reference_script: None,
   }
 }
 
-test merge_settlement_production_guard_binds_the_exact_redeemer_route() {
-  let spawn_redeemer: settlement.MintRedeemer = settlement.Spawn {
-    settlement_id: canonical_header_key,
-    output_index: 0,
-    state_queue_merge_redeemer_index: 0,
-    hub_ref_input_index: 0,
-  }
-  let spawn_redeemer_data: Data = spawn_redeemer
-  let redeemers = [Pair(Mint(settlement_policy), spawn_redeemer_data)]
+fn reimbursement_output(lovelace: Int) -> Output {
+  reimbursement_output_for(merge_out_ref(1), lovelace)
+}
+
+test producer_reimbursement_accepts_producer_signed_and_permissionless_exact_floor() {
+  let exact_floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
+  let header_ref = merge_out_ref(1)
+  let wrong_tag: Data = merge_out_ref(99)
   and {
-    state_queue_validator.merge_settlement_id_at_route(
-      redeemers,
-      settlement_policy,
+    // Producer signed: no reimbursement output needed (`None`).
+    state_queue_validator.producer_reimbursement_is_valid(
+      [],
+      [canonical_header_key],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      None,
+    ),
+    // Producer signed: refuses `Some(_)` so redeemer stays canonical.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [reimbursement_output(exact_floor)],
+      [canonical_header_key],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
       Some(0),
-    ) == Some(canonical_header_key),
-    state_queue_validator.merge_settlement_id_at_route(
-      redeemers,
-      settlement_policy,
+    ),
+    // Permissionless merger paying exact floor (4 ADA from 5 ADA) with outref tag.
+    state_queue_validator.producer_reimbursement_is_valid(
+      [reimbursement_output(exact_floor)],
+      [other_vkey],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Permissionless merger paying more than floor (e.g. full 5 ADA).
+    state_queue_validator.producer_reimbursement_is_valid(
+      [reimbursement_output(state_queue.state_queue_node_min_lovelace_v1)],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Permissionless merger omitting reimbursement output.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [reimbursement_output(exact_floor)],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
       None,
-    ) == None,
+    ),
+    // Permissionless merger paying 1 lovelace short of the 4 ADA floor.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [reimbursement_output(exact_floor - 1)],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Wrong payment key.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [
+        Output {
+          ..reimbursement_output(exact_floor),
+          address: from_verification_key(other_vkey),
+        },
+      ],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Staked address instead of pure payment-key address.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [
+        Output {
+          ..reimbursement_output(exact_floor),
+          address: from_verification_key(canonical_header_key)
+            |> with_delegation_key(other_vkey),
+        },
+      ],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Missing tag (`NoDatum`) is refused to prevent cross-validator double-satisfaction.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [Output { ..reimbursement_output(exact_floor), datum: NoDatum }],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Wrong OutputReference tag is refused.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [
+        Output {
+          ..reimbursement_output(exact_floor),
+          datum: InlineDatum(wrong_tag),
+        },
+      ],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Carries reference script.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [
+        Output {
+          ..reimbursement_output(exact_floor),
+          reference_script: Some(foreign_policy),
+        },
+      ],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
+    // Carries native token.
+    !state_queue_validator.producer_reimbursement_is_valid(
+      [
+        Output {
+          ..reimbursement_output(exact_floor),
+          value: assets.from_lovelace(exact_floor)
+            |> assets.add(foreign_policy, #"aa", 1),
+        },
+      ],
+      [],
+      canonical_header_key,
+      header_ref,
+      state_queue.state_queue_node_min_lovelace_v1,
+      Some(0),
+    ),
   }
-}
-
-test merge_settlement_production_guard_rejects_the_wrong_redeemer_route() fail {
-  let spawn_redeemer: settlement.MintRedeemer = settlement.Spawn {
-    settlement_id: canonical_header_key,
-    output_index: 0,
-    state_queue_merge_redeemer_index: 0,
-    hub_ref_input_index: 0,
-  }
-  let spawn_redeemer_data: Data = spawn_redeemer
-  state_queue_validator.merge_settlement_id_at_route(
-    [
-      Pair(Mint(settlement_policy), spawn_redeemer_data),
-      Pair(Mint(other_mint_policy), spawn_redeemer_data),
-    ],
-    settlement_policy,
-    Some(1),
-  ) == Some(canonical_header_key)
 }
 
 // ---------------------------------------------------------------------------
-// Merge DA gate: a block merges only once its data is attested (`Attested`)
-// or proven available by a closed challenge (`Published`). Each test runs the
-// production merge check over the same transaction; only the head node's DA
-// status differs.
+// Merge DA gate, MMR append, and producer reimbursement end-to-end checks.
 // ---------------------------------------------------------------------------
 
 const merge_state_queue_policy =
@@ -428,6 +347,8 @@ fn merge_confirmed_state() -> ledger_state.ConfirmedState {
     start_time: 0,
     end_time: 1_000,
     protocol_version: ledger_state.protocol_version_v1,
+    event_blocks_count: 0,
+    mmr_root: mmr.mmr_empty_root,
   }
 }
 
@@ -452,8 +373,8 @@ fn merge_root_output(
   }
 }
 
-fn merge_head_key() -> ByteArray {
-  crypto.blake2b_224(builtin.serialise_data(empty_material_header()))
+fn header_key(header: ledger_state.HeaderV1) -> ByteArray {
+  crypto.blake2b_224(builtin.serialise_data(header))
 }
 
 /// The head was committed in catch-up mode, an hour after its covered
@@ -468,13 +389,14 @@ fn merge_maturity() -> Int {
   merge_head_block_time() + ledger_state.block_maturity_duration_v1
 }
 
-fn merge_head_input(
+fn merge_head_input_for(
+  header: ledger_state.HeaderV1,
   availability_challenge: Option<availability.ChallengeStatus>,
 ) -> Input {
   let datum: state_queue.Datum = linked_list.Element {
     data: linked_list.Node(
       state_queue.StateQueueNode {
-        header: empty_material_header(),
+        header,
         block_time: merge_head_block_time(),
         da_commitment: merge_commitment_hash,
         availability_challenge,
@@ -487,12 +409,12 @@ fn merge_head_input(
     output_reference: merge_out_ref(1),
     output: Output {
       address: address.from_script(merge_state_queue_policy),
-      value: assets.from_lovelace(2_000_000)
+      value: assets.from_lovelace(state_queue.state_queue_node_min_lovelace_v1)
         |> assets.add(
             merge_state_queue_policy,
             bytearray.concat(
               state_queue.block_asset_name_prefix,
-              merge_head_key(),
+              header_key(header),
             ),
             1,
           ),
@@ -515,9 +437,8 @@ fn merge_idle_correction_lock() -> Input {
   }
 }
 
-/// Merge the head block (no L2 material, so no settlement) into the confirmed
-/// state once its maturity has elapsed, with the head carrying
-/// `availability_challenge`.
+/// Merge the head block (no L2 material, so no MMR append) into the confirmed
+/// state once its maturity has elapsed, signed by the block producer.
 fn run_merge_with_head_status(
   availability_challenge: Option<availability.ChallengeStatus>,
 ) -> Bool {
@@ -527,8 +448,6 @@ fn run_merge_with_head_status(
   )
 }
 
-/// `run_merge_with_head_status`, with the continued confirmed-state root passed
-/// through `rewrite_root`.
 fn run_merge_with_root_continuation(
   availability_challenge: Option<availability.ChallengeStatus>,
   rewrite_root: fn(Output) -> Output,
@@ -536,14 +455,13 @@ fn run_merge_with_root_continuation(
   run_merge_from(availability_challenge, rewrite_root, merge_maturity())
 }
 
-/// The merge with its validity window opening at `lower_bound`.
 fn run_merge_from(
   availability_challenge: Option<availability.ChallengeStatus>,
   rewrite_root: fn(Output) -> Output,
   lower_bound: Int,
 ) -> Bool {
   let header = empty_material_header()
-  let head_key = merge_head_key()
+  let head_key = header_key(header)
   let confirmed_state = merge_confirmed_state()
   let tx = Transaction {
     ..transaction.placeholder,
@@ -552,7 +470,7 @@ fn run_merge_from(
         output_reference: merge_out_ref(0),
         output: merge_root_output(confirmed_state, Some(head_key)),
       },
-      merge_head_input(availability_challenge),
+      merge_head_input_for(header, availability_challenge),
     ],
     outputs: [
       rewrite_root(
@@ -564,6 +482,8 @@ fn run_merge_from(
             start_time: confirmed_state.start_time,
             end_time: header.end_time,
             protocol_version: header.protocol_version,
+            event_blocks_count: 0,
+            mmr_root: mmr.mmr_empty_root,
           },
           None,
         ),
@@ -575,32 +495,19 @@ fn run_merge_from(
       bytearray.concat(state_queue.block_asset_name_prefix, head_key),
       -1,
     ),
+    extra_signatories: [header.operator_vkey],
     validity_range: between(lower_bound, lower_bound + 1_000),
   }
   state_queue_validator.validate_merge_v1(
     merge_hub_oracle_policy,
     merge_correction_lock_script,
-    settlement_policy,
     merge_state_queue_policy,
     tx,
     head_key,
     merge_out_ref(0),
     0,
     None,
-    header.withdrawals_root,
-    header.forced_transactions_root,
-    header.transactions_root,
-    header.deposits_root,
-    header.transition_trace_root,
-    header.event_to_step_root,
-    header.validation_traces_root,
-    header.withdrawal_count,
-    header.forced_transaction_count,
-    header.l2_transaction_count,
-    header.deposit_count,
-    header.total_event_count,
-    header.transition_step_count,
-    header.validation_trace_count,
+    None,
   )
 }
 
@@ -630,11 +537,6 @@ test merge_da_gate_rejects_challenged_head() fail {
 const merge_probe_reference_script =
   #"f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3"
 
-/// Control: `merge_da_gate_accepts_unchallenged_head` (the same fixture with
-/// the root continuation unchanged). Refused by
-/// `expect element_output_has_no_reference_script(continued_confirmed_state_output)`
-/// in `merge_to_confirmed_state`: the continued confirmed-state root is a
-/// state-queue element and must carry no reference script.
 test merge_rejects_continued_root_reference_script() fail {
   run_merge_with_root_continuation(
     None,
@@ -644,27 +546,230 @@ test merge_rejects_continued_root_reference_script() fail {
   )
 }
 
-// ## Merge maturity runs from `block_time`
-//
-// The head is a catch-up block: `block_time` is an hour after `end_time`. The
-// confirmed state still chains on `end_time` (what the block covers); only the
-// maturity clock reads `block_time`. The control is
-// `merge_da_gate_accepts_unchallenged_head`, which opens exactly at
-// `block_time + block_maturity_duration_v1`.
-
-/// Refused by `inclusive_tx_lower_bound >= input_block_time +
-/// block_maturity_duration_v1` in `merge_to_confirmed_state`: one millisecond
-/// before maturity measured from `block_time`.
 test merge_rejects_one_millisecond_before_block_time_maturity() fail {
   run_merge_from(None, fn(output) { output }, merge_maturity() - 1)
 }
 
-/// Refused by the same check: maturity measured from `end_time` is an hour
-/// early for a catch-up block.
 test merge_rejects_maturity_measured_from_end_time() fail {
   run_merge_from(
     None,
     fn(output) { output },
     empty_material_header().end_time + ledger_state.block_maturity_duration_v1,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// MMR append and permissionless producer reimbursement on live merges.
+// ---------------------------------------------------------------------------
+
+fn run_live_merge(
+  confirmed_state: ledger_state.ConfirmedState,
+  header: ledger_state.HeaderV1,
+  next_event_blocks_count: Int,
+  next_mmr_root: ByteArray,
+  extra_outputs: List<Output>,
+  extra_signatories: List<ByteArray>,
+  mmr_append_witness: Option<MmrAppendWitness>,
+  producer_reimbursement_output_index: Option<Int>,
+) -> Bool {
+  let head_key = header_key(header)
+  let root_out = merge_root_output(
+    ledger_state.ConfirmedState {
+      header_hash: head_key,
+      prev_header_hash: confirmed_state.header_hash,
+      utxo_root: header.utxos_root,
+      start_time: confirmed_state.start_time,
+      end_time: header.end_time,
+      protocol_version: header.protocol_version,
+      event_blocks_count: next_event_blocks_count,
+      mmr_root: next_mmr_root,
+    },
+    None,
+  )
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      Input {
+        output_reference: merge_out_ref(0),
+        output: merge_root_output(confirmed_state, Some(head_key)),
+      },
+      merge_head_input_for(header, None),
+    ],
+    outputs: [root_out, ..extra_outputs],
+    reference_inputs: [merge_idle_correction_lock()],
+    mint: assets.from_asset(
+      merge_state_queue_policy,
+      bytearray.concat(state_queue.block_asset_name_prefix, head_key),
+      -1,
+    ),
+    extra_signatories,
+    validity_range: between(merge_maturity(), merge_maturity() + 1_000),
+  }
+  state_queue_validator.validate_merge_v1(
+    merge_hub_oracle_policy,
+    merge_correction_lock_script,
+    merge_state_queue_policy,
+    tx,
+    head_key,
+    merge_out_ref(0),
+    0,
+    mmr_append_witness,
+    producer_reimbursement_output_index,
+  )
+}
+
+test merge_permissionless_appends_withdrawal_block_to_mmr_and_reimburses_producer() {
+  let header = single_withdrawal_header()
+  let witness = MmrAppendWitness {
+    carry_peaks: [],
+    tail_bag: mmr.mmr_empty_root,
+  }
+  let expected_root = mmr.mmr_append(
+    0,
+    mmr.mmr_empty_root,
+    header.withdrawals_root,
+    header.forced_transactions_root,
+    witness,
+  )
+  let floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    1,
+    expected_root,
+    [reimbursement_output(floor)],
+    [other_vkey],
+    Some(witness),
+    Some(1),
+  )
+}
+
+test merge_permissionless_rejects_untagged_reimbursement_output() fail {
+  let header = single_deposit_header()
+  let floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    0,
+    mmr.mmr_empty_root,
+    [Output { ..reimbursement_output(floor), datum: NoDatum }],
+    [other_vkey],
+    None,
+    Some(1),
+  )
+}
+
+test merge_appends_second_event_block_with_carry_peak() {
+  let first_leaf = mmr.leaf_hash(canonical_root, env.empty_merkle_tree_root)
+  let first_root = mmr.mmr_append(
+    0,
+    mmr.mmr_empty_root,
+    canonical_root,
+    env.empty_merkle_tree_root,
+    MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root },
+  )
+  let header = ledger_state.HeaderV1 {
+    ..single_withdrawal_header(),
+    withdrawals_root: second_root,
+  }
+  let confirmed_state = ledger_state.ConfirmedState {
+    ..merge_confirmed_state(),
+    event_blocks_count: 1,
+    mmr_root: first_root,
+  }
+  let witness = MmrAppendWitness {
+    carry_peaks: [first_leaf],
+    tail_bag: mmr.mmr_empty_root,
+  }
+  let expected_root = mmr.mmr_append(
+    1,
+    first_root,
+    header.withdrawals_root,
+    header.forced_transactions_root,
+    witness,
+  )
+  run_live_merge(
+    confirmed_state,
+    header,
+    2,
+    expected_root,
+    [],
+    [header.operator_vkey],
+    Some(witness),
+    None,
+  )
+}
+
+test merge_deposit_only_block_leaves_mmr_unchanged() {
+  let header = single_deposit_header()
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    0,
+    mmr.mmr_empty_root,
+    [],
+    [header.operator_vkey],
+    None,
+    None,
+  )
+}
+
+test merge_rejects_unexpected_mmr_witness_for_deposit_only_block() fail {
+  let header = single_deposit_header()
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    0,
+    mmr.mmr_empty_root,
+    [],
+    [header.operator_vkey],
+    Some(MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root }),
+    None,
+  )
+}
+
+test merge_rejects_missing_mmr_witness_for_withdrawal_block() fail {
+  let header = single_withdrawal_header()
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    0,
+    mmr.mmr_empty_root,
+    [],
+    [header.operator_vkey],
+    None,
+    None,
+  )
+}
+
+test merge_rejects_forged_mmr_witness_for_withdrawal_block() fail {
+  let header = single_withdrawal_header()
+  let forged_witness = MmrAppendWitness {
+    carry_peaks: [],
+    tail_bag: canonical_root,
+  }
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    1,
+    canonical_root,
+    [],
+    [header.operator_vkey],
+    Some(forged_witness),
+    None,
+  )
+}
+
+test merge_rejects_permissionless_merge_without_producer_reimbursement() fail {
+  let header = single_deposit_header()
+  run_live_merge(
+    merge_confirmed_state(),
+    header,
+    0,
+    mmr.mmr_empty_root,
+    [],
+    [other_vkey],
+    None,
+    None,
   )
 }

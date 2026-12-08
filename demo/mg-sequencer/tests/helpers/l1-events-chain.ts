@@ -212,14 +212,7 @@ export const retirementAction = (
               removed_input_indices: [0n],
             },
           ],
-          items: [
-            {
-              settlement_reference_index: 1n,
-              external_reference_index: null,
-              structural_refund_output_index: null,
-              membership: { phas_root: repeat("99", 32), count: 1n, proof: [] },
-            },
-          ],
+          structural_refund_output_indices: [-1n],
           consolidated_reserve_output_index: 1n,
         },
       }
@@ -236,13 +229,27 @@ export const retirementAction = (
           items: [
             {
               funds_output_index: 1n,
-              settlement_reference_index: 1n,
+              block_index: 0n,
               external_reference_index: null,
-              membership: { phas_root: repeat("99", 32), count: 1n, proof: [] },
+              proof: [],
               purpose:
                 reason === "refunded"
                   ? { RefundInvalid: { validity: "WithdrawalIsValid" } }
                   : "DirectPayout",
+            },
+          ],
+          block_proofs: [
+            {
+              block_proof: {
+                withdrawals_root: repeat("99", 32),
+                forced_transactions_root: repeat("00", 32),
+                path_bits: 0n,
+                siblings: [],
+                prefix_peaks: [],
+                tail_bag: repeat("00", 32),
+              },
+              phas_root: repeat("99", 32),
+              count: 1n,
             },
           ],
         },

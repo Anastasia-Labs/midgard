@@ -93,7 +93,6 @@ export type DeploymentInspectReport = Readonly<{
   }>;
   vestigialArtifacts: Readonly<{
     availabilityChallenges: Readonly<{ utxoCount: number; lovelace: string }>;
-    settlements: Readonly<{ utxoCount: number; lovelace: string }>;
     fieldPreimageCertificates: Readonly<{
       utxoCount: number;
       lovelace: string;

@@ -1,3 +1,4 @@
+import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,7 +11,6 @@ import { redactSensitive } from "../src/commands/state-reconciliation.walk-merge
 import {
   cacheRowOf,
   CONFIRMED,
-  CONFIRMED_ROOTS,
   depositPayload,
   expectOnlyFailure,
   GENESIS,
@@ -85,7 +85,7 @@ describe("state reconciliation evaluator", () => {
       "state-queue-tail-root",
       "deposits",
       "withdrawals",
-      "settlements",
+      "confirmed-mmr",
     ] as const) {
       expect(byId[id]).toBe("PASS");
     }
@@ -589,39 +589,54 @@ describe("state reconciliation evaluator", () => {
     expectOnlyFailure(report, "withdrawals", "not on the L1 queue, not merged");
   });
 
-  it("settlements fails alone when a settlement's roots differ from the journal", () => {
+  it("confirmed-mmr fails alone when a leaf's roots differ from the journal", () => {
     const report = evaluateStateReconciliation(
-      input(({ l1 }) => ({
-        l1: {
-          ...l1,
-          settlements: l1.settlements.map((s) => ({
-            ...s,
-            roots: { ...CONFIRMED_ROOTS, withdrawals: h32("bd") },
-          })),
-        },
-      })),
+      input(({ l1 }) => {
+        const confirmedMmrLeaves = l1.confirmedMmrLeaves.map((leaf) => ({
+          ...leaf,
+          withdrawalsRoot: h32("bd"),
+        }));
+        return {
+          l1: {
+            ...l1,
+            confirmed: {
+              ...l1.confirmed,
+              mmrRoot: SDK.computeMmrRoot(confirmedMmrLeaves),
+            },
+            confirmedMmrLeaves,
+          },
+        };
+      }),
     );
-    expectOnlyFailure(report, "settlements", "withdrawals root differs");
+    expectOnlyFailure(report, "confirmed-mmr", "withdrawals root differs");
   });
 
-  it("settlements fails alone when a settlement names an unmerged header", () => {
+  it("confirmed-mmr fails alone when a leaf names an unmerged header", () => {
     const report = evaluateStateReconciliation(
-      input(({ l1 }) => ({
-        l1: {
-          ...l1,
-          settlements: [
-            ...l1.settlements,
-            {
-              outRef: `${h32("5f")}#0`,
-              tokens: [{ assetName: h28("0b"), quantity: "1" }],
-              roots: ROOTS,
-              decodeError: null,
+      input(({ l1 }) => {
+        const confirmedMmrLeaves = [
+          ...l1.confirmedMmrLeaves,
+          {
+            leafIndex: l1.confirmedMmrLeaves.length,
+            headerHash: h28("0b"),
+            withdrawalsRoot: ROOTS.withdrawals,
+            forcedTransactionsRoot: ROOTS.forcedTransactions,
+          },
+        ];
+        return {
+          l1: {
+            ...l1,
+            confirmed: {
+              ...l1.confirmed,
+              eventBlocksCount: confirmedMmrLeaves.length,
+              mmrRoot: SDK.computeMmrRoot(confirmedMmrLeaves),
             },
-          ],
-        },
-      })),
+            confirmedMmrLeaves,
+          },
+        };
+      }),
     );
-    expectOnlyFailure(report, "settlements", "not on the merged chain");
+    expectOnlyFailure(report, "confirmed-mmr", "not on the merged chain");
   });
 
   it("ledger-cache fails alone on a missing, extra or altered cache row", () => {
@@ -722,7 +737,7 @@ describe("state reconciliation evaluator", () => {
       "state-queue-tail-root",
       "deposits",
       "withdrawals",
-      "settlements",
+      "confirmed-mmr",
       "da-attestation",
     ] as const) {
       expect(byId[id]).toBe("SKIPPED");

@@ -11,21 +11,23 @@ import {
 import * as Ledger from "../database/utils/ledger.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
-import { landedStateQueueUTxOs } from "../services/landed-state-queue.js";
+import {
+  landedStateQueueUTxOs,
+  readConfirmedMmrLeaves,
+} from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   depositPayloadOf,
   outRefOf,
-  policyTokens,
   withdrawalPayloadOf,
 } from "./state-reconciliation.check-ledger-cache.js";
 import {
   type DepositPayload,
   type JournalSummary,
+  type L1ConfirmedMmrLeaf,
   type L1EventOrder,
   type L1QueueHeader,
-  type L1Settlement,
   type L1StateView,
   type WithdrawalPayload,
 } from "./state-reconciliation.compares.js";
@@ -87,12 +89,6 @@ const decodeQueueHeader = (node: SDKStateQueue.StateQueueUTxO) =>
       daStatus,
       decodeError: null,
     } satisfies L1QueueHeader;
-  });
-
-const lucidPromise = <A>(message: string, run: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: run,
-    catch: (cause) => new SDK.LucidError({ message, cause }),
   });
 
 /** One read of every L1 collection the checks compare. */
@@ -164,53 +160,26 @@ export const collectL1StateView: Effect.Effect<
       ),
     ),
   );
-  const settlementUtxos = yield* lucidPromise(
-    "Failed to fetch settlement UTxOs",
-    () => lucid.utxosAt(contracts.settlement.spendingScriptAddress),
-  );
-  const settlements = settlementUtxos
-    .map((utxo): L1Settlement | null => {
-      const tokens = policyTokens(utxo, contracts.settlement.policyId);
-      if (tokens.length === 0) return null;
-      try {
-        if (utxo.datum == null)
-          throw new Error("settlement UTxO has no inline datum");
-        const datum = LucidData.from(
-          utxo.datum,
-          SDKStateQueue.SettlementDatum,
-        ) as SDKStateQueue.SettlementDatum;
-        return {
-          outRef: outRefOf(utxo),
-          tokens,
-          roots: {
-            deposits: datum.deposits_root,
-            withdrawals: datum.withdrawals_root,
-            forcedTransactions: datum.forced_transactions_root,
-            transactions: datum.transactions_root,
-          },
-          decodeError: null,
-        };
-      } catch (error) {
-        return {
-          outRef: outRefOf(utxo),
-          tokens,
-          roots: null,
-          decodeError: describeError(error),
-        };
-      }
-    })
-    .filter((settlement): settlement is L1Settlement => settlement !== null);
+  const confirmedMmrLeaves: readonly L1ConfirmedMmrLeaf[] =
+    (yield* readConfirmedMmrLeaves()).map((leaf) => ({
+      leafIndex: leaf.leafIndex,
+      headerHash: leaf.headerHash,
+      withdrawalsRoot: leaf.withdrawalsRoot,
+      forcedTransactionsRoot: leaf.forcedTransactionsRoot,
+    }));
   return {
     confirmed: {
       outRef: outRefOf(rootNode.utxo),
       headerHash: confirmed.data.headerHash,
       utxoRoot: confirmed.data.utxoRoot,
       endTimeMs: Number(confirmed.data.endTime),
+      eventBlocksCount: Number(confirmed.data.eventBlocksCount),
+      mmrRoot: confirmed.data.mmrRoot,
     },
     unmerged,
     deposits,
     withdrawals,
-    settlements,
+    confirmedMmrLeaves,
   };
 });
 
@@ -222,10 +191,12 @@ export const l1Fingerprint = (view: L1StateView): string =>
   JSON.stringify([
     view.confirmed.outRef,
     view.confirmed.headerHash,
+    view.confirmed.eventBlocksCount,
+    view.confirmed.mmrRoot,
     view.unmerged.map((h) => h.outRef),
     view.deposits.map((d) => d.outRef).sort(),
     view.withdrawals.map((w) => w.outRef).sort(),
-    view.settlements.map((s) => s.outRef).sort(),
+    view.confirmedMmrLeaves.length,
   ]);
 
 export type JournalRow = {

@@ -11,7 +11,7 @@ export type ReadyWithdrawalCandidate = Readonly<{
   withdrawal: SDKUsers.WithdrawalUTxO;
   kind: "direct_payout" | "refund_invalid";
   validityOverride?: Exclude<SDKCore.WithdrawalValidity, "WithdrawalIsValid">;
-  settlementRefInput: UTxO;
+  blockProof: SDKCore.EventBlockProof;
   membershipProof: SDKCore.RawRootMembershipProof;
   deficit: Assets;
 }>;

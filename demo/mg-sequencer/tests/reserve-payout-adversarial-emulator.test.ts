@@ -77,10 +77,9 @@ const setupWithdrawalAndReserveEmulator = async ({
     contracts.hubOracle.policyId,
     SDK.HUB_ORACLE_ASSET_NAME,
   );
-  const settlementAssetName = "cc";
-  const settlementUnit = toUnit(
-    contracts.settlement.policyId,
-    settlementAssetName,
+  const confirmedStateUnit = toUnit(
+    contracts.stateQueue.policyId,
+    SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,
   );
   const hubOracleAddress = credentialToAddress(
     "Custom",
@@ -126,13 +125,11 @@ const setupWithdrawalAndReserveEmulator = async ({
     value: withdrawalValueCbor,
     proof: [],
   };
-  const settlementDatum: SDKStateQueue.SettlementDatum = {
-    deposits_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-    withdrawals_root: withdrawalsRoot,
-    forced_transactions_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-    transactions_root: "77".repeat(32),
-    resolution_claim: null,
+  const withdrawalMmrLeaf: SDK.MmrLeafInput = {
+    withdrawalsRoot,
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
+  const withdrawalBlockProof = SDK.buildEventBlockProof([withdrawalMmrLeaf], 0);
   const withdrawalDatumCbor = Data.to(
     {
       position: { Key: [withdrawalAssetName] },
@@ -183,6 +180,8 @@ const setupWithdrawalAndReserveEmulator = async ({
               startTime: 0n,
               endTime: 100n,
               protocolVersion: 1n,
+              eventBlocksCount: 1n,
+              mmrRoot: SDK.computeMmrRoot([withdrawalMmrLeaf]),
             },
             SDK.ConfirmedState,
           ),
@@ -250,11 +249,6 @@ const setupWithdrawalAndReserveEmulator = async ({
         assets: { ...withdrawalOriginalAssets, [withdrawalUnit]: 1n },
         inlineDatum: withdrawalDatumCbor,
       }),
-      makeSeededScriptAccount({
-        address: contracts.settlement.spendingScriptAddress,
-        assets: { lovelace: 3_000_000n, [settlementUnit]: 1n },
-        inlineDatum: Data.to(settlementDatum, SDKStateQueue.SettlementDatum),
-      }),
       ...reserveAssetSets.map((assets) =>
         makeSeededScriptAccount({
           address: contracts.reserve.spendingScriptAddress,
@@ -278,9 +272,9 @@ const setupWithdrawalAndReserveEmulator = async ({
     await lucid.utxosAt(hubOracleAddress),
     hubUnit,
   );
-  const settlementRefInput = findUtxoWithUnit(
-    await lucid.utxosAt(contracts.settlement.spendingScriptAddress),
-    settlementUnit,
+  const confirmedRefInput = findUtxoWithUnit(
+    await lucid.utxosAt(contracts.stateQueue.spendingScriptAddress),
+    confirmedStateUnit,
   );
   const refUtxos = await lucid.utxosAt(operator.address);
   const [withdrawal] = await Effect.runPromise(
@@ -298,8 +292,9 @@ const setupWithdrawalAndReserveEmulator = async ({
     beneficiary,
     withdrawal: withdrawal!,
     withdrawalMembershipProof,
+    withdrawalBlockProof,
     hubOracleRefInput,
-    settlementRefInput,
+    confirmedRefInput,
     nowMs: emulator.now(),
     feeInput: findPureAdaUtxo(refUtxos, 15_000_000n),
     referenceScripts: {
@@ -402,7 +397,8 @@ describe("F4 & F2 emulator adversarial tests (native tokens, ConsolidateReserve,
       SDKUsers.buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
         withdrawal: f.withdrawal,
         hubOracleRefInput: f.hubOracleRefInput,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
+        blockProof: f.withdrawalBlockProof,
         membershipProof: f.withdrawalMembershipProof,
         nowMs: f.nowMs,
         referenceScripts: f.referenceScripts,
@@ -465,7 +461,8 @@ describe("F4 & F2 emulator adversarial tests (native tokens, ConsolidateReserve,
       SDKUsers.buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
         withdrawal: f.withdrawal,
         hubOracleRefInput: f.hubOracleRefInput,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
+        blockProof: f.withdrawalBlockProof,
         membershipProof: f.withdrawalMembershipProof,
         nowMs: f.nowMs,
         referenceScripts: f.referenceScripts,

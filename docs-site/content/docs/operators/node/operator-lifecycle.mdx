@@ -297,7 +297,7 @@ There is no rekey. Treat the key as an operator that must exit:
 2. `retire-operator` with the compromised key if you still control it. The bond
    moves to `retired`. If the attacker retires first, the outcome is the same.
 3. Wait for `bond_unlock_time` if the node datum carries one (it is set while a
-   committed block or settlement of yours is still challengeable).
+   committed block of yours is still challengeable).
 4. `recover-operator-bond` returns the bond to whichever wallet signs with the
    key. Sweep it immediately to a fresh wallet.
 5. Register the fresh key with `register-operator` and activate it.

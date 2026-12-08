@@ -537,11 +537,11 @@ it.each(["Deposit", "Withdrawal"] as const)(
       }),
     });
     let source: HistoryEventBlockInput["predecessor"] = deposited;
-    let settlement = await stage.settle(source);
+    await stage.settle(source);
     let retired = deposits[0]!;
     const history: VerifiableJourneyBlock[] = [];
     if (kind === "Withdrawal") {
-      await stage.retire(deposits[0]!, deposited, settlement);
+      await stage.retire(deposits[0]!, deposited);
       history.push(deposited);
       const owner = stage.ownerKey.to_public().hash().to_hex();
       retired = await stage.publishWithdrawal(
@@ -563,7 +563,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
         "WithdrawalIsValid",
       );
       source = withdrawalSource;
-      settlement = await stage.settle(source);
+      await stage.settle(source);
     }
     expect(await stage.confirmedState()).toEqual({
       headerHash: source.headerHash,
@@ -572,7 +572,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
     });
     const originalOrder = retired.order.utxo;
     expect(await lucid.utxosByOutRef([originalOrder])).toHaveLength(1);
-    const retirement = await stage.retire(retired, source, settlement);
+    const retirement = await stage.retire(retired, source);
     const body = CML.Transaction.from_cbor_hex(retirement.signedCbor).body();
     expect(CML.hash_transaction(body).to_hex()).toBe(retirement.txHash);
     expect(
@@ -826,6 +826,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
       honest: false,
     });
     const confirmedBeforeProof = await stage.confirmedState();
+    const rootBefore = await stage.confirmedUtxo();
     const honestUnit =
       stage.deployment.contracts.stateQueue.policyId +
       SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
@@ -846,7 +847,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
       utxoRoot: source.header.utxosRoot,
       endTime: source.header.endTime,
     });
-    expect(await lucid.utxosByOutRef([settlement])).toEqual([settlement]);
+    expect(await lucid.utxosByOutRef([rootBefore])).toEqual([rootBefore]);
     const honestAfterProof = await lucid.utxoByUnit(honestUnit);
     const removedUnit =
       stage.deployment.contracts.stateQueue.policyId +

@@ -24,9 +24,6 @@ import {
 } from "../tx-context-redeemer.js";
 import {
   type EventHistoryBatchAction,
-  EventHistoryObserve,
-  EventHistoryRetirementArgs,
-  eventHistoryRetirementOperation,
   type EventHistoryWithdrawalRetirementItem,
 } from "../user-events/history.js";
 import { assetsToValue } from "./assets.js";
@@ -36,6 +33,7 @@ import {
   createReferenceInputIndexLookup,
   fetchHubOracleOrFail,
   makeBurnRedeemer,
+  makeRetirementRedeemers,
   memoizeLayoutPerPass,
   resolveRemovalSegments,
 } from "./batch-helpers.js";
@@ -100,6 +98,69 @@ export const buildSettleWithdrawalsBatchTxProgram = (
     });
 
     const history = prepared.history;
+    // Deduplicate block MMR + counted-root witnesses once per distinct block in
+    // this batch and verify each locally against ConfirmedState.mmrRoot.
+    const blockIndexByKey = new Map<string, bigint>();
+    const uniqueBlockWitnesses: {
+      readonly blockProof: SDK.EventBlockProof;
+      readonly phasRoot: string;
+      readonly count: bigint;
+    }[] = [];
+    for (const item of prepared.orderedItems) {
+      const proof = item.request.blockProof;
+      const { phas_root, count } = item.request.membershipProof;
+      const key = `${proof.withdrawalsRoot}:${proof.forcedTransactionsRoot}`;
+      const existingIdx = blockIndexByKey.get(key);
+      if (existingIdx === undefined) {
+        if (
+          !SDK.mmrVerifyEventBlockProof(prepared.confirmedState.mmrRoot, proof)
+        ) {
+          return yield* Effect.fail(
+            new ReservePayoutTxError({
+              message:
+                "Withdrawal block MMR proof does not verify against ConfirmedState.mmrRoot",
+              cause: {
+                withdrawalsRoot: proof.withdrawalsRoot,
+                forcedTransactionsRoot: proof.forcedTransactionsRoot,
+                confirmedMmrRoot: prepared.confirmedState.mmrRoot,
+              },
+            }),
+          );
+        }
+        blockIndexByKey.set(key, BigInt(uniqueBlockWitnesses.length));
+        uniqueBlockWitnesses.push({
+          blockProof: proof,
+          phasRoot: phas_root,
+          count,
+        });
+      } else {
+        const existing = uniqueBlockWitnesses[Number(existingIdx)]!;
+        if (existing.phasRoot !== phas_root || existing.count !== count) {
+          return yield* Effect.fail(
+            new ReservePayoutTxError({
+              message:
+                "Conflicting counted withdrawal root witnesses for the same block in batch",
+              cause: {
+                blockKey: key,
+                expected: {
+                  phasRoot: existing.phasRoot,
+                  count: existing.count,
+                },
+                received: { phasRoot: phas_root, count },
+              },
+            }),
+          );
+        }
+      }
+    }
+    const blockProofsData = uniqueBlockWitnesses.map((entry) =>
+      SDK.toWithdrawalBlockWitnessData(
+        entry.blockProof,
+        entry.phasRoot,
+        entry.count,
+      ),
+    );
+
     const { fundsPlans, normalizedDeficit, needsReserve } = planWithdrawalBatch(
       network,
       prepared.orderedItems,
@@ -233,10 +294,8 @@ export const buildSettleWithdrawalsBatchTxProgram = (
               `withdrawal funds output #${idx}`,
             );
             fundsOutputIndices.push(fundsOutputIndex);
-            const settlementRefIndex = refIdx(
-              item.settlement,
-              `withdrawal settlement reference input #${idx}`,
-            );
+            const blockKey = `${item.request.blockProof.withdrawalsRoot}:${item.request.blockProof.forcedTransactionsRoot}`;
+            const blockIndex = blockIndexByKey.get(blockKey)!;
             const externalRefIndex =
               item.retainedRef === undefined
                 ? null
@@ -246,13 +305,9 @@ export const buildSettleWithdrawalsBatchTxProgram = (
                   );
             return {
               funds_output_index: fundsOutputIndex,
-              settlement_reference_index: settlementRefIndex,
+              block_index: blockIndex,
               external_reference_index: externalRefIndex,
-              membership: {
-                phas_root: item.request.membershipProof.phas_root,
-                count: item.request.membershipProof.count,
-                proof: item.request.membershipProof.proof,
-              },
+              proof: item.request.membershipProof.proof,
               purpose: plan.purpose,
             };
           });
@@ -262,6 +317,7 @@ export const buildSettleWithdrawalsBatchTxProgram = (
             confirmed_reference_index: confirmedRefInputIndex,
             segments,
             items,
+            block_proofs: blockProofsData,
           },
         };
         const layout: SettleWithdrawalsBatchLayout = {
@@ -303,28 +359,8 @@ export const buildSettleWithdrawalsBatchTxProgram = (
       history.list.policyId,
       "withdrawal burn",
     );
-    const retirementRedeemer: BuildTxWithRedeemer = (ctx) => {
-      const layout = resolveLayout(ctx);
-      return Data.to(
-        {
-          hub_reference_index: layout.hubRefInputIndex,
-          action: layout.action,
-        },
-        EventHistoryRetirementArgs,
-      );
-    };
-    const listWithdrawRedeemer: BuildTxWithRedeemer = (ctx) => {
-      const layout = resolveLayout(ctx);
-      return Data.to(
-        {
-          Apply: {
-            hub_reference_index: layout.hubRefInputIndex,
-            operation: eventHistoryRetirementOperation(layout.action),
-          },
-        },
-        EventHistoryObserve,
-      );
-    };
+    const { retirementRedeemer, listWithdrawRedeemer } =
+      makeRetirementRedeemers(resolveLayout);
     const reserveObserverRedeemer: BuildTxWithRedeemer = (ctx) => {
       const layout = resolveLayout(ctx);
       return Data.to(
@@ -341,7 +377,6 @@ export const buildSettleWithdrawalsBatchTxProgram = (
 
     const refInputs = referenceInputs(hub, [
       prepared.confirmed,
-      ...prepared.uniqueSettlementRefs,
       ...prepared.uniqueExternalRefs,
       listScriptRef,
       retirementScriptRef,
@@ -435,7 +470,7 @@ export const buildSettleWithdrawalTxProgram = (
       {
         kind: "direct_payout",
         withdrawal: config.withdrawal,
-        settlementRefInput: config.settlementRefInput,
+        blockProof: config.blockProof,
         membershipProof: config.membershipProof,
       },
     ],
@@ -456,7 +491,7 @@ export const buildRefundInvalidWithdrawalTxProgram = (
       {
         kind: "refund_invalid",
         withdrawal: config.withdrawal,
-        settlementRefInput: config.settlementRefInput,
+        blockProof: config.blockProof,
         membershipProof: config.membershipProof,
         validityOverride: config.validityOverride,
       },

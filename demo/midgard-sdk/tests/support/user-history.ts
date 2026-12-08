@@ -170,7 +170,6 @@ export const setupUserHistoryScene = async ({
     deposit: pair.deposit.list.policyId,
     withdrawal: pair.withdrawal.list.policyId,
     tx_order: txOrder.policyId,
-    settlement: hubPolicy,
     registered_operators_addr: hubAddressData,
     active_operators_addr: hubAddressData,
     retired_operators_addr: hubAddressData,
@@ -187,7 +186,6 @@ export const setupUserHistoryScene = async ({
     tx_order_addr: Effect.runSync(
       addressDataFromBech32(txOrder.spendingScriptAddress),
     ),
-    settlement_addr: hubAddressData,
     reserve_addr: hubAddressData,
     reserve_observer: hubPolicy,
   };

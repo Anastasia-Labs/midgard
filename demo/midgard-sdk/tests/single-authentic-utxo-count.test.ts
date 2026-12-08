@@ -40,7 +40,6 @@ const hubDatum = Data.to(
       "deposit",
       "withdrawal",
       "tx_order",
-      "settlement",
       "reserve_observer",
     ].map((field) => [field, "bb".repeat(28)]),
     ...[
@@ -54,7 +53,6 @@ const hubDatum = Data.to(
       "deposit",
       "withdrawal",
       "tx_order",
-      "settlement",
       "reserve",
     ].map((field) => [field + "_addr", addressData]),
   ]) as HubOracleDatum,

@@ -347,13 +347,9 @@ export const payoutFixture = (
                 items: [
                   {
                     funds_output_index: options.wrongOutputIndex ? 0n : 1n,
-                    settlement_reference_index: 2n,
+                    block_index: 0n,
                     external_reference_index: null,
-                    membership: {
-                      phas_root: hash("aa"),
-                      count: 1n,
-                      proof: [],
-                    },
+                    proof: [],
                     purpose: options.refundPurpose
                       ? {
                           RefundInvalid: {
@@ -361,6 +357,20 @@ export const payoutFixture = (
                           },
                         }
                       : "DirectPayout",
+                  },
+                ],
+                block_proofs: [
+                  {
+                    block_proof: {
+                      withdrawals_root: hash("aa"),
+                      forced_transactions_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+                      path_bits: 0n,
+                      siblings: [],
+                      prefix_peaks: [],
+                      tail_bag: "00".repeat(32),
+                    },
+                    phas_root: hash("aa"),
+                    count: 1n,
                   },
                 ],
               },

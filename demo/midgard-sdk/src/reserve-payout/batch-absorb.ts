@@ -1,8 +1,8 @@
 import {
   type Assets,
-  type BuildTxWithRedeemer,
-  Data,
+  credentialToAddress,
   type LucidEvolution,
+  type Network,
   type RedeemerContext,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -12,7 +12,9 @@ import { scriptRewardAddress } from "../cardano-addresses.js";
 import {
   type AbsorbConfirmedDepositConfig,
   type AbsorbDepositsBatchConfig,
+  claimDistinctOutputIndex,
   claimReserveOutputIndex,
+  outputHasNoDatum,
   requireNetwork,
   requireResolvedLayout,
 } from "../reserve-payout.address-data-to-bech32.js";
@@ -20,24 +22,18 @@ import {
   requireMintRedeemerIndex,
   requireWithdrawalRedeemerIndex,
 } from "../tx-context-redeemer.js";
-import {
-  type EventHistoryBatchAction,
-  type EventHistoryDepositRetirementItem,
-  EventHistoryObserve,
-  EventHistoryRetirementArgs,
-  eventHistoryRetirementOperation,
-} from "../user-events/history.js";
-import { addAssets } from "./assets.js";
+import { type EventHistoryBatchAction } from "../user-events/history.js";
+import { eventHistoryMinimumOutputLovelace } from "../user-events/history-funding.js";
+import { addAssets, assetsEqual } from "./assets.js";
 import {
   buildBurnAssets,
   collectHistoryInputs,
   createReferenceInputIndexLookup,
   fetchHubOracleOrFail,
   makeBurnRedeemer,
+  makeRetirementRedeemers,
   memoizeLayoutPerPass,
-  planStructuralRefund,
   resolveRemovalSegments,
-  resolveStructuralRefundOutputIndex,
 } from "./batch-helpers.js";
 import {
   type BuiltReservePayoutTx,
@@ -54,6 +50,51 @@ import {
   resolveReferenceScriptsProgram,
 } from "./references.js";
 import { prepareHistoryRetirementBatch } from "./segments.js";
+
+type StructuralRefundPlan = Readonly<{
+  address: string;
+  assets: Assets;
+}>;
+
+const planStructuralRefund = (
+  network: Network,
+  facts: Readonly<{
+    structural_lovelace: bigint;
+    structural_refund_key: string;
+  }>,
+): StructuralRefundPlan | undefined => {
+  if (facts.structural_lovelace === 0n) return undefined;
+  const address = credentialToAddress(network, {
+    type: "Key",
+    hash: facts.structural_refund_key,
+  });
+  const minimum = eventHistoryMinimumOutputLovelace(
+    { lovelace: facts.structural_lovelace },
+    "NoDatum",
+  );
+  const lovelace =
+    facts.structural_lovelace > minimum ? facts.structural_lovelace : minimum;
+  return { address, assets: { lovelace } };
+};
+
+const resolveStructuralRefundOutputIndex = (
+  ctx: RedeemerContext,
+  usedOutputs: Set<number>,
+  refundPlan: StructuralRefundPlan | undefined,
+  label: string,
+): bigint =>
+  refundPlan === undefined
+    ? -1n
+    : claimDistinctOutputIndex(
+        ctx.outputs,
+        usedOutputs,
+        (out) =>
+          out.address === refundPlan.address &&
+          outputHasNoDatum(out) &&
+          out.scriptRef === undefined &&
+          assetsEqual(out.assets, refundPlan.assets),
+        label,
+      );
 
 /**
  * Retires 1..N confirmed deposit orders across arbitrary blocks and segments,
@@ -80,8 +121,8 @@ export const buildAbsorbDepositsBatchTxProgram = (
           lucid,
           contracts,
           "Deposit",
-          config.items,
-          (item) => item.deposit,
+          config.deposits,
+          (deposit) => deposit,
           { confirmedRefInput: config.confirmedRefInput, nowMs: config.nowMs },
         ),
       catch: (cause) =>
@@ -182,43 +223,21 @@ export const buildAbsorbDepositsBatchTxProgram = (
           totalAbsorbed,
           "consolidated deposit reserve output",
         );
-        const items: EventHistoryDepositRetirementItem[] =
-          prepared.orderedItems.map((item, idx) => {
-            const settlementRefIndex = refIdx(
-              item.settlement,
-              `deposit settlement reference input #${idx}`,
-            );
-            const externalRefIndex =
-              item.retainedRef === undefined
-                ? null
-                : refIdx(
-                    item.retainedRef,
-                    `deposit external payload reference input #${idx}`,
-                  );
-            const structuralRefundOutputIndex =
-              resolveStructuralRefundOutputIndex(
-                ctx,
-                usedOutputs,
-                structuralRefundPlans[idx],
-                `deposit structural refund output #${idx}`,
-              );
-            return {
-              settlement_reference_index: settlementRefIndex,
-              external_reference_index: externalRefIndex,
-              structural_refund_output_index: structuralRefundOutputIndex,
-              membership: {
-                phas_root: item.request.membershipProof.phas_root,
-                count: item.request.membershipProof.count,
-                proof: item.request.membershipProof.proof,
-              },
-            };
-          });
+        const structuralRefundOutputIndices: bigint[] =
+          prepared.orderedItems.map((_, idx) =>
+            resolveStructuralRefundOutputIndex(
+              ctx,
+              usedOutputs,
+              structuralRefundPlans[idx],
+              `deposit structural refund output #${idx}`,
+            ),
+          );
 
         const action: EventHistoryBatchAction = {
           AbsorbDeposits: {
             confirmed_reference_index: confirmedRefInputIndex,
             segments,
-            items,
+            structural_refund_output_indices: structuralRefundOutputIndices,
             consolidated_reserve_output_index: consolidatedReserveOutputIndex,
           },
         };
@@ -253,33 +272,11 @@ export const buildAbsorbDepositsBatchTxProgram = (
       history.list.policyId,
       "deposit burn",
     );
-    const retirementRedeemer: BuildTxWithRedeemer = (ctx) => {
-      const layout = resolveLayout(ctx);
-      return Data.to(
-        {
-          hub_reference_index: layout.hubRefInputIndex,
-          action: layout.action,
-        },
-        EventHistoryRetirementArgs,
-      );
-    };
-    const listWithdrawRedeemer: BuildTxWithRedeemer = (ctx) => {
-      const layout = resolveLayout(ctx);
-      return Data.to(
-        {
-          Apply: {
-            hub_reference_index: layout.hubRefInputIndex,
-            operation: eventHistoryRetirementOperation(layout.action),
-          },
-        },
-        EventHistoryObserve,
-      );
-    };
+    const { retirementRedeemer, listWithdrawRedeemer } =
+      makeRetirementRedeemers(resolveLayout);
 
     const refInputs = referenceInputs(hub, [
       prepared.confirmed,
-      ...prepared.uniqueSettlementRefs,
-      ...prepared.uniqueExternalRefs,
       listScriptRef,
       retirementScriptRef,
     ]);
@@ -340,11 +337,5 @@ export const buildAbsorbConfirmedDepositToReserveTxProgram = (
 > =>
   buildAbsorbDepositsBatchTxProgram(lucid, contracts, {
     ...config,
-    items: [
-      {
-        deposit: config.deposit,
-        settlementRefInput: config.settlementRefInput,
-        membershipProof: config.membershipProof,
-      },
-    ],
+    deposits: [config.deposit],
   });

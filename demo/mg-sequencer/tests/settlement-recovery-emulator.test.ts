@@ -154,12 +154,8 @@ describe("Blocker #2 stateless settlement recovery across 3-block rollback & res
     await store.close();
 
     // Fresh worker instances (new refCache, zero SQL settlement state) complete
-    // targeted absorption then atomic direct withdrawal across a restart boundary.
+    // targeted zero-MPF absorption then atomic direct withdrawal across a restart boundary.
     const f = await makeReserveLifecycleBuilderFixture();
-    type DepositResolution = Extract<
-      EventSettlementProofResolution,
-      { readonly kind: "deposit" }
-    >;
     type WithdrawalResolution = Extract<
       EventSettlementProofResolution,
       { readonly kind: "withdrawal" }
@@ -172,23 +168,13 @@ describe("Blocker #2 stateless settlement recovery across 3-block rollback & res
       readPendingTxs: async () => [],
       readNowMs: () => Effect.succeed(f.emulator.now()),
       proofs: {
-        resolveDepositProof: () =>
-          Effect.succeed({
-            kind: "deposit",
-            eventId: f.deposit.idCbor.toString("hex"),
-            headerHash: "cc",
-            settlementRefInput: f.settlementRefInput,
-            root: f.depositMembershipProof.root,
-            proof: f.depositMembershipProof,
-            proofCbor: "",
-            status: "consumed",
-          } as unknown as DepositResolution),
         resolveWithdrawalProof: () =>
           Effect.succeed({
             kind: "withdrawal",
             eventId: f.withdrawal.idCbor.toString("hex"),
             headerHash: "cc",
-            settlementRefInput: f.settlementRefInput,
+            confirmedStateRefInput: f.confirmedRefInput,
+            blockProof: f.withdrawalBlockProof,
             root: f.withdrawalMembershipProof.root,
             proof: f.withdrawalMembershipProof,
             proofCbor: "",

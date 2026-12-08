@@ -1,14 +1,13 @@
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { type Assets, Data as LucidData, toUnit } from "@lucid-evolution/lucid";
+import { type Assets, Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
 import { DatabaseError } from "../database/utils/common.js";
 import * as WithdrawalsDB from "../database/withdrawals.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
-import { Lucid } from "../services/lucid.js";
-import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { readConfirmedMmrLeafByHeader } from "../services/landed-state-queue.js";
 import { valueToAssets } from "../transactions/reserve-payout.js";
 import { parseEventId, parseHexBytes } from "./command-utils.js";
 import { addressDataToBech32 } from "./withdrawal-utils.js";
@@ -31,8 +30,8 @@ export type WithdrawalStatusResult = {
   readonly refundDatum: string;
   readonly status: WithdrawalsDB.Status;
   readonly projectedHeaderHash: string | null;
-  readonly settlementOutRef: string | null;
-  readonly settlementUtxoCount: number;
+  readonly mergedInMmr: boolean;
+  readonly mmrLeafIndex: number | null;
   readonly validity: WithdrawalsDB.Validity | null;
   readonly validityDetail: unknown;
 };
@@ -75,13 +74,11 @@ export const withdrawalStatusProgram = (
   lookup: WithdrawalStatusLookup,
 ): Effect.Effect<
   WithdrawalStatusResult,
-  DatabaseError | Error | SDK.LucidError,
-  Database | NodeConfig | MidgardContracts | Lucid
+  DatabaseError | Error,
+  Database | NodeConfig
 > =>
   Effect.gen(function* () {
     const nodeConfig = yield* NodeConfig;
-    const contracts = yield* MidgardContracts;
-    const { api: lucid } = yield* Lucid;
     let entry: WithdrawalsDB.Entry;
     if (lookup.eventId !== undefined) {
       const maybe = yield* WithdrawalsDB.retrieveByEventId(lookup.eventId);
@@ -121,22 +118,10 @@ export const withdrawalStatusProgram = (
       entry[WithdrawalsDB.Columns.PROJECTED_HEADER_HASH] === null
         ? null
         : entry[WithdrawalsDB.Columns.PROJECTED_HEADER_HASH]!.toString("hex");
-    const settlementUtxos =
+    const matchingLeaf =
       projectedHeaderHash === null
-        ? []
-        : yield* Effect.tryPromise({
-            try: () =>
-              lucid.utxosAtWithUnit(
-                contracts.settlement.spendingScriptAddress,
-                toUnit(contracts.settlement.policyId, projectedHeaderHash),
-              ),
-            catch: (cause) =>
-              new SDK.LucidError({
-                message:
-                  "Failed to fetch settlement UTxOs for withdrawal status",
-                cause,
-              }),
-          });
+        ? undefined
+        : yield* readConfirmedMmrLeafByHeader(projectedHeaderHash);
 
     return {
       eventId: entry[WithdrawalsDB.Columns.ID].toString("hex"),
@@ -155,9 +140,8 @@ export const withdrawalStatusProgram = (
       refundDatum: entry[WithdrawalsDB.Columns.REFUND_DATUM].toString("hex"),
       status: entry[WithdrawalsDB.Columns.STATUS],
       projectedHeaderHash,
-      settlementOutRef:
-        settlementUtxos.length === 1 ? outRefLabel(settlementUtxos[0]!) : null,
-      settlementUtxoCount: settlementUtxos.length,
+      mergedInMmr: matchingLeaf !== undefined,
+      mmrLeafIndex: matchingLeaf?.leafIndex ?? null,
       validity: entry[WithdrawalsDB.Columns.VALIDITY],
       validityDetail: entry[WithdrawalsDB.Columns.VALIDITY_DETAIL],
     };

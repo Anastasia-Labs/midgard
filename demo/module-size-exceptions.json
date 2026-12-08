@@ -760,11 +760,6 @@
     "reason": "Test registration “canonical DA availability commitment V1” (1652 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-sdk/tests/event-abi.vectors.ts",
-    "max": 695,
-    "reason": "vectors: a single declarative catalogue/map keeps its complete role-to-entry relationship reviewable. Independent helpers live in their own modules; fragmenting the literal adds assembly indirection without a new concern."
-  },
-  {
     "file": "midgard-sdk/tests/fault-proof.fault-proof-abi.ts",
     "max": 1063,
     "reason": "Test registration “fault-proof ABI” (1061 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."

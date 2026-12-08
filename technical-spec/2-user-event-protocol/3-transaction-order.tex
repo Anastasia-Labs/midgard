@@ -88,9 +88,10 @@ It's responsible for validating conclusion of transaction orders, and sending ba
   \item[Spend.] Transaction for spending a confirmed transaction order.
     Conditions:
     \begin{enumerate}
-      \item Let \code{settlement} be the referenced settlement utxo.
-      \item Let \code{validity\_override} be the expected validity of the transaction order stored in the \code{forced\_transactions\_root} of \code{settlement}, provided via the redeemer.
-      \item The transaction order must be included under the counted \code{forced\_transactions\_root} of \code{settlement} with its typed verdict set to \code{validity\_override}.
+      \item Let \code{confirmed\_state} be the referenced canonical \code{ConfirmedState} root utxo of the state queue.
+      \item Let \code{block\_proof} be the \code{EventBlockProof} provided via the redeemer proving a block leaf \code{(withdrawals\_root, forced\_transactions\_root)} is committed in \code{confirmed\_state.mmr\_root}.
+      \item Let \code{validity\_override} be the expected validity of the transaction order stored in the proven \code{forced\_transactions\_root}, provided via the redeemer.
+      \item The transaction order must be included under that counted \code{forced\_transactions\_root} with its typed verdict set to \code{validity\_override}.
       \item The \code{BurnEventNFT} endpoint of the transaction order minting script must be invoked with the corresponding \code{l1\_id} of the order utxo.
       \item Let \code{refund\_address} and \code{refund\_datum} be the refund information retrieved from the transaction order's datum.
       \item The min-ADA of the transaction order utxo must go to \code{refund\_address}.

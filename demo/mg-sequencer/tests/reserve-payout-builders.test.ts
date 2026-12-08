@@ -228,19 +228,19 @@ describe("reserve/settlement transaction builder primitives", () => {
   it("builds and submits deposit absorption and 1-tx atomic direct withdrawal settlement", async () => {
     const {
       beneficiary,
+      confirmedRefInput,
       contracts,
       deposit,
       depositUnit,
       feeInputs,
       hubOracleRefInput,
       lucid,
-      depositMembershipProof,
+      withdrawalBlockProof,
       withdrawalMembershipProof,
       referenceScriptsAddress,
       nowMs,
       referenceScripts,
       reserveAddress,
-      settlementRefInput,
       withdrawal,
       withdrawalUnit,
     } = await makeReserveLifecycleBuilderFixture();
@@ -250,11 +250,10 @@ describe("reserve/settlement transaction builder primitives", () => {
         deposit,
         feeInput: feeInputs[0],
         hubOracleRefInput,
-        membershipProof: depositMembershipProof,
+        confirmedRefInput,
         referenceScriptsAddress,
         nowMs,
         referenceScripts,
-        settlementRefInput,
       }),
     );
     expect(absorb.layout.consolidatedReserveOutputIndex).toBeGreaterThanOrEqual(
@@ -279,12 +278,13 @@ describe("reserve/settlement transaction builder primitives", () => {
     const settled = await Effect.runPromise(
       buildSettleWithdrawalTxProgram(lucid, contracts, {
         hubOracleRefInput,
+        confirmedRefInput,
         feeInput: feeInputs[1],
+        blockProof: withdrawalBlockProof,
         membershipProof: withdrawalMembershipProof,
         referenceScriptsAddress,
         nowMs,
         referenceScripts,
-        settlementRefInput,
         withdrawal,
       }),
     );
@@ -319,15 +319,16 @@ describe("reserve/settlement transaction builder primitives", () => {
   it("builds and submits the invalid-withdrawal refund path without touching reserve", async () => {
     const {
       beneficiary,
+      confirmedRefInput,
       contracts,
       feeInputs,
       hubOracleRefInput,
       lucid,
+      withdrawalBlockProof,
       withdrawalMembershipProof,
       referenceScriptsAddress,
       nowMs,
       referenceScripts,
-      settlementRefInput,
       withdrawal,
       withdrawalUnit,
     } = await makeReserveLifecycleBuilderFixture({
@@ -337,12 +338,13 @@ describe("reserve/settlement transaction builder primitives", () => {
     const refund = await Effect.runPromise(
       buildRefundInvalidWithdrawalTxProgram(lucid, contracts, {
         hubOracleRefInput,
+        confirmedRefInput,
         feeInput: feeInputs[0],
+        blockProof: withdrawalBlockProof,
         membershipProof: withdrawalMembershipProof,
         referenceScriptsAddress,
         nowMs,
         referenceScripts,
-        settlementRefInput,
         validityOverride: "UnpayableWithdrawalValue",
         withdrawal,
       }),
@@ -404,7 +406,7 @@ describe("reserve/settlement transaction builder primitives", () => {
       expect(String(expectLeft(live).cause)).toContain("still present");
       const config = {
         hubOracleRefInput: f.hubOracleRefInput,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
         referenceScriptsAddress: f.referenceScriptsAddress,
         nowMs: f.nowMs,
       };
@@ -417,7 +419,6 @@ describe("reserve/settlement transaction builder primitives", () => {
                 {
                   ...config,
                   deposit: f.deposit,
-                  membershipProof: f.depositMembershipProof,
                 },
               ),
             )
@@ -426,6 +427,7 @@ describe("reserve/settlement transaction builder primitives", () => {
                 buildRefundInvalidWithdrawalTxProgram(f.lucid, f.contracts, {
                   ...config,
                   withdrawal: f.withdrawal,
+                  blockProof: f.withdrawalBlockProof,
                   membershipProof: f.withdrawalMembershipProof,
                   validityOverride: "UnpayableWithdrawalValue",
                 }),
@@ -434,16 +436,18 @@ describe("reserve/settlement transaction builder primitives", () => {
                 buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
                   ...config,
                   withdrawal: f.withdrawal,
+                  blockProof: f.withdrawalBlockProof,
                   membershipProof: f.withdrawalMembershipProof,
                 }),
               );
-      const itemRef =
-        "AbsorbDeposits" in retired.layout.action
-          ? retired.layout.action.AbsorbDeposits.items[0]!
-              .external_reference_index
-          : retired.layout.action.SettleWithdrawals.items[0]!
-              .external_reference_index;
-      expect(itemRef).not.toBeNull();
+      if ("SettleWithdrawals" in retired.layout.action) {
+        expect(
+          retired.layout.action.SettleWithdrawals.items[0]!
+            .external_reference_index,
+        ).not.toBeNull();
+      } else {
+        expect("AbsorbDeposits" in retired.layout.action).toBe(true);
+      }
       expectRetirementLayout(retired);
       await f.lucid.awaitTx(await submitWithWallet(retired.tx));
       expect(await f.lucid.utxosByOutRef([f.retainedInput!])).toHaveLength(1);
@@ -539,10 +543,9 @@ describe("reserve/settlement transaction builder primitives", () => {
       buildAbsorbConfirmedDepositToReserveTxProgram(f.lucid, f.contracts, {
         deposit: f.deposit,
         hubOracleRefInput: f.hubOracleRefInput,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
         referenceScriptsAddress: f.referenceScriptsAddress,
         nowMs: f.emulator.time,
-        membershipProof: f.depositMembershipProof,
       }),
     );
     expect(retired.layout.segments[0]!.removed_input_indices[0]).toBe(
@@ -577,8 +580,8 @@ describe("reserve/settlement transaction builder primitives", () => {
     expect(remaining.map((event) => event.assetName)).toEqual([following.key]);
   });
 
-  it.each(["absorb", "settle", "refund"] as const)(
-    "refuses %s with settlement membership that does not authenticate the event",
+  it.each(["settle", "refund"] as const)(
+    "refuses %s with confirmed MMR membership that does not authenticate the event",
     async (purpose) => {
       const f = await makeReserveLifecycleBuilderFixture({
         settlementWithdrawalValidity:
@@ -589,7 +592,8 @@ describe("reserve/settlement transaction builder primitives", () => {
       });
       const config = {
         hubOracleRefInput: f.hubOracleRefInput,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
+        blockProof: f.withdrawalBlockProof,
         referenceScriptsAddress: f.referenceScriptsAddress,
         nowMs: f.nowMs,
       };
@@ -601,28 +605,18 @@ describe("reserve/settlement transaction builder primitives", () => {
         | SDK.Bech32DeserializationError
         | SDKStateQueue.StateQueueError
       > =
-        purpose === "absorb"
-          ? buildAbsorbConfirmedDepositToReserveTxProgram(
-              f.lucid,
-              f.contracts,
-              {
-                ...config,
-                deposit: f.deposit,
-                membershipProof: { ...f.depositMembershipProof, count: 2n },
-              },
-            )
-          : purpose === "settle"
-            ? buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
-                ...config,
-                withdrawal: f.withdrawal,
-                membershipProof: { ...f.withdrawalMembershipProof, count: 2n },
-              })
-            : buildRefundInvalidWithdrawalTxProgram(f.lucid, f.contracts, {
-                ...config,
-                withdrawal: f.withdrawal,
-                membershipProof: { ...f.withdrawalMembershipProof, count: 2n },
-                validityOverride: "UnpayableWithdrawalValue",
-              });
+        purpose === "settle"
+          ? buildSettleWithdrawalTxProgram(f.lucid, f.contracts, {
+              ...config,
+              withdrawal: f.withdrawal,
+              membershipProof: { ...f.withdrawalMembershipProof, count: 2n },
+            })
+          : buildRefundInvalidWithdrawalTxProgram(f.lucid, f.contracts, {
+              ...config,
+              withdrawal: f.withdrawal,
+              membershipProof: { ...f.withdrawalMembershipProof, count: 2n },
+              validityOverride: "UnpayableWithdrawalValue",
+            });
       const failure = await Effect.runPromise(Effect.either(program));
       expect(expectLeft(failure).message).toContain("local UPLC evaluation");
     },
@@ -640,10 +634,9 @@ describe("reserve/settlement transaction builder primitives", () => {
           {
             deposit: unconfirmed.deposit,
             hubOracleRefInput: unconfirmed.hubOracleRefInput,
-            settlementRefInput: unconfirmed.settlementRefInput,
+            confirmedRefInput: unconfirmed.confirmedRefInput,
             referenceScriptsAddress: unconfirmed.referenceScriptsAddress,
             nowMs: unconfirmed.nowMs,
-            membershipProof: unconfirmed.depositMembershipProof,
           },
         ),
       ),
@@ -657,10 +650,9 @@ describe("reserve/settlement transaction builder primitives", () => {
       Effect.either(
         buildAbsorbConfirmedDepositToReserveTxProgram(f.lucid, f.contracts, {
           hubOracleRefInput: f.hubOracleRefInput,
-          settlementRefInput: f.settlementRefInput,
+          confirmedRefInput: f.confirmedRefInput,
           referenceScriptsAddress: f.referenceScriptsAddress,
           nowMs: f.nowMs,
-          membershipProof: f.depositMembershipProof,
           deposit: { ...f.deposit, originalAssets: { lovelace: 1n } },
         }),
       ),
@@ -681,10 +673,9 @@ describe("reserve/settlement transaction builder primitives", () => {
           {
             deposit: protectedFixture.deposit,
             hubOracleRefInput: protectedFixture.hubOracleRefInput,
-            settlementRefInput: protectedFixture.settlementRefInput,
+            confirmedRefInput: protectedFixture.confirmedRefInput,
             referenceScriptsAddress: protectedFixture.referenceScriptsAddress,
             nowMs: protectedFixture.nowMs,
-            membershipProof: protectedFixture.depositMembershipProof,
           },
         ),
       ),
@@ -711,7 +702,8 @@ describe("reserve/settlement transaction builder primitives", () => {
           {
             withdrawal: fixture.withdrawal,
             hubOracleRefInput: fixture.hubOracleRefInput,
-            settlementRefInput: fixture.settlementRefInput,
+            confirmedRefInput: fixture.confirmedRefInput,
+            blockProof: fixture.withdrawalBlockProof,
             membershipProof: fixture.withdrawalMembershipProof,
             validityOverride: "UnpayableWithdrawalValue",
             nowMs: fixture.nowMs,

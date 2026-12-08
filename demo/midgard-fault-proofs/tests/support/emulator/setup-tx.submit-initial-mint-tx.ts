@@ -76,6 +76,8 @@ export const submitInitialMintTx = async ({
     startTime: header.startTime,
     endTime: header.startTime,
     protocolVersion: GENESIS_PROTOCOL_VERSION,
+    eventBlocksCount: 0n,
+    mmrRoot: "00".repeat(32),
   };
   let builder = lucid
     .newTx()

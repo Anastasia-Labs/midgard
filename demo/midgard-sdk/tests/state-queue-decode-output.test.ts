@@ -62,6 +62,8 @@ const rootDatum = (headerHash: string, link: string | null) =>
             startTime: 0n,
             endTime: 7_000n,
             protocolVersion: 1n,
+            eventBlocksCount: 0n,
+            mmrRoot: SDK.MMR_EMPTY_ROOT,
           },
           SDK.ConfirmedState,
         ),

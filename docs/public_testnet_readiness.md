@@ -67,7 +67,7 @@ each one:
 - Every watcher submits the proofs it finds with its own key.
 - The operator allow-list is fixed for this testnet's life. A new operator, or
   an operator's new key, waits for the regenesis.
-- The escape hatch and settlement claims are not supported.
+- The escape hatch is not supported.
 - L2 Plutus budgets follow Cardano's protocol-version-11 rules with the pinned
   PlutusV3 cost model. The node's `POST /tx/evaluate` returns the budget a
   transaction needs.
@@ -142,7 +142,7 @@ Every contract item merges before the validator freeze.
   availability challenges are permissionless. The claim must still
   document the operator-halt and fund-recovery assumptions.
 - **Unsupported scope.** In progress. The security claim marks the escape
-  hatch and settlement claims unsupported; the manifest is Unverified.
+  hatch unsupported; the manifest is Unverified.
 - **Published catalogue.** In progress. `preprod-public` enables every
   category and excludes none; computation-thread initialization refuses a
   category the catalogue does not hold. The claim and the manifest must

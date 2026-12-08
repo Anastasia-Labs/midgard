@@ -8,11 +8,12 @@ use cardano/address.{
 }
 use cardano/assets.{AssetName, Lovelace, PolicyId, quantity_of}
 use cardano/transaction.{
-  InlineDatum, Input, Mint, NoDatum, Output, OutputReference, Redeemer,
-  ScriptPurpose, Transaction,
+  InlineDatum, Input, Mint, NoDatum, Output, OutputReference, ScriptPurpose,
+  Transaction,
 }
 use env
 use midgard/availability_challenge as availability
+use midgard/common/mmr.{MmrAppendWitness}
 use midgard/common/utils
 use midgard/correction_lock
 use midgard/da_verifier
@@ -27,7 +28,6 @@ use midgard/operator_directory/active_operators
 use midgard/operator_directory/retired_operators
 use midgard/scheduler
 use midgard/script_context_v1.{L1SlotConfigV1}
-use midgard/settlement
 use midgard/state_queue.{
   AvailabilityStatusUpdate, BlockRemovalApproach, CommitBlockHeader, Deinit,
   DescendantOfValidationTraceConviction, InitV1, LinkedListMutation,
@@ -38,7 +38,8 @@ use midgard/state_queue.{
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
   StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
   confirmed_state_asset_name, element_output_has_no_reference_script,
-  finalize_linked_list, state_queue_node_min_lovelace_v1,
+  finalize_linked_list, merge_bounty_cap_lovelace_v1,
+  state_queue_node_min_lovelace_v1,
 }
 use midgard/state_queue_yield
 
@@ -152,97 +153,74 @@ pub fn no_output_pays_fraud_prover_reward_v1(
   )
 }
 
-pub type MergeCommitments {
-  withdrawals_root: ByteArray,
-  forced_transactions_root: ByteArray,
-  transactions_root: ByteArray,
-  deposits_root: ByteArray,
-  transition_trace_root: ByteArray,
-  event_to_step_root: ByteArray,
-  validation_traces_root: ByteArray,
-  withdrawal_count: Int,
-  forced_transaction_count: Int,
-  l2_transaction_count: Int,
-  deposit_count: Int,
-  total_event_count: Int,
-  transition_step_count: Int,
-  validation_trace_count: Int,
-}
-
-pub fn merge_commitments_match_header(
-  commitments: MergeCommitments,
-  header: HeaderV1,
-) -> Bool {
-  and {
-    commitments.withdrawals_root == header.withdrawals_root,
-    commitments.forced_transactions_root == header.forced_transactions_root,
-    commitments.transactions_root == header.transactions_root,
-    commitments.deposits_root == header.deposits_root,
-    commitments.transition_trace_root == header.transition_trace_root,
-    commitments.event_to_step_root == header.event_to_step_root,
-    commitments.validation_traces_root == header.validation_traces_root,
-    commitments.withdrawal_count == header.withdrawal_count,
-    commitments.forced_transaction_count == header.forced_transaction_count,
-    commitments.l2_transaction_count == header.l2_transaction_count,
-    commitments.deposit_count == header.deposit_count,
-    commitments.total_event_count == header.total_event_count,
-    commitments.transition_step_count == header.transition_step_count,
-    commitments.validation_trace_count == header.validation_trace_count,
-  }
-}
-
-pub fn merge_settlement_binding_matches_header(
-  header: HeaderV1,
-  header_node_key: ByteArray,
-  m_settlement_id: Option<ByteArray>,
-) -> Bool {
-  let carries_l2_material = header_carries_l2_material(header)
-  if carries_l2_material {
-    m_settlement_id == Some(header_node_key)
-  } else {
-    m_settlement_id == None
-  }
-}
-
-pub fn merge_settlement_id_at_route(
-  redeemers: Pairs<ScriptPurpose, Redeemer>,
-  settlement_script_hash: PolicyId,
-  m_settlement_redeemer_index: Option<Int>,
-) -> Option<ByteArray> {
-  when m_settlement_redeemer_index is {
-    None -> None
-    Some(settlement_redeemer_index) -> {
-      let settlement_minting_redeemer_data = redeemers
-        |> utils.get_redeemer_at(
-            Mint(settlement_script_hash),
-            settlement_redeemer_index,
-          )
-      expect settlement.Spawn { settlement_id, .. }: settlement.MintRedeemer = settlement_minting_redeemer_data
-      Some(settlement_id)
-    }
-  }
-}
-
-fn header_carries_l2_material(header: HeaderV1) -> Bool {
+/// Only blocks carrying withdrawals or forced transaction orders need an MMR
+/// entry in `ConfirmedState`. Pure-L2 blocks and deposit-only blocks never
+/// touch `mmr_root` (deposits are horizon-gated on `ConfirmedState.end_time`).
+pub fn header_needs_mmr_entry(header: HeaderV1) -> Bool {
   or {
-    header.transactions_root != env.empty_merkle_tree_root,
-    header.deposits_root != env.empty_merkle_tree_root,
     header.withdrawals_root != env.empty_merkle_tree_root,
     header.forced_transactions_root != env.empty_merkle_tree_root,
   }
 }
 
+/// Validates that the merged block node's deposit (minus at most
+/// `merge_bounty_cap_lovelace_v1` for permissionless merger fees/bounty)
+/// returns cleanly to the committing block producer unless the producer itself
+/// signed the merge transaction.
+///
+/// The permissionless reimbursement output is tagged with
+/// `InlineDatum(input_header_outref)` to prevent cross-validator
+/// double-satisfaction against any other payment to `producer` in the same tx.
+pub fn producer_reimbursement_is_valid(
+  outputs: List<Output>,
+  extra_signatories: List<VerificationKeyHash>,
+  producer: VerificationKeyHash,
+  input_header_outref: OutputReference,
+  input_header_lovelace: Lovelace,
+  producer_reimbursement_output_index: Option<Int>,
+) -> Bool {
+  if utils.has_signed(producer, extra_signatories) {
+    producer_reimbursement_output_index == None
+  } else {
+    when producer_reimbursement_output_index is {
+      None -> False
+      Some(reimb_idx) -> {
+        expect Some(Output { address, value, datum, reference_script }) = list.at(
+          outputs,
+          reimb_idx,
+        )
+        let expected_tag: Data = input_header_outref
+        and {
+          address == from_verification_key(producer),
+          datum == InlineDatum(expected_tag),
+          reference_script == None,
+          assets.without_lovelace(value) == assets.zero,
+          assets.lovelace_of(value) >= input_header_lovelace - merge_bounty_cap_lovelace_v1,
+        }
+      }
+    }
+  }
+}
+
 fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
-  settlement_script_hash: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
-  m_settlement_redeemer_index: Option<Int>,
-  commitments: MergeCommitments,
+  mmr_append_witness: Option<MmrAppendWitness>,
+  producer_reimbursement_output_index: Option<Int>,
 ) -> Bool {
-  let Transaction { inputs, outputs, mint, redeemers, validity_range, .. } = self
+  let
+      Transaction {
+        inputs,
+        outputs,
+        mint,
+        extra_signatories,
+        validity_range,
+        ..
+      }
+    = self
   expect Some(continued_confirmed_state_output) = outputs
     |> list.at(confirmed_state_output_index)
   expect
@@ -253,8 +231,8 @@ fn merge_to_confirmed_state(
         _confirmed_state_input,
         _confirmed_state_lovelace_change,
         input_confirmed_state_data,
-        _input_header_node,
-        _input_header_lovelace,
+        input_header_node,
+        input_header_lovelace,
         input_header_node_key,
         input_header_node_data,
         _input_header_link,
@@ -284,11 +262,6 @@ fn merge_to_confirmed_state(
         Some(availability.Challenged { .. }) -> False
       }
 
-    // The header is not re-validated: the node is authenticated by its NFT,
-    // and the commit that minted it validated the header and keyed the node
-    // by its hash.
-    expect merge_commitments_match_header(commitments, input_header)
-
     let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
       validity_range,
     )
@@ -296,6 +269,24 @@ fn merge_to_confirmed_state(
       inclusive_tx_lower_bound >= input_block_time + block_maturity_duration_v1
 
     expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
+    let (next_event_blocks_count, next_mmr_root) = if header_needs_mmr_entry(
+      input_header,
+    ) {
+      expect Some(witness) = mmr_append_witness
+      (
+        input_confirmed_state.event_blocks_count + 1,
+        mmr.mmr_append(
+          input_confirmed_state.event_blocks_count,
+          input_confirmed_state.mmr_root,
+          input_header.withdrawals_root,
+          input_header.forced_transactions_root,
+          witness,
+        ),
+      )
+    } else {
+      expect None = mmr_append_witness
+      (input_confirmed_state.event_blocks_count, input_confirmed_state.mmr_root)
+    }
     let expected_output_confirmed_state_data: Data = ConfirmedState {
       header_hash: header_node_key,
       prev_header_hash: input_confirmed_state.header_hash,
@@ -303,17 +294,18 @@ fn merge_to_confirmed_state(
       start_time: input_confirmed_state.start_time,
       end_time: input_header.end_time,
       protocol_version: protocol_version_v1,
+      event_blocks_count: next_event_blocks_count,
+      mmr_root: next_mmr_root,
     }
     expect output_confirmed_state_data == expected_output_confirmed_state_data
 
-    merge_settlement_binding_matches_header(
-      input_header,
-      header_node_key,
-      merge_settlement_id_at_route(
-        redeemers,
-        settlement_script_hash,
-        m_settlement_redeemer_index,
-      ),
+    producer_reimbursement_is_valid(
+      outputs,
+      extra_signatories,
+      input_header.operator_vkey,
+      input_header_node.output_reference,
+      input_header_lovelace,
+      producer_reimbursement_output_index,
     )
   }
     |> finalize_linked_list(own_policy_id)
@@ -1132,27 +1124,13 @@ pub fn validate_remove_fraudulent_v1(
 pub fn validate_merge_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  settlement_script_hash: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
-  m_settlement_redeemer_index: Option<Int>,
-  merged_block_withdrawals_root: ByteArray,
-  merged_block_forced_transactions_root: ByteArray,
-  merged_block_transactions_root: ByteArray,
-  merged_block_deposits_root: ByteArray,
-  merged_block_transition_trace_root: ByteArray,
-  merged_block_event_to_step_root: ByteArray,
-  merged_block_validation_traces_root: ByteArray,
-  merged_block_withdrawal_count: Int,
-  merged_block_forced_transaction_count: Int,
-  merged_block_l2_transaction_count: Int,
-  merged_block_deposit_count: Int,
-  merged_block_total_event_count: Int,
-  merged_block_transition_step_count: Int,
-  merged_block_validation_trace_count: Int,
+  mmr_append_witness: Option<MmrAppendWitness>,
+  producer_reimbursement_output_index: Option<Int>,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
   expect
@@ -1163,28 +1141,12 @@ pub fn validate_merge_v1(
     )
   merge_to_confirmed_state(
     own_policy_id,
-    settlement_script_hash,
     self,
     header_node_key,
     confirmed_state_input_outref,
     confirmed_state_output_index,
-    m_settlement_redeemer_index,
-    MergeCommitments {
-      withdrawals_root: merged_block_withdrawals_root,
-      forced_transactions_root: merged_block_forced_transactions_root,
-      transactions_root: merged_block_transactions_root,
-      deposits_root: merged_block_deposits_root,
-      transition_trace_root: merged_block_transition_trace_root,
-      event_to_step_root: merged_block_event_to_step_root,
-      validation_traces_root: merged_block_validation_traces_root,
-      withdrawal_count: merged_block_withdrawal_count,
-      forced_transaction_count: merged_block_forced_transaction_count,
-      l2_transaction_count: merged_block_l2_transaction_count,
-      deposit_count: merged_block_deposit_count,
-      total_event_count: merged_block_total_event_count,
-      transition_step_count: merged_block_transition_step_count,
-      validation_trace_count: merged_block_validation_trace_count,
-    },
+    mmr_append_witness,
+    producer_reimbursement_output_index,
   )
 }
 
@@ -1603,6 +1565,8 @@ test confirmed_ordinary_control_and_independent_mutations() {
     start_time: 0,
     end_time: 100,
     protocol_version: protocol_version_v1,
+    event_blocks_count: 0,
+    mmr_root: mmr.mmr_empty_root,
   }
   let output = HeaderV1 {
     ..sample_header(),
@@ -1806,7 +1770,7 @@ test d4_reward_exclusivity_control_and_double_claim() {
   }
 }
 
-/// A duplicate-registration or bad-settlement slash pays its bounty claimant
+/// A duplicate-registration slash pays its bounty claimant
 /// exactly the reward. Bundled with an already-slashed or exempt removal whose
 /// fraud prover is that claimant, the bounty is reward-shaped and the removal
 /// refuses the transaction; with another claimant it does not. The slash and

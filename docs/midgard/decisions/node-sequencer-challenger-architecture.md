@@ -79,7 +79,7 @@ Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on mult
   - `block_undo` (per-header spent/produced delta for $O(\text{block size})$ rewind on L1 reorgs or fraud-proof header removals);
   - `landed_blocks` indexed by `(end_time DESC, header_hash DESC)`;
   - `tx_inclusions` pruned past the retention window unless `--archive` is set;
-  - `block_deposits` and `block_withdrawals` retained for at least `2 * block_maturity_ms` (unbounded under `--archive`) so `GET /deposit-status` and `GET /withdrawal-status` can generate on-demand counted-MPF membership proofs against each landed block's `deposits_root` / `withdrawals_root` for permissionless direct settlement (`midgard-user claim-payout`).
+  - `block_deposits` and `block_withdrawals` retained for at least `2 * block_maturity_ms` (unbounded under `--archive`) so `GET /deposit-status` reports deposit inclusion status and `GET /withdrawal-status` generates on-demand counted-MPF + `ConfirmedState` MMR membership proofs against each merged block's `withdrawals_root` for permissionless direct settlement (`midgard-user claim-payout`).
 - Spendable-UTxO pending-withdrawal exclusions, `/deposit-status`, and `/withdrawal-status` combine `mg-node`'s `midgard-l1-follower` event tables with its SQLite event projections.
 - Settlement in `mg-sequencer` is completely stateless over live L1 chain state (no `settlement_jobs`/`settlement_attempts` tables, up to `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4` concurrent batched `AbsorbDeposits` / `SettleWithdrawals` / `ConsolidateReserve` transactions).
 - Unbounded `address_history` (`GET /txs`) is strictly opt-in via `--index-history` / `--archive`.

@@ -89,6 +89,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
             count: proof.count,
             proofCbor: proof.proofCborHex,
           },
+          mmrProof: finalized.mmrProof,
         }),
       };
       const tampered = await scene.runClaim(
@@ -129,6 +130,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
             count: proof.count,
             proofCbor: proof.proofCborHex,
           },
+          mmrProof: finalized.mmrProof,
         }),
       };
       const dryRun = await scene.runClaim(
@@ -252,6 +254,10 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
           count: wd2Proof.count.toString(),
           proofCbor: wd2Proof.proofCborHex,
           validity: "WithdrawalIsValid",
+          mmrProof: {
+            ...finalized.mmrProof!,
+            pathBits: finalized.mmrProof!.pathBits.toString(),
+          },
         }),
       );
       const res2 = await scene.runClaim([

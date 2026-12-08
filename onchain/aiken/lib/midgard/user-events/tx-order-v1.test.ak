@@ -9,6 +9,7 @@ use cardano/transaction.{
   Datum as CardanoDatum, DatumHash, InlineDatum, Input, NoDatum, Output,
   OutputReference,
 }
+use midgard/common/mmr.{EventBlockProof}
 use midgard/forced_submission_fixture as forced_fixture
 use midgard/fraud_proofs/native_tx/compact.{
   encode_forced_tx_compact_v1, encode_native_tx_body_compact,
@@ -38,10 +39,9 @@ use midgard/native_tx_field_access_v1.{
   max_transaction_aggregate_field_bytes, spend_input_stride, walk_derived_stride,
 }
 use midgard/rejection_reason_v1
-use midgard/transition_trace
 use midgard/user_events
 use midgard/user_events/tx_order_v1.{
-  Datum, MintRedeemer, SpendRedeemer, admitted_order_datum,
+  Datum, Membership, MintRedeemer, SpendRedeemer, admitted_order_datum,
   forced_inclusion_key_value, material_carriage_matches_event,
   verify_order_material,
 }
@@ -146,15 +146,19 @@ fn vector_spend_redeemer() -> SpendRedeemer {
     input_index: 0,
     output_index: 1,
     hub_ref_input_index: 2,
-    settlement_ref_input_index: 3,
+    confirmed_state_ref_input_index: 3,
     burn_redeemer_index: 4,
-    membership_proof: transition_trace.RootMembershipProof {
-      domain: transition_trace.ForcedTransactionsV1RootDomain,
-      root: zero,
+    block_proof: EventBlockProof {
+      withdrawals_root: zero,
+      forced_transactions_root: #"1111111111111111111111111111111111111111111111111111111111111111",
+      path_bits: 0,
+      siblings: [],
+      prefix_peaks: [],
+      tail_bag: zero,
+    },
+    membership: Membership {
       phas_root: #"1111111111111111111111111111111111111111111111111111111111111111",
       count: 1,
-      key: cbor.serialise(vector_order_id()),
-      value: cbor.serialise(vector_forced_inclusion()),
       proof: [],
     },
     validity_override: verdict_plutus_failed(),
@@ -298,7 +302,7 @@ test tx_order_v1_matches_the_canonical_typescript_abi_vectors() {
     cbor.serialise(vector_event()) == #"d8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333304ffd8799f5820444444444444444444444444444444444444444444444444444444444444444458205555555555555555555555555555555555555555555555555555555555555555d8799f41014202034104ffffff",
     cbor.serialise(vector_datum()) == #"d8799fd8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333304ffd8799f5820444444444444444444444444444444444444444444444444444444444444444458205555555555555555555555555555555555555555555555555555555555555555d8799f41014202034104ffffff187b581c66666666666666666666666666666666666666666666666666666666d8799fd8799f581c77777777777777777777777777777777777777777777777777777777ffd87a80ffd87980ff",
     cbor.serialise(vector_forced_inclusion()) == #"d8799f58204444444444444444444444444444444444444444444444444444444444444444d8799f41014202034104ffd87a9fd905229f0000ffffff",
-    cbor.serialise(vector_spend_redeemer()) == #"d8799f0001020304d8799fd87a805820000000000000000000000000000000000000000000000000000000000000000058201111111111111111111111111111111111111111111111111111111111111111015827d8799f5820333333333333333333333333333333333333333333333333333333333333333304ff583cd8799f58204444444444444444444444444444444444444444444444444444444444444444d8799f41014202034104ffd87a9fd905229f0000ffffff80ffd87a9fd905229f0000ffffff",
+    cbor.serialise(vector_spend_redeemer()) == #"d8799f0001020304d8799f582000000000000000000000000000000000000000000000000000000000000000005820111111111111111111111111111111111111111111111111111111111111111100808058200000000000000000000000000000000000000000000000000000000000000000ffd8799f582011111111111111111111111111111111111111111111111111111111111111110180ffd87a9fd905229f0000ffffff",
   }
 }
 

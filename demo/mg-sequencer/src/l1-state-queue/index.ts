@@ -18,6 +18,7 @@ export {
   STATE_QUEUE_UNHEALTHY,
 } from "./hook.js";
 export {
+  type ConfirmedMmrLeafRow,
   enteredSlot,
   formatLandedStateQueue,
   landedElements,
@@ -33,6 +34,8 @@ export {
   type LandedStateQueueRefusal,
   landedTail,
   queueElementOf,
+  readConfirmedMmrLeafByHeaderIn,
+  readConfirmedMmrLeavesIn,
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
@@ -49,6 +52,7 @@ export {
 } from "./landed.js";
 export { stateQueueProjection } from "./projection.js";
 export {
+  CONFIRMED_MMR_LEAVES_TABLE,
   STATE_QUEUE_HEALTH_TABLE,
   STATE_QUEUE_OUTPUTS_TABLE,
   STATE_QUEUE_TABLES,

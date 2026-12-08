@@ -11,9 +11,10 @@ import {
 
 import { ActiveOperatorSpendRedeemer } from "./active-operators.js";
 import { scriptRewardAddress } from "./cardano-addresses.js";
-import { MerkleRootSchema, OutputReferenceSchema } from "./common.js";
+import { OutputReferenceSchema } from "./common.js";
 import { HeaderHashSchema } from "./ledger-state.js";
 import { LinkedListNodeView } from "./linked-list.js";
+import { MmrAppendWitnessDataSchema } from "./mmr.js";
 
 /** A terminal history proof must protect its pending header from merge. */
 export const CompletedFraudWitnessSchema = Data.Enum([
@@ -44,6 +45,13 @@ export const STATE_QUEUE_ROOT_ASSET_NAME = fromText("MIDGARD_CONFIRMED_STATE");
  * which carries the node value exactly. Every commit builder pays it.
  */
 export const STATE_QUEUE_NODE_MIN_LOVELACE = 5_000_000n;
+
+/**
+ * Maximum lovelace a permissionless merger may retain from a merged
+ * `StateQueueNode` deposit as fee coverage / bounty; twin of Aiken's
+ * `merge_bounty_cap_lovelace_v1`.
+ */
+export const MERGE_BOUNTY_CAP_LOVELACE = 1_000_000n;
 
 export type ActiveOperatorSpendTxRedeemer =
   | "ListStateTransition"
@@ -177,21 +185,8 @@ export const StateQueueRedeemerSchema = Data.Enum([
       header_node_key: Data.Bytes(),
       confirmed_state_input_outref: OutputReferenceSchema,
       confirmed_state_output_index: Data.Integer(),
-      m_settlement_redeemer_index: Data.Nullable(Data.Integer()),
-      merged_block_withdrawals_root: MerkleRootSchema,
-      merged_block_forced_transactions_root: MerkleRootSchema,
-      merged_block_transactions_root: MerkleRootSchema,
-      merged_block_deposits_root: MerkleRootSchema,
-      merged_block_transition_trace_root: MerkleRootSchema,
-      merged_block_event_to_step_root: MerkleRootSchema,
-      merged_block_validation_traces_root: MerkleRootSchema,
-      merged_block_withdrawal_count: Data.Integer(),
-      merged_block_forced_transaction_count: Data.Integer(),
-      merged_block_l2_transaction_count: Data.Integer(),
-      merged_block_deposit_count: Data.Integer(),
-      merged_block_total_event_count: Data.Integer(),
-      merged_block_transition_step_count: Data.Integer(),
-      merged_block_validation_trace_count: Data.Integer(),
+      mmr_append_witness: Data.Nullable(MmrAppendWitnessDataSchema),
+      producer_reimbursement_output_index: Data.Nullable(Data.Integer()),
     }),
   }),
 ]);

@@ -177,7 +177,7 @@ establish alert delivery, incident ownership and drills.
   order can block an output reference (issue #819).
 - Rejections committed for forced transactions carry typed rejection reasons;
   the node's transaction status API reports its own diagnostic rejection codes.
-- Escape hatch and settlement claims are unsupported. Split cadence, hourly
+- The escape hatch is unsupported. Split cadence, hourly
   commitments, further DA trim, permissionless operators and full proof
   coverage come with the regenesis.
 - The regenesis must be separately announced; a future date is a plan, not a

@@ -93,7 +93,6 @@ const setup = async (
     deposit: witness === "foreign-policy" ? "99".repeat(28) : policy,
     withdrawal: policy,
     tx_order: policy,
-    settlement: policy,
     registered_operators_addr: fixtureAddress,
     active_operators_addr: fixtureAddress,
     retired_operators_addr: fixtureAddress,
@@ -104,7 +103,6 @@ const setup = async (
     deposit_addr: fixtureAddress,
     withdrawal_addr: fixtureAddress,
     tx_order_addr: fixtureAddress,
-    settlement_addr: fixtureAddress,
     reserve_addr: fixtureAddress,
     reserve_observer: policy,
   };

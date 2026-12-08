@@ -2,15 +2,13 @@ use aiken/cbor
 use aiken_design_patterns/linked_list
 use cardano/address
 use cardano/transaction.{Datum, InlineDatum, NoDatum, OutputReference}
+use midgard/common/mmr
 use midgard/ledger_state
 use midgard/operator_directory
 use midgard/operator_directory/active_operators as active
 use midgard/operator_directory/registered_operators as registered
 use midgard/operator_directory/retired_operators as retired
-use midgard/rejection_reason_v1
 use midgard/reserve
-use midgard/settlement
-use midgard/transition_trace
 use midgard/user_events
 use midgard/user_events/deposit
 use midgard/user_events/withdrawal
@@ -32,20 +30,6 @@ fn output_reference() -> OutputReference {
 
 fn sample_address() -> address.Address {
   address.from_script(h28_a)
-}
-
-fn raw_membership_proof(
-  domain: transition_trace.RootDomain,
-) -> transition_trace.RootMembershipProof<ByteArray, ByteArray> {
-  transition_trace.RootMembershipProof {
-    domain,
-    root: h32_a,
-    phas_root: h32_b,
-    count: 1,
-    key: #"aa",
-    value: #"bb",
-    proof: [],
-  }
 }
 
 fn deposit_datum() -> deposit.DepositDatum {
@@ -130,39 +114,7 @@ test canonical_event_reserve_and_payout_v1_typescript_abi_vectors() {
       },
     ) == #"d87b9f01ff",
     cbor.serialise(deposit_datum()) == #"d8799fd8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333301ffd8799fd8799fd87a9f581c11111111111111111111111111111111111111111111111111111111ffd87a80ff00d87a80ffff02581c22222222222222222222222222222222222222222222222222222222ff",
-    cbor.serialise(
-      deposit.SpendRedeemer {
-        input_index: 1,
-        output_index: 2,
-        hub_ref_input_index: 3,
-        settlement_ref_input_index: 4,
-        mint_redeemer_index: 5,
-        membership_proof: raw_membership_proof(
-          transition_trace.DepositsRootDomain,
-        ),
-      },
-    ) == #"d8799f0102030405d8799fd87c8058203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444440141aa41bb80ffff",
     cbor.serialise(withdrawal_datum()) == #"d8799fd8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333301ffd8799fd8799fd8799f5820333333333333333333333333333333333333333333333333333333333333333301ff581c11111111111111111111111111111111111111111111111111111111a0d8799fd87a9f581c11111111111111111111111111111111111111111111111111111111ffd87a80ffd87980ff9f41aa41bbffd87980ffff03581c22222222222222222222222222222222222222222222222222222222d8799fd87a9f581c11111111111111111111111111111111111111111111111111111111ffd87a80ffd87980ff",
-    cbor.serialise(withdrawal.InitializePayout) == #"d87980",
-    cbor.serialise(
-      withdrawal.Refund {
-        validity_override: ledger_state.IncorrectWithdrawalSignature,
-      },
-    ) == #"d87a9fd87e80ff",
-    cbor.serialise(
-      withdrawal.SpendRedeemer {
-        input_index: 1,
-        output_index: 2,
-        hub_ref_input_index: 3,
-        settlement_ref_input_index: 4,
-        burn_redeemer_index: 5,
-        payout_mint_redeemer_index: 6,
-        membership_proof: raw_membership_proof(
-          transition_trace.WithdrawalsRootDomain,
-        ),
-        purpose: withdrawal.InitializePayout,
-      },
-    ) == #"d8799f010203040506d8799fd8798058203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444440141aa41bb80ffd87980ff",
     cbor.serialise(
       reserve.DirectWithdrawal {
         hub_ref_input_index: 1,
@@ -187,12 +139,8 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
       },
     ) == #"d8799f01ff",
     cbor.serialise(
-      operator_directory.SlashOperatorForBadSettlement {
-        settlement_input_index: 1,
-        settlement_redeemer_index: 2,
-        bounty_claimant: h28_b,
-      },
-    ) == #"d87a9f0102581c22222222222222222222222222222222222222222222222222222222ff",
+      operator_directory.SlashOperatorForLostDefense { receipt_index: 1 },
+    ) == #"d87a9f01ff",
     cbor.serialise(slashing_arguments()) == #"d8799f581c1111111111111111111111111111111111111111111111111111111101d8799f5820333333333333333333333333333333333333333333333333333333333333333301ff02d8799f03ffff",
     cbor.serialise(
       active.ShowOperatorIsInactive { scheduler_ref_input_index: 1 },
@@ -216,17 +164,6 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
       },
     ) == #"d87a9f581c1111111111111111111111111111111111111111111111111111111101020304ff",
     cbor.serialise(
-      active.UpdateBondHoldNewSettlement {
-        active_operator: h28_a,
-        active_node_input_index: 1,
-        active_node_output_index: 2,
-        hub_oracle_ref_input_index: 3,
-        settlement_input_index: 4,
-        settlement_redeemer_index: 5,
-        resolution_time: 6,
-      },
-    ) == #"d87b9f581c11111111111111111111111111111111111111111111111111111111010203040506ff",
-    cbor.serialise(
       active.StrikeForInactivity {
         active_node_input_index: 1,
         active_node_output_index: 2,
@@ -236,14 +173,14 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
         scheduler_redeemer_index: 4,
         hub_oracle_ref_input_index: 5,
       },
-    ) == #"d87c9f0102581c11111111111111111111111111111111111111111111111111111111d8799f41aaff030405ff",
+    ) == #"d87b9f0102581c11111111111111111111111111111111111111111111111111111111d8799f41aaff030405ff",
     cbor.serialise(
       active.UpdateBondHoldNewDefense {
         active_operator: h28_a,
         active_node_input_index: 1,
         active_node_output_index: 2,
       },
-    ) == #"d87d9f581c111111111111111111111111111111111111111111111111111111110102ff",
+    ) == #"d87c9f581c111111111111111111111111111111111111111111111111111111110102ff",
     cbor.serialise(active.Init { output_index: 1 }) == #"d8799f01ff",
     cbor.serialise(active.Deinit) == #"d87a80",
     cbor.serialise(
@@ -381,92 +318,21 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
   }
 }
 
-test canonical_settlement_v1_typescript_abi_vectors() {
+test canonical_mmr_v1_typescript_abi_vectors() {
   and {
     cbor.serialise(
-      settlement.ResolutionClaim { resolution_time: 1, operator: h28_a },
-    ) == #"d8799f01581c11111111111111111111111111111111111111111111111111111111ff",
+      mmr.MmrAppendWitness { carry_peaks: [h32_a], tail_bag: h32_b },
+    ) == #"d8799f9f58203333333333333333333333333333333333333333333333333333333333333333ff58204444444444444444444444444444444444444444444444444444444444444444ff",
     cbor.serialise(
-      settlement.Datum {
-        deposits_root: h32_a,
-        withdrawals_root: h32_b,
-        forced_transactions_root: h32_a,
-        transactions_root: h32_b,
-        resolution_claim: None,
+      mmr.EventBlockProof {
+        withdrawals_root: h32_a,
+        forced_transactions_root: h32_b,
+        path_bits: 0,
+        siblings: [],
+        prefix_peaks: [h32_a],
+        tail_bag: h32_b,
       },
-    ) == #"d8799f58203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444445820333333333333333333333333333333333333333333333333333333333333333358204444444444444444444444444444444444444444444444444444444444444444d87a80ff",
-    cbor.serialise(
-      settlement.Datum {
-        deposits_root: h32_a,
-        withdrawals_root: h32_b,
-        forced_transactions_root: h32_a,
-        transactions_root: h32_b,
-        resolution_claim: Some(
-          settlement.ResolutionClaim { resolution_time: 1, operator: h28_a },
-        ),
-      },
-    ) == #"d8799f58203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444445820333333333333333333333333333333333333333333333333333333333333333358204444444444444444444444444444444444444444444444444444444444444444d8799fd8799f01581c11111111111111111111111111111111111111111111111111111111ffffff",
-    cbor.serialise(settlement.Deposit) == #"d87980",
-    cbor.serialise(
-      settlement.Withdrawal {
-        validity_override: ledger_state.IncorrectWithdrawalValue,
-      },
-    ) == #"d87a9fd87d80ff",
-    cbor.serialise(
-      settlement.TxOrder {
-        validity_override: rejection_reason_v1.ForcedTxValid,
-      },
-    ) == #"d87b9fd87980ff",
-    cbor.serialise(
-      settlement.TxOrder {
-        validity_override: rejection_reason_v1.ForcedTxInvalid {
-          reason: rejection_reason_v1.EmptyInputs,
-        },
-      },
-    ) == #"d87b9fd87a9fd87b80ffff",
-    cbor.serialise(
-      settlement.AttachResolutionClaim {
-        settlement_input_index: 1,
-        settlement_output_index: 2,
-        hub_ref_input_index: 3,
-        active_operators_node_input_index: 4,
-        active_operators_redeemer_index: 5,
-        operator: h28_a,
-        scheduler_ref_input_index: 6,
-      },
-    ) == #"d8799f0102030405581c1111111111111111111111111111111111111111111111111111111106ff",
-    cbor.serialise(
-      settlement.DisproveResolutionClaim {
-        settlement_input_index: 1,
-        settlement_output_index: 2,
-        hub_ref_input_index: 3,
-        operators_redeemer_index: 4,
-        operator: h28_a,
-        operator_is_active: True,
-        unresolved_event_ref_input_index: 5,
-        unresolved_event_asset_name: #"aa",
-        event_type: settlement.Deposit,
-        membership_proof: raw_membership_proof(
-          transition_trace.DepositsRootDomain,
-        ),
-      },
-    ) == #"d87a9f01020304581c11111111111111111111111111111111111111111111111111111111d87a800541aad87980d8799fd87c8058203333333333333333333333333333333333333333333333333333333333333333582044444444444444444444444444444444444444444444444444444444444444440141aa41bb80ffff",
-    cbor.serialise(settlement.Resolve { settlement_id: #"aa" }) == #"d87b9f41aaff",
-    cbor.serialise(
-      settlement.Spawn {
-        settlement_id: #"aa",
-        output_index: 1,
-        state_queue_merge_redeemer_index: 2,
-        hub_ref_input_index: 3,
-      },
-    ) == #"d8799f41aa010203ff",
-    cbor.serialise(
-      settlement.Remove {
-        settlement_id: #"aa",
-        input_index: 1,
-        spend_redeemer_index: 2,
-      },
-    ) == #"d87a9f41aa0102ff",
+    ) == #"d8799f582033333333333333333333333333333333333333333333333333333333333333335820444444444444444444444444444444444444444444444444444444444444444400809f58203333333333333333333333333333333333333333333333333333333333333333ff58204444444444444444444444444444444444444444444444444444444444444444ff",
   }
 }
 
@@ -510,7 +376,7 @@ test event_v1_rejects_a_decorative_reserve_version_field() fail {
 }
 
 test event_v1_rejects_a_malformed_active_operator_link() fail {
-  let source = #"d87c9f0102581c1111111111111111111111111111111111111111111111111111111101030405ff"
+  let source = #"d87b9f0102581c1111111111111111111111111111111111111111111111111111111101030405ff"
   expect Some(data) = cbor.deserialise(source)
   expect decoded: active.SpendRedeemer = data
   cbor.serialise(decoded) == source
@@ -523,10 +389,10 @@ test event_v1_rejects_an_arbitrary_retired_slashing_payload() fail {
   cbor.serialise(decoded) == source
 }
 
-test event_v1_rejects_an_adjacent_settlement_event_tag() fail {
-  let source = #"d87c80"
+test event_v1_rejects_an_adjacent_slashing_reason_tag() fail {
+  let source = #"d87b80"
   expect Some(data) = cbor.deserialise(source)
-  expect decoded: settlement.EventType = data
+  expect decoded: operator_directory.SlashingReason = data
   cbor.serialise(decoded) == source
 }
 

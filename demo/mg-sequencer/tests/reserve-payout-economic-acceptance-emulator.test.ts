@@ -226,8 +226,8 @@ it("enforces reserve accounting and exact direct-withdrawal payout economics on 
     if (resolution.kind !== "withdrawal")
       throw new Error("Expected withdrawal settlement");
     expect(resolution.validity).toBe("WithdrawalIsValid");
-    expect(resolution.settlementRefInput).toEqual(
-      withdrawalBlock.settlementUtxo,
+    expect(resolution.confirmedStateRefInput).toEqual(
+      withdrawalBlock.confirmedStateUtxo,
     );
     expect(resolution.root).toBe(
       await expectedAuthenticatedEventRoot(SDK.ROOT_DOMAINS.withdrawals, [
@@ -240,7 +240,8 @@ it("enforces reserve accounting and exact direct-withdrawal payout economics on 
     const settled = await Effect.runPromise(
       SDK.buildSettleWithdrawalTxProgram(lucid, fixture.contracts, {
         withdrawal,
-        settlementRefInput: resolution.settlementRefInput,
+        confirmedRefInput: resolution.confirmedStateRefInput,
+        blockProof: resolution.blockProof,
         membershipProof: resolution.proof,
         referenceScriptsAddress: fixture.referenceScriptsAccount.address,
         nowMs: fixture.emulator.now(),

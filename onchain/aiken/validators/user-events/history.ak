@@ -99,14 +99,14 @@ validator history(
         hub_oracle,
         hub_reference_index,
       )
-      // HubOracle.Datum indices: 7: deposit, 8: withdrawal, 18: deposit_addr, 19: withdrawal_addr
+      // HubOracle.Datum indices: 7: deposit, 8: withdrawal, 17: deposit_addr, 18: withdrawal_addr
       let hf7 = value_data.drop_4x(hf, 7)
       let dep_policy_b_data = builtin.head_list(hf7)
       let hf8 = builtin.tail_list(hf7)
       let wd_policy_b_data = builtin.head_list(hf8)
-      let hf18 = value_data.drop_8x(hf8, 10)
-      let dep_addr_data = builtin.head_list(hf18)
-      let wd_addr_data = builtin.head_list(builtin.tail_list(hf18))
+      let hf17 = value_data.drop_8x(hf8, 9)
+      let dep_addr_data = builtin.head_list(hf17)
+      let wd_addr_data = builtin.head_list(builtin.tail_list(hf17))
       let (policy_b_data, list_addr_data, other_policy_b_data) = when kind is {
         Deposit -> (dep_policy_b_data, dep_addr_data, wd_policy_b_data)
         Withdrawal -> (wd_policy_b_data, wd_addr_data, dep_policy_b_data)

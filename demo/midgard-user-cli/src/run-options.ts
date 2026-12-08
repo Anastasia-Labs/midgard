@@ -266,7 +266,7 @@ export const registerClaimPayoutCommand = (
     .option("--record-dir <path>", "Submission record directory")
     .option(
       "--node-endpoint <url>",
-      "an mg-node public HTTP API serving withdrawal/deposit MPF membership proofs",
+      "an mg-node public HTTP API serving withdrawal MPF + MMR membership proofs",
     )
     .option(
       "--da-payload-file <path>",

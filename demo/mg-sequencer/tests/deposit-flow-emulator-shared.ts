@@ -1158,22 +1158,22 @@ export const commitLandAndMerge = async ({
   });
   expect(mergeResult.postMergeSnapshot.blockCount).toBe(0);
 
-  const settlementUnit = toUnit(
-    fixture.contracts.settlement.policyId,
-    queuedHeaderHash,
+  const rootUnit = toUnit(
+    fixture.contracts.stateQueue.policyId,
+    SDK.STATE_QUEUE_ROOT_ASSET_NAME,
   );
-  const settlementUtxo = findUtxoWithUnit(
+  const confirmedStateUtxo = findUtxoWithUnit(
     await fixture.operatorLucid.utxosAtWithUnit(
-      fixture.contracts.settlement.spendingScriptAddress,
-      settlementUnit,
+      fixture.contracts.stateQueue.spendingScriptAddress,
+      rootUnit,
     ),
-    settlementUnit,
+    rootUnit,
   );
   return {
     commitOutput,
     queuedHeader: queuedHeaderBeforeMerge,
     queuedHeaderHash,
-    settlementUtxo,
+    confirmedStateUtxo,
   };
 };
 

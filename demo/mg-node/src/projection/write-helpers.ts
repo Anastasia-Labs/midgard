@@ -64,10 +64,11 @@ export const prepareWriteStmts = (
   insertBlock: db.prepare(
     `INSERT OR REPLACE INTO landed_blocks (
       header_hash, parent_hash, utxos_root, deposits_root, withdrawals_root,
+      forced_transactions_root,
       start_time_ms, end_time_ms, block_time_ms,
       l2_transaction_count, deposit_count, withdrawal_count, forced_transaction_count,
       total_event_count, head_level, head_rank, seq
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ),
   deleteBlock: db.prepare("DELETE FROM landed_blocks WHERE header_hash = ?"),
   updateBlockHead: db.prepare(

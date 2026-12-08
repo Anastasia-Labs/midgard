@@ -83,41 +83,25 @@ describe("SDK canonical ABI fixtures", () => {
       "header_node_key",
       "confirmed_state_input_outref",
       "confirmed_state_output_index",
-      "m_settlement_redeemer_index",
-      "merged_block_withdrawals_root",
-      "merged_block_forced_transactions_root",
-      "merged_block_transactions_root",
-      "merged_block_deposits_root",
-      "merged_block_transition_trace_root",
-      "merged_block_event_to_step_root",
-      "merged_block_validation_traces_root",
-      "merged_block_withdrawal_count",
-      "merged_block_forced_transaction_count",
-      "merged_block_l2_transaction_count",
-      "merged_block_deposit_count",
-      "merged_block_total_event_count",
-      "merged_block_transition_step_count",
-      "merged_block_validation_trace_count",
+      "mmr_append_witness",
+      "producer_reimbursement_output_index",
     ]);
     expect(
       blueprintAbi
-        .ref("midgard/settlement/MintRedeemer")
-        .constructorTitled("Spawn").fieldTitles,
-    ).toEqual([
-      "settlement_id",
-      "output_index",
-      "state_queue_merge_redeemer_index",
-      "hub_ref_input_index",
-    ]);
+        .ref("midgard/common/mmr/MmrAppendWitness")
+        .constructorTitled("MmrAppendWitness").fieldTitles,
+    ).toEqual(["carry_peaks", "tail_bag"]);
     expect(
-      blueprintAbi.ref("midgard/settlement/Datum").constructorTitled("Datum")
-        .fieldTitles,
+      blueprintAbi
+        .ref("midgard/common/mmr/EventBlockProof")
+        .constructorTitled("EventBlockProof").fieldTitles,
     ).toEqual([
-      "deposits_root",
       "withdrawals_root",
       "forced_transactions_root",
-      "transactions_root",
-      "resolution_claim",
+      "path_bits",
+      "siblings",
+      "prefix_peaks",
+      "tail_bag",
     ]);
     expect(
       blueprintAbi
@@ -290,7 +274,6 @@ describe("SDK canonical ABI fixtures", () => {
       deposit: h28,
       withdrawal: h28,
       tx_order: h28,
-      settlement: h28,
       registered_operators_addr: address,
       active_operators_addr: address,
       retired_operators_addr: address,
@@ -301,7 +284,6 @@ describe("SDK canonical ABI fixtures", () => {
       deposit_addr: address,
       withdrawal_addr: address,
       tx_order_addr: address,
-      settlement_addr: address,
       reserve_addr: address,
       reserve_observer: h28,
     };
@@ -316,7 +298,6 @@ describe("SDK canonical ABI fixtures", () => {
       "deposit",
       "withdrawal",
       "tx_order",
-      "settlement",
       "registered_operators_addr",
       "active_operators_addr",
       "retired_operators_addr",
@@ -327,7 +308,6 @@ describe("SDK canonical ABI fixtures", () => {
       "deposit_addr",
       "withdrawal_addr",
       "tx_order_addr",
-      "settlement_addr",
       "reserve_addr",
       "reserve_observer",
     ]);
@@ -364,21 +344,11 @@ describe("SDK canonical ABI fixtures", () => {
             header_node_key: h28,
             confirmed_state_input_outref: outputReference,
             confirmed_state_output_index: 0n,
-            m_settlement_redeemer_index: 2n,
-            merged_block_withdrawals_root: h32,
-            merged_block_forced_transactions_root: h32,
-            merged_block_transactions_root: h32,
-            merged_block_deposits_root: h32,
-            merged_block_transition_trace_root: h32,
-            merged_block_event_to_step_root: h32,
-            merged_block_validation_traces_root: h32,
-            merged_block_withdrawal_count: 1n,
-            merged_block_forced_transaction_count: 2n,
-            merged_block_l2_transaction_count: 3n,
-            merged_block_deposit_count: 4n,
-            merged_block_total_event_count: 10n,
-            merged_block_transition_step_count: 10n,
-            merged_block_validation_trace_count: 10n,
+            mmr_append_witness: {
+              carry_peaks: [h32],
+              tail_bag: SDK.MMR_EMPTY_ROOT,
+            },
+            producer_reimbursement_output_index: null,
           },
         },
         SDKStateQueue.StateQueueRedeemer,
@@ -456,19 +426,6 @@ describe("SDK canonical ABI fixtures", () => {
       SDK.RootCountProof,
     );
     expectRoundTrip(depositMembershipProof, SDK.RawRootMembershipProof);
-    expect(
-      roundTrip(
-        {
-          input_index: 0n,
-          output_index: 0n,
-          hub_ref_input_index: 1n,
-          settlement_ref_input_index: 2n,
-          mint_redeemer_index: 3n,
-          membership_proof: depositMembershipProof,
-        },
-        SDKUsers.DepositSpendRedeemer,
-      ),
-    ).toMatchObject({ input_index: 0n });
 
     const withdrawalDatum: SDKUsers.WithdrawalOrderDatum = {
       event: {
@@ -506,41 +463,22 @@ describe("SDK canonical ABI fixtures", () => {
       value: Data.to(withdrawalMembershipValue, SDK.WithdrawalInfo),
       proof,
     };
-    expect(
-      roundTrip(
-        {
-          input_index: 0n,
-          output_index: 0n,
-          hub_ref_input_index: 1n,
-          settlement_ref_input_index: 2n,
-          burn_redeemer_index: 3n,
-          payout_mint_redeemer_index: 4n,
-          membership_proof: withdrawalMembershipProof,
-          purpose: {
-            Refund: {
-              validity_override: {
-                SpentWithdrawalUtxo: { l2_tx_id: h32 },
-              },
-            },
-          },
-        },
-        SDKUsers.WithdrawalSpendRedeemer,
-      ),
-    ).toMatchObject({ purpose: { Refund: expect.any(Object) } });
+    expectRoundTrip(withdrawalMembershipProof, SDK.RawRootMembershipProof);
     expectRoundTrip("UnpayableWithdrawalValue", SDK.WithdrawalValidity);
 
     expect(
       roundTrip(
         {
-          deposits_root: h32,
           withdrawals_root: h32,
           forced_transactions_root: h32,
-          transactions_root: h32,
-          resolution_claim: null,
+          path_bits: 0n,
+          siblings: [],
+          prefix_peaks: [],
+          tail_bag: SDK.MMR_EMPTY_ROOT,
         },
-        SDKStateQueue.SettlementDatum,
+        SDK.EventBlockProofData,
       ),
-    ).toMatchObject({ resolution_claim: null });
+    ).toMatchObject({ path_bits: 0n });
     expectRoundTrip(
       {
         ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
@@ -658,16 +596,12 @@ describe("SDK canonical ABI fixtures", () => {
     expect(
       roundTrip(
         {
-          Spawn: {
-            settlement_id: h28,
-            output_index: 0n,
-            state_queue_merge_redeemer_index: 1n,
-            hub_ref_input_index: 2n,
-          },
+          carry_peaks: [h32],
+          tail_bag: SDK.MMR_EMPTY_ROOT,
         },
-        SDKStateQueue.SettlementMintRedeemer,
+        SDK.MmrAppendWitnessData,
       ),
-    ).toMatchObject({ Spawn: { settlement_id: h28 } });
+    ).toMatchObject({ carry_peaks: [h32] });
     expectRoundTrip("Init", SDK.FraudProofCatalogueMintRedeemer);
   });
 

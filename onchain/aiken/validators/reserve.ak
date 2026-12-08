@@ -270,10 +270,10 @@ validator withdraw(
           hub_oracle,
           hub_ref_input_index,
         )
-        // HubOracle.Datum indices: 8: withdrawal, 22: reserve_addr
+        // HubOracle.Datum indices: 8: withdrawal, 20: reserve_addr
         let hf8 = value_data.drop_8x(hf, 8)
         let withdrawal_policy_b_data = builtin.head_list(hf8)
-        let reserve_addr_data = builtin.head_list(value_data.drop_8x(hf8, 14))
+        let reserve_addr_data = builtin.head_list(value_data.drop_8x(hf8, 12))
         // Only the withdrawal list policy may appear in `tx.mint`, ruling out
         // co-occurring `AbsorbDeposits` or any arbitrary mint/burn.
         expect [mint_pair] = builtin.un_map_data(mint_data)
@@ -298,7 +298,7 @@ validator withdraw(
         let action_pair = builtin.un_constr_data(
           builtin.head_list(builtin.tail_list(retire_fields)),
         )
-        // Tag 1 = `retirement.SettleWithdrawals { confirmed_reference_index, segments, items }`.
+        // Tag 1 = `retirement.SettleWithdrawals { confirmed_reference_index, segments, items, block_proofs }`.
         expect builtin.fst_pair(action_pair) == 1
         let items_data = builtin.un_list_data(
           builtin.head_list(
@@ -358,7 +358,7 @@ validator withdraw(
           hub_oracle,
           hub_ref_input_index,
         )
-        let reserve_addr_data = builtin.head_list(value_data.drop_8x(hf, 22))
+        let reserve_addr_data = builtin.head_list(value_data.drop_8x(hf, 20))
         let reserve_pay_cred_data = builtin.head_list(
           builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
         )
@@ -472,7 +472,6 @@ fn test_hub_datum() -> hub.Datum {
     deposit: deposit_policy,
     withdrawal: withdrawal_policy,
     tx_order: #"53535353535353535353535353535353535353535353535353535353",
-    settlement: #"54545454545454545454545454545454545454545454545454545454",
     registered_operators_addr: reserve_addr,
     active_operators_addr: reserve_addr,
     retired_operators_addr: reserve_addr,
@@ -483,7 +482,6 @@ fn test_hub_datum() -> hub.Datum {
     deposit_addr: address.from_script(deposit_policy),
     withdrawal_addr: address.from_script(withdrawal_policy),
     tx_order_addr: reserve_addr,
-    settlement_addr: reserve_addr,
     reserve_addr,
     reserve_observer: reserve_observer_hash,
   }
@@ -543,13 +541,9 @@ fn mk_withdrawal_item(
 ) -> retirement.WithdrawalRetirementItem {
   retirement.WithdrawalRetirementItem {
     funds_output_index,
-    settlement_reference_index: 1,
+    block_index: 0,
     external_reference_index: None,
-    membership: retirement.Membership {
-      phas_root: #"0000000000000000000000000000000000000000000000000000000000000000",
-      count: 1,
-      proof: [],
-    },
+    proof: [],
     purpose,
   }
 }
@@ -571,6 +565,7 @@ fn direct_withdrawal_tx(
         },
       ],
       items,
+      block_proofs: [],
     },
   }
   Transaction {

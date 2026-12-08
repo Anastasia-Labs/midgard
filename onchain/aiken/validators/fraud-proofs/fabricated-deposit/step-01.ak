@@ -10,9 +10,7 @@
 //// `verify_committed_deposit_membership_v1` is a direct call into
 //// `transition_trace.verify_root_membership_with_bytes` under
 //// `DepositsRootDomain`, the same call `transition_trace/proof`'s
-//// `verify_source_membership` makes for a committed deposit and the same domain
-//// `user_events/history.history` keys on the settlement side (`AbsorbDeposit`
-//// in `midgard/event_history/retirement`).
+//// `verify_source_membership` makes for a committed deposit.
 
 use aiken/builtin
 use aiken/crypto.{ScriptHash}

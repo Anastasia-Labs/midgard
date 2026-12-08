@@ -58,15 +58,19 @@ describe("V1 transaction-order datum and §8 field carriage", () => {
       input_index: 0n,
       output_index: 1n,
       hub_ref_input_index: 2n,
-      settlement_ref_input_index: 3n,
+      confirmed_state_ref_input_index: 3n,
       burn_redeemer_index: 4n,
-      membership_proof: {
-        domain: "ForcedTransactionsV1RootDomain",
-        root: "00".repeat(32),
+      block_proof: {
+        withdrawals_root: "00".repeat(32),
+        forced_transactions_root: "11".repeat(32),
+        path_bits: 0n,
+        siblings: [],
+        prefix_peaks: [],
+        tail_bag: "00".repeat(32),
+      },
+      membership: {
         phas_root: "11".repeat(32),
         count: 1n,
-        key: Data.to(txOrderId, SDK.OutputReference),
-        value: Data.to(forced, SDK.ForcedInclusionTxV1),
         proof: [],
       },
       validity_override: {
@@ -95,7 +99,7 @@ describe("V1 transaction-order datum and §8 field carriage", () => {
       `d8799f5820${"44".repeat(32)}d8799f41014202034104ffd87a9fd905229f0000ffffff`,
     );
     expect(Data.to(spend, SDK.TxOrderSpendRedeemer)).toBe(
-      "d8799f0001020304d8799fd87a805820000000000000000000000000000000000000000000000000000000000000000058201111111111111111111111111111111111111111111111111111111111111111015827d8799f5820333333333333333333333333333333333333333333333333333333333333333304ff583cd8799f58204444444444444444444444444444444444444444444444444444444444444444d8799f41014202034104ffd87a9fd905229f0000ffffff80ffd87a9fd905229f0000ffffff",
+      "d8799f0001020304d8799f582000000000000000000000000000000000000000000000000000000000000000005820111111111111111111111111111111111111111111111111111111111111111100808058200000000000000000000000000000000000000000000000000000000000000000ffd8799f582011111111111111111111111111111111111111111111111111111111111111110180ffd87a9fd905229f0000ffffff",
     );
     expect(
       SDK.decodeTxOrderDatumCbor(SDK.encodeTxOrderDatumCbor(datum)),

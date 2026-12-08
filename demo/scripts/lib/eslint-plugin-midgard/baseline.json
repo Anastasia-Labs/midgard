@@ -50,10 +50,6 @@
     "midgard-sdk/src/operator-lifecycle/exit.build-slash-duplicate-operator-tx.ts": {
       "reason": "The completion programs in this file always plan the exact fee (applyExactFeePlan in the build) and complete with exactFeeCompleteOptions in a different function, which the rule cannot follow; only a direct caller of the exported builder that passes no plan would complete with a change output.",
       "sites": [".setMinFee(config.slashingPenaltyLovelace);"]
-    },
-    "midgard-sdk/src/settlement.incomplete-resolve-settlement-program.ts": {
-      "reason": "disproveResolutionClaim sets the slashing penalty as the minimum fee and completes through completeTxWithLocalUPLCEvalProgram with coin selection on, so the fee can exceed the penalty. Only the event ABI test builds it.",
-      "sites": [".setMinFee(params.slashingPenaltyLovelace);"]
     }
   },
   "midgard/locale-compare-explicit-locale": {
@@ -270,10 +266,6 @@
     "mg-sequencer/src/commands/l1-utxos.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["unitA.localeCompare(unitB),"]
-    },
-    "mg-sequencer/src/commands/state-reconciliation.walk-merged-chain.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [".sort(([left], [right]) => left.localeCompare(right))"]
     },
     "mg-sequencer/src/e2e/env.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",

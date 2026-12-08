@@ -54,6 +54,8 @@ const rootUtxo = (txHash: string, link: string | null): UTxO => ({
               startTime: 0n,
               endTime: 1_000n,
               protocolVersion: 1n,
+              eventBlocksCount: 0n,
+              mmrRoot: SDK.MMR_EMPTY_ROOT,
             },
             SDK.ConfirmedState,
           ),

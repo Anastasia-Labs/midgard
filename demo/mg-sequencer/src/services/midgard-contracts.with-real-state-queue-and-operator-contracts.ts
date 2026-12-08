@@ -25,7 +25,6 @@ import {
   buildRealReserveValidator,
   buildRealRetiredOperatorsValidator,
   buildRealSchedulerValidator,
-  buildRealSettlementValidator,
   buildRealStateQueueValidator,
   buildRealTxOrderContracts,
 } from "./midgard-contracts.build-real-no-reference-input-first-step-validator.js";
@@ -211,9 +210,6 @@ export const withRealStateQueueAndOperatorContracts = (
       hubOracle: realHubOracle,
       registeredOperators: realRegisteredOperators,
     });
-    const realSettlement = yield* buildRealSettlementValidator(network, {
-      hubOracle: realHubOracle,
-    });
     const realDaVerifier = yield* buildRealDaVerifierValidator(
       daContracts.daScheme === "celestia-v1"
         ? {
@@ -239,7 +235,6 @@ export const withRealStateQueueAndOperatorContracts = (
         retiredOperators: realRetiredOperators,
         scheduler: realScheduler,
         fraudProof: realFraudProof,
-        settlement: realSettlement,
         daVerifier: realDaVerifier,
       },
       deploymentParameters.referenceScriptAuth.policyId,
@@ -281,7 +276,6 @@ export const withRealStateQueueAndOperatorContracts = (
       fieldPreimageCertificate: realTxOrderContracts.fieldPreimageCertificate,
       fieldGrammarCertificate,
       scheduler: realScheduler,
-      settlement: realSettlement,
       daVerifier: realDaVerifier,
       stateQueue: realStateQueue,
       reserve: realReserve,

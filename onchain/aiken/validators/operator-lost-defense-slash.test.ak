@@ -124,7 +124,6 @@ fn hub_datum() -> hub.Datum {
     deposit: misc_policy,
     withdrawal: misc_policy,
     tx_order: misc_policy,
-    settlement: misc_policy,
     registered_operators_addr: address.from_script(registered_operators_policy),
     active_operators_addr: address.from_script(active_operators_policy),
     retired_operators_addr: address.from_script(retired_operators_policy),
@@ -135,7 +134,6 @@ fn hub_datum() -> hub.Datum {
     deposit_addr: address.from_script(misc_policy),
     withdrawal_addr: address.from_script(misc_policy),
     tx_order_addr: address.from_script(misc_policy),
-    settlement_addr: address.from_script(misc_policy),
     reserve_addr: address.from_script(misc_policy),
     reserve_observer: misc_policy,
   }

@@ -95,7 +95,6 @@ export const inspectDeploymentProgram = (
       daPoolUtxos,
       daParamsUtxos,
       availabilityUtxos,
-      settlementUtxos,
       fieldCertUtxos,
       depositUtxos,
       withdrawalUtxos,
@@ -112,7 +111,6 @@ export const inspectDeploymentProgram = (
             lucid,
             contracts.availabilityChallenge?.spendingScriptAddress,
           ),
-          safeUtxosAt(lucid, contracts.settlement.spendingScriptAddress),
           safeUtxosAt(
             lucid,
             contracts.fieldPreimageCertificate.spendingScriptAddress,
@@ -286,7 +284,6 @@ export const inspectDeploymentProgram = (
 
     const reserveLovelace = sumLovelace(reserveUtxos);
     const availabilityLovelace = sumLovelace(availabilityUtxos);
-    const settlementLovelace = sumLovelace(settlementUtxos);
     const fieldCertLovelace = sumLovelace(fieldCertUtxos);
     const depositLovelace = sumLovelace(depositUtxos);
     const withdrawalLovelace = sumLovelace(withdrawalUtxos);
@@ -336,7 +333,6 @@ export const inspectDeploymentProgram = (
       daPoolWaiting +
       reserveLovelace +
       availabilityLovelace +
-      settlementLovelace +
       depositLovelace +
       withdrawalLovelace;
 
@@ -369,10 +365,6 @@ export const inspectDeploymentProgram = (
         availabilityChallenges: {
           utxoCount: availabilityUtxos.length,
           lovelace: availabilityLovelace.toString(),
-        },
-        settlements: {
-          utxoCount: settlementUtxos.length,
-          lovelace: settlementLovelace.toString(),
         },
         fieldPreimageCertificates: {
           utxoCount: fieldCertUtxos.length,

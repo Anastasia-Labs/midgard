@@ -166,7 +166,6 @@ export type StateQueueTestContracts = {
   readonly activeOperators: AuthenticatedValidator;
   readonly retiredOperators: AuthenticatedValidator;
   readonly fraudProof: AuthenticatedValidator;
-  readonly settlement: AuthenticatedValidator;
 };
 
 export const readBlueprint = (path: string): Blueprint =>

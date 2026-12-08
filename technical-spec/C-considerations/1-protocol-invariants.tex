@@ -51,7 +51,7 @@ An invariant listed here is not a conformance claim; a deployment must demonstra
 
     If the second clause of this invariant fails to hold, then people would hesitate to become operators due to the risk that their bond might get stuck in Midgard.
 
-    Midgard enforces this invariant through the operator directory, which tracks bond holds extended by block commitments and settlement resolution claims. Recovery consumes a retired-operator node after its recorded unlock time; slashing can remove the bond before recovery.
+    Midgard enforces this invariant through the operator directory, which tracks bond holds extended by block commitments. Recovery consumes a retired-operator node after its recorded unlock time; slashing can remove the bond before recovery.
     See \cref{h:operator-directory}.
 
   \item[Censorship protection.] If block production continues, operators cannot censor deposits, withdrawal orders, and transaction orders from being confirmed.

@@ -1,5 +1,4 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { type Assets } from "@lucid-evolution/lucid";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import {
@@ -82,13 +81,6 @@ export const describeError = (error: unknown): string => {
 export const short = (hex: string | null): string =>
   hex === null ? "<none>" : hex.length > 20 ? `${hex.slice(0, 16)}..` : hex;
 
-export const assetsLabel = (assets: Assets): string =>
-  Object.entries(assets)
-    .filter(([, quantity]) => quantity !== 0n)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([unit, quantity]) => `${unit}=${quantity.toString()}`)
-    .join(",");
-
 export const plural = (count: number, singular: string, pluralForm?: string) =>
   `${count.toString()} ${count === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
 
@@ -165,7 +157,7 @@ export type Context = {
   readonly journals: ReadonlyMap<string, JournalSummary>;
   readonly onChainUnmerged: ReadonlyMap<string, L1QueueHeader>;
   readonly merged: MergedWalk | null;
-  readonly settlementHeaders: ReadonlySet<string>;
+  readonly confirmedMmrHeaders: ReadonlySet<string>;
   readonly activeHeaders: ReadonlySet<string>;
   readonly latestCommittedEndTimeMs: number | null;
   /** SQL confirmed ledger differs from the L1 confirmed root. */
@@ -226,8 +218,8 @@ export const buildContext = (input: StateReconciliationInput): Context => {
   const onChainUnmerged = new Map(
     (l1?.unmerged ?? []).map((header) => [header.headerHash, header]),
   );
-  const settlementHeaders = new Set(
-    (l1?.settlements ?? []).flatMap((s) => s.tokens.map((t) => t.assetName)),
+  const confirmedMmrHeaders = new Set(
+    (l1?.confirmedMmrLeaves ?? []).map((leaf) => leaf.headerHash),
   );
   const endTimes = (l1?.unmerged ?? [])
     .map((h) => h.endTimeMs)
@@ -241,7 +233,7 @@ export const buildContext = (input: StateReconciliationInput): Context => {
     onChainUnmerged,
     merged:
       l1 === null ? null : walkMergedChain(l1.confirmed.headerHash, journals),
-    settlementHeaders,
+    confirmedMmrHeaders,
     activeHeaders: new Set(sql.activeHeaderHashes),
     sqlMergeLag: l1 !== null && l1.confirmed.utxoRoot !== sql.confirmedRoot,
     latestCommittedEndTimeMs:
@@ -255,7 +247,7 @@ export const buildContext = (input: StateReconciliationInput): Context => {
 
 export const isMerged = (ctx: Context, headerHash: string): boolean =>
   ctx.merged?.headers.has(headerHash) === true ||
-  ctx.settlementHeaders.has(headerHash);
+  ctx.confirmedMmrHeaders.has(headerHash);
 
 export const rootsDiff = (
   label: string,

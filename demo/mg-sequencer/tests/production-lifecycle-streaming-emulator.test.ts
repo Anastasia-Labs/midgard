@@ -307,9 +307,13 @@ it("streams public raw events through production reconciliation, native commitme
         eventId: deposit.idCbor,
       }),
     );
-    expect(depositResolution.root).toBe(depositRoot);
-    expect(depositResolution.settlementRefInput).toEqual(
-      depositBlock.settlementUtxo,
+    if (depositResolution.kind !== "deposit")
+      throw new Error("Expected deposit resolution");
+    expect(depositResolution.confirmedStateRefInput).toEqual(
+      depositBlock.confirmedStateUtxo,
+    );
+    expect(depositResolution.confirmedEndTime).toBeGreaterThanOrEqual(
+      deposit.facts.inclusion_time,
     );
     await ensureSeparateCollateralUtxo(lucid);
     const absorbed = await command(
@@ -517,8 +521,8 @@ it("streams public raw events through production reconciliation, native commitme
     expect(invalidResolution.validity).toBe("IncorrectWithdrawalSignature");
     if (invalidResolution.validity !== "IncorrectWithdrawalSignature")
       throw new Error("Expected exact invalid signature verdict");
-    expect(invalidResolution.settlementRefInput).toEqual(
-      invalidBlock.settlementUtxo,
+    expect(invalidResolution.confirmedStateRefInput).toEqual(
+      invalidBlock.confirmedStateUtxo,
     );
     const settledInfo =
       invalidResolution.entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
@@ -574,7 +578,8 @@ it("streams public raw events through production reconciliation, native commitme
     const refunded = await Effect.runPromise(
       SDK.buildRefundInvalidWithdrawalTxProgram(lucid, fixture.contracts, {
         withdrawal: invalidWithdrawal,
-        settlementRefInput: invalidResolution.settlementRefInput,
+        confirmedRefInput: invalidResolution.confirmedStateRefInput,
+        blockProof: invalidResolution.blockProof,
         membershipProof: invalidResolution.proof,
         validityOverride: invalidResolution.validity,
         nowMs: fixture.emulator.now(),
@@ -728,8 +733,8 @@ it("streams public raw events through production reconciliation, native commitme
     if (resolution.kind !== "withdrawal")
       throw new Error("Expected withdrawal resolution");
     expect(resolution.validity).toBe("WithdrawalIsValid");
-    expect(resolution.settlementRefInput).toEqual(
-      withdrawalBlock.settlementUtxo,
+    expect(resolution.confirmedStateRefInput).toEqual(
+      withdrawalBlock.confirmedStateUtxo,
     );
     expect(resolution.root).toBe(withdrawalBlock.queuedHeader.withdrawalsRoot);
     const withdrawalRoot = await expectedAuthenticatedEventRoot(

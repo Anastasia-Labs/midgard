@@ -1,7 +1,7 @@
 //// Handler coverage for the bounty that a bond-consuming operator slash pays
-//// to a named claimant: `SlashDuplicateOperator` on the registered-operators
-//// policy, and `SlashOperator` for `SlashOperatorForBadSettlement` on the
-//// active- and retired-operators policies.
+//// to a named claimant (`SlashDuplicateOperator` on the registered-operators
+//// policy), one-operator-slash-per-transaction exclusivity across directories,
+//// and padded-bond slash economics for active and retired operators.
 ////
 //// Each path is exercised through its real minting handler with one honest
 //// transaction per bond tranche: a duplicate registration and an active
@@ -36,8 +36,8 @@
 ////     -> `other_directory_is_untouched_v1`
 ////
 //// The section "Slashed node holding more than its tranche" slashes active and
-//// retired nodes, for a bad state and a bad settlement, holding more than the
-//// tranche they were created with
+//// retired nodes for a bad state holding more than the tranche they were
+//// created with
 ////     -> `fraudulent_operator_slash_economics_are_exact_v1`
 
 use aiken/collection/list
@@ -48,7 +48,7 @@ use cardano/address.{Address, from_verification_key, with_delegation_key}
 use cardano/assets.{AssetName, Lovelace, PolicyId, Value}
 use cardano/transaction.{
   InlineDatum, Input, Mint, NoDatum, Output, OutputReference, Redeemer,
-  ScriptPurpose, Spend, Transaction,
+  ScriptPurpose, Transaction,
 }
 use env
 use midgard/hub_oracle as hub
@@ -57,9 +57,7 @@ use midgard/operator_directory/active_operators
 use midgard/operator_directory/registered_operators
 use midgard/operator_directory/retired_operators
 use midgard/scheduler
-use midgard/settlement
 use midgard/state_queue
-use midgard/transition_trace
 use operator_directory/active_operators as active_operators_validator
 use operator_directory/registered_operators as registered_operators_validator
 use operator_directory/retired_operators as retired_operators_validator
@@ -70,9 +68,6 @@ use operator_directory/retired_operators as retired_operators_validator
 
 const hub_oracle_hash: ScriptHash =
   #"a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
-
-const settlement_policy: PolicyId =
-  #"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 
 const active_operators_policy: PolicyId =
   #"a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
@@ -238,7 +233,6 @@ fn hub_datum() -> hub.Datum {
     deposit: misc_policy,
     withdrawal: misc_policy,
     tx_order: misc_policy,
-    settlement: settlement_policy,
     registered_operators_addr: script_address(registered_operators_policy),
     active_operators_addr: script_address(active_operators_policy),
     retired_operators_addr: script_address(retired_operators_policy),
@@ -249,7 +243,6 @@ fn hub_datum() -> hub.Datum {
     deposit_addr: script_address(misc_policy),
     withdrawal_addr: script_address(misc_policy),
     tx_order_addr: script_address(misc_policy),
-    settlement_addr: script_address(settlement_policy),
     reserve_addr: script_address(misc_policy),
     reserve_observer: misc_policy,
   }
@@ -270,76 +263,12 @@ fn hub_ref_input() -> Input {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Bad-settlement slash (active and retired operators)
-// ---------------------------------------------------------------------------
-
-fn settlement_outref(index: Int) -> OutputReference {
-  outref(
-    #"1111111111111111111111111111111111111111111111111111111111111111",
-    index,
-  )
-}
-
 fn directory_root_outref() -> OutputReference {
   outref(#"2222222222222222222222222222222222222222222222222222222222222222", 0)
 }
 
 fn slashed_node_outref() -> OutputReference {
   outref(#"2222222222222222222222222222222222222222222222222222222222222222", 1)
-}
-
-/// A settlement being disproved. The directory handlers read only its address
-/// and its spending redeemer.
-fn settlement_input(index: Int) -> Input {
-  Input {
-    output_reference: settlement_outref(index),
-    output: Output {
-      address: script_address(settlement_policy),
-      value: element_value(element_lovelace, settlement_policy, #"c0"),
-      datum: InlineDatum(0),
-      reference_script: None,
-    },
-  }
-}
-
-fn disprove_redeemer(operator: VerificationKeyHash) -> Redeemer {
-  let redeemer: settlement.SpendRedeemer = settlement.DisproveResolutionClaim {
-    settlement_input_index: 0,
-    settlement_output_index: 0,
-    hub_ref_input_index: 0,
-    operators_redeemer_index: 0,
-    operator,
-    operator_is_active: True,
-    unresolved_event_ref_input_index: 1,
-    unresolved_event_asset_name: #"c1",
-    event_type: settlement.Deposit,
-    membership_proof: transition_trace.RootMembershipProof {
-      domain: transition_trace.DepositsRootDomain,
-      root: #"",
-      phas_root: #"",
-      count: 1,
-      key: #"",
-      value: #"",
-      proof: [],
-    },
-  }
-  let redeemer_data: Data = redeemer
-  redeemer_data
-}
-
-fn bad_settlement_arguments() -> operator_directory.SlashingArguments {
-  operator_directory.SlashingArguments {
-    slashed_operator: operator_vkey,
-    hub_oracle_ref_input_index: 0,
-    slashed_operator_anchor_element_input_outref: directory_root_outref(),
-    slashed_operator_anchor_element_output_index: 0,
-    slashing_reason: operator_directory.SlashOperatorForBadSettlement {
-      settlement_input_index: 0,
-      settlement_redeemer_index: 1,
-      bounty_claimant: claimant_vkey,
-    },
-  }
 }
 
 /// A directory root linked to the slashed operator's node, and that root
@@ -361,110 +290,6 @@ fn directory_root(
   }
 }
 
-fn bad_settlement_tx(
-  policy: PolicyId,
-  root_asset_name: AssetName,
-  node_asset_name: AssetName,
-  node_data: Data,
-  node_lovelace: Lovelace,
-  fee: Lovelace,
-  reference_inputs: List<Input>,
-  own_redeemer: Redeemer,
-  bounty: Bounty,
-) -> Transaction {
-  let node_datum: operator_directory.Datum<Data> = linked_list.Element {
-    data: linked_list.Node(node_data),
-    link: None,
-  }
-  Transaction {
-    ..transaction.placeholder,
-    inputs: [
-      settlement_input(0),
-      Input {
-        output_reference: directory_root_outref(),
-        output: directory_root(policy, root_asset_name, Some(operator_vkey)),
-      },
-      Input {
-        output_reference: slashed_node_outref(),
-        output: Output {
-          address: script_address(policy),
-          value: element_value(node_lovelace, policy, node_asset_name),
-          datum: InlineDatum(node_datum),
-          reference_script: None,
-        },
-      },
-    ],
-    reference_inputs,
-    outputs: [
-      directory_root(policy, root_asset_name, None),
-      ..bounty_outputs(bounty)
-    ],
-    fee,
-    mint: assets.from_asset(policy, node_asset_name, -1),
-    redeemers: [
-      Pair(Mint(policy), own_redeemer),
-      Pair(Spend(settlement_outref(0)), disprove_redeemer(operator_vkey)),
-    ],
-    extra_signatories: bounty_signatories(bounty),
-  }
-}
-
-// ### Retired operator
-
-fn retired_slash_redeemer() -> retired_operators.MintRedeemer {
-  retired_operators.SlashOperator {
-    slashing_arguments: bad_settlement_arguments(),
-  }
-}
-
-/// `penalised` selects the tranche: the full bond, or the bond less the
-/// inactivity penalty already taken at a forced retirement.
-fn run_retired_bad_settlement_slash(penalised: Bool, bounty: Bounty) -> Bool {
-  if penalised {
-    slash_retired_for_bad_settlement(
-      env.required_bond - env.inactivity_slashing_penalty,
-      env.slashing_penalty - env.inactivity_slashing_penalty,
-      bounty,
-    )
-  } else {
-    slash_retired_for_bad_settlement(
-      env.required_bond,
-      env.slashing_penalty,
-      bounty,
-    )
-  }
-}
-
-/// The bad-settlement slash of a retired node holding `node_lovelace`, paying
-/// `fee`.
-fn slash_retired_for_bad_settlement(
-  node_lovelace: Lovelace,
-  fee: Lovelace,
-  bounty: Bounty,
-) -> Bool {
-  let node_data: Data = retired_operators.NodeData { bond_unlock_time: None }
-  let own_redeemer: Data = retired_slash_redeemer()
-  retired_operators_validator.mint.mint(
-    hub_oracle_hash,
-    receipt_policy,
-    retired_slash_redeemer(),
-    retired_operators_policy,
-    bad_settlement_tx(
-      retired_operators_policy,
-      retired_operators.root_asset_name,
-      bytearray.concat(retired_operators.node_asset_name_prefix, operator_vkey),
-      node_data,
-      node_lovelace,
-      fee,
-      [hub_ref_input()],
-      own_redeemer,
-      bounty,
-    ),
-  )
-}
-
-// ### Active operator
-
 fn scheduler_ref_input() -> Input {
   let datum: scheduler.SchedDatum = scheduler.NoActiveOperators
   Input {
@@ -483,56 +308,6 @@ fn scheduler_ref_input() -> Input {
       reference_script: None,
     },
   }
-}
-
-fn active_slash_redeemer() -> active_operators.MintRedeemer {
-  active_operators.SlashOperator {
-    slashing_arguments: bad_settlement_arguments(),
-    operator_removal_scheduler_sync: active_operators.ShowOperatorIsInactive {
-      scheduler_ref_input_index: 1,
-    },
-  }
-}
-
-fn run_active_bad_settlement_slash(bounty: Bounty) -> Bool {
-  slash_active_for_bad_settlement(
-    env.required_bond,
-    env.slashing_penalty,
-    bounty,
-  )
-}
-
-/// The bad-settlement slash of an active node holding `node_lovelace`, paying
-/// `fee`.
-fn slash_active_for_bad_settlement(
-  node_lovelace: Lovelace,
-  fee: Lovelace,
-  bounty: Bounty,
-) -> Bool {
-  let node_data: Data = active_operators.NodeData {
-    bond_unlock_time: None,
-    inactivity_strikes: 0,
-  }
-  let own_redeemer: Data = active_slash_redeemer()
-  active_operators_validator.mint.mint(
-    hub_oracle_hash,
-    registered_operators_policy,
-    retired_operators_policy,
-    receipt_policy,
-    active_slash_redeemer(),
-    active_operators_policy,
-    bad_settlement_tx(
-      active_operators_policy,
-      active_operators.root_asset_name,
-      bytearray.concat(active_operators.node_asset_name_prefix, operator_vkey),
-      node_data,
-      node_lovelace,
-      fee,
-      [hub_ref_input(), scheduler_ref_input()],
-      own_redeemer,
-      bounty,
-    ),
-  )
 }
 
 // ---------------------------------------------------------------------------
@@ -692,179 +467,20 @@ test duplicate_slash_refuses_second_claimant_output() fail {
 }
 
 // ---------------------------------------------------------------------------
-// Bad-settlement slash of an active operator: full bond
-// ---------------------------------------------------------------------------
-
-test active_bad_settlement_slash_accepts_signed_claimant_with_exact_reward() {
-  run_active_bad_settlement_slash(Honest)
-}
-
-test active_bad_settlement_slash_refuses_unsigned_claimant() fail {
-  run_active_bad_settlement_slash(ClaimantDidNotSign)
-}
-
-test active_bad_settlement_slash_refuses_reward_to_another_key() fail {
-  run_active_bad_settlement_slash(RewardToAnotherKey)
-}
-
-test active_bad_settlement_slash_refuses_reward_to_staked_claimant_address() fail {
-  run_active_bad_settlement_slash(RewardToStakedClaimantAddress)
-}
-
-test active_bad_settlement_slash_refuses_reward_one_lovelace_over() fail {
-  run_active_bad_settlement_slash(RewardOneLovelaceOver)
-}
-
-test active_bad_settlement_slash_refuses_reward_one_lovelace_under() fail {
-  run_active_bad_settlement_slash(RewardOneLovelaceUnder)
-}
-
-test active_bad_settlement_slash_refuses_reward_merged_into_larger_output() fail {
-  run_active_bad_settlement_slash(RewardMergedIntoLargerClaimantOutput)
-}
-
-test active_bad_settlement_slash_refuses_reward_carrying_token() fail {
-  run_active_bad_settlement_slash(RewardCarriesToken)
-}
-
-test active_bad_settlement_slash_refuses_reward_carrying_datum() fail {
-  run_active_bad_settlement_slash(RewardCarriesDatum)
-}
-
-test active_bad_settlement_slash_refuses_reward_carrying_reference_script() fail {
-  run_active_bad_settlement_slash(RewardCarriesReferenceScript)
-}
-
-test active_bad_settlement_slash_refuses_missing_reward_output() fail {
-  run_active_bad_settlement_slash(NoRewardOutput)
-}
-
-test active_bad_settlement_slash_refuses_second_claimant_output() fail {
-  run_active_bad_settlement_slash(SecondClaimantOutput)
-}
-
-// ---------------------------------------------------------------------------
-// Bad-settlement slash of a retired operator: full bond
-// ---------------------------------------------------------------------------
-
-test retired_bad_settlement_slash_accepts_signed_claimant_with_exact_reward() {
-  run_retired_bad_settlement_slash(False, Honest)
-}
-
-test retired_bad_settlement_slash_refuses_unsigned_claimant() fail {
-  run_retired_bad_settlement_slash(False, ClaimantDidNotSign)
-}
-
-test retired_bad_settlement_slash_refuses_reward_to_another_key() fail {
-  run_retired_bad_settlement_slash(False, RewardToAnotherKey)
-}
-
-test retired_bad_settlement_slash_refuses_reward_to_staked_claimant_address() fail {
-  run_retired_bad_settlement_slash(False, RewardToStakedClaimantAddress)
-}
-
-test retired_bad_settlement_slash_refuses_reward_one_lovelace_over() fail {
-  run_retired_bad_settlement_slash(False, RewardOneLovelaceOver)
-}
-
-test retired_bad_settlement_slash_refuses_reward_one_lovelace_under() fail {
-  run_retired_bad_settlement_slash(False, RewardOneLovelaceUnder)
-}
-
-test retired_bad_settlement_slash_refuses_reward_merged_into_larger_output() fail {
-  run_retired_bad_settlement_slash(False, RewardMergedIntoLargerClaimantOutput)
-}
-
-test retired_bad_settlement_slash_refuses_reward_carrying_token() fail {
-  run_retired_bad_settlement_slash(False, RewardCarriesToken)
-}
-
-test retired_bad_settlement_slash_refuses_reward_carrying_datum() fail {
-  run_retired_bad_settlement_slash(False, RewardCarriesDatum)
-}
-
-test retired_bad_settlement_slash_refuses_reward_carrying_reference_script() fail {
-  run_retired_bad_settlement_slash(False, RewardCarriesReferenceScript)
-}
-
-test retired_bad_settlement_slash_refuses_missing_reward_output() fail {
-  run_retired_bad_settlement_slash(False, NoRewardOutput)
-}
-
-test retired_bad_settlement_slash_refuses_second_claimant_output() fail {
-  run_retired_bad_settlement_slash(False, SecondClaimantOutput)
-}
-
-// ---------------------------------------------------------------------------
-// Bad-settlement slash of a retired operator: bond less the inactivity
-// penalty
-// ---------------------------------------------------------------------------
-
-test penalised_retired_bad_settlement_slash_accepts_signed_claimant_with_exact_reward() {
-  run_retired_bad_settlement_slash(True, Honest)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_unsigned_claimant() fail {
-  run_retired_bad_settlement_slash(True, ClaimantDidNotSign)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_to_another_key() fail {
-  run_retired_bad_settlement_slash(True, RewardToAnotherKey)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_to_staked_claimant_address() fail {
-  run_retired_bad_settlement_slash(True, RewardToStakedClaimantAddress)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_one_lovelace_over() fail {
-  run_retired_bad_settlement_slash(True, RewardOneLovelaceOver)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_one_lovelace_under() fail {
-  run_retired_bad_settlement_slash(True, RewardOneLovelaceUnder)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_merged_into_larger_output() fail {
-  run_retired_bad_settlement_slash(True, RewardMergedIntoLargerClaimantOutput)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_carrying_token() fail {
-  run_retired_bad_settlement_slash(True, RewardCarriesToken)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_carrying_datum() fail {
-  run_retired_bad_settlement_slash(True, RewardCarriesDatum)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_reward_carrying_reference_script() fail {
-  run_retired_bad_settlement_slash(True, RewardCarriesReferenceScript)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_missing_reward_output() fail {
-  run_retired_bad_settlement_slash(True, NoRewardOutput)
-}
-
-test penalised_retired_bad_settlement_slash_refuses_second_claimant_output() fail {
-  run_retired_bad_settlement_slash(True, SecondClaimantOutput)
-}
-
-// ---------------------------------------------------------------------------
 // One operator slash per transaction
 // ---------------------------------------------------------------------------
 //
 // `directory_actions_tx` places one or two operator-directory actions in a
 // single transaction with one fee of `env.slashing_penalty` and one bounty
 // output. Action `p` continues its directory root at output `p` and has its
-// own minting redeemer at index `p`; settlement inputs come first, and each
-// action's settlement spend, state queue removal or retired-set insertion
-// follows all the directory minting redeemers. A duplicate-registration slash
-// is always placed first, so its operator is `operator_vkey`.
+// own minting redeemer at index `p`; each action's state queue removal or
+// retired-set insertion follows all the directory minting redeemers. A
+// duplicate-registration slash is always placed first, so its operator is
+// `operator_vkey`.
 
 /// An operator-directory action placed by `directory_actions_tx`.
 type DirectoryAction {
   DuplicateRegistrationSlash
-  ActiveBadSettlementSlash
-  RetiredBadSettlementSlash
   ActiveBadStateSlash
   RetiredBadStateSlash
   /// A forced retirement after too many inactivity strikes: the active node
@@ -892,19 +508,17 @@ fn action_at(actions: List<DirectoryAction>, position: Int) -> DirectoryAction {
 fn action_policy(action: DirectoryAction) -> PolicyId {
   when action is {
     DuplicateRegistrationSlash -> registered_operators_policy
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement ->
-      active_operators_policy
-    RetiredBadSettlementSlash | RetiredBadStateSlash -> retired_operators_policy
+    ActiveBadStateSlash | PenalisedRetirement -> active_operators_policy
+    RetiredBadStateSlash -> retired_operators_policy
   }
 }
 
 fn action_root_asset_name(action: DirectoryAction) -> AssetName {
   when action is {
     DuplicateRegistrationSlash -> registered_operators.root_asset_name
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement ->
+    ActiveBadStateSlash | PenalisedRetirement ->
       active_operators.root_asset_name
-    RetiredBadSettlementSlash | RetiredBadStateSlash ->
-      retired_operators.root_asset_name
+    RetiredBadStateSlash -> retired_operators.root_asset_name
   }
 }
 
@@ -926,9 +540,9 @@ fn action_node_name(action: DirectoryAction, position: Int) -> AssetName {
   when action is {
     DuplicateRegistrationSlash ->
       registered_node_name(duplicate_registration_key)
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement ->
+    ActiveBadStateSlash | PenalisedRetirement ->
       bytearray.concat(active_operators.node_asset_name_prefix, operator)
-    RetiredBadSettlementSlash | RetiredBadStateSlash ->
+    RetiredBadStateSlash ->
       bytearray.concat(retired_operators.node_asset_name_prefix, operator)
   }
 }
@@ -958,7 +572,7 @@ fn action_node(action: DirectoryAction, position: Int) -> Output {
   when action is {
     DuplicateRegistrationSlash ->
       registered_node(operator_vkey, duplicate_registration_key)
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement -> {
+    ActiveBadStateSlash | PenalisedRetirement -> {
       let node_data: Data = active_operators.NodeData {
         bond_unlock_time: None,
         inactivity_strikes: if action == PenalisedRetirement {
@@ -969,7 +583,7 @@ fn action_node(action: DirectoryAction, position: Int) -> Output {
       }
       directory_node(policy, name, node_data, env.required_bond, None)
     }
-    RetiredBadSettlementSlash | RetiredBadStateSlash -> {
+    RetiredBadStateSlash -> {
       let node_data: Data = retired_operators.NodeData {
         bond_unlock_time: None,
       }
@@ -1015,20 +629,8 @@ fn action_directory_inputs(
   }
 }
 
-fn settles(action: DirectoryAction) -> Bool {
-  when action is {
-    ActiveBadSettlementSlash | RetiredBadSettlementSlash -> True
-    _ -> False
-  }
-}
-
 fn has_follow_up_redeemer(action: DirectoryAction) -> Bool {
   action != DuplicateRegistrationSlash
-}
-
-/// Index of the settlement input that action `position` disproves.
-fn settlement_input_index(actions: List<DirectoryAction>, position: Int) -> Int {
-  list.count(list.take(actions, position), settles)
 }
 
 /// Index of the redeemer that follows action `position`'s minting redeemer.
@@ -1055,20 +657,8 @@ fn action_slashing_arguments(
       0,
     ),
     slashed_operator_anchor_element_output_index: position,
-    slashing_reason: when action is {
-      ActiveBadStateSlash | RetiredBadStateSlash ->
-        operator_directory.SlashOperatorForBadState {
-          state_queue_redeemer_index: follow_up_redeemer_index(
-            actions,
-            position,
-          ),
-        }
-      _ ->
-        operator_directory.SlashOperatorForBadSettlement {
-          settlement_input_index: settlement_input_index(actions, position),
-          settlement_redeemer_index: follow_up_redeemer_index(actions, position),
-          bounty_claimant: claimant_vkey,
-        }
+    slashing_reason: operator_directory.SlashOperatorForBadState {
+      state_queue_redeemer_index: follow_up_redeemer_index(actions, position),
     },
   }
 }
@@ -1137,11 +727,11 @@ fn action_redeemer(actions: List<DirectoryAction>, position: Int) -> Redeemer {
       let redeemer: Data = registered_action_redeemer(position)
       redeemer
     }
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement -> {
+    ActiveBadStateSlash | PenalisedRetirement -> {
       let redeemer: Data = active_action_redeemer(actions, position)
       redeemer
     }
-    RetiredBadSettlementSlash | RetiredBadStateSlash -> {
+    RetiredBadStateSlash -> {
       let redeemer: Data = retired_action_redeemer(actions, position)
       redeemer
     }
@@ -1203,13 +793,6 @@ fn follow_up_redeemer(
   let action = action_at(actions, position)
   when action is {
     DuplicateRegistrationSlash -> None
-    ActiveBadSettlementSlash | RetiredBadSettlementSlash ->
-      Some(
-        Pair(
-          Spend(settlement_outref(settlement_input_index(actions, position))),
-          disprove_redeemer(action_operator(position)),
-        ),
-      )
     ActiveBadStateSlash | RetiredBadStateSlash ->
       Some(
         Pair(Mint(misc_policy), state_queue_removal_redeemer(action, position)),
@@ -1277,8 +860,6 @@ fn retired_insertion_outputs(
 }
 
 fn directory_actions_tx(actions: List<DirectoryAction>) -> Transaction {
-  let settlement_inputs = list.filter(actions, settles)
-    |> list.indexed_map(fn(index, _) { settlement_input(index) })
   let directory_inputs = actions
     |> list.indexed_map(
         fn(position, action) { action_directory_inputs(action, position) },
@@ -1315,7 +896,7 @@ fn directory_actions_tx(actions: List<DirectoryAction>) -> Transaction {
     |> list.filter_map(fn(redeemer) { redeemer })
   Transaction {
     ..transaction.placeholder,
-    inputs: list.concat(settlement_inputs, directory_inputs),
+    inputs: directory_inputs,
     reference_inputs: [
       hub_ref_input(),
       scheduler_ref_input(),
@@ -1359,7 +940,7 @@ fn run_directory_action_in(
         registered_operators_policy,
         tx,
       )
-    ActiveBadSettlementSlash | ActiveBadStateSlash | PenalisedRetirement ->
+    ActiveBadStateSlash | PenalisedRetirement ->
       active_operators_validator.mint.mint(
         hub_oracle_hash,
         registered_operators_policy,
@@ -1369,7 +950,7 @@ fn run_directory_action_in(
         active_operators_policy,
         tx,
       )
-    RetiredBadSettlementSlash | RetiredBadStateSlash ->
+    RetiredBadStateSlash ->
       retired_operators_validator.mint.mint(
         hub_oracle_hash,
         receipt_policy,
@@ -1384,14 +965,6 @@ test one_slash_per_transaction_accepts_lone_duplicate_registration_slash() {
   run_directory_action([DuplicateRegistrationSlash], 0)
 }
 
-test one_slash_per_transaction_accepts_lone_active_bad_settlement_slash() {
-  run_directory_action([ActiveBadSettlementSlash], 0)
-}
-
-test one_slash_per_transaction_accepts_lone_retired_bad_settlement_slash() {
-  run_directory_action([RetiredBadSettlementSlash], 0)
-}
-
 test one_slash_per_transaction_accepts_lone_active_bad_state_slash() {
   run_directory_action([ActiveBadStateSlash], 0)
 }
@@ -1400,34 +973,12 @@ test one_slash_per_transaction_accepts_lone_retired_bad_state_slash() {
   run_directory_action([RetiredBadStateSlash], 0)
 }
 
-test active_slash_refuses_retired_slash_in_same_transaction() fail {
-  run_directory_action([ActiveBadSettlementSlash, RetiredBadSettlementSlash], 0)
-}
-
-test active_bad_state_slash_refuses_retired_slash_in_same_transaction() fail {
-  run_directory_action([ActiveBadStateSlash, RetiredBadSettlementSlash], 0)
-}
-
-test active_slash_refuses_retired_bad_state_slash_in_same_transaction() fail {
-  run_directory_action([RetiredBadStateSlash, ActiveBadSettlementSlash], 1)
-}
-
-test active_slash_refuses_duplicate_registration_slash_in_same_transaction() fail {
-  run_directory_action(
-    [DuplicateRegistrationSlash, ActiveBadSettlementSlash],
-    1,
-  )
+test active_bad_state_slash_refuses_retired_bad_state_slash_in_same_transaction() fail {
+  run_directory_action([ActiveBadStateSlash, RetiredBadStateSlash], 0)
 }
 
 test active_bad_state_slash_refuses_duplicate_registration_slash_in_same_transaction() fail {
   run_directory_action([DuplicateRegistrationSlash, ActiveBadStateSlash], 1)
-}
-
-test duplicate_slash_refuses_retired_slash_in_same_transaction() fail {
-  run_directory_action(
-    [DuplicateRegistrationSlash, RetiredBadSettlementSlash],
-    0,
-  )
 }
 
 test duplicate_slash_refuses_retired_bad_state_slash_in_same_transaction() fail {
@@ -1505,138 +1056,6 @@ fn slash_alone_for_bad_state(
     },
     [action],
     0,
-  )
-}
-
-// ### Bad settlement, active operator
-
-test active_bad_settlement_slash_accepts_node_one_lovelace_over_bond() {
-  slash_active_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty,
-    Honest,
-  )
-}
-
-test active_bad_settlement_slash_accepts_node_far_over_bond() {
-  slash_active_for_bad_settlement(
-    env.required_bond + large_padding,
-    env.slashing_penalty,
-    Honest,
-  )
-}
-
-test active_bad_settlement_slash_refuses_padded_node_fee_one_over_penalty() fail {
-  slash_active_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty + 1,
-    Honest,
-  )
-}
-
-test active_bad_settlement_slash_refuses_padded_node_fee_one_under_penalty() fail {
-  slash_active_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty - 1,
-    Honest,
-  )
-}
-
-test active_bad_settlement_slash_refuses_padded_node_reward_one_lovelace_over() fail {
-  slash_active_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty,
-    RewardOneLovelaceOver,
-  )
-}
-
-test active_bad_settlement_slash_refuses_node_under_inactivity_tranche() fail {
-  slash_active_for_bad_settlement(
-    inactivity_tranche() - 1,
-    inactivity_tranche_fee() - 1,
-    Honest,
-  )
-}
-
-// ### Bad settlement, retired operator
-
-test retired_bad_settlement_slash_accepts_node_one_lovelace_over_bond() {
-  slash_retired_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_accepts_node_far_over_bond() {
-  slash_retired_for_bad_settlement(
-    env.required_bond + large_padding,
-    env.slashing_penalty,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_accepts_inactivity_tranche_one_lovelace_over() {
-  slash_retired_for_bad_settlement(
-    inactivity_tranche() + 1,
-    inactivity_tranche_fee() + 1,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_accepts_inactivity_tranche_far_over() {
-  slash_retired_for_bad_settlement(
-    inactivity_tranche() + large_padding,
-    env.slashing_penalty,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_padded_node_fee_one_over_penalty() fail {
-  slash_retired_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty + 1,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_padded_node_fee_one_under_penalty() fail {
-  slash_retired_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty - 1,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_padded_inactivity_tranche_at_its_unpadded_fee() fail {
-  slash_retired_for_bad_settlement(
-    inactivity_tranche() + 1,
-    inactivity_tranche_fee(),
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_padded_inactivity_tranche_fee_one_over() fail {
-  slash_retired_for_bad_settlement(
-    inactivity_tranche() + 1,
-    inactivity_tranche_fee() + 2,
-    Honest,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_padded_node_reward_one_lovelace_under() fail {
-  slash_retired_for_bad_settlement(
-    env.required_bond + 1,
-    env.slashing_penalty,
-    RewardOneLovelaceUnder,
-  )
-}
-
-test retired_bad_settlement_slash_refuses_node_under_inactivity_tranche() fail {
-  slash_retired_for_bad_settlement(
-    inactivity_tranche() - 1,
-    inactivity_tranche_fee() - 1,
-    Honest,
   )
 }
 

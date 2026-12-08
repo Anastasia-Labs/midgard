@@ -85,7 +85,7 @@ pub fn hub_fraud_proof(
 ) -> (PolicyId, Address) {
   let fields = hub_fields(reference_inputs, hub_policy_id)
   expect Some(policy) = list.at(fields, 6)
-  expect Some(address_data) = list.at(fields, 17)
+  expect Some(address_data) = list.at(fields, 16)
   expect address: Address = address_data
   (builtin.un_b_data(policy), address)
 }

@@ -7,13 +7,12 @@ use cardano/transaction.{
   Input, Output, OutputReference, Transaction, ValidityRange,
 }
 use midgard/availability_challenge as availability
+use midgard/common/mmr.{MmrAppendWitness}
 use midgard/common/utils
 use midgard/fraud_proof
 use midgard/fraud_proof_catalogue as catalogue
 use midgard/ledger_state.{
-  ConfirmedState, DepositsRoot, EventToStepRoot, ForcedTransactionsRoot,
-  HeaderHash, HeaderV1, MidgardTxsRoot, TransitionTraceRoot,
-  ValidationTracesRoot, WithdrawalsRoot, block_maturity_duration_v1,
+  ConfirmedState, HeaderHash, HeaderV1, block_maturity_duration_v1,
 }
 use midgard/script_context_v1.{L1SlotConfigV1, slot_to_posix_time_v1}
 
@@ -114,6 +113,13 @@ pub fn element_output_has_no_reference_script(output: Output) -> Bool {
 /// `STATE_QUEUE_NODE_MIN_LOVELACE`, and an SDK codec test measures the
 /// headroom against the ledger minimum.
 pub const state_queue_node_min_lovelace_v1: Lovelace = 5_000_000
+
+/// Maximum lovelace a permissionless merger may retain from the merged block
+/// node's deposit (covering L1 merge fees plus a small liveness bounty); the
+/// rest (`>= input_header_lovelace - merge_bounty_cap_lovelace_v1`, i.e. at
+/// least 4 ADA) must be returned to `from_verification_key(header.operator_vkey)`
+/// unless the producer itself signs the merge transaction.
+pub const merge_bounty_cap_lovelace_v1: Lovelace = 1_000_000
 
 pub type SpendRedeemer {
   LinkedListMutation
@@ -256,21 +262,8 @@ pub type MintRedeemer {
     header_node_key: ByteArray,
     confirmed_state_input_outref: OutputReference,
     confirmed_state_output_index: Int,
-    m_settlement_redeemer_index: Option<Int>,
-    merged_block_withdrawals_root: WithdrawalsRoot,
-    merged_block_forced_transactions_root: ForcedTransactionsRoot,
-    merged_block_transactions_root: MidgardTxsRoot,
-    merged_block_deposits_root: DepositsRoot,
-    merged_block_transition_trace_root: TransitionTraceRoot,
-    merged_block_event_to_step_root: EventToStepRoot,
-    merged_block_validation_traces_root: ValidationTracesRoot,
-    merged_block_withdrawal_count: Int,
-    merged_block_forced_transaction_count: Int,
-    merged_block_l2_transaction_count: Int,
-    merged_block_deposit_count: Int,
-    merged_block_total_event_count: Int,
-    merged_block_transition_step_count: Int,
-    merged_block_validation_trace_count: Int,
+    mmr_append_witness: Option<MmrAppendWitness>,
+    producer_reimbursement_output_index: Option<Int>,
   }
 }
 

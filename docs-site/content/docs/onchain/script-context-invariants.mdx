@@ -129,6 +129,6 @@ For this repository, the load-bearing facts are:
    repository-relevant subset `Spend < Mint < Withdraw < ...`.
 
 Many Midgard validators exploit these facts through explicit **index redeemers**
-(for example `settlement_input_index`, `hub_ref_input_index`,
+(for example `confirmed_reference_index`, `hub_ref_input_index`,
 `mint_redeemer_index`): the off-chain builder supplies the position and the
 validator re-checks the referenced entry against the invariants above.

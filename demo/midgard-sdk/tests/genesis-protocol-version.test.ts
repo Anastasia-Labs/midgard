@@ -7,6 +7,7 @@ import {
   GENESIS_HEADER_HASH,
   GENESIS_PROTOCOL_VERSION,
   makeGenesisConfirmedState,
+  MMR_EMPTY_ROOT,
 } from "../src/index.js";
 
 const ordinaryHeaderHash = "aa".repeat(28);
@@ -21,6 +22,8 @@ const confirmedState = (
   startTime: 10n,
   endTime: 10n,
   protocolVersion: GENESIS_PROTOCOL_VERSION,
+  eventBlocksCount: 0n,
+  mmrRoot: MMR_EMPTY_ROOT,
   ...overrides,
 });
 

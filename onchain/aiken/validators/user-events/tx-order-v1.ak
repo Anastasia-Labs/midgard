@@ -1,15 +1,27 @@
+use aiken/cbor
 use aiken/crypto.{ScriptHash}
+use aiken/merkle_patricia_forestry as mpf
+use aiken_design_patterns/linked_list
 use aiken_design_patterns/singular_utxo_indexer
+use cardano/address
 use cardano/assets.{PolicyId, add}
-use cardano/transaction.{Input, Mint, Output, OutputReference, Transaction}
+use cardano/transaction.{
+  InlineDatum, Input, Mint, NoDatum, Output, OutputReference, Transaction,
+}
 use env
+use midgard/common/mmr
 use midgard/common/utils
 use midgard/hub_oracle as hub
-use midgard/settlement
+use midgard/ledger_state.{
+  ConfirmedState, ForcedInclusionTxV1, ForcedTxProofSourceV1, TxOrderEventV1,
+  TxOrderPayloadV1,
+}
+use midgard/rejection_reason_v1
+use midgard/state_queue
 use midgard/transition_trace
 use midgard/user_events
 use midgard/user_events/tx_order_v1.{
-  Datum, MintRedeemer, SpendRedeemer, admitted_order_datum,
+  Datum, Membership, MintRedeemer, SpendRedeemer, admitted_order_datum,
   forced_inclusion_key_value, forced_tx_is_admissible_v1,
   material_carriage_matches_event, verify_order_material,
 }
@@ -28,9 +40,10 @@ validator spend(hub_oracle: ScriptHash) {
           input_index,
           output_index,
           hub_ref_input_index,
-          settlement_ref_input_index,
+          confirmed_state_ref_input_index,
           burn_redeemer_index,
-          membership_proof,
+          block_proof,
+          membership,
           validity_override,
         }
       = redeemer
@@ -38,16 +51,18 @@ validator spend(hub_oracle: ScriptHash) {
     let
         hub.Datum {
           tx_order: tx_order_policy_id,
-          settlement: settlement_policy_id,
+          state_queue: state_queue_policy_id,
           ..
         }
       = hub.get_datum(reference_inputs, hub_oracle, hub_ref_input_index)
 
-    let settlement.Datum { forced_transactions_root, .. } = settlement.get_datum(
+    let ConfirmedState { mmr_root, .. } = state_queue.get_confirmed_state(
       reference_inputs,
-      settlement_policy_id,
-      settlement_ref_input_index,
+      state_queue_policy_id,
+      confirmed_state_ref_input_index,
     )
+    expect mmr.mmr_verify_leaf(mmr_root, block_proof)
+    let forced_transactions_root = block_proof.forced_transactions_root
 
     expect Some(tx_order_datum) = datum
     let
@@ -104,17 +119,21 @@ validator spend(hub_oracle: ScriptHash) {
       validity_override: validity_override,
     )
 
+    let Membership { phas_root, count, proof } = membership
+    expect count > 0
     expect
-      settlement.valid_counted_membership(
-        expected_domain: transition_trace.ForcedTransactionsV1RootDomain,
-        expected_root: forced_transactions_root,
-        witness: membership_proof,
-        key: tx_order_id,
-        value: forced_inclusion_tx,
-        redeemers: redeemers,
+      transition_trace.counted_root_is_consistent(
+        transition_trace.ForcedTransactionsV1RootDomain,
+        forced_transactions_root,
+        phas_root,
+        count,
       )
-
-    True
+    mpf.has(
+      mpf.from_root(phas_root),
+      cbor.serialise(tx_order_id),
+      cbor.serialise(forced_inclusion_tx),
+      proof,
+    )
   }
 
   else(_) {
@@ -179,4 +198,243 @@ validator mint(
   else(_) {
     fail
   }
+}
+
+// ---------------------------------------------------------------------------
+// Spend handler tests: ConfirmedState MMR + forced_transactions_root MPF
+// ---------------------------------------------------------------------------
+
+const test_hub_policy =
+  #"c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+
+const test_sq_policy =
+  #"c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+
+const test_order_policy =
+  #"c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+
+const test_owner_vkh =
+  #"77777777777777777777777777777777777777777777777777777777"
+
+const test_tx_id =
+  #"3333333333333333333333333333333333333333333333333333333333333333"
+
+const test_order_tx_id =
+  #"4444444444444444444444444444444444444444444444444444444444444444"
+
+const test_commit_hash =
+  #"5555555555555555555555555555555555555555555555555555555555555555"
+
+fn test_spend_fixture() -> (Datum, SpendRedeemer, OutputReference, Transaction) {
+  let s = address.from_script
+  let misc = #"a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+  let order_id = OutputReference { transaction_id: test_tx_id, output_index: 4 }
+  let nonce_name = user_events.out_ref_to_nonce(order_id)
+  let source = ForcedTxProofSourceV1 {
+    compact_cbor: #"01",
+    witness_set_compact_cbor: #"0203",
+    field_preimage_lengths_cbor: #"04",
+  }
+  let event = TxOrderEventV1 {
+    id: order_id,
+    tx: TxOrderPayloadV1 {
+      tx_id: test_order_tx_id,
+      transaction_commitment: test_commit_hash,
+      submitted_source: source,
+    },
+  }
+  let order_datum: Datum = user_events.OptimisticDatum {
+    event,
+    inclusion_time: 123,
+    witness: misc,
+    refund_address: address.from_verification_key(test_owner_vkh),
+    refund_datum: NoDatum,
+  }
+  let verdict = rejection_reason_v1.ForcedTxValid
+  let forced_tx = ForcedInclusionTxV1 {
+    tx_id: test_order_tx_id,
+    submitted_source: source,
+    verdict,
+  }
+  let phas_root = mpf.insert(
+    mpf.empty,
+    cbor.serialise(order_id),
+    cbor.serialise(forced_tx),
+    [],
+  )
+    |> mpf.root
+  let forced_root = transition_trace.commit_counted_root(
+    transition_trace.ForcedTransactionsV1RootDomain,
+    phas_root,
+    1,
+  )
+  let mmr_root = mmr.mmr_append(
+    0,
+    mmr.mmr_empty_root,
+    env.empty_merkle_tree_root,
+    forced_root,
+    mmr.MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root },
+  )
+  let block_proof = mmr.EventBlockProof {
+    withdrawals_root: env.empty_merkle_tree_root,
+    forced_transactions_root: forced_root,
+    path_bits: 0,
+    siblings: [],
+    prefix_peaks: [],
+    tail_bag: mmr.mmr_empty_root,
+  }
+  let hub_datum: Data = hub.Datum {
+    registered_operators: misc,
+    active_operators: misc,
+    retired_operators: misc,
+    scheduler: misc,
+    state_queue: test_sq_policy,
+    fraud_proof_catalogue: misc,
+    fraud_proof: misc,
+    deposit: misc,
+    withdrawal: misc,
+    tx_order: test_order_policy,
+    registered_operators_addr: s(misc),
+    active_operators_addr: s(misc),
+    retired_operators_addr: s(misc),
+    scheduler_addr: s(misc),
+    state_queue_addr: s(test_sq_policy),
+    fraud_proof_catalogue_addr: s(misc),
+    fraud_proof_addr: s(misc),
+    deposit_addr: s(misc),
+    withdrawal_addr: s(misc),
+    tx_order_addr: s(test_order_policy),
+    reserve_addr: s(misc),
+    reserve_observer: misc,
+  }
+  let confirmed_el: Data = linked_list.Element {
+    data: linked_list.Root {
+      data: ConfirmedState {
+        header_hash: #"01",
+        prev_header_hash: #"02",
+        utxo_root: #"03",
+        start_time: 0,
+        end_time: 500,
+        protocol_version: ledger_state.protocol_version_v1,
+        event_blocks_count: 1,
+        mmr_root,
+      },
+    },
+    link: None,
+  }
+  let own_out_ref = OutputReference {
+    transaction_id: test_tx_id,
+    output_index: 0,
+  }
+  let burn_redeemer: Data = MintRedeemer {
+    event: user_events.BurnEventNFT {
+      nonce_asset_name: nonce_name,
+      witness_unregistration_redeemer_index: 0,
+    },
+    material_carriage: [],
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      Input {
+        output_reference: own_out_ref,
+        output: Output {
+          address: s(test_order_policy),
+          value: assets.from_lovelace(5_000_000)
+            |> add(test_order_policy, nonce_name, 1),
+          datum: InlineDatum(order_datum),
+          reference_script: None,
+        },
+      },
+    ],
+    reference_inputs: [
+      Input {
+        output_reference: OutputReference {
+          transaction_id: test_tx_id,
+          output_index: 10,
+        },
+        output: Output {
+          address: s(test_hub_policy),
+          value: assets.from_lovelace(2_000_000)
+            |> add(test_hub_policy, hub.asset_name, 1),
+          datum: InlineDatum(hub_datum),
+          reference_script: None,
+        },
+      },
+      Input {
+        output_reference: OutputReference {
+          transaction_id: test_tx_id,
+          output_index: 11,
+        },
+        output: Output {
+          address: s(test_sq_policy),
+          value: assets.from_lovelace(2_000_000)
+            |> add(test_sq_policy, state_queue.confirmed_state_asset_name, 1),
+          datum: InlineDatum(confirmed_el),
+          reference_script: None,
+        },
+      },
+    ],
+    outputs: [
+      Output {
+        address: address.from_verification_key(test_owner_vkh),
+        value: assets.from_lovelace(5_000_000),
+        datum: NoDatum,
+        reference_script: None,
+      },
+    ],
+    redeemers: [Pair(Mint(test_order_policy), burn_redeemer)],
+  }
+  let redeemer = SpendRedeemer {
+    input_index: 0,
+    output_index: 0,
+    hub_ref_input_index: 0,
+    confirmed_state_ref_input_index: 1,
+    burn_redeemer_index: 0,
+    block_proof,
+    membership: Membership { phas_root, count: 1, proof: [] },
+    validity_override: verdict,
+  }
+  (order_datum, redeemer, own_out_ref, tx)
+}
+
+test tx_order_spend_accepts_honest_mmr_and_mpf_proof() {
+  let (datum, redeemer, own_out_ref, tx) = test_spend_fixture()
+  spend.spend(test_hub_policy, Some(datum), redeemer, own_out_ref, tx)
+}
+
+test tx_order_spend_rejects_forged_mmr_block_proof() fail {
+  let (datum, redeemer, own_out_ref, tx) = test_spend_fixture()
+  let bad = SpendRedeemer {
+    ..redeemer,
+    block_proof: mmr.EventBlockProof {
+      ..redeemer.block_proof,
+      tail_bag: test_order_tx_id,
+    },
+  }
+  spend.spend(test_hub_policy, Some(datum), bad, own_out_ref, tx)
+}
+
+test tx_order_spend_rejects_zero_count_membership() fail {
+  let (datum, redeemer, own_out_ref, tx) = test_spend_fixture()
+  let bad = SpendRedeemer {
+    ..redeemer,
+    membership: Membership { ..redeemer.membership, count: 0 },
+  }
+  spend.spend(test_hub_policy, Some(datum), bad, own_out_ref, tx)
+}
+
+test tx_order_spend_rejects_mismatched_refund_output() fail {
+  let (datum, redeemer, own_out_ref, tx) = test_spend_fixture()
+  expect [refund] = tx.outputs
+  spend.spend(
+    test_hub_policy,
+    Some(datum),
+    redeemer,
+    own_out_ref,
+    Transaction {
+      ..tx,
+      outputs: [Output { ..refund, value: assets.from_lovelace(4_999_999) }],
+    },
+  )
 }

@@ -72,7 +72,6 @@ export const makeReserveLifecycleBuilderFixture = async ({
   const withdrawalAssetName = await Effect.runPromise(
     SDKUsers.eventHistoryKey(withdrawalId),
   );
-  const settlementAssetName = "cc";
   const history = SDKUsers.requireEventHistoryContracts(contracts);
   const owner = getAddressDetails(operator.address).paymentCredential!.hash;
   const authorizationScript = scriptFromNative({ type: "sig", keyHash: owner });
@@ -84,9 +83,9 @@ export const makeReserveLifecycleBuilderFixture = async ({
     contracts.withdrawal.policyId,
     withdrawalAssetName,
   );
-  const settlementUnit = toUnit(
-    contracts.settlement.policyId,
-    settlementAssetName,
+  const confirmedStateUnit = toUnit(
+    contracts.stateQueue.policyId,
+    SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,
   );
   const hubUnit = toUnit(
     contracts.hubOracle.policyId,
@@ -173,25 +172,20 @@ export const makeReserveLifecycleBuilderFixture = async ({
     order(withdrawalEvent, withdrawalAssetName, true),
     SDKUsers.EventHistoryNode,
   );
-  const eventCbors = (
-    event: SDK.DepositEvent | SDK.WithdrawalEvent,
-    withdrawal: boolean,
-  ) => ({
+  const withdrawalEventCbors = {
     idCbor: Buffer.from(
-      aikenSerialisedPlutusDataCbor(Data.to(event.id, SDK.OutputReference)),
+      aikenSerialisedPlutusDataCbor(
+        Data.to(withdrawalEvent.id, SDK.OutputReference),
+      ),
       "hex",
     ),
     infoCbor: Buffer.from(
       aikenSerialisedPlutusDataCbor(
-        withdrawal
-          ? Data.to(withdrawalEvent.info, SDK.WithdrawalInfo)
-          : Data.to(depositEvent.info, SDK.DepositInfo),
+        Data.to(withdrawalEvent.info, SDK.WithdrawalInfo),
       ),
       "hex",
     ),
-  });
-  const depositEventCbors = eventCbors(depositEvent, false);
-  const withdrawalEventCbors = eventCbors(withdrawalEvent, true);
+  };
   const settlementWithdrawalInfo: SDK.WithdrawalInfo = {
     ...withdrawalEvent.info,
     validity: settlementWithdrawalValidity,
@@ -202,25 +196,16 @@ export const makeReserveLifecycleBuilderFixture = async ({
       : aikenSerialisedPlutusDataCbor(
           Data.to(settlementWithdrawalInfo, SDK.WithdrawalInfo),
         );
-  const [depositsRoot, withdrawalsRoot] = await Promise.all([
-    countedSingletonMembershipRoot(
-      SDK.ROOT_DOMAINS.deposits,
-      depositEventCbors.idCbor.toString("hex"),
-      depositEventCbors.infoCbor.toString("hex"),
-    ),
-    countedSingletonMembershipRoot(
-      SDK.ROOT_DOMAINS.withdrawals,
-      withdrawalEventCbors.idCbor.toString("hex"),
-      withdrawalValueCbor,
-    ),
-  ]);
-  const settlementDatum: SDKStateQueue.SettlementDatum = {
-    deposits_root: depositsRoot.root,
-    withdrawals_root: withdrawalsRoot.root,
-    forced_transactions_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-    transactions_root: "77".repeat(32),
-    resolution_claim: null,
+  const withdrawalsRoot = await countedSingletonMembershipRoot(
+    SDK.ROOT_DOMAINS.withdrawals,
+    withdrawalEventCbors.idCbor.toString("hex"),
+    withdrawalValueCbor,
+  );
+  const withdrawalMmrLeaf: SDK.MmrLeafInput = {
+    withdrawalsRoot: withdrawalsRoot.root,
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
+  const withdrawalBlockProof = SDK.buildEventBlockProof([withdrawalMmrLeaf], 0);
   const hubDatum = await Effect.runPromise(SDK.makeHubOracleDatum(contracts));
   const hubOracleAddress = credentialToAddress(
     "Custom",
@@ -248,6 +233,8 @@ export const makeReserveLifecycleBuilderFixture = async ({
               startTime: 0n,
               endTime: confirmedEnd,
               protocolVersion: 1n,
+              eventBlocksCount: 1n,
+              mmrRoot: SDK.computeMmrRoot([withdrawalMmrLeaf]),
             },
             SDK.ConfirmedState,
           ),
@@ -350,11 +337,6 @@ export const makeReserveLifecycleBuilderFixture = async ({
         assets: { lovelace: 3_000_000n, [withdrawalUnit]: 1n },
         inlineDatum: withdrawalDatumCbor,
       }),
-      makeSeededScriptAccount({
-        address: contracts.settlement.spendingScriptAddress,
-        assets: { lovelace: 3_000_000n, [settlementUnit]: 1n },
-        inlineDatum: Data.to(settlementDatum, SDKStateQueue.SettlementDatum),
-      }),
       ...(plantedDatumReserve
         ? [
             makeSeededScriptAccount({
@@ -392,9 +374,9 @@ export const makeReserveLifecycleBuilderFixture = async ({
     await lucid.utxosAt(hubOracleAddress),
     hubUnit,
   );
-  const settlementRefInput = findUtxoWithUnit(
-    await lucid.utxosAt(contracts.settlement.spendingScriptAddress),
-    settlementUnit,
+  const confirmedRefInput = findUtxoWithUnit(
+    await lucid.utxosAt(contracts.stateQueue.spendingScriptAddress),
+    confirmedStateUnit,
   );
   const referenceUtxos = await lucid.utxosAt(operator.address);
   const referenceScripts = {
@@ -424,15 +406,6 @@ export const makeReserveLifecycleBuilderFixture = async ({
     ),
   };
 
-  const depositMembershipProof: SDK.RawRootMembershipProof = {
-    domain: SDK.ROOT_DOMAINS.deposits,
-    root: depositsRoot.root,
-    phas_root: depositsRoot.phasRoot,
-    count: 1n,
-    key: depositEventCbors.idCbor.toString("hex"),
-    value: depositEventCbors.infoCbor.toString("hex"),
-    proof: [] as SDK.Proof,
-  };
   const withdrawalMembershipProof: SDK.RawRootMembershipProof = {
     domain: SDK.ROOT_DOMAINS.withdrawals,
     root: withdrawalsRoot.root,
@@ -477,14 +450,14 @@ export const makeReserveLifecycleBuilderFixture = async ({
     ],
     hubOracleRefInput,
     lucid,
-    depositMembershipProof,
     withdrawalMembershipProof,
     referenceScriptsAddress: operator.address,
     nowMs: emulator.time,
     emulator,
     referenceScripts,
     reserveAddress: contracts.reserve.spendingScriptAddress,
-    settlementRefInput,
+    confirmedRefInput,
+    withdrawalBlockProof,
     withdrawal: (
       await Effect.runPromise(
         SDKUsers.fetchWithdrawalUTxOsProgram(

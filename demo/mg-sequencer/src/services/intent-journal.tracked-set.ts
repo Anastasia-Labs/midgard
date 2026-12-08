@@ -103,7 +103,6 @@ const REQUIRED_PROTOCOL_SPENDING_VALIDATORS = [
   "deposit",
   "withdrawal",
   "txOrder",
-  "settlement",
   "reserve",
 ] as const satisfies readonly (keyof SDK.MidgardValidators)[];
 

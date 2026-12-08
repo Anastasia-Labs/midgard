@@ -259,7 +259,7 @@ describe("history retirements against a block-sized ledger tip", () => {
         hubOracleRefInput: f.hubOracleRefInput,
         referenceScripts: f.referenceScripts,
         referenceScriptsAddress: f.referenceScriptsAddress,
-        settlementRefInput: f.settlementRefInput,
+        confirmedRefInput: f.confirmedRefInput,
       };
       // The last block landed one slot before the bound and the next lands
       // 40 slots on, while the wall clock (the emulator's) is already past
@@ -277,11 +277,11 @@ describe("history retirements against a block-sized ledger tip", () => {
           ? submitAbsorbAfterProtectionProgram(f.lucid, f.contracts, {
               ...common,
               deposit: f.deposit,
-              membershipProof: f.depositMembershipProof,
             })
           : submitSettleWithdrawalAfterProtectionProgram(f.lucid, f.contracts, {
               ...common,
               withdrawal: f.withdrawal,
+              blockProof: f.withdrawalBlockProof,
               membershipProof: f.withdrawalMembershipProof,
             }),
       );

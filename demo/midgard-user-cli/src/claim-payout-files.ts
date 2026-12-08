@@ -24,19 +24,16 @@ export type ResolvedEventProof = Readonly<{
   validity?: SDKCore.WithdrawalValidity;
 }>;
 
-export type ProofFileDepositEntry = ResolvedEventProof &
-  Readonly<{ eventId: string }>;
-
 export type ParsedProofFile = Readonly<{
   withdrawal: ResolvedEventProof;
-  deposits: ReadonlyMap<string, ProofFileDepositEntry>;
+  mmrProof: SDKCore.EventBlockProof;
 }>;
 
 export type LoadedDaPayload = Readonly<{
   headerHash: string;
-  deposits: readonly (readonly [string, string])[];
+  withdrawalsRoot: string;
+  forcedTransactionsRoot: string;
   withdrawals: readonly (readonly [string, string])[];
-  depositByEventId: ReadonlyMap<string, string>;
   withdrawalByEventId: ReadonlyMap<string, string>;
 }>;
 
@@ -141,6 +138,17 @@ const parseProofRecord = (raw: unknown, label: string): ResolvedEventProof => {
   };
 };
 
+const parseEventBlockProofRecord = (
+  raw: unknown,
+  label: string,
+): SDKCore.EventBlockProof => {
+  try {
+    return SDKCore.parseEventBlockProofJson(raw, label);
+  } catch (cause) {
+    return refuse(cause instanceof Error ? cause.message : String(cause));
+  }
+};
+
 export const loadProofFile = async (path: string): Promise<ParsedProofFile> => {
   let raw: unknown;
   try {
@@ -151,30 +159,11 @@ export const loadProofFile = async (path: string): Promise<ParsedProofFile> => {
     );
   }
   const withdrawal = parseProofRecord(raw, "--proof-file");
-  const deposits = new Map<string, ProofFileDepositEntry>();
-  const rawDeposits = (raw as Record<string, unknown>).deposits;
-  if (rawDeposits !== undefined) {
-    if (!Array.isArray(rawDeposits)) {
-      return refuse("--proof-file.deposits must be an array when provided.");
-    }
-    for (let i = 0; i < rawDeposits.length; i += 1) {
-      const entry: unknown = rawDeposits[i];
-      if (typeof entry !== "object" || entry === null) {
-        return refuse(`--proof-file.deposits[${i}] must be an object.`);
-      }
-      const rawId = (entry as Record<string, unknown>).eventId;
-      const eventId =
-        typeof rawId === "string" ? rawId.trim().toLowerCase() : "";
-      if (!isEvenLowerHex(eventId)) {
-        return refuse(
-          `--proof-file.deposits[${i}].eventId must be even-length hex.`,
-        );
-      }
-      const parsed = parseProofRecord(entry, `--proof-file.deposits[${i}]`);
-      deposits.set(eventId, { ...parsed, eventId });
-    }
-  }
-  return { withdrawal, deposits };
+  const mmrProof = parseEventBlockProofRecord(
+    (raw as Record<string, unknown>).mmrProof,
+    "--proof-file.mmrProof",
+  );
+  return { withdrawal, mmrProof };
 };
 
 export const loadDaPayloadFile = async (
@@ -199,17 +188,15 @@ export const loadDaPayloadFile = async (
   const headerHash = await Effect.runPromise(
     SDKCore.hashBlockHeader(payload.block_body.header),
   );
-  const deposits = payload.block_body.deposits.map(
-    ([id, info]) => [id.toLowerCase(), info.toLowerCase()] as const,
-  );
   const withdrawals = payload.block_body.withdrawals.map(
     ([id, info]) => [id.toLowerCase(), info.toLowerCase()] as const,
   );
   return {
     headerHash,
-    deposits,
+    withdrawalsRoot: payload.block_body.header.withdrawalsRoot.toLowerCase(),
+    forcedTransactionsRoot:
+      payload.block_body.header.forcedTransactionsRoot.toLowerCase(),
     withdrawals,
-    depositByEventId: new Map(deposits),
     withdrawalByEventId: new Map(withdrawals),
   };
 };

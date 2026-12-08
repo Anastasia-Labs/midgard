@@ -25,13 +25,6 @@ export const SlashingReasonSchema = Data.Enum([
     }),
   }),
   Data.Object({
-    SlashOperatorForBadSettlement: Data.Object({
-      settlement_input_index: Data.Integer(),
-      settlement_redeemer_index: Data.Integer(),
-      bounty_claimant: Data.Bytes({ minLength: 28, maxLength: 28 }),
-    }),
-  }),
-  Data.Object({
     SlashOperatorForLostDefense: Data.Object({
       receipt_index: Data.Integer(),
     }),
@@ -82,17 +75,6 @@ export const ActiveOperatorSpendRedeemerSchema = Data.Enum([
       active_node_output_index: Data.Integer(),
       hub_oracle_ref_input_index: Data.Integer(),
       state_queue_redeemer_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    UpdateBondHoldNewSettlement: Data.Object({
-      active_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
-      active_node_input_index: Data.Integer(),
-      active_node_output_index: Data.Integer(),
-      hub_oracle_ref_input_index: Data.Integer(),
-      settlement_input_index: Data.Integer(),
-      settlement_redeemer_index: Data.Integer(),
-      resolution_time: POSIXTimeSchema,
     }),
   }),
   Data.Object({

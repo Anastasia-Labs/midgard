@@ -58,15 +58,6 @@ data SpendRedeemer
       , hubOracleRefInputIndex :: Integer
       , stateQueueMintRedeemerIndex :: Integer
       }
-  | UpdateBondHoldNewSettlement
-      { activeOperator :: PubKeyHash
-      , activeNodeInputIndex :: Integer
-      , activeNodeOutputIndex :: Integer
-      , hubOracleRefInputIndex :: Integer
-      , settlementInputIndex :: Integer
-      , settlementRedeemerIndex :: Integer
-      , resolutionTime :: POSIXTime
-      }
   | StrikeForInactivity
       { activeNodeInputIndex :: Integer
       , activeNodeOutputIndex :: Integer
@@ -76,6 +67,11 @@ data SpendRedeemer
       , schedulerRedeemerIndex :: Integer
       , hubOracleRefInputIndex :: Integer
       }
+  | UpdateBondHoldNewDefense
+      { activeOperator :: PubKeyHash
+      , activeNodeInputIndex :: Integer
+      , activeNodeOutputIndex :: Integer
+      }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)
 
@@ -83,8 +79,8 @@ $( makeIsDataSchemaIndexed
      ''SpendRedeemer
      [ ('ListStateTransition, 0)
      , ('UpdateBondHoldNewState, 1)
-     , ('UpdateBondHoldNewSettlement, 2)
-     , ('StrikeForInactivity, 3)
+     , ('StrikeForInactivity, 2)
+     , ('UpdateBondHoldNewDefense, 3)
      ]
  )
 

@@ -82,7 +82,6 @@ export type BuildStateQueueValidatorParams = {
   readonly retiredOperatorsPolicyId: string;
   readonly schedulerPolicyId: string;
   readonly fraudProofPolicyId: string;
-  readonly settlementPolicyId: string;
   readonly daVerifierScriptHash: string;
   readonly availabilityChallengePolicyId: string | null;
   readonly referenceScriptAuthPolicyId: string;
@@ -187,7 +186,6 @@ export const buildStateQueueValidator = (
           minting.policyId,
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
-          params.settlementPolicyId,
         ]),
       },
     };

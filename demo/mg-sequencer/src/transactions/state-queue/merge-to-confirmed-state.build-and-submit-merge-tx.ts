@@ -1,10 +1,5 @@
 import * as SDK from "@al-ft/midgard-sdk";
-import {
-  credentialToAddress,
-  LucidEvolution,
-  scriptHashToCredential,
-  toUnit,
-} from "@lucid-evolution/lucid";
+import { LucidEvolution } from "@lucid-evolution/lucid";
 import { Duration, Effect, Metric, Ref } from "effect";
 
 import { DatabaseError } from "../../database/utils/common.js";
@@ -16,6 +11,7 @@ import {
   journaledIntent,
   openPlan,
 } from "../../services/intent-journal.js";
+import { readConfirmedMmrLeaves } from "../../services/landed-state-queue.js";
 import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
@@ -218,45 +214,45 @@ export const buildAndSubmitMergeTx = (
       }
 
       yield* Effect.logInfo(
-        `🔸 Merge policies: state_queue=${fetchConfig.stateQueuePolicyId},settlement=${contracts.settlement.policyId},state_queue_script_has_settlement_param=${contracts.stateQueue.mintingScriptCBOR.includes(contracts.settlement.policyId)}`,
+        `🔸 Merge policy: state_queue=${fetchConfig.stateQueuePolicyId}`,
       );
 
-      const network = lucid.config().network;
-      if (network === undefined) {
-        return yield* Effect.fail(
-          new SDK.StateQueueError({
-            message:
-              "Failed to build merge transaction: Cardano network is undefined",
-            cause: "lucid.config().network",
-          }),
-        );
+      const { data: confirmedState } =
+        yield* SDK.getConfirmedStateFromStateQueueDatum(confirmedUTxO.datum);
+      const firstHeader = candidate.blockHeader;
+      let mmrAppendWitness: SDK.MmrAppendWitness | undefined;
+      if (
+        SDK.headerNeedsMmrEntry(
+          firstHeader.withdrawalsRoot,
+          firstHeader.forcedTransactionsRoot,
+        )
+      ) {
+        const mmrLeaves =
+          confirmedState.eventBlocksCount === 0n
+            ? []
+            : yield* readConfirmedMmrLeaves();
+        const { witness, currentRoot: localMmrRoot } =
+          SDK.buildMmrAppendWitnessWithRoot(mmrLeaves);
+        if (
+          BigInt(mmrLeaves.length) !== confirmedState.eventBlocksCount ||
+          localMmrRoot !== confirmedState.mmrRoot.toLowerCase()
+        ) {
+          return yield* Effect.fail(
+            new SDK.StateQueueError({
+              message:
+                "Local confirmed MMR leaf history does not match on-chain ConfirmedState",
+              cause: {
+                expectedCount: confirmedState.eventBlocksCount.toString(),
+                localCount: mmrLeaves.length,
+                expectedRoot: confirmedState.mmrRoot,
+                localRoot: localMmrRoot,
+              },
+            }),
+          );
+        }
+        mmrAppendWitness = witness;
       }
-      const hubOracleAddress = credentialToAddress(
-        network,
-        scriptHashToCredential(contracts.hubOracle.policyId),
-      );
-      const hubOracleUnit = toUnit(
-        contracts.hubOracle.policyId,
-        SDK.HUB_ORACLE_ASSET_NAME,
-      );
-      const hubOracleWitnessUtxos = yield* Effect.tryPromise({
-        try: () => lucid.utxosAtWithUnit(hubOracleAddress, hubOracleUnit),
-        catch: (cause) =>
-          new SDK.StateQueueError({
-            message: "Failed to fetch hub-oracle witness UTxOs for merge tx",
-            cause,
-          }),
-      });
-      if (hubOracleWitnessUtxos.length !== 1) {
-        return yield* Effect.fail(
-          new SDK.StateQueueError({
-            message:
-              "Failed to resolve unique hub-oracle UTxO for merge transaction",
-            cause: `expected=1,found=${hubOracleWitnessUtxos.length},address=${hubOracleAddress},unit=${hubOracleUnit}`,
-          }),
-        );
-      }
-      const hubOracleRefInput = hubOracleWitnessUtxos[0];
+
       const correctionLockRefInput = yield* SDK.fetchCorrectionLockUTxOProgram(
         lucid,
         {
@@ -293,10 +289,6 @@ export const buildAndSubmitMergeTx = (
                   name: "state-queue merge withdrawal",
                   script: contracts.stateQueue.yields.merge.withdrawalScript,
                 },
-                {
-                  name: "settlement minting",
-                  script: contracts.settlement.mintingScript,
-                },
               ],
               contracts.referenceScriptAuth,
             );
@@ -311,10 +303,6 @@ export const buildAndSubmitMergeTx = (
               stateQueueMinting: referenceScriptByName(
                 resolvedReferenceScripts,
                 "state-queue minting",
-              ),
-              settlementMinting: referenceScriptByName(
-                resolvedReferenceScripts,
-                "settlement minting",
               ),
             };
       const stateQueueMergeYieldRefInput = referenceScriptByName(
@@ -339,8 +327,8 @@ export const buildAndSubmitMergeTx = (
         confirmedUTxO,
         firstBlockUTxO,
         validFrom: mergeMaturity.validFromUnixTime,
+        ...(mmrAppendWitness === undefined ? {} : { mmrAppendWitness }),
         presetWalletInputs,
-        hubOracleRefInput,
         correctionLockRefInput,
         stateQueueMergeYieldRefInput,
         referenceScripts,

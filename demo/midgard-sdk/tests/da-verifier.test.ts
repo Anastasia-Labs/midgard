@@ -118,7 +118,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
   it("accepts valid committee quorum + bonded pool and rejects below-quorum / under-backed pool", async () => {
     const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
     const daParamsGovernor = alwaysAuthenticated(alwaysBlueprint, "scheduler");
-    const daBondPool = alwaysAuthenticated(alwaysBlueprint, "settlement");
+    const daBondPool = alwaysAuthenticated(alwaysBlueprint, "state_queue");
     const hubOracle = { policyId: "11".repeat(28) };
 
     const committeeVerifier = buildCommitteeDaVerifierValidator(

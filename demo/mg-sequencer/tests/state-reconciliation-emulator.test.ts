@@ -398,27 +398,28 @@ describe(
         expect(merged.ok, describeReport(merged)).toBe(true);
         expectStatuses(merged, {}, "PASS");
         expect(
-          merged.checks.find((c) => c.id === "settlements")?.reason,
-        ).toContain("1 settlement datum equal");
+          merged.checks.find((c) => c.id === "confirmed-mmr")?.reason,
+        ).toContain("0 confirmed MMR leaves reproduce ConfirmedState.mmr_root");
 
-        // settlements: after the merge the journal's expected withdrawals root is
-        // what the settlement is compared against.
-        const settlementReport = await withMutation(
+        // confirmed-mmr: inserting a spurious leaf into node_l1_confirmed_mmr_leaves
+        // diverges from ConfirmedState.{event_blocks_count, mmr_root} and fails alone.
+        const mmrReport = await withMutation(
           () =>
             sqlMutation(
-              (sql) => sql`UPDATE pending_block_finalizations
-            SET expected_withdrawals_root = ${"ab".repeat(32)}
-            WHERE header_hash = ${headerHashBuffer}`,
+              (sql) => sql`INSERT INTO node_l1_confirmed_mmr_leaves (
+              leaf_index, header_hash, withdrawals_root, forced_transactions_root, from_slot
+            ) VALUES (
+              0, ${headerHashBuffer}, ${"ab".repeat(32)}, ${SDK.EMPTY_MERKLE_TREE_ROOT}, 1
+            )`,
             ),
           () =>
             sqlMutation(
-              (sql) => sql`UPDATE pending_block_finalizations
-            SET expected_withdrawals_root = ${queuedHeader.withdrawalsRoot}
-            WHERE header_hash = ${headerHashBuffer}`,
+              (sql) =>
+                sql`DELETE FROM node_l1_confirmed_mmr_leaves WHERE leaf_index = 0`,
             ),
           h,
         );
-        expectStatuses(settlementReport, { settlements: "FAIL" }, "PASS");
+        expectStatuses(mmrReport, { "confirmed-mmr": "FAIL" }, "PASS");
 
         // deposits after merge: a merged header's deposit must be consumed.
         const mergedDepositReport = await withMutation(

@@ -169,7 +169,7 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-recover-bond}
 \end{figure}
 
-After all of a retired operator's block headers (in the state queue) and resolution claims (in the settlement contract) have matured, the operator can recover his ADA bond via a transaction that (\cref{fig:tx-recover-bond}):
+After all of a retired operator's block headers (in the state queue) have matured, the operator can recover his ADA bond via a transaction that (\cref{fig:tx-recover-bond}):
 \begin{enumerate}
   \item Removes the operator's node from the retired operators list.
   \item Refunds the operator's ADA bond to the operator.
@@ -275,79 +275,13 @@ Correctness is jointly enforced by these script redeemers:
 Merge the mature head block header, which must carry no proven fraud and no open availability challenge, to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
 \begin{enumerate}
   \item Removes the block header's node from the state queue.
-  \item Updates the state queue's root node datum (i.e. Midgard's confirmed state) to the reflect the information contained in the block header.
+  \item Updates the state queue's root node datum (i.e. Midgard's \code{ConfirmedState}) to advance \code{header\_hash}, \code{utxo\_root}, and \code{end\_time}.
   \item References the \code{Idle} correction lock.
-  \item If the header carries L2 material, mint a settlement NFT and create its settlement utxo, binding the header identity and the required roots and counts. The settlement datum commits to transactions, events, and traces; it does not contain their full payloads.
+  \item If the header carries non-empty \code{withdrawals\_root} or \code{forced\_transactions\_root}, appends its 2-root event leaf to the bagged MMR committed in \code{ConfirmedState.mmr\_root} (incrementing \code{event\_blocks\_count} by 1); otherwise leaves \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
+  \item When submitted permissionlessly (without the block producer's signature), reimburses the producer's block-node ADA above \code{merge\_bounty\_cap\_lovelace} in an output tagged with \code{InlineDatum(merged\_header\_outref)}.
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Merge to Confirmed State of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Spawn of the settlement minting policy (\cref{h:settlement-minting-policy}).
-\end{itemize}
-
-\section{Settlement}%
-\label{h:midgard-l1-tx-settlement}%
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/C-attach-resolution-claim.pdf}}
-\end{center}
-\caption[Attach resolution claim]{Attach an optimistic resolution claim to a settlement utxo.}
-\label{fig:tx-attach-resolution-claim}
-\end{figure}
-
-Attach a claim that all user events in a settlement utxo have been resolved, via a transaction that (\cref{fig:tx-attach-resolution-claim}):
-\begin{enumerate}
-  \item Spends a settlement utxo without a resolution claim and updates its datum to attach a resolution claim. The claim must indicate the operator attaching the claim and the future time when the claim will mature (must be set according to \code{maturity\_duration} param).
-  \item Spends the operator's node (must be active) and updates its datum's bond unlock time to the resolution claim's maturity time.
-  \item Attaches the operator's signature to the transaction.
-  \item References the scheduler to demonstrate that the current shift is assigned to the operator attaching the resolution claim.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Attach Resolution Claim of the settlement spending validator (\cref{h:settlement-spending-validator}).
-  \item Update Bond Hold New Settlement of the active operators spending validator (\cref{h:active-operators-spending-validator}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/D-disprove-resolution-claim.pdf}}
-\end{center}
-\caption[Disprove resolution claim]{Disprove an optimistic resolution claim of a settlement utxo.}
-\label{fig:tx-disprove-resolution-claim}
-\end{figure}
-
-Disprove a settlement utxo's resolution claim via a transaction that (\cref{fig:tx-disprove-resolution-claim}):
-\begin{enumerate}
-  \item Spends a settlement utxo with a resolution claim and updates it to remove the resolution claim.
-  \item Removes the resolution claim's operator node from the active operators or retired operators list (depending on where the operator's node resides).
-  \item Slashes the dishonest operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the transaction's submitter and paying the rest (\code{slashing\_penalty}) as transaction fees.
-  \item References an L1 user event as a counter-example to the resolution claim---the event is included in the settlement utxo but has not yet been resolved.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Disprove Resolution Claim of the settlement spending validator (\cref{h:settlement-spending-validator}).
-  \item Remove Operator Bad Settlement of the active operators or retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/E-resolve-settlement-utxo.pdf}}
-\end{center}
-\caption[Resolve settlement utxo]{Resolve a settlement utxo after its resolution claim matures.}
-\label{fig:tx-resolve-settlement-utxo}
-\end{figure}
-
-Resolve a settlement utxo via a transaction that (\cref{fig:tx-resolve-settlement-utxo}):
-\begin{enumerate}
-  \item Spends a settlement utxo that contains a resolution claim with a maturity time preceding the transaction's time-validity lower bound.
-  \item Burns the settlement NFT.
-\end{enumerate}
-
-Correctness is jointly enforced by the Resolve redeemer of the settlement spending script (\cref{h:settlement-spending-validator}), and Remove redeemer of the settlement minting policy (\cref{h:settlement-minting-policy}).
+Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}) and its merge yield observer.
 
 \section{User events}%
 \label{h:midgard-l1-tx-user-events}%
@@ -427,7 +361,7 @@ Conclude a confirmed transaction order via a transaction that (\cref{fig:tx-conc
 \begin{enumerate}
   \item Spends a transaction order and burns its NFT.
   \item De-registers the staking credential witnessing the transaction order.
-  \item References a settlement utxo that includes the transaction order to prove that it has been confirmed with arbitrary validity.
+  \item References the canonical \code{ConfirmedState} root utxo and supplies an \code{EventBlockProof} opening \code{forced\_transactions\_root} in \code{ConfirmedState.mmr\_root}, plus a counted-MPF membership proof confirming the transaction order with its recorded validity.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
@@ -451,7 +385,7 @@ Correctness is jointly enforced by these script redeemers:
 Absorb 1..N confirmed deposits across arbitrary sorted segments into Midgard reserves via a single atomic transaction (\cref{fig:tx-absorb-deposit}):
 \begin{enumerate}
   \item Spends the deposit order utxo(s) and their segment predecessor(s), burning the retired deposit NFTs and stitching predecessor links.
-  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and the settlement utxo(s) containing each deposit's counted-MPF membership proof in \code{deposits\_root}.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time} for every retired deposit, with zero per-deposit Merkle proofs).
   \item Produces one consolidated datumless, scriptless output at \code{reserve\_addr} containing the exact sum of all retired deposits' net \code{original\_assets} (with any positive \code{structural\_lovelace} refunded to its recorded \code{structural\_refund\_key}).
 \end{enumerate}
 
@@ -465,7 +399,7 @@ Correctness is jointly enforced by these script redeemers:
 Retire 1..N confirmed withdrawal orders across arbitrary sorted segments in a single atomic transaction:
 \begin{enumerate}
   \item Spends the withdrawal order utxo(s) and their segment predecessor(s), burning the retired withdrawal NFTs and stitching predecessor links.
-  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and the settlement utxo(s) containing each withdrawal's counted-MPF membership proof in \code{withdrawals\_root}.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and supplies per-block \code{WithdrawalBlockWitness} MMR proofs into \code{ConfirmedState.mmr\_root} plus each withdrawal's MPF proof against that block's verified \code{phas\_root}.
   \item For each valid withdrawal (\code{DirectPayout}), produces a beneficiary output paying exact \code{l2\_value} to \code{(l1\_address, l1\_datum)} with no reference script.
   \item For each invalid withdrawal (\code{RefundInvalid}), produces a refund output paying exact \code{original\_assets} to \code{(refund\_address, refund\_datum)} with no reference script.
   \item When total reserve deficit across valid items is non-zero, spends 1..K datumless, scriptless reserve utxos via \code{reserve\_observer} (\code{DirectWithdrawal}), returning all remaining reserve liquidity to datumless, scriptless reserve output(s) at \code{reserve\_addr}.

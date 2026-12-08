@@ -177,6 +177,7 @@ export class MgNodeProjectionStore {
     });
     this.queries.setCachedAnchor(anchor);
     this.queries.setCachedTip(anchor);
+    this.queries.invalidateMergedMmrCache();
   }
 
   applyBlock(block: ReplicaAppliedBlock): void {
@@ -185,6 +186,10 @@ export class MgNodeProjectionStore {
     const utxosRootBuf = Buffer.from(block.header.utxosRoot, "hex");
     const depositsRootBuf = Buffer.from(block.header.depositsRoot, "hex");
     const withdrawalsRootBuf = Buffer.from(block.header.withdrawalsRoot, "hex");
+    const forcedTransactionsRootBuf = Buffer.from(
+      block.header.forcedTransactionsRoot,
+      "hex",
+    );
     const endTimeMs = Number(block.header.endTime);
     const producedRows: LiveUtxoRow[] = [];
     const producedOutRefs: Buffer[] = [];
@@ -240,6 +245,7 @@ export class MgNodeProjectionStore {
         utxosRootBuf,
         depositsRootBuf,
         withdrawalsRootBuf,
+        forcedTransactionsRootBuf,
         Number(block.header.startTime),
         endTimeMs,
         block.blockTimeMs,
@@ -333,6 +339,9 @@ export class MgNodeProjectionStore {
     });
     if (newAnchor !== undefined) this.queries.setCachedAnchor(newAnchor);
     if (newTip !== undefined) this.queries.setCachedTip(newTip);
+    if (HEAD_LEVEL_RANK[block.headLevel] >= 2) {
+      this.queries.invalidateMergedMmrCache();
+    }
   }
 
   applyRollback(event: ReplicaRollbackEvent): void {
@@ -380,21 +389,21 @@ export class MgNodeProjectionStore {
       this.setTipMeta(newTip);
     });
     if (newTip !== undefined) this.queries.setCachedTip(newTip);
+    this.queries.invalidateMergedMmrCache();
   }
 
   applyHeadLevelChanges(changes: readonly ReplicaHeadLevelChange[]): void {
     if (changes.length === 0) return;
     let updatedTip: ProjectionTip | undefined;
+    let mergedChanged = false;
     this.inTransaction(() => {
       let maxFinalSeq = 0;
       const currentTip = this.tip();
       for (const change of changes) {
         const hashBuf = Buffer.from(change.headerHash, "hex");
-        this.stmts.updateBlockHead.run(
-          change.headLevel,
-          HEAD_LEVEL_RANK[change.headLevel],
-          hashBuf,
-        );
+        const rank = HEAD_LEVEL_RANK[change.headLevel];
+        if (rank >= 2) mergedChanged = true;
+        this.stmts.updateBlockHead.run(change.headLevel, rank, hashBuf);
         if (change.headLevel === "final") {
           const row = this.stmts.selectBlockSeq.get(hashBuf) as
             | { seq: number }
@@ -414,6 +423,7 @@ export class MgNodeProjectionStore {
       if (maxFinalSeq > 0) this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
     });
     if (updatedTip !== undefined) this.queries.setCachedTip(updatedTip);
+    if (mergedChanged) this.queries.invalidateMergedMmrCache();
   }
 
   tip = () => this.queries.tip();
@@ -443,12 +453,12 @@ export class MgNodeProjectionStore {
   ) => this.queries.queryTxStatuses(txIds, minHeadLevel);
   queryDepositProjection = (eventId: Buffer) =>
     this.queries.queryDepositProjection(eventId);
-  queryBlockDepositEntries = (headerHash: Buffer) =>
-    this.queries.queryBlockDepositEntries(headerHash);
   queryWithdrawalProjection = (eventId: Buffer) =>
     this.queries.queryWithdrawalProjection(eventId);
   queryBlockWithdrawalEntries = (headerHash: Buffer) =>
     this.queries.queryBlockWithdrawalEntries(headerHash);
+  queryMergedEventBlockProof = (headerHashHex: string) =>
+    this.queries.queryMergedEventBlockProof(headerHashHex);
   queryAddressHistory = (
     input: Parameters<MgNodeProjectionQueries["queryAddressHistory"]>[0],
   ) => this.queries.queryAddressHistory(input);

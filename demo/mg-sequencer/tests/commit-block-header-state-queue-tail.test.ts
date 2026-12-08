@@ -111,6 +111,8 @@ const rootLinkingTo = (next: string): UTxO => ({
       startTime: 0n,
       endTime: 0n,
       protocolVersion: 1n,
+      eventBlocksCount: 0n,
+      mmrRoot: "00".repeat(32),
     }) as SDK.LinkedListNodeView["data"],
   }),
 });

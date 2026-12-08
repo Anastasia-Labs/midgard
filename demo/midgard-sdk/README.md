@@ -80,7 +80,7 @@ ordinary emulator fixtures:
   reward registration loader. Its JSON adapter retains the nonempty-code check. Parsing preserves
   schema references even when its input was already normalized.
 - `src/protocol-contracts.ts` owns operator directory, scheduler, DA governor,
-  DA verifier, availability challenge, settlement, reserve, payout, catalogue,
+  DA verifier, availability challenge, reserve, catalogue,
   computation-thread, and fraud-proof token recipes. User-event and state-queue
   builders remain in their dedicated modules.
 - `src/fraud-proof/contracts/families` owns each fault-proof chain's parameter

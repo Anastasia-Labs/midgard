@@ -130,7 +130,6 @@ export const makeAlwaysSucceedsContracts = (
     fieldPreimageCertificate: fieldPreimageCertificateV1,
     fieldGrammarCertificate: fieldPreimageCertificateV1,
     scriptDecode,
-    settlement: alwaysAuthenticated(blueprint, "settlement"),
     reserve,
     fraudProofContracts,
     fraudProofs,
