@@ -13,7 +13,6 @@ use env
 use midgard/availability_challenge as availability
 use midgard/common/mmr.{MmrAppendWitness}
 use midgard/common/utils
-use midgard/common/value_data
 use midgard/correction_lock
 use midgard/da_verifier
 use midgard/fee_accounts
@@ -267,7 +266,7 @@ fn merge_to_confirmed_state(
             fee_account_input_index,
             fee_account_redeemer_index,
           } -> {
-            let fee_in = value_data.at_8x(inputs, fee_account_input_index)
+            expect Some(fee_in) = inputs |> list.at(fee_account_input_index)
             expect
               quantity_of(
                 fee_in.output.value,

@@ -314,6 +314,7 @@ export const decodeTransactions = async ({
       valueBytes,
       fullTransactionCbor,
       validity: full.validity,
+      fee: full.body.fee,
       spendInputsPreimage: Buffer.from(full.body.spendInputsPreimageCbor),
       outputsPreimage: Buffer.from(full.body.outputsPreimageCbor),
     });

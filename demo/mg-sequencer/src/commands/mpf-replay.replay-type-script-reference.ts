@@ -106,7 +106,7 @@ export const decodeSourceEvents = (
       SDK.EventKeySchema as never,
     ) as SDK.EventKey,
     ledgerOps: event.ledgerOps.map(decodeOp),
-    fee: 0n,
+    fee: event.fee === undefined ? 0n : BigInt(event.fee),
   }));
 
 export const verifyIndependentFinalProofs = (

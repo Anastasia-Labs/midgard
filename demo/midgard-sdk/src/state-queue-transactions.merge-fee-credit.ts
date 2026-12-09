@@ -1,7 +1,6 @@
 import {
   type BuildTxWithRedeemer,
   Data,
-  type LucidEvolution,
   type RedeemerContext,
   toUnit,
   type TxBuilder,
@@ -18,7 +17,6 @@ import {
   feeAccountUnit,
   isValidFeeAccountInsertAnchor,
   type MergeFeeCreditPlan,
-  preserveOrRaiseFeeAccountLovelace,
   requireOperatorFeeAccountNode,
 } from "./fee-accounts.js";
 import { type FeeCreditApproach, StateQueueError } from "./state-queue.js";
@@ -30,7 +28,7 @@ import {
   requireSpendRedeemerIndex,
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
-import { outputDatumCborMatches } from "./tx-output-utils.js";
+import { outputMatchesElement } from "./tx-output-utils.js";
 
 export type MergeFeeCreditWiring = {
   readonly applyToTx: (tx: TxBuilder) => TxBuilder;
@@ -39,7 +37,6 @@ export type MergeFeeCreditWiring = {
 };
 
 export const prepareMergeFeeCreditProgram = ({
-  lucid,
   contracts,
   stateQueuePolicyId,
   operatorVkey,
@@ -48,7 +45,6 @@ export const prepareMergeFeeCreditProgram = ({
   feeAccountsSpendingRefScript,
   feeAccountsMintingRefScript,
 }: {
-  readonly lucid: LucidEvolution;
   readonly contracts: Pick<MidgardValidators, "feeAccounts">;
   readonly stateQueuePolicyId: string;
   readonly operatorVkey: string;
@@ -110,22 +106,18 @@ export const prepareMergeFeeCreditProgram = ({
         node.datum.next,
         updatedAccrued,
       );
-      const continuedLovelace = preserveOrRaiseFeeAccountLovelace(
-        lucid,
-        feeAccountsAddress,
-        unit,
-        updatedDatumCbor,
-        node.utxo.assets.lovelace,
-      );
 
       const creditSpendRedeemer: BuildTxWithRedeemer = (ctx) => {
         requireOwnSpendPurpose(ctx, node.utxo, "fee-accounts CreditFees spend");
         const feeAccountOutputIndex = requireUniqueOutputIndex(
           ctx.outputs,
           (output) =>
-            output.address === feeAccountsAddress &&
-            outputDatumCborMatches(output, updatedDatumCbor) &&
-            (output.assets[unit] ?? 0n) === 1n,
+            outputMatchesElement({
+              output,
+              address: feeAccountsAddress,
+              datum: updatedDatumCbor,
+              unit,
+            }),
           "fee-accounts CreditFees continued output",
         );
         const stateQueueMintRedeemerIndex = requireMintRedeemerIndex(
@@ -156,7 +148,7 @@ export const prepareMergeFeeCreditProgram = ({
             .pay.ToContract(
               feeAccountsAddress,
               { kind: "inline", value: updatedDatumCbor },
-              { lovelace: continuedLovelace, [unit]: 1n },
+              { lovelace: node.utxo.assets.lovelace, [unit]: 1n },
             );
           if (feeAccountsSpendingRefScript === undefined) {
             nextTx = nextTx.attach.Script(contracts.feeAccounts.spendingScript);
@@ -203,13 +195,6 @@ export const prepareMergeFeeCreditProgram = ({
     anchor.datum.next,
     totalFees,
   );
-  const continuedAnchorLovelace = preserveOrRaiseFeeAccountLovelace(
-    lucid,
-    feeAccountsAddress,
-    anchorUnit,
-    continuedAnchorDatumCbor,
-    anchor.utxo.assets.lovelace,
-  );
 
   const createMintRedeemer: BuildTxWithRedeemer = (ctx) => {
     requireOwnMintPurpose(
@@ -220,17 +205,23 @@ export const prepareMergeFeeCreditProgram = ({
     const anchorOutputIndex = requireUniqueOutputIndex(
       ctx.outputs,
       (output) =>
-        output.address === feeAccountsAddress &&
-        outputDatumCborMatches(output, continuedAnchorDatumCbor) &&
-        (output.assets[anchorUnit] ?? 0n) === 1n,
+        outputMatchesElement({
+          output,
+          address: feeAccountsAddress,
+          datum: continuedAnchorDatumCbor,
+          unit: anchorUnit,
+        }),
       "fee-accounts CreateAndCredit continued anchor",
     );
     const insertedNodeOutputIndex = requireUniqueOutputIndex(
       ctx.outputs,
       (output) =>
-        output.address === feeAccountsAddress &&
-        outputDatumCborMatches(output, newNodeDatumCbor) &&
-        (output.assets[newNodeUnit] ?? 0n) === 1n,
+        outputMatchesElement({
+          output,
+          address: feeAccountsAddress,
+          datum: newNodeDatumCbor,
+          unit: newNodeUnit,
+        }),
       "fee-accounts CreateAndCredit inserted node",
     );
     const stateQueueMintRedeemerIndex = requireMintRedeemerIndex(
@@ -270,7 +261,7 @@ export const prepareMergeFeeCreditProgram = ({
         .pay.ToContract(
           feeAccountsAddress,
           { kind: "inline", value: continuedAnchorDatumCbor },
-          { lovelace: continuedAnchorLovelace, [anchorUnit]: 1n },
+          { lovelace: anchor.utxo.assets.lovelace, [anchorUnit]: 1n },
         )
         .pay.ToContract(
           feeAccountsAddress,

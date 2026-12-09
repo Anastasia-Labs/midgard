@@ -53,28 +53,44 @@ export const runOperatorFeeAccountTeardownPhase = ({
       };
     }
     const txHashes: string[] = [];
+    let claimedTxHash: string | undefined;
+    let closedTxHash: string | undefined;
     let blockedDetail: string | undefined;
-    if (ownAccrued > 0n) {
-      const claimRes = yield* claimOwnL2FeesProgram();
-      if (claimRes.status === "claimed") {
-        txHashes.push(claimRes.txHash);
-      } else if (claimRes.status === "skipped_insufficient_reserve_liquidity") {
-        blockedDetail = `Cannot claim ${ownAccrued.toString()} accrued lovelace: insufficient clean reserve liquidity`;
-      } else if (claimRes.status === "skipped_in_flight") {
-        blockedDetail = `Cannot claim ${ownAccrued.toString()} accrued lovelace: an own intent already holds the operator fee account`;
-      }
+    let liveAccrued = ownAccrued;
+    const claimRes = yield* claimOwnL2FeesProgram();
+    if (claimRes.status === "claimed") {
+      claimedTxHash = claimRes.txHash;
+      liveAccrued = BigInt(claimRes.claimedLovelace);
+      txHashes.push(claimRes.txHash);
+    } else if (claimRes.status === "skipped_insufficient_reserve_liquidity") {
+      liveAccrued = BigInt(claimRes.accruedLovelace);
+      blockedDetail = `Cannot claim ${claimRes.accruedLovelace} accrued lovelace: insufficient clean reserve liquidity`;
+    } else if (claimRes.status === "skipped_in_flight") {
+      liveAccrued = BigInt(claimRes.accruedLovelace);
+      blockedDetail = `Cannot claim ${claimRes.accruedLovelace} accrued lovelace: an own intent already holds the operator fee account`;
     }
     if (blockedDetail === undefined) {
       const closeRes = yield* closeOwnEmptyFeeAccountProgram();
       if (closeRes.status === "closed") {
+        closedTxHash = closeRes.txHash;
         txHashes.push(closeRes.txHash);
       } else if (closeRes.status === "skipped_nonzero_accrued_fees") {
+        liveAccrued = BigInt(closeRes.accruedLovelace);
         blockedDetail = `Fee account still reports ${closeRes.accruedLovelace} accrued lovelace after claim; re-run teardown once visible on-chain`;
       } else if (closeRes.status === "skipped_in_flight") {
         blockedDetail =
           "Cannot close operator fee account while an own intent already holds the node or its anchor";
       }
     }
+    const detail =
+      blockedDetail ??
+      (claimedTxHash !== undefined && closedTxHash !== undefined
+        ? "Claimed accrued L2 fees and closed operator fee account in 2 tx(s)"
+        : closedTxHash !== undefined
+          ? "Closed empty operator fee account in 1 tx"
+          : claimedTxHash !== undefined
+            ? "Claimed accrued L2 fees in 1 tx (operator fee account already absent)"
+            : "Operator fee account is already absent on-chain");
     return {
       phase: "3b.operator-fee-account",
       status:
@@ -83,10 +99,11 @@ export const runOperatorFeeAccountTeardownPhase = ({
           : txHashes.length > 0
             ? "executed"
             : "skipped",
-      lovelace: totalReclaimable,
-      detail:
-        blockedDetail ??
-        `Claimed accrued L2 fees and closed operator fee account in ${txHashes.length.toString()} tx(s)`,
+      lovelace:
+        blockedDetail === undefined && txHashes.length === 0
+          ? "0"
+          : (liveAccrued + ownNodeMinAda).toString(),
+      detail,
       ...(txHashes.length > 0 ? { txHashes } : {}),
     };
   });

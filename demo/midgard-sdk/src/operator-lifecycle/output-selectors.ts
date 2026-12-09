@@ -5,28 +5,9 @@
  * outputs, so each output it produces needs a selector precise enough to match
  * exactly one of them: address, inline datum CBOR, and the list NFT together.
  */
-import type { Assets, TxOutput } from "@lucid-evolution/lucid";
+import type { Assets } from "@lucid-evolution/lucid";
 
-import { outputDatumCborMatches } from "../tx-output-utils.js";
-
-/**
- * Whether an output is the linked-list element carrying `unit` at `address`
- * with the inline datum `datum`.
- */
-export const outputMatchesElement = ({
-  output,
-  address,
-  datum,
-  unit,
-}: {
-  readonly output: TxOutput;
-  readonly address: string;
-  readonly datum: string;
-  readonly unit: string;
-}): boolean =>
-  output.address === address &&
-  outputDatumCborMatches(output, datum) &&
-  (output.assets[unit] ?? 0n) === 1n;
+export { outputMatchesElement } from "../tx-output-utils.js";
 
 /**
  * Returns the single NFT unit of `policyId` held in `assets`, failing loudly

@@ -18,6 +18,7 @@ export type MpfReplayCorpusBlock = {
     readonly phase: SDK.TransitionPhase;
     readonly eventKeyCbor: string;
     readonly ledgerOps: readonly CorpusLedgerOp[];
+    readonly fee?: string;
   }[];
   readonly transactionOps: readonly CorpusHexEntry[];
   readonly deposits: readonly CorpusHexEntry[];

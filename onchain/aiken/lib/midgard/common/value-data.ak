@@ -354,24 +354,6 @@ fn non_ada_pairs(val_data: Data) -> Pairs<Data, Data> {
   }
 }
 
-fn has_policy_token_go(pairs: Pairs<Data, Data>, policy_b_data: Data) -> Bool {
-  when pairs is {
-    [] -> False
-    [p, ..rest] ->
-      if builtin.equals_data(builtin.fst_pair(p), policy_b_data) {
-        True
-      } else {
-        has_policy_token_go(rest, policy_b_data)
-      }
-  }
-}
-
-/// Checks that `val_data` carries at least one non-ADA token under
-/// `policy_b_data` (encoded as `BData(policy_id)`).
-pub fn has_policy_token(val_data: Data, policy_b_data: Data) -> Bool {
-  has_policy_token_go(non_ada_pairs(val_data), policy_b_data)
-}
-
 /// Checks that `val_data` holds exactly one non-ADA token `(policy, asset, 1)`.
 fn has_sole_non_ada_singleton(
   val_data: Data,
@@ -549,6 +531,12 @@ test data_tag_assumptions_match_aiken_types() {
   let d_cred: Data = Script(#"aa")
   let d_addr: Data = address.from_script(#"aa")
   let d_withdraw: Data = Withdraw(Script(#"aa"))
+  let outref = transaction.OutputReference {
+    transaction_id: #"aa",
+    output_index: 0,
+  }
+  let outref_data: Data = outref
+  let d_spend: Data = transaction.Spend(outref)
   and {
     builtin.equals_data(none_ref_data, d_none),
     builtin.equals_data(no_datum_data, d_nodatum),
@@ -561,5 +549,6 @@ test data_tag_assumptions_match_aiken_types() {
       builtin.constr_data(2, [script_credential_data(builtin.b_data(#"aa"))]),
       d_withdraw,
     ),
+    builtin.equals_data(builtin.constr_data(1, [outref_data]), d_spend),
   }
 }

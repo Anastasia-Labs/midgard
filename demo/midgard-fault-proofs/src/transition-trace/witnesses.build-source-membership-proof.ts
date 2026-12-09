@@ -298,13 +298,10 @@ export const leafKeyMembershipProof = async <K, V>({
   value: entry.valueBytes.toString("hex"),
 });
 
-export const buildRawL2TransactionSourceMembershipProof = async ({
-  reconstruction,
-  txId,
-}: {
-  readonly reconstruction: TransitionTraceReconstruction;
-  readonly txId: string;
-}): Promise<SDK.RawRootMembershipProof> => {
+const requireTransactionEntry = (
+  reconstruction: TransitionTraceReconstruction,
+  txId: string,
+) => {
   const normalized = txId.toLowerCase();
   const entry = reconstruction.transactions.find(
     (item) => item.txId === normalized,
@@ -315,6 +312,17 @@ export const buildRawL2TransactionSourceMembershipProof = async ({
       `Cannot build L2 transaction source membership proof: tx_id ${txId} is absent.`,
     );
   }
+  return entry;
+};
+
+export const buildRawL2TransactionSourceMembershipProof = async ({
+  reconstruction,
+  txId,
+}: {
+  readonly reconstruction: TransitionTraceReconstruction;
+  readonly txId: string;
+}): Promise<SDK.RawRootMembershipProof> => {
+  const entry = requireTransactionEntry(reconstruction, txId);
   return {
     domain: reconstruction.rootData.transactions.domain,
     root: reconstruction.rootData.transactions.root,
@@ -322,6 +330,29 @@ export const buildRawL2TransactionSourceMembershipProof = async ({
     count: reconstruction.rootData.transactions.count,
     key: entry.txId,
     value: entry.valueBytes.toString("hex"),
+    proof: await keyValuePhasProof(
+      countedPhasView(reconstruction.rootData.transactions),
+      entry.keyBytes,
+      entry.valueBytes,
+    ),
+  };
+};
+
+export const buildTypedL2TransactionSourceMembershipProof = async ({
+  reconstruction,
+  txId,
+}: {
+  readonly reconstruction: TransitionTraceReconstruction;
+  readonly txId: string;
+}): Promise<SDK.RootMembershipProof<string, SDK.L2TransactionSource>> => {
+  const entry = requireTransactionEntry(reconstruction, txId);
+  return {
+    domain: reconstruction.rootData.transactions.domain,
+    root: reconstruction.rootData.transactions.root,
+    phas_root: reconstruction.rootData.transactions.phasRoot,
+    count: reconstruction.rootData.transactions.count,
+    key: entry.txId,
+    value: entry.value,
     proof: await keyValuePhasProof(
       countedPhasView(reconstruction.rootData.transactions),
       entry.keyBytes,

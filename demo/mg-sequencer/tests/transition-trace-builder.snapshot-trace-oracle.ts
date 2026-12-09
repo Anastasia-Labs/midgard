@@ -153,10 +153,13 @@ const snapshotTraceOracle = ({
       ]),
     );
     const transitionTraceMembers: RetainedTransitionTraceMember[] = [];
+    let runningFees = 0n;
     for (const [index, sourceEvent] of sourceEvents.entries()) {
       const preUtxosRoot = yield* utxoRootFromMap(workingUtxos);
       applySnapshotLedgerOps(workingUtxos, sourceEvent.ledgerOps);
       const postUtxosRoot = yield* utxoRootFromMap(workingUtxos);
+      const preFeesCollected = runningFees;
+      runningFees += sourceEvent.fee;
       const value: SDK.TransitionStep = {
         schema_version: 1n,
         step_index: BigInt(index),
@@ -164,8 +167,8 @@ const snapshotTraceOracle = ({
         phase: sourceEvent.phase,
         pre_utxos_root: preUtxosRoot,
         post_utxos_root: postUtxosRoot,
-        pre_fees_collected: 0n,
-        post_fees_collected: 0n,
+        pre_fees_collected: preFeesCollected,
+        post_fees_collected: runningFees,
       };
       transitionTraceMembers.push({
         stepIndex: value.step_index,

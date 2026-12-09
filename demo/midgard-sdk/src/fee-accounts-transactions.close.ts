@@ -17,7 +17,6 @@ import {
   FeeAccountsMintRedeemer,
   FeeAccountsSpendRedeemer,
   feeAccountUnit,
-  preserveOrRaiseFeeAccountLovelace,
   requireOperatorFeeAccountNode,
 } from "./fee-accounts.js";
 import { completeTxWithLocalUPLCEvalProgram } from "./tx-completion.js";
@@ -25,7 +24,7 @@ import {
   requireOwnMintPurpose,
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
-import { outputDatumCborMatches } from "./tx-output-utils.js";
+import { outputMatchesElement } from "./tx-output-utils.js";
 
 export type CloseEmptyFeeAccountReferenceScripts = {
   readonly feeAccountsSpending?: UTxO;
@@ -98,13 +97,6 @@ export const buildCloseEmptyFeeAccountTxProgram = ({
       anchorNode,
       feeAccountNode.datum.next,
     );
-    const continuedAnchorLovelace = preserveOrRaiseFeeAccountLovelace(
-      lucid,
-      contracts.feeAccounts.spendingScriptAddress,
-      anchorUnit,
-      continuedAnchorDatumCbor,
-      anchorNode.utxo.assets.lovelace,
-    );
 
     const closeMintRedeemer: BuildTxWithRedeemer = (ctx) => {
       requireOwnMintPurpose(
@@ -115,9 +107,12 @@ export const buildCloseEmptyFeeAccountTxProgram = ({
       const anchorElementOutputIndex = requireUniqueOutputIndex(
         ctx.outputs,
         (output) =>
-          output.address === contracts.feeAccounts.spendingScriptAddress &&
-          outputDatumCborMatches(output, continuedAnchorDatumCbor) &&
-          (output.assets[anchorUnit] ?? 0n) === 1n,
+          outputMatchesElement({
+            output,
+            address: contracts.feeAccounts.spendingScriptAddress,
+            datum: continuedAnchorDatumCbor,
+            unit: anchorUnit,
+          }),
         "fee-accounts CloseEmptyAccount continued anchor",
       );
       return Data.to(
@@ -151,7 +146,7 @@ export const buildCloseEmptyFeeAccountTxProgram = ({
       .pay.ToContract(
         contracts.feeAccounts.spendingScriptAddress,
         { kind: "inline", value: continuedAnchorDatumCbor },
-        { lovelace: continuedAnchorLovelace, [anchorUnit]: 1n },
+        { lovelace: anchorNode.utxo.assets.lovelace, [anchorUnit]: 1n },
       )
       .mintAssets({ [removedUnit]: -1n }, closeMintRedeemer)
       .addSignerKey(operator);

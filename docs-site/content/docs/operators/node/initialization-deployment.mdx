@@ -64,8 +64,9 @@ before the node first runs pass `--l1 kupmios|blockfrost`.
 <Step>
 ### Initialize protocol state
 
-`init` initializes the hub oracle, the state queue, the registered, active, and retired
-operator lists, and the scheduler roots on L1.
+`init` initializes the hub oracle, the state queue, the operator L2 fee-accounts
+list root (`fee_accounts`), the registered, active, and retired operator lists,
+and the scheduler roots on L1.
 
 The same atomic transaction creates the pooled DA bond and funds it with the pool floor
 plus one DA bond (`da_bond_pool_floor_lovelace + da_bond_lovelace` from the deployment

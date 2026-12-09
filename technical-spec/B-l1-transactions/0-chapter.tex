@@ -422,7 +422,7 @@ Permissionlessly compact fragmented reserve utxos ($1 \le M < N$) or split an ov
 Correctness is jointly enforced by \code{ConsolidateReserve} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and \code{reserve.spend} (\cref{h:reserve-spending-validator}).
 
 \paragraph{Claim operator L2 fees and close empty fee account.}
-An operator sweeps 100\% of their accrued L2 transaction fees (`accrued\_lovelace > 0`) from L1 \code{reserve\_addr} via \code{reserve\_observer / ClaimL2Fees} paired with \code{fee\_accounts.spend / ClaimFees} (operator-signed, zero minting, preserving 100\% of native tokens, resetting \code{accrued\_lovelace -> 0}), and may subsequently burn their zero-balance fee-account node NFT via \code{fee\_accounts.mint / CloseEmptyAccount} to reclaim its min-ADA.
+An operator sweeps 100\% of their accrued L2 transaction fees (\code{accrued\_lovelace > 0}) from L1 \code{reserve\_addr} via \code{reserve\_observer / ClaimL2Fees} paired with \code{fee\_accounts.spend / ClaimFees} (operator-signed, zero minting, preserving 100\% of native tokens, resetting \code{accrued\_lovelace -> 0}), and may subsequently burn their zero-balance fee-account node NFT via \code{fee\_accounts.mint / CloseEmptyAccount} to reclaim its min-ADA.
 
 \section{Fraud proofs}%
 \label{h:midgard-l1-tx-fraud-proofs}%

@@ -124,6 +124,7 @@ const fixture = async (
         key,
         value,
         fullTransactionCbor,
+        fee: original.body.fee,
         keyBytes: SDKFraudProof.encodeProofThreadForcedSourceKey(key),
         valueBytes: Buffer.from(
           Data.to<SDK.ForcedInclusionTxV1>(

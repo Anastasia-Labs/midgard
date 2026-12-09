@@ -21,8 +21,8 @@ It is responsible for:
 - maintaining LevelDB-backed Merkle Patricia Forestry state for ledger and
   transaction roots,
 - running background fibers that monitor mempool state, commit blocks, confirm
-  block commitments, merge confirmed state, fetch deposit UTxOs, and sweep old
-  retention data.
+  block commitments, merge confirmed state, settle L1 deposits and withdrawals,
+  claim accrued L2 operator fees, and sweep old retention data.
 
 ## Runtime Layout
 

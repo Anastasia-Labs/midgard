@@ -1,6 +1,5 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
-  calculateMinLovelaceFromUTxO,
   Data,
   fromText,
   type LucidEvolution,
@@ -312,29 +311,3 @@ export const encodeContinuedFeeAccountElementDatum = (
     ...node.datum,
     next,
   });
-
-/**
- * Returns at least `inputLovelace` (satisfying `lovelace_change >= 0` on
- * continued linked-list elements) and raises to the live min-UTxO floor when a
- * datum grows (e.g. `link: None -> Some(28B)` or larger `accrued_lovelace`).
- */
-export const preserveOrRaiseFeeAccountLovelace = (
-  lucid: LucidEvolution,
-  address: string,
-  unit: string,
-  inlineDatum: string,
-  inputLovelace: bigint,
-): bigint => {
-  const coinsPerUtxoByte = lucid.config().protocolParameters?.coinsPerUtxoByte;
-  if (coinsPerUtxoByte === undefined || coinsPerUtxoByte <= 0n) {
-    return inputLovelace;
-  }
-  const requiredMin = calculateMinLovelaceFromUTxO(coinsPerUtxoByte, {
-    address,
-    assets: { [unit]: 1n },
-    txHash: "00".repeat(32),
-    outputIndex: 0,
-    datum: inlineDatum,
-  });
-  return requiredMin > inputLovelace ? requiredMin : inputLovelace;
-};

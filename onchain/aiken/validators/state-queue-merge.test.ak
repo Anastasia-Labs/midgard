@@ -812,6 +812,24 @@ test merge_rejects_create_and_credit_operator_mismatch() fail {
   )
 }
 
+test merge_rejects_create_and_credit_wrong_mint_redeemer_constructor() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let wrong_redeemer: Data = fee_accounts.CloseEmptyAccount {
+    anchor_element_input_outref: merge_out_ref(0),
+    anchor_element_output_index: 1,
+  }
+  run_fee_merge(
+    header,
+    [],
+    [Pair(Mint(merge_fee_accounts_policy), wrong_redeemer)],
+    Some(
+      state_queue.CreateAndCreditFeeAccount {
+        fee_accounts_mint_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
 test merge_rejects_credit_existing_wrong_operator_nft() fail {
   let header = fee_bearing_l2_header(2_500_000)
   let fee_in = fee_account_input(other_vkey)

@@ -227,6 +227,66 @@ fn extract_withdrawal_funds_indices_data(
 
 /// Reserve spending validator: requires `NoDatum` and delegates unconditionally
 /// to the withdraw-zero `reserve_observer` rewarding script.
+/// Shared hot-path helper collecting all `reserve_addr` inputs (`in_count >= 1`)
+/// and the distinct `reserve_output_indices` outputs (checked disjoint from
+/// `initial_mask` with `initial_mask_bits` already set).
+fn collect_reserve_io(
+  inputs: List<Input>,
+  outputs: List<Output>,
+  reserve_addr_data: Data,
+  reserve_output_indices: List<Int>,
+  initial_mask: ByteArray,
+  initial_mask_bits: Int,
+) -> (
+  Int,
+  Int,
+  Pairs<Data, Data>,
+  Data,
+  Int,
+  Int,
+  Pairs<Data, Data>,
+  Data,
+  Data,
+) {
+  let reserve_pay_cred_data = builtin.head_list(
+    builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
+  )
+  let (in_count, in_ada, in_tokens, first_in_val_data) = collect_reserve_inputs_go(
+    inputs,
+    reserve_pay_cred_data,
+    0,
+    0,
+    [],
+    value_data.no_datum_data,
+  )
+  expect in_count >= 1
+  // Check uniqueness and mutual disjointness BEFORE `drop_8x` so negative or
+  // out-of-range indices fail immediately in `write_bits`.
+  let mask = builtin.write_bits(initial_mask, reserve_output_indices, True)
+  let (out_count, out_ada, out_tokens, out0_val_data, out1_val_data) = collect_reserve_outputs_go(
+    reserve_output_indices,
+    outputs,
+    reserve_addr_data,
+    0,
+    0,
+    [],
+    value_data.no_datum_data,
+    value_data.no_datum_data,
+  )
+  expect builtin.count_set_bits(mask) == initial_mask_bits + out_count
+  (
+    in_count,
+    in_ada,
+    in_tokens,
+    first_in_val_data,
+    out_count,
+    out_ada,
+    out_tokens,
+    out0_val_data,
+    out1_val_data,
+  )
+}
+
 validator spend(reserve_observer: ScriptHash) {
   spend(
     datum: Option<Data>,
@@ -312,33 +372,27 @@ validator withdraw(
           0,
           [],
         )
-        let reserve_pay_cred_data = builtin.head_list(
-          builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
-        )
-        let (in_count, in_ada, in_tokens, _) = collect_reserve_inputs_go(
-          inputs,
-          reserve_pay_cred_data,
-          0,
-          0,
-          [],
-          value_data.no_datum_data,
-        )
-        expect in_count >= 1
-        // Check uniqueness and mutual disjointness BEFORE `drop_8x` so negative
-        // or out-of-range indices fail immediately in `write_bits`.
         let mask1 = builtin.write_bits(utils.zero_mask_40, payout_indices, True)
-        let mask2 = builtin.write_bits(mask1, reserve_output_indices, True)
-        let (out_count, out_ada, out_tokens, _, _) = collect_reserve_outputs_go(
-          reserve_output_indices,
+        let
+            (
+              in_count,
+              in_ada,
+              in_tokens,
+              _,
+              out_count,
+              out_ada,
+              out_tokens,
+              _,
+              _,
+            )
+          = collect_reserve_io(
+          inputs,
           outputs,
           reserve_addr_data,
-          0,
-          0,
-          [],
-          value_data.no_datum_data,
-          value_data.no_datum_data,
+          reserve_output_indices,
+          mask1,
+          payout_count,
         )
-        expect builtin.count_set_bits(mask2) == payout_count + out_count
         expect out_count <= in_count
         let deficit_data: Data = authorized_deficit
         let (def_ada, def_tokens) = value_data.split_ada_and_tokens(
@@ -361,34 +415,26 @@ validator withdraw(
           hub_ref_input_index,
         )
         let reserve_addr_data = builtin.head_list(value_data.drop_8x(hf, 20))
-        let reserve_pay_cred_data = builtin.head_list(
-          builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
-        )
-        let (in_count, in_ada, in_tokens, first_in_val_data) = collect_reserve_inputs_go(
+        let
+            (
+              in_count,
+              in_ada,
+              in_tokens,
+              first_in_val_data,
+              out_count,
+              out_ada,
+              out_tokens,
+              out0_val_data,
+              out1_val_data,
+            )
+          = collect_reserve_io(
           inputs,
-          reserve_pay_cred_data,
-          0,
-          0,
-          [],
-          value_data.no_datum_data,
-        )
-        expect in_count >= 1
-        let mask = builtin.write_bits(
-          utils.zero_mask_40,
-          reserve_output_indices,
-          True,
-        )
-        let (out_count, out_ada, out_tokens, out0_val_data, out1_val_data) = collect_reserve_outputs_go(
-          reserve_output_indices,
           outputs,
           reserve_addr_data,
+          reserve_output_indices,
+          utils.zero_mask_40,
           0,
-          0,
-          [],
-          value_data.no_datum_data,
-          value_data.no_datum_data,
         )
-        expect builtin.count_set_bits(mask) == out_count
         let valid_shape = if out_count >= 1 && out_count < in_count {
           True
         } else if in_count == 1 && out_count == 2 {
@@ -423,7 +469,6 @@ validator withdraw(
         reserve_output_indices,
       } -> {
         expect builtin.un_map_data(mint_data) == []
-        expect authorized_fee_lovelace > 0
         let hf = value_data.hub_oracle_fields(
           reference_inputs,
           hub_oracle,
@@ -441,49 +486,53 @@ validator withdraw(
         )
         let fee_account_val_data: Data = fee_account_input.output.value
         // Every `fee_accounts` NFT is pinned to `fee_accounts.spend`, so
-        // checking policy membership + `ClaimFees` redeemer forces
-        // `fee_accounts.spend / ClaimFees` to execute on `fee_account_input`
-        // (which authenticates the non-root operator node, verifies signature,
-        // binds `fee_account_input_index` + `authorized_fee_lovelace`, and
-        // zeroes `accrued_lovelace`).
+        // checking policy membership + `Spend(outref)` redeemer tag 2
+        // (`fee_accounts.ClaimFees`) forces `fee_accounts.spend / ClaimFees` to
+        // execute on `fee_account_input` (which authenticates the non-root
+        // operator node, verifies signature, binds `fee_account_input_index` +
+        // `authorized_fee_lovelace == old_accrued > 0`, and zeroes
+        // `accrued_lovelace`).
         expect
-          value_data.has_policy_token(
+          value_data.has_any_policy_token(
             fee_account_val_data,
             fee_accounts_policy_b_data,
           )
-        expect fee_accounts.ClaimFees { .. }: fee_accounts.SpendRedeemer = redeemers
-          |> utils.get_redeemer_at(
-              expected_purpose: tx.Spend(fee_account_input.output_reference),
-              redeemer_index: fee_account_redeemer_index,
+        let redeemers_data: Data = redeemers
+        let redeemer_pair = value_data.at_8x(
+          builtin.un_map_data(redeemers_data),
+          fee_account_redeemer_index,
+        )
+        let fee_outref_data: Data = fee_account_input.output_reference
+        // `ScriptPurpose.Spend` = Constr tag 1; `fee_accounts.ClaimFees` = Constr tag 2.
+        expect
+          builtin.equals_data(
+            builtin.fst_pair(redeemer_pair),
+            builtin.constr_data(1, [fee_outref_data]),
+          )
+        expect
+          builtin.fst_pair(
+            builtin.un_constr_data(builtin.snd_pair(redeemer_pair)),
+          ) == 2
+        let
+            (
+              in_count,
+              in_ada,
+              in_tokens,
+              _,
+              out_count,
+              out_ada,
+              out_tokens,
+              _,
+              _,
             )
-        let reserve_pay_cred_data = builtin.head_list(
-          builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
-        )
-        let (in_count, in_ada, in_tokens, _) = collect_reserve_inputs_go(
+          = collect_reserve_io(
           inputs,
-          reserve_pay_cred_data,
-          0,
-          0,
-          [],
-          value_data.no_datum_data,
-        )
-        expect in_count >= 1
-        let mask = builtin.write_bits(
-          utils.zero_mask_40,
-          reserve_output_indices,
-          True,
-        )
-        let (out_count, out_ada, out_tokens, _, _) = collect_reserve_outputs_go(
-          reserve_output_indices,
           outputs,
           reserve_addr_data,
+          reserve_output_indices,
+          utils.zero_mask_40,
           0,
-          0,
-          [],
-          value_data.no_datum_data,
-          value_data.no_datum_data,
         )
-        expect builtin.count_set_bits(mask) == out_count
         expect out_count <= in_count
         and {
           out_ada + authorized_fee_lovelace >= in_ada,
@@ -1657,26 +1706,27 @@ test claim_l2_fees_rejects_reserve_output_count_exceeding_input_count() fail {
   )
 }
 
-test claim_l2_fees_rejects_zero_authorized_fee() fail {
-  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
-  let tx = claim_l2_fees_tx(
-    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
-    [mk_reserve_output(assets.from_lovelace(20_000_000))],
-    fee_in.output_reference,
-  )
+test claim_l2_fees_rejects_zero_reserve_inputs() fail {
+  let fee_in = mk_fee_account_input(0, fee_operator_vkh)
+  let tx = claim_l2_fees_tx([fee_in], [], fee_in.output_reference)
   withdraw.withdraw(
     hub_policy,
     withdrawal_retire_hash,
     reserve.ClaimL2Fees {
       hub_ref_input_index: 0,
-      fee_account_input_index: 1,
+      fee_account_input_index: 0,
       fee_account_redeemer_index: 0,
-      authorized_fee_lovelace: 0,
-      reserve_output_indices: [0],
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [],
     },
     Script(reserve_observer_hash),
     tx,
   )
+}
+
+test claim_l2_fees_tag_assumption_matches_fee_accounts_spend_redeemer() {
+  let claim_data: Data = fee_accounts.ClaimFees { fee_account_output_index: 0 }
+  builtin.fst_pair(builtin.un_constr_data(claim_data)) == 2
 }
 
 test reserve_observer_publish_allows_register() {

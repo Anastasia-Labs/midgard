@@ -1,4 +1,5 @@
-import type { Assets, UTxO } from "@lucid-evolution/lucid";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import type { Assets, LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -14,7 +15,7 @@ import {
   resolveMergeFeeCreditPlan,
 } from "../src/fee-accounts.js";
 import {
-  DEFAULT_RESERVE_COINS_PER_UTXO_BYTE,
+  buildClaimL2FeesTxProgram,
   selectReserveInputsForL2FeeClaim,
 } from "../src/fee-accounts-transactions.js";
 import { encodeLinkedListNodeView } from "../src/linked-list.js";
@@ -25,6 +26,9 @@ import {
   sumUtxoAssets,
 } from "../src/reserve-payout/reserve-inputs.js";
 
+const RESERVE_COINS_PER_UTXO_BYTE = BigInt(
+  MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte,
+);
 const RESERVE_ADDR =
   "addr_test1wqag3rt979nep9g2wtdwu8mr4gz6m4kjdpp5zp705km8wys6t2kla";
 const OTHER_ADDR =
@@ -149,7 +153,7 @@ describe("selectReserveInputsForL2FeeClaim", () => {
       rawChange,
       selected!.length,
       RESERVE_ADDR,
-      DEFAULT_RESERVE_COINS_PER_UTXO_BYTE,
+      RESERVE_COINS_PER_UTXO_BYTE,
     );
     expect(partitioned.topUpLovelace).toBe(0n);
   });
@@ -191,7 +195,7 @@ describe("selectReserveInputsForL2FeeClaim", () => {
       rawChange,
       selected!.length,
       RESERVE_ADDR,
-      DEFAULT_RESERVE_COINS_PER_UTXO_BYTE,
+      RESERVE_COINS_PER_UTXO_BYTE,
     );
     expect(partitioned.topUpLovelace).toBe(0n);
     expect(partitioned.outputs.length).toBe(2);
@@ -227,6 +231,95 @@ describe("selectReserveInputsForL2FeeClaim", () => {
     expect(
       selectReserveInputsForL2FeeClaim(polluted, RESERVE_ADDR, 5_000_000n),
     ).toBeNull();
+  });
+
+  it("prefers pure-ADA UTxOs over larger multi-asset UTxOs so native tokens stay untouched", () => {
+    const tokenHeavy = makeReserveUtxo(0, {
+      lovelace: 10_000_000n,
+      ...manyTokens(1, 40),
+    });
+    const pureA = makeReserveUtxo(1, { lovelace: 6_000_000n });
+    const pureB = makeReserveUtxo(2, { lovelace: 6_000_000n });
+    const selected = selectReserveInputsForL2FeeClaim(
+      [tokenHeavy, pureA, pureB],
+      RESERVE_ADDR,
+      10_000_000n,
+      RESERVE_COINS_PER_UTXO_BYTE,
+      { maxInputs: 2 },
+    );
+    expect(selected).toEqual([pureA, pureB]);
+  });
+
+  it("picks an exact-drain pure-ADA UTxO in one input even when a slightly larger UTxO exists", () => {
+    const slightlyLarger = makeReserveUtxo(0, { lovelace: 5_500_000n });
+    const exact = makeReserveUtxo(1, { lovelace: 5_000_000n });
+    expect(
+      selectReserveInputsForL2FeeClaim(
+        [slightlyLarger, exact],
+        RESERVE_ADDR,
+        5_000_000n,
+      ),
+    ).toEqual([exact]);
+  });
+
+  it("ranks multi-asset fallback candidates by net withdrawable ADA surplus rather than raw lovelace", () => {
+    const lockedHeavy = makeReserveUtxo(0, {
+      lovelace: 10_000_000n,
+      ...manyTokens(1, 50),
+    });
+    const highSurplusA = makeReserveUtxo(1, {
+      lovelace: 7_000_000n,
+      [`${TOKEN_POLICY}01`]: 1n,
+    });
+    const highSurplusB = makeReserveUtxo(2, {
+      lovelace: 7_000_000n,
+      [`${TOKEN_POLICY}02`]: 1n,
+    });
+    const selected = selectReserveInputsForL2FeeClaim(
+      [lockedHeavy, highSurplusA, highSurplusB],
+      RESERVE_ADDR,
+      10_000_000n,
+      RESERVE_COINS_PER_UTXO_BYTE,
+      { maxInputs: 2 },
+    );
+    expect(selected).toEqual([highSurplusA, highSurplusB]);
+  });
+
+  it("returns null for non-positive claimedAmount", () => {
+    const u0 = makeReserveUtxo(0, { lovelace: 5_000_000n });
+    expect(selectReserveInputsForL2FeeClaim([u0], RESERVE_ADDR, 0n)).toBeNull();
+    expect(
+      selectReserveInputsForL2FeeClaim([u0], RESERVE_ADDR, -1n),
+    ).toBeNull();
+  });
+
+  it("refuses ClaimL2Fees when payoutAddress output would fall below Cardano min-UTxO", () => {
+    const operator = "33".repeat(28);
+    const dustNode = makeOperatorNode(operator, null, 500_000n, 1);
+    const fakeLucid = {
+      config: () => ({
+        network: "Custom",
+        protocolParameters: { coinsPerUtxoByte: RESERVE_COINS_PER_UTXO_BYTE },
+      }),
+    } as unknown as LucidEvolution;
+    const contracts = {
+      hubOracle: {} as never,
+      feeAccounts: {} as never,
+      reserve: { spendingScriptAddress: RESERVE_ADDR } as never,
+    };
+    expect(() =>
+      Effect.runSync(
+        buildClaimL2FeesTxProgram({
+          lucid: fakeLucid,
+          contracts,
+          operatorKeyHash: operator,
+          feeAccountNode: dustNode,
+          reserveInputs: [makeReserveUtxo(0, { lovelace: 5_000_000n })],
+          hubOracleRefInput: makeReserveUtxo(9, { lovelace: 2_000_000n }),
+          payoutAddress: OTHER_ADDR,
+        }),
+      ),
+    ).toThrow(/below Cardano min-UTxO for a dedicated payoutAddress/u);
   });
 });
 

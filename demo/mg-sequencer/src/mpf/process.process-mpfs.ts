@@ -1131,6 +1131,7 @@ export const processMpfs = (
               phase: event.phase,
               eventKeyCbor: encoded.toString("hex"),
               ledgerOps: event.ledgerOps.map(encodeOp),
+              fee: event.fee.toString(),
             })),
           ),
         ),

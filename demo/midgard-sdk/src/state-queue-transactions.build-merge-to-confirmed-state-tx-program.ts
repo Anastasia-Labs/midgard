@@ -290,7 +290,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
       ));
 
     const feeCreditWiring = yield* prepareMergeFeeCreditProgram({
-      lucid,
       contracts,
       stateQueuePolicyId: fetchConfig.stateQueuePolicyId,
       operatorVkey: blockHeader.operatorVkey,

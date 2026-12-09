@@ -17,6 +17,7 @@ use aiken/collection/list
 use aiken/crypto.{ScriptHash}
 use aiken_design_patterns/linked_list
 use aiken_design_patterns/linked_list/advanced as linked_list_advanced
+use cardano/address.{Address, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Mint, OutputReference, Transaction}
 use env
@@ -114,12 +115,11 @@ validator spend(
               ..
             }
           = self
-        let mint_data: Data = mint
-        expect builtin.un_map_data(mint_data) == []
 
         // 1. Authorized exclusively by `reserve_observer` `ClaimL2Fees` bound
-        //    to `fee_account_input_index` and `authorized_fee_lovelace` (and
-        //    `reserve.spend` enforces the zero withdrawal because `in_count >= 1`).
+        //    to `fee_account_input_index` and `authorized_fee_lovelace` (which
+        //    enforces empty `tx.mint` and `in_count >= 1`, forcing
+        //    `reserve.spend` to enforce the zero withdrawal).
         let reserve_cred_data = value_data.script_credential_data(
           builtin.b_data(reserve_observer_script_hash),
         )
@@ -193,7 +193,16 @@ validator mint(
           ) == 1,
           produced_element_output: root_output,
           tx_mint: mint,
-          root_validator: fn(_, _, root_data: Data) -> Bool {
+          root_validator: fn(root_address, _, root_data: Data) -> Bool {
+            // Enterprise script-address base case: by induction with
+            // `CreateAndCredit`'s `inserted_output.address == anchor_output.address`,
+            // every `fee_accounts` NFT stays pinned to an unstaked script address.
+            expect
+                Address {
+                  payment_credential: Script(_),
+                  stake_credential: None,
+                }
+              = root_address
             root_data == env.empty_data
           },
         )

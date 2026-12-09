@@ -7,8 +7,8 @@ import type { IntentJournal } from "../services/intent-journal.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
+  checkOwnL2FeeClaimReadinessProgram,
   claimOwnL2FeesProgram,
-  hasClaimableOwnL2FeesProgram,
 } from "../transactions/fee-accounts/claim-l2-fees.js";
 
 /**
@@ -32,10 +32,16 @@ export const l2FeeClaimFiber = (
     const globals = yield* Globals;
     const nodeConfig = yield* NodeConfig;
     const tick = Effect.gen(function* () {
-      const claimable = yield* hasClaimableOwnL2FeesProgram(
+      const readiness = yield* checkOwnL2FeeClaimReadinessProgram(
         nodeConfig.FEE_CLAIM_THRESHOLD_LOVELACE,
       );
-      if (!claimable) return;
+      if (readiness.status === "not_due") return;
+      if (readiness.status === "insufficient_reserve_liquidity") {
+        yield* Effect.logWarning(
+          `💰 Deferring L2 fee claim of ${readiness.accruedLovelace} lovelace: insufficient clean reserve liquidity.`,
+        );
+        return;
+      }
       yield* withL1ControlPlaneIfAvailable(
         globals,
         { scope: "l2_fee_claim" },

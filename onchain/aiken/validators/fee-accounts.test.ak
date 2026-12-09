@@ -119,6 +119,29 @@ test init_rejects_root_with_reference_script() fail {
   )
 }
 
+test init_rejects_staked_root_address() fail {
+  let staked_root = Output {
+    ..root_output(None),
+    address: address.Address {
+      payment_credential: Script(test_fee_policy),
+      stake_credential: Some(Inline(VerificationKey(op_a))),
+    },
+  }
+  let tx = Transaction {
+    ..placeholder,
+    outputs: [staked_root],
+    mint: from_asset(test_hub_policy, hub.asset_name, 1)
+      |> add(test_fee_policy, root_asset_name, 1),
+  }
+  fee_accounts_validator.mint.mint(
+    test_hub_policy,
+    test_sq_policy,
+    Init { output_index: 0 },
+    test_fee_policy,
+    tx,
+  )
+}
+
 test deinit_accepts_empty_root_burn_with_hub_burn() {
   let tx = Transaction {
     ..placeholder,
@@ -404,6 +427,89 @@ test credit_fees_rejects_reference_script_on_continued_output() fail {
   )
 }
 
+test credit_fees_rejects_wrong_output_accrued_amount() fail {
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: out_ref(0),
+        output: node_output(op_a, None, 10_000),
+      },
+    ],
+    outputs: [node_output(op_a, None, 17_501)],
+    redeemers: [
+      Pair(
+        Mint(test_sq_policy),
+        merge_redeemer(
+          Some(
+            state_queue.CreditExistingFeeAccount {
+              fee_account_input_index: 0,
+              fee_account_redeemer_index: 1,
+            },
+          ),
+        ),
+      ),
+    ],
+  }
+  fee_accounts_validator.spend.spend(
+    test_fee_policy,
+    test_sq_policy,
+    test_reserve_observer,
+    None,
+    CreditFees {
+      credited_amount: 7_500,
+      fee_account_output_index: 0,
+      state_queue_mint_redeemer_index: 0,
+    },
+    out_ref(0),
+    tx,
+  )
+}
+
+test credit_fees_rejects_lovelace_drain() fail {
+  let drained_out = Output {
+    ..node_output(op_a, None, 17_500),
+    value: from_lovelace(1_999_999)
+      |> add(test_fee_policy, node_asset(op_a), 1),
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: out_ref(0),
+        output: node_output(op_a, None, 10_000),
+      },
+    ],
+    outputs: [drained_out],
+    redeemers: [
+      Pair(
+        Mint(test_sq_policy),
+        merge_redeemer(
+          Some(
+            state_queue.CreditExistingFeeAccount {
+              fee_account_input_index: 0,
+              fee_account_redeemer_index: 1,
+            },
+          ),
+        ),
+      ),
+    ],
+  }
+  fee_accounts_validator.spend.spend(
+    test_fee_policy,
+    test_sq_policy,
+    test_reserve_observer,
+    None,
+    CreditFees {
+      credited_amount: 7_500,
+      fee_account_output_index: 0,
+      state_queue_mint_redeemer_index: 0,
+    },
+    out_ref(0),
+    tx,
+  )
+}
+
 test claim_fees_sweeps_accrued_to_zero_with_operator_sig_and_reserve_observer() {
   let claim_obs: Data = reserve.ClaimL2Fees {
     hub_ref_input_index: 0,
@@ -441,12 +547,12 @@ test claim_fees_sweeps_accrued_to_zero_with_operator_sig_and_reserve_observer() 
   )
 }
 
-test claim_fees_rejects_partial_claim_nonzero_remainder() fail {
+test claim_fees_rejects_authorized_amount_mismatch_on_zeroed_output() fail {
   let claim_obs: Data = reserve.ClaimL2Fees {
     hub_ref_input_index: 0,
     fee_account_input_index: 0,
     fee_account_redeemer_index: 1,
-    authorized_fee_lovelace: 10_000_000,
+    authorized_fee_lovelace: 25_000_001,
     reserve_output_indices: [1],
   }
   let tx = Transaction {
@@ -457,7 +563,75 @@ test claim_fees_rejects_partial_claim_nonzero_remainder() fail {
         output: node_output(op_a, None, 25_000_000),
       },
     ],
-    outputs: [node_output(op_a, None, 15_000_000)],
+    outputs: [node_output(op_a, None, 0)],
+    withdrawals: [Pair(Script(test_reserve_observer), 0)],
+    redeemers: [Pair(Withdraw(Script(test_reserve_observer)), claim_obs)],
+    extra_signatories: [op_a],
+  }
+  fee_accounts_validator.spend.spend(
+    test_fee_policy,
+    test_sq_policy,
+    test_reserve_observer,
+    None,
+    ClaimFees { fee_account_output_index: 0 },
+    out_ref(0),
+    tx,
+  )
+}
+
+test claim_fees_rejects_nonzero_output_balance_even_with_exact_authorized_fee() fail {
+  let claim_obs: Data = reserve.ClaimL2Fees {
+    hub_ref_input_index: 0,
+    fee_account_input_index: 0,
+    fee_account_redeemer_index: 1,
+    authorized_fee_lovelace: 25_000_000,
+    reserve_output_indices: [1],
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: out_ref(0),
+        output: node_output(op_a, None, 25_000_000),
+      },
+    ],
+    outputs: [node_output(op_a, None, 1)],
+    withdrawals: [Pair(Script(test_reserve_observer), 0)],
+    redeemers: [Pair(Withdraw(Script(test_reserve_observer)), claim_obs)],
+    extra_signatories: [op_a],
+  }
+  fee_accounts_validator.spend.spend(
+    test_fee_policy,
+    test_sq_policy,
+    test_reserve_observer,
+    None,
+    ClaimFees { fee_account_output_index: 0 },
+    out_ref(0),
+    tx,
+  )
+}
+
+test claim_fees_rejects_piggybacking_on_another_input_index() fail {
+  let claim_obs: Data = reserve.ClaimL2Fees {
+    hub_ref_input_index: 0,
+    fee_account_input_index: 1,
+    fee_account_redeemer_index: 1,
+    authorized_fee_lovelace: 25_000_000,
+    reserve_output_indices: [1],
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: out_ref(0),
+        output: node_output(op_a, None, 25_000_000),
+      },
+      Input {
+        output_reference: out_ref(1),
+        output: node_output(op_b, None, 25_000_000),
+      },
+    ],
+    outputs: [node_output(op_a, None, 0)],
     withdrawals: [Pair(Script(test_reserve_observer), 0)],
     redeemers: [Pair(Withdraw(Script(test_reserve_observer)), claim_obs)],
     extra_signatories: [op_a],
@@ -517,39 +691,6 @@ test claim_fees_rejects_root_node() fail {
     ..placeholder,
     inputs: [Input { output_reference: out_ref(0), output: root_output(None) }],
     outputs: [root_output(None)],
-    withdrawals: [Pair(Script(test_reserve_observer), 0)],
-    redeemers: [Pair(Withdraw(Script(test_reserve_observer)), claim_obs)],
-    extra_signatories: [op_a],
-  }
-  fee_accounts_validator.spend.spend(
-    test_fee_policy,
-    test_sq_policy,
-    test_reserve_observer,
-    None,
-    ClaimFees { fee_account_output_index: 0 },
-    out_ref(0),
-    tx,
-  )
-}
-
-test claim_fees_rejects_nonempty_mint() fail {
-  let claim_obs: Data = reserve.ClaimL2Fees {
-    hub_ref_input_index: 0,
-    fee_account_input_index: 0,
-    fee_account_redeemer_index: 1,
-    authorized_fee_lovelace: 25_000_000,
-    reserve_output_indices: [1],
-  }
-  let tx = Transaction {
-    ..placeholder,
-    inputs: [
-      Input {
-        output_reference: out_ref(0),
-        output: node_output(op_a, None, 25_000_000),
-      },
-    ],
-    outputs: [node_output(op_a, None, 0)],
-    mint: from_asset(test_sq_policy, "X", 1),
     withdrawals: [Pair(Script(test_reserve_observer), 0)],
     redeemers: [Pair(Withdraw(Script(test_reserve_observer)), claim_obs)],
     extra_signatories: [op_a],

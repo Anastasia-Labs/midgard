@@ -1,8 +1,3 @@
-import {
-  computeMidgardNativeTxId,
-  decodeMidgardForcedTxCompact,
-  decodeMidgardNativeTxCompact,
-} from "@al-ft/midgard-core/codec";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
@@ -14,8 +9,8 @@ import {
 import { type TransitionTraceReconstruction } from "./reconstruct.transition-trace-reconstruction.js";
 import {
   buildIndexedTraceProof,
-  buildRawL2TransactionSourceMembershipProof,
-  leafKeyMembershipProof,
+  buildTypedL2TransactionSourceMembershipProof,
+  membershipProof,
 } from "./witnesses.build-source-membership-proof.js";
 
 /**
@@ -59,31 +54,17 @@ export const detectStepFeeFaults = async (
       step.phase === "L2Transaction" &&
       source?.phase === "L2Transaction" &&
       "L2TransactionEventKey" in step.event_key &&
-      source.entry.txId === step.event_key.L2TransactionEventKey.tx_id
+      source.entry.txId === step.event_key.L2TransactionEventKey.tx_id &&
+      source.entry.validity === "TxIsValid"
     ) {
-      let expectedFee: bigint;
-      try {
-        const compact = decodeMidgardNativeTxCompact(
-          Buffer.from(source.entry.value.source.compact_cbor, "hex"),
-        );
-        if (
-          compact.validity !== "TxIsValid" ||
-          computeMidgardNativeTxId(compact).toString("hex") !==
-            source.entry.txId
-        ) {
-          continue;
-        }
-        expectedFee = compact.transactionBody.fee;
-      } catch {
-        continue;
-      }
+      const expectedFee = source.entry.fee;
       if (step.post_fees_collected !== step.pre_fees_collected + expectedFee) {
         const [trace_proof, source_membership] = await Promise.all([
           buildIndexedTraceProof({
             reconstruction,
             stepIndex: step.step_index,
           }),
-          buildRawL2TransactionSourceMembershipProof({
+          buildTypedL2TransactionSourceMembershipProof({
             reconstruction,
             txId: source.entry.txId,
           }),
@@ -112,28 +93,14 @@ export const detectStepFeeFaults = async (
       source.entry.value.verdict === "ForcedTxValid" &&
       "ForcedTransactionEventKey" in step.event_key
     ) {
-      let expectedFee: bigint;
-      try {
-        const compact = decodeMidgardForcedTxCompact(
-          Buffer.from(source.entry.value.submitted_source.compact_cbor, "hex"),
-        );
-        if (
-          computeMidgardNativeTxId(compact).toString("hex") !==
-          source.entry.value.tx_id
-        ) {
-          continue;
-        }
-        expectedFee = compact.transactionBody.fee;
-      } catch {
-        continue;
-      }
+      const expectedFee = source.entry.fee;
       if (step.post_fees_collected !== step.pre_fees_collected + expectedFee) {
         const [trace_proof, source_membership] = await Promise.all([
           buildIndexedTraceProof({
             reconstruction,
             stepIndex: step.step_index,
           }),
-          leafKeyMembershipProof({
+          membershipProof({
             root: reconstruction.rootData.forcedTransactions,
             entry: source.entry,
           }),

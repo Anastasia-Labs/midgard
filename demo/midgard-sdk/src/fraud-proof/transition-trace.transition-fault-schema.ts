@@ -6,6 +6,8 @@ import {
   type HeaderHash,
   HeaderHashSchema,
   HeaderSchema,
+  type L2TransactionSource,
+  L2TransactionSourceSchema,
 } from "../ledger-state.js";
 import {
   type OperatorVerdict,
@@ -23,9 +25,10 @@ import {
   ForcedTransactionSourceMembershipProofSchema,
   type IndexedTraceProof,
   type RawRootMembershipProof,
-  RawRootMembershipProofSchema,
   type RootCountProof,
   RootCountProofSchema,
+  type RootMembershipProof,
+  rootMembershipProofSchema,
   TransitionTraceMembershipProofSchema,
   type WithdrawalSourceMembershipProof,
   WithdrawalSourceMembershipProofSchema,
@@ -38,7 +41,6 @@ import {
   ForcedTransactionSourceNonMembershipProofSchema,
   InvalidOneStepTransitionWitnessSchema,
   L2TransactionSourceMembershipProof,
-  L2TransactionSourceMembershipProofSchema,
   LedgerDeleteWitness,
   LedgerInsertWitness,
   SourceMembershipMismatchWitness,
@@ -226,6 +228,11 @@ export const CountFaultWitness = asDataType<CountFaultWitness>(
   CountFaultWitnessSchema,
 );
 
+const TypedL2TransactionSourceMembershipProofSchema = rootMembershipProofSchema(
+  Data.Bytes(),
+  L2TransactionSourceSchema,
+);
+
 export const StepFeeFaultWitnessSchema = Data.Enum([
   Data.Object({
     NonFeeStepFeeDelta: Data.Object({
@@ -235,13 +242,13 @@ export const StepFeeFaultWitnessSchema = Data.Enum([
   Data.Object({
     AcceptedL2TxFeeFault: Data.Object({
       trace_proof: TransitionTraceMembershipProofSchema,
-      source_membership: L2TransactionSourceMembershipProofSchema,
+      source_membership: TypedL2TransactionSourceMembershipProofSchema,
     }),
   }),
   Data.Object({
     AcceptedForcedTxFeeFault: Data.Object({
       trace_proof: TransitionTraceMembershipProofSchema,
-      source_membership: RawRootMembershipProofSchema,
+      source_membership: ForcedTransactionSourceMembershipProofSchema,
     }),
   }),
 ]);
@@ -255,13 +262,16 @@ export type StepFeeFaultWitness =
   | {
       readonly AcceptedL2TxFeeFault: {
         readonly trace_proof: IndexedTraceProof;
-        readonly source_membership: L2TransactionSourceMembershipProof;
+        readonly source_membership: RootMembershipProof<
+          string,
+          L2TransactionSource
+        >;
       };
     }
   | {
       readonly AcceptedForcedTxFeeFault: {
         readonly trace_proof: IndexedTraceProof;
-        readonly source_membership: RawRootMembershipProof;
+        readonly source_membership: ForcedTransactionSourceMembershipProof;
       };
     };
 

@@ -1,5 +1,6 @@
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   type Assets,
   type BuildTxWithRedeemer,
@@ -18,7 +19,6 @@ import {
   FeeAccountsError,
   FeeAccountsSpendRedeemer,
   feeAccountUnit,
-  preserveOrRaiseFeeAccountLovelace,
   requireOperatorFeeAccountNode,
 } from "./fee-accounts.js";
 import { ReserveObserverRedeemer } from "./reserve.js";
@@ -33,7 +33,6 @@ import {
   partitionReserveChangeOutputs,
   RESERVE_DIRECT_WITHDRAWAL_MAX_INPUTS,
   reserveInputShapeRejection,
-  selectReserveFundingInputs,
   sumUtxoAssets,
 } from "./reserve-payout/reserve-inputs.js";
 import { completeTxWithLocalUPLCEvalProgram } from "./tx-completion.js";
@@ -44,13 +43,11 @@ import {
   requireSpendRedeemerIndex,
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
-import { outputDatumCborMatches } from "./tx-output-utils.js";
+import { outputHasNoDatum, outputMatchesElement } from "./tx-output-utils.js";
 
-/** Cardano Conway mainnet/preprod `utxoCostPerByte` fallback when Lucid has no protocol parameters loaded. */
-export const DEFAULT_RESERVE_COINS_PER_UTXO_BYTE = 4_310n;
-
-const outRefKey = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
+const DEFAULT_COINS_PER_UTXO_BYTE = BigInt(
+  MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte,
+);
 
 const isCleanReserveUtxo = (utxo: UTxO, reserveAddress: string): boolean =>
   utxo.address === reserveAddress &&
@@ -59,77 +56,97 @@ const isCleanReserveUtxo = (utxo: UTxO, reserveAddress: string): boolean =>
 /**
  * Selects clean `reserve_addr` UTxOs to fund `claimedAmount` lovelace for
  * `ClaimL2Fees` with **zero operator top-up** (`topUpLovelace === 0n`) and
- * `<= maxInputs` inputs (default 24). Prefers pure-ADA reserve UTxOs first,
- * partitions multi-asset change across `<= inputs.length` outputs below
- * `2,400 B` Plutus Value CBOR, and returns `null` rather than silently donating
- * operator ADA back into `reserve_addr` when remaining reserve ADA cannot cover
- * exact Cardano min-UTxO on reserve change.
+ * `<= maxInputs` inputs (default 24).
+ *
+ * Phase 1 uses pure-ADA reserve UTxOs exclusively (exact match first, then
+ * largest-first) so multi-asset reserve UTxOs are left undisturbed whenever
+ * pure-ADA liquidity suffices. Phase 2 falls back to ranking all clean UTxOs
+ * by positive net withdrawable ADA surplus (`ada - minUTxO`) descending
+ * (pure-ADA preferred on ties), partitioning multi-asset change across
+ * `<= inputs.length` outputs below `2,400 B` Plutus Value CBOR, and returning
+ * `null` rather than silently donating operator ADA back into `reserve_addr`.
  */
 export const selectReserveInputsForL2FeeClaim = (
   reserveUtxos: readonly UTxO[],
   reserveAddress: string,
   claimedAmount: bigint,
-  coinsPerUtxoByte: bigint = DEFAULT_RESERVE_COINS_PER_UTXO_BYTE,
+  coinsPerUtxoByte: bigint = DEFAULT_COINS_PER_UTXO_BYTE,
   options?: { readonly maxInputs?: number },
 ): readonly UTxO[] | null => {
   if (claimedAmount <= 0n) return null;
   const maxInputs = options?.maxInputs ?? RESERVE_DIRECT_WITHDRAWAL_MAX_INPUTS;
+  if (maxInputs <= 0) return null;
+
   const clean = reserveUtxos.filter((u) =>
     isCleanReserveUtxo(u, reserveAddress),
   );
-  const deficit: Assets = { lovelace: claimedAmount };
-  const selection = selectReserveFundingInputs(
-    clean,
-    deficit,
-    coinsPerUtxoByte,
-    { maxInputs },
+  const pureAda = clean.filter(isPureAdaUtxo).sort((a, b) => {
+    const diff = (b.assets.lovelace ?? 0n) - (a.assets.lovelace ?? 0n);
+    return diff === 0n ? compareOutRefs(a, b) : diff > 0n ? 1 : -1;
+  });
+
+  // Phase 1: pure-ADA UTxOs only (exact-drain single UTxO first).
+  const exactPureAda = pureAda.find(
+    (u) => (u.assets.lovelace ?? 0n) === claimedAmount,
   );
-  if (!selection.ok) return null;
-  if (selection.topUpLovelace === 0n) return selection.inputs;
+  if (exactPureAda !== undefined) return [exactPureAda];
 
-  // `selectReserveFundingInputs` tries at most one extra pure-ADA UTxO; pull
-  // further surplus-bearing UTxOs (pure ADA first, then positive net-surplus
-  // token UTxOs) up to `maxInputs` until reserve change is self-funded.
-  const selected: UTxO[] = [...selection.inputs];
-  const chosen = new Set(selected.map(outRefKey));
-  let rawChange = subtractAssets(sumUtxoAssets(selected), deficit);
-  let topUp = selection.topUpLovelace;
-
-  const remainingCandidates = clean
-    .filter((u) => !chosen.has(outRefKey(u)))
-    .map((utxo) => {
-      const pureAda = isPureAdaUtxo(utxo);
-      const ada = utxo.assets.lovelace ?? 0n;
-      const surplus = pureAda
-        ? ada
-        : ada -
-          minReserveLovelace(coinsPerUtxoByte, reserveAddress, utxo.assets);
-      return { utxo, pureAda, surplus };
-    })
-    .filter((entry) => entry.surplus > 0n)
-    .sort((a, b) => {
-      if (a.pureAda !== b.pureAda) return a.pureAda ? -1 : 1;
-      const diff = b.surplus - a.surplus;
-      return diff === 0n ? compareOutRefs(a.utxo, b.utxo) : diff > 0n ? 1 : -1;
-    });
-
-  for (const { utxo } of remainingCandidates) {
-    if (topUp === 0n || selected.length >= maxInputs) break;
-    const trialChange = addAssets(rawChange, utxo.assets);
-    const trial = partitionReserveChangeOutputs(
-      trialChange,
-      selected.length + 1,
-      reserveAddress,
-      coinsPerUtxoByte,
-    );
-    if (trial.topUpLovelace < topUp) {
-      selected.push(utxo);
-      rawChange = trialChange;
-      topUp = trial.topUpLovelace;
+  const minPureAdaChange = minReserveLovelace(
+    coinsPerUtxoByte,
+    reserveAddress,
+    { lovelace: 1_000_000n },
+  );
+  const pureSelected: UTxO[] = [];
+  let pureSum = 0n;
+  for (const candidate of pureAda) {
+    if (pureSelected.length >= maxInputs) break;
+    pureSelected.push(candidate);
+    pureSum += candidate.assets.lovelace ?? 0n;
+    const rem = pureSum - claimedAmount;
+    if (rem === 0n || rem >= minPureAdaChange) {
+      return pureSelected;
     }
   }
 
-  return topUp === 0n ? selected : null;
+  // Phase 2: mixed fallback ranked by positive net withdrawable ADA surplus.
+  const ranked = clean
+    .map((utxo) => {
+      const pure = isPureAdaUtxo(utxo);
+      const ada = utxo.assets.lovelace ?? 0n;
+      const surplus = pure
+        ? ada
+        : ada -
+          minReserveLovelace(coinsPerUtxoByte, reserveAddress, utxo.assets);
+      return { utxo, pure, surplus };
+    })
+    .filter((entry) => entry.surplus > 0n)
+    .sort((a, b) => {
+      const diff = b.surplus - a.surplus;
+      if (diff !== 0n) return diff > 0n ? 1 : -1;
+      if (a.pure !== b.pure) return a.pure ? -1 : 1;
+      return compareOutRefs(a.utxo, b.utxo);
+    });
+
+  const deficit: Assets = { lovelace: claimedAmount };
+  const selected: UTxO[] = [];
+  let collected: Assets = {};
+  for (const { utxo } of ranked) {
+    if (selected.length >= maxInputs) break;
+    selected.push(utxo);
+    collected = addAssets(collected, utxo.assets);
+    if ((collected.lovelace ?? 0n) < claimedAmount) continue;
+    const rawChange = subtractAssets(collected, deficit);
+    const partitioned = partitionReserveChangeOutputs(
+      rawChange,
+      selected.length,
+      reserveAddress,
+      coinsPerUtxoByte,
+    );
+    if (partitioned.topUpLovelace === 0n) {
+      return selected;
+    }
+  }
+  return null;
 };
 
 export type ClaimL2FeesReferenceScripts = {
@@ -218,7 +235,7 @@ export const buildClaimL2FeesTxProgram = ({
           new FeeAccountsError({
             message:
               "ClaimL2Fees reserve input must be at reserve_addr with NoDatum and no reference script",
-            cause: outRefKey(reserveInput),
+            cause: outRefLabel(reserveInput),
           }),
         );
       }
@@ -237,7 +254,22 @@ export const buildClaimL2FeesTxProgram = ({
 
     const coinsPerUtxoByte =
       lucid.config().protocolParameters?.coinsPerUtxoByte ??
-      DEFAULT_RESERVE_COINS_PER_UTXO_BYTE;
+      DEFAULT_COINS_PER_UTXO_BYTE;
+    if (payoutAddress !== undefined) {
+      const minPayout = minReserveLovelace(coinsPerUtxoByte, payoutAddress, {
+        lovelace: claimedAmount,
+      });
+      if (claimedAmount < minPayout) {
+        return yield* Effect.fail(
+          new FeeAccountsError({
+            message:
+              "Claimed L2 fees are below Cardano min-UTxO for a dedicated payoutAddress output (omit --payout-address to absorb into operator change)",
+            cause: `claimedAmount=${claimedAmount.toString()},minPayout=${minPayout.toString()}`,
+          }),
+        );
+      }
+    }
+
     const rawReserveChange = subtractAssets(totalReserveIn, {
       lovelace: claimedAmount,
     });
@@ -263,13 +295,6 @@ export const buildClaimL2FeesTxProgram = ({
       feeAccountNode.datum.next,
       0n,
     );
-    const continuedFeeAccountLovelace = preserveOrRaiseFeeAccountLovelace(
-      lucid,
-      contracts.feeAccounts.spendingScriptAddress,
-      unit,
-      zeroedDatumCbor,
-      feeAccountNode.utxo.assets.lovelace,
-    );
 
     let resolvedFeeAccountOutputIndex: number | undefined;
     const claimFeesSpendRedeemer: BuildTxWithRedeemer = (ctx) => {
@@ -281,9 +306,12 @@ export const buildClaimL2FeesTxProgram = ({
       const feeAccountOutputIndex = requireUniqueOutputIndex(
         ctx.outputs,
         (output) =>
-          output.address === contracts.feeAccounts.spendingScriptAddress &&
-          outputDatumCborMatches(output, zeroedDatumCbor) &&
-          (output.assets[unit] ?? 0n) === 1n,
+          outputMatchesElement({
+            output,
+            address: contracts.feeAccounts.spendingScriptAddress,
+            datum: zeroedDatumCbor,
+            unit,
+          }),
         "fee-accounts ClaimFees continued output",
       );
       resolvedFeeAccountOutputIndex = Number(feeAccountOutputIndex);
@@ -320,7 +348,7 @@ export const buildClaimL2FeesTxProgram = ({
           (output, outputIdx) =>
             !claimedOutputIndices.has(outputIdx) &&
             output.address === reserveAddress &&
-            output.datum == null &&
+            outputHasNoDatum(output) &&
             output.scriptRef == null &&
             assetsEqual(output.assets, expectedChange),
         );
@@ -367,7 +395,7 @@ export const buildClaimL2FeesTxProgram = ({
       .pay.ToContract(
         contracts.feeAccounts.spendingScriptAddress,
         { kind: "inline", value: zeroedDatumCbor },
-        { lovelace: continuedFeeAccountLovelace, [unit]: 1n },
+        { lovelace: feeAccountNode.utxo.assets.lovelace, [unit]: 1n },
       )
       .withdraw(
         scriptRewardAddress(network, contracts.reserve.withdrawalScript),

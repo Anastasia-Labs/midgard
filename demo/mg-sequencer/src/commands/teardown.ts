@@ -295,14 +295,14 @@ export const teardownDeploymentProgram = (
     }
 
     // Phase 3b: Operator L2 fee account sweep & closure.
-    phases.push(
-      yield* runOperatorFeeAccountTeardownPhase({
-        ownFeeAccount: inventory.feeAccounts.accounts.find(
-          (a) => a.keyHash === ownOperatorKeyHash,
-        ),
-        execute: input.execute,
-      }),
+    const ownFeeAccount = inventory.feeAccounts.accounts.find(
+      (a) => a.keyHash === ownOperatorKeyHash,
     );
+    const feeAccountPhase = yield* runOperatorFeeAccountTeardownPhase({
+      ownFeeAccount,
+      execute: input.execute,
+    });
+    phases.push(feeAccountPhase);
 
     // Phase 4: DA Bond Pool (committee-v1 multi-sig quorum).
     phases.push(buildDaBondPoolPhase(inventory, input.treasuryAddress));
@@ -327,8 +327,18 @@ export const teardownDeploymentProgram = (
     const remainingActive =
       inventory.operators.active.length -
       (input.execute && ownActive !== undefined ? 1 : 0);
+    const remainingFeeAccounts =
+      inventory.feeAccounts.accounts.length -
+      (input.execute &&
+      ownFeeAccount !== undefined &&
+      feeAccountPhase.status === "executed"
+        ? 1
+        : 0);
     const liveBlocked =
-      (inventory.stateQueue.unmergedBlockCount > 0 || remainingActive > 0) &&
+      (inventory.stateQueue.unmergedBlockCount > 0 ||
+        remainingActive > 0 ||
+        feeAccountPhase.status === "blocked" ||
+        remainingFeeAccounts > 0) &&
       input.force !== true;
     if (refCount === 0) {
       phases.push({
@@ -342,7 +352,7 @@ export const teardownDeploymentProgram = (
         phase: "5.reference-scripts",
         status: "blocked",
         lovelace: refLovelace,
-        detail: `${refCount.toString()} reference-script UTxO(s) held until ${inventory.stateQueue.unmergedBlockCount.toString()} queued block(s) merge and ${remainingActive.toString()} active operator(s) retire (or pass --force)`,
+        detail: `${refCount.toString()} reference-script UTxO(s) held until ${inventory.stateQueue.unmergedBlockCount.toString()} queued block(s) merge, ${remainingActive.toString()} active operator(s) retire, and ${remainingFeeAccounts.toString()} operator fee account(s) close (or pass --force)`,
       });
     } else if (!input.execute) {
       phases.push({

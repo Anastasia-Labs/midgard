@@ -72,15 +72,15 @@ pub type StepFeeFaultWitness {
     trace_proof: transition_trace.IndexedTraceProof,
     source_membership: transition_trace.RootMembershipProof<
       ByteArray,
-      ByteArray,
+      ledger_state.L2TransactionSourceV1,
     >,
   }
   /// Any ForcedTxValid step whose `post_fees_collected != pre_fees_collected + body.fee`.
   AcceptedForcedTxFeeFault {
     trace_proof: transition_trace.IndexedTraceProof,
     source_membership: transition_trace.RootMembershipProof<
-      ByteArray,
-      ByteArray,
+      ledger_state.TxOrderId,
+      ledger_state.ForcedInclusionTxV1,
     >,
   }
 }
@@ -1084,10 +1084,7 @@ fn validate_invalid_withdrawal_no_op_transition(
       event_to_step,
       source_membership,
     ),
-    or {
-      trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
-      trace_proof.value.pre_fees_collected != trace_proof.value.post_fees_collected,
-    },
+    trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
   }
 }
 
@@ -1137,20 +1134,25 @@ fn validate_step_fee_fault(
       }
     AcceptedL2TxFeeFault { trace_proof, source_membership } -> {
       expect ledger_state.L2TransactionEventKey { tx_id } = trace_proof.value.event_key
+      let leaf = source_membership.value
       expect and {
           transition_trace.verify_indexed_trace_proof(
             trace_proof,
             header.transition_trace_root,
             header.transition_step_count,
           ),
-          verify_l2_source_membership(header, source_membership),
+          transition_trace.verify_root_membership_with_bytes(
+            source_membership,
+            transition_trace.TransactionsV1RootDomain,
+            header.transactions_root,
+            header.l2_transaction_count,
+            source_membership.key,
+            cbor.serialise(leaf),
+          ),
           source_membership.key == tx_id,
+          leaf.tx_id == tx_id,
           trace_proof.value.phase == ledger_state.L2Transaction,
         }
-      let leaf = accepted_l2_leaf(
-        source_membership.key,
-        source_membership.value,
-      )
       let verified = native_compact.verify_native_tx_compact_cbor_v1(
         leaf.tx_id,
         leaf.source.compact_cbor,
@@ -1160,6 +1162,8 @@ fn validate_step_fee_fault(
     }
     AcceptedForcedTxFeeFault { trace_proof, source_membership } -> {
       expect ledger_state.ForcedTransactionEventKey { tx_order_id } = trace_proof.value.event_key
+      let leaf = source_membership.value
+      expect rejection_reason_v1.ForcedTxValid = leaf.verdict
       expect and {
           transition_trace.verify_indexed_trace_proof(
             trace_proof,
@@ -1171,13 +1175,12 @@ fn validate_step_fee_fault(
             transition_trace.ForcedTransactionsV1RootDomain,
             header.forced_transactions_root,
             header.forced_transaction_count,
-            source_membership.key,
-            source_membership.value,
+            cbor.serialise(source_membership.key),
+            cbor.serialise(leaf),
           ),
-          source_membership.key == cbor.serialise(tx_order_id),
+          source_membership.key == tx_order_id,
           trace_proof.value.phase == ledger_state.ForcedTransaction,
         }
-      let leaf = accepted_forced_leaf(source_membership.value)
       let verified = native_compact.verify_forced_tx_compact_cbor_v1(
         leaf.tx_id,
         leaf.submitted_source.compact_cbor,

@@ -10,6 +10,29 @@ export const outputDatumCborMatches = (
   aikenSerialisedPlutusDataCborPreservingMapOrder(output.datum) ===
     aikenSerialisedPlutusDataCborPreservingMapOrder(datumCbor);
 
+export const outputHasNoDatum = (
+  output: Pick<TxOutput, "datum" | "datumHash">,
+): boolean => output.datum == null && output.datumHash == null;
+
+/**
+ * Whether an output is the linked-list element carrying `unit` at `address`
+ * with the inline datum `datum`.
+ */
+export const outputMatchesElement = ({
+  output,
+  address,
+  datum,
+  unit,
+}: {
+  readonly output: TxOutput;
+  readonly address: string;
+  readonly datum: string;
+  readonly unit: string;
+}): boolean =>
+  output.address === address &&
+  outputDatumCborMatches(output, datum) &&
+  (output.assets[unit] ?? 0n) === 1n;
+
 const positiveAssetEntries = (
   assets: Readonly<Assets>,
 ): readonly (readonly [string, bigint])[] =>

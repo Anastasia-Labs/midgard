@@ -259,27 +259,25 @@ export const buildAndSubmitMergeTx = (
         mmrAppendWitness = witness;
       }
 
-      const correctionLockRefInput = yield* SDK.fetchCorrectionLockUTxOProgram(
-        lucid,
-        {
-          correctionLockAddress: contracts.correctionLock.spendingScriptAddress,
-          hubOraclePolicyId: contracts.hubOracle.policyId,
-        },
-      ).pipe(
-        Effect.mapError(
-          (cause) =>
-            new SDK.StateQueueError({
-              message:
-                "Failed to fetch authenticated correction-lock witness for merge transaction",
-              cause,
-            }),
-        ),
-      );
-
-      const feeCredit = yield* resolveMergeFeeCreditForHeader(
-        lucid,
-        contracts,
-        firstHeader,
+      const [correctionLockRefInput, feeCredit] = yield* Effect.all(
+        [
+          SDK.fetchCorrectionLockUTxOProgram(lucid, {
+            correctionLockAddress:
+              contracts.correctionLock.spendingScriptAddress,
+            hubOraclePolicyId: contracts.hubOracle.policyId,
+          }).pipe(
+            Effect.mapError(
+              (cause) =>
+                new SDK.StateQueueError({
+                  message:
+                    "Failed to fetch authenticated correction-lock witness for merge transaction",
+                  cause,
+                }),
+            ),
+          ),
+          resolveMergeFeeCreditForHeader(lucid, contracts, firstHeader),
+        ],
+        { concurrency: "unbounded" },
       );
 
       const resolvedReferenceScripts =

@@ -58,7 +58,7 @@ Redeemers:
         \end{itemize}
       \item \code{reserve\_out} must be greater than or equal to \code{reserve\_in} per asset.
     \end{enumerate}
-  \item[ClaimL2Fees.] Sweep 100\% of an operator's accrued L2 transaction fees (`accrued\_lovelace > 0`) from L1 \code{reserve\_addr} in pure ADA while preserving 100\% of native tokens.
+  \item[ClaimL2Fees.] Sweep 100\% of an operator's accrued L2 transaction fees (\code{accrued\_lovelace > 0}) from L1 \code{reserve\_addr} in pure ADA while preserving 100\% of native tokens.
     Conditions:
     \begin{enumerate}
       \item The transaction must reference the Midgard hub oracle NFT (\code{hub\_ref\_input\_index}) to obtain \code{reserve\_addr} and the \code{fee\_accounts} policy ID.
@@ -70,5 +70,16 @@ Redeemers:
 \end{description}
 
 Its \code{publish} handler permits registering the \code{reserve\_observer} staking credential (\code{RegisterCredential}).
+
+\subsection{Operator L2 fee accounts (\code{fee\_accounts})}%
+\label{h:operator-fee-accounts}%
+
+Each operator's cumulative unpaid L2 transaction fees are tracked in an on-chain ascending linked list (\code{fee\_accounts}, keyed by 28-byte operator payment key hash with datum \code{\{ accrued\_lovelace: Int \}}):
+\begin{itemize}
+  \item \code{Init} / \code{Deinit}: Mints or burns the empty list root atomically with the hub oracle NFT; \code{Init} enforces an enterprise script address (\code{stake\_credential == None}) and no reference script, closing the address induction for all inserted operator nodes.
+  \item \code{CreateAndCredit} / \code{CreditFees}: Driven exclusively by \code{state\_queue} \code{MergeToConfirmedStateV1} when a matured block header carries \code{total\_fees > 0}. \code{CreateAndCredit} lazily inserts the operator's node in sorted order with initial balance \code{total\_fees} (preserving the anchor's enterprise script address and no reference script); \code{CreditFees} increments an existing operator node's \code{accrued\_lovelace} by \code{total\_fees} without reducing its lovelace.
+  \item \code{ClaimFees}: Operator-signed full sweep (\code{accrued\_lovelace -> 0}) paired with \code{reserve\_observer / ClaimL2Fees}, binding \code{fee\_account\_input\_index} and \code{authorized\_fee\_lovelace == old\_accrued > 0}.
+  \item \code{CloseEmptyAccount}: Operator-signed burn of a zero-balance (\code{accrued\_lovelace == 0}) operator node NFT, relinking its predecessor anchor and returning the node's min-ADA to the operator.
+\end{itemize}
 
 \end{document}

@@ -23,7 +23,7 @@
  * `ReplayLocalFault` marked `held`.
  */
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core";
-import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
+import { decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence } from "@al-ft/midgard-core/codec/forced";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -55,7 +55,6 @@ import {
   applyChanges,
   type BlockReplayLedgerChange,
   readOutputs,
-  resolvableOutRefs,
   resolvableOutRefsFromBody,
 } from "./block-replay.ledger.js";
 import { makeParallelScriptReplay } from "./block-replay.parallel-scripts.js";
@@ -307,10 +306,15 @@ export const replayBlockEvents = (
           } else {
             // The order authenticates the forced envelope; undecodable items replay
             // to their committed rejection rather than failing program selection.
-            preDecodedForcedFee =
-              deriveMidgardForcedTxFaultEvidenceMaterial(cbor).canonical.body
-                .fee;
-            inputOutRefs = resolvableOutRefs(cbor, "forced");
+            try {
+              const forced =
+                decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(cbor);
+              preDecodedForcedFee = forced.body.fee;
+              inputOutRefs = resolvableOutRefsFromBody(forced.body);
+            } catch {
+              preDecodedForcedFee = 0n;
+              inputOutRefs = [];
+            }
           }
           const sourceKind =
             step.phase === "L2Transaction" ? "normal" : "forced";

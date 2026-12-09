@@ -272,5 +272,7 @@ For every event-to-step member, the pointed-to trace step must exist, must have 
 For every trace step, the event-to-step root must contain the trace step's event key with the same step index and phase.
 The phase ranges are derived from the header counts and are ordered as withdrawals, forced transactions, L2 transactions, and deposits.
 Because deposits execute after L2 transactions, same-block spending of a deposit output is invalid unless the protocol deliberately changes this phase order.
+The running fee accumulator (\code{pre\_fees\_collected}, \code{post\_fees\_collected}) starts at $0$ on step $0$, links continuously across adjacent steps (\code{upper.pre\_fees\_collected == lower.post\_fees\_collected}), and ends at \code{header.total\_fees} on the final step (while empty blocks require \code{header.total\_fees == 0}).
+Each withdrawal, deposit, or rejected forced-transaction step must leave \code{fees\_collected} unchanged, whereas each accepted L2 or forced transaction must advance \code{fees\_collected} by its canonical \code{body.fee}; any violation is provable in $O(1)$ via \code{TraceBoundaryFault}, \code{TraceLinkFault}, \code{InvalidForcedTransactionNoOpTransition}, or \code{StepFeeFault}.
 
 \end{document}

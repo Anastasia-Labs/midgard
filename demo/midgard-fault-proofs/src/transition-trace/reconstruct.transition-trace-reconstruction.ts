@@ -42,6 +42,7 @@ export type DecodedTransactionEntry = {
   readonly valueBytes: Buffer;
   readonly fullTransactionCbor: Buffer;
   readonly validity: SDK.MidgardTxValidity;
+  readonly fee: bigint;
   readonly spendInputsPreimage: Buffer;
   readonly outputsPreimage: Buffer;
 };
@@ -51,6 +52,7 @@ export type DecodedForcedTransactionEntry = DecodedRootEntry<
   SDK.ForcedInclusionTxV1
 > & {
   readonly fullTransactionCbor: Buffer;
+  readonly fee: bigint;
 };
 
 export type SourceEventRecord =

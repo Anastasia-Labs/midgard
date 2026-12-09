@@ -15,19 +15,16 @@ import { resolveOwnOperatorKeyHashProgram } from "../operators/takeover.js";
 import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
+  utxoOutRefKey,
 } from "../reference-scripts.js";
 import {
   handleSignSubmit,
   handleSignSubmitNoConfirmation,
 } from "../utils.await-submitted-transaction-confirmation.js";
 import {
-  readSelectedWalletView,
   readWalletView,
   requireWalletViewInputs,
 } from "../utils.wallet-view.js";
-
-const outRefKey = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const mapErr =
   (prefix: string) =>
@@ -36,44 +33,39 @@ const mapErr =
       `${prefix}: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
 
-const loadFeeAccountAndWalletView = (
+const fetchOwnFeeAccountState = (
   lucid: LucidEvolution,
   contracts: Pick<SDK.MidgardValidators, "feeAccounts">,
   operatorMainAddress: string,
-  useSelectedWallet: boolean,
 ): Effect.Effect<
   Readonly<{
     operatorKeyHash: string;
     nodes: readonly SDK.FeeAccountNode[];
     ownNode: SDK.FeeAccountNode | undefined;
-    walletView: NodeWalletView;
   }>,
-  Error,
-  IntentJournal
+  Error
 > =>
   Effect.gen(function* () {
     const operatorKeyHash =
       yield* resolveOwnOperatorKeyHashProgram(operatorMainAddress);
-    const [nodes, walletView] = yield* Effect.all(
-      [
-        SDK.fetchFeeAccountNodesProgram(lucid, {
-          feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
-          feeAccountsPolicyId: contracts.feeAccounts.policyId,
-        }).pipe(Effect.mapError(mapErr("Failed to fetch fee accounts"))),
-        (useSelectedWallet
-          ? readSelectedWalletView(lucid)
-          : readWalletView(lucid, operatorMainAddress)
-        ).pipe(Effect.mapError(mapErr("Failed to read operator wallet view"))),
-      ],
-      { concurrency: "unbounded" },
-    );
+    const nodes = yield* SDK.fetchFeeAccountNodesProgram(lucid, {
+      feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
+      feeAccountsPolicyId: contracts.feeAccounts.policyId,
+    }).pipe(Effect.mapError(mapErr("Failed to fetch fee accounts")));
     return {
       operatorKeyHash,
       nodes,
       ownNode: SDK.findFeeAccountNodeByOperator(nodes, operatorKeyHash),
-      walletView,
     };
   });
+
+const readOperatorWalletView = (
+  lucid: LucidEvolution,
+  operatorMainAddress: string,
+): Effect.Effect<NodeWalletView, Error, IntentJournal> =>
+  readWalletView(lucid, operatorMainAddress).pipe(
+    Effect.mapError(mapErr("Failed to read operator wallet view")),
+  );
 
 const selectAvailableReserveInputs = (
   lucid: LucidEvolution,
@@ -87,7 +79,7 @@ const selectAvailableReserveInputs = (
   }).pipe(
     Effect.map((reserveUtxos) =>
       SDKOperators.selectReserveInputsForL2FeeClaim(
-        reserveUtxos.filter((u) => !held.has(outRefKey(u))),
+        reserveUtxos.filter((u) => !held.has(utxoOutRefKey(u))),
         contracts.reserve.spendingScriptAddress,
         accrued,
         lucid.config().protocolParameters?.coinsPerUtxoByte,
@@ -144,32 +136,49 @@ export type CloseFeeAccountResult =
       txHash: string;
     }>;
 
+export type OwnL2FeeClaimReadiness =
+  | Readonly<{ status: "not_due" }>
+  | Readonly<{ status: "claimable" }>
+  | Readonly<{
+      status: "insufficient_reserve_liquidity";
+      accruedLovelace: string;
+    }>;
+
 /**
  * Read-only readiness check used by `l2FeeClaimFiber` before acquiring
- * `L1_CONTROL_PLANE`: avoids taking the control plane or switching wallets on
- * idle ticks when no claim is due, an own intent already holds the fee account,
- * or clean reserve liquidity cannot self-fund the sweep.
+ * `L1_CONTROL_PLANE`: avoids wallet-view reads, wallet switching, or taking the
+ * control plane on idle ticks when no claim is due, an own intent already holds
+ * the fee account, or clean reserve liquidity cannot self-fund the sweep.
  */
-export const hasClaimableOwnL2FeesProgram = (
+export const checkOwnL2FeeClaimReadinessProgram = (
   thresholdLovelace?: bigint,
-): Effect.Effect<boolean, Error, Lucid | MidgardContracts | IntentJournal> =>
+): Effect.Effect<
+  OwnL2FeeClaimReadiness,
+  Error,
+  Lucid | MidgardContracts | IntentJournal
+> =>
   Effect.gen(function* () {
     const lucidService = yield* Lucid;
     const contracts = yield* MidgardContracts;
-    const { ownNode, walletView } = yield* loadFeeAccountAndWalletView(
+    const { ownNode } = yield* fetchOwnFeeAccountState(
       lucidService.api,
       contracts,
       lucidService.operatorMainAddress,
-      false,
     );
     const accrued = ownNode?.feeAccount?.accrued_lovelace ?? 0n;
     if (
       ownNode === undefined ||
       accrued <= 0n ||
-      (thresholdLovelace !== undefined && accrued < thresholdLovelace) ||
-      walletView.held.has(outRefKey(ownNode.utxo))
+      (thresholdLovelace !== undefined && accrued < thresholdLovelace)
     ) {
-      return false;
+      return { status: "not_due" } satisfies OwnL2FeeClaimReadiness;
+    }
+    const walletView = yield* readOperatorWalletView(
+      lucidService.api,
+      lucidService.operatorMainAddress,
+    );
+    if (walletView.held.has(utxoOutRefKey(ownNode.utxo))) {
+      return { status: "not_due" } satisfies OwnL2FeeClaimReadiness;
     }
     const reserveInputs = yield* selectAvailableReserveInputs(
       lucidService.api,
@@ -177,7 +186,12 @@ export const hasClaimableOwnL2FeesProgram = (
       walletView.held,
       accrued,
     );
-    return reserveInputs !== null;
+    return reserveInputs === null
+      ? ({
+          status: "insufficient_reserve_liquidity",
+          accruedLovelace: accrued.toString(),
+        } satisfies OwnL2FeeClaimReadiness)
+      : ({ status: "claimable" } satisfies OwnL2FeeClaimReadiness);
   });
 
 /**
@@ -203,13 +217,11 @@ export const claimOwnL2FeesProgram = (
     const lucid = lucidService.api;
     yield* lucidService.switchToOperatorsMainWallet;
 
-    const { operatorKeyHash, ownNode, walletView } =
-      yield* loadFeeAccountAndWalletView(
-        lucid,
-        contracts,
-        lucidService.operatorMainAddress,
-        true,
-      );
+    const { operatorKeyHash, ownNode } = yield* fetchOwnFeeAccountState(
+      lucid,
+      contracts,
+      lucidService.operatorMainAddress,
+    );
     const accrued = ownNode?.feeAccount?.accrued_lovelace ?? 0n;
     if (ownNode === undefined || accrued <= 0n) {
       return {
@@ -229,7 +241,11 @@ export const claimOwnL2FeesProgram = (
         thresholdLovelace: options.thresholdLovelace.toString(),
       } satisfies ClaimL2FeesResult;
     }
-    if (walletView.held.has(outRefKey(ownNode.utxo))) {
+    const walletView = yield* readOperatorWalletView(
+      lucid,
+      lucidService.operatorMainAddress,
+    );
+    if (walletView.held.has(utxoOutRefKey(ownNode.utxo))) {
       return {
         status: "skipped_in_flight",
         operatorKeyHash,
@@ -320,7 +336,7 @@ export const claimOwnL2FeesProgram = (
 
     const intent = journaledIntent(
       "claim_l2_fees",
-      `claim_l2_fees:${operatorKeyHash}:${outRefKey(ownNode.utxo)}`,
+      `claim_l2_fees:${operatorKeyHash}:${utxoOutRefKey(ownNode.utxo)}`,
       plan,
     );
     const txHash =
@@ -356,13 +372,11 @@ export const closeOwnEmptyFeeAccountProgram = (): Effect.Effect<
     const lucid = lucidService.api;
     yield* lucidService.switchToOperatorsMainWallet;
 
-    const { operatorKeyHash, nodes, ownNode, walletView } =
-      yield* loadFeeAccountAndWalletView(
-        lucid,
-        contracts,
-        lucidService.operatorMainAddress,
-        true,
-      );
+    const { operatorKeyHash, nodes, ownNode } = yield* fetchOwnFeeAccountState(
+      lucid,
+      contracts,
+      lucidService.operatorMainAddress,
+    );
     if (ownNode === undefined || ownNode.feeAccount === null) {
       return {
         status: "skipped_no_fee_account",
@@ -384,9 +398,13 @@ export const closeOwnEmptyFeeAccountProgram = (): Effect.Effect<
         ),
       );
     }
+    const walletView = yield* readOperatorWalletView(
+      lucid,
+      lucidService.operatorMainAddress,
+    );
     if (
-      walletView.held.has(outRefKey(ownNode.utxo)) ||
-      walletView.held.has(outRefKey(anchorNode.utxo))
+      walletView.held.has(utxoOutRefKey(ownNode.utxo)) ||
+      walletView.held.has(utxoOutRefKey(anchorNode.utxo))
     ) {
       return {
         status: "skipped_in_flight",
@@ -447,7 +465,7 @@ export const closeOwnEmptyFeeAccountProgram = (): Effect.Effect<
       builtTx,
       journaledIntent(
         "close_fee_account",
-        `close_fee_account:${operatorKeyHash}:${outRefKey(ownNode.utxo)}`,
+        `close_fee_account:${operatorKeyHash}:${utxoOutRefKey(ownNode.utxo)}`,
         plan,
       ),
     ).pipe(Effect.mapError(mapErr("Failed to submit CloseEmptyAccount tx")));

@@ -34,7 +34,7 @@ export const registerTeardownCommands = (program: Command): void => {
   program
     .command("inspect")
     .description(
-      "Read-only full deployment overview: state queue, operators, reserve, DA bond pool, reference scripts, vestigial proof artifacts, role wallets, and itemized reclaimable vs permanently-locked ADA",
+      "Read-only full deployment overview: state queue, operators, L2 fee accounts, reserve, DA bond pool, reference scripts, vestigial proof artifacts, role wallets, and itemized reclaimable vs permanently-locked ADA",
     )
     .option("--manifest <path>", "Finalized deployment manifest JSON")
     .option(
@@ -88,7 +88,7 @@ export const registerTeardownCommands = (program: Command): void => {
   program
     .command("teardown")
     .description(
-      "Idempotent, resumable deployment teardown & FULL ADA reclamation (proof materials, field certificates, operator bonds, DA bond pool guidance, reference scripts, script-ref strip, and role wallet consolidation). Dry-run by default.",
+      "Idempotent, resumable deployment teardown & FULL ADA reclamation (proof materials, field certificates, operator bonds, L2 fee accounts, DA bond pool guidance, reference scripts, script-ref strip, and role wallet consolidation). Dry-run by default.",
     )
     .requiredOption(
       "--treasury-address <bech32>",

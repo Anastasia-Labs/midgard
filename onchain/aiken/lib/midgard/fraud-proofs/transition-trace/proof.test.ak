@@ -3091,10 +3091,43 @@ test accepts_step_fee_fault_on_non_fee_step_delta() {
   }
 }
 
+fn typed_l2_source_membership(
+  tx_id: ByteArray,
+  compact_cbor: ByteArray,
+) -> transition_trace.RootMembershipProof<
+  ByteArray,
+  ledger_state.L2TransactionSourceV1,
+> {
+  let source = ledger_state.L2TransactionSourceV1 {
+    tx_id,
+    source: ledger_state.NativeTxProofSourceV1 {
+      compact_cbor,
+      witness_set_compact_cbor: native_l2_witness_set_compact_cbor(),
+      field_preimage_lengths_cbor: native_l2_field_preimage_lengths_cbor(),
+    },
+  }
+  let phas_root = mpf.root(
+    mpf.insert(mpf.empty, tx_id, cbor.serialise(source), []),
+  )
+  transition_trace.RootMembershipProof {
+    domain: transition_trace.TransactionsV1RootDomain,
+    root: transition_trace.commit_counted_root(
+      transition_trace.TransactionsV1RootDomain,
+      phas_root,
+      1,
+    ),
+    phas_root,
+    count: 1,
+    key: tx_id,
+    value: source,
+    proof: [],
+  }
+}
+
 test accepts_step_fee_fault_on_accepted_l2_tx_fee_mismatch() {
   let compact_cbor = native_l2_compact_cbor_with_fee(180_000)
   let tx_id = native_l2_tx_id(compact_cbor)
-  let source = raw_l2_source_membership(tx_id, compact_cbor)
+  let source = typed_l2_source_membership(tx_id, compact_cbor)
   let event_key = ledger_state.L2TransactionEventKey { tx_id }
   let over_trace = trace_membership(
     step_with_fees(
@@ -3188,6 +3221,55 @@ test accepts_step_fee_fault_on_accepted_l2_tx_fee_mismatch() {
   }
 }
 
+test accepted_l2_tx_fee_fault_rejects_invalid_validity_code_leaf() fail {
+  let invalid_compact_cbor = native_compact.encode_native_tx_compact_v1(
+    native_types.NativeTxCompact {
+      body: native_types.NativeTxBodyCompact {
+        spend_inputs_hash: h32_b,
+        reference_inputs_hash: h32_b,
+        outputs_hash: h32_b,
+        fee: 180_000,
+        validity_interval_start: -1,
+        validity_interval_end: -1,
+        required_observers_hash: h32_b,
+        required_signers_hash: h32_b,
+        mint_hash: h32_b,
+        script_integrity_hash: h32_b,
+        auxiliary_data_hash: h32_b,
+        network_id: 0,
+      },
+      witness_set_hash: blake2b_256(native_l2_witness_set_compact_cbor()),
+      validity_code: 1,
+    },
+  )
+  let tx_id = native_l2_tx_id(invalid_compact_cbor)
+  let source = typed_l2_source_membership(tx_id, invalid_compact_cbor)
+  let event_key = ledger_state.L2TransactionEventKey { tx_id }
+  let step_trace = trace_membership(
+    step_with_fees(0, event_key, ledger_state.L2Transaction, h32_a, h32_a, 0, 0),
+  )
+  let header = ledger_state.HeaderV1 {
+    ..base_header(),
+    transactions_root: source.root,
+    transition_trace_root: step_trace.root,
+    l2_transaction_count: 1,
+    total_event_count: 1,
+    transition_step_count: 1,
+  }
+  proof.validate_forced_fault_proof(
+    prove(
+      header,
+      proof.StepFeeFault {
+        witness: proof.AcceptedL2TxFeeFault {
+          trace_proof: step_trace,
+          source_membership: source,
+        },
+      },
+    ),
+    asset_name_for(header),
+  )
+}
+
 test accepts_step_fee_fault_on_accepted_forced_tx_fee_inflation() {
   let empty = empty_native_transaction()
   let fee_tx = native_types.MidgardTransaction {
@@ -3198,7 +3280,7 @@ test accepts_step_fee_fault_on_accepted_forced_tx_fee_inflation() {
     fee_tx,
     rejection_reason_v1.ForcedTxValid,
   )
-  let source = raw_forced_source_membership(out_ref(0), leaf)
+  let source = forced_source_membership(out_ref(0), leaf)
   let event_key = forced_event_key(0)
   let bad_trace = trace_membership(
     step_with_fees(
@@ -3271,7 +3353,7 @@ test accepted_forced_tx_fee_fault_rejects_invalid_forced_leaf() fail {
     body: native_types.MidgardTransactionBody { ..empty.body, fee: 200_000 },
   }
   let leaf = authenticated_forced_tx_of(fee_tx, verdict_plutus_failed())
-  let source = raw_forced_source_membership(out_ref(0), leaf)
+  let source = forced_source_membership(out_ref(0), leaf)
   let event_key = forced_event_key(0)
   let ok_trace = trace_membership(
     step_with_fees(

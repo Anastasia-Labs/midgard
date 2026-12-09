@@ -313,7 +313,7 @@ export const ownMergeInFlightSkip = (
   const reason = `held_merge_inputs=${heldInputs.join("|")}`;
   return Effect.as(
     Effect.logInfo(
-      `🔸 Skipping merge while an own merge intent spending its inputs is live (${reason},headerHash=${headerHash}).`,
+      `🔸 Skipping merge while an own intent spending its inputs is live (${reason},headerHash=${headerHash}).`,
     ),
     {
       status: "skipped_own_merge_in_flight",

@@ -363,13 +363,16 @@ export const buildTransitionTraceAbiFixtures = (): Record<
     "transition-fault.step-fee-accepted-l2": SDKFraudProof.stepFeeFault({
       AcceptedL2TxFeeFault: {
         trace_proof: traceProof,
-        source_membership: l2SourceMembership,
+        source_membership: {
+          ...l2SourceMembership,
+          value: l2TransactionSourceFixture,
+        },
       },
     }),
     "transition-fault.step-fee-accepted-forced": SDKFraudProof.stepFeeFault({
       AcceptedForcedTxFeeFault: {
         trace_proof: traceProof,
-        source_membership: forcedRawSourceMembership,
+        source_membership: forcedSourceMembership,
       },
     }),
   };

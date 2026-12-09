@@ -51,12 +51,14 @@ export const authenticateForcedTransactionPreimages = (
         `forced_transaction_preimages is missing forced_transactions[${index.toString()}].`,
       );
     }
+    let fee = 0n;
     try {
       // Authenticate the immutable envelope and field commitments without
       // discarding malformed inner material needed for a fault proof.
       const raw = deriveMidgardForcedTxFaultEvidenceMaterial(
         canonicalTransactionCbor,
       );
+      fee = raw.canonical.body.fee;
       const source = raw.proofSource;
       const expected: SDK.ForcedInclusionTxV1 = {
         tx_id: raw.transactionId.toString("hex"),
@@ -87,6 +89,7 @@ export const authenticateForcedTransactionPreimages = (
     authenticated.push({
       ...entry,
       fullTransactionCbor: canonicalTransactionCbor,
+      fee,
     });
   }
   if (preimagesByKey.size !== entries.length) {
