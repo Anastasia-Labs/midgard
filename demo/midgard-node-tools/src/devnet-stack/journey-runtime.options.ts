@@ -76,4 +76,6 @@ export type JourneyOptions = {
   readonly resubmitAfterMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly log?: (message: string) => void;
+  /** Override for the L1 reserve script address (defaults to the finalized manifest). */
+  readonly reserveAddress?: string;
 };

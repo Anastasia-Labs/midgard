@@ -63,7 +63,7 @@ export const buildTransferTx = async ({
     network: network ?? walletNetworkFromId(networkId),
     networkId,
     minFeeA: 0n,
-    minFeeB: 0n,
+    minFeeB: fee,
   });
   let txBuilder = midgard
     .newTx()

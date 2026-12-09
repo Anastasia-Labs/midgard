@@ -22,6 +22,7 @@ export const removeFakeContexts = () => {
 };
 
 export const seeds = {
+  operator: generateMnemonic(256),
   userA: generateMnemonic(256),
   userB: generateMnemonic(256),
   userC: generateMnemonic(256),

@@ -190,6 +190,8 @@ export const nodeEnvironment = (input: {
     MIDGARD_NODE_URL: `http://127.0.0.1:${ports.nodeHttp}`,
     PROM_METRICS_PORT: String(ports.nodeMetrics),
     ADMIN_API_KEY: identities.adminApiKey,
+    MIN_FEE_A: "10",
+    MIN_FEE_B: "10",
     // The controller, its drills and the CLIs are one loopback client. An
     // armed acceptance drill reads /pipeline-status or /readyz up to 100
     // times a second; the public budgets (10 and 5 a second for a client)

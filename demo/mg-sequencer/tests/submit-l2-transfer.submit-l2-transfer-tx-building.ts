@@ -365,4 +365,31 @@ describe("submit-l2-transfer tx building", () => {
       }),
     ).rejects.toThrow("exceeds cap");
   });
+
+  it("preserves an explicit non-zero fee in buildTransferTx without creating spurious change", async () => {
+    const sender = walletFromSeed(TEST_SEED, { network: "Preprod" });
+    const destination = walletFromSeed(OTHER_TEST_SEED, { network: "Preprod" });
+    const input = mkNodeUtxo({
+      txHash: "88".repeat(32),
+      outputIndex: 0,
+      address: sender.address,
+      assets: { lovelace: 5_000_000n },
+    });
+    const built = await buildTransferTx({
+      senderAddress: sender.address,
+      destinationAddress: destination.address,
+      signer: CML.PrivateKey.from_bech32(sender.paymentKey),
+      selectedInputs: [input],
+      requestedAssets: { lovelace: 4_950_000n },
+      networkId: 0n,
+      fee: 50_000n,
+    });
+    expect(built.fee).toBe(50_000n);
+    expect(built.changeAssets).toEqual({});
+    const decoded = decodeMidgardNativeTxFullFromCanonicalCbor(built.txCbor);
+    expect(decoded.body.fee).toBe(50_000n);
+    expect(
+      decodeMidgardNativeByteListPreimage(decoded.body.outputsPreimageCbor),
+    ).toHaveLength(1);
+  });
 });

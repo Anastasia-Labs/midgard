@@ -67,11 +67,18 @@ export const makeLucidRuntimeService = async ({
   | "operatorAccount"
   | "referenceScriptsAccount"
 >) => {
+  const operatorMainAddress = await operatorLucid.wallet().address();
+  const referenceScriptsAddress = await referenceScriptsLucid
+    .wallet()
+    .address();
   return {
     api: operatorLucid,
     mergeApi: operatorLucid,
     referenceScriptsApi: referenceScriptsLucid,
-    referenceScriptsAddress: await referenceScriptsLucid.wallet().address(),
+    operatorMainAddress,
+    operatorMergeAddress: operatorMainAddress,
+    referenceScriptsAddress,
+    referenceScriptsWalletAddress: referenceScriptsAddress,
     switchToOperatorsMainWallet: Effect.sync(() =>
       operatorLucid.selectWallet.fromSeed(operatorAccount.seedPhrase),
     ),

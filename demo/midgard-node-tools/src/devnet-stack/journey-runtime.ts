@@ -43,6 +43,7 @@ import {
 } from "./journey-values.js";
 import { servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
+import { reserveAddressFromManifest } from "./reserve-float-chain.js";
 
 export {
   DEFAULT_DEADLINES,
@@ -72,6 +73,7 @@ export class JourneyRuntime {
   private readonly httpTimeoutMs: number;
   protected readonly resubmitAfterMs: number;
   private readonly logLine: (message: string) => void;
+  private readonly reserveAddressOverride: string | undefined;
 
   constructor(
     readonly context: DeployContext,
@@ -98,6 +100,7 @@ export class JourneyRuntime {
     this.httpTimeoutMs = options.httpTimeoutMs ?? 30_000;
     this.resubmitAfterMs = options.resubmitAfterMs ?? 120_000;
     this.runCli = options.runCli ?? ((request) => this.builtCli(request));
+    this.reserveAddressOverride = options.reserveAddress;
   }
 
   log(message: string) {
@@ -106,6 +109,19 @@ export class JourneyRuntime {
 
   address(user: UserRole) {
     return walletInfo(this.context.identities.seeds[user]).address;
+  }
+
+  operatorPaymentKeyHash() {
+    return walletInfo(
+      this.context.identities.seeds.operator,
+    ).paymentKeyHash.toLowerCase();
+  }
+
+  reserveAddress() {
+    return (
+      this.reserveAddressOverride ??
+      reserveAddressFromManifest(this.context.layout.contractManifest)
+    );
   }
 
   /** A fresh L1 address the user owns, one per withdrawal. */
