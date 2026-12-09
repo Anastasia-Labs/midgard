@@ -1,11 +1,9 @@
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import { Address, Constr, Data, Network } from "@lucid-evolution/lucid";
+import { Constr, Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
-  AddressData,
-  addressDataFromBech32,
   SpendingValidator,
   StateQueueValidator,
   WithdrawalValidator,
@@ -78,7 +76,6 @@ export type BuildStateQueueValidatorParams = {
   readonly hubOraclePolicyId: string;
   readonly correctionLockScriptHash: string;
   readonly activeOperatorsPolicyId: string;
-  readonly activeOperatorsAddress: Address;
   readonly retiredOperatorsPolicyId: string;
   readonly schedulerPolicyId: string;
   readonly fraudProofPolicyId: string;
@@ -98,16 +95,6 @@ export const buildStateQueueValidator = (
   params: BuildStateQueueValidatorParams,
 ): Effect.Effect<StateQueueValidator, Error> =>
   Effect.gen(function* () {
-    const activeOperatorsAddress = yield* Effect.mapError(
-      Effect.map(
-        addressDataFromBech32(params.activeOperatorsAddress),
-        (addressData) => Data.from(Data.to(addressData, AddressData)),
-      ),
-      (cause) =>
-        new Error(
-          `Failed to encode active-operators address for state_queue commit yield parameters: ${String(cause)}`,
-        ),
-    );
     const { blueprint, network, referenceScriptAuthPolicyId } = params;
     const mAvailabilityPolicyId = optionPolicyIdParam(
       params.availabilityChallengePolicyId,
@@ -157,7 +144,7 @@ export const buildStateQueueValidator = (
           minting.policyId,
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
-          activeOperatorsAddress,
+          params.activeOperatorsPolicyId,
           params.schedulerPolicyId,
           params.daVerifierScriptHash,
           l1SlotConfig,

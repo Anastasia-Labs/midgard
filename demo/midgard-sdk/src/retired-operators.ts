@@ -16,7 +16,7 @@ export const RETIRED_OPERATORS_ROOT_ASSET_NAME = fromText(
 );
 
 export const RetiredOperatorDatumSchema = Data.Object({
-  bond_unlock_time: Data.Nullable(POSIXTimeSchema),
+  bond_unlock_time: POSIXTimeSchema,
 });
 export type RetiredOperatorDatum = Data.Static<
   typeof RetiredOperatorDatumSchema
@@ -38,7 +38,7 @@ export const RetiredOperatorMintRedeemerSchema = Data.Enum([
   Data.Object({
     RetireOperator: Data.Object({
       new_retired_operator_key: Data.Bytes({ minLength: 28, maxLength: 28 }),
-      bond_unlock_time: Data.Nullable(POSIXTimeSchema),
+      bond_unlock_time: POSIXTimeSchema,
       hub_oracle_ref_input_index: Data.Integer(),
       retired_operator_anchor_element_output_index: Data.Integer(),
       retired_operator_inserted_node_output_index: Data.Integer(),

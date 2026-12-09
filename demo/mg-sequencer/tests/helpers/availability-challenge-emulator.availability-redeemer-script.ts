@@ -193,8 +193,4 @@ export const availabilityCommitReferenceScriptTargets = (
     name: "state-queue commit withdrawal",
     script: contracts.stateQueue.yields.commit.withdrawalScript,
   },
-  {
-    name: "active-operators spending",
-    script: contracts.activeOperators.spendingScript,
-  },
 ];

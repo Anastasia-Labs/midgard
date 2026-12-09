@@ -1,16 +1,12 @@
 import { type BuildTxWithRedeemer, Data, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { castActiveOperatorDatumToData } from "./active-operators.js";
 import { scriptRewardAddress } from "./cardano-addresses.js";
 import type { HashingError } from "./common.js";
 import { CorrectionLockDatum } from "./correction-lock.js";
 import { castStateQueueNodeToData, hashBlockHeader } from "./ledger-state.js";
 import {
-  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
   encodeLinkedListNodeView,
-  LinkedListDatum,
-  linkedListDatumToNodeView,
   type LinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "./linked-list.js";
@@ -21,11 +17,9 @@ import {
   type CommitBlockHeaderResult,
 } from "./state-queue-transactions.build-deterministic-commit-tx-builder.js";
 import {
-  ACTIVE_OPERATOR_MATURITY_DURATION_MS,
   COMMIT_MAX_VALIDITY_RANGE_MS,
   commitBlockTimeOfValidTo,
   commitHeaderFitsBlockTime,
-  decodeActiveOperatorDatum,
   isCommitValidityInterval,
 } from "./state-queue-transactions.commit-layout-fields.js";
 
@@ -39,7 +33,6 @@ export const buildCommitBlockHeaderTxProgram = ({
   validFrom,
   validTo,
   witness,
-  activeOperatorMaturityDurationMs = ACTIVE_OPERATOR_MATURITY_DURATION_MS,
 }: CommitBlockHeaderParams): Effect.Effect<
   CommitBlockHeaderResult,
   StateQueueError | HashingError
@@ -109,34 +102,6 @@ export const buildCommitBlockHeaderTxProgram = ({
     };
     const appendedNodeDatumCbor = encodeLinkedListNodeView(appendedNodeDatum);
     const updatedNodeDatumCbor = encodeLinkedListNodeView(updatedNodeDatum);
-    const updatedActiveOperatorDatumCbor = yield* Effect.try({
-      try: () => {
-        const activeOperatorLinkedListDatum = Data.from(
-          witness.activeOperatorInput.datum,
-          LinkedListDatum,
-        );
-        const activeOperatorNodeView = linkedListDatumToNodeView(
-          activeOperatorLinkedListDatum,
-          ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + witness.operatorKeyHash,
-        );
-        const activeOperatorDatum = decodeActiveOperatorDatum(
-          activeOperatorNodeView.data,
-        );
-        return encodeLinkedListNodeView({
-          ...activeOperatorNodeView,
-          data: castActiveOperatorDatumToData({
-            ...activeOperatorDatum,
-            bond_unlock_time: blockTime + activeOperatorMaturityDurationMs,
-          }) as LinkedListNodeView["data"],
-        });
-      },
-      catch: (cause) =>
-        new StateQueueError({
-          message:
-            "Failed to update active-operator bond-hold datum for commit tx",
-          cause,
-        }),
-    });
 
     const makeBaseCommitTx = (
       stateQueueCommitRedeemer: BuildTxWithRedeemer | string,
@@ -184,7 +149,6 @@ export const buildCommitBlockHeaderTxProgram = ({
       headerNodeUnit,
       appendedNodeDatumCbor,
       previousHeaderNodeDatumCbor: updatedNodeDatumCbor,
-      updatedActiveOperatorDatumCbor,
       commitMintAssets,
       yieldRewardAddress: scriptRewardAddress(
         network,

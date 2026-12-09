@@ -14,6 +14,10 @@ import {
 } from "../common.js";
 import { encodeLinkedListNodeView } from "../linked-list.js";
 import {
+  MATURITY_DURATION_MS,
+  MAX_VALIDITY_RANGE_LENGTH_MS,
+} from "../protocol-parameters.js";
+import {
   RetiredOperatorMintRedeemer,
   type RetiredOperatorMintRedeemer as RetiredOperatorMintRedeemerType,
 } from "../retired-operators.js";
@@ -54,12 +58,25 @@ import {
 } from "./output-selectors.js";
 
 /**
+ * Retirement bond unlock time enforced on-chain by
+ * `active_operators.RetireOperator`:
+ * `retire_valid_to + block_maturity_duration_v1 + max_validity_range_length`,
+ * where `retire_valid_to = validTo - 1n` is Aiken's inclusive upper bound for
+ * Lucid's exclusive slot-aligned `validTo`.
+ */
+export const retirementBondUnlockTimeOfValidTo = (
+  validTo: bigint,
+  maturityDurationMs: bigint = MATURITY_DURATION_MS,
+  maxValidityRangeLengthMs: bigint = MAX_VALIDITY_RANGE_LENGTH_MS,
+): bigint => validTo - 1n + maturityDurationMs + maxValidityRangeLengthMs;
+
+/**
  * Resolves everything the retirement builder needs from a directory snapshot,
- * including which scheduler route applies.
+ * including which scheduler route applies and the retirement `bondUnlockTime`.
  *
- * `validTo` is Lucid's exclusive upper bound; the scheduler requires the new
- * shift to start exactly at Aiken's inclusive upper bound, which is
- * `validTo - 1`.
+ * `validTo` is Lucid's exclusive upper bound; Aiken's inclusive upper bound is
+ * `validTo - 1`, which sets both the refreshed scheduler `start_time` (when
+ * advancing) and the retired operator's `bond_unlock_time`.
  */
 export const deriveRetireOperatorWitnesses = ({
   snapshot,
@@ -145,7 +162,7 @@ export const deriveRetireOperatorWitnesses = ({
       contracts.retiredOperators.policyId,
       operatorKeyHash,
     ),
-    bondUnlockTime: activeNode.active?.bond_unlock_time ?? null,
+    bondUnlockTime: retirementBondUnlockTimeOfValidTo(validTo),
     inactivityStrikes: activeNode.active?.inactivity_strikes ?? 0n,
     schedulerSync,
   };
@@ -168,8 +185,8 @@ export type RecoverOperatorBondTxConfig =
     readonly retiredAnchor: NodeWithDatum;
     readonly retiredNodeUnit: string;
     /**
-     * Must be strictly after `bond_unlock_time` when the node carries one: the
-     * on-chain check is `is_entirely_after`, which is strict.
+     * Must be strictly after `bond_unlock_time`: the on-chain check is
+     * `is_entirely_after`, which is strict.
      */
     readonly validFrom: bigint;
     readonly validTo: bigint;
@@ -311,11 +328,11 @@ export const deriveRecoverOperatorBondWitnesses = ({
   readonly retiredNode: NodeWithDatum;
   readonly retiredAnchor: NodeWithDatum;
   readonly retiredNodeUnit: string;
-  readonly bondUnlockTime: bigint | null;
+  readonly bondUnlockTime: bigint;
   readonly bondLovelace: bigint;
 } => {
   const retiredNode = findNodeByKey(snapshot.retired, operatorKeyHash);
-  if (retiredNode === undefined) {
+  if (retiredNode === undefined || retiredNode.retired === null) {
     throw exitError(
       "Operator is not in the retired-operators list",
       operatorKeyHash,
@@ -335,7 +352,7 @@ export const deriveRecoverOperatorBondWitnesses = ({
       contracts.retiredOperators.policyId,
       operatorKeyHash,
     ),
-    bondUnlockTime: retiredNode.retired?.bond_unlock_time ?? null,
+    bondUnlockTime: retiredNode.retired.bond_unlock_time,
     bondLovelace: retiredNode.utxo.assets["lovelace"] ?? 0n,
   };
 };

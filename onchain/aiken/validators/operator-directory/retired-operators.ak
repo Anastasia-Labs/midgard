@@ -97,10 +97,9 @@ validator mint(
             redeemers,
           )
 
-          // 3. Newly retired operator's bond unlock time must be preserved from
-          //    the active operators set. This equality between the redeemer
-          //    argument and active operators datum is checked by the
-          //    `active_operators.RetireOperator` redeemer.
+          // 3. Newly retired operator's bond unlock time must match the
+          //    redeemer argument, whose value is enforced by
+          //    `active_operators.RetireOperator`.
           let expected_inserted_node_data: Data = NodeData { bond_unlock_time }
           expect inserted_node_data == expected_inserted_node_data
 
@@ -161,19 +160,12 @@ validator mint(
           expect retired_operator_key == retired_operator_node_key
 
           // 6. The retirement of the operator must be mature. In other words,
-          //    lower bound of the transaction must be later than retired
-          //    operator's commitment time.
+          //    the validity range must be entirely after `bond_unlock_time`.
           expect NodeData { bond_unlock_time } = retired_operator_node_data
-          when bond_unlock_time is {
-            None -> True
-            Some(bond_unlock_time) -> {
-              expect
-                validity_range |> interval.is_entirely_after(bond_unlock_time)
+          expect validity_range |> interval.is_entirely_after(bond_unlock_time)
 
-              // Done.
-              True
-            }
-          }
+          // Done.
+          True
         }
           |> finalize_linked_list(own_policy_id)
       }

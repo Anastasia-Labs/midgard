@@ -1,13 +1,7 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  credentialToAddress,
-  type LucidEvolution,
-  scriptHashToCredential,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type LucidEvolution, toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { type IntentJournal, openPlan } from "../../services/intent-journal.js";
@@ -26,6 +20,7 @@ import { ensureSchedulerAlignedForCommit } from "./scheduler-refresh.ensure-sche
 import {
   fetchActiveOperatorUtxos,
   fetchFreshActiveOperatorInputForCommit,
+  fetchOperatorActiveNodeUtxos,
   getSchedulerDatumFromUTxO,
   requireExistingSchedulerWitnessUtxo,
 } from "./scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
@@ -37,29 +32,22 @@ import {
   schedulerStateCoversCommitTarget,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 
-type CachedWitnessState = {
-  readonly referenceScriptsByKey: Map<
-    string,
-    readonly ReferenceScriptResolved[]
-  >;
-  readonly hubOracleByKey: Map<string, UTxO>;
-};
+type ReferenceScriptsCache = Map<string, readonly ReferenceScriptResolved[]>;
 
-const witnessCache = new WeakMap<LucidEvolution, CachedWitnessState>();
+const witnessCache = new WeakMap<LucidEvolution, ReferenceScriptsCache>();
 
-const getOrCreateWitnessCache = (lucid: LucidEvolution): CachedWitnessState => {
+const getOrCreateWitnessCache = (
+  lucid: LucidEvolution,
+): ReferenceScriptsCache => {
   let entry = witnessCache.get(lucid);
   if (entry === undefined) {
-    entry = {
-      referenceScriptsByKey: new Map(),
-      hubOracleByKey: new Map(),
-    };
+    entry = new Map();
     witnessCache.set(lucid, entry);
   }
   return entry;
 };
 
-/** Clears cached immutable reference scripts and hub-oracle witness for `lucid`. */
+/** Clears cached immutable reference scripts for `lucid`. */
 export const invalidateStateQueueWitnessCache = (
   lucid: LucidEvolution,
 ): void => {
@@ -122,10 +110,6 @@ export function fetchRealStateQueueWitnessContext(
         script: contracts.scheduler.spendingScript,
       },
       {
-        name: "active-operators spending",
-        script: contracts.activeOperators.spendingScript,
-      },
-      {
         name: "state-queue spending",
         script: contracts.stateQueue.spendingScript,
       },
@@ -141,12 +125,12 @@ export function fetchRealStateQueueWitnessContext(
     const refScriptsCacheKey =
       referenceScriptsAddress === undefined
         ? undefined
-        : `${referenceScriptsAddress}:${contracts.scheduler.policyId}:${contracts.activeOperators.policyId}:${contracts.stateQueue.policyId}:${contracts.referenceScriptAuth?.policyId ?? ""}`;
+        : `${referenceScriptsAddress}:${contracts.scheduler.policyId}:${contracts.stateQueue.policyId}:${contracts.referenceScriptAuth?.policyId ?? ""}`;
     const resolveReferenceScripts =
       referenceScriptsAddress === undefined || refScriptsCacheKey === undefined
         ? Effect.succeed<readonly ReferenceScriptResolved[]>([])
         : Effect.suspend(() => {
-            const cached = cache.referenceScriptsByKey.get(refScriptsCacheKey);
+            const cached = cache.get(refScriptsCacheKey);
             if (cached !== undefined) return Effect.succeed(cached);
             return fetchReferenceScriptUtxosProgram(
               lucid,
@@ -157,10 +141,7 @@ export function fetchRealStateQueueWitnessContext(
               Effect.tap((resolved) =>
                 Effect.sync(() => {
                   if (resolved.length === refScriptTargets.length) {
-                    cache.referenceScriptsByKey.set(
-                      refScriptsCacheKey,
-                      resolved,
-                    );
+                    cache.set(refScriptsCacheKey, resolved);
                   }
                 }),
               ),
@@ -265,63 +246,20 @@ export function fetchRealStateQueueWitnessContext(
       return schedulerRefInput;
     }
 
-    const resolveHubOracleRefInput = Effect.gen(function* () {
-      const cached = cache.hubOracleByKey.get(contracts.hubOracle.policyId);
-      if (cached !== undefined) return cached;
-      const network = lucid.config().network;
-      if (network === undefined) {
-        return yield* Effect.fail(
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Failed to resolve Cardano network for hub-oracle witness lookup",
-            cause: "lucid.config().network is undefined",
-          }),
-        );
-      }
-      const hubOracleAddress = credentialToAddress(
-        network,
-        scriptHashToCredential(contracts.hubOracle.policyId),
-      );
-      const hubOracleUnit = toUnit(
-        contracts.hubOracle.policyId,
-        SDK.HUB_ORACLE_ASSET_NAME,
-      );
-      const hubOracleWitnessUtxos = yield* Effect.tryPromise({
-        try: () => lucid.utxosAtWithUnit(hubOracleAddress, hubOracleUnit),
-        catch: (cause) =>
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Failed to fetch hub-oracle UTxOs for state_queue commit witness",
-            cause,
-          }),
-      });
-      if (hubOracleWitnessUtxos.length !== 1) {
-        return yield* Effect.fail(
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Failed to resolve unique hub-oracle UTxO for state_queue commit witness",
-            cause: `expected=1,found=${hubOracleWitnessUtxos.length},address=${hubOracleAddress},unit=${hubOracleUnit}`,
-          }),
-        );
-      }
-      const utxo = hubOracleWitnessUtxos[0]!;
-      cache.hubOracleByKey.set(contracts.hubOracle.policyId, utxo);
-      return utxo;
-    });
-
     // Read after scheduler alignment: a refresh submitted above is a live
-    // own intent (or landed) by now, and the view follows it.
+    // own intent (or landed) by now, and the view follows it. Fetch the
+    // operator's active-node reference input in parallel to avoid a serial
+    // RPC round-trip on every block commitment.
     const [
       finalReferenceScripts,
-      hubOracleRefInput,
       correctionLockRefInput,
       operatorWalletView,
+      initialActiveOperatorUtxos,
     ] = yield* Effect.all(
       [
         resolvedReferenceScripts !== undefined
           ? Effect.succeed(resolvedReferenceScripts)
           : resolveReferenceScripts,
-        resolveHubOracleRefInput,
         SDK.fetchCorrectionLockUTxOProgram(lucid, {
           correctionLockAddress: contracts.correctionLock.spendingScriptAddress,
           hubOraclePolicyId: contracts.hubOracle.policyId,
@@ -344,6 +282,7 @@ export function fetchRealStateQueueWitnessContext(
               }),
           ),
         ),
+        fetchOperatorActiveNodeUtxos(lucid, contracts, operatorKeyHash),
       ],
       { concurrency: "unbounded" },
     );
@@ -351,9 +290,6 @@ export function fetchRealStateQueueWitnessContext(
       referenceScriptsAddress === undefined
         ? undefined
         : referenceScriptByName(finalReferenceScripts, name);
-    const activeOperatorsSpendingScriptRef = optionalReferenceScript(
-      "active-operators spending",
-    );
     const stateQueueSpendingScriptRef = optionalReferenceScript(
       "state-queue spending",
     );
@@ -364,21 +300,20 @@ export function fetchRealStateQueueWitnessContext(
       finalReferenceScripts,
       "state-queue commit withdrawal",
     );
-    const activeOperatorInput = yield* fetchFreshActiveOperatorInputForCommit(
-      lucid,
-      contracts,
-      operatorKeyHash,
-      operatorWalletView.held,
-    );
+    const activeOperatorRefInput =
+      yield* fetchFreshActiveOperatorInputForCommit(
+        lucid,
+        contracts,
+        operatorKeyHash,
+        operatorWalletView.held,
+        initialActiveOperatorUtxos,
+      );
 
     return {
       operatorKeyHash,
       schedulerRefInput: schedulerRefInput.schedulerRefInput,
-      hubOracleRefInput,
       correctionLockRefInput,
-      activeOperatorInput,
-      activeOperatorsSpendingScript: contracts.activeOperators.spendingScript,
-      activeOperatorsSpendingScriptRef,
+      activeOperatorRefInput,
       stateQueueSpendingScriptRef,
       stateQueueMintingScriptRef,
       stateQueueCommitYieldScriptRef,

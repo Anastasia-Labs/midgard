@@ -193,24 +193,16 @@ export const inspectDeploymentProgram = (
       .map((n) => ({
         keyHash: n.datum.key === "Empty" ? "" : n.datum.key.Key.key,
         lovelace: (n.utxo.assets.lovelace ?? 0n).toString(),
-        bondUnlockTimeIso:
-          n.active!.bond_unlock_time === null
-            ? null
-            : new Date(Number(n.active!.bond_unlock_time)).toISOString(),
       }));
     const retired = directory.retired
       .filter((n) => n.datum.key !== "Empty" && n.retired !== null)
       .map((n) => {
-        const unlockMs =
-          n.retired!.bond_unlock_time === null
-            ? null
-            : Number(n.retired!.bond_unlock_time);
+        const unlockMs = Number(n.retired!.bond_unlock_time);
         return {
           keyHash: n.datum.key === "Empty" ? "" : n.datum.key.Key.key,
           lovelace: (n.utxo.assets.lovelace ?? 0n).toString(),
-          bondUnlockTimeIso:
-            unlockMs === null ? null : new Date(unlockMs).toISOString(),
-          recoverableNow: unlockMs !== null && nowMs >= unlockMs,
+          bondUnlockTimeIso: new Date(unlockMs).toISOString(),
+          recoverableNow: nowMs > unlockMs,
         };
       });
 

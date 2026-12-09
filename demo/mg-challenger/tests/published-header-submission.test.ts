@@ -89,10 +89,7 @@ const fixture = async () => {
     datum: SDK.encodeLinkedListNodeView({
       key: { Key: { key: operator } },
       next: "Empty",
-      data: Data.castTo(
-        { bond_unlock_time: null, inactivity_strikes: 0n },
-        SDK.ActiveOperatorDatum,
-      ),
+      data: Data.castTo({ inactivity_strikes: 0n }, SDK.ActiveOperatorDatum),
     }),
   };
   const daParamsUnit = toUnit(policy, SDK.DA_PARAMS_ASSET_NAME);
@@ -153,7 +150,6 @@ const fixture = async () => {
       [
         "stateQueueSpend",
         "stateQueueMint",
-        "activeOperatorsSpend",
         "stateQueueCommitWithdraw",
         "daVerifierWithdraw",
       ].map((name) => [name, anchor]),

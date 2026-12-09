@@ -464,21 +464,6 @@ test thread_floor_covers_the_reserve_and_a_receipt() {
   }
 }
 
-test defense_bond_hold_is_the_case_start_plus_maturity_after_the_open_window() {
-  let case = case_with(4, h_d)
-  validation_case_v1.defense_bond_unlock_time(case) == case.started_at + env.block_maturity_duration_v1 - validation_dispute_v1.case_open_window_milliseconds
-}
-
-test bond_hold_after_defense_never_shortens_a_hold() {
-  let case = case_with(4, h_d)
-  let needed = validation_case_v1.defense_bond_unlock_time(case)
-  and {
-    validation_case_v1.bond_hold_after_defense(None, case) == needed,
-    validation_case_v1.bond_hold_after_defense(Some(needed - 1), case) == needed,
-    validation_case_v1.bond_hold_after_defense(Some(needed + 1), case) == needed + 1,
-  }
-}
-
 // ## Thread close
 
 test close_thread_counts_down_and_records_the_outcome() {

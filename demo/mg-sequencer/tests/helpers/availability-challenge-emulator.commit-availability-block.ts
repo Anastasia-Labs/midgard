@@ -11,10 +11,7 @@ import {
   liveAvailabilityAnchors,
   liveAvailabilityTarget,
 } from "./availability-challenge-emulator.build-availability-timeout.js";
-import {
-  AVAILABILITY_COLLATERAL_COIN_LOVELACE,
-  AVAILABILITY_PROFILE,
-} from "./availability-challenge-emulator.measure-availability-transaction.js";
+import { AVAILABILITY_COLLATERAL_COIN_LOVELACE } from "./availability-challenge-emulator.measure-availability-transaction.js";
 import { type AvailabilityFixture } from "./availability-challenge-emulator.open-availability.js";
 
 /**
@@ -119,13 +116,13 @@ export const commitAvailabilityBlock = async (
     contracts.scheduler.spendingScriptAddress,
     contracts.scheduler.policyId + SDK.SCHEDULER_ASSET_NAME,
   );
-  const [activeOperatorInput] = await lucid.utxosAtWithUnit(
+  const [activeOperatorRefInput] = await lucid.utxosAtWithUnit(
     contracts.activeOperators.spendingScriptAddress,
     contracts.activeOperators.policyId +
       SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX +
       f.responderKey,
   );
-  if (!schedulerRefInput || !activeOperatorInput?.datum)
+  if (!schedulerRefInput || !activeOperatorRefInput)
     throw new Error("Not a commit fixture: no scheduler or operator node");
   const { correctionLockUtxo } = await liveAvailabilityAnchors(f);
   lucid.selectWallet.fromPrivateKey(f.responder.privateKey);
@@ -212,20 +209,12 @@ export const commitAvailabilityBlock = async (
       witness: {
         operatorKeyHash: f.responderKey,
         schedulerRefInput,
-        hubOracleRefInput: f.hubOracleRefInput,
         correctionLockRefInput: {
           utxo: correctionLockUtxo,
           datum: "Idle",
           assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
         },
-        activeOperatorInput: {
-          ...activeOperatorInput,
-          datum: activeOperatorInput.datum,
-        },
-        activeOperatorsSpendingScript: contracts.activeOperators.spendingScript,
-        activeOperatorsSpendingScriptRef: f.reference(
-          "active-operators spending",
-        ),
+        activeOperatorRefInput,
         stateQueueSpendingScriptRef: f.reference("state-queue spending"),
         stateQueueMintingScriptRef: f.reference("state-queue minting"),
         stateQueueCommitYieldScriptRef: f.reference(
@@ -235,9 +224,6 @@ export const commitAvailabilityBlock = async (
         daVerifierExtraRefInputs: [f.daParamsUtxo, poolUtxo],
         operatorWalletInputs: [funding],
       },
-      activeOperatorMaturityDurationMs: BigInt(
-        AVAILABILITY_PROFILE.timing.block_maturity_ms,
-      ),
     }),
   );
   const signed = await tx.sign.withWallet().complete();

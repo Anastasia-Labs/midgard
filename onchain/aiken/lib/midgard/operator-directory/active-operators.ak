@@ -3,7 +3,6 @@ use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference}
-use midgard/common/types.{PosixTime}
 use midgard/operator_directory.{SlashingArguments}
 
 pub const root_asset_name: AssetName = "MIDGARD_ACTIVE_OPERATORS"
@@ -20,7 +19,6 @@ pub const node_asset_name_prefix_length: Int =
   bytearray.length(node_asset_name_prefix)
 
 pub type NodeData {
-  bond_unlock_time: Option<PosixTime>,
   inactivity_strikes: Int,
 }
 
@@ -29,13 +27,6 @@ pub type Datum =
 
 pub type SpendRedeemer {
   ListStateTransition
-  UpdateBondHoldNewState {
-    active_operator: VerificationKeyHash,
-    active_node_input_index: Int,
-    active_node_output_index: Int,
-    hub_oracle_ref_input_index: Int,
-    state_queue_redeemer_index: Int,
-  }
   StrikeForInactivity {
     active_node_input_index: Int,
     active_node_output_index: Int,
@@ -44,15 +35,6 @@ pub type SpendRedeemer {
     scheduler_input_index: Int,
     scheduler_redeemer_index: Int,
     hub_oracle_ref_input_index: Int,
-  }
-  /// The operator raises its own bond hold for a validation-case defense. The
-  /// case validator, in the same transaction, checks the new hold; this arm
-  /// checks the operator's signature, that the node keeps its lovelace and
-  /// strikes, and that the hold never shortens.
-  UpdateBondHoldNewDefense {
-    active_operator: VerificationKeyHash,
-    active_node_input_index: Int,
-    active_node_output_index: Int,
   }
 }
 

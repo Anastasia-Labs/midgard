@@ -69,14 +69,13 @@ describe("state-queue ABI", () => {
             continued_latest_block_output_index: 2n,
             operator: "11".repeat(28),
             scheduler_ref_input_index: 3n,
-            active_operators_input_index: 4n,
-            active_operators_redeemer_index: 5n,
+            active_operator_ref_input_index: 4n,
           },
         },
         StateQueueRedeemer,
       ),
     ).toMatchObject({
-      CommitBlockHeader: { active_operators_redeemer_index: 5n },
+      CommitBlockHeader: { active_operator_ref_input_index: 4n },
     });
     expect(roundTrip("LinkedListMutation", StateQueueSpendRedeemer)).toBe(
       "LinkedListMutation",

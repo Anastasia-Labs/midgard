@@ -9,11 +9,11 @@ page is the how-to and reference for every off-chain action on those lists.
 
 ## The three lists and the scheduler
 
-| Set          | Keyed by                           | Node datum                                 | Meaning                                                               |
-| ------------ | ---------------------------------- | ------------------------------------------ | --------------------------------------------------------------------- |
-| `registered` | activation time (big-endian bytes) | `{ operator }`                             | Bonded, waiting for its activation time. Not yet eligible for shifts. |
-| `active`     | operator key hash                  | `{ bond_unlock_time, inactivity_strikes }` | Eligible for shifts. Strikes accrue here.                             |
-| `retired`    | operator key hash                  | `{ bond_unlock_time }`                     | Exited. Bond waits here until it can be recovered.                    |
+| Set          | Keyed by                           | Node datum               | Meaning                                                               |
+| ------------ | ---------------------------------- | ------------------------ | --------------------------------------------------------------------- |
+| `registered` | activation time (big-endian bytes) | `{ operator }`           | Bonded, waiting for its activation time. Not yet eligible for shifts. |
+| `active`     | operator key hash                  | `{ inactivity_strikes }` | Eligible for shifts. Strikes accrue here.                             |
+| `retired`    | operator key hash                  | `{ bond_unlock_time }`   | Exited. Bond waits here until it can be recovered.                    |
 
 The scheduler UTxO holds either `NoActiveOperators` or
 `ActiveOperator { operator, start_time }`. Shifts rotate through the active list
@@ -296,8 +296,9 @@ There is no rekey. Treat the key as an operator that must exit:
 1. Stop the node so it signs nothing further.
 2. `retire-operator` with the compromised key if you still control it. The bond
    moves to `retired`. If the attacker retires first, the outcome is the same.
-3. Wait for `bond_unlock_time` if the node datum carries one (it is set while a
-   committed block of yours is still challengeable).
+3. Wait for `bond_unlock_time` (set at retirement to
+   `retire_valid_to + block_maturity_duration_v1 + max_validity_range_length`,
+   covering any challengeable block or validation-trace defense).
 4. `recover-operator-bond` returns the bond to whichever wallet signs with the
    key. Sweep it immediately to a fresh wallet.
 5. Register the fresh key with `register-operator` and activate it.
@@ -314,10 +315,8 @@ Emulator drills for every path above live in `demo/mg-sequencer/tests`:
 - `operator-exit-emulator.test.ts`: voluntary and forced retirement, voluntary
   retirement refused at the strike cap, the shift rewinding onto the surviving
   tail when the head retires, a dangling registration blocking that rewind
-  until it activates, bond recovery after retirement, duplicate registration
-  in all three states. Refusing recovery before an
-  unlock time is an open todo: a bond hold is only written by a committed
-  block, which the fixture does not yet produce.
+  until it activates, bond recovery refused before `bond_unlock_time` and
+  accepted after, and duplicate registration in all three states.
 - `operator-inactivity-emulator.test.ts`: missed shifts, neglected user events,
   strike accumulation, multi-operator and dead-successor takeover.
 - `operator-commands-emulator.test.ts`: the node command programs end to end,

@@ -127,7 +127,6 @@ export const defendTx = async (
     caseConfig: scene.caseConfig,
     hubOracle: scene.hubOracle,
     activeNode: await activeNodeOf(scene, defender),
-    activeOperatorsReference: scene.references.activeOperators,
     defenderVkh: defender.vkey,
     defenders,
     defense: {

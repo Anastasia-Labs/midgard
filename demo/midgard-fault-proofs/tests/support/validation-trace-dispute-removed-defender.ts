@@ -57,8 +57,10 @@ export const removeOperatorFromBothLists = async (
     operatorKeyHash,
   });
   // Recovery's lower bound must be strictly after the bond's unlock time.
-  const unlock = witnesses.bondUnlockTime ?? 0n;
-  while (BigInt(h.emulator.now()) - 1_000n <= unlock) h.emulator.awaitSlot(1);
+  const unlock = witnesses.bondUnlockTime;
+  const targetSlot = lucid.unixTimeToSlot(Number(unlock + 2_000n)) + 1;
+  const deltaSlots = targetSlot - lucid.currentSlot();
+  if (deltaSlots > 0) h.emulator.awaitSlot(deltaSlots);
   const { published } = removalReferenceScriptPublications;
   const { tx } = await Effect.runPromise(
     SDK.buildUnsignedRecoverOperatorBondTxProgram({

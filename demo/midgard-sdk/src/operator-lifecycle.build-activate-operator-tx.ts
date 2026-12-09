@@ -9,7 +9,6 @@ import { outputReferenceFromUTxO } from "./common.js";
 import {
   type ActivateOperatorTxConfig,
   ACTIVE_OPERATOR_LIST_STATE_TRANSITION_REDEEMER,
-  encodeActiveOperatorDatumValue,
   encodeLinkedListNodeView,
   registeredActivateRedeemer,
 } from "./operator-lifecycle.build-register-operator-tx.js";
@@ -115,9 +114,9 @@ export const buildActivateOperatorTx = (
   const activatedNodeDatum: SDK.LinkedListNodeView = {
     key: { Key: { key: config.operatorKeyHash } },
     next: config.activeInsertionAnchor.datum.next,
-    data: encodeActiveOperatorDatumValue(
-      null,
-    ) as SDK.LinkedListNodeView["data"],
+    data: SDK.castActiveOperatorDatumToData({
+      inactivity_strikes: 0n,
+    }) as SDK.LinkedListNodeView["data"],
   };
   const updatedActiveAnchorDatum: SDK.LinkedListNodeView = {
     ...config.activeInsertionAnchor.datum,

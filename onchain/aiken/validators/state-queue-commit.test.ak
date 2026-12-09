@@ -7,9 +7,7 @@
 //// just a `Transaction`: `validates_commit` recovers the indices from that
 //// redeemer and calls the arm directly, and `commit_is_accepted` also runs the
 //// state-queue mint policy, the commit yield (rewarding) validator and the
-//// state-queue spending validator over the same transaction. The
-//// active-operators spending validator is not exercised here; its bond-hold
-//// arithmetic needs a hub-oracle datum and has its own suites.
+//// state-queue spending validator over the same transaction.
 ////
 //// Three honest shapes:
 //// - root anchor: the queue is empty and the spent anchor is the
@@ -19,15 +17,14 @@
 ////   reference input.
 ////
 //// Layout shared by every shape:
-//// - inputs: [0] spent anchor, [1] active-operator node;
+//// - inputs: [0] spent anchor;
 //// - reference inputs: [0] commit yield script, [1] scheduler, [2] Idle
-////   correction lock, [3] confirmed-state root (node anchors only),
-////   [4] queue head (deep queue only);
-//// - outputs: [0] continued anchor, [1] new block node, [2] continued
-////   active-operator node, all with `reference_script: None`;
+////   correction lock, [3] active-operator node;
+//// - outputs: [0] continued anchor, [1] new block node, all with
+////   `reference_script: None`;
 //// - redeemers: [0] state-queue mint `CommitBlockHeader`, [1] anchor spend
-////   `LinkedListMutation`, [2] active-operator spend `UpdateBondHoldNewState`,
-////   [3] commit yield withdrawal.
+////   `LinkedListMutation`, [2] DA verifier withdrawal, [3] commit yield
+////   withdrawal.
 
 use aiken/builtin
 use aiken/collection/list
@@ -156,21 +153,15 @@ const element_lovelace = 2_000_000
 /// Fixed positions of the shared layout (see the module header).
 const anchor_input_index = 0
 
-const active_operator_input_index = 1
-
 const yield_ref_input_index = 0
 
 const scheduler_ref_input_index = 1
 
+const active_operator_ref_input_index = 3
+
 const continued_anchor_output_index = 0
 
 const new_block_output_index = 1
-
-const active_operator_output_index = 2
-
-const commit_mint_redeemer_index = 0
-
-const active_operator_redeemer_index = 2
 
 // ## Primitive builders
 
@@ -306,26 +297,30 @@ fn relink(element: Output, link: Option<ByteArray>) -> Output {
   Output { ..element, datum: InlineDatum(relinked) }
 }
 
-fn active_operator_output() -> Output {
+fn active_operator_reference_input(active_operator: ByteArray) -> Input {
   let datum: active_operators.Datum = linked_list.Element {
-    data: linked_list.Node(
-      active_operators.NodeData {
-        bond_unlock_time: None,
-        inactivity_strikes: 0,
-      },
-    ),
+    data: linked_list.Node(active_operators.NodeData { inactivity_strikes: 0 }),
     link: None,
   }
-  Output {
-    address: address.from_script(active_operators_policy),
-    value: assets.from_lovelace(element_lovelace)
-      |> assets.add(
-          active_operators_policy,
-          bytearray.concat(active_operators.node_asset_name_prefix, operator),
-          1,
-        ),
-    datum: InlineDatum(datum),
-    reference_script: None,
+  Input {
+    output_reference: out_ref(
+      reference_inputs_transaction_id,
+      active_operator_ref_input_index,
+    ),
+    output: Output {
+      address: address.from_script(active_operators_policy),
+      value: assets.from_lovelace(element_lovelace)
+        |> assets.add(
+            active_operators_policy,
+            bytearray.concat(
+              active_operators.node_asset_name_prefix,
+              active_operator,
+            ),
+            1,
+          ),
+      datum: InlineDatum(datum),
+      reference_script: None,
+    },
   }
 }
 
@@ -397,30 +392,15 @@ fn commit_transaction_at(
     output_reference: out_ref(inputs_transaction_id, anchor_input_index),
     output: anchor,
   }
-  let active_operator_input = Input {
-    output_reference: out_ref(
-      inputs_transaction_id,
-      active_operator_input_index,
-    ),
-    output: active_operator_output(),
-  }
   let commit_redeemer: Data = CommitBlockHeader {
     yield_to_ref_input_index: yield_ref_input_index,
     new_block_output_index,
     continued_latest_block_output_index: continued_anchor_output_index,
     operator,
     scheduler_ref_input_index,
-    active_operators_input_index: active_operator_input_index,
-    active_operators_redeemer_index: active_operator_redeemer_index,
+    active_operator_ref_input_index,
   }
   let anchor_spend_redeemer: Data = state_queue.LinkedListMutation
-  let active_operator_redeemer: Data = active_operators.UpdateBondHoldNewState {
-    active_operator: operator,
-    active_node_input_index: active_operator_input_index,
-    active_node_output_index: active_operator_output_index,
-    hub_oracle_ref_input_index: 0,
-    state_queue_redeemer_index: commit_mint_redeemer_index,
-  }
   let yield_redeemer: Data = state_queue.YieldStateQueueV1
   let da_verifier_redeemer: Data = da_verifier.DaVerifierRedeemer {
     header_hash: new_key,
@@ -429,16 +409,16 @@ fn commit_transaction_at(
   }
   Transaction {
     ..transaction.placeholder,
-    inputs: [anchor_input, active_operator_input],
+    inputs: [anchor_input],
     reference_inputs: [
       commit_yield_reference_input(),
       scheduler_reference_input(operator),
       idle_correction_lock_reference_input(),
+      active_operator_reference_input(operator),
     ],
     outputs: [
       relink(anchor, Some(new_key)),
       node_output_at(new_header, block_time, None, None),
-      active_operator_output(),
     ],
     mint: assets.from_asset(state_queue_policy, node_asset_name(new_key), 1),
     withdrawals: [
@@ -451,10 +431,6 @@ fn commit_transaction_at(
     redeemers: [
       Pair(Mint(state_queue_policy), commit_redeemer),
       Pair(Spend(anchor_input.output_reference), anchor_spend_redeemer),
-      Pair(
-        Spend(active_operator_input.output_reference),
-        active_operator_redeemer,
-      ),
       Pair(Withdraw(Script(da_verifier_script)), da_verifier_redeemer),
       Pair(Withdraw(Script(commit_yield_script)), yield_redeemer),
     ],
@@ -613,15 +589,14 @@ fn validates_commit(tx: Transaction) -> Bool {
         continued_latest_block_output_index,
         operator,
         scheduler_ref_input_index,
-        active_operators_input_index,
-        active_operators_redeemer_index,
+        active_operator_ref_input_index,
         ..
       }
     = commit_redeemer_of(tx)
   state_queue_validator.validate_commit_block_header_v1(
     hub_oracle_policy,
     correction_lock_script,
-    address.from_script(active_operators_policy),
+    active_operators_policy,
     scheduler_policy,
     da_verifier_script,
     state_queue_policy,
@@ -630,8 +605,7 @@ fn validates_commit(tx: Transaction) -> Bool {
     continued_latest_block_output_index,
     operator,
     scheduler_ref_input_index,
-    active_operators_input_index,
-    active_operators_redeemer_index,
+    active_operator_ref_input_index,
     test_slot_config,
   )
 }
@@ -643,7 +617,7 @@ fn commit_yield_accepts(tx: Transaction) -> Bool {
     state_queue_policy,
     hub_oracle_policy,
     correction_lock_script,
-    address.from_script(active_operators_policy),
+    active_operators_policy,
     scheduler_policy,
     da_verifier_script,
     test_slot_config,
@@ -792,6 +766,36 @@ test state_queue_commit_rejects_locked_correction_lock() fail {
         commit_yield_reference_input(),
         scheduler_reference_input(operator),
         locked_lock,
+        active_operator_reference_input(operator),
+      ],
+    },
+  )
+}
+
+test state_queue_commit_rejects_missing_active_operator_ref_input() fail {
+  let tx = honest_root_anchor_commit()
+  validates_commit(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        commit_yield_reference_input(),
+        scheduler_reference_input(operator),
+        idle_correction_lock_reference_input(),
+      ],
+    },
+  )
+}
+
+test state_queue_commit_rejects_wrong_active_operator_ref_input() fail {
+  let tx = honest_root_anchor_commit()
+  validates_commit(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        commit_yield_reference_input(),
+        scheduler_reference_input(operator),
+        idle_correction_lock_reference_input(),
+        active_operator_reference_input(earlier_operator),
       ],
     },
   )

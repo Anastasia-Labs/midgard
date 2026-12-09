@@ -211,9 +211,7 @@ fn active_node_output(
   inactivity_strikes: Int,
 ) -> Output {
   let datum: active_operators.Datum = linked_list.Element {
-    data: linked_list.Node(
-      active_operators.NodeData { bond_unlock_time: None, inactivity_strikes },
-    ),
+    data: linked_list.Node(active_operators.NodeData { inactivity_strikes }),
     link,
   }
   Output {

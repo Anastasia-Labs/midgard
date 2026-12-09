@@ -35,7 +35,6 @@ export const buildRealStateQueueValidator = (
       hubOraclePolicyId: contracts.hubOracle.policyId,
       correctionLockScriptHash: contracts.correctionLock.spendingScriptHash,
       activeOperatorsPolicyId: contracts.activeOperators.policyId,
-      activeOperatorsAddress: contracts.activeOperators.spendingScriptAddress,
       retiredOperatorsPolicyId: contracts.retiredOperators.policyId,
       schedulerPolicyId: contracts.scheduler.policyId,
       fraudProofPolicyId: contracts.fraudProof.policyId,

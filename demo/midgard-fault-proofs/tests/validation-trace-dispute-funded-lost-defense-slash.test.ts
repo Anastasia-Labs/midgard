@@ -34,10 +34,10 @@ import { validationTraceRunState } from "../src/validation-trace-dispute/waiting
 import { workflowPreflightTransaction } from "../src/workflow/transaction-boundary.js";
 import { network } from "./support/emulator/blueprints.js";
 import {
+  caseBondUnlock,
   confirmed,
   defenderNodes,
   landForeignSlash,
-  nodeBondUnlock,
   playToDefenderWon,
   receiptUnit,
   SLASH,
@@ -268,7 +268,6 @@ describe("the slash of a defender who lost a thread of our case", () => {
         rewriteRemoval: unpublishedActiveOperators,
       });
       const { dispute } = journey;
-      const [node] = await defenderNodes(journey);
       const { result, alarms, history } = await playToDefenderWon(
         journey,
         undefined,
@@ -297,8 +296,7 @@ describe("the slash of a defender who lost a thread of our case", () => {
           SDK.Case,
         ),
       ).toMatchObject({ open_threads: 0n, defender_won: true });
-      const unlock = nodeBondUnlock(node!);
-      expect(unlock).not.toBeNull();
+      const unlock = await caseBondUnlock(journey);
       // The run is held under the alarm, which names the slash.
       const slash = [
         ...alarms,
@@ -318,7 +316,7 @@ describe("the slash of a defender who lost a thread of our case", () => {
       for (const reason of slash) {
         expect(reason.startsWith(VALIDATION_TRACE_MOVE_UNBUILT)).toBe(true);
         expect(reason).toContain(
-          ` ${unlock!.toString()}, the defender's bond unlock`,
+          ` ${unlock.toString()}, the defender's bond unlock`,
         );
       }
       // The defender keeps its node until a slash lands.

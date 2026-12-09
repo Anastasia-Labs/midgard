@@ -11,8 +11,10 @@ import {
 import { Effect } from "effect";
 
 import {
+  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
   ACTIVE_OPERATORS_ROOT_ASSET_NAME,
   addressDataFromBech32,
+  castActiveOperatorDatumToData,
   ConfirmedState,
   CORRECTION_LOCK_ASSET_NAME,
   CorrectionLockDatum,
@@ -34,7 +36,6 @@ import {
   STATE_QUEUE_ROOT_ASSET_NAME,
   StateQueueRedeemer,
 } from "../src/index.js";
-import { isOnlyLovelace } from "./state-queue.build-test-contracts.js";
 import {
   network,
   type StateQueueTestContracts,
@@ -66,7 +67,7 @@ export const submitSetupTx = async ({
   readonly scheduler: UTxO;
   readonly activeOperatorsRoot: UTxO;
   readonly retiredOperatorsRoot: UTxO;
-  readonly activeOperatorInput: UTxO;
+  readonly activeOperatorRefInput: UTxO;
   readonly fraudProof: UTxO;
   readonly correctionLock: UTxO;
   readonly commitYield: UTxO;
@@ -111,11 +112,18 @@ export const submitSetupTx = async ({
   const stateQueueAssets = {
     [toUnit(contracts.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]: 1n,
   };
-  const activeOperatorsAssets = {
+  const activeOperatorsRootAssets = {
     [toUnit(
       contracts.activeOperators.policyId,
       ACTIVE_OPERATORS_ROOT_ASSET_NAME,
     )]: 1n,
+  };
+  const activeOperatorNodeUnit = toUnit(
+    contracts.activeOperators.policyId,
+    ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + operator,
+  );
+  const activeOperatorNodeAssets = {
+    [activeOperatorNodeUnit]: 1n,
   };
   const retiredOperatorsAssets = {
     [toUnit(
@@ -285,11 +293,14 @@ export const submitSetupTx = async ({
       },
       stateQueueAssets,
     )
-    .mintAssets(activeOperatorsAssets, Data.void())
+    .mintAssets(
+      { ...activeOperatorsRootAssets, ...activeOperatorNodeAssets },
+      Data.void(),
+    )
     .pay.ToContract(
       contracts.activeOperators.spendingScriptAddress,
       { kind: "inline", value: rootNodeDatum("") },
-      activeOperatorsAssets,
+      activeOperatorsRootAssets,
     )
     .mintAssets(retiredOperatorsAssets, Data.void())
     .pay.ToContract(
@@ -299,8 +310,17 @@ export const submitSetupTx = async ({
     )
     .pay.ToContract(
       contracts.activeOperators.spendingScriptAddress,
-      { kind: "inline", value: Data.void() },
-      { lovelace: 20_000_000n },
+      {
+        kind: "inline",
+        value: encodeLinkedListNodeView({
+          key: { Key: { key: operator } },
+          next: "Empty",
+          data: castActiveOperatorDatumToData({
+            inactivity_strikes: 0n,
+          }) as never,
+        }),
+      },
+      { ...activeOperatorNodeAssets, lovelace: 20_000_000n },
     )
     .mintAssets(fraudProofAssets, Data.void())
     .pay.ToContract(
@@ -343,7 +363,7 @@ export const submitSetupTx = async ({
   );
   const [activeOperatorsRoot] = await lucid.utxosAtWithUnit(
     contracts.activeOperators.spendingScriptAddress,
-    Object.keys(activeOperatorsAssets)[0]!,
+    Object.keys(activeOperatorsRootAssets)[0]!,
   );
   const [retiredOperatorsRoot] = await lucid.utxosAtWithUnit(
     contracts.retiredOperators.spendingScriptAddress,
@@ -365,9 +385,10 @@ export const submitSetupTx = async ({
     walletAddress,
     Object.keys(fraudRemovalYieldAssets)[0]!,
   );
-  const activeOperatorInput = (
-    await lucid.utxosAt(contracts.activeOperators.spendingScriptAddress)
-  ).find(isOnlyLovelace);
+  const [activeOperatorRefInput] = await lucid.utxosAtWithUnit(
+    contracts.activeOperators.spendingScriptAddress,
+    activeOperatorNodeUnit,
+  );
 
   if (
     hubOracle === undefined ||
@@ -375,7 +396,7 @@ export const submitSetupTx = async ({
     scheduler === undefined ||
     activeOperatorsRoot === undefined ||
     retiredOperatorsRoot === undefined ||
-    activeOperatorInput === undefined ||
+    activeOperatorRefInput === undefined ||
     fraudProof === undefined ||
     correctionLock === undefined ||
     commitYield === undefined ||
@@ -391,7 +412,7 @@ export const submitSetupTx = async ({
     scheduler,
     activeOperatorsRoot,
     retiredOperatorsRoot,
-    activeOperatorInput,
+    activeOperatorRefInput,
     fraudProof,
     correctionLock,
     commitYield,

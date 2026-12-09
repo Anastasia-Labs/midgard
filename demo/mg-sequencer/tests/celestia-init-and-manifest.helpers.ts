@@ -283,7 +283,6 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
   readonly latestAfterInit: SDKStateQueue.StateQueueUTxO;
   readonly operatorKeyHash: string;
   readonly activeNodeUnit: string;
-  readonly hubOracleUtxo: UTxO;
 }) => {
   const {
     emulator,
@@ -293,7 +292,6 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
     latestAfterInit,
     operatorKeyHash,
     activeNodeUnit,
-    hubOracleUtxo,
   } = params;
   const rootDatum = await Effect.runPromise(
     SDKStateQueue.getConfirmedStateFromStateQueueDatum(latestAfterInit.datum),
@@ -346,7 +344,7 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
     contracts.correctionLock.spendingScriptAddress,
     toUnit(contracts.hubOracle.policyId, SDK.CORRECTION_LOCK_ASSET_NAME),
   );
-  const [activeOperatorInput] = await lucid.utxosAtWithUnit(
+  const [activeOperatorRefInput] = await lucid.utxosAtWithUnit(
     contracts.activeOperators.spendingScriptAddress,
     activeNodeUnit,
   );
@@ -367,17 +365,12 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
       witness: {
         operatorKeyHash,
         schedulerRefInput: currentScheduler!,
-        hubOracleRefInput: hubOracleUtxo,
         correctionLockRefInput: {
           utxo: correctionLockUtxo!,
           datum: "Idle" as const,
           assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
         },
-        activeOperatorInput: activeOperatorInput! as UTxO & {
-          readonly datum: string;
-        },
-        activeOperatorsSpendingScript: contracts.activeOperators.spendingScript,
-        activeOperatorsSpendingScriptRef: findRef("active-operators spending"),
+        activeOperatorRefInput: activeOperatorRefInput!,
         stateQueueSpendingScriptRef: findRef("state-queue spending"),
         stateQueueMintingScriptRef: findRef("state-queue minting"),
         stateQueueCommitYieldScriptRef: findRef(

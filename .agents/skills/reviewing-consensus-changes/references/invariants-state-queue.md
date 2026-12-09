@@ -288,7 +288,7 @@ execute concurrently in the same L1 block. On-chain commit gating is:
 
 - `correction_lock == Idle` (an active fraud or unavailable-head removal sweep
   blocks appends until the sweep completes);
-- valid tail anchor, scheduler appointment, active operator bond hold, and
+- valid tail anchor, scheduler appointment, active-operator reference input, and
   inline pre-commit DA proof.
 
 A `Challenged` head does not block appends on-chain (if an availability

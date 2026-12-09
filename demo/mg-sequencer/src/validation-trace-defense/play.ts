@@ -3,13 +3,14 @@
  * the wallet views and journaled (family `dispute_defense`) before their
  * first submit; S6 alone resends them. A key with a live intent builds
  * nothing, so a replacement is only ever built once the attempt before it
- * is dead, and it shares that attempt's input (the case and our node for a
+ * is dead, and it shares that attempt's spent input (the case UTxO for a
  * Defend, the thread for a move): whichever lands wins.
  *
- * - A Defend spends our active-operator node, as a commit does: it runs
- *   under the L1 control plane and the state-queue mutation lease, never
- *   while a signed commit is unresolved, and holds both until it lands or
- *   its validity has passed (bounded by its validity range and one tick).
+ * - A Defend shares the operator Base wallet with block commits (while
+ *   authenticating our active-operator node as a read-only reference input):
+ *   it runs under the L1 control plane and the state-queue mutation lease,
+ *   never while a signed commit is unresolved, and holds both until it lands
+ *   or its validity has passed (bounded by its validity range and one tick).
  *   It is funded from the operator wallet and the pocket, plain ADA only.
  * - A reveal and an expiry each spend only our thread; they take their
  *   collateral, and any fee the thread does not pay, from the pocket.
@@ -189,8 +190,8 @@ const defendNow = (
     if (yield* liveUnder(key)) return "pending" as const;
     if ((yield* retrieveUnreconciledSignedSubmission) !== undefined)
       return "commit_in_flight" as const;
-    // Read again under the lease: a commit may have moved our node, or
-    // another defender the case, since the survey.
+    // Read again under the lease: another defender may have moved the case
+    // since the survey.
     const anchors = yield* readDefenseAnchors(port);
     const { caseOutput } = yield* readLiveByUnits({
       caseOutput: defenseCase.caseUnit,
@@ -225,7 +226,6 @@ const defendNow = (
         caseConfig,
         hubOracle,
         activeNode,
-        activeOperatorsReference: references.activeOperators,
         defenderVkh: port.ourVkh,
         defenders,
         defense: {
@@ -251,8 +251,8 @@ const defendNow = (
     yield* Effect.logInfo(
       `validation-trace defense: Defend ${txHash} of ${defenseCase.caseUnit} submitted`,
     );
-    // Our node stays spent by the Defend until it lands or dies: hold the
-    // lease that long, so no commit builds on the node it spends.
+    // Hold the lease until the Defend lands or expires so concurrent wallet
+    // work on the Base address stays serialized.
     const l1Now = port.lucid.slotToUnixTime(port.lucid.currentSlot());
     const landed = yield* holdUntilSettled(
       port,

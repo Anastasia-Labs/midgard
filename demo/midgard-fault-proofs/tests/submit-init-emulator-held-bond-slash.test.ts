@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fraudSlashEconomicsFromDeploymentManifest } from "../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { buildProvedDoubleSpendFixture } from "./support/submit-init/double-spend.js";
+import { padFixtureActiveOperatorBond } from "./support/submit-init/operator-inactivity-strike.js";
 import {
   expectRemovedFraudProofState,
   submitRemovalForFixture,
@@ -9,9 +10,8 @@ import {
 
 describe("fault-proof slash of an operator node holding more than its bond", () => {
   it("removes the block and keeps the node's excess in the directory anchor", async () => {
-    const fixture = await buildProvedDoubleSpendFixture({
-      bondPaddingLovelace: 1n,
-    });
+    const fixture = await buildProvedDoubleSpendFixture();
+    await padFixtureActiveOperatorBond(fixture, 1n);
     const { contracts, funderLucid, setup } = fixture;
     const lovelaceAt = async (address: string, unit: string) => {
       const utxos = await funderLucid.utxosAtWithUnit(address, unit);

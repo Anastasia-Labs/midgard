@@ -85,9 +85,7 @@ const setupQueue = async () => {
     emulator,
     lucid,
     contracts,
-    operator,
     scheduler: setup.scheduler,
-    hubOracle: setup.hubOracle,
     correctionLock: setup.correctionLock,
     commitYield: setup.commitYield,
   };
@@ -96,7 +94,7 @@ const setupQueue = async () => {
     operator,
     genesisTime,
     root,
-    activeOperatorInput: setup.activeOperatorInput,
+    activeOperatorRefInput: setup.activeOperatorRefInput,
     commitArgs,
   };
 };
@@ -106,7 +104,7 @@ const nodeBlockTime = (block: StateQueueUTxO): bigint =>
 
 describe("state-queue commit binds the commit time (R1-R3)", () => {
   it("refuses every mis-timed or event-free commit and lands an event-only catch-up block, then an L2 block", async () => {
-    const { lucid, operator, genesisTime, root, activeOperatorInput, ...q } =
+    const { lucid, operator, genesisTime, root, activeOperatorRefInput, ...q } =
       await setupQueue();
     const transactionsRoot = await buildTransactionsRoot();
     // The commit's validity upper bound, slot-aligned; its inclusive bound is
@@ -147,7 +145,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       submitCommitHeaderTx({
         ...q.commitArgs,
         anchor: root,
-        activeOperatorInput,
+        activeOperatorRefInput,
         header,
         validTo,
         ...overrides,
@@ -213,7 +211,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
     const l2Commit = await submitCommitHeaderTx({
       ...q.commitArgs,
       anchor: catchUpCommit.block,
-      activeOperatorInput: catchUpCommit.activeOperatorInput,
+      activeOperatorRefInput,
       header: l2Block,
       validTo: nextValidTo,
     });

@@ -85,8 +85,6 @@ export type Scene = {
     readonly game: UTxO;
     readonly timeout: UTxO;
     readonly award: UTxO;
-    /** The active-operators spending script, which a Defend runs. */
-    readonly activeOperators: UTxO;
   };
   readonly failing: Block;
   readonly passing: Block;
@@ -198,10 +196,6 @@ export const setUpScene = async (
     "timeout",
   );
   const awardReference = await publish(chain.award.spendingScript, "award");
-  const activeOperatorsReference = await publish(
-    h.contracts.activeOperators.spendingScript,
-    "active operators",
-  );
   await beforeBlocks?.({ h, chain });
 
   const operatorVkey = await funderPaymentKeyHash(h.funderLucid);
@@ -367,7 +361,6 @@ export const setUpScene = async (
       game: gameReference,
       timeout: timeoutReference,
       award: awardReference,
-      activeOperators: activeOperatorsReference,
     },
     failing,
     passing,

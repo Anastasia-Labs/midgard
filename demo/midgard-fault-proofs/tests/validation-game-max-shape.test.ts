@@ -237,7 +237,7 @@ describe("validation case at the maximum trace depth", () => {
  * The latest a validation-case conviction can land: a case at the maximum
  * depth where each side spends its whole clock and the defender then stops.
  * The case close lands within the maximum dispute duration of the case's
- * start, so before the defender's bond hold ends.
+ * start, so before any retired defender's bond hold ends.
  */
 describe("validation case at the consensus maximum, with both clocks spent", () => {
   it("max-depth case with both clocks spent convicts within the maximum dispute duration", async () => {

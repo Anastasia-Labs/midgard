@@ -23,7 +23,7 @@ use midgard/dispute_bond_v1.{DisputeBondV1, SettleWithCase}
 use midgard/fraud_proof
 use midgard/hub_oracle as hub
 use midgard/ledger_state
-use midgard/operator_directory/active_operators.{UpdateBondHoldNewDefense}
+use midgard/operator_directory/active_operators
 use midgard/validation_award_v1.{CloseAwardedThread, MintReceipt}
 use midgard/validation_case_config_v1.{CaseConfigV1, config_asset_name}
 use midgard/validation_case_v1.{
@@ -35,7 +35,6 @@ use midgard/validation_dispute_v1.{
 }
 use midgard/validation_resolution_v1
 use midgard/validation_trace_v1.{ValidationMachineStateV1, ValidationTraceProof}
-use operator_directory/active_operators as active_operators_validator
 
 const hub_policy = #"c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
 
@@ -1566,7 +1565,7 @@ fn defend_with(
   Defend {
     case_output_index: 0,
     thread_output_index: 1,
-    active_node_input_index: 1,
+    active_node_ref_input_index: 2,
     defender_vkh: defender,
     defenders_proof,
     defender_root,
@@ -1587,16 +1586,10 @@ fn node_holding(
   script: ByteArray,
   policy: ByteArray,
   key: ByteArray,
-  hold: Option<Int>,
   lovelace: Int,
 ) -> Output {
   let datum: active_operators.Datum = linked_list.Element {
-    data: linked_list.Node(
-      active_operators.NodeData {
-        bond_unlock_time: hold,
-        inactivity_strikes: 1,
-      },
-    ),
+    data: linked_list.Node(active_operators.NodeData { inactivity_strikes: 1 }),
     link: None,
   }
   Output {
@@ -1612,16 +1605,12 @@ fn node_holding(
   }
 }
 
-fn active_node(hold: Option<Int>) -> Output {
-  node_holding(active_script, active_policy, defender, hold, node_lovelace)
+fn active_node() -> Output {
+  node_holding(active_script, active_policy, defender, node_lovelace)
 }
 
 fn node_input_of(node: Output) -> Input {
   Input { output_reference: node_out_ref(), output: node }
-}
-
-fn hold_after(case: CaseV1, old: Option<Int>) -> Int {
-  validation_case_v1.bond_hold_after_defense(old, case)
 }
 
 fn thread_token() -> assets.Value {
@@ -1683,14 +1672,17 @@ fn defended_by(case: CaseV1) -> CaseV1 {
 
 fn defense_tx(
   case: CaseV1,
-  old_hold: Option<Int>,
   outputs: List<Output>,
   mint: assets.Value,
 ) -> Transaction {
   Transaction {
     ..transaction.placeholder,
-    inputs: [case_input(case), node_input_of(active_node(old_hold))],
-    reference_inputs: [config_reference(), hub_reference()],
+    inputs: [case_input(case)],
+    reference_inputs: [
+      config_reference(),
+      hub_reference(),
+      node_input_of(active_node()),
+    ],
     outputs,
     mint,
     fee,
@@ -1699,23 +1691,17 @@ fn defense_tx(
   }
 }
 
-/// The honest defense of `case` with `state` at S, by an operator whose bond
-/// was held until `old_hold`.
-fn defense(
-  case: CaseV1,
-  state: ValidationMachineStateV1,
-  old_hold: Option<Int>,
-) -> Transaction {
+/// The honest defense of `case` with `state` at S, authenticating the defender
+/// via its active-operator reference input.
+fn defense(case: CaseV1, state: ValidationMachineStateV1) -> Transaction {
   defense_tx(
     case,
-    old_hold,
     [
       case_output(defended_by(case), case_lovelace),
       thread_output(
         thread_datum(case, state),
         validation_case_v1.thread_floor_lovelace,
       ),
-      active_node(Some(hold_after(case, old_hold))),
     ],
     thread_token(),
   )
@@ -1734,24 +1720,11 @@ fn case_defends(case: CaseV1, redeemer: CaseRedeemerV1, tx: Transaction) -> Bool
   )
 }
 
-/// The defense's three scripts: the case spend, the thread-token mint and
-/// the defender's active node.
+/// The defense's two scripts: the case spend and the thread-token mint.
 fn defends(case: CaseV1, redeemer: CaseRedeemerV1, tx: Transaction) -> Bool {
   and {
     case_defends(case, redeemer, tx),
     case_mint(redeemer, tx),
-    active_operators_validator.spend.spend(
-      active_policy,
-      hub_policy,
-      None,
-      UpdateBondHoldNewDefense {
-        active_operator: defender,
-        active_node_input_index: 1,
-        active_node_output_index: 2,
-      },
-      node_out_ref(),
-      tx,
-    ),
   }
 }
 
@@ -1773,10 +1746,10 @@ fn with_output(tx: Transaction, index: Int, output: Output) -> Transaction {
 }
 
 fn honest_defense() -> Transaction {
-  defense(defendable(), running(), None)
+  defense(defendable(), running())
 }
 
-test defend_opens_a_thread_and_holds_the_bond() {
+test defend_opens_a_thread_with_active_operator_reference_input() {
   defends(defendable(), defend_of(running()), honest_defense())
 }
 
@@ -1785,32 +1758,7 @@ test defend_with_an_accepted_terminal_is_accepted() {
     validation_trace_v1.Terminal,
     validation_trace_v1.Accepted,
   )
-  defends(
-    defendable(),
-    defend_of(accepted),
-    defense(defendable(), accepted, None),
-  )
-}
-
-test defend_raises_a_shorter_hold_from_another_case() {
-  let old = Some(started)
-  defends(
-    defendable(),
-    defend_of(running()),
-    defense(defendable(), running(), old),
-  )
-}
-
-test defend_keeps_a_longer_hold_from_another_case() {
-  let old = Some(hold_after(defendable(), None) + 1)
-  and {
-    hold_after(defendable(), old) == hold_after(defendable(), None) + 1,
-    defends(
-      defendable(),
-      defend_of(running()),
-      defense(defendable(), running(), old),
-    ),
-  }
+  defends(defendable(), defend_of(accepted), defense(defendable(), accepted))
 }
 
 test defend_at_the_end_of_the_defender_clock_is_accepted() {
@@ -1908,7 +1856,23 @@ test defend_without_an_active_node_is_refused() fail {
     defend_of(running()),
     Transaction {
       ..tx,
-      inputs: [case_input(defendable()), node_input_of(wallet)],
+      reference_inputs: [
+        config_reference(),
+        hub_reference(),
+        node_input_of(wallet),
+      ],
+    },
+  )
+}
+
+test defend_missing_active_node_ref_input_is_refused() fail {
+  let tx = honest_defense()
+  case_defends(
+    defendable(),
+    defend_of(running()),
+    Transaction {
+      ..tx,
+      reference_inputs: [config_reference(), hub_reference()],
     },
   )
 }
@@ -1918,27 +1882,20 @@ test defend_by_a_retired_operator_is_refused() fail {
     retired_script,
     retired_policy,
     defender,
-    None,
     node_lovelace,
   )
   let tx = honest_defense()
   case_defends(
     defendable(),
     defend_of(running()),
-    with_output(
-      Transaction {
-        ..tx,
-        inputs: [case_input(defendable()), node_input_of(retired)],
-      },
-      2,
-      node_holding(
-        retired_script,
-        retired_policy,
-        defender,
-        Some(hold_after(defendable(), None)),
-        node_lovelace,
-      ),
-    ),
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        config_reference(),
+        hub_reference(),
+        node_input_of(retired),
+      ],
+    },
   )
 }
 
@@ -1947,27 +1904,20 @@ test defend_with_the_active_node_of_another_operator_is_refused() fail {
     active_script,
     active_policy,
     other_key,
-    None,
     node_lovelace,
   )
   let tx = honest_defense()
   case_defends(
     defendable(),
     defend_of(running()),
-    with_output(
-      Transaction {
-        ..tx,
-        inputs: [case_input(defendable()), node_input_of(other)],
-      },
-      2,
-      node_holding(
-        active_script,
-        active_policy,
-        other_key,
-        Some(hold_after(defendable(), None)),
-        node_lovelace,
-      ),
-    ),
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        config_reference(),
+        hub_reference(),
+        node_input_of(other),
+      ],
+    },
   )
 }
 
@@ -1976,10 +1926,7 @@ test defend_a_second_time_by_the_same_operator_is_refused() fail {
   case_defends(
     case,
     defend_of(running()),
-    Transaction {
-      ..honest_defense(),
-      inputs: [case_input(case), node_input_of(active_node(None))],
-    },
+    Transaction { ..honest_defense(), inputs: [case_input(case)] },
   )
 }
 
@@ -2002,7 +1949,7 @@ test defend_with_the_challenger_terminal_is_refused() fail {
     ..defendable(),
     challenger_terminal_hash: validation_trace_v1.hash_machine_state(rejected),
   }
-  case_defends(case, defend_of(rejected), defense(case, rejected, None))
+  case_defends(case, defend_of(rejected), defense(case, rejected))
 }
 
 test defend_with_a_rejected_terminal_is_refused() fail {
@@ -2013,42 +1960,7 @@ test defend_with_a_rejected_terminal_is_refused() fail {
   case_defends(
     defendable(),
     defend_of(rejected),
-    defense(defendable(), rejected, None),
-  )
-}
-
-// ### The bond hold
-
-test defend_with_a_shorter_hold_is_refused() fail {
-  case_defends(
-    defendable(),
-    defend_of(running()),
-    with_output(
-      honest_defense(),
-      2,
-      active_node(Some(hold_after(defendable(), None) - 1)),
-    ),
-  )
-}
-
-test defend_with_a_longer_hold_than_the_case_needs_is_refused() fail {
-  case_defends(
-    defendable(),
-    defend_of(running()),
-    with_output(
-      honest_defense(),
-      2,
-      active_node(Some(hold_after(defendable(), None) + 1)),
-    ),
-  )
-}
-
-test defend_without_the_node_continuation_is_refused() fail {
-  let tx = honest_defense()
-  case_defends(
-    defendable(),
-    defend_of(running()),
-    Transaction { ..tx, outputs: list.take(tx.outputs, 2) },
+    defense(defendable(), rejected),
   )
 }
 
@@ -2291,7 +2203,7 @@ test thread_token_mint_without_a_case_input_is_refused() fail {
   let tx = honest_defense()
   case_mint(
     defend_of(running()),
-    Transaction { ..tx, inputs: [node_input_of(active_node(None))] },
+    Transaction { ..tx, inputs: [node_input_of(active_node())] },
   )
 }
 

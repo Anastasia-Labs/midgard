@@ -40,7 +40,6 @@ const fakeSnapshot = ({
   readonly strikes?: bigint;
 }): SDKOperators.InactivityDirectoryView => {
   const datumFor = (key: string): SDK.ActiveOperatorDatum => ({
-    bond_unlock_time: null,
     inactivity_strikes: key === currentOperator ? strikes : 0n,
   });
   const active: SDKOperators.ActiveOperatorNode[] = [

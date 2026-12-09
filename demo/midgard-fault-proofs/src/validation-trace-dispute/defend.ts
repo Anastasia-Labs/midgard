@@ -1,8 +1,8 @@
 /** The Defend of a validation case, before completion: an active operator
  * commits its own trace root and its state at the case's step count, joins
- * the case's defenders, holds its bond on its active-operator node and
- * opens its thread at game-v1 with the thread's reserve. Every script runs
- * from its published reference. */
+ * the case's defenders, proves active membership via its active-operator
+ * reference input, and opens its thread at game-v1 with the thread's reserve.
+ * Every script runs from its published reference. */
 import { Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
@@ -35,13 +35,6 @@ export const VALIDATION_TRACE_THREAD_FLOOR_LOVELACE =
 /** The Defend's output layout. */
 const CASE_OUTPUT_INDEX = 0n;
 const THREAD_OUTPUT_INDEX = 1n;
-const NODE_OUTPUT_INDEX = 2n;
-
-/** `validation_case_v1.defense_bond_unlock_time`: D_case + P = M - M/2. */
-const defenseBondUnlockTime = (startedAt: bigint): bigint => {
-  const maturity = BigInt(SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms);
-  return startedAt + maturity - maturity / 2n;
-};
 
 /** `validation_case_v1.open_thread`'s first turn. */
 const firstTurn = (stepCount: bigint): SDKDa.CaseThread["turn"] =>
@@ -107,7 +100,7 @@ export type ValidationTraceDefense = Readonly<{
  * The Defend of `caseUtxo` by `defenderVkh`, before completion; it needs
  * the defender's signature. The case continues at output 0, the thread opens
  * at output 1 holding the thread floor, and the defender's active node
- * `activeNode` continues at output 2 with its bond held through the case.
+ * `activeNode` is authenticated as a read-only reference input.
  * Outputs a caller adds follow these.
  * The window is the caller's: the Defend's lower bound is charged to the
  * defender's clock, and on chain it must be at most `started_at + C`.
@@ -119,7 +112,6 @@ export const buildValidationTraceDefend = ({
   caseConfig,
   hubOracle,
   activeNode,
-  activeOperatorsReference,
   defenderVkh,
   defenders,
   defense,
@@ -137,10 +129,8 @@ export const buildValidationTraceDefend = ({
   readonly caseUtxo: UTxO;
   readonly caseConfig: UTxO;
   readonly hubOracle: UTxO;
-  /** The defender's active-operator node. */
+  /** The defender's active-operator node (attached as a reference input). */
   readonly activeNode: UTxO;
-  /** The published reference of the active-operators spending script. */
-  readonly activeOperatorsReference: UTxO;
   readonly defenderVkh: string;
   readonly defenders: ValidationTraceDefendersProof;
   readonly defense: ValidationTraceDefense;
@@ -188,39 +178,17 @@ export const buildValidationTraceDefend = ({
     turn: firstTurn(caseDatum.step_count),
   };
 
-  const nodeDatum = Data.from(activeNode.datum!, SDK.LinkedListDatum);
-  if (!("Node" in nodeDatum.data))
-    throw new Error("validation defense: not an active-operator node");
-  const operator = Data.castFrom(
-    nodeDatum.data.Node.data as Data,
-    SDK.ActiveOperatorDatum,
-  );
-  const needed = defenseBondUnlockTime(caseDatum.started_at);
-  const held = operator.bond_unlock_time;
-  const continuedNode = Data.to(
-    {
-      ...nodeDatum,
-      data: {
-        Node: {
-          data: SDK.castActiveOperatorDatumToData({
-            ...operator,
-            bond_unlock_time: held !== null && held > needed ? held : needed,
-          }) as Data,
-        },
-      },
-    },
-    SDK.LinkedListDatum,
-  );
-
-  const nodeIndex = (ctx: RedeemerContext) =>
-    SDK.requireInputIndex(ctx, activeNode, "active node");
   const caseRedeemer = (ctx: RedeemerContext) =>
     Data.to(
       {
         Defend: {
           case_output_index: CASE_OUTPUT_INDEX,
           thread_output_index: THREAD_OUTPUT_INDEX,
-          active_node_input_index: nodeIndex(ctx),
+          active_node_ref_input_index: SDK.requireReferenceInputIndex(
+            ctx,
+            activeNode,
+            "active node",
+          ),
           defender_vkh: defenderVkh,
           defenders_proof: defenders.proof,
           defender_root: defense.root,
@@ -234,28 +202,11 @@ export const buildValidationTraceDefend = ({
       },
       SDKDa.CaseRedeemer,
     );
-  const nodeRedeemer = (ctx: RedeemerContext) =>
-    Data.to(
-      {
-        UpdateBondHoldNewDefense: {
-          active_operator: defenderVkh,
-          active_node_input_index: nodeIndex(ctx),
-          active_node_output_index: NODE_OUTPUT_INDEX,
-        },
-      },
-      SDK.ActiveOperatorSpendRedeemer,
-    );
   const tx = lucid
     .newTx()
     .collectFrom([caseUtxo], caseRedeemer)
-    .collectFrom([activeNode], nodeRedeemer)
     .mintAssets({ [threadUnit]: 1n }, caseRedeemer)
-    .readFrom([
-      caseConfig,
-      hubOracle,
-      deployment.references.case,
-      activeOperatorsReference,
-    ])
+    .readFrom([caseConfig, hubOracle, activeNode, deployment.references.case])
     .pay.ToContract(
       caseUtxo.address,
       {
@@ -284,11 +235,6 @@ export const buildValidationTraceDefend = ({
         ),
       },
       { lovelace: VALIDATION_TRACE_THREAD_FLOOR_LOVELACE, [threadUnit]: 1n },
-    )
-    .pay.ToContract(
-      activeNode.address,
-      { kind: "inline", value: continuedNode },
-      activeNode.assets,
     )
     .addSignerKey(defenderVkh)
     .validFrom(validFrom)

@@ -2,7 +2,7 @@
  * Whichever lands wins for the validation-trace defender's Defend, on the
  * real deployment in the emulator, over the node's follower, intent
  * journal and S6: a replacement is built only once the attempt before it
- * is dead, shares its case and our node with it, and so only one of them
+ * is dead, shares the spent case UTxO with it, and so only one of them
  * can ever land.
  *
  * - A Defend whose submission was lost and whose validity passed unlanded
@@ -34,6 +34,7 @@ import {
   inputsOf,
   openDefenseScene,
   outRefOf,
+  referenceInputsOf,
   startedAtOf,
 } from "./helpers/validation-trace-defense-scene.js";
 
@@ -107,8 +108,9 @@ const pastValidity = async (s: DefenseScene, bytes: Buffer) => {
 const hashOf = (bytes: Buffer) =>
   CML.hash_transaction(CML.Transaction.from_cbor_bytes(bytes).body()).to_hex();
 
-/** The replacement of `old` landed in time, sharing the case and our node
- * with it; `old` is dead (spent by its replacement) and cannot land. */
+/** The replacement of `old` landed in time, sharing the spent case input
+ * with it (while both authenticate our active node as a read-only reference
+ * input); `old` is dead (spent by its replacement) and cannot land. */
 const replacedBy = async (s: DefenseScene, claim: Claim, old: Buffer) => {
   const caseRef = outRefOf(claim.caseUtxo);
   expect(inputsOf(old)).toContain(caseRef);
@@ -119,9 +121,13 @@ const replacedBy = async (s: DefenseScene, claim: Claim, old: Buffer) => {
     inputsOf(old).includes(ref),
   );
   expect(shared).toContain(caseRef);
-  // The case and our node, at least: our node holds the replacement now.
-  expect(shared.length).toBeGreaterThanOrEqual(2);
-  expect(s.liveByUnit(s.scene.operator.nodeUnit)!.txHash).toBe(ours.txHash);
+  // Both attempts authenticate our active node as a reference input, so it
+  // stays at the same outref untouched.
+  const activeNodeRef = outRefOf(s.liveByUnit(s.scene.operator.nodeUnit)!);
+  expect(referenceInputsOf(old)).toContain(activeNodeRef);
+  expect(referenceInputsOf(replacement.cbor)).toContain(activeNodeRef);
+  expect(inputsOf(old)).not.toContain(activeNodeRef);
+  expect(inputsOf(replacement.cbor)).not.toContain(activeNodeRef);
   expect(replacement.at).toBeLessThan(
     startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
   );

@@ -3,10 +3,11 @@
  * thread we closed, still live, naming us its claimant and a defender still
  * in the active or retired operator set, before the slash's deadline. The
  * deadline is the defender's bond unlock (retired-operators.ak
- * `bond_unlock_time`), or, when its node names none or cannot be read, the
- * case's own bound every defense holds the bond to (validation-case-v1
- * `defense_bond_unlock_time`). Past it the slash is no longer due: the run
- * stops cleanly, with no alarm. */
+ * `bond_unlock_time`), or, while the defender is still active (no retirement
+ * unlock yet) or its node cannot be read, the case's own half-maturity horizon
+ * `started_at + D_case + P` (`validationTraceCaseBondUnlockMs`), which any
+ * retirement hold strictly exceeds. Past it the slash is no longer due: the
+ * run stops cleanly, with no alarm. */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -107,16 +108,15 @@ export const receiptOf = (utxo: UTxO): SDKDa.LostDefenseReceipt => {
   return Data.from(utxo.datum, SDKDa.LostDefenseReceipt);
 };
 
-/** When the bond of the defender whose node is `node` unlocks, if set. */
+/** When the bond of a retired defender whose node is `node` unlocks;
+ * active nodes carry no unlock time (the hold is computed on retirement). */
 const bondUnlockMs = (node: DefenderNode): number | undefined => {
+  if (node.directory !== "RetiredOperatorsDirectory") return undefined;
   const element = Data.from(node.utxo.datum!, SDK.LinkedListDatum).data;
   if (!("Node" in element)) return undefined;
   const data = Data.to(element.Node.data);
-  const { bond_unlock_time } =
-    node.directory === "ActiveOperatorsDirectory"
-      ? Data.from(data, SDK.ActiveOperatorDatum)
-      : Data.from(data, SDK.RetiredOperatorDatum);
-  return bond_unlock_time === null ? undefined : Number(bond_unlock_time);
+  const { bond_unlock_time } = Data.from(data, SDK.RetiredOperatorDatum);
+  return Number(bond_unlock_time);
 };
 
 /**

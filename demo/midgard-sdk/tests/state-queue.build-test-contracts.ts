@@ -13,19 +13,11 @@ import {
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { type LucidDataSchema } from "@al-ft/midgard-core/lucid-data";
 import { h32 } from "@al-ft/midgard-test-support/hex";
-import {
-  CML,
-  Constr,
-  Data,
-  type LucidEvolution,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, Constr, Data, type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  AddressData,
-  addressDataFromBech32,
   buildCelestiaDaVerifierValidator,
   castConfirmedStateToData,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
@@ -83,11 +75,6 @@ export const buildTestContracts = async (
     retiredOperators: alwaysAuthenticated(alwaysBlueprint, "retired_operators"),
     fraudProof: alwaysAuthenticated(alwaysBlueprint, "fraud_proof"),
   };
-  const activeOperatorsAddressData = await Effect.runPromise(
-    addressDataFromBech32(base.activeOperators.spendingScriptAddress).pipe(
-      Effect.map((addressData) => Data.from(Data.to(addressData, AddressData))),
-    ),
-  );
   const computationThread = alwaysAuthenticated(alwaysBlueprint, "deposit");
   const availabilityChallenge = alwaysAuthenticated(
     alwaysBlueprint,
@@ -130,7 +117,7 @@ export const buildTestContracts = async (
         stateQueueMinting.policyId,
         base.hubOracle.policyId,
         correctionLock.spendingScriptHash,
-        activeOperatorsAddressData,
+        base.activeOperators.policyId,
         base.scheduler.policyId,
         base.daVerifier.withdrawalScriptHash,
         l1SlotConfigParameterData(l1SlotConfig),
@@ -337,6 +324,3 @@ describe("state-queue header validation boundary", () => {
     }
   });
 });
-
-export const isOnlyLovelace = (utxo: UTxO): boolean =>
-  Object.keys(utxo.assets).every((unit) => unit === "lovelace");

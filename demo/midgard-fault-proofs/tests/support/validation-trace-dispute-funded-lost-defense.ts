@@ -2,14 +2,19 @@
  * the lost-defense slash files play it: the defender's node, its receipt,
  * the run to defender-won, and another watcher's slash of the defender. */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
+import { getAddressDetails } from "@lucid-evolution/lucid";
 
 import { proofMaterialsAddress } from "../../src/funding/proof-materials-address.js";
+import {
+  validationTraceCaseBondUnlockMs,
+  validationTraceCaseStartedAt,
+} from "../../src/validation-trace-dispute/case-origin.js";
 import { captureValidationTraceLostDefenseSlash } from "../../src/validation-trace-dispute/lost-defense-slash.js";
 import { VALIDATION_TRACE_DEFENDER_WON } from "../../src/validation-trace-dispute/threads.js";
 import type { FraudProofWorkflowRunResult } from "../../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { anotherParty } from "./validation-trace-dispute-foreign-verify.js";
 import {
+  caseUnitOf,
   type FundedMoves,
   type SecondDefense,
   successorWinsItsThread,
@@ -47,12 +52,21 @@ export const defenderNodes = async ({ scene, defender }: FundedMoves) => {
 export const receiptUnit = ({ scene, unit }: FundedMoves) =>
   scene.chain.award.policyId + unit.slice(56);
 
-/** The bond unlock an active operator's node names, if any. */
-export const nodeBondUnlock = (node: UTxO): bigint | null => {
-  const element = Data.from(node.datum!, SDK.LinkedListDatum).data;
-  if (!("Node" in element)) throw new Error("the defender has no node");
-  return Data.from(Data.to(element.Node.data), SDK.ActiveOperatorDatum)
-    .bond_unlock_time;
+/** The case's bond unlock bound, which stands for an active defender's slash deadline. */
+export const caseBondUnlock = async (journey: TwoDefended): Promise<bigint> => {
+  const headerHash = journey.scene.failing.evidence.headerHash;
+  const caseUnit = caseUnitOf(journey);
+  return BigInt(
+    validationTraceCaseBondUnlockMs(
+      validationTraceCaseStartedAt({
+        transactions: await journey.dispute.caseHistory.transactions({
+          headerHash,
+          caseUnit,
+        }),
+        caseUnit,
+      }),
+    ),
+  );
 };
 
 /** A removal whose deployment never published the active-operators

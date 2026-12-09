@@ -166,7 +166,7 @@ describe("scheduler refresh witness selection", () => {
     }
   });
 
-  it("filters active-operator candidates consumed by a submitted scheduler refresh", () => {
+  it("filters active-operator candidates currently held by a live own intent", () => {
     const stale = mkUtxo("66".repeat(32), 0);
     const fresh = mkUtxo("77".repeat(32), 1);
 

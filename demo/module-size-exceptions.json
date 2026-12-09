@@ -360,11 +360,6 @@
     "reason": "makeResolvedOutputStages is the dominant indivisible declaration (783 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations were extracted. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "midgard-fault-proofs/tests/support/submit-init/operator-retirement.ts",
-    "max": 715,
-    "reason": "retireFixtureOperatorAfterInactivity is the dominant indivisible declaration (600 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. Every strike cites an undelivered tx order minted by the fixture, since an operator with no neglected L1 work cannot be struck."
-  },
-  {
     "file": "midgard-fault-proofs/tests/support/transition-trace-final-cases.register-transition-trace-final-cases.ts",
     "max": 848,
     "reason": "transitionTraceFinalCaseRunner is the dominant indivisible declaration (807 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."

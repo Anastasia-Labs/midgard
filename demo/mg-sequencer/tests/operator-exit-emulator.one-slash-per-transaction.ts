@@ -1,6 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/operators";
 import { describe, expect, it } from "vitest";
 
+import { advanceEmulatorPastUnixTime } from "./helpers/operator-inactivity.js";
 import {
   FRAUD_PROVER_REWARD_LOVELACE,
   initOperatorExitFixture,
@@ -42,6 +43,13 @@ describe("one operator slash per transaction", () => {
       operatorKeyHash,
       mode: "voluntary",
     });
+    const afterRetire = await fetchDirectorySnapshot(lucid, contracts);
+    const unlockTime = SDK.findNodeByKey(afterRetire.retired, operatorKeyHash)
+      ?.retired?.bond_unlock_time;
+    if (unlockTime === undefined) {
+      throw new Error("Expected the retired operator node to be present");
+    }
+    advanceEmulatorPastUnixTime(emulator, unlockTime + 65_000n);
     const duplicateLucid = await newFundedWallet(fixture, 3_000_000_000n);
     const duplicateKeyHash = await keyHashOf(duplicateLucid);
     const register = () =>

@@ -1,10 +1,6 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import {
-  type LucidEvolution,
-  type Script,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import type { SlotAwareDueWork } from "../../fibers/slot-aware-due-work.js";
 import { slotToUnixTimeForLucid } from "../../lucid-time.js";
@@ -22,11 +18,8 @@ export type NodeUtxoWithDatum = {
 export type RealStateQueueWitnessContext = {
   readonly operatorKeyHash: string;
   readonly schedulerRefInput: UTxO;
-  readonly hubOracleRefInput: UTxO;
   readonly correctionLockRefInput: SDK.CorrectionLockUTxO;
-  readonly activeOperatorInput: UTxO & { datum: string };
-  readonly activeOperatorsSpendingScript: Script;
-  readonly activeOperatorsSpendingScriptRef?: UTxO;
+  readonly activeOperatorRefInput: UTxO;
   readonly stateQueueSpendingScriptRef?: UTxO;
   readonly stateQueueMintingScriptRef?: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;

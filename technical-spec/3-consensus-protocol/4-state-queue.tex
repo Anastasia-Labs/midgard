@@ -67,7 +67,7 @@ For each other redeemer it delegates to a rewarding script published for that re
     \item The transaction must withdraw from that script exactly once, with an amount of zero.
 \end{enumerate}
 The rewarding script reads the single \code{state\_queue} minting redeemer of the transaction and checks the conditions listed for it below.
-The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, and \code{fraud\_proof} minting policies, the \code{active\_operators} spending address, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
+The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, and \code{fraud\_proof} minting policies, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
 Redeemers:
 
 \begin{description}
@@ -144,9 +144,9 @@ Redeemers:
                 \item The \code{block\_slot} of \code{header\_node} must be the L1 slot whose last millisecond is \code{block\_time}, under the deployment's L1 slot configuration.
             \end{enumerate}
             
-            \item Update the operator's timestamp in the active operators set:
+            \item Verify active-operator membership:
             \begin{enumerate}[resume]
-                \item The transaction must include an input, spent via the Update Bond Hold New State redeemer, of an \code{active\_operators} node with a key matching the \code{operator}.
+                \item The transaction must include a reference input holding the authentic \code{active\_operators} node NFT for \code{operator}.
             \end{enumerate}
             \item New block must carry over data from \code{previous\_element} properly:
                 \begin{enumerate}[resume]

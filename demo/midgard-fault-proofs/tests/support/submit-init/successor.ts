@@ -1,19 +1,12 @@
-import { MIDGARD_CONSENSUS_PROFILE, outRefLabel } from "@al-ft/midgard-core";
+import { outRefLabel } from "@al-ft/midgard-core";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
-  ActiveOperatorDatum,
-  ActiveOperatorSpendRedeemer,
   CORRECTION_LOCK_ASSET_NAME,
   DaVerifierRedeemer,
-  encodeLinkedListNodeView,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
   Header,
   type MidgardValidators,
-  requireInputIndex,
-  requireMintRedeemerIndex,
-  requireReferenceInputIndex,
-  requireUniqueOutputIndex,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -21,7 +14,6 @@ import {
   utxoToStateQueueUTxO,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
-  type BuildTxWithRedeemer,
   Data,
   Emulator,
   Lucid,
@@ -70,10 +62,8 @@ export const submitSuccessorBlockTx = async ({
   contracts,
   anchorBlockUnit,
   header: requestedHeader,
-  hubOracle,
   scheduler,
   activeOperatorNode,
-  activeOperatorNodeUnit,
   validFrom,
 }: {
   readonly lucid: Awaited<ReturnType<typeof Lucid>>;
@@ -91,10 +81,10 @@ export const submitSuccessorBlockTx = async ({
    * use the returned `header`, which is the one committed and hashed.
    */
   readonly header: Header;
-  readonly hubOracle: UTxO;
+  readonly hubOracle?: UTxO;
   readonly scheduler: UTxO;
   readonly activeOperatorNode: UTxO;
-  readonly activeOperatorNodeUnit: string;
+  readonly activeOperatorNodeUnit?: string;
   /** Short live window for successors committed after lifecycle transactions. */
   readonly validFrom?: bigint;
 }): Promise<{
@@ -142,52 +132,6 @@ export const submitSuccessorBlockTx = async ({
     commitValidTo,
     "successor commit validTo must be later than the emulator clock before submission",
   ).toBeGreaterThan(BigInt(emulator.now()));
-  const continuedActiveOperatorDatum = encodeLinkedListNodeView({
-    key: { Key: { key: header.operatorVkey } },
-    next: "Empty",
-    data: Data.castTo(
-      {
-        bond_unlock_time:
-          commitValidTo -
-          1n +
-          BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
-        inactivity_strikes: 0n,
-      },
-      ActiveOperatorDatum,
-    ),
-  });
-  const activeOperatorCommitRedeemer = ((ctx) =>
-    Data.to(
-      {
-        UpdateBondHoldNewState: {
-          active_operator: header.operatorVkey,
-          active_node_input_index: requireInputIndex(
-            ctx,
-            activeOperatorNode,
-            "successor commit active-operator input",
-          ),
-          active_node_output_index: requireUniqueOutputIndex(
-            ctx.outputs,
-            (output) =>
-              output.address ===
-                contracts.activeOperators.spendingScriptAddress &&
-              (output.assets[activeOperatorNodeUnit] ?? 0n) === 1n,
-            "successor commit active-operator output",
-          ),
-          hub_oracle_ref_input_index: requireReferenceInputIndex(
-            ctx,
-            hubOracle,
-            "successor commit hub-oracle reference input",
-          ),
-          state_queue_redeemer_index: requireMintRedeemerIndex(
-            ctx,
-            contracts.stateQueue.policyId,
-            "successor commit state-queue mint redeemer",
-          ),
-        },
-      } satisfies ActiveOperatorSpendRedeemer,
-      ActiveOperatorSpendRedeemer,
-    )) satisfies BuildTxWithRedeemer;
   const [correctionLockUtxo] = await lucid.utxosAtWithUnit(
     contracts.correctionLock.spendingScriptAddress,
     toUnit(contracts.hubOracle.policyId, CORRECTION_LOCK_ASSET_NAME),
@@ -220,22 +164,11 @@ export const submitSuccessorBlockTx = async ({
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
         additionalRefInputs: [
-          hubOracle,
           ...(contracts.operatorLifecycleReferenceScripts?.initial ?? [])
             .filter((r) => r.name === "state-queue minting")
             .map((r) => r.utxo),
-          ...(contracts.operatorLifecycleReferenceScripts?.active ?? [])
-            .filter((r) => r.name === "active-operators spending")
-            .map((r) => r.utxo),
         ],
-        activeOperatorInput: activeOperatorNode,
-        activeOperatorSpendRedeemer: activeOperatorCommitRedeemer,
-        activeOperatorSpendingScript: contracts.activeOperators.spendingScript,
-        continuedActiveOperatorOutput: {
-          address: contracts.activeOperators.spendingScriptAddress,
-          datum: continuedActiveOperatorDatum,
-          assets: activeOperatorNode.assets,
-        },
+        activeOperatorRefInput: activeOperatorNode,
         stateQueueSpendingScript: contracts.stateQueue.spendingScript,
         stateQueueMintingScript: contracts.stateQueue.mintingScript,
         yieldWitness: {
@@ -291,15 +224,7 @@ export const submitSuccessorBlockTx = async ({
     contracts.stateQueue.spendingScriptAddress,
     successorBlockUnit,
   );
-  const [continuedActiveOperatorNode] = await lucid.utxosAtWithUnit(
-    contracts.activeOperators.spendingScriptAddress,
-    activeOperatorNodeUnit,
-  );
-  if (
-    continuedAnchorUtxo === undefined ||
-    successorUtxo === undefined ||
-    continuedActiveOperatorNode === undefined
-  ) {
+  if (continuedAnchorUtxo === undefined || successorUtxo === undefined) {
     throw new Error("Successor commit did not preserve expected queue nodes");
   }
   const continuedAnchor = await Effect.runPromise(
@@ -315,7 +240,7 @@ export const submitSuccessorBlockTx = async ({
     successorOutRef: outRefLabel(successorUtxo),
     successorHeaderHash,
     successorBlockUnit,
-    activeOperatorNode: continuedActiveOperatorNode,
+    activeOperatorNode,
     header,
   };
 };

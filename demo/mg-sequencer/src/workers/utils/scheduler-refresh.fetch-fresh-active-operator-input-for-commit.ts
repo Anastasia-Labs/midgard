@@ -19,34 +19,6 @@ import {
   SCHEDULER_SHIFT_DURATION_MS,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 
-const selectActiveOperatorInput = (
-  activeOperatorUtxos: readonly UTxO[],
-  operatorKeyHash: string,
-): Effect.Effect<UTxO, SDKStateQueue.StateQueueError> =>
-  Effect.gen(function* () {
-    for (const utxo of activeOperatorUtxos) {
-      const nodeDatumEither = yield* Effect.either(
-        SDK.getLinkedListNodeViewFromUTxO(utxo),
-      );
-      if (nodeDatumEither._tag === "Left") {
-        continue;
-      }
-      if (
-        nodeDatumEither.right.key !== "Empty" &&
-        nodeDatumEither.right.key.Key.key === operatorKeyHash
-      ) {
-        return utxo;
-      }
-    }
-    return yield* Effect.fail(
-      new SDKStateQueue.StateQueueError({
-        message:
-          "No active-operators node for current operator key hash; cannot build real state_queue commit witness",
-        cause: operatorKeyHash,
-      }),
-    );
-  });
-
 export const filterLocallyConsumedUtxos = (
   utxos: readonly UTxO[],
   consumedOutRefs: ReadonlySet<string>,
@@ -73,20 +45,25 @@ export const fetchActiveOperatorUtxos = (
     ),
   );
 
-const requireInlineActiveOperatorDatum = (
-  activeOperatorInput: UTxO,
-): Effect.Effect<UTxO & { datum: string }, SDKStateQueue.StateQueueError> =>
-  Effect.gen(function* () {
-    if (activeOperatorInput.datum == null) {
-      return yield* Effect.fail(
-        new SDKStateQueue.StateQueueError({
-          message:
-            "Active-operators UTxO must include inline datum for real state_queue commit",
-          cause: `${activeOperatorInput.txHash}#${activeOperatorInput.outputIndex}`,
-        }),
-      );
-    }
-    return activeOperatorInput as UTxO & { datum: string };
+export const fetchOperatorActiveNodeUtxos = (
+  lucid: LucidEvolution,
+  contracts: SDK.MidgardValidators,
+  operatorKeyHash: string,
+): Effect.Effect<readonly UTxO[], SDKStateQueue.StateQueueError> =>
+  Effect.tryPromise({
+    try: () =>
+      lucid.utxosAtWithUnit(
+        contracts.activeOperators.spendingScriptAddress,
+        toUnit(
+          contracts.activeOperators.policyId,
+          SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + operatorKeyHash,
+        ),
+      ),
+    catch: (cause) =>
+      new SDKStateQueue.StateQueueError({
+        message: "Failed to fetch active-operators UTxO for state_queue commit",
+        cause,
+      }),
   });
 
 export const fetchFreshActiveOperatorInputForCommit = (
@@ -95,7 +72,9 @@ export const fetchFreshActiveOperatorInputForCommit = (
   operatorKeyHash: string,
   /** Out-refs live own intents spend (`NodeWalletView.held`). */
   heldOutRefs: ReadonlySet<string>,
-): Effect.Effect<UTxO & { datum: string }, SDKStateQueue.StateQueueError> =>
+  /** Optional first-poll candidates already fetched in parallel with wallet/lock reads. */
+  initialCandidates?: readonly UTxO[],
+): Effect.Effect<UTxO, SDKStateQueue.StateQueueError> =>
   Effect.gen(function* () {
     let lastCandidateLabels: readonly string[] = [];
 
@@ -104,36 +83,40 @@ export const fetchFreshActiveOperatorInputForCommit = (
       pollCount < SCHEDULER_REFRESH_MAX_POLLS;
       pollCount += 1
     ) {
-      const activeOperatorUtxos = yield* fetchActiveOperatorUtxos(
-        lucid,
-        contracts,
-        "Failed to refresh active-operators UTxOs for state_queue commit",
-      );
+      const activeOperatorUtxos =
+        pollCount === 0 && initialCandidates !== undefined
+          ? initialCandidates
+          : yield* fetchOperatorActiveNodeUtxos(
+              lucid,
+              contracts,
+              operatorKeyHash,
+            );
       lastCandidateLabels = activeOperatorUtxos.map(outRefLabel);
       const freshActiveOperatorUtxos = filterLocallyConsumedUtxos(
         activeOperatorUtxos,
         heldOutRefs,
       );
-      const activeOperatorInput = yield* Effect.either(
-        selectActiveOperatorInput(freshActiveOperatorUtxos, operatorKeyHash),
-      );
-      if (activeOperatorInput._tag === "Right") {
-        return yield* requireInlineActiveOperatorDatum(
-          activeOperatorInput.right,
-        );
+      if (freshActiveOperatorUtxos.length > 0) {
+        return freshActiveOperatorUtxos[0]!;
       }
 
       const staleCandidateLabels = activeOperatorUtxos
         .filter((utxo) => heldOutRefs.has(outRefLabel(utxo)))
         .map(outRefLabel);
       if (staleCandidateLabels.length === 0) {
-        return yield* Effect.fail(activeOperatorInput.left);
+        return yield* Effect.fail(
+          new SDKStateQueue.StateQueueError({
+            message:
+              "No active-operators node for current operator key hash; cannot build real state_queue commit witness",
+            cause: operatorKeyHash,
+          }),
+        );
       }
       if (pollCount === 0) {
         yield* Effect.logWarning(
           `Active-operators provider view still includes locally consumed outref(s) ${staleCandidateLabels.join(
             ",",
-          )}; waiting for refreshed commit witness input.`,
+          )}; waiting for refreshed commit witness reference input.`,
         );
       }
       yield* Effect.sleep(SCHEDULER_REFRESH_POLL_INTERVAL);
@@ -142,7 +125,7 @@ export const fetchFreshActiveOperatorInputForCommit = (
     return yield* Effect.fail(
       new SDKStateQueue.StateQueueError({
         message:
-          "Timed out waiting for refreshed active-operators UTxO after scheduler refresh",
+          "Timed out waiting for unheld active-operators reference UTxO for state_queue commit",
         cause: `operator=${operatorKeyHash},held_outrefs=${[
           ...heldOutRefs,
         ].join(",")},last_candidates=${lastCandidateLabels.join(",")}`,

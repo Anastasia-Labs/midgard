@@ -256,25 +256,17 @@ export const recoverOperatorBondProgram = (
     // range starts after it. A one-shot verb waits for the observed ledger
     // tip to reach that bound before it builds; submit refuses a transaction
     // the tip has not reached.
-    const unlockLowerBound =
-      witnesses.bondUnlockTime === null
-        ? null
-        : BigInt(
-            alignedUnixTimeStrictlyAfter(
-              lucid,
-              Number(witnesses.bondUnlockTime),
-            ),
-          );
-    if (unlockLowerBound !== null) {
-      yield* Effect.mapError(
-        awaitLedgerTipAtLowerBound(lucid, unlockLowerBound, label),
-        (cause) =>
-          new Error(
-            `${label} needs the observed L1 ledger tip to reach the bond unlock: ${formatUnknownError(cause)}`,
-            { cause },
-          ),
-      );
-    }
+    const unlockLowerBound = BigInt(
+      alignedUnixTimeStrictlyAfter(lucid, Number(witnesses.bondUnlockTime)),
+    );
+    yield* Effect.mapError(
+      awaitLedgerTipAtLowerBound(lucid, unlockLowerBound, label),
+      (cause) =>
+        new Error(
+          `${label} needs the observed L1 ledger tip to reach the bond unlock: ${formatUnknownError(cause)}`,
+          { cause },
+        ),
+    );
     // The upper bound runs from the L1 clock read after the wait, which may
     // have outlasted a whole validity window.
     const { validFrom, validTo } = yield* exitValidityWindow(
@@ -282,9 +274,7 @@ export const recoverOperatorBondProgram = (
       yield* resolveL1NowMs(lucid),
     );
     const lowerBound =
-      unlockLowerBound === null || validFrom > unlockLowerBound
-        ? validFrom
-        : unlockLowerBound;
+      validFrom > unlockLowerBound ? validFrom : unlockLowerBound;
     const { tx } =
       yield* SDKOperators.buildUnsignedRecoverOperatorBondTxProgram({
         lucid,

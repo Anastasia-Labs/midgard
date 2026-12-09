@@ -232,6 +232,16 @@ describe("voluntary retirement and bond recovery", () => {
       (await report(fixture, appointed.operatorKeyHash)).inactivity,
     ).toBeNull();
 
+    // Both retired nodes carry retirement bond unlock holds until M + L_max.
+    for (const operator of [idle.keyHash, appointed.operatorKeyHash]) {
+      expect((await report(fixture, operator)).bondRecoverable).toBe(false);
+    }
+    const maxUnlock =
+      idleRetirement.bondUnlockTime > lastRetirement.bondUnlockTime
+        ? idleRetirement.bondUnlockTime
+        : lastRetirement.bondUnlockTime;
+    advanceEmulatorPastUnixTime(fixture.emulator, maxUnlock + 60_000n);
+
     for (const operator of [idle.keyHash, appointed.operatorKeyHash]) {
       const before = await report(fixture, operator);
       expect(before.bondRecoverable).toBe(true);
@@ -415,7 +425,14 @@ describe("takeover planning, strike, and forced retirement", () => {
     const retired = await report(fixture, appointed.operatorKeyHash);
     expect(retired.state).toBe("retired");
     expect(retired.bondLovelace).toBe("800000000");
-    expect(retired.bondRecoverable).toBe(true);
+    expect(retired.bondRecoverable).toBe(false);
+    advanceEmulatorPastUnixTime(
+      fixture.emulator,
+      forced.bondUnlockTime + 60_000n,
+    );
+    expect(
+      (await report(fixture, appointed.operatorKeyHash)).bondRecoverable,
+    ).toBe(true);
 
     // The partially slashed bond comes back to the operator in full.
     const recovery = await runWithoutFollower(

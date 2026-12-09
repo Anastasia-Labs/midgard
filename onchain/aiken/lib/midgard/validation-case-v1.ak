@@ -18,7 +18,7 @@
 ////   `case_can_close`, `case_outcome` and `challenger_bond_address` (case
 ////   close);
 //// - the funding and timing constants those steps check: the per-thread
-////   reserve, the case floor and the operator bond hold.
+////   reserve, the case floor and the defense deadline.
 ////
 //// Token custody. The case NFT is minted by VerifySource into the case
 //// output, stays in the case output through every Defend and thread close,
@@ -71,7 +71,7 @@ pub type CaseV1 {
   /// The hash of the derived initial state of the source
   /// (`validation_claim_v1.derive_initial_state`); every thread starts from it.
   agreed_initial_hash: ByteArray,
-  /// VerifySource's validity upper bound. The defense window and the bond hold
+  /// VerifySource's validity upper bound. The defense window and case expiry
   /// run from it.
   started_at: Int,
   open_threads: Int,
@@ -132,11 +132,11 @@ pub type CaseRedeemerV1 {
   /// input VerifySource spends, into the case output.
   VerifySource { opener_input_index: Int, case_output_index: Int }
   /// Spends the case and mints one thread token. The defender's active node is
-  /// spent in the same transaction to extend its bond hold.
+  /// authenticated as a read-only reference input.
   Defend {
     case_output_index: Int,
     thread_output_index: Int,
-    active_node_input_index: Int,
+    active_node_ref_input_index: Int,
     defender_vkh: VerificationKeyHash,
     /// Non-membership of `defender_vkh` in `defenders_root`.
     defenders_proof: mpf.Proof,
@@ -246,37 +246,10 @@ pub const thread_floor_lovelace: Int =
 pub const case_floor_lovelace: Int =
   env.fraud_proof_output_lovelace + env.max_dispute_move_fee_lovelace
 
-/// P: what is left of maturity after the open deadline and the longest case,
-/// for the thread closes, the case close and the follow-ons.
-pub const post_case_allowance_milliseconds: Int =
-  env.block_maturity_duration_v1 - validation_dispute_v1.case_open_window_milliseconds - validation_dispute_v1.max_dispute_duration_milliseconds
-
 /// The last Defend lands with its lower bound at `started_at + C` (its clock
 /// charge); a close whose lower bound is past this follows every Defend.
 pub fn defense_deadline(case: CaseV1) -> Int {
   case.started_at + validation_dispute_v1.dispute_side_clock_milliseconds + validation_dispute_v1.dispute_max_validity_range_milliseconds
-}
-
-/// The bond hold a defense needs: `started_at + D_case + P`.
-pub fn defense_bond_unlock_time(case: CaseV1) -> Int {
-  case.started_at + validation_dispute_v1.max_dispute_duration_milliseconds + post_case_allowance_milliseconds
-}
-
-/// The defender's node's bond hold after the defense: never shortened.
-pub fn bond_hold_after_defense(
-  old_bond_unlock_time: Option<Int>,
-  case: CaseV1,
-) -> Int {
-  let needed = defense_bond_unlock_time(case)
-  when old_bond_unlock_time is {
-    None -> needed
-    Some(old) ->
-      if old > needed {
-        old
-      } else {
-        needed
-      }
-  }
 }
 
 // ## VerifySource

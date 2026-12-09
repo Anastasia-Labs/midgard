@@ -198,6 +198,11 @@ describe("operator exits funded from the node wallet view", () => {
     expectUntouched(env, refOf(held));
     await expectLanded(env, retired.right.txHash);
 
+    advanceEmulatorPastUnixTime(
+      fixture.emulator,
+      retired.right.bondUnlockTime + 60_000n,
+    );
+
     const recovered = await run(
       env,
       recoverOperatorBondProgram(

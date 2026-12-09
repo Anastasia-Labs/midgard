@@ -95,7 +95,6 @@ const directoryGenesis = (
         key: operatorKey,
         next: "Empty",
         data: SDK.castActiveOperatorDatumToData({
-          bond_unlock_time: null,
           inactivity_strikes: MAX_INACTIVITY_STRIKES,
         }) as SDK.LinkedListNodeView["data"],
       }),

@@ -220,24 +220,23 @@ Correctness is enforced by the scheduler spending validator's Rewind redeemer (\
 \begin{center}
 \includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/9-commit-block-header.pdf}}
 \end{center}
-\caption[Commit block header]{Commit a block header to the state queue.}
+\caption[Commit block header]{Commit a block header to the state queue. (Note: the diagram predates reference-input operator authentication; the current validator authenticates the operator's active-operators node as a read-only reference input rather than spending it.)}
 \label{fig:tx-commit-block-header}
 \end{figure}
 
 Commit a new block header to the state queue via a transaction that (\cref{fig:tx-commit-block-header}):
 \begin{enumerate}
   \item Appends a new node containing the block header to the state queue.
-  \item Updates the operator's bond-unlock time to the future time when the new block header will mature.
+  \item References the operator's active-operators node to authenticate active membership.
   \item Attaches the operator's signature to the transaction.
   \item References the scheduler to verify that the operator has the right to commit a block during the current shift.
   \item References the \code{Idle} correction lock.
   \item Withdraws zero from the deployment's DA verifier script to verify the new node's DA commitment (\cref{h:data-availability-commitment}).
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
+Correctness is enforced by:
 \begin{itemize}
   \item Commit Block Header of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Update Bond Hold New State of the active operators spending validator (\cref{h:active-operators-spending-validator}).
 \end{itemize}
 
 \begin{figure}[H]

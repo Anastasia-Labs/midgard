@@ -53,7 +53,7 @@ export const validationTraceDefenseReferences = (
   referenceScriptsAddress: string,
   contracts: Pick<
     SDK.MidgardValidators,
-    "fraudProofContracts" | "activeOperators" | "referenceScriptAuth"
+    "fraudProofContracts" | "referenceScriptAuth"
   >,
 ): Effect.Effect<ValidationTraceDefenseReferences, Error> => {
   const dispute = contracts.fraudProofContracts.validationTraceDispute;
@@ -70,11 +70,6 @@ export const validationTraceDefenseReferences = (
       "threadExpiry",
       "V1 validation-trace thread expiry",
       dispute.threadExpiry.withdrawalScript,
-    ],
-    [
-      "activeOperators",
-      "active-operators spending",
-      contracts.activeOperators.spendingScript,
     ],
   ] as const;
   return fetchReferenceScriptUtxosProgram(

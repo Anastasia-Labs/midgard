@@ -44,6 +44,7 @@ export {
   type RecoverOperatorBondRedeemerLayout,
   type RecoverOperatorBondTxConfig,
   type RecoverOperatorBondTxResult,
+  retirementBondUnlockTimeOfValidTo,
   type SlashDuplicateOperatorRedeemerLayout,
 } from "./exit.derive-retire-operator-witnesses.js";
 export {

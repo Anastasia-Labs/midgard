@@ -58,11 +58,8 @@ export type StateQueueFetchConfig = {
 
 /**
  * Emulator/test helper for exercising the real state_queue CommitBlockHeader
- * mint redeemer. Final input, output, reference-input, and paired spend redeemer
- * indexes are resolved from Lucid's `BuildTxWithRedeemer` context after
- * balancing. This helper validates the state-queue side of the commit path;
- * callers still need the paired active-operators spend to be protocol-valid
- * outside focused tests.
+ * mint redeemer. Final input, output, and reference-input indexes are resolved
+ * from Lucid's `BuildTxWithRedeemer` context after balancing.
  */
 export type EmulatorStateQueueCommitBlockHeaderParams = {
   anchorUTxO: StateQueueUTxO;
@@ -78,15 +75,8 @@ export type EmulatorStateQueueCommitBlockHeaderParams = {
   blockTime?: bigint;
   schedulerRefInput: UTxO;
   correctionLockRefInput: CorrectionLockUTxO;
+  activeOperatorRefInput: UTxO;
   additionalRefInputs?: readonly UTxO[];
-  activeOperatorInput: UTxO;
-  activeOperatorSpendRedeemer: ActiveOperatorSpendTxRedeemer;
-  activeOperatorSpendingScript: Script;
-  continuedActiveOperatorOutput?: {
-    readonly address: Address;
-    readonly datum: string;
-    readonly assets: Assets;
-  };
   stateQueueSpendingScript: Script;
   stateQueueMintingScript: Script;
   readonly yieldWitness: StateQueueYieldWitness;

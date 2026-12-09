@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { registerOperatorProgram } from "../src/transactions/register-active-operator.activate-registered-operator-program.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import {
+  advanceEmulatorPastUnixTime,
   appointFirstSchedulerOperator,
   initOperatorInactivityFixture,
   strikeOperatorToMaxStrikes,
@@ -57,7 +58,7 @@ describe("operator exit emulator", () => {
       SDKOperators.findNodeByKey(beforeRetire.active, operatorKeyHash),
     ).toBeDefined();
 
-    const { layout } = await buildRetireTx({
+    const { layout, tx: retireTx } = await buildRetireTx({
       fixture,
       submitterLucid: lucid,
       operatorKeyHash,
@@ -65,13 +66,12 @@ describe("operator exit emulator", () => {
     });
     // The scheduler names nobody, so the retirement only has to reference it.
     expect(layout.schedulerSync.kind).toEqual("OperatorIsInactive");
-
-    await retireOperator({
-      fixture,
-      submitterLucid: lucid,
-      operatorKeyHash,
-      mode: "voluntary",
-    });
+    const expectedUnlockTime = SDKOperators.retirementBondUnlockTimeOfValidTo(
+      BigInt(
+        lucid.slotToUnixTime(Number(retireTx.toTransaction().body().ttl()!)),
+      ),
+    );
+    await submitSigned(lucid, retireTx);
 
     const afterRetire = await fetchDirectorySnapshot(lucid, contracts);
     expect(
@@ -85,9 +85,8 @@ describe("operator exit emulator", () => {
       throw new Error("Expected a retired-operators node for the operator");
     }
     expect(retiredNode.utxo.assets["lovelace"]).toEqual(BOND_LOVELACE);
-    // Activation pins `bond_unlock_time: None` and the retirement copies the
-    // removed active node's value verbatim.
-    expect(retiredNode.retired?.bond_unlock_time ?? null).toBeNull();
+    // Retirement computes `bond_unlock_time = retire_valid_to + M + max_validity_range_length`.
+    expect(retiredNode.retired?.bond_unlock_time).toEqual(expectedUnlockTime);
     expect(afterRetire.scheduler.datum).toEqual("NoActiveOperators");
 
     const status = SDKOperators.deriveOperatorStatus(
@@ -99,9 +98,19 @@ describe("operator exit emulator", () => {
     expect(status.state).toEqual("retired");
     expect(status.duplicate).toBe(false);
     expect(status.bondLovelace).toEqual(BOND_LOVELACE);
-    expect(status.bondRecoveryAllowedNow).toBe(true);
-    expect(status.bondRecoveryAllowedFrom).toBeNull();
+    expect(status.bondUnlockTime).toEqual(expectedUnlockTime);
+    expect(status.bondRecoveryAllowedNow).toBe(false);
+    expect(status.bondRecoveryAllowedFrom).toEqual(expectedUnlockTime + 1n);
     expect(status.holdsShift).toBe(false);
+
+    // Recovering before `bond_unlock_time` is refused on chain.
+    await expectOnChainRefusal(() =>
+      recoverOperatorBond({
+        fixture,
+        submitterLucid: lucid,
+        operatorKeyHash,
+      }),
+    );
 
     // A retired key must not be able to register again, and the node has to
     // say so locally instead of building a transaction that gets slashed.
@@ -117,6 +126,17 @@ describe("operator exit emulator", () => {
         ),
       ),
     ).rejects.toThrow(/already in the operator directory/);
+
+    // Advance chain time past `bond_unlock_time` plus `exitValidityWindow`'s
+    // 60s lookback so the recovery lower bound is strictly after unlock.
+    advanceEmulatorPastUnixTime(emulator, expectedUnlockTime + 65_000n);
+    const unlockedStatus = SDKOperators.deriveOperatorStatus(
+      afterRetire,
+      operatorKeyHash,
+      BigInt(emulator.now()),
+      { maxInactivityStrikes: 5n },
+    );
+    expect(unlockedStatus.bondRecoveryAllowedNow).toBe(true);
 
     const balanceBeforeRecovery = await walletLovelace(lucid);
     await recoverOperatorBond({
@@ -236,12 +256,13 @@ describe("operator exit emulator", () => {
 
     // Nobody signs for the operator: a forced retirement is permissionless.
     const validFrom = alignMs(strangerLucid, BigInt(inactivity.emulator.now()));
+    const validTo = validFrom + 120_000n;
     const { tx } = await buildRetireTx({
       fixture,
       submitterLucid: strangerLucid,
       operatorKeyHash,
       mode: "forced-inactivity",
-      validity: { validFrom, validTo: validFrom + 120_000n },
+      validity: { validFrom, validTo },
     });
     expect(tx.toTransaction().body().fee()).toEqual(
       INACTIVITY_SLASHING_PENALTY_LOVELACE,
@@ -264,7 +285,7 @@ describe("operator exit emulator", () => {
       BOND_LOVELACE - INACTIVITY_SLASHING_PENALTY_LOVELACE,
     );
     expect(retiredNode.retired.bond_unlock_time).toEqual(
-      activeNode.active.bond_unlock_time,
+      SDKOperators.retirementBondUnlockTimeOfValidTo(validTo),
     );
   }, 600_000);
 
@@ -283,6 +304,15 @@ describe("operator exit emulator", () => {
       operatorKeyHash,
       mode: "voluntary",
     });
+    const retiredSnapshot = await fetchDirectorySnapshot(lucid, contracts);
+    const retiredUnlock = SDKOperators.findNodeByKey(
+      retiredSnapshot.retired,
+      operatorKeyHash,
+    )?.retired?.bond_unlock_time;
+    if (retiredUnlock === undefined) {
+      throw new Error("Expected retired node after retirement");
+    }
+    advanceEmulatorPastUnixTime(emulator, retiredUnlock + 65_000n);
 
     const stranger = generateEmulatorAccount({ lovelace: 0n });
     await fundAccount(lucid, stranger.address, 2_000_000_000n);

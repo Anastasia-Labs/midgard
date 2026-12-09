@@ -20,7 +20,6 @@ import {
   closeTimedOutThread,
 } from "./support/validation-case-close.js";
 import {
-  bondUnlockTimeOf,
   buildDefend,
   buildOpenCase,
   caseUnit,
@@ -35,7 +34,6 @@ import {
 import { threadTokenName } from "./support/validation-case-names.js";
 import {
   type CaseWorld,
-  defenseBondUnlockTime,
   defenseDeadline,
   referenceOf,
   setUpCaseWorld,
@@ -119,10 +117,9 @@ describe("validation case open", () => {
 });
 
 describe("validation case defense", () => {
-  it("accepts a signed active operator and holds its bond through the case", async () => {
+  it("accepts a signed active operator via read-only active-node reference input", async () => {
     const { world, opened } = await openedWorld();
     const result = await defended(world, opened);
-    const startedAt = Number(opened.datum.started_at);
     expect(result.opened.datum.open_threads).toBe(1n);
     expect(result.opened.datum.defenders_root).not.toBe(EMPTY_MERKLE_TREE_ROOT);
     expect(result.thread.utxo.address).toBe(world.game.address);
@@ -133,22 +130,14 @@ describe("validation case defense", () => {
       result.thread.utxo.assets[threadUnit(world, result.thread.identity)],
     ).toBe(1n);
     expect(lovelaceOf(result.thread.utxo)).toBe(threadFloorLovelace);
-    expect(bondUnlockTimeOf(result.defender.node)).toBe(
-      defenseBondUnlockTime(startedAt),
-    );
-  });
-
-  it("keeps a longer bond hold, and refuses one shortened below the case", async () => {
-    const { world, opened } = await openedWorld();
-    const needed = defenseBondUnlockTime(Number(opened.datum.started_at));
-    const short = await registerDefender(world);
-    const { built } = await buildDefend(world, opened, short, {
-      bondUnlockTime: needed - 1,
-    });
-    await expectOnchainRefusal(() => built);
-    const long = await registerDefender(world, needed + 3_600_000);
-    const result = await defend(world, opened, long);
-    expect(bondUnlockTimeOf(result.defender.node)).toBe(needed + 3_600_000);
+    // The active-operator node stays unspent at its original out-ref.
+    const [liveNode] = await world.lucid.utxosByOutRef([
+      {
+        txHash: result.defender.node.txHash,
+        outputIndex: result.defender.node.outputIndex,
+      },
+    ]);
+    expect(liveNode).toBeDefined();
   });
 
   it("refuses a second defense by the same operator, and accepts another operator", async () => {
@@ -173,7 +162,7 @@ describe("validation case defense", () => {
     await refused(defender, { signed: false });
     await refused(defender, { threadLovelace: threadFloorLovelace - 1n });
     await refused(
-      await registerDefender(world, null, world.computationThreadPolicy),
+      await registerDefender(world, world.computationThreadPolicy),
       {},
     );
   });

@@ -70,12 +70,12 @@ describe("canonical event and operator V1 ABI", () => {
 
   it("rejects adjacent tags, wrong arities, decorative versions, and malformed nested values", () => {
     const activeStrikeWithMalformedLink = EXPECTED_CBOR_BY_LABEL[
-      "active operator spend strike tag2/7"
+      "active operator spend strike tag1/7"
     ].replace("d8799f41aaff", "01");
     const depositDatumWithDecorativeVersion = `${EXPECTED_CBOR_BY_LABEL[
       "deposit datum record/3"
     ].slice(0, -2)}00ff`;
-    const shortOperatorKey = `d87a9f581b${"11".repeat(27)}01020304ff`;
+    const shortOperatorKey = `d87a9f0102581b${"11".repeat(27)}d8799f41aaff030405ff`;
 
     const invalid: readonly (readonly [string, string, unknown])[] = [
       ["user event mint adjacent tag", "d87b80", UserEventMintRedeemer],
@@ -104,7 +104,7 @@ describe("canonical event and operator V1 ABI", () => {
         "d87b80",
         OperatorRemovalSchedulerSync,
       ],
-      ["active spend adjacent tag", "d87d80", ActiveOperatorSpendRedeemer],
+      ["active spend adjacent tag", "d87b80", ActiveOperatorSpendRedeemer],
       [
         "active spend malformed linked-list Link",
         activeStrikeWithMalformedLink,
@@ -116,7 +116,7 @@ describe("canonical event and operator V1 ABI", () => {
         ActiveOperatorSpendRedeemer,
       ],
       ["active mint adjacent tag", "d87e80", ActiveOperatorMintRedeemer],
-      ["active payload wrong arity", "d8799f01ff", ActiveOperatorDatum],
+      ["active payload wrong arity", "d87980", ActiveOperatorDatum],
       ["registered duplicate adjacent tag", "d87c80", DuplicateOperatorStatus],
       [
         "registered mint adjacent tag",

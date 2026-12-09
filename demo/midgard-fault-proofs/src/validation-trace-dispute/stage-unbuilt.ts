@@ -4,10 +4,10 @@
  * by. Init, Open and VerifySource feed the case open guard, so each must
  * land by the end of the case open window, `block_end + M/2`
  * (validation-dispute-v1 `case_can_open`). The case's close must land
- * before the operator's bond unlocks at `started_at + D_case + P`
- * (validation-case-v1 `defense_bond_unlock_time`), and the slash of a
- * defender who lost a thread before that defender's bond unlocks
- * (lost-defense-slash.ts). A thread move names its
+ * before the case's half-maturity horizon `started_at + D_case + P`
+ * (`validationTraceCaseBondUnlockMs`), and the slash of a defender who lost a
+ * thread before that defender's bond unlocks (lost-defense-slash.ts). A thread
+ * move names its
  * thread and deadline once it reaches its own build (move-dispatch.ts); one
  * that fails before it names its stage only. The run resumes on the next
  * observation and builds the stage again. A claim that does not build

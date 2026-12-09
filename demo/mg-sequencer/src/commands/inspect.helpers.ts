@@ -60,12 +60,11 @@ export type DeploymentInspectReport = Readonly<{
     active: readonly Readonly<{
       keyHash: string;
       lovelace: string;
-      bondUnlockTimeIso: string | null;
     }>[];
     retired: readonly Readonly<{
       keyHash: string;
       lovelace: string;
-      bondUnlockTimeIso: string | null;
+      bondUnlockTimeIso: string;
       recoverableNow: boolean;
     }>[];
   }>;

@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { DaCommitProof } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk";
@@ -39,7 +38,6 @@ import {
 } from "./published-block-actor.is-unanswered-submission.js";
 import {
   awaitSharedSchedulerShift,
-  continuedActiveOperatorDatum,
   operatorLifecycleStep,
   publisherOperatorFunding,
 } from "./published-block-actor.operator-shift.js";
@@ -368,10 +366,6 @@ export const createPublishedWatcherBlockActor = async ({
       contracts.activeOperators.spendingScriptAddress,
       activeUnit,
     );
-    const hub = await one(
-      contracts.hubOracle.spendingScriptAddress,
-      toUnit(contracts.hubOracle.policyId, SDK.HUB_ORACLE_ASSET_NAME),
-    );
     const lock = await one(
       contracts.correctionLock.spendingScriptAddress,
       toUnit(contracts.hubOracle.policyId, SDK.CORRECTION_LOCK_ASSET_NAME),
@@ -382,11 +376,6 @@ export const createPublishedWatcherBlockActor = async ({
     )
       throw new Error("Cannot commit while correction lock is held");
     await awaitFreshTip();
-    const continuedDatum = await continuedActiveOperatorDatum(
-      activeInput,
-      block.header.endTime +
-        BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
-    );
     const daReferences = await readDaReferences();
     const daCommitProof =
       committeeDaCommitProof === undefined
@@ -421,51 +410,10 @@ export const createPublishedWatcherBlockActor = async ({
             assetName: SDK.CORRECTION_LOCK_ASSET_NAME,
           },
           additionalRefInputs: [
-            hub,
             reference("stateQueueSpend"),
             reference("stateQueueMint"),
-            reference("activeOperatorsSpend"),
           ],
-          activeOperatorInput: activeInput,
-          activeOperatorSpendRedeemer: (ctx) =>
-            Data.to(
-              {
-                UpdateBondHoldNewState: {
-                  active_operator: operatorVkey,
-                  active_node_input_index: SDK.requireInputIndex(
-                    ctx,
-                    activeInput,
-                    "active node",
-                  ),
-                  active_node_output_index: SDK.requireUniqueOutputIndex(
-                    ctx.outputs,
-                    (output) =>
-                      output.address ===
-                        contracts.activeOperators.spendingScriptAddress &&
-                      output.assets[activeUnit] === 1n,
-                    "continued active node",
-                  ),
-                  hub_oracle_ref_input_index: SDK.requireReferenceInputIndex(
-                    ctx,
-                    hub,
-                    "hub reference",
-                  ),
-                  state_queue_redeemer_index: SDK.requireMintRedeemerIndex(
-                    ctx,
-                    contracts.stateQueue.policyId,
-                    "state queue mint",
-                  ),
-                },
-              },
-              SDK.ActiveOperatorSpendRedeemer,
-            ),
-          activeOperatorSpendingScript:
-            contracts.activeOperators.spendingScript,
-          continuedActiveOperatorOutput: {
-            address: contracts.activeOperators.spendingScriptAddress,
-            datum: continuedDatum,
-            assets: activeInput.assets,
-          },
+          activeOperatorRefInput: activeInput,
           stateQueueSpendingScript: contracts.stateQueue.spendingScript,
           stateQueueMintingScript: contracts.stateQueue.mintingScript,
           yieldWitness: {

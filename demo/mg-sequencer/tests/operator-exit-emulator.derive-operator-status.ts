@@ -135,12 +135,12 @@ describe("deriveOperatorStatus", () => {
         ...emptyDirectory,
         retired: [
           rootNode("ac".repeat(32), OPERATOR_A),
-          retiredNodeFor(OPERATOR_A, null),
+          retiredNodeFor(OPERATOR_A, unlockTime),
         ],
         scheduler: syntheticScheduler("NoActiveOperators"),
       },
       OPERATOR_A,
-      unlockTime,
+      unlockTime + 1n,
       params,
     );
     expect(free.bondRecoveryAllowedNow).toBe(true);

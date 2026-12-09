@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import { credentialToAddress, getAddressDetails } from "@lucid-evolution/lucid";
+import { getAddressDetails } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -22,10 +22,6 @@ const input = {
   hubOraclePolicyId: "11".repeat(28),
   correctionLockScriptHash: "22".repeat(28),
   activeOperatorsPolicyId: "33".repeat(28),
-  activeOperatorsAddress: credentialToAddress("Preprod", {
-    type: "Script",
-    hash: "33".repeat(28),
-  }),
   retiredOperatorsPolicyId: "44".repeat(28),
   schedulerPolicyId: "55".repeat(28),
   fraudProofPolicyId: "66".repeat(28),
@@ -118,17 +114,6 @@ describe("queue deployment recipes", () => {
       }
     },
   );
-
-  it("refuses a malformed active-operators address", async () => {
-    await expect(
-      Effect.runPromise(
-        SDK.buildStateQueueValidator({
-          ...input,
-          activeOperatorsAddress: "not-an-address",
-        }),
-      ),
-    ).rejects.toThrow(/Failed to encode active-operators address/);
-  });
 
   it("builds state-queue and correction-lock cleanly with availabilityChallengePolicyId = null (celestia-v1)", async () => {
     const celestiaQueue = await Effect.runPromise(

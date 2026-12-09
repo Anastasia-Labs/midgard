@@ -117,12 +117,10 @@ describe("state-queue emulator builders", () => {
       contracts,
       anchor: stateQueueRoot,
       header,
-      operator,
       scheduler: setup.scheduler,
-      hubOracle: setup.hubOracle,
       correctionLock: setup.correctionLock,
       commitYield: setup.commitYield,
-      activeOperatorInput: setup.activeOperatorInput,
+      activeOperatorRefInput: setup.activeOperatorRefInput,
     });
 
     const blockUnit = toUnit(
@@ -287,12 +285,10 @@ describe("state-queue emulator builders", () => {
       contracts,
       anchor: stateQueueRoot,
       header: firstHeader,
-      operator,
       scheduler: setup.scheduler,
-      hubOracle: setup.hubOracle,
       correctionLock: setup.correctionLock,
       commitYield: setup.commitYield,
-      activeOperatorInput: setup.activeOperatorInput,
+      activeOperatorRefInput: setup.activeOperatorRefInput,
     });
     const secondHeader: HeaderType = {
       ...firstHeader,
@@ -311,12 +307,10 @@ describe("state-queue emulator builders", () => {
       contracts,
       anchor: firstCommit.block,
       header: secondHeader,
-      operator,
       scheduler: setup.scheduler,
-      hubOracle: setup.hubOracle,
       correctionLock: setup.correctionLock,
       commitYield: setup.commitYield,
-      activeOperatorInput: firstCommit.activeOperatorInput,
+      activeOperatorRefInput: setup.activeOperatorRefInput,
     });
 
     const firstBlockUnit = toUnit(

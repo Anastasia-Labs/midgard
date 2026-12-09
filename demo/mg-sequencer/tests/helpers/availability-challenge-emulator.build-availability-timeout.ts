@@ -223,9 +223,8 @@ export type AvailabilityCommitFixture = Omit<
 /**
  * The genesis fixture with an empty state queue, plus what a real commit
  * needs: the scheduler naming the responder as the active operator, the
- * responder's active-operator node, the `state-queue commit withdrawal` and
- * `active-operators spending` reference scripts, and the registered commit
- * yield.
+ * responder's active-operator node, the `state-queue commit withdrawal`
+ * reference script, and the registered commit yield.
  */
 export const createAvailabilityCommitFixture = async (
   options: AvailabilityFixtureOptions = {},

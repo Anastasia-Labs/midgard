@@ -1,4 +1,4 @@
-use cardano/address.{Address, Credential}
+use cardano/address.{Credential}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Transaction}
 use midgard/common/utils
@@ -14,7 +14,7 @@ validator commit(
   state_queue_policy_id: PolicyId,
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  active_operators_addr: Address,
+  active_operators_policy_id: PolicyId,
   scheduler_script_hash: PolicyId,
   da_verifier_script_hash: PolicyId,
   l1_slot_config: L1SlotConfigV1,
@@ -30,15 +30,14 @@ validator commit(
           continued_latest_block_output_index,
           operator,
           scheduler_ref_input_index,
-          active_operators_input_index,
-          active_operators_redeemer_index,
+          active_operator_ref_input_index,
           ..
         }: MintRedeemer
       = utils.get_unique_mint_redeemer(tx.redeemers, state_queue_policy_id)
     state_queue_validator.validate_commit_block_header_v1(
       hub_oracle_script_hash,
       correction_lock_script_hash,
-      active_operators_addr,
+      active_operators_policy_id,
       scheduler_script_hash,
       da_verifier_script_hash,
       state_queue_policy_id,
@@ -47,8 +46,7 @@ validator commit(
       continued_latest_block_output_index,
       operator,
       scheduler_ref_input_index,
-      active_operators_input_index,
-      active_operators_redeemer_index,
+      active_operator_ref_input_index,
       l1_slot_config,
     )
   }

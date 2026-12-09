@@ -258,14 +258,13 @@ fn node_name(directory: SlashingDirectory, key: ByteArray) -> AssetName {
 fn node_data(directory: SlashingDirectory) -> Data {
   when directory is {
     ActiveOperatorsDirectory -> {
-      let data: Data = active_operators.NodeData {
-        bond_unlock_time: None,
-        inactivity_strikes: 0,
-      }
+      let data: Data = active_operators.NodeData { inactivity_strikes: 0 }
       data
     }
     RetiredOperatorsDirectory -> {
-      let data: Data = retired_operators.NodeData { bond_unlock_time: None }
+      let data: Data = retired_operators.NodeData {
+        bond_unlock_time: 1_000_000,
+      }
       data
     }
   }

@@ -60,8 +60,6 @@ export type DoubleSpendFixtureOptions = {
   /** Optional second violation used by cross-family reward idempotency tests. */
   readonly headerMinimumFee?: bigint;
   readonly coherentCanonicalEvidence?: boolean;
-  /** Lovelace the operator adds to its active node at the target's commit. */
-  readonly bondPaddingLovelace?: bigint;
   /** Wallet seeds for the deployment context; fresh keys by default. */
   readonly seeds?: Parameters<typeof buildProvedFixtureDeploymentContext>[2];
   /** Commit a block whose two transactions spend disjoint inputs. */
@@ -88,7 +86,6 @@ export const stageDoubleSpendStep04 = async ({
   successorCount = 0,
   headerMinimumFee = 0n,
   coherentCanonicalEvidence = false,
-  bondPaddingLovelace,
   seeds,
   honestBlock = false,
   step03Funding,
@@ -187,7 +184,6 @@ export const stageDoubleSpendStep04 = async ({
           contracts,
           header: requestedHeader,
           schedulerStartTime: BigInt(headerStartTime),
-          bondPaddingLovelace,
         })
       : nonceUtxo !== undefined
         ? await submitSetupTx({
@@ -196,7 +192,6 @@ export const stageDoubleSpendStep04 = async ({
             nonceUtxo,
             catalogue,
             header: requestedHeader,
-            bondPaddingLovelace,
           })
         : (() => {
             throw new Error("The setup omitted its actual nonce");

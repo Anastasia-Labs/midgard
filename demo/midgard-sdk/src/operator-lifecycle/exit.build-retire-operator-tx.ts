@@ -5,6 +5,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { MAX_VALIDITY_RANGE_LENGTH_MS } from "../protocol-parameters.js";
 import { completeOptionsWithLocalEval } from "../tx-completion.js";
 import {
   requireOwnMintPurpose,
@@ -50,9 +51,9 @@ import { orderedNotMemberWitness } from "./layout.js";
 
 /**
  * Builds the retirement transaction: the active node is burned and removed
- * through its anchor, a retired node carrying the same `bond_unlock_time` is
- * inserted with the correct bond tranche, and the scheduler is either
- * referenced or advanced in the same transaction.
+ * through its anchor, a retired node carrying the computed retirement
+ * `bond_unlock_time` is inserted with the correct bond tranche, and the
+ * scheduler is either referenced or advanced in the same transaction.
  */
 export const buildRetireOperatorTx = (
   config: RetireOperatorTxConfig,
@@ -162,10 +163,13 @@ export const buildUnsignedRetireOperatorTxProgram = (
   config: RetireOperatorTxConfig,
 ): Effect.Effect<RetireOperatorTxResult, OperatorExitError> =>
   Effect.gen(function* () {
-    if (config.validTo <= config.validFrom) {
+    if (
+      config.validTo <= config.validFrom ||
+      config.validTo - 1n - config.validFrom > MAX_VALIDITY_RANGE_LENGTH_MS
+    ) {
       return yield* failExit(
-        "Operator retirement needs a closed validity range",
-        `validFrom=${config.validFrom.toString()},validTo=${config.validTo.toString()}`,
+        "Operator retirement needs a closed validity range within max_validity_range_length",
+        `validFrom=${config.validFrom.toString()},validTo=${config.validTo.toString()},maxRangeMs=${MAX_VALIDITY_RANGE_LENGTH_MS.toString()}`,
       );
     }
     yield* requireExplicitWalletInputs(
@@ -233,7 +237,7 @@ export type RetireOperatorWitnesses = {
   readonly retiredInsertionAnchor: NodeWithDatum;
   readonly activeNodeUnit: string;
   readonly retiredNodeUnit: string;
-  readonly bondUnlockTime: bigint | null;
+  readonly bondUnlockTime: bigint;
   readonly inactivityStrikes: bigint;
   readonly schedulerSync: RetireSchedulerSync;
 };

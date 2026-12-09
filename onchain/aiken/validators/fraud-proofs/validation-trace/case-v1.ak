@@ -4,9 +4,8 @@ use aiken/collection/pairs
 use aiken/crypto.{VerificationKeyHash}
 use aiken/math
 use aiken/primitive/bytearray
-use aiken_design_patterns/linked_list
 use cardano/address.{Script, from_script, from_verification_key}
-use cardano/assets.{PolicyId, Value, lovelace_of}
+use cardano/assets.{PolicyId, lovelace_of}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
 }
@@ -15,7 +14,7 @@ use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/dispute_bond_v1.{DisputeBondV1}
 use midgard/fraud_proof
-use midgard/operator_directory/active_operators.{NodeData}
+use midgard/operator_directory/active_operators
 use midgard/validation_case_config_v1
 use midgard/validation_case_v1.{
   BurnThreadToken, CaseClose, CaseRedeemerV1, CaseV1, Convicted, Defend,
@@ -233,11 +232,11 @@ validator main(
       }
       // One defense: the case continues with the defender added and one
       // more thread open, the thread starts at game-v1 with its reserve, and
-      // the defender's active node holds its bond until the case is over.
+      // the defender's active node is authenticated as a reference input.
       Defend {
         case_output_index,
         thread_output_index,
-        active_node_input_index,
+        active_node_ref_input_index,
         defender_vkh,
         defenders_proof,
         defender_root,
@@ -291,14 +290,11 @@ validator main(
         and {
           mint == thread_token,
           list.has(extra_signatories, defender_vkh),
-          defender_bond_is_held(
-            defended,
+          defender_is_active_operator(
             defender_vkh,
-            active_node_input_index,
+            active_node_ref_input_index,
             hub_oracle,
-            inputs,
             reference_inputs,
-            outputs,
           ),
           case_output.address == own_address,
           case_output.datum == InlineDatum(defended_data),
@@ -428,18 +424,14 @@ validator main(
   }
 }
 
-/// The defender's active node, spent at `active_node_input_index` and
-/// continued with its bond hold raised to `bond_hold_after_defense`. The node
-/// is found by its active-set NFT, under the policy the hub names; the
-/// active-operators validator checks the rest of the continuation.
-fn defender_bond_is_held(
-  case: CaseV1,
+/// The defender's active node, referenced at `active_node_ref_input_index`.
+/// Authenticated by its active-set NFT under the policy the hub names; the
+/// bond hold is enforced at retirement time by `active_operators.RetireOperator`.
+fn defender_is_active_operator(
   defender_vkh: VerificationKeyHash,
-  active_node_input_index: Int,
+  active_node_ref_input_index: Int,
   hub_oracle: PolicyId,
-  inputs: List<Input>,
   reference_inputs: List<Input>,
-  outputs: List<Output>,
 ) -> Bool {
   let active_policy = validation_case_config_v1.hub_active_operators(
     reference_inputs,
@@ -449,29 +441,9 @@ fn defender_bond_is_held(
     active_operators.node_asset_name_prefix,
     defender_vkh,
   )
-  let holds_node = fn(value: Value) {
-    assets.quantity_of(value, active_policy, node_name) == 1
-  }
-  expect Some(Input { output: node_input, .. }) = list.at(
-    inputs,
-    active_node_input_index,
+  expect Some(Input { output: node_ref_output, .. }) = list.at(
+    reference_inputs,
+    active_node_ref_input_index,
   )
-  expect Some(node_output) = list.find(
-    outputs,
-    fn(output) { holds_node(output.value) },
-  )
-  let old_bond_unlock_time = node_bond_unlock_time(node_input)
-  and {
-    holds_node(node_input.value),
-    node_bond_unlock_time(node_output) == Some(
-      validation_case_v1.bond_hold_after_defense(old_bond_unlock_time, case),
-    ),
-  }
-}
-
-fn node_bond_unlock_time(node: Output) -> Option<Int> {
-  expect InlineDatum(datum) = node.datum
-  expect element: active_operators.Datum = datum
-  expect linked_list.Node{data: NodeData { bond_unlock_time, .. }} = element.data
-  bond_unlock_time
+  assets.quantity_of(node_ref_output.value, active_policy, node_name) == 1
 }

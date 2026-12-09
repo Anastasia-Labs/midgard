@@ -12,6 +12,7 @@ import {
   LinkedListDatum,
   Proof,
   requireInputIndex,
+  requireReferenceInputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   Case,
@@ -20,14 +21,13 @@ import {
   validationMachineStateDataFromCore,
   validationTraceProofDataFromCore,
 } from "@al-ft/midgard-sdk/da";
-import { Constr, Data, fromText, type UTxO } from "@lucid-evolution/lucid";
+import { Data, fromText, type UTxO } from "@lucid-evolution/lucid";
 
 import { bondMarkerName, caseIdOf } from "./validation-case-names.js";
 import {
   bondLovelace,
   caseFloorLovelace,
   type CaseWorld,
-  defenseBondUnlockTime,
   referenceOf,
   sideClockMs,
   submitSigned,
@@ -205,14 +205,12 @@ export type Defender = {
   readonly node: UTxO;
 };
 
-export const nodeDatum = (bondUnlockTime: number | null) =>
+export const nodeDatum = () =>
   Data.to(
     {
       data: {
         Node: {
           data: castActiveOperatorDatumToData({
-            bond_unlock_time:
-              bondUnlockTime === null ? null : BigInt(bondUnlockTime),
             inactivity_strikes: 0n,
           }) as Data,
         },
@@ -222,22 +220,12 @@ export const nodeDatum = (bondUnlockTime: number | null) =>
     LinkedListDatum,
   );
 
-/** The bond hold an operator node carries. */
-export const bondUnlockTimeOf = (node: UTxO): number | null => {
-  const datum = Data.from(node.datum!, LinkedListDatum);
-  if (!("Node" in datum.data)) throw new Error("not an operator node");
-  const fields = (datum.data.Node.data as Constr<Data>).fields;
-  const hold = fields[0] as Constr<Data>;
-  return hold.index === 0 ? Number(hold.fields[0] as bigint) : null;
-};
-
 /**
  * An operator's node at the node holder, its token under `policy`: by
  * default the active-operators policy the hub names.
  */
 export const registerDefender = async (
   world: CaseWorld,
-  bondUnlockTime: number | null = null,
   policy: DeployedScript = world.activeOperatorsPolicy,
 ): Promise<Defender> => {
   const key = newKey();
@@ -250,7 +238,7 @@ export const registerDefender = async (
       .attach.MintingPolicy(policy.script)
       .pay.ToContract(
         world.nodeHolder.address,
-        { kind: "inline", value: nodeDatum(bondUnlockTime) },
+        { kind: "inline", value: nodeDatum() },
         { lovelace: 5_000_000n, [unit]: 1n },
       )
       .complete({ localUPLCEval: true }),
@@ -271,8 +259,6 @@ const defendersTrie = async (defenders: readonly string[]) => {
 };
 
 export type DefenseChanges = {
-  /** The bond hold the node output carries; by default the honest one. */
-  readonly bondUnlockTime?: number;
   /** How many thread tokens the transaction mints; by default one. */
   readonly threadTokens?: 0 | 1 | 2;
   readonly signed?: boolean;
@@ -322,19 +308,18 @@ export const buildDefend = async (
     open_threads: opened.datum.open_threads + 1n,
     defenders_root: hex(trie.hash!),
   };
-  const oldHold = bondUnlockTimeOf(defender.node);
-  const needed = defenseBondUnlockTime(startedAt);
-  const hold =
-    changes.bondUnlockTime ??
-    (oldHold === null ? needed : Math.max(oldHold, needed));
   const unit = threadUnit(world, identity);
   const tokens = changes.threadTokens ?? 1;
-  const redeemer = (ctx: Parameters<typeof requireInputIndex>[0]) =>
+  const redeemer = (ctx: Parameters<typeof requireReferenceInputIndex>[0]) =>
     caseRedeemer({
       Defend: {
         case_output_index: 0n,
         thread_output_index: 1n,
-        active_node_input_index: requireInputIndex(ctx, defender.node, "node"),
+        active_node_ref_input_index: requireReferenceInputIndex(
+          ctx,
+          defender.node,
+          "node",
+        ),
         defender_vkh: defender.vkh,
         defenders_proof: proof,
         defender_root: hex(claim.descriptor.traceRoot),
@@ -346,11 +331,7 @@ export const buildDefend = async (
         ),
       },
     });
-  let tx = world.lucid
-    .newTx()
-    .collectFrom([opened.utxo], redeemer)
-    .collectFrom([defender.node])
-    .attach.SpendingValidator(world.nodeHolder.script);
+  let tx = world.lucid.newTx().collectFrom([opened.utxo], redeemer);
   if (tokens === 2) {
     const second = threadUnit(world, {
       ...identity,
@@ -364,6 +345,7 @@ export const buildDefend = async (
     .readFrom([
       world.config,
       world.hub,
+      defender.node,
       referenceOf(world, world.caseValidator),
     ])
     .pay.ToContract(
@@ -379,31 +361,24 @@ export const buildDefend = async (
         ...(tokens === 0 ? {} : { [unit]: 1n }),
       },
     )
-    .pay.ToContract(
-      world.nodeHolder.address,
-      { kind: "inline", value: nodeDatum(hold) },
-      defender.node.assets,
-    )
     .validFrom(window.validFrom)
     .validTo(window.validTo);
   if (changes.signed ?? true) tx = tx.addSignerKey(defender.vkh);
   return {
     built: tx.complete({ localUPLCEval: true }),
     next: (hash: string) =>
-      Promise.all([
-        createdAt(world, hash, 0),
-        createdAt(world, hash, 1),
-        createdAt(world, hash, 2),
-      ]).then(([caseUtxo, threadUtxo, node]) => ({
-        opened: {
-          ...opened,
-          utxo: caseUtxo,
-          datum,
-          defenders: [...opened.defenders, defender.vkh],
-        },
-        thread: { utxo: threadUtxo, dispute, identity } satisfies Thread,
-        defender: { ...defender, node },
-      })),
+      Promise.all([createdAt(world, hash, 0), createdAt(world, hash, 1)]).then(
+        ([caseUtxo, threadUtxo]) => ({
+          opened: {
+            ...opened,
+            utxo: caseUtxo,
+            datum,
+            defenders: [...opened.defenders, defender.vkh],
+          },
+          thread: { utxo: threadUtxo, dispute, identity } satisfies Thread,
+          defender,
+        }),
+      ),
   };
 };
 

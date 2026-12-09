@@ -35,7 +35,6 @@ export type ValidationTraceDefenseReferences = Readonly<{
   timeout: UTxO;
   boundary: UTxO;
   threadExpiry: UTxO;
-  activeOperators: UTxO;
 }>;
 
 export type ValidationTraceDefensePort = Readonly<{

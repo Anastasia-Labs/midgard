@@ -30,10 +30,10 @@ import { VALIDATION_DISPUTE_WALLET_MOVE_UNFUNDED } from "../src/validation-trace
 import type { FraudProofWorkflowRunResult } from "../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { drainProverToOneCoin } from "./support/installed-prover-wallet.js";
 import {
+  caseBondUnlock,
   confirmed,
   defenderNodes,
   landForeignSlash,
-  nodeBondUnlock,
   playToDefenderWon,
   SLASH,
   turnCollecting,
@@ -86,54 +86,51 @@ const stopsCleanly = async (journey: TwoDefended) => {
   expect(await defenderNodes(journey)).toHaveLength(1);
 };
 
-/** `lucid`, its operator nodes read with `rewrite` applied to each datum. */
-const rewritingNodes = (
+/** `lucid` presenting the defender's active node as a retired node carrying
+ * `datum`, so tests can exercise retired-node bond-unlock parsing and error
+ * fallback without running a full retirement. */
+const asRetiredNode = (
   lucid: LucidEvolution,
-  rewrite: (datum: string) => string,
+  retiredAddress: string,
+  activeAddress: string,
+  activeUnit: string,
+  datum: string,
 ): LucidEvolution =>
   new Proxy(lucid, {
     get: (target, property) => {
       if (property === "utxosAtWithUnit")
-        return async (address: string, unit: string) =>
-          (await target.utxosAtWithUnit(address, unit)).map(
-            (utxo): UTxO =>
-              unit
-                .slice(56)
-                .startsWith(SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX)
-                ? { ...utxo, datum: rewrite(utxo.datum!) }
-                : utxo,
-          );
+        return async (address: string, unit: string) => {
+          if (
+            unit
+              .slice(56)
+              .startsWith(SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX)
+          )
+            return [];
+          if (
+            address === retiredAddress &&
+            unit
+              .slice(56)
+              .startsWith(SDK.RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX)
+          ) {
+            const active = await target.utxosAtWithUnit(
+              activeAddress,
+              activeUnit,
+            );
+            return active.map(
+              (utxo): UTxO => ({
+                ...utxo,
+                address: retiredAddress,
+                assets: { lovelace: utxo.assets.lovelace ?? 0n, [unit]: 1n },
+                datum,
+              }),
+            );
+          }
+          return await target.utxosAtWithUnit(address, unit);
+        };
       const value: unknown = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-
-/** The node's datum naming no bond unlock. */
-const noUnlock = (datum: string) => {
-  const list = Data.from(datum, SDK.LinkedListDatum);
-  if (!("Node" in list.data)) throw new Error("not a node");
-  const operator = Data.from(
-    Data.to(list.data.Node.data),
-    SDK.ActiveOperatorDatum,
-  );
-  return Data.to(
-    {
-      ...list,
-      data: {
-        Node: {
-          ...list.data.Node,
-          data: Data.from(
-            Data.to(
-              { ...operator, bond_unlock_time: null },
-              SDK.ActiveOperatorDatum,
-            ),
-          ),
-        },
-      },
-    },
-    SDK.LinkedListDatum,
-  );
-};
 
 describe("the deadline of the slash of a defender who lost a thread of our case", () => {
   it(
@@ -142,8 +139,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
       const journey = await openTwoDefendedFundedCase({
         rewriteRemoval: unpublishedActiveOperators,
       });
-      const [node] = await defenderNodes(journey);
-      const unlock = nodeBondUnlock(node!)!;
+      const unlock = await caseBondUnlock(journey);
       const { result } = await playToDefenderWon(
         journey,
         undefined,
@@ -162,8 +158,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
     "raises no alarm for a slash our wallet could not fund once the defender's bond unlock has passed, and stops under defender-won",
     async () => {
       const journey = await openTwoDefendedFundedCase();
-      const [node] = await defenderNodes(journey);
-      const unlock = nodeBondUnlock(node!)!;
+      const unlock = await caseBondUnlock(journey);
       // The ledger's collateral rate rises past what the wallet holds once
       // our close of the thread is sent, before the slash it settles.
       const { emulator } = journey.scene.h;
@@ -209,8 +204,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
     "raises the slash's alarm, naming its deadline, the defender's bond unlock, when our wallet runs below the collateral line before the slash",
     async () => {
       const journey = await openTwoDefendedFundedCase();
-      const [node] = await defenderNodes(journey);
-      const unlock = nodeBondUnlock(node!)!;
+      const unlock = await caseBondUnlock(journey);
       // Once our close of the thread is sent, the operator leaves one coin
       // below the collateral line, before the slash it settles.
       let drained = false;
@@ -273,7 +267,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
           outputIndex: Number(receiptOutRef.slice(65)),
         },
       ]);
-      const lucid = rewritingNodes(scene.h.proverLucid, noUnlock);
+      const lucid = scene.h.proverLucid;
       const headerHash = scene.failing.evidence.headerHash;
       const caseUnit = caseUnitOf(journey);
       const bound = validationTraceCaseBondUnlockMs(
@@ -340,10 +334,50 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
           await dispute.caseHistory.transactions({ headerHash, caseUnit }),
         ),
       );
-      // A node whose datum cannot be read stands on the case's bound too,
-      // logged once.
+      // A retired node carrying a bond_unlock_time uses that unlock directly;
+      // a retired node whose datum cannot be read falls back to the case's
+      // bound, logged once.
+      const retiredUnlock = bound + 123_456;
+      const retiredDatum = SDK.encodeLinkedListNodeView({
+        key: { Key: { key: journey.defender.vkey } },
+        next: "Empty",
+        data: Data.castTo(
+          { bond_unlock_time: BigInt(retiredUnlock) },
+          SDK.RetiredOperatorDatum,
+        ),
+      });
+      const activeAddress =
+        scene.h.contracts.activeOperators.spendingScriptAddress;
+      const retiredAddress =
+        scene.h.contracts.retiredOperators.spendingScriptAddress;
+      const activeUnit =
+        scene.h.contracts.activeOperators.policyId +
+        SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX +
+        journey.defender.vkey;
+      const retiredDeadlines = validationTraceLostDefenseSlashDeadlines({
+        lucid: asRetiredNode(
+          scene.h.proverLucid,
+          retiredAddress,
+          activeAddress,
+          activeUnit,
+          retiredDatum,
+        ),
+        deployment: dispute.deployment,
+        caseHistory: dispute.caseHistory,
+        warn: (message) => warned.push(message),
+      });
+      expect(await retiredDeadlines.ofReceipt(headerHash, receiptOutRef)).toBe(
+        retiredUnlock,
+      );
+      expect(warned).toStrictEqual([]);
       const garbled = validationTraceLostDefenseSlashDeadlines({
-        lucid: rewritingNodes(scene.h.proverLucid, () => Data.to(0n)),
+        lucid: asRetiredNode(
+          scene.h.proverLucid,
+          retiredAddress,
+          activeAddress,
+          activeUnit,
+          Data.to(0n),
+        ),
         deployment: dispute.deployment,
         caseHistory: dispute.caseHistory,
         warn: (message) => warned.push(message),

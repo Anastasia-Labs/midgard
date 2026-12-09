@@ -125,14 +125,14 @@ const nodeData = (
     case "active":
       return Data.from(
         Data.to<SDK.ActiveOperatorDatum>(
-          { bond_unlock_time: null, inactivity_strikes: strikes },
+          { inactivity_strikes: strikes },
           SDK.ActiveOperatorDatum,
         ),
       );
     case "retired":
       return Data.from(
         Data.to<SDK.RetiredOperatorDatum>(
-          { bond_unlock_time: null },
+          { bond_unlock_time: 0n },
           SDK.RetiredOperatorDatum,
         ),
       );

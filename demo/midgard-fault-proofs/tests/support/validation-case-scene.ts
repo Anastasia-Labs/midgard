@@ -18,6 +18,7 @@ import {
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import {
   HUB_ORACLE_ASSET_NAME,
+  HubOracleDatum,
   parseFaultProofBlueprint,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -28,7 +29,6 @@ import {
 } from "@al-ft/midgard-sdk/da";
 import { buildValidationCaseContracts } from "@al-ft/midgard-sdk/fraud-proof";
 import {
-  Constr,
   Data,
   type Native,
   paymentCredentialOf,
@@ -77,12 +77,6 @@ const timing = SELECTED_DEPLOYMENT_PROFILE.timing;
 /** The last Defend lower bound: `started_at + C + L_d` (`defense_deadline`). */
 export const defenseDeadline = (startedAt: number) =>
   startedAt + sideClockMs + timing.dispute_max_validity_range_ms;
-
-/** `started_at + D_case + P`: the bond hold a defense needs. */
-export const defenseBondUnlockTime = (startedAt: number) =>
-  startedAt +
-  timing.block_maturity_ms -
-  Math.floor(timing.block_maturity_ms / 2);
 
 export const treasuryAddress = () =>
   protocolTreasuryAddress(
@@ -143,35 +137,51 @@ export const submitSigned = async (
 const submitBuilder = async (world: Pick<GameScene, "lucid">, tx: TxBuilder) =>
   (await submitSigned(world, await tx.complete({ localUPLCEval: true }))).hash;
 
-const addressData = (scriptHash: string) =>
-  new Constr(0, [new Constr(1, [scriptHash]), new Constr(1, [])]);
+const addressData = (scriptHash: string) => ({
+  paymentCredential: { ScriptCredential: [scriptHash] as [string] },
+  stakeCredential: null,
+});
 
 /**
- * The hub oracle datum, its 26 fields in order. The case reads three: the
- * active-operators policy (1), the fraud-proof policy (6) and the fraud-proof
- * address (18).
+ * The hub oracle datum encoded through the canonical `HubOracleDatum` schema.
+ * The case reads three fields: `active_operators`, `fraud_proof`, and
+ * `fraud_proof_addr`.
  */
 const hubDatum = (
   activeOperatorsPolicyId: string,
   fraudProofPolicyId: string,
   fraudProofAddressHash: string,
-) =>
-  Data.to(
-    new Constr(
-      0,
-      Array.from(
-        { length: 26 },
-        (_, index): Data =>
-          index === 1
-            ? activeOperatorsPolicyId
-            : index === 6
-              ? fraudProofPolicyId
-              : index === 18
-                ? addressData(fraudProofAddressHash)
-                : 0n,
-      ),
-    ),
+) => {
+  const zeroHash = "00".repeat(28);
+  const zeroAddr = addressData(zeroHash);
+  return Data.to(
+    {
+      registered_operators: zeroHash,
+      active_operators: activeOperatorsPolicyId,
+      retired_operators: zeroHash,
+      scheduler: zeroHash,
+      state_queue: zeroHash,
+      fraud_proof_catalogue: zeroHash,
+      fraud_proof: fraudProofPolicyId,
+      deposit: zeroHash,
+      withdrawal: zeroHash,
+      tx_order: zeroHash,
+      registered_operators_addr: zeroAddr,
+      active_operators_addr: zeroAddr,
+      retired_operators_addr: zeroAddr,
+      scheduler_addr: zeroAddr,
+      state_queue_addr: zeroAddr,
+      fraud_proof_catalogue_addr: zeroAddr,
+      fraud_proof_addr: addressData(fraudProofAddressHash),
+      deposit_addr: zeroAddr,
+      withdrawal_addr: zeroAddr,
+      tx_order_addr: zeroAddr,
+      reserve_addr: zeroAddr,
+      reserve_observer: zeroHash,
+    },
+    HubOracleDatum,
   );
+};
 
 export const setUpCaseWorld = async (): Promise<CaseWorld> => {
   const { wallet, emulator, lucid } = await newEmulator();

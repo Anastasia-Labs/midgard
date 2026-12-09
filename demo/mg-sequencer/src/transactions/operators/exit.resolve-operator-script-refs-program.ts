@@ -293,7 +293,7 @@ export type RetirementSubmission = {
   /** Lovelace now held by the retired node. */
   readonly retiredBondLovelace: bigint;
   readonly inactivityStrikes: bigint;
-  readonly bondUnlockTime: bigint | null;
+  readonly bondUnlockTime: bigint;
   /** How the scheduler was kept consistent. */
   readonly schedulerRoute: "OperatorIsInactive" | "GoToNext" | "Rewind";
 };

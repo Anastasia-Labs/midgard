@@ -93,7 +93,6 @@ export const EVENT_BLOCK_PROOF = {
 };
 
 export const ACTIVE_OPERATOR_DATUM = {
-  bond_unlock_time: null,
   inactivity_strikes: 1n,
 };
 

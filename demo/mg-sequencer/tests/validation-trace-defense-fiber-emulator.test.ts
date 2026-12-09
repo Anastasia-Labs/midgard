@@ -4,13 +4,14 @@
  * operator's own wallet (its pocket selected) playing:
  *
  * - a case opened on our block is answered by a Defend, held under the
- *   state-queue lease until it lands, well before
- *   the operator's side clock runs out; the operator's next commit spends
- *   the node the Defend left, and keeps a bond hold at least the Defend's;
+ *   state-queue lease until it lands, well before the operator's side clock
+ *   runs out; both the Defend and the operator's next commit authenticate our
+ *   active-operator node as a read-only reference input without spending it;
  * - while a signed commit is unresolved no Defend is built, and the due
  *   Defend does not count as waiting, also when the commit was signed while
  *   the Defend waited for the control plane; once the commit lands and is
- *   reconciled, the Defend spends the node the commit left;
+ *   reconciled, the Defend lands while referencing the same untouched active
+ *   node;
  * - a case on our block with no active-operator node of ours names a
  *   state that fails readiness, and nothing is built;
  * - once our side clock has run out no Defend is built, commits do not
@@ -48,11 +49,11 @@ import {
 } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
 import {
-  bondUnlockTimeOf,
   type DefenseScene,
   inputsOf,
   openDefenseScene,
   outRefOf,
+  referenceInputsOf,
   startedAtOf,
 } from "./helpers/validation-trace-defense-scene.js";
 
@@ -132,8 +133,9 @@ const workerOf = (
 });
 
 describe("the validation-trace defender's tick", () => {
-  it("lands the Defend of a case on our block before our clock runs out, and our next commit keeps its bond hold", async () => {
+  it("lands the Defend of a case on our block before our clock runs out, referencing our active node without spending it", async () => {
     const { s, claim } = await openWithClaim();
+    const activeNodeBefore = s.liveByUnit(s.scene.operator.nodeUnit)!;
     const holders: (string | undefined)[] = [];
     const played = await s.tick(s.port, async () => {
       const lease = await s.inNode(StateQueueMutationLeasesDB.retrieveActive());
@@ -153,10 +155,13 @@ describe("the validation-trace defender's tick", () => {
     expect(defend.at).toBeLessThan(
       startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
     );
-    // The Defend left our node.
+    // The Defend authenticated our active node as a read-only reference input.
     const defendedNode = s.liveByUnit(s.scene.operator.nodeUnit)!;
-    expect(defendedNode.txHash).toBe(defend.hash);
-    const defendHold = bondUnlockTimeOf(defendedNode)!;
+    expect(outRefOf(defendedNode)).toBe(outRefOf(activeNodeBefore));
+    expect(referenceInputsOf(defend.cbor)).toContain(
+      outRefOf(activeNodeBefore),
+    );
+    expect(inputsOf(defend.cbor)).not.toContain(outRefOf(activeNodeBefore));
 
     // Defended: no Defend is due, and readiness is clean; the next tick
     // plays our first reveal.
@@ -170,13 +175,8 @@ describe("the validation-trace defender's tick", () => {
 
     const commit = await commitSceneSuccessor(s.scene);
     await s.env.follow();
-    expect(s.landed(commit.activeNode.txHash).cbor).toBeDefined();
-    expect(inputsOf(s.landed(commit.activeNode.txHash).cbor)).toContain(
-      outRefOf(defendedNode),
-    );
-    expect(bondUnlockTimeOf(commit.activeNode)!).toBeGreaterThanOrEqual(
-      defendHold,
-    );
+    // Commits also authenticate our active node via reference input without spending it.
+    expect(outRefOf(commit.activeNode)).toBe(outRefOf(activeNodeBefore));
   });
 
   it("builds no Defend while a signed commit is unresolved, and defends over the commit once it is reconciled", async () => {
@@ -215,8 +215,13 @@ describe("the validation-trace defender's tick", () => {
       { kind: "defend", subject: claim.caseUnit, outcome: "landed" },
     ]);
     const defend = defendOf(s, claim.caseUnit);
-    expect(inputsOf(defend.cbor)).toContain(outRefOf(commit.activeNode));
-    expect(s.liveByUnit(s.scene.operator.nodeUnit)!.txHash).toBe(defend.hash);
+    expect(referenceInputsOf(defend.cbor)).toContain(
+      outRefOf(commit.activeNode),
+    );
+    expect(inputsOf(defend.cbor)).not.toContain(outRefOf(commit.activeNode));
+    expect(outRefOf(s.liveByUnit(s.scene.operator.nodeUnit)!)).toBe(
+      outRefOf(commit.activeNode),
+    );
     expect(defend.at).toBeLessThan(
       startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
     );

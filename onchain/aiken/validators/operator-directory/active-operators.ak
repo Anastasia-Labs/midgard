@@ -1,14 +1,11 @@
 use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
-use aiken/math.{max}
 use aiken_design_patterns/linked_list
 use cardano/assets.{PolicyId}
 use cardano/transaction.{
-  Input, Mint, Output, OutputReference, Redeemer, ScriptPurpose, Transaction,
-  ValidityRange,
+  Input, Mint, OutputReference, Redeemer, ScriptPurpose, Transaction,
 }
 use env
-use midgard/common/types.{PosixTime}
 use midgard/common/utils
 use midgard/hub_oracle as hub
 use midgard/ledger_state
@@ -21,13 +18,11 @@ use midgard/operator_directory/active_operators.{
   ActivateOperator, Datum, Deinit, Init, ListStateTransition, MintRedeemer,
   NodeData, OperatorRemovalSchedulerSync, RetireOperator, ShowOperatorIsInactive,
   ShowSchedulerIsAdvancing, SlashOperator, SpendRedeemer, StrikeForInactivity,
-  UpdateBondHoldNewDefense, UpdateBondHoldNewState, finalize_linked_list,
-  root_asset_name,
+  finalize_linked_list, root_asset_name,
 }
 use midgard/operator_directory/registered_operators
 use midgard/operator_directory/retired_operators
 use midgard/scheduler
-use midgard/state_queue
 
 validator spend(
   active_operators_mint_script_hash: PolicyId,
@@ -45,139 +40,6 @@ validator spend(
           active_operators_mint_script_hash,
           self.mint,
         )
-      UpdateBondHoldNewState {
-        active_operator,
-        active_node_input_index,
-        active_node_output_index,
-        hub_oracle_ref_input_index,
-        state_queue_redeemer_index,
-      } -> {
-        let
-            Transaction {
-              inputs,
-              outputs,
-              reference_inputs,
-              redeemers,
-              mint,
-              validity_range,
-              ..
-            }
-          = self
-
-        // 1. Spend and reproduce the active operator node without altering the
-        //    linked list structure, preserving bond lovelace and inactivity
-        //    strikes while advancing `bond_unlock_time` monotonically.
-        {
-          let
-              _active_node_address,
-              lovelace_change,
-              m_operator,
-              active_node_input_data,
-              active_node_output_data,
-              _active_node_link
-            <- linked_list.spend_for_updating_elements_data(
-            element_input_index: active_node_input_index,
-            continued_element_output_index: active_node_output_index,
-            element_input_outref: own_out_ref,
-            inputs: inputs,
-            outputs: outputs,
-            tx_mint: mint,
-          )
-          expect lovelace_change >= 0
-          expect Some(active_operator) == m_operator
-          expect
-              NodeData {
-                inactivity_strikes,
-                bond_unlock_time: old_bond_unlock_time,
-              }
-            = active_node_input_data
-          let valid_to = utils.get_inclusive_upper_bound_of_interval(
-            validity_range,
-          )
-          let new_bond_unlock_time = valid_to + ledger_state.block_maturity_duration_v1
-          let expected_active_node_output_data: Data = NodeData {
-            bond_unlock_time: Some(
-              max_bond_unlock_time(new_bond_unlock_time, old_bond_unlock_time),
-            ),
-            inactivity_strikes,
-          }
-          expect active_node_output_data == expected_active_node_output_data
-
-          // 2. Transaction must mint a block node at state queue with the
-          //    CommitBlockHeader redeemer for this operator.
-          let hub_datum = hub.get_datum(
-            reference_inputs,
-            hub_oracle_script_hash,
-            hub_oracle_ref_input_index,
-          )
-          expect
-              state_queue.CommitBlockHeader {
-                operator: state_queue_redeemer_operator,
-                ..
-              }
-            = redeemers
-            |> utils.get_redeemer_at(
-                expected_purpose: Mint(hub_datum.state_queue),
-                redeemer_index: state_queue_redeemer_index,
-              )
-          expect state_queue_redeemer_operator == active_operator
-          True
-        }
-          |> finalize_linked_list(active_operators_mint_script_hash)
-      }
-      UpdateBondHoldNewDefense {
-        active_operator,
-        active_node_input_index,
-        active_node_output_index,
-      } -> {
-        let Transaction { inputs, outputs, mint, extra_signatories, .. } = self
-        {
-          let
-              _active_node_address,
-              lovelace_change,
-              m_operator,
-              active_node_input_data,
-              active_node_output_data,
-              _active_node_link
-            <- linked_list.spend_for_updating_elements_data(
-            element_input_index: active_node_input_index,
-            continued_element_output_index: active_node_output_index,
-            element_input_outref: own_out_ref,
-            inputs: inputs,
-            outputs: outputs,
-            tx_mint: mint,
-          )
-
-          // 1. The node keeps its lovelace exactly: the bond is never a fee
-          //    source.
-          expect lovelace_change == 0
-
-          // 2. The node is the signing operator's.
-          expect Some(active_operator) == m_operator
-          expect list.has(extra_signatories, active_operator)
-
-          // 3. Only the hold changes, and it never shortens.
-          expect
-              NodeData {
-                inactivity_strikes,
-                bond_unlock_time: old_bond_unlock_time,
-              }
-            = active_node_input_data
-          expect
-              NodeData {
-                inactivity_strikes: output_inactivity_strikes,
-                bond_unlock_time: Some(new_bond_unlock_time),
-              }
-            = active_node_output_data
-          expect output_inactivity_strikes == inactivity_strikes
-          expect
-            max_bond_unlock_time(new_bond_unlock_time, old_bond_unlock_time) == new_bond_unlock_time
-
-          // Done.
-          True
-        }
-          |> finalize_linked_list(active_operators_mint_script_hash)
-      }
       StrikeForInactivity {
         active_node_input_index,
         active_node_output_index,
@@ -264,18 +126,12 @@ validator spend(
           //    correct for other contracts to use.
           expect active_node_link_from_redeemer == correct_active_node_link
 
-          // 7. The underlying data must only have its strike counts
+          // 7. The underlying data must only have its strike count
           //    incremented.
-          expect
-              NodeData {
-                inactivity_strikes: input_strikes,
-                bond_unlock_time: input_bond_unlock_time,
-              }
-            = active_node_input_data
+          expect NodeData { inactivity_strikes: input_strikes } = active_node_input_data
           let new_inactivity_strikes = input_strikes + 1
           let expected_output_node_data: Data = NodeData {
             inactivity_strikes: new_inactivity_strikes,
-            bond_unlock_time: input_bond_unlock_time,
           }
           expect active_node_output_data == expected_output_node_data
 
@@ -362,9 +218,8 @@ validator mint(
             redeemers,
           )
 
-          // 2. Newly activated operator must not have any outstanding bond hold.
+          // 2. Newly activated operator starts with zero inactivity strikes.
           let expected_inserted_node_data: Data = NodeData {
-            bond_unlock_time: None,
             inactivity_strikes: 0,
           }
           expect inserted_node_data == expected_inserted_node_data
@@ -399,12 +254,26 @@ validator mint(
               reference_inputs,
               redeemers,
               extra_signatories,
+              validity_range,
               ..
             }
           = self
 
-        // 1. Retired operators directory must insert a new node via the
-        //    `RetireOperator` redeemer, with a matching operator key.
+        // 1. Transaction must carry a bounded short validity range so that
+        //    permissionless forced retirement (`penalize_for_inactivity == True`)
+        //    cannot lock a retired operator's bond indefinitely with a far-future
+        //    upper bound. The retirement bond hold covers a full block maturity
+        //    window plus `max_validity_range_length` to close any validity-range
+        //    skew against a prior commit's `block_time = commit_valid_to` (and
+        //    strictly exceeds the validation-case defense hold).
+        let (_, retire_valid_to) = utils.get_inclusive_bounds_of_a_short_validity_range(
+          validity_range,
+        )
+        let expected_bond_unlock_time = retire_valid_to + ledger_state.block_maturity_duration_v1 + env.max_validity_range_length
+
+        // 2. Retired operators directory must insert a new node via the
+        //    `RetireOperator` redeemer, with a matching operator key and the
+        //    computed retirement `bond_unlock_time`.
         expect
             retired_operators.RetireOperator {
               new_retired_operator_key,
@@ -417,20 +286,22 @@ validator mint(
               redeemer_index: retired_operators_redeemer_index,
             )
         expect active_operator_key == new_retired_operator_key
+        expect
+          retired_operators_redeemer_bond_unlock_time == expected_bond_unlock_time
 
-        // 2. Transaction must refer to the authentic hub oracle UTxO.
+        // 3. Transaction must refer to the authentic hub oracle UTxO.
         let hub_datum = hub.get_datum(
           reference_inputs,
           hub_oracle_script_hash,
           hub_oracle_ref_input_index,
         )
 
-        // 3. Specified output for removal of the active operator's node from
+        // 4. Specified output for removal of the active operator's node from
         //    the linked list must exist at its index.
         expect Some(active_operator_anchor_element_output) = outputs
           |> list.at(active_operator_anchor_element_output_index)
 
-        // 4. Linked list's removal logic must be valid for the specified
+        // 5. Linked list's removal logic must be valid for the specified
         //    anchor outref and output.
         {
           let
@@ -450,14 +321,14 @@ validator mint(
             tx_mint: mint,
           )
 
-          // 5. Anchor element's ADA must be preserved.
+          // 6. Anchor element's ADA must be preserved.
           expect anchor_lovelace_change >= 0
 
-          // 6. Key of the removing node must match the operator key specified
+          // 7. Key of the removing node must match the operator key specified
           //    via the redeemer.
           expect active_operator_key == active_operator_node_key
 
-          // 7. Ensure scheduler datum is getting updated if needed, or show
+          // 8. Ensure scheduler datum is getting updated if needed, or show
           //    that it doesn't need to.
           expect
             operator_removal_scheduler_sync
@@ -471,19 +342,7 @@ validator mint(
                   redeemers,
                 )
 
-          expect
-              NodeData {
-                inactivity_strikes,
-                bond_unlock_time: removing_nodes_bond_unlock_time,
-              }
-            = active_operator_node_data
-
-          // 8. The `bond_unlock_time` redeemer argument from the retired
-          //    operators directory must match the removing node's datum. This
-          //    allows the minting of the retired operator's node to be able to
-          //    rely on its correctness.
-          expect
-            removing_nodes_bond_unlock_time == retired_operators_redeemer_bond_unlock_time
+          expect NodeData { inactivity_strikes } = active_operator_node_data
 
           if penalize_for_inactivity {
             // 9a. Since retired operators minting script relies on the penalty
@@ -563,17 +422,6 @@ validator mint(
 
   else(_) {
     fail
-  }
-}
-
-fn max_bond_unlock_time(
-  new_bond_unlock_time: PosixTime,
-  old_bond_unlock_time: Option<PosixTime>,
-) -> PosixTime {
-  when old_bond_unlock_time is {
-    None -> new_bond_unlock_time
-    Some(old_bond_unlock_time) ->
-      max(new_bond_unlock_time, old_bond_unlock_time)
   }
 }
 

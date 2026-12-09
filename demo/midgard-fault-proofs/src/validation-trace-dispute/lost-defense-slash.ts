@@ -12,8 +12,9 @@
  * first, or a defender already slashed for another reason, leaves nothing to
  * do. It must land before the defender's bond unlocks: a retired operator
  * withdraws its bond once its validity range is past `bond_unlock_time`
- * (retired-operators.ak), and a defense holds that time at least
- * `started_at + D_case + P` (validation-case-v1 `defense_bond_unlock_time`). */
+ * (retired-operators.ak), which `RetireOperator` sets to
+ * `retire_valid_to + M + max_validity_range_length`, strictly exceeding
+ * `started_at + D_case + P`. */
 import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";

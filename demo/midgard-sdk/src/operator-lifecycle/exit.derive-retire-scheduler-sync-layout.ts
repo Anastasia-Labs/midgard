@@ -68,8 +68,11 @@ export type RetireOperatorTxConfig = LayoutOptions<RetireRedeemerLayout> & {
   readonly retiredInsertionAnchor: NodeWithDatum;
   readonly activeNodeUnit: string;
   readonly retiredNodeUnit: string;
-  /** Copied verbatim from the removed active node's datum. */
-  readonly bondUnlockTime: bigint | null;
+  /**
+   * Retirement bond unlock time enforced by `active_operators.RetireOperator`:
+   * `(validTo - 1) + block_maturity_duration_v1 + max_validity_range_length`.
+   */
+  readonly bondUnlockTime: bigint;
   /** Lovelace the inserted retired node must hold. */
   readonly retiredNodeLovelace: bigint;
   readonly mode: RetirementMode;

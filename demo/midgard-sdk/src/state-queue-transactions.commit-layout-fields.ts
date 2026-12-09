@@ -1,17 +1,7 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import {
-  Data,
-  type Script,
-  type TxOutput,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, type TxOutput, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  ActiveOperatorDatum,
-  ActiveOperatorSpendRedeemer,
-} from "./active-operators.js";
 import { type CorrectionLockUTxO } from "./correction-lock.js";
 import { type StateQueueNode } from "./ledger-state.js";
 import {
@@ -19,12 +9,6 @@ import {
   StateQueueRedeemer,
   StateQueueSpendRedeemer,
 } from "./state-queue.js";
-
-export const ACTIVE_OPERATOR_MATURITY_DURATION_MS = BigInt(
-  MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs,
-);
-
-// Aiken's sole fieldless constructor is represented by Plutus `Constr 0 []`.
 
 export const COMMIT_MAX_VALIDITY_RANGE_MS =
   SELECTED_DEPLOYMENT_PROFILE.timing.max_validity_range_ms;
@@ -72,12 +56,10 @@ export const commitHeaderFitsBlockTime = ({
 export type StateQueueCommitWitnessContext = {
   readonly operatorKeyHash: string;
   readonly schedulerRefInput: UTxO;
-  readonly hubOracleRefInput: UTxO;
   /** Authenticated deployment singleton; append is permitted only while Idle. */
   readonly correctionLockRefInput: CorrectionLockUTxO;
-  readonly activeOperatorInput: UTxO & { readonly datum: string };
-  readonly activeOperatorsSpendingScript: Script;
-  readonly activeOperatorsSpendingScriptRef?: UTxO;
+  /** Committing operator's active-operators node, read as a reference input. */
+  readonly activeOperatorRefInput: UTxO;
   readonly stateQueueSpendingScriptRef?: UTxO;
   readonly stateQueueMintingScriptRef?: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;
@@ -94,11 +76,7 @@ export type StateQueueCommitLayout = {
   readonly schedulerRefInputIndex: bigint;
   readonly newBlockOutputIndex: bigint;
   readonly continuedLatestBlockOutputIndex: bigint;
-  readonly activeOperatorsInputIndex: bigint;
-  readonly activeOperatorsRedeemerIndex: bigint;
-  readonly activeOperatorOutputIndex: bigint;
-  readonly hubOracleRefInputIndex: bigint;
-  readonly stateQueueMintRedeemerIndex: bigint;
+  readonly activeOperatorRefInputIndex: bigint;
 };
 
 type StateQueueCommitRedeemer = {
@@ -108,18 +86,7 @@ type StateQueueCommitRedeemer = {
     readonly continued_latest_block_output_index: bigint;
     readonly operator: string;
     readonly scheduler_ref_input_index: bigint;
-    readonly active_operators_input_index: bigint;
-    readonly active_operators_redeemer_index: bigint;
-  };
-};
-
-type ActiveOperatorCommitRedeemer = {
-  readonly UpdateBondHoldNewState: {
-    readonly active_operator: string;
-    readonly active_node_input_index: bigint;
-    readonly active_node_output_index: bigint;
-    readonly hub_oracle_ref_input_index: bigint;
-    readonly state_queue_redeemer_index: bigint;
+    readonly active_operator_ref_input_index: bigint;
   };
 };
 
@@ -139,12 +106,6 @@ export const requireOperatorWalletInputs = (
     return walletUtxos;
   });
 
-export const decodeActiveOperatorDatum = (data: unknown): ActiveOperatorDatum =>
-  Data.castFrom(
-    data as never,
-    ActiveOperatorDatum as never,
-  ) as ActiveOperatorDatum;
-
 const makeStateQueueCommitRedeemer = (
   operatorKeyHash: string,
   layout: StateQueueCommitLayout,
@@ -155,21 +116,7 @@ const makeStateQueueCommitRedeemer = (
     continued_latest_block_output_index: layout.continuedLatestBlockOutputIndex,
     operator: operatorKeyHash,
     scheduler_ref_input_index: layout.schedulerRefInputIndex,
-    active_operators_input_index: layout.activeOperatorsInputIndex,
-    active_operators_redeemer_index: layout.activeOperatorsRedeemerIndex,
-  },
-});
-
-const makeActiveOperatorCommitRedeemer = (
-  operatorKeyHash: string,
-  layout: StateQueueCommitLayout,
-): ActiveOperatorCommitRedeemer => ({
-  UpdateBondHoldNewState: {
-    active_operator: operatorKeyHash,
-    active_node_input_index: layout.activeOperatorsInputIndex,
-    active_node_output_index: layout.activeOperatorOutputIndex,
-    hub_oracle_ref_input_index: layout.hubOracleRefInputIndex,
-    state_queue_redeemer_index: layout.stateQueueMintRedeemerIndex,
+    active_operator_ref_input_index: layout.activeOperatorRefInputIndex,
   },
 });
 
@@ -180,15 +127,6 @@ export const encodeStateQueueCommitRedeemer = (
   Data.to(
     makeStateQueueCommitRedeemer(operatorKeyHash, layout) as never,
     StateQueueRedeemer as never,
-  );
-
-export const encodeActiveOperatorCommitRedeemer = (
-  operatorKeyHash: string,
-  layout: StateQueueCommitLayout,
-): string =>
-  Data.to(
-    makeActiveOperatorCommitRedeemer(operatorKeyHash, layout) as never,
-    ActiveOperatorSpendRedeemer as never,
   );
 
 export const encodeStateQueueLinkedListMutationSpendRedeemer = (): string =>

@@ -31,7 +31,10 @@ import { testDatabases } from "./helpers/l1-events-store.js";
 import {
   type DefenseScene,
   drainBase,
+  inputsOf,
   openDefenseScene,
+  outRefOf,
+  referenceInputsOf,
   startedAtOf,
 } from "./helpers/validation-trace-defense-scene.js";
 
@@ -76,8 +79,9 @@ const threadOf = (s: DefenseScene, unit: string) => {
   return { utxo, thread: data! };
 };
 
-/** The Defend journaled under the case's key landed in time, alone, and
- * our node and the case's thread are at it; then our first reveal follows. */
+/** The Defend journaled under the case's key landed in time, alone,
+ * updating the case while referencing our active node untouched; then our
+ * first reveal follows. */
 const defendedOnce = async (
   s: DefenseScene,
   claim: Awaited<ReturnType<typeof openWithClaim>>["claim"],
@@ -88,7 +92,12 @@ const defendedOnce = async (
   expect(defend!.txCbor).toStrictEqual(defendBytes);
   expect(defend!.status).toBe("landed");
   expect(s.liveByUnit(claim.caseUnit)!.txHash).toBe(defend!.txHash);
-  expect(s.liveByUnit(s.scene.operator.nodeUnit)!.txHash).toBe(defend!.txHash);
+  const activeNodeRef = outRefOf(s.liveByUnit(s.scene.operator.nodeUnit)!);
+  expect(referenceInputsOf(defend!.txCbor)).toContain(activeNodeRef);
+  expect(inputsOf(defend!.txCbor)).not.toContain(activeNodeRef);
+  expect(s.liveByUnit(s.scene.operator.nodeUnit)!.txHash).not.toBe(
+    defend!.txHash,
+  );
   expect(s.landed(defend!.txHash).at).toBeLessThan(
     startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
   );

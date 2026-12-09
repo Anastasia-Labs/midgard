@@ -1,5 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data, toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { OperatorFundingShortfall } from "mg-sequencer/transactions/operators/funding-preflight";
 import { describe, expect, it } from "vitest";
@@ -7,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
   awaitOperatorShift,
   awaitSharedShiftWork,
-  continuedActiveOperatorDatum,
   operatorLifecycleStep,
   type OperatorShiftAppointment,
   sharedShiftWork,
@@ -239,66 +236,6 @@ describe("an operator's work across one shared shift", () => {
   it("refuses work that is not a positive whole number of milliseconds", () => {
     for (const ms of [0, -1, 1.5, Number.NaN])
       expect(() => sharedShiftWork(ms)).toThrow(/shift work/u);
-  });
-});
-
-describe("an operator's header commit", () => {
-  const policyId = "ab".repeat(28);
-  const activeNode = (data: {
-    bond_unlock_time: bigint | null;
-    inactivity_strikes: bigint;
-  }): UTxO => ({
-    txHash: "cd".repeat(32),
-    outputIndex: 0,
-    address: "addr_test1wpfq9z5cjufs4m5f5qhyrqffwyrq2wkyrg3lnsupryeq43ga7swjc",
-    assets: {
-      lovelace: 5_000_000n,
-      [toUnit(
-        policyId,
-        SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + OPERATOR_2,
-      )]: 1n,
-    },
-    datum: SDK.encodeLinkedListNodeView({
-      key: { Key: { key: OPERATOR_2 } },
-      next: { Key: { key: OUR_NODE } },
-      data: Data.castTo(data, SDK.ActiveOperatorDatum),
-    }),
-  });
-  const continued = async (input: UTxO, blockUnlockTime: bigint) => {
-    const view = await Effect.runPromise(
-      SDK.getLinkedListNodeViewFromUTxO({
-        ...input,
-        datum: await continuedActiveOperatorDatum(input, blockUnlockTime),
-      }),
-    );
-    return {
-      ...view,
-      data: Data.castFrom(view.data, SDK.ActiveOperatorDatum),
-    };
-  };
-
-  it("keeps the operator's link and inactivity strikes, and raises its bond hold to the block's", async () => {
-    await expect(
-      continued(
-        activeNode({ bond_unlock_time: 1_000n, inactivity_strikes: 3n }),
-        5_000n,
-      ),
-    ).resolves.toEqual({
-      key: { Key: { key: OPERATOR_2 } },
-      next: { Key: { key: OUR_NODE } },
-      data: { bond_unlock_time: 5_000n, inactivity_strikes: 3n },
-    });
-  });
-
-  it.each([
-    ["a later hold", 9_000n, 9_000n],
-    ["no hold", null, 5_000n],
-  ])("keeps the monotonic bond hold over %s", async (_, held, expected) => {
-    const { data } = await continued(
-      activeNode({ bond_unlock_time: held, inactivity_strikes: 0n }),
-      5_000n,
-    );
-    expect(data.bond_unlock_time).toBe(expected);
   });
 });
 

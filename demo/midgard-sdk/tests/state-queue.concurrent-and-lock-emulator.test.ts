@@ -144,9 +144,7 @@ const openHarness = async () => {
     emulator,
     lucid: lucidOp,
     contracts,
-    operator,
     scheduler: setup.scheduler,
-    hubOracle: setup.hubOracle,
     correctionLock: setup.correctionLock,
     commitYield: setup.commitYield,
   };
@@ -187,7 +185,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       ...base,
       anchor: h.root,
       header: h.h1,
-      activeOperatorInput: h.setup.activeOperatorInput,
+      activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
     const h2 = makeHeader(
       h.lucidOp,
@@ -202,7 +200,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       ...base,
       anchor: c1.block,
       header: h2,
-      activeOperatorInput: c1.activeOperatorInput,
+      activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
 
     // Advance past B1's block maturity (still inside the producer-priority window).
@@ -277,7 +275,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       ...base,
       anchor: c2.block,
       header: h3,
-      activeOperatorInput: c2.activeOperatorInput,
+      activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
     const mergeBuilt = await buildMerge(
       h.lucidMerge,
@@ -315,7 +313,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       ...base,
       anchor: h.root,
       header: h.h1,
-      activeOperatorInput: h.setup.activeOperatorInput,
+      activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
 
     // Mark head B1 as Challenged via real state_queue.spend AvailabilityStatusUpdate.
@@ -422,7 +420,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       ...base,
       anchor: challengedB1,
       header: h2,
-      activeOperatorInput: c1.activeOperatorInput,
+      activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
     expect(c2.block.datum.key).toEqual({ Key: { key: h2Hash } });
 
@@ -483,7 +481,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
           BigInt(h.emulator.now()) + 120_000n - 1n,
         ),
         correctionLock: lockedCorrectionUtxo!,
-        activeOperatorInput: c2.activeOperatorInput,
+        activeOperatorRefInput: h.setup.activeOperatorRefInput,
       }),
     ).rejects.toThrow(/failed script execution/u);
   });

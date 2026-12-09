@@ -41,13 +41,12 @@ type Publication = Parameters<
 type Role = Publication["target"]["name"];
 
 /** Every role the defender's moves read, and its script, in `scene`. */
-const roles = ({ h, chain }: Scene): ReadonlyArray<readonly [Role, Script]> => [
+const roles = ({ chain }: Scene): ReadonlyArray<readonly [Role, Script]> => [
   ["V1 validation-trace case", chain.case.spendingScript],
   ["V1 validation-trace game", chain.game.spendingScript],
   ["V1 validation-trace timeout", chain.timeout.spendingScript],
   ["V1 validation-trace boundary", chain.boundary.spendingScript],
   ["V1 validation-trace thread expiry", chain.threadExpiry.withdrawalScript],
-  ["active-operators spending", h.contracts.activeOperators.spendingScript],
 ];
 
 /**

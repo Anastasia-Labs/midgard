@@ -24,14 +24,11 @@ import {
 } from "./state-queue.emulator-state-queue-commit-block-header-params.js";
 import {
   applyStateQueueZeroYield,
-  encodeActiveOperatorSpendRedeemer,
   STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER,
   StateQueueRedeemer,
 } from "./state-queue.state-queue-redeemer-schema.js";
 import {
-  requireInputIndex,
   requireReferenceInputIndex,
-  requireSpendRedeemerIndex,
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
 import { dedupeAndSortUtxos } from "./tx-out-ref-order.js";
@@ -119,14 +116,9 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
               params.schedulerRefInput,
               "emulator state-queue commit scheduler",
             ),
-            active_operators_input_index: requireInputIndex(
+            active_operator_ref_input_index: requireReferenceInputIndex(
               ctx,
-              params.activeOperatorInput,
-              "emulator state-queue commit active operator",
-            ),
-            active_operators_redeemer_index: requireSpendRedeemerIndex(
-              ctx,
-              params.activeOperatorInput,
+              params.activeOperatorRefInput,
               "emulator state-queue commit active operator",
             ),
           },
@@ -150,6 +142,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       ...(params.additionalRefInputs ?? []),
       params.schedulerRefInput,
       params.correctionLockRefInput.utxo,
+      params.activeOperatorRefInput,
       params.yieldWitness.referenceInput,
       ...(params.daVerifierScriptRef === undefined
         ? []
@@ -175,10 +168,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
     }
     tx = tx
       .collectFrom([params.anchorUTxO.utxo], stateQueueCommitSpendRedeemer)
-      .collectFrom(
-        [params.activeOperatorInput],
-        encodeActiveOperatorSpendRedeemer(params.activeOperatorSpendRedeemer),
-      )
       .readFrom(referenceInputs)
       .pay.ToContract(
         config.stateQueueAddress,
@@ -208,8 +197,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
     }
     tx = tx.attach
       .Script(params.stateQueueSpendingScript)
-      .attach.Script(params.stateQueueMintingScript)
-      .attach.Script(params.activeOperatorSpendingScript);
+      .attach.Script(params.stateQueueMintingScript);
 
     if (params.daVerifierScriptRef === undefined) {
       tx = tx.attach.Script(params.daVerifierScript);
@@ -222,16 +210,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
     }
     if (params.validTo !== undefined) {
       tx = tx.validTo(Number(params.validTo));
-    }
-    if (params.continuedActiveOperatorOutput !== undefined) {
-      tx = tx.pay.ToContract(
-        params.continuedActiveOperatorOutput.address,
-        {
-          kind: "inline",
-          value: params.continuedActiveOperatorOutput.datum,
-        },
-        params.continuedActiveOperatorOutput.assets,
-      );
     }
 
     return tx;

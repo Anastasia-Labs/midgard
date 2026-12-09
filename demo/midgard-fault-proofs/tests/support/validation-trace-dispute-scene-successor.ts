@@ -35,8 +35,8 @@ export type CommittingOperator = Readonly<{
 /**
  * Commits a successor of `previous` (the scene's last block by default) by
  * `operator` (the scene's by default), which the scheduler must name, now.
- * Returns the committed block and the operator's active node the commit
- * continued.
+ * Returns the committed block and the operator's active node authenticated as
+ * a reference input.
  */
 export const commitSceneSuccessor = async (
   scene: Scene,
@@ -66,12 +66,6 @@ export const commitSceneSuccessor = async (
       startTime: previous.header.endTime,
       endTime,
     },
-    hubOracle: await liveByUnit(
-      scene,
-      scene.hubOracle.address,
-      toUnit(contracts.hubOracle.policyId, SDK.HUB_ORACLE_ASSET_NAME),
-      "hub oracle",
-    ),
     scheduler: await liveByUnit(
       scene,
       contracts.scheduler.spendingScriptAddress,
@@ -84,7 +78,6 @@ export const commitSceneSuccessor = async (
       operator.nodeUnit,
       "active-operator node",
     ),
-    activeOperatorNodeUnit: operator.nodeUnit,
     validFrom: BigInt(emulator.now()) - 1_000n,
   });
   return {

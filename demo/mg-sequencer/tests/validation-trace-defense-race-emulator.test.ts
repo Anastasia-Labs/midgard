@@ -32,6 +32,7 @@ import {
   inputsOf,
   openDefenseScene,
   outRefOf,
+  referenceInputsOf,
   startedAtOf,
 } from "./helpers/validation-trace-defense-scene.js";
 
@@ -78,6 +79,7 @@ const landsAfter = async (
   claim: Awaited<ReturnType<typeof openWithOther>>["claim"],
   otherDefend: UTxO,
 ) => {
+  const activeNodeBefore = s.liveByUnit(s.scene.operator.nodeUnit)!;
   expect(await s.tick()).toStrictEqual([
     { kind: "defend", subject: claim.caseUnit, outcome: "landed" },
   ]);
@@ -88,11 +90,16 @@ const landsAfter = async (
   expect(landed.at).toBeLessThan(
     startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
   );
-  // Our Defend joined the case's defenders, and our node holds it.
+  // Our Defend joined the case's defenders and authenticated our active node
+  // as a read-only reference input without spending it.
   const rootOf = (utxo: UTxO) =>
     Data.from(utxo.datum!, SDK.Case).defenders_root;
   expect(rootOf(ours)).not.toBe(rootOf(otherDefend));
-  expect(s.liveByUnit(s.scene.operator.nodeUnit)!.txHash).toBe(ours.txHash);
+  expect(outRefOf(s.liveByUnit(s.scene.operator.nodeUnit)!)).toBe(
+    outRefOf(activeNodeBefore),
+  );
+  expect(referenceInputsOf(landed.cbor)).toContain(outRefOf(activeNodeBefore));
+  expect(inputsOf(landed.cbor)).not.toContain(outRefOf(activeNodeBefore));
 };
 
 describe("the validation-trace defender beside another defender", () => {

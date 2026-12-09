@@ -248,35 +248,6 @@ export const awaitSharedSchedulerShift = async (input: {
 };
 
 /**
- * An operator's active node as its header commit continues it: the same
- * link and inactivity strikes, with its bond hold raised to the block's.
- */
-export const continuedActiveOperatorDatum = async (
-  activeInput: UTxO,
-  blockUnlockTime: bigint,
-): Promise<string> => {
-  const node = await Effect.runPromise(
-    SDK.getLinkedListNodeViewFromUTxO(activeInput),
-  );
-  const held = Data.castFrom(node.data, SDK.ActiveOperatorDatum);
-  return SDK.encodeLinkedListNodeView({
-    key: node.key,
-    next: node.next,
-    data: Data.castTo(
-      {
-        bond_unlock_time:
-          held.bond_unlock_time !== null &&
-          held.bond_unlock_time > blockUnlockTime
-            ? held.bond_unlock_time
-            : blockUnlockTime,
-        inactivity_strikes: held.inactivity_strikes,
-      },
-      SDK.ActiveOperatorDatum,
-    ),
-  });
-};
-
-/**
  * Run an operator lifecycle step, which posts the operator's bond from its
  * own wallet, with no L1 follower. When the wallet is short, `fund` tops it
  * up by the shortfall once and the step runs again; without `fund` the

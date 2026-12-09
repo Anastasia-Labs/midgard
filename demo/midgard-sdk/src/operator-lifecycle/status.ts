@@ -239,8 +239,8 @@ export type OperatorStatus = {
   /** True when the strike count has reached the deployment's maximum. */
   readonly forcedRetirementEligible: boolean;
   /**
-   * The bond hold from the active or retired node datum. `null` means no hold:
-   * the bond is recoverable as soon as the operator is retired.
+   * The bond unlock time from the retired node datum, or `null` when the
+   * operator is not retired (bond holds are assigned at retirement).
    */
   readonly bondUnlockTime: bigint | null;
   /** Activation time encoded in the registered node key, when registered. */
@@ -298,8 +298,7 @@ export const deriveOperatorStatus = (
       ? null
       : retiredNodeDatum(retiredOccupancy.node);
 
-  const bondUnlockTime =
-    activeDatum?.bond_unlock_time ?? retiredDatum?.bond_unlock_time ?? null;
+  const bondUnlockTime = retiredDatum?.bond_unlock_time ?? null;
   const inactivityStrikes = activeDatum?.inactivity_strikes ?? null;
 
   const bondNode = (activeOccupancy ?? retiredOccupancy ?? registeredOccupancy)
@@ -317,11 +316,8 @@ export const deriveOperatorStatus = (
   // The on-chain recovery check is `is_entirely_after(bond_unlock_time)` with
   // an inclusive lower bound, which is strict: the range must start after the
   // hold, not at it.
-  const bondRecoveryApplicable = retiredOccupancy !== undefined;
   const bondRecoveryAllowedNow =
-    bondRecoveryApplicable &&
-    (retiredDatum?.bond_unlock_time == null ||
-      nowMs > retiredDatum.bond_unlock_time);
+    retiredDatum !== null && nowMs > retiredDatum.bond_unlock_time;
 
   return {
     operator: operatorKeyHash,
@@ -344,9 +340,7 @@ export const deriveOperatorStatus = (
     scheduledOperator: scheduled?.operator ?? null,
     bondRecoveryAllowedNow,
     bondRecoveryAllowedFrom:
-      !bondRecoveryApplicable ||
-      bondRecoveryAllowedNow ||
-      retiredDatum?.bond_unlock_time == null
+      retiredDatum === null || bondRecoveryAllowedNow
         ? null
         : retiredDatum.bond_unlock_time + 1n,
   };

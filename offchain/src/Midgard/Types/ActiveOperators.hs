@@ -16,7 +16,7 @@ import Data.ByteString.Char8 qualified as BS8
 import GHC.Generics (Generic)
 
 import Cardano.Api qualified as C
-import PlutusLedgerApi.V3 (BuiltinByteString, POSIXTime, PubKeyHash, TxOutRef)
+import PlutusLedgerApi.V3 (BuiltinByteString, PubKeyHash, TxOutRef)
 import PlutusTx.Blueprint (HasBlueprintDefinition, definitionRef)
 import PlutusTx.Blueprint.TH (makeIsDataSchemaIndexed)
 
@@ -34,9 +34,8 @@ nodeAssetNamePrefix = BS8.pack "MACT"
 nodeAssetNamePrefixLen :: Int
 nodeAssetNamePrefixLen = BS8.length nodeAssetNamePrefix
 
-data NodeData = NodeData
-  { bondUnlockTime :: Maybe POSIXTime
-  , inactivityStrikes :: Integer
+newtype NodeData = NodeData
+  { inactivityStrikes :: Integer
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)
@@ -51,13 +50,6 @@ type Datum = LinkedList.Element BuiltinByteString NodeData
 
 data SpendRedeemer
   = ListStateTransition
-  | UpdateBondHoldNewState
-      { activeOperator :: PubKeyHash
-      , activeNodeInputIndex :: Integer
-      , activeNodeOutputIndex :: Integer
-      , hubOracleRefInputIndex :: Integer
-      , stateQueueMintRedeemerIndex :: Integer
-      }
   | StrikeForInactivity
       { activeNodeInputIndex :: Integer
       , activeNodeOutputIndex :: Integer
@@ -67,20 +59,13 @@ data SpendRedeemer
       , schedulerRedeemerIndex :: Integer
       , hubOracleRefInputIndex :: Integer
       }
-  | UpdateBondHoldNewDefense
-      { activeOperator :: PubKeyHash
-      , activeNodeInputIndex :: Integer
-      , activeNodeOutputIndex :: Integer
-      }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)
 
 $( makeIsDataSchemaIndexed
      ''SpendRedeemer
      [ ('ListStateTransition, 0)
-     , ('UpdateBondHoldNewState, 1)
-     , ('StrikeForInactivity, 2)
-     , ('UpdateBondHoldNewDefense, 3)
+     , ('StrikeForInactivity, 1)
      ]
  )
 

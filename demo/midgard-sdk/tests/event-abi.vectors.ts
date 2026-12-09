@@ -175,20 +175,7 @@ export const vectors: readonly Vector[] = [
     schema: ActiveOperatorSpendRedeemer,
   },
   {
-    label: "active operator spend update state tag1/5",
-    value: {
-      UpdateBondHoldNewState: {
-        active_operator: H28_A,
-        active_node_input_index: 1n,
-        active_node_output_index: 2n,
-        hub_oracle_ref_input_index: 3n,
-        state_queue_redeemer_index: 4n,
-      },
-    },
-    schema: ActiveOperatorSpendRedeemer,
-  },
-  {
-    label: "active operator spend strike tag2/7",
+    label: "active operator spend strike tag1/7",
     value: {
       StrikeForInactivity: {
         active_node_input_index: 1n,
@@ -198,17 +185,6 @@ export const vectors: readonly Vector[] = [
         scheduler_input_index: 3n,
         scheduler_redeemer_index: 4n,
         hub_oracle_ref_input_index: 5n,
-      },
-    },
-    schema: ActiveOperatorSpendRedeemer,
-  },
-  {
-    label: "active operator spend update defense tag3/3",
-    value: {
-      UpdateBondHoldNewDefense: {
-        active_operator: H28_A,
-        active_node_input_index: 1n,
-        active_node_output_index: 2n,
       },
     },
     schema: ActiveOperatorSpendRedeemer,
@@ -273,7 +249,7 @@ export const vectors: readonly Vector[] = [
     schema: ActiveOperatorMintRedeemer,
   },
   {
-    label: "active operator payload record/2",
+    label: "active operator payload record/1",
     value: ACTIVE_OPERATOR_DATUM,
     schema: ActiveOperatorDatum,
   },
@@ -412,7 +388,7 @@ export const vectors: readonly Vector[] = [
     value: {
       RetireOperator: {
         new_retired_operator_key: H28_A,
-        bond_unlock_time: null,
+        bond_unlock_time: 9n,
         hub_oracle_ref_input_index: 1n,
         retired_operator_anchor_element_output_index: 2n,
         retired_operator_inserted_node_output_index: 3n,

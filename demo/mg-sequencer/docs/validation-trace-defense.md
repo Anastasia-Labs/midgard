@@ -48,13 +48,15 @@ that commits need. An item the wallet and the pocket cannot fund is named
 `validation-trace-defense-underfunded` with the shortfall, and fails `/readyz`
 until it is funded.
 
-A Defend also holds the defender's operator bond until the case is over, at
-`started_at + D_case + P`. Here `started_at` is when the case opened,
-`D_case` is the longest a case can run (both sides' clocks, every move's
-validity range and the resolution allowance), and `P` is what is left of the
-block maturity after that, for the closes that follow the case. Together they
-come to half the block maturity past `started_at`. Recovering that bond waits
-until then.
+A Defend authenticates the defender's `ActiveOperators` node as a read-only
+reference input (without spending it). Instead of mutating a bond hold per
+defense, `RetireOperator` computes the retirement bond unlock time at
+retirement as `retire_valid_to + block_maturity_duration_v1 + max_validity_range_length`,
+which strictly exceeds any open case's horizon `started_at + D_case + P` (where
+`started_at` is when the case opened, `D_case` is the longest a case can run,
+and `P` is the post-case allowance—together half the block maturity past
+`started_at`). Recovering a retired operator's bond waits until after that
+retirement unlock time.
 
 ## The defense pocket
 

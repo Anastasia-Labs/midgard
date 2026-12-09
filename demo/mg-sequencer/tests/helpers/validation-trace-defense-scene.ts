@@ -38,7 +38,6 @@ import {
   postgresDialect,
   readIntentsByWorkflowIn,
 } from "@al-ft/midgard-l1-follower";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
 import {
@@ -107,16 +106,22 @@ export const inputsOf = (txCbor: Buffer | string): string[] => {
   });
 };
 
+/** The reference inputs `txCbor` attaches, as `<tx hash>#<index>`. */
+export const referenceInputsOf = (txCbor: Buffer | string): string[] => {
+  const refs = CML.Transaction.from_cbor_hex(
+    typeof txCbor === "string" ? txCbor : txCbor.toString("hex"),
+  )
+    .body()
+    .reference_inputs();
+  if (refs === undefined) return [];
+  return Array.from({ length: refs.len() }, (_, index) => {
+    const input = refs.get(index);
+    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
+  });
+};
+
 export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
-/** The bond hold an active-operator node carries. */
-export const bondUnlockTimeOf = (node: UTxO): bigint | null => {
-  const { data } = Data.from(node.datum!, SDK.LinkedListDatum);
-  if (!("Node" in data)) throw new Error("not an operator node");
-  return Data.castFrom(data.Node.data, SDK.ActiveOperatorDatum)
-    .bond_unlock_time;
-};
 
 /** When the case `caseUtxo` started (L1 time). */
 export const startedAtOf = (caseUtxo: UTxO): number =>
@@ -147,7 +152,6 @@ export const openDefenseScene = async (
     timeout: scene.references.timeout,
     boundary: expiry.boundary,
     threadExpiry: expiry.threadExpiry,
-    activeOperators: scene.references.activeOperators,
   };
   const config = operatorConfig(scene.funder.seedPhrase);
   // The deployment's reference-script address, seeded: the node resolves

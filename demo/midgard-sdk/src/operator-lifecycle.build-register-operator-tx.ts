@@ -33,14 +33,6 @@ export const ACTIVE_OPERATOR_LIST_STATE_TRANSITION_REDEEMER = LucidData.to(
   SDK.ActiveOperatorSpendRedeemer,
 );
 
-export const encodeActiveOperatorDatumValue = (
-  bondUnlockTime: bigint | null,
-): unknown =>
-  SDK.castActiveOperatorDatumToData({
-    bond_unlock_time: bondUnlockTime,
-    inactivity_strikes: 0n,
-  });
-
 export const encodeLinkedListNodeView = (
   nodeView: SDK.LinkedListNodeView,
 ): string => SDK.encodeLinkedListNodeView(nodeView);

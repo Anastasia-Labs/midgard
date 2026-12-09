@@ -1,18 +1,10 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import {
-  ActiveOperatorDatum,
-  ActiveOperatorSpendRedeemer,
   CORRECTION_LOCK_ASSET_NAME,
   DaVerifierRedeemer,
-  encodeLinkedListNodeView,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
   Header,
   type MidgardValidators,
-  requireInputIndex,
-  requireMintRedeemerIndex,
-  requireReferenceInputIndex,
-  requireUniqueOutputIndex,
   SchedulerDatum,
   SchedulerSpendRedeemer,
 } from "@al-ft/midgard-sdk/core";
@@ -20,11 +12,7 @@ import {
   incompleteEmulatorCommitBlockHeaderTxProgram,
   utxoToStateQueueUTxO,
 } from "@al-ft/midgard-sdk/state-queue";
-import {
-  type BuildTxWithRedeemer,
-  Data,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -157,7 +145,7 @@ export const headerCommitValidFrom = (header: Header): bigint =>
 
 /**
  * Transaction 4: commit the (fraudulent) header onto the state queue behind
- * the root, holding the operator's bond.
+ * the root, authenticating the operator via its active-operator reference input.
  */
 export const submitHeaderCommitTx = async ({
   lucid,
@@ -165,28 +153,23 @@ export const submitHeaderCommitTx = async ({
   header,
   headerHash,
   units,
-  hubOracleUtxo,
   correctionLockUtxo,
   stateQueueRootUtxo,
   appointedSchedulerUtxo,
   activeOperatorNode,
   blockTime = header.endTime,
-  bondPaddingLovelace = 0n,
 }: {
   readonly lucid: SetupLucid;
   readonly contracts: SetupContracts;
   readonly header: Header;
   readonly headerHash: string;
   readonly units: SetupUnits;
-  readonly hubOracleUtxo: UTxO;
   readonly correctionLockUtxo: UTxO;
   readonly stateQueueRootUtxo: UTxO;
   readonly appointedSchedulerUtxo: UTxO;
   readonly activeOperatorNode: UTxO;
   /** The commit's inclusive upper bound; `header.blockSlot` must name it. */
   readonly blockTime?: bigint;
-  /** Lovelace the operator adds to its active node at this commit. */
-  readonly bondPaddingLovelace?: bigint;
 }): Promise<{
   readonly fraudulentBlockUtxo: UTxO;
   readonly continuedActiveOperatorNode: UTxO;
@@ -203,52 +186,6 @@ export const submitHeaderCommitTx = async ({
   const commitFeeInput = await firstWalletUtxo(lucid, "commit fee input");
   const commitValidFrom = headerCommitValidFrom(header);
   const commitValidTo = blockTime + 1n;
-  const continuedActiveOperatorDatum = encodeLinkedListNodeView({
-    key: { Key: { key: header.operatorVkey } },
-    next: "Empty",
-    data: Data.castTo(
-      {
-        bond_unlock_time:
-          commitValidTo -
-          1n +
-          BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
-        inactivity_strikes: 0n,
-      },
-      ActiveOperatorDatum,
-    ),
-  });
-  const activeOperatorCommitRedeemer = ((ctx) =>
-    Data.to(
-      {
-        UpdateBondHoldNewState: {
-          active_operator: header.operatorVkey,
-          active_node_input_index: requireInputIndex(
-            ctx,
-            activeOperatorNode,
-            "commit active-operator input",
-          ),
-          active_node_output_index: requireUniqueOutputIndex(
-            ctx.outputs,
-            (output) =>
-              output.address ===
-                contracts.activeOperators.spendingScriptAddress &&
-              (output.assets[units.activeOperatorNode] ?? 0n) === 1n,
-            "commit active-operator output",
-          ),
-          hub_oracle_ref_input_index: requireReferenceInputIndex(
-            ctx,
-            hubOracleUtxo,
-            "commit hub-oracle reference input",
-          ),
-          state_queue_redeemer_index: requireMintRedeemerIndex(
-            ctx,
-            contracts.stateQueue.policyId,
-            "commit state-queue mint redeemer",
-          ),
-        },
-      } satisfies ActiveOperatorSpendRedeemer,
-      ActiveOperatorSpendRedeemer,
-    )) satisfies BuildTxWithRedeemer;
   const computedHeaderHash = Effect.runSync(hashBlockHeader(header));
   const resolvedDaProof: Awaited<
     ReturnType<NonNullable<SetupContracts["daCommitProofFactory"]>>
@@ -295,26 +232,11 @@ export const submitHeaderCommitTx = async ({
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
         additionalRefInputs: [
-          hubOracleUtxo,
           ...(contracts.operatorLifecycleReferenceScripts?.initial ?? [])
             .filter((r) => r.name === "state-queue minting")
             .map((r) => r.utxo),
-          ...(contracts.operatorLifecycleReferenceScripts?.active ?? [])
-            .filter((r) => r.name === "active-operators spending")
-            .map((r) => r.utxo),
         ],
-        activeOperatorInput: activeOperatorNode,
-        activeOperatorSpendRedeemer: activeOperatorCommitRedeemer,
-        activeOperatorSpendingScript: contracts.activeOperators.spendingScript,
-        continuedActiveOperatorOutput: {
-          address: contracts.activeOperators.spendingScriptAddress,
-          datum: continuedActiveOperatorDatum,
-          assets: {
-            ...activeOperatorNode.assets,
-            lovelace:
-              (activeOperatorNode.assets.lovelace ?? 0n) + bondPaddingLovelace,
-          },
-        },
+        activeOperatorRefInput: activeOperatorNode,
         stateQueueSpendingScript: contracts.stateQueue.spendingScript,
         stateQueueMintingScript: contracts.stateQueue.mintingScript,
         yieldWitness: {
@@ -356,12 +278,6 @@ export const submitHeaderCommitTx = async ({
     units.stateQueueRoot,
     "state-queue root after the header commit",
   );
-  const continuedActiveOperatorNode = await requireUtxoWithUnit(
-    lucid,
-    contracts.activeOperators.spendingScriptAddress,
-    units.activeOperatorNode,
-    "active-operator node after the header commit",
-  );
   const committedBlock = await Effect.runPromise(
     utxoToStateQueueUTxO(fraudulentBlockUtxo, contracts.stateQueue.policyId),
   );
@@ -380,5 +296,8 @@ export const submitHeaderCommitTx = async ({
           : header.prevHeaderHash,
     },
   });
-  return { fraudulentBlockUtxo, continuedActiveOperatorNode };
+  return {
+    fraudulentBlockUtxo,
+    continuedActiveOperatorNode: activeOperatorNode,
+  };
 };

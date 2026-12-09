@@ -256,10 +256,8 @@ export const teardownDeploymentProgram = (
           phase: "3.operator-bond",
           status: "waiting_timelock",
           lovelace: ownRetired.lovelace,
-          detail: `Retired operator bond is timelocked until ${ownRetired.bondUnlockTimeIso ?? "unknown"}`,
-          ...(ownRetired.bondUnlockTimeIso
-            ? { unlockAtIso: ownRetired.bondUnlockTimeIso }
-            : {}),
+          detail: `Retired operator bond is timelocked until ${ownRetired.bondUnlockTimeIso}`,
+          unlockAtIso: ownRetired.bondUnlockTimeIso,
         });
       } else if (!input.execute) {
         phases.push({

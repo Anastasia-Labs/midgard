@@ -123,7 +123,7 @@ export const CaseRedeemerSchema = Data.Enum([
     Defend: Data.Object({
       case_output_index: Data.Integer(),
       thread_output_index: Data.Integer(),
-      active_node_input_index: Data.Integer(),
+      active_node_ref_input_index: Data.Integer(),
       defender_vkh: PubKeyHashSchema,
       defenders_proof: ProofSchema,
       defender_root: H32Schema,

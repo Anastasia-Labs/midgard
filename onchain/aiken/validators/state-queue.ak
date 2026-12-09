@@ -3,9 +3,7 @@ use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/address.{
-  Address, from_script, from_verification_key, with_delegation_key,
-}
+use cardano/address.{from_script, from_verification_key, with_delegation_key}
 use cardano/assets.{AssetName, Lovelace, PolicyId, quantity_of}
 use cardano/transaction.{
   InlineDatum, Input, Mint, NoDatum, Output, OutputReference, ScriptPurpose,
@@ -83,18 +81,17 @@ pub fn commit_block_header_width_is_bounded_v1(header: HeaderV1) -> Bool {
   }
 }
 
-/// The scheduler reference and active-operator spend are authenticated by
-/// their respective scripts before their keys reach this pure equality check.
+/// The scheduler reference is authenticated before its key reaches this pure
+/// equality check; active-operator membership is authenticated directly via
+/// the active-operators NFT on the reference input.
 pub fn commit_block_header_operator_is_legitimate_v1(
   header_operator: ByteArray,
   redeemer_operator: ByteArray,
   scheduler_operator: ByteArray,
-  active_operator: ByteArray,
 ) -> Bool {
   and {
     header_operator == redeemer_operator,
     scheduler_operator == redeemer_operator,
-    active_operator == redeemer_operator,
   }
 }
 
@@ -571,7 +568,7 @@ pub fn remove_last_unavailable_block_v1(
 pub fn validate_commit_block_header_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  active_operators_addr: Address,
+  active_operators_policy_id: PolicyId,
   scheduler_script_hash: PolicyId,
   da_verifier_script_hash: PolicyId,
   own_policy_id: PolicyId,
@@ -580,8 +577,7 @@ pub fn validate_commit_block_header_v1(
   continued_latest_block_output_index: Int,
   operator: VerificationKeyHash,
   scheduler_ref_input_index: Int,
-  active_operators_input_index: Int,
-  active_operators_redeemer_index: Int,
+  active_operator_ref_input_index: Int,
   l1_slot_config: L1SlotConfigV1,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
@@ -692,26 +688,27 @@ pub fn validate_commit_block_header_v1(
       scheduler_ref_input_index: scheduler_ref_input_index,
     )
 
-    // Update the operator's timestamp in the active operators set:
-    // 9. The transaction must include an input, spent via the
-    //    `UpdateBondHoldNewState` redeemer, of an `active_operators`
-    //    node with a key matching the `operator`.
-    expect active_operators.UpdateBondHoldNewState { active_operator, .. } = utils.get_spending_redeemer_data_at(
-      active_operators_addr,
-      active_operators_input_index,
-      active_operators_redeemer_index,
-      inputs,
-      redeemers,
+    // Authenticate the committing operator's active-operators node via
+    // read-only reference input (no ActiveOperators spend on commit):
+    // 9. The reference input at `active_operator_ref_input_index` must carry
+    //    the authentic active-operator NFT for `operator`.
+    expect Some(Input { output: active_operator_ref_output, .. }) = list.at(
+      reference_inputs,
+      active_operator_ref_input_index,
     )
-    // 6, 8, 9. The header, authenticated scheduler state, and
-    // authenticated active-operator spend must all name the redeemer
-    // operator.
+    expect
+      quantity_of(
+        active_operator_ref_output.value,
+        active_operators_policy_id,
+        bytearray.concat(active_operators.node_asset_name_prefix, operator),
+      ) == 1
+    // 6, 8. The header and authenticated scheduler state must name the
+    // redeemer operator.
     expect
       commit_block_header_operator_is_legitimate_v1(
         output_operator_vkey,
         operator,
         scheduler_operator,
-        active_operator,
       )
 
     // To validate the output header, we must take two routes depending on
@@ -1386,11 +1383,9 @@ test scheduled_operator_control_and_independent_mutations() {
       sample_operator,
       sample_operator,
       sample_operator,
-      sample_operator,
     ),
     !commit_block_header_operator_is_legitimate_v1(
       sample_other_operator,
-      sample_operator,
       sample_operator,
       sample_operator,
     ),
@@ -1398,18 +1393,10 @@ test scheduled_operator_control_and_independent_mutations() {
       sample_operator,
       sample_operator,
       sample_other_operator,
-      sample_operator,
-    ),
-    !commit_block_header_operator_is_legitimate_v1(
-      sample_operator,
-      sample_operator,
-      sample_operator,
-      sample_other_operator,
     ),
     !commit_block_header_operator_is_legitimate_v1(
       sample_operator,
       sample_other_operator,
-      sample_operator,
       sample_operator,
     ),
   }

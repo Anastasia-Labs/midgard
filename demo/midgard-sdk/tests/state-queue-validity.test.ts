@@ -2,7 +2,6 @@ import type { LucidEvolution, TxBuilder, UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { castActiveOperatorDatumToData } from "../src/active-operators.js";
 import { makeCelestiaDaCommitProof } from "../src/da-commit-proof.js";
 import {
   EMPTY_MERKLE_TREE_ROOT,
@@ -14,10 +13,7 @@ import {
   type Header,
   makeGenesisConfirmedState,
 } from "../src/ledger-state.js";
-import {
-  encodeLinkedListNodeView,
-  type LinkedListNodeView,
-} from "../src/linked-list.js";
+import { type LinkedListNodeView } from "../src/linked-list.js";
 import {
   STATE_QUEUE_ROOT_ASSET_NAME,
   type StateQueueUTxO,
@@ -65,17 +61,9 @@ const makeCommitParams = (
       makeGenesisConfirmedState(0n),
     ) as LinkedListNodeView["data"],
   };
-  const activeOperatorInput = {
-    ...makeUtxo("33".repeat(32), 0, { lovelace: 10_000_000n }),
-    datum: encodeLinkedListNodeView({
-      key: "Empty",
-      next: "Empty",
-      data: castActiveOperatorDatumToData({
-        bond_unlock_time: null,
-        inactivity_strikes: 0n,
-      }) as LinkedListNodeView["data"],
-    }),
-  } as UTxO & { readonly datum: string };
+  const activeOperatorRefInput = makeUtxo("33".repeat(32), 0, {
+    lovelace: 10_000_000n,
+  });
   const latestBlockUtxo = makeUtxo("44".repeat(32), 0, {
     lovelace: 10_000_000n,
     [`${DUMMY_POLICY_ID}${STATE_QUEUE_ROOT_ASSET_NAME}`]: 1n,
@@ -156,9 +144,6 @@ const makeCommitParams = (
       schedulerRefInput: makeUtxo("55".repeat(32), 0, {
         lovelace: 1_000_000n,
       }),
-      hubOracleRefInput: makeUtxo("66".repeat(32), 0, {
-        lovelace: 1_000_000n,
-      }),
       correctionLockRefInput: {
         utxo: makeUtxo("68".repeat(32), 0, { lovelace: 1_000_000n }),
         datum: "Idle",
@@ -167,8 +152,7 @@ const makeCommitParams = (
       stateQueueCommitYieldScriptRef: makeUtxo("69".repeat(32), 0, {
         lovelace: 1_000_000n,
       }),
-      activeOperatorInput,
-      activeOperatorsSpendingScript: DUMMY_SCRIPT,
+      activeOperatorRefInput,
       operatorWalletInputs: [
         makeUtxo("77".repeat(32), 0, { lovelace: 10_000_000n }),
       ],

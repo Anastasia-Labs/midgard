@@ -300,10 +300,6 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       restored.activeOperators.policyId,
       SDK.ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + operatorKeyHash,
     );
-    const [hubOracleUtxo] = await lucid.utxosAtWithUnit(
-      restored.hubOracle.spendingScriptAddress,
-      toUnit(restored.hubOracle.policyId, SDK.HUB_ORACLE_ASSET_NAME),
-    );
     await appointFirstActiveOperator({
       emulator,
       lucid,
@@ -331,7 +327,6 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
           latestAfterInit,
           operatorKeyHash,
           activeNodeUnit,
-          hubOracleUtxo: hubOracleUtxo!,
         });
       const proof = await celestia.publish({
         headerHash: newHeaderHash,

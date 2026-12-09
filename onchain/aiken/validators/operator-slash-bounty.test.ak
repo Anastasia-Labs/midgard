@@ -42,6 +42,7 @@
 
 use aiken/collection/list
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
+use aiken/interval
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
 use cardano/address.{Address, from_verification_key, with_delegation_key}
@@ -52,6 +53,7 @@ use cardano/transaction.{
 }
 use env
 use midgard/hub_oracle as hub
+use midgard/ledger_state
 use midgard/operator_directory
 use midgard/operator_directory/active_operators
 use midgard/operator_directory/registered_operators
@@ -566,6 +568,13 @@ fn directory_node(
   }
 }
 
+const directory_tx_valid_from: Int = 1_000
+
+const directory_tx_valid_to: Int = 2_000
+
+const expected_retirement_bond_unlock_time: Int =
+  directory_tx_valid_to + ledger_state.block_maturity_duration_v1 + env.max_validity_range_length
+
 fn action_node(action: DirectoryAction, position: Int) -> Output {
   let policy = action_policy(action)
   let name = action_node_name(action, position)
@@ -574,7 +583,6 @@ fn action_node(action: DirectoryAction, position: Int) -> Output {
       registered_node(operator_vkey, duplicate_registration_key)
     ActiveBadStateSlash | PenalisedRetirement -> {
       let node_data: Data = active_operators.NodeData {
-        bond_unlock_time: None,
         inactivity_strikes: if action == PenalisedRetirement {
           env.max_inactivity_strikes
         } else {
@@ -585,7 +593,7 @@ fn action_node(action: DirectoryAction, position: Int) -> Output {
     }
     RetiredBadStateSlash -> {
       let node_data: Data = retired_operators.NodeData {
-        bond_unlock_time: None,
+        bond_unlock_time: expected_retirement_bond_unlock_time,
       }
       directory_node(policy, name, node_data, env.required_bond, None)
     }
@@ -776,7 +784,7 @@ fn retired_insertion_redeemer(
 ) -> Redeemer {
   let redeemer: retired_operators.MintRedeemer = retired_operators.RetireOperator {
     new_retired_operator_key: action_operator(position),
-    bond_unlock_time: None,
+    bond_unlock_time: expected_retirement_bond_unlock_time,
     hub_oracle_ref_input_index: 0,
     retired_operator_anchor_element_output_index: list.length(actions) + 1,
     retired_operator_inserted_node_output_index: list.length(actions) + 2,
@@ -838,7 +846,7 @@ fn retired_insertion_outputs(
     PenalisedRetirement -> {
       let operator = action_operator(position)
       let node_data: Data = retired_operators.NodeData {
-        bond_unlock_time: None,
+        bond_unlock_time: expected_retirement_bond_unlock_time,
       }
       [
         directory_root(
@@ -914,6 +922,10 @@ fn directory_actions_tx(actions: List<DirectoryAction>) -> Transaction {
     ),
     fee: env.slashing_penalty,
     mint,
+    validity_range: interval.between(
+      directory_tx_valid_from,
+      directory_tx_valid_to,
+    ),
     redeemers: list.concat(own_redeemers, follow_up_redeemers),
     extra_signatories: [claimant_vkey],
   }

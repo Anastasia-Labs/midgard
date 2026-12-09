@@ -67,14 +67,13 @@ export const activeNodeFor = (
     key: operator,
     next: null,
     data: SDK.castActiveOperatorDatumToData({
-      bond_unlock_time: null,
       inactivity_strikes: inactivityStrikes,
     }),
   });
 
 export const retiredNodeFor = (
   operator: string,
-  bondUnlockTime: bigint | null,
+  bondUnlockTime: bigint = 1_700_000_000_000n,
 ): SDKOperators.NodeWithDatum =>
   syntheticNode({
     txHash: "33".repeat(32),
@@ -151,7 +150,7 @@ describe("assertOperatorNotInDirectory", () => {
           ...emptyDirectory,
           retired: [
             rootNode("ac".repeat(32), OPERATOR_A),
-            retiredNodeFor(OPERATOR_A, null),
+            retiredNodeFor(OPERATOR_A),
           ],
         },
         OPERATOR_A,
@@ -188,7 +187,7 @@ describe("assertOperatorNotInDirectory", () => {
           ],
           retired: [
             rootNode("ac".repeat(32), OPERATOR_B),
-            retiredNodeFor(OPERATOR_B, null),
+            retiredNodeFor(OPERATOR_B),
           ],
         },
         OPERATOR_A,

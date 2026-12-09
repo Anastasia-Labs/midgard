@@ -155,15 +155,6 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
     ) == #"d87a9f0102d8799f41aaffd87a80ff",
     cbor.serialise(active.ListStateTransition) == #"d87980",
     cbor.serialise(
-      active.UpdateBondHoldNewState {
-        active_operator: h28_a,
-        active_node_input_index: 1,
-        active_node_output_index: 2,
-        hub_oracle_ref_input_index: 3,
-        state_queue_redeemer_index: 4,
-      },
-    ) == #"d87a9f581c1111111111111111111111111111111111111111111111111111111101020304ff",
-    cbor.serialise(
       active.StrikeForInactivity {
         active_node_input_index: 1,
         active_node_output_index: 2,
@@ -173,14 +164,7 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
         scheduler_redeemer_index: 4,
         hub_oracle_ref_input_index: 5,
       },
-    ) == #"d87b9f0102581c11111111111111111111111111111111111111111111111111111111d8799f41aaff030405ff",
-    cbor.serialise(
-      active.UpdateBondHoldNewDefense {
-        active_operator: h28_a,
-        active_node_input_index: 1,
-        active_node_output_index: 2,
-      },
-    ) == #"d87c9f581c111111111111111111111111111111111111111111111111111111110102ff",
+    ) == #"d87a9f0102581c11111111111111111111111111111111111111111111111111111111d8799f41aaff030405ff",
     cbor.serialise(active.Init { output_index: 1 }) == #"d8799f01ff",
     cbor.serialise(active.Deinit) == #"d87a80",
     cbor.serialise(
@@ -216,21 +200,16 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
         },
       },
     ) == #"d87d9fd8799f581c1111111111111111111111111111111111111111111111111111111101d8799f5820333333333333333333333333333333333333333333333333333333333333333301ff02d8799f03ffffd8799f04ffff",
-    cbor.serialise(
-      active.NodeData { bond_unlock_time: None, inactivity_strikes: 1 },
-    ) == #"d8799fd87a8001ff",
+    cbor.serialise(active.NodeData { inactivity_strikes: 1 }) == #"d8799f01ff",
     cbor.serialise(active_root_datum()) == #"d8799fd8799f40ffd87a80ff",
     cbor.serialise(
       linked_list.Element {
         data: linked_list.Node {
-          data: active.NodeData {
-            bond_unlock_time: None,
-            inactivity_strikes: 1,
-          },
+          data: active.NodeData { inactivity_strikes: 1 },
         },
         link: Some(#"aa"),
       },
-    ) == #"d8799fd87a9fd8799fd87a8001ffffd8799f41aaffff",
+    ) == #"d8799fd87a9fd8799f01ffffd8799f41aaffff",
     cbor.serialise(registered.NodeData { operator: h28_a }) == #"d8799f581c11111111111111111111111111111111111111111111111111111111ff",
     cbor.serialise(registered.DuplicateIsRegistered) == #"d87980",
     cbor.serialise(
@@ -284,19 +263,19 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
         link: None,
       },
     ) == #"d8799fd87a9fd8799f581c11111111111111111111111111111111111111111111111111111111ffffd87a80ff",
-    cbor.serialise(retired.NodeData { bond_unlock_time: Some(9) }) == #"d8799fd8799f09ffff",
+    cbor.serialise(retired.NodeData { bond_unlock_time: 9 }) == #"d8799f09ff",
     cbor.serialise(retired.Init { output_index: 1 }) == #"d8799f01ff",
     cbor.serialise(retired.Deinit) == #"d87a80",
     cbor.serialise(
       retired.RetireOperator {
         new_retired_operator_key: h28_a,
-        bond_unlock_time: None,
+        bond_unlock_time: 9,
         hub_oracle_ref_input_index: 1,
         retired_operator_anchor_element_output_index: 2,
         retired_operator_inserted_node_output_index: 3,
         active_operators_redeemer_index: 4,
       },
-    ) == #"d87b9f581c11111111111111111111111111111111111111111111111111111111d87a8001020304ff",
+    ) == #"d87b9f581c111111111111111111111111111111111111111111111111111111110901020304ff",
     cbor.serialise(
       retired.RecoverOperatorBond {
         retired_operator_key: h28_a,
@@ -310,11 +289,11 @@ test canonical_operator_directory_v1_typescript_abi_vectors() {
     cbor.serialise(
       linked_list.Element {
         data: linked_list.Node {
-          data: retired.NodeData { bond_unlock_time: Some(9) },
+          data: retired.NodeData { bond_unlock_time: 9 },
         },
         link: None,
       },
-    ) == #"d8799fd87a9fd8799fd8799f09ffffffd87a80ff",
+    ) == #"d8799fd87a9fd8799f09ffffd87a80ff",
   }
 }
 

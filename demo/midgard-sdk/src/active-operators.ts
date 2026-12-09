@@ -2,11 +2,7 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data, fromText, LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  LucidError,
-  OutputReferenceSchema,
-  POSIXTimeSchema,
-} from "./common.js";
+import { LucidError, OutputReferenceSchema } from "./common.js";
 import { authenticateUTxOs, AuthenticUTxO } from "./internals.js";
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
@@ -69,15 +65,6 @@ export const OperatorRemovalSchedulerSync =
 export const ActiveOperatorSpendRedeemerSchema = Data.Enum([
   Data.Literal("ListStateTransition"),
   Data.Object({
-    UpdateBondHoldNewState: Data.Object({
-      active_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
-      active_node_input_index: Data.Integer(),
-      active_node_output_index: Data.Integer(),
-      hub_oracle_ref_input_index: Data.Integer(),
-      state_queue_redeemer_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
     StrikeForInactivity: Data.Object({
       active_node_input_index: Data.Integer(),
       active_node_output_index: Data.Integer(),
@@ -86,13 +73,6 @@ export const ActiveOperatorSpendRedeemerSchema = Data.Enum([
       scheduler_input_index: Data.Integer(),
       scheduler_redeemer_index: Data.Integer(),
       hub_oracle_ref_input_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    UpdateBondHoldNewDefense: Data.Object({
-      active_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
-      active_node_input_index: Data.Integer(),
-      active_node_output_index: Data.Integer(),
     }),
   }),
 ]);
@@ -143,7 +123,6 @@ export const ActiveOperatorMintRedeemer =
   asDataType<ActiveOperatorMintRedeemer>(ActiveOperatorMintRedeemerSchema);
 
 export const ActiveOperatorDatumSchema = Data.Object({
-  bond_unlock_time: Data.Nullable(POSIXTimeSchema),
   inactivity_strikes: Data.Integer(),
 });
 export type ActiveOperatorDatum = Data.Static<typeof ActiveOperatorDatumSchema>;

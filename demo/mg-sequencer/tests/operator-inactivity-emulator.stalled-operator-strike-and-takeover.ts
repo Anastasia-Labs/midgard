@@ -152,9 +152,6 @@ describe("stalled-operator strike and takeover", () => {
 
     const datumAfter = await activeNodeDatum(fixture, skipped);
     expect(datumAfter.inactivity_strikes).toBe(1n);
-    expect(datumAfter.bond_unlock_time).toStrictEqual(
-      datumBefore.bond_unlock_time,
-    );
 
     // The strike neither seizes the bond nor skims the node's lovelace.
     const nodeAfter = await activeNodeUtxo(fixture, skipped);

@@ -182,9 +182,8 @@ describe("time-gated operator transactions against a block-sized ledger tip", ()
         { operatorKeyHash: idle.keyHash, mode: "voluntary", economics },
       ),
     );
-    // A bond hold that ended 10 slots ago. The exit endpoints cannot write
-    // one (only a block commitment or a settlement claim does), so the
-    // retired node's datum on the ledger is given one.
+    // Override the retired node's bond unlock to 10 slots ago so this test
+    // exercises tip waiting around unlock without advancing a full maturity window.
     const wallSlot = idleLucid.unixTimeToSlot(fixture.emulator.now());
     const unlockSlot = wallSlot - 10;
     const retiredNode = SDKOperators.findNodeByKey(

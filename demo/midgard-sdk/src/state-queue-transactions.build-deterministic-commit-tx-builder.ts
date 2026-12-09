@@ -1,4 +1,3 @@
-import { assetsEqual } from "@al-ft/midgard-core/assets";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import {
   type BuildTxWithRedeemer,
@@ -19,7 +18,6 @@ import {
   type StateQueueUTxO,
 } from "./state-queue.js";
 import {
-  encodeActiveOperatorCommitRedeemer,
   encodeStateQueueCommitRedeemer,
   encodeStateQueueLinkedListMutationSpendRedeemer,
   requireOperatorWalletInputs,
@@ -28,22 +26,15 @@ import {
   type StateQueueCommitWitnessContext,
 } from "./state-queue-transactions.commit-layout-fields.js";
 import { completeOptionsWithLocalEval } from "./tx-completion.js";
-import {
-  requireInputIndex as requireContextInputIndex,
-  requireMintRedeemerIndex as requireContextMintRedeemerIndex,
-  requireReferenceInputIndex as requireContextReferenceInputIndex,
-  requireSpendRedeemerIndex as requireContextSpendRedeemerIndex,
-} from "./tx-context-redeemer.js";
+import { requireReferenceInputIndex as requireContextReferenceInputIndex } from "./tx-context-redeemer.js";
 import { dedupeAndSortUtxos } from "./tx-out-ref-order.js";
 import { outputDatumCborMatches } from "./tx-output-utils.js";
 
 const deriveCommitLayoutFromRedeemerContext = ({
   ctx,
   schedulerRefInput,
-  hubOracleRefInput,
-  activeOperatorInput,
+  activeOperatorRefInput,
   stateQueueCommitYieldScriptRef,
-  stateQueuePolicyId,
   stateQueueAddress,
   headerNodeUnit,
   headerNodeDatum,
@@ -51,71 +42,44 @@ const deriveCommitLayoutFromRedeemerContext = ({
 }: {
   readonly ctx: Parameters<BuildTxWithRedeemer>[0];
   readonly schedulerRefInput: UTxO;
-  readonly hubOracleRefInput: UTxO;
-  readonly activeOperatorInput: UTxO;
+  readonly activeOperatorRefInput: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;
-  readonly stateQueuePolicyId: string;
   readonly stateQueueAddress: string;
   readonly headerNodeUnit: string;
   readonly headerNodeDatum: string;
   readonly previousHeaderNodeDatum: string;
-}): StateQueueCommitLayout => {
-  const activeOperatorsInputIndex = requireContextInputIndex(
+}): StateQueueCommitLayout => ({
+  yieldToRefInputIndex: requireContextReferenceInputIndex(
     ctx,
-    activeOperatorInput,
+    stateQueueCommitYieldScriptRef,
+    "state-queue commit yield target",
+  ),
+  schedulerRefInputIndex: requireContextReferenceInputIndex(
+    ctx,
+    schedulerRefInput,
+    "state-queue commit scheduler",
+  ),
+  newBlockOutputIndex: requireUniqueContextOutputIndex(
+    ctx.outputs,
+    (output) =>
+      output.address === stateQueueAddress &&
+      outputDatumCborMatches(output, headerNodeDatum) &&
+      (output.assets[headerNodeUnit] ?? 0n) === 1n,
+    "state-queue commit new header",
+  ),
+  continuedLatestBlockOutputIndex: requireUniqueContextOutputIndex(
+    ctx.outputs,
+    (output) =>
+      output.address === stateQueueAddress &&
+      outputDatumCborMatches(output, previousHeaderNodeDatum),
+    "state-queue commit continued latest header",
+  ),
+  activeOperatorRefInputIndex: requireContextReferenceInputIndex(
+    ctx,
+    activeOperatorRefInput,
     "state-queue commit active operator",
-  );
-  return {
-    yieldToRefInputIndex: requireContextReferenceInputIndex(
-      ctx,
-      stateQueueCommitYieldScriptRef,
-      "state-queue commit yield target",
-    ),
-    schedulerRefInputIndex: requireContextReferenceInputIndex(
-      ctx,
-      schedulerRefInput,
-      "state-queue commit scheduler",
-    ),
-    newBlockOutputIndex: requireUniqueContextOutputIndex(
-      ctx.outputs,
-      (output) =>
-        output.address === stateQueueAddress &&
-        outputDatumCborMatches(output, headerNodeDatum) &&
-        (output.assets[headerNodeUnit] ?? 0n) === 1n,
-      "state-queue commit new header",
-    ),
-    continuedLatestBlockOutputIndex: requireUniqueContextOutputIndex(
-      ctx.outputs,
-      (output) =>
-        output.address === stateQueueAddress &&
-        outputDatumCborMatches(output, previousHeaderNodeDatum),
-      "state-queue commit continued latest header",
-    ),
-    activeOperatorsInputIndex,
-    activeOperatorsRedeemerIndex: requireContextSpendRedeemerIndex(
-      ctx,
-      activeOperatorInput,
-      "state-queue commit active operator",
-    ),
-    activeOperatorOutputIndex: requireUniqueContextOutputIndex(
-      ctx.outputs,
-      (output) =>
-        output.address === activeOperatorInput.address &&
-        assetsEqual(output.assets, activeOperatorInput.assets),
-      "state-queue commit active operator",
-    ),
-    hubOracleRefInputIndex: requireContextReferenceInputIndex(
-      ctx,
-      hubOracleRefInput,
-      "state-queue commit hub oracle",
-    ),
-    stateQueueMintRedeemerIndex: requireContextMintRedeemerIndex(
-      ctx,
-      stateQueuePolicyId,
-      "state-queue commit mint",
-    ),
-  };
-};
+  ),
+});
 
 export type DeterministicCommitTxBuilderInput = {
   readonly contracts: MidgardValidators;
@@ -125,7 +89,6 @@ export type DeterministicCommitTxBuilderInput = {
   readonly headerNodeUnit: string;
   readonly appendedNodeDatumCbor: string;
   readonly previousHeaderNodeDatumCbor: string;
-  readonly updatedActiveOperatorDatumCbor: string;
   readonly commitMintAssets: Readonly<Record<string, bigint>>;
   readonly yieldRewardAddress: string;
   readonly makeBaseCommitTx: (
@@ -141,7 +104,6 @@ export const buildDeterministicCommitTxBuilder = ({
   headerNodeUnit,
   appendedNodeDatumCbor,
   previousHeaderNodeDatumCbor,
-  updatedActiveOperatorDatumCbor,
   commitMintAssets,
   yieldRewardAddress,
   makeBaseCommitTx,
@@ -157,12 +119,9 @@ export const buildDeterministicCommitTxBuilder = ({
 
     const referenceInputs = dedupeAndSortUtxos([
       witness.schedulerRefInput,
-      witness.hubOracleRefInput,
       witness.correctionLockRefInput.utxo,
+      witness.activeOperatorRefInput,
       witness.stateQueueCommitYieldScriptRef,
-      ...(witness.activeOperatorsSpendingScriptRef === undefined
-        ? []
-        : [witness.activeOperatorsSpendingScriptRef]),
       ...(witness.stateQueueSpendingScriptRef === undefined
         ? []
         : [witness.stateQueueSpendingScriptRef]),
@@ -181,11 +140,9 @@ export const buildDeterministicCommitTxBuilder = ({
       deriveCommitLayoutFromRedeemerContext({
         ctx,
         schedulerRefInput: witness.schedulerRefInput,
-        hubOracleRefInput: witness.hubOracleRefInput,
-        activeOperatorInput: witness.activeOperatorInput,
+        activeOperatorRefInput: witness.activeOperatorRefInput,
         stateQueueCommitYieldScriptRef: witness.stateQueueCommitYieldScriptRef,
         stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-        stateQueuePolicyId: contracts.stateQueue.policyId,
         headerNodeUnit,
         headerNodeDatum: appendedNodeDatumCbor,
         previousHeaderNodeDatum: previousHeaderNodeDatumCbor,
@@ -194,11 +151,6 @@ export const buildDeterministicCommitTxBuilder = ({
       encodeStateQueueLinkedListMutationSpendRedeemer()) satisfies BuildTxWithRedeemer;
     const stateQueueCommitMintRedeemer = ((ctx) =>
       encodeStateQueueCommitRedeemer(
-        witness.operatorKeyHash,
-        layoutFromContext(ctx),
-      )) satisfies BuildTxWithRedeemer;
-    const activeOperatorCommitRedeemer = ((ctx) =>
-      encodeActiveOperatorCommitRedeemer(
         witness.operatorKeyHash,
         layoutFromContext(ctx),
       )) satisfies BuildTxWithRedeemer;
@@ -217,18 +169,6 @@ export const buildDeterministicCommitTxBuilder = ({
     const makeCommitTx = () => {
       let tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
         .readFrom(referenceInputs)
-        .collectFrom(
-          [witness.activeOperatorInput],
-          activeOperatorCommitRedeemer,
-        )
-        .pay.ToContract(
-          witness.activeOperatorInput.address,
-          {
-            kind: "inline",
-            value: updatedActiveOperatorDatumCbor,
-          },
-          witness.activeOperatorInput.assets,
-        )
         .addSignerKey(witness.operatorKeyHash);
       for (const signerKeyHash of daCommitProof.extraRequiredSigners ?? []) {
         if (signerKeyHash !== witness.operatorKeyHash) {
@@ -240,16 +180,10 @@ export const buildDeterministicCommitTxBuilder = ({
         .withdraw(yieldRewardAddress, 0n, (() =>
           encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer)
         .withdraw(daVerifierRewardAddress, 0n, daVerifierRedeemer);
-      const withActiveOperatorsScript =
-        witness.activeOperatorsSpendingScriptRef === undefined
-          ? tx.attach.Script(witness.activeOperatorsSpendingScript)
-          : tx;
       const withStateQueueSpendingScript =
         witness.stateQueueSpendingScriptRef === undefined
-          ? withActiveOperatorsScript.attach.Script(
-              contracts.stateQueue.spendingScript,
-            )
-          : withActiveOperatorsScript;
+          ? tx.attach.Script(contracts.stateQueue.spendingScript)
+          : tx;
       const withStateQueueMintingScript =
         witness.stateQueueMintingScriptRef === undefined
           ? withStateQueueSpendingScript.attach.Script(
@@ -288,7 +222,6 @@ export type CommitBlockHeaderParams = {
   readonly validFrom: number;
   readonly validTo: number;
   readonly witness: StateQueueCommitWitnessContext;
-  readonly activeOperatorMaturityDurationMs?: bigint;
 };
 
 export type CommitBlockHeaderResult = {

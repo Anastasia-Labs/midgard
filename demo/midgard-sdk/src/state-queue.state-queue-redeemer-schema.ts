@@ -146,8 +146,7 @@ export const StateQueueRedeemerSchema = Data.Enum([
       continued_latest_block_output_index: Data.Integer(),
       operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
       scheduler_ref_input_index: Data.Integer(),
-      active_operators_input_index: Data.Integer(),
-      active_operators_redeemer_index: Data.Integer(),
+      active_operator_ref_input_index: Data.Integer(),
     }),
   }),
   Data.Object({

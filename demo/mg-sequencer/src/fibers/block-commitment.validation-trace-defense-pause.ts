@@ -1,8 +1,8 @@
 /**
  * The commit fiber's pause for a due validation-trace Defend: a Defend
- * spends our active-operator node, as a commit does, so while one is due
- * the commit fiber starts no new commit, and the Defend takes the L1
- * control plane and the state-queue lease as soon as no signed commit is
+ * draws Base-wallet funding alongside commits, so while one is due the
+ * commit fiber starts no new commit and the Defend takes the L1 control
+ * plane and the state-queue lease as soon as no signed commit is
  * unresolved.
  *
  * The pause is bounded, so commits never stop for good: it holds while the

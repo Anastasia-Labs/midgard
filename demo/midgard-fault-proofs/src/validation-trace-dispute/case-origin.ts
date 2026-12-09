@@ -62,10 +62,11 @@ const POST_CASE_ALLOWANCE_MS =
   MIDGARD_VALIDATION_CASE_OPEN_WINDOW_MS -
   MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS;
 
-/** When the bond a defense of a case started at `startedAt` holds unlocks,
- * at the earliest: `started_at + D_case + P` (validation-case-v1
- * `defense_bond_unlock_time`). The operator's bond on our case unlocks then
- * too. */
+/** Earliest time a bond backing a case started at `startedAt` can unlock:
+ * `started_at + D_case + P`. Used as the off-chain slash/close deadline
+ * fallback while an operator is still active (retirement sets
+ * `bond_unlock_time = retire_valid_to + M + max_validity_range_length`,
+ * strictly exceeding this horizon). */
 export const validationTraceCaseBondUnlockMs = (startedAt: bigint): number =>
   Number(startedAt) +
   MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS +

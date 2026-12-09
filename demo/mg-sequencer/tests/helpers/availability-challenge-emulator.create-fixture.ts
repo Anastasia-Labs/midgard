@@ -385,7 +385,7 @@ export const createFixture = async (
                 SDK.SchedulerDatum,
               ),
             ),
-            // The responder's active-operator node, no bond hold yet.
+            // The responder's active-operator node.
             genesis(
               contracts.activeOperators.spendingScriptAddress,
               {
@@ -398,7 +398,6 @@ export const createFixture = async (
                 key: { Key: { key: responderKey } },
                 next: "Empty",
                 data: SDK.castActiveOperatorDatumToData({
-                  bond_unlock_time: null,
                   inactivity_strikes: 0n,
                 }) as SDK.LinkedListNodeView["data"],
               }),

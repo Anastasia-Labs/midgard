@@ -328,7 +328,6 @@ export const encodeStrikeDatums = (
       key: config.skippedOperatorNode.datum.key,
       next: config.skippedOperatorNode.datum.next,
       data: castActiveOperatorDatumToData({
-        bond_unlock_time: config.skippedOperatorDatum.bond_unlock_time,
         inactivity_strikes: strikes,
       }) as LinkedListNodeView["data"],
     }),
