@@ -29,6 +29,14 @@ export const DA_BOND_POOL_CHALLENGER_OPERATING_LOVELACE = 250_000_000n;
  */
 export const DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE = 5_000_000n;
 
+/**
+ * Headroom added to each planned Open coin above
+ * `challenger_bond + challenge_record + max_open_fee`: covers the min-UTxO
+ * top-up when a natural min-ADA state-queue node becomes `Challenged` (~0.2 ADA)
+ * while leaving valid plain-ADA change (~2.8 ADA >= min-UTxO).
+ */
+export const DA_BOND_POOL_OPEN_QUEUE_TOP_UP_HEADROOM_LOVELACE = 3_000_000n;
+
 export const INCLUSION_TIMEOUT_MS = 12 * 60_000;
 
 export const JOURNAL_QUIET_TIMEOUT_MS = 15 * 60_000;
@@ -96,9 +104,13 @@ export const daBondPoolJourneyParamsOf = (
 
 /** What the challenger wallet must hold before the journey starts. */
 export type DaBondPoolChallengerFundingPlan = Readonly<{
-  /** `challenger_bond + challenge_record + max_open_fee`: the SDK Open builder takes exactly this. */
+  /**
+   * `challenger_bond + challenge_record + max_open_fee + queueTopUpHeadroom`:
+   * covers the Open outputs, any `Challenged` queue-node min-ADA top-up, and
+   * valid plain-ADA change back to the challenger.
+   */
   openCoinLovelace: bigint;
-  /** One exact Open coin per challenge: B1 (timed out) and B3 (answered). */
+  /** One Open funding coin per challenge: B1 (timed out) and B3 (answered). */
   openCoins: number;
   /** Timeout collateral bound: `collateral% x (penalty + max_timeout_fee)`, rounded up. */
   timeoutCollateralLovelace: bigint;
@@ -133,7 +145,8 @@ export const planDaBondPoolChallengerFunding = (input: {
     openCoinLovelace:
       input.parameters.challenger_bond_lovelace +
       input.parameters.challenge_record_lovelace +
-      input.parameters.max_open_fee_lovelace,
+      input.parameters.max_open_fee_lovelace +
+      DA_BOND_POOL_OPEN_QUEUE_TOP_UP_HEADROOM_LOVELACE,
     openCoins,
     timeoutCollateralLovelace,
     collateralLovelace:

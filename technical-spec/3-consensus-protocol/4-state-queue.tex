@@ -107,9 +107,7 @@ Redeemers:
                 \item \code{operator} must be the operator of \code{header\_node}.
                 \item The key of \code{header\_node} must be the hash of its \code{header}.
                 \item The \code{availability\_challenge} and \code{proven\_fraud} fields of \code{header\_node} must be empty.
-                \item \code{header\_node} must hold at least 5 ADA.
-                  A \code{previous\_element} that is a block must keep its lovelace unchanged; the confirmed state must not lose lovelace.
-                \item Neither \code{header\_node} nor the continued \code{previous\_element} may carry a reference script.
+                \item Neither \code{header\_node} nor the continued \code{previous\_element} may carry a reference script. (Their lovelace amounts are unconstrained by the validator beyond Cardano's ledger min-UTxO rule.)
             \end{enumerate}
 
             \item Verify the header that \code{header\_node} stores (see \cref{h:block-header}):
@@ -172,7 +170,7 @@ Redeemers:
         \item The key of \code{header\_node} must equal the \code{header\_node\_key} redeemer argument.
         \item The transaction must include the correction lock as a reference input, and the lock must be \code{Idle}.
         \item The \code{proven\_fraud} field of \code{header\_node} must be empty, and its \code{availability\_challenge} field must be empty or \code{Published}.
-        \item \code{header\_node} must be mature---the inclusive lower bound of the transaction validity interval meets or exceeds the sum of the \code{block\_time} stored in \code{header\_node} and the Midgard \code{maturity\_duration} protocol parameter.
+        \item \code{header\_node} must be mature---with \(\T{maturity} = \T{block\_time} + \T{maturity\_duration}\), if \code{header.operator\_vkey} signs the transaction the inclusive lower bound of the transaction validity interval must meet or exceed \(\T{maturity}\); otherwise (permissionless merge) it must meet or exceed \(\T{maturity} + \T{producer\_merge\_priority\_duration}\) (five minutes).
         \item \code{confirmed\_state\_node\_output} must match:
           \begin{enumerate}
             \item \code{start\_time} and \code{header\_hash} from \code{confirmed\_state\_node\_input} under \code{start\_time} and \code{prev\_header\_hash} respectively.
@@ -181,7 +179,6 @@ Redeemers:
             \item If either \code{withdrawals\_root} or \code{forced\_transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, \code{mmr\_append\_witness} must be \code{Some(witness)}, \code{event\_blocks\_count} must increment by \(1\), and \code{mmr\_root} must equal \code{mmr\_append(old\_count, old\_mmr\_root, withdrawals\_root, forced\_transactions\_root, witness)}.
             \item Otherwise \code{mmr\_append\_witness} must be \code{None}, and \code{event\_blocks\_count} and \code{mmr\_root} must remain unchanged.
           \end{enumerate}
-        \item Producer min-ADA reimbursement: if \code{header.operator\_vkey} signs the transaction, \code{producer\_reimbursement\_output\_index} must be \code{None}; otherwise it must be \code{Some(idx)} naming an ADA-only, datumless, scriptless output at \code{from\_verification\_key(header.operator\_vkey)} holding at least \(\max(0, \T{input\_header\_lovelace} - 1{,}000{,}000)\).
     \end{enumerate}
 
     \item[Remove Fraudulent Block Header.] Remove a fraudulent block header or its link from the state queue and slash its operator's ADA bond.
@@ -227,7 +224,7 @@ Redeemers:
                 \item Let \code{fraudulent\_node} be the anchor node, and \code{removed\_node} be its child node that is being removed.
                 \item Key of \code{fraudulent\_node} must be equal to \code{fraudulent\_block\_header\_hash}.
                 \item \code{operator\_vkey} from the \code{removed\_node} must match \code{fraudulent\_operator}.
-                \item The continued \code{fraudulent\_node} must not lose lovelace and must not carry a reference script.
+                \item The continued \code{fraudulent\_node} must not carry a reference script.
               \end{enumerate}
             \item Fraudulent block is the last node in state queue and is being removed.
               \begin{enumerate}
@@ -235,7 +232,7 @@ Redeemers:
                 \item Key of \code{fraudulent\_node} must be equal to \code{fraudulent\_block\_header\_hash}.
                 \item \code{operator\_vkey} from the \code{fraudulent\_node} must match \code{fraudulent\_operator}.
                 \item \code{fraudulent\_node} must not link to a child node.
-                \item The continued \code{anchor\_element} must not lose lovelace and must not carry a reference script.
+                \item The continued \code{anchor\_element} must not carry a reference script.
               \end{enumerate}
           \end{itemize}
 
@@ -267,13 +264,11 @@ Removal proceeds through the correction-lock singleton and two removal approache
 \begin{enumerate}
     \item Prune Unavailable Block Descendant.
       If the target has descendants, consume the target and its immediate successor, burn that successor's NFT, and continue the target with the successor's link.
-      The target's lovelace must not decrease.
       Consume the correction lock and continue it as \code{Locked} with the target hash and the \code{AvailabilityChallenge} identity carrying the challenge asset name.
       Repeat until the target has no descendants; descendants are removed regardless of operator identity, availability status, or fraud marker because their transitions depend on discarded state.
       Their operators are not slashed.
     \item Remove Last Unavailable Block.
       Consume the target, which must have no successor, and its immediate predecessor, either the root or an ordinary node; burn the target NFT and continue the predecessor with an empty successor link.
-      An ordinary predecessor's lovelace must not decrease.
       Return the correction lock to \code{Idle}.
       The remaining prefix is unchanged.
 \end{enumerate}
@@ -310,7 +305,7 @@ Redeemers:
           \item The redeemer must indicate the spent input, its continuing output, and the availability minting redeemer of the transaction.
           \item That minting redeemer must be Open Challenge or Close Challenge and must name the same input and output.
       \end{enumerate}
-      The availability policy checks the update itself: the output keeps the node's address, value, key, link, \code{header}, \code{block\_time}, \code{da\_commitment}, and \code{proven\_fraud}, carries no reference script, and changes \code{availability\_challenge} from empty to \code{Challenged} or from \code{Challenged} to \code{Published}.
+      The availability policy checks the update itself: the output keeps the node's address, single node NFT (with lovelace unconstrained so a challenger may top up min-UTxO for the larger \code{Challenged} datum), key, link, \code{header}, \code{block\_time}, \code{da\_commitment}, and \code{proven\_fraud}, carries no reference script, and changes \code{availability\_challenge} from empty to \code{Challenged} or from \code{Challenged} to \code{Published}.
 
     \item[Record Completed Fraud.] Spend a node to record a completed fraud proof against it.
       Conditions:
@@ -322,7 +317,7 @@ Redeemers:
           \item The transaction validity range must be bounded on both ends and no longer than eight minutes.
             Its inclusive lower bound must be later than the \code{block\_time} of the node, and its inclusive upper bound must be earlier than the sum of that \code{block\_time} and the Midgard \code{maturity\_duration} protocol parameter.
           \item The transaction must neither mint nor burn tokens of the \code{state\_queue} minting policy.
-          \item The output must keep the node's address, key, and link, must not hold less lovelace, and must leave the node unchanged except for \code{proven\_fraud}, which must name the \code{fraud\_proof} token.
+          \item The output must keep the node's address, single node NFT, key, and link (with lovelace unconstrained so the recorder may top up min-UTxO for the larger \code{proven\_fraud} datum), and must leave the node unchanged except for \code{proven\_fraud}, which must name the \code{fraud\_proof} token.
           \item Neither the spent node nor the output may carry a reference script.
       \end{enumerate}
 \end{description}

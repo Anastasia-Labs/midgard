@@ -111,6 +111,8 @@ type FundedFamily = Readonly<{
  * - The ledger owner's deposit from the funding wallet
  *   (`journey.depositLovelace`), made once when the owner is not funded.
  */
+export const JOURNEY_HEADER_NODE_HEADROOM_LOVELACE = 3_000_000n;
+
 const assertStackOperatorFunded = async (
   context: StackJourneyContext,
   families: readonly FundedFamily[],
@@ -132,11 +134,10 @@ const assertStackOperatorFunded = async (
     0,
   );
   const deposit = BigInt(context.stackConfig.journey.depositLovelace);
-  const headerNodeHeadroom = 3_000_000n;
   const required =
     bonds * bond +
     BigInt(families.length) * 2n * fee +
-    BigInt(nodes) * (headerNodeHeadroom + fee) +
+    BigInt(nodes) * (JOURNEY_HEADER_NODE_HEADROOM_LOVELACE + fee) +
     BigInt(events) * (JOURNEY_USER_EVENT_LOVELACE + fee) +
     deposit +
     fee;

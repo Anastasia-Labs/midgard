@@ -97,11 +97,12 @@ export const yieldTx = (
 
 /**
  * A hand-built mirror of `OpenChallenge`, so negatives can vary one field.
- * Inputs: the challenger's exact funding coin and the Attested queue node.
- * Outputs: the record (0), the node now `Challenged` (1), the tranche
- * threads (2..), the terminal accumulator (last). The commitment is explicit:
- * it must be the preimage of the node's `Attested{commitment_hash}`. The
- * funding coin is self-paid unless `funds.funding` names a prepared one.
+ * Inputs: a challenger-owned funding coin and the unchallenged queue node.
+ * Outputs: the record (0), the node now `Challenged` (1, topped up to live
+ * min-ADA when needed), the tranche threads (2..), and the terminal
+ * accumulator (last). The commitment is explicit: it must be the preimage of
+ * the node's immutable `da_commitment`. The funding coin is self-paid unless
+ * `funds.funding` names a prepared one.
  */
 export const openAvailability = async (
   f: AvailabilityFixture,

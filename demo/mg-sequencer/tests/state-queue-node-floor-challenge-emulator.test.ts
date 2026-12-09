@@ -190,11 +190,11 @@ const submitBuilt = async (
 };
 
 describe(
-  "state-queue node floor through a DA challenge",
+  "min-ADA state-queue node through a DA challenge",
   { concurrent: false },
   () => {
     it(
-      "a node committed at exactly the floor is attested, opened against and closed with its lovelace unchanged",
+      "a node committed at natural min-ADA is topped up on Open and closed cleanly",
       async () => {
         await resetActiveRuntimePaths();
         await initializeNodeRuntime();

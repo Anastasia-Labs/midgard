@@ -266,18 +266,18 @@ export const buildMergeToConfirmedStateTxProgram = ({
 
     const walletIsProducer =
       producerSigns ??
-      (yield* Effect.tryPromise({
-        try: async () => {
-          const walletAddress = await lucid.wallet().address();
+      (yield* Effect.tryPromise(() => lucid.wallet().address()).pipe(
+        Effect.map((walletAddress) => {
           const paymentCred =
             getAddressDetails(walletAddress).paymentCredential;
           return (
             paymentCred?.type === "Key" &&
-            paymentCred.hash === blockHeader.operatorVkey
+            paymentCred.hash.toLowerCase() ===
+              blockHeader.operatorVkey.toLowerCase()
           );
-        },
-        catch: () => false,
-      }).pipe(Effect.catchAll(() => Effect.succeed(false))));
+        }),
+        Effect.catchAll(() => Effect.succeed(false)),
+      ));
 
     const confirmedStateUnit = toUnit(
       fetchConfig.stateQueuePolicyId,

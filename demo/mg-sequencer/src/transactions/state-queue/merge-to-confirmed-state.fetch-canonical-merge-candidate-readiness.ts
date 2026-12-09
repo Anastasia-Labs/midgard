@@ -2,7 +2,7 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
-import { getAddressDetails, LucidEvolution } from "@lucid-evolution/lucid";
+import { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Metric, Ref } from "effect";
 
 import { jsonReplacer } from "../../commands/command-utils.js";
@@ -20,6 +20,7 @@ import {
 } from "../../services/landed-state-queue.js";
 import { breakDownTx } from "../../utils.js";
 import { BlockTxPayload } from "../utils.submit-recovery-options.js";
+import { canSignForPaymentKeyHash } from "../utils.wallet-view.js";
 import {
   classifyOldestQueuedBlockCandidateReadiness,
   mergeMaturityWindow,
@@ -38,6 +39,7 @@ export type CanonicalMergeCandidateReadiness =
       readonly firstBlockUTxO: SDKStateQueue.StateQueueUTxO;
       readonly blockHeader: SDK.Header;
       readonly firstBlockNode: SDK.StateQueueNode;
+      readonly isBlockProducer: boolean;
       readonly readiness: OldestQueuedBlockCandidateReadiness;
     }
   | {
@@ -158,18 +160,10 @@ export const fetchCanonicalMergeCandidateReadiness = (
       );
     }
 
-    const isBlockProducer = yield* Effect.tryPromise({
-      try: async () => {
-        const walletAddress = await lucid.wallet().address();
-        const paymentCred = getAddressDetails(walletAddress).paymentCredential;
-        return (
-          paymentCred?.type === "Key" &&
-          paymentCred.hash.toLowerCase() ===
-            blockHeader.operatorVkey.toLowerCase()
-        );
-      },
-      catch: () => true,
-    }).pipe(Effect.catchAll(() => Effect.succeed(true)));
+    const isBlockProducer = yield* canSignForPaymentKeyHash(
+      lucid,
+      blockHeader.operatorVkey,
+    );
 
     const mergeMaturity = mergeMaturityWindow(
       lucid,
@@ -201,6 +195,7 @@ export const fetchCanonicalMergeCandidateReadiness = (
       firstBlockUTxO,
       blockHeader,
       firstBlockNode,
+      isBlockProducer,
       readiness: classifyOldestQueuedBlockCandidateReadiness({
         firstBlockOutRef: firstBlockOutRef(firstBlockUTxO),
         headerHash: recomputedHeaderHash,

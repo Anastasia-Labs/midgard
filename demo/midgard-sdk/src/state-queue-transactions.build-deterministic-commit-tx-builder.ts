@@ -288,7 +288,6 @@ export type CommitBlockHeaderParams = {
   readonly validFrom: number;
   readonly validTo: number;
   readonly witness: StateQueueCommitWitnessContext;
-  readonly headerNodeLovelace?: bigint;
   readonly activeOperatorMaturityDurationMs?: bigint;
 };
 

@@ -26,6 +26,7 @@
 import {
   CML,
   discoverOwnUsedTxKeyHashes,
+  getAddressDetails,
   type LucidEvolution,
   type PrivateKey,
   type TxSignBuilder,
@@ -71,12 +72,18 @@ const keyHashOf = (key: PrivateKey): string => {
  * Selects the seed's wallet (Base address, account 0, as
  * `selectWallet.fromSeed`) on `lucid` and keeps its keys for
  * `signOverWalletView`. With `defensePocket` (the operator seed only) the
- * seam also signs over the view of the key's Enterprise address.
+ * seam also signs over the view of the key's Enterprise address. With
+ * `extraPaymentSignerSeed` the seam registers that seed's payment key for
+ * witness-only co-signing (e.g. operator priority-window merges signed over
+ * `required_signers`) without adding its address to the wallet view.
  */
 export const selectNodeWallet = (
   lucid: LucidEvolution,
   seed: string,
-  options: Readonly<{ defensePocket?: boolean }> = {},
+  options: Readonly<{
+    defensePocket?: boolean;
+    extraPaymentSignerSeed?: string;
+  }> = {},
 ): void => {
   lucid.selectWallet.fromSeed(seed);
   const wallet = lucid.wallet();
@@ -86,9 +93,23 @@ export const selectNodeWallet = (
     accountIndex: 0,
   });
   const keys = new Map<string, PrivateKey>([
-    [keyHashOf(paymentKey), paymentKey],
+    [keyHashOf(paymentKey).toLowerCase(), paymentKey],
   ]);
-  if (stakeKey !== null) keys.set(keyHashOf(stakeKey), stakeKey);
+  if (stakeKey !== null) keys.set(keyHashOf(stakeKey).toLowerCase(), stakeKey);
+  if (
+    options.extraPaymentSignerSeed !== undefined &&
+    options.extraPaymentSignerSeed.trim().length > 0
+  ) {
+    const { paymentKey: extraPaymentKey } = walletFromSeed(
+      options.extraPaymentSignerSeed,
+      {
+        network: lucid.config().network,
+        addressType: "Base",
+        accountIndex: 0,
+      },
+    );
+    keys.set(keyHashOf(extraPaymentKey).toLowerCase(), extraPaymentKey);
+  }
   const addresses = [address];
   if (options.defensePocket === true)
     addresses.push(
@@ -99,6 +120,33 @@ export const selectNodeWallet = (
       }).address,
     );
   signers.set(wallet, { addresses, keys });
+};
+
+/**
+ * Whether `lucid`'s selected wallet can produce a payment witness for
+ * `keyHash` — either via keys registered with `selectNodeWallet` (including
+ * witness-only co-signers) or via the active wallet's own payment key hash.
+ */
+export const canSignForPaymentKeyHash = (
+  lucid: LucidEvolution,
+  keyHash: string,
+): Effect.Effect<boolean> => {
+  const normalized = keyHash.toLowerCase();
+  const wallet = lucid.wallet();
+  const signer = wallet === undefined ? undefined : signers.get(wallet);
+  if (signer !== undefined) {
+    return Effect.succeed(signer.keys.has(normalized));
+  }
+  return Effect.tryPromise(() => lucid.wallet().address()).pipe(
+    Effect.map((walletAddress) => {
+      const paymentCred = getAddressDetails(walletAddress).paymentCredential;
+      return (
+        paymentCred?.type === "Key" &&
+        paymentCred.hash.toLowerCase() === normalized
+      );
+    }),
+    Effect.catchAll(() => Effect.succeed(false)),
+  );
 };
 
 /** The wallet view of `address` under the journal in scope. */

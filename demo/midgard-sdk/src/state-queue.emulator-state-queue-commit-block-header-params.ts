@@ -67,11 +67,6 @@ export type StateQueueFetchConfig = {
 export type EmulatorStateQueueCommitBlockHeaderParams = {
   anchorUTxO: StateQueueUTxO;
   newHeader: Header;
-  /**
-   * Optional explicit lovelace for the new state-queue block node; defaults to
-   * Lucid's automatic ledger min-UTxO calculation.
-   */
-  headerNodeLovelace?: bigint;
   additionalInputs?: readonly UTxO[];
   validFrom?: bigint;
   validTo?: bigint;

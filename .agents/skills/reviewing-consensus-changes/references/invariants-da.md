@@ -98,14 +98,17 @@ close and the correction lock's timeout path compare the node against both
 `da_commitment == commitment_hash_v1(record.commitment)` and
 `availability_challenge == Some(Challenged{challenge_asset_name})`.
 Only `availability_challenge` may change across challenge transitions: the
-node's value, address, link, header, `da_commitment`, and fraud marker are
-carried exactly, and the node output carries no reference script (SQ10 in
-[invariants-state-queue.md](invariants-state-queue.md)).
+node's single node NFT, address, link, header, `block_time`, `da_commitment`,
+and fraud marker are carried exactly, and the node output carries no reference
+script (SQ10 in [invariants-state-queue.md](invariants-state-queue.md)).
+Lovelace on the continued node is unconstrained so a challenger opening against
+a min-ADA node can top up whatever extra min-UTxO the larger `Challenged` datum
+requires; foreign native tokens are still refused by `get_node_info`.
 
 Enforced: `commitment_hash_v1` (`lib/midgard/availability-challenge.ak`,
 the one copy); the shared node core `da_availability_status_transition`
-(`lib/midgard/state-queue.ak`: value equality and the reference-script
-pin); the timeout node match `timeout_node_status_matches`
+(`lib/midgard/state-queue.ak`: single-NFT value shape via `get_node_info` and
+the reference-script pin); the timeout node match `timeout_node_status_matches`
 (`lib/midgard/availability-challenge-validation.ak`)
 `[aiken-test: availability-challenge.test/]`
 (`availability_open_rejects_record_preimage_of_another_attested_hash`,
@@ -131,7 +134,7 @@ equal to the expected record, `opened_at` the inclusive upper bound). Settle,
 close and timeout accept a record only through `authenticated_challenge_record`
 (address and exact value); the correction lock's Idle acquire reads it from
 the one availability-address input holding the DACH. An open lands strictly
-before `header.end_time + da_challenge_window_ms_v1`.
+before `node.block_time + da_challenge_window_ms_v1`.
 
 Enforced: `lib/midgard/availability-challenge-validation.ak` (reader, window,
 record datum); `validators/correction-lock.ak`
@@ -185,8 +188,7 @@ The pool's `Slash` arm runs only beside this rule (B4, G4). It requires the
 state-queue mint redeemer to be constructor 5
 (`RemoveUnavailableBlockAfterTimeout`) and the correction lock to be `Idle`.
 At an Idle lock that redeemer forces a DACH burn of -1
-(`validators/state-queue.ak`; a `Locked` resume step mints 0), and only `TimeoutChallenge` can make it there. Open mints and
-takes two inputs (`lib/midgard/availability-challenge-validation.ak`), Settle burns only a tranche token, and Close takes exactly
+(`validators/state-queue.ak`; a `Locked` resume step mints 0), and only `TimeoutChallenge` can make it there. Open mints (never burns) and continues the node to `Challenged` (`lib/midgard/availability-challenge-validation.ak`), Settle burns only a tranche token, and Close takes exactly
 three inputs and two outputs and continues the node to
 `Published`. The pool NFT is unique, so Slash and the yield read the
 same pool output; TopUp and the three withdraw arms each contradict the
@@ -235,23 +237,22 @@ with an every-other-script-accepts control,
 `..._without_pool_*_timeout_yield_refuses` (prune and head
 each), and `..._top_up_in_place_of_slash_pool_refuses`.
 
-Liability is one bond per withholding episode, not one pool. A timeout needs
-the withheld block to be the queue head: `remove_unavailable_head_v1`
-(`validators/state-queue.ak`) requires `removed_link == None`,
-and `prune_unavailable_block_descendant_v1` requires the head link to
-be the unavailable header's hash. The slash runs only on the first,
-Idle-lock step; the blocks queued after the withheld one are pruned in
-`Locked` resume steps without a slash. Apply requires a `Bonded` pool with one
-full bond of backing (DA5). So no block applied while the pool was full
-survives a slash to face a smaller pool, and the pool is never slashed twice
-for blocks applied before the first slash. A pool below one bond (`taken =
-backing < da_bond`) is reachable only by a late timeout after the owners'
+Liability is one bond per withholding episode, not one pool. A timeout
+slashes only on the first, Idle-lock step (`RemoveUnavailableBlockAfterTimeout`
+in `validators/state-queue.ak`); any blocks queued after the withheld one are
+pruned in `Locked` resume steps without a slash (`prune_unavailable_block_descendant_v1`
+followed by `remove_last_unavailable_block_v1`). Pre-commit DA verification
+(`da_verifier.committee.withdraw`) requires a `Bonded` pool with one full bond
+of backing (DA5). So no block committed while the pool was full survives a
+slash to face a smaller pool, and the pool is never slashed twice for blocks
+committed before the first slash. A pool below one bond (`taken = backing <
+da_bond`) is reachable only by a late timeout after the owners'
 `CompleteWithdraw`. The withdrawal delay puts `unlock_at` at or after the
 latest timely timeout (A6 in
 [the decision record](../../../../docs/midgard/decisions/da-committee-bond-pool.md)),
 so a timely challenger always meets a full bond `[review]`. Review action: a
-change that lets a timeout remove a non-head block, or lets Apply run against
-less than one bond, breaks this bound.
+change that lets `da_verifier.committee` accept a pool with less than one bond,
+or lets a `Locked` resume step slash the pool again, breaks this bound.
 
 The one-bond-per-episode bound is the liability rule of the
 [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md).

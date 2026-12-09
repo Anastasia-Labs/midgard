@@ -225,9 +225,9 @@ resumes.
 
 **Escalate** when ready items persist after provider and wallet health recover.
 
-*(Note: `MidgardSettlementStalled` is an operator runbook condition read from
+_(Note: `MidgardSettlementStalled` is an operator runbook condition read from
 `GET /readyz`; `alert-rules.yml` alerts on `MidgardWalletBalanceLow` for the
-settlement wallet and `MidgardLivenessReasonPersistent` for worker failures.)*
+settlement wallet and `MidgardLivenessReasonPersistent` for worker failures.)_
 
 ### MidgardWalletBalanceLow
 
@@ -239,13 +239,13 @@ transactions need for five minutes. The
 `midgard_wallet_required_lovelace`. Both are read from the wallet view the
 node builds its transactions from, every five seconds.
 
-| `role`             | Requirement                                                                                                                                                                                      | Short of it                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `operator`         | The defense reserve [validation-trace-defense.md](../../demo/mg-sequencer/docs/validation-trace-defense.md) asks for (2 × 82.4 + 5 + 10 ADA) plus one commit's 5 ADA block node, about 184.8 ADA | Commits, or a validation-trace Defend, cannot be funded |
-| `merge`            | No requirement of its own; the 5 ADA collateral a merge presents (the collateral floor)                                                                                                          | Merges fail; see MidgardMergeFailures                   |
-| `settlement`       | No requirement of its own; the 5 ADA collateral a settlement transaction presents (the collateral floor). Exported only when the node has a settlement wallet                                    | Settlement ticks fail; see MidgardSettlementStalled     |
-| `reference_script` | None: publication tops it up from the operator wallet                                                                                                                                            | No rule                                                 |
-| `defense_pocket`   | None: an empty pocket is its normal state, and a Defend pays it its collateral output                                                                                                            | No rule                                                 |
+| `role`             | Requirement                                                                                                                                                                                                        | Short of it                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `operator`         | The defense reserve [validation-trace-defense.md](../../demo/mg-sequencer/docs/validation-trace-defense.md) asks for (2 × 82.4 + 5 + 10 ADA) plus one commit's 3 ADA block-node min-UTxO headroom, about 182.8 ADA | Commits, or a validation-trace Defend, cannot be funded |
+| `merge`            | No requirement of its own; the 5 ADA collateral a merge presents (the collateral floor)                                                                                                                            | Merges fail; see MidgardMergeFailures                   |
+| `settlement`       | No requirement of its own; the 5 ADA collateral a settlement transaction presents (the collateral floor). Exported only when the node has a settlement wallet                                                      | Settlement ticks fail; see MidgardSettlementStalled     |
+| `reference_script` | None: publication tops it up from the operator wallet                                                                                                                                                              | No rule                                                 |
+| `defense_pocket`   | None: an empty pocket is its normal state, and a Defend pays it its collateral output                                                                                                                              | No rule                                                 |
 
 The `reference_script` and `defense_pocket` balances are exported for reading
 only; the rule never fires for them.

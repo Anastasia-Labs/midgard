@@ -149,7 +149,7 @@ export const buildWatcherAvailabilityOperation = async (
   const configured = BigInt(config.availability?.minimumFundingLovelace ?? "0");
   const requiredWorking =
     action.action === "open"
-      ? openingLovelace + removalReserve + parameters.max_open_fee_lovelace
+      ? openingLovelace + removalReserve
       : action.action === "timeout" ||
           action.action === "prune" ||
           action.action === "remove"
@@ -176,19 +176,24 @@ export const buildWatcherAvailabilityOperation = async (
     reservedOutRefs: new Set(journal.reservedOutRefs(actor)),
     collateralLovelace: collateralRequired,
     openingLovelace,
+    minimumChangeLovelace: minChange,
     requiredWorkingLovelace:
       action.action === "open" && configured > requiredWorking
         ? configured
         : requiredWorking,
   });
-  if (action.action === "open" && funds.exactOpening === undefined) {
+  if (action.action === "open" && funds.openFunding === undefined) {
     const preparing =
-      openingLovelace + parameters.max_open_fee_lovelace + minChange;
-    if (funds.funding.assets.lovelace < preparing) {
+      openingLovelace + parameters.max_open_fee_lovelace + removalReserve;
+    const spendable = funds.spending.reduce(
+      (sum, utxo) => sum + utxo.assets.lovelace,
+      0n,
+    );
+    if (spendable < preparing) {
       throw new WatcherAvailabilityCapitalShortfall(
-        `Availability funding needs one input large enough to prepare the exact challenger bond: one ADA-only coin with no datum of at least ${preparing.toString()} lovelace (opening input ${openingLovelace.toString()} + preparation fee ${parameters.max_open_fee_lovelace.toString()} + change ${minChange.toString()}); the largest holds ${funds.funding.assets.lovelace.toString()}`,
+        `Availability funding needs unreserved ADA-only coins of at least ${preparing.toString()} lovelace to consolidate an opening input (${openingLovelace.toString()} + preparation fee ${parameters.max_open_fee_lovelace.toString()} + removal reserve ${removalReserve.toString()}); available is ${spendable.toString()}`,
         preparing,
-        funds.funding.assets.lovelace,
+        spendable,
         "preparation-input",
       );
     }
@@ -203,7 +208,7 @@ export const buildWatcherAvailabilityOperation = async (
         SDKDa.buildDaAvailabilityFundingPreparationTx(
           buildLucid,
           {
-            walletInputs: [funds.funding],
+            walletInputs: funds.spending,
             outputLovelace: openingLovelace,
             feeLovelace: parameters.max_open_fee_lovelace,
             ...validity,
@@ -264,8 +269,8 @@ export const buildWatcherAvailabilityOperation = async (
                 commitment: required(commitment, "attested commitment"),
                 queue: required(snapshot.queue, "queue").utxo,
                 challengerFunding: required(
-                  funds.exactOpening,
-                  "exact challenger funding",
+                  funds.openFunding,
+                  "challenger opening funding",
                 ),
                 challenger: actor,
                 daChallengeWindowMs: DA_CHALLENGE_WINDOW_MS,

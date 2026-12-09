@@ -39,7 +39,6 @@ export const buildCommitBlockHeaderTxProgram = ({
   validFrom,
   validTo,
   witness,
-  headerNodeLovelace,
   activeOperatorMaturityDurationMs = ACTIVE_OPERATOR_MATURITY_DURATION_MS,
 }: CommitBlockHeaderParams): Effect.Effect<
   CommitBlockHeaderResult,
@@ -94,13 +93,6 @@ export const buildCommitBlockHeaderTxProgram = ({
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHash,
     );
     const commitMintAssets = { [headerNodeUnit]: 1n };
-    const headerNodeOutputAssets =
-      headerNodeLovelace === undefined
-        ? commitMintAssets
-        : {
-            lovelace: headerNodeLovelace,
-            ...commitMintAssets,
-          };
     const continuedAnchorAssets = {
       [toUnit(contracts.stateQueue.policyId, latestBlock.assetName)]: 1n,
     };
@@ -160,7 +152,7 @@ export const buildCommitBlockHeaderTxProgram = ({
             kind: "inline",
             value: appendedNodeDatumCbor,
           },
-          headerNodeOutputAssets,
+          commitMintAssets,
         )
         .pay.ToContract(
           contracts.stateQueue.spendingScriptAddress,

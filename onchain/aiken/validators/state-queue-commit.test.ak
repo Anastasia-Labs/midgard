@@ -153,8 +153,6 @@ const reference_inputs_transaction_id =
 
 const element_lovelace = 2_000_000
 
-const node_lovelace = 2_000_000
-
 /// Fixed positions of the shared layout (see the module header).
 const anchor_input_index = 0
 
@@ -292,7 +290,7 @@ fn node_output_at(
   }
   Output {
     address: state_queue_address(),
-    value: assets.from_lovelace(node_lovelace)
+    value: assets.from_lovelace(element_lovelace)
       |> assets.add(state_queue_policy, node_asset_name(header_hash(header)), 1),
     datum: InlineDatum(datum),
     reference_script: None,
@@ -958,7 +956,7 @@ fn with_new_node_key(tx: Transaction, key: ByteArray) -> Transaction {
     fn(output) {
       Output {
         ..output,
-        value: assets.from_lovelace(node_lovelace)
+        value: assets.from_lovelace(element_lovelace)
           |> assets.add(state_queue_policy, node_asset_name(key), 1),
       }
     },
@@ -1043,15 +1041,43 @@ const largest_bounded_header_int =
   state_queue_validator.commit_header_int_exclusive_bound_v1 - 1
 
 /// State-queue node lovelace is unconstrained by the commit validator: a new
-/// node may carry any ledger-valid ADA amount, and a continued anchor (root or
-/// tail node) may gain or release lovelace when its datum changes size.
-test state_queue_commit_leaves_node_and_anchor_lovelace_unconstrained() {
+/// node may carry any ledger-valid ADA amount.
+test state_queue_commit_leaves_new_node_lovelace_unconstrained() {
   and {
-    root_anchor_commit_with_header(fn(header) { header }) == honest_root_anchor_commit(),
     commit_is_accepted(
       with_output_lovelace_delta(
         honest_node_anchor_commit(),
         new_block_output_index,
+        -500_000,
+      ),
+    ),
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_node_anchor_commit(),
+        new_block_output_index,
+        500_000,
+      ),
+    ),
+  }
+}
+
+/// Continued anchor lovelace (root or tail node) is unconstrained by the commit
+/// validator: an anchor may gain or release lovelace when its datum changes
+/// size (e.g. topping up a root drained to min-ADA by merge or
+/// `remove_last_unavailable_block_v1`).
+test state_queue_commit_leaves_continued_anchor_lovelace_unconstrained() {
+  and {
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_root_anchor_commit(),
+        continued_anchor_output_index,
+        1_000_000,
+      ),
+    ),
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_root_anchor_commit(),
+        continued_anchor_output_index,
         -500_000,
       ),
     ),
@@ -1062,38 +1088,14 @@ test state_queue_commit_leaves_node_and_anchor_lovelace_unconstrained() {
         200_000,
       ),
     ),
-  }
-}
-
-/// Regression (liveness): a commit that tops up the root anchor is accepted
-/// by every script the commit runs. Merge and `remove_unavailable_head_v1`
-/// leave the root's lovelace free, so whoever empties the queue can leave the
-/// root at the ledger minimum of its unlinked shape; linking it grows the
-/// datum, so the next commit must be able to add lovelace to the root or no
-/// commit is ever possible again. The spent root here holds 1 ADA, the
-/// continued root 3 ADA.
-test state_queue_commit_accepts_root_anchor_top_up_after_a_drain() {
-  let drained = with_output_lovelace_delta(
-    honest_root_anchor_commit(),
-    continued_anchor_output_index,
-    1_000_000,
-  )
-  expect [anchor_input, ..other_inputs] = drained.inputs
-  let drained_anchor_input = Input {
-    ..anchor_input,
-    output: Output {
-      ..anchor_input.output,
-      value: assets.add(
-        anchor_input.output.value,
-        assets.ada_policy_id,
-        assets.ada_asset_name,
-        -1_000_000,
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_deep_queue_commit(),
+        continued_anchor_output_index,
+        -500_000,
       ),
-    },
+    ),
   }
-  commit_is_accepted(
-    Transaction { ..drained, inputs: [drained_anchor_input, ..other_inputs] },
-  )
 }
 
 /// Every bounded header Int at its largest admissible value is accepted by

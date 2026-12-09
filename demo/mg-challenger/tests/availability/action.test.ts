@@ -321,24 +321,29 @@ describe("watcher availability concurrency", () => {
 
 describe("watcher availability funding", () => {
   it("keeps collateral disjoint and preserves working capital beyond the locked bond", () => {
-    const selection = selectWatcherAvailabilityFunding({
-      utxos: [utxo(0, 5n), utxo(1, 100n), utxo(2, 30n)],
-      collateralLovelace: 5n,
-      openingLovelace: 100n,
-      requiredWorkingLovelace: 130n,
-    });
-    expect(selection.collateral.map(({ outputIndex }) => outputIndex)).toEqual([
-      0,
-    ]);
-    expect(selection.exactOpening?.outputIndex).toBe(1);
-    expect(() =>
+    const pick = (utxos: ReturnType<typeof utxo>[], minChange?: bigint) =>
       selectWatcherAvailabilityFunding({
-        utxos: [utxo(0, 5n), utxo(1, 100n)],
+        utxos,
         collateralLovelace: 5n,
         openingLovelace: 100n,
         requiredWorkingLovelace: 130n,
-      }),
-    ).toThrow("timeout removal path");
+        ...(minChange === undefined
+          ? {}
+          : { minimumChangeLovelace: minChange }),
+      });
+    const selection = pick([utxo(0, 5n), utxo(1, 100n), utxo(2, 30n)]);
+    expect(selection.collateral.map((u) => u.outputIndex)).toEqual([0]);
+    expect(selection.openFunding?.outputIndex).toBe(1);
+    expect(
+      pick([utxo(0, 5n), utxo(1, 105n), utxo(2, 130n)], 10n).openFunding
+        ?.outputIndex,
+    ).toBe(2);
+    const fragmented = pick([utxo(0, 5n), utxo(1, 70n), utxo(2, 70n)], 10n);
+    expect(fragmented.openFunding).toBeUndefined();
+    expect(fragmented.spending.map((u) => u.outputIndex)).toEqual([1, 2]);
+    expect(() => pick([utxo(0, 5n), utxo(1, 100n)])).toThrow(
+      "timeout removal path",
+    );
   });
   it("refuses to count datum-bearing outputs as collateral or fee capital", () => {
     expect(() =>
@@ -393,7 +398,7 @@ describe("watcher availability funding", () => {
       0,
     ]);
     expect(selection.funding.outputIndex).toBe(2);
-    expect(selection.exactOpening).toBeUndefined();
+    expect(selection.openFunding).toBeUndefined();
     expect(() =>
       selectWatcherAvailabilityFunding({
         ...args,

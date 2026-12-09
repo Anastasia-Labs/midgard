@@ -12,7 +12,13 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { TEST_AVAILABILITY_PARAMETERS as parameters } from "./helpers/availability-challenge.js";
-import { type AvailabilityFixture } from "./helpers/availability-challenge-emulator.js";
+import {
+  attestAvailability,
+  availabilityDeployment,
+  type AvailabilityFixture,
+  commitAvailabilityBlock,
+  createAvailabilityCommitFixture,
+} from "./helpers/availability-challenge-emulator.js";
 
 export const GOLD = "676f6c64";
 export const OPENING_LOVELACE =
@@ -60,6 +66,53 @@ export const makeTokenOnly = async (
   expect(wallet).toHaveLength(coins.length);
   for (const u of wallet) expect(u.assets[unit]).toBe(10n);
   return unit;
+};
+
+/** Sets up a real committed min-ADA node and a token-only challenger wallet with 30k ADA. */
+export const openTokenWalletFixture = async () => {
+  const base = await createAvailabilityCommitFixture();
+  const f = await commitAvailabilityBlock(base, { payloadBytes: 1 });
+  const attested = await attestAvailability(f);
+  const d = availabilityDeployment(f);
+  const snapshot = await SDK.fetchDaAvailabilityChallengeSnapshot(
+    f.lucid,
+    d,
+    f.target.headerHash,
+  );
+  const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+    f.lucid,
+    snapshot.queue!,
+  );
+  const unit = await makeTokenOnly(f, [30_000_000_000n]);
+  return {
+    f,
+    attested,
+    d,
+    queueTopUp,
+    requiredOpening: OPENING_LOVELACE + queueTopUp,
+    unit,
+  };
+};
+
+/** Sends one plain-ADA collateral UTxO from responder to challenger and returns it. */
+export const fundChallengerCollateral = async (f: AvailabilityFixture) => {
+  f.lucid.selectWallet.fromPrivateKey(f.responder.privateKey);
+  const txHash = await (
+    await (
+      await f.lucid
+        .newTx()
+        .pay.ToAddress(f.challenger.address, {
+          lovelace: workflowCollateral(f),
+        })
+        .complete()
+    ).sign
+      .withWallet()
+      .complete()
+  ).submit();
+  f.emulator.awaitBlock(1);
+  const [coin] = await f.lucid.utxosByOutRef([{ txHash, outputIndex: 0 }]);
+  f.lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
+  return coin!;
 };
 
 /** The fee, inputs and outputs a transaction's bytes carry. */

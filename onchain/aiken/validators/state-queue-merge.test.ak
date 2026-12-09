@@ -456,6 +456,11 @@ fn run_live_merge(
   )
 }
 
+/// Two-sided pin: the SDK's `PRODUCER_MERGE_PRIORITY_DURATION_MS` is `300_000n`.
+test producer_merge_priority_duration_is_five_minutes() {
+  state_queue.producer_merge_priority_duration_v1 == 300_000
+}
+
 test merge_permissionless_appends_withdrawal_block_to_mmr_after_priority_window() {
   let header = single_withdrawal_header()
   let witness = MmrAppendWitness {
@@ -469,15 +474,26 @@ test merge_permissionless_appends_withdrawal_block_to_mmr_after_priority_window(
     header.forced_transactions_root,
     witness,
   )
-  run_live_merge(
-    merge_confirmed_state(),
-    header,
-    1,
-    expected_root,
-    [other_vkey],
-    permissionless_merge_ready(),
-    Some(witness),
-  )
+  and {
+    run_live_merge(
+      merge_confirmed_state(),
+      header,
+      1,
+      expected_root,
+      [other_vkey],
+      permissionless_merge_ready(),
+      Some(witness),
+    ),
+    run_live_merge(
+      merge_confirmed_state(),
+      header,
+      1,
+      expected_root,
+      [],
+      permissionless_merge_ready(),
+      Some(witness),
+    ),
+  }
 }
 
 test merge_permissionless_rejects_one_ms_before_priority_window_ends() fail {

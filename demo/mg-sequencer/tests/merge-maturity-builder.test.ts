@@ -121,9 +121,16 @@ import { buildAndSubmitMergeTx } from "../src/transactions/state-queue/merge-to-
 import { mergeNoInlineSubmitDueWorkFromDefer } from "../src/transactions/state-queue/merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
 import type { MergeTxResult } from "../src/transactions/state-queue/merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import { NoInlineSubmitDefer } from "../src/transactions/utils.await-required-output-visibility.js";
-import { contracts, fetchConfig } from "./merge-maturity-builder.fixture.js";
-
-const headerHash = "aa".repeat(28);
+import {
+  contracts,
+  fetchConfig,
+  genesisConfirmed,
+  headerHash,
+  makeLink,
+  OTHER_PRODUCER_VKEY,
+  PRODUCER_VKEY,
+  producerWalletAddress,
+} from "./merge-maturity-builder.fixture.js";
 
 const fakeLucidUtxosAt = vi.fn();
 
@@ -136,61 +143,23 @@ const fakeLucid = {
   unixTimeToSlot: (unixTime: number) => Math.floor(unixTime / 1_000),
   utxosAt: fakeLucidUtxosAt,
   utxosAtWithUnit: async () => [{ txHash: "ee".repeat(32), outputIndex: 0 }],
-  wallet: () => ({ address: async () => "addr_test1mergewallet" }),
+  wallet: () => ({ address: async () => producerWalletAddress }),
 } as never;
-
-const makeLink = () =>
-  ({
-    utxo: {
-      txHash: "bb".repeat(32),
-      outputIndex: 0,
-    },
-    datum: {
-      key: {
-        Key: {
-          key: headerHash,
-        },
-      },
-      data: {},
-    },
-    assetName: "",
-  }) as SDKStateQueue.StateQueueUTxO;
-
-// The root node at genesis: no earlier merge exists for the builder to
-// finalize before it builds.
-const genesisConfirmed = {
-  utxo: {
-    txHash: "cc".repeat(32),
-    outputIndex: 0,
-  },
-  datum: {
-    key: "Empty",
-    next: { Key: { key: headerHash } },
-    data: SDK.castConfirmedStateToData({
-      headerHash: SDK.GENESIS_HEADER_HASH,
-      prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-      utxoRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      startTime: 0n,
-      endTime: 0n,
-      protocolVersion: 0n,
-      eventBlocksCount: 0n,
-      mmrRoot: "00".repeat(32),
-    }),
-  },
-  assetName: SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME,
-} as SDKStateQueue.StateQueueUTxO;
 
 const configureCandidate = ({
   daChallenge = null,
   endTime,
   blockTime,
+  operatorVkey = PRODUCER_VKEY,
 }: {
   readonly daChallenge?: SDK.DaAvailabilityChallengeStatus | null;
   readonly endTime: bigint;
   readonly blockTime?: bigint;
+  readonly operatorVkey?: string;
 }) => {
   const blockHeader = {
     endTime,
+    operatorVkey,
   } as SDK.Header;
   const head = { element: makeLink() };
   requireLandedStateQueueBoundaryMock.mockImplementation(() =>
@@ -434,6 +403,38 @@ describe("merge builder maturity preflight", () => {
     expect(buildMergeTxMock).toHaveBeenCalledTimes(1);
     expect(buildMergeTxMock.mock.calls[0]![0]).toMatchObject({
       validFrom: validFromSlot * 1_000,
+      producerSigns: true,
+    });
+  });
+
+  it("defers another operator's block across the producer-priority window and merges permissionlessly afterwards", async () => {
+    const priorityMs = Number(
+      SDKStateQueue.PRODUCER_MERGE_PRIORITY_DURATION_MS,
+    );
+    configureCandidate({
+      endTime: 500_000n,
+      operatorVkey: OTHER_PRODUCER_VKEY,
+    });
+    setNow(530_000 + SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms);
+    expect(await runBuilder([])).toMatchObject({
+      status: "skipped_oldest_block_not_mature",
+      headerHash,
+      readyAfterUnixTime: readyAfterUnixTime + priorityMs,
+    });
+    const permSlot = validFromSlot + priorityMs / 1_000;
+    setNow(
+      530_000 +
+        SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms +
+        priorityMs,
+    );
+    trailingTip(permSlot + 2, permSlot + 8);
+    buildMergeTxMock.mockImplementation(() =>
+      Effect.fail(new Error("permissionless")),
+    );
+    await expect(runBuilder([])).rejects.toThrow("permissionless");
+    expect(buildMergeTxMock.mock.calls[0]![0]).toMatchObject({
+      validFrom: permSlot * 1_000,
+      producerSigns: false,
     });
   });
 

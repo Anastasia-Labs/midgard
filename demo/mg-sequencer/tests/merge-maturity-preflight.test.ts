@@ -171,6 +171,7 @@ const makeCandidate = (
     firstBlockUTxO: {},
     blockHeader: {},
     firstBlockNode: {},
+    isBlockProducer: true,
     readiness: {
       provenFraud: null,
       status,

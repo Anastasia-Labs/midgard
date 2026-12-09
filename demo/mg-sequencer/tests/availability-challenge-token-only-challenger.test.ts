@@ -10,6 +10,7 @@ import {
   Lucid,
   type UTxO,
 } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { availabilityValidityWindow } from "../src/commands/availability-challenge.availability-validity-window.js";
@@ -19,10 +20,12 @@ import { prepareAvailabilityOpeningInput } from "../src/commands/availability-ch
 import {
   expectPreparation,
   flipped,
+  fundChallengerCollateral,
   GOLD,
   label,
   makeTokenOnly,
   OPENING_LOVELACE,
+  openTokenWalletFixture,
   outRef,
   smallestTokenChange,
   workflowCollateral,
@@ -339,6 +342,7 @@ describe("token-only DA challenger", () => {
       bondLovelace: parameters.challenger_bond_lovelace,
       recordLovelace: parameters.challenge_record_lovelace,
       feeLovelace: parameters.max_open_fee_lovelace,
+      ...(queueTopUp === 0n ? {} : { queueTopUpLovelace: queueTopUp }),
       collateralLovelace,
       collateralReturnLovelace: SDK.daAvailabilityPlainCoinMinAda(
         protocol.coinsPerUtxoByte,
@@ -370,8 +374,8 @@ describe("token-only DA challenger", () => {
       expect(error.reason).toBe("challenger-funding-not-exact");
       expect(error.detail).toEqual({ opening: expected });
       for (const part of [
-        "ADA-only",
-        `exactly ${requiredOpening.toString()} lovelace`,
+        `at least ${requiredOpening.toString()} lovelace`,
+        ...(queueTopUp > 0n ? [`queue top-up ${queueTopUp.toString()}`] : []),
         `collateral of exactly ${collateralLovelace.toString()}`,
         "buildDaAvailabilityFundingPreparationTx",
         "availability-challenge prepare",
@@ -380,21 +384,47 @@ describe("token-only DA challenger", () => {
     }
   }, 300_000);
 
+  it("opens directly from a surplus token-bearing coin with change and queue min-ADA top-up", async () => {
+    const { f, attested, d, queueTopUp, requiredOpening, unit } =
+      await openTokenWalletFixture();
+    expect(queueTopUp).toBeGreaterThan(0n);
+    const [tokenCoin] = await f.lucid.wallet().getUtxos();
+    const collateralCoin = await fundChallengerCollateral(f);
+    const beforeQueueLovelace = attested.queue.assets.lovelace;
+    const built = await Effect.runPromise(
+      SDK.buildOpenDaAvailabilityChallengeTxProgram(f.lucid, d, {
+        collateralInputs: [collateralCoin],
+        feeLovelace: parameters.max_open_fee_lovelace,
+        validFrom: BigInt(f.emulator.now()),
+        validTo: BigInt(f.emulator.now() + 60_000),
+        commitment: attested.commitment,
+        queue: attested.queue,
+        challengerFunding: tokenCoin!,
+        challenger: f.challengerKey,
+        daChallengeWindowMs: f.timing.daChallengeWindowMs,
+      }),
+    );
+    const txHash = await (await built.tx.sign.withWallet().complete()).submit();
+    f.emulator.awaitBlock(1);
+    const outputs = await f.lucid.utxosByOutRef(
+      built.expectedOutputs.map((_, outputIndex) => ({ txHash, outputIndex })),
+    );
+    expect(outputs[0]!.assets.lovelace).toBe(
+      parameters.challenge_record_lovelace,
+    );
+    expect(outputs[1]!.assets.lovelace).toBe(beforeQueueLovelace + queueTopUp);
+    expect(outputs.at(-1)).toMatchObject({
+      address: f.challenger.address,
+      assets: {
+        lovelace: tokenCoin!.assets.lovelace - requiredOpening,
+        [unit]: 10n,
+      },
+    });
+  }, 300_000);
+
   it("opens directly from a prepared opening input covering queue min-ADA top-up", async () => {
-    const f = await createAvailabilityFixture(1);
-    const attested = await attestAvailability(f);
-    const d = availabilityDeployment(f);
-    const snapshot = await SDK.fetchDaAvailabilityChallengeSnapshot(
-      f.lucid,
-      d,
-      f.target.headerHash,
-    );
-    const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
-      f.lucid,
-      snapshot.queue!,
-    );
-    const requiredOpening = OPENING_LOVELACE + queueTopUp;
-    const unit = await makeTokenOnly(f, [30_000_000_000n]);
+    const { f, attested, requiredOpening, unit } =
+      await openTokenWalletFixture();
     const before = await f.lucid.wallet().getUtxos();
     const collateral = workflowCollateral(f);
     const signed = await (
@@ -421,8 +451,9 @@ describe("token-only DA challenger", () => {
     );
     expect(funding!.assets).toEqual({ lovelace: requiredOpening });
     expect(change!.assets[unit]).toBe(10n);
-    const open = await openAvailability(f, attested, {}, { funding });
-    const landed = await open.submit();
+    const landed = await (
+      await openAvailability(f, attested, {}, { funding })
+    ).submit();
     expect(landed.record.assets.lovelace).toBe(
       parameters.challenge_record_lovelace,
     );

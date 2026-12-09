@@ -327,6 +327,7 @@ export const buildAndSubmitMergeTx = (
         confirmedUTxO,
         firstBlockUTxO,
         validFrom: mergeMaturity.validFromUnixTime,
+        producerSigns: candidate.isBlockProducer,
         ...(mmrAppendWitness === undefined ? {} : { mmrAppendWitness }),
         presetWalletInputs,
         correctionLockRefInput,

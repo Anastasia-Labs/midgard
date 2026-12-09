@@ -101,7 +101,11 @@ export const buildRawRecord = async (
     .newTx()
     .collectFrom([input], redeemer)
     .readFrom(references)
-    .pay.ToContract(h.address, { kind: "inline", value: datum }, input.assets)
+    .pay.ToContract(
+      h.address,
+      { kind: "inline", value: datum },
+      { [h.unit]: 1n },
+    )
     .validFrom(validFrom ?? Number(node.block_time) + 1000)
     .validTo(validTo ?? h.emulator.now() + 120_000);
   if (mintHere)

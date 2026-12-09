@@ -98,19 +98,29 @@ describe("operational availability commands", () => {
         remainingRemovalSteps: 3,
       }),
     ).toThrow(/remaining descendant removal path/);
+    const withBalance = (lovelace: bigint) => [
+      { ...available, datum: undefined, assets: { lovelace } },
+      collateral,
+    ];
     expect(() =>
       assertAvailabilityCommandRemovalCapital({
         ...funding,
-        walletUtxos: [
-          {
-            ...available,
-            datum: undefined,
-            assets: { lovelace: available.assets.lovelace - 1n },
-          },
-          collateral,
-        ],
+        walletUtxos: withBalance(available.assets.lovelace - 1n),
       }),
     ).toThrow(/remaining descendant removal path/);
+    expect(() =>
+      assertAvailabilityCommandRemovalCapital({
+        ...funding,
+        queueTopUpLovelace: 200_000n,
+      }),
+    ).toThrow(/remaining descendant removal path/);
+    expect(() =>
+      assertAvailabilityCommandRemovalCapital({
+        ...funding,
+        queueTopUpLovelace: 200_000n,
+        walletUtxos: withBalance(available.assets.lovelace + 200_000n),
+      }),
+    ).not.toThrow();
     expect(() =>
       assertAvailabilityCommandRemovalCapital({
         ...funding,
@@ -430,10 +440,15 @@ describe("operational availability commands", () => {
         daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
         fetchTransactionCbor,
       };
+      const snapshotNow = () =>
+        SDK.fetchDaAvailabilityChallengeSnapshot(f.lucid, d, header);
+      let snapshot = await snapshotNow();
+      expect(snapshot.recordDatum).toBeUndefined();
       const openingLovelace =
         parameters.challenger_bond_lovelace +
         parameters.challenge_record_lovelace +
-        parameters.max_open_fee_lovelace;
+        parameters.max_open_fee_lovelace +
+        SDK.daAvailabilityOpenQueueTopUpLovelace(f.lucid, snapshot.queue!);
       const funding = (
         await f.submit(
           "prepare command challenger funding",
@@ -450,8 +465,6 @@ describe("operational availability commands", () => {
         collateralOutRef: label(collateral!),
         fundingOutRef: label(funding),
       };
-      const snapshotNow = () =>
-        SDK.fetchDaAvailabilityChallengeSnapshot(f.lucid, d, header);
       const build = (
         snapshot: SDK.DaAvailabilityChallengeSnapshot,
         action: SDK.DaAvailabilityTransactionAction,
@@ -478,8 +491,6 @@ describe("operational availability commands", () => {
         );
       };
 
-      let snapshot = await snapshotNow();
-      expect(snapshot.recordDatum).toBeUndefined();
       await submitBuilt(await build(snapshot, "open"));
       expect(fetchedCommitTxHashes).toEqual([f.commitTxHash]);
       snapshot = await snapshotNow();

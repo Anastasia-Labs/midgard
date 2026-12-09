@@ -18,6 +18,7 @@ import {
 import {
   assertDistinctChallengerKey,
   DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE,
+  DA_BOND_POOL_OPEN_QUEUE_TOP_UP_HEADROOM_LOVELACE,
   DaBondJourneySigningMaterialError,
   daBondPoolChallengerFundingShortfall,
   daBondPoolJourneyParamsOf,
@@ -47,7 +48,7 @@ describe("DA bond pool live port: parameters and funding", () => {
     ).toThrow("da_bond_withdraw_delay_ms must be a positive integer");
   });
 
-  it("plans exact Open coins and a Timeout collateral coin", () => {
+  it("plans Open coins with queue top-up headroom and a Timeout collateral coin", () => {
     const plan = planDaBondPoolChallengerFunding({
       parameters,
       collateralPercentage: 150,
@@ -55,7 +56,8 @@ describe("DA bond pool live port: parameters and funding", () => {
     expect(plan.openCoinLovelace).toBe(
       parameters.challenger_bond_lovelace +
         parameters.challenge_record_lovelace +
-        parameters.max_open_fee_lovelace,
+        parameters.max_open_fee_lovelace +
+        DA_BOND_POOL_OPEN_QUEUE_TOP_UP_HEADROOM_LOVELACE,
     );
     expect(plan.openCoins).toBe(2);
     // 150% of (100 + 3) ADA, the worst Timeout fee.

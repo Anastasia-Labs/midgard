@@ -96,6 +96,10 @@ export const buildAvailabilityCommandTransaction = async (
         "Availability capital check cannot find the current challenged queue header",
       );
     const walletAddress = await lucid.wallet().address();
+    const queueTopUpLovelace =
+      action === "open"
+        ? SDKDa.daAvailabilityOpenQueueTopUpLovelace(lucid, queue)
+        : 0n;
     assertAvailabilityCommandRemovalCapital({
       action,
       parameters: p,
@@ -104,6 +108,7 @@ export const buildAvailabilityCommandTransaction = async (
         protocol.coinsPerUtxoByte,
         walletAddress,
       ),
+      queueTopUpLovelace,
       walletAddress,
       walletUtxos: await lucid.wallet().getUtxos(),
       collateral,

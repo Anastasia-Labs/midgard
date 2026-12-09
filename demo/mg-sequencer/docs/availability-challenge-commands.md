@@ -45,9 +45,10 @@ expiration. `recover` reconciles that actor's journal for the deployment before
 new work. It can report operations for other headers handled by the same actor.
 An intent whose inputs were all spent by another transaction, such as a rival
 Timeout of the same header, expires only once that spend is verified from the
-spending transaction's own bytes, read from chain history. After Apply the full
-commitment survives only in the spent DA attestation output; opening reads it
-from that output through chain history. Opening a
+spending transaction's own bytes, read from chain history. Opening recovers the
+committed availability commitment from the `CommitBlockHeader` transaction
+through chain history and checks its hash against the queue node's immutable
+`da_commitment`. Opening a
 challenge starts that header's workflow, which lasts until its terminal
 transaction reaches finality. The same actor wallet may open challenges on other
 headers of the same deployment meanwhile; the journal refuses operations for a
@@ -55,14 +56,14 @@ different deployment while any workflow is live.
 
 Add the following flags to the common arguments for each mutation:
 
-| Action    | Additional arguments and behavior                                                                                                                                                                                                                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prepare` | No further arguments. Pays the actor three ADA-only coins with no datum, spending only its coins that carry no datum or reference script, token-bearing ones included: output 0, the exact opening input; output 1, the workflow collateral; output 2, the removal working capital. Spent tokens return as change. Reports the three output references and amounts. |
-| `open`    | `--collateral-out-ref <txHash#index>` and `--funding-out-ref <txHash#index>`. The funding coin must hold exactly the configured challenger bond, challenge record lovelace and maximum opening fee. The command recovers the attested commitment from chain history and checks its hash against the queue node.                                                     |
-| `respond` | `--collateral-out-ref <txHash#index>` and `--payload-file <path>`. Reads the exact retained envelope bytes, verifies their frozen commitment, and publishes one next chunk. Optional `--tranche-index <0..15>` selects an active tranche.                                                                                                                           |
-| `settle`  | `--collateral-out-ref <txHash#index>`. Settles the next ordered completed tranche, or an unfinished tranche after the strict response deadline.                                                                                                                                                                                                                     |
-| `close`   | `--collateral-out-ref <txHash#index>`. Closes a fully answered challenge and preserves the frozen refund beneficiaries.                                                                                                                                                                                                                                             |
-| `timeout` | `--collateral-out-ref <txHash#index>`, plus `--funding-out-ref <txHash#index>` when descendant pruning or head removal needs actor fee funding. Advances one required step: expired tranche settlement, unavailable timeout, descendant pruning or final head removal.                                                                                              |
+| Action    | Additional arguments and behavior                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare` | No further arguments. Pays the actor three ADA-only coins with no datum, spending only its coins that carry no datum or reference script, token-bearing ones included: output 0, an exact opening input (bond, record, maximum opening fee, and any `Challenged` queue-node min-ADA top-up); output 1, the workflow collateral; output 2, the removal working capital. Spent tokens return as change. Reports the three output references and amounts.                      |
+| `open`    | `--collateral-out-ref <txHash#index>` and `--funding-out-ref <txHash#index>`. The funding coin must be owned by the challenger and cover the configured challenger bond, challenge record lovelace, maximum opening fee, and any `Challenged` queue-node min-ADA top-up (either exact ADA-only, or larger with surplus covering change min-ADA for any returned tokens). The command recovers the commitment from chain history and checks its hash against the queue node. |
+| `respond` | `--collateral-out-ref <txHash#index>` and `--payload-file <path>`. Reads the exact retained envelope bytes, verifies their frozen commitment, and publishes one next chunk. Optional `--tranche-index <0..15>` selects an active tranche.                                                                                                                                                                                                                                   |
+| `settle`  | `--collateral-out-ref <txHash#index>`. Settles the next ordered completed tranche, or an unfinished tranche after the strict response deadline.                                                                                                                                                                                                                                                                                                                             |
+| `close`   | `--collateral-out-ref <txHash#index>`. Closes a fully answered challenge and preserves the frozen refund beneficiaries.                                                                                                                                                                                                                                                                                                                                                     |
+| `timeout` | `--collateral-out-ref <txHash#index>`, plus `--funding-out-ref <txHash#index>` when descendant pruning or head removal needs actor fee funding. Advances one required step: expired tranche settlement, unavailable timeout, descendant pruning or final head removal.                                                                                                                                                                                                      |
 
 Collateral is explicit plain ADA owned by the dedicated actor; it must not
 overlap spending inputs. The unavailable timeout slashes the DA bond pool: it
@@ -87,9 +88,10 @@ proceeds.
 
 ## Challenging from any wallet
 
-`open` needs an exact opening input, plain-ADA collateral and plain-ADA
-working capital. A wallet holding only token-bearing coins prepares all three
-in one transaction:
+`open` needs a challenger-owned funding input (covering bond, record, fee, and
+any queue-node min-ADA top-up, with optional change), plain-ADA collateral, and
+plain-ADA working capital. A wallet holding only token-bearing coins (or
+fragmented coins) can prepare all three in one transaction:
 
 1. Run `prepare` for the header. Wait for it to be included.
 2. Run `open --funding-out-ref <output 0> --collateral-out-ref <output 1>`.

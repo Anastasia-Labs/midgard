@@ -41,34 +41,26 @@ import {
 } from "./concurrent-challenges.fixture.js";
 
 describe("concurrent availability challenges on one wallet", () => {
-  it("prepares and Opens a second withheld header while the first header's challenge is live", async () => {
+  it("Opens a second withheld header directly with change from one large coin while the first is live", async () => {
     const first = liveChallenge("44");
     const second = withheld("45");
     openLanded(first.challenged.headerHash);
-    const collateral = utxo(0, TIMEOUT_COLLATERAL, "a1");
-    io.utxos = [collateral, utxo(1, OPENING + 100n * ADA, "a2")];
+    io.utxos = [
+      utxo(0, TIMEOUT_COLLATERAL, "a1"),
+      utxo(1, OPENING + 100n * ADA, "a2"),
+    ];
     const watcher = await runtime();
     try {
-      const state = observation([first.challenged, second.attested]);
-      await watcher.reconcile(state, true);
-      expect(watcher.status()).toMatchObject({ action: "prepare" });
-      // The preparation produced the exact challenger coin.
-      io.utxos = [
-        collateral,
-        utxo(0, OPENING, "a3"),
-        utxo(1, 100n * ADA, "a3"),
-      ];
-      await watcher.reconcile(state, true);
+      await watcher.reconcile(
+        observation([first.challenged, second.attested]),
+        true,
+      );
       expect(watcher.status()).toMatchObject({ action: "open" });
       expect(watcher.status().openRefused).toBeUndefined();
     } finally {
       await watcher.close();
     }
-    expect(actions()).toEqual([
-      [second.attested.headerHash, "prepare"],
-      [second.attested.headerHash, "open"],
-    ]);
-    // Both challenges now hold their own workflow in the one journal.
+    expect(actions()).toEqual([[second.attested.headerHash, "open"]]);
     expect(workflowLive(first.challenged.headerHash)).toBe(true);
     expect(workflowLive(second.attested.headerHash)).toBe(true);
   });

@@ -222,39 +222,41 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + h.h1Hash,
     );
 
-    const mergeContracts = {
-      stateQueue: {
-        ...h.contracts.stateQueue,
-        yields: {
-          merge: {
-            withdrawalScript: h.contracts.mergeYield.spendingScript,
+    const mergeBase = {
+      fetchConfig: h.fetchConfig,
+      contracts: {
+        stateQueue: {
+          ...h.contracts.stateQueue,
+          yields: {
+            merge: { withdrawalScript: h.contracts.mergeYield.spendingScript },
           },
         },
+      } as unknown as MidgardValidators,
+      confirmedUTxO,
+      firstBlockUTxO,
+      correctionLockRefInput: {
+        utxo: h.setup.correctionLock,
+        datum: "Idle" as const,
+        assetName: CORRECTION_LOCK_ASSET_NAME,
       },
-    } as unknown as MidgardValidators;
-    const idleLock = {
-      utxo: h.setup.correctionLock,
-      datum: "Idle" as const,
-      assetName: CORRECTION_LOCK_ASSET_NAME,
+      stateQueueMergeYieldRefInput: h.setup.mergeYield,
     };
-
-    // During the producer-priority window, a non-producer wallet is refused by real UPLC.
-    await expect(
+    const buildMerge = (lucid: typeof h.lucidMerge, validFrom: number) =>
       Effect.runPromise(
-        buildMergeToConfirmedStateTxProgram({
-          lucid: h.lucidMerge,
-          fetchConfig: h.fetchConfig,
-          contracts: mergeContracts,
-          confirmedUTxO,
-          firstBlockUTxO,
-          validFrom: h.lucidMerge.slotToUnixTime(
-            h.lucidMerge.currentSlot() + 1,
-          ),
-          correctionLockRefInput: idleLock,
-          stateQueueMergeYieldRefInput: h.setup.mergeYield,
-        }),
-      ),
+        buildMergeToConfirmedStateTxProgram({ ...mergeBase, lucid, validFrom }),
+      );
+    const priorityWindowValidFrom = h.lucidMerge.slotToUnixTime(
+      h.lucidMerge.currentSlot() + 1,
+    );
+
+    // During the producer-priority window, a non-producer wallet is refused by real UPLC,
+    // while the committing block producer passes real UPLC evaluation immediately at maturity.
+    await expect(
+      buildMerge(h.lucidMerge, priorityWindowValidFrom),
     ).rejects.toThrow(/E_MERGE_UPLC_EVAL_FAILED/);
+    expect(
+      (await buildMerge(h.lucidOp, priorityWindowValidFrom)).tx,
+    ).toBeDefined();
 
     // Advance past the 5-minute producer-priority window (still inside the 30-minute shift).
     h.emulator.awaitSlot(Number(PRODUCER_MERGE_PRIORITY_DURATION_MS / 1_000n));
@@ -277,17 +279,9 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       header: h3,
       activeOperatorInput: c2.activeOperatorInput,
     });
-    const mergeBuilt = await Effect.runPromise(
-      buildMergeToConfirmedStateTxProgram({
-        lucid: h.lucidMerge,
-        fetchConfig: h.fetchConfig,
-        contracts: mergeContracts,
-        confirmedUTxO,
-        firstBlockUTxO,
-        validFrom: h.lucidMerge.slotToUnixTime(h.lucidMerge.currentSlot() + 1),
-        correctionLockRefInput: idleLock,
-        stateQueueMergeYieldRefInput: h.setup.mergeYield,
-      }),
+    const mergeBuilt = await buildMerge(
+      h.lucidMerge,
+      h.lucidMerge.slotToUnixTime(h.lucidMerge.currentSlot() + 1),
     );
 
     // Advance 1 slot so validityStartSlot is live, then submit BOTH transactions

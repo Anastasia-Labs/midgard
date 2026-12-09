@@ -118,6 +118,7 @@ export const assertAvailabilityCommandRemovalCapital = (input: {
   readonly parameters: SDKDa.DaAvailabilityParameters;
   readonly remainingRemovalSteps: number;
   readonly minimumChangeLovelace: bigint;
+  readonly queueTopUpLovelace?: bigint;
   readonly walletAddress: string;
   readonly walletUtxos: readonly UTxO[];
   readonly collateral: UTxO;
@@ -149,7 +150,8 @@ export const assertAvailabilityCommandRemovalCapital = (input: {
     (input.action === "open"
       ? input.parameters.challenger_bond_lovelace +
         input.parameters.challenge_record_lovelace +
-        input.parameters.max_open_fee_lovelace
+        input.parameters.max_open_fee_lovelace +
+        (input.queueTopUpLovelace ?? 0n)
       : 0n);
   const availableCapital = available.reduce(
     (sum, utxo) => sum + utxo.assets.lovelace,
@@ -175,10 +177,10 @@ export const availabilityCommandMinimumChangeLovelace = (
 
 /**
  * The ADA-only coins `prepare` pays the actor for one challenge, in lovelace:
- * the exact opening input (bond, record and maximum opening fee), one
- * collateral coin every workflow step accepts, and the working capital the
- * Open's removal-path check asks for beside the opening input. The
- * preparation's own fee is the maximum opening fee.
+ * the opening input (bond, record, maximum opening fee, and any state-queue
+ * node min-ADA top-up), one collateral coin every workflow step accepts, and
+ * the working capital the Open's removal-path check asks for beside the
+ * opening input. The preparation's own fee is the maximum opening fee.
  */
 export const availabilityPreparationAmounts = (input: {
   readonly parameters: SDKDa.DaAvailabilityParameters;
@@ -186,6 +188,7 @@ export const availabilityPreparationAmounts = (input: {
   readonly coinsPerUtxoByte: bigint;
   readonly walletAddress: string;
   readonly remainingRemovalSteps: number;
+  readonly queueTopUpLovelace?: bigint;
 }) => {
   if (
     !Number.isSafeInteger(input.remainingRemovalSteps) ||
@@ -199,7 +202,8 @@ export const availabilityPreparationAmounts = (input: {
     openingLovelace:
       p.challenger_bond_lovelace +
       p.challenge_record_lovelace +
-      p.max_open_fee_lovelace,
+      p.max_open_fee_lovelace +
+      (input.queueTopUpLovelace ?? 0n),
     collateralLovelace: SDKDa.daAvailabilityWorkflowCollateralLovelace({
       parameters: p,
       challengerAddress: input.walletAddress,

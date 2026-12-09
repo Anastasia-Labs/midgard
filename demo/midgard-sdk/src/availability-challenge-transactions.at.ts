@@ -217,7 +217,7 @@ export type DaAvailabilityTransactionErrorReason =
   | "completion-failed"
   /** The Apply transaction does not yield the attested commitment. */
   | "apply-commitment-unrecoverable"
-  /** The Open's challenger input is not the exact ADA-only opening coin. */
+  /** The Open's challenger input cannot fund the opening outputs and valid change. */
   | "challenger-funding-not-exact"
   /** A preparation amount or validity interval is malformed. */
   | "preparation-invalid-request"
@@ -247,11 +247,12 @@ export type DaAvailabilityTransactionErrorDetail = Readonly<{
 }>;
 
 /**
- * The one input an Open spends from the challenger: a coin of exactly
- * `challenger_bond_lovelace + challenge_record_lovelace + fee`, holding only
- * ADA, with no datum and no reference script, at the challenger's enterprise
- * key address. The Open also posts separate plain-ADA collateral: in at most
- * three coins, exactly `collateralLovelace` or at least
+ * The funding input an Open spends from the challenger: a challenger-owned
+ * UTxO covering `challenger_bond_lovelace + challenge_record_lovelace + fee +
+ * queueTopUpLovelace` (either exact ADA-only, or larger with surplus ADA
+ * meeting change min-ADA for any returned tokens). The Open also posts
+ * separate plain-ADA collateral: in at most three coins, exactly
+ * `collateralLovelace` or at least
  * `collateralLovelace + collateralReturnLovelace`.
  */
 export type DaAvailabilityOpeningInputRequirement = Readonly<{
@@ -260,6 +261,7 @@ export type DaAvailabilityOpeningInputRequirement = Readonly<{
   bondLovelace: bigint;
   recordLovelace: bigint;
   feeLovelace: bigint;
+  queueTopUpLovelace?: bigint;
   collateralLovelace: bigint;
   collateralReturnLovelace: bigint;
 }>;

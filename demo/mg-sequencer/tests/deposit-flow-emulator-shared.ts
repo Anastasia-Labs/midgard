@@ -1067,8 +1067,8 @@ export const submitDepositAndRefreshBarriers = async ({
 
 /**
  * Commits the next block (or takes `submitted`), takes it in as the node
- * does once L1 holds it (`applyLanded`), attests it and merges it; returns
- * the block and its settlement UTxO.
+ * does once L1 holds it (`applyLanded`), and merges it; returns
+ * the block and its confirmed-state merge output.
  */
 export const commitLandAndMerge = async ({
   fixture,

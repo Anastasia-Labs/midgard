@@ -307,22 +307,22 @@ pub fn get_state_queue_node(
   get_node_info(
     output,
     state_queue_policy,
-    fn(_lovelace, header_hash, node, _link) { return(node, header_hash) },
+    fn(header_hash, node, _link) { return(node, header_hash) },
   )
 }
 
 fn get_node_info(
   output: Output,
   state_queue_policy: PolicyId,
-  return: fn(Int, HeaderHash, StateQueueNode, linked_list.Link) -> result,
+  return: fn(HeaderHash, StateQueueNode, linked_list.Link) -> result,
 ) -> result {
   let linked_list_eval = {
-    let _address, lovelace, m_header_hash, data, link <- linked_list.get_element_info(
+    let _address, _lovelace, m_header_hash, data, link <- linked_list.get_element_info(
       output,
     )
     expect Some(header_hash) = m_header_hash
     expect state_queue_node: StateQueueNode = data
-    return(lovelace, header_hash, state_queue_node, link)
+    return(header_hash, state_queue_node, link)
   }
   linked_list_eval
     |> finalize_linked_list(state_queue_policy)
@@ -407,11 +407,11 @@ fn da_availability_status_transition(
   expect input_output.address == output.address
   expect element_output_has_no_reference_script(output)
 
-  let _input_lovelace, input_header_hash, input_block, input_link <- get_node_info(
+  let input_header_hash, input_block, input_link <- get_node_info(
     input_output,
     state_queue_policy,
   )
-  let _output_lovelace, output_header_hash, output_block, output_link <- get_node_info(
+  let output_header_hash, output_block, output_link <- get_node_info(
     output,
     state_queue_policy,
   )
@@ -447,14 +447,11 @@ pub fn validate_completed_fraud_record(
 ) -> Bool {
   expect Some(input) = list.at(tx.inputs, input_index)
   expect Some(output) = list.at(tx.outputs, output_index)
-  let _before_ada, header_hash, before, before_link <- get_node_info(
+  let header_hash, before, before_link <- get_node_info(
     input.output,
     state_queue_policy,
   )
-  let _after_ada, after_hash, after, after_link <- get_node_info(
-    output,
-    state_queue_policy,
-  )
+  let after_hash, after, after_link <- get_node_info(output, state_queue_policy)
   let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
     tx.validity_range,
   )
@@ -511,7 +508,7 @@ pub fn require_completed_fraud_witness(
       (input.output, False)
     }
   }
-  let _, header_hash, node, _ <- get_node_info(output, state_queue_policy)
+  let header_hash, node, _ <- get_node_info(output, state_queue_policy)
   expect Some(recorded_proof) = node.proven_fraud
   let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
     tx.validity_range,

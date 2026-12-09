@@ -189,7 +189,7 @@ export const registerDaCommands = (program: Command): void => {
       )
       .option(
         "--funding-out-ref <hash#index>",
-        "Exact challenger opening bond or removal fee funding",
+        "Challenger opening input (bond, record, fee and queue top-up, with optional change) or removal fee funding",
       )
       .option(
         "--payload-file <path>",

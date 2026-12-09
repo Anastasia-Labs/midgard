@@ -981,7 +981,7 @@ export const createLiveDaBondPoolJourneyPort = async (
                     headerHash,
                     collateralOutRef: need(coins.collateral, "collateral"),
                     ...(operation === "open"
-                      ? { fundingOutRef: need(coins.openFunding, "exact Open") }
+                      ? { fundingOutRef: need(coins.openFunding, "Open") }
                       : operation === "remove" || operation === "prune"
                         ? { fundingOutRef: need(coins.operating, "operating") }
                         : {}),

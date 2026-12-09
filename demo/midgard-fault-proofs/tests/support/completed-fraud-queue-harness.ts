@@ -102,11 +102,7 @@ export const setupCompletedFraudQueue = async ({
       .newTx()
       .mintAssets({ [unit]: 1n })
       .attach.MintingPolicy(queueIssuer)
-      .pay.ToContract(
-        address,
-        { kind: "inline", value: datum },
-        { lovelace: 10_000_000n, [unit]: 1n },
-      )
+      .pay.ToContract(address, { kind: "inline", value: datum }, { [unit]: 1n })
       .complete({ localUPLCEval: true }),
   );
   const hubAddress = validatorToAddress("Custom", queueIssuer);

@@ -22,6 +22,7 @@ import {
   mergeMaturityWindow,
   planMergePreflight,
 } from "../../transactions/state-queue/merge-readiness.js";
+import { canSignForPaymentKeyHash } from "../../transactions/utils.wallet-view.js";
 import { SerializedStateQueueUTxO } from "../../workers/utils/commit-block-header.js";
 import {
   internalError500,
@@ -110,9 +111,15 @@ export const getStateQueueHandler = Effect.gen(function* () {
             yield* SDK.getStateQueueNodeFromStateQueueDatum(
               oldestBlock.element.datum,
             );
+          const mergeLucid = lucid.mergeApi ?? lucid.api;
+          const isBlockProducer = yield* canSignForPaymentKeyHash(
+            mergeLucid,
+            stateQueueNode.header.operatorVkey,
+          );
           const maturity = mergeMaturityWindow(
             lucid.api,
             Number(stateQueueNode.block_time),
+            { isBlockProducer },
           );
           return classifyOldestQueuedBlockReadiness({
             headerHash: oldestBlock.headerHash,

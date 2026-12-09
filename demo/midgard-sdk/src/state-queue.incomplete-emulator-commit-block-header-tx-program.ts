@@ -183,9 +183,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       .pay.ToContract(
         config.stateQueueAddress,
         { kind: "inline", value: newBlockDatumCbor },
-        params.headerNodeLovelace === undefined
-          ? newBlockAssets
-          : { ...newBlockAssets, lovelace: params.headerNodeLovelace },
+        newBlockAssets,
       )
       .pay.ToContract(
         config.stateQueueAddress,

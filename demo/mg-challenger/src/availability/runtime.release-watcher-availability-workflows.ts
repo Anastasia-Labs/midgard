@@ -234,8 +234,8 @@ export const WATCHER_AVAILABILITY_MAX_COLLATERAL_INPUTS = 3;
 /**
  * The wallet resource an availability step lacks: separate plain-ADA
  * `collateral`, plain-ADA `working-capital` for the bond and the removal
- * path, or one plain-ADA `preparation-input` large enough to prepare the
- * exact challenger coin.
+ * path, or enough plain-ADA `preparation-input` to consolidate fragmented
+ * coins into an opening input.
  */
 type WatcherAvailabilityShortfall =
   | "collateral"

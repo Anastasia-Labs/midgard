@@ -2665,21 +2665,36 @@ test availability_open_rejects_record_preimage_of_another_attested_hash() fail {
 }
 
 /// A challenger may top up the `Challenged` state-queue node's lovelace (when
-/// the committed node only held min-UTxO for its smaller unchallenged datum)
-/// and take normal wallet change back from a larger funding UTxO.
+/// the committed node only held min-UTxO for its smaller unchallenged datum),
+/// spend from a staked base address or extra wallet inputs, and take normal
+/// wallet change back from a larger funding UTxO.
 test availability_open_accepts_node_lovelace_top_up_with_change_output() {
   let base = open_with_challenger_input_lovelace(
     honest_challenger_input_lovelace() + 2_200_000,
   )
+  expect [node_in, funds_in] = base.inputs
+  let staked_funds = Input {
+    ..funds_in,
+    output: Output {
+      ..funds_in.output,
+      address: address.from_verification_key(challenger)
+        |> address.with_delegation_key(operator),
+    },
+  }
+  let extra_wallet_in = Input {
+    output_reference: outref(5),
+    output: enterprise_output(challenger, 2_000_000),
+  }
   expect [record, node, ..rest] = base.outputs
   let topped_node = Output {
     ..node,
     value: assets.add(node.value, "", "", 200_000),
   }
-  let change = enterprise_output(challenger, 2_000_000)
+  let change = enterprise_output(challenger, 4_000_000)
   validates_open(
     Transaction {
       ..base,
+      inputs: [node_in, staked_funds, extra_wallet_in],
       outputs: list.concat([record, topped_node, ..rest], [change]),
     },
   )
@@ -2698,6 +2713,18 @@ test availability_open_rejects_challenger_input_owned_by_another_key() fail {
     },
   }
   validates_open(Transaction { ..base, inputs: [node, stolen] })
+}
+
+/// Refused by the challenger input ownership check: a script credential with
+/// the same 28-byte hash as `challenger` is not `VerificationKey(challenger)`.
+test availability_open_rejects_challenger_input_with_script_credential() fail {
+  let base = honest_open()
+  expect [node, funds] = base.inputs
+  let script_input = Input {
+    ..funds,
+    output: Output { ..funds.output, address: address.from_script(challenger) },
+  }
+  validates_open(Transaction { ..base, inputs: [node, script_input] })
 }
 
 /// Refused by the record output's address pin (the availability script).

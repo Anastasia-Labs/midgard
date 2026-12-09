@@ -100,9 +100,11 @@ describe("Open deadline through actual watcher reconciliation", () => {
 
   it("passes the authenticated absolute cutoff and the discovery scope to funding preparation", async () => {
     const withheldHeader = withheld("5c");
+    const halfOpen = OPENING / 2n + 50n * ADA;
     io.utxos = [
       utxo(0, TIMEOUT_COLLATERAL, "f1"),
-      utxo(1, OPENING + 100n * ADA, "f2"),
+      utxo(1, halfOpen, "f2"),
+      utxo(2, halfOpen + 100n * ADA, "f2"),
     ];
     const watcher = await runtime();
     try {
@@ -131,6 +133,17 @@ describe("Open deadline through actual watcher reconciliation", () => {
       expect(scope.deadlineEpochMs).toBe(operation.unsignedDeadlineMs);
       expect(operation.unsignedDeadlineMs).toBe(cutoff);
       expect(scope.signal.aborted).toBe(true);
+      // Once the consolidating prepare produces an exact coin, the next tick Opens directly.
+      io.utxos = [
+        utxo(0, TIMEOUT_COLLATERAL, "f1"),
+        utxo(0, OPENING, "f3"),
+        utxo(1, 100n * ADA, "f3"),
+      ];
+      await watcher.reconcile(observation([withheldHeader.attested]), true);
+      expect(actions()).toEqual([
+        [withheldHeader.attested.headerHash, "prepare"],
+        [withheldHeader.attested.headerHash, "open"],
+      ]);
     } finally {
       await watcher.close();
     }

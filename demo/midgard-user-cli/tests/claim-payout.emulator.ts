@@ -99,7 +99,7 @@ export const bootstrapClaimEmulator = async (options?: {
       (u) => u.txHash !== nonce!.txHash || u.outputIndex !== nonce!.outputIndex,
     );
 
-  // Native issuer stands in for one-shot hub, state-queue, and settlement mints
+  // Native issuer stands in for one-shot hub and state-queue mints
   // while reserve + event-history + retirement run REAL compiled Plutus V3!
   const deployerKeyHash = getAddressDetails(deployer.address).paymentCredential!
     .hash;

@@ -224,15 +224,14 @@ fn merge_to_confirmed_state(
     let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
       validity_range,
     )
-    let merge_ready_time = if utils.has_signed(
-      input_header.operator_vkey,
-      extra_signatories,
-    ) {
-      input_block_time + block_maturity_duration_v1
-    } else {
-      input_block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1
-    }
-    expect inclusive_tx_lower_bound >= merge_ready_time
+    let maturity = input_block_time + block_maturity_duration_v1
+    expect or {
+        inclusive_tx_lower_bound >= maturity + producer_merge_priority_duration_v1,
+        and {
+          inclusive_tx_lower_bound >= maturity,
+          utils.has_signed(input_header.operator_vkey, extra_signatories),
+        },
+      }
 
     expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
     let (next_event_blocks_count, next_mmr_root) = if header_needs_mmr_entry(

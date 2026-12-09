@@ -278,7 +278,7 @@ Merge the mature head block header, which must carry no proven fraud and no open
   \item Updates the state queue's root node datum (i.e. Midgard's \code{ConfirmedState}) to advance \code{header\_hash}, \code{utxo\_root}, and \code{end\_time}.
   \item References the \code{Idle} correction lock.
   \item If the header carries non-empty \code{withdrawals\_root} or \code{forced\_transactions\_root}, appends its 2-root event leaf to the bagged MMR committed in \code{ConfirmedState.mmr\_root} (incrementing \code{event\_blocks\_count} by 1); otherwise leaves \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
-  \item When submitted permissionlessly (without the block producer's signature), reimburses the producer's block-node ADA above \code{merge\_bounty\_cap\_lovelace} in an output tagged with \code{InlineDatum(merged\_header\_outref)}.
+  \item If signed by the block producer (\code{header.operator\_vkey}), merges immediately at \code{block\_time + maturity\_duration}; otherwise (permissionless merge) merges after the five-minute \code{producer\_merge\_priority\_duration} window, with the merger keeping the burned node's released min-ADA.
 \end{enumerate}
 
 Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}) and its merge yield observer.

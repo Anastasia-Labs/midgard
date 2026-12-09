@@ -37,9 +37,11 @@ export const daAvailabilityOpeningInputRequirement = (input: {
   >;
   readonly challengerAddress: string;
   readonly feeLovelace: bigint;
+  readonly queueTopUpLovelace?: bigint;
   readonly collateralPercentage: number;
   readonly coinsPerUtxoByte: bigint;
 }): DaAvailabilityOpeningInputRequirement => {
+  const queueTopUpLovelace = input.queueTopUpLovelace ?? 0n;
   const collateralLovelace = ceilPercent(
     input.feeLovelace,
     input.collateralPercentage,
@@ -49,10 +51,12 @@ export const daAvailabilityOpeningInputRequirement = (input: {
     lovelace:
       input.parameters.challenger_bond_lovelace +
       input.parameters.challenge_record_lovelace +
-      input.feeLovelace,
+      input.feeLovelace +
+      queueTopUpLovelace,
     bondLovelace: input.parameters.challenger_bond_lovelace,
     recordLovelace: input.parameters.challenge_record_lovelace,
     feeLovelace: input.feeLovelace,
+    ...(queueTopUpLovelace === 0n ? {} : { queueTopUpLovelace }),
     collateralLovelace,
     collateralReturnLovelace: daAvailabilityPlainCoinMinAda(
       input.coinsPerUtxoByte,
@@ -65,8 +69,13 @@ export const daAvailabilityOpeningInputRequirement = (input: {
 /** The requirement in words, amounts in lovelace. */
 export const describeDaAvailabilityOpeningInput = (
   r: DaAvailabilityOpeningInputRequirement,
-): string =>
-  `one ADA-only coin with no datum and no reference script of exactly ${r.lovelace.toString()} lovelace (challenger_bond_lovelace ${r.bondLovelace.toString()} + challenge_record_lovelace ${r.recordLovelace.toString()} + fee ${r.feeLovelace.toString()}) at ${r.address}, plus separate plain-ADA collateral of exactly ${r.collateralLovelace.toString()} or at least ${(r.collateralLovelace + r.collateralReturnLovelace).toString()} lovelace in at most ${MAX_COLLATERAL_COINS.toString()} coins`;
+): string => {
+  const topUpPart =
+    r.queueTopUpLovelace !== undefined && r.queueTopUpLovelace > 0n
+      ? ` + queue top-up ${r.queueTopUpLovelace.toString()}`
+      : "";
+  return `one challenger-owned coin of at least ${r.lovelace.toString()} lovelace (challenger_bond_lovelace ${r.bondLovelace.toString()} + challenge_record_lovelace ${r.recordLovelace.toString()} + fee ${r.feeLovelace.toString()}${topUpPart}; exact ADA-only or with surplus covering change min-ADA) for ${r.address}, plus separate plain-ADA collateral of exactly ${r.collateralLovelace.toString()} or at least ${(r.collateralLovelace + r.collateralReturnLovelace).toString()} lovelace in at most ${MAX_COLLATERAL_COINS.toString()} coins`;
+};
 
 /**
  * The largest fee any step of one challenge workflow can carry: an Open,

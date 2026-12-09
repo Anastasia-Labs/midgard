@@ -85,7 +85,6 @@ export type CommitHeaderTxArgs = {
   readonly correctionLock: UTxO;
   readonly commitYield: UTxO;
   readonly activeOperatorInput: UTxO;
-  readonly headerNodeLovelace?: bigint;
   /** The commit's validity upper bound; defaults to `header.endTime + 1`. */
   readonly validTo?: bigint;
   /** The node's `block_time`; the builder defaults it to `validTo - 1`. */
@@ -103,7 +102,6 @@ export const buildCompletedCommitHeaderTx = async ({
   correctionLock,
   commitYield,
   activeOperatorInput,
-  headerNodeLovelace,
   validTo = header.endTime + 1n,
   blockTime,
 }: Omit<CommitHeaderTxArgs, "emulator">) => {
@@ -140,7 +138,6 @@ export const buildCompletedCommitHeaderTx = async ({
       {
         anchorUTxO: anchor,
         newHeader: header,
-        headerNodeLovelace,
         schedulerRefInput: scheduler,
         correctionLockRefInput: {
           utxo: correctionLock,

@@ -132,7 +132,7 @@ const submitBuilt = async (
 };
 
 describe("record a finalized fraud proof by reference", () => {
-  it("lets any wallet record, leaving the cited token and the node value in place", async () => {
+  it("lets any wallet record, leaving the cited token in place and topping up the node min-ADA", async () => {
     const h = await setup();
     const token = await mintToken(h, { label: "finalized-proof-token" });
     const stranger = generateEmulatorAccount({ lovelace: 0n });
@@ -156,7 +156,9 @@ describe("record a finalized fraud proof by reference", () => {
     expect(Object.keys(after.input.assets).sort()).toEqual(
       ["lovelace", h.unit].sort(),
     );
-    expect(after.input.assets.lovelace).toBeGreaterThan(0n);
+    expect(after.input.assets.lovelace).toBeGreaterThan(
+      h.input.assets.lovelace,
+    );
     expect(after.input.address).toBe(h.input.address);
     expect(await h.lucid.utxosByOutRef([token])).toHaveLength(1);
   });

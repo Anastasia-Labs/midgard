@@ -33,8 +33,8 @@ import { isPlainPositiveAdaOnlyUtxo } from "./tx-output-utils.js";
 
 export type DaAvailabilityFundingPreparationInput = Readonly<{
   /**
-   * The opening input: exactly `challenger_bond_lovelace +
-   * challenge_record_lovelace + fee` of the Open it funds
+   * The opening input: `challenger_bond_lovelace + challenge_record_lovelace +
+   * fee + queueTopUp` of the Open it funds
    * (`daAvailabilityOpeningInputRequirement`).
    */
   outputLovelace: bigint;
@@ -77,12 +77,12 @@ const addTokens = (into: Record<string, bigint>, assets: Assets): void => {
 };
 
 /**
- * Prepares the input an Open spends, from any wallet: one ADA-only,
- * no-datum, no-reference-script output of exactly `outputLovelace` at the
+ * Prepares an exact opening coin, from any wallet: one ADA-only,
+ * no-datum, no-reference-script output of `outputLovelace` at the
  * wallet address, then the optional ADA-only collateral and working-capital
- * outputs, then change. The Open takes the input only at the challenger's
- * enterprise key address, so a challenger prepares from its enterprise
- * wallet, as the CLI and the watcher do. Lucid's coin selection picks any
+ * outputs, then change. Any payment-key wallet owned by the challenger can
+ * fund an Open directly (with change) or via this preparation when splitting
+ * or consolidating wallet inputs. Lucid's coin selection picks any
  * wallet coins without a datum, datum hash or reference script,
  * token-bearing ones included; one explicit change output
  * returns their tokens and spare lovelace, so the fee is exactly

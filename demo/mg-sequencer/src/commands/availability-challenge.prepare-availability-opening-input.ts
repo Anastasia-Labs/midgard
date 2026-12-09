@@ -51,17 +51,14 @@ export const prepareAvailabilityOpeningInput = async (input: {
     lucid,
     queue,
   );
-  const baseAmounts = availabilityPreparationAmounts({
+  const amounts = availabilityPreparationAmounts({
     parameters: deployment.parameters,
     collateralPercentage: protocol.collateralPercentage,
     coinsPerUtxoByte: protocol.coinsPerUtxoByte,
     walletAddress: await lucid.wallet().address(),
     remainingRemovalSteps: liveQueue.length - targetIndex,
+    queueTopUpLovelace,
   });
-  const amounts = {
-    ...baseAmounts,
-    openingLovelace: baseAmounts.openingLovelace + queueTopUpLovelace,
-  };
   const result = await SDKDa.runDaAvailabilityOperation(input.context, {
     headerHash: input.headerHash,
     action: "prepare",

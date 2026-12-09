@@ -148,7 +148,9 @@ const makeLucid: Effect.Effect<
     nodeConfig.NETWORK,
     () => LE.Lucid(lucid.config().provider, nodeConfig.NETWORK, { slotConfig }),
   );
-  selectNodeWallet(mergeApi, nodeConfig.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX);
+  selectNodeWallet(mergeApi, nodeConfig.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX, {
+    extraPaymentSignerSeed: nodeConfig.L1_OPERATOR_SEED_PHRASE,
+  });
   const referenceScriptsApi = yield* constructLucidOnStartup(
     "reference_scripts_lucid_initialization",
     "An error occurred while initializing reference-scripts Lucid",
@@ -231,7 +233,9 @@ const makeLucid: Effect.Effect<
       }),
     ),
     switchToOperatorsMergingWallet: Effect.sync(() =>
-      selectNodeWallet(lucid, nodeConfig.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX),
+      selectNodeWallet(lucid, nodeConfig.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX, {
+        extraPaymentSignerSeed: nodeConfig.L1_OPERATOR_SEED_PHRASE,
+      }),
     ),
     switchToReferenceScriptWallet,
   };

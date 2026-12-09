@@ -1640,16 +1640,17 @@ fn with_lovelace_delta(delta: Int) -> fn(Output) -> Output {
   }
 }
 
-test fraud_link_removal_accepts_anchor_gaining_removed_node_lovelace() {
-  fraud_link_removal(with_lovelace_delta(2_000_000))
-}
-
-test fraud_last_removal_accepts_anchor_gaining_removed_node_lovelace() {
-  fraud_last_removal(with_lovelace_delta(2_000_000))
-}
-
-test unavailable_prune_accepts_anchor_gaining_lovelace() {
-  unavailable_prune(with_lovelace_delta(1))
+test removal_leaves_continued_anchor_lovelace_unconstrained() {
+  and {
+    fraud_link_removal(with_lovelace_delta(2_000_000)),
+    fraud_link_removal(with_lovelace_delta(-500_000)),
+    fraud_last_removal(with_lovelace_delta(2_000_000)),
+    fraud_last_removal(with_lovelace_delta(-500_000)),
+    unavailable_prune(with_lovelace_delta(200_000)),
+    unavailable_prune(with_lovelace_delta(-500_000)),
+    unavailable_head_removal(with_lovelace_delta(200_000)),
+    unavailable_head_removal(with_lovelace_delta(-500_000)),
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ boundary; it does not change the protocol, bonds, deadlines, or reference roles.
 ## Delivered behavior
 
 The SDK exports all seven transaction builders, authenticated live snapshots,
-payload reconstruction, exact opening-funding preparation and the shared signed
+payload reconstruction, opening-funding preparation and the shared signed
 operation executor. The [CLI guide](../../demo/mg-sequencer/docs/availability-challenge-commands.md)
 describes the command group; the [committee guide](../../demo/da-committee-node/docs/availability-responder.md)
 describes dedicated responder keys and durable storage. The watcher drives its
@@ -93,8 +93,9 @@ any deployment. Both watcher and CLI check the
 remaining live queue suffix before timeout; the transaction references that
 queue's tail to prevent appends from invalidating the checked removal budget.
 Initial timeout keeps the wallet reserved while descendants remain to be pruned.
-Dedicated enterprise actor wallets provide exact opening inputs; responder fees
-use the protected on-chain challenge shares.
+Dedicated actor wallets provide the opening input (exact or with change, plus
+any `Challenged` node min-ADA top-up); responder fees use the protected
+on-chain challenge shares.
 
 A pending intent whose inputs another transaction consumed first, such as a
 Timeout another watcher landed on the same header, or a pool top-up that spent

@@ -136,12 +136,14 @@ export const selectWatcherAvailabilityFunding = (input: {
   utxos: readonly UTxO[];
   collateralLovelace: bigint;
   openingLovelace: bigint;
+  minimumChangeLovelace?: bigint;
   requiredWorkingLovelace: bigint;
   reservedOutRefs?: ReadonlySet<string>;
 }): Readonly<{
   collateral: readonly UTxO[];
   funding: UTxO;
-  exactOpening?: UTxO;
+  spending: readonly UTxO[];
+  openFunding?: UTxO;
 }> => {
   const candidates = input.utxos
     .filter(plainAda)
@@ -212,12 +214,19 @@ export const selectWatcherAvailabilityFunding = (input: {
       0n,
       "working-capital",
     );
-  const exactOpening = spending.find(
-    (utxo) => utxo.assets.lovelace === input.openingLovelace,
-  );
+  const minimumChangeLovelace = input.minimumChangeLovelace ?? 0n;
+  // Prefer an exact coin first; otherwise pick the smallest coin that covers
+  // the Open plus valid change so larger coins remain free for concurrent Opens.
+  const openFunding =
+    spending.find((utxo) => utxo.assets.lovelace === input.openingLovelace) ??
+    spending.find(
+      (utxo) =>
+        utxo.assets.lovelace >= input.openingLovelace + minimumChangeLovelace,
+    );
   return {
     collateral,
     funding,
-    ...(exactOpening === undefined ? {} : { exactOpening }),
+    spending,
+    ...(openFunding === undefined ? {} : { openFunding }),
   };
 };

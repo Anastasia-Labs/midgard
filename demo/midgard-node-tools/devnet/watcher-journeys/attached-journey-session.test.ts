@@ -17,7 +17,10 @@ import {
   watcherContainer,
 } from "./attached-journey-session.test-support.js";
 import { selectJourneyFixtures } from "./catalogue.js";
-import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
+import {
+  JOURNEY_HEADER_NODE_HEADROOM_LOVELACE,
+  openAttachedJourneySession,
+} from "./journey-session.open-attached-journey-session.js";
 
 afterAll(removeStackDirectories);
 afterEach(closeStackWatchers);
@@ -138,9 +141,9 @@ describe("attached journey session", () => {
       // conviction, which the refused family follows; none after the last
       // family's conviction.
       2n * STACK_REQUIRED_BOND_LOVELACE +
-      // Four header nodes (three faults and one history block), 5 ADA each,
-      // and their commits.
-      4n * (5_000_000n + 5_000_000n) +
+      // Four header nodes (three faults and one history block), 3 ADA min-UTxO
+      // headroom each, and their commits.
+      4n * (JOURNEY_HEADER_NODE_HEADROOM_LOVELACE + 5_000_000n) +
       // Three user events, 10 ADA each, and their publications.
       3n * (10_000_000n + 5_000_000n) +
       // Each family's onboarding and bond top-up.

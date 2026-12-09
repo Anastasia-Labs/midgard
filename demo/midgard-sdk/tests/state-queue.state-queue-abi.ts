@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   encodeStateQueueYieldRedeemer,
+  PRODUCER_MERGE_PRIORITY_DURATION_MS,
   SlashingApproach,
   StateQueueRedeemer,
   StateQueueSpendRedeemer,
@@ -11,6 +12,10 @@ import { roundTrip } from "./state-queue.build-test-contracts.js";
 import { outputReference } from "./state-queue.state-queue-operator-funding-inputs.js";
 
 describe("state-queue ABI", () => {
+  it("pins PRODUCER_MERGE_PRIORITY_DURATION_MS to Aiken's five-minute priority window", () => {
+    expect(PRODUCER_MERGE_PRIORITY_DURATION_MS).toBe(300_000n);
+  });
+
   it("encodes YieldStateQueueV1 as the canonical fieldless constructor", () => {
     expect(encodeStateQueueYieldRedeemer()).toBe("d87980");
   });

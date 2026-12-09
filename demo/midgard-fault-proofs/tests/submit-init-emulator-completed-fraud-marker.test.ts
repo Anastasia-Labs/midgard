@@ -108,7 +108,7 @@ const setup = async (previouslyMarked = false) => {
           ? validatorToAddress("Custom", queueIssuer)
           : address,
         { kind: "inline", value: continuedDatum },
-        input.assets,
+        { [unit]: 1n },
       );
     if (fault !== "missing-mint")
       tx = tx
@@ -188,7 +188,13 @@ describe("applied completed-fraud queue marker", () => {
       expect(Object.keys(continued.assets).sort()).toEqual(
         ["lovelace", h.unit].sort(),
       );
-      expect(continued.assets.lovelace).toBeGreaterThan(0n);
+      if (previouslyMarked) {
+        expect(continued.assets.lovelace).toBe(h.input.assets.lovelace);
+      } else {
+        expect(continued.assets.lovelace).toBeGreaterThan(
+          h.input.assets.lovelace,
+        );
+      }
     },
   );
 

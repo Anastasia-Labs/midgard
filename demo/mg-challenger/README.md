@@ -263,9 +263,11 @@ Availability actuation requires an independent payment key and a durable journal
 
 The funding amount is an operator-selected floor, not a protocol constant. Supply
 the deployed challenger bond, fees and separate plain-ADA collateral. Open spends
-one exact coin of challenger bond plus challenge-record lovelace plus the Open fee
-ceiling; that coin's out-ref derives the challenge identity, and the actor
-prepares it when necessary. A Timeout pays the committee's slash penalty out of
+one challenger-owned funding coin covering challenger bond plus challenge-record
+lovelace plus the Open fee ceiling plus any `Challenged` queue-node min-ADA
+top-up (either exact or larger with valid change); that coin's out-ref derives
+the challenge identity, and the actor consolidates fragmented coins with
+`prepare` only when no single unreserved coin can fund Open directly. A Timeout pays the committee's slash penalty out of
 the pooled DA bond as part of its fee, so collateral must cover the protocol
 collateral percentage of penalty plus the Timeout fee ceiling, in at most three
 plain-ADA coins. Every process using this payment key must share the same
@@ -278,11 +280,11 @@ correction lock.
 The timeout references that queue's tail, so a concurrent append invalidates the
 quoted removal budget.
 
-Public retrieval failure for an attested header schedules an availability
-challenge before fault classification. The commitment an Open needs is read from
-the DA attestation that the header's Apply consumed and must hash to the queue
-node's `commitment_hash`. An Open is only attempted before the header's Open
-deadline (`end_time` plus the challenge window); a withheld header past it
+Public retrieval failure for a committed header schedules an availability
+challenge before fault classification. The commitment an Open needs is recovered
+from the header's `CommitBlockHeader` transaction and must hash to the queue
+node's immutable `da_commitment`. An Open is only attempted before the header's
+Open deadline (`block_time` plus the challenge window); a withheld header past it
 merges unchallenged and is reported under `missedOpenDeadlines`. Each header's
 next step is selected independently and due Opens run first, earliest deadline
 first, including a withheld descendant of a header already Challenged. The
@@ -291,7 +293,7 @@ holds back another header's Open in the same deployment; it refuses every step
 for a different deployment while any challenge is live. An Open the wallet cannot
 fund is skipped and reported under `openRefused` (header, required and available
 lovelace, the `shortfall` - `collateral`, `working-capital` or
-`preparation-input` - and a `detail` naming the exact ADA-only input needed),
+`preparation-input` - and a `detail` naming the plain-ADA funding needed),
 and the watcher takes the next step in the same reconciliation, so a
 live challenge's settle, close or Timeout is never starved. A Timeout reads the
 pool at the source tip; when no authentic pool is found there it is skipped for

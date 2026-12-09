@@ -382,8 +382,10 @@ The challenger is a separate key, created on first use in
 adapter refuses it if it matches the operator, publisher, cosigner, availability
 or reference-script deployer key. The availability account funds it with:
 
-- one exact Open coin per challenge (two):
-  `challenger_bond + challenge_record_lovelace + max_open_fee`;
+- one Open coin per challenge (two):
+  `challenger_bond + challenge_record_lovelace + max_open_fee + 3 ADA` (the
+  3 ADA headroom covers the `Challenged` queue-node min-UTxO top-up and valid
+  plain-ADA change);
 - one collateral coin covering the Timeout collateral bound (G9): the ledger's
   collateral percentage of `penalty + max_timeout_fee`, plus a 5 ADA margin;
 - one operating coin, 250 ADA by default, for the removal fee and the challenge

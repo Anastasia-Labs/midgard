@@ -1,4 +1,12 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
+import {
+  CML,
+  Emulator,
+  generateEmulatorAccount,
+  getAddressDetails,
+  Lucid,
+} from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 const PUBLISHED = {
@@ -15,10 +23,19 @@ import {
   classifyOldestQueuedBlockCandidateReadiness,
   classifyOldestQueuedBlockReadiness,
   mergeCandidateIdentity,
+  mergeMaturityWindow,
   mergeSubmitValidityEvidence,
   planMergeLocalLedgerGate,
   planMergePreflight,
+  PRODUCER_MERGE_PRIORITY_DURATION_MS,
+  STATE_QUEUE_MATURITY_DURATION_MS,
 } from "../src/transactions/state-queue/merge-readiness.js";
+import {
+  canSignForPaymentKeyHash,
+  selectNodeWallet,
+  signOverWalletView,
+} from "../src/transactions/utils.wallet-view.js";
+import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 
 describe("merge readiness planner", () => {
   it("reports no_queued_block when the queue is empty", () => {
@@ -259,6 +276,70 @@ describe("merge readiness planner", () => {
       targetSlot: 126544956,
       candidateIdentity: "candidate-a",
     });
+  });
+
+  it("offsets merge maturity by the producer-priority window for non-producers", () => {
+    const lucid = {
+      slotToUnixTime: (slot: number) => slot * 1_000,
+      unixTimeToSlot: (unixTime: number) => Math.floor(unixTime / 1_000),
+    } as never;
+    const blockTimeMs = 500_000;
+    const producerWindow = mergeMaturityWindow(lucid, blockTimeMs, {
+      isBlockProducer: true,
+    });
+    const nonProducerWindow = mergeMaturityWindow(lucid, blockTimeMs, {
+      isBlockProducer: false,
+    });
+    expect(producerWindow.validFromUnixTime).toBe(
+      blockTimeMs + STATE_QUEUE_MATURITY_DURATION_MS,
+    );
+    expect(nonProducerWindow.validFromUnixTime).toBe(
+      producerWindow.validFromUnixTime + PRODUCER_MERGE_PRIORITY_DURATION_MS,
+    );
+    expect(nonProducerWindow.readyAfterUnixTime).toBe(
+      producerWindow.readyAfterUnixTime + PRODUCER_MERGE_PRIORITY_DURATION_MS,
+    );
+  });
+
+  it("co-signs required_signers with extraPaymentSignerSeed on a distinct merge wallet without reading operator UTxOs", async () => {
+    const operatorAccount = generateEmulatorAccount({ lovelace: 20_000_000n });
+    const mergeAccount = generateEmulatorAccount({ lovelace: 20_000_000n });
+    const emulator = new Emulator([operatorAccount, mergeAccount]);
+    const mergeLucid = await Lucid(emulator, "Custom");
+    selectNodeWallet(mergeLucid, mergeAccount.seedPhrase, {
+      extraPaymentSignerSeed: operatorAccount.seedPhrase,
+    });
+    const operatorKeyHash = getAddressDetails(operatorAccount.address)
+      .paymentCredential!.hash;
+    const mergeKeyHash = getAddressDetails(mergeAccount.address)
+      .paymentCredential!.hash;
+
+    expect(
+      Effect.runSync(canSignForPaymentKeyHash(mergeLucid, operatorKeyHash)),
+    ).toBe(true);
+    expect(
+      Effect.runSync(canSignForPaymentKeyHash(mergeLucid, "22".repeat(28))),
+    ).toBe(false);
+
+    const unsigned = await mergeLucid
+      .newTx()
+      .pay.ToAddress(mergeAccount.address, { lovelace: 2_000_000n })
+      .addSignerKey(operatorKeyHash)
+      .complete();
+    const signedBuilder = await Effect.runPromise(
+      signOverWalletView(mergeLucid, unsigned).pipe(withoutFollowerJournal),
+    );
+    const signed = await signedBuilder.complete();
+    const witnesses = CML.Transaction.from_cbor_hex(signed.toCBOR())
+      .witness_set()
+      .vkeywitnesses();
+    const signerHashes = new Set<string>();
+    for (let i = 0; i < (witnesses?.len() ?? 0); i++) {
+      signerHashes.add(witnesses!.get(i).vkey().hash().to_hex());
+    }
+    expect(signerHashes.has(mergeKeyHash)).toBe(true);
+    expect(signerHashes.has(operatorKeyHash)).toBe(true);
+    await expect(signed.submit()).resolves.toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("allows merge pre-build once the local submit ledger reaches the margin", () => {
