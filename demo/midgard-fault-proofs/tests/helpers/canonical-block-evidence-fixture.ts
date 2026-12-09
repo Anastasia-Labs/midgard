@@ -12,6 +12,7 @@
  */
 import {
   computeMidgardNativeTxId,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxProofSourceFromCanonicalCbor,
   EMPTY_NULL_ROOT,
   encodeCbor,
@@ -68,6 +69,7 @@ export type FixtureTransactionInput = {
 
 export type FixtureTransaction = {
   readonly txId: string;
+  readonly fee?: bigint;
   readonly canonicalCbor: Buffer;
   readonly compactCbor: Buffer;
   readonly source: SDK.L2TransactionSource;
@@ -145,8 +147,15 @@ export const fixtureTransactionFromCanonicalCbor = ({
         proofSource.fieldPreimageLengthsCbor.toString("hex"),
     },
   };
+  let fee = 0n;
+  try {
+    fee = decodeMidgardNativeTxFullFromCanonicalCbor(canonicalCbor).body.fee;
+  } catch {
+    fee = 0n;
+  }
   return {
     txId: source.tx_id,
+    fee,
     canonicalCbor,
     compactCbor: Buffer.from(proofSource.compactCbor),
     source,
@@ -195,6 +204,7 @@ export const buildCanonicalBlockFixture = async ({
   endTime = 20n,
   minFeeA = 0n,
   minFeeB = 0n,
+  totalFees,
   transactionsRootMode = "payloadSource",
   prevHeaderHash = h28(90),
   prevUtxosRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -211,6 +221,7 @@ export const buildCanonicalBlockFixture = async ({
   readonly endTime?: bigint;
   readonly minFeeA?: bigint;
   readonly minFeeB?: bigint;
+  readonly totalFees?: bigint;
   readonly transactionsRootMode?: CanonicalTransactionsRootMode;
   readonly prevHeaderHash?: string;
   readonly prevUtxosRoot?: string;
@@ -341,6 +352,7 @@ export const buildCanonicalBlockFixture = async ({
     expectedNetworkId: 0n,
     minFeeA,
     minFeeB,
+    totalFees: totalFees ?? transitionSteps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash,
     operatorVkey: h28(91),
     protocolVersion: 1n,
@@ -381,18 +393,28 @@ export const buildCanonicalL2BlockFixture = async (
   genesis: SDK.ConfirmedState,
 ): Promise<CanonicalBlockFixture> => {
   const emptyUtxosRoot = (await keyValuePhasRootWithCount([])).root;
+  let runningFees = 0n;
+  const transitionSteps: SDK.TransitionStep[] = transactions.map(
+    (tx, index) => {
+      const preFees = runningFees;
+      runningFees += tx.fee ?? 0n;
+      return {
+        schema_version: 1n,
+        step_index: BigInt(index),
+        event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
+        phase: "L2Transaction",
+        pre_utxos_root: index === 0 ? genesis.utxoRoot : emptyUtxosRoot,
+        post_utxos_root: emptyUtxosRoot,
+        pre_fees_collected: preFees,
+        post_fees_collected: runningFees,
+      };
+    },
+  );
   return await buildCanonicalBlockFixture({
     transactions,
     prevHeaderHash: genesis.headerHash,
     prevUtxosRoot: genesis.utxoRoot,
-    transitionSteps: transactions.map((tx, index) => ({
-      schema_version: 1n,
-      step_index: BigInt(index),
-      event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
-      phase: "L2Transaction",
-      pre_utxos_root: index === 0 ? genesis.utxoRoot : emptyUtxosRoot,
-      post_utxos_root: emptyUtxosRoot,
-    })),
+    transitionSteps,
   });
 };
 

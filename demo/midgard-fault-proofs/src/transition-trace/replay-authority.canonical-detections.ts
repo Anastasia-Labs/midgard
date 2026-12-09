@@ -36,6 +36,7 @@ export const STRUCTURAL_TRANSITION_TRACE_FAULT_KINDS: ReadonlySet<TransitionTrac
     "duplicateTraceEvent",
     "eventToStepMismatch",
     "sourceMembershipMismatch",
+    "stepFeeFault",
   ]);
 
 export const isStructurallyInconsistent = (

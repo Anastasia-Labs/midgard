@@ -83,6 +83,7 @@ const headerEncodedSize = (header: DaPayload["block_body"]["header"]): number =>
     integerSize(header.expectedNetworkId),
     integerSize(header.minFeeA),
     integerSize(header.minFeeB),
+    integerSize(header.totalFees),
     bytesSize(header.prevHeaderHash),
     bytesSize(header.operatorVkey),
     integerSize(header.protocolVersion),
@@ -208,6 +209,7 @@ export const encodeDaPayload = (payload: DaPayload): Buffer => {
   writeInteger(writer, header.expectedNetworkId);
   writeInteger(writer, header.minFeeA);
   writeInteger(writer, header.minFeeB);
+  writeInteger(writer, header.totalFees);
   writeBytes(writer, header.prevHeaderHash);
   writeBytes(writer, header.operatorVkey);
   writeInteger(writer, header.protocolVersion);

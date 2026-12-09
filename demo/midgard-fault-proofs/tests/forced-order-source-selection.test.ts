@@ -166,6 +166,8 @@ const fixture = async (
       phase: "ForcedTransaction",
       pre_utxos_root: "33".repeat(32),
       post_utxos_root: "33".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     return {
       fingerprint: eventKeyFingerprint(eventKey),

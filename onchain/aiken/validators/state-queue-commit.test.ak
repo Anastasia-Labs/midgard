@@ -214,6 +214,7 @@ fn block_header(
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash,
     operator_vkey: block_operator,
     protocol_version: protocol_version_v1,
@@ -1112,6 +1113,7 @@ test state_queue_commit_accepts_header_ints_at_the_largest_bounded_value() {
           ..header,
           min_fee_a: largest_bounded_header_int,
           min_fee_b: largest_bounded_header_int,
+          total_fees: 0,
         }
       },
     ),
@@ -1371,6 +1373,111 @@ test state_queue_init_rejects_root_reference_script() fail {
       fn(output) {
         Output { ..output, reference_script: Some(probe_reference_script) }
       },
+    ),
+  )
+}
+
+// ## Header total_fees commit invariants
+
+fn l2_block_header_with_fees(total_fees: Int) -> HeaderV1 {
+  let confirmed = confirmed_state()
+  HeaderV1 {
+    ..block_header(
+      operator,
+      confirmed.header_hash,
+      confirmed.utxo_root,
+      new_utxo_root,
+      confirmed.end_time,
+      2_000,
+    ),
+    deposits_root: env.empty_merkle_tree_root,
+    deposit_count: 0,
+    transactions_root: one_deposit_root,
+    l2_transaction_count: 1,
+    total_fees,
+  }
+}
+
+test state_queue_commit_accepts_l2_block_with_positive_total_fees() {
+  commit_is_accepted(
+    commit_transaction(root_output(None), l2_block_header_with_fees(500_000)),
+  )
+}
+
+test state_queue_commit_accepts_forced_only_block_with_positive_total_fees() {
+  let confirmed = confirmed_state()
+  let forced_header = HeaderV1 {
+    ..block_header(
+      operator,
+      confirmed.header_hash,
+      confirmed.utxo_root,
+      new_utxo_root,
+      confirmed.end_time,
+      2_000,
+    ),
+    deposits_root: env.empty_merkle_tree_root,
+    deposit_count: 0,
+    forced_transactions_root: one_deposit_root,
+    forced_transaction_count: 1,
+    total_fees: 250_000,
+  }
+  commit_is_accepted(commit_transaction(root_output(None), forced_header))
+}
+
+test state_queue_commit_accepts_total_fees_below_width_bound() {
+  commit_is_accepted(
+    commit_transaction(
+      root_output(None),
+      l2_block_header_with_fees(
+        state_queue_validator.commit_header_int_exclusive_bound_v1 - 1,
+      ),
+    ),
+  )
+}
+
+test state_queue_commit_rejects_positive_total_fees_on_deposit_only_block() fail {
+  let confirmed = confirmed_state()
+  let bad_header = HeaderV1 {
+    ..block_header(
+      operator,
+      confirmed.header_hash,
+      confirmed.utxo_root,
+      new_utxo_root,
+      confirmed.end_time,
+      2_000,
+    ),
+    total_fees: 1,
+  }
+  validates_commit(commit_transaction(root_output(None), bad_header))
+}
+
+test state_queue_commit_rejects_positive_total_fees_on_withdrawal_only_block() fail {
+  let confirmed = confirmed_state()
+  let bad_header = HeaderV1 {
+    ..block_header(
+      operator,
+      confirmed.header_hash,
+      confirmed.utxo_root,
+      new_utxo_root,
+      confirmed.end_time,
+      2_000,
+    ),
+    deposits_root: env.empty_merkle_tree_root,
+    deposit_count: 0,
+    withdrawals_root: one_deposit_root,
+    withdrawal_count: 1,
+    total_fees: 1,
+  }
+  validates_commit(commit_transaction(root_output(None), bad_header))
+}
+
+test state_queue_commit_rejects_total_fees_at_width_bound() fail {
+  validates_commit(
+    commit_transaction(
+      root_output(None),
+      l2_block_header_with_fees(
+        state_queue_validator.commit_header_int_exclusive_bound_v1,
+      ),
     ),
   )
 }

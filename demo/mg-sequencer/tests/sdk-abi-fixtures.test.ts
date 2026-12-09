@@ -84,6 +84,7 @@ describe("SDK canonical ABI fixtures", () => {
       "confirmed_state_input_outref",
       "confirmed_state_output_index",
       "mmr_append_witness",
+      "fee_credit",
     ]);
     expect(
       blueprintAbi
@@ -201,6 +202,17 @@ describe("SDK canonical ABI fixtures", () => {
         .ref("midgard/reserve/ObserverRedeemer")
         .constructorTitled("ConsolidateReserve").fieldTitles,
     ).toEqual(["hub_ref_input_index", "reserve_output_indices"]);
+    expect(
+      blueprintAbi
+        .ref("midgard/reserve/ObserverRedeemer")
+        .constructorTitled("ClaimL2Fees").fieldTitles,
+    ).toEqual([
+      "hub_ref_input_index",
+      "fee_account_input_index",
+      "fee_account_redeemer_index",
+      "authorized_fee_lovelace",
+      "reserve_output_indices",
+    ]);
   });
 
   it("matches transition trace golden ABI fixture files", () => {
@@ -285,6 +297,8 @@ describe("SDK canonical ABI fixtures", () => {
       tx_order_addr: address,
       reserve_addr: address,
       reserve_observer: h28,
+      fee_accounts: h28,
+      fee_accounts_addr: address,
     };
     expect(Object.keys(roundTrip(hubOracleDatum, SDK.HubOracleDatum))).toEqual([
       "registered_operators",
@@ -309,6 +323,8 @@ describe("SDK canonical ABI fixtures", () => {
       "tx_order_addr",
       "reserve_addr",
       "reserve_observer",
+      "fee_accounts",
+      "fee_accounts_addr",
     ]);
 
     expectRoundTrip(
@@ -346,6 +362,7 @@ describe("SDK canonical ABI fixtures", () => {
               carry_peaks: [h32],
               tail_bag: SDK.MMR_EMPTY_ROOT,
             },
+            fee_credit: null,
           },
         },
         SDKStateQueue.StateQueueRedeemer,
@@ -490,6 +507,7 @@ describe("SDK canonical ABI fixtures", () => {
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
+        totalFees: 0n,
         prevHeaderHash: h28,
         operatorVkey: h28,
         protocolVersion: 1n,
@@ -519,6 +537,8 @@ describe("SDK canonical ABI fixtures", () => {
           phase,
           pre_utxos_root: h32,
           post_utxos_root: "44".repeat(32),
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         SDK.TransitionStep,
       );
@@ -530,6 +550,8 @@ describe("SDK canonical ABI fixtures", () => {
       phase: "Withdrawal",
       pre_utxos_root: h32,
       post_utxos_root: "44".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const traceProof: SDK.IndexedTraceProof = {
       domain: SDK.ROOT_DOMAINS.transitionTrace,
@@ -558,6 +580,7 @@ describe("SDK canonical ABI fixtures", () => {
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
+      totalFees: 0n,
       prevHeaderHash: h28,
       operatorVkey: h28,
       protocolVersion: 1n,
@@ -681,6 +704,7 @@ describe("SDK canonical ABI fixtures", () => {
       },
       minFeeA: { ...headerFixture, minFeeA: headerFixture.minFeeA + 1n },
       minFeeB: { ...headerFixture, minFeeB: headerFixture.minFeeB + 1n },
+      totalFees: { ...headerFixture, totalFees: headerFixture.totalFees + 1n },
       prevHeaderHash: {
         ...headerFixture,
         prevHeaderHash: differentDigest28,

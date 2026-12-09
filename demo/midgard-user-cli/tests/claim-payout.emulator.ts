@@ -167,6 +167,8 @@ export const bootstrapClaimEmulator = async (options?: {
       addressDataFromBech32(reserve.spendingScriptAddress),
     ),
     reserve_observer: reserve.withdrawalScriptHash,
+    fee_accounts: hubPolicy,
+    fee_accounts_addr: hubAddressData,
   };
 
   // Mint Hub Oracle + fund initial reserve UTxOs

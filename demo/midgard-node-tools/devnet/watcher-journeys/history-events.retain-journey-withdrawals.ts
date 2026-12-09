@@ -263,6 +263,8 @@ export const retainJourneyWithdrawals = async (
           phase: "Withdrawal",
           pre_utxos_root: preRoot,
           post_utxos_root: base.header.utxosRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         SDK.TransitionStep,
       ),

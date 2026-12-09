@@ -10,7 +10,29 @@ import {
   integerConfig,
   nonNegativeSafeIntegerConfig,
   positiveSafeIntegerConfig,
+  stringConfig,
 } from "./config.parse.js";
+
+/** Default operator L2 fee claim threshold (50 ADA). */
+export const DEFAULT_FEE_CLAIM_THRESHOLD_LOVELACE = 50_000_000n;
+
+/** Default cadence for checking accrued L2 fees to claim (60 s). */
+export const DEFAULT_L2_FEE_CLAIM_INTERVAL_MS = 60_000;
+
+const feeClaimThresholdConfig = stringConfig(
+  "FEE_CLAIM_THRESHOLD_LOVELACE",
+  DEFAULT_FEE_CLAIM_THRESHOLD_LOVELACE.toString(),
+).pipe(
+  Config.mapAttempt((value) => {
+    const parsed = BigInt(value.trim());
+    if (parsed <= 0n) {
+      throw new Error(
+        "FEE_CLAIM_THRESHOLD_LOVELACE must be a positive integer",
+      );
+    }
+    return parsed;
+  }),
+);
 
 /** Production default time ceiling between non-empty block commits (15 min). */
 export const PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS = 900_000;
@@ -60,6 +82,11 @@ export const commitConfig = Config.all({
     180_000,
   ),
   WAIT_BETWEEN_MERGE_TXS: integerConfig("WAIT_BETWEEN_MERGE_TXS", 10000),
+  FEE_CLAIM_THRESHOLD_LOVELACE: feeClaimThresholdConfig,
+  L2_FEE_CLAIM_INTERVAL_MS: positiveSafeIntegerConfig(
+    "L2_FEE_CLAIM_INTERVAL_MS",
+    DEFAULT_L2_FEE_CLAIM_INTERVAL_MS,
+  ),
   OPERATOR_WATCHDOG_ENABLED: Config.boolean("OPERATOR_WATCHDOG_ENABLED").pipe(
     Config.withDefault(true),
   ),

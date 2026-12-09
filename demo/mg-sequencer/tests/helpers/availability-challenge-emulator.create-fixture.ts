@@ -202,6 +202,7 @@ export const createFixture = async (
     expectedNetworkId: 0n,
     minFeeA: 44n,
     minFeeB: 155381n,
+    totalFees: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     operatorVkey: responderKey,
     protocolVersion: 1n,

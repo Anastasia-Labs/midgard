@@ -57,6 +57,8 @@ export const parseCanonicalL2TransitionStep = (
       readonly schemaVersion: bigint;
       readonly eventKey: string;
       readonly phase: SDK.TransitionPhase;
+      readonly preFeesCollected: bigint;
+      readonly postFeesCollected: bigint;
     }
   | undefined => {
   const key = parseCanonicalInteger(Buffer.from(keyHex, "hex"));
@@ -91,6 +93,18 @@ export const parseCanonicalL2TransitionStep = (
     const postRoot = readCborBytes(bytes, offset, "transition post root");
     if (postRoot.value.length !== 32) return undefined;
     offset = postRoot.nextOffset;
+    const preFees = readCborInteger(
+      bytes,
+      offset,
+      "transition pre_fees_collected",
+    );
+    offset = preFees.nextOffset;
+    const postFees = readCborInteger(
+      bytes,
+      offset,
+      "transition post_fees_collected",
+    );
+    offset = postFees.nextOffset;
     if (bytes[offset] !== 0xff || offset + 1 !== bytes.length) {
       return undefined;
     }
@@ -100,6 +114,8 @@ export const parseCanonicalL2TransitionStep = (
       schemaVersion: schema.value,
       eventKey,
       phase: "L2Transaction",
+      preFeesCollected: preFees.value,
+      postFeesCollected: postFees.value,
     };
   } catch {
     return undefined;

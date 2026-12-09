@@ -115,6 +115,7 @@ export const buildTransitionTraceResult = ({
     };
     const transitionTraceMembers: RetainedTransitionTraceMember[] = [];
     let runningUtxosRoot = yield* ledgerMpf.rootHex();
+    let runningFees = 0n;
     let retainedUpperNodes = 0;
     if (hydrationConfig.mode === "chunked_arena") {
       const primed = yield* ledgerMpf.primeBlockPathArena(
@@ -189,6 +190,7 @@ export const buildTransitionTraceResult = ({
       }
       for (const { index, sourceEvent } of eventChunk) {
         const preUtxosRoot = runningUtxosRoot;
+        const preFees = runningFees;
         const eventKeyDescription = eventKeyCbors[index]!.toString("hex");
         if (ledgerMpf.usesStrictOverlayMutations()) {
           const postUtxosRoot = yield* ledgerMpf
@@ -215,6 +217,7 @@ export const buildTransitionTraceResult = ({
           const postUtxosRoot = yield* ledgerMpf.rootHex();
           runningUtxosRoot = postUtxosRoot;
         }
+        runningFees = preFees + sourceEvent.fee;
         const value: SDK.TransitionStep = {
           schema_version: BigInt(MIDGARD_TRANSITION_STEP_SCHEMA_VERSION),
           step_index: BigInt(index),
@@ -222,6 +225,8 @@ export const buildTransitionTraceResult = ({
           phase: sourceEvent.phase,
           pre_utxos_root: preUtxosRoot,
           post_utxos_root: runningUtxosRoot,
+          pre_fees_collected: preFees,
+          post_fees_collected: runningFees,
         };
         const member: RetainedTransitionTraceMember = {
           stepIndex: value.step_index,
@@ -298,6 +303,7 @@ export const buildTransitionTraceResult = ({
       depositCount,
       totalEventCount,
       transitionStepCount: transitionTraceMembers.length,
+      totalFees: runningFees,
       pathHydration,
     };
   });

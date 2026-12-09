@@ -22,6 +22,7 @@ import {
   CorrectionLockDatum,
   type CorrectionLockUTxO,
 } from "./correction-lock.js";
+import type { MergeFeeCreditPlan } from "./fee-accounts.js";
 import {
   castConfirmedStateToData,
   type ConfirmedState,
@@ -51,6 +52,7 @@ import {
   encodeStateQueueLinkedListMutationSpendRedeemer,
   requireUniqueContextOutputIndex,
 } from "./state-queue-transactions.commit-layout-fields.js";
+import { prepareMergeFeeCreditProgram } from "./state-queue-transactions.merge-fee-credit.js";
 import { completeOptionsWithLocalEval } from "./tx-completion.js";
 import {
   requireOwnMintPurpose,
@@ -61,6 +63,8 @@ import { outputDatumCborMatches } from "./tx-output-utils.js";
 export type StateQueueMergeReferenceScripts = {
   readonly stateQueueSpending?: UTxO;
   readonly stateQueueMinting?: UTxO;
+  readonly feeAccountsSpending?: UTxO;
+  readonly feeAccountsMinting?: UTxO;
 };
 
 export type MergeToConfirmedStateParams = {
@@ -80,6 +84,11 @@ export type MergeToConfirmedStateParams = {
    * `forcedTransactionsRoot`; must be `null` or omitted otherwise.
    */
   readonly mmrAppendWitness?: MmrAppendWitness | null;
+  /**
+   * Required when `blockHeader.totalFees > 0n`; must be `null` or omitted
+   * when `blockHeader.totalFees === 0n`.
+   */
+  readonly feeCredit?: MergeFeeCreditPlan | null;
   /**
    * Whether the committing block producer (`header.operatorVkey`) signs this
    * merge tx (allowing merge right at `block_time + block_maturity_duration_v1`
@@ -130,6 +139,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
   stateQueueMergeYieldRefInput,
   referenceScripts,
   mmrAppendWitness = null,
+  feeCredit = null,
   producerSigns,
 }: MergeToConfirmedStateParams): Effect.Effect<
   MergeToConfirmedStateResult,
@@ -279,6 +289,17 @@ export const buildMergeToConfirmedStateTxProgram = ({
         Effect.catchAll(() => Effect.succeed(false)),
       ));
 
+    const feeCreditWiring = yield* prepareMergeFeeCreditProgram({
+      lucid,
+      contracts,
+      stateQueuePolicyId: fetchConfig.stateQueuePolicyId,
+      operatorVkey: blockHeader.operatorVkey,
+      totalFees: blockHeader.totalFees,
+      feeCredit,
+      feeAccountsSpendingRefScript: referenceScripts?.feeAccountsSpending,
+      feeAccountsMintingRefScript: referenceScripts?.feeAccountsMinting,
+    });
+
     const confirmedStateUnit = toUnit(
       fetchConfig.stateQueuePolicyId,
       confirmedUTxO.assetName,
@@ -298,6 +319,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       ...(referenceScripts?.stateQueueMinting === undefined
         ? []
         : [referenceScripts.stateQueueMinting]),
+      ...feeCreditWiring.referenceScripts,
     ];
 
     const stateQueueMergeRedeemer = ((ctx) => {
@@ -332,6 +354,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
               mmrAppendWitness === null
                 ? null
                 : toMmrAppendWitnessData(mmrAppendWitness),
+            fee_credit: feeCreditWiring.resolveApproach(ctx),
           },
         },
         StateQueueRedeemer,
@@ -360,6 +383,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
         0n,
         encodeStateQueueYieldRedeemer(),
       );
+    tx = feeCreditWiring.applyToTx(tx);
     if (walletIsProducer) {
       tx = tx.addSignerKey(blockHeader.operatorVkey);
     }

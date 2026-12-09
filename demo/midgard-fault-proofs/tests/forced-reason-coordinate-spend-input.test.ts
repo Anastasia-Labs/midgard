@@ -234,6 +234,8 @@ const setupScenario = async (inputIndex: bigint) => {
     phase: "ForcedTransaction",
     pre_utxos_root: ledger.root,
     post_utxos_root: ledger.root,
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const transitionMembership = await membership(
     SDK.ROOT_DOMAINS.transitionTrace,

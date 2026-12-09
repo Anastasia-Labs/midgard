@@ -85,7 +85,8 @@ datum/redeemer intent.
 | `hub_oracle`                              | Mints the singleton hub NFT that anchors protocol-wide parameters (policy IDs, addresses).  | [Consensus](/docs/onchain/consensus-validators)            |
 | `state_queue`                             | Linked-list queue of committed block headers and singleton `ConfirmedState` bagged MMR root. | [Consensus](/docs/onchain/consensus-validators)            |
 | `scheduler`                               | Tracks the active operator's shift and enforces operator rotation.                          | [Consensus](/docs/onchain/consensus-validators)            |
-| `reserve`                                 | Withdraw-zero protocol reserve validator funding direct 1-tx withdrawals and compaction.    | [Consensus](/docs/onchain/consensus-validators)            |
+| `reserve`                                 | Withdraw-zero protocol reserve validator funding direct 1-tx withdrawals, compaction, and operator L2 fee sweeps. | [Consensus](/docs/onchain/consensus-validators)            |
+| `fee_accounts`                            | Ascending linked list of per-operator accrued L2 fee balances credited on merge and swept via `reserve.ClaimL2Fees`. | [Consensus](/docs/onchain/consensus-validators)            |
 | `operator_directory/registered_operators` | Linked list of registered (bonded) operators.                                               | [Operator directory](/docs/onchain/operator-directory)     |
 | `operator_directory/active_operators`     | Linked list of currently active operators.                                                  | [Operator directory](/docs/onchain/operator-directory)     |
 | `operator_directory/retired_operators`    | Linked list of retired operators awaiting bond recovery.                                    | [Operator directory](/docs/onchain/operator-directory)     |

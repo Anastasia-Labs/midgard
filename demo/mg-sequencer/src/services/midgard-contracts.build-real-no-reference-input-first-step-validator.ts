@@ -9,6 +9,24 @@ import { Effect } from "effect";
 import { loadRealBlueprint } from "./midgard-contracts.load-reference-script-auth-validator.js";
 
 /**
+ * Builds only the real state-queue minting policy so `fee_accounts.mint` can
+ * derive its policy ID before `state_queue_yields.merge` is instantiated.
+ */
+export const buildRealStateQueueMintPolicy = (
+  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "correctionLock">,
+  referenceScriptAuthPolicyId: string,
+): Effect.Effect<SDK.MintingValidator, Error> =>
+  Effect.gen(function* () {
+    const blueprint = yield* loadRealBlueprint();
+    return yield* SDK.buildStateQueueMintPolicy({
+      blueprint,
+      hubOraclePolicyId: contracts.hubOracle.policyId,
+      correctionLockScriptHash: contracts.correctionLock.spendingScriptHash,
+      referenceScriptAuthPolicyId,
+    });
+  });
+
+/**
  * Builds the real state-queue authenticated validator.
  */
 export const buildRealStateQueueValidator = (
@@ -26,6 +44,7 @@ export const buildRealStateQueueValidator = (
   referenceScriptAuthPolicyId: string,
   l1SlotConfig: L1SlotConfig,
   availabilityChallengePolicyId: string | null,
+  feeAccountsPolicyId: string,
 ): Effect.Effect<SDK.StateQueueValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -41,6 +60,7 @@ export const buildRealStateQueueValidator = (
       daVerifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId,
+      feeAccountsPolicyId,
       l1SlotConfig,
     });
   });
@@ -204,5 +224,35 @@ export const buildRealReserveValidator = (
         SDKDeployment.buildReserveValidator(blueprint, network, contracts),
       catch: (cause) =>
         new Error("Failed to build ReserveValidator", { cause }),
+    });
+  });
+
+export const buildRealFeeAccountsMintPolicy = (contracts: {
+  readonly hubOracle: { readonly policyId: string };
+  readonly stateQueue: { readonly policyId: string };
+}): Effect.Effect<SDK.MintingValidator, Error> =>
+  Effect.gen(function* () {
+    const blueprint = yield* loadRealBlueprint();
+    return yield* Effect.try({
+      try: () => SDKDeployment.buildFeeAccountsMintPolicy(blueprint, contracts),
+      catch: (cause) =>
+        new Error("Failed to build FeeAccountsMintPolicy", { cause }),
+    });
+  });
+
+export const buildRealFeeAccountsValidator = (
+  network: Network,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    "hubOracle" | "stateQueue" | "reserve"
+  >,
+): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
+  Effect.gen(function* () {
+    const blueprint = yield* loadRealBlueprint();
+    return yield* Effect.try({
+      try: () =>
+        SDKDeployment.buildFeeAccountsValidator(blueprint, network, contracts),
+      catch: (cause) =>
+        new Error("Failed to build FeeAccountsValidator", { cause }),
     });
   });

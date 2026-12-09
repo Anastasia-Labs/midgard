@@ -3,12 +3,14 @@ import { Effect, pipe } from "effect";
 
 import {
   failCli,
+  parseL1AddressOption,
   provideOperatorTxServices,
   runCliEffect,
   tapJson,
 } from "./commands/cli-runtime.js";
 import * as Services from "./services/index.js";
 import { type IntentJournal } from "./services/intent-journal.js";
+import * as FeeAccounts from "./transactions/fee-accounts/claim-l2-fees.js";
 import * as OperatorCommands from "./transactions/operators/commands.js";
 import * as RegisterActiveOperator from "./transactions/register-active-operator.js";
 
@@ -201,6 +203,54 @@ export const registerOperatorCommands = (program: Command): void => {
         OperatorCommands.slashDuplicateOperatorCommand({
           operatorKeyHash: options.operatorKeyHash,
         }),
+      );
+    });
+
+  program
+    .command("claim-l2-fees")
+    .description(
+      "Sweep 100% of this operator's accrued L2 transaction fees from the L1 reserve",
+    )
+    .option(
+      "--payout-address <bech32>",
+      "Optional recipient address for the claimed L2 fee ADA (defaults to operator change)",
+    )
+    .action(async (options: { payoutAddress?: string }) => {
+      runOperatorCommand(
+        "claim-l2-fees",
+        Effect.gen(function* () {
+          const nodeConfig = yield* Services.NodeConfig;
+          const payoutAddress =
+            options.payoutAddress === undefined
+              ? undefined
+              : yield* Effect.try({
+                  try: () =>
+                    parseL1AddressOption(
+                      options.payoutAddress,
+                      "--payout-address",
+                      nodeConfig.NETWORK,
+                    ),
+                  catch: (cause) =>
+                    cause instanceof Error
+                      ? cause
+                      : new Error(`Invalid --payout-address: ${String(cause)}`),
+                });
+          return yield* FeeAccounts.claimOwnL2FeesProgram(
+            payoutAddress === undefined ? {} : { payoutAddress },
+          );
+        }),
+      );
+    });
+
+  program
+    .command("close-fee-account")
+    .description(
+      "Burn this operator's zero-balance L2 fee account node and reclaim its min-ADA",
+    )
+    .action(async () => {
+      runOperatorCommand(
+        "close-fee-account",
+        FeeAccounts.closeOwnEmptyFeeAccountProgram(),
       );
     });
 };

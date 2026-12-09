@@ -140,6 +140,7 @@ export const classifyForcedTransactions = ({
       let ledgerMutationSteps: readonly ValidationMachineLedgerMutationStep[] =
         [];
       let rejectionCode: RejectCode | null = null;
+      let fee = 0n;
       if (phaseA.rejected.length > 0) {
         rejectionCode = phaseA.rejected[0]!.code;
         verdict = yield* forcedRejectionVerdict(phaseA.rejected[0]!);
@@ -205,6 +206,7 @@ export const classifyForcedTransactions = ({
           }
         } else {
           verdict = "ForcedTxValid";
+          fee = acceptedCandidate.ledgerTx.fee;
           if (includeMutationTrace) {
             ledgerWitnessEntries = yield* acceptedTransactionLedgerWitnesses(
               preState,
@@ -279,6 +281,7 @@ export const classifyForcedTransactions = ({
         rejectionCode,
         rejectionReason:
           verdict === "ForcedTxValid" ? null : verdict.ForcedTxInvalid.reason,
+        fee,
       });
     }
     return classified;

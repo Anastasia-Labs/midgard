@@ -34,6 +34,7 @@ const makeRealDaPayloadEnvelope = async () => {
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     operatorVkey: "ab".repeat(28),
     protocolVersion: 1n,

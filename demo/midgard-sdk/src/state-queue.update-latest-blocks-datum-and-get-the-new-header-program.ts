@@ -59,7 +59,7 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderProgram = (
   endTime: POSIXTime,
   validationContext: Pick<
     Header,
-    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB"
+    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB" | "totalFees"
   >,
 ): Effect.Effect<
   { nodeDatum: LinkedListNodeView; header: Header },

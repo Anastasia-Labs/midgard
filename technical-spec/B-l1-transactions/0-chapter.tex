@@ -54,7 +54,7 @@ This transaction (\cref{fig:tx-init-midgard}):
     \footnote{For example, if the nonce utxo is spent from a native script address, then initializing a Midgard instance parametrized by that nonce utxo must satisfy the signature and timing requirements of the native script.}
     of the Midgard instance.
   \item Produces the root nodes of the initially empty registered, active, and retired operator lists.
-  \item Produces the root nodes of the initially empty state queue.
+  \item Produces the root nodes of the initially empty state queue and \code{fee\_accounts} linked list.
   \item Produces the scheduler, fraud proof catalogue, hub oracle, correction lock, and DA parameter governor singleton utxos. The current initialization builder does not create an escape-hatch singleton; that mechanism remains a target design.
   \item Registers the rewarding credentials required by the deployed withdrawal-zero helper scripts.
   \item Attaches the signatures necessary to spend the nonce utxo.
@@ -278,9 +278,10 @@ Merge the mature head block header, which must carry no proven fraud and no open
   \item References the \code{Idle} correction lock.
   \item If the header carries non-empty \code{withdrawals\_root} or \code{forced\_transactions\_root}, appends its 2-root event leaf to the bagged MMR committed in \code{ConfirmedState.mmr\_root} (incrementing \code{event\_blocks\_count} by 1); otherwise leaves \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
   \item If signed by the block producer (\code{header.operator\_vkey}), merges immediately at \code{block\_time + maturity\_duration}; otherwise (permissionless merge) merges after the five-minute \code{producer\_merge\_priority\_duration} window, with the merger keeping the burned node's released min-ADA.
+  \item If \code{header.total\_fees > 0}, credits \code{header.total\_fees} to \code{header.operator\_vkey}'s \code{fee\_accounts} node via \code{CreditFees} (existing node) or \code{CreateAndCredit} (lazy ascending insertion); otherwise requires \code{fee\_credit = None}.
 \end{enumerate}
 
-Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}) and its merge yield observer.
+Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}), its merge yield observer, and (when \code{header.total\_fees > 0}) the \code{fee\_accounts} validator.
 
 \section{User events}%
 \label{h:midgard-l1-tx-user-events}%
@@ -419,6 +420,9 @@ Permissionlessly compact fragmented reserve utxos ($1 \le M < N$) or split an ov
 \end{enumerate}
 
 Correctness is jointly enforced by \code{ConsolidateReserve} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and \code{reserve.spend} (\cref{h:reserve-spending-validator}).
+
+\paragraph{Claim operator L2 fees and close empty fee account.}
+An operator sweeps 100\% of their accrued L2 transaction fees (`accrued\_lovelace > 0`) from L1 \code{reserve\_addr} via \code{reserve\_observer / ClaimL2Fees} paired with \code{fee\_accounts.spend / ClaimFees} (operator-signed, zero minting, preserving 100\% of native tokens, resetting \code{accrued\_lovelace -> 0}), and may subsequently burn their zero-balance fee-account node NFT via \code{fee\_accounts.mint / CloseEmptyAccount} to reclaim its min-ADA.
 
 \section{Fraud proofs}%
 \label{h:midgard-l1-tx-fraud-proofs}%

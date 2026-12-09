@@ -105,6 +105,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Withdrawal" as const,
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -162,6 +164,8 @@ describe("transition-trace challenger tooling", () => {
       phase: "ForcedTransaction",
       pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       post_utxos_root: finalRoot.root,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const fixture = await buildPayloadFixture({
       utxos: [finalUtxo],
@@ -231,6 +235,8 @@ describe("transition-trace challenger tooling", () => {
         phase: "Deposit",
         pre_utxos_root: h32(2),
         post_utxos_root: h32(3),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -239,6 +245,8 @@ describe("transition-trace challenger tooling", () => {
         phase: "Deposit",
         pre_utxos_root: h32(4),
         post_utxos_root: h32(5),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ];
     await expect(
@@ -255,6 +263,8 @@ describe("transition-trace challenger tooling", () => {
       phase: "Deposit",
       pre_utxos_root: h32(6),
       post_utxos_root: h32(7),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     await expect(
       reconstruct(
@@ -278,6 +288,8 @@ describe("transition-trace challenger tooling", () => {
         phase: "Deposit",
         pre_utxos_root: h32(8),
         post_utxos_root: h32(9),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -286,6 +298,8 @@ describe("transition-trace challenger tooling", () => {
         phase: "Deposit",
         pre_utxos_root: h32(10),
         post_utxos_root: h32(11),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ];
     const reconstruction = await reconstruct(
@@ -321,6 +335,8 @@ describe("transition-trace challenger tooling", () => {
       phase: "Deposit",
       pre_utxos_root: h32(30),
       post_utxos_root: h32(31),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const fixture = await buildPayloadFixture({
       prevUtxosRoot: h32(29),
@@ -375,6 +391,8 @@ describe("transition-trace challenger tooling", () => {
                 phase: "ForcedTransaction",
                 pre_utxos_root: h32(41),
                 post_utxos_root: h32(42),
+                pre_fees_collected: 0n,
+                post_fees_collected: 0n,
               },
             ],
             eventToStep: [
@@ -458,6 +476,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "L2Transaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: h32(71),
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -546,6 +566,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "L2Transaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -619,6 +641,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -679,6 +703,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1165,6 +1191,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: finalRoot.root,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1219,6 +1247,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Deposit",
           pre_utxos_root: h32(63),
           post_utxos_root: h32(64),
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         {
           schema_version: 1n,
@@ -1227,6 +1257,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Deposit",
           pre_utxos_root: h32(65),
           post_utxos_root: h32(66),
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1333,6 +1365,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1408,6 +1442,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         {
           schema_version: 1n,
@@ -1416,6 +1452,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1521,6 +1559,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Withdrawal",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         {
           schema_version: 1n,
@@ -1529,6 +1569,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         {
           schema_version: 1n,
@@ -1537,6 +1579,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Deposit",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1612,6 +1656,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "Deposit",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1673,6 +1719,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "L2Transaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [
@@ -1708,6 +1756,8 @@ describe("transition-trace challenger tooling", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
       ],
       eventToStep: [

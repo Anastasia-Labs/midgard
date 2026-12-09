@@ -105,6 +105,8 @@ const setup = async (
     tx_order_addr: fixtureAddress,
     reserve_addr: fixtureAddress,
     reserve_observer: policy,
+    fee_accounts: policy,
+    fee_accounts_addr: fixtureAddress,
   };
   const hubUnit = toUnit(policy, fromText("MIDGARD_HUB_ORACLE"));
 

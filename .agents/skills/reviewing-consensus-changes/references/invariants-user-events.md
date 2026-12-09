@@ -14,7 +14,7 @@ Status: VERIFIED.
 
 Rule: `validators/reserve.ak` (`reserve.spend`) is a minimal withdraw-zero
 guard that delegates every spend of `reserve_addr` to `reserve.withdraw`
-(`hub.reserve_observer`), which allows only two paths:
+(`hub.reserve_observer`), which allows only three paths:
 1. `DirectWithdrawal`: requires the `withdrawal_retirement_observer` withdrawal
    script to run in the same tx, sums all datumless/scriptless `reserve_addr`
    inputs and outputs, verifies `reserve_out >= reserve_in - total_deficit`
@@ -26,6 +26,12 @@ guard that delegates every spend of `reserve_addr` to `reserve.withdraw`
    are strictly smaller), with exact value conservation (`reserve_out >=
    reserve_in`), zero minting/burning, and datumless/scriptless inputs and
    outputs.
+3. `ClaimL2Fees`: operator-signed 100% sweep of accrued L2 fees
+   (`authorized_fee_lovelace > 0`, zero minting, `out_count <= in_count`,
+   `out_ada + authorized_fee_lovelace >= in_ada`, `out_tokens >= in_tokens`),
+   bound to an authentic `fee_accounts` input spent with `ClaimFees` (which
+   verifies the operator's signature, `authorized_fee_lovelace == old_accrued > 0`,
+   and resets `accrued_lovelace -> 0`).
 
 Enforced: `validators/reserve.ak` (`spend`, `withdraw`, `publish`)
 `[aiken-test: reserve/]` and
@@ -81,8 +87,8 @@ Rule:
   reserve value returned to datumless, scriptless `reserve_addr` output(s).
 
 Enforced: `lib/midgard/event-history/retirement.ak` (`AbsorbDeposits`,
-`SettleWithdrawals`) and `validators/reserve.ak` (`DirectWithdrawal`,
-`ConsolidateReserve`).
+`SettleWithdrawals`), `validators/reserve.ak` (`DirectWithdrawal`,
+`ConsolidateReserve`, `ClaimL2Fees`), and `validators/fee-accounts.ak`.
 
 Easy to miss: without exact deficit binding and datumless/scriptless checks on
 reserve outputs, a single withdrawal could draw unbounded reserve funds or lock

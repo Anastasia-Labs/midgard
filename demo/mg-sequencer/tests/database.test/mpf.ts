@@ -188,6 +188,7 @@ export const registerMpfTests = () => {
                 expectedNetworkId: 0n,
                 minFeeA: 0n,
                 minFeeB: 0n,
+                totalFees: 0n,
                 prevHeaderHash:
                   index === 0
                     ? "00".repeat(28)

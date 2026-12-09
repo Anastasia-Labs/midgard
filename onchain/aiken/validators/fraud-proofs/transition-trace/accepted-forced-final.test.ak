@@ -184,6 +184,8 @@ fn fault_proof(post_root: ByteArray) -> proof.TransitionFaultProof {
     phase: ledger_state.ForcedTransaction,
     pre_utxos_root: pre_root,
     post_utxos_root: post_root,
+    pre_fees_collected: 0,
+    post_fees_collected: 0,
   }
   let trace_proof = one_leaf_membership(
     transition_trace.TransitionTraceRootDomain,
@@ -235,6 +237,7 @@ fn fault_proof(post_root: ByteArray) -> proof.TransitionFaultProof {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     operator_vkey: #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     protocol_version: ledger_state.protocol_version_v1,

@@ -53,6 +53,7 @@ const emptyBlock = async () => {
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: h28(90),
     operatorVkey: h28(91),
     protocolVersion: 1n,

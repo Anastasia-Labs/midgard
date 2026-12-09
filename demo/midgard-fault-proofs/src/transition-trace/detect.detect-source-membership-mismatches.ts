@@ -32,13 +32,21 @@ export const detectTraceLinkFaults = async (
   for (let index = 0; index < steps.length - 1; index += 1) {
     const lower = steps[index]!;
     const upper = steps[index + 1]!;
-    if (lower.post_utxos_root !== upper.pre_utxos_root) {
+    if (
+      lower.post_utxos_root !== upper.pre_utxos_root ||
+      lower.post_fees_collected !== upper.pre_fees_collected
+    ) {
+      const rootMismatch = lower.post_utxos_root !== upper.pre_utxos_root;
       detections.push(
         detection({
           reconstruction,
           kind: "traceLink",
-          invariant: "adjacent_trace_roots",
-          diagnostic: `Trace step ${lower.step_index.toString()} post_utxos_root ${lower.post_utxos_root} does not equal step ${upper.step_index.toString()} pre_utxos_root ${upper.pre_utxos_root}.`,
+          invariant: rootMismatch
+            ? "adjacent_trace_roots"
+            : "adjacent_trace_fees",
+          diagnostic: rootMismatch
+            ? `Trace step ${lower.step_index.toString()} post_utxos_root ${lower.post_utxos_root} does not equal step ${upper.step_index.toString()} pre_utxos_root ${upper.pre_utxos_root}.`
+            : `Trace step ${lower.step_index.toString()} post_fees_collected ${lower.post_fees_collected.toString()} does not equal step ${upper.step_index.toString()} pre_fees_collected ${upper.pre_fees_collected.toString()}.`,
           fault: await buildTraceLinkFault({
             reconstruction,
             lowerStepIndex: lower.step_index,
@@ -222,7 +230,8 @@ export const detectInvalidNoOpTransitions = async (
     if (
       source.phase === "Withdrawal" &&
       source.entry.value.validity !== "WithdrawalIsValid" &&
-      step.pre_utxos_root !== step.post_utxos_root
+      (step.pre_utxos_root !== step.post_utxos_root ||
+        step.pre_fees_collected !== step.post_fees_collected)
     ) {
       const witness = await buildInvalidWithdrawalNoOpWitness({
         reconstruction,
@@ -233,7 +242,10 @@ export const detectInvalidNoOpTransitions = async (
           reconstruction,
           kind: "invalidOneStepTransition",
           invariant: "invalid_withdrawal_is_no_op",
-          diagnostic: `Invalid withdrawal trace step ${step.step_index.toString()} changes UTxO root from ${step.pre_utxos_root} to ${step.post_utxos_root}.`,
+          diagnostic:
+            step.pre_utxos_root !== step.post_utxos_root
+              ? `Invalid withdrawal trace step ${step.step_index.toString()} changes UTxO root from ${step.pre_utxos_root} to ${step.post_utxos_root}.`
+              : `Invalid withdrawal trace step ${step.step_index.toString()} changes fees_collected from ${step.pre_fees_collected.toString()} to ${step.post_fees_collected.toString()}.`,
           fault: SDK.invalidOneStepTransitionFault(witness),
         }),
       );
@@ -241,7 +253,8 @@ export const detectInvalidNoOpTransitions = async (
     if (
       source.phase === "ForcedTransaction" &&
       source.entry.value.verdict !== "ForcedTxValid" &&
-      step.pre_utxos_root !== step.post_utxos_root
+      (step.pre_utxos_root !== step.post_utxos_root ||
+        step.pre_fees_collected !== step.post_fees_collected)
     ) {
       const witness = await buildInvalidForcedTransactionNoOpWitness({
         reconstruction,
@@ -252,7 +265,10 @@ export const detectInvalidNoOpTransitions = async (
           reconstruction,
           kind: "invalidOneStepTransition",
           invariant: "invalid_forced_transaction_is_no_op",
-          diagnostic: `Invalid forced transaction trace step ${step.step_index.toString()} changes UTxO root from ${step.pre_utxos_root} to ${step.post_utxos_root}.`,
+          diagnostic:
+            step.pre_utxos_root !== step.post_utxos_root
+              ? `Invalid forced transaction trace step ${step.step_index.toString()} changes UTxO root from ${step.pre_utxos_root} to ${step.post_utxos_root}.`
+              : `Invalid forced transaction trace step ${step.step_index.toString()} changes fees_collected from ${step.pre_fees_collected.toString()} to ${step.post_fees_collected.toString()}.`,
           fault: SDK.invalidOneStepTransitionFault(witness),
         }),
       );

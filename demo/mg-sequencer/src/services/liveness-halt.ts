@@ -58,6 +58,11 @@ export const WATCHDOG_HALT_SOURCES: readonly HaltSource[] = [
   HaltSource.instanceLock,
 ];
 
+/** The L2 fee-claim fiber (allowed even after operator retirement). */
+export const L2_FEE_CLAIM_HALT_SOURCES: readonly HaltSource[] = [
+  HaltSource.instanceLock,
+];
+
 /**
  * The fibers each halt holds, by their name in the node's fiber roster
  * (`nodeFibers`). Confirmation and state-queue correction are never held:
@@ -68,6 +73,7 @@ export const FIBER_HALT_SOURCES = {
   blockCommitment: COMMIT_HALT_SOURCES,
   merge: MERGE_HALT_SOURCES,
   operatorWatchdog: WATCHDOG_HALT_SOURCES,
+  l2FeeClaim: L2_FEE_CLAIM_HALT_SOURCES,
 } as const satisfies Record<string, readonly HaltSource[]>;
 
 export type HeldFiber = keyof typeof FIBER_HALT_SOURCES;

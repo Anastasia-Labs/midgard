@@ -137,6 +137,8 @@ export const forcedAndL2Block = async () => {
     event_key: SDK.EventKey,
     phase: "ForcedTransaction" | "L2Transaction",
     post_utxos_root: string,
+    pre_fees_collected = 0n,
+    post_fees_collected = 0n,
   ): SDKDa.DaPayloadEntry => [
     encodeTransitionIntegerCbor(index).toString("hex"),
     encodeTransitionStepCbor({
@@ -146,6 +148,8 @@ export const forcedAndL2Block = async () => {
       phase,
       pre_utxos_root: prior,
       post_utxos_root,
+      pre_fees_collected,
+      post_fees_collected,
     }).toString("hex"),
   ];
   const forcedEvent: SDK.EventKey = {
@@ -171,8 +175,15 @@ export const forcedAndL2Block = async () => {
       forced_transactions: forced.forced_transactions,
       forced_transaction_preimages: forced.forced_transaction_preimages,
       transition_trace: [
-        step(0n, forcedEvent, "ForcedTransaction", prior),
-        step(1n, l2Event, "L2Transaction", normal.header.utxosRoot),
+        step(0n, forcedEvent, "ForcedTransaction", prior, 0n, 0n),
+        step(
+          1n,
+          l2Event,
+          "L2Transaction",
+          normal.header.utxosRoot,
+          0n,
+          normal.header.totalFees,
+        ),
       ],
       event_to_step: [
         ...forced.event_to_step,
@@ -337,6 +348,8 @@ export const depositBlock = async (entry: {
             phase: "Deposit",
             pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
             post_utxos_root: root,
+            pre_fees_collected: 0n,
+            post_fees_collected: 0n,
           }).toString("hex"),
         ],
       ],

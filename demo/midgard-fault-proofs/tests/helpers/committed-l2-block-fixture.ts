@@ -29,17 +29,25 @@ export const committedL2BlockFixture = async ({
 }) => {
   if (txs.length === 0 || steps.length !== txs.length)
     throw new Error("each transaction of the block commits one step");
-  const base = await buildCanonicalBlockFixture({
-    transactions: txs,
-    prevUtxosRoot: steps[0]!.pre,
-    transitionSteps: txs.map((tx, index) => ({
+  let runningFees = 0n;
+  const transitionSteps: SDK.TransitionStep[] = txs.map((tx, index) => {
+    const preFees = runningFees;
+    runningFees += tx.fee ?? 0n;
+    return {
       schema_version: 1n,
       step_index: BigInt(index),
       event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
       phase: "L2Transaction",
       pre_utxos_root: steps[index]!.pre,
       post_utxos_root: steps[index]!.post,
-    })),
+      pre_fees_collected: preFees,
+      post_fees_collected: runningFees,
+    };
+  });
+  const base = await buildCanonicalBlockFixture({
+    transactions: txs,
+    prevUtxosRoot: steps[0]!.pre,
+    transitionSteps,
   });
   const header: SDK.Header = { ...base.header, utxosRoot: steps.at(-1)!.post };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(

@@ -9,7 +9,7 @@ import {
 } from "@al-ft/midgard-core/assets";
 import type { Assets, UTxO } from "@lucid-evolution/lucid";
 
-import * as SDK from "./primitives.js";
+import { type Value } from "../common.js";
 
 export {
   addAssets,
@@ -33,7 +33,7 @@ const compareHexBytes = (left: string, right: string): number => {
   return a.length - b.length;
 };
 
-export const assetsToValue = (assets: Assets): SDK.Value => {
+export const assetsToValue = (assets: Assets): Value => {
   const grouped = new Map<string, Map<string, bigint>>();
   for (const [unit, quantity] of Object.entries(normalizeAssets(assets))) {
     const { policyId, assetName } = assetUnitParts(unit);
@@ -53,7 +53,7 @@ export const assetsToValue = (assets: Assets): SDK.Value => {
   return sortedOuter;
 };
 
-export const valueToAssets = (value: SDK.Value): Assets => {
+export const valueToAssets = (value: Value): Assets => {
   const assets: Record<string, bigint> = {};
   for (const [policyId, inner] of value.entries()) {
     for (const [assetName, quantity] of inner.entries()) {

@@ -4,10 +4,10 @@
   "name": "Header",
   "constructor": {
     "tag": 0,
-    "arity": 25
+    "arity": 26
   },
   "kind": "Plutus V3 constructor ABI",
-  "wireRepresentation": "constructor tag 0 with 25 ordered fields in the canonical HeaderV1 Data encoding",
+  "wireRepresentation": "constructor tag 0 with 26 ordered fields in the canonical HeaderV1 Data encoding",
   "versionPolicy": "protocol_version is the final field and is exactly 1 for the V1 protocol",
   "exactFields": [
     "prev_utxos_root",
@@ -32,13 +32,14 @@
     "expected_network_id",
     "min_fee_a",
     "min_fee_b",
+    "total_fees",
     "prev_header_hash",
     "operator_vkey",
     "protocol_version"
   ],
   "constructorTags": [0],
-  "constructorArity": 25,
-  "arrayArityNotApplicable": "HeaderV1 is a constructor; its 25 fields are ordered constructor fields, not an array payload.",
+  "constructorArity": 26,
+  "arrayArityNotApplicable": "HeaderV1 is a constructor; its 26 fields are ordered constructor fields, not an array payload.",
   "blueprintDefinition": "midgard/ledger_state/HeaderV1",
   "groups": [
     {
@@ -54,7 +55,7 @@
     {
       "name": "metadata",
       "start": 16,
-      "count": 9
+      "count": 10
     }
   ],
   "fields": [
@@ -236,6 +237,14 @@
     },
     {
       "index": 22,
+      "name": "total_fees",
+      "sdkName": "totalFees",
+      "group": "metadata",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 23,
       "name": "prev_header_hash",
       "sdkName": "prevHeaderHash",
       "group": "metadata",
@@ -243,7 +252,7 @@
       "aikenRef": "midgard/ledger_state/HeaderHash"
     },
     {
-      "index": 23,
+      "index": 24,
       "name": "operator_vkey",
       "sdkName": "operatorVkey",
       "group": "metadata",
@@ -251,7 +260,7 @@
       "aikenRef": "aiken/crypto/VerificationKeyHash"
     },
     {
-      "index": 24,
+      "index": 25,
       "name": "protocol_version",
       "sdkName": "protocolVersion",
       "group": "metadata",

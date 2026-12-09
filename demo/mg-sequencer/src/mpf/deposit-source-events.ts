@@ -22,6 +22,7 @@ export const buildDepositSourceEvents = (
         eventKey: yield* depositTraceEventKey(entry),
         phase: "Deposit" as const,
         ledgerOps: transitionEffectToLedgerOps(effect),
+        fee: 0n,
       } satisfies TransitionTraceSourceEvent;
     }),
   );

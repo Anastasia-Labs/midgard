@@ -17,10 +17,12 @@ representation.
 - **Scheduler**: how block-production duty rotates between operators.
 - **Operator directory**: the registry of operators (active, registered, retired)
   maintained as an on-chain linked list.
-- **Reserve and direct settlement**: the withdraw-zero **reserve spending
-  validator** and **reserve observer rewarding validator** that hold protocol
-  funds, fund atomic 1-tx withdrawals (`DirectWithdrawal`), and allow
-  permissionless compaction/splitting (`ConsolidateReserve`).
+- **Reserve, direct settlement, and operator L2 fee accounts**: the withdraw-zero
+  **reserve spending validator** and **reserve observer rewarding validator** that hold
+  protocol funds, fund atomic 1-tx withdrawals (`DirectWithdrawal`), allow permissionless
+  compaction/splitting (`ConsolidateReserve`), and pay out operator-signed L2 fee sweeps
+  (`ClaimL2Fees`) backed by the per-operator **`fee_accounts`** linked list credited on
+  block merge.
 - **Midgard hub oracle**: the central config/nonce authority, with its own minting
   policy and spending validator.
 - **Escape hatch**: a target liveness mechanism that lowers the bond for

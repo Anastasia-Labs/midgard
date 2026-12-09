@@ -38,6 +38,7 @@ export const noOpEvent = (
 ): TransitionTraceSourceEvent => ({
   phase,
   eventKey,
+  fee: 0n,
   ledgerOps: [],
 });
 
@@ -163,6 +164,8 @@ const snapshotTraceOracle = ({
         phase: sourceEvent.phase,
         pre_utxos_root: preUtxosRoot,
         post_utxos_root: postUtxosRoot,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       };
       transitionTraceMembers.push({
         stepIndex: value.step_index,

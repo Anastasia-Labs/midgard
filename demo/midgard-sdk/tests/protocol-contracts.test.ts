@@ -13,6 +13,8 @@ import {
   buildDaBondPoolValidator,
   buildDaParamsGovernorValidator,
   buildEventHistoryDeployments,
+  buildFeeAccountsMintPolicy,
+  buildFeeAccountsValidator,
   buildReserveValidator,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
   DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
@@ -21,6 +23,7 @@ import {
   DaAvailabilityCommitmentError,
   daAvailabilityParameters,
   encodeDaAvailabilityParameters,
+  FEE_ACCOUNTS_SCRIPT_TITLES,
   makeMintingPolicy,
   makeSpendingValidator,
   makeWithdrawalValidator,
@@ -283,6 +286,46 @@ describe("public protocol deployment recipes", () => {
     expect(built.withdrawalScriptHash).toBe(
       expectedWithdraw.withdrawalScriptHash,
     );
+    expect(built.spendingScriptHash).toBe(expectedSpend.spendingScriptHash);
+  });
+
+  it("builds fee_accounts mint and spend validators in the blueprint's slots", () => {
+    expect(blueprintParameterTitles(FEE_ACCOUNTS_SCRIPT_TITLES.mint)).toEqual([
+      "hub_oracle_script_hash",
+      "state_queue_policy_id",
+    ]);
+    expect(blueprintParameterTitles(FEE_ACCOUNTS_SCRIPT_TITLES.spend)).toEqual([
+      "fee_accounts_policy_id",
+      "state_queue_policy_id",
+      "reserve_observer_script_hash",
+    ]);
+    const STATE_QUEUE_POLICY_ID = "77".repeat(28);
+    const RESERVE_OBSERVER_HASH = "88".repeat(28);
+    const mintOnly = buildFeeAccountsMintPolicy(blueprint, {
+      hubOracle: { policyId: HUB_ORACLE_POLICY_ID },
+      stateQueue: { policyId: STATE_QUEUE_POLICY_ID },
+    });
+    const built = buildFeeAccountsValidator(blueprint, NETWORK, {
+      hubOracle: { policyId: HUB_ORACLE_POLICY_ID },
+      stateQueue: { policyId: STATE_QUEUE_POLICY_ID },
+      reserve: { withdrawalScriptHash: RESERVE_OBSERVER_HASH },
+    });
+    const expectedMint = makeMintingPolicy(
+      applyByTitle(FEE_ACCOUNTS_SCRIPT_TITLES.mint, {
+        hub_oracle_script_hash: HUB_ORACLE_POLICY_ID,
+        state_queue_policy_id: STATE_QUEUE_POLICY_ID,
+      }),
+    );
+    const expectedSpend = makeSpendingValidator(
+      NETWORK,
+      applyByTitle(FEE_ACCOUNTS_SCRIPT_TITLES.spend, {
+        fee_accounts_policy_id: expectedMint.policyId,
+        state_queue_policy_id: STATE_QUEUE_POLICY_ID,
+        reserve_observer_script_hash: RESERVE_OBSERVER_HASH,
+      }),
+    );
+    expect(mintOnly.policyId).toBe(expectedMint.policyId);
+    expect(built.policyId).toBe(expectedMint.policyId);
     expect(built.spendingScriptHash).toBe(expectedSpend.spendingScriptHash);
   });
 

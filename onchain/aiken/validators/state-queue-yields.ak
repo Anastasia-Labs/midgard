@@ -140,6 +140,7 @@ validator merge(
   state_queue_policy_id: PolicyId,
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
+  fee_accounts_policy_id: PolicyId,
 ) {
   withdraw(
     _yield_redeemer: YieldRedeemerV1,
@@ -152,18 +153,21 @@ validator merge(
           confirmed_state_input_outref,
           confirmed_state_output_index,
           mmr_append_witness,
+          fee_credit,
           ..
         }: MintRedeemer
       = utils.get_unique_mint_redeemer(tx.redeemers, state_queue_policy_id)
     state_queue_validator.validate_merge_v1(
       hub_oracle_script_hash,
       correction_lock_script_hash,
+      fee_accounts_policy_id,
       state_queue_policy_id,
       tx,
       header_node_key,
       confirmed_state_input_outref,
       confirmed_state_output_index,
       mmr_append_witness,
+      fee_credit,
     )
   }
 

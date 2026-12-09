@@ -103,6 +103,8 @@ export const additiveEventTraceBytes = (
     phase,
     pre_utxos_root: HASH32,
     post_utxos_root: HASH32,
+    pre_fees_collected: UINT64_MAX,
+    post_fees_collected: UINT64_MAX,
   }).byteLength;
   const eventToStepBytes = encodeEventToStepValueCbor({
     step_index: UINT64_MAX,

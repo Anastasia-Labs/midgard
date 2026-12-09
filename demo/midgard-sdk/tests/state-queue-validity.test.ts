@@ -92,6 +92,7 @@ const makeCommitParams = (
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: GENESIS_HEADER_HASH,
     operatorVkey: OPERATOR_KEY_HASH,
     protocolVersion: 1n,

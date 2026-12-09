@@ -85,6 +85,8 @@ fn dummy_hub_datum() -> hub_oracle.Datum {
     tx_order_addr: dummy_address(),
     reserve_addr: dummy_address(),
     reserve_observer: h28_a,
+    fee_accounts: h28_a,
+    fee_accounts_addr: dummy_address(),
   }
 }
 
@@ -112,6 +114,7 @@ fn base_header() -> ledger_state.HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h28_b,
     operator_vkey: h28_a,
     protocol_version: ledger_state.protocol_version_v1,
@@ -210,6 +213,8 @@ fn step(
     phase,
     pre_utxos_root: pre,
     post_utxos_root: post,
+    pre_fees_collected: 0,
+    post_fees_collected: 0,
   }
 }
 
@@ -781,6 +786,62 @@ test rejects_trace_fault_for_wrong_fraud_category_prefix() {
   )
 }
 
+fn two_step_trace_pair(
+  first: ledger_state.TransitionStep,
+  second: ledger_state.TransitionStep,
+) -> (
+  ByteArray,
+  transition_trace.IndexedTraceProof,
+  transition_trace.IndexedTraceProof,
+) {
+  let first_key = cbor.serialise(first.step_index)
+  let second_key = cbor.serialise(second.step_index)
+  let first_bytes = cbor.serialise(first)
+  let second_bytes = cbor.serialise(second)
+  let first_key_hash = blake2b_256(first_key)
+  let second_key_hash = blake2b_256(second_key)
+  let first_val_hash = blake2b_256(first_bytes)
+  let second_val_hash = blake2b_256(second_bytes)
+  // For step indices 0 and 1, blake2b_256(cbor(0)) starts with 0x03 and
+  // blake2b_256(cbor(1)) starts with 0xee (first nibble differs, skip == 0).
+  let second_proof = [
+    Leaf { skip: 0, key: first_key_hash, value: first_val_hash },
+  ]
+  let first_proof = [
+    Leaf { skip: 0, key: second_key_hash, value: second_val_hash },
+  ]
+  let phas_root = mpf.empty
+    |> mpf.insert(first_key, first_bytes, [])
+    |> mpf.insert(second_key, second_bytes, second_proof)
+    |> mpf.root
+  let root = transition_trace.commit_counted_root(
+    transition_trace.TransitionTraceRootDomain,
+    phas_root,
+    2,
+  )
+  (
+    root,
+    transition_trace.RootMembershipProof {
+      domain: transition_trace.TransitionTraceRootDomain,
+      root,
+      phas_root,
+      count: 2,
+      key: first.step_index,
+      value: first,
+      proof: first_proof,
+    },
+    transition_trace.RootMembershipProof {
+      domain: transition_trace.TransitionTraceRootDomain,
+      root,
+      phas_root,
+      count: 2,
+      key: second.step_index,
+      value: second,
+      proof: second_proof,
+    },
+  )
+}
+
 test accepts_trace_link_fault() {
   let first = step(
     0,
@@ -796,38 +857,40 @@ test accepts_trace_link_fault() {
     h32_c,
     h32_b,
   )
-  let first_proof = trace_membership(first)
-  let second_proof = trace_membership(second)
-  let phas_root = #"11c11a47e2535bc274909e7745319d95ff62b1d1a6bdc2ce11ef27743e5738da"
-  let root = #"fb52b5d24775a6d3d068ffee0bdc1f3fd0df169d16c6bcc2ed239417dad3f32b"
-  let adjacent = transition_trace.AdjacentTraceProof {
-    lower: transition_trace.RootMembershipProof {
-      ..first_proof,
-      root,
-      phas_root,
-      count: 2,
-      proof: [
-        Leaf {
-          skip: 0,
-          key: #"ee155ace9c40292074cb6aff8c9ccdd273c81648ff1149ef36bcea6ebb8a3e25",
-          value: #"d9ede6e662618c9f127593e18134e7cec399e940a4aa9265fe174e62ff93bd82",
-        },
-      ],
-    },
-    upper: transition_trace.RootMembershipProof {
-      ..second_proof,
-      root,
-      phas_root,
-      count: 2,
-      proof: [
-        Leaf {
-          skip: 0,
-          key: #"03170a2e7597b7b7e3d84c05391d139a62b157e78786d8c082f29dcf4c111314",
-          value: #"36151b072a63e8b9b548aa519018508e16675e2403d738fca55a195e962aaa12",
-        },
-      ],
-    },
+  let (root, lower, upper) = two_step_trace_pair(first, second)
+  let adjacent = transition_trace.AdjacentTraceProof { lower, upper }
+  let header = ledger_state.HeaderV1 {
+    ..base_header(),
+    transition_trace_root: root,
+    withdrawal_count: 2,
+    total_event_count: 2,
+    transition_step_count: 2,
   }
+
+  valid_against_header(header, proof.TraceLinkFault { adjacent })
+}
+
+test accepts_trace_link_fee_discontinuity_fault() {
+  let first = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    0,
+    100,
+  )
+  let second = step_with_fees(
+    1,
+    withdrawal_event_key(1),
+    ledger_state.Withdrawal,
+    h32_b,
+    h32_c,
+    101,
+    101,
+  )
+  let (root, lower, upper) = two_step_trace_pair(first, second)
+  let adjacent = transition_trace.AdjacentTraceProof { lower, upper }
   let header = ledger_state.HeaderV1 {
     ..base_header(),
     transition_trace_root: root,
@@ -1930,10 +1993,10 @@ test accepts_duplicate_trace_event_fault() {
   let event_key = withdrawal_event_key(0)
   let left_step = step(0, event_key, ledger_state.Withdrawal, h32_a, h32_b)
   let right_step = step(1, event_key, ledger_state.Withdrawal, h32_b, h32_c)
-  let left_trace = trace_membership(left_step)
-  let right_trace = trace_membership(right_step)
-  let phas_root = #"df64f827b76c8b113a639af3a96beb006fb7e8105cd3a9005432473b4a204eac"
-  let root = #"8c803cca83c457c9ebe70456bf8dcd622f10f3da25bcf0514181ebe44dccca56"
+  let (root, left_trace, right_trace) = two_step_trace_pair(
+    left_step,
+    right_step,
+  )
   let header = ledger_state.HeaderV1 {
     ..base_header(),
     transition_trace_root: root,
@@ -1944,34 +2007,7 @@ test accepts_duplicate_trace_event_fault() {
 
   valid_against_header(
     header,
-    proof.DuplicateTraceEvent {
-      left_trace: transition_trace.RootMembershipProof {
-        ..left_trace,
-        root,
-        phas_root,
-        count: 2,
-        proof: [
-          Leaf {
-            skip: 0,
-            key: #"ee155ace9c40292074cb6aff8c9ccdd273c81648ff1149ef36bcea6ebb8a3e25",
-            value: #"36238ae7ed1534b6a689b761df8b19e3ced707b1d2b03d0335b703473e68b7d3",
-          },
-        ],
-      },
-      right_trace: transition_trace.RootMembershipProof {
-        ..right_trace,
-        root,
-        phas_root,
-        count: 2,
-        proof: [
-          Leaf {
-            skip: 0,
-            key: #"03170a2e7597b7b7e3d84c05391d139a62b157e78786d8c082f29dcf4c111314",
-            value: #"36151b072a63e8b9b548aa519018508e16675e2403d738fca55a195e962aaa12",
-          },
-        ],
-      },
-    },
+    proof.DuplicateTraceEvent { left_trace, right_trace },
   )
 }
 
@@ -2836,4 +2872,511 @@ test honest_empty_trace_root_block_is_not_convicted_of_a_missing_forced_run() fa
       proof: [],
     },
   )
+}
+
+// ============================================================================
+// Operator L2 fee-accounting fraud proofs (TraceStart, TraceEnd, TraceLink,
+// No-op invalid steps, and StepFeeFault).
+// ============================================================================
+
+fn step_with_fees(
+  ix: Int,
+  event_key: ledger_state.EventKey,
+  phase: ledger_state.TransitionPhase,
+  pre: ByteArray,
+  post: ByteArray,
+  pre_fees_collected: Int,
+  post_fees_collected: Int,
+) -> ledger_state.TransitionStep {
+  ledger_state.TransitionStep {
+    schema_version: 1,
+    step_index: ix,
+    event_key,
+    phase,
+    pre_utxos_root: pre,
+    post_utxos_root: post,
+    pre_fees_collected,
+    post_fees_collected,
+  }
+}
+
+fn native_l2_compact_cbor_with_fee(fee: Int) -> ByteArray {
+  native_compact.encode_native_tx_compact_v1(
+    native_types.NativeTxCompact {
+      body: native_types.NativeTxBodyCompact {
+        spend_inputs_hash: h32_b,
+        reference_inputs_hash: h32_b,
+        outputs_hash: h32_b,
+        fee,
+        validity_interval_start: -1,
+        validity_interval_end: -1,
+        required_observers_hash: h32_b,
+        required_signers_hash: h32_b,
+        mint_hash: h32_b,
+        script_integrity_hash: h32_b,
+        auxiliary_data_hash: h32_b,
+        network_id: 0,
+      },
+      witness_set_hash: blake2b_256(native_l2_witness_set_compact_cbor()),
+      validity_code: 0,
+    },
+  )
+}
+
+test accepts_trace_start_nonzero_pre_fees_fault() {
+  let bad_step = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    1,
+    1,
+  )
+  let ok_step = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    0,
+    0,
+  )
+  let bad_proof = trace_membership(bad_step)
+  let ok_proof = trace_membership(ok_step)
+  and {
+    proof.validate_control_fault_proof(
+      prove(
+        traced_header(bad_proof.root, env.empty_merkle_tree_root),
+        proof.TraceBoundaryFault {
+          side: proof.TraceStart,
+          trace_proof: bad_proof,
+        },
+      ),
+      asset_name_for(traced_header(bad_proof.root, env.empty_merkle_tree_root)),
+    ),
+    !proof.validate_control_fault_proof(
+      prove(
+        traced_header(ok_proof.root, env.empty_merkle_tree_root),
+        proof.TraceBoundaryFault {
+          side: proof.TraceStart,
+          trace_proof: ok_proof,
+        },
+      ),
+      asset_name_for(traced_header(ok_proof.root, env.empty_merkle_tree_root)),
+    ),
+  }
+}
+
+test accepts_trace_end_fee_mismatch_fault() {
+  let step0 = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    0,
+    250_000,
+  )
+  let trace_proof = trace_membership(step0)
+  let bad_header = ledger_state.HeaderV1 {
+    ..traced_header(trace_proof.root, env.empty_merkle_tree_root),
+    total_fees: 250_001,
+  }
+  let ok_header = ledger_state.HeaderV1 {
+    ..traced_header(trace_proof.root, env.empty_merkle_tree_root),
+    total_fees: 250_000,
+  }
+  and {
+    proof.validate_control_fault_proof(
+      prove(
+        bad_header,
+        proof.TraceBoundaryFault { side: proof.TraceEnd, trace_proof },
+      ),
+      asset_name_for(bad_header),
+    ),
+    !proof.validate_control_fault_proof(
+      prove(
+        ok_header,
+        proof.TraceBoundaryFault { side: proof.TraceEnd, trace_proof },
+      ),
+      asset_name_for(ok_header),
+    ),
+  }
+}
+
+test accepts_step_fee_fault_on_non_fee_step_delta() {
+  let bad_w_step = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    100,
+    101,
+  )
+  let bad_d_step = step_with_fees(
+    0,
+    ledger_state.DepositEventKey { deposit_id: out_ref(0) },
+    ledger_state.Deposit,
+    h32_a,
+    h32_b,
+    100,
+    99,
+  )
+  let ok_w_step = step_with_fees(
+    0,
+    withdrawal_event_key(0),
+    ledger_state.Withdrawal,
+    h32_a,
+    h32_b,
+    100,
+    100,
+  )
+  let l2_fee_step = step_with_fees(
+    0,
+    ledger_state.L2TransactionEventKey { tx_id: h32_a },
+    ledger_state.L2Transaction,
+    h32_a,
+    h32_b,
+    0,
+    180_000,
+  )
+  let bad_w_trace = trace_membership(bad_w_step)
+  let bad_d_trace = trace_membership(bad_d_step)
+  let ok_w_trace = trace_membership(ok_w_step)
+  let l2_trace = trace_membership(l2_fee_step)
+  let bad_w_header = traced_header(bad_w_trace.root, env.empty_merkle_tree_root)
+  let bad_d_header = traced_header(bad_d_trace.root, env.empty_merkle_tree_root)
+  let ok_w_header = traced_header(ok_w_trace.root, env.empty_merkle_tree_root)
+  let l2_header = traced_header(l2_trace.root, env.empty_merkle_tree_root)
+  and {
+    proof.validate_forced_fault_proof(
+      prove(
+        bad_w_header,
+        proof.StepFeeFault {
+          witness: proof.NonFeeStepFeeDelta { trace_proof: bad_w_trace },
+        },
+      ),
+      asset_name_for(bad_w_header),
+    ),
+    proof.validate_forced_fault_proof(
+      prove(
+        bad_d_header,
+        proof.StepFeeFault {
+          witness: proof.NonFeeStepFeeDelta { trace_proof: bad_d_trace },
+        },
+      ),
+      asset_name_for(bad_d_header),
+    ),
+    !proof.validate_forced_fault_proof(
+      prove(
+        ok_w_header,
+        proof.StepFeeFault {
+          witness: proof.NonFeeStepFeeDelta { trace_proof: ok_w_trace },
+        },
+      ),
+      asset_name_for(ok_w_header),
+    ),
+    // False-conviction protection: NonFeeStepFeeDelta refuses L2Transaction steps.
+    !proof.validate_forced_fault_proof(
+      prove(
+        l2_header,
+        proof.StepFeeFault {
+          witness: proof.NonFeeStepFeeDelta { trace_proof: l2_trace },
+        },
+      ),
+      asset_name_for(l2_header),
+    ),
+  }
+}
+
+test accepts_step_fee_fault_on_accepted_l2_tx_fee_mismatch() {
+  let compact_cbor = native_l2_compact_cbor_with_fee(180_000)
+  let tx_id = native_l2_tx_id(compact_cbor)
+  let source = raw_l2_source_membership(tx_id, compact_cbor)
+  let event_key = ledger_state.L2TransactionEventKey { tx_id }
+  let over_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.L2Transaction,
+      h32_a,
+      h32_b,
+      10_000,
+      190_001,
+    ),
+  )
+  let under_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.L2Transaction,
+      h32_a,
+      h32_b,
+      10_000,
+      189_999,
+    ),
+  )
+  let ok_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.L2Transaction,
+      h32_a,
+      h32_b,
+      10_000,
+      190_000,
+    ),
+  )
+  let over_header = ledger_state.HeaderV1 {
+    ..base_header(),
+    transactions_root: source.root,
+    transition_trace_root: over_trace.root,
+    l2_transaction_count: 1,
+    total_event_count: 1,
+    transition_step_count: 1,
+    total_fees: 190_001,
+  }
+  let under_header = ledger_state.HeaderV1 {
+    ..over_header,
+    transition_trace_root: under_trace.root,
+    total_fees: 189_999,
+  }
+  let ok_header = ledger_state.HeaderV1 {
+    ..over_header,
+    transition_trace_root: ok_trace.root,
+    total_fees: 190_000,
+  }
+  and {
+    proof.validate_forced_fault_proof(
+      prove(
+        over_header,
+        proof.StepFeeFault {
+          witness: proof.AcceptedL2TxFeeFault {
+            trace_proof: over_trace,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(over_header),
+    ),
+    proof.validate_forced_fault_proof(
+      prove(
+        under_header,
+        proof.StepFeeFault {
+          witness: proof.AcceptedL2TxFeeFault {
+            trace_proof: under_trace,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(under_header),
+    ),
+    !proof.validate_forced_fault_proof(
+      prove(
+        ok_header,
+        proof.StepFeeFault {
+          witness: proof.AcceptedL2TxFeeFault {
+            trace_proof: ok_trace,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(ok_header),
+    ),
+  }
+}
+
+test accepts_step_fee_fault_on_accepted_forced_tx_fee_inflation() {
+  let empty = empty_native_transaction()
+  let fee_tx = native_types.MidgardTransaction {
+    ..empty,
+    body: native_types.MidgardTransactionBody { ..empty.body, fee: 200_000 },
+  }
+  let leaf = authenticated_forced_tx_of(
+    fee_tx,
+    rejection_reason_v1.ForcedTxValid,
+  )
+  let source = raw_forced_source_membership(out_ref(0), leaf)
+  let event_key = forced_event_key(0)
+  let bad_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.ForcedTransaction,
+      h32_a,
+      h32_b,
+      50_000,
+      250_001,
+    ),
+  )
+  let ok_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.ForcedTransaction,
+      h32_a,
+      h32_b,
+      50_000,
+      250_000,
+    ),
+  )
+  let bad_header = ledger_state.HeaderV1 {
+    ..base_header(),
+    forced_transactions_root: source.root,
+    transition_trace_root: bad_trace.root,
+    forced_transaction_count: 1,
+    total_event_count: 1,
+    transition_step_count: 1,
+    total_fees: 250_001,
+  }
+  let ok_header = ledger_state.HeaderV1 {
+    ..bad_header,
+    transition_trace_root: ok_trace.root,
+    total_fees: 250_000,
+  }
+  and {
+    proof.validate_forced_fault_proof(
+      prove(
+        bad_header,
+        proof.StepFeeFault {
+          witness: proof.AcceptedForcedTxFeeFault {
+            trace_proof: bad_trace,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(bad_header),
+    ),
+    !proof.validate_forced_fault_proof(
+      prove(
+        ok_header,
+        proof.StepFeeFault {
+          witness: proof.AcceptedForcedTxFeeFault {
+            trace_proof: ok_trace,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(ok_header),
+    ),
+  }
+}
+
+test accepted_forced_tx_fee_fault_rejects_invalid_forced_leaf() fail {
+  let empty = empty_native_transaction()
+  let fee_tx = native_types.MidgardTransaction {
+    ..empty,
+    body: native_types.MidgardTransactionBody { ..empty.body, fee: 200_000 },
+  }
+  let leaf = authenticated_forced_tx_of(fee_tx, verdict_plutus_failed())
+  let source = raw_forced_source_membership(out_ref(0), leaf)
+  let event_key = forced_event_key(0)
+  let ok_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.ForcedTransaction,
+      h32_a,
+      h32_a,
+      0,
+      0,
+    ),
+  )
+  let header = ledger_state.HeaderV1 {
+    ..base_header(),
+    forced_transactions_root: source.root,
+    transition_trace_root: ok_trace.root,
+    forced_transaction_count: 1,
+    total_event_count: 1,
+    transition_step_count: 1,
+  }
+  proof.validate_forced_fault_proof(
+    prove(
+      header,
+      proof.StepFeeFault {
+        witness: proof.AcceptedForcedTxFeeFault {
+          trace_proof: ok_trace,
+          source_membership: source,
+        },
+      },
+    ),
+    asset_name_for(header),
+  )
+}
+
+test accepts_invalid_forced_noop_fee_change_fault() {
+  let leaf = authenticated_forced_tx(verdict_plutus_failed())
+  let source = forced_source_membership(out_ref(0), leaf)
+  let event_key = forced_event_key(0)
+  let event_to_step = event_to_step_membership(
+    event_key,
+    0,
+    ledger_state.ForcedTransaction,
+  )
+  // UTxO root stays identical, but fee counter was inflated on a rejected forced tx.
+  let bad_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.ForcedTransaction,
+      h32_a,
+      h32_a,
+      0,
+      100,
+    ),
+  )
+  let ok_trace = trace_membership(
+    step_with_fees(
+      0,
+      event_key,
+      ledger_state.ForcedTransaction,
+      h32_a,
+      h32_a,
+      0,
+      0,
+    ),
+  )
+  let bad_header = ledger_state.HeaderV1 {
+    ..base_header(),
+    forced_transactions_root: source.root,
+    transition_trace_root: bad_trace.root,
+    event_to_step_root: event_to_step.root,
+    forced_transaction_count: 1,
+    total_event_count: 1,
+    transition_step_count: 1,
+  }
+  let ok_header = ledger_state.HeaderV1 {
+    ..bad_header,
+    transition_trace_root: ok_trace.root,
+  }
+  and {
+    proof.validate_forced_fault_proof(
+      prove(
+        bad_header,
+        proof.InvalidOneStepTransition {
+          witness: proof.InvalidForcedTransactionNoOpTransition {
+            trace_proof: bad_trace,
+            event_to_step,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(bad_header),
+    ),
+    !proof.validate_forced_fault_proof(
+      prove(
+        ok_header,
+        proof.InvalidOneStepTransition {
+          witness: proof.InvalidForcedTransactionNoOpTransition {
+            trace_proof: ok_trace,
+            event_to_step,
+            source_membership: source,
+          },
+        },
+      ),
+      asset_name_for(ok_header),
+    ),
+  }
 }

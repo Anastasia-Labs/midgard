@@ -4,6 +4,7 @@ import { Constr, Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
+  MintingValidator,
   SpendingValidator,
   StateQueueValidator,
   WithdrawalValidator,
@@ -70,6 +71,31 @@ export const STATE_QUEUE_SCRIPT_TITLES = {
   mergeYield: deployedTitle("stateQueueMergeWithdraw"),
 } as const;
 
+export type BuildStateQueueMintPolicyParams = {
+  readonly blueprint: FaultProofBlueprint;
+  readonly hubOraclePolicyId: string;
+  readonly correctionLockScriptHash: string;
+  readonly referenceScriptAuthPolicyId: string;
+};
+
+/**
+ * Build only the state-queue minting policy so downstream contracts (such as
+ * `fee_accounts.mint`) can derive their policy ID before `state_queue_yields.merge`
+ * is instantiated with `fee_accounts_policy_id`.
+ */
+export const buildStateQueueMintPolicy = (
+  params: BuildStateQueueMintPolicyParams,
+): Effect.Effect<MintingValidator, Error> =>
+  tryBuild("Failed to build state-queue mint validator", () =>
+    makeMintingPolicy(
+      applyBlueprintParams(params.blueprint, STATE_QUEUE_SCRIPT_TITLES.mint, [
+        params.hubOraclePolicyId,
+        params.correctionLockScriptHash,
+        params.referenceScriptAuthPolicyId,
+      ]),
+    ),
+  );
+
 export type BuildStateQueueValidatorParams = {
   readonly blueprint: FaultProofBlueprint;
   readonly network: Network;
@@ -82,6 +108,7 @@ export type BuildStateQueueValidatorParams = {
   readonly daVerifierScriptHash: string;
   readonly availabilityChallengePolicyId: string | null;
   readonly referenceScriptAuthPolicyId: string;
+  readonly feeAccountsPolicyId: string;
   /**
    * The deployment's L1 slot mapping (the manifest's `l1SlotConfig`). It is
    * the commit yield's last parameter: the commit rule binds the header's
@@ -99,21 +126,12 @@ export const buildStateQueueValidator = (
     const mAvailabilityPolicyId = optionPolicyIdParam(
       params.availabilityChallengePolicyId,
     );
-    const mintParameters = [
-      params.hubOraclePolicyId,
-      params.correctionLockScriptHash,
+    const minting = yield* buildStateQueueMintPolicy({
+      blueprint,
+      hubOraclePolicyId: params.hubOraclePolicyId,
+      correctionLockScriptHash: params.correctionLockScriptHash,
       referenceScriptAuthPolicyId,
-    ] as const;
-    const mintingScriptCBOR = yield* tryBuild(
-      "Failed to build state-queue mint validator",
-      () =>
-        applyBlueprintParams(
-          blueprint,
-          STATE_QUEUE_SCRIPT_TITLES.mint,
-          mintParameters,
-        ),
-    );
-    const minting = makeMintingPolicy(mintingScriptCBOR);
+    });
     const spendingScriptCBOR = yield* tryBuild(
       "Failed to build state-queue spend validator",
       () =>
@@ -173,6 +191,7 @@ export const buildStateQueueValidator = (
           minting.policyId,
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
+          params.feeAccountsPolicyId,
         ]),
       },
     };

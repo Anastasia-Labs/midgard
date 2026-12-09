@@ -210,6 +210,17 @@ pub type UnavailableRemovalApproach {
   }
 }
 
+/// How a fee-bearing merged block (`header.total_fees > 0`) credits the
+/// committing operator's L1 `fee_accounts` linked-list node during
+/// `MergeToConfirmedStateV1`.
+pub type FeeCreditApproach {
+  CreditExistingFeeAccount {
+    fee_account_input_index: Int,
+    fee_account_redeemer_index: Int,
+  }
+  CreateAndCreditFeeAccount { fee_accounts_mint_redeemer_index: Int }
+}
+
 pub type MintRedeemer {
   InitV1 { output_index: Int }
   Deinit
@@ -245,6 +256,7 @@ pub type MintRedeemer {
     confirmed_state_input_outref: OutputReference,
     confirmed_state_output_index: Int,
     mmr_append_witness: Option<MmrAppendWitness>,
+    fee_credit: Option<FeeCreditApproach>,
   }
 }
 

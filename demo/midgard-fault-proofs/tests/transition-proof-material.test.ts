@@ -117,6 +117,8 @@ beforeAll(async () => {
           phase: index === 0 ? "Withdrawal" : "Deposit",
           pre_utxos_root: base.header.utxosRoot,
           post_utxos_root: base.header.utxosRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         SDK.TransitionStep,
       ),
@@ -200,6 +202,8 @@ beforeAll(async () => {
       phase: "Deposit",
       pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     },
     proof: [],
   };

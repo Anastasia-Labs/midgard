@@ -122,6 +122,7 @@ fn header() -> HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: miscellaneous_policy,
     operator_vkey: operator,
     protocol_version: protocol_version_v1,
@@ -1389,6 +1390,8 @@ fn hub_reference_input() -> Input {
     tx_order_addr: script_address,
     reserve_addr: script_address,
     reserve_observer: miscellaneous_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: script_address,
   }
   Input {
     output_reference: outref(9),

@@ -97,6 +97,7 @@ const minimalContractsForClaim = (
     withdrawal: deployment.contracts.withdrawal,
     txOrder: deployment.txOrder,
     reserve: deployment.reserve,
+    feeAccounts: deployment.feeAccounts,
   }) as unknown as SDKCore.MidgardValidators;
 
 const resolveEventIdHex = async (

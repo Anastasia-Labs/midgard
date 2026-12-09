@@ -101,6 +101,8 @@ const commitEvents = async (events: readonly BlockEvent[]) => {
       phase,
       pre_utxos_root: preRoot,
       post_utxos_root: postRoot,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     }),
   );
   const values = events.map(

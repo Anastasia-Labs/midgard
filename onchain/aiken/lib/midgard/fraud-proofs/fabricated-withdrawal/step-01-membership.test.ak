@@ -78,6 +78,7 @@ fn header(root: ByteArray) -> ledger_state.HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h32,
     operator_vkey: h28,
     protocol_version: 1,

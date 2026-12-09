@@ -17,6 +17,7 @@ export type TransitionTraceSourceEvent = {
   readonly eventKey: SDK.EventKey;
   readonly phase: SDK.TransitionPhase;
   readonly ledgerOps: readonly MpfBatchOp[];
+  readonly fee: bigint;
 };
 
 export type RetainedTransitionTraceMember = {

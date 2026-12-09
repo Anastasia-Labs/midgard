@@ -129,6 +129,8 @@ export const writeClaimManifest = (
         reserve.withdrawalScript,
         reserve.withdrawalScriptHash,
       ),
+      feeAccountsMint: manifestEntry(issuer, hubPolicy),
+      feeAccountsSpend: manifestEntry(issuer, hubPolicy),
     },
     referenceScripts: {
       "deposit minting": refEntry(

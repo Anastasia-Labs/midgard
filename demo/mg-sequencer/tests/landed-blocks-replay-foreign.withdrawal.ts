@@ -82,6 +82,8 @@ export const withdrawalBlock = async (store: FactStore, nonce: OutRef) => {
             phase: "Withdrawal",
             pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
             post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+            pre_fees_collected: 0n,
+            post_fees_collected: 0n,
           }).toString("hex"),
         ],
       ],

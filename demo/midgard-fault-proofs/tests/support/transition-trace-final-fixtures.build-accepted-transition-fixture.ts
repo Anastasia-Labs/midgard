@@ -252,6 +252,8 @@ export const buildAcceptedTransitionFixture = async ({
         : ledger.hash === null
           ? SDK.EMPTY_MERKLE_TREE_ROOT
           : ledger.hash.toString("hex"),
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const event = { step_index: 0n, phase: step.phase };
   const roots = await Promise.all([
@@ -398,6 +400,8 @@ export const buildDepositTransitionFixture = async ({
     phase: "Deposit",
     pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
     post_utxos_root: honest ? ledger.hash.toString("hex") : "bb".repeat(32),
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const event = { step_index: 0n, phase: "Deposit" as const };
   const [originalSource, trace, mapping] = await Promise.all([

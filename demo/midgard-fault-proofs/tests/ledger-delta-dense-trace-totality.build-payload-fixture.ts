@@ -170,6 +170,7 @@ export const buildPayloadFixture = async ({
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: steps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash: h28(90),
     operatorVkey: h28(91),
     protocolVersion: 1n,

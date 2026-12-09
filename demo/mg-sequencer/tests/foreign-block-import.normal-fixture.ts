@@ -183,10 +183,12 @@ export const normalFixture = async (
       "validationTracesRoot",
     ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
   ) as Parameters<typeof headerFor>[0];
+  const txFee = tx.tx.body.fee;
   const header = {
     ...headerFor(roots, counts),
     prevUtxosRoot: prior,
     utxosRoot: post,
+    totalFees: txFee,
   };
   const payload: SDKDa.DaPayload = {
     version: 1n,
@@ -211,6 +213,8 @@ export const normalFixture = async (
             phase: "L2Transaction",
             pre_utxos_root: prior,
             post_utxos_root: post,
+            pre_fees_collected: 0n,
+            post_fees_collected: txFee,
           }).toString("hex"),
         ],
       ],

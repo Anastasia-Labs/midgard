@@ -49,6 +49,7 @@ class DaPayloadReader {
       expectedNetworkId: this.#integer("header.expectedNetworkId"),
       minFeeA: this.#integer("header.minFeeA"),
       minFeeB: this.#integer("header.minFeeB"),
+      totalFees: this.#integer("header.totalFees"),
       prevHeaderHash: this.#bytesHex("header.prevHeaderHash"),
       operatorVkey: this.#bytesHex("header.operatorVkey"),
       protocolVersion: this.#integer("header.protocolVersion"),

@@ -97,6 +97,7 @@ const fixtureHeader = (
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: base.toString("hex"),
     operatorVkey: bytes(`header:${label}`, 28).toString("hex"),
     protocolVersion: 1n,

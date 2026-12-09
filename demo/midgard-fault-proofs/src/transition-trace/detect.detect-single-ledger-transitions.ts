@@ -17,6 +17,7 @@ import {
   detectSourceMembershipMismatches,
   detectTraceLinkFaults,
 } from "./detect.detect-source-membership-mismatches.js";
+import { detectStepFeeFaults } from "./detect.detect-step-fee-faults.js";
 import {
   mpfProofFromWitness,
   normalizedMpfRoot,
@@ -216,6 +217,7 @@ export const detectTransitionTraceFaults = async (
   ...(await detectDuplicateTraceEvents(reconstruction)),
   ...(await detectEventToStepMismatches(reconstruction)),
   ...(await detectSourceMembershipMismatches(reconstruction)),
+  ...(await detectStepFeeFaults(reconstruction)),
   ...(await detectInvalidNoOpTransitions(reconstruction)),
   ...(await detectL2TransactionTransitions(
     reconstruction,

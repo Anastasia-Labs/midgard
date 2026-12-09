@@ -146,8 +146,10 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
       eventKey: {
         L2TransactionEventKey: {
           tx_id: Buffer.alloc(32, index + 1).toString("hex"),
+          fee: 0n,
         },
       } as SDK.EventKey,
+      fee: 0n,
       ledgerOps: ledgerOps.map((op) =>
         op.type === "insert"
           ? {

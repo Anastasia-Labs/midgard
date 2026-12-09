@@ -45,11 +45,12 @@ test source_bound_encodes_as_off_chain() {
       expected_network_id: 30,
       min_fee_a: 31,
       min_fee_b: 32,
+      total_fees: 37,
       prev_header_hash: bytes(33, 28),
       operator_vkey: bytes(34, 28),
       protocol_version: 35,
     },
     compact_cbor: bytes(36, 3),
   }
-  blake2b_256(cbor.serialise(bound)) == #"476753a9cdb14f3b018240c362ee53a5cc14a42143c526b2bace36fe0e062aed"
+  blake2b_256(cbor.serialise(bound)) == #"06c3e369aeef73100ea165015e1dce0507181b87a2d59e28ba975ab53455dea2"
 }

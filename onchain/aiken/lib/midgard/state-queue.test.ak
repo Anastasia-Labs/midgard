@@ -40,6 +40,7 @@ fn empty_header() -> ledger_state.HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h28,
     operator_vkey: h28,
     protocol_version: ledger_state.protocol_version_v1,

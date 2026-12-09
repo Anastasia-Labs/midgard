@@ -62,6 +62,7 @@ const publishedFixture = (endTime: Date, sequence = 1) => {
     expectedNetworkId: 0n,
     minFeeA: 44n,
     minFeeB: 155381n,
+    totalFees: 0n,
     prevHeaderHash: "11".repeat(28),
     operatorVkey: "22".repeat(28),
     protocolVersion: 1n,

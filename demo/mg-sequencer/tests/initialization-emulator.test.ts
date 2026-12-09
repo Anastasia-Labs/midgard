@@ -169,6 +169,7 @@ describe("initialization emulator", () => {
         contracts.fraudProofCatalogue.mintingScript,
       ),
       daBondPoolMinting: reference(101, contracts.daBondPool.mintingScript),
+      feeAccountsMinting: reference(102, contracts.feeAccounts.mintingScript),
       validationCaseConfigMinting: reference(
         100,
         contracts.fraudProofContracts.validationTraceDispute.caseConfig
@@ -196,26 +197,26 @@ describe("initialization emulator", () => {
       expect(calls.validTo).toBe(Number(validTo));
       expect(calls.collected).toEqual([nonceUtxo]);
       // Only the correction lock reserves explicit ADA above Lucid's minimum.
-      for (const [index, assets] of outputAssets.slice(0, 9).entries()) {
-        if (index !== 8) expect(assets).not.toHaveProperty("lovelace");
+      for (const [index, assets] of outputAssets.slice(0, 10).entries()) {
+        if (index !== 9) expect(assets).not.toHaveProperty("lovelace");
       }
-      expect(outputAssets[8]?.lovelace).toBeGreaterThan(0n);
+      expect(outputAssets[9]?.lovelace).toBeGreaterThan(0n);
       for (const { assets } of mintCalls)
         expect(assets).not.toHaveProperty("lovelace");
-      // Nine protocol outputs, two history roots, the DA pool with one bond
-      // above its floor to back the first attestation, then the case
-      // configuration token.
-      expect(outputAssets).toHaveLength(13);
+      // Ten protocol outputs (including fee-accounts root), two history roots,
+      // the DA pool with one bond above its floor to back the first
+      // attestation, then the case configuration token.
+      expect(outputAssets).toHaveLength(14);
       expect(
-        outputAssets.slice(9, 11).every((assets) => assets.lovelace > 0n),
+        outputAssets.slice(10, 12).every((assets) => assets.lovelace > 0n),
       ).toBe(true);
-      expect(outputAssets[11]).toEqual({
+      expect(outputAssets[12]).toEqual({
         lovelace:
           SDKDa.DA_AVAILABILITY_PROFILE_BOND_AMOUNTS.daBondPoolFloorLovelace +
           SDKDa.DA_AVAILABILITY_PROFILE_BOND_AMOUNTS.daBondLovelace,
         [SDKDa.daBondPoolUnit(contracts.daBondPool.policyId)]: 1n,
       });
-      expect(outputAssets[12]).toEqual({
+      expect(outputAssets[13]).toEqual({
         [toUnit(
           contracts.fraudProofContracts.validationTraceDispute.caseConfig
             .policyId,
@@ -261,7 +262,7 @@ describe("initialization emulator", () => {
         );
       };
       await withPoolLovelace(daBondPoolFloorLovelace);
-      expect(outputAssets[11]?.lovelace).toBe(daBondPoolFloorLovelace);
+      expect(outputAssets[12]?.lovelace).toBe(daBondPoolFloorLovelace);
       await expect(
         withPoolLovelace(daBondPoolFloorLovelace - 1n),
       ).rejects.toThrow(/below the pool floor/u);

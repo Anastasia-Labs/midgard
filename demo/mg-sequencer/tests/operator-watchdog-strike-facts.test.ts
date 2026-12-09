@@ -26,6 +26,7 @@ const header: SDK.Header = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash: "88".repeat(28),
   operatorVkey: "99".repeat(28),
   protocolVersion: 1n,

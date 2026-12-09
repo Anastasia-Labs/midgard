@@ -20,11 +20,14 @@ import {
 import {
   buildRealActiveOperatorsValidator,
   buildRealCorrectionLockValidator,
+  buildRealFeeAccountsMintPolicy,
+  buildRealFeeAccountsValidator,
   buildRealFieldGrammarCertificateValidator,
   buildRealRegisteredOperatorsValidator,
   buildRealReserveValidator,
   buildRealRetiredOperatorsValidator,
   buildRealSchedulerValidator,
+  buildRealStateQueueMintPolicy,
   buildRealStateQueueValidator,
   buildRealTxOrderContracts,
 } from "./midgard-contracts.build-real-no-reference-input-first-step-validator.js";
@@ -226,6 +229,17 @@ export const withRealStateQueueAndOperatorContracts = (
             availabilityParameters: daContracts.availabilityParameters,
           },
     );
+    const realStateQueueMintPolicy = yield* buildRealStateQueueMintPolicy(
+      {
+        hubOracle: realHubOracle,
+        correctionLock: realCorrectionLock,
+      },
+      deploymentParameters.referenceScriptAuth.policyId,
+    );
+    const realFeeAccountsMintPolicy = yield* buildRealFeeAccountsMintPolicy({
+      hubOracle: realHubOracle,
+      stateQueue: realStateQueueMintPolicy,
+    });
     const realStateQueue = yield* buildRealStateQueueValidator(
       network,
       {
@@ -240,10 +254,16 @@ export const withRealStateQueueAndOperatorContracts = (
       deploymentParameters.referenceScriptAuth.policyId,
       deploymentParameters.l1SlotConfig,
       committeeContracts?.availabilityChallenge.policyId ?? null,
+      realFeeAccountsMintPolicy.policyId,
     );
     const realReserve = yield* buildRealReserveValidator(network, {
       hubOracle: realHubOracle,
       eventHistory,
+    });
+    const realFeeAccounts = yield* buildRealFeeAccountsValidator(network, {
+      hubOracle: realHubOracle,
+      stateQueue: realStateQueue,
+      reserve: realReserve,
     });
 
     return {
@@ -279,5 +299,6 @@ export const withRealStateQueueAndOperatorContracts = (
       daVerifier: realDaVerifier,
       stateQueue: realStateQueue,
       reserve: realReserve,
+      feeAccounts: realFeeAccounts,
     };
   });

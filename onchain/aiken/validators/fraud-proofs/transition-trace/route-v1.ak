@@ -11,9 +11,10 @@ use midgard/fraud_proofs/transition_trace/proof.{
   CountFault, DuplicateTraceEvent, EventToStepMismatch,
   InvalidForcedTransactionNoOpTransition, InvalidOneStepTransition,
   InvalidWithdrawalNoOpTransition, L2TransactionTransition, OmittedDueL1Event,
-  OutOfWindowSourceEvent, SourceMembershipMismatch, TraceBoundaryFault,
-  TraceLinkFault, TransitionFaultProof, ValidDepositTransition,
-  ValidForcedTransactionTransition, ValidWithdrawalTransition,
+  OutOfWindowSourceEvent, SourceMembershipMismatch, StepFeeFault,
+  TraceBoundaryFault, TraceLinkFault, TransitionFaultProof,
+  ValidDepositTransition, ValidForcedTransactionTransition,
+  ValidWithdrawalTransition,
 }
 use midgard/fraud_proofs/transition_trace/proof_carriage
 use midgard/ledger_state
@@ -50,6 +51,7 @@ fn route_index(proof: TransitionFaultProof) -> Int {
     OmittedDueL1Event { .. } -> 6
     OutOfWindowSourceEvent { .. } -> 6
     DuplicateTraceEvent { .. } -> 7
+    StepFeeFault { .. } -> 3
   }
 }
 

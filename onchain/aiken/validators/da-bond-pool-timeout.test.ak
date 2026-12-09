@@ -201,6 +201,7 @@ fn header(operator: ByteArray, previous_header_hash: ByteArray) -> HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: previous_header_hash,
     operator_vkey: operator,
     protocol_version: protocol_version_v1,
@@ -538,6 +539,8 @@ fn hub_reference_input() -> Input {
     tx_order_addr: other,
     reserve_addr: other,
     reserve_observer: foreign_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: other,
   }
   Input {
     output_reference: outref(10),

@@ -50,6 +50,7 @@ export type TransitionTraceBuildResult = {
   readonly depositCount: number;
   readonly totalEventCount: number;
   readonly transitionStepCount: number;
+  readonly totalFees: bigint;
   readonly pathHydration?: MpfPathHydrationDiagnostics;
   readonly nativePhaseMs?: {
     readonly validation: number;

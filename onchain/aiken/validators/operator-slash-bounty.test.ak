@@ -247,6 +247,8 @@ fn hub_datum() -> hub.Datum {
     tx_order_addr: script_address(misc_policy),
     reserve_addr: script_address(misc_policy),
     reserve_observer: misc_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: script_address(misc_policy),
   }
 }
 

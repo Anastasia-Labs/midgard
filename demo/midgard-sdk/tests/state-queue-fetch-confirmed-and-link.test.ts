@@ -32,6 +32,7 @@ const sampleHeader = (nonce: number): SDK.Header => ({
   expectedNetworkId: 0n,
   minFeeA: 1n,
   minFeeB: 2_000n,
+  totalFees: 0n,
   prevHeaderHash: "00".repeat(28),
   operatorVkey: "ab".repeat(28),
   protocolVersion: 1n,

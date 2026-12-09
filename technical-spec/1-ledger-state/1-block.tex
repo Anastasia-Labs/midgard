@@ -167,6 +167,7 @@ A block header hash is 28 bytes in size and calculated via the Blake2b-224.
         \T{expected\_network\_id} : & \T{Int} \\
         \T{min\_fee\_a} : & \T{Int} \\
         \T{min\_fee\_b} : & \T{Int} \\
+        \T{total\_fees} : & \T{Int} \\
         \T{prev\_header\_hash} : & \T{HeaderHash} \\
         \T{operator\_vkey} : & \T{VerificationKeyHash} \\
         \T{protocol\_version} : & \T{Int} \\
@@ -196,6 +197,7 @@ These header fields are interpreted as follows:
     \end{align*}
     \item The \code{start\_time} and \code{end\_time} fields are the block's event interval bounds (see \cref{h:time-model}).
     \item The \code{block\_slot} field supplies the transaction-validation slot (it is the L1 slot whose last millisecond is the block's commit time, the \code{block\_time} of its state-queue node; see \cref{h:state-queue-minting-policy}), and \code{expected\_network\_id}, \code{min\_fee\_a}, and \code{min\_fee\_b} bind the validation context used for the block.
+    \item The \code{total\_fees} field is the sum of transaction fees (in lovelace) collected across all accepted L2 transactions and accepted forced transactions in the block. It must be non-negative, strictly below $2^{64}$, and zero whenever both \code{l2\_transaction\_count} and \code{forced\_transaction\_count} are zero. On merge into confirmed state, any positive \code{total\_fees} is credited to \code{operator\_vkey}'s per-operator \code{fee\_accounts} node.
     \item The \code{prev\_header\_hash} field is a hash of the previous block header. For the genesis block, this field is set to 28 \code{0x00} bytes.
     \item The \code{operator\_vkey} field is the 28-byte \code{VerificationKeyHash} of the cryptographic verification key used for signatures of the operator who committed the block header to the L1 state queue.
     \item The \code{protocol\_version} is the Midgard protocol version that applies to this block.
@@ -255,7 +257,9 @@ The transition trace is a dense ordered map from step index to the pre-state and
         \T{event\_key} : & \T{EventKey} \\
         \T{phase} : & \T{TransitionPhase} \\
         \T{pre\_utxos\_root} : & \T{RootHash} \\
-        \T{post\_utxos\_root} : & \T{RootHash}
+        \T{post\_utxos\_root} : & \T{RootHash} \\
+        \T{pre\_fees\_collected} : & \T{Int} \\
+        \T{post\_fees\_collected} : & \T{Int}
     \end{array} \right\}
 \end{equation*}
 

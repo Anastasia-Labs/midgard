@@ -296,9 +296,17 @@ export const ownMergeInFlightSkip = (
     Extract<CanonicalMergeCandidateReadiness, { readonly status: "candidate" }>,
     "confirmedUTxO" | "firstBlockUTxO" | "readiness"
   >,
+  extraSpentInputs: readonly {
+    readonly txHash: string;
+    readonly outputIndex: number;
+  }[] = [],
 ): Effect.Effect<MergeTxResult> | undefined => {
-  const heldInputs = [candidate.confirmedUTxO, candidate.firstBlockUTxO]
-    .map(({ utxo }) => `${utxo.txHash}#${utxo.outputIndex.toString()}`)
+  const heldInputs = [
+    candidate.confirmedUTxO.utxo,
+    candidate.firstBlockUTxO.utxo,
+    ...extraSpentInputs,
+  ]
+    .map((utxo) => `${utxo.txHash}#${utxo.outputIndex.toString()}`)
     .filter((outRef) => held.has(outRef));
   if (heldInputs.length === 0) return undefined;
   const { headerHash, readyAfterUnixTime, nowUnixTime } = candidate.readiness;

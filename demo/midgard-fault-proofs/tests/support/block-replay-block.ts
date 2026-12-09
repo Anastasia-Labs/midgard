@@ -9,6 +9,8 @@
  * names.
  */
 import {
+  decodeMidgardForcedTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
@@ -151,6 +153,7 @@ export const fixtureBlock = async (
   );
   const parentRoot = await ledgerRoot(ledger);
   const roots = [parentRoot];
+  let runningFees = 0n;
   const verdicts: ("accepted" | "rejected" | undefined)[] = [];
   const named = new Set<string>();
   const userEvents = new Map<string, { key: string; output: Buffer | null }>();
@@ -169,6 +172,7 @@ export const fixtureBlock = async (
     const id = eventId(index);
     const idCbor = Data.to(id, SDK.OutputReference);
     let eventKey: SDK.EventKey;
+    let stepFee = 0n;
     if (event.phase === "Withdrawal" || event.phase === "Deposit") {
       const key = event.outRef.toString("hex");
       named.add(key);
@@ -211,6 +215,7 @@ export const fixtureBlock = async (
       for (const [key, output] of replay.statePatch.upsertedOutRefs)
         ledger.set(key, output);
       if (event.phase === "L2Transaction") {
+        stepFee = decodeMidgardNativeTxFullFromCanonicalCbor(cbor).body.fee;
         eventKey = { L2TransactionEventKey: { tx_id: txId.toString("hex") } };
         body.transactions.push([
           txId.toString("hex"),
@@ -221,6 +226,9 @@ export const fixtureBlock = async (
           cbor.toString("hex"),
         ]);
       } else {
+        if (replay.verdict === "accepted") {
+          stepFee = decodeMidgardForcedTxFullFromCanonicalCbor(cbor).body.fee;
+        }
         eventKey = { ForcedTransactionEventKey: { tx_order_id: id } };
         body.forced_transactions.push([idCbor, "00"]);
         body.forced_transaction_preimages.push([idCbor, cbor.toString("hex")]);
@@ -257,6 +265,8 @@ export const fixtureBlock = async (
       ]);
     }
     const post = await ledgerRoot(ledger);
+    const preFees = runningFees;
+    runningFees += stepFee;
     body.transition_trace.push([
       encodeTransitionIntegerCbor(BigInt(index)).toString("hex"),
       encodeTransitionStepCbor({
@@ -266,6 +276,8 @@ export const fixtureBlock = async (
         phase: event.phase,
         pre_utxos_root: roots[roots.length - 1]!,
         post_utxos_root: post,
+        pre_fees_collected: preFees,
+        post_fees_collected: runningFees,
       }).toString("hex"),
     ]);
     body.event_to_step.push([
@@ -280,6 +292,7 @@ export const fixtureBlock = async (
   const header = {
     prevUtxosRoot: parentRoot,
     utxosRoot: roots[roots.length - 1]!,
+    totalFees: runningFees,
   } as SDK.Header;
   const payload = {
     version: 1n,

@@ -354,6 +354,24 @@ fn non_ada_pairs(val_data: Data) -> Pairs<Data, Data> {
   }
 }
 
+fn has_policy_token_go(pairs: Pairs<Data, Data>, policy_b_data: Data) -> Bool {
+  when pairs is {
+    [] -> False
+    [p, ..rest] ->
+      if builtin.equals_data(builtin.fst_pair(p), policy_b_data) {
+        True
+      } else {
+        has_policy_token_go(rest, policy_b_data)
+      }
+  }
+}
+
+/// Checks that `val_data` carries at least one non-ADA token under
+/// `policy_b_data` (encoded as `BData(policy_id)`).
+pub fn has_policy_token(val_data: Data, policy_b_data: Data) -> Bool {
+  has_policy_token_go(non_ada_pairs(val_data), policy_b_data)
+}
+
 /// Checks that `val_data` holds exactly one non-ADA token `(policy, asset, 1)`.
 fn has_sole_non_ada_singleton(
   val_data: Data,
@@ -434,7 +452,7 @@ pub fn lookup_withdraw_redeemer_data(
 /// Authenticates the `hub_oracle` reference input (matching `hub.get_datum`
 /// checks: payment_credential == Script(hub_oracle), exact sole non-ADA NFT
 /// `(hub_oracle, "MIDGARD_HUB_ORACLE", 1)`, `InlineDatum(Constr(0, fields))`)
-/// and returns its raw 22-element field list without decoding all 11 `Address`
+/// and returns its raw 24-element field list without decoding all 12 `Address`
 /// structs.
 pub fn hub_oracle_fields(
   reference_inputs: List<Input>,

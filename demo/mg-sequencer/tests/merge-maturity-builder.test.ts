@@ -160,6 +160,7 @@ const configureCandidate = ({
   const blockHeader = {
     endTime,
     operatorVkey,
+    totalFees: 0n,
   } as SDK.Header;
   const head = { element: makeLink() };
   requireLandedStateQueueBoundaryMock.mockImplementation(() =>

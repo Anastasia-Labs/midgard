@@ -237,6 +237,8 @@ const PREDICATES: Readonly<
   // A dispute defense spends the case or the thread it moves: wanted while
   // it can still land, so only the facts (a conflict, its expiry) end it.
   dispute_defense: allInputsLive,
+  claim_l2_fees: allInputsLive,
+  close_fee_account: allInputsLive,
 };
 
 /** The family predicate over the projections (see the module doc). */

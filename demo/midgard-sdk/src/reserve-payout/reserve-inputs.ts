@@ -7,6 +7,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import { Value } from "../common.js";
 import { RESERVE_OVERPACKED_SPLIT_THRESHOLD_BYTES } from "../reserve.js";
 import {
   addAssets,
@@ -18,7 +19,6 @@ import {
   normalizeAssets,
   subtractAssets,
 } from "./assets.js";
-import * as SDK from "./primitives.js";
 
 /**
  * Max reserve inputs in one `DirectWithdrawal` tx before reactive compaction.
@@ -52,12 +52,12 @@ export const reserveInputShapeRejection = (utxo: UTxO): string | undefined =>
  * `bytearray.length(builtin.serialise_data(val_data))` in `validators/reserve.ak`. */
 export const reserveValueCborBytes = (assets: Assets): number => {
   const cbor = aikenSerialisedPlutusDataCborPreservingMapOrder(
-    Data.to(assetsToValue(assets), SDK.Value),
+    Data.to(assetsToValue(assets), Value),
   );
   return cbor.length / 2;
 };
 
-const minReserveLovelace = (
+export const minReserveLovelace = (
   coinsPerUtxoByte: bigint,
   sampleAddress: string,
   assets: Assets,
@@ -79,7 +79,7 @@ const positiveMissingAssets = (needed: Assets, available: Assets): Assets => {
   return missing as Assets;
 };
 
-const sumUtxoAssets = (utxos: readonly UTxO[]): Assets =>
+export const sumUtxoAssets = (utxos: readonly UTxO[]): Assets =>
   utxos.reduce<Assets>((acc, u) => addAssets(acc, u.assets), {});
 
 const finalizeReserveOutputs = (

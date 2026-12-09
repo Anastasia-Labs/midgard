@@ -13,4 +13,11 @@ pub type ObserverRedeemer {
     hub_ref_input_index: Int,
     reserve_output_indices: List<Int>,
   }
+  ClaimL2Fees {
+    hub_ref_input_index: Int,
+    fee_account_input_index: Int,
+    fee_account_redeemer_index: Int,
+    authorized_fee_lovelace: Int,
+    reserve_output_indices: List<Int>,
+  }
 }

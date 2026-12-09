@@ -128,6 +128,7 @@ export const buildStrictRetainedDaPairFixture = async ({
       }).descriptorCbor,
     })),
   );
+  const txFee = transaction.body.fee;
   const steps: readonly SDK.TransitionStep[] = [
     ...(withForcedTwin
       ? [
@@ -138,6 +139,8 @@ export const buildStrictRetainedDaPairFixture = async ({
             phase: "ForcedTransaction",
             pre_utxos_root: utxoRoot.root,
             post_utxos_root: utxoRoot.root,
+            pre_fees_collected: 0n,
+            post_fees_collected: txFee,
           } satisfies SDK.TransitionStep,
         ]
       : []),
@@ -148,6 +151,8 @@ export const buildStrictRetainedDaPairFixture = async ({
       phase: "L2Transaction",
       pre_utxos_root: utxoRoot.root,
       post_utxos_root: utxoRoot.root,
+      pre_fees_collected: withForcedTwin ? txFee : 0n,
+      post_fees_collected: withForcedTwin ? txFee + txFee : txFee,
     },
   ];
   const forcedTransactions = (withForcedTwin ? [forcedOrder] : []).map((key) =>
@@ -251,6 +256,7 @@ export const buildStrictRetainedDaPairFixture = async ({
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: steps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash: hash28(0xe0),
     operatorVkey: hash28(0xe1),
     protocolVersion: 1n,

@@ -96,6 +96,11 @@ const MIRRORS = {
   EventHistoryRetirementArgsSchema: "midgard/event_history/retirement/Args",
   EventHistoryObserveSchema: "midgard/event_history/actions/Observe",
   ReserveObserverRedeemerSchema: "midgard/reserve/ObserverRedeemer",
+  FeeAccountsSpendRedeemerSchema: "midgard/fee_accounts/SpendRedeemer",
+  FeeAccountsMintRedeemerSchema: "midgard/fee_accounts/MintRedeemer",
+  FeeCreditApproachSchema: "midgard/state_queue/FeeCreditApproach",
+  StepFeeFaultWitnessSchema:
+    "midgard/fraud_proofs/transition_trace/proof/StepFeeFaultWitness",
   MmrAppendWitnessDataSchema: "midgard/common/mmr/MmrAppendWitness",
   EventBlockProofDataSchema: "midgard/common/mmr/EventBlockProof",
   WithdrawalBlockWitnessDataSchema:
@@ -129,6 +134,11 @@ const NO_BLUEPRINT_DEFINITION = {
     definition: "midgard/validation_case_v1/LostDefenseReceiptV1",
     pinnedBy: "onchain/aiken/validators/operator-lost-defense-slash.test.ak",
     reason: "an inline datum no validator names in its ABI",
+  },
+  FeeAccountDatumSchema: {
+    definition: "midgard/fee_accounts/NodeData",
+    pinnedBy: "onchain/aiken/validators/fee-accounts.test.ak",
+    reason: "an inline linked-list node datum no validator names in its ABI",
   },
   ValidationAuxiliaryWitnessSchema: {
     definition:

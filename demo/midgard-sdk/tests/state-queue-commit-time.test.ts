@@ -131,6 +131,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
+      totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
       protocolVersion: 1n,

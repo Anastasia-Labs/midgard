@@ -128,6 +128,15 @@ test canonical_event_reserve_and_payout_v1_typescript_abi_vectors() {
         reserve_output_indices: [0],
       },
     ) == #"d87a9f019f00ffff",
+    cbor.serialise(
+      reserve.ClaimL2Fees {
+        hub_ref_input_index: 1,
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+        authorized_fee_lovelace: 5,
+        reserve_output_indices: [0],
+      },
+    ) == #"d87b9f010200059f00ffff",
   }
 }
 

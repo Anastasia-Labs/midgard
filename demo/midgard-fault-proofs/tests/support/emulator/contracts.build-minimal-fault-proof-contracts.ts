@@ -659,6 +659,7 @@ export const buildMinimalFaultProofContracts = async (
       network,
       hubOraclePolicyId: hubOracle.policyId,
       correctionLockScriptHash: correctionLock.spendingScriptHash,
+      feeAccountsPolicyId: withScheduler.feeAccounts.policyId,
       activeOperatorsPolicyId: withScheduler.activeOperators.policyId,
       retiredOperatorsPolicyId: withScheduler.retiredOperators.policyId,
       schedulerPolicyId: withScheduler.scheduler.policyId,

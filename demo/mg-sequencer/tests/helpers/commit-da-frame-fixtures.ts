@@ -100,6 +100,7 @@ export const header: SDK.Header = {
   expectedNetworkId: 0n,
   minFeeA: 44n,
   minFeeB: 155_381n,
+  totalFees: 0n,
   prevHeaderHash: "11".repeat(28),
   operatorVkey: "22".repeat(32),
   protocolVersion: 1n,
@@ -141,6 +142,8 @@ export const eventContentOf = (
       },
       pre_utxos_root: "aa".repeat(32),
       post_utxos_root: "aa".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     },
     keyCbor: Buffer.alloc(8, 1),
     valueCbor: Buffer.alloc(valueBytes, 2),
@@ -174,6 +177,8 @@ export const blockContentFor = (
       phase: "L2Transaction",
       pre_utxos_root: "aa".repeat(32),
       post_utxos_root: "aa".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     return {
       stepIndex: value.step_index,

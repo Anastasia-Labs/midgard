@@ -210,6 +210,7 @@ export const payloadIntegers = (payload: DaPayload): readonly bigint[] => {
     header.expectedNetworkId,
     header.minFeeA,
     header.minFeeB,
+    header.totalFees,
     header.protocolVersion,
     counts.withdrawalCount,
     counts.forcedTransactionCount,

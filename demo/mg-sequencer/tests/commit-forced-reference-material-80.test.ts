@@ -205,6 +205,7 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
           expectedNetworkId: 0n,
           minFeeA: 0n,
           minFeeB: 0n,
+          totalFees: processed.totalFees,
         },
       ),
     );

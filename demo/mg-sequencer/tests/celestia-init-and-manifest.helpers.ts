@@ -321,6 +321,7 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
     expectedNetworkId: 0n,
     minFeeA: 44n,
     minFeeB: 155381n,
+    totalFees: 0n,
     prevHeaderHash: rootDatum.data.headerHash,
     operatorVkey: operatorKeyHash,
     protocolVersion: 1n,

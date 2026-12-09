@@ -178,6 +178,8 @@ export const buildDuplicateOutRefMistagMaterial = async (
     phase: "Withdrawal",
     pre_utxos_root: pre,
     post_utxos_root: post,
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   });
   const steps = [
     stepOf(0n, FIRST_ID, before.root, after.root),

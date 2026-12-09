@@ -34,6 +34,12 @@ import {
   registerMergeNoInlineSubmitDueWork,
 } from "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
 import {
+  feeCreditReferenceScripts,
+  feeCreditReferenceScriptSpecs,
+  feeCreditSpentUtxos,
+  resolveMergeFeeCreditForHeader,
+} from "./merge-to-confirmed-state.fee-credit.js";
+import {
   type CanonicalMergeCandidateReadiness,
   failMergeWithCode,
   fetchCanonicalMergeCandidateReadiness,
@@ -270,6 +276,12 @@ export const buildAndSubmitMergeTx = (
         ),
       );
 
+      const feeCredit = yield* resolveMergeFeeCreditForHeader(
+        lucid,
+        contracts,
+        firstHeader,
+      );
+
       const resolvedReferenceScripts =
         options?.referenceScriptsAddress === undefined
           ? []
@@ -289,6 +301,7 @@ export const buildAndSubmitMergeTx = (
                   name: "state-queue merge withdrawal",
                   script: contracts.stateQueue.yields.merge.withdrawalScript,
                 },
+                ...feeCreditReferenceScriptSpecs(contracts, feeCredit),
               ],
               contracts.referenceScriptAuth,
             );
@@ -304,6 +317,7 @@ export const buildAndSubmitMergeTx = (
                 resolvedReferenceScripts,
                 "state-queue minting",
               ),
+              ...feeCreditReferenceScripts(resolvedReferenceScripts, feeCredit),
             };
       const stateQueueMergeYieldRefInput = referenceScriptByName(
         resolvedReferenceScripts,
@@ -311,7 +325,11 @@ export const buildAndSubmitMergeTx = (
       );
 
       const operatorWalletView = yield* readMergeWalletView(lucid);
-      const inFlight = ownMergeInFlightSkip(operatorWalletView.held, candidate);
+      const inFlight = ownMergeInFlightSkip(
+        operatorWalletView.held,
+        candidate,
+        feeCreditSpentUtxos(feeCredit),
+      );
       if (inFlight !== undefined) return yield* inFlight;
       const presetWalletInputs = yield* requireMergeWalletInputs(
         operatorWalletView.utxos,
@@ -329,6 +347,7 @@ export const buildAndSubmitMergeTx = (
         validFrom: mergeMaturity.validFromUnixTime,
         producerSigns: candidate.isBlockProducer,
         ...(mmrAppendWitness === undefined ? {} : { mmrAppendWitness }),
+        ...(feeCredit === undefined ? {} : { feeCredit }),
         presetWalletInputs,
         correctionLockRefInput,
         stateQueueMergeYieldRefInput,

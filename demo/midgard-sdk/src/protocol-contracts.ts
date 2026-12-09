@@ -76,6 +76,11 @@ export const RESERVE_SCRIPT_TITLES = {
   withdraw: deployedTitle("reserveWithdraw"),
 } as const;
 
+export const FEE_ACCOUNTS_SCRIPT_TITLES = {
+  mint: deployedTitle("feeAccountsMint"),
+  spend: deployedTitle("feeAccountsSpend"),
+} as const;
+
 export const FRAUD_PROOF_CATALOGUE_SCRIPT_TITLES = {
   mint: deployedTitle("fraudProofCatalogueMint"),
   spend: deployedTitle("fraudProofCatalogueSpend"),
@@ -398,3 +403,38 @@ export const buildReserveValidator = (
     ...withdrawal,
   };
 };
+
+export const buildFeeAccountsMintPolicy = (
+  blueprint: FaultProofBlueprint,
+  contracts: {
+    readonly hubOracle: { readonly policyId: string };
+    readonly stateQueue: { readonly policyId: string };
+  },
+): MintingValidator =>
+  makeMintingPolicy(
+    applyBlueprintParams(blueprint, FEE_ACCOUNTS_SCRIPT_TITLES.mint, [
+      contracts.hubOracle.policyId,
+      contracts.stateQueue.policyId,
+    ]),
+  );
+
+export const buildFeeAccountsValidator = (
+  blueprint: FaultProofBlueprint,
+  network: Network,
+  contracts: {
+    readonly hubOracle: { readonly policyId: string };
+    readonly stateQueue: { readonly policyId: string };
+    readonly reserve: { readonly withdrawalScriptHash: string };
+  },
+): AuthenticatedValidator =>
+  buildAuthenticatedBlueprintValidator(
+    blueprint,
+    network,
+    FEE_ACCOUNTS_SCRIPT_TITLES,
+    [contracts.hubOracle.policyId, contracts.stateQueue.policyId],
+    (policyId) => [
+      policyId,
+      contracts.stateQueue.policyId,
+      contracts.reserve.withdrawalScriptHash,
+    ],
+  );

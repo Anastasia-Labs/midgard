@@ -28,6 +28,7 @@ const input = {
   daVerifierScriptHash: "88".repeat(28),
   availabilityChallengePolicyId: "99".repeat(28) as string | null,
   referenceScriptAuthPolicyId: "aa".repeat(28),
+  feeAccountsPolicyId: "bb".repeat(28),
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
 };
 
@@ -154,6 +155,7 @@ describe("queue deployment recipes", () => {
     "daVerifierScriptHash",
     "availabilityChallengePolicyId",
     "referenceScriptAuthPolicyId",
+    "feeAccountsPolicyId",
   ] as const)("refuses malformed state-queue policy/hash %s", async (field) => {
     await expect(
       Effect.runPromise(

@@ -80,6 +80,8 @@ export const directSourceBatchFixture = async (
         phase: "L2Transaction",
         pre_utxos_root: root,
         post_utxos_root: root,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
   });

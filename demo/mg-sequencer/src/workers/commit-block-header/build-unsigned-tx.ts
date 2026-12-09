@@ -78,6 +78,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   maximumEndTimeMs: number | undefined,
   fixedBlockTimeMs: number | undefined,
   prepareDaCommitProof: PrepareDaCommitProofFn<DaE, DaR>,
+  totalFees = 0n,
 ): Effect.Effect<
   CommitBuildResult,
   | SDKStateQueue.StateQueueError
@@ -304,6 +305,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
             expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
             minFeeA: nodeConfig.MIN_FEE_A,
             minFeeB: nodeConfig.MIN_FEE_B,
+            totalFees,
           },
         );
 

@@ -146,6 +146,8 @@ export const setupHistoryPair = async ({
     tx_order_addr: addr,
     reserve_addr: addr,
     reserve_observer: hubPolicy,
+    fee_accounts: hubPolicy,
+    fee_accounts_addr: addr,
   };
   const funding = async () =>
     (await lucid.wallet().getUtxos()).filter(

@@ -196,12 +196,12 @@
   },
   {
     "file": "midgard-fault-proofs/tests/helpers/input-existence-chronology-fixture.ts",
-    "max": 504,
+    "max": 506,
     "reason": "inputExistenceChronologyFixture is the dominant indivisible declaration: one routine builds every chronology's events, transition steps, roots and target openings over shared local ledger state, so each scenario's ordering stays in one place. Dividing it requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/ledger-delta-dense-trace-totality.test.ts",
-    "max": 690,
+    "max": 724,
     "reason": "Test registration “ledger-delta dense trace totality v1” (682 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -321,7 +321,7 @@
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts",
-    "max": 527,
+    "max": 529,
     "reason": "Test registration “transition-trace omitted/out-of-window/count subvariant lifecycle” (501 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -376,7 +376,7 @@
   },
   {
     "file": "midgard-fault-proofs/tests/transition-trace-challenger.transition-trace-challenger-tooling.ts",
-    "max": 1958,
+    "max": 2008,
     "reason": "Test registration “transition-trace challenger tooling” (1878 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -611,7 +611,7 @@
   },
   {
     "file": "mg-sequencer/tests/database.test/finalization.register-finalization-tests.ts",
-    "max": 640,
+    "max": 641,
     "reason": "One finalization test registration covers the forced-admission and block-time cases; its cases share suite-local fixtures."
   },
   {
@@ -681,7 +681,7 @@
   },
   {
     "file": "mg-sequencer/tests/mpf-native-owner-service.test.ts",
-    "max": 610,
+    "max": 612,
     "reason": "Test registration (731 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {

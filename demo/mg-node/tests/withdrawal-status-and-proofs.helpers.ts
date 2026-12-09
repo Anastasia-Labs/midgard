@@ -230,6 +230,8 @@ export const buildEventBlock = async (input: {
         phase,
         pre_utxos_root: currentRoot,
         post_utxos_root: postRoot,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       }).toString("hex"),
     ]);
     body.event_to_step.push([
@@ -290,6 +292,7 @@ export const buildEventBlock = async (input: {
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: input.prevHeaderHash,
     operatorVkey: OPERATOR_VKEY,
     protocolVersion: 1n,

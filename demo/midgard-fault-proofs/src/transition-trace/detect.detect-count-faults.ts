@@ -40,6 +40,7 @@ export const TRANSITION_TRACE_FAULT_KINDS = [
   "duplicateTraceEvent",
   "outOfWindowSourceEvent",
   "countFault",
+  "stepFeeFault",
 ] as const;
 
 export type TransitionTraceFaultKind =
@@ -286,14 +287,21 @@ export const detectTraceBoundaryFaults = async (
   const first = reconstruction.traceByStepIndex.get(0n);
   if (
     first !== undefined &&
-    first.value.pre_utxos_root !== reconstruction.header.prevUtxosRoot
+    (first.value.pre_utxos_root !== reconstruction.header.prevUtxosRoot ||
+      first.value.pre_fees_collected !== 0n)
   ) {
+    const rootMismatch =
+      first.value.pre_utxos_root !== reconstruction.header.prevUtxosRoot;
     detections.push(
       detection({
         reconstruction,
         kind: "traceBoundary",
-        invariant: "trace_start_prev_utxos_root",
-        diagnostic: `Trace step 0 pre_utxos_root ${first.value.pre_utxos_root} does not equal header.prev_utxos_root ${reconstruction.header.prevUtxosRoot}.`,
+        invariant: rootMismatch
+          ? "trace_start_prev_utxos_root"
+          : "trace_start_pre_fees_collected",
+        diagnostic: rootMismatch
+          ? `Trace step 0 pre_utxos_root ${first.value.pre_utxos_root} does not equal header.prev_utxos_root ${reconstruction.header.prevUtxosRoot}.`
+          : `Trace step 0 pre_fees_collected ${first.value.pre_fees_collected.toString()} does not equal 0.`,
         fault: await buildTraceBoundaryFault({
           reconstruction,
           side: "TraceStart",
@@ -309,14 +317,21 @@ export const detectTraceBoundaryFaults = async (
       : undefined;
   if (
     last !== undefined &&
-    last.value.post_utxos_root !== reconstruction.header.utxosRoot
+    (last.value.post_utxos_root !== reconstruction.header.utxosRoot ||
+      last.value.post_fees_collected !== reconstruction.header.totalFees)
   ) {
+    const rootMismatch =
+      last.value.post_utxos_root !== reconstruction.header.utxosRoot;
     detections.push(
       detection({
         reconstruction,
         kind: "traceBoundary",
-        invariant: "trace_end_utxos_root",
-        diagnostic: `Last trace step post_utxos_root ${last.value.post_utxos_root} does not equal header.utxos_root ${reconstruction.header.utxosRoot}.`,
+        invariant: rootMismatch
+          ? "trace_end_utxos_root"
+          : "trace_end_total_fees",
+        diagnostic: rootMismatch
+          ? `Last trace step post_utxos_root ${last.value.post_utxos_root} does not equal header.utxos_root ${reconstruction.header.utxosRoot}.`
+          : `Last trace step post_fees_collected ${last.value.post_fees_collected.toString()} does not equal header.total_fees ${reconstruction.header.totalFees.toString()}.`,
         fault: await buildTraceBoundaryFault({
           reconstruction,
           side: "TraceEnd",

@@ -69,6 +69,17 @@ export type DeploymentInspectReport = Readonly<{
     }>[];
   }>;
   reserve: Readonly<{ utxoCount: number; lovelace: string }>;
+  feeAccounts: Readonly<{
+    rootPresent: boolean;
+    rootLovelace: string;
+    totalAccruedLovelace: string;
+    totalLockedMinAdaLovelace: string;
+    accounts: readonly Readonly<{
+      keyHash: string;
+      accruedLovelace: string;
+      minAdaLovelace: string;
+    }>[];
+  }>;
   daBondPool:
     | Readonly<{
         present: false;

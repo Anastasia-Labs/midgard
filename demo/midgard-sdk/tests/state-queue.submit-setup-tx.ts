@@ -20,6 +20,8 @@ import {
   CorrectionLockDatum,
   EMPTY_MERKLE_TREE_ROOT,
   encodeLinkedListNodeView,
+  FEE_ACCOUNTS_ROOT_ASSET_NAME,
+  FeeAccountsMintRedeemer,
   FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,
   FraudProofTokenDatum,
   GENESIS_HEADER_HASH,
@@ -70,6 +72,7 @@ export const submitSetupTx = async ({
   readonly activeOperatorRefInput: UTxO;
   readonly fraudProof: UTxO;
   readonly correctionLock: UTxO;
+  readonly feeAccountsRoot: UTxO;
   readonly commitYield: UTxO;
   readonly mergeYield: UTxO;
   readonly fraudRemovalYield: UTxO;
@@ -111,6 +114,9 @@ export const submitSetupTx = async ({
   };
   const stateQueueAssets = {
     [toUnit(contracts.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]: 1n,
+  };
+  const feeAccountsAssets = {
+    [toUnit(contracts.feeAccounts.policyId, FEE_ACCOUNTS_ROOT_ASSET_NAME)]: 1n,
   };
   const activeOperatorsRootAssets = {
     [toUnit(
@@ -161,6 +167,12 @@ export const submitSetupTx = async ({
   const fraudProofAddressData = await Effect.runPromise(
     addressDataFromBech32(contracts.fraudProof.spendingScriptAddress),
   );
+  const reserveAddressData = await Effect.runPromise(
+    addressDataFromBech32(contracts.reserve.spendingScriptAddress),
+  );
+  const feeAccountsAddressData = await Effect.runPromise(
+    addressDataFromBech32(contracts.feeAccounts.spendingScriptAddress),
+  );
   const hubOracleDatum = Data.to(
     {
       registered_operators: contracts.activeOperators.policyId,
@@ -183,8 +195,10 @@ export const submitSetupTx = async ({
       deposit_addr: fraudProofAddressData,
       withdrawal_addr: fraudProofAddressData,
       tx_order_addr: fraudProofAddressData,
-      reserve_addr: sharedAddressData,
-      reserve_observer: contracts.activeOperators.policyId,
+      reserve_addr: reserveAddressData,
+      reserve_observer: contracts.reserve.withdrawalScriptHash,
+      fee_accounts: contracts.feeAccounts.policyId,
+      fee_accounts_addr: feeAccountsAddressData,
     },
     HubOracleDatum,
   );
@@ -268,6 +282,9 @@ export const submitSetupTx = async ({
     .register.Stake(
       scriptRewardAddress(network, contracts.fraudRemovalYield.spendingScript),
     )
+    .register.Stake(
+      scriptRewardAddress(network, contracts.reserve.withdrawalScript),
+    )
     .mintAssets(stateQueueAssets, ((ctx) =>
       Data.to(
         {
@@ -292,6 +309,29 @@ export const submitSetupTx = async ({
         value: rootNodeDatum(Data.castTo(confirmedState, ConfirmedState)),
       },
       stateQueueAssets,
+    )
+    .mintAssets(feeAccountsAssets, ((ctx) =>
+      Data.to(
+        {
+          Init: {
+            output_index: requireUniqueOutputIndex(
+              ctx.outputs,
+              (output) =>
+                output.address ===
+                  contracts.feeAccounts.spendingScriptAddress &&
+                Object.keys(feeAccountsAssets).every(
+                  (unit) => output.assets[unit] === 1n,
+                ),
+              "fee-accounts root",
+            ),
+          },
+        },
+        FeeAccountsMintRedeemer,
+      )) satisfies BuildTxWithRedeemer)
+    .pay.ToContract(
+      contracts.feeAccounts.spendingScriptAddress,
+      { kind: "inline", value: rootNodeDatum("") },
+      feeAccountsAssets,
     )
     .mintAssets(
       { ...activeOperatorsRootAssets, ...activeOperatorNodeAssets },
@@ -334,6 +374,7 @@ export const submitSetupTx = async ({
     .attach.MintingPolicy(contracts.hubOracle.mintingScript)
     .attach.MintingPolicy(contracts.scheduler.mintingScript)
     .attach.MintingPolicy(contracts.stateQueue.mintingScript)
+    .attach.MintingPolicy(contracts.feeAccounts.mintingScript)
     .attach.MintingPolicy(contracts.activeOperators.mintingScript)
     .attach.MintingPolicy(contracts.retiredOperators.mintingScript)
     .attach.MintingPolicy(contracts.fraudProof.mintingScript)
@@ -345,6 +386,10 @@ export const submitSetupTx = async ({
   const [stateQueueRoot] = await lucid.utxosAtWithUnit(
     contracts.stateQueue.spendingScriptAddress,
     Object.keys(stateQueueAssets)[0]!,
+  );
+  const [feeAccountsRoot] = await lucid.utxosAtWithUnit(
+    contracts.feeAccounts.spendingScriptAddress,
+    Object.keys(feeAccountsAssets)[0]!,
   );
   const [hubOracle] = await lucid.utxosAtWithUnit(
     credentialToAddress(
@@ -399,6 +444,7 @@ export const submitSetupTx = async ({
     activeOperatorRefInput === undefined ||
     fraudProof === undefined ||
     correctionLock === undefined ||
+    feeAccountsRoot === undefined ||
     commitYield === undefined ||
     mergeYield === undefined ||
     fraudRemovalYield === undefined
@@ -415,6 +461,7 @@ export const submitSetupTx = async ({
     activeOperatorRefInput,
     fraudProof,
     correctionLock,
+    feeAccountsRoot,
     commitYield,
     mergeYield,
     fraudRemovalYield,

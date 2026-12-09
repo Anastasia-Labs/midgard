@@ -24,6 +24,15 @@ export const ReserveObserverRedeemerSchema = Data.Enum([
       reserve_output_indices: Data.Array(Data.Integer()),
     }),
   }),
+  Data.Object({
+    ClaimL2Fees: Data.Object({
+      hub_ref_input_index: Data.Integer(),
+      fee_account_input_index: Data.Integer(),
+      fee_account_redeemer_index: Data.Integer(),
+      authorized_fee_lovelace: Data.Integer(),
+      reserve_output_indices: Data.Array(Data.Integer()),
+    }),
+  }),
 ]);
 export type ReserveObserverRedeemer = Data.Static<
   typeof ReserveObserverRedeemerSchema

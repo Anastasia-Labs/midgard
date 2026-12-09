@@ -62,6 +62,7 @@ export const header: SDK.Header = {
   expectedNetworkId: 0n,
   minFeeA: 44n,
   minFeeB: 155381n,
+  totalFees: 0n,
   prevHeaderHash: "66".repeat(28),
   operatorVkey: "77".repeat(28),
   protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),

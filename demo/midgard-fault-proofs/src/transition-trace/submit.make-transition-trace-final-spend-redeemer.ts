@@ -229,6 +229,9 @@ export const transitionTraceFinalIndex = (
   if ("DuplicateTraceEvent" in fault) {
     return 7;
   }
+  if ("StepFeeFault" in fault) {
+    return 3;
+  }
   return unreachableTransitionVariant(fault);
 };
 

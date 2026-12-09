@@ -73,6 +73,7 @@ describe("transition trace builder", () => {
           {
             phase: "L2Transaction",
             eventKey: l2TransactionEventKey(3),
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: outRef(10) },
               { type: "insert", key: outRef(11), value: output(11) },
@@ -81,6 +82,7 @@ describe("transition trace builder", () => {
           {
             phase: "Deposit",
             eventKey: depositEventKey(4),
+            fee: 0n,
             ledgerOps: [{ type: "insert", key: outRef(12), value: output(12) }],
           },
         ];
@@ -167,6 +169,7 @@ describe("transition trace builder", () => {
           {
             phase: "L2Transaction",
             eventKey: l2TransactionEventKey(3),
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: outRef(10) },
               { type: "insert", key: outRef(11), value: output(11) },
@@ -175,6 +178,7 @@ describe("transition trace builder", () => {
           {
             phase: "Deposit",
             eventKey: depositEventKey(4),
+            fee: 0n,
             ledgerOps: [{ type: "insert", key: outRef(12), value: output(12) }],
           },
         ];
@@ -200,6 +204,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(10),
+              fee: 0n,
               ledgerOps: [
                 { type: "delete", key: outRef(30) },
                 { type: "insert", key: outRef(30), value: output(31) },
@@ -208,6 +213,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(11),
+              fee: 0n,
               ledgerOps: [
                 { type: "insert", key: outRef(32), value: output(32) },
                 { type: "delete", key: outRef(32) },
@@ -246,6 +252,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(20),
+              fee: 0n,
               ledgerOps: [{ type: "delete", key: outRef(41) }],
             },
           ],
@@ -272,6 +279,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(21),
+              fee: 0n,
               ledgerOps: [
                 { type: "insert", key: outRef(42), value: output(43) },
               ],
@@ -306,6 +314,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(30),
+              fee: 0n,
               ledgerOps: [
                 { type: "insert", key: outRef(50), value: output(50) },
               ],
@@ -313,6 +322,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(31),
+              fee: 0n,
               ledgerOps: [
                 { type: "insert", key: outRef(50), value: output(51) },
               ],
@@ -347,6 +357,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(40),
+              fee: 0n,
               ledgerOps: [
                 { type: "delete", key: outRef(60) },
                 { type: "insert", key: outRef(61), value: output(61) },
@@ -383,6 +394,7 @@ describe("transition trace builder", () => {
           {
             phase: "L2Transaction",
             eventKey: l2TransactionEventKey(3),
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: outRef(10) },
               { type: "insert", key: outRef(11), value: output(11) },
@@ -391,6 +403,7 @@ describe("transition trace builder", () => {
           {
             phase: "Deposit",
             eventKey: depositEventKey(4),
+            fee: 0n,
             ledgerOps: [{ type: "insert", key: outRef(12), value: output(12) }],
           },
         ];
@@ -447,11 +460,13 @@ describe("transition trace builder", () => {
           {
             phase: "L2Transaction",
             eventKey: l2TransactionEventKey(1),
+            fee: 0n,
             ledgerOps: [{ type: "delete", key: outRef(20) }],
           },
           {
             phase: "Deposit",
             eventKey: depositEventKey(2),
+            fee: 0n,
             ledgerOps: [{ type: "insert", key: outRef(20), value: output(20) }],
           },
         ],
@@ -474,11 +489,13 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(1),
+              fee: 0n,
               ledgerOps: [{ type: "insert", key: outRef(30), value }],
             },
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(2),
+              fee: 0n,
               ledgerOps: [{ type: "delete", key: outRef(30) }],
             },
           ],
@@ -558,6 +575,7 @@ describe("transition trace builder", () => {
             {
               phase: "L2Transaction",
               eventKey: l2TransactionEventKey(99),
+              fee: 0n,
               ledgerOps: Array.from(
                 {
                   length: MIDGARD_CONSENSUS_LIMITS.maxLedgerOperationCount + 1,

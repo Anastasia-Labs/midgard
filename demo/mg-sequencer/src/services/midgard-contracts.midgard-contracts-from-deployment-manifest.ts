@@ -220,6 +220,7 @@ export const midgardContractsFromDeploymentManifest = (
       ...spend("reserveSpend"),
       ...withdraw("reserveWithdraw"),
     },
+    feeAccounts: auth("feeAccountsSpend", "feeAccountsMint"),
     fraudProofContracts,
     fraudProofs,
   };

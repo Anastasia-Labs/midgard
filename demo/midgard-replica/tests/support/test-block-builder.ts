@@ -3,6 +3,7 @@
  * native transactions replayed through the validation machine, the header and
  * DA payload they commit to, and the replay material a replica needs.
  */
+import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
@@ -114,10 +115,12 @@ export const buildTestBlock = async (
   };
   const txIds: string[] = [];
   const depositEventIds: string[] = [];
+  let runningFees = 0n;
 
   for (const [index, action] of input.actions.entries()) {
     let eventKey: SDK.EventKey;
     let phase: SDK.TransitionPhase;
+    let stepFee = 0n;
     if (action.kind === "deposit") {
       phase = "Deposit";
       const output = makeOutput(
@@ -149,6 +152,7 @@ export const buildTestBlock = async (
         outputs: [output],
         privateKey: action.signer ?? ALICE_KEY,
       });
+      stepFee = decodeMidgardNativeTxFullFromCanonicalCbor(cbor).body.fee;
       const txIdHex = txId.toString("hex");
       txIds.push(txIdHex);
       const replay = await Effect.runPromise(
@@ -204,6 +208,8 @@ export const buildTestBlock = async (
       ]);
     }
     const postRoot = await rootOf(ledger);
+    const preFees = runningFees;
+    runningFees += stepFee;
     body.transition_trace.push([
       encodeTransitionIntegerCbor(BigInt(index)).toString("hex"),
       encodeTransitionStepCbor({
@@ -213,6 +219,8 @@ export const buildTestBlock = async (
         phase,
         pre_utxos_root: currentRoot,
         post_utxos_root: postRoot,
+        pre_fees_collected: preFees,
+        post_fees_collected: runningFees,
       }).toString("hex"),
     ]);
     body.event_to_step.push([
@@ -248,6 +256,7 @@ export const buildTestBlock = async (
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: runningFees,
     prevHeaderHash: input.prevHeaderHash,
     operatorVkey: OPERATOR_VKEY,
     protocolVersion: 1n,

@@ -206,6 +206,7 @@ export const committedBlock = async (
   const mapping: [string, string][] = [];
   const traces: [string, string][] = [];
   let pre = prior;
+  let runningFees = 0n;
   const runs: MidgardCekVerdictRequest[][] = [];
   for (const [index, { tx }] of built.entries()) {
     const spent = [
@@ -249,6 +250,8 @@ export const committedBlock = async (
       L2TransactionEventKey: { tx_id: tx.txId.toString("hex") },
     };
     const eventCbor = Data.to(event, SDK.EventKey);
+    const preFees = runningFees;
+    runningFees += tx.tx.body.fee;
     steps.push([
       encodeTransitionIntegerCbor(BigInt(index)).toString("hex"),
       encodeTransitionStepCbor({
@@ -258,6 +261,8 @@ export const committedBlock = async (
         phase: "L2Transaction",
         pre_utxos_root: pre,
         post_utxos_root: post,
+        pre_fees_collected: preFees,
+        post_fees_collected: runningFees,
       }).toString("hex"),
     ]);
     mapping.push([
@@ -301,6 +306,7 @@ export const committedBlock = async (
     ),
     prevUtxosRoot: prior,
     utxosRoot: pre,
+    totalFees: runningFees,
   };
   const payload = await rebind({
     version: 1n,
@@ -454,6 +460,8 @@ export const forcedBlock = async (
             phase: "ForcedTransaction",
             pre_utxos_root: prior,
             post_utxos_root: prior,
+            pre_fees_collected: 0n,
+            post_fees_collected: 0n,
           }).toString("hex"),
         ],
       ],

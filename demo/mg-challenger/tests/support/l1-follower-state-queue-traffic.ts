@@ -336,6 +336,7 @@ export const mergeTx = (
         },
         confirmed_state_output_index: 0n,
         mmr_append_witness: null,
+        fee_credit: null,
       },
     }),
     nonce: nonceOf(first.outRef) + 2,

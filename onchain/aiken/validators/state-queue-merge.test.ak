@@ -6,12 +6,13 @@ use aiken_design_patterns/linked_list
 use cardano/address
 use cardano/assets
 use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, Transaction,
+  InlineDatum, Input, Mint, Output, OutputReference, Spend, Transaction,
 }
 use env
 use midgard/availability_challenge as availability
 use midgard/common/mmr.{MmrAppendWitness}
 use midgard/correction_lock
+use midgard/fee_accounts
 use midgard/ledger_state
 use midgard/state_queue
 use state_queue as state_queue_validator
@@ -51,6 +52,7 @@ fn canonical_header() -> ledger_state.HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: canonical_header_key,
     operator_vkey: canonical_header_key,
     protocol_version: ledger_state.protocol_version_v1,
@@ -153,6 +155,9 @@ const merge_state_queue_policy =
 
 const merge_hub_oracle_policy =
   #"44444444444444444444444444444444444444444444444444444444"
+
+const merge_fee_accounts_policy =
+  #"54545454545454545454545454545454545454545454545454545454"
 
 const merge_correction_lock_script =
   #"55555555555555555555555555555555555555555555555555555555"
@@ -338,11 +343,13 @@ fn run_merge_from(
   state_queue_validator.validate_merge_v1(
     merge_hub_oracle_policy,
     merge_correction_lock_script,
+    merge_fee_accounts_policy,
     merge_state_queue_policy,
     tx,
     head_key,
     merge_out_ref(0),
     0,
+    None,
     None,
   )
 }
@@ -447,12 +454,14 @@ fn run_live_merge(
   state_queue_validator.validate_merge_v1(
     merge_hub_oracle_policy,
     merge_correction_lock_script,
+    merge_fee_accounts_policy,
     merge_state_queue_policy,
     tx,
     head_key,
     merge_out_ref(0),
     0,
     mmr_append_witness,
+    None,
   )
 }
 
@@ -602,5 +611,291 @@ test merge_rejects_forged_mmr_witness_for_withdrawal_block() fail {
     [header.operator_vkey],
     merge_maturity(),
     Some(forged_witness),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Operator L2 fee credit checks on MergeToConfirmedStateV1.
+// ---------------------------------------------------------------------------
+
+fn fee_bearing_l2_header(total_fees: Int) -> ledger_state.HeaderV1 {
+  ledger_state.HeaderV1 { ..single_l2_transaction_header(), total_fees }
+}
+
+fn fee_account_input(operator: ByteArray) -> Input {
+  Input {
+    output_reference: merge_out_ref(9),
+    output: Output {
+      address: address.from_script(merge_fee_accounts_policy),
+      value: assets.from_lovelace(2_000_000)
+        |> assets.add(
+            merge_fee_accounts_policy,
+            bytearray.concat(fee_accounts.node_asset_name_prefix, operator),
+            1,
+          ),
+      datum: InlineDatum(
+        linked_list.Element {
+          data: linked_list.Node(
+            fee_accounts.NodeData { accrued_lovelace: 1_000_000 },
+          ),
+          link: None,
+        },
+      ),
+      reference_script: None,
+    },
+  }
+}
+
+fn run_fee_merge(
+  header: ledger_state.HeaderV1,
+  extra_inputs: List<Input>,
+  redeemers: List<Pair<transaction.ScriptPurpose, Data>>,
+  fee_credit: Option<state_queue.FeeCreditApproach>,
+) -> Bool {
+  let head_key = header_key(header)
+  let confirmed_state = merge_confirmed_state()
+  let root_out = merge_root_output(
+    ledger_state.ConfirmedState {
+      header_hash: head_key,
+      prev_header_hash: confirmed_state.header_hash,
+      utxo_root: header.utxos_root,
+      start_time: confirmed_state.start_time,
+      end_time: header.end_time,
+      protocol_version: header.protocol_version,
+      event_blocks_count: 0,
+      mmr_root: mmr.mmr_empty_root,
+    },
+    None,
+  )
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      Input {
+        output_reference: merge_out_ref(0),
+        output: merge_root_output(confirmed_state, Some(head_key)),
+      },
+      merge_head_input_for(header, None),
+      ..extra_inputs
+    ],
+    outputs: [root_out],
+    reference_inputs: [merge_idle_correction_lock()],
+    mint: assets.from_asset(
+      merge_state_queue_policy,
+      bytearray.concat(state_queue.block_asset_name_prefix, head_key),
+      -1,
+    ),
+    extra_signatories: [header.operator_vkey],
+    validity_range: between(merge_maturity(), merge_maturity() + 1_000),
+    redeemers,
+  }
+  state_queue_validator.validate_merge_v1(
+    merge_hub_oracle_policy,
+    merge_correction_lock_script,
+    merge_fee_accounts_policy,
+    merge_state_queue_policy,
+    tx,
+    head_key,
+    merge_out_ref(0),
+    0,
+    None,
+    fee_credit,
+  )
+}
+
+test merge_accepts_create_and_credit_fee_account_for_fee_bearing_block() {
+  let header = fee_bearing_l2_header(2_500_000)
+  let mint_redeemer: Data = fee_accounts.CreateAndCredit {
+    operator: header.operator_vkey,
+    credited_amount: 2_500_000,
+    anchor_element_output_index: 1,
+    inserted_node_output_index: 2,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [],
+    [Pair(Mint(merge_fee_accounts_policy), mint_redeemer)],
+    Some(
+      state_queue.CreateAndCreditFeeAccount {
+        fee_accounts_mint_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_accepts_credit_existing_fee_account_for_fee_bearing_block() {
+  let header = fee_bearing_l2_header(2_500_000)
+  let fee_in = fee_account_input(header.operator_vkey)
+  let spend_redeemer: Data = fee_accounts.CreditFees {
+    credited_amount: 2_500_000,
+    fee_account_output_index: 1,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [fee_in],
+    [Pair(Spend(fee_in.output_reference), spend_redeemer)],
+    Some(
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_missing_fee_credit_when_total_fees_positive() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  run_fee_merge(header, [], [], None)
+}
+
+test merge_rejects_fee_credit_when_total_fees_zero() fail {
+  let header = fee_bearing_l2_header(0)
+  let mint_redeemer: Data = fee_accounts.CreateAndCredit {
+    operator: header.operator_vkey,
+    credited_amount: 0,
+    anchor_element_output_index: 1,
+    inserted_node_output_index: 2,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [],
+    [Pair(Mint(merge_fee_accounts_policy), mint_redeemer)],
+    Some(
+      state_queue.CreateAndCreditFeeAccount {
+        fee_accounts_mint_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_create_and_credit_amount_mismatch() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let mint_redeemer: Data = fee_accounts.CreateAndCredit {
+    operator: header.operator_vkey,
+    credited_amount: 2_499_999,
+    anchor_element_output_index: 1,
+    inserted_node_output_index: 2,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [],
+    [Pair(Mint(merge_fee_accounts_policy), mint_redeemer)],
+    Some(
+      state_queue.CreateAndCreditFeeAccount {
+        fee_accounts_mint_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_create_and_credit_operator_mismatch() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let mint_redeemer: Data = fee_accounts.CreateAndCredit {
+    operator: other_vkey,
+    credited_amount: 2_500_000,
+    anchor_element_output_index: 1,
+    inserted_node_output_index: 2,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [],
+    [Pair(Mint(merge_fee_accounts_policy), mint_redeemer)],
+    Some(
+      state_queue.CreateAndCreditFeeAccount {
+        fee_accounts_mint_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_credit_existing_wrong_operator_nft() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let fee_in = fee_account_input(other_vkey)
+  let spend_redeemer: Data = fee_accounts.CreditFees {
+    credited_amount: 2_500_000,
+    fee_account_output_index: 1,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [fee_in],
+    [Pair(Spend(fee_in.output_reference), spend_redeemer)],
+    Some(
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_credit_existing_non_fee_accounts_utxo_bypass() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let fake_in = Input {
+    output_reference: merge_out_ref(77),
+    output: Output {
+      address: address.from_script(merge_fee_accounts_policy),
+      value: assets.from_lovelace(2_000_000),
+      datum: transaction.NoDatum,
+      reference_script: None,
+    },
+  }
+  let spend_redeemer: Data = fee_accounts.CreditFees {
+    credited_amount: 2_500_000,
+    fee_account_output_index: 1,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [fake_in],
+    [Pair(Spend(fake_in.output_reference), spend_redeemer)],
+    Some(
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_credit_existing_wrong_spend_redeemer_constructor() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let fee_in = fee_account_input(header.operator_vkey)
+  let wrong_redeemer: Data = fee_accounts.ListStateTransition
+  run_fee_merge(
+    header,
+    [fee_in],
+    [Pair(Spend(fee_in.output_reference), wrong_redeemer)],
+    Some(
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+      },
+    ),
+  )
+}
+
+test merge_rejects_credit_existing_amount_mismatch() fail {
+  let header = fee_bearing_l2_header(2_500_000)
+  let fee_in = fee_account_input(header.operator_vkey)
+  let spend_redeemer: Data = fee_accounts.CreditFees {
+    credited_amount: 2_500_001,
+    fee_account_output_index: 1,
+    state_queue_mint_redeemer_index: 0,
+  }
+  run_fee_merge(
+    header,
+    [fee_in],
+    [Pair(Spend(fee_in.output_reference), spend_redeemer)],
+    Some(
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 2,
+        fee_account_redeemer_index: 0,
+      },
+    ),
   )
 }

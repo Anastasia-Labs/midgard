@@ -63,6 +63,7 @@ const header: Header = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash: "20".repeat(28),
   operatorVkey: "21".repeat(28),
   protocolVersion: 1n,

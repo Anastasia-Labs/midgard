@@ -48,7 +48,7 @@ const requireArray = (value, label, length) => {
   return value;
 };
 
-const FIELD_COUNT = 25;
+const FIELD_COUNT = 26;
 
 /**
  * Validate the pinned machine contract without consulting any source

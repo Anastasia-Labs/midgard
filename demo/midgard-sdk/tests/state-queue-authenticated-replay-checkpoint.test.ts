@@ -178,6 +178,7 @@ const mergeRedeemer = (root: string): StateQueueRedeemerType => ({
     },
     confirmed_state_output_index: 0n,
     mmr_append_witness: null,
+    fee_credit: null,
   },
 });
 

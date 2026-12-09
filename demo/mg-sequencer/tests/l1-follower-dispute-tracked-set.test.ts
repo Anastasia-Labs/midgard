@@ -66,6 +66,7 @@ const contracts: Parameters<typeof protocolPaymentCredentials>[0] = {
   deposit: spends("deposit"),
   withdrawal: spends("withdrawal"),
   txOrder: spends("txOrder"),
+  feeAccounts: spends("feeAccounts"),
   reserve: spends("reserve"),
   fraudProofContracts: {
     validationTraceDispute: {

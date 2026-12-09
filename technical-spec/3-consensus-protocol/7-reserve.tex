@@ -13,7 +13,7 @@ Because reserve utxos are datumless and do not carry a reserve NFT, arbitrary us
 Unsolicited reserve-address utxos are usable donated liquidity only when they have the same datumless and scriptless shape as protocol-created reserve utxos.
 They are not evidence that a deposit has been processed, they have no special reclaim path, and they can only leave the reserve by satisfying the reserve observer validator.
 
-Transaction fees for deposit absorption, direct withdrawal settlement, invalid-withdrawal refunds, and reserve consolidation must be paid by non-reserve, non-order inputs.
+Transaction fees for deposit absorption, direct withdrawal settlement, invalid-withdrawal refunds, reserve consolidation, and operator L2 fee claims must be paid by non-reserve, non-order inputs.
 
 \subsection{Reserve spending validator}%
 \label{h:reserve-spending-validator}%
@@ -57,6 +57,15 @@ Redeemers:
           \item \emph{Over-packed split:} $N = 1$, $M = 2$, the single input's serialized \code{Value} CBOR length exceeds $2{,}400$ bytes, and both output \code{Value} CBOR lengths are strictly smaller than the input's.
         \end{itemize}
       \item \code{reserve\_out} must be greater than or equal to \code{reserve\_in} per asset.
+    \end{enumerate}
+  \item[ClaimL2Fees.] Sweep 100\% of an operator's accrued L2 transaction fees (`accrued\_lovelace > 0`) from L1 \code{reserve\_addr} in pure ADA while preserving 100\% of native tokens.
+    Conditions:
+    \begin{enumerate}
+      \item The transaction must reference the Midgard hub oracle NFT (\code{hub\_ref\_input\_index}) to obtain \code{reserve\_addr} and the \code{fee\_accounts} policy ID.
+      \item The transaction must not mint or burn any tokens, and \code{authorized\_fee\_lovelace > 0}.
+      \item The input at \code{fee\_account\_input\_index} must carry a \code{fee\_accounts} policy token and be spent with a \code{fee\_accounts.ClaimFees} redeemer (which authenticates the non-root operator node, verifies the operator's signature, binds \code{fee\_account\_input\_index} and \code{authorized\_fee\_lovelace == old\_accrued > 0}, and zeroes \code{accrued\_lovelace}).
+      \item Every input from \code{reserve\_addr} and every output to \code{reserve\_addr} must carry \code{NoDatum} and no reference script, with \code{out\_count <= in\_count} and distinct output indices.
+      \item \code{out\_ada + authorized\_fee\_lovelace >= in\_ada} and \code{out\_tokens >= in\_tokens} per native asset.
     \end{enumerate}
 \end{description}
 

@@ -132,6 +132,26 @@ export const UnavailableRemovalApproachSchema = Data.Enum([
   }),
 ]);
 
+export const FeeCreditApproachSchema = Data.Enum([
+  Data.Object({
+    CreditExistingFeeAccount: Data.Object({
+      fee_account_input_index: Data.Integer(),
+      fee_account_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    CreateAndCreditFeeAccount: Data.Object({
+      fee_accounts_mint_redeemer_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export type FeeCreditApproach = Data.Static<typeof FeeCreditApproachSchema>;
+
+export const FeeCreditApproach = asDataType<FeeCreditApproach>(
+  FeeCreditApproachSchema,
+);
+
 export const StateQueueRedeemerSchema = Data.Enum([
   Data.Object({
     InitV1: Data.Object({
@@ -174,6 +194,7 @@ export const StateQueueRedeemerSchema = Data.Enum([
       confirmed_state_input_outref: OutputReferenceSchema,
       confirmed_state_output_index: Data.Integer(),
       mmr_append_witness: Data.Nullable(MmrAppendWitnessDataSchema),
+      fee_credit: Data.Nullable(FeeCreditApproachSchema),
     }),
   }),
 ]);

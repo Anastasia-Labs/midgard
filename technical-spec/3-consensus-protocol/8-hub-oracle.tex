@@ -34,11 +34,13 @@ It consists of a single utxo holding the hub oracle NFT and a datum of the follo
         \T{withdrawal\_addr} : & \T{Address} \\
         \T{tx\_order\_addr} : & \T{Address} \\
         \T{reserve\_addr} : & \T{Address} \\
-        \T{reserve\_observer} : & \T{ScriptHash}
+        \T{reserve\_observer} : & \T{ScriptHash} \\
+        \T{fee\_accounts} : & \T{PolicyId} \\
+        \T{fee\_accounts\_addr} : & \T{Address}
     \end{array} \right\}
 \end{equation*}
 
-The \code{reserve\_observer} field holds the script hash of the withdraw-zero reserve observer script (\cref{h:reserve-withdrawal-validator}) that governs every spend from \code{reserve\_addr} for both \code{DirectWithdrawal} and \code{ConsolidateReserve}.
+The \code{reserve\_observer} field holds the script hash of the withdraw-zero reserve observer script (\cref{h:reserve-withdrawal-validator}) that governs every spend from \code{reserve\_addr} for \code{DirectWithdrawal}, \code{ConsolidateReserve}, and \code{ClaimL2Fees}. The \code{fee\_accounts} and \code{fee\_accounts\_addr} fields bind the per-operator L2 fee account linked list.
 
 \subsection{Minting policy}
 \label{h:hub-oracle-minting-policy}

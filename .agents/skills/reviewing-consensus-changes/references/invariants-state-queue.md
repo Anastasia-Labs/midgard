@@ -102,8 +102,12 @@ only the committing block producer (`header.operator_vkey`) may merge the block
 (reclaiming its own min-UTxO naturally in transaction change); at or after
 `block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1`,
 anyone may merge permissionlessly without a reimbursement output and keep the
-consumed block node's ADA as a fee and liveness bounty. The correction lock
-must be Idle.
+consumed block node's ADA as a fee and liveness bounty. When
+`header.total_fees > 0`, the merge must also supply `Some(FeeCreditApproach)`
+to credit `header.total_fees` to `header.operator_vkey`'s `fee_accounts` node
+via `CreditFees` (`CreditExistingFeeAccount`) or `CreateAndCredit`
+(`CreateAndCreditFeeAccount`); when `header.total_fees == 0`, `fee_credit`
+must be `None`. The correction lock must be Idle.
 
 Enforced: the merge arm of `validators/state-queue.ak` (unproven and matured,
 producer-priority window, DA status, bagged MMR append/preservation, Idle lock)
@@ -263,9 +267,9 @@ single authenticated NFT and zero foreign native tokens (`linked_list` element
 authentication).
 
 Width: `commit_block_header_width_is_bounded_v1` (`validators/state-queue.ak`)
-requires a 32-byte `utxos_root` and `min_fee_a`, `min_fee_b` below
-`commit_header_int_exclusive_bound_v1` (2^64), so an operator cannot bloat a
-committed header datum with oversized integers or roots. `block_slot` is bounded
+requires a 32-byte `utxos_root` and `min_fee_a`, `min_fee_b`, and `total_fees`
+below `commit_header_int_exclusive_bound_v1` (2^64), so an operator cannot bloat
+a committed header datum with oversized integers or roots. `block_slot` is bounded
 by R3 instead (SQ1): it must name the commit's slot. Tests
 `[aiken-test: state-queue-commit.test/]`,
 `[aiken-test: availability-challenge.test/]`, and

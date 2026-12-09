@@ -75,6 +75,7 @@ const payload = (seed: number): DaPayloadType => {
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
+        totalFees: 0n,
         prevHeaderHash: bytes(seed + 6, 28),
         operatorVkey: bytes(seed + 7, 28),
         protocolVersion: 1n,
@@ -183,9 +184,9 @@ describe("DaPayloadV1 canonical codec", () => {
     const encoded = encodeDaPayload(value);
 
     expect(encoded).toEqual(Buffer.from(Data.to(value, DaPayload), "hex"));
-    expect(encoded).toHaveLength(444);
+    expect(encoded).toHaveLength(445);
     expect(Buffer.from(sha256(encoded)).toString("hex")).toBe(
-      "d3f840b2db7ac31bce3123a16b0bf193f802c7d366be0d304a4fd4710ad738e7",
+      "bfeed937cf494c8de5e128c71825e56d9eb281d984979c1068ee4396e2061486",
     );
 
     for (const trailingBreaks of [1, 2, 3]) {

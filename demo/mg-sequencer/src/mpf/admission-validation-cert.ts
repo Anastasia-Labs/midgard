@@ -26,6 +26,7 @@ export type AdmittedTxValidationCert = {
   readonly validityIntervalEnd?: bigint;
   readonly spentOutRefHexes: readonly string[];
   readonly referenceOutRefHexes: readonly string[];
+  readonly fee: bigint;
 };
 
 export const ADMISSION_VALIDATION_CERT_CACHE_MAX_ENTRIES = 50_000;
@@ -59,6 +60,7 @@ export const buildAdmittedTxValidationCerts = (
       validityIntervalEnd: candidate.ledgerTx.validityIntervalEnd,
       spentOutRefHexes: candidate.graph.spentOutRefHexes,
       referenceOutRefHexes: candidate.graph.referenceOutRefHexes,
+      fee: candidate.ledgerTx.fee,
     });
   }
   return certs;

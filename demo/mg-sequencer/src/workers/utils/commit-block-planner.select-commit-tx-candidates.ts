@@ -102,6 +102,7 @@ export const DA_PAYLOAD_UPPER_BOUND_HEADER: SDKCore.Header = {
   expectedNetworkId: UINT64_MAX,
   minFeeA: UINT64_MAX,
   minFeeB: UINT64_MAX,
+  totalFees: UINT64_MAX,
   prevHeaderHash: WIDEST_HASH,
   operatorVkey: WIDEST_HASH,
   protocolVersion: UINT64_MAX,

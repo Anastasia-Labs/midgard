@@ -77,6 +77,8 @@ export const withPlaceholderWithdrawalBlock = async <
           phase: "Withdrawal",
           pre_utxos_root: fixture.header.prevUtxosRoot,
           post_utxos_root: fixture.header.utxosRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         SDK.TransitionStep,
       ),

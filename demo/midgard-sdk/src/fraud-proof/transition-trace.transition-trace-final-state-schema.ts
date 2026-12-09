@@ -28,6 +28,7 @@ import {
   InvalidOneStepTransitionWitness,
   OmittedDueL1EventWitness,
   OutOfWindowSourceEventWitness,
+  StepFeeFaultWitness,
   TransitionFault,
   TransitionFaultProof,
   TransitionFaultProofSchema,
@@ -416,4 +417,10 @@ export const outOfWindowSourceEventFault = (
 
 export const countFault = (witness: CountFaultWitness): TransitionFault => ({
   CountFault: { witness },
+});
+
+export const stepFeeFault = (
+  witness: StepFeeFaultWitness,
+): TransitionFault => ({
+  StepFeeFault: { witness },
 });

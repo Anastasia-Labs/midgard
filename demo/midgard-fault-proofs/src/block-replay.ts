@@ -49,6 +49,7 @@ import {
   isReplayLocalFault,
   locally,
   ReplayLocalFault,
+  yieldToEventLoop,
 } from "./block-replay.faults.js";
 import {
   applyChanges,
@@ -76,6 +77,7 @@ export {
   isReplayLocalFault,
   locally,
   ReplayLocalFault,
+  yieldToEventLoop,
 } from "./block-replay.faults.js";
 export {
   type BlockReplayLedgerChange,
@@ -237,6 +239,7 @@ export const replayBlockEvents = (
       input.onBlockMutations === undefined ? undefined : [];
 
     const replayAllSteps = Effect.gen(function* () {
+      let runningFees = 0n;
       for (const [index, { step, value }] of steps.entries()) {
         if (step.step_index !== BigInt(index) || step.schema_version !== 1n)
           throw blockFault("foreign transition indices/schema mismatch");
@@ -248,6 +251,8 @@ export const replayBlockEvents = (
           throw blockFault("foreign transition source coverage/phase mismatch");
         expectedSources.delete(key);
         const priorRoot = ledger.root;
+        const priorFees = runningFees;
+        let stepFee = 0n;
         /** The event's changes, in order (`applyChanges`). */
         let changes: readonly BlockReplayLedgerChange[];
         let strict: boolean;
@@ -272,6 +277,7 @@ export const replayBlockEvents = (
                 typeof decodeMidgardSubmittedNativeTxFromCanonicalCbor
               > & { readonly consensusValidated: true })
             | undefined;
+          let preDecodedForcedFee: bigint | undefined;
           let inputOutRefs: Buffer[];
           if (step.phase === "L2Transaction") {
             const decoded =
@@ -301,7 +307,9 @@ export const replayBlockEvents = (
           } else {
             // The order authenticates the forced envelope; undecodable items replay
             // to their committed rejection rather than failing program selection.
-            deriveMidgardForcedTxFaultEvidenceMaterial(cbor);
+            preDecodedForcedFee =
+              deriveMidgardForcedTxFaultEvidenceMaterial(cbor).canonical.body
+                .fee;
             inputOutRefs = resolvableOutRefs(cbor, "forced");
           }
           const sourceKind =
@@ -390,6 +398,12 @@ export const replayBlockEvents = (
               canonicalTransactionCbor: cbor,
               rejection: replay.rejection,
             });
+          stepFee =
+            step.phase === "L2Transaction"
+              ? preDecodedNormalTx!.nativeTx.body.fee
+              : replay.verdict === "accepted"
+                ? preDecodedForcedFee!
+                : 0n;
           changes = [
             ...replay.statePatch.deletedOutRefs.map((outRef) => ({
               key: outRef,
@@ -422,25 +436,28 @@ export const replayBlockEvents = (
         const next = yield* applyChanges(ledger, changes, known, strict);
         ledger = next.ledger;
         const root = ledger.root;
-        const expectedStep = {
-          ...step,
-          pre_utxos_root: priorRoot,
-          post_utxos_root: root,
-        };
-        if (value !== encodeTransitionStepCbor(expectedStep).toString("hex"))
+        runningFees = priorFees + stepFee;
+        if (
+          value !==
+          encodeTransitionStepCbor({
+            ...step,
+            pre_utxos_root: priorRoot,
+            post_utxos_root: root,
+            pre_fees_collected: priorFees,
+            post_fees_collected: runningFees,
+          }).toString("hex")
+        )
           throw blockFault(
             "foreign transition differs from deterministic replay",
           );
         // The phase was read and encoded above: encoding it here is local.
-        if (
-          mappings.get(key) !==
-          locally("event-to-step encoding", () =>
-            encodeEventToStepValueCbor({
-              step_index: BigInt(index),
-              phase: step.phase,
-            }).toString("hex"),
-          )
-        )
+        const expectedMapping = locally("event-to-step encoding", () =>
+          encodeEventToStepValueCbor({
+            step_index: BigInt(index),
+            phase: step.phase,
+          }).toString("hex"),
+        );
+        if (mappings.get(key) !== expectedMapping)
           throw blockFault("foreign event-to-step mapping mismatch");
         input.onReplayedEvent?.({ mutations: next.applied, root });
         if (blockMutations !== undefined) blockMutations.push(...next.applied);
@@ -454,6 +471,10 @@ export const replayBlockEvents = (
       )
         throw blockFault(
           "foreign replay omitted committed events, mappings or validation descriptors",
+        );
+      if (runningFees !== input.header.totalFees)
+        throw blockFault(
+          "foreign block total_fees differs from deterministic replay",
         );
     });
 
@@ -472,15 +493,3 @@ export const replayBlockEvents = (
     if (blockMutations !== undefined) input.onBlockMutations?.(blockMutations);
     return ledger;
   });
-
-/**
- * Gives the event loop a turn: resumes from a macrotask (`setImmediate`),
- * so pending timers and I/O run first. `Effect.yieldNow` resumes from a
- * microtask, which runs none of them.
- */
-export const yieldToEventLoop: Effect.Effect<void> = Effect.async<void>(
-  (resume) => {
-    const pending = setImmediate(() => resume(Effect.void));
-    return Effect.sync(() => clearImmediate(pending));
-  },
-);

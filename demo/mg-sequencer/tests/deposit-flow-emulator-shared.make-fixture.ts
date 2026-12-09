@@ -165,6 +165,7 @@ export const publishDepositFlowReferenceScripts = async ({
       retiredOperatorsMinting: requireRef("retired-operators minting"),
       fraudProofCatalogueMinting: requireRef("fraud-proof-catalogue minting"),
       daBondPoolMinting: requireRef("da-bond-pool minting"),
+      feeAccountsMinting: requireRef("fee-accounts minting"),
       validationCaseConfigMinting: requireRef(
         "V1 validation-trace case configuration minting",
       ),

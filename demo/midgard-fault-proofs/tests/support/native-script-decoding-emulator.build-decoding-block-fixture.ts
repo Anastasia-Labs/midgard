@@ -174,6 +174,7 @@ export const buildDecodingBlockFixture = async ({
     readonly eventKey: SDK.EventKey;
     readonly phase: SDK.TransitionPhase;
     readonly verdict: "Accepted" | "Rejected";
+    readonly fee: bigint;
   }[] = [
     {
       eventKey,
@@ -182,6 +183,10 @@ export const buildDecodingBlockFixture = async ({
         subject.kind === "forced" && subject.verdict !== "ForcedTxValid"
           ? "Rejected"
           : "Accepted",
+      fee:
+        subject.kind === "forced" && subject.verdict !== "ForcedTxValid"
+          ? 0n
+          : subject.nativeTx.body.fee,
     },
   ];
   const decoys = [
@@ -223,14 +228,18 @@ export const buildDecodingBlockFixture = async ({
       eventKey: { L2TransactionEventKey: { tx_id: decoyId } },
       phase: "L2Transaction",
       verdict: "Accepted",
+      fee: decoy.body.fee,
     });
   }
 
   const transitionTrace: SDKDa.DaPayloadEntry[] = [];
   const eventToStep: SDKDa.DaPayloadEntry[] = [];
   const validationTraces: SDKDa.DaPayloadEntry[] = [];
+  let runningFees = 0n;
   for (const [stepIndex, event] of orderEvents(events).entries()) {
     const stepPhase = committedPhase(event);
+    const preFees = runningFees;
+    runningFees += event.fee;
     const step: SDK.TransitionStep = {
       schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
       step_index: BigInt(stepIndex),
@@ -238,6 +247,8 @@ export const buildDecodingBlockFixture = async ({
       phase: stepPhase,
       pre_utxos_root: priorLedgerRoot,
       post_utxos_root: priorLedgerRoot,
+      pre_fees_collected: preFees,
+      post_fees_collected: runningFees,
     };
     transitionTrace.push(
       entry(
@@ -329,6 +340,7 @@ export const buildDecodingBlockFixture = async ({
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: runningFees,
     prevHeaderHash,
     operatorVkey,
     protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),

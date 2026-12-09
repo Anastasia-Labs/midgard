@@ -33,6 +33,10 @@ import {
 } from "./da-attestation.js";
 import { appendDaBondPoolInitialization } from "./da-bond-pool-transactions.js";
 import {
+  FEE_ACCOUNTS_ROOT_ASSET_NAME,
+  FeeAccountsMintRedeemer,
+} from "./fee-accounts.js";
+import {
   FRAUD_PROOF_CATALOGUE_ASSET_NAME,
   FraudProofCatalogueDatum,
   FraudProofCatalogueMintRedeemer,
@@ -80,6 +84,7 @@ export type AtomicProtocolInitReferenceScripts = {
   readonly registeredOperatorsMinting: UTxO;
   readonly activeOperatorsMinting: UTxO;
   readonly retiredOperatorsMinting: UTxO;
+  readonly feeAccountsMinting: UTxO;
   readonly fraudProofCatalogueMinting: UTxO;
   /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
   readonly daBondPoolMinting?: UTxO;
@@ -212,6 +217,10 @@ export const incompleteInitializationTxProgram = (
       midgardValidators.retiredOperators.policyId,
       RETIRED_OPERATORS_ROOT_ASSET_NAME,
     );
+    const feeAccountsUnit = toUnit(
+      midgardValidators.feeAccounts.policyId,
+      FEE_ACCOUNTS_ROOT_ASSET_NAME,
+    );
     const fraudProofCatalogueUnit = toUnit(
       midgardValidators.fraudProofCatalogue.policyId,
       FRAUD_PROOF_CATALOGUE_ASSET_NAME,
@@ -289,9 +298,6 @@ export const incompleteInitializationTxProgram = (
     };
     const schedulerAssets = { [schedulerUnit]: 1n };
     const stateQueueAssets = { [stateQueueUnit]: 1n };
-    const registeredOperatorsAssets = { [registeredOperatorsUnit]: 1n };
-    const activeOperatorsAssets = { [activeOperatorsUnit]: 1n };
-    const retiredOperatorsAssets = { [retiredOperatorsUnit]: 1n };
     const fraudProofCatalogueAssets = { [fraudProofCatalogueUnit]: 1n };
 
     const tx = lucid
@@ -359,53 +365,49 @@ export const incompleteInitializationTxProgram = (
           ),
         },
         stateQueueAssets,
-      )
-      .mintAssets(
-        registeredOperatorsAssets,
-        initRootOutputRedeemer(
-          midgardValidators.registeredOperators.spendingScriptAddress,
-          registeredOperatorsUnit,
-          "registered-operators root",
-          RegisteredOperatorMintRedeemer,
-        ),
-      )
-      .pay.ToContract(
+      );
+
+    for (const [address, unit, label, schema] of [
+      [
         midgardValidators.registeredOperators.spendingScriptAddress,
-        { kind: "inline", value: encodeLinkedListRootDatum("") },
-        registeredOperatorsAssets,
-      )
-      .mintAssets(
-        activeOperatorsAssets,
-        initRootOutputRedeemer(
-          midgardValidators.activeOperators.spendingScriptAddress,
-          activeOperatorsUnit,
-          "active-operators root",
-          ActiveOperatorMintRedeemer,
-        ),
-      )
-      .pay.ToContract(
+        registeredOperatorsUnit,
+        "registered-operators root",
+        RegisteredOperatorMintRedeemer,
+      ],
+      [
         midgardValidators.activeOperators.spendingScriptAddress,
-        { kind: "inline", value: encodeLinkedListRootDatum("") },
-        activeOperatorsAssets,
-      )
-      .mintAssets(
-        retiredOperatorsAssets,
-        initRootOutputRedeemer(
-          midgardValidators.retiredOperators.spendingScriptAddress,
-          retiredOperatorsUnit,
-          "retired-operators root",
-          RetiredOperatorMintRedeemer,
-        ),
-      )
-      .pay.ToContract(
+        activeOperatorsUnit,
+        "active-operators root",
+        ActiveOperatorMintRedeemer,
+      ],
+      [
         midgardValidators.retiredOperators.spendingScriptAddress,
+        retiredOperatorsUnit,
+        "retired-operators root",
+        RetiredOperatorMintRedeemer,
+      ],
+      [
+        midgardValidators.feeAccounts.spendingScriptAddress,
+        feeAccountsUnit,
+        "fee-accounts root",
+        FeeAccountsMintRedeemer,
+      ],
+    ] as const) {
+      const assets = { [unit]: 1n };
+      tx.mintAssets(
+        assets,
+        initRootOutputRedeemer(address, unit, label, schema),
+      ).pay.ToContract(
+        address,
         { kind: "inline", value: encodeLinkedListRootDatum("") },
-        retiredOperatorsAssets,
-      )
-      .mintAssets(
-        fraudProofCatalogueAssets,
-        Data.to("Init", FraudProofCatalogueMintRedeemer),
-      )
+        assets,
+      );
+    }
+
+    tx.mintAssets(
+      fraudProofCatalogueAssets,
+      Data.to("Init", FraudProofCatalogueMintRedeemer),
+    )
       .pay.ToAddressWithData(
         midgardValidators.fraudProofCatalogue.spendingScriptAddress,
         {
@@ -488,6 +490,7 @@ export const incompleteInitializationTxProgram = (
       params.referenceScripts.registeredOperatorsMinting,
       params.referenceScripts.activeOperatorsMinting,
       params.referenceScripts.retiredOperatorsMinting,
+      params.referenceScripts.feeAccountsMinting,
       params.referenceScripts.fraudProofCatalogueMinting,
     ]);
   });

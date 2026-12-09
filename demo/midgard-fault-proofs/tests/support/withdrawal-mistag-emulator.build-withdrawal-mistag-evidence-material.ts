@@ -274,6 +274,8 @@ export const buildWithdrawalMistagEvidenceMaterial = async (
     phase: "Withdrawal",
     pre_utxos_root: ledger.root,
     post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const transitionKeyBytes = Buffer.from(Data.to(0n), "hex");
   const transitionValueBytes = Buffer.from(

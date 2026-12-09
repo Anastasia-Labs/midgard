@@ -218,6 +218,10 @@ export const atomicProtocolInitReferenceScriptsFromPublications = (
     publications,
     "V1 validation-trace case configuration minting",
   ),
+  feeAccountsMinting: requireReferenceScriptPublication(
+    publications,
+    "fee-accounts minting",
+  ),
 });
 
 /**

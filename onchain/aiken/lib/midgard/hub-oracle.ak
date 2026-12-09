@@ -30,6 +30,8 @@ pub type Datum {
   tx_order_addr: Address,
   reserve_addr: Address,
   reserve_observer: ScriptHash,
+  fee_accounts: PolicyId,
+  fee_accounts_addr: Address,
 }
 
 /// The assumption here is that the UTxO with the datum is authenticated with an
@@ -56,7 +58,8 @@ pub fn get_datum(
         retired_operators_addr_data, scheduler_addr_data, state_queue_addr_data,
         fraud_proof_catalogue_addr_data, fraud_proof_addr_data,
         deposit_addr_data, withdrawal_addr_data, tx_order_addr_data,
-        reserve_addr_data, reserve_observer_data,
+        reserve_addr_data, reserve_observer_data, fee_accounts_data,
+        fee_accounts_addr_data,
       ]
     = hub_fields
   expect registered_operators_addr: Address = registered_operators_addr_data
@@ -70,6 +73,7 @@ pub fn get_datum(
   expect withdrawal_addr: Address = withdrawal_addr_data
   expect tx_order_addr: Address = tx_order_addr_data
   expect reserve_addr: Address = reserve_addr_data
+  expect fee_accounts_addr: Address = fee_accounts_addr_data
 
   Datum {
     registered_operators: builtin.un_b_data(registered_operators_data),
@@ -94,5 +98,7 @@ pub fn get_datum(
     tx_order_addr,
     reserve_addr,
     reserve_observer: builtin.un_b_data(reserve_observer_data),
+    fee_accounts: builtin.un_b_data(fee_accounts_data),
+    fee_accounts_addr,
   }
 }

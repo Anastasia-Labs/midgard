@@ -60,6 +60,8 @@ export const signedIntentContinuationChildEvents = (utxosRoot: string) => {
             phase: "Withdrawal",
             pre_utxos_root: utxosRoot,
             post_utxos_root: utxosRoot,
+            pre_fees_collected: 0n,
+            post_fees_collected: 0n,
           },
           SDK.TransitionStep,
         ),

@@ -124,6 +124,8 @@ export const buildL2ReplayBlock = async ({
         phase: "L2Transaction",
         pre_utxos_root: preRoot,
         post_utxos_root: matchingCommittedRoot ? replayedPostRoot : h32(83),
+        pre_fees_collected: 0n,
+        post_fees_collected: 82n,
       },
     ],
     eventToStep: [

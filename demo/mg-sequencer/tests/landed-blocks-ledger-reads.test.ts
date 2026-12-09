@@ -220,6 +220,8 @@ const transferOn = async (parentHash: string, prior: string, post: string) => {
     phase: "L2Transaction",
     pre_utxos_root: prior,
     post_utxos_root: post,
+    pre_fees_collected: 0n,
+    post_fees_collected: body.header.totalFees,
   }).toString("hex");
   const bound: SDKDa.DaPayload = await rebind({
     ...payload,

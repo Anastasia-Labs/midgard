@@ -97,6 +97,7 @@ export const openPublishedLifecycle = async (
         retiredOperatorsMinting: reference("retiredOperatorsMint"),
         fraudProofCatalogueMinting: reference("fraudProofCatalogueMint"),
         daBondPoolMinting: reference("daBondPoolMint"),
+        feeAccountsMinting: reference("feeAccountsMint"),
         validationCaseConfigMinting: reference(
           "validationTraceDisputeCaseConfigMint",
         ),

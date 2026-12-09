@@ -106,6 +106,8 @@ fn hub_ref() -> Input {
     tx_order_addr: address.from_script(misc_policy),
     reserve_addr: address.from_script(misc_policy),
     reserve_observer: misc_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: address.from_script(misc_policy),
   }
   Input {
     output_reference: out_ref(

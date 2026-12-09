@@ -42,6 +42,7 @@ const sourceBound = (): DirectScriptSourceBound => ({
     expectedNetworkId: 30n,
     minFeeA: 31n,
     minFeeB: 32n,
+    totalFees: 37n,
     prevHeaderHash: bytes(33, 28),
     operatorVkey: bytes(34, 28),
     protocolVersion: 35n,
@@ -53,7 +54,7 @@ describe("direct script derivation SourceBoundV1 wire twin", () => {
   it("encodes the carried source bound exactly as on-chain", () => {
     const cbor = Data.to(sourceBound(), DirectScriptSourceBound);
     expect(computeHash32(Buffer.from(cbor, "hex")).toString("hex")).toBe(
-      "476753a9cdb14f3b018240c362ee53a5cc14a42143c526b2bace36fe0e062aed",
+      "06c3e369aeef73100ea165015e1dce0507181b87a2d59e28ba975ab53455dea2",
     );
     expect(Data.from(cbor, DirectScriptSourceBound)).toStrictEqual(
       sourceBound(),

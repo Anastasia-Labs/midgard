@@ -211,6 +211,8 @@ describe("Midgard MPF wrapper", () => {
         phase,
         pre_utxos_root: "33".repeat(32),
         post_utxos_root: "44".repeat(32),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       };
       expect(encodeTransitionStepCbor(transitionStep).toString("hex")).toBe(
         lucidEncode(transitionStep, SDK.TransitionStepSchema),
@@ -609,6 +611,7 @@ describe("Midgard MPF wrapper", () => {
                 tx_id: Buffer.alloc(32, 1).toString("hex"),
               },
             } as SDK.EventKey,
+            fee: 0n,
             ledgerOps: [
               { type: "delete" as const, key: fixtureKey(0) },
               {
@@ -625,6 +628,7 @@ describe("Midgard MPF wrapper", () => {
                 tx_id: Buffer.alloc(32, 2).toString("hex"),
               },
             } as SDK.EventKey,
+            fee: 0n,
             ledgerOps: [
               { type: "delete" as const, key: insertedA },
               {
@@ -641,6 +645,7 @@ describe("Midgard MPF wrapper", () => {
                 tx_id: Buffer.alloc(32, 3).toString("hex"),
               },
             } as SDK.EventKey,
+            fee: 0n,
             ledgerOps: [
               { type: "delete" as const, key: fixtureKey(1) },
               {
@@ -763,6 +768,7 @@ describe("Midgard MPF wrapper", () => {
             eventKey: {
               L2TransactionEventKey: { tx_id: "11".repeat(32) },
             },
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: fixtureKey(0) },
               { type: "insert", key: insertedA, value: value1 },
@@ -773,6 +779,7 @@ describe("Midgard MPF wrapper", () => {
             eventKey: {
               L2TransactionEventKey: { tx_id: "22".repeat(32) },
             },
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: insertedA },
               { type: "insert", key: insertedB, value: value2 },
@@ -783,6 +790,7 @@ describe("Midgard MPF wrapper", () => {
             eventKey: {
               L2TransactionEventKey: { tx_id: "33".repeat(32) },
             },
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: fixtureKey(1) },
               { type: "insert", key: insertedC, value: value3 },
@@ -793,6 +801,7 @@ describe("Midgard MPF wrapper", () => {
             eventKey: {
               L2TransactionEventKey: { tx_id: "44".repeat(32) },
             },
+            fee: 0n,
             ledgerOps: [
               { type: "delete", key: insertedB },
               { type: "insert", key: fixtureKey(0), value: value3 },
@@ -945,6 +954,7 @@ describe("Midgard MPF wrapper", () => {
                 tx_id: fixtureKey(index).toString("hex"),
               },
             } as SDK.EventKey,
+            fee: 0n,
             ledgerOps: [
               { type: "delete" as const, key: fixtureKey(index) },
               {
@@ -1111,6 +1121,7 @@ describe("Midgard MPF wrapper", () => {
               eventKey: {
                 L2TransactionEventKey: { tx_id: "61".repeat(32) },
               },
+              fee: 0n,
               ledgerOps: [{ type: "delete", key: key1 }],
             },
           ],
@@ -1211,6 +1222,7 @@ describe("Midgard MPF wrapper", () => {
               eventKey: {
                 L2TransactionEventKey: { tx_id: "65".repeat(32) },
               },
+              fee: 0n,
               ledgerOps: [
                 { type: "delete", key: key1 },
                 {
@@ -1281,6 +1293,7 @@ describe("Midgard MPF wrapper", () => {
               eventKey: {
                 L2TransactionEventKey: { tx_id: "62".repeat(32) },
               },
+              fee: 0n,
               ledgerOps: [
                 { type: "delete", key: baseKey },
                 { type: "insert", key: temporaryKey, value: value1 },
@@ -1291,6 +1304,7 @@ describe("Midgard MPF wrapper", () => {
               eventKey: {
                 L2TransactionEventKey: { tx_id: "63".repeat(32) },
               },
+              fee: 0n,
               ledgerOps: [
                 { type: "delete", key: temporaryKey },
                 { type: "insert", key: finalKey, value: value1 },
@@ -1525,6 +1539,7 @@ describe("Midgard MPF wrapper", () => {
                 eventKey: {
                   L2TransactionEventKey: { tx_id: "64".repeat(32) },
                 },
+                fee: 0n,
                 ledgerOps: [{ type: "delete", key: deepKey }],
               },
             ],
@@ -1747,6 +1762,7 @@ describe("Midgard MPF wrapper", () => {
                   tx_id: Buffer.alloc(32, 4).toString("hex"),
                 },
               } as SDK.EventKey,
+              fee: 0n,
               ledgerOps: [{ type: "delete", key: key2 }],
             },
           ],
@@ -1889,6 +1905,7 @@ describe("Midgard MPF wrapper", () => {
               eventKey: {
                 L2TransactionEventKey: { tx_id: "55".repeat(32) },
               },
+              fee: 0n,
               ledgerOps: [],
             },
           ],

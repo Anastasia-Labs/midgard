@@ -83,12 +83,15 @@ export const buildNativeTransitionTraceResult = ({
     nativeMpf.candidateRoot = applied.candidateRoot;
 
     let runningUtxosRoot = nativeMpf.handle.baseRoot;
+    let runningFees = 0n;
     const transitionTraceMembers: RetainedTransitionTraceMember[] = [];
     const eventToStepMembers: RetainedEventToStepMember[] = [];
     const memberAssemblyStartedAt = performance.now();
     for (const [index, sourceEvent] of sourceEvents.entries()) {
       const preUtxosRoot = runningUtxosRoot;
+      const preFees = runningFees;
       runningUtxosRoot = applied.eventRoots[index]!;
+      runningFees = preFees + sourceEvent.fee;
       const value: SDK.TransitionStep = {
         schema_version: BigInt(MIDGARD_TRANSITION_STEP_SCHEMA_VERSION),
         step_index: BigInt(index),
@@ -96,6 +99,8 @@ export const buildNativeTransitionTraceResult = ({
         phase: sourceEvent.phase,
         pre_utxos_root: preUtxosRoot,
         post_utxos_root: runningUtxosRoot,
+        pre_fees_collected: preFees,
+        post_fees_collected: runningFees,
       };
       transitionTraceMembers.push({
         stepIndex: value.step_index,
@@ -150,6 +155,7 @@ export const buildNativeTransitionTraceResult = ({
       depositCount,
       totalEventCount,
       transitionStepCount: transitionTraceMembers.length,
+      totalFees: runningFees,
       nativePhaseMs: {
         validation: validationMs,
         eventLogEncode: eventLogEncodeMs,

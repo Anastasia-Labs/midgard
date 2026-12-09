@@ -507,6 +507,7 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
       deposit,
       withdrawal,
       txOrder,
+      feeAccounts: stateQueueAuthenticated,
       fieldPreimageCertificate,
       fieldGrammarCertificate: fieldPreimageCertificate,
       scriptDecode,

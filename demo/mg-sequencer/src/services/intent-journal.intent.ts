@@ -29,6 +29,8 @@ export const NODE_INTENT_FAMILIES = [
   "phas_membership",
   "list_insert",
   "dispute_defense",
+  "claim_l2_fees",
+  "close_fee_account",
 ] as const;
 
 export type NodeIntentFamily = (typeof NODE_INTENT_FAMILIES)[number];

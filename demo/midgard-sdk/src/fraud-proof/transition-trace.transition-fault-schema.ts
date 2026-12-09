@@ -23,6 +23,7 @@ import {
   ForcedTransactionSourceMembershipProofSchema,
   type IndexedTraceProof,
   type RawRootMembershipProof,
+  RawRootMembershipProofSchema,
   type RootCountProof,
   RootCountProofSchema,
   TransitionTraceMembershipProofSchema,
@@ -37,6 +38,7 @@ import {
   ForcedTransactionSourceNonMembershipProofSchema,
   InvalidOneStepTransitionWitnessSchema,
   L2TransactionSourceMembershipProof,
+  L2TransactionSourceMembershipProofSchema,
   LedgerDeleteWitness,
   LedgerInsertWitness,
   SourceMembershipMismatchWitness,
@@ -224,6 +226,49 @@ export const CountFaultWitness = asDataType<CountFaultWitness>(
   CountFaultWitnessSchema,
 );
 
+export const StepFeeFaultWitnessSchema = Data.Enum([
+  Data.Object({
+    NonFeeStepFeeDelta: Data.Object({
+      trace_proof: TransitionTraceMembershipProofSchema,
+    }),
+  }),
+  Data.Object({
+    AcceptedL2TxFeeFault: Data.Object({
+      trace_proof: TransitionTraceMembershipProofSchema,
+      source_membership: L2TransactionSourceMembershipProofSchema,
+    }),
+  }),
+  Data.Object({
+    AcceptedForcedTxFeeFault: Data.Object({
+      trace_proof: TransitionTraceMembershipProofSchema,
+      source_membership: RawRootMembershipProofSchema,
+    }),
+  }),
+]);
+
+export type StepFeeFaultWitness =
+  | {
+      readonly NonFeeStepFeeDelta: {
+        readonly trace_proof: IndexedTraceProof;
+      };
+    }
+  | {
+      readonly AcceptedL2TxFeeFault: {
+        readonly trace_proof: IndexedTraceProof;
+        readonly source_membership: L2TransactionSourceMembershipProof;
+      };
+    }
+  | {
+      readonly AcceptedForcedTxFeeFault: {
+        readonly trace_proof: IndexedTraceProof;
+        readonly source_membership: RawRootMembershipProof;
+      };
+    };
+
+export const StepFeeFaultWitness = asDataType<StepFeeFaultWitness>(
+  StepFeeFaultWitnessSchema,
+);
+
 export const TransitionFaultSchema = Data.Enum([
   Data.Object({
     TraceBoundaryFault: Data.Object({
@@ -267,6 +312,9 @@ export const TransitionFaultSchema = Data.Enum([
   Data.Object({
     CountFault: Data.Object({ witness: CountFaultWitnessSchema }),
   }),
+  Data.Object({
+    StepFeeFault: Data.Object({ witness: StepFeeFaultWitnessSchema }),
+  }),
 ]);
 
 export type TransitionFault =
@@ -309,7 +357,8 @@ export type TransitionFault =
         readonly witness: OutOfWindowSourceEventWitness;
       };
     }
-  | { readonly CountFault: { readonly witness: CountFaultWitness } };
+  | { readonly CountFault: { readonly witness: CountFaultWitness } }
+  | { readonly StepFeeFault: { readonly witness: StepFeeFaultWitness } };
 
 export const TransitionFault = asDataType<TransitionFault>(
   TransitionFaultSchema,

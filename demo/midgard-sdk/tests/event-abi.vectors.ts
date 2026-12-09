@@ -130,6 +130,19 @@ export const vectors: readonly Vector[] = [
     schema: ReserveObserverRedeemer,
   },
   {
+    label: "reserve observer claim l2 fees tag2/5",
+    value: {
+      ClaimL2Fees: {
+        hub_ref_input_index: 1n,
+        fee_account_input_index: 2n,
+        fee_account_redeemer_index: 0n,
+        authorized_fee_lovelace: 5n,
+        reserve_output_indices: [0n],
+      },
+    },
+    schema: ReserveObserverRedeemer,
+  },
+  {
     label: "slashing reason state tag0/1",
     value: {
       SlashOperatorForBadState: {

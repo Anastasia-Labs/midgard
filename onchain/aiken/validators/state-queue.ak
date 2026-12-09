@@ -7,14 +7,16 @@ use cardano/address.{from_script, from_verification_key, with_delegation_key}
 use cardano/assets.{AssetName, Lovelace, PolicyId, quantity_of}
 use cardano/transaction.{
   InlineDatum, Input, Mint, NoDatum, Output, OutputReference, ScriptPurpose,
-  Transaction,
+  Spend, Transaction,
 }
 use env
 use midgard/availability_challenge as availability
 use midgard/common/mmr.{MmrAppendWitness}
 use midgard/common/utils
+use midgard/common/value_data
 use midgard/correction_lock
 use midgard/da_verifier
+use midgard/fee_accounts
 use midgard/fraud_proof
 use midgard/hub_oracle as hub
 use midgard/ledger_state.{
@@ -27,16 +29,18 @@ use midgard/operator_directory/retired_operators
 use midgard/scheduler
 use midgard/script_context_v1.{L1SlotConfigV1}
 use midgard/state_queue.{
-  AvailabilityStatusUpdate, BlockRemovalApproach, CommitBlockHeader, Deinit,
-  DescendantOfValidationTraceConviction, InitV1, LinkedListMutation,
-  MergeToConfirmedStateV1, MintRedeemer, OperatorAlreadySlashed,
-  PruneUnavailableBlockDescendant, RemoveFraudulentBlockHeader,
-  RemoveFraudulentBlocksLink, RemoveLastFraudulentBlock,
-  RemoveLastUnavailableBlock, RemoveUnavailableBlockAfterTimeout,
-  SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
-  StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
-  confirmed_state_asset_name, element_output_has_no_reference_script,
-  finalize_linked_list, producer_merge_priority_duration_v1,
+  AvailabilityStatusUpdate, BlockRemovalApproach, CommitBlockHeader,
+  CreateAndCreditFeeAccount, CreditExistingFeeAccount, Deinit,
+  DescendantOfValidationTraceConviction, FeeCreditApproach, InitV1,
+  LinkedListMutation, MergeToConfirmedStateV1, MintRedeemer,
+  OperatorAlreadySlashed, PruneUnavailableBlockDescendant,
+  RemoveFraudulentBlockHeader, RemoveFraudulentBlocksLink,
+  RemoveLastFraudulentBlock, RemoveLastUnavailableBlock,
+  RemoveUnavailableBlockAfterTimeout, SlashActiveOperator, SlashRetiredOperator,
+  SlashingApproach, SpendRedeemer, StateQueueNode, UnavailableRemovalApproach,
+  commit_bound_header_time_is_valid, confirmed_state_asset_name,
+  element_output_has_no_reference_script, finalize_linked_list,
+  producer_merge_priority_duration_v1,
 }
 use midgard/state_queue_yield
 
@@ -53,11 +57,12 @@ pub fn commit_block_header_output_is_valid_v1(header: HeaderV1) -> Bool {
   }
 }
 
-/// Exclusive upper bound (2^64) on the committed header's `min_fee_a` and
-/// `min_fee_b`. No honest header reaches it: the ledger fee coefficients are
-/// 64-bit coin amounts. Below it a non-negative Int's CBOR encoding is at most
-/// 9 bytes. `block_slot` needs no bound here: the commit rule ties it to the
-/// ledger-validated commit time, so it is a 64-bit slot number.
+/// Exclusive upper bound (2^64) on the committed header's `min_fee_a`,
+/// `min_fee_b`, and `total_fees`. No honest header reaches it: ledger fee
+/// coefficients and cumulative block fees are 64-bit coin amounts. Below it a
+/// non-negative Int's CBOR encoding is at most 9 bytes. `block_slot` needs no
+/// bound here: the commit rule ties it to the ledger-validated commit time, so
+/// it is a 64-bit slot number.
 pub const commit_header_int_exclusive_bound_v1: Int = 18_446_744_073_709_551_616
 
 /// Commit-time width bound on every header field that nothing else bounds, so
@@ -65,7 +70,7 @@ pub const commit_header_int_exclusive_bound_v1: Int = 18_446_744_073_709_551_616
 /// integers or non-32-byte roots. `header_v1_is_valid` bounds the count-tied
 /// roots to 32 bytes (or the empty root), the counts to their V1 maxima,
 /// `expected_network_id` to 0 or 1 and `protocol_version` to V1, but not
-/// `utxos_root` and only the lower end of the two Ints below. The rest of the
+/// `utxos_root` and only the lower end of the three Ints below. The rest of the
 /// header is bounded by carry-over or equality in the commit arm:
 /// `prev_utxos_root`, `prev_header_hash` and `start_time` equal fields of the
 /// anchor (itself bounded by this rule or by genesis), `end_time` is at most
@@ -78,6 +83,7 @@ pub fn commit_block_header_width_is_bounded_v1(header: HeaderV1) -> Bool {
     bytearray.length(header.utxos_root) == 32,
     header.min_fee_a < commit_header_int_exclusive_bound_v1,
     header.min_fee_b < commit_header_int_exclusive_bound_v1,
+    header.total_fees < commit_header_int_exclusive_bound_v1,
   }
 }
 
@@ -161,17 +167,20 @@ pub fn header_needs_mmr_entry(header: HeaderV1) -> Bool {
 
 fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
+  fee_accounts_policy_id: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
+  fee_credit: Option<FeeCreditApproach>,
 ) -> Bool {
   let
       Transaction {
         inputs,
         outputs,
         mint,
+        redeemers,
         extra_signatories,
         validity_range,
         ..
@@ -249,6 +258,52 @@ fn merge_to_confirmed_state(
       expect None = mmr_append_witness
       (input_confirmed_state.event_blocks_count, input_confirmed_state.mmr_root)
     }
+
+    expect
+      if input_header.total_fees > 0 {
+        expect Some(credit) = fee_credit
+        when credit is {
+          CreditExistingFeeAccount {
+            fee_account_input_index,
+            fee_account_redeemer_index,
+          } -> {
+            let fee_in = value_data.at_8x(inputs, fee_account_input_index)
+            expect
+              quantity_of(
+                fee_in.output.value,
+                fee_accounts_policy_id,
+                bytearray.concat(
+                  fee_accounts.node_asset_name_prefix,
+                  input_header.operator_vkey,
+                ),
+              ) == 1
+            expect
+                fee_accounts.CreditFees { credited_amount, .. }: fee_accounts.SpendRedeemer
+              = redeemers
+              |> utils.get_redeemer_at(
+                  expected_purpose: Spend(fee_in.output_reference),
+                  redeemer_index: fee_account_redeemer_index,
+                )
+            credited_amount == input_header.total_fees
+          }
+          CreateAndCreditFeeAccount { fee_accounts_mint_redeemer_index } -> {
+            expect
+                fee_accounts.CreateAndCredit { operator, credited_amount, .. }: fee_accounts.MintRedeemer
+              = redeemers
+              |> utils.get_redeemer_at(
+                  expected_purpose: Mint(fee_accounts_policy_id),
+                  redeemer_index: fee_accounts_mint_redeemer_index,
+                )
+            and {
+              operator == input_header.operator_vkey,
+              credited_amount == input_header.total_fees,
+            }
+          }
+        }
+      } else {
+        fee_credit == None
+      }
+
     let expected_output_confirmed_state_data: Data = ConfirmedState {
       header_hash: header_node_key,
       prev_header_hash: input_confirmed_state.header_hash,
@@ -1047,12 +1102,14 @@ pub fn validate_remove_fraudulent_v1(
 pub fn validate_merge_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
+  fee_accounts_policy_id: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
+  fee_credit: Option<FeeCreditApproach>,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
   expect
@@ -1063,11 +1120,13 @@ pub fn validate_merge_v1(
     )
   merge_to_confirmed_state(
     own_policy_id,
+    fee_accounts_policy_id,
     self,
     header_node_key,
     confirmed_state_input_outref,
     confirmed_state_output_index,
     mmr_append_witness,
+    fee_credit,
   )
 }
 
@@ -1259,6 +1318,7 @@ fn sample_header() -> HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: sample_header_hash_a,
     operator_vkey: sample_operator,
     protocol_version: protocol_version_v1,

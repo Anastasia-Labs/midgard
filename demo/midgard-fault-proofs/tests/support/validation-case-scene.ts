@@ -178,6 +178,8 @@ const hubDatum = (
       tx_order_addr: zeroAddr,
       reserve_addr: zeroAddr,
       reserve_observer: zeroHash,
+      fee_accounts: zeroHash,
+      fee_accounts_addr: zeroAddr,
     },
     HubOracleDatum,
   );

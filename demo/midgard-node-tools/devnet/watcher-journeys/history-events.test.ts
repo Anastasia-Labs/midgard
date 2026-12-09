@@ -184,6 +184,8 @@ const fixture = async (external: boolean, rawDatum?: string) => {
     tx_order_addr: scriptAddress,
     reserve_addr: scriptAddress,
     reserve_observer: policyId,
+    fee_accounts: policyId,
+    fee_accounts_addr: scriptAddress,
   };
   const hubOracleUtxo: UTxO = {
     txHash: "04".repeat(32),

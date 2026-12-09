@@ -25,6 +25,8 @@ export type ClassifiedForcedTransaction = {
   readonly rejectionCode: RejectCode | null;
   /** The exact reason the forced leaf's verdict records; null when valid. */
   readonly rejectionReason: SDK.RejectionReason | null;
+  /** Transaction fee collected when accepted (`ForcedTxValid`); `0n` when rejected. */
+  readonly fee: bigint;
 };
 
 /**

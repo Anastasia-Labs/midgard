@@ -170,6 +170,7 @@ export const createSyntheticStateQueueHeader = (): SDK.Header => ({
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash: h28("06"),
   operatorVkey: h28("07"),
   protocolVersion: 1n,

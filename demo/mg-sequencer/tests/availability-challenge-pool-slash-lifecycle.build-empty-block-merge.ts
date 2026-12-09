@@ -86,6 +86,7 @@ export const buildEmptyBlockMerge = async (
             confirmed_state_input_outref: SDK.outputReferenceFromUTxO(root),
             confirmed_state_output_index: 0n,
             mmr_append_witness: null,
+            fee_credit: null,
           },
         },
         SDKStateQueue.StateQueueRedeemer,

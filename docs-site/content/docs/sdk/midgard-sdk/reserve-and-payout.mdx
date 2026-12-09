@@ -11,7 +11,8 @@ withdraw-zero [`reserve` validator](/docs/onchain/consensus-validators) and
 ## Modules
 
 - **`reserve`**: the withdraw-zero observer redeemer schema (`ReserveObserverRedeemer`:
-  `DirectWithdrawal` and `ConsolidateReserve`) and `RESERVE_OVERPACKED_SPLIT_THRESHOLD_BYTES`.
+  `DirectWithdrawal`, `ConsolidateReserve`, and `ClaimL2Fees`) and `RESERVE_OVERPACKED_SPLIT_THRESHOLD_BYTES`.
+- **`fee-accounts`** & **`fee-accounts-transactions`**: per-operator L2 fee account linked-list queries (`fetchFeeAccountNodesProgram`, `resolveMergeFeeCreditPlan`) and operator-signed builders (`buildClaimL2FeesTxProgram`, `buildCloseEmptyFeeAccountTxProgram`, `selectReserveInputsForL2FeeClaim`).
 - **`reserve-payout`** (`reserve-payout.ts` plus the `reserve-payout/` directory): batched
   and single-item transaction builders (`buildAbsorbDepositsBatchTxProgram`,
   `buildSettleWithdrawalsBatchTxProgram`, `buildConsolidateReserveTxProgram`) plus multi-UTxO
@@ -21,7 +22,7 @@ withdraw-zero [`reserve` validator](/docs/onchain/consensus-validators) and
 ## Related
 
 - Node commands: `absorb-confirmed-deposit-to-reserve`, `settle-withdrawal`,
-  `consolidate-reserve`, `reserve-utxos`; see the
+  `consolidate-reserve`, `reserve-utxos`, `claim-l2-fees`, `close-fee-account`; see the
   [CLI reference](/docs/operators/node/cli-reference)
 - User CLI: `midgard-user claim-payout`
 - Node ops page: [Reserve & Settlement](/docs/operators/node/reserve-payout)

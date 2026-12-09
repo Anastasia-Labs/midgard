@@ -306,6 +306,7 @@ export async function testBlockEnvelope() {
     expectedNetworkId: 0n,
     minFeeA: 10n,
     minFeeB: 10n,
+    totalFees: 0n,
     prevHeaderHash: h28(90),
     operatorVkey: h28(91),
     protocolVersion: 1n,

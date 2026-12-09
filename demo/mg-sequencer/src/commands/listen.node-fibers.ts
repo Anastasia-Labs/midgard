@@ -10,6 +10,7 @@ import {
   L1_PROVIDER_EXACT_REFRESH_INTERVAL_MS,
   l1ProviderReadinessRefresherFiber,
 } from "../fibers/l1-provider-readiness-refresher.js";
+import { l2FeeClaimFiber } from "../fibers/l2-fee-claim.js";
 import { l2TxPeerForwarderFiber } from "../fibers/l2-tx-peer-forwarder.js";
 import { mergeFiber } from "../fibers/merge.merge-action.js";
 import { monitorMempoolFiber } from "../fibers/monitor-mempool.js";
@@ -139,6 +140,11 @@ export const nodeFibers = ({
       nodeConfig.WAIT_BETWEEN_MERGE_TXS,
       mergeFiber,
       Duration.millis(Math.min(200, nodeConfig.WAIT_BETWEEN_MERGE_TXS)),
+    ),
+    l2FeeClaim: heldSchedule(
+      "l2FeeClaim",
+      nodeConfig.L2_FEE_CLAIM_INTERVAL_MS,
+      l2FeeClaimFiber,
     ),
     validationTraceDefense: validationTraceDefenseFiber(
       mkSchedule(VALIDATION_TRACE_DEFENSE_TICK_MS),

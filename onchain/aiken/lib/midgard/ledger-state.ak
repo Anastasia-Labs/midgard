@@ -62,6 +62,7 @@ pub type HeaderV1 {
   expected_network_id: Int,
   min_fee_a: Int,
   min_fee_b: Int,
+  total_fees: Int,
   prev_header_hash: HeaderHash,
   operator_vkey: VerificationKeyHash,
   protocol_version: Int,
@@ -148,6 +149,8 @@ fn header_validation_context_scalars_v1_are_valid(header: HeaderV1) -> Bool {
     header.expected_network_id == 0 || header.expected_network_id == 1,
     header.min_fee_a >= 0,
     header.min_fee_b >= 0,
+    header.total_fees >= 0,
+    header.total_fees == 0 || header.l2_transaction_count > 0 || header.forced_transaction_count > 0,
   }
 }
 
@@ -361,6 +364,8 @@ pub type TransitionStep {
   phase: TransitionPhase,
   pre_utxos_root: MidgardLedgerRoot,
   post_utxos_root: MidgardLedgerRoot,
+  pre_fees_collected: Int,
+  post_fees_collected: Int,
 }
 
 pub fn transition_step_v1_is_valid(step: TransitionStep) -> Bool {

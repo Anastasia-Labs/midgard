@@ -62,6 +62,8 @@ const duplicateTraceEventProbe = async (): Promise<
         phase: "ForcedTransaction",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -70,6 +72,8 @@ const duplicateTraceEventProbe = async (): Promise<
         phase: "ForcedTransaction",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [
@@ -101,6 +105,8 @@ const outOfWindowSourceEventProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [eventToStepEntry(key, { step_index: 0n, phase: "Deposit" })],
@@ -113,6 +119,37 @@ const outOfWindowSourceEventProbe = async (): Promise<
       },
     ],
   });
+};
+
+const stepFeeFaultProbe = async (): Promise<
+  readonly TransitionTraceDetection[]
+> => {
+  const depositId = outRef(680);
+  const key = depositEventKey(depositId);
+  const fixture = await buildPayloadFixture({
+    deposits: [
+      encodedEntry({
+        key: depositId,
+        keySchema: SDK.OutputReference as never,
+        value: depositInfo(681),
+        valueSchema: SDK.DepositInfoSchema,
+      }),
+    ],
+    steps: [
+      {
+        schema_version: 1n,
+        step_index: 0n,
+        event_key: key,
+        phase: "Deposit",
+        pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 1_000_000n,
+      },
+    ],
+    eventToStep: [eventToStepEntry(key, { step_index: 0n, phase: "Deposit" })],
+  });
+  return detectTransitionTraceFaults(await reconstruct(fixture));
 };
 
 export const probes: readonly FaultProbe[] = [
@@ -160,5 +197,10 @@ export const probes: readonly FaultProbe[] = [
     kind: "outOfWindowSourceEvent",
     invariant: "source_event_is_within_block_window",
     run: outOfWindowSourceEventProbe,
+  },
+  {
+    kind: "stepFeeFault",
+    invariant: "non_fee_step_fee_unchanged",
+    run: stepFeeFaultProbe,
   },
 ];

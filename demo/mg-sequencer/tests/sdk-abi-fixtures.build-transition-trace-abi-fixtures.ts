@@ -90,27 +90,47 @@ export const buildTransitionTraceAbiFixtures = (): Record<
     key: eventKeys[3]!,
     proof,
   };
-  const withdrawalSourceMembership: SDK.WithdrawalSourceMembershipProof = {
-    domain: SDK.ROOT_DOMAINS.withdrawals,
-    root: headerFixture.withdrawalsRoot,
-    phas_root: "68".repeat(32),
+  const mkNonMembership = (
+    domain: SDK.RootDomain,
+    root: string,
+    phasRootByte: string,
+  ) => ({
+    domain,
+    root,
+    phas_root: phasRootByte.repeat(32),
     count: 1n,
     key: outputReference,
-    value: withdrawalInfo,
     proof,
+  });
+  const withdrawalSourceNonMembership: SDKFraudProof.WithdrawalSourceNonMembershipProof =
+    mkNonMembership(
+      SDK.ROOT_DOMAINS.withdrawals,
+      headerFixture.withdrawalsRoot,
+      "68",
+    );
+  const forcedSourceNonMembership: SDKFraudProof.ForcedTransactionSourceNonMembershipProof =
+    mkNonMembership(
+      SDK.ROOT_DOMAINS.forcedTransactionsV1,
+      headerFixture.forcedTransactionsRoot,
+      "69",
+    );
+  const depositSourceNonMembership: SDKFraudProof.DepositSourceNonMembershipProof =
+    mkNonMembership(
+      SDK.ROOT_DOMAINS.deposits,
+      headerFixture.depositsRoot,
+      "70",
+    );
+  const withdrawalSourceMembership: SDK.WithdrawalSourceMembershipProof = {
+    ...withdrawalSourceNonMembership,
+    value: withdrawalInfo,
   };
   const validWithdrawalSourceMembership: SDK.WithdrawalSourceMembershipProof = {
-    ...withdrawalSourceMembership,
+    ...withdrawalSourceNonMembership,
     value: validWithdrawalInfo,
   };
   const forcedSourceMembership: SDK.ForcedTransactionSourceMembershipProof = {
-    domain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-    root: headerFixture.forcedTransactionsRoot,
-    phas_root: "69".repeat(32),
-    count: 1n,
-    key: outputReference,
+    ...forcedSourceNonMembership,
     value: forcedInclusionTxFixture,
-    proof,
   };
   const forcedRawSourceMembership: SDK.RawRootMembershipProof = {
     ...forcedSourceMembership,
@@ -130,41 +150,9 @@ export const buildTransitionTraceAbiFixtures = (): Record<
     proof,
   };
   const depositSourceMembership: SDK.DepositSourceLeafMembershipProof = {
-    domain: SDK.ROOT_DOMAINS.deposits,
-    root: headerFixture.depositsRoot,
-    phas_root: "70".repeat(32),
-    count: 1n,
-    key: outputReference,
+    ...depositSourceNonMembership,
     value: Data.to(depositInfo, SDK.DepositInfo),
-    proof,
   };
-  const withdrawalSourceNonMembership: SDKFraudProof.WithdrawalSourceNonMembershipProof =
-    {
-      domain: SDK.ROOT_DOMAINS.withdrawals,
-      root: headerFixture.withdrawalsRoot,
-      phas_root: "68".repeat(32),
-      count: 1n,
-      key: outputReference,
-      proof,
-    };
-  const forcedSourceNonMembership: SDKFraudProof.ForcedTransactionSourceNonMembershipProof =
-    {
-      domain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      root: headerFixture.forcedTransactionsRoot,
-      phas_root: "69".repeat(32),
-      count: 1n,
-      key: outputReference,
-      proof,
-    };
-  const depositSourceNonMembership: SDKFraudProof.DepositSourceNonMembershipProof =
-    {
-      domain: SDK.ROOT_DOMAINS.deposits,
-      root: headerFixture.depositsRoot,
-      phas_root: "70".repeat(32),
-      count: 1n,
-      key: outputReference,
-      proof,
-    };
   const sourceMemberships = sourceKeyOpeningFixtures(
     withdrawalSourceMembership,
     depositSourceMembership,
@@ -367,6 +355,23 @@ export const buildTransitionTraceAbiFixtures = (): Record<
         ),
       },
     }),
+    "transition-fault.step-fee-non-fee-delta": SDKFraudProof.stepFeeFault({
+      NonFeeStepFeeDelta: {
+        trace_proof: traceProof,
+      },
+    }),
+    "transition-fault.step-fee-accepted-l2": SDKFraudProof.stepFeeFault({
+      AcceptedL2TxFeeFault: {
+        trace_proof: traceProof,
+        source_membership: l2SourceMembership,
+      },
+    }),
+    "transition-fault.step-fee-accepted-forced": SDKFraudProof.stepFeeFault({
+      AcceptedForcedTxFeeFault: {
+        trace_proof: traceProof,
+        source_membership: forcedRawSourceMembership,
+      },
+    }),
   };
   const proofFor = (
     fault: SDKFraudProof.TransitionFault,
@@ -384,52 +389,37 @@ export const buildTransitionTraceAbiFixtures = (): Record<
     proof: proofFor(fault),
     proof_ref_indices: [],
   });
+  const entry = (
+    schemaName: string,
+    value: unknown,
+    schema: AbiFixtureValue["schema"],
+  ): AbiFixtureValue => ({ schemaName, value, schema });
   const fixtures: Record<string, AbiFixtureValue> = {
-    HeaderV1: {
-      schemaName: "HeaderV1",
-      value: headerFixture,
-      schema: SDK.Header,
-    },
-    ForcedInclusionTxV1: {
-      schemaName: "ForcedInclusionTxV1",
-      value: forcedInclusionTxFixture,
-      schema: SDK.ForcedInclusionTxV1,
-    },
-    TransitionStep: {
-      schemaName: "TransitionStep",
-      value: transitionStepFixture,
-      schema: SDK.TransitionStep,
-    },
-    "EventKey.withdrawal": {
-      schemaName: "EventKey",
-      value: eventKeys[0]!,
-      schema: SDK.EventKey,
-    },
-    "EventKey.forced": {
-      schemaName: "EventKey",
-      value: eventKeys[1]!,
-      schema: SDK.EventKey,
-    },
-    "EventKey.l2": {
-      schemaName: "EventKey",
-      value: eventKeys[2]!,
-      schema: SDK.EventKey,
-    },
-    "EventKey.deposit": {
-      schemaName: "EventKey",
-      value: eventKeys[3]!,
-      schema: SDK.EventKey,
-    },
-    EventToStepValue: {
-      schemaName: "EventToStepValue",
-      value: eventToStepValueFixture,
-      schema: SDK.EventToStepValue,
-    },
-    DaPayloadBodyV1: {
-      schemaName: "DaPayloadBody",
-      value: daPayloadBodyFixture,
-      schema: SDKDa.DaPayloadBody,
-    },
+    HeaderV1: entry("HeaderV1", headerFixture, SDK.Header),
+    ForcedInclusionTxV1: entry(
+      "ForcedInclusionTxV1",
+      forcedInclusionTxFixture,
+      SDK.ForcedInclusionTxV1,
+    ),
+    TransitionStep: entry(
+      "TransitionStep",
+      transitionStepFixture,
+      SDK.TransitionStep,
+    ),
+    "EventKey.withdrawal": entry("EventKey", eventKeys[0]!, SDK.EventKey),
+    "EventKey.forced": entry("EventKey", eventKeys[1]!, SDK.EventKey),
+    "EventKey.l2": entry("EventKey", eventKeys[2]!, SDK.EventKey),
+    "EventKey.deposit": entry("EventKey", eventKeys[3]!, SDK.EventKey),
+    EventToStepValue: entry(
+      "EventToStepValue",
+      eventToStepValueFixture,
+      SDK.EventToStepValue,
+    ),
+    DaPayloadBodyV1: entry(
+      "DaPayloadBody",
+      daPayloadBodyFixture,
+      SDKDa.DaPayloadBody,
+    ),
     // The descriptor the node commits as Plutus Data. Fields of one type all
     // differ, so the Aiken test that decodes these bytes field by field
     // (lib/midgard/validation-trace-v1.test.ak) fails if either side reorders

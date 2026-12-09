@@ -131,6 +131,8 @@ export const setupCompletedFraudQueue = async ({
     tx_order_addr: addr,
     reserve_addr: addr,
     reserve_observer: queuePolicy,
+    fee_accounts: queuePolicy,
+    fee_accounts_addr: addr,
   };
   await submit(
     "fixture-terminal-hub-and-reference",

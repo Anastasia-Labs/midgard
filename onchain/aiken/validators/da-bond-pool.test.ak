@@ -640,6 +640,8 @@ fn hub_datum() -> hub.Datum {
     tx_order_addr: other,
     reserve_addr: other,
     reserve_observer: foreign_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: other,
   }
 }
 

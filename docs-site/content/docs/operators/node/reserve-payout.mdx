@@ -31,6 +31,8 @@ via `midgard-user claim-payout`.
 | `absorb-confirmed-deposit-to-reserve` | Consumes a confirmed deposit order and absorbs its funds into the L1 reserve.                                                        |
 | `settle-withdrawal`                   | Retires a finalized withdrawal order and settles directly to the beneficiary (drawing any deficit from reserve) or refunds if invalid.|
 | `consolidate-reserve`                 | Compacts fragmented reserve UTxOs (`N -> 1`) or splits an overpacked (`> 2,400 B`) reserve UTxO (`1 -> 2`). Permissionless.          |
+| `claim-l2-fees`                       | Sweeps 100% of this operator's accrued L2 fees from L1 reserve (`ClaimL2Fees`, preserving 100% of native tokens).                    |
+| `close-fee-account`                   | Burns this operator's zero-balance `fee_accounts` node NFT and reclaims its locked min-ADA.                                          |
 | `midgard-user claim-payout`           | Permissionless user CLI: absorbs missing deposits, compacts reserve if needed, and settles a finalized withdrawal directly in 1 tx.  |
 
 <Mermaid

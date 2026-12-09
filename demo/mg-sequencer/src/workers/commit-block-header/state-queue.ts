@@ -49,7 +49,7 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderLocal = (
   endTime: bigint,
   validationContext: Pick<
     SDK.Header,
-    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB"
+    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB" | "totalFees"
   >,
 ): Effect.Effect<
   {

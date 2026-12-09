@@ -31,6 +31,8 @@ data Datum = Datum
   , txOrderAddr :: Address
   , reserveAddr :: Address
   , reserveObserver :: ScriptHash
+  , feeAccounts :: CurrencySymbol
+  , feeAccountsAddr :: Address
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)

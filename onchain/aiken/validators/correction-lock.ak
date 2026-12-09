@@ -294,6 +294,8 @@ fn test_hub_datum(state_queue_policy: ByteArray) -> hub.Datum {
     tx_order_addr: misc_address,
     reserve_addr: misc_address,
     reserve_observer: test_misc_policy,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: misc_address,
   }
 }
 

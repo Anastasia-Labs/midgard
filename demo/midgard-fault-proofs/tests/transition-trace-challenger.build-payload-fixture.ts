@@ -27,6 +27,7 @@ import {
 type PayloadFixtureInput = {
   readonly prevHeaderHash?: string;
   readonly prevUtxosRoot?: string;
+  readonly totalFees?: bigint;
   readonly validationDescriptors?: readonly SDKDa.DaPayloadEntry[];
   readonly retainedWitnesses?: readonly SDKDa.DaPayloadEntry[];
   readonly utxos?: readonly SDKDa.DaPayloadEntry[];
@@ -43,6 +44,7 @@ type PayloadFixtureInput = {
 export const buildPayloadFixture = async ({
   prevHeaderHash = h28(90),
   prevUtxosRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
+  totalFees,
   validationDescriptors,
   retainedWitnesses = [],
   utxos = [],
@@ -195,6 +197,7 @@ export const buildPayloadFixture = async ({
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: totalFees ?? steps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash,
     operatorVkey: h28(91),
     protocolVersion: 1n,

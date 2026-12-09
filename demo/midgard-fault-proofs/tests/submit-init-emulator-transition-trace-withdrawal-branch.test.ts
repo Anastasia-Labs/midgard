@@ -129,6 +129,8 @@ const commitWithdrawalStep = async (
         phase: "Withdrawal",
         pre_utxos_root: preRoot,
         post_utxos_root: postRoot,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       } satisfies SDK.TransitionStep,
       valueSchema: SDK.TransitionStepSchema,
     }),

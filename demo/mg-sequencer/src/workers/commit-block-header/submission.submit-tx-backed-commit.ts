@@ -92,6 +92,7 @@ const submitBlockCommit = ({
   validationTraceMembers,
   transitionStepCount,
   validationTraceCount,
+  totalFees,
   ledgerDelta,
   selectedBaseUtxosRoot,
   processedMempoolTxs,
@@ -339,6 +340,7 @@ const submitBlockCommit = ({
                   }
                 : {}),
             }),
+            totalFees,
           );
         }).pipe(
           Effect.flatMap((buildResult) => {

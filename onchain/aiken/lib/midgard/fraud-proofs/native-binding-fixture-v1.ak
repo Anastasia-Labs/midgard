@@ -266,6 +266,7 @@ pub fn native_block_fixture_with_withdrawals_v1(
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h28_x,
     operator_vkey: h28_x,
     protocol_version: ledger_state.protocol_version_v1,
@@ -1383,6 +1384,8 @@ pub fn hub_reference_input_with_nft_policy(nft_policy: ByteArray) -> Input {
     tx_order_addr: dummy_addr,
     reserve_addr: dummy_addr,
     reserve_observer: h28_x,
+    fee_accounts: h28_x,
+    fee_accounts_addr: dummy_addr,
   }
   let hub_datum_data: Data = hub_datum
   Input {

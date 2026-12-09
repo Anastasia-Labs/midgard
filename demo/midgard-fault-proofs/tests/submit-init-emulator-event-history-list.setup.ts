@@ -197,6 +197,8 @@ export const setup = async (
     tx_order_addr: addr,
     reserve_addr: addr,
     reserve_observer: reserveObserverHash,
+    fee_accounts: hubPolicy,
+    fee_accounts_addr: addr,
   };
   const hubUnit = toUnit(hubPolicy, fromText("MIDGARD_HUB_ORACLE"));
   const funding = async () =>

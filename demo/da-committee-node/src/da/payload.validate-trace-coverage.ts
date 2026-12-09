@@ -145,6 +145,8 @@ export const validateTraceCoverage = (payload: SDKDa.DaPayload): void => {
             phase: fast.phase,
             pre_utxos_root: "00".repeat(32),
             post_utxos_root: "00".repeat(32),
+            pre_fees_collected: fast.preFeesCollected,
+            post_fees_collected: fast.postFeesCollected,
           } satisfies SDK.TransitionStep);
     const key =
       fast?.stepIndex ??

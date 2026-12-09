@@ -43,6 +43,7 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
   readonly transitionStepCount: number;
   readonly validationTraceCount: number;
+  readonly totalFees: bigint;
   readonly ledgerDelta: LedgerDelta;
   readonly selectedBaseUtxosRoot: string;
   readonly nativeMpfReplay: NativeMpfReplayBuild;

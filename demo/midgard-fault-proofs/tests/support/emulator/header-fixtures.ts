@@ -186,6 +186,7 @@ export const makeHeader = (
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: GENESIS_HEADER_HASH,
     operatorVkey,
     protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),

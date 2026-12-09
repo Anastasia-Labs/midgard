@@ -15,6 +15,7 @@ export * from "../correction-lock.js";
 export * from "../da-availability-state.js";
 export * from "../da-commit-proof.js";
 export * from "../deployment-manifest-validators.js";
+export * from "../fee-accounts.js";
 export * from "../fraud-proof/catalogue.js";
 export {
   applyBlueprintParams,

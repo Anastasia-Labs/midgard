@@ -108,6 +108,7 @@ export const commitAvailabilityBlock = async (
     expectedNetworkId: 0n,
     minFeeA: 44n,
     minFeeB: 155381n,
+    totalFees: 0n,
     prevHeaderHash: anchor.headerHash,
     operatorVkey: f.responderKey,
     protocolVersion: 1n,

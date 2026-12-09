@@ -91,7 +91,7 @@ describe("canonical event and operator V1 ABI", () => {
         DepositDatum,
       ],
       ["withdrawal datum wrong arity", "d87980", WithdrawalOrderDatum],
-      ["reserve observer adjacent tag", "d87b80", ReserveObserverRedeemer],
+      ["reserve observer adjacent tag", "d87c80", ReserveObserverRedeemer],
       [
         "reserve observer wrong arity",
         "d8799f01a09f00ff00ff",

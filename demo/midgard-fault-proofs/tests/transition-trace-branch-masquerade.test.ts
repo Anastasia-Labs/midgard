@@ -182,6 +182,8 @@ describe("transition-trace terminal Branch masquerade", () => {
             phase: "Withdrawal",
             pre_utxos_root: pre.hash.toString("hex"),
             post_utxos_root: post.hash.toString("hex"),
+            pre_fees_collected: 0n,
+            post_fees_collected: 0n,
           },
         ],
         eventToStep: [

@@ -87,4 +87,16 @@ export const protocolUserEventsMembers = defineDeploymentFamily("protocol", {
     validatorTitle: "reserve.withdraw.withdraw",
     familyPaths: [],
   },
+  feeAccountsSpend: {
+    purpose: "spend",
+    reference: { role: "fee-accounts spending", token: "FeeAccountsSpend" },
+    validatorTitle: "fee_accounts.spend.spend",
+    familyPaths: [],
+  },
+  feeAccountsMint: {
+    purpose: "mint",
+    reference: { role: "fee-accounts minting", token: "FeeAccountsMint" },
+    validatorTitle: "fee_accounts.mint.mint",
+    familyPaths: [],
+  },
 });

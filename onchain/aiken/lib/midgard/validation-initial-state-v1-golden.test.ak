@@ -48,6 +48,7 @@ fn header_with(
     expected_network_id,
     min_fee_a,
     min_fee_b,
+    total_fees: 0,
     prev_header_hash: #"",
     operator_vkey: #"",
     protocol_version: 0,

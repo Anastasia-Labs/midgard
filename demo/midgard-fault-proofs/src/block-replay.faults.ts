@@ -14,7 +14,7 @@
  * from parsing bytes the block or its L1 events supply, so it is never
  * taken for a local fault. A local fault is named only where it arises.
  */
-import { Data } from "effect";
+import { Data, Effect } from "effect";
 
 export class BlockReplayFault extends Data.TaggedError("BlockReplayFault")<{
   readonly message: string;
@@ -58,3 +58,15 @@ export const locally = <A>(what: string, run: () => A): A => {
     });
   }
 };
+
+/**
+ * Gives the event loop a turn: resumes from a macrotask (`setImmediate`),
+ * so pending timers and I/O run first. `Effect.yieldNow` resumes from a
+ * microtask, which runs none of them.
+ */
+export const yieldToEventLoop: Effect.Effect<void> = Effect.async<void>(
+  (resume) => {
+    const pending = setImmediate(() => resume(Effect.void));
+    return Effect.sync(() => clearImmediate(pending));
+  },
+);

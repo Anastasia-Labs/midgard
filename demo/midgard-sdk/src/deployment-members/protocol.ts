@@ -85,6 +85,8 @@ export const protocolRecipes = {
   scriptDecodeDataWithdraw: withdraw((c) => c.scriptDecode.stakers.data),
   reserveSpend: spend((c) => c.reserve),
   reserveWithdraw: withdraw((c) => c.reserve),
+  feeAccountsSpend: spend((c) => c.feeAccounts),
+  feeAccountsMint: mint((c) => c.feeAccounts),
   phasMembershipWithdraw: phasMembership,
   computationThreadMint: mint((c) => c.computationThread),
   chunkedVerifyWithdraw: withdraw((c) => c.chunkedVerify),

@@ -41,6 +41,7 @@ export const HeaderSchema = Data.Object({
   expectedNetworkId: Data.Integer(),
   minFeeA: Data.Integer(),
   minFeeB: Data.Integer(),
+  totalFees: Data.Integer(),
   prevHeaderHash: HeaderHashSchema,
   operatorVkey: PubKeyHashSchema,
   protocolVersion: Data.Integer(),

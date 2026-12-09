@@ -38,6 +38,8 @@ const source = (
     phase,
     pre_utxos_root: "aa".repeat(32),
     post_utxos_root: "bb".repeat(32),
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   return {
     stepIndex: BigInt(step),

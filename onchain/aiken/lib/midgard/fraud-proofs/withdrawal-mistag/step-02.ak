@@ -98,6 +98,8 @@ fn fixture_trace_pair(
     phase,
     pre_utxos_root: #"1111111111111111111111111111111111111111111111111111111111111111",
     post_utxos_root: #"2222222222222222222222222222222222222222222222222222222222222222",
+    pre_fees_collected: 0,
+    post_fees_collected: 0,
   }
   let event_phas_root = mpf.root(
     mpf.insert(

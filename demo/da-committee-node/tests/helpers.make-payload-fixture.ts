@@ -52,6 +52,7 @@ export const fixtureHeaderBase = (): Omit<
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash: SDK.GENESIS_HEADER_HASH,
   operatorVkey: "22".repeat(28),
   protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
@@ -294,6 +295,8 @@ const transitionTraceEntries = (
       phase: eventPhase(eventKey),
       pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     return [
       LucidData.to(step.step_index as never, LucidData.Integer() as never),

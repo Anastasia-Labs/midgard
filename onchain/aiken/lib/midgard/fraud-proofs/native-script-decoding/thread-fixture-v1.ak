@@ -315,6 +315,8 @@ pub fn thread_claim_v1(
     phase,
     pre_utxos_root: prior_ledger_root,
     post_utxos_root: h32_d,
+    pre_fees_collected: 0,
+    post_fees_collected: 0,
   }
   let event_to_step = ledger_state.EventToStepValue { step_index: 0, phase }
   let step_phas_root = mpf.root(
@@ -365,6 +367,7 @@ pub fn thread_claim_v1(
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h28_y,
     operator_vkey: h28_y,
     protocol_version: ledger_state.protocol_version_v1,

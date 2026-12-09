@@ -49,6 +49,32 @@ describe("transition-trace final routing", () => {
     expect(transitionTraceFinalIndex(proofFor(witness))).toBe(expected);
   });
 
+  it.each([
+    {
+      name: "StepFeeFault.NonFeeStepFeeDelta",
+      fault: {
+        StepFeeFault: { witness: { NonFeeStepFeeDelta: placeholder } },
+      } as unknown as TransitionFaultProof["fault"],
+      expected: 3,
+    },
+    {
+      name: "StepFeeFault.AcceptedL2TxFeeFault",
+      fault: {
+        StepFeeFault: { witness: { AcceptedL2TxFeeFault: placeholder } },
+      } as unknown as TransitionFaultProof["fault"],
+      expected: 3,
+    },
+    {
+      name: "StepFeeFault.AcceptedForcedTxFeeFault",
+      fault: {
+        StepFeeFault: { witness: { AcceptedForcedTxFeeFault: placeholder } },
+      } as unknown as TransitionFaultProof["fault"],
+      expected: 3,
+    },
+  ])("routes $name to final validator $expected", ({ fault, expected }) => {
+    expect(transitionTraceFinalIndex({ fault })).toBe(expected);
+  });
+
   it("fails closed for an unknown one-step constructor", () => {
     expect(() =>
       transitionTraceFinalIndex({

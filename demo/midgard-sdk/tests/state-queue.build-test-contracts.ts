@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCelestiaDaVerifierValidator,
+  buildFeeAccountsValidator,
   castConfirmedStateToData,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
@@ -26,6 +27,7 @@ import {
   type LinkedListNodeView,
   makeGenesisConfirmedState,
   parseFaultProofBlueprint,
+  RESERVE_SCRIPT_TITLES,
   updateLatestBlocksDatumAndGetTheNewHeaderProgram,
 } from "../src/index.js";
 import {
@@ -63,8 +65,9 @@ export const buildTestContracts = async (
   celestiaAuthorityKeyHash: string,
 ): Promise<StateQueueTestContracts> => {
   const hubOracleScript = alwaysScript(alwaysBlueprint, "hub_oracle", "mint");
+  const parsedRealBlueprint = parseFaultProofBlueprint(realBlueprint);
   const daVerifier = buildCelestiaDaVerifierValidator(
-    parseFaultProofBlueprint(realBlueprint),
+    parsedRealBlueprint,
     celestiaAuthorityKeyHash,
   );
   const base = {
@@ -124,6 +127,32 @@ export const buildTestContracts = async (
       ],
     ),
   );
+  const reserveWithdrawCBOR = applyAllBlueprintParamsToScript(
+    realBlueprint,
+    RESERVE_SCRIPT_TITLES.withdraw,
+    [base.hubOracle.policyId, base.fraudProof.policyId],
+  );
+  const reserveWithdrawScript = makeSpendingValidator(reserveWithdrawCBOR);
+  const reserveSpendCBOR = applyAllBlueprintParamsToScript(
+    realBlueprint,
+    RESERVE_SCRIPT_TITLES.spend,
+    [reserveWithdrawScript.spendingScriptHash],
+  );
+  const reserve = {
+    ...makeSpendingValidator(reserveSpendCBOR),
+    withdrawalScriptCBOR: reserveWithdrawCBOR,
+    withdrawalScript: reserveWithdrawScript.spendingScript,
+    withdrawalScriptHash: reserveWithdrawScript.spendingScriptHash,
+  };
+  const feeAccounts = buildFeeAccountsValidator(
+    parsedRealBlueprint,
+    "Preprod",
+    {
+      hubOracle: base.hubOracle,
+      stateQueue: stateQueueMinting,
+      reserve,
+    },
+  );
   const mergeYield = makeSpendingValidator(
     applyAllBlueprintParamsToScript(
       realBlueprint,
@@ -132,6 +161,7 @@ export const buildTestContracts = async (
         stateQueueMinting.policyId,
         base.hubOracle.policyId,
         correctionLock.spendingScriptHash,
+        feeAccounts.policyId,
       ],
     ),
   );
@@ -158,6 +188,8 @@ export const buildTestContracts = async (
     fraudRemovalYield,
     availabilityChallenge,
     computationThread,
+    reserve,
+    feeAccounts,
     stateQueue: {
       ...stateQueueMinting,
       ...makeSpendingValidator(stateQueueSpendingScriptCBOR),
@@ -291,6 +323,7 @@ describe("state-queue header validation boundary", () => {
           expectedNetworkId: 0n,
           minFeeA: 0n,
           minFeeB: 0n,
+          totalFees: 0n,
         },
       );
     const update = (roots: typeof sourceRoots = sourceRoots) =>

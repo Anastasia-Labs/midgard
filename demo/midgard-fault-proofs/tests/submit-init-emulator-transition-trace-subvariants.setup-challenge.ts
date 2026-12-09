@@ -89,6 +89,8 @@ export const withUnrelatedWithdrawal = async (header: SDK.Header) => {
     phase: "Withdrawal",
     pre_utxos_root: header.prevUtxosRoot,
     post_utxos_root: header.prevUtxosRoot,
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const withdrawals: SDKDa.DaPayloadEntry[] = [
     [
@@ -149,11 +151,15 @@ export const withUnrelatedWithdrawal = async (header: SDK.Header) => {
 export const reconstruct = async ({
   header,
   withdrawals = [],
+  transactions = [],
+  transactionPreimages = [],
   transitionTrace = [],
   eventToStep = [],
 }: {
   readonly header: SDK.Header;
   readonly withdrawals?: readonly SDKDa.DaPayloadEntry[];
+  readonly transactions?: readonly SDKDa.DaPayloadEntry[];
+  readonly transactionPreimages?: readonly SDKDa.DaPayloadEntry[];
   readonly transitionTrace?: readonly SDKDa.DaPayloadEntry[];
   readonly eventToStep?: readonly SDKDa.DaPayloadEntry[];
 }) => {
@@ -166,11 +172,11 @@ export const reconstruct = async ({
         header,
         withdrawals: sortedDaEntries(withdrawals),
         forced_transactions: [],
-        transactions: [],
+        transactions: sortedDaEntries(transactions),
         deposits: [],
         transition_trace: sortedDaEntries(transitionTrace),
         event_to_step: sortedDaEntries(eventToStep),
-        transaction_preimages: [],
+        transaction_preimages: sortedDaEntries(transactionPreimages),
         forced_transaction_preimages: [],
         validation_traces: [],
         validation_trace_witnesses: [],

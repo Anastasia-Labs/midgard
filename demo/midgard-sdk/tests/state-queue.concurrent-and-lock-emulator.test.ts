@@ -76,6 +76,7 @@ const makeHeader = (
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash,
   operatorVkey: operator,
   protocolVersion: 1n,

@@ -24,6 +24,7 @@ import {
   type TeardownPhaseResult,
   type TeardownResult,
 } from "./teardown.actions.js";
+import { runOperatorFeeAccountTeardownPhase } from "./teardown.fee-accounts.js";
 
 export type {
   TeardownInput,
@@ -292,6 +293,16 @@ export const teardownDeploymentProgram = (
         detail: "This operator key has no active, registered, or retired bond",
       });
     }
+
+    // Phase 3b: Operator L2 fee account sweep & closure.
+    phases.push(
+      yield* runOperatorFeeAccountTeardownPhase({
+        ownFeeAccount: inventory.feeAccounts.accounts.find(
+          (a) => a.keyHash === ownOperatorKeyHash,
+        ),
+        execute: input.execute,
+      }),
+    );
 
     // Phase 4: DA Bond Pool (committee-v1 multi-sig quorum).
     phases.push(buildDaBondPoolPhase(inventory, input.treasuryAddress));

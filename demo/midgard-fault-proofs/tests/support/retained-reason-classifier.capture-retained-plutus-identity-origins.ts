@@ -76,6 +76,8 @@ export const captureRetainedPlutusIdentityOrigins = async (
     tx_order_addr: addressData(orderPolicy),
     reserve_addr: addressData(dummy),
     reserve_observer: dummy,
+    fee_accounts: dummy,
+    fee_accounts_addr: addressData(dummy),
   };
   const submitted = deriveMidgardForcedTxProofSource(
     decodeMidgardNativeTxFullFromCanonicalCbor(

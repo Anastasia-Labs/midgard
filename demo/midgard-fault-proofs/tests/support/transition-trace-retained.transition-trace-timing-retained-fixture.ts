@@ -100,6 +100,8 @@ export const transitionTraceTimingRetainedFixture = async (input: {
           phase: "Withdrawal",
           pre_utxos_root: current.header.utxosRoot,
           post_utxos_root: current.header.utxosRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         SDK.TransitionStep,
       ),

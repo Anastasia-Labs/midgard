@@ -130,6 +130,7 @@ export const processMpfs = (
     transitionStepCount: number;
     validationTraceCount: number;
     totalEventCount: number;
+    totalFees: bigint;
     ledgerDelta: LedgerDelta;
     mempoolTxHashes: Buffer[];
     processedMempoolTxs: readonly Tx.EntryWithTimeStamp[];
@@ -805,6 +806,7 @@ export const processMpfs = (
         decoded: DecodedMempoolTxForCommit,
         spentOutRefHexes: readonly string[],
         produced: readonly Ledger.MinimalEntry[],
+        fee: bigint,
         recordInsertedOutputs: boolean,
       ) => {
         // Stored leaves are the produced outputs' leaf values by output index.
@@ -831,6 +833,7 @@ export const processMpfs = (
           eventKey: l2TransactionTraceEventKey(decoded.txHash),
           phase: "L2Transaction",
           ledgerOps,
+          fee,
         });
         if (recordInsertedOutputs) {
           for (const row of produced) {
@@ -855,6 +858,7 @@ export const processMpfs = (
           decoded,
           cert.spentOutRefHexes,
           decoded.produced,
+          cert.fee,
           false,
         );
       }
@@ -879,6 +883,7 @@ export const processMpfs = (
           decoded,
           accepted.graph.spentOutRefHexes,
           accepted.graph.produced,
+          accepted.ledgerTx.fee,
           true,
         );
       }
@@ -917,6 +922,7 @@ export const processMpfs = (
             eventKey,
             phase: "Withdrawal" as const,
             ledgerOps: transitionEffectToLedgerOps(effect),
+            fee: 0n,
           } satisfies TransitionTraceSourceEvent;
         }),
     );
@@ -928,6 +934,7 @@ export const processMpfs = (
             eventKey: yield* forcedTransactionTraceEventKey(classified.entry),
             phase: "ForcedTransaction" as const,
             ledgerOps: classified.ledgerOps,
+            fee: classified.fee,
           } satisfies TransitionTraceSourceEvent;
         }),
     );
@@ -1194,6 +1201,7 @@ export const processMpfs = (
       transitionStepCount: transitionTraceBuild.transitionStepCount,
       validationTraceCount: validationTraceBuild.validationTraceCount,
       totalEventCount: transitionTraceBuild.totalEventCount,
+      totalFees: transitionTraceBuild.totalFees,
       ledgerDelta: collapseLedgerDelta(
         transitionLedgerOps,
         rawInsertedLedgerOutputsByOutRef,

@@ -30,6 +30,7 @@ use midgard/common/utils
 use midgard/common/value_data
 use midgard/event_history/mutation.{RemovalSegment}
 use midgard/event_history/retirement
+use midgard/fee_accounts
 use midgard/hub_oracle as hub
 use midgard/ledger_state
 use midgard/reserve
@@ -247,7 +248,8 @@ validator spend(reserve_observer: ScriptHash) {
 
 /// Withdraw-zero `reserve_observer`: accounts for 100% of spent reserve UTxOs
 /// across `DirectWithdrawal` (atomic 1-tx withdrawal settlement bound to
-/// `withdrawal_retirement_observer`) and permissionless `ConsolidateReserve`.
+/// `withdrawal_retirement_observer`), permissionless `ConsolidateReserve`, and
+/// operator-signed `ClaimL2Fees` (bound to `fee_accounts.spend / ClaimFees`).
 validator withdraw(
   hub_oracle: ScriptHash,
   withdrawal_retirement_observer: ScriptHash,
@@ -413,6 +415,81 @@ validator withdraw(
           value_data.tokens_gte(out_tokens, in_tokens),
         }
       }
+      reserve.ClaimL2Fees {
+        hub_ref_input_index,
+        fee_account_input_index,
+        fee_account_redeemer_index,
+        authorized_fee_lovelace,
+        reserve_output_indices,
+      } -> {
+        expect builtin.un_map_data(mint_data) == []
+        expect authorized_fee_lovelace > 0
+        let hf = value_data.hub_oracle_fields(
+          reference_inputs,
+          hub_oracle,
+          hub_ref_input_index,
+        )
+        // HubOracle.Datum indices: 20: reserve_addr, 22: fee_accounts
+        let hf20 = value_data.drop_8x(hf, 20)
+        let reserve_addr_data = builtin.head_list(hf20)
+        let fee_accounts_policy_b_data = builtin.head_list(
+          builtin.tail_list(builtin.tail_list(hf20)),
+        )
+        let fee_account_input = value_data.at_8x(
+          inputs,
+          fee_account_input_index,
+        )
+        let fee_account_val_data: Data = fee_account_input.output.value
+        // Every `fee_accounts` NFT is pinned to `fee_accounts.spend`, so
+        // checking policy membership + `ClaimFees` redeemer forces
+        // `fee_accounts.spend / ClaimFees` to execute on `fee_account_input`
+        // (which authenticates the non-root operator node, verifies signature,
+        // binds `fee_account_input_index` + `authorized_fee_lovelace`, and
+        // zeroes `accrued_lovelace`).
+        expect
+          value_data.has_policy_token(
+            fee_account_val_data,
+            fee_accounts_policy_b_data,
+          )
+        expect fee_accounts.ClaimFees { .. }: fee_accounts.SpendRedeemer = redeemers
+          |> utils.get_redeemer_at(
+              expected_purpose: tx.Spend(fee_account_input.output_reference),
+              redeemer_index: fee_account_redeemer_index,
+            )
+        let reserve_pay_cred_data = builtin.head_list(
+          builtin.snd_pair(builtin.un_constr_data(reserve_addr_data)),
+        )
+        let (in_count, in_ada, in_tokens, _) = collect_reserve_inputs_go(
+          inputs,
+          reserve_pay_cred_data,
+          0,
+          0,
+          [],
+          value_data.no_datum_data,
+        )
+        expect in_count >= 1
+        let mask = builtin.write_bits(
+          utils.zero_mask_40,
+          reserve_output_indices,
+          True,
+        )
+        let (out_count, out_ada, out_tokens, _, _) = collect_reserve_outputs_go(
+          reserve_output_indices,
+          outputs,
+          reserve_addr_data,
+          0,
+          0,
+          [],
+          value_data.no_datum_data,
+          value_data.no_datum_data,
+        )
+        expect builtin.count_set_bits(mask) == out_count
+        expect out_count <= in_count
+        and {
+          out_ada + authorized_fee_lovelace >= in_ada,
+          value_data.tokens_gte(out_tokens, in_tokens),
+        }
+      }
     }
   }
 
@@ -484,6 +561,10 @@ fn test_hub_datum() -> hub.Datum {
     tx_order_addr: reserve_addr,
     reserve_addr,
     reserve_observer: reserve_observer_hash,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: address.from_script(
+      #"54545454545454545454545454545454545454545454545454545454",
+    ),
   }
 }
 
@@ -1266,6 +1347,331 @@ test consolidate_reserve_rejects_reserve_output_with_ref_script() fail {
     withdrawal_retire_hash,
     reserve.ConsolidateReserve {
       hub_ref_input_index: 0,
+      reserve_output_indices: [0],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+const fee_accounts_policy =
+  #"54545454545454545454545454545454545454545454545454545454"
+
+const fee_operator_vkh =
+  #"77777777777777777777777777777777777777777777777777777777"
+
+fn mk_fee_account_input(idx: Int, operator: ByteArray) -> Input {
+  Input {
+    output_reference: OutputReference {
+      transaction_id: fake_tx_id,
+      output_index: idx,
+    },
+    output: Output {
+      address: address.from_script(fee_accounts_policy),
+      value: assets.from_lovelace(2_000_000)
+        |> assets.add(
+            fee_accounts_policy,
+            bytearray.concat(fee_accounts.node_asset_name_prefix, operator),
+            1,
+          ),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+}
+
+fn claim_l2_fees_tx(
+  inputs: List<Input>,
+  outputs: List<Output>,
+  fee_account_outref: OutputReference,
+) -> Transaction {
+  let spend_redeemer: Data = fee_accounts.ClaimFees {
+    fee_account_output_index: 0,
+  }
+  Transaction {
+    ..tx.placeholder,
+    inputs,
+    outputs,
+    reference_inputs: [hub_ref_input()],
+    withdrawals: [Pair(Script(reserve_observer_hash), 0)],
+    redeemers: [Pair(tx.Spend(fee_account_outref), spend_redeemer)],
+  }
+}
+
+test claim_l2_fees_accepts_partial_reserve_drain_preserving_tokens() {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [
+      mk_reserve_input(
+        0,
+        assets.from_lovelace(20_000_000) |> assets.add(tok_policy, tok_name, 50),
+      ),
+      fee_in,
+    ],
+    [
+      mk_user_output(assets.from_lovelace(5_000_000)),
+      mk_reserve_output(
+        assets.from_lovelace(15_000_000) |> assets.add(tok_policy, tok_name, 50),
+      ),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_accepts_full_reserve_drain_with_zero_reserve_outputs() {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(5_000_000)), fee_in],
+    [mk_user_output(assets.from_lovelace(5_000_000))],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_one_lovelace_leak() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
+    [
+      mk_user_output(assets.from_lovelace(5_000_001)),
+      mk_reserve_output(assets.from_lovelace(14_999_999)),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_native_token_outflow() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [
+      mk_reserve_input(
+        0,
+        assets.from_lovelace(20_000_000) |> assets.add(tok_policy, tok_name, 50),
+      ),
+      fee_in,
+    ],
+    [
+      mk_user_output(assets.from_lovelace(5_000_000)),
+      mk_reserve_output(
+        assets.from_lovelace(15_000_000) |> assets.add(tok_policy, tok_name, 49),
+      ),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_cooccurring_mint() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let base = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
+    [
+      mk_user_output(assets.from_lovelace(5_000_000)),
+      mk_reserve_output(assets.from_lovelace(15_000_000)),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    Transaction { ..base, mint: assets.from_asset(tok_policy, tok_name, 1) },
+  )
+}
+
+test claim_l2_fees_rejects_non_fee_accounts_policy_input() fail {
+  let fake_in = Input {
+    output_reference: OutputReference {
+      transaction_id: fake_tx_id,
+      output_index: 1,
+    },
+    output: Output {
+      address: address.from_script(fee_accounts_policy),
+      value: assets.from_lovelace(2_000_000)
+        |> assets.add(tok_policy, tok_name, 1),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+  let tx = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fake_in],
+    [
+      mk_user_output(assets.from_lovelace(5_000_000)),
+      mk_reserve_output(assets.from_lovelace(15_000_000)),
+    ],
+    fake_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_wrong_fee_account_spend_redeemer() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let bad_redeemer: Data = fee_accounts.ListStateTransition
+  let tx = Transaction {
+    ..claim_l2_fees_tx(
+      [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
+      [
+        mk_user_output(assets.from_lovelace(5_000_000)),
+        mk_reserve_output(assets.from_lovelace(15_000_000)),
+      ],
+      fee_in.output_reference,
+    ),
+    redeemers: [Pair(tx.Spend(fee_in.output_reference), bad_redeemer)],
+  }
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_duplicate_reserve_output_indices() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [
+      mk_reserve_input(0, assets.from_lovelace(10_000_000)),
+      mk_reserve_input(2, assets.from_lovelace(10_000_000)),
+      fee_in,
+    ],
+    [
+      mk_user_output(assets.from_lovelace(12_000_000)),
+      mk_reserve_output(assets.from_lovelace(8_000_000)),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 2,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1, 1],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_reserve_output_count_exceeding_input_count() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
+    [
+      mk_user_output(assets.from_lovelace(5_000_000)),
+      mk_reserve_output(assets.from_lovelace(7_500_000)),
+      mk_reserve_output(assets.from_lovelace(7_500_000)),
+    ],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 5_000_000,
+      reserve_output_indices: [1, 2],
+    },
+    Script(reserve_observer_hash),
+    tx,
+  )
+}
+
+test claim_l2_fees_rejects_zero_authorized_fee() fail {
+  let fee_in = mk_fee_account_input(1, fee_operator_vkh)
+  let tx = claim_l2_fees_tx(
+    [mk_reserve_input(0, assets.from_lovelace(20_000_000)), fee_in],
+    [mk_reserve_output(assets.from_lovelace(20_000_000))],
+    fee_in.output_reference,
+  )
+  withdraw.withdraw(
+    hub_policy,
+    withdrawal_retire_hash,
+    reserve.ClaimL2Fees {
+      hub_ref_input_index: 0,
+      fee_account_input_index: 1,
+      fee_account_redeemer_index: 0,
+      authorized_fee_lovelace: 0,
       reserve_output_indices: [0],
     },
     Script(reserve_observer_hash),

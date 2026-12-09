@@ -306,6 +306,8 @@ fn test_spend_fixture() -> (Datum, SpendRedeemer, OutputReference, Transaction) 
     tx_order_addr: s(test_order_policy),
     reserve_addr: s(misc),
     reserve_observer: misc,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: s(misc),
   }
   let confirmed_el: Data = linked_list.Element {
     data: linked_list.Root {

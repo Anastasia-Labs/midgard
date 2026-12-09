@@ -72,6 +72,8 @@ export const traceBoundaryProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: h32(603),
         post_utxos_root: h32(604),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [eventToStepEntry(key, { step_index: 0n, phase: "Deposit" })],
@@ -110,6 +112,8 @@ export const traceLinkProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: h32(612),
         post_utxos_root: h32(615),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -118,6 +122,8 @@ export const traceLinkProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: h32(616),
         post_utxos_root: h32(617),
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [
@@ -150,6 +156,8 @@ export const eventToStepMismatchProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     // Present but wrong: isolates event_to_step_matches_trace from the
@@ -190,6 +198,8 @@ export const sourceMembershipMismatchProbe = async (): Promise<
         phase: "Deposit",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [eventToStepEntry(key, { step_index: 0n, phase: "Deposit" })],
@@ -222,6 +232,8 @@ export const invalidOneStepTransitionProbe = async (): Promise<
         phase: "ForcedTransaction",
         pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: finalRoot.root,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
     ],
     eventToStep: [

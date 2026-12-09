@@ -67,7 +67,7 @@ For each other redeemer it delegates to a rewarding script published for that re
     \item The transaction must withdraw from that script exactly once, with an amount of zero.
 \end{enumerate}
 The rewarding script reads the single \code{state\_queue} minting redeemer of the transaction and checks the conditions listed for it below.
-The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, and \code{fraud\_proof} minting policies, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
+The rewarding scripts are statically parametrized on the \code{state\_queue}, \code{hub\_oracle}, \code{active\_operators}, \code{retired\_operators}, \code{scheduler}, \code{fee\_accounts}, and \code{fraud\_proof} minting policies, the correction-lock script, the DA verifier script, the deployment's L1 slot configuration, and, in a deployment whose DA scheme has an availability challenge, the availability policy, each taking only the ones its conditions use.
 Redeemers:
 
 \begin{description}
@@ -113,7 +113,7 @@ Redeemers:
             \item Verify the header that \code{header\_node} stores (see \cref{h:block-header}):
             \begin{enumerate}[resume]
                 \item Its \code{protocol\_version} must be \(1\), and its \code{expected\_network\_id} must be \(0\) or \(1\).
-                \item Its \code{min\_fee\_a} and \code{min\_fee\_b} must be non-negative and less than \(2^{64}\), and its \code{utxos\_root} must be 32 bytes long.
+                \item Its \code{min\_fee\_a}, \code{min\_fee\_b}, and \code{total\_fees} must be non-negative and less than \(2^{64}\), \code{total\_fees} must be zero whenever both \code{l2\_transaction\_count} and \code{forced\_transaction\_count} are zero, and its \code{utxos\_root} must be 32 bytes long.
                 \item Its \code{withdrawal\_count}, \code{forced\_transaction\_count}, \code{l2\_transaction\_count}, and \code{deposit\_count} must each be between \(0\) and \(10{,}000\).
                   Its \code{total\_event\_count} must be their sum and must be positive, and its \code{transition\_step\_count} must equal its \code{total\_event\_count}.
                 \item Each of \code{withdrawals\_root}, \code{forced\_transactions\_root}, \code{transactions\_root}, and \code{deposits\_root} must be the root of an empty Merkle tree if its count is zero, and otherwise a 32-byte value other than that root.
@@ -179,6 +179,7 @@ Redeemers:
             \item If either \code{withdrawals\_root} or \code{forced\_transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, \code{mmr\_append\_witness} must be \code{Some(witness)}, \code{event\_blocks\_count} must increment by \(1\), and \code{mmr\_root} must equal \code{mmr\_append(old\_count, old\_mmr\_root, withdrawals\_root, forced\_transactions\_root, witness)}.
             \item Otherwise \code{mmr\_append\_witness} must be \code{None}, and \code{event\_blocks\_count} and \code{mmr\_root} must remain unchanged.
           \end{enumerate}
+        \item If \code{header.total\_fees > 0}, \code{fee\_credit} must be \code{Some(CreditExistingFeeAccount)} (pairing with \code{fee\_accounts.spend / CreditFees} for \code{header.operator\_vkey} and \code{header.total\_fees}) or \code{Some(CreateAndCreditFeeAccount)} (pairing with \code{fee\_accounts.mint / CreateAndCredit} for \code{header.operator\_vkey} and \code{header.total\_fees}). Otherwise (\code{header.total\_fees == 0}), \code{fee\_credit} must be \code{None}.
     \end{enumerate}
 
     \item[Remove Fraudulent Block Header.] Remove a fraudulent block header or its link from the state queue and slash its operator's ADA bond.

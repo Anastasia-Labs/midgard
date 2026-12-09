@@ -122,6 +122,7 @@ export const headerFixture: SDK.Header = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
+  totalFees: 0n,
   prevHeaderHash: h28,
   operatorVkey: h28,
   protocolVersion: 1n,
@@ -159,6 +160,8 @@ export const transitionStepFixture: SDK.TransitionStep = {
   phase: "Withdrawal",
   pre_utxos_root: h32,
   post_utxos_root: "44".repeat(32),
+  pre_fees_collected: 0n,
+  post_fees_collected: 0n,
 };
 
 export const secondTransitionStepFixture: SDK.TransitionStep = {
@@ -168,6 +171,8 @@ export const secondTransitionStepFixture: SDK.TransitionStep = {
   phase: "ForcedTransaction",
   pre_utxos_root: "44".repeat(32),
   post_utxos_root: "55".repeat(32),
+  pre_fees_collected: 0n,
+  post_fees_collected: 0n,
 };
 
 export const eventToStepValueFixture: SDK.EventToStepValue = {

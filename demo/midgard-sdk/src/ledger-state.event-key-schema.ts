@@ -63,6 +63,8 @@ export const TransitionStepV1Schema = Data.Object({
   phase: TransitionPhaseSchema,
   pre_utxos_root: MerkleRootSchema,
   post_utxos_root: MerkleRootSchema,
+  pre_fees_collected: Data.Integer(),
+  post_fees_collected: Data.Integer(),
 });
 
 export type TransitionStepV1 = Data.Static<typeof TransitionStepV1Schema>;

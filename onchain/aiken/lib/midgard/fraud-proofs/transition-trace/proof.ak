@@ -15,6 +15,7 @@ use midgard/common/types.{Proof}
 use midgard/common/utils
 use midgard/event_history/proof_evidence
 use midgard/fraud_proof_catalogue
+use midgard/fraud_proofs/native_tx/compact as native_compact
 use midgard/fraud_proofs/native_tx/components as native_components
 use midgard/fraud_proofs/native_tx/types as native_types
 use midgard/fraud_proofs/transition_trace/timed_history
@@ -57,6 +58,31 @@ pub type TransitionFault {
   }
   OutOfWindowSourceEvent { witness: OutOfWindowSourceEventWitness }
   CountFault { witness: CountFaultWitness }
+  /// Tag 9 (appended to preserve hardcoded tags 4/5/7 in route/l1-event yields).
+  /// O(1) non-interactive proof that a step's `post_fees_collected` disagrees
+  /// with `pre_fees_collected + expected_step_fee`.
+  StepFeeFault { witness: StepFeeFaultWitness }
+}
+
+pub type StepFeeFaultWitness {
+  /// Any Withdrawal or Deposit step whose `post_fees_collected != pre_fees_collected`.
+  NonFeeStepFeeDelta { trace_proof: transition_trace.IndexedTraceProof }
+  /// Any L2Transaction step whose `post_fees_collected != pre_fees_collected + body.fee`.
+  AcceptedL2TxFeeFault {
+    trace_proof: transition_trace.IndexedTraceProof,
+    source_membership: transition_trace.RootMembershipProof<
+      ByteArray,
+      ByteArray,
+    >,
+  }
+  /// Any ForcedTxValid step whose `post_fees_collected != pre_fees_collected + body.fee`.
+  AcceptedForcedTxFeeFault {
+    trace_proof: transition_trace.IndexedTraceProof,
+    source_membership: transition_trace.RootMembershipProof<
+      ByteArray,
+      ByteArray,
+    >,
+  }
 }
 
 /// Tag-3 source membership opens only the key and its value digest. The
@@ -543,11 +569,17 @@ fn validate_trace_boundary(
   when side is {
     TraceStart -> and {
         trace_proof.key == 0,
-        trace_proof.value.pre_utxos_root != header.prev_utxos_root,
+        or {
+          trace_proof.value.pre_utxos_root != header.prev_utxos_root,
+          trace_proof.value.pre_fees_collected != 0,
+        },
       }
     TraceEnd -> and {
         trace_proof.key == header.transition_step_count - 1,
-        trace_proof.value.post_utxos_root != header.utxos_root,
+        or {
+          trace_proof.value.post_utxos_root != header.utxos_root,
+          trace_proof.value.post_fees_collected != header.total_fees,
+        },
       }
   }
 }
@@ -562,7 +594,10 @@ fn validate_trace_link(
       header.transition_trace_root,
       header.transition_step_count,
     ),
-    adjacent.lower.value.post_utxos_root != adjacent.upper.value.pre_utxos_root,
+    or {
+      adjacent.lower.value.post_utxos_root != adjacent.upper.value.pre_utxos_root,
+      adjacent.lower.value.post_fees_collected != adjacent.upper.value.pre_fees_collected,
+    },
   }
 }
 
@@ -971,6 +1006,19 @@ pub fn validate_forced_valid_one_step_binding(
   }
 }
 
+/// Decode a committed L2 transaction leaf. Fails unless the bytes are the
+/// leaf's exact canonical serialisation and `leaf.tx_id == key`.
+pub fn accepted_l2_leaf(
+  key: ByteArray,
+  value: ByteArray,
+) -> ledger_state.L2TransactionSourceV1 {
+  let source_data <- cbor_deserialise.expect_deserialise(value)
+  expect leaf: ledger_state.L2TransactionSourceV1 = source_data
+  expect cbor.serialise(leaf) == value
+  expect leaf.tx_id == key
+  leaf
+}
+
 /// Decode a committed forced leaf that the operator accepted. Fails unless the
 /// bytes are the leaf's exact serialisation and its verdict is `ForcedTxValid`:
 /// a forced transaction the operator rejected is a no-op, and its step is
@@ -1036,7 +1084,10 @@ fn validate_invalid_withdrawal_no_op_transition(
       event_to_step,
       source_membership,
     ),
-    trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+    or {
+      trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+      trace_proof.value.pre_fees_collected != trace_proof.value.post_fees_collected,
+    },
   }
 }
 
@@ -1060,7 +1111,79 @@ fn validate_invalid_forced_transaction_no_op_transition(
       event_to_step,
       source_membership,
     ),
-    trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+    or {
+      trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+      trace_proof.value.pre_fees_collected != trace_proof.value.post_fees_collected,
+    },
+  }
+}
+
+fn validate_step_fee_fault(
+  header: ledger_state.HeaderV1,
+  witness: StepFeeFaultWitness,
+) -> Bool {
+  when witness is {
+    NonFeeStepFeeDelta { trace_proof } -> and {
+        transition_trace.verify_indexed_trace_proof(
+          trace_proof,
+          header.transition_trace_root,
+          header.transition_step_count,
+        ),
+        or {
+          trace_proof.value.phase == ledger_state.Withdrawal,
+          trace_proof.value.phase == ledger_state.Deposit,
+        },
+        trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected,
+      }
+    AcceptedL2TxFeeFault { trace_proof, source_membership } -> {
+      expect ledger_state.L2TransactionEventKey { tx_id } = trace_proof.value.event_key
+      expect and {
+          transition_trace.verify_indexed_trace_proof(
+            trace_proof,
+            header.transition_trace_root,
+            header.transition_step_count,
+          ),
+          verify_l2_source_membership(header, source_membership),
+          source_membership.key == tx_id,
+          trace_proof.value.phase == ledger_state.L2Transaction,
+        }
+      let leaf = accepted_l2_leaf(
+        source_membership.key,
+        source_membership.value,
+      )
+      let verified = native_compact.verify_native_tx_compact_cbor_v1(
+        leaf.tx_id,
+        leaf.source.compact_cbor,
+      )
+      expect Some(0) = verified.tx_compact.validity_code
+      trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected + verified.tx_compact.body.fee
+    }
+    AcceptedForcedTxFeeFault { trace_proof, source_membership } -> {
+      expect ledger_state.ForcedTransactionEventKey { tx_order_id } = trace_proof.value.event_key
+      expect and {
+          transition_trace.verify_indexed_trace_proof(
+            trace_proof,
+            header.transition_trace_root,
+            header.transition_step_count,
+          ),
+          transition_trace.verify_root_membership_with_bytes(
+            source_membership,
+            transition_trace.ForcedTransactionsV1RootDomain,
+            header.forced_transactions_root,
+            header.forced_transaction_count,
+            source_membership.key,
+            source_membership.value,
+          ),
+          source_membership.key == cbor.serialise(tx_order_id),
+          trace_proof.value.phase == ledger_state.ForcedTransaction,
+        }
+      let leaf = accepted_forced_leaf(source_membership.value)
+      let verified = native_compact.verify_forced_tx_compact_cbor_v1(
+        leaf.tx_id,
+        leaf.submitted_source.compact_cbor,
+      )
+      trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected + verified.tx_compact.body.fee
+    }
   }
 }
 
@@ -1288,6 +1411,9 @@ pub fn validate_withdrawal_fault_proof(
   }
 }
 
+/// Adjudicates forced-transaction transition-trace faults and all O(1)
+/// `StepFeeFault` proofs (covering withdrawal/deposit/L2/forced fee deltas;
+/// routed to final index 3 by `route-v1.ak`).
 pub fn validate_forced_fault_proof(
   proof: TransitionFaultProof,
   computation_thread_token_asset_name: AssetName,
@@ -1313,6 +1439,7 @@ pub fn validate_forced_fault_proof(
             )
           _ -> False
         }
+      StepFeeFault { witness } -> validate_step_fee_fault(proof.header, witness)
       _ -> False
     },
   }

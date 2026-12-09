@@ -64,13 +64,17 @@ export const inspectDeploymentProgram = (
     }
     const authPolicyLower = manifestRefAuthPolicy.toLowerCase();
 
-    const [queueUtxos, directory] = yield* Effect.all(
+    const [queueUtxos, directory, feeAccountNodes] = yield* Effect.all(
       [
         SDKStateQueue.fetchSortedStateQueueUTxOsProgram(lucid, {
           stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
           stateQueuePolicyId: contracts.stateQueue.policyId,
         }),
         SDKOperators.fetchOperatorDirectorySnapshotProgram(lucid, contracts),
+        SDK.fetchFeeAccountNodesProgram(lucid, {
+          feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
+          feeAccountsPolicyId: contracts.feeAccounts.policyId,
+        }),
       ],
       { concurrency: "unbounded" },
     );
@@ -281,6 +285,28 @@ export const inspectDeploymentProgram = (
     const withdrawalLovelace = sumLovelace(withdrawalUtxos);
     const proverMaterialsLovelace = sumLovelace(proverMaterialUtxos);
 
+    const feeAccountRoots = feeAccountNodes.filter(
+      (n) => n.datum.key === "Empty",
+    );
+    const feeAccountRootLovelace = sumLovelace(
+      feeAccountRoots.map((n) => n.utxo),
+    );
+    const feeAccountItems = feeAccountNodes
+      .filter((n) => n.datum.key !== "Empty" && n.feeAccount !== null)
+      .map((n) => ({
+        keyHash: n.datum.key === "Empty" ? "" : n.datum.key.Key.key,
+        accruedLovelace: n.feeAccount!.accrued_lovelace.toString(),
+        minAdaLovelace: (n.utxo.assets.lovelace ?? 0n).toString(),
+      }));
+    const totalAccruedFeesLovelace = feeAccountItems.reduce(
+      (sum, item) => sum + BigInt(item.accruedLovelace),
+      0n,
+    );
+    const totalFeeAccountNodesMinAdaLovelace = feeAccountItems.reduce(
+      (sum, item) => sum + BigInt(item.minAdaLovelace),
+      0n,
+    );
+
     const hubOracleLovelace = directory.hubOracle.utxo.assets.lovelace ?? 0n;
     const linkedListRootsLovelace = sumLovelace([
       ...queueUtxos.filter((n) => n.datum.key === "Empty").map((n) => n.utxo),
@@ -293,6 +319,7 @@ export const inspectDeploymentProgram = (
       ...directory.retired
         .filter((n) => n.datum.key === "Empty")
         .map((n) => n.utxo),
+      ...feeAccountRoots.map((n) => n.utxo),
       directory.scheduler.utxo,
     ]);
     const daParamsGovernorLovelace = sumLovelace(daParamsUtxos);
@@ -326,7 +353,8 @@ export const inspectDeploymentProgram = (
       reserveLovelace +
       availabilityLovelace +
       depositLovelace +
-      withdrawalLovelace;
+      withdrawalLovelace +
+      totalFeeAccountNodesMinAdaLovelace;
 
     return {
       inspectedAtIso: new Date(nowMs).toISOString(),
@@ -344,6 +372,14 @@ export const inspectDeploymentProgram = (
       reserve: {
         utxoCount: reserveUtxos.length,
         lovelace: reserveLovelace.toString(),
+      },
+      feeAccounts: {
+        rootPresent: feeAccountRoots.length > 0,
+        rootLovelace: feeAccountRootLovelace.toString(),
+        totalAccruedLovelace: totalAccruedFeesLovelace.toString(),
+        totalLockedMinAdaLovelace:
+          totalFeeAccountNodesMinAdaLovelace.toString(),
+        accounts: feeAccountItems,
       },
       daBondPool: daBondPoolReport,
       referenceScripts: {

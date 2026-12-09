@@ -126,6 +126,8 @@ export const encodeTransitionStepCbor = (value: SDK.TransitionStep): Buffer =>
       value.post_utxos_root,
       "transition post UTxO root",
     ),
+    encodeTransitionIntegerCbor(value.pre_fees_collected),
+    encodeTransitionIntegerCbor(value.post_fees_collected),
   ]);
 
 export const encodeEventToStepValueCbor = (

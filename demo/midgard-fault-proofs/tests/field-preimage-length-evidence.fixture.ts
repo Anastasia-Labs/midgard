@@ -53,6 +53,8 @@ export const fieldLengthForcedFixture = async (multiple = false) => {
       phase: "ForcedTransaction",
       pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     })),
     eventToStep: entries.map(({ key }, index) =>
       eventToStepEntry(forcedEventKey(key), {

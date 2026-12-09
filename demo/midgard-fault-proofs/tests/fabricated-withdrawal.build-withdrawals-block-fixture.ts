@@ -301,6 +301,8 @@ const hubOracleDatumWithWithdrawalPolicy = (
   tx_order_addr: hubScriptAddress(0x1a),
   reserve_addr: hubScriptAddress(0x1c),
   reserve_observer: h28(0x1e),
+  fee_accounts: h28(0x1f),
+  fee_accounts_addr: hubScriptAddress(0x1f),
 });
 
 export const syntheticUtxo = ({

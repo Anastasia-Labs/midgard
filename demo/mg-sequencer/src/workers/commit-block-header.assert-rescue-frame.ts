@@ -109,6 +109,7 @@ export const assertExactCommitRescueDaFrame = (input: {
         expectedNetworkId: input.expectedNetworkId,
         minFeeA: input.minFeeA,
         minFeeB: input.minFeeB,
+        totalFees: built.totalFees,
       },
     );
     const headerHash = yield* hashBlockHeaderLocal(header);

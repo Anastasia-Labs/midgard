@@ -104,6 +104,8 @@ describe("transition trace single ledger mutation replay", () => {
                 phase: inserting ? "Deposit" : "Withdrawal",
                 pre_utxos_root: before,
                 post_utxos_root: honest ? after : h32(83),
+                pre_fees_collected: 0n,
+                post_fees_collected: 0n,
               },
             ],
             eventToStep: [

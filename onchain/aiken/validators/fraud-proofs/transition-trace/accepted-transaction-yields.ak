@@ -1,10 +1,8 @@
-use aiken/cbor
 use aiken/crypto.{ScriptHash, blake2b_256}
 use aiken/primitive/bytearray
 use cardano/address.{Credential}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Transaction}
-use midgard/cbor_deserialise
 use midgard/fraud_proofs/field_opening_v1.{
   BodyAnchor, BodyTxOpening, FieldOpeningV1, NativeTxAnchorV1,
   anchored_field_walk, anchored_native_tx, anchored_native_tx_version,
@@ -155,13 +153,11 @@ validator l2_open(
       let leaf = proof.accepted_forced_leaf(source_membership.value)
       (leaf.tx_id, leaf.submitted_source.compact_cbor)
     } else {
-      let source_data <- cbor_deserialise.expect_deserialise(
+      let source = proof.accepted_l2_leaf(
+        source_membership.key,
         source_membership.value,
       )
-      expect source: ledger_state.L2TransactionSourceV1 = source_data
-      expect cbor.serialise(source) == source_membership.value
-      expect source.tx_id == source_membership.key
-      (source_membership.key, source.source.compact_cbor)
+      (source.tx_id, source.source.compact_cbor)
     }
     let anchored = anchored_native_tx(
       BodyTxOpening { native_tx_compact_cbor: compact_cbor },

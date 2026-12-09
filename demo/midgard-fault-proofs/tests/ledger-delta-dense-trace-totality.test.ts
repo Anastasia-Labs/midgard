@@ -65,6 +65,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Withdrawal",
         pre_utxos_root: r0,
         post_utxos_root: r1,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -73,6 +75,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "L2Transaction",
         pre_utxos_root: r1,
         post_utxos_root: r2,
+        pre_fees_collected: 0n,
+        post_fees_collected: 702n,
       },
       {
         schema_version: 1n,
@@ -81,6 +85,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Deposit",
         pre_utxos_root: r2,
         post_utxos_root: r2b,
+        pre_fees_collected: 702n,
+        post_fees_collected: 702n,
       },
       {
         schema_version: 1n,
@@ -89,6 +95,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Deposit",
         pre_utxos_root: r2b,
         post_utxos_root: r3,
+        pre_fees_collected: 702n,
+        post_fees_collected: 702n,
       },
     ];
 
@@ -209,6 +217,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Withdrawal",
         pre_utxos_root: r0,
         post_utxos_root: r1,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       {
         schema_version: 1n,
@@ -217,6 +227,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "ForcedTransaction",
         pre_utxos_root: r1,
         post_utxos_root: r2,
+        pre_fees_collected: 0n,
+        post_fees_collected: 737n,
       },
       {
         schema_version: 1n,
@@ -225,6 +237,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Deposit",
         pre_utxos_root: r2,
         post_utxos_root: r2b,
+        pre_fees_collected: 737n,
+        post_fees_collected: 737n,
       },
       {
         schema_version: 1n,
@@ -233,6 +247,8 @@ describe("ledger-delta dense trace totality v1", () => {
         phase: "Deposit",
         pre_utxos_root: r2b,
         post_utxos_root: r3,
+        pre_fees_collected: 737n,
+        post_fees_collected: 737n,
       },
     ];
 
@@ -391,6 +407,8 @@ describe("ledger-delta dense trace totality v1", () => {
           phase: "Withdrawal",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         },
         {
           schema_version: 1n,
@@ -399,6 +417,8 @@ describe("ledger-delta dense trace totality v1", () => {
           phase: "ForcedTransaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 806n,
         },
         {
           schema_version: 1n,
@@ -407,6 +427,8 @@ describe("ledger-delta dense trace totality v1", () => {
           phase: "L2Transaction",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 806n,
+          post_fees_collected: 1609n,
         },
         {
           schema_version: 1n,
@@ -415,6 +437,8 @@ describe("ledger-delta dense trace totality v1", () => {
           phase: "Deposit",
           pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
           post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 1609n,
+          post_fees_collected: 1609n,
         },
       ],
       eventToStep: [
@@ -493,6 +517,8 @@ describe("ledger-delta dense trace totality v1", () => {
       phase: "Withdrawal",
       pre_utxos_root: r0,
       post_utxos_root: r1,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const stepA: SDK.TransitionStep = {
       schema_version: 1n,
@@ -501,6 +527,8 @@ describe("ledger-delta dense trace totality v1", () => {
       phase: "Deposit",
       pre_utxos_root: r1,
       post_utxos_root: r2,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const stepC: SDK.TransitionStep = {
       schema_version: 1n,
@@ -509,6 +537,8 @@ describe("ledger-delta dense trace totality v1", () => {
       phase: "Deposit",
       pre_utxos_root: r2,
       post_utxos_root: r3,
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
 
     const depositEntries = [
@@ -562,6 +592,8 @@ describe("ledger-delta dense trace totality v1", () => {
       phase: "Deposit",
       pre_utxos_root: r3,
       post_utxos_root: h32(931),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const extraReconstruction = await reconstruct(
       await buildPayloadFixture({
@@ -662,6 +694,8 @@ describe("ledger-delta dense trace totality v1", () => {
     const stepBSubstituted: SDK.TransitionStep = {
       ...stepB,
       post_utxos_root: h32(940),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
     };
     const substitutedDetections = await detectTransitionTraceFaults(
       await reconstruct(

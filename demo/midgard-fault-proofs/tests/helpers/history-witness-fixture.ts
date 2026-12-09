@@ -39,6 +39,8 @@ export const historyWitnessFixture = async (
     tx_order_addr: addr,
     reserve_addr: addr,
     reserve_observer: policy,
+    fee_accounts: policy,
+    fee_accounts_addr: addr,
   };
   const event =
     "DepositPayload" in payload

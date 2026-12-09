@@ -1342,6 +1342,8 @@ test value_data_positional_readers_match_typed_hub_and_confirmed_state() {
     ),
     reserve_addr: s(reserve_spend_hash),
     reserve_observer: reserve_observer_hash,
+    fee_accounts: #"54545454545454545454545454545454545454545454545454545454",
+    fee_accounts_addr: s(reserve_spend_hash),
   }
   let hub_data: Data = typed_hub
   let hub_ref = reference(hub_policy, hub.asset_name, hub_data, 11)
@@ -1355,9 +1357,12 @@ test value_data_positional_readers_match_typed_hub_and_confirmed_state() {
   let hf18 = builtin.tail_list(hf17)
   let hf20 = builtin.tail_list(builtin.tail_list(hf18))
   let hf21 = builtin.tail_list(hf20)
+  let hf22 = builtin.tail_list(hf21)
+  let hf23 = builtin.tail_list(hf22)
   let dep_addr_d: Data = typed_hub.deposit_addr
   let wd_addr_d: Data = typed_hub.withdrawal_addr
   let res_addr_d: Data = typed_hub.reserve_addr
+  let fee_addr_d: Data = typed_hub.fee_accounts_addr
   let (end_time_pair, mmr_root_pair) = value_data.confirmed_state_end_time_and_mmr_root(
     [hub_ref, cs_ref],
     builtin.b_data(retention),
@@ -1371,6 +1376,8 @@ test value_data_positional_readers_match_typed_hub_and_confirmed_state() {
     builtin.equals_data(builtin.head_list(hf18), wd_addr_d),
     builtin.equals_data(builtin.head_list(hf20), res_addr_d),
     builtin.un_b_data(builtin.head_list(hf21)) == typed_hub.reserve_observer,
+    builtin.un_b_data(builtin.head_list(hf22)) == typed_hub.fee_accounts,
+    builtin.equals_data(builtin.head_list(hf23), fee_addr_d),
     value_data.confirmed_state_end_time(
       [hub_ref, cs_ref],
       builtin.b_data(retention),

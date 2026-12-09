@@ -87,6 +87,8 @@ export const HubOracleDatumSchema = Data.Object({
   tx_order_addr: AddressSchema,
   reserve_addr: AddressSchema,
   reserve_observer: ScriptHashSchema,
+  fee_accounts: ScriptHashSchema,
+  fee_accounts_addr: AddressSchema,
 });
 export type HubOracleDatum = Data.Static<typeof HubOracleDatumSchema>;
 export const HubOracleDatum = asDataType<HubOracleDatum>(HubOracleDatumSchema);
@@ -149,6 +151,9 @@ export const makeHubOracleDatum = (
     const reserveAddr = yield* addressDataFromBech32(
       validators.reserve.spendingScriptAddress,
     );
+    const feeAccountsAddr = yield* addressDataFromBech32(
+      validators.feeAccounts.spendingScriptAddress,
+    );
 
     return {
       registered_operators: validators.registeredOperators.policyId,
@@ -173,6 +178,8 @@ export const makeHubOracleDatum = (
       tx_order_addr: txOrderAddr,
       reserve_addr: reserveAddr,
       reserve_observer: validators.reserve.withdrawalScriptHash,
+      fee_accounts: validators.feeAccounts.policyId,
+      fee_accounts_addr: feeAccountsAddr,
     };
   });
 

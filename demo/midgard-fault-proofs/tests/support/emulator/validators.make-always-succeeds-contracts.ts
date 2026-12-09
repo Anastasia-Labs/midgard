@@ -127,6 +127,7 @@ export const makeAlwaysSucceedsContracts = (
     deposit: alwaysAuthenticated(blueprint, "deposit"),
     withdrawal: alwaysAuthenticated(blueprint, "withdrawal"),
     txOrder: alwaysAuthenticated(blueprint, "tx_order"),
+    feeAccounts: alwaysAuthenticated(blueprint, "state_queue"),
     fieldPreimageCertificate: fieldPreimageCertificateV1,
     fieldGrammarCertificate: fieldPreimageCertificateV1,
     scriptDecode,

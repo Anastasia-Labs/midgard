@@ -84,6 +84,8 @@ initProtocol
             , txOrderAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveObserver = scriptHash registeredOperatorsValidator
+            , feeAccounts = scriptCurrencySymbol registeredOperatorsPolicy
+            , feeAccountsAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             }
           C.NoStakeAddress
           -- For some reason, sc-tools can't balance min-ada. Even 'setMinAdaDepositAll' doesn't work.

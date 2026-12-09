@@ -180,6 +180,7 @@ fn header_for(
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: h28_a,
     operator_vkey: h28_a,
     protocol_version: ledger_state.protocol_version_v1,
@@ -233,6 +234,8 @@ fn witness_for(
         phase: ledger_state.ForcedTransaction,
         pre_utxos_root: h32_a,
         post_utxos_root: h32_a,
+        pre_fees_collected: 0,
+        post_fees_collected: 0,
       },
       proof: [],
     },
@@ -447,6 +450,8 @@ fn claim_naming(
     phase,
     pre_utxos_root: h32_a,
     post_utxos_root,
+    pre_fees_collected: 0,
+    post_fees_collected: 0,
   }
   let transition_step_membership = counted_membership(
     transition_trace.TransitionTraceRootDomain,

@@ -256,6 +256,8 @@ export const registerInputExistenceWrongfulRejectionLifecycle = (
           phase: "ForcedTransaction",
           pre_utxos_root: ledgerRoot,
           post_utxos_root: ledgerRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
         };
         const transitionMembership = await membership(
           SDK.ROOT_DOMAINS.transitionTrace,

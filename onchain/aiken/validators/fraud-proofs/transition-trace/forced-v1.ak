@@ -1,3 +1,7 @@
+//// Final transition-trace validator (route index 3): adjudicates forced-tx
+//// faults and all O(1) `StepFeeFault` proofs (`NonFeeStepFeeDelta`,
+//// `AcceptedL2TxFeeFault`, `AcceptedForcedTxFeeFault`).
+
 use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}

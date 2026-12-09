@@ -13,7 +13,7 @@ import {
 } from "../commands/contract-deployment-info.build-deployment-manifest.js";
 
 /**
- * Output indices read per initialization transaction. It creates 13 protocol
+ * Output indices read per initialization transaction. It creates 14 protocol
  * outputs and at most one wallet change output.
  */
 const INIT_OUTPUT_PROBE = 32;

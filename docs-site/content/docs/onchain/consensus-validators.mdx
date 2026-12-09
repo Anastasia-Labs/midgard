@@ -19,7 +19,8 @@ enforce the consensus and settlement machinery described in the
   `ConfirmedState` root holding the bagged MMR of confirmed event blocks.
 - **`scheduler`**: rotates block-production duty between operators and advances
   shifts according to the protocol's time model.
-- **`reserve`**: withdraw-zero spending & rewarding (`reserve_observer`) validator governing protocol reserve funds for atomic direct withdrawals (`DirectWithdrawal`) and permissionless compaction/splitting (`ConsolidateReserve`).
+- **`reserve`**: withdraw-zero spending & rewarding (`reserve_observer`) validator governing protocol reserve funds for atomic direct withdrawals (`DirectWithdrawal`), permissionless compaction/splitting (`ConsolidateReserve`), and operator L2 fee claims (`ClaimL2Fees`).
+- **`fee-accounts`**: per-operator ordered linked list tracking each operator's accrued L2 transaction fees (`accrued_lovelace`). Credited atomically during `MergeToConfirmedStateV1` when `header.total_fees > 0`, swept in full to `0` by operator-signed `ClaimFees` paired with `reserve_observer / ClaimL2Fees`, and removable when empty via `CloseEmptyAccount`.
 
 <Callout type="info" title="Datums and redeemers">
   Each validator defines its own datum (the state it protects) and redeemer (the

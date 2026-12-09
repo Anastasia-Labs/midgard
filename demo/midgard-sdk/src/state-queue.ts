@@ -35,6 +35,8 @@ export {
   CompletedFraudWitness,
   CompletedFraudWitnessSchema,
   encodeStateQueueYieldRedeemer,
+  FeeCreditApproach,
+  FeeCreditApproachSchema,
   PRODUCER_MERGE_PRIORITY_DURATION_MS,
   SlashingApproach,
   SlashingApproachSchema,

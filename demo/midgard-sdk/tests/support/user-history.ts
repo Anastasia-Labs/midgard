@@ -188,6 +188,8 @@ export const setupUserHistoryScene = async ({
     ),
     reserve_addr: hubAddressData,
     reserve_observer: hubPolicy,
+    fee_accounts: hubPolicy,
+    fee_accounts_addr: hubAddressData,
   };
   const hubUnit = hubPolicy + fromText("MIDGARD_HUB_ORACLE");
   await submit(

@@ -45,6 +45,7 @@ const makeQueueUtxos = async (
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
+    totalFees: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     operatorVkey: "22".repeat(28),
     protocolVersion: 1n,

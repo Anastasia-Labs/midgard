@@ -222,6 +222,7 @@ fn header(operator: ByteArray, previous_header_hash: ByteArray) -> HeaderV1 {
     expected_network_id: 0,
     min_fee_a: 0,
     min_fee_b: 0,
+    total_fees: 0,
     prev_header_hash: previous_header_hash,
     operator_vkey: operator,
     protocol_version: protocol_version_v1,

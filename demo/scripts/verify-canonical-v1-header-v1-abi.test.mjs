@@ -101,7 +101,7 @@ test("agrees with the real Aiken blueprint and the real SDK runtime schema", asy
   );
 
   // Assert the comparison was not vacuous: both extractions must have produced
-  // the full 25-field constructor 0, so a projection that degraded to an empty
+  // the full 26-field constructor 0, so a projection that degraded to an empty
   // field list could not pass the loop above by having nothing to compare.
   const blueprintProjection = extractHeaderV1Blueprint(realBlueprint);
   const sdkProjection = extractHeaderV1SdkSchema(realSdk.HeaderSchema);
@@ -216,7 +216,7 @@ test("rejects reordered, missing, extra, type, group, tag, and arity mutations",
       "constructor arity mutation",
       () => {
         const mutatedContract = structuredClone(contract);
-        mutatedContract.constructor.arity = 24;
+        mutatedContract.constructor.arity = 25;
         return {
           contract: mutatedContract,
           blueprint: makeBlueprint(),
