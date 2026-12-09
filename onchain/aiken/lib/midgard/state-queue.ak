@@ -2,7 +2,7 @@ use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/assets.{AssetName, Lovelace, PolicyId}
+use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{
   Input, Output, OutputReference, Transaction, ValidityRange,
 }
@@ -94,32 +94,15 @@ pub fn element_output_has_no_reference_script(output: Output) -> Bool {
   output.reference_script == None
 }
 
-/// Inductive invariant: every state-queue block node holds at least this much
-/// lovelace from its commit until it leaves the queue. The commit arm requires
-/// it of the new node and keeps the continued anchor's lovelace unchanged;
-/// every other arm that continues a node keeps its lovelace unchanged or lets
-/// it only grow, and the DA status transitions carry the node value exactly.
-///
-/// The Attested -> Challenged Open cannot add lovelace to the node (its value
-/// is carried exactly and the challenger's input is fixed), so the node must
-/// already cover the ledger minimum of its largest admissible shape: a header
-/// at every width bound the commit arm enforces
-/// (`commit_block_header_width_is_bounded_v1`), `Challenged` with two 32-byte
-/// fields, a 32-byte `proven_fraud`, a link, the node NFT and a base address.
-/// Without it, an attested block whose node cannot hold `Challenged` could
-/// never be challenged, and it would merge unslashed. The value is
-/// ledger-derived and network-independent; a `coins_per_utxo_byte` rise past
-/// it needs a redeploy. The off-chain twin is the SDK's
-/// `STATE_QUEUE_NODE_MIN_LOVELACE`, and an SDK codec test measures the
-/// headroom against the ledger minimum.
-pub const state_queue_node_min_lovelace_v1: Lovelace = 5_000_000
-
-/// Maximum lovelace a permissionless merger may retain from the merged block
-/// node's deposit (covering L1 merge fees plus a small liveness bounty); the
-/// rest (`>= input_header_lovelace - merge_bounty_cap_lovelace_v1`, i.e. at
-/// least 4 ADA) must be returned to `from_verification_key(header.operator_vkey)`
-/// unless the producer itself signs the merge transaction.
-pub const merge_bounty_cap_lovelace_v1: Lovelace = 1_000_000
+/// Producer-exclusive merge priority window after `block_maturity_duration_v1`
+/// (5 minutes). During
+/// `[block_time + block_maturity_duration_v1, block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1)`,
+/// only the committing block producer (`header.operator_vkey`) may merge the
+/// block (reclaiming its own min-UTxO naturally in transaction change). At or
+/// after `block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1`,
+/// anyone may merge permissionlessly and keep the consumed block node's ADA as
+/// a fee and liveness bounty.
+pub const producer_merge_priority_duration_v1: Int = 300_000
 
 pub type SpendRedeemer {
   LinkedListMutation
@@ -263,7 +246,6 @@ pub type MintRedeemer {
     confirmed_state_input_outref: OutputReference,
     confirmed_state_output_index: Int,
     mmr_append_witness: Option<MmrAppendWitness>,
-    producer_reimbursement_output_index: Option<Int>,
   }
 }
 
@@ -402,9 +384,11 @@ pub fn validate_da_availability_status_transition(
 }
 
 /// The one decode of both node sides. Only `availability_challenge` may
-/// change: the node's full value, address, link, header, commit time,
-/// immutable `da_commitment`, and fraud marker are carried exactly, and the
-/// output carries no reference script.
+/// change: the node's address, single node NFT (verified by `get_node_info`),
+/// link, header, commit time, immutable `da_commitment`, and fraud marker are
+/// preserved, and the output carries no reference script. Lovelace is
+/// unconstrained so a challenger may add whatever min-UTxO delta the larger
+/// `Challenged` datum requires.
 fn da_availability_status_transition(
   inputs: List<Input>,
   outputs: List<Output>,
@@ -420,10 +404,7 @@ fn da_availability_status_transition(
   expect Some(Input { output: input_output, .. }) = inputs
     |> list.at(state_queue_input_index)
   expect Some(output) = outputs |> list.at(state_queue_output_index)
-  let Output { address: input_address, value: input_value, .. } = input_output
-  let Output { address: output_address, value: output_value, .. } = output
-  expect input_address == output_address
-  expect output_value == input_value
+  expect input_output.address == output.address
   expect element_output_has_no_reference_script(output)
 
   let _input_lovelace, input_header_hash, input_block, input_link <- get_node_info(
@@ -466,11 +447,11 @@ pub fn validate_completed_fraud_record(
 ) -> Bool {
   expect Some(input) = list.at(tx.inputs, input_index)
   expect Some(output) = list.at(tx.outputs, output_index)
-  let before_ada, header_hash, before, before_link <- get_node_info(
+  let _before_ada, header_hash, before, before_link <- get_node_info(
     input.output,
     state_queue_policy,
   )
-  let after_ada, after_hash, after, after_link <- get_node_info(
+  let _after_ada, after_hash, after, after_link <- get_node_info(
     output,
     state_queue_policy,
   )
@@ -503,7 +484,6 @@ pub fn validate_completed_fraud_record(
     input.output.address == output.address,
     input.output.reference_script == None,
     output.reference_script == None,
-    after_ada >= before_ada,
     after_hash == header_hash,
     after_link == before_link,
     after == StateQueueNode { ..before, proven_fraud: Some(proof_asset) },

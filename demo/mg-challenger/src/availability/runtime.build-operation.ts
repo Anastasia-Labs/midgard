@@ -93,10 +93,15 @@ export const buildWatcherAvailabilityOperation = async (
     ledgerTipSlot,
   } = context;
   const parameters = deployment.parameters;
+  const queueTopUpLovelace =
+    action.action === "open" && snapshot.queue !== undefined
+      ? SDKDa.daAvailabilityOpenQueueTopUpLovelace(buildLucid, snapshot.queue)
+      : 0n;
   const openingLovelace =
     parameters.challenger_bond_lovelace +
     parameters.challenge_record_lovelace +
-    parameters.max_open_fee_lovelace;
+    parameters.max_open_fee_lovelace +
+    queueTopUpLovelace;
   const feeLovelace =
     action.action === "open"
       ? parameters.max_open_fee_lovelace

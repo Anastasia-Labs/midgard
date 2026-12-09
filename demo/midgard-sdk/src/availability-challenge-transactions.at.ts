@@ -131,7 +131,7 @@ export type OpenDaAvailabilityChallengeParams =
      */
     readonly commitment: Availability.DaAvailabilityCommitment;
     readonly queue: UTxO;
-    /** Exactly `challenger_bond_lovelace + challenge_record_lovelace + fee`. */
+    /** Challenger-owned input covering `challenger_bond_lovelace + challenge_record_lovelace + fee + queueTopUp` (plus change min-ADA if larger). */
     readonly challengerFunding: UTxO;
     readonly challenger: string;
     /**

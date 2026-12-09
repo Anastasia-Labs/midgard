@@ -84,7 +84,6 @@ describe("SDK canonical ABI fixtures", () => {
       "confirmed_state_input_outref",
       "confirmed_state_output_index",
       "mmr_append_witness",
-      "producer_reimbursement_output_index",
     ]);
     expect(
       blueprintAbi
@@ -348,7 +347,6 @@ describe("SDK canonical ABI fixtures", () => {
               carry_peaks: [h32],
               tail_bag: SDK.MMR_EMPTY_ROOT,
             },
-            producer_reimbursement_output_index: null,
           },
         },
         SDKStateQueue.StateQueueRedeemer,

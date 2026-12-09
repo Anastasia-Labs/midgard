@@ -1,6 +1,7 @@
 import {
   type Assets,
   Data,
+  getAddressDetails,
   type LucidEvolution,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -46,11 +47,11 @@ import {
   encodeLinkedListNodeView,
   type LinkedListNodeView,
 } from "./linked-list.js";
+import type { StateQueueUTxO } from "./state-queue.js";
 import {
   requireInputIndex,
   requireReferenceInputIndex,
 } from "./tx-context-redeemer.js";
-import { isPlainPositiveAdaOnlyUtxo } from "./tx-output-utils.js";
 
 /** Conservatively reserves a full-ledger-size carrier and thread at live rent. */
 export const assertDaAvailabilityOpeningWorkingCapital = (
@@ -109,11 +110,44 @@ export const assertDaAvailabilityOpeningWorkingCapital = (
 };
 
 /**
- * Opens a challenge. Inputs: the challenger's exact funding
- * coin and the Attested queue node. Outputs, in this order: the challenge
- * record (0), the queue node now `Challenged` (1), one thread per tranche
- * (2..), the terminal accumulator (last). The DACH identity derives from the
- * funding coin's out-reference and `opened_at` is `validTo - 1`.
+ * Extra lovelace an availability Open must add to the `Challenged` state-queue
+ * node output so it meets live ledger min-UTxO (`0n` when the committed node
+ * already holds enough ADA). When called before selecting the funding input's
+ * out-ref, the default 32-byte placeholder challenge name produces the exact
+ * same CBOR byte length as any real Blake2b-256 challenge asset name.
+ */
+export const daAvailabilityOpenQueueTopUpLovelace = (
+  lucid: LucidEvolution,
+  queue: Pick<StateQueueUTxO, "utxo" | "datum">,
+  challengeAssetName = "00".repeat(32),
+): bigint => {
+  const node = Data.castFrom(queue.datum.data, StateQueueNode);
+  const datumCbor = encodeLinkedListNodeView({
+    ...queue.datum,
+    data: castStateQueueNodeToData({
+      ...node,
+      availability_challenge: {
+        Challenged: { challenge_asset_name: challengeAssetName },
+      },
+    }) as LinkedListNodeView["data"],
+  });
+  const required = minAda(lucid, {
+    address: queue.utxo.address,
+    assets: queue.utxo.assets,
+    datum: datumCbor,
+  });
+  const current = queue.utxo.assets.lovelace ?? 0n;
+  return required > current ? required - current : 0n;
+};
+
+/**
+ * Opens a challenge. Inputs: the challenger's funding coin and the unchallenged
+ * queue node. Outputs, in this order: the challenge record (0), the queue node
+ * now `Challenged` (1, topped up to live min-ADA when needed), one thread per
+ * tranche (2..), the terminal accumulator, and an optional change output back
+ * to the challenger when the funding coin carries surplus ADA or tokens. The
+ * DACH identity derives from the funding coin's out-reference and `opened_at`
+ * is `validTo - 1`.
  */
 export const buildOpenDaAvailabilityChallengeTxProgram = (
   lucid: LucidEvolution,
@@ -139,23 +173,6 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
       nodeBlockTime: node.block_time,
       daChallengeWindowMs: p.daChallengeWindowMs,
     });
-    const opening = daAvailabilityOpeningInputRequirement({
-      parameters: d.parameters,
-      challengerAddress: keyAddress(lucid, p.challenger),
-      feeLovelace: p.feeLovelace,
-      collateralPercentage: protocolParameters(lucid).collateralPercentage,
-      coinsPerUtxoByte: protocolParameters(lucid).coinsPerUtxoByte,
-    });
-    if (
-      !isPlainPositiveAdaOnlyUtxo(p.challengerFunding) ||
-      p.challengerFunding.address !== opening.address ||
-      p.challengerFunding.assets.lovelace !== opening.lovelace
-    )
-      fail(
-        `Opening requires an exact isolated challenger_bond_lovelace + challenge_record_lovelace + fee input: ${describeDaAvailabilityOpeningInput(opening)}. Prepare it from any wallet with buildDaAvailabilityFundingPreparationTx (CLI: availability-challenge prepare)`,
-        "challenger-funding-not-exact",
-        { opening },
-      );
     const plan = Availability.buildDaAvailabilityChallengeDatumPlan({
       commitment: p.commitment,
       challengerFundingOutRef: outputReferenceFromUTxO(p.challengerFunding),
@@ -165,6 +182,65 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
       openedAt: p.validTo - 1n,
       parameters: d.parameters,
     });
+    const challengedQueueDatum = encodeLinkedListNodeView({
+      ...q.datum,
+      data: castStateQueueNodeToData({
+        ...node,
+        availability_challenge: {
+          Challenged: {
+            challenge_asset_name: plan.challengeAssetName,
+          },
+        },
+      }) as LinkedListNodeView["data"],
+    });
+    const queueTopUpLovelace = daAvailabilityOpenQueueTopUpLovelace(
+      lucid,
+      { utxo: p.queue, datum: q.datum },
+      plan.challengeAssetName,
+    );
+    const opening = daAvailabilityOpeningInputRequirement({
+      parameters: d.parameters,
+      challengerAddress: keyAddress(lucid, p.challenger),
+      feeLovelace: p.feeLovelace,
+      collateralPercentage: protocolParameters(lucid).collateralPercentage,
+      coinsPerUtxoByte: protocolParameters(lucid).coinsPerUtxoByte,
+    });
+    const requiredLovelace = opening.lovelace + queueTopUpLovelace;
+    const openingRequired = { ...opening, lovelace: requiredLovelace };
+    const fundingPaymentCred = getAddressDetails(
+      p.challengerFunding.address,
+    ).paymentCredential;
+    const fundingOwnedByChallenger =
+      fundingPaymentCred?.type === "Key" &&
+      fundingPaymentCred.hash === p.challenger;
+    const fundingLovelace = p.challengerFunding.assets.lovelace ?? 0n;
+    const surplusLovelace = fundingLovelace - requiredLovelace;
+    const extraTokenEntries = Object.entries(p.challengerFunding.assets).filter(
+      ([unit, qty]) => unit !== "lovelace" && qty > 0n,
+    );
+    if (!fundingOwnedByChallenger || surplusLovelace < 0n)
+      fail(
+        `Opening requires a challenger-owned funding input of at least ${requiredLovelace.toString()} lovelace (${describeDaAvailabilityOpeningInput(openingRequired)}). Prepare one from any wallet with buildDaAvailabilityFundingPreparationTx (CLI: availability-challenge prepare)`,
+        "challenger-funding-not-exact",
+        { opening: openingRequired },
+      );
+    let changeOutput: DaAvailabilityExpectedOutput | undefined;
+    if (surplusLovelace > 0n || extraTokenEntries.length > 0) {
+      const candidateChange: DaAvailabilityExpectedOutput = {
+        address: p.challengerFunding.address,
+        assets: {
+          ...Object.fromEntries(extraTokenEntries),
+          lovelace: surplusLovelace,
+        },
+      };
+      if (surplusLovelace < minAda(lucid, candidateChange))
+        fail(
+          `Opening funding surplus (${surplusLovelace.toString()} lovelace) is below change min-ADA (${describeDaAvailabilityOpeningInput(openingRequired)}). Prepare an exact coin with buildDaAvailabilityFundingPreparationTx (CLI: availability-challenge prepare)`,
+          "challenger-funding-not-exact",
+          { opening: openingRequired },
+        );
+      changeOutput = candidateChange;
+    }
     assertDaAvailabilityOpeningWorkingCapital(lucid, d, plan);
     const record: DaAvailabilityExpectedOutput = {
       address,
@@ -186,18 +262,11 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
       record,
       {
         address: p.queue.address,
-        assets: p.queue.assets,
-        datum: encodeLinkedListNodeView({
-          ...q.datum,
-          data: castStateQueueNodeToData({
-            ...node,
-            availability_challenge: {
-              Challenged: {
-                challenge_asset_name: plan.challengeAssetName,
-              },
-            },
-          }) as LinkedListNodeView["data"],
-        }),
+        assets: {
+          ...p.queue.assets,
+          lovelace: (p.queue.assets.lovelace ?? 0n) + queueTopUpLovelace,
+        },
+        datum: challengedQueueDatum,
       },
     ];
     const minted: Assets = { [policy + plan.challengeAssetName]: 1n };
@@ -237,6 +306,9 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
       ),
     });
     const terminalIndex = outputs.length - 1;
+    if (changeOutput !== undefined) {
+      outputs.push(changeOutput);
+    }
     const refs = [
       ...mintRefs(d, "open"),
       hub(d),

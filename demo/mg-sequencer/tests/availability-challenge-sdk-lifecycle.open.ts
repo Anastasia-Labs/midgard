@@ -79,16 +79,21 @@ export const OPEN_FUNDING_LOVELACE =
   parameters.challenge_record_lovelace +
   parameters.max_open_fee_lovelace;
 
-export const fundChallenger = async (f: AvailabilityFixture, name: string) => {
+export const fundChallenger = async (
+  f: AvailabilityFixture,
+  name: string,
+  extraLovelace = 0n,
+) => {
   f.lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
+  const amount = OPEN_FUNDING_LOVELACE + extraLovelace;
   const funding = await f.submit(
     name,
     f.lucid.newTx().pay.ToAddress(f.challenger.address, {
-      lovelace: OPEN_FUNDING_LOVELACE,
+      lovelace: amount,
     }),
     true,
   );
-  return funding.find((u) => u.assets.lovelace === OPEN_FUNDING_LOVELACE)!;
+  return funding.find((u) => u.assets.lovelace === amount)!;
 };
 
 export const recordOf = (s: SDK.DaAvailabilityChallengeSnapshot) => {
@@ -101,9 +106,19 @@ export const open = async (
   d: SDK.DaAvailabilityDeployment,
 ) => {
   const attested = await attestAvailability(f);
+  const snap = await SDK.fetchDaAvailabilityChallengeSnapshot(
+    f.lucid,
+    d,
+    f.target.headerHash,
+  );
+  const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+    f.lucid,
+    snap.queue!,
+  );
   const challengerFunding = await fundChallenger(
     f,
     "prepare challenger resources",
+    queueTopUp,
   );
   const p = {
     ...(await resources(f, parameters.max_open_fee_lovelace)),
@@ -123,7 +138,7 @@ export const open = async (
         },
       }),
     ),
-  ).rejects.toThrow(/exact isolated/);
+  ).rejects.toThrow(/below change min-ADA/);
   await expect(
     Effect.runPromise(
       SDK.buildOpenDaAvailabilityChallengeTxProgram(

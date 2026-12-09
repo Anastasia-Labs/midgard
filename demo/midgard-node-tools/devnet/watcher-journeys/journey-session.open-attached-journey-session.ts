@@ -1,5 +1,4 @@
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   watcherDeploymentReleaseFinalityAuthority,
@@ -104,7 +103,7 @@ type FundedFamily = Readonly<{
  *   ends in operator-2's conviction and consumes its whole bond. The
  *   funding wallet tops operator-2's wallet up for it.
  * - Each family's onboarding and bond top-up, and its fault's header node
- *   (`STATE_QUEUE_NODE_MIN_LOVELACE`) and commit.
+ *   min-UTxO headroom and commit.
  * - Each history block a family commits: its header node and commit.
  * - Each user event a family publishes from operator-2's wallet, at the
  *   deposit's own amount (`JOURNEY_USER_EVENT_LOVELACE`); a withdrawal or
@@ -133,10 +132,11 @@ const assertStackOperatorFunded = async (
     0,
   );
   const deposit = BigInt(context.stackConfig.journey.depositLovelace);
+  const headerNodeHeadroom = 3_000_000n;
   const required =
     bonds * bond +
     BigInt(families.length) * 2n * fee +
-    BigInt(nodes) * (SDK.STATE_QUEUE_NODE_MIN_LOVELACE + fee) +
+    BigInt(nodes) * (headerNodeHeadroom + fee) +
     BigInt(events) * (JOURNEY_USER_EVENT_LOVELACE + fee) +
     deposit +
     fee;

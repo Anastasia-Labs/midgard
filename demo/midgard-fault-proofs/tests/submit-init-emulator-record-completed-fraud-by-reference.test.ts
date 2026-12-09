@@ -152,7 +152,11 @@ describe("record a finalized fraud proof by reference", () => {
     await submitBuilt(h, "record-by-reference-unrelated-wallet", outcome);
     const after = await currentNode(h);
     expect(after.node).toEqual({ ...h.node, proven_fraud: h.proofAsset });
-    expect(after.input.assets).toEqual(h.input.assets);
+    expect(after.input.assets[h.unit]).toBe(1n);
+    expect(Object.keys(after.input.assets).sort()).toEqual(
+      ["lovelace", h.unit].sort(),
+    );
+    expect(after.input.assets.lovelace).toBeGreaterThan(0n);
     expect(after.input.address).toBe(h.input.address);
     expect(await h.lucid.utxosByOutRef([token])).toHaveLength(1);
   });

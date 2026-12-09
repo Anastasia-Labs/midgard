@@ -30,7 +30,6 @@ const mergeRedeemer = (target: string) =>
       },
       confirmed_state_output_index: 0n,
       mmr_append_witness: null,
-      producer_reimbursement_output_index: null,
     },
   });
 

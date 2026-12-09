@@ -1,12 +1,9 @@
-import { assetsEqual } from "@al-ft/midgard-core/assets";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import {
   type Assets,
   type BuildTxWithRedeemer,
-  credentialToAddress,
   Data,
   getAddressDetails,
-  keyHashToCredential,
   type LucidEvolution,
   toUnit,
   type TxSignBuilder,
@@ -20,7 +17,7 @@ import type {
   HashingError,
   MidgardValidators,
 } from "./common.js";
-import { OutputReference, outputReferenceFromUTxO } from "./common.js";
+import { outputReferenceFromUTxO } from "./common.js";
 import {
   CorrectionLockDatum,
   type CorrectionLockUTxO,
@@ -45,7 +42,6 @@ import {
 import {
   encodeStateQueueYieldRedeemer,
   getConfirmedStateFromStateQueueDatum,
-  MERGE_BOUNTY_CAP_LOVELACE,
   StateQueueError,
   type StateQueueFetchConfig,
   StateQueueRedeemer,
@@ -86,14 +82,11 @@ export type MergeToConfirmedStateParams = {
   readonly mmrAppendWitness?: MmrAppendWitness | null;
   /**
    * Whether the committing block producer (`header.operatorVkey`) signs this
-   * merge tx. Defaults to inspecting the active Lucid wallet payment key hash.
+   * merge tx (allowing merge right at `block_time + block_maturity_duration_v1`
+   * during the producer-priority window). Defaults to inspecting the active
+   * Lucid wallet payment key hash.
    */
   readonly producerSigns?: boolean;
-  /**
-   * Optional explicit reimbursement paid to the producer on permissionless
-   * merges (must be >= `inputHeaderLovelace - MERGE_BOUNTY_CAP_LOVELACE`).
-   */
-  readonly producerReimbursementLovelace?: bigint;
 };
 
 export type MergeToConfirmedStateResult = {
@@ -138,7 +131,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
   referenceScripts,
   mmrAppendWitness = null,
   producerSigns,
-  producerReimbursementLovelace,
 }: MergeToConfirmedStateParams): Effect.Effect<
   MergeToConfirmedStateResult,
   StateQueueError | DataCoercionError | HashingError
@@ -287,41 +279,10 @@ export const buildMergeToConfirmedStateTxProgram = ({
         catch: () => false,
       }).pipe(Effect.catchAll(() => Effect.succeed(false))));
 
-    const inputHeaderLovelace = firstBlockUTxO.utxo.assets.lovelace ?? 0n;
-    const minReimbursementLovelace =
-      inputHeaderLovelace > MERGE_BOUNTY_CAP_LOVELACE
-        ? inputHeaderLovelace - MERGE_BOUNTY_CAP_LOVELACE
-        : 0n;
-    const reimbursementLovelace =
-      producerReimbursementLovelace ?? minReimbursementLovelace;
-    if (!walletIsProducer && reimbursementLovelace < minReimbursementLovelace) {
-      return yield* Effect.fail(
-        mergeStateQueueError(
-          "E_MERGE_REIMBURSEMENT_BELOW_FLOOR",
-          "Permissionless merge producer reimbursement is below inputHeaderLovelace - MERGE_BOUNTY_CAP_LOVELACE",
-          {
-            reimbursementLovelace,
-            minReimbursementLovelace,
-            inputHeaderLovelace,
-          },
-        ),
-      );
-    }
-
-    const producerReimbursement = walletIsProducer
-      ? null
-      : {
-          address: credentialToAddress(
-            network,
-            keyHashToCredential(blockHeader.operatorVkey),
-          ),
-          lovelace: reimbursementLovelace,
-          datumCbor: Data.to(
-            outputReferenceFromUTxO(firstBlockUTxO.utxo),
-            OutputReference,
-          ),
-        };
-
+    const confirmedStateUnit = toUnit(
+      fetchConfig.stateQueuePolicyId,
+      confirmedUTxO.assetName,
+    );
     const stateQueueAssetsToBurn: Assets = {
       [toUnit(fetchConfig.stateQueuePolicyId, firstBlockUTxO.assetName)]: -1n,
     };
@@ -355,26 +316,9 @@ export const buildMergeToConfirmedStateTxProgram = ({
         (output) =>
           output.address === fetchConfig.stateQueueAddress &&
           outputDatumCborMatches(output, encodedConfirmedNodeDatum) &&
-          assetsEqual(output.assets, confirmedUTxO.utxo.assets),
+          (output.assets[confirmedStateUnit] ?? 0n) === 1n,
         "state-queue merge confirmed state",
       );
-      const producerReimbursementOutputIndex =
-        producerReimbursement === null
-          ? null
-          : requireUniqueContextOutputIndex(
-              ctx.outputs,
-              (output) =>
-                output.address === producerReimbursement.address &&
-                outputDatumCborMatches(
-                  output,
-                  producerReimbursement.datumCbor,
-                ) &&
-                output.scriptRef === undefined &&
-                assetsEqual(output.assets, {
-                  lovelace: producerReimbursement.lovelace,
-                }),
-              "state-queue merge producer reimbursement",
-            );
       return Data.to(
         {
           MergeToConfirmedStateV1: {
@@ -388,8 +332,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
               mmrAppendWitness === null
                 ? null
                 : toMmrAppendWitnessData(mmrAppendWitness),
-            producer_reimbursement_output_index:
-              producerReimbursementOutputIndex,
           },
         },
         StateQueueRedeemer,
@@ -407,7 +349,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       .pay.ToContract(
         fetchConfig.stateQueueAddress,
         { kind: "inline", value: encodedConfirmedNodeDatum },
-        confirmedUTxO.utxo.assets,
+        { [confirmedStateUnit]: 1n },
       )
       .mintAssets(stateQueueAssetsToBurn, stateQueueMergeRedeemer)
       .withdraw(
@@ -420,12 +362,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
       );
     if (walletIsProducer) {
       tx = tx.addSignerKey(blockHeader.operatorVkey);
-    } else if (producerReimbursement !== null) {
-      tx = tx.pay.ToAddressWithData(
-        producerReimbursement.address,
-        { kind: "inline", value: producerReimbursement.datumCbor },
-        { lovelace: producerReimbursement.lovelace },
-      );
     }
     if (referenceScripts?.stateQueueSpending === undefined) {
       tx = tx.attach.Script(contracts.stateQueue.spendingScript);

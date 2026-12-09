@@ -81,7 +81,6 @@ const merge = (header: string): SDKStateQueue.StateQueueRedeemer => ({
     confirmed_state_input_outref: outRef,
     confirmed_state_output_index: 0n,
     mmr_append_witness: null,
-    producer_reimbursement_output_index: null,
   },
 });
 

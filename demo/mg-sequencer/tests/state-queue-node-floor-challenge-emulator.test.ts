@@ -34,21 +34,12 @@ import {
 import { runWithoutFollower } from "./helpers/intent-journal.js";
 
 /**
- * A state-queue node holds at least
- * the node floor from its commit until it leaves the queue, and the DA status
- * transitions carry its value exactly. So a node committed at exactly the
- * floor must stay openable: Apply (Attested), Open (Challenged, the largest
- * status) and Close (Published) all land on the ledger with the node still
- * holding exactly the floor. This runs the real node commit worker, the real
- * node attestation round and the production SDK challenge builders against
- * one emulator deployment.
- *
- * The floor is `state_queue_node_min_lovelace_v1` in
- * onchain/aiken/lib/midgard/state-queue.ak, mirrored off chain by
- * `SDK.STATE_QUEUE_NODE_MIN_LOVELACE`. The node's status datum does not
- * grow with the commitment's tranche count (Challenged carries two 32-byte
- * hashes), so the widest challenge record is measured by the SDK record
- * min-UTxO codec test, not here.
+ * State-queue nodes carry no script-enforced lovelace floor: the commit worker
+ * funds each committed block node at Lucid's natural ledger min-UTxO (~2 ADA).
+ * When a challenger later opens a DA availability challenge (`None -> Challenged`),
+ * the challenger tops up the extra min-UTxO lovelace required by the larger
+ * `Challenged` datum, and publication, settlement, and Close (`Published`) all
+ * land cleanly on the ledger.
  */
 
 const TIMEOUT_MS = 600_000;
@@ -120,9 +111,13 @@ const queueNode = async (
   };
 };
 
-/** The node holds exactly the floor beside its own NFT, nothing else. */
-const expectNodeAtFloor = (utxo: UTxO, d: SDK.DaAvailabilityDeployment) => {
-  expect(utxo.assets.lovelace).toBe(SDK.STATE_QUEUE_NODE_MIN_LOVELACE);
+/** The node holds only its single state-queue NFT beside lovelace. */
+const expectAuthenticQueueNodeAssets = (
+  utxo: UTxO,
+  d: SDK.DaAvailabilityDeployment,
+) => {
+  expect(utxo.assets.lovelace).toBeGreaterThan(0n);
+  expect(utxo.assets.lovelace).toBeLessThan(5_000_000n);
   const tokens = Object.entries(utxo.assets).filter(
     ([unit]) => unit !== "lovelace",
   );
@@ -246,7 +241,7 @@ describe(
 
         const afterApply = await queueNode(operatorLucid, d, headerHash);
         expect(afterApply.status).toBeNull();
-        expectNodeAtFloor(afterApply.utxo, d);
+        expectAuthenticQueueNodeAssets(afterApply.utxo, d);
 
         const row = await runNodeDatabaseEffect(
           DaPayloadsDB.retrieveByHeaderHash(Buffer.from(headerHash, "hex")),
@@ -260,13 +255,18 @@ describe(
           responseGeometry: P.response_geometry,
         });
         expect(afterApply.daCommitment.length).toBeGreaterThan(0);
-        expectNodeAtFloor(afterApply.utxo, d);
 
-        // Open from an exact isolated coin at the challenger's key address.
+        // Open tops up the committed min-ADA node for its larger `Challenged` datum.
+        const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+          depositorLucid,
+          afterApply.snapshot.queue!,
+        );
+        expect(queueTopUp).toBeGreaterThan(0n);
         const openFunding =
           P.challenger_bond_lovelace +
           P.challenge_record_lovelace +
-          P.max_open_fee_lovelace;
+          P.max_open_fee_lovelace +
+          queueTopUp;
         const challenger = await readKeyHash(depositorLucid);
         const network = depositorLucid.config().network;
         if (network === undefined) throw new Error("Missing emulator network");
@@ -323,7 +323,10 @@ describe(
             challenge_asset_name: record.challenge_asset_name,
           },
         });
-        expectNodeAtFloor(opened.utxo, d);
+        expectAuthenticQueueNodeAssets(opened.utxo, d);
+        expect(opened.utxo.assets.lovelace).toBe(
+          afterApply.utxo.assets.lovelace + queueTopUp,
+        );
 
         // The operator answers: every chunk, then settlement, then Close.
         const plans = SDK.planDaAvailabilityPublications({
@@ -387,7 +390,7 @@ describe(
           );
         }
         const beforeClose = await queueNode(operatorLucid, d, headerHash);
-        expectNodeAtFloor(beforeClose.utxo, d);
+        expectAuthenticQueueNodeAssets(beforeClose.utxo, d);
         await submitBuilt(
           fixture,
           operatorLucid,
@@ -407,7 +410,8 @@ describe(
         const closed = await queueNode(operatorLucid, d, headerHash);
         expect(closed.snapshot.record).toBeUndefined();
         expect(closed.status).toMatchObject({ Published: {} });
-        expectNodeAtFloor(closed.utxo, d);
+        expectAuthenticQueueNodeAssets(closed.utxo, d);
+        expect(closed.utxo.assets.lovelace).toBe(opened.utxo.assets.lovelace);
       },
       TIMEOUT_MS,
     );

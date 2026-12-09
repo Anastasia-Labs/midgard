@@ -352,7 +352,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
             ...witnessContext,
             daVerifierExtraRefInputs,
           },
-          headerNodeLovelace: SDKStateQueue.STATE_QUEUE_NODE_MIN_LOVELACE,
         }).pipe(
           Effect.tapError(() =>
             Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),

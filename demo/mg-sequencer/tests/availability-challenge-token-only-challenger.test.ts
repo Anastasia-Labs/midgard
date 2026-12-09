@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
-  Data,
   Emulator,
   generateEmulatorAccountFromPrivateKey,
   Lucid,
@@ -30,7 +29,6 @@ import {
 } from "./availability-challenge-token-only-challenger.fixture.js";
 import { TEST_AVAILABILITY_PARAMETERS as parameters } from "./helpers/availability-challenge.js";
 import {
-  assertAvailabilityRefusal,
   attestAvailability,
   AVAILABILITY_EMULATOR_PARAMETERS,
   availabilityDeployment,
@@ -83,14 +81,20 @@ describe("token-only DA challenger", () => {
       const tip = blockSizedTip(f.lucid, f.emulator, 100);
       const submissions = observeEmulatorTip(f.lucid, f.emulator, tip.tipAt);
       tip.lastBlockSlotsAgo(70);
+      const beforeSnapshot = await SDK.fetchDaAvailabilityChallengeSnapshot(
+        f.lucid,
+        d,
+        header,
+      );
+      const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+        f.lucid,
+        beforeSnapshot.queue!,
+      );
+      const expectedOpening = OPENING_LOVELACE + queueTopUp;
       const prepared = await prepareAvailabilityOpeningInput({
         lucid: f.lucid,
         deployment: d,
-        snapshot: await SDK.fetchDaAvailabilityChallengeSnapshot(
-          f.lucid,
-          d,
-          header,
-        ),
+        snapshot: beforeSnapshot,
         context,
         headerHash: header,
         reservedOutRefs: new Set(journal.reservedOutRefs(f.challengerKey)),
@@ -110,7 +114,7 @@ describe("token-only DA challenger", () => {
       expect(amounts.openingLovelace).toBe(OPENING_LOVELACE);
       expect(amounts.collateralLovelace).toBe(workflowCollateral(f));
       expect(prepared).toMatchObject({
-        openingLovelace: OPENING_LOVELACE.toString(),
+        openingLovelace: expectedOpening.toString(),
         collateralLovelace: amounts.collateralLovelace.toString(),
         workingCapitalLovelace: amounts.workingCapitalLovelace.toString(),
         feeLovelace: parameters.max_open_fee_lovelace.toString(),
@@ -124,7 +128,7 @@ describe("token-only DA challenger", () => {
           address: f.challenger.address,
           spendable: before,
           reserved: [
-            OPENING_LOVELACE,
+            expectedOpening,
             amounts.collateralLovelace,
             amounts.workingCapitalLovelace,
           ],
@@ -319,9 +323,19 @@ describe("token-only DA challenger", () => {
       challenger: f.challengerKey,
       daChallengeWindowMs: f.timing.daChallengeWindowMs,
     });
+    const snapshot = await SDK.fetchDaAvailabilityChallengeSnapshot(
+      f.lucid,
+      d,
+      f.target.headerHash,
+    );
+    const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+      f.lucid,
+      snapshot.queue!,
+    );
+    const requiredOpening = OPENING_LOVELACE + queueTopUp;
     const expected = {
       address: f.challenger.address,
-      lovelace: OPENING_LOVELACE,
+      lovelace: requiredOpening,
       bondLovelace: parameters.challenger_bond_lovelace,
       recordLovelace: parameters.challenge_record_lovelace,
       feeLovelace: parameters.max_open_fee_lovelace,
@@ -333,18 +347,18 @@ describe("token-only DA challenger", () => {
       ),
     };
     for (const funding of [
-      // The wallet's own token coin.
-      tokenCoin!,
-      // The exact amount, but carrying a token.
-      { ...tokenCoin!, assets: { lovelace: OPENING_LOVELACE, [unit]: 1n } },
-      // The exact amount with a datum.
+      // Exact lovelace, but carrying a token with zero surplus for token change.
+      { ...tokenCoin!, assets: { lovelace: requiredOpening, [unit]: 1n } },
+      // One lovelace over, leaving unspendable dust change.
+      { ...tokenCoin!, assets: { lovelace: requiredOpening + 1n } },
+      // Wrong payment owner.
       {
         ...tokenCoin!,
-        assets: { lovelace: OPENING_LOVELACE },
-        datum: Data.void(),
+        address: f.responder.address,
+        assets: { lovelace: requiredOpening },
       },
       // ADA-only, one lovelace short.
-      { ...tokenCoin!, assets: { lovelace: OPENING_LOVELACE - 1n } },
+      { ...tokenCoin!, assets: { lovelace: requiredOpening - 1n } },
     ]) {
       const error = await flipped(
         SDK.buildOpenDaAvailabilityChallengeTxProgram(
@@ -356,10 +370,8 @@ describe("token-only DA challenger", () => {
       expect(error.reason).toBe("challenger-funding-not-exact");
       expect(error.detail).toEqual({ opening: expected });
       for (const part of [
-        "exact isolated",
         "ADA-only",
-        "no datum",
-        `exactly ${OPENING_LOVELACE.toString()} lovelace`,
+        `exactly ${requiredOpening.toString()} lovelace`,
         `collateral of exactly ${collateralLovelace.toString()}`,
         "buildDaAvailabilityFundingPreparationTx",
         "availability-challenge prepare",
@@ -368,15 +380,26 @@ describe("token-only DA challenger", () => {
     }
   }, 300_000);
 
-  it("refuses at the Open withdrawal a prepared Open that spends an extra wallet coin, and lands without it", async () => {
+  it("opens directly from a prepared opening input covering queue min-ADA top-up", async () => {
     const f = await createAvailabilityFixture(1);
     const attested = await attestAvailability(f);
+    const d = availabilityDeployment(f);
+    const snapshot = await SDK.fetchDaAvailabilityChallengeSnapshot(
+      f.lucid,
+      d,
+      f.target.headerHash,
+    );
+    const queueTopUp = SDK.daAvailabilityOpenQueueTopUpLovelace(
+      f.lucid,
+      snapshot.queue!,
+    );
+    const requiredOpening = OPENING_LOVELACE + queueTopUp;
     const unit = await makeTokenOnly(f, [30_000_000_000n]);
     const before = await f.lucid.wallet().getUtxos();
     const collateral = workflowCollateral(f);
     const signed = await (
       await SDK.buildDaAvailabilityFundingPreparationTx(f.lucid, {
-        outputLovelace: OPENING_LOVELACE,
+        outputLovelace: requiredOpening,
         feeLovelace: parameters.max_open_fee_lovelace,
         collateralLovelace: collateral,
         validFrom: BigInt(f.emulator.now()),
@@ -388,7 +411,7 @@ describe("token-only DA challenger", () => {
     expectPreparation(signed.toCBOR(), {
       address: f.challenger.address,
       spendable: before,
-      reserved: [OPENING_LOVELACE, collateral],
+      reserved: [requiredOpening, collateral],
       unit,
     });
     const txHash = await signed.submit();
@@ -396,19 +419,9 @@ describe("token-only DA challenger", () => {
     const [funding, , change] = await f.lucid.utxosByOutRef(
       [0, 1, 2].map((outputIndex) => ({ txHash, outputIndex })),
     );
-    expect(funding!.assets).toEqual({ lovelace: OPENING_LOVELACE });
+    expect(funding!.assets).toEqual({ lovelace: requiredOpening });
     expect(change!.assets[unit]).toBe(10n);
     const open = await openAvailability(f, attested, {}, { funding });
-    // OpenChallenge admits exactly two inputs, the opening input and the
-    // queue node; that is its first conjunct.
-    await assertAvailabilityRefusal(
-      open.build({ extraInput: change }),
-      {
-        purpose: "withdraw",
-        script: "availability-challenge open withdrawal",
-      },
-      f.scriptNames,
-    );
     const landed = await open.submit();
     expect(landed.record.assets.lovelace).toBe(
       parameters.challenge_record_lovelace,

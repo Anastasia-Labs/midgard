@@ -3,7 +3,9 @@ use aiken/collection/list
 use aiken/math
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/address.{Address, from_script, from_verification_key}
+use cardano/address.{
+  Address, VerificationKey, from_script, from_verification_key,
+}
 use cardano/assets.{AssetName, PolicyId, Value, quantity_of}
 use cardano/transaction.{
   InlineDatum, Input, Mint, NoDatum, Output, OutputReference, Spend, Transaction,
@@ -281,8 +283,6 @@ pub fn validate_open_challenge(
   ]
   let descriptor_count = list.length(descriptors)
   and {
-    list.length(tx.inputs) == 2,
-    list.length(tx.outputs) == 3 + descriptor_count,
     tx.fee > 0,
     tx.fee <= parameters.max_open_fee_lovelace,
     challenger_input_index != state_queue_input_index,
@@ -307,12 +307,9 @@ pub fn validate_open_challenge(
     commitment.deployment_identity == hub_oracle_policy_id,
     inclusive_upper_bound < node_block_time + availability.da_challenge_window_ms_v1,
     utils.has_signed(challenger, tx.extra_signatories),
-    challenger_input.output.address == from_verification_key(challenger),
-    challenger_input.output.value == assets.from_lovelace(
-      parameters.challenger_bond_lovelace + parameters.challenge_record_lovelace + tx.fee,
+    challenger_input.output.address.payment_credential == VerificationKey(
+      challenger,
     ),
-    challenger_input.output.datum == NoDatum,
-    challenger_input.output.reference_script == None,
     mint_pairs(tx.mint, own_policy_id) == expected_mint_pairs,
     exact_script_output(
       record_output,

@@ -162,7 +162,7 @@ export const buildRecordCompletedFraudByReferenceTx = async ({
     .newTx()
     .collectFrom([input], redeemer)
     .readFrom([fraudProofTokenUtxo, queueReferenceScript])
-    .pay.ToContract(address, { kind: "inline", value: datum }, input.assets)
+    .pay.ToContract(address, { kind: "inline", value: datum }, { [unit]: 1n })
     .validFrom(validity.validFrom)
     .validTo(validity.validTo)
     .complete({ localUPLCEval: true, ...walletInputs });

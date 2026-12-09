@@ -78,7 +78,11 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     const merge = await buildEmptyBlockMerge(f, attested.queue);
     const [root] = await f.submit("merge the attested block", merge.tx);
     expect(root!.address).toBe(merge.root.address);
-    expect(root!.assets).toEqual(merge.root.assets);
+    expect(root!.assets[f.rootUnit]).toBe(1n);
+    expect(Object.keys(root!.assets).sort()).toEqual(
+      ["lovelace", f.rootUnit].sort(),
+    );
+    expect(root!.assets.lovelace).toBeGreaterThan(0n);
     expect(root!.datum).toBe(merge.continuedDatum);
     const rootView = Effect.runSync(SDK.getLinkedListNodeViewFromUTxO(root!));
     expect(rootView.next).toBe("Empty");

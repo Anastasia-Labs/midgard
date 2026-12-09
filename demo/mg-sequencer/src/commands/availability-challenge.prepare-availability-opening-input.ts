@@ -47,13 +47,21 @@ export const prepareAvailabilityOpeningInput = async (input: {
     lucid.config().protocolParameters,
     "live protocol parameters",
   );
-  const amounts = availabilityPreparationAmounts({
+  const queueTopUpLovelace = SDKDa.daAvailabilityOpenQueueTopUpLovelace(
+    lucid,
+    queue,
+  );
+  const baseAmounts = availabilityPreparationAmounts({
     parameters: deployment.parameters,
     collateralPercentage: protocol.collateralPercentage,
     coinsPerUtxoByte: protocol.coinsPerUtxoByte,
     walletAddress: await lucid.wallet().address(),
     remainingRemovalSteps: liveQueue.length - targetIndex,
   });
+  const amounts = {
+    ...baseAmounts,
+    openingLovelace: baseAmounts.openingLovelace + queueTopUpLovelace,
+  };
   const result = await SDKDa.runDaAvailabilityOperation(input.context, {
     headerHash: input.headerHash,
     action: "prepare",

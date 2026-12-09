@@ -29,7 +29,6 @@ import {
   VALIDATION_TRACE_POCKET_COLLATERAL_LOVELACE,
   VALIDATION_TRACE_THREAD_FLOOR_LOVELACE,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Metric } from "effect";
 
@@ -55,16 +54,19 @@ export type RoleWallet = Readonly<{
   requiredLovelace?: bigint;
 }>;
 
+/** Conservative wallet-alert headroom for one new block node's ledger min-ADA. */
+const COMMIT_NODE_MIN_UTXO_HEADROOM_LOVELACE = 3_000_000n;
+
 /**
  * The operator wallet's requirement: the defense reserve
  * (2 × thread floor + pocket collateral + Defend margin) above one commit's
- * new block node.
+ * new block node min-ADA headroom.
  */
 export const OPERATOR_WALLET_REQUIRED_LOVELACE =
   2n * VALIDATION_TRACE_THREAD_FLOOR_LOVELACE +
   VALIDATION_TRACE_POCKET_COLLATERAL_LOVELACE +
   VALIDATION_TRACE_DEFEND_MARGIN_LOVELACE +
-  SDK.STATE_QUEUE_NODE_MIN_LOVELACE;
+  COMMIT_NODE_MIN_UTXO_HEADROOM_LOVELACE;
 
 /**
  * The collateral Lucid's `complete` presents for a Plutus transaction built

@@ -90,27 +90,30 @@ Status: PARTIAL (merge refusals for DA status and the correction lock are
 tested only off-chain).
 
 Rule: merge consumes only the head that has matured, whose DA status is
-Attested or Published, and whose `proven_fraud` marker is `None`. When the
-merged header carries withdrawals or forced transaction orders
+unchallenged (`None`) or `Published`, and whose `proven_fraud` marker is `None`.
+When the merged header carries withdrawals or forced transaction orders
 (`withdrawals_root != empty || forced_transactions_root != empty`), the merge
 must supply `Some(MmrAppendWitness)` and advance
 `ConfirmedState.{event_blocks_count, mmr_root}` via `mmr_append`; otherwise
 (pure-L2 or deposit-only blocks) `mmr_append_witness` must be `None` and both
-MMR fields stay unchanged. If the block producer (`header.operator_vkey`) did
-not sign the transaction, `producer_reimbursement_output_index` must name an
-ADA-only, datumless, scriptless output at `from_verification_key(operator_vkey)`
-holding at least `max(0, input_header_lovelace - 1_000_000)`. The correction
-lock must be Idle.
+MMR fields stay unchanged. During the short producer-priority window
+`[block_time + block_maturity_duration_v1, block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1)`,
+only the committing block producer (`header.operator_vkey`) may merge the block
+(reclaiming its own min-UTxO naturally in transaction change); at or after
+`block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1`,
+anyone may merge permissionlessly without a reimbursement output and keep the
+consumed block node's ADA as a fee and liveness bounty. The correction lock
+must be Idle.
 
 Enforced: the merge arm of `validators/state-queue.ak` (unproven and matured,
-DA status, bagged MMR append/preservation, producer reimbursement, Idle lock)
+producer-priority window, DA status, bagged MMR append/preservation, Idle lock)
 `[aiken-test: state-queue-merge.test/]`. Off-chain readiness refusals:
 `demo/mg-sequencer/tests/merge-readiness.test.ts`.
 
 Easy to miss: a merge that skips `mmr_append` on a withdrawal/forced-tx block,
-or allows an unsigned permissionless merger to steal the producer's
-`StateQueueNode` min-ADA, or races a terminal fraud proof (the completed-fraud
-marker, SQ8, closes the race).
+or allows an unsigned permissionless merger to snipe the producer's min-ADA
+before `producer_merge_priority_duration_v1` elapses, or races a terminal fraud
+proof (the completed-fraud marker, SQ8, closes the race).
 
 ## SQ5. Every slash names the operator of the block it removes
 
@@ -244,62 +247,34 @@ each beside its honest control, all fail:
 Review action: a new arm that creates or continues an element must call the
 predicate `[review]`.
 
-## SQ11. Every queued node holds the lovelace floor, and a committed header has a bounded width
+## SQ11. State-queue node lovelace is unconstrained, and a committed header has a bounded width
 
-Status: PARTIAL (tests and mutation runs read).
+Status: VERIFIED.
 
-Rule: every state-queue node, from creation until it leaves the queue, holds
-at least `state_queue_node_min_lovelace_v1` (5 ADA), and that floor covers the
-ledger minimum of the largest admissible node (`Challenged` status, a
-proven-fraud mark, a link, a header at every width bound). It is inductive: a
-node is created at or above the floor, a continued node never loses lovelace,
-and the DA status transitions keep the node's value exactly. It matters
-because Open grows a node's datum (`Attested` to `Challenged`) and must keep
-its value exactly: a node below the minimum of its `Challenged` shape cannot
-be opened, and an unavailable attested block would merge unslashed. The floor
-only has a largest shape to cover if the committed header's width is bounded,
-so the commit arm bounds every header field it does not pin by carry-over.
-The confirmed-state root carries no DA status and is outside the floor, but a
-commit on the root links it, which grows its datum, so the commit arm lets a
-root anchor gain lovelace: merge and the unavailable-head removal leave the
-root's lovelace free, and an exact pin there would let whoever empties the
-queue leave the root too poor to relink and halt every later commit.
-
-Enforced: the constant (`lib/midgard/state-queue.ak`). Creation: the
-commit arm's new node `output_header_lovelace >=
-state_queue_node_min_lovelace_v1` (`validators/state-queue.ak`).
-Continuation, per arm that continues an element:
-
-- commit anchor: a node anchor `== 0`, a root anchor `>= 0`;
-- fraud link and last removals: `>= 0`, because their
-  builders fold the removed node's lovelace into the continued anchor;
-- unattested prune and last removal: `== 0`;
-- unavailable prune: `== 0`;
-- merge root and unavailable-head removal: free (`_confirmed_state_lovelace_change`, `_root_lovelace_change`); both continue the root only;
-- the DA core used by Apply, Open and Close: value equality
-  (`lib/midgard/state-queue.ak`, DA6 in [invariants-da.md](invariants-da.md)).
+Rule: state-queue elements (root and block nodes) carry no script-enforced
+lovelace floor or anchor-lovelace retention check. Operators commit block nodes
+at Cardano's natural ledger min-UTxO, and any later commit link, DA
+availability challenge open (`da_availability_status_transition` in
+`lib/midgard/state-queue.ak` and `validate_open_challenge` in
+`lib/midgard/availability-challenge-validation.ak`), or completed-fraud record
+(`validate_completed_fraud_record` in `lib/midgard/state-queue.ak`) may top up
+whatever min-UTxO delta the larger datum requires while preserving the element's
+single authenticated NFT and zero foreign native tokens (`linked_list` element
+authentication).
 
 Width: `commit_block_header_width_is_bounded_v1` (`validators/state-queue.ak`)
-requires a 32-byte `utxos_root` and `min_fee_a`,
-`min_fee_b` below `commit_header_int_exclusive_bound_v1` (2^64).
-`block_slot` is bounded by R3 instead (SQ1): it must name the commit's slot. Tests `[aiken-test: state-queue-commit.test/]`: the constant pinned at
-5 ADA and the bound at 2^64; fixtures at exactly the floor; above the floor
-accepted; floor − 1 refused on a root anchor and a node anchor; a root anchor
-losing one lovelace, a node anchor losing one and a tail anchor gaining one,
-all refused; a root anchor topped up after a drain accepted; every bounded Int
-at 2^64 − 1 accepted; a 33- and a 31-byte `utxos_root` and `min_fee_a`,
-`min_fee_b` at the bound, all refused. Removals `[aiken-test: state-queue-removal.test/]`:
-fraud link and last gains accepted and losses refused,
-unattested and unavailable prune loss and gain refused. The
-SDK codec test `demo/midgard-sdk/tests/state-queue-node-min-lovelace.test.ts`
-measures the largest admissible node against the floor with CML min-UTxO and
-pins the SDK constant at `5_000_000n`.
+requires a 32-byte `utxos_root` and `min_fee_a`, `min_fee_b` below
+`commit_header_int_exclusive_bound_v1` (2^64), so an operator cannot bloat a
+committed header datum with oversized integers or roots. `block_slot` is bounded
+by R3 instead (SQ1): it must name the commit's slot. Tests
+`[aiken-test: state-queue-commit.test/]`,
+`[aiken-test: availability-challenge.test/]`, and
+`demo/mg-sequencer/tests/state-queue-node-floor-challenge-emulator.test.ts`:
+free node/anchor lovelace on commit, challenger node top-up on Open, and header
+width bounds.
 
-Review action: a new arm that creates
-a node must require the floor; a new arm that continues a node must pin its
-lovelace change to `== 0` or `>= 0`; a new arm that continues the root must
-not forbid the gain a relink needs; a new header field needs a width bound in
-the commit arm `[review]`.
+Review action: do not re-introduce hardcoded ADA floors on state-queue nodes;
+a new header field needs a width bound in the commit arm `[review]`.
 
 ## SQ12. Append is gated by correction_lock == Idle (no root/head append fence)
 

@@ -184,7 +184,11 @@ describe("applied completed-fraud queue marker", () => {
         Effect.runSync(SDK.getStateQueueNodeFromStateQueueDatum(view))
           .proven_fraud,
       ).toBe(h.proofAsset);
-      expect(continued.assets).toEqual(h.input.assets);
+      expect(continued.assets[h.unit]).toBe(1n);
+      expect(Object.keys(continued.assets).sort()).toEqual(
+        ["lovelace", h.unit].sort(),
+      );
+      expect(continued.assets.lovelace).toBeGreaterThan(0n);
     },
   );
 

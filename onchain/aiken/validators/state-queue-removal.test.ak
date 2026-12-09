@@ -764,16 +764,6 @@ test availability_timeout_rejects_nonterminal_interior_target() fail {
   )
 }
 
-test availability_timeout_rejects_predecessor_losing_lovelace() fail {
-  let fixture = unavailable_suffix_fixture(False)
-  let continued = continue_node(fixture.predecessor, None)
-  let changed = Output {
-    ..continued,
-    value: continued.value |> assets.add(#"", #"", -1),
-  }
-  remove_unavailable_suffix_tail(fixture, changed)
-}
-
 test availability_timeout_rejects_changed_predecessor_datum() fail {
   let fixture = unavailable_suffix_fixture(False)
   let continued = continue_node(fixture.predecessor, None)
@@ -958,17 +948,30 @@ test completed_fraud_marker_accepts_last_inclusive_tick_before_maturity() {
   )
 }
 
-test completed_fraud_marker_rejects_removing_locked_ada() {
+test completed_fraud_marker_leaves_node_lovelace_unconstrained() {
   let tx = completed_fraud_tx()
   expect [output] = tx.outputs
-  !record_completed_fraud(
-    transaction.Transaction {
-      ..tx,
-      outputs: [
-        Output { ..output, value: assets.add(output.value, #"", #"", -1) },
-      ],
-    },
-  )
+  and {
+    record_completed_fraud(
+      transaction.Transaction {
+        ..tx,
+        outputs: [
+          Output {
+            ..output,
+            value: assets.add(output.value, #"", #"", 200_000),
+          },
+        ],
+      },
+    ),
+    record_completed_fraud(
+      transaction.Transaction {
+        ..tx,
+        outputs: [
+          Output { ..output, value: assets.add(output.value, #"", #"", -1) },
+        ],
+      },
+    ),
+  }
 }
 
 test completed_fraud_marker_rejects_changing_address() {
@@ -1620,9 +1623,7 @@ test unavailable_head_removal_rejects_continued_anchor_reference_script() fail {
 }
 
 // ---------------------------------------------------------------------------
-// State-queue node lovelace floor: an arm that continues a queued node never
-// lets its lovelace fall, so no node can be drained below
-// `state_queue_node_min_lovelace_v1` after its commit.
+// State-queue removal leaves continued anchor lovelace unconstrained.
 // ---------------------------------------------------------------------------
 
 fn with_lovelace_delta(delta: Int) -> fn(Output) -> Output {
@@ -1639,39 +1640,14 @@ fn with_lovelace_delta(delta: Int) -> fn(Output) -> Output {
   }
 }
 
-/// The honest SDK shape: the continued fraud-proved node gains the removed
-/// descendant's lovelace.
 test fraud_link_removal_accepts_anchor_gaining_removed_node_lovelace() {
   fraud_link_removal(with_lovelace_delta(2_000_000))
 }
 
-/// Control: `fraud_link_removal_reference_script_control`. Refused by
-/// `expect fraudulent_header_lovelace_change >= 0` in
-/// `remove_fraudulent_blocks_link_v1`.
-test fraud_link_removal_rejects_anchor_losing_lovelace() fail {
-  fraud_link_removal(with_lovelace_delta(-1))
-}
-
-/// The honest SDK shape: the continued anchor gains the removed fraudulent
-/// block's lovelace.
 test fraud_last_removal_accepts_anchor_gaining_removed_node_lovelace() {
   fraud_last_removal(with_lovelace_delta(2_000_000))
 }
 
-/// Control: `fraud_last_removal_reference_script_control`. Refused by
-/// `expect anchor_lovelace_change >= 0` in `remove_last_fraudulent_block_v1`.
-test fraud_last_removal_rejects_anchor_losing_lovelace() fail {
-  fraud_last_removal(with_lovelace_delta(-1))
-}
-
-/// Control: `unavailable_prune_reference_script_control`. Refused by
-/// `expect anchor_lovelace_change >= 0` in
-/// `prune_unavailable_block_descendant_v1`.
-test unavailable_prune_rejects_anchor_losing_lovelace() fail {
-  unavailable_prune(with_lovelace_delta(-1))
-}
-
-/// The continued challenged node may gain lovelace when pruning descendants.
 test unavailable_prune_accepts_anchor_gaining_lovelace() {
   unavailable_prune(with_lovelace_delta(1))
 }

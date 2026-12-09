@@ -2020,15 +2020,18 @@ test availability_open_rejects_upper_bound_at_challenge_window_end() fail {
   )
 }
 
-/// HAZ-13: only the status changes; a node output that gains lovelace is
-/// refused.
-test availability_open_rejects_node_value_change() fail {
+/// Only lovelace is unconstrained on the continued state-queue node; adding a
+/// foreign native token is still refused by `get_node_info`.
+test availability_open_rejects_node_foreign_token() fail {
   let redeemer = open_redeemer(0, 1, challenger)
   let base = open_transaction(0, 1, challenger, challenger)
   expect [record, node, ..rest] = base.outputs
-  let grown = Output { ..node, value: assets.add(node.value, "", "", 1) }
+  let polluted = Output {
+    ..node,
+    value: assets.add(node.value, miscellaneous_policy, "extra", 1),
+  }
   validates_close(
-    Transaction { ..base, outputs: [record, grown, ..rest] },
+    Transaction { ..base, outputs: [record, polluted, ..rest] },
     redeemer,
   )
 }
@@ -2661,33 +2664,40 @@ test availability_open_rejects_record_preimage_of_another_attested_hash() fail {
   )
 }
 
-/// Refused by the challenger input value check
-/// (`challenger_bond + challenge_record_lovelace + fee`).
-test availability_open_rejects_challenger_input_one_lovelace_short() fail {
-  validates_open(
-    open_with_challenger_input_lovelace(honest_challenger_input_lovelace() - 1),
+/// A challenger may top up the `Challenged` state-queue node's lovelace (when
+/// the committed node only held min-UTxO for its smaller unchallenged datum)
+/// and take normal wallet change back from a larger funding UTxO.
+test availability_open_accepts_node_lovelace_top_up_with_change_output() {
+  let base = open_with_challenger_input_lovelace(
+    honest_challenger_input_lovelace() + 2_200_000,
   )
-}
-
-/// Refused by the challenger input value check
-/// (`challenger_bond + challenge_record_lovelace + fee`).
-test availability_open_rejects_challenger_input_one_lovelace_over() fail {
-  validates_open(
-    open_with_challenger_input_lovelace(honest_challenger_input_lovelace() + 1),
-  )
-}
-
-/// A wallet input next to the node and the challenger input. Refused by the
-/// input count (`list.length(tx.inputs) == 2`).
-test availability_open_rejects_third_input() fail {
-  let base = honest_open()
-  let extra = Input {
-    output_reference: outref(5),
-    output: enterprise_output(challenger, 2_000_000),
+  expect [record, node, ..rest] = base.outputs
+  let topped_node = Output {
+    ..node,
+    value: assets.add(node.value, "", "", 200_000),
   }
+  let change = enterprise_output(challenger, 2_000_000)
   validates_open(
-    Transaction { ..base, inputs: list.concat(base.inputs, [extra]) },
+    Transaction {
+      ..base,
+      outputs: list.concat([record, topped_node, ..rest], [change]),
+    },
   )
+}
+
+/// Refused by the challenger input ownership check
+/// (`payment_credential == VerificationKey(challenger)`).
+test availability_open_rejects_challenger_input_owned_by_another_key() fail {
+  let base = honest_open()
+  expect [node, funds] = base.inputs
+  let stolen = Input {
+    ..funds,
+    output: Output {
+      ..funds.output,
+      address: address.from_verification_key(operator),
+    },
+  }
+  validates_open(Transaction { ..base, inputs: [node, stolen] })
 }
 
 /// Refused by the record output's address pin (the availability script).

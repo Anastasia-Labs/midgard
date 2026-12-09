@@ -1,13 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  credentialToAddress,
-  Data,
-  getAddressDetails,
-  keyHashToCredential,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -28,7 +22,7 @@ import {
  * block carries no withdrawals or forced transactions, so
  * `merge_to_confirmed_state` requires `mmr_append_witness == None` and leaves
  * `event_blocks_count` / `mmr_root` unchanged. Outputs: the continued root (0),
- * an outref-tagged producer reimbursement (1) when permissionless, then change.
+ * then change.
  */
 export const buildEmptyBlockMerge = async (
   f: AvailabilityFixture,
@@ -70,10 +64,6 @@ export const buildEmptyBlockMerge = async (
   const walletPkh = getAddressDetails(await f.lucid.wallet().address())
     .paymentCredential?.hash;
   const producerSigns = walletPkh === header.operatorVkey;
-  const reimbursementLovelace =
-    queue.assets.lovelace > SDKStateQueue.MERGE_BOUNTY_CAP_LOVELACE
-      ? queue.assets.lovelace - SDKStateQueue.MERGE_BOUNTY_CAP_LOVELACE
-      : 0n;
   let tx = f.lucid
     .newTx()
     .validFrom(f.emulator.now())
@@ -82,23 +72,9 @@ export const buildEmptyBlockMerge = async (
       Data.to("LinkedListMutation", SDKStateQueue.StateQueueSpendRedeemer),
     )
     .readFrom(references)
-    .pay.ToContract(root.address, inline(continuedDatum), root.assets);
+    .pay.ToContract(root.address, inline(continuedDatum), { [f.rootUnit]: 1n });
   if (producerSigns) {
     tx = tx.addSignerKey(header.operatorVkey);
-  } else {
-    const funding = (await f.lucid.wallet().getUtxos()).find(
-      (utxo) =>
-        Object.keys(utxo.assets).length === 1 &&
-        utxo.assets.lovelace >= 5_000_000n,
-    );
-    if (funding !== undefined) {
-      tx = tx.collectFrom([funding]);
-    }
-    tx = tx.pay.ToAddressWithData(
-      credentialToAddress("Preprod", keyHashToCredential(header.operatorVkey)),
-      inline(Data.to(SDK.outputReferenceFromUTxO(queue), SDK.OutputReference)),
-      { lovelace: reimbursementLovelace },
-    );
   }
   tx = tx
     .mintAssets({ [f.queueUnit]: -1n }, (ctx) =>
@@ -110,7 +86,6 @@ export const buildEmptyBlockMerge = async (
             confirmed_state_input_outref: SDK.outputReferenceFromUTxO(root),
             confirmed_state_output_index: 0n,
             mmr_append_witness: null,
-            producer_reimbursement_output_index: producerSigns ? null : 1n,
           },
         },
         SDKStateQueue.StateQueueRedeemer,
@@ -127,11 +102,12 @@ export const buildEmptyBlockMerge = async (
   return { tx, root, continued, continuedDatum };
 };
 
-/** Advances the emulator to the block's merge maturity. */
+/** Advances the emulator past both block maturity and the producer-priority window. */
 export const advanceToMaturity = (f: AvailabilityFixture, queue: UTxO) => {
   const matureAt =
-    nodeOf(queue).header.endTime +
-    BigInt(AVAILABILITY_PROFILE.timing.block_maturity_ms);
+    nodeOf(queue).block_time +
+    BigInt(AVAILABILITY_PROFILE.timing.block_maturity_ms) +
+    SDKStateQueue.PRODUCER_MERGE_PRIORITY_DURATION_MS;
   f.advanceToMs(matureAt);
   expect(BigInt(f.emulator.now())).toBeGreaterThanOrEqual(matureAt);
 };

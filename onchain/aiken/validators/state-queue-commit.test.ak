@@ -153,9 +153,7 @@ const reference_inputs_transaction_id =
 
 const element_lovelace = 2_000_000
 
-/// Every block node in these fixtures holds exactly the state-queue node
-/// lovelace floor, so each honest commit pays the new node exactly the floor.
-const node_lovelace = state_queue.state_queue_node_min_lovelace_v1
+const node_lovelace = 2_000_000
 
 /// Fixed positions of the shared layout (see the module header).
 const anchor_input_index = 0
@@ -859,16 +857,13 @@ test state_queue_commit_rejects_continued_tail_anchor_reference_script() fail {
   )
 }
 
-// ## State-queue node lovelace floor and header width bounds
+// ## State-queue node lovelace freedom and header width bounds
 //
-// `state_queue_node_min_lovelace_v1` is an inductive floor: the commit arm
-// requires the new node to hold at least it and a continued node anchor to
-// keep its lovelace exactly. A continued root anchor may only gain lovelace.
-// The floor only covers the largest admissible node if the committed header
-// has a bounded width, so the commit arm also runs
-// `commit_block_header_width_is_bounded_v1`. The honest controls are the three
-// `state_queue_commit_accepts_honest_*_append` tests above, whose new node
-// holds exactly the floor.
+// State-queue node lovelace is unconstrained by the script (Cardano's ledger
+// enforces min-UTxO on every output, and subsequent linking / challenge /
+// fraud-record transactions may top up whatever min-UTxO delta a larger datum
+// requires). The commit arm still runs `commit_block_header_width_is_bounded_v1`
+// to bound `utxos_root`, `min_fee_a`, and `min_fee_b`.
 
 /// Add `delta` lovelace to the output at `index`.
 fn with_output_lovelace_delta(
@@ -1047,107 +1042,27 @@ test state_queue_commit_rejects_invalid_header_on_node_anchor() fail {
 const largest_bounded_header_int =
   state_queue_validator.commit_header_int_exclusive_bound_v1 - 1
 
-/// Two-sided pin: the SDK's `STATE_QUEUE_NODE_MIN_LOVELACE` is `5_000_000n`.
-test state_queue_node_min_lovelace_is_five_ada() {
-  state_queue.state_queue_node_min_lovelace_v1 == 5_000_000
-}
-
-/// Every honest fixture pays its new node exactly the floor, and
-/// `root_anchor_commit_with_header` with no rewrite is the root-anchor control.
-test state_queue_commit_fixtures_pay_exactly_the_floor() {
-  let fixtures = [
-    honest_root_anchor_commit(),
-    honest_node_anchor_commit(),
-    honest_deep_queue_commit(),
-  ]
+/// State-queue node lovelace is unconstrained by the commit validator: a new
+/// node may carry any ledger-valid ADA amount, and a continued anchor (root or
+/// tail node) may gain or release lovelace when its datum changes size.
+test state_queue_commit_leaves_node_and_anchor_lovelace_unconstrained() {
   and {
-    list.all(
-      fixtures,
-      fn(tx) {
-        expect Some(new_node) = list.at(tx.outputs, new_block_output_index)
-        assets.lovelace_of(new_node.value) == state_queue.state_queue_node_min_lovelace_v1
-      },
-    ),
     root_anchor_commit_with_header(fn(header) { header }) == honest_root_anchor_commit(),
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_node_anchor_commit(),
+        new_block_output_index,
+        -500_000,
+      ),
+    ),
+    commit_is_accepted(
+      with_output_lovelace_delta(
+        honest_deep_queue_commit(),
+        continued_anchor_output_index,
+        200_000,
+      ),
+    ),
   }
-}
-
-/// A new node above the floor is accepted: the floor is a lower bound.
-test state_queue_commit_accepts_new_node_above_the_floor() {
-  commit_is_accepted(
-    with_output_lovelace_delta(
-      honest_node_anchor_commit(),
-      new_block_output_index,
-      1,
-    ),
-  )
-}
-
-/// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused
-/// by `expect output_header_lovelace >= state_queue_node_min_lovelace_v1` in
-/// `validate_commit_block_header_v1`: the new node holds the floor minus one.
-test state_queue_commit_rejects_new_node_below_the_floor_on_root_anchor() fail {
-  validates_commit(
-    with_output_lovelace_delta(
-      honest_root_anchor_commit(),
-      new_block_output_index,
-      -1,
-    ),
-  )
-}
-
-/// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused
-/// by `expect output_header_lovelace >= state_queue_node_min_lovelace_v1` in
-/// `validate_commit_block_header_v1`: the new node holds the floor minus one.
-test state_queue_commit_rejects_new_node_below_the_floor_on_node_anchor() fail {
-  validates_commit(
-    with_output_lovelace_delta(
-      honest_node_anchor_commit(),
-      new_block_output_index,
-      -1,
-    ),
-  )
-}
-
-/// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused
-/// by the root arm `None -> anchor_lovelace_change >= 0` in
-/// `validate_commit_block_header_v1`: the continued root loses one lovelace.
-test state_queue_commit_rejects_root_anchor_losing_lovelace() fail {
-  validates_commit(
-    with_output_lovelace_delta(
-      honest_root_anchor_commit(),
-      continued_anchor_output_index,
-      -1,
-    ),
-  )
-}
-
-/// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused
-/// by the node arm `Some(_) -> anchor_lovelace_change == 0` in
-/// `validate_commit_block_header_v1`: the continued node anchor (an Attested
-/// head still inside its challenge window) loses one lovelace.
-test state_queue_commit_rejects_node_anchor_losing_lovelace() fail {
-  validates_commit(
-    with_output_lovelace_delta(
-      honest_node_anchor_commit(),
-      continued_anchor_output_index,
-      -1,
-    ),
-  )
-}
-
-/// Control: `state_queue_commit_accepts_honest_deep_queue_append`. Refused
-/// by the node arm `Some(_) -> anchor_lovelace_change == 0` in
-/// `validate_commit_block_header_v1`: the continued tail gains one lovelace,
-/// so the node pin is exact rather than one-sided.
-test state_queue_commit_rejects_tail_anchor_gaining_lovelace() fail {
-  validates_commit(
-    with_output_lovelace_delta(
-      honest_deep_queue_commit(),
-      continued_anchor_output_index,
-      1,
-    ),
-  )
 }
 
 /// Regression (liveness): a commit that tops up the root anchor is accepted

@@ -195,14 +195,10 @@ describe("initialization emulator", () => {
       expect(calls.validFrom).toBe(Number(validFrom));
       expect(calls.validTo).toBe(Number(validTo));
       expect(calls.collected).toEqual([nonceUtxo]);
-      // The queue root and correction lock reserve ADA for their larger datums.
+      // Only the correction lock reserves explicit ADA above Lucid's minimum.
       for (const [index, assets] of outputAssets.slice(0, 9).entries()) {
-        if (![3, 8].includes(index))
-          expect(assets).not.toHaveProperty("lovelace");
+        if (index !== 8) expect(assets).not.toHaveProperty("lovelace");
       }
-      expect(outputAssets[3]?.lovelace).toBe(
-        SDKStateQueue.STATE_QUEUE_NODE_MIN_LOVELACE,
-      );
       expect(outputAssets[8]?.lovelace).toBeGreaterThan(0n);
       for (const { assets } of mintCalls)
         expect(assets).not.toHaveProperty("lovelace");
@@ -402,7 +398,7 @@ describe("initialization emulator", () => {
     }
     expect(runtimeReferenceScriptNames).toContain("state-queue spending");
     expect(runtimeReferenceScriptNames).toContain("deposit minting");
-    expect(runtimeReferenceScriptNames).toContain("settlement minting");
+    expect(runtimeReferenceScriptNames).not.toContain("settlement minting");
     expect(runtimeReferenceScriptNames).toContain(
       "membership proof withdrawal",
     );
@@ -454,11 +450,9 @@ describe("initialization emulator", () => {
         )
       ],
     ).toEqual(1n);
-    // Init funds the root for its linked shape rather than at Lucid's
-    // minimum, so the first commit need not top the root up.
-    expect(latest.utxo.assets.lovelace).toBe(
-      SDKStateQueue.STATE_QUEUE_NODE_MIN_LOVELACE,
-    );
+    // Init leaves the state-queue root at Lucid's natural ledger min-ADA.
+    expect(latest.utxo.assets.lovelace).toBeGreaterThan(0n);
+    expect(latest.utxo.assets.lovelace).toBeLessThan(5_000_000n);
   });
 
   it("rejects re-initialization when the hub_oracle one-shot nonce is already consumed", async () => {

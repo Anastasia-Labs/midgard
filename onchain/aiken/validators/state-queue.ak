@@ -38,8 +38,7 @@ use midgard/state_queue.{
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
   StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
   confirmed_state_asset_name, element_output_has_no_reference_script,
-  finalize_linked_list, merge_bounty_cap_lovelace_v1,
-  state_queue_node_min_lovelace_v1,
+  finalize_linked_list, producer_merge_priority_duration_v1,
 }
 use midgard/state_queue_yield
 
@@ -64,18 +63,18 @@ pub fn commit_block_header_output_is_valid_v1(header: HeaderV1) -> Bool {
 pub const commit_header_int_exclusive_bound_v1: Int = 18_446_744_073_709_551_616
 
 /// Commit-time width bound on every header field that nothing else bounds, so
-/// that a largest admissible state-queue node exists and
-/// `state_queue_node_min_lovelace_v1` can cover it. `header_v1_is_valid` bounds
-/// the count-tied roots to 32 bytes (or the empty root), the counts to their
-/// V1 maxima, `expected_network_id` to 0 or 1 and `protocol_version` to V1, but
-/// not `utxos_root` and only the lower end of the two Ints below. The rest of
-/// the header is bounded by carry-over or equality in the commit arm:
+/// an operator cannot bloat a committed state-queue node datum with oversized
+/// integers or non-32-byte roots. `header_v1_is_valid` bounds the count-tied
+/// roots to 32 bytes (or the empty root), the counts to their V1 maxima,
+/// `expected_network_id` to 0 or 1 and `protocol_version` to V1, but not
+/// `utxos_root` and only the lower end of the two Ints below. The rest of the
+/// header is bounded by carry-over or equality in the commit arm:
 /// `prev_utxos_root`, `prev_header_hash` and `start_time` equal fields of the
 /// anchor (itself bounded by this rule or by genesis), `end_time` is at most
 /// the ledger-validated validity upper bound, `block_slot` is that bound's
-/// slot, and `operator_vkey` is a required
-/// signer (a 28-byte key hash). This lives here, not in `header_v1_is_valid`,
-/// so the TypeScript twin and the fraud-proof goldens do not move.
+/// slot, and `operator_vkey` is a required signer (a 28-byte key hash). This
+/// lives here, not in `header_v1_is_valid`, so the TypeScript twin and the
+/// fraud-proof goldens do not move.
 pub fn commit_block_header_width_is_bounded_v1(header: HeaderV1) -> Bool {
   and {
     bytearray.length(header.utxos_root) == 32,
@@ -163,45 +162,6 @@ pub fn header_needs_mmr_entry(header: HeaderV1) -> Bool {
   }
 }
 
-/// Validates that the merged block node's deposit (minus at most
-/// `merge_bounty_cap_lovelace_v1` for permissionless merger fees/bounty)
-/// returns cleanly to the committing block producer unless the producer itself
-/// signed the merge transaction.
-///
-/// The permissionless reimbursement output is tagged with
-/// `InlineDatum(input_header_outref)` to prevent cross-validator
-/// double-satisfaction against any other payment to `producer` in the same tx.
-pub fn producer_reimbursement_is_valid(
-  outputs: List<Output>,
-  extra_signatories: List<VerificationKeyHash>,
-  producer: VerificationKeyHash,
-  input_header_outref: OutputReference,
-  input_header_lovelace: Lovelace,
-  producer_reimbursement_output_index: Option<Int>,
-) -> Bool {
-  if utils.has_signed(producer, extra_signatories) {
-    producer_reimbursement_output_index == None
-  } else {
-    when producer_reimbursement_output_index is {
-      None -> False
-      Some(reimb_idx) -> {
-        expect Some(Output { address, value, datum, reference_script }) = list.at(
-          outputs,
-          reimb_idx,
-        )
-        let expected_tag: Data = input_header_outref
-        and {
-          address == from_verification_key(producer),
-          datum == InlineDatum(expected_tag),
-          reference_script == None,
-          assets.without_lovelace(value) == assets.zero,
-          assets.lovelace_of(value) >= input_header_lovelace - merge_bounty_cap_lovelace_v1,
-        }
-      }
-    }
-  }
-}
-
 fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
   self: Transaction,
@@ -209,7 +169,6 @@ fn merge_to_confirmed_state(
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
-  producer_reimbursement_output_index: Option<Int>,
 ) -> Bool {
   let
       Transaction {
@@ -231,8 +190,8 @@ fn merge_to_confirmed_state(
         _confirmed_state_input,
         _confirmed_state_lovelace_change,
         input_confirmed_state_data,
-        input_header_node,
-        input_header_lovelace,
+        _input_header_node,
+        _input_header_lovelace,
         input_header_node_key,
         input_header_node_data,
         _input_header_link,
@@ -265,8 +224,15 @@ fn merge_to_confirmed_state(
     let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
       validity_range,
     )
-    expect
-      inclusive_tx_lower_bound >= input_block_time + block_maturity_duration_v1
+    let merge_ready_time = if utils.has_signed(
+      input_header.operator_vkey,
+      extra_signatories,
+    ) {
+      input_block_time + block_maturity_duration_v1
+    } else {
+      input_block_time + block_maturity_duration_v1 + producer_merge_priority_duration_v1
+    }
+    expect inclusive_tx_lower_bound >= merge_ready_time
 
     expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
     let (next_event_blocks_count, next_mmr_root) = if header_needs_mmr_entry(
@@ -297,16 +263,7 @@ fn merge_to_confirmed_state(
       event_blocks_count: next_event_blocks_count,
       mmr_root: next_mmr_root,
     }
-    expect output_confirmed_state_data == expected_output_confirmed_state_data
-
-    producer_reimbursement_is_valid(
-      outputs,
-      extra_signatories,
-      input_header.operator_vkey,
-      input_header_node.output_reference,
-      input_header_lovelace,
-      producer_reimbursement_output_index,
-    )
+    output_confirmed_state_data == expected_output_confirmed_state_data
   }
     |> finalize_linked_list(own_policy_id)
 }
@@ -438,7 +395,7 @@ pub fn remove_fraudulent_blocks_link_v1(
   {
     let
         _fraudulent_header_input,
-        fraudulent_header_lovelace_change,
+        _fraudulent_header_lovelace_change,
         m_fraudulent_header_hash,
         _fraudulent_header_data,
         _removed_block_input,
@@ -453,9 +410,6 @@ pub fn remove_fraudulent_blocks_link_v1(
       tx_mint: mint,
     )
     expect Some(fraudulent_blocks_header_hash) == m_fraudulent_header_hash
-    // The state-queue node lovelace floor: the continued node never loses
-    // lovelace. It may gain the removed node's, which the SDK builder folds in.
-    expect fraudulent_header_lovelace_change >= 0
     expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
     expect removed_node_header.operator_vkey == fraudulent_operator
     True
@@ -483,7 +437,7 @@ pub fn remove_last_fraudulent_block_v1(
   {
     let
         _anchor_input,
-        anchor_lovelace_change,
+        _anchor_lovelace_change,
         _m_anchor_key,
         _anchor_data,
         _removed_node_input,
@@ -498,9 +452,6 @@ pub fn remove_last_fraudulent_block_v1(
       tx_mint: mint,
     )
     expect fraudulent_blocks_header_hash == removed_node_header_hash
-    // The state-queue node lovelace floor: the continued anchor never loses
-    // lovelace. It may gain the removed node's, which the SDK builder folds in.
-    expect anchor_lovelace_change >= 0
     expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
     expect removed_node_header.operator_vkey == fraudulent_operator
     removed_node_link == None
@@ -545,7 +496,7 @@ pub fn prune_unavailable_block_descendant_v1(
   {
     let
         _anchor_input,
-        anchor_lovelace_change,
+        _anchor_lovelace_change,
         m_anchor_header_hash,
         anchor_node_data,
         _removed_input,
@@ -560,9 +511,6 @@ pub fn prune_unavailable_block_descendant_v1(
       tx_mint: mint,
     )
     expect Some(authenticated_header_hash) = m_anchor_header_hash
-    // The state-queue node lovelace floor: the continued node keeps its
-    // lovelace at or above its prior value.
-    expect anchor_lovelace_change >= 0
     expect anchor_node: StateQueueNode = anchor_node_data
     expect
       unavailable_target_matches_v1(
@@ -594,8 +542,8 @@ pub fn remove_last_unavailable_block_v1(
   {
     let
         _predecessor_input,
-        predecessor_lovelace_change,
-        predecessor_key,
+        _predecessor_lovelace_change,
+        _predecessor_key,
         _predecessor_data,
         _removed_input,
         _removed_lovelace,
@@ -608,11 +556,6 @@ pub fn remove_last_unavailable_block_v1(
       inputs: inputs,
       tx_mint: mint,
     )
-    expect
-      when predecessor_key is {
-        None -> True
-        Some(_) -> predecessor_lovelace_change >= 0
-      }
     expect removed_node: StateQueueNode = removed_node_data
     expect
       unavailable_target_matches_v1(
@@ -678,10 +621,10 @@ pub fn validate_commit_block_header_v1(
   {
     let
         _anchor_input,
-        anchor_lovelace_change,
+        _anchor_lovelace_change,
         m_anchor_key,
         anchor_data,
-        output_header_lovelace,
+        _output_header_lovelace,
         output_header_key,
         output_node_data
       <- linked_list.append_unordered(
@@ -690,22 +633,6 @@ pub fn validate_commit_block_header_v1(
       inputs: inputs,
       tx_mint: mint,
     )
-
-    // The state-queue node lovelace floor
-    // (`state_queue_node_min_lovelace_v1`): the new node starts at or above
-    // it, and a continued node anchor keeps its lovelace exactly, so a queued
-    // node can never be drained below it by a later append. A root anchor
-    // (`m_anchor_key == None`) may only gain lovelace: linking the root grows
-    // its datum and so its ledger minimum, and merge and
-    // `remove_unavailable_head_v1` leave the root's lovelace free, so an
-    // exact pin here would let whoever empties the queue leave the root below
-    // the minimum of its linked shape and refuse every later commit.
-    expect output_header_lovelace >= state_queue_node_min_lovelace_v1
-    expect
-      when m_anchor_key is {
-        None -> anchor_lovelace_change >= 0
-        Some(_) -> anchor_lovelace_change == 0
-      }
 
     expect
       correction_lock.references_idle(
@@ -1130,7 +1057,6 @@ pub fn validate_merge_v1(
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
-  producer_reimbursement_output_index: Option<Int>,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
   expect
@@ -1146,7 +1072,6 @@ pub fn validate_merge_v1(
     confirmed_state_input_outref,
     confirmed_state_output_index,
     mmr_append_witness,
-    producer_reimbursement_output_index,
   )
 }
 

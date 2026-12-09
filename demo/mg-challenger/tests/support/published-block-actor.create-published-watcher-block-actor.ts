@@ -408,8 +408,6 @@ export const createPublishedWatcherBlockActor = async ({
           daVerifierScript: contracts.daVerifier.withdrawalScript,
           daVerifierScriptRef: reference("daVerifierWithdraw"),
           daVerifierExtraRefInputs: daReferences,
-          // The on-chain node lovelace floor, which the node's commit pays.
-          headerNodeLovelace: SDK.STATE_QUEUE_NODE_MIN_LOVELACE,
           additionalInputs: [await plain()],
           validFrom: BigInt(chain.now() - 60_000),
           validTo: block.header.endTime + 1n,

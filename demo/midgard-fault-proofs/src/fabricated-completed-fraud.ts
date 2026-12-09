@@ -212,7 +212,7 @@ export const prepareFabricatedCompletedFraud = async ({
             .pay.ToContract(
               address,
               { kind: "inline", value: datum },
-              input.assets,
+              { [unit]: 1n },
             );
     },
   };

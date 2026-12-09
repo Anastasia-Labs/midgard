@@ -20,10 +20,7 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { appendValidationCaseConfigInitialization } from "@al-ft/midgard-sdk/da";
 import { type NodeWithDatum } from "@al-ft/midgard-sdk/operators";
-import {
-  STATE_QUEUE_NODE_MIN_LOVELACE,
-  StateQueueRedeemer,
-} from "@al-ft/midgard-sdk/state-queue";
+import { StateQueueRedeemer } from "@al-ft/midgard-sdk/state-queue";
 import {
   credentialToAddress,
   Data,
@@ -145,8 +142,7 @@ export const submitInitialMintTx = async ({
           data: Data.castTo(confirmedState, ConfirmedState),
         }),
       },
-      // Covers the linked root, so the first commit need not top the root up.
-      { [units.stateQueueRoot]: 1n, lovelace: STATE_QUEUE_NODE_MIN_LOVELACE },
+      { [units.stateQueueRoot]: 1n },
     )
     .mintAssets(
       { [units.activeOperatorsRoot]: 1n },

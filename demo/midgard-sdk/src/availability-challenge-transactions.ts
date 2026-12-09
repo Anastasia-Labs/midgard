@@ -21,6 +21,7 @@ export { buildCloseDaAvailabilityChallengeTxProgram } from "./availability-chall
 export {
   assertDaAvailabilityOpeningWorkingCapital,
   buildOpenDaAvailabilityChallengeTxProgram,
+  daAvailabilityOpenQueueTopUpLovelace,
 } from "./availability-challenge-transactions.build-open-da-availability-challenge-tx-program.js";
 export {
   buildPublishDaAvailabilityChunkTxProgram,

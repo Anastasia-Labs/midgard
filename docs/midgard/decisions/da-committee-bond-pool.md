@@ -133,13 +133,12 @@ or fixes a gap the spec left open.
 - **P2, node reference scripts (#693).** Every state-queue node is created, and
   continued, without a reference script. A node carrying one would make fraud
   unprovable.
-- **P3, node lovelace floor (#693).** Every state-queue node holds at least
-  `state_queue_node_min_lovelace_v1` (5 ADA) while it is in the queue. The commit
-  arm bounds the width of every header field, so no node grows past what the floor
-  covers. Without the floor, an attested block could be too poor to challenge.
-- **P4, root anchor top-up (#693).** A commit may add lovelace to the root anchor
-  but not take it. A node anchor keeps its lovelace exactly. An exact root pin
-  would halt every commit after the queue empties.
+- **P3 & P4, state-queue node lovelace freedom (superseded).** State-queue nodes
+  carry no on-chain lovelace floor and no anchor lovelace retention rule:
+  operators fund committed nodes at Cardano's natural ledger min-UTxO, and any
+  subsequent commit link, availability challenge open, or fraud-record spend may
+  add whatever min-UTxO delta the larger datum requires. `commit_block_header_width_is_bounded_v1`
+  remains to bound `utxos_root`, `min_fee_a`, and `min_fee_b`.
 - **P7, liability (#689).** Liability is one bond per withholding episode, as
   described under Consequences. The spec's "liability cap" wording, which says
   later challengers are paid from what is left, does not match the code.

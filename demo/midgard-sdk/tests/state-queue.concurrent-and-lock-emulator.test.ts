@@ -26,6 +26,7 @@ import {
   incompleteRemoveFraudulentBlocksLinkTxProgram,
   MATURITY_DURATION_MS,
   type MidgardValidators,
+  PRODUCER_MERGE_PRIORITY_DURATION_MS,
   requireInputIndex,
   requireMintRedeemerIndex,
   requireUniqueOutputIndex,
@@ -204,7 +205,7 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       activeOperatorInput: c1.activeOperatorInput,
     });
 
-    // Advance past B1's block maturity while still inside the shift.
+    // Advance past B1's block maturity (still inside the producer-priority window).
     const slotsToMaturity =
       Number(
         (h.h1.endTime + MATURITY_DURATION_MS - BigInt(h.emulator.now())) /
@@ -220,6 +221,43 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       h.lucidMerge,
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + h.h1Hash,
     );
+
+    const mergeContracts = {
+      stateQueue: {
+        ...h.contracts.stateQueue,
+        yields: {
+          merge: {
+            withdrawalScript: h.contracts.mergeYield.spendingScript,
+          },
+        },
+      },
+    } as unknown as MidgardValidators;
+    const idleLock = {
+      utxo: h.setup.correctionLock,
+      datum: "Idle" as const,
+      assetName: CORRECTION_LOCK_ASSET_NAME,
+    };
+
+    // During the producer-priority window, a non-producer wallet is refused by real UPLC.
+    await expect(
+      Effect.runPromise(
+        buildMergeToConfirmedStateTxProgram({
+          lucid: h.lucidMerge,
+          fetchConfig: h.fetchConfig,
+          contracts: mergeContracts,
+          confirmedUTxO,
+          firstBlockUTxO,
+          validFrom: h.lucidMerge.slotToUnixTime(
+            h.lucidMerge.currentSlot() + 1,
+          ),
+          correctionLockRefInput: idleLock,
+          stateQueueMergeYieldRefInput: h.setup.mergeYield,
+        }),
+      ),
+    ).rejects.toThrow(/E_MERGE_UPLC_EVAL_FAILED/);
+
+    // Advance past the 5-minute producer-priority window (still inside the 30-minute shift).
+    h.emulator.awaitSlot(Number(PRODUCER_MERGE_PRIORITY_DURATION_MS / 1_000n));
 
     const h3 = makeHeader(
       h.lucidOp,
@@ -243,24 +281,11 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       buildMergeToConfirmedStateTxProgram({
         lucid: h.lucidMerge,
         fetchConfig: h.fetchConfig,
-        contracts: {
-          stateQueue: {
-            ...h.contracts.stateQueue,
-            yields: {
-              merge: {
-                withdrawalScript: h.contracts.mergeYield.spendingScript,
-              },
-            },
-          },
-        } as unknown as MidgardValidators,
+        contracts: mergeContracts,
         confirmedUTxO,
         firstBlockUTxO,
         validFrom: h.lucidMerge.slotToUnixTime(h.lucidMerge.currentSlot() + 1),
-        correctionLockRefInput: {
-          utxo: h.setup.correctionLock,
-          datum: "Idle",
-          assetName: CORRECTION_LOCK_ASSET_NAME,
-        },
+        correctionLockRefInput: idleLock,
         stateQueueMergeYieldRefInput: h.setup.mergeYield,
       }),
     );

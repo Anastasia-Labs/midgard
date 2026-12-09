@@ -37,21 +37,10 @@ export const CompletedFraudWitness = asDataType<CompletedFraudWitness>(
 export const STATE_QUEUE_ROOT_ASSET_NAME = fromText("MIDGARD_CONFIRMED_STATE");
 
 /**
- * The state-queue node lovelace floor, the twin of Aiken's
- * `state_queue_node_min_lovelace_v1`. The commit arm refuses a new block node
- * holding less, and no later arm lets a queued node's lovelace fall. The
- * floor covers the ledger minimum of the largest node the commit arm admits,
- * so a node can always take the `Challenged` status at an availability Open,
- * which carries the node value exactly. Every commit builder pays it.
+ * Producer-exclusive merge priority window after `block_maturity_duration_v1`
+ * (5 minutes); twin of Aiken's `producer_merge_priority_duration_v1`.
  */
-export const STATE_QUEUE_NODE_MIN_LOVELACE = 5_000_000n;
-
-/**
- * Maximum lovelace a permissionless merger may retain from a merged
- * `StateQueueNode` deposit as fee coverage / bounty; twin of Aiken's
- * `merge_bounty_cap_lovelace_v1`.
- */
-export const MERGE_BOUNTY_CAP_LOVELACE = 1_000_000n;
+export const PRODUCER_MERGE_PRIORITY_DURATION_MS = 300_000n;
 
 export type ActiveOperatorSpendTxRedeemer =
   | "ListStateTransition"
@@ -186,7 +175,6 @@ export const StateQueueRedeemerSchema = Data.Enum([
       confirmed_state_input_outref: OutputReferenceSchema,
       confirmed_state_output_index: Data.Integer(),
       mmr_append_witness: Data.Nullable(MmrAppendWitnessDataSchema),
-      producer_reimbursement_output_index: Data.Nullable(Data.Integer()),
     }),
   }),
 ]);

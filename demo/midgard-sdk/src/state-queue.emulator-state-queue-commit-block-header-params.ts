@@ -68,8 +68,8 @@ export type EmulatorStateQueueCommitBlockHeaderParams = {
   anchorUTxO: StateQueueUTxO;
   newHeader: Header;
   /**
-   * The new node's lovelace; defaults to `STATE_QUEUE_NODE_MIN_LOVELACE`, the
-   * on-chain floor. A value below the floor is refused by the commit arm.
+   * Optional explicit lovelace for the new state-queue block node; defaults to
+   * Lucid's automatic ledger min-UTxO calculation.
    */
   headerNodeLovelace?: bigint;
   additionalInputs?: readonly UTxO[];

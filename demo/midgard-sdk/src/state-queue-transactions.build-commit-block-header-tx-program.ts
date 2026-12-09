@@ -14,10 +14,7 @@ import {
   type LinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "./linked-list.js";
-import {
-  STATE_QUEUE_NODE_MIN_LOVELACE,
-  StateQueueError,
-} from "./state-queue.js";
+import { StateQueueError } from "./state-queue.js";
 import {
   buildDeterministicCommitTxBuilder,
   type CommitBlockHeaderParams,
@@ -42,7 +39,7 @@ export const buildCommitBlockHeaderTxProgram = ({
   validFrom,
   validTo,
   witness,
-  headerNodeLovelace = STATE_QUEUE_NODE_MIN_LOVELACE,
+  headerNodeLovelace,
   activeOperatorMaturityDurationMs = ACTIVE_OPERATOR_MATURITY_DURATION_MS,
 }: CommitBlockHeaderParams): Effect.Effect<
   CommitBlockHeaderResult,
@@ -97,9 +94,15 @@ export const buildCommitBlockHeaderTxProgram = ({
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHash,
     );
     const commitMintAssets = { [headerNodeUnit]: 1n };
-    const headerNodeOutputAssets = {
-      lovelace: headerNodeLovelace,
-      ...commitMintAssets,
+    const headerNodeOutputAssets =
+      headerNodeLovelace === undefined
+        ? commitMintAssets
+        : {
+            lovelace: headerNodeLovelace,
+            ...commitMintAssets,
+          };
+    const continuedAnchorAssets = {
+      [toUnit(contracts.stateQueue.policyId, latestBlock.assetName)]: 1n,
     };
     const appendedNodeDatum: LinkedListNodeView = {
       key: updatedNodeDatum.next,
@@ -165,7 +168,7 @@ export const buildCommitBlockHeaderTxProgram = ({
             kind: "inline",
             value: updatedNodeDatumCbor,
           },
-          latestBlock.utxo.assets,
+          continuedAnchorAssets,
         );
 
     const network = lucid.config().network;

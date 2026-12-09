@@ -2,7 +2,7 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
-import { LucidEvolution } from "@lucid-evolution/lucid";
+import { getAddressDetails, LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Metric, Ref } from "effect";
 
 import { jsonReplacer } from "../../commands/command-utils.js";
@@ -158,9 +158,23 @@ export const fetchCanonicalMergeCandidateReadiness = (
       );
     }
 
+    const isBlockProducer = yield* Effect.tryPromise({
+      try: async () => {
+        const walletAddress = await lucid.wallet().address();
+        const paymentCred = getAddressDetails(walletAddress).paymentCredential;
+        return (
+          paymentCred?.type === "Key" &&
+          paymentCred.hash.toLowerCase() ===
+            blockHeader.operatorVkey.toLowerCase()
+        );
+      },
+      catch: () => true,
+    }).pipe(Effect.catchAll(() => Effect.succeed(true)));
+
     const mergeMaturity = mergeMaturityWindow(
       lucid,
       Number(firstBlockNode.block_time),
+      { isBlockProducer },
     );
     const nowUnixTime = yield* l1NowUnixTimeMs(lucid).pipe(
       Effect.mapError(

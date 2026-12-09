@@ -154,7 +154,6 @@ validator merge(
           confirmed_state_input_outref,
           confirmed_state_output_index,
           mmr_append_witness,
-          producer_reimbursement_output_index,
           ..
         }: MintRedeemer
       = utils.get_unique_mint_redeemer(tx.redeemers, state_queue_policy_id)
@@ -167,7 +166,6 @@ validator merge(
       confirmed_state_input_outref,
       confirmed_state_output_index,
       mmr_append_witness,
-      producer_reimbursement_output_index,
     )
   }
 

@@ -116,10 +116,20 @@ export const openAvailability = async (
   const parameters = f.parameters;
   lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
   const fee = parameters.max_open_fee_lovelace;
+  const queue = attested.queue;
+  const queueView = await Effect.runPromise(
+    SDK.getLinkedListNodeViewFromUTxO(queue),
+  );
+  const queueNode = Data.castFrom(queueView.data, SDK.StateQueueNode);
+  const queueTopUp = SDKDa.daAvailabilityOpenQueueTopUpLovelace(lucid, {
+    utxo: queue,
+    datum: queueView,
+  });
   const fundingLovelace =
     parameters.challenger_bond_lovelace +
     parameters.challenge_record_lovelace +
-    fee;
+    fee +
+    queueTopUp;
   const funding =
     funds.funding ??
     (
@@ -134,11 +144,6 @@ export const openAvailability = async (
   if (!funding) throw new Error("Missing isolated challenger funding");
   const validFrom = validity.validFrom ?? BigInt(f.emulator.now());
   const validTo = validity.validTo ?? validFrom + 60_000n;
-  const queue = attested.queue;
-  const queueView = await Effect.runPromise(
-    SDK.getLinkedListNodeViewFromUTxO(queue),
-  );
-  const queueNode = Data.castFrom(queueView.data, SDK.StateQueueNode);
   const planAt = (
     openedAt: bigint,
     commitment: SDKDa.DaAvailabilityCommitment = attested.commitment,
@@ -250,7 +255,10 @@ export const openAvailability = async (
           [policy + plan.challengeAssetName]: 1n,
         },
       )
-      .pay.ToContract(queue.address, inline(challengedQueue), queue.assets);
+      .pay.ToContract(queue.address, inline(challengedQueue), {
+        ...queue.assets,
+        lovelace: queue.assets.lovelace + queueTopUp,
+      });
     for (let i = 0; i < plan.trancheThreads.length; i += 1)
       tx = tx.pay.ToContract(
         address,

@@ -26,7 +26,6 @@ import {
   applyStateQueueZeroYield,
   encodeActiveOperatorSpendRedeemer,
   STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER,
-  STATE_QUEUE_NODE_MIN_LOVELACE,
   StateQueueRedeemer,
 } from "./state-queue.state-queue-redeemer-schema.js";
 import {
@@ -184,10 +183,9 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       .pay.ToContract(
         config.stateQueueAddress,
         { kind: "inline", value: newBlockDatumCbor },
-        {
-          ...newBlockAssets,
-          lovelace: params.headerNodeLovelace ?? STATE_QUEUE_NODE_MIN_LOVELACE,
-        },
+        params.headerNodeLovelace === undefined
+          ? newBlockAssets
+          : { ...newBlockAssets, lovelace: params.headerNodeLovelace },
       )
       .pay.ToContract(
         config.stateQueueAddress,
@@ -195,7 +193,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
           kind: "inline",
           value: continuedAnchorDatumCbor,
         },
-        params.anchorUTxO.utxo.assets,
+        { [continuedAnchorUnit]: 1n },
       )
       .mintAssets(newBlockAssets, stateQueueCommitRedeemer)
       .withdraw(

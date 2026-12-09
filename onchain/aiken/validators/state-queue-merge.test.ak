@@ -3,10 +3,10 @@ use aiken/crypto
 use aiken/interval.{between}
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/address.{from_verification_key, with_delegation_key}
+use cardano/address
 use cardano/assets
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  InlineDatum, Input, Output, OutputReference, Transaction,
 }
 use env
 use midgard/availability_challenge as availability
@@ -26,9 +26,6 @@ const canonical_header_key =
   #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 const other_vkey = #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-
-const foreign_policy =
-  #"22222222222222222222222222222222222222222222222222222222"
 
 fn canonical_header() -> ledger_state.HeaderV1 {
   ledger_state.HeaderV1 {
@@ -147,168 +144,8 @@ test header_needs_mmr_entry_filters_to_withdrawals_and_forced_txs() {
   }
 }
 
-fn reimbursement_output_for(
-  header_outref: OutputReference,
-  lovelace: Int,
-) -> Output {
-  let tag: Data = header_outref
-  Output {
-    address: from_verification_key(canonical_header_key),
-    value: assets.from_lovelace(lovelace),
-    datum: InlineDatum(tag),
-    reference_script: None,
-  }
-}
-
-fn reimbursement_output(lovelace: Int) -> Output {
-  reimbursement_output_for(merge_out_ref(1), lovelace)
-}
-
-test producer_reimbursement_accepts_producer_signed_and_permissionless_exact_floor() {
-  let exact_floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
-  let header_ref = merge_out_ref(1)
-  let wrong_tag: Data = merge_out_ref(99)
-  and {
-    // Producer signed: no reimbursement output needed (`None`).
-    state_queue_validator.producer_reimbursement_is_valid(
-      [],
-      [canonical_header_key],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      None,
-    ),
-    // Producer signed: refuses `Some(_)` so redeemer stays canonical.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [reimbursement_output(exact_floor)],
-      [canonical_header_key],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Permissionless merger paying exact floor (4 ADA from 5 ADA) with outref tag.
-    state_queue_validator.producer_reimbursement_is_valid(
-      [reimbursement_output(exact_floor)],
-      [other_vkey],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Permissionless merger paying more than floor (e.g. full 5 ADA).
-    state_queue_validator.producer_reimbursement_is_valid(
-      [reimbursement_output(state_queue.state_queue_node_min_lovelace_v1)],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Permissionless merger omitting reimbursement output.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [reimbursement_output(exact_floor)],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      None,
-    ),
-    // Permissionless merger paying 1 lovelace short of the 4 ADA floor.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [reimbursement_output(exact_floor - 1)],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Wrong payment key.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [
-        Output {
-          ..reimbursement_output(exact_floor),
-          address: from_verification_key(other_vkey),
-        },
-      ],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Staked address instead of pure payment-key address.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [
-        Output {
-          ..reimbursement_output(exact_floor),
-          address: from_verification_key(canonical_header_key)
-            |> with_delegation_key(other_vkey),
-        },
-      ],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Missing tag (`NoDatum`) is refused to prevent cross-validator double-satisfaction.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [Output { ..reimbursement_output(exact_floor), datum: NoDatum }],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Wrong OutputReference tag is refused.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [
-        Output {
-          ..reimbursement_output(exact_floor),
-          datum: InlineDatum(wrong_tag),
-        },
-      ],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Carries reference script.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [
-        Output {
-          ..reimbursement_output(exact_floor),
-          reference_script: Some(foreign_policy),
-        },
-      ],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-    // Carries native token.
-    !state_queue_validator.producer_reimbursement_is_valid(
-      [
-        Output {
-          ..reimbursement_output(exact_floor),
-          value: assets.from_lovelace(exact_floor)
-            |> assets.add(foreign_policy, #"aa", 1),
-        },
-      ],
-      [],
-      canonical_header_key,
-      header_ref,
-      state_queue.state_queue_node_min_lovelace_v1,
-      Some(0),
-    ),
-  }
-}
-
 // ---------------------------------------------------------------------------
-// Merge DA gate, MMR append, and producer reimbursement end-to-end checks.
+// Merge DA gate, MMR append, and producer-priority window checks.
 // ---------------------------------------------------------------------------
 
 const merge_state_queue_policy =
@@ -409,7 +246,7 @@ fn merge_head_input_for(
     output_reference: merge_out_ref(1),
     output: Output {
       address: address.from_script(merge_state_queue_policy),
-      value: assets.from_lovelace(state_queue.state_queue_node_min_lovelace_v1)
+      value: assets.from_lovelace(2_000_000)
         |> assets.add(
             merge_state_queue_policy,
             bytearray.concat(
@@ -507,7 +344,6 @@ fn run_merge_from(
     merge_out_ref(0),
     0,
     None,
-    None,
   )
 }
 
@@ -559,18 +395,21 @@ test merge_rejects_maturity_measured_from_end_time() fail {
 }
 
 // ---------------------------------------------------------------------------
-// MMR append and permissionless producer reimbursement on live merges.
+// MMR append and producer-priority window on live merges.
 // ---------------------------------------------------------------------------
+
+fn permissionless_merge_ready() -> Int {
+  merge_maturity() + state_queue.producer_merge_priority_duration_v1
+}
 
 fn run_live_merge(
   confirmed_state: ledger_state.ConfirmedState,
   header: ledger_state.HeaderV1,
   next_event_blocks_count: Int,
   next_mmr_root: ByteArray,
-  extra_outputs: List<Output>,
   extra_signatories: List<ByteArray>,
+  lower_bound: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
-  producer_reimbursement_output_index: Option<Int>,
 ) -> Bool {
   let head_key = header_key(header)
   let root_out = merge_root_output(
@@ -595,7 +434,7 @@ fn run_live_merge(
       },
       merge_head_input_for(header, None),
     ],
-    outputs: [root_out, ..extra_outputs],
+    outputs: [root_out],
     reference_inputs: [merge_idle_correction_lock()],
     mint: assets.from_asset(
       merge_state_queue_policy,
@@ -603,7 +442,7 @@ fn run_live_merge(
       -1,
     ),
     extra_signatories,
-    validity_range: between(merge_maturity(), merge_maturity() + 1_000),
+    validity_range: between(lower_bound, lower_bound + 1_000),
   }
   state_queue_validator.validate_merge_v1(
     merge_hub_oracle_policy,
@@ -614,11 +453,10 @@ fn run_live_merge(
     merge_out_ref(0),
     0,
     mmr_append_witness,
-    producer_reimbursement_output_index,
   )
 }
 
-test merge_permissionless_appends_withdrawal_block_to_mmr_and_reimburses_producer() {
+test merge_permissionless_appends_withdrawal_block_to_mmr_after_priority_window() {
   let header = single_withdrawal_header()
   let witness = MmrAppendWitness {
     carry_peaks: [],
@@ -631,31 +469,27 @@ test merge_permissionless_appends_withdrawal_block_to_mmr_and_reimburses_produce
     header.forced_transactions_root,
     witness,
   )
-  let floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
   run_live_merge(
     merge_confirmed_state(),
     header,
     1,
     expected_root,
-    [reimbursement_output(floor)],
     [other_vkey],
+    permissionless_merge_ready(),
     Some(witness),
-    Some(1),
   )
 }
 
-test merge_permissionless_rejects_untagged_reimbursement_output() fail {
+test merge_permissionless_rejects_one_ms_before_priority_window_ends() fail {
   let header = single_deposit_header()
-  let floor = state_queue.state_queue_node_min_lovelace_v1 - state_queue.merge_bounty_cap_lovelace_v1
   run_live_merge(
     merge_confirmed_state(),
     header,
     0,
     mmr.mmr_empty_root,
-    [Output { ..reimbursement_output(floor), datum: NoDatum }],
     [other_vkey],
+    permissionless_merge_ready() - 1,
     None,
-    Some(1),
   )
 }
 
@@ -693,10 +527,9 @@ test merge_appends_second_event_block_with_carry_peak() {
     header,
     2,
     expected_root,
-    [],
     [header.operator_vkey],
+    merge_maturity(),
     Some(witness),
-    None,
   )
 }
 
@@ -707,9 +540,8 @@ test merge_deposit_only_block_leaves_mmr_unchanged() {
     header,
     0,
     mmr.mmr_empty_root,
-    [],
     [header.operator_vkey],
-    None,
+    merge_maturity(),
     None,
   )
 }
@@ -721,10 +553,9 @@ test merge_rejects_unexpected_mmr_witness_for_deposit_only_block() fail {
     header,
     0,
     mmr.mmr_empty_root,
-    [],
     [header.operator_vkey],
+    merge_maturity(),
     Some(MmrAppendWitness { carry_peaks: [], tail_bag: mmr.mmr_empty_root }),
-    None,
   )
 }
 
@@ -735,9 +566,8 @@ test merge_rejects_missing_mmr_witness_for_withdrawal_block() fail {
     header,
     0,
     mmr.mmr_empty_root,
-    [],
     [header.operator_vkey],
-    None,
+    merge_maturity(),
     None,
   )
 }
@@ -753,23 +583,8 @@ test merge_rejects_forged_mmr_witness_for_withdrawal_block() fail {
     header,
     1,
     canonical_root,
-    [],
     [header.operator_vkey],
+    merge_maturity(),
     Some(forged_witness),
-    None,
-  )
-}
-
-test merge_rejects_permissionless_merge_without_producer_reimbursement() fail {
-  let header = single_deposit_header()
-  run_live_merge(
-    merge_confirmed_state(),
-    header,
-    0,
-    mmr.mmr_empty_root,
-    [],
-    [other_vkey],
-    None,
-    None,
   )
 }

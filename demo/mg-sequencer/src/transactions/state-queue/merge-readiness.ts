@@ -6,6 +6,7 @@ import {
   type SubmitSlotSnapshot,
 } from "@al-ft/midgard-core/ogmios-slot";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import { type InlineWaitPolicy, planSubmitTiming } from "../submit-timing.js";
@@ -15,6 +16,9 @@ import type { SubmitTimingNotDuePlanWithDueWorkEvidence } from "../submit-timing
 // agree on the exact maturity boundary.
 export const STATE_QUEUE_MATURITY_DURATION_MS =
   MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs;
+export const PRODUCER_MERGE_PRIORITY_DURATION_MS = Number(
+  SDKStateQueue.PRODUCER_MERGE_PRIORITY_DURATION_MS,
+);
 export const MERGE_MATURITY_DELAY_BUFFER_MS = 20_000;
 
 export type MergeReadinessStatus =
@@ -58,12 +62,17 @@ export const planMergePreflight = (
 export const mergeMaturityWindow = (
   lucid: LucidEvolution,
   blockTimeMs: number,
+  options?: { readonly isBlockProducer?: boolean },
 ): {
   readonly validFromUnixTime: number;
   readonly readyAfterUnixTime: number;
 } => {
+  const priorityOffsetMs =
+    options?.isBlockProducer === false
+      ? PRODUCER_MERGE_PRIORITY_DURATION_MS
+      : 0;
   const maturityThresholdUnixTime =
-    blockTimeMs + STATE_QUEUE_MATURITY_DURATION_MS;
+    blockTimeMs + STATE_QUEUE_MATURITY_DURATION_MS + priorityOffsetMs;
   const validFromUnixTime = alignedUnixTimeStrictlyAfter(
     lucid,
     maturityThresholdUnixTime - 1,

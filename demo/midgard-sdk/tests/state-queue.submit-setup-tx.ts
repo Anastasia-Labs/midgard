@@ -31,7 +31,6 @@ import {
   SCHEDULER_ASSET_NAME,
   SchedulerDatum,
   scriptRewardAddress,
-  STATE_QUEUE_NODE_MIN_LOVELACE,
   STATE_QUEUE_ROOT_ASSET_NAME,
   StateQueueRedeemer,
 } from "../src/index.js";
@@ -284,8 +283,7 @@ export const submitSetupTx = async ({
         kind: "inline",
         value: rootNodeDatum(Data.castTo(confirmedState, ConfirmedState)),
       },
-      // Covers the linked root, so a commit need not top the root up.
-      { ...stateQueueAssets, lovelace: STATE_QUEUE_NODE_MIN_LOVELACE },
+      stateQueueAssets,
     )
     .mintAssets(activeOperatorsAssets, Data.void())
     .pay.ToContract(

@@ -111,16 +111,17 @@ export const OPEN_FUNDING_LOVELACE =
   parameters.max_open_fee_lovelace;
 
 /** Selects the challenger's wallet and funds one exact Open input. */
-const fundChallenger = async (f: AvailabilityFixture) => {
+const fundChallenger = async (f: AvailabilityFixture, extraLovelace = 0n) => {
   f.lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
+  const amount = OPEN_FUNDING_LOVELACE + extraLovelace;
   const funding = await f.submit(
     "prepare challenger funding",
     f.lucid.newTx().pay.ToAddress(f.challenger.address, {
-      lovelace: OPEN_FUNDING_LOVELACE,
+      lovelace: amount,
     }),
     true,
   );
-  return funding.find((u) => u.assets.lovelace === OPEN_FUNDING_LOVELACE)!;
+  return funding.find((u) => u.assets.lovelace === amount)!;
 };
 
 export const snapshot = (
@@ -146,7 +147,12 @@ export const attestAndOpen = async (
   d: SDKDa.DaAvailabilityDeployment,
 ) => {
   const attested = await attestAvailability(f);
-  const challengerFunding = await fundChallenger(f);
+  const before = await snapshot(f, d);
+  const queueTopUp = SDKDa.daAvailabilityOpenQueueTopUpLovelace(
+    f.lucid,
+    before.queue!,
+  );
+  const challengerFunding = await fundChallenger(f, queueTopUp);
   await submitBuilt(
     f,
     await Effect.runPromise(
