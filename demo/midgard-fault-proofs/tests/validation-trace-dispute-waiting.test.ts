@@ -97,8 +97,9 @@ describe("validation-trace dispute runner: waiting on the counterparty", () => {
     ]);
     const { case_id } = Data.from(thread!.datum!, SDK.CaseThreadDatum).data!;
     // The Defend landed its thread-shaped outputs, of our case, tokenless.
+    // Outputs: 0=case, 1=thread, 2..3=decoys (active operator is a ref input).
     const decoys = await scene.h.proverLucid.utxosByOutRef(
-      [3, 4].map((index) => parseOutRefLabel(`${defense}#${index.toString()}`)),
+      [2, 3].map((index) => parseOutRefLabel(`${defense}#${index.toString()}`)),
     );
     expect(
       decoys.map(({ datum, assets }) => {

@@ -337,7 +337,16 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect(continued).toHaveLength(1);
     const parent = continued[0]!;
     expect(parent.txHash).toBe(child.submittedTxHash);
-    expect(parent.assets).toEqual(canonical.utxo.assets);
+    // Continuing the parent changes `next` from `Empty` to `Key(childHeaderHash)`
+    // (+31 datum bytes), raising the Cardano min-UTxO lovelace accordingly while
+    // preserving the exact state-queue node NFT and carrying no extra tokens.
+    expect(Object.keys(parent.assets).sort()).toEqual(
+      Object.keys(canonical.utxo.assets).sort(),
+    );
+    expect(parent.assets[parentUnit]).toBe(1n);
+    expect(parent.assets.lovelace).toBeGreaterThanOrEqual(
+      canonical.utxo.assets.lovelace ?? 0n,
+    );
     const parentView = SDK.linkedListDatumToNodeView(
       Data.from(parent.datum!, SDK.LinkedListDatum),
       SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + accepted.headerHash,

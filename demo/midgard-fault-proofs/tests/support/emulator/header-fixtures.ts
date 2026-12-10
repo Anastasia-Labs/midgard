@@ -234,7 +234,10 @@ export const transitionTraceOutRef = (byte: string): OutputReference => ({
   outputIndex: 0n,
 });
 
-export const transitionTraceDaEntry = <K, V>({
+export const transitionTraceDaEntry = <
+  K,
+  VSchema extends Parameters<typeof Data.Nullable>[0],
+>({
   key,
   keySchema,
   value,
@@ -242,8 +245,8 @@ export const transitionTraceDaEntry = <K, V>({
 }: {
   readonly key: K;
   readonly keySchema: Parameters<typeof Data.Nullable>[0];
-  readonly value: V;
-  readonly valueSchema: Parameters<typeof Data.Nullable>[0];
+  readonly value: Data.Static<VSchema>;
+  readonly valueSchema: VSchema;
 }): [string, string] => [
   encodeData(key, keySchema).toString("hex"),
   encodeData(value, valueSchema).toString("hex"),

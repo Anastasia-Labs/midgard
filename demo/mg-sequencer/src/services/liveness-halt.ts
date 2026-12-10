@@ -58,8 +58,9 @@ export const WATCHDOG_HALT_SOURCES: readonly HaltSource[] = [
   HaltSource.instanceLock,
 ];
 
-/** The L2 fee-claim fiber (allowed even after operator retirement). */
+/** The L2 fee-claim fiber (halted with all other listen duties on removal; retired operators claim via `claim-l2-fees` or `teardown`). */
 export const L2_FEE_CLAIM_HALT_SOURCES: readonly HaltSource[] = [
+  HaltSource.operatorMembership,
   HaltSource.instanceLock,
 ];
 

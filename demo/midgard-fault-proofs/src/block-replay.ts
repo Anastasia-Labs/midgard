@@ -304,17 +304,13 @@ export const replayBlockEvents = (
             preDecodedNormalTx = { ...decoded, consensusValidated: true };
             inputOutRefs = resolvableOutRefsFromBody(decoded.nativeTx.body);
           } else {
-            // The order authenticates the forced envelope; undecodable items replay
-            // to their committed rejection rather than failing program selection.
-            try {
-              const forced =
-                decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(cbor);
-              preDecodedForcedFee = forced.body.fee;
-              inputOutRefs = resolvableOutRefsFromBody(forced.body);
-            } catch {
-              preDecodedForcedFee = 0n;
-              inputOutRefs = [];
-            }
+            // The order authenticates the forced envelope; inner fields remain
+            // opaque so malformed items replay to their committed rejection,
+            // while a non-envelope preimage fails immediately as a block fault.
+            const forced =
+              decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(cbor);
+            preDecodedForcedFee = forced.body.fee;
+            inputOutRefs = resolvableOutRefsFromBody(forced.body);
           }
           const sourceKind =
             step.phase === "L2Transaction" ? "normal" : "forced";

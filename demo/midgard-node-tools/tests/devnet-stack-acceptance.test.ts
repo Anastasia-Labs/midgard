@@ -203,9 +203,9 @@ describe("finite acceptance phase gates", () => {
             "withdrawals-concurrent",
             {
               settlement: {
-                state: "waiting",
-                detail:
-                  "settlement transaction abababababababababababababababababababababababababababababababab journaled; S6 sends its exact bytes until it lands",
+                state: "running",
+                inFlightTxs: 1,
+                detail: "submitted 1 withdrawal tx(s); in-flight=1",
               },
             },
           ],
@@ -270,9 +270,9 @@ describe("finite acceptance phase gates", () => {
       "kill-node-on-settlement",
       {
         settlement: {
-          state: "waiting",
-          detail:
-            "settlement transaction abababababababababababababababababababababababababababababababab journaled; S6 sends its exact bytes until it lands",
+          state: "running",
+          inFlightTxs: 1,
+          detail: "submitted 1 withdrawal tx(s); in-flight=1",
         },
       },
     ],

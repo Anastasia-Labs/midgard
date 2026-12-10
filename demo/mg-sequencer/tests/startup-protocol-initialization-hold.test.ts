@@ -54,6 +54,7 @@ import {
   DEPLOYMENT_MANIFEST_MISSING,
   findStartupStepFailure,
   L1_SLOT_CONFIG_MISMATCH,
+  RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED,
   REWARD_ACCOUNT_STATUS_UNAVAILABLE,
   StartupWaitingReporter,
 } from "../src/services/startup-waiting.js";
@@ -102,12 +103,16 @@ afterAll(async () => {
  * lists every query it was asked; `submitted` counts submissions.
  */
 const ledgerDouble = (rewards: {
-  readonly registered: boolean;
+  readonly registered: boolean | ((hash: string) => boolean);
   readonly unreachableReads?: number;
 }) => {
   const queries: string[] = [];
   let submitted = 0;
   let rewardReads = 0;
+  const isRegistered = (hash: string) =>
+    typeof rewards.registered === "function"
+      ? rewards.registered(hash)
+      : rewards.registered;
   const key = ({ type, hash }: { type: "Key" | "Script"; hash: string }) => [
     type === "Key" ? 0n : 1n,
     Buffer.from(hash, "hex"),
@@ -127,21 +132,18 @@ const ledgerDouble = (rewards: {
           });
         return encodeCbor(
           new CborMap(
-            rewards.registered
-              ? query.credentials.map((credential) => [
-                  key(credential),
-                  2_000_000n,
-                ])
-              : [],
+            query.credentials
+              .filter((credential) => isRegistered(credential.hash))
+              .map((credential) => [key(credential), 2_000_000n]),
           ),
         );
       case "filtered_delegations_and_rewards":
         return encodeCbor([
           new CborMap([]),
           new CborMap(
-            rewards.registered
-              ? query.credentials.map((credential) => [key(credential), 0n])
-              : [],
+            query.credentials
+              .filter((credential) => isRegistered(credential.hash))
+              .map((credential) => [key(credential), 0n]),
           ),
         ]);
       case "system_start":
@@ -282,8 +284,25 @@ describe("the startup protocol check", () => {
     expect(reported).toEqual([]);
   });
 
-  it("fails at once on an unregistered reward account, reading it once", async () => {
+  it("fails at once on an unregistered reserve-observer reward account, reading it once", async () => {
     const node = ledgerDouble({ registered: false });
+    const { failure, reported } = await runCheck(node);
+    expect(failure).toMatchObject({
+      step: "reserve_observer_reward_account",
+      reason: RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED,
+      exhausted: false,
+      attempts: 1,
+    });
+    expect(
+      node.queries.filter((query) => query === "stake_deleg_deposits"),
+    ).toHaveLength(1);
+    expect(reported).toEqual([]);
+  });
+
+  it("fails at once on an unregistered availability reward account once reserve observer is registered", async () => {
+    const node = ledgerDouble({
+      registered: (hash) => hash === contracts.reserve.withdrawalScriptHash,
+    });
     const { failure, reported } = await runCheck(node);
     expect(failure).toMatchObject({
       step: "availability_reward_accounts",
@@ -293,7 +312,7 @@ describe("the startup protocol check", () => {
     });
     expect(
       node.queries.filter((query) => query === "stake_deleg_deposits"),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(reported).toEqual([]);
   });
 
@@ -306,10 +325,10 @@ describe("the startup protocol check", () => {
     expect(Exit.isSuccess(exit)).toBe(true);
     expect(reported).toEqual([
       ...Array.from({ length: MAX_ATTEMPTS - 1 }, () => [
-        "availability_reward_accounts",
+        "reserve_observer_reward_account",
         [REWARD_ACCOUNT_STATUS_UNAVAILABLE],
       ]),
-      ["availability_reward_accounts", []],
+      ["reserve_observer_reward_account", []],
     ]);
     expect(node.submitted()).toBe(0);
   });
@@ -321,7 +340,7 @@ describe("the startup protocol check", () => {
     });
     const { failure } = await runCheck(node);
     expect(failure).toMatchObject({
-      step: "availability_reward_accounts",
+      step: "reserve_observer_reward_account",
       reason: REWARD_ACCOUNT_STATUS_UNAVAILABLE,
       exhausted: true,
       attempts: MAX_ATTEMPTS,

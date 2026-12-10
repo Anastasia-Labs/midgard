@@ -108,6 +108,8 @@ export const buildWidthForcedFixture = async ({
         phase: "ForcedTransaction",
         pre_utxos_root: EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: finalRoot.root,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
       },
       valueSchema: TransitionStepSchema,
     }),

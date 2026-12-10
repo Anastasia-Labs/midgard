@@ -227,13 +227,15 @@ const buildForcedTransitionTraceFixture = async ({
     schema_version: 1n,
     step_index: 0n,
     event_key: eventKey,
-    phase: "ForcedTransaction",
+    phase: "ForcedTransaction" as const,
     pre_utxos_root: EMPTY_MERKLE_TREE_ROOT,
     post_utxos_root: finalUtxosRoot.root,
+    pre_fees_collected: 0n,
+    post_fees_collected: 0n,
   };
   const eventToStepValue = {
     step_index: 0n,
-    phase: "ForcedTransaction",
+    phase: "ForcedTransaction" as const,
   };
   const forcedEntries = [
     transitionTraceDaEntry({

@@ -1,4 +1,8 @@
-import { encodeMidgardTxOutput, outRefLabel } from "@al-ft/midgard-core";
+import {
+  deriveBridgedL1PolicyId,
+  encodeMidgardTxOutput,
+  outRefLabel,
+} from "@al-ft/midgard-core";
 import * as PlutusDataCbor from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
@@ -148,7 +152,9 @@ describe("applied transition history", () => {
         value: {
           lovelace: 20_000_000n,
           assets:
-            assetCount === 0 ? new Map() : new Map([[assetPolicyId, names]]),
+            assetCount === 0
+              ? new Map()
+              : new Map([[deriveBridgedL1PolicyId(assetPolicyId), names]]),
         },
         ...(info.l2_datum === null
           ? {}
