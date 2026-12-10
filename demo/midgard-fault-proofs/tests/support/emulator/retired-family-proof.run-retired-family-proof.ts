@@ -84,7 +84,15 @@ export const runRetiredFamilyProof = async (
     fraud_prover: input.signer.paymentKeyHash,
   });
   const marked = await input.lucid.utxoByUnit(p.queueUnit);
-  expect(marked.assets).toEqual(p.queue.assets);
+  // Recording `proven_fraud: Some(assetName)` (+35 datum bytes) raises the
+  // Cardano min-UTxO lovelace while preserving the exact state-queue NFT.
+  expect(Object.keys(marked.assets).sort()).toEqual(
+    Object.keys(p.queue.assets).sort(),
+  );
+  expect(marked.assets[p.queueUnit]).toBe(1n);
+  expect(marked.assets.lovelace).toBeGreaterThanOrEqual(
+    p.queue.assets.lovelace ?? 0n,
+  );
   expect(marked.txHash).toBe(last.txHash);
   expect(outRefLabel(marked)).not.toBe(input.stateQueueBlockOutRef);
   const markedView = await Effect.runPromise(
@@ -131,6 +139,7 @@ export const runRetiredFamilyProof = async (
     computationThreadUnit: p.init.computationThreadUnit,
     fraudProofUnit: last.fraudProofUnit,
     fraudProofOutRef: last.fraudProofOutRef,
+    markedQueueAssets: marked.assets,
     removalTxHashes: removed.transactions.map(({ txHash }) => txHash),
     transactions: p.transactions,
   };

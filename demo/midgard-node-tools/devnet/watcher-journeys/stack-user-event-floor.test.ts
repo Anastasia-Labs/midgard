@@ -64,43 +64,56 @@ const soonestDueMs = (timing: StackUserEventTiming, builtMs: number) =>
   soonestDueOnGrid(lucid, timing, builtMs);
 
 describe("the publication floor of operator-2's shift", () => {
-  it.each([
-    ["preprod-testing", 240_000],
-    ["preprod-rehearsal", 540_000],
-  ] as const)(
-    "leaves no event built from it strikeable in one of %s's shifts",
-    (name, floorMs) => {
-      const timing = eventTiming(name);
-      expect(stackUserEventFloorOffsetMs(timing)).toBe(floorMs);
-      const shiftEndMs = BigInt(SHIFT_START_MS + timing.shiftDurationMs);
-      const builtAt = (offsetMs: number) =>
-        strikeThreshold(
-          timing,
-          SHIFT_START_MS,
-          soonestDueMs(timing, SHIFT_START_MS + floorMs + offsetMs),
-        );
-      // At the floor and after it, the threshold falls at or after the
-      // shift's end, where the scheduler refuses a strike. At the floor it
-      // is the shift's end itself: the floor has no margin.
-      expect(builtAt(0).thresholdMs).toBe(shiftEndMs);
-      for (const offsetMs of [0, 1]) {
-        const threshold = builtAt(offsetMs);
-        expect(threshold).toMatchObject({
-          kind: "unsatisfiable",
-          reason: "threshold-not-before-shift-end",
-        });
-        expect(threshold.thresholdMs).toBeGreaterThanOrEqual(shiftEndMs);
-      }
-      // A millisecond before it, an event built a millisecond short of a
-      // slot's end lets another operator strike operator-2 before its shift
-      // ends, and so does any earlier build.
-      for (const offsetMs of [-1, -2, -1_000]) {
-        const threshold = builtAt(offsetMs);
-        expect(threshold.kind).toBe("threshold");
-        expect(threshold.thresholdMs).toBe(shiftEndMs + BigInt(offsetMs));
-      }
-    },
-  );
+  it("leaves no event built from preprod-testing's floor strikeable in one of its shifts", () => {
+    const floorMs = 240_000;
+    const timing = eventTiming("preprod-testing");
+    expect(stackUserEventFloorOffsetMs(timing)).toBe(floorMs);
+    const shiftEndMs = BigInt(SHIFT_START_MS + timing.shiftDurationMs);
+    const builtAt = (offsetMs: number) =>
+      strikeThreshold(
+        timing,
+        SHIFT_START_MS,
+        soonestDueMs(timing, SHIFT_START_MS + floorMs + offsetMs),
+      );
+    // At the floor and after it, the threshold falls at or after the
+    // shift's end, where the scheduler refuses a strike. At the floor it
+    // is the shift's end itself: the floor has no margin.
+    expect(builtAt(0).thresholdMs).toBe(shiftEndMs);
+    for (const offsetMs of [0, 1]) {
+      const threshold = builtAt(offsetMs);
+      expect(threshold).toMatchObject({
+        kind: "unsatisfiable",
+        reason: "threshold-not-before-shift-end",
+      });
+      expect(threshold.thresholdMs).toBeGreaterThanOrEqual(shiftEndMs);
+    }
+    // A millisecond before it, an event built a millisecond short of a
+    // slot's end lets another operator strike operator-2 before its shift
+    // ends, and so does any earlier build.
+    for (const offsetMs of [-1, -2, -1_000]) {
+      const threshold = builtAt(offsetMs);
+      expect(threshold.kind).toBe("threshold");
+      expect(threshold.thresholdMs).toBe(shiftEndMs + BigInt(offsetMs));
+    }
+  });
+
+  it("is zero for preprod-rehearsal where event wait plus negligence exceeds the shift", () => {
+    const timing = eventTiming("preprod-rehearsal");
+    expect(stackUserEventFloorOffsetMs(timing)).toBe(0);
+    const shiftEndMs = BigInt(SHIFT_START_MS + timing.shiftDurationMs);
+    for (const offsetMs of [0, 1]) {
+      const threshold = strikeThreshold(
+        timing,
+        SHIFT_START_MS,
+        soonestDueMs(timing, SHIFT_START_MS + offsetMs),
+      );
+      expect(threshold).toMatchObject({
+        kind: "unsatisfiable",
+        reason: "threshold-not-before-shift-end",
+      });
+      expect(threshold.thresholdMs).toBeGreaterThanOrEqual(shiftEndMs);
+    }
+  });
 
   it("is the shift's start where no event built in it can fall due in time", () => {
     expect(
@@ -260,7 +273,7 @@ const fixtureCoverMs = (category: string, name: ProfileName) => {
 describe("an attached family's staging cover with its events built from the floor", () => {
   it.each([
     ["preprod-testing", 1_170_000, 1_411_000, 1_500_000],
-    ["preprod-rehearsal", 2_970_000, 3_211_000, 3_000_000],
+    ["preprod-rehearsal", 2_430_000, 2_671_000, 3_000_000],
   ] as const)(
     "counts the floor in each family's cover on %s",
     (name, oneEventMs, twoEventsMs, historyBlockMs) => {

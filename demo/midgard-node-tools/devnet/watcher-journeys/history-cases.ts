@@ -124,16 +124,23 @@ export const retainHistoryTransactions = async (
   const descriptors = retained.flatMap(
     (block) => block.payload.block_body.validation_traces,
   );
+  let runningFees = 0n;
   const transitions: SDKDa.DaPayloadEntry[] = retained.map((block, index) => {
     const source = block.payload.block_body.transition_trace[0];
     if (source === undefined)
       throw new Error("Retained transaction has no transition");
+    const step = Data.from(source[1], SDK.TransitionStep);
+    const stepFee = step.post_fees_collected - step.pre_fees_collected;
+    const preFees = runningFees;
+    runningFees += stepFee;
     return [
       Data.to(BigInt(index)),
       Data.to(
         {
-          ...Data.from(source[1], SDK.TransitionStep),
+          ...step,
           step_index: BigInt(index),
+          pre_fees_collected: preFees,
+          post_fees_collected: runningFees,
         },
         SDK.TransitionStep,
       ),
@@ -158,6 +165,7 @@ export const retainHistoryTransactions = async (
     expectedNetworkId: input.predecessor.header.expectedNetworkId,
     operatorVkey: input.operatorVkey,
     blockSlot: input.blockSlot,
+    totalFees: runningFees,
     transitionTraceRoot: transition.root,
     transitionStepCount: BigInt(transitions.length),
   };

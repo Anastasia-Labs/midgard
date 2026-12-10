@@ -1,5 +1,9 @@
 import type * as SDK from "@al-ft/midgard-sdk/users";
-import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import {
+  type Assets,
+  type LucidEvolution,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 
 import { type ResolvedProverSigner } from "../../../src/runtime.js";
 
@@ -41,6 +45,7 @@ export type RetiredFamilyProofResult = Readonly<{
   computationThreadUnit: string;
   fraudProofUnit: string;
   fraudProofOutRef: string;
+  markedQueueAssets: Assets;
   removalTxHashes: readonly string[];
   transactions: readonly RetiredFamilyProofTransaction[];
 }>;

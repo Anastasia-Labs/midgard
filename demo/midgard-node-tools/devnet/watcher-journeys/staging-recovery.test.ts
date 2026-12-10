@@ -131,7 +131,6 @@ const openStage = async (funded = false) => {
       async (
         block: JourneyBlock,
         _anchor?: UTxO,
-        _head?: UTxO,
         _onSigned?: (signed: {
           txHash: string;
           signedCbor: string;
@@ -603,7 +602,7 @@ it.each(["included", "expired", "invalidated"] as const)(
     const attempt = signedAttempt();
     fixture.setRecoveryStatus(status);
     fixture.actor.commit.mockImplementationOnce(
-      async (_block, _anchor, _head, onSigned) => {
+      async (_block, _anchor, onSigned) => {
         await onSigned!(attempt);
         expect(await readJourneyArtifact(fixture.checkpointPath)).toMatchObject(
           { signedCommit: attempt },
@@ -643,7 +642,7 @@ it("reconciles a missing-output timeout before replacing a commitment already in
   const attempt = signedAttempt();
   fixture.setRecoveryStatus("included");
   fixture.actor.commit.mockImplementationOnce(
-    async (_block, _anchor, _head, onSigned) => {
+    async (_block, _anchor, onSigned) => {
       await onSigned!(attempt);
       fixture.publishTarget(attempt.txHash);
       throw new PublishedTransactionExpiredError(
@@ -674,7 +673,7 @@ it("keeps an ambiguous initial attempt through pending observations without rebu
       fixture.publishTarget(attempt.txHash);
     });
   fixture.actor.commit.mockImplementationOnce(
-    async (_block, _anchor, _head, onSigned) => {
+    async (_block, _anchor, onSigned) => {
       await onSigned!(attempt);
       throw new PublishedTransactionSubmissionError(
         attempt.txHash,
@@ -700,7 +699,7 @@ it.each(["construction", "identity", "unreadable"] as const)(
     const attempt = signedAttempt();
     fixture.setRecoveryStatus("unreadable");
     fixture.actor.commit.mockImplementationOnce(
-      async (_block, _anchor, _head, onSigned) => {
+      async (_block, _anchor, onSigned) => {
         if (failure === "construction") throw new Error("cannot construct");
         await onSigned!(attempt);
         if (failure === "identity")
@@ -744,7 +743,7 @@ it("reconciles a history submission failure and replaces it from an unpinned wal
   const attempt = signedAttempt();
   fixture.setRecoveryStatus("invalidated");
   fixture.actor.commit.mockImplementationOnce(
-    async (_block, _anchor, _head, onSigned) => {
+    async (_block, _anchor, onSigned) => {
       await onSigned!(attempt);
       fixture.pinWallet.mockClear();
       throw new PublishedTransactionSubmissionError(
@@ -767,7 +766,7 @@ it("reconciles a successor submission failure and replaces it from an unpinned w
   const attempt = signedAttempt();
   fixture.setRecoveryStatus("invalidated");
   fixture.actor.commit.mockImplementationOnce(
-    async (_block, _anchor, _head, onSigned) => {
+    async (_block, _anchor, onSigned) => {
       await onSigned!(attempt);
       fixture.pinSuccessorWallet.mockClear();
       throw new PublishedTransactionSubmissionError(
@@ -796,7 +795,7 @@ it("does not replace a locally timed-out commit while canonical recovery still s
     .mockImplementationOnce(() => fixture.setRecoveryStatus("pending"))
     .mockImplementationOnce(() => fixture.setRecoveryStatus("expired"));
   fixture.actor.commit
-    .mockImplementationOnce(async (_block, _anchor, _head, onSigned) => {
+    .mockImplementationOnce(async (_block, _anchor, onSigned) => {
       await onSigned!(attempt);
       fixture.pinWallet.mockClear();
       // Local TTL + grace has passed, but the node has not yet advanced its

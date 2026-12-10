@@ -867,10 +867,10 @@ it.each(["Deposit", "Withdrawal"] as const)(
           ),
         ),
     ).toBe(-1n);
-    // Tail removal keeps the child's queue rent in its surviving predecessor.
+    // Tail removal keeps the marked child's queue rent in its surviving predecessor.
     // Account for the full input Values and the exact burned child NFT.
     const continuedAssets = { ...honestBeforeProof.assets };
-    for (const [unit, quantity] of Object.entries(maliciousQueued.assets)) {
+    for (const [unit, quantity] of Object.entries(proof.markedQueueAssets)) {
       continuedAssets[unit] = (continuedAssets[unit] ?? 0n) + quantity;
     }
     expect(continuedAssets[removedUnit]).toBe(1n);
