@@ -670,6 +670,7 @@
           "command": [
             "tsup",
             "src/bin.ts",
+            "src/block-replay.worker.ts",
             "--format",
             "esm"
           ]

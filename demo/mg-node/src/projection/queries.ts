@@ -1,7 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { EventBlockProofJson } from "@al-ft/midgard-core/mmr";
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
   ReplicaHeadLevel,
   ReplicaTrackedTip,
@@ -14,6 +13,7 @@ import {
   queryWithdrawalProjectionRow,
 } from "./event-proofs.js";
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
+import type { HistoricalLedgerStore } from "./reader.js";
 import {
   queryRetainedDaPayloadMetaRow,
   queryRetainedDaPayloadRow,
@@ -102,6 +102,12 @@ export class MgNodeProjectionQueries {
 
   setCachedAnchor(anchor: ProjectionTip): void {
     this.cachedAnchor = anchor;
+  }
+
+  reloadMeta(): void {
+    this.cachedTip = this.loadTip();
+    this.cachedAnchor = this.loadAnchor();
+    this.mergedMmrCache.invalidate();
   }
 
   tip(): ProjectionTip | undefined {
@@ -277,7 +283,7 @@ export class MgNodeProjectionQueries {
       outRefs: readonly Buffer[];
       excludeOutRefs?: ReadonlySet<string>;
       head?: ReplicaHeadLevel;
-      ledgerStore?: LedgerStore;
+      ledgerStore?: HistoricalLedgerStore;
     }>,
   ): Promise<
     Readonly<{

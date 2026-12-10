@@ -1,5 +1,6 @@
 export {
   createNativeMpfBatchEngine,
+  type NativeMpfBatchApplyEventsResult,
   type NativeMpfBatchApplyResult,
   type NativeMpfBatchEngine,
   type NativeMpfBatchEngineOptions,

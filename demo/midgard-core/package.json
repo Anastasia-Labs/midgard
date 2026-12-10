@@ -88,6 +88,12 @@
       "import": "./dist/hex.js",
       "require": "./dist/hex.cjs"
     },
+    "./http-address": {
+      "midgard-source": "./src/http-address.ts",
+      "types": "./dist/http-address.d.ts",
+      "import": "./dist/http-address.js",
+      "require": "./dist/http-address.cjs"
+    },
     "./lucid-data": {
       "midgard-source": "./src/lucid-data.ts",
       "types": "./dist/lucid-data.d.ts",
@@ -1088,6 +1094,7 @@
             "src/l1-provider-tip.ts",
             "src/asset-specs.ts",
             "src/hex.ts",
+            "src/http-address.ts",
             "src/lucid-data.ts",
             "src/narrowing.ts",
             "src/out-ref.ts",

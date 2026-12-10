@@ -75,6 +75,17 @@ export type ValidationVerdictEventInput = Readonly<{
       consensusValidated?: boolean;
     }>;
   /**
+   * Optional pre-validated Phase A result (e.g. from parallel block-replay
+   * worker threads) to skip repeating decode, consensus, and Ed25519 checks.
+   */
+  preValidatedPhaseA?: ReturnType<typeof validatePhaseASingleDecoded>;
+  /**
+   * Optional pre-indexed map of out-ref hex -> canonical output CBOR. When
+   * provided, Phase B reads it directly instead of re-encoding
+   * `ledgerWitnessEntries`.
+   */
+  resolvedLedgerOutputs?: ReadonlyMap<string, Buffer>;
+  /**
    * Concurrency bound for intra-transaction script evaluation when
    * `evaluateScriptRun` is provided. Defaults to `1`.
    */
@@ -101,21 +112,28 @@ export const replayValidationVerdictEvent = (
   input: ValidationVerdictEventInput,
 ): Effect.Effect<ValidationVerdictEvent, Error> =>
   Effect.gen(function* () {
-    yield* awaitLedgerEd25519SignatureReady;
+    const preValidated =
+      input.sourceKind === "normal" ? input.preValidatedPhaseA : undefined;
+    if (preValidated === undefined) {
+      yield* awaitLedgerEd25519SignatureReady;
+    }
     const snapshot = yield* Effect.try(() => {
       if (input.sourceKind !== "normal" && input.sourceKind !== "forced") {
         throw new Error("event replay requires an exact source commitment");
       }
-      const canonicalTransactionCbor = Buffer.from(
-        input.canonicalTransactionCbor,
-      );
+      const canonicalTransactionCbor =
+        preValidated !== undefined &&
+        Buffer.isBuffer(input.canonicalTransactionCbor)
+          ? input.canonicalTransactionCbor
+          : Buffer.from(input.canonicalTransactionCbor);
       const preDecoded =
         input.sourceKind === "normal" ? input.preDecodedNormalTx : undefined;
-      return {
-        canonicalTransactionCbor,
-        preDecoded,
-        transactionId: Buffer.from(
-          preDecoded !== undefined
+      const rawTxId =
+        preValidated !== undefined
+          ? "code" in preValidated
+            ? preValidated.txId
+            : preValidated.ledgerTx.txId
+          : preDecoded !== undefined
             ? preDecoded.submittedTx.ledgerTx.txId
             : input.sourceKind === "forced"
               ? deriveMidgardForcedTxFaultEvidenceMaterial(
@@ -125,40 +143,53 @@ export const replayValidationVerdictEvent = (
                   decodeMidgardNativeTxFullFromCanonicalCbor(
                     canonicalTransactionCbor,
                   ).compact,
-                ),
-        ),
+                );
+      return {
+        canonicalTransactionCbor,
+        preDecoded,
+        transactionId:
+          preValidated !== undefined && Buffer.isBuffer(rawTxId)
+            ? rawTxId
+            : Buffer.from(rawTxId),
         l1SlotConfig: parseL1SlotConfig(input.l1SlotConfig),
       };
     });
-    const queued: QueuedTx = {
-      sourceKind: input.sourceKind,
-      txId: snapshot.transactionId,
-      txCbor: snapshot.canonicalTransactionCbor,
-      arrivalSeq: 0n,
-      createdAt: new Date(input.blockTimeMs),
-    };
-    const phaseA = yield* Effect.try({
-      try: () =>
-        snapshot.preDecoded !== undefined
-          ? validatePhaseASingleDecoded(
-              queued,
-              snapshot.preDecoded,
-              {
-                expectedNetworkId: input.expectedNetworkId,
-                minFeeA: input.minFeeA,
-                minFeeB: input.minFeeB,
-              },
-              { skipConsensusCheck: snapshot.preDecoded.consensusValidated },
-            )
-          : validatePhaseASingle(queued, {
-              expectedNetworkId: input.expectedNetworkId,
-              minFeeA: input.minFeeA,
-              minFeeB: input.minFeeB,
-            }),
-      catch: (cause) =>
-        findLedgerSignatureVerifierUnavailable(cause) ??
-        new Cause.UnknownException(cause),
-    });
+    const phaseA =
+      preValidated !== undefined
+        ? preValidated
+        : yield* Effect.try({
+            try: () => {
+              const queued: QueuedTx = {
+                sourceKind: input.sourceKind,
+                txId: snapshot.transactionId,
+                txCbor: snapshot.canonicalTransactionCbor,
+                arrivalSeq: 0n,
+                createdAt: new Date(input.blockTimeMs),
+              };
+              return snapshot.preDecoded !== undefined
+                ? validatePhaseASingleDecoded(
+                    queued,
+                    snapshot.preDecoded,
+                    {
+                      expectedNetworkId: input.expectedNetworkId,
+                      minFeeA: input.minFeeA,
+                      minFeeB: input.minFeeB,
+                    },
+                    {
+                      skipConsensusCheck:
+                        snapshot.preDecoded.consensusValidated,
+                    },
+                  )
+                : validatePhaseASingle(queued, {
+                    expectedNetworkId: input.expectedNetworkId,
+                    minFeeA: input.minFeeA,
+                    minFeeB: input.minFeeB,
+                  });
+            },
+            catch: (cause) =>
+              findLedgerSignatureVerifierUnavailable(cause) ??
+              new Cause.UnknownException(cause),
+          });
     const scriptEvaluations: LocalScriptEvaluation[] = [];
     const committedScriptRun = input.committedScriptRun;
     const evaluateScriptRun = input.evaluateScriptRun;
@@ -184,14 +215,17 @@ export const replayValidationVerdictEvent = (
         scriptEvaluations,
       };
     }
-    const phaseB = yield* runPhaseBValidationWithPatch(
-      [phaseA],
+    const ledgerOutputs =
+      input.resolvedLedgerOutputs ??
       new Map(
         input.ledgerWitnessEntries.map(({ outRef, output }) => [
           Buffer.from(outRef).toString("hex"),
           Buffer.from(output),
         ]),
-      ),
+      );
+    const phaseB = yield* runPhaseBValidationWithPatch(
+      [phaseA],
+      ledgerOutputs,
       {
         nowCardanoSlotNo: input.blockSlot,
         l1SlotConfig: snapshot.l1SlotConfig,

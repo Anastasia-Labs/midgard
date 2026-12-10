@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
   EagerLandedTipHandlers,
   ReplicaAppliedBlock,
@@ -13,6 +12,7 @@ import type {
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import { MgNodeProjectionQueries } from "./queries.js";
+import type { HistoricalLedgerStore } from "./reader.js";
 import {
   ADDRESS_HISTORY_DDL,
   decodeOutRefList,
@@ -96,7 +96,9 @@ export class MgNodeProjectionStore {
     this.eventRetentionMs = Math.max(0, blockMaturityMs * 2);
 
     this.db = new DatabaseSync(options.path);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    this.db.exec(
+      "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;",
+    );
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);
     if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
@@ -472,7 +474,7 @@ export class MgNodeProjectionStore {
   async readOutputsMap(
     outRefHexes: readonly string[],
     head?: ReplicaHeadLevel,
-    ledgerStore?: LedgerStore,
+    ledgerStore?: HistoricalLedgerStore,
   ): Promise<ReadonlyMap<string, Buffer>> {
     const { rows } = await this.queries.querySpendableUtxosByOutRefs({
       outRefs: outRefHexes.map((hex) => Buffer.from(hex, "hex")),

@@ -1,5 +1,3 @@
-import { isIP } from "node:net";
-
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
   HttpIncomingMessage,
@@ -10,7 +8,11 @@ import type { HttpBodyError } from "@effect/platform/HttpBody";
 import { Effect, Option } from "effect";
 
 import { NodeConfig, type NodeConfigDep } from "../services/config.js";
-import { isTrustedHttpProxy } from "../services/http-address.js";
+import {
+  isLoopbackHttpAddress,
+  isTrustedHttpProxy,
+  normalizeHttpIpAddress,
+} from "../services/http-address.js";
 import {
   DEFAULT_HTTP_RATE_LIMITS,
   type HttpRateClass,
@@ -55,35 +57,42 @@ export const keepsConnection = (
  */
 export type HttpRequestHeaders = Readonly<Record<string, string | undefined>>;
 
+const LOOPBACK_PROBE_PATHS = new Set([
+  "/healthz",
+  "/readyz",
+  "/pipeline-status",
+]);
+
 /** Socket identity only. Forwarded headers cannot mint additional quotas. */
 export const httpPeerIdentity = (
   remoteAddress: Option.Option<string>,
-): string | undefined => {
-  if (Option.isNone(remoteAddress)) return undefined;
-  const raw = remoteAddress.value;
-  const address =
-    raw.startsWith("::ffff:") && isIP(raw.slice(7)) === 4 ? raw.slice(7) : raw;
-  return isIP(address) === 0 ? undefined : address.toLowerCase();
-};
+): string | undefined =>
+  Option.isNone(remoteAddress)
+    ? undefined
+    : normalizeHttpIpAddress(remoteAddress.value);
 
 /**
  * The client a request is charged to. On HTTP_SOCKET_PATH only the local TLS
  * ingress can connect (the socket's directory admits only its users), so its
  * x-midgard-client-ip names the client and a request without one has no
  * identity. Over TCP the socket peer is the client, unless it lies in a
- * configured trusted proxy range, which then names the client instead.
+ * configured trusted proxy range, which then names the client instead. Local
+ * operational probes (`GET /healthz`, `/readyz`, `/pipeline-status`) from a
+ * loopback trusted proxy without `x-midgard-client-ip` fall back to the
+ * loopback socket peer so local health checks keep working when loopback is
+ * trusted.
  */
 export const httpClientIdentity = (
   request: {
     readonly remoteAddress: Option.Option<string>;
     readonly headers: HttpRequestHeaders;
+    readonly method?: string;
+    readonly url?: string;
   },
   config: Pick<NodeConfigDep, "HTTP_TRUSTED_PROXY_PEERS" | "HTTP_SOCKET_PATH">,
 ): string | undefined => {
-  const named = () =>
-    httpPeerIdentity(
-      Option.fromNullable(request.headers["x-midgard-client-ip"]),
-    );
+  const rawHeader = request.headers["x-midgard-client-ip"];
+  const named = () => httpPeerIdentity(Option.fromNullable(rawHeader));
   if (config.HTTP_SOCKET_PATH !== undefined)
     return Option.isNone(request.remoteAddress) ? named() : undefined;
   if (Option.isNone(request.remoteAddress)) return undefined;
@@ -91,13 +100,26 @@ export const httpClientIdentity = (
     request.remoteAddress.value,
     config.HTTP_TRUSTED_PROXY_PEERS,
   );
-  return peer.trusted ? named() : peer.socket;
+  if (!peer.trusted) return peer.socket;
+  if (rawHeader !== undefined) return named();
+  if (
+    peer.loopback &&
+    peer.socket !== undefined &&
+    request.method === "GET" &&
+    request.url !== undefined
+  ) {
+    const query = request.url.indexOf("?");
+    const path = query === -1 ? request.url : request.url.slice(0, query);
+    if (LOOPBACK_PROBE_PATHS.has(path)) return peer.socket;
+  }
+  return undefined;
 };
 
 type SocketPeer = {
   readonly raw: string;
   readonly socket: string | undefined;
   readonly trusted: boolean;
+  readonly loopback: boolean;
 };
 
 /** The last socket peer each trusted proxy list judged. */
@@ -119,6 +141,7 @@ const socketPeer = (raw: string, peers: readonly string[]): SocketPeer => {
     raw,
     socket,
     trusted: socket !== undefined && isTrustedHttpProxy(socket, peers),
+    loopback: socket !== undefined && isLoopbackHttpAddress(socket),
   };
   lastSocketPeer.set(peers, peer);
   return peer;

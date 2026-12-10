@@ -160,6 +160,41 @@ describe("createNativeMpfBatchEngine", () => {
       expect(emptied.root).toBe(EMPTY_ROOT);
       expect(emptied.nodes.size).toBe(0);
 
+      // Multi-event applyEvents returns exact intermediate roots matching sequential apply.
+      const seqStep1 = await engine.apply(
+        first.root,
+        [
+          { type: "delete", key: k1 },
+          { type: "insert", key: k3, value: v3 },
+        ],
+        readNodes,
+      );
+      storeAll(seqStep1.nodes);
+      const seqStep2 = await engine.apply(
+        seqStep1.root,
+        [{ type: "delete", key: k2 }],
+        readNodes,
+      );
+      storeAll(seqStep2.nodes);
+      const batched = await engine.applyEvents(
+        first.root,
+        [
+          [
+            { type: "delete", key: k1 },
+            { type: "insert", key: k3, value: v3 },
+          ],
+          [],
+          [{ type: "delete", key: k2 }],
+        ],
+        readNodes,
+      );
+      expect(batched.roots).toEqual([
+        seqStep1.root,
+        seqStep1.root,
+        seqStep2.root,
+      ]);
+      expect(batched.root).toBe(seqStep2.root);
+
       // Missing cold node throws NativeMpfClosureIncomplete.
       const freshEngine = createNativeMpfBatchEngine({
         nodeCacheBytes: 4 * 1024 * 1024,

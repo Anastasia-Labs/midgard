@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 
+import { closeBlockReplayWorkerPool } from "@al-ft/midgard-fault-proofs/block-replay";
 import { proofMaterialsAddressOfFundingAddress } from "@al-ft/midgard-fault-proofs/funding/proof-materials-address";
 import type { WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherUserEvents } from "@al-ft/midgard-replica/l1-follower";
@@ -150,6 +151,7 @@ export const startWatcherRuntime = async (
       allocatedFaultProofApplication: () => allocatedFaultProofApplication,
       userEvents: () => userEvents,
     });
+    await closeBlockReplayWorkerPool();
   };
 
   try {

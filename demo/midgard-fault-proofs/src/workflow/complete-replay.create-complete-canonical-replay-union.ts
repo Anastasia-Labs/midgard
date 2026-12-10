@@ -158,7 +158,12 @@ export const createCompleteCanonicalReplayUnion = (
       const prerequisites: CanonicalReplayPrerequisiteError[] = [];
       const held: ValidationTraceReplayHeldError[] = [];
       const withheld: unknown[] = [];
+      let lastYieldMs = performance.now();
       for (const member of members) {
+        if (performance.now() - lastYieldMs >= 8) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          lastYieldMs = performance.now();
+        }
         try {
           const decision = await member.replay(evidence, context);
           detections.push(

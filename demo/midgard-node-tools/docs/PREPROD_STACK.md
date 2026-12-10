@@ -433,3 +433,13 @@ balances and payouts, transfer resends and service readiness. The lock tests
 drive the controller and command locks with real processes, including a holder
 killed with SIGKILL. They do not replace the live wallet journey against funded
 Preprod wallets.
+
+## Fronting `mg-sequencer` with `mg-node`
+
+When exposing RPC and `POST /submit` through `mg-node` in front of
+`mg-sequencer` over TCP, pair client-IP forwarding on both services so all
+users are not collapsed into one proxy IP rate bucket:
+
+- Start `mg-node` with `--forward-client-ip` (and on Linux `--submit-local-address 127.0.0.2` when co-located on loopback so direct `127.0.0.1` probes and CLI submissions stay untrusted).
+- Configure `HTTP_TRUSTED_PROXY_PEERS` on `mg-sequencer` with `mg-node`'s egress IP/CIDR (e.g. `127.0.0.2` on local Linux stacks or the private VPC CIDR).
+- If `mg-node` itself sits behind a TLS reverse proxy (Nginx/Envoy/Cloudflare), also pass `--trusted-proxy-peers <cidrs>` (or `MG_NODE_TRUSTED_PROXY_PEERS`) to `mg-node` so it resolves client IPs right-to-left from `X-Forwarded-For` / `X-Real-IP` / `X-Midgard-Client-IP`. See `demo/mg-sequencer/PUBLIC_HTTP.md` for details.

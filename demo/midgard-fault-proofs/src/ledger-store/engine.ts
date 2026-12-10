@@ -14,10 +14,12 @@
  */
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import { midgardBlake2b } from "@al-ft/midgard-core/codec/hash";
+import type { NativeMpfEventOp } from "@al-ft/midgard-mpf-native";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
-import { LedgerNodeMissing } from "./errors.js";
-import type { NodeHash, StoredNode } from "./storage.js";
+import { type LedgerEntry, ledgerEntryLeaf } from "../ledger-at.js";
+import { LedgerEntryNotCanonical, LedgerNodeMissing } from "./errors.js";
+import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
 
 /** The root of the ledger with no entries. */
 export const EMPTY_LEDGER_ROOT: string = EMPTY_MERKLE_TREE_ROOT;
@@ -108,4 +110,42 @@ export const rootOf = (trie: Trie): string => {
   if (hash === null) return EMPTY_LEDGER_ROOT;
   const hex = Buffer.from(hash).toString("hex");
   return hex === NULL_ROOT_HEX ? EMPTY_LEDGER_ROOT : hex;
+};
+
+/** `entry` and its trie leaf; refused with `LedgerEntryNotCanonical` when it has none. */
+export const storedEntryLeaf = (
+  entry: LedgerEntry,
+): { entry: LedgerEntry; leaf: Buffer } => {
+  try {
+    return ledgerEntryLeaf(entry, "ledger store");
+  } catch (cause) {
+    throw new LedgerEntryNotCanonical(Buffer.from(entry.outRef), cause);
+  }
+};
+
+export const encodeStepOps = (
+  steps: readonly (readonly (
+    | { readonly type: "delete"; readonly outRef: Buffer }
+    | ({ readonly type: "insert" } & LedgerEntry)
+  )[])[],
+): {
+  readonly eventOps: NativeMpfEventOp[][];
+  readonly outputs: Map<OutRefHex, Buffer>;
+} => {
+  const eventOps: NativeMpfEventOp[][] = [];
+  const outputs = new Map<OutRefHex, Buffer>();
+  for (const mutations of steps) {
+    const ops: NativeMpfEventOp[] = [];
+    for (const mutation of mutations) {
+      if (mutation.type === "delete") {
+        ops.push({ type: "delete", key: mutation.outRef });
+        continue;
+      }
+      const { entry, leaf } = storedEntryLeaf(mutation);
+      ops.push({ type: "insert", key: mutation.outRef, value: leaf });
+      outputs.set(mutation.outRef.toString("hex"), Buffer.from(entry.output));
+    }
+    eventOps.push(ops);
+  }
+  return { eventOps, outputs };
 };

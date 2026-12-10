@@ -22,26 +22,24 @@
  * typed `LedgerEntryNotCanonical` failure. A defect of the event replay is a
  * `ReplayLocalFault` marked `held`.
  */
-import { validateMidgardConsensusTx } from "@al-ft/midgard-core";
 import { decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence } from "@al-ft/midgard-core/codec/forced";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import * as SDK from "@al-ft/midgard-sdk/core";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import type {
   MidgardCommittedScriptRun,
   RejectedTx,
 } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
-import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Cause, Effect } from "effect";
 
 import {
+  decodeOutputReferenceCbor,
+  decodeTransitionStepCbor,
   encodeEventToStepValueCbor,
   encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
-  encodeValidatedTransactionRootValue,
   transitionPhaseRank,
 } from "./block-replay.encoding.js";
 import {
@@ -52,6 +50,10 @@ import {
   yieldToEventLoop,
 } from "./block-replay.faults.js";
 import {
+  type DecodedReplayStep,
+  replayContiguousL2Steps,
+} from "./block-replay.l2-batch.js";
+import {
   applyChanges,
   type BlockReplayLedgerChange,
   readOutputs,
@@ -61,6 +63,8 @@ import { makeParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import type { Ledger } from "./ledger-store/index.js";
 
 export {
+  decodeOutputReferenceCbor,
+  decodeTransitionStepCbor,
   encodeEventToStepValueCbor,
   encodeTransactionRootValue,
   encodeTransitionEventKeyCbor,
@@ -82,6 +86,7 @@ export {
   type BlockReplayLedgerChange,
   readLedgerOutput,
 } from "./block-replay.ledger.js";
+export { closeBlockReplayWorkerPool } from "./block-replay.worker-pool.js";
 export {
   attributeWithdrawalClassificationFault,
   withdrawalClassificationInputReadable,
@@ -166,19 +171,23 @@ export const replayBlockEvents = (
   Effect.gen(function* () {
     const body = input.payload.block_body;
     let ledger = input.parent;
-    const steps = body.transition_trace
-      .map(([key, value]) => {
-        const step = LucidData.from(
-          value,
-          SDK.TransitionStep,
-        ) as SDK.TransitionStep;
-        if (
-          key !== encodeTransitionIntegerCbor(step.step_index).toString("hex")
-        )
-          throw blockFault("foreign transition key mismatch");
-        return { step, value };
-      })
-      .sort((a, b) => Number(a.step.step_index - b.step.step_index));
+    let lastYieldMs = performance.now();
+    const yieldIfDue = Effect.gen(function* () {
+      if (performance.now() - lastYieldMs >= 8) {
+        yield* yieldToEventLoop;
+        lastYieldMs = performance.now();
+      }
+    });
+
+    const steps: { step: SDK.TransitionStep; value: string }[] = [];
+    for (const [key, value] of body.transition_trace) {
+      yield* yieldIfDue;
+      const step = decodeTransitionStepCbor(value);
+      if (key !== encodeTransitionIntegerCbor(step.step_index).toString("hex"))
+        throw blockFault("foreign transition key mismatch");
+      steps.push({ step, value });
+    }
+    steps.sort((a, b) => Number(a.step.step_index - b.step.step_index));
     // The payload's own faults are defects: the importer calls them invalid.
     let lastRank = -1;
     for (const [index, { step }] of steps.entries()) {
@@ -197,27 +206,31 @@ export const replayBlockEvents = (
       entries: readonly SDKDa.DaPayloadEntry[],
       phase: SDK.TransitionPhase,
       keyFor: (key: string) => SDK.EventKey,
-    ) => {
-      for (const source of entries) {
-        const key = LucidData.to(keyFor(source[0]), SDK.EventKey);
-        if (expectedSources.has(key))
-          throw blockFault("foreign source event duplicates a key");
-        expectedSources.set(key, { phase, source });
-      }
-    };
-    const outref = (key: string) =>
-      LucidData.from(key, SDK.OutputReference) as SDK.OutputReference;
-    add(body.withdrawals, "Withdrawal", (key) => ({
-      WithdrawalEventKey: { withdrawal_id: outref(key) },
+    ) =>
+      Effect.gen(function* () {
+        for (const source of entries) {
+          yield* yieldIfDue;
+          const key = encodeTransitionEventKeyCbor(keyFor(source[0])).toString(
+            "hex",
+          );
+          if (expectedSources.has(key))
+            throw blockFault("foreign source event duplicates a key");
+          expectedSources.set(key, { phase, source });
+        }
+      });
+    yield* add(body.withdrawals, "Withdrawal", (key) => ({
+      WithdrawalEventKey: { withdrawal_id: decodeOutputReferenceCbor(key) },
     }));
-    add(body.forced_transactions, "ForcedTransaction", (key) => ({
-      ForcedTransactionEventKey: { tx_order_id: outref(key) },
+    yield* add(body.forced_transactions, "ForcedTransaction", (key) => ({
+      ForcedTransactionEventKey: {
+        tx_order_id: decodeOutputReferenceCbor(key),
+      },
     }));
-    add(body.transactions, "L2Transaction", (key) => ({
+    yield* add(body.transactions, "L2Transaction", (key) => ({
       L2TransactionEventKey: { tx_id: key },
     }));
-    add(body.deposits, "Deposit", (key) => ({
-      DepositEventKey: { deposit_id: outref(key) },
+    yield* add(body.deposits, "Deposit", (key) => ({
+      DepositEventKey: { deposit_id: decodeOutputReferenceCbor(key) },
     }));
     const mappings = new Map(body.event_to_step);
     const descriptors = new Map(body.validation_traces);
@@ -237,18 +250,60 @@ export const replayBlockEvents = (
     const blockMutations: BlockReplayLedgerChange[] | undefined =
       input.onBlockMutations === undefined ? undefined : [];
 
+    const consumeExpectedStep = (
+      index: number,
+      step: SDK.TransitionStep,
+      value: string,
+    ): DecodedReplayStep => {
+      if (step.step_index !== BigInt(index) || step.schema_version !== 1n)
+        throw blockFault("foreign transition indices/schema mismatch");
+      const key = encodeTransitionEventKeyCbor(step.event_key).toString("hex");
+      const source = expectedSources.get(key);
+      if (source === undefined || source.phase !== step.phase)
+        throw blockFault("foreign transition source coverage/phase mismatch");
+      expectedSources.delete(key);
+      return { index, step, value, key, source: source.source };
+    };
+
     const replayAllSteps = Effect.gen(function* () {
       let runningFees = 0n;
-      for (const [index, { step, value }] of steps.entries()) {
-        if (step.step_index !== BigInt(index) || step.schema_version !== 1n)
-          throw blockFault("foreign transition indices/schema mismatch");
-        const key = encodeTransitionEventKeyCbor(step.event_key).toString(
-          "hex",
-        );
-        const source = expectedSources.get(key);
-        if (source === undefined || source.phase !== step.phase)
-          throw blockFault("foreign transition source coverage/phase mismatch");
-        expectedSources.delete(key);
+      let cursor = 0;
+      while (cursor < steps.length) {
+        const current = steps[cursor]!;
+        if (current.step.phase === "L2Transaction") {
+          const l2Run: DecodedReplayStep[] = [];
+          while (
+            cursor < steps.length &&
+            steps[cursor]!.step.phase === "L2Transaction"
+          ) {
+            const { step, value } = steps[cursor]!;
+            l2Run.push(consumeExpectedStep(cursor, step, value));
+            cursor += 1;
+          }
+          const l2Outcome = yield* replayContiguousL2Steps({
+            input,
+            entries: l2Run,
+            startLedger: ledger,
+            startFees: runningFees,
+            transactionPreimages,
+            descriptors,
+            mappings,
+            parallelL2Scripts,
+            scriptReplay,
+            blockMutations,
+          });
+          ledger = l2Outcome.ledger;
+          runningFees = l2Outcome.runningFees;
+          continue;
+        }
+
+        const index = cursor;
+        const { step, value } = current;
+        cursor += 1;
+        yield* yieldIfDue;
+        const consumed = consumeExpectedStep(index, step, value);
+        const { key } = consumed;
+        const source = { phase: step.phase, source: consumed.source };
         const priorRoot = ledger.root;
         const priorFees = runningFees;
         let stepFee = 0n;
@@ -257,92 +312,23 @@ export const replayBlockEvents = (
         let strict: boolean;
         /** Outputs already read from `ledger` this event. */
         let known = new Map<string, Buffer | undefined>();
-        if (
-          step.phase === "L2Transaction" ||
-          step.phase === "ForcedTransaction"
-        ) {
-          const preimage = (
-            step.phase === "L2Transaction"
-              ? transactionPreimages
-              : forcedPreimages
-          ).get(source.source[0]);
+        if (step.phase === "ForcedTransaction") {
+          const preimage = forcedPreimages.get(source.source[0]);
           if (preimage === undefined)
             throw blockFault(
               "foreign event lacks its canonical transaction preimage",
             );
           const cbor = Buffer.from(preimage, "hex");
-          let preDecodedNormalTx:
-            | (ReturnType<
-                typeof decodeMidgardSubmittedNativeTxFromCanonicalCbor
-              > & { readonly consensusValidated: true })
-            | undefined;
-          let preDecodedForcedFee: bigint | undefined;
-          let inputOutRefs: Buffer[];
-          if (step.phase === "L2Transaction") {
-            const decoded =
-              decodeMidgardSubmittedNativeTxFromCanonicalCbor(cbor);
-            const violation = validateMidgardConsensusTx(
-              decoded.nativeTx,
-              cbor.length,
-              {
-                outputs: decoded.submittedTx.ledgerTx.outputs,
-                outputCbors: decoded.submittedTx.outputCbors,
-                scriptsValidated: true,
-              },
-            );
-            if (violation !== null) {
-              throw new Error(
-                `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
-              );
-            }
-            if (
-              encodeValidatedTransactionRootValue(decoded.nativeTx).toString(
-                "hex",
-              ) !== source.source[1]
-            )
-              throw blockFault("foreign transaction preimage source mismatch");
-            preDecodedNormalTx = { ...decoded, consensusValidated: true };
-            inputOutRefs = resolvableOutRefsFromBody(decoded.nativeTx.body);
-          } else {
-            // The order authenticates the forced envelope; inner fields remain
-            // opaque so malformed items replay to their committed rejection,
-            // while a non-envelope preimage fails immediately as a block fault.
-            const forced =
-              decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(cbor);
-            preDecodedForcedFee = forced.body.fee;
-            inputOutRefs = resolvableOutRefsFromBody(forced.body);
-          }
-          const sourceKind =
-            step.phase === "L2Transaction" ? "normal" : "forced";
+          // The order authenticates the forced envelope; inner fields remain
+          // opaque so malformed items replay to their committed rejection,
+          // while a non-envelope preimage fails immediately as a block fault.
+          const forced =
+            decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(cbor);
+          const inputOutRefs = resolvableOutRefsFromBody(forced.body);
           known = yield* readOutputs(ledger, inputOutRefs);
           const resolvedOutputs = new Map<string, Buffer>();
           for (const [outRef, output] of known)
             if (output !== undefined) resolvedOutputs.set(outRef, output);
-          const committed =
-            step.phase === "L2Transaction"
-              ? input.committedVerdicts
-              : undefined;
-          const scriptHook =
-            committed !== undefined
-              ? { committedScriptRun: committed.onScriptRun }
-              : step.phase === "L2Transaction" && parallelL2Scripts
-                ? {
-                    // Valid blocks require every L2Transaction to accept and its
-                    // ledger patch does not depend on script outputs; fork each
-                    // script onto the native UPLC pool and verify all outcomes
-                    // deterministically in (stepIndex, executionIndex) order.
-                    evaluateScriptRun: (
-                      run: Parameters<typeof scriptReplay.evaluate>[0],
-                    ) => scriptReplay.forkL2Script(source.source[0], run),
-                  }
-                : {
-                    evaluateScriptRun: scriptReplay.evaluate,
-                    bucketConcurrency: scriptReplay.concurrency,
-                  };
-          // Replay runs Phase A over every carried Flat script, then resolves
-          // execution sources against this event's pre-state in Phase B.
-          // Script bytes are authenticated by the canonical preimage and ledger;
-          // no separately published material participates in the verdict.
           const replay = yield* replayValidationVerdictEvent({
             canonicalTransactionCbor: cbor,
             ledgerWitnessEntries: [...resolvedOutputs].map(
@@ -357,13 +343,10 @@ export const replayBlockEvents = (
             minFeeB: input.minFeeB,
             blockSlot: input.blockSlot,
             l1SlotConfig: input.l1SlotConfig,
-            sourceKind,
-            ...(preDecodedNormalTx === undefined ? {} : { preDecodedNormalTx }),
-            ...scriptHook,
+            sourceKind: "forced",
+            evaluateScriptRun: scriptReplay.evaluate,
+            bucketConcurrency: scriptReplay.concurrency,
           }).pipe(
-            // What the event's bytes and ledger decide is a verdict or a typed
-            // failure; a throw past them is this process's own fault, held on
-            // the block for as long as it recurs.
             Effect.catchAllDefect((cause) =>
               Effect.die(
                 isReplayLocalFault(cause)
@@ -376,34 +359,12 @@ export const replayBlockEvents = (
               ),
             ),
           );
-          if (
-            step.phase === "L2Transaction" &&
-            replay.transactionId.toString("hex") !== source.source[0]
-          )
-            throw blockFault(
-              "foreign normal transaction source key differs from canonical transaction id",
-            );
-          if (step.phase === "L2Transaction" && replay.verdict !== "accepted")
-            throw blockFault(
-              "foreign normal transaction was rejected by replay",
-            );
-          committed?.onTransaction({
-            transactionId: replay.transactionId,
+          yield* input.verifyForcedSource({
+            source: source.source,
             canonicalTransactionCbor: cbor,
-            resolvedOutputs,
+            rejection: replay.rejection,
           });
-          if (step.phase === "ForcedTransaction")
-            yield* input.verifyForcedSource({
-              source: source.source,
-              canonicalTransactionCbor: cbor,
-              rejection: replay.rejection,
-            });
-          stepFee =
-            step.phase === "L2Transaction"
-              ? preDecodedNormalTx!.nativeTx.body.fee
-              : replay.verdict === "accepted"
-                ? preDecodedForcedFee!
-                : 0n;
+          stepFee = replay.verdict === "accepted" ? forced.body.fee : 0n;
           changes = [
             ...replay.statePatch.deletedOutRefs.map((outRef) => ({
               key: outRef,
@@ -450,7 +411,6 @@ export const replayBlockEvents = (
           throw blockFault(
             "foreign transition differs from deterministic replay",
           );
-        // The phase was read and encoded above: encoding it here is local.
         const expectedMapping = locally("event-to-step encoding", () =>
           encodeEventToStepValueCbor({
             step_index: BigInt(index),
@@ -462,7 +422,6 @@ export const replayBlockEvents = (
         input.onReplayedEvent?.({ mutations: next.applied, root });
         if (blockMutations !== undefined) blockMutations.push(...next.applied);
         mappings.delete(key);
-        if (input.committedVerdicts !== undefined) yield* yieldToEventLoop;
       }
       if (
         expectedSources.size !== 0 ||

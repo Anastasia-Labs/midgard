@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
+import { closeBlockReplayWorkerPool } from "@al-ft/midgard-fault-proofs/block-replay";
 import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   createEagerLandedTipDriver,
@@ -53,7 +54,11 @@ export type MgNodeRuntimeOptions = Readonly<{
   archive?: boolean;
   /** Block maturity duration in ms; event proof tables retain `>= 2 * blockMaturityMs`. */
   blockMaturityMs?: number;
-  http?: Readonly<{ host?: string; port: number }>;
+  http?: Readonly<{
+    host?: string;
+    port: number;
+    trustedProxyPeers?: readonly string[];
+  }>;
   p2p?: Readonly<{
     deploymentFingerprint: string;
     listenMultiaddrs: readonly string[];
@@ -67,6 +72,7 @@ export type MgNodeRuntimeOptions = Readonly<{
     endpoints: readonly SequencerEndpoint[];
     activeOperatorKey?: () => Promise<string | undefined>;
     forwardClientIp?: boolean;
+    localAddress?: string;
     fetch?: SubmitFetch;
   }>;
   /** Optional polling interval in ms (default: 0 = manual `sync()` / event-driven only). */
@@ -187,6 +193,7 @@ export const startMgNodeRuntime = async (
       endpoints: options.submit?.endpoints ?? [],
       activeOperatorKey: options.submit?.activeOperatorKey,
       forwardClientIp: options.submit?.forwardClientIp,
+      localAddress: options.submit?.localAddress,
       fetch: options.submit?.fetch,
     });
 
@@ -217,6 +224,7 @@ export const startMgNodeRuntime = async (
         l1SlotConfig: options.l1SlotConfig,
         protocolInfo: options.protocolInfo,
         submitRouter,
+        trustedProxyPeers: options.http.trustedProxyPeers,
         readiness: options.readiness,
       });
       httpAddress = await httpServer.listen(
@@ -279,9 +287,11 @@ export const startMgNodeRuntime = async (
         await softFeedSubscriber?.close();
         softOverlay?.clear();
         await httpServer?.close();
+        await submitRouter.close();
         await peerServer?.close();
         projection?.close();
         await ledger.close();
+        await closeBlockReplayWorkerPool();
       },
     });
   } catch (error) {

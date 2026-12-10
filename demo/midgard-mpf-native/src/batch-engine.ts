@@ -54,6 +54,13 @@ export type NativeMpfBatchApplyResult = {
   readonly nodes: ReadonlyMap<NodeHash, StoredNode>;
 };
 
+export type NativeMpfBatchApplyEventsResult = {
+  readonly root: NodeHash;
+  /** Post-event root after each event in `events`, in order. */
+  readonly roots: readonly NodeHash[];
+  readonly nodes: ReadonlyMap<NodeHash, StoredNode>;
+};
+
 export type NativeMpfBatchEngine = {
   /**
    * Applies `ops` in order on `baseRoot` inside the Rust `architecture-g-owner`
@@ -67,6 +74,18 @@ export type NativeMpfBatchEngine = {
       hashes: readonly NodeHash[],
     ) => Promise<(StoredNode | undefined)[]>,
   ) => Promise<NativeMpfBatchApplyResult>;
+  /**
+   * Applies a sequence of events in order on `baseRoot` in batched Rust
+   * `ApplyEvents` RPC(s), returning the final root, every intermediate
+   * post-event root in `roots`, and all newly created reachable `StoredNode`s.
+   */
+  readonly applyEvents: (
+    baseRoot: NodeHash,
+    events: readonly (readonly NativeMpfEventOp[])[],
+    readNodes: (
+      hashes: readonly NodeHash[],
+    ) => Promise<(StoredNode | undefined)[]>,
+  ) => Promise<NativeMpfBatchApplyEventsResult>;
   readonly close: () => Promise<void>;
 };
 
@@ -164,14 +183,25 @@ export const createNativeMpfBatchEngine = (
     return rpc;
   };
 
-  const applyOneChunk = async (
+  const applyEventsChunk = async (
     baseRoot: NodeHash,
-    ops: readonly NativeMpfEventOp[],
+    events: readonly (readonly NativeMpfEventOp[])[],
     readNodes: (
       hashes: readonly NodeHash[],
     ) => Promise<(StoredNode | undefined)[]>,
-  ): Promise<NativeMpfBatchApplyResult> => {
-    if (ops.length === 0) return { root: baseRoot, nodes: new Map() };
+  ): Promise<NativeMpfBatchApplyEventsResult> => {
+    if (events.length === 0) {
+      return { root: baseRoot, roots: [], nodes: new Map() };
+    }
+    let totalOps = 0;
+    for (const event of events) totalOps += event.length;
+    if (totalOps === 0) {
+      return {
+        root: baseRoot,
+        roots: events.map(() => baseRoot),
+        nodes: new Map(),
+      };
+    }
     const child = await ensureChild(baseRoot);
     const forked = await child.request(
       NativeMpfRpcKind.Fork,
@@ -190,7 +220,7 @@ export const createNativeMpfBatchEngine = (
     try {
       const applyRequest = encodeNativeMpfEventLog(
         baseRoot,
-        [ops],
+        events,
         generationId,
       );
       let appliedPayload: Buffer | undefined;
@@ -233,13 +263,20 @@ export const createNativeMpfBatchEngine = (
       }
 
       if (
-        appliedPayload.length !== 84 + HASH_BYTES + 16 ||
+        appliedPayload.length !== 84 + events.length * HASH_BYTES + 16 ||
         !timingSafeEqual(appliedPayload.subarray(0, 16), generationId) ||
-        appliedPayload.readUInt32LE(80) !== 1
+        appliedPayload.readUInt32LE(80) !== events.length
       ) {
         throw new Error("Native MPF Applied payload is invalid");
       }
       const candidateRoot = appliedPayload.subarray(16, 48).toString("hex");
+      const roots: NodeHash[] = new Array(events.length);
+      for (let index = 0; index < events.length; index += 1) {
+        const start = 84 + index * HASH_BYTES;
+        roots[index] = appliedPayload
+          .subarray(start, start + HASH_BYTES)
+          .toString("hex");
+      }
 
       const { frame: endFrame, bytes: recordBytes } = await child.promotion(
         generationId,
@@ -264,7 +301,7 @@ export const createNativeMpfBatchEngine = (
       }
       currentRoot = candidateRoot;
       completed = true;
-      return { root: candidateRoot, nodes };
+      return { root: candidateRoot, roots, nodes };
     } catch (error) {
       if (!completed && !child.isClosed) {
         await child
@@ -279,35 +316,107 @@ export const createNativeMpfBatchEngine = (
     }
   };
 
+  const makeMergedNodeReader =
+    (
+      mergedNodes: ReadonlyMap<NodeHash, StoredNode>,
+      readNodes: (
+        hashes: readonly NodeHash[],
+      ) => Promise<(StoredNode | undefined)[]>,
+    ) =>
+    async (
+      hashes: readonly NodeHash[],
+    ): Promise<(StoredNode | undefined)[]> => {
+      const out = hashes.map((hash) => mergedNodes.get(hash));
+      const missing = hashes.filter((_, index) => out[index] === undefined);
+      if (missing.length === 0) return out;
+      const fetched = await readNodes(missing);
+      let cursor = 0;
+      return out.map((node) => node ?? fetched[cursor++]);
+    };
+
+  const applyFlatOps = async (
+    baseRoot: NodeHash,
+    ops: readonly NativeMpfEventOp[],
+    readNodes: (
+      hashes: readonly NodeHash[],
+    ) => Promise<(StoredNode | undefined)[]>,
+  ): Promise<NativeMpfBatchApplyResult> => {
+    const maxOps = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
+    if (ops.length <= maxOps) {
+      const result = await applyEventsChunk(baseRoot, [ops], readNodes);
+      return { root: result.root, nodes: result.nodes };
+    }
+    const mergedNodes = new Map<NodeHash, StoredNode>();
+    let root = baseRoot;
+    const readWithMerged = makeMergedNodeReader(mergedNodes, readNodes);
+    for (let start = 0; start < ops.length; start += maxOps) {
+      const chunk = await applyEventsChunk(
+        root,
+        [ops.slice(start, start + maxOps)],
+        readWithMerged,
+      );
+      root = chunk.root;
+      for (const [hash, node] of chunk.nodes) mergedNodes.set(hash, node);
+    }
+    return { root, nodes: mergedNodes };
+  };
+
   return {
     apply: (baseRoot, ops, readNodes) =>
+      exclusive(() => applyFlatOps(baseRoot, ops, readNodes)),
+
+    applyEvents: (baseRoot, events, readNodes) =>
       exclusive(async () => {
+        if (events.length === 0) {
+          return { root: baseRoot, roots: [], nodes: new Map() };
+        }
+        const maxEvents = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents;
         const maxOps = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
-        if (ops.length <= maxOps) {
-          return await applyOneChunk(baseRoot, ops, readNodes);
+        let totalOps = 0;
+        for (const event of events) totalOps += event.length;
+        if (events.length <= maxEvents && totalOps <= maxOps) {
+          return await applyEventsChunk(baseRoot, events, readNodes);
         }
         const mergedNodes = new Map<NodeHash, StoredNode>();
+        const allRoots: NodeHash[] = [];
         let root = baseRoot;
-        const readWithMerged = async (
-          hashes: readonly NodeHash[],
-        ): Promise<(StoredNode | undefined)[]> => {
-          const out = hashes.map((hash) => mergedNodes.get(hash));
-          const missing = hashes.filter((_, index) => out[index] === undefined);
-          if (missing.length === 0) return out;
-          const fetched = await readNodes(missing);
-          let cursor = 0;
-          return out.map((node) => node ?? fetched[cursor++]);
-        };
-        for (let start = 0; start < ops.length; start += maxOps) {
-          const chunk = await applyOneChunk(
+        const readWithMerged = makeMergedNodeReader(mergedNodes, readNodes);
+        let chunkEvents: (readonly NativeMpfEventOp[])[] = [];
+        let chunkOps = 0;
+        const flush = async () => {
+          if (chunkEvents.length === 0) return;
+          const chunk = await applyEventsChunk(
             root,
-            ops.slice(start, start + maxOps),
+            chunkEvents,
             readWithMerged,
           );
           root = chunk.root;
+          allRoots.push(...chunk.roots);
           for (const [hash, node] of chunk.nodes) mergedNodes.set(hash, node);
+          chunkEvents = [];
+          chunkOps = 0;
+        };
+        for (const event of events) {
+          if (event.length > maxOps) {
+            await flush();
+            const applied = await applyFlatOps(root, event, readWithMerged);
+            root = applied.root;
+            allRoots.push(root);
+            for (const [hash, node] of applied.nodes)
+              mergedNodes.set(hash, node);
+            continue;
+          }
+          if (
+            chunkEvents.length >= maxEvents ||
+            chunkOps + event.length > maxOps
+          ) {
+            await flush();
+          }
+          chunkEvents.push(event);
+          chunkOps += event.length;
         }
-        return { root, nodes: mergedNodes };
+        await flush();
+        return { root, roots: allRoots, nodes: mergedNodes };
       }),
 
     close: () =>

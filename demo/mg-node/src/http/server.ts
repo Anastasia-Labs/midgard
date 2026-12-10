@@ -15,7 +15,6 @@ import {
   MIDGARD_PROTOCOL_INFO_API_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
 
@@ -23,12 +22,16 @@ import {
   emptyL1EventsReader,
   type L1EventsReader,
 } from "../projection/l1-events.js";
-import type { MgNodeProjectionStore } from "../projection/store.js";
+import type {
+  HistoricalLedgerStore,
+  MgNodeProjectionReadView,
+} from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   type MultiOperatorSubmitRouter,
   V1_SUBMISSION_MEDIA_TYPE,
 } from "../submit/router.js";
+import { resolveMgNodeClientIp } from "./client-ip.js";
 import {
   createLocalTxEvaluator,
   MAX_EVALUATE_JSON_BODY_BYTES,
@@ -82,13 +85,15 @@ export type MgNodeReadinessCheck = () => Promise<
 >;
 
 export type MgNodeHttpServerOptions = Readonly<{
-  projection: MgNodeProjectionStore;
+  projection: MgNodeProjectionReadView;
   softOverlay?: MgNodeSoftOverlay;
-  ledgerStore?: LedgerStore;
+  ledgerStore?: HistoricalLedgerStore;
   l1Events?: L1EventsReader;
   l1SlotConfig: L1SlotConfig;
   protocolInfo: MgNodeProtocolInfoConfig;
   submitRouter: MultiOperatorSubmitRouter;
+  /** Optional reverse-proxy IP/CIDR allowlist for X-Forwarded-For / X-Real-IP / X-Midgard-Client-IP. */
+  trustedProxyPeers?: readonly string[];
   readiness?: MgNodeReadinessCheck;
   maxEvaluateConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
@@ -219,6 +224,7 @@ export const createMgNodeHttpServer = (
 ): MgNodeHttpServer => {
   const { projection, softOverlay, ledgerStore, protocolInfo, submitRouter } =
     options;
+  const trustedProxyPeers = options.trustedProxyPeers ?? [];
   const l1Events = options.l1Events ?? emptyL1EventsReader;
   const evaluator = createLocalTxEvaluator({
     projection,
@@ -249,6 +255,7 @@ export const createMgNodeHttpServer = (
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> => {
+    const remoteAddress = req.socket.remoteAddress;
     const method = (req.method ?? "GET").toUpperCase();
     let url: URL;
     try {
@@ -378,7 +385,11 @@ export const createMgNodeHttpServer = (
       const forwarded = await submitRouter.forward({
         body,
         contentType: V1_SUBMISSION_MEDIA_TYPE,
-        clientIp: req.socket.remoteAddress,
+        clientIp: resolveMgNodeClientIp({
+          remoteAddress,
+          headers: req.headers,
+          trustedProxyPeers,
+        }),
       });
       sendRaw(
         res,

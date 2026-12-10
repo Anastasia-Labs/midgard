@@ -54,11 +54,33 @@ address, so only processes that can enter its directory reach it.
 
 Over TCP, `HTTP_TRUSTED_PROXY_PEERS` (empty by default) lists up to 64 IPv4 or
 IPv6 addresses or CIDR ranges, at least /8 for IPv4 and /24 for IPv6 and with
-no host bits set, such as a cloud load balancer's published ranges. Only a
-peer in one of them may provide `X-Midgard-Client-IP`, and it must replace the
-header with its own client address. The setting is refused together with
-`HTTP_SOCKET_PATH`. Other forwarded headers have no role in quotas. Direct
-requests use their actual TCP peer.
+no host bits set, such as a cloud load balancer's published ranges or a
+co-located `mg-node` RPC frontend. Only a peer in one of them may provide
+`X-Midgard-Client-IP`, and it must replace the header with its own client
+address. The setting is refused together with `HTTP_SOCKET_PATH`. Other
+forwarded headers have no role in quotas. Direct requests use their actual TCP
+peer.
+
+When `HTTP_TRUSTED_PROXY_PEERS` includes a loopback address (`127.0.0.0/8` or
+`::1`), local `GET /healthz`, `GET /readyz`, and `GET /pipeline-status` probes
+that omit `X-Midgard-Client-IP` fall back to the loopback socket peer so local
+liveness/readiness monitors keep working; malformed headers and all other routes
+(including `POST /submit` and `GET /protocol-info`) remain fail-closed.
+
+When fronting `mg-sequencer` with `mg-node` (`demo/mg-node`), pair them so
+users are not collapsed into one proxy IP rate bucket:
+
+1. Start `mg-node` with `--forward-client-ip` (and on Linux optionally
+   `--submit-local-address 127.0.0.2` when co-located on loopback so direct
+   `127.0.0.1` clients stay untrusted).
+2. Add the `mg-node` egress IP/CIDR (e.g. `127.0.0.2` or private subnet) to
+   `mg-sequencer`'s `HTTP_TRUSTED_PROXY_PEERS`.
+3. If `mg-node` itself sits behind a TLS reverse proxy (Nginx, Envoy,
+   Cloudflare), pass `--trusted-proxy-peers <cidrs>` (or set
+   `MG_NODE_TRUSTED_PROXY_PEERS`) on `mg-node` so it resolves client IPs
+   right-to-left from `X-Forwarded-For` / `X-Real-IP` / `X-Midgard-Client-IP`
+   before forwarding `X-Midgard-Client-IP` upstream. Untrusted callers cannot
+   spoof these headers.
 
 ## Installed actions
 

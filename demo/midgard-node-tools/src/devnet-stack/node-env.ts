@@ -55,6 +55,15 @@ export const DEPLOYMENT_PARAMETERS = {
 
 export const DA_THRESHOLD = 2;
 
+/**
+ * Dedicated loopback address `mg-node` binds when forwarding `POST /submit` to
+ * `mg-sequencer` in `devnet-stack`. Using `127.0.0.2` on Linux isolates
+ * proxied traffic from direct `127.0.0.1` probes and CLI submissions while
+ * letting `mg-sequencer` apply per-client IP quotas via `X-Midgard-Client-IP`.
+ */
+export const DEVNET_MG_NODE_PROXY_IP =
+  process.platform === "linux" ? "127.0.0.2" : "127.0.0.1";
+
 export type Artifacts = {
   readonly nativeOwnerBinary: string;
   readonly nativeOwnerSha256: string;
@@ -198,6 +207,9 @@ export const nodeEnvironment = (input: {
     // would refuse those reads and, with them, the journey's own.
     HTTP_RATE_LIMIT_READ: "1000,1000,1000,1000",
     HTTP_RATE_LIMIT_HEALTH: "1000,1000",
+    ...(role === "listen"
+      ? { HTTP_TRUSTED_PROXY_PEERS: DEVNET_MG_NODE_PROXY_IP }
+      : {}),
     ...(oneShot === undefined
       ? {}
       : {
