@@ -1,3 +1,5 @@
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
+
 import { USER_ROLES, type UserRole } from "./identities.js";
 
 export const ADA = 1_000_000n;
@@ -133,10 +135,52 @@ export const drainResidue = (status: Json): string[] => {
 /** No local work and no settlement job left: see drainResidue. */
 export const drained = (status: Json) => drainResidue(status).length === 0;
 
+/** Projects an L1 asset map into Midgard's domain-separated L2 bridged namespace. */
+export const bridgeL1ValueToL2 = (value: Value): Value => {
+  const bridged: Value = {};
+  for (const [unit, amount] of Object.entries(value)) {
+    const key =
+      unit === "lovelace" || unit.length < 56
+        ? unit
+        : `${deriveBridgedL1PolicyId(unit.slice(0, 56))}${unit.slice(56)}`;
+    bridged[key] = (bridged[key] ?? 0n) + amount;
+  }
+  return Object.fromEntries(
+    Object.entries(bridged).filter(([, amount]) => amount !== 0n),
+  );
+};
+
+/** Maps bridged L2 test-asset units back to their L1 payout policy IDs. */
+export const unbridgeL2ValueToL1 = (
+  l2Assets: Value,
+  assets: readonly { readonly policyId: string }[],
+): Value => {
+  const l1ByBridgedPolicy = new Map(
+    assets.map((asset) => [
+      deriveBridgedL1PolicyId(asset.policyId),
+      asset.policyId,
+    ]),
+  );
+  const out: Value = {};
+  for (const [unit, amount] of Object.entries(l2Assets)) {
+    const l1Policy =
+      unit === "lovelace" || unit.length < 56
+        ? undefined
+        : l1ByBridgedPolicy.get(unit.slice(0, 56));
+    const key = l1Policy === undefined ? unit : `${l1Policy}${unit.slice(56)}`;
+    out[key] = (out[key] ?? 0n) + amount;
+  }
+  return Object.fromEntries(
+    Object.entries(out).filter(([, amount]) => amount !== 0n),
+  );
+};
+
 /**
- * Each user's L2 holdings implied by the journaled activity. Native assets
- * are exact; lovelace is exact up to the fees the user paid as a sender,
- * bounded per transfer.
+ * Each user's L2 holdings implied by the journaled activity. Deposits record
+ * L1 units and are projected into Midgard's bridged L2 policy namespace;
+ * transfers and withdrawals already record L2 units. Native assets are exact;
+ * lovelace is exact up to the fees the user paid as a sender, bounded per
+ * transfer.
  */
 export const expectedHoldings = (
   deposits: readonly DepositRecord[],
@@ -153,7 +197,7 @@ export const expectedHoldings = (
   for (const deposit of deposits)
     holdings[deposit.user] = addValues(
       holdings[deposit.user],
-      toValue(deposit.value),
+      bridgeL1ValueToL2(toValue(deposit.value)),
     );
   for (const transfer of transfers) {
     holdings[transfer.from] = addValues(

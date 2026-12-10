@@ -22,9 +22,10 @@ export const runScenario = async (
   options: { idleMs: number },
 ) => {
   const v = journey.value.bind(journey);
+  const lv = journey.l2Value.bind(journey);
   const holding = (label: string) => (utxos: readonly L2Utxo[]) =>
     byLovelace(
-      utxos.filter((utxo) => (utxo.value[journey.unit(label)] ?? 0n) > 0n),
+      utxos.filter((utxo) => (utxo.value[journey.l2Unit(label)] ?? 0n) > 0n),
     )[0]?.outRef;
   const adaOnly = (utxos: readonly L2Utxo[]) =>
     byLovelace(utxos.filter((utxo) => Object.keys(utxo.value).length === 1))[0]
@@ -54,9 +55,9 @@ export const runScenario = async (
   });
   await journey.phase("transfers-concurrent", async () => {
     const sent = await Promise.all([
-      journey.transfer("T1", "userA", "userB", v(100n, { tALPHA: 1_000n })),
-      journey.transfer("T2", "userB", "userC", v(50n, { tGAMMA: 500n })),
-      journey.transfer("T3", "userC", "userA", v(30n)),
+      journey.transfer("T1", "userA", "userB", lv(100n, { tALPHA: 1_000n })),
+      journey.transfer("T2", "userB", "userC", lv(50n, { tGAMMA: 500n })),
+      journey.transfer("T3", "userC", "userA", lv(30n)),
     ]);
     for (const transfer of sent)
       await journey.waitTransfer(transfer, "committed");
@@ -64,9 +65,9 @@ export const runScenario = async (
   await journey.phase("transfers-sequential", async () => {
     // Each spends what the one before produced, as soon as it is accepted.
     const chain: [string, UserRole, UserRole, Value][] = [
-      ["T4", "userA", "userC", v(20n, { tBETA: 300n })],
-      ["T5", "userC", "userB", v(10n, { tBETA: 100n })],
-      ["T6", "userB", "userA", v(5n, { tGAMMA: 50n })],
+      ["T4", "userA", "userC", lv(20n, { tBETA: 300n })],
+      ["T5", "userC", "userB", lv(10n, { tBETA: 100n })],
+      ["T6", "userB", "userA", lv(5n, { tGAMMA: 50n })],
     ];
     for (const [id, from, to, amount] of chain) {
       const transfer = await journey.transfer(id, from, to, amount);
@@ -99,7 +100,7 @@ export const runScenario = async (
   await journey.phase("activity-after-withdrawals", async () => {
     await journey.withdraw("W4", "userA", 2, largest);
     await journey.deposit("B3", "userB", v(250n, { tBETA: 1_000n }));
-    const transfer = await journey.transfer("T7", "userC", "userB", v(5n));
+    const transfer = await journey.transfer("T7", "userC", "userB", lv(5n));
     await journey.waitTransfer(transfer, "committed");
   });
   await journey.phase("final-drain", async () => {

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { walletFromSeed } from "@lucid-evolution/lucid";
 import { sleep } from "mg-sequencer/sleep";
 
@@ -39,6 +40,7 @@ import {
   type Json,
   sameValue,
   toValue,
+  unbridgeL2ValueToL1,
   type Value,
 } from "./journey-values.js";
 import { servicePorts } from "./layout.js";
@@ -138,6 +140,12 @@ export class JourneyRuntime {
     return `${asset.policyId}${asset.assetNameHex}`;
   }
 
+  l2Unit(label: string) {
+    const asset = this.assets.find((candidate) => candidate.label === label);
+    if (asset === undefined) throw new Error(`unknown test asset ${label}`);
+    return `${deriveBridgedL1PolicyId(asset.policyId)}${asset.assetNameHex}`;
+  }
+
   value(ada: bigint, tokens: Record<string, bigint> = {}): Value {
     return addValues(
       { lovelace: ada * ADA },
@@ -148,6 +156,23 @@ export class JourneyRuntime {
         ]),
       ),
     );
+  }
+
+  l2Value(ada: bigint, tokens: Record<string, bigint> = {}): Value {
+    return addValues(
+      { lovelace: ada * ADA },
+      Object.fromEntries(
+        Object.entries(tokens).map(([label, amount]) => [
+          this.l2Unit(label),
+          amount,
+        ]),
+      ),
+    );
+  }
+
+  /** Maps any bridged L2 test-asset units back to their L1 payout policy IDs. */
+  l1PayoutValue(l2Assets: Value): Value {
+    return unbridgeL2ValueToL1(l2Assets, this.assets);
   }
 
   /** Identifies this run's CLI attempts among every process on the machine. */

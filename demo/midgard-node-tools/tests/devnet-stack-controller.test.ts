@@ -12,6 +12,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { needsFreshAuthPolicy } from "../src/devnet-stack/deploy.js";
@@ -301,8 +302,8 @@ describe("sweepOrphans", () => {
 
 describe("journey accounting", () => {
   const unit = `${"ab".repeat(28)}74414c504841`;
+  const bridged = `${deriveBridgedL1PolicyId("ab".repeat(28))}74414c504841`;
   const ada = (n: bigint) => (n * 1_000_000n).toString();
-
   it("derives exact token holdings and a bounded lovelace window", () => {
     const deposits: DepositRecord[] = [
       {
@@ -322,7 +323,7 @@ describe("journey accounting", () => {
       {
         from: "userA",
         to: "userB",
-        value: { lovelace: ada(5n), [unit]: "20" },
+        value: { lovelace: ada(5n), [bridged]: "20" },
         txId: "t1",
         selectedInputs: [],
       },
@@ -334,7 +335,7 @@ describe("journey accounting", () => {
         l1Address: "addr",
         txHash: "w1",
         withdrawalEventId: "we1",
-        l2Value: { lovelace: ada(5n), [unit]: "20" },
+        l2Value: { lovelace: ada(5n), [bridged]: "20" },
       },
     ];
     const { holdings, feeBound } = expectedHoldings(
@@ -343,7 +344,7 @@ describe("journey accounting", () => {
       withdrawals,
     );
     expect(
-      sameValue(holdings.userA, { lovelace: 95_000_000n, [unit]: 30n }),
+      sameValue(holdings.userA, { lovelace: 95_000_000n, [bridged]: 30n }),
     ).toBe(true);
     expect(sameValue(holdings.userB, { lovelace: 10_000_000n })).toBe(true);
     expect(holdings.userC).toEqual({});

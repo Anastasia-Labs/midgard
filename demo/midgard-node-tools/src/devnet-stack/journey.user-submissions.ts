@@ -141,8 +141,11 @@ export class JourneyUserSubmissions extends JourneyRuntime {
           this.readUrl,
         );
         if (status !== 200) return undefined;
-        return (body.status === "projected" || body.status === "consumed") &&
-          typeof body.projectedHeaderHash === "string"
+        // Once absorbed into L1 reserve and past mg-node's retention window,
+        // `status` stays "consumed" while `projectedHeaderHash` becomes null.
+        return body.status === "consumed" ||
+          (body.status === "projected" &&
+            typeof body.projectedHeaderHash === "string")
           ? body
           : undefined;
       },

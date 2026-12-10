@@ -110,7 +110,8 @@ export class Journey extends JourneyUserSubmissions {
       this.journal.set(key, intent);
     } else this.requireSameIntent(`withdrawal ${id}`, intent, { user });
     const submissionId = intent.submissionId ?? this.submissionId(id);
-    const l2Value = intent.l2Value ?? (await this.l2Value(user, intent));
+    const l2Value =
+      intent.l2Value ?? (await this.readWithdrawalL2Value(user, intent));
     const { result, transcript } = await this.submit(
       `withdrawal ${id}`,
       submissionId,
@@ -159,7 +160,10 @@ export class Journey extends JourneyUserSubmissions {
    * The value of an intent's output journaled before intents recorded it.
    * The output stays in the ledger view until its withdrawal is projected.
    */
-  private async l2Value(user: UserRole, intent: WithdrawalIntent) {
+  private async readWithdrawalL2Value(
+    user: UserRole,
+    intent: WithdrawalIntent,
+  ) {
     const selected = (await this.l2Utxos(user)).find(
       (utxo) => utxo.outRef === intent.l2OutRef,
     );
@@ -241,9 +245,9 @@ export class Journey extends JourneyUserSubmissions {
     );
     // Kupo may still be catching up with the concluding transaction, so less
     // than expected is "not yet"; more than expected is wrong at once.
-    const expected = toValue(record.l2Value);
+    const expected = this.l1PayoutValue(toValue(record.l2Value));
     const mismatch = (received: Value) =>
-      `withdrawal ${record.withdrawalEventId} paid ${JSON.stringify(jsonValue(received))} to ${record.l1Address}, expected exactly ${JSON.stringify(record.l2Value)}`;
+      `withdrawal ${record.withdrawalEventId} paid ${JSON.stringify(jsonValue(received))} to ${record.l1Address}, expected exactly ${JSON.stringify(jsonValue(expected))}`;
     let received: Value = {};
     try {
       await this.until(

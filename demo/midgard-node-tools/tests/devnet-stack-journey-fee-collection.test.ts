@@ -1,3 +1,4 @@
+import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -6,10 +7,14 @@ import {
 } from "../src/devnet-stack/identities.js";
 import {
   FatalJourneyError,
+  Journey,
   runOperatorL2FeeCollection,
 } from "../src/devnet-stack/journey.js";
 import { makeLayout, type RunEnv } from "../src/devnet-stack/layout.js";
-import { nodeEnvironment } from "../src/devnet-stack/node-env.js";
+import {
+  type HubOracleOneShot,
+  nodeEnvironment,
+} from "../src/devnet-stack/node-env.js";
 import { FLOAT_TARGET_LOVELACE } from "../src/devnet-stack/reserve-float.js";
 import {
   exited,
@@ -427,5 +432,48 @@ describe("devnet-stack operator L2 fee collection phase", () => {
       expect(env.MIN_FEE_A).toBe("10");
       expect(env.MIN_FEE_B).toBe("10");
     }
+  });
+
+  it("unbridges L2 native tokens in waitPaidOut and accepts retention-pruned consumed deposits in waitCredited", async () => {
+    const context = fakeContext();
+    const bridgedUnit = `${deriveBridgedL1PolicyId(TOKEN_POLICY)}${TOKEN_NAME}`;
+    const responses = [
+      json(200, { status: "settled" }),
+      kupoReserve(9_000_000n, 500n),
+      json(200, { status: "consumed", projectedHeaderHash: null }),
+    ];
+    const journey = new Journey(
+      context,
+      {} as HubOracleOneShot,
+      [
+        {
+          label: "tALPHA",
+          policyId: TOKEN_POLICY,
+          assetNameHex: TOKEN_NAME,
+        },
+      ],
+      {
+        sleep: async () => {},
+        pollMs: 0,
+        log: () => {},
+        fetch: (async () => responses.shift()!) as unknown as typeof fetch,
+      },
+    );
+    await journey.waitPaidOut({
+      user: "userA",
+      l2OutRef: "aa#0",
+      l1Address: "addr_test1",
+      txHash: "w1",
+      withdrawalEventId: "we1",
+      l2Value: { lovelace: "9000000", [bridgedUnit]: "500" },
+    });
+    await expect(
+      journey.waitCredited({
+        user: "userA",
+        value: { lovelace: "9000000" },
+        txHash: "d1",
+        eventId: "e1",
+      }),
+    ).resolves.toMatchObject({ status: "consumed", projectedHeaderHash: null });
   });
 });
