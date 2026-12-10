@@ -184,6 +184,18 @@
       "import": "./dist/da-stream-codec.js",
       "require": "./dist/da-stream-codec.cjs"
     },
+    "./da-blob": {
+      "midgard-source": "./src/da-blob.ts",
+      "types": "./dist/da-blob.d.ts",
+      "import": "./dist/da-blob.js",
+      "require": "./dist/da-blob.cjs"
+    },
+    "./da-messages": {
+      "midgard-source": "./src/da-messages.ts",
+      "types": "./dist/da-messages.d.ts",
+      "import": "./dist/da-messages.js",
+      "require": "./dist/da-messages.cjs"
+    },
     "./soft-feed": {
       "midgard-source": "./src/soft-feed.ts",
       "types": "./dist/soft-feed.d.ts",
@@ -645,6 +657,26 @@
           "default": "./dist/da-stream-codec.cjs"
         }
       },
+      "./da-blob": {
+        "import": {
+          "types": "./dist/da-blob.d.ts",
+          "default": "./dist/da-blob.js"
+        },
+        "require": {
+          "types": "./dist/da-blob.d.cts",
+          "default": "./dist/da-blob.cjs"
+        }
+      },
+      "./da-messages": {
+        "import": {
+          "types": "./dist/da-messages.d.ts",
+          "default": "./dist/da-messages.js"
+        },
+        "require": {
+          "types": "./dist/da-messages.d.cts",
+          "default": "./dist/da-messages.cjs"
+        }
+      },
       "./soft-feed": {
         "import": {
           "types": "./dist/soft-feed.d.ts",
@@ -1102,6 +1134,8 @@
             "src/da-request-deadline.ts",
             "src/da-transport.ts",
             "src/da-stream-codec.ts",
+            "src/da-blob.ts",
+            "src/da-messages.ts",
             "src/soft-feed.ts",
             "src/codec/index.ts",
             "src/codec/address.ts",
