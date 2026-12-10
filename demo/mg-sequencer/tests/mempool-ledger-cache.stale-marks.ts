@@ -167,7 +167,7 @@ describe("mempool ledger cache stale marks", () => {
         expect((yield* Effect.either(readAt(service, [spent])))._tag).toBe(
           "Left",
         );
-        expect(yield* view).toStrictEqual([undefined, false]);
+        expect(yield* view).toStrictEqual(["reloading", false]);
         expect((yield* readAt(service, [spent])).size).toBe(0);
         expect(reads.asked).toStrictEqual([[hex(spent)]]);
 
@@ -177,7 +177,7 @@ describe("mempool ledger cache stale marks", () => {
         expect((yield* Effect.either(readAt(service, [added])))._tag).toBe(
           "Left",
         );
-        expect(yield* view).toStrictEqual([undefined, undefined]);
+        expect(yield* view).toStrictEqual(["reloading", "reloading"]);
         expect([...(yield* readAt(service, [spent, added])).keys()]).toEqual([
           hex(added),
         ]);
@@ -186,7 +186,7 @@ describe("mempool ledger cache stale marks", () => {
     );
   });
 
-  it("the spendable view cannot tell at a marked key or one being read again, or anywhere while every key is marked or being loaded again", async () => {
+  it("the spendable view answers reloading at stale keys, absent keys during canonical recovery, and everywhere during a full reload", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
@@ -222,27 +222,46 @@ describe("mempool ledger cache stale marks", () => {
           holds(hex(held)),
           holds(hex(absent)),
         ]);
+        // Cold cache before first load answers `undefined`.
         expect(yield* view).toStrictEqual([undefined, undefined, undefined]);
         yield* readAt(service, []);
         expect(yield* view).toStrictEqual([true, true, false]);
 
         rows = [row(held, output)];
         yield* markMempoolLedgerStale(globals, [hex(spent)]);
-        expect(yield* view).toStrictEqual([undefined, true, false]);
+        expect(yield* view).toStrictEqual(["reloading", true, false]);
 
         const reading = yield* Effect.fork(readAt(service, []));
         yield* Deferred.await(entered);
-        expect(yield* view).toStrictEqual([undefined, true, false]);
+        expect(yield* view).toStrictEqual(["reloading", true, false]);
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(reading);
         expect(yield* view).toStrictEqual([false, true, false]);
 
+        // During canonical recovery (not a full reload), known-present keys
+        // remain `true` while absent or stale keys answer `"reloading"`.
+        const recovery = yield* service.retireCanonicalEpoch;
+        expect(yield* view).toStrictEqual(["reloading", true, "reloading"]);
+        yield* recovery.runRecovery(Effect.void, Effect.void, () => ({
+          keys: new Set(),
+          spendable: new Map(),
+        }));
+        expect(yield* view).toStrictEqual([false, true, false]);
+
         yield* markMempoolLedgerStale(globals, "all");
-        expect(yield* view).toStrictEqual([undefined, undefined, undefined]);
+        expect(yield* view).toStrictEqual([
+          "reloading",
+          "reloading",
+          "reloading",
+        ]);
         holdLoad = true;
         const loading = yield* Effect.fork(readAt(service, []));
         yield* Deferred.await(loadEntered);
-        expect(yield* view).toStrictEqual([undefined, undefined, undefined]);
+        expect(yield* view).toStrictEqual([
+          "reloading",
+          "reloading",
+          "reloading",
+        ]);
         yield* Deferred.succeed(loadRelease, undefined);
         yield* Fiber.join(loading);
         expect(yield* view).toStrictEqual([false, true, false]);

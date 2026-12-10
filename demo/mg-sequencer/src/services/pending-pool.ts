@@ -1,23 +1,24 @@
 /**
- * The pending pool: every transaction this node acknowledged and has not
- * judged yet, held in memory. `/submit` and peer gossip admit into it and
- * answer at once; the tx-queue processor takes batches from it oldest first,
- * validates them, and settles each tx once its verdict is stored (an
- * accepted tx as a `mempool` row, a rejected one as a `tx_rejections` row).
+ * In-memory pending pool of admitted, not-yet-judged transactions. `/submit`
+ * and peer gossip admit synchronously (all methods are synchronous on the
+ * single event loop, preventing check/claim/register interleaving); the
+ * tx-queue processor takes batches in strict admission order and settles each
+ * tx once written to `mempool` or `tx_rejections`.
  *
- * Nothing here is written to Postgres, so a tx that is acknowledged and not
- * yet judged when the process stops is lost, and its sender submits it
- * again: the 202 says the node took the tx, never that it stored it.
- *
- * Every method is synchronous. Effect fibers share one event loop, so the
- * duplicate check, the bounds, the input claims and the registration of one
- * admit cannot interleave with another caller's.
+ * Durability boundary (Design D9): HTTP 202 acknowledges admission into this
+ * bounded in-memory queue, NOT Postgres durability (durability starts at
+ * Phase B commit). Graceful stop rejects new submits (HTTP 503, `/readyz`
+ * reports `pending_pool_stopping`) and drains across validation loops for up
+ * to `PENDING_POOL_STOP_DRAIN_MS` (`DEFAULT_PENDING_POOL_MAX_TXS` is sized to
+ * drain in that window). On crash/OOM or drain timeout, unjudged txs are
+ * dropped, `/tx-status` returns `not_found`, and senders must resubmit.
  */
 import { Context, Data, Effect, Either, Layer } from "effect";
 
 import {
   type AdmissionInputClaimStats,
   type AdmissionInputSpentError,
+  type AdmissionLedgerViewReloadingError,
   makeAdmissionInputClaims,
   type SpendableView,
 } from "./admission-input-claims.js";
@@ -31,9 +32,10 @@ import {
 /** How long a stopping node keeps judging the txs its pool still holds. */
 export const PENDING_POOL_STOP_DRAIN_MS = 10_000;
 
-export type SubmitSource = "native" | "peer";
+/** Maximum number of lost tx IDs included in the shutdown error log sample. */
+export const PENDING_POOL_LOST_TX_LOG_SAMPLE_LIMIT = 50;
 
-/** Where a tx this node took stands: in the pool, or judged. */
+export type SubmitSource = "native" | "peer";
 export type AdmissionStatus = "queued" | "validating" | "accepted" | "rejected";
 
 /** The tx id is pending or recently judged with other witnesses. */
@@ -61,30 +63,26 @@ export class AdmissionStoppedError extends Data.TaggedError(
   readonly message: string;
 }> {}
 
-/** Why the pool refused a tx; it holds nothing for it. */
 export type AdmissionRefusal =
   | TxAdmissionConflictError
   | TxAdmissionBacklogFullError
   | AdmissionStoppedError
-  | AdmissionInputSpentError;
+  | AdmissionInputSpentError
+  | AdmissionLedgerViewReloadingError;
 
-/** A checked tx offered to the pool. */
 export type AdmissionRequest = {
   readonly txId: Buffer;
   readonly txIdHex: string;
   readonly txCbor: Buffer;
   readonly txFullHash: Buffer;
-  /** The outref items (hex) the tx spends and produces: its input claims. */
   readonly spentOutRefs: readonly string[];
   readonly producedOutRefs: readonly string[];
-  /** The tx's commit material (`encodeCommitMaterial`). */
+  /** Encoded commit material (`encodeCommitMaterial`). */
   readonly material: Buffer;
 };
 
-/** What the pool answers for a tx it took or already knows. */
 export type AdmissionAck = {
-  /** `new`: the tx entered the pool (202). `duplicate`: the same bytes are
-   * pending or were recently judged (200). */
+  /** `new` (202) or `duplicate` (200) for pending/recently judged same bytes. */
   readonly kind: "new" | "duplicate";
   readonly txIdHex: string;
   readonly status: AdmissionStatus;
@@ -94,13 +92,11 @@ export type AdmissionAck = {
 
 export type AdmissionResult = Either.Either<AdmissionAck, AdmissionRefusal>;
 
-/** A pending tx as the tx-queue processor takes it. */
 export type PendingTx = {
   readonly txId: Buffer;
   readonly txIdHex: string;
   readonly txFullHash: Buffer;
   readonly txCbor: Buffer;
-  /** The tx's commit material (`encodeCommitMaterial`). */
   readonly material: Buffer;
   readonly submitSource: SubmitSource;
   /** Admission order: a tx is taken before every tx admitted after it. */
@@ -108,55 +104,49 @@ export type PendingTx = {
   readonly admittedAtMs: number;
 };
 
+type InFlightBatch = {
+  remaining: number;
+  readonly maxSeq: number;
+};
+
 type Slot = PendingTx & {
   state: "queued" | "validating";
-  /** Times the tx-queue processor took the tx. */
   attempts: number;
-  /** A given-back tx is not taken again before this time. */
   retryAtMs: number;
+  batch: InFlightBatch | undefined;
 };
 
 export type PendingPoolSize = {
-  /** Txs in the pool, queued and validating. */
   readonly txs: number;
   readonly bytes: number;
-  /** Txs waiting to be taken. */
   readonly queued: number;
 };
 
 export type PendingPoolOptions = {
   readonly maxTxs: number;
   readonly maxBytes: number;
-  /** First delay before a given-back tx is taken again; it doubles with
-   * each attempt up to `retryMaxMs`. */
   readonly retryBaseMs: number;
   readonly retryMaxMs: number;
 };
 
 export type PendingPoolService = {
-  /**
-   * Admits checked txs under one submit source, in order; each gets its own
-   * answer. A tx id the pool holds, or judged recently, answers its
-   * duplicate ack, or a conflict when the bytes differ. Otherwise the tx
-   * must fit the source's share of both bounds, and takes its input claims:
-   * a `native` tx spending an input another pending tx claimed, or one that
-   * `spendable` says is not in the mempool ledger state and no pending tx
-   * produces, is refused. A `peer` tx is never refused for its inputs.
-   */
+  /** Admits checked txs in order under one submit source. `native` txs check
+   * input claims and `spendable`; `peer` txs are never refused for inputs. */
   readonly admit: (
     requests: readonly AdmissionRequest[],
     submitSource: SubmitSource,
     spendable: SpendableView,
   ) => readonly AdmissionResult[];
-  /**
-   * Takes up to `limit` queued txs, oldest first: given-back txs whose delay
-   * has passed, then the queue. Each stays in the pool, validating, until it
-   * is settled, forgotten or given back.
-   */
+  /** Takes up to `limit` queued txs in strict admission order (`returned`
+   * head prefix first, then `queue` only once `returned` is empty and no
+   * newer in-flight batch straddles an older returned slot). */
   readonly take: (limit: number, nowMs: number) => readonly PendingTx[];
-  /** Queues again the txs among `txs` that are still validating, after a
-   * delay that grows with each attempt. */
+  /** Returns validating txs to `returned` with exponential backoff from `nowMs`. */
   readonly giveBack: (txs: readonly PendingTx[], nowMs: number) => void;
+  /** Returns validating txs to `returned` with zero delay and without
+   * escalating retry backoff (expected epoch retirement, follower write hold,
+   * or shutdown interruption). */
+  readonly giveBackImmediate: (txs: readonly PendingTx[]) => void;
   /** Removes judged txs and remembers their verdict for duplicate answers. */
   readonly settle: (
     txs: readonly PendingTx[],
@@ -164,22 +154,17 @@ export type PendingPoolService = {
   ) => void;
   /** Removes txs without remembering them, so a later offer is taken. */
   readonly forget: (txs: readonly PendingTx[]) => void;
-  /** Where a tx this node took stands, while the pool or its memory of
-   * recent verdicts holds it. */
   readonly statusOf: (
     txId: Buffer,
   ) =>
     | { readonly status: AdmissionStatus; readonly firstSeenAt: Date }
     | undefined;
-  /** Whether the pool holds `txId` or judged it recently. */
   readonly knows: (txId: Buffer) => boolean;
   readonly size: () => PendingPoolSize;
-  /** Age of the oldest tx waiting to be taken; 0 when none waits. */
   readonly oldestQueuedAgeMs: (nowMs: number) => number;
   readonly claimStats: () => AdmissionInputClaimStats;
-  /** Refuses every later admit; the txs it holds stay takeable. */
   readonly stopAccepting: () => void;
-  /** The pool's txs, in admission order. */
+  readonly isAccepting: () => boolean;
   readonly held: () => readonly PendingTx[];
 };
 
@@ -207,6 +192,8 @@ export const makePendingPool = (
   let head = 0;
   /** Given-back slots, in admission order; all older than the queue's. */
   let returned: Slot[] = [];
+  /** Active validating batches (at most `VALIDATION_DRAIN_LOOPS`). */
+  const inFlightBatches = new Set<InFlightBatch>();
   let accepting = true;
   let nextSeq = 0;
   let bytes = 0;
@@ -250,8 +237,8 @@ export const makePendingPool = (
     unit: "rows" | "bytes",
     backlog: number,
     maxBacklog: number,
-  ): AdmissionResult => {
-    return Either.left(
+  ): AdmissionResult =>
+    Either.left(
       new TxAdmissionBacklogFullError({
         backlog,
         maxBacklog,
@@ -262,7 +249,6 @@ export const makePendingPool = (
             : "Submission admission backlog is full; retry later",
       }),
     );
-  };
 
   const admitOne = (
     request: AdmissionRequest,
@@ -295,13 +281,13 @@ export const makePendingPool = (
       txCbor: request.txCbor,
       material: request.material,
       submitSource,
-      seq: nextSeq,
+      seq: nextSeq++,
       admittedAtMs: nowMs,
       state: "queued",
       attempts: 0,
       retryAtMs: 0,
+      batch: undefined,
     };
-    nextSeq += 1;
     byId.set(slot.txIdHex, slot);
     queue.push(slot);
     bytes += size;
@@ -314,6 +300,30 @@ export const makePendingPool = (
     });
   };
 
+  const releaseFromBatch = (slot: Slot): void => {
+    const batch = slot.batch;
+    if (batch === undefined) return;
+    slot.batch = undefined;
+    batch.remaining -= 1;
+    if (batch.remaining === 0) inFlightBatches.delete(batch);
+  };
+
+  const markValidating = (taken: Slot[]): readonly PendingTx[] => {
+    if (taken.length === 0) return taken;
+    const batch: InFlightBatch = {
+      remaining: taken.length,
+      maxSeq: taken[taken.length - 1]!.seq,
+    };
+    inFlightBatches.add(batch);
+    for (const slot of taken) {
+      slot.state = "validating";
+      slot.attempts += 1;
+      slot.batch = batch;
+    }
+    validating += taken.length;
+    return taken;
+  };
+
   /** Removes the slots among `txs` the pool still holds as validating. */
   const remove = (txs: readonly PendingTx[]): readonly Slot[] => {
     const removed: Slot[] = [];
@@ -321,6 +331,7 @@ export const makePendingPool = (
       const slot = byId.get(tx.txIdHex);
       if (slot === undefined || slot !== tx || slot.state !== "validating")
         continue;
+      releaseFromBatch(slot);
       byId.delete(slot.txIdHex);
       bytes -= slot.txCbor.length + slot.material.length;
       validating -= 1;
@@ -328,6 +339,35 @@ export const makePendingPool = (
       removed.push(slot);
     }
     return removed;
+  };
+
+  const returnSlots = (
+    txs: readonly PendingTx[],
+    backoffFromMs: number | undefined,
+  ): void => {
+    let gaveBack = false;
+    for (const tx of txs) {
+      const slot = byId.get(tx.txIdHex);
+      if (slot === undefined || slot !== tx || slot.state !== "validating")
+        continue;
+      releaseFromBatch(slot);
+      slot.state = "queued";
+      if (backoffFromMs === undefined) {
+        slot.attempts -= 1;
+        slot.retryAtMs = 0;
+      } else {
+        slot.retryAtMs =
+          backoffFromMs +
+          Math.min(
+            options.retryMaxMs,
+            options.retryBaseMs * 2 ** Math.min(slot.attempts - 1, 30),
+          );
+      }
+      validating -= 1;
+      returned.push(slot);
+      gaveBack = true;
+    }
+    if (gaveBack) returned.sort((left, right) => left.seq - right.seq);
   };
 
   return {
@@ -338,14 +378,31 @@ export const makePendingPool = (
       );
     },
     take: (limit, nowMs) => {
+      if (limit <= 0) return [];
       const taken: Slot[] = [];
       if (returned.length > 0) {
-        const waiting: Slot[] = [];
-        for (const slot of returned) {
-          if (taken.length < limit && slot.retryAtMs <= nowMs) taken.push(slot);
-          else waiting.push(slot);
+        const oldestReturned = returned[0]!;
+        if (oldestReturned.retryAtMs > nowMs) return [];
+        // Wait for any newer in-flight batch from a retired/poisoned epoch to
+        // give back before resuming so newer queued txs never jump ahead of it.
+        for (const batch of inFlightBatches) {
+          if (batch.maxSeq > oldestReturned.seq) return [];
         }
-        returned = waiting;
+        let consumed = 0;
+        while (
+          consumed < returned.length &&
+          taken.length < limit &&
+          returned[consumed]!.retryAtMs <= nowMs
+        ) {
+          taken.push(returned[consumed]!);
+          consumed += 1;
+        }
+        // Never pull newer txs from `queue` while older txs remain in `returned`.
+        if (consumed < returned.length) {
+          returned = returned.slice(consumed);
+          return markValidating(taken);
+        }
+        returned = [];
       }
       while (taken.length < limit && head < queue.length) {
         taken.push(queue[head]!);
@@ -356,32 +413,10 @@ export const makePendingPool = (
         queue = queue.slice(head);
         head = 0;
       }
-      for (const slot of taken) {
-        slot.state = "validating";
-        slot.attempts += 1;
-      }
-      validating += taken.length;
-      return taken;
+      return markValidating(taken);
     },
-    giveBack: (txs, nowMs) => {
-      let gaveBack = false;
-      for (const tx of txs) {
-        const slot = byId.get(tx.txIdHex);
-        if (slot === undefined || slot !== tx || slot.state !== "validating")
-          continue;
-        slot.state = "queued";
-        slot.retryAtMs =
-          nowMs +
-          Math.min(
-            options.retryMaxMs,
-            options.retryBaseMs * 2 ** Math.min(slot.attempts - 1, 30),
-          );
-        validating -= 1;
-        returned.push(slot);
-        gaveBack = true;
-      }
-      if (gaveBack) returned.sort((left, right) => left.seq - right.seq);
-    },
+    giveBack: (txs, nowMs) => returnSlots(txs, nowMs),
+    giveBackImmediate: (txs) => returnSlots(txs, undefined),
     settle: (txs, status) => {
       for (const slot of remove(txs))
         recent.remember(slot.txId, {
@@ -396,10 +431,7 @@ export const makePendingPool = (
     statusOf: (txId) => {
       const slot = byId.get(txId.toString("hex"));
       if (slot !== undefined)
-        return {
-          status: slot.state,
-          firstSeenAt: new Date(slot.admittedAtMs),
-        };
+        return { status: slot.state, firstSeenAt: new Date(slot.admittedAtMs) };
       const judged = recent.get(txId);
       return judged === undefined
         ? undefined
@@ -407,11 +439,7 @@ export const makePendingPool = (
     },
     knows: (txId) =>
       byId.has(txId.toString("hex")) || recent.get(txId) !== undefined,
-    size: () => ({
-      txs: byId.size,
-      bytes,
-      queued: byId.size - validating,
-    }),
+    size: () => ({ txs: byId.size, bytes, queued: byId.size - validating }),
     oldestQueuedAgeMs: (nowMs) => {
       const oldest = returned[0] ?? queue[head];
       return oldest === undefined
@@ -422,16 +450,13 @@ export const makePendingPool = (
     stopAccepting: () => {
       accepting = false;
     },
+    isAccepting: () => accepting,
     held: () => [...byId.values()],
   };
 };
 
-/**
- * The node's pool, bounded by `PENDING_POOL_MAX_TXS` and
- * `PENDING_POOL_MAX_BYTES`.
- * When its scope closes it names every acknowledged tx it still holds: those
- * are lost with the process.
- */
+/** Bounded pool layer (`PENDING_POOL_MAX_TXS` / `PENDING_POOL_MAX_BYTES`);
+ * logs a bounded sample of any unjudged txs dropped when its scope closes. */
 export const PendingPoolLive = Layer.scoped(
   PendingPool,
   Effect.gen(function* () {
@@ -445,11 +470,22 @@ export const PendingPoolLive = Layer.scoped(
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         pool.stopAccepting();
-        const lost = pool.held().map((tx) => tx.txIdHex);
-        if (lost.length === 0) return;
+        const held = pool.held();
+        if (held.length === 0) return;
+        const lostBytes = pool.size().bytes;
+        const lostTxIds = held
+          .slice(0, PENDING_POOL_LOST_TX_LOG_SAMPLE_LIMIT)
+          .map((tx) => tx.txIdHex);
         yield* Effect.logError(
-          `The pending pool stopped holding ${lost.length.toString()} acknowledged txs that were not judged; their senders must submit them again.`,
-        ).pipe(Effect.annotateLogs({ lostTxIds: lost }));
+          `The pending pool stopped holding ${held.length.toString()} acknowledged txs (${lostBytes.toString()} bytes) that were not judged; their senders must submit them again.`,
+        ).pipe(
+          Effect.annotateLogs({
+            lostCount: held.length,
+            lostBytes,
+            lostTxIds,
+            lostTxIdsTruncated: held.length > lostTxIds.length,
+          }),
+        );
       }),
     );
     return pool;

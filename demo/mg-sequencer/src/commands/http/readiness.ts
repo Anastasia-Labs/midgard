@@ -319,6 +319,9 @@ export const getReadinessHandler = Effect.gen(function* () {
     ownLandedForcedOrphans,
   );
   if (forcedOrphanDetail !== undefined) details.push(forcedOrphanDetail);
+  if (!pendingPool.isAccepting()) {
+    reasons.push("pending_pool_stopping");
+  }
   if (pendingPoolOldestAgeMs > nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS) {
     reasons.push(
       `pending_pool_age_exceeded:${pendingPoolOldestAgeMs}:${nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS}`,

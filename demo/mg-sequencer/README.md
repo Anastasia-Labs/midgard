@@ -1010,7 +1010,7 @@ missing input and a double spend are well-formed txs that validation refuses.
 - **Limits.** The defaults (`DEFAULT_HTTP_RATE_LIMITS`) cap `write` at 20/s
   per client and 200/s per IPv4 /24 or IPv6 /48, with no overall bucket; the
   edge rate-limits only the liveness and operator routes (10 r/s per
-  address); the pending pool holds 300,000 txs (`PENDING_POOL_MAX_TXS`), of
+  address); the pending pool holds 50,000 txs (`PENDING_POOL_MAX_TXS`), of
   which `/submit` may fill 80 %. A run measures those limits unless they are
   raised; the report's outcome mix shows which one refused.
 - **Reruns.** Each run sends each request once. A second run against the

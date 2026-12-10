@@ -237,6 +237,9 @@ Core checks (`src/commands/readiness.ts`, the readiness handler):
 - `queue_depth_exceeded:<depth>:<limit>`: the pending pool holds over 95 %
   of `PENDING_POOL_MAX_TXS`. Wait for the queue processor to drain it; if it
   does not, check `stale_heartbeat` and the validation pool.
+- `pending_pool_stopping`: the node is shutting down, has stopped accepting new
+  submissions (HTTP 503), and is draining remaining transactions from its
+  in-memory pending pool before exit. Stop routing new traffic to this node.
 - `pending_pool_age_exceeded:<age_ms>:<limit_ms>`: the oldest pending
   transaction has waited longer than `READINESS_PENDING_POOL_MAX_AGE_MS`. As
   for `queue_depth_exceeded`.

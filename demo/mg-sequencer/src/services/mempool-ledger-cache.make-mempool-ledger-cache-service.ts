@@ -327,6 +327,32 @@ export const makeMempoolLedgerCacheService = (
       current: () => ({ state: ledger.lookup, loaded, inFlight }),
     });
 
+    let refreshInFlight = false;
+    const refreshStale: Effect.Effect<void> = Effect.gen(function* () {
+      if (refreshInFlight || !loaded) return;
+      if ((yield* Ref.get(pipeline)).canonicalSuspended) return;
+      const marked = yield* Ref.get(globals.MEMPOOL_LEDGER_STALE);
+      if (!marked.all && marked.keys.size === 0) return;
+      if (refreshInFlight) return;
+      refreshInFlight = true;
+      yield* withPhaseBLock(
+        requireCanonicalReady.pipe(Effect.zipRight(synchronize)),
+      ).pipe(
+        Effect.catchAll((error) =>
+          error instanceof ValidationPipelineEpochError
+            ? Effect.void
+            : Effect.logWarning(
+                `Background mempool ledger cache stale refresh failed: ${error.message}`,
+              ),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            refreshInFlight = false;
+          }),
+        ),
+      );
+    });
+
     const service: MempoolLedgerCacheService = {
       withClaimLock: (effect) =>
         claimLock.withPermits(1)(
@@ -453,6 +479,7 @@ export const makeMempoolLedgerCacheService = (
         ),
       recoverPoisonedEpoch,
       retireCanonicalEpoch,
+      refreshStale,
       spendableView,
     };
     return service;

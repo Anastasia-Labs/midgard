@@ -8,8 +8,9 @@
 
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { markMempoolLedgerStale } from "../src/services/globals.with-l1-control-plane-held.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool } from "../src/services/pending-pool.js";
 import {
@@ -229,11 +230,96 @@ describe("first-seen input claims", () => {
     );
 
     await expectSpent(node, spender, { reason: "not_in_ledger" });
-    // A deposit landing later makes it spendable without a validation batch.
+    // A deposit landing later marks its key stale: the first submit refuses
+    // with 503 E_LEDGER_VIEW_RELOADING and triggers a coalesced cache refresh;
+    // the retry admits cleanly without needing a validation batch.
     await node.seedLedger([unknown]);
-    expect((await submit(node, spender.txCbor)).status).toBe(202);
+    const reloading = await submit(node, spender.txCbor);
+    expect(reloading.status).toBe(503);
+    expect(reloading.body).toMatchObject({
+      error: "E_LEDGER_VIEW_RELOADING",
+      txId: spender.txIdHex,
+    });
+    await vi.waitFor(
+      async () => {
+        expect((await submit(node, spender.txCbor)).status).toBe(202);
+      },
+      { timeout: 2_000 },
+    );
     await node.drain();
     expect(await statusOf(node, spender.txId)).toBe("accepted");
+  });
+
+  it("during canonicalSuspended keeps existing UTxOs at 202 while refusing absent inputs with 503 so bogus chains cannot poison producer, and refuses all non-pending inputs during marked.all", async () => {
+    const { parent, child, sibling } = await buildForkedChain();
+    const node = await startNode();
+    await warmCache(node);
+
+    const bogusParent = await buildTransfer(
+      user,
+      [l2Output(user, 0x39, 50_000_000n)],
+      10_000_000n,
+      node.config,
+    );
+
+    // Simulate canonical recompute window (`canonicalSuspended = true`).
+    const recovery = await node.run(
+      Effect.flatMap(MempoolLedgerCache, (cache) => cache.retireCanonicalEpoch),
+    );
+
+    // 1. Nonexistent/already-rejected input -> 503 Retry-After: 1, NOT 202,
+    // and ZERO claims/producer entries indexed.
+    const bogusReply = await submitTx(node.url, bogusParent.txCbor);
+    expect(bogusReply.status).toBe(503);
+    expect(bogusReply.headers.get("retry-after")).toBe("1");
+    expect(JSON.parse(bogusReply.body.toString())).toMatchObject({
+      error: "E_LEDGER_VIEW_RELOADING",
+      txId: bogusParent.txIdHex,
+    });
+    await expectNoClaims(node);
+
+    // 2. Existing known-present UTxO (`funding`) -> still 202 during recompute!
+    expect((await submit(node, parent.txCbor)).status).toBe(202);
+    // 3. Chained child spending pending parent's output -> 202!
+    expect((await submit(node, child.txCbor)).status).toBe(202);
+    // 4. Double-spend of claimed output -> definite 409 beats 503!
+    await expectSpent(node, sibling, {
+      reason: "claimed",
+      spentBy: child.txIdHex,
+    });
+
+    // Complete recovery with a keyed no-op repair, then mark `all` stale.
+    await node.run(
+      recovery.runRecovery(Effect.void, Effect.void, () => ({
+        keys: new Set(),
+        spendable: new Map(),
+      })),
+    );
+    await node.run(markMempoolLedgerStale(node.globals, "all"));
+
+    // During `marked.all`, even an existing unpending input returns 503 and
+    // triggers a coalesced `refreshStale` so retries self-heal without livelock.
+    const secondFunding = l2Output(user, 0x41, 40_000_000n);
+    await node.seedLedger([secondFunding]);
+    const txOnSecond = await buildTransfer(
+      user,
+      [secondFunding],
+      10_000_000n,
+      node.config,
+    );
+    expect((await submit(node, txOnSecond.txCbor)).status).toBe(503);
+    await vi.waitFor(
+      async () => {
+        expect((await submit(node, txOnSecond.txCbor)).status).toBe(202);
+      },
+      { timeout: 2_000 },
+    );
+
+    await node.drain();
+    expect(await statusOf(node, parent.txId)).toBe("accepted");
+    expect(await statusOf(node, child.txId)).toBe("accepted");
+    expect(await statusOf(node, txOnSecond.txId)).toBe("accepted");
+    await expectNoClaims(node);
   });
 
   it("releases the claims of a peer tx the processor forgets", async () => {

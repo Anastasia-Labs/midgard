@@ -242,7 +242,8 @@ export const handleL2PeerTxsFrame = <R>(
         refused++;
         if (
           result.left._tag !== "TxAdmissionConflictError" &&
-          result.left._tag !== "AdmissionInputSpentError"
+          result.left._tag !== "AdmissionInputSpentError" &&
+          result.left._tag !== "AdmissionLedgerViewReloadingError"
         )
           capacityRefusal ??= result.left._tag;
       }

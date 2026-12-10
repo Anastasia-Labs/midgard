@@ -61,15 +61,29 @@ export const makeCheckedTransactionsAdmitter = <R>(
 ): Effect.Effect<CheckedTransactionsAdmitter, never, PendingPool | R> =>
   Effect.gen(function* () {
     const pool = yield* PendingPool;
-    const cache = yield* Effect.serviceOption(MempoolLedgerCache);
+    const ledgerCache = Option.getOrUndefined(
+      yield* Effect.serviceOption(MempoolLedgerCache),
+    );
     const runtime = yield* Effect.runtime<R>();
     const runSync = Runtime.runSync(runtime);
     const runFork = Runtime.runFork(runtime);
-    let wakeScheduled = false;
-    const wake = () => {
-      wakeScheduled = false;
-      runFork(wakeTxQueueProcessor);
+    const scheduleOnce = (effect: Effect.Effect<void, never, R>) => {
+      let scheduled = false;
+      const fire = () => {
+        scheduled = false;
+        runFork(effect);
+      };
+      return () => {
+        if (scheduled) return;
+        scheduled = true;
+        setImmediate(fire);
+      };
     };
+    const scheduleWake = scheduleOnce(wakeTxQueueProcessor);
+    const scheduleRefresh =
+      ledgerCache === undefined
+        ? undefined
+        : scheduleOnce(ledgerCache.refreshStale);
     return (candidates, submitSource) => {
       if (candidates.length === 0) return [];
       const results = pool.admit(
@@ -83,18 +97,19 @@ export const makeCheckedTransactionsAdmitter = <R>(
           material: candidate.material,
         })),
         submitSource,
-        Option.isSome(cache)
-          ? runSync(cache.value.spendableView)
-          : UNKNOWN_SPENDABLE_VIEW,
+        ledgerCache === undefined
+          ? UNKNOWN_SPENDABLE_VIEW
+          : runSync(ledgerCache.spendableView),
       );
-      if (
-        !wakeScheduled &&
-        results.some(
-          (result) => Either.isRight(result) && result.right.kind === "new",
-        )
-      ) {
-        wakeScheduled = true;
-        setImmediate(wake);
+      for (const result of results) {
+        if (Either.isRight(result)) {
+          if (result.right.kind === "new") scheduleWake();
+        } else if (
+          scheduleRefresh !== undefined &&
+          result.left._tag === "AdmissionLedgerViewReloadingError"
+        ) {
+          scheduleRefresh();
+        }
       }
       return results;
     };

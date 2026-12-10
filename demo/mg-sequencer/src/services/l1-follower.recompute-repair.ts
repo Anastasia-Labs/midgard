@@ -26,6 +26,7 @@ import {
   MpfEngineStateDB,
   type PendingBlockFinalizationsDB,
 } from "../database/index.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import type { EventRefusal, IngestionPlan } from "../l1-events/driver.js";
 import { applyOwnBlocks } from "../landed-blocks/own-blocks.js";
 import { ownJournalDisposition } from "../landed-blocks/own-journals.js";
@@ -152,7 +153,6 @@ const FALLBACK: CleanOwnBlockFastPathResult = { kind: "fallback" };
 const singleCleanOwnTip = (target: RebaseTarget) => {
   if (
     target.removed.length > 0 ||
-    target.journals.dead.length > 0 ||
     target.journals.dispose.length > 0 ||
     target.live !== undefined
   )
@@ -227,69 +227,73 @@ export const tryCleanOwnBlockFastPath = (input: {
                     block.txIds.map((id) => [id.toString("hex"), id]),
                   ).values(),
                 ];
-          const [checkRow] = yield* sql<{
-            readonly marked_count: string;
-            readonly has_rejected: boolean;
-            readonly prefix_ok: boolean;
-          }>`
-            SELECT
-              ${
-                uniqueTxIds.length > 0
-                  ? sql`(SELECT COUNT(DISTINCT tx_id)::text FROM (
-                      SELECT tx_id FROM mempool
-                      WHERE included_by = ${headerBuf}
-                        AND ${sql.in("tx_id", uniqueTxIds)}
-                      UNION ALL
-                      SELECT tx_id FROM processed_mempool
-                      WHERE included_by = ${headerBuf}
-                        AND ${sql.in("tx_id", uniqueTxIds)}
-                    ) matched)`
-                  : sql`'0'`
-              } AS marked_count,
-              ${
-                uniqueTxIds.length > 0
-                  ? sql`EXISTS (
-                      SELECT 1 FROM tx_rejections
-                      WHERE ${sql.in("tx_id", uniqueTxIds)}
-                    )`
-                  : sql`FALSE`
-              } AS has_rejected,
-              (
-                NOT EXISTS (
-                  SELECT 1 FROM processed_mempool WHERE included_by IS NULL
+          if (uniqueTxIds.length === 0) {
+            const [emptyCheck] = yield* sql<{
+              readonly has_unincluded: boolean;
+            }>`
+              SELECT EXISTS (
+                SELECT 1 FROM processed_mempool WHERE included_by IS NULL
+              ) AS has_unincluded`;
+            if (emptyCheck?.has_unincluded !== false) return FALLBACK;
+          } else {
+            const uniqueTxIdsParam = byteaArray(sql, uniqueTxIds);
+            const [checkRow] = yield* sql<{
+              readonly marked_count: string;
+              readonly has_rejected: boolean;
+              readonly prefix_ok: boolean;
+            }>`
+              WITH
+                target_ids AS (
+                  SELECT UNNEST(${uniqueTxIdsParam}::bytea[]) AS tx_id
+                ),
+                included_rows AS (
+                  SELECT tx_id, time_stamp_tz, accept_seq FROM mempool
+                  WHERE included_by = ${headerBuf}
+                  UNION ALL
+                  SELECT tx_id, time_stamp_tz, accept_seq FROM processed_mempool
+                  WHERE included_by = ${headerBuf}
+                ),
+                included_tip AS (
+                  SELECT time_stamp_tz, accept_seq, tx_id
+                  FROM included_rows
+                  ORDER BY time_stamp_tz DESC, accept_seq DESC, tx_id DESC
+                  LIMIT 1
                 )
-                ${
-                  uniqueTxIds.length > 0
-                    ? sql`AND NOT EXISTS (
-                        SELECT 1 FROM mempool
-                        WHERE included_by IS NULL
-                          AND time_stamp_tz <= (
-                            SELECT MAX(time_stamp_tz) FROM (
-                              SELECT time_stamp_tz FROM mempool
-                              WHERE included_by = ${headerBuf}
-                              UNION ALL
-                              SELECT time_stamp_tz FROM processed_mempool
-                              WHERE included_by = ${headerBuf}
-                            ) t
-                          )
-                      )`
-                    : sql``
-                }
-              ) AS prefix_ok`;
-          if (
-            checkRow === undefined ||
-            Number(checkRow.marked_count) !== uniqueTxIds.length ||
-            checkRow.has_rejected ||
-            !checkRow.prefix_ok
-          )
-            return FALLBACK;
+              SELECT
+                (SELECT COUNT(DISTINCT r.tx_id)::text
+                 FROM included_rows r
+                 JOIN target_ids t ON t.tx_id = r.tx_id) AS marked_count,
+                EXISTS (
+                  SELECT 1 FROM tx_rejections r
+                  JOIN target_ids t ON t.tx_id = r.tx_id
+                ) AS has_rejected,
+                (
+                  NOT EXISTS (
+                    SELECT 1 FROM processed_mempool WHERE included_by IS NULL
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM mempool m
+                    JOIN included_tip tip
+                      ON (m.time_stamp_tz, m.accept_seq, m.tx_id) <=
+                         (tip.time_stamp_tz, tip.accept_seq, tip.tx_id)
+                    WHERE m.included_by IS NULL
+                  )
+                ) AS prefix_ok`;
+            if (
+              checkRow === undefined ||
+              Number(checkRow.marked_count) !== uniqueTxIds.length ||
+              checkRow.has_rejected ||
+              !checkRow.prefix_ok
+            )
+              return FALLBACK;
+          }
           const landedCommits = yield* applyOwnBlocks([block]);
           yield* markApplied([block.headerHash]);
           yield* MpfEngineStateDB.stampLedgerRoot(block.utxosRoot);
           return {
             kind: "applied",
             landedCommits: new Set(landedCommits),
-            deadCommits: new Set<string>(),
+            deadCommits: txJournals.deadCommits,
           } satisfies CleanOwnBlockFastPathResult;
         }),
       ),

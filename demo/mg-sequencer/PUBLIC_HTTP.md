@@ -152,14 +152,16 @@ it again. A node that crashes
 or restarts loses the transactions it acknowledged and had not judged, so a
 client that needs certainty resubmits until `/tx-status` on mg-node shows the
 transaction. A graceful stop refuses new transactions with 503 `The node is
-stopping; submit to it again later`, keeps judging what the pool holds for up
-to ten seconds, and logs the id of every transaction it lost.
+stopping; submit to it again later` (and `/readyz` reports
+`pending_pool_stopping`), keeps judging what the pool holds across up to
+`VALIDATION_DRAIN_LOOPS` workers for up to ten seconds, and logs the total count
+and bytes plus a bounded sample of lost transaction ids if any remain.
 
-The pool is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000:
-60 s at 5,000 TPS) and by bytes (`PENDING_POOL_MAX_BYTES`, default
-1,200,000 KiB: 4 KiB per transaction), counting each transaction's bytes and
-the commit material its check derived. Both defaults are provisional until a
-throughput measurement of the node sets them. `/submit` sheds first: it
+The pool is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 50,000:
+10 s at 5,000 TPS, sized to drain within the 10 s stop window) and by bytes
+(`PENDING_POOL_MAX_BYTES`, default 200,000 KiB: 4 KiB per transaction),
+counting each transaction's bytes and the commit material its check derived.
+`/submit` sheds first: it
 answers 503 once the pool reaches 80 % of either bound, and its 503 body names
 that 80 % share as `maxBacklog` or `maxBacklogBytes`. Peer gossip keeps
 admitting until the full bound, so transactions other operators forward still
@@ -192,7 +194,12 @@ input. The node never evicts or replaces an acknowledged transaction for a
 later spender. A claim stays across a validation retry and goes at the
 verdict. Peer gossip transactions are never refused for their inputs. The check reads the node's
 ledger without waiting for validation, and refuses on the ledger only once the
-node has loaded it.
+node has loaded it. If the ledger view is undergoing a full reload, or a key is
+marked stale or absent while a canonical recompute runs, `/submit` refuses with
+retryable 503 `{"error": "E_LEDGER_VIEW_RELOADING", "txId", "outRef", "message"}`
+and `Retry-After: 1` (reason `ledger_view_reloading`) rather than failing open
+with 202 or issuing a false 409; known-present UTxOs continue answering 202
+during canonical recompute windows.
 
 Targets are at most 2 KiB and responses at most 1 MiB. `/stateQueue` pages use
 `limit` (default 25, maximum 100) and an exclusive lowercase hex `cursor`;

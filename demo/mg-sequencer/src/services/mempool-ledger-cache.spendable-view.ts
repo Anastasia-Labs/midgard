@@ -5,6 +5,7 @@
 import { Effect } from "effect";
 
 import {
+  RELOADING_SPENDABLE_VIEW,
   type SpendableView,
   UNKNOWN_SPENDABLE_VIEW,
 } from "./admission-input-claims.js";
@@ -15,9 +16,21 @@ import type { MempoolLedgerState } from "./mempool-ledger-cache.mempool-ledger-c
  * Membership in the cache's working ledger (`state`, the durable ledger with
  * the live patches over it). `state` changes only inside synchronous
  * sections, so a caller that uses the view synchronously never sees half a
- * patch or half a load. The view cannot tell (`undefined`) before `state` is
- * first loaded, while canonical recovery repairs it, at a key marked stale or
- * being read again, and at every key while all of them are.
+ * patch or half a load.
+ *
+ * - Before `state` is first loaded (`!loaded`): returns `undefined` (cold
+ *   test harness only; startup recompute loads the cache before `/submit` is
+ *   published on a live node).
+ * - While a full reload is queued or in flight (`marked.all || inFlight.all`):
+ *   returns `"reloading"` so `/submit` answers retryable 503 for non-pending
+ *   inputs instead of failing open into bogus 202 cascades.
+ * - While canonical recovery runs (`canonicalSuspended`): keeps the last known
+ *   snapshot queryable for present outrefs (`true`) so steady-state L2 traffic
+ *   does not take a 503 blackout, while answering `"reloading"` (503) for
+ *   absent or stale outrefs — stopping nonexistent/already-rejected inputs from
+ *   poisoning `producer` without issuing false 409s for newly landed outputs.
+ * - Otherwise: answers `"reloading"` at keys marked stale or being re-read,
+ *   and `true` / `false` from `state` elsewhere.
  */
 export const makeSpendableView = ({
   pipeline,
@@ -38,10 +51,17 @@ export const makeSpendableView = ({
     const { canonicalSuspended } = yield* pipeline;
     const marked = yield* stale;
     const { state, loaded, inFlight } = current();
-    if (canonicalSuspended || !loaded || marked.all || inFlight.all)
-      return UNKNOWN_SPENDABLE_VIEW;
+    if (!loaded) return UNKNOWN_SPENDABLE_VIEW;
+    if (marked.all || inFlight.all) return RELOADING_SPENDABLE_VIEW;
+    if (canonicalSuspended)
+      return (outRefHex) =>
+        marked.keys.has(outRefHex) ||
+        inFlight.keys.has(outRefHex) ||
+        state.get(outRefHex) === undefined
+          ? "reloading"
+          : true;
     return (outRefHex) =>
       marked.keys.has(outRefHex) || inFlight.keys.has(outRefHex)
-        ? undefined
+        ? "reloading"
         : state.get(outRefHex) !== undefined;
   });

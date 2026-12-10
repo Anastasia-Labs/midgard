@@ -54,8 +54,18 @@ import type { CheckedSubmittedTx } from "./transaction-admission.js";
  */
 export const SUBMIT_RETRY_AFTER_SECONDS = 5;
 
+/**
+ * A reloading ledger view answers 503 with a short Retry-After: canonical
+ * recompute and keyed repair typically finish in tens to hundreds of ms.
+ */
+export const SUBMIT_RELOADING_RETRY_AFTER_SECONDS = 1;
+
 const RETRY_LATER: Readonly<Record<string, string>> = {
   "retry-after": SUBMIT_RETRY_AFTER_SECONDS.toString(),
+};
+
+const RETRY_RELOADING: Readonly<Record<string, string>> = {
+  "retry-after": SUBMIT_RELOADING_RETRY_AFTER_SECONDS.toString(),
 };
 
 export type SubmitRequestHandler = (
@@ -111,6 +121,20 @@ const admissionRefusal = (
             ...(refusal.spentByTxIdHex === undefined
               ? {}
               : { spentBy: refusal.spentByTxIdHex }),
+          },
+        },
+      };
+    case "AdmissionLedgerViewReloadingError":
+      return {
+        reason: "ledger_view_reloading",
+        answer: {
+          status: 503,
+          headers: RETRY_RELOADING,
+          body: {
+            error: "E_LEDGER_VIEW_RELOADING",
+            message: refusal.message,
+            txId: refusal.txIdHex,
+            outRef: refusal.outRefHex,
           },
         },
       };

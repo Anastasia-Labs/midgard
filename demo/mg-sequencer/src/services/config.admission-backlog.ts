@@ -1,14 +1,14 @@
 /**
- * Default `PENDING_POOL_MAX_TXS`: 60 s at the 5,000 TPS design rate
- * Provisional until the admission latency measurement sets it.
+ * Default `PENDING_POOL_MAX_TXS`: 10 s at the 5,000 TPS design rate, sized so
+ * a full pool drains within `PENDING_POOL_STOP_DRAIN_MS` (10 s) on graceful
+ * stop (~200 MiB at 4 KiB per tx).
  */
-export const DEFAULT_PENDING_POOL_MAX_TXS = 300_000;
+export const DEFAULT_PENDING_POOL_MAX_TXS = 50_000;
 
 /**
  * Default `PENDING_POOL_MAX_BYTES`: the default tx bound at 4 KiB per tx.
  * A pending tx counts its bytes plus its commit material, so txs
- * averaging up to 4 KiB of both reach the tx bound first. Provisional with
- * the tx bound.
+ * averaging up to 4 KiB of both reach the tx bound first.
  */
 export const DEFAULT_PENDING_POOL_MAX_BYTES =
   DEFAULT_PENDING_POOL_MAX_TXS * 4096;

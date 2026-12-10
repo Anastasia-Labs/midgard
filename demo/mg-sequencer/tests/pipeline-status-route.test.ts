@@ -14,6 +14,7 @@ import { BatchSql } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../src/services/pending-pool.js";
 import {
   insertOwnJournal,
   simCommitTxHash,
@@ -82,6 +83,11 @@ const getPipelineStatus = Effect.gen(function* () {
   )) as HttpServerResponse.HttpServerResponse;
   const webResponse = HttpServerResponse.toWeb(response);
   const body = (yield* Effect.promise(() => webResponse.json())) as {
+    readonly pendingPool: {
+      readonly txs: string;
+      readonly queued: string;
+      readonly draining: boolean;
+    };
     readonly pendingBlockFinalizations: {
       readonly countsByStatus: Record<string, string>;
       readonly live: string;
@@ -260,6 +266,29 @@ describe("GET /pipeline-status pending-finalization reporting", () => {
       readyWithdrawals: "3",
       readyDeposits: "14",
       observedAt: new Date(observedAt).toISOString(),
+    });
+  });
+
+  it("reports pendingPool draining and queued status on graceful stop", async () => {
+    const result = await runAgainstShard(
+      Effect.gen(function* () {
+        const before = yield* getPipelineStatus;
+        const pool = yield* PendingPool;
+        pool.stopAccepting();
+        const after = yield* getPipelineStatus;
+        return { before, after };
+      }),
+    );
+
+    expect(result.before.body.pendingPool).toEqual({
+      txs: "0",
+      queued: "0",
+      draining: false,
+    });
+    expect(result.after.body.pendingPool).toEqual({
+      txs: "0",
+      queued: "0",
+      draining: true,
     });
   });
 });

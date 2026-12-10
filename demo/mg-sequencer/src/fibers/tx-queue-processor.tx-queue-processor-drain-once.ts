@@ -102,6 +102,9 @@ const drainOnceInternal = (
     readonly onFirstSaturation?: () => Effect.Effect<void, never, DrainEnv>;
     /** True when the caller already incremented `TX_QUEUE_PROCESSOR_ACTIVE`. */
     readonly preclaimed?: boolean;
+    /** True during shutdown drain: structured workers own draining, so exiting
+     * must not spawn detached daemon drain loops. */
+    readonly noRefork?: boolean;
   } = {},
 ): Effect.Effect<boolean, DatabaseError | Error, DrainEnv> =>
   Effect.gen(function* () {
@@ -136,7 +139,10 @@ const drainOnceInternal = (
               const currentGeneration = yield* Ref.get(
                 globals.TX_QUEUE_WAKE_GENERATION,
               );
-              if (currentGeneration !== handledGeneration) {
+              if (
+                hooks.noRefork !== true &&
+                currentGeneration !== handledGeneration
+              ) {
                 yield* forkDrainedSlot(globals, 1);
               }
             })
@@ -209,26 +215,57 @@ export const txQueueProcessorFiber = (
 
 /**
  * A stopping node's last use of its pool: it takes no more txs and keeps
- * judging the ones it holds, for at most `PENDING_POOL_STOP_DRAIN_MS`. What
- * is left after that is lost with the process (`PendingPoolLive` names it).
+ * judging the ones it holds across up to `VALIDATION_DRAIN_LOOPS` structured
+ * workers, for at most `PENDING_POOL_STOP_DRAIN_MS`. Logs an explicit drain
+ * summary on completion or timeout; anything left after the deadline is lost
+ * with the process (`PendingPoolLive` logs a bounded sample and totals).
  */
 export const drainPendingPoolOnStop: Effect.Effect<void, never, DrainEnv> =
   Effect.gen(function* () {
     const pool = yield* PendingPool;
+    const config = yield* NodeConfig;
     pool.stopAccepting();
-    if (pool.size().txs === 0) return;
-    yield* Effect.logInfo(
-      `Judging ${pool.size().txs.toString()} pending txs before the node stops.`,
+    const initialTxs = pool.size().txs;
+    if (initialTxs === 0) return;
+    const startedAt = Date.now();
+    const loops = Math.min(
+      config.VALIDATION_DRAIN_LOOPS,
+      Math.ceil(initialTxs / config.VALIDATION_MIN_BATCH),
     );
-    yield* Effect.gen(function* () {
-      while (pool.size().txs > 0) {
-        yield* drainOnceInternal().pipe(
-          Effect.catchAllCause(Effect.logWarning),
-        );
-        yield* Effect.sleep(Duration.millis(20));
-      }
-    }).pipe(
+    yield* Effect.logInfo(
+      `Judging ${initialTxs.toString()} pending txs before the node stops (budget=${PENDING_POOL_STOP_DRAIN_MS.toString()}ms, loops=${loops.toString()}).`,
+    );
+    const worker = (workerIndex: number) =>
+      Effect.gen(function* () {
+        let before = pool.size();
+        while (before.txs > 0 && (workerIndex === 0 || before.queued > 0)) {
+          yield* drainOnceInternal({ noRefork: true }).pipe(
+            Effect.catchAllCause(Effect.logWarning),
+          );
+          const after = pool.size();
+          if (after.txs === 0 || (workerIndex > 0 && after.queued === 0))
+            return;
+          if (after.txs >= before.txs) yield* Effect.sleep(Duration.millis(20));
+          before = pool.size();
+        }
+      });
+    yield* Effect.all(
+      Array.from({ length: loops }, (_, index) => worker(index)),
+      { concurrency: "unbounded", discard: true },
+    ).pipe(
       Effect.timeout(Duration.millis(PENDING_POOL_STOP_DRAIN_MS)),
       Effect.ignore,
     );
+    const elapsedMs = Date.now() - startedAt;
+    const remaining = pool.size().txs;
+    const judged = initialTxs - remaining;
+    if (remaining === 0) {
+      yield* Effect.logInfo(
+        `Pending pool drained cleanly before stop: judged=${judged.toString()}, elapsed_ms=${elapsedMs.toString()}.`,
+      );
+    } else {
+      yield* Effect.logWarning(
+        `Pending pool stop drain timed out after ${elapsedMs.toString()}ms: judged=${judged.toString()}, remaining=${remaining.toString()}.`,
+      );
+    }
   });

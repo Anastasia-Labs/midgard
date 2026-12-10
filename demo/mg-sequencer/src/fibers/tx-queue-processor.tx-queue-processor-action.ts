@@ -3,6 +3,8 @@ import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql/SqlClient";
 import {
+  Cause,
+  Chunk,
   Duration,
   Effect,
   Exit,
@@ -27,11 +29,17 @@ import {
   putAdmittedValidationCerts,
 } from "../mpf/admission-validation-cert.js";
 import { candidateOfEncodedMaterial } from "../mpf/commit-material.js";
-import { runAtFollowerView } from "../services/follower-write-gate.js";
+import {
+  isFollowerWriteHeld,
+  runAtFollowerView,
+} from "../services/follower-write-gate.js";
 import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
-import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import {
+  MempoolLedgerCache,
+  ValidationPipelineEpochError,
+} from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
 import { WriteBehind } from "../services/write-behind.service.js";
 import {
@@ -80,6 +88,25 @@ const readPendingWithdrawalOutRefHexes = (globals: Globals) =>
 const hex = (txId: Uint8Array) => Buffer.from(txId).toString("hex");
 
 /**
+ * Expected epoch retirements, follower write gate holds, and fiber
+ * interruptions give their batch back immediately (no backoff delay or attempt
+ * escalation) so `wakeTxQueue` or stop-drain re-runs the parent batch first.
+ */
+const isImmediateGiveBackCause = (cause: Cause.Cause<unknown>): boolean => {
+  if (Cause.isInterruptedOnly(cause)) return true;
+  const failures = Chunk.toReadonlyArray(Cause.failures(cause));
+  return (
+    failures.length > 0 &&
+    Chunk.isEmpty(Cause.defects(cause)) &&
+    failures.every(
+      (error) =>
+        error instanceof ValidationPipelineEpochError ||
+        isFollowerWriteHeld(error),
+    )
+  );
+};
+
+/**
  * Takes one batch from the pending pool and judges it. Every tx of the
  * batch ends the action settled (its verdict stored), forgotten (a peer's
  * "not yet") or given back to the pool for another attempt.
@@ -105,6 +132,7 @@ export const txQueueProcessorAction: Effect.Effect<
   const { txs: pendingTxs, queued } = pool.size();
   yield* validationQueueDepthGauge(Effect.succeed(BigInt(pendingTxs)));
   if (queued === 0) {
+    yield* ledgerCache.refreshStale;
     yield* validationBatchSizeGauge(Effect.succeed(0n));
     return { processed: false, claimedCount: 0, batchSize: 0 };
   }
@@ -143,7 +171,7 @@ export const txQueueProcessorAction: Effect.Effect<
             ? undefined
             : yield* ledgerCache.registerPhaseBSequence.pipe(
                 Effect.onError(() =>
-                  Effect.sync(() => pool.giveBack(taken, Date.now())),
+                  Effect.sync(() => pool.giveBackImmediate(taken)),
                 ),
               );
         return { taken, phaseBSequence };
@@ -368,7 +396,11 @@ export const txQueueProcessorAction: Effect.Effect<
       if (phaseBSequence === undefined) return Effect.void;
       // Whatever the batch left unjudged goes back to the pool: a failed
       // batch whole, a judged one not at all.
-      const giveBack = Effect.sync(() => pool.giveBack(taken, Date.now()));
+      const giveBack = Effect.sync(() =>
+        Exit.isFailure(exit) && isImmediateGiveBackCause(exit.cause)
+          ? pool.giveBackImmediate(taken)
+          : pool.giveBack(taken, Date.now()),
+      );
       const finish = phaseBSequence.cancel.pipe(Effect.ensuring(giveBack));
       return Exit.isSuccess(exit)
         ? finish

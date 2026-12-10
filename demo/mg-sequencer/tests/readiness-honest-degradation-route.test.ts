@@ -462,4 +462,13 @@ describe("GET /readyz names the local node transport's fault", () => {
     expect(response.status).toBe(200);
     expect(response.reasons).toEqual([]);
   });
+
+  it("returns 503 with pending_pool_stopping once PendingPool stops accepting while /healthz stays 200", async () => {
+    const response = await readyz({ stopPendingPool: true });
+    expect(response.status).toBe(503);
+    expect(response.ready).toBe(false);
+    expect(response.reasons).toEqual(["pending_pool_stopping"]);
+    const health = await readyz({ stopPendingPool: true, path: "healthz" });
+    expect(health.status).toBe(200);
+  });
 });

@@ -4,19 +4,25 @@
  */
 import { createHash } from "node:crypto";
 
-import { Either } from "effect";
+import { Effect, Either, Logger } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  RELOADING_SPENDABLE_VIEW,
   type SpendableView,
   UNKNOWN_SPENDABLE_VIEW,
 } from "../src/services/admission-input-claims.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import {
   type AdmissionRequest,
   type AdmissionResult,
   makePendingPool,
+  PENDING_POOL_LOST_TX_LOG_SAMPLE_LIMIT,
+  PendingPool,
+  PendingPoolLive,
   type PendingPoolService,
 } from "../src/services/pending-pool.js";
+import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 const sha = (label: string): Buffer =>
   createHash("sha256").update(label).digest();
@@ -233,7 +239,7 @@ describe("the pending pool", () => {
     expect(pool.take(10, 0)).toEqual([]);
   });
 
-  it("takes a given-back tx again before newer ones, after a delay that doubles to a cap", () => {
+  it("gates newer txs behind delayed given-back txs in strict admission order, doubling delay to a cap", () => {
     const pool = poolOf(10);
     const [a, b, c] = ["a", "b", "c"].map((l) => request(l));
     admit(pool, [a!, b!]);
@@ -243,18 +249,118 @@ describe("the pending pool", () => {
     admit(pool, [c!]);
     expect(pool.size()).toMatchObject({ txs: 3, queued: 3 });
     expect(pool.statusOf(a!.txId)?.status).toBe("queued");
-    // Before the delay only the newer tx is ready.
-    expect(ids(pool.take(10, 1_099))).toEqual([c!.txIdHex]);
+    // Before the delay passes, newer queued txs must never overtake returned ones.
+    expect(pool.take(10, 1_099)).toEqual([]);
 
     // 100 ms after the first attempt, then 200, 400, and 400 again.
     let givenBackAt = 1_000;
     for (const delay of [100, 200, 400, 400]) {
       expect(pool.take(10, givenBackAt + delay - 1)).toEqual([]);
-      taken = pool.take(10, givenBackAt + delay);
+      taken = pool.take(2, givenBackAt + delay);
       expect(ids(taken)).toEqual([a!.txIdHex, b!.txIdHex]);
       givenBackAt += 10_000;
       pool.giveBack(taken, givenBackAt);
     }
+    // Once returned drains completely in one call, queued txs follow in order.
+    expect(ids(pool.take(10, givenBackAt + 400))).toEqual([
+      a!.txIdHex,
+      b!.txIdHex,
+      c!.txIdHex,
+    ]);
+  });
+
+  it("never skips an unready returned tx for a later ready returned tx, nor overtakes an unwinding newer batch", () => {
+    const pool = poolOf(10);
+    const [a, b, c] = ["a", "b", "c"].map((l) => request(l));
+    admit(pool, [a!, b!, c!]);
+
+    // Pipelined Batch 1 (`a`) and Batch 2 (`b`) while `c` remains in `queue`.
+    const batch1 = pool.take(1, 0);
+    const batch2 = pool.take(1, 0);
+    expect(ids(batch1)).toEqual([a!.txIdHex]);
+    expect(ids(batch2)).toEqual([b!.txIdHex]);
+
+    // Batch 1 gives back immediately while Batch 2 is still unwinding from the
+    // old epoch: `take` waits until Batch 2 also returns so `c` cannot jump
+    // ahead of `b`.
+    pool.giveBackImmediate(batch1);
+    expect(pool.take(10, 100)).toEqual([]);
+
+    // Now Batch 2 gives back immediately as well: all three take in strict seq order.
+    pool.giveBackImmediate(batch2);
+    const all = pool.take(10, 100);
+    expect(ids(all)).toEqual([a!.txIdHex, b!.txIdHex, c!.txIdHex]);
+
+    // Mixed retry delays inside `returned`: `a` has 100 ms backoff, `b` has 0 ms.
+    // `take` must not skip `a` to take `b` or `c`.
+    pool.giveBack([all[0]!], 1_000);
+    pool.giveBackImmediate([all[1]!]);
+    pool.giveBackImmediate([all[2]!]);
+    expect(pool.take(10, 1_099)).toEqual([]);
+    expect(ids(pool.take(10, 1_100))).toEqual([
+      a!.txIdHex,
+      b!.txIdHex,
+      c!.txIdHex,
+    ]);
+  });
+
+  it("gives back immediately without escalating retry backoff attempts", () => {
+    const pool = poolOf(10);
+    const tx = request("a");
+    admit(pool, [tx]);
+
+    // Five immediate epoch-fence give-backs stay immediately takeable and do
+    // not grow the backoff counter.
+    for (let i = 0; i < 5; i += 1) {
+      const taken = pool.take(10, 1_000);
+      expect(ids(taken)).toEqual([tx.txIdHex]);
+      pool.giveBackImmediate(taken);
+    }
+    // Immediate give-back is even immune to a small backward clock step.
+    const taken = pool.take(10, 999);
+    expect(ids(taken)).toEqual([tx.txIdHex]);
+    // A real failure afterwards starts at base delay (100 ms), not 400 ms.
+    pool.giveBack(taken, 2_000);
+    expect(pool.take(10, 2_099)).toEqual([]);
+    expect(ids(pool.take(10, 2_100))).toEqual([tx.txIdHex]);
+  });
+
+  it("refuses native txs with AdmissionLedgerViewReloadingError without indexing producer outputs, while keeping 409 precedence and allowing pending parents and peers", () => {
+    const pool = poolOf(10);
+    const present: SpendableView = (outRef) =>
+      outRef === "held" ? true : "reloading";
+
+    const parent = request("parent", { spends: ["held"], produces: ["p-out"] });
+    const bad = request("bad", { spends: ["missing"], produces: ["bad-out"] });
+    const grandchild = request("grandchild", { spends: ["bad-out"] });
+    const child = request("child", { spends: ["p-out"] });
+    const rival = request("rival", { spends: ["missing", "held"] });
+
+    expect(
+      admit(
+        pool,
+        [parent, bad, grandchild, child, rival],
+        "native",
+        present,
+      ).map(outcome),
+    ).toEqual([
+      "new",
+      "AdmissionLedgerViewReloadingError",
+      "AdmissionLedgerViewReloadingError",
+      "new",
+      // Definite 409 (`held` is already claimed by `parent`) beats 503 (`missing`).
+      "AdmissionInputSpentError",
+    ]);
+    // Even under a full reload view, a pending parent's output is admissible
+    // and peer gossip is never refused.
+    expect(
+      admit(
+        pool,
+        [request("peer-reloading", { spends: ["missing"] })],
+        "peer",
+        RELOADING_SPENDABLE_VIEW,
+      ).map(outcome),
+    ).toEqual(["new"]);
   });
 
   it("ignores a give-back, verdict or forget for a tx it no longer holds as validating", () => {
@@ -319,11 +425,13 @@ describe("the pending pool", () => {
     expect(pool.oldestQueuedAgeMs(admittedAt + 300)).toBe(300);
   });
 
-  it("refuses every tx once it stops accepting, and still hands out what it holds", () => {
+  it("refuses every tx once it stops accepting, reports isAccepting=false, and still hands out what it holds", () => {
     const pool = poolOf(10);
     const held = request("a");
+    expect(pool.isAccepting()).toBe(true);
     admit(pool, [held]);
     pool.stopAccepting();
+    expect(pool.isAccepting()).toBe(false);
 
     expect(admit(pool, [held, request("b")]).map(outcome)).toEqual([
       "AdmissionStoppedError",
@@ -333,5 +441,43 @@ describe("the pending pool", () => {
       "AdmissionStoppedError",
     ]);
     expect(ids(pool.take(10, 0))).toEqual([held.txIdHex]);
+  });
+
+  it("caps lost tx id log annotations on shutdown while preserving lostCount and lostBytes", async () => {
+    const logged: Array<{
+      readonly message: unknown;
+      readonly annotations: Record<string, unknown>;
+    }> = [];
+    const captureLogger = Logger.make(({ message, annotations }) => {
+      logged.push({
+        message,
+        annotations: Object.fromEntries(annotations),
+      });
+    });
+    const total = PENDING_POOL_LOST_TX_LOG_SAMPLE_LIMIT + 15;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pool = yield* PendingPool;
+          const batch = Array.from({ length: total }, (_, index) =>
+            request(`lost-${index.toString()}`),
+          );
+          pool.admit(batch, "peer", UNKNOWN_SPENDABLE_VIEW);
+        }).pipe(Effect.provide(PendingPoolLive)),
+      ).pipe(
+        Effect.provideService(
+          NodeConfig,
+          makeTestNodeConfig({ PENDING_POOL_MAX_TXS: total + 10 }),
+        ),
+        Effect.provide(Logger.replace(Logger.defaultLogger, captureLogger)),
+      ),
+    );
+    expect(logged).toHaveLength(1);
+    expect(logged[0]!.annotations.lostCount).toBe(total);
+    expect(Number(logged[0]!.annotations.lostBytes)).toBeGreaterThan(0);
+    expect(logged[0]!.annotations.lostTxIdsTruncated).toBe(true);
+    expect(logged[0]!.annotations.lostTxIds).toHaveLength(
+      PENDING_POOL_LOST_TX_LOG_SAMPLE_LIMIT,
+    );
   });
 });

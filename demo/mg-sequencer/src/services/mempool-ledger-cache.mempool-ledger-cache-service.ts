@@ -60,12 +60,20 @@ export type MempoolLedgerCacheService = {
    * Commit durable authority suspension before running the returned recovery. */
   readonly retireCanonicalEpoch: Effect.Effect<CanonicalCacheRecovery>;
   /**
+   * Synchronizes any stale marks (`MEMPOOL_LEDGER_STALE`) into the in-memory
+   * ledger under the Phase B lock, coalesced so concurrent callers trigger at
+   * most one refresh. No-op while unloaded, suspended for canonical recovery,
+   * or clean. Prevents idle 503 livelocks when stale marks arrive with an
+   * empty pending pool.
+   */
+  readonly refreshStale: Effect.Effect<void>;
+  /**
    * Which outrefs are in the mempool ledger state, for the admission input
-   * check. Lock-free: it never waits for the Phase B lock, and
-   * a caller must use the view synchronously. It cannot tell (answers
-   * `undefined`) before the cache is first loaded, while canonical recovery
-   * repairs it, at a key marked stale or being read again, and at every key
-   * while all of them are marked.
+   * check. Lock-free: it never waits for the Phase B lock, and a caller must
+   * use the view synchronously. Answers `undefined` before first load,
+   * `"reloading"` at stale/reloading keys (and absent keys during canonical
+   * recovery, or all keys during a full reload), and `true` / `false`
+   * otherwise.
    */
   readonly spendableView: Effect.Effect<SpendableView>;
 };

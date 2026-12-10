@@ -323,7 +323,7 @@ describe("public status HTTP presentation", () => {
               unconfirmedSubmittedBlockTxHash: PENDING_BLOCK_TX_HASH,
               unconfirmedSubmittedBlockAgeMs: expect.any(Number),
             },
-            pendingPool: { txs: "0" },
+            pendingPool: { txs: "0", queued: "0", draining: false },
             localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
             stateQueueMutationLease: {
               status: "busy",

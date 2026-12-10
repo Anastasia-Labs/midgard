@@ -102,7 +102,7 @@ const enumField =
 const identityField =
   /^(?:deploymentFingerprint|hubOraclePolicyId|headerHash|baseHeaderHash|baseUtxosRoot|hash|root|durableRoot|eventId|event_id|intendedTxHash|submittedTxHash|txHash|ownerEpoch)$/u;
 const pipelineCountPath =
-  /^(?:pendingPool\.txs|localResidue\.(?:mempoolTxCount|processedMempoolTxCount)|settlement\.(?:inFlightTxs|readyWithdrawals|readyDeposits)|pendingBlockFinalizations\.live|pendingBlockFinalizations\.countsByStatus\.(?:unlanded|landed|applied|folded))$/u;
+  /^(?:pendingPool\.(?:txs|queued)|localResidue\.(?:mempoolTxCount|processedMempoolTxCount)|settlement\.(?:inFlightTxs|readyWithdrawals|readyDeposits)|pendingBlockFinalizations\.live|pendingBlockFinalizations\.countsByStatus\.(?:unlanded|landed|applied|folded))$/u;
 
 /** Public presentation only: readiness decisions and typed observation fields are unchanged.
  * Free-form diagnostic fields and mutation tokens are not public authority facts.

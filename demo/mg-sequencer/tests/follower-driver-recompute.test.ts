@@ -19,6 +19,7 @@
  *   transient (`isRetriedHold`); startup fails on one that is not
  *   (`follower-driver-recompute.startup-preparation.ts`).
  */
+import "./follower-driver-recompute.clean-own-block-fast-path.js";
 import "./follower-driver-recompute.startup-preparation.js";
 
 import { createHash } from "node:crypto";

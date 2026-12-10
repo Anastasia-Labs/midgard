@@ -29,6 +29,7 @@ import {
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/protocol.js";
+import { PendingPool } from "../src/services/pending-pool.js";
 import { parseReadinessLine } from "../src/services/readiness-catalogue.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -140,6 +141,7 @@ export const readyz = ({
   l1Access,
   forceProviderProbe = false,
   l1Follower,
+  stopPendingPool = false,
   path = "readyz",
 }: {
   readonly provider?: readonly ProviderObservation[];
@@ -161,6 +163,8 @@ export const readyz = ({
   readonly forceProviderProbe?: boolean;
   /** The L1 follower state; a caught-up follower by default. */
   readonly l1Follower?: L1FollowerState;
+  /** Calls `PendingPool.stopAccepting()` before handling the request. */
+  readonly stopPendingPool?: boolean;
   readonly path?: "readyz" | "healthz";
 } = {}): Promise<Readyz> =>
   Effect.runPromise(
@@ -174,6 +178,7 @@ export const readyz = ({
         yield* clear;
         return yield* Effect.gen(function* () {
           yield* journal;
+          if (stopPendingPool) (yield* PendingPool).stopAccepting();
           const globals = yield* Globals;
           yield* globalsSetup(globals);
           yield* seedCaughtUpL1Follower(globals, l1Follower);

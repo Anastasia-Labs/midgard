@@ -126,6 +126,8 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
   );
   const settlementHealth = yield* Ref.get(globals.SETTLEMENT_HEALTH);
   const oldestActive = oldestActiveRows[0];
+  const pendingPool = yield* PendingPool;
+  const pendingPoolSize = pendingPool.size();
   return yield* HttpServerResponse.json(
     publicReadinessPresentation({
       status: "ok",
@@ -136,7 +138,9 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
           "containing state-queue header merged to confirmed ledger and locally finalized after L1 confirmation",
       },
       pendingPool: {
-        txs: (yield* PendingPool).size().txs.toString(),
+        txs: pendingPoolSize.txs.toString(),
+        queued: pendingPoolSize.queued.toString(),
+        draining: !pendingPool.isAccepting(),
       },
       localResidue: {
         mempoolTxCount: bigintString(mempoolTxCountRows[0]?.count ?? 0),

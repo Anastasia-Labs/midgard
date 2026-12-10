@@ -50,6 +50,7 @@ export const NODE_READINESS_ROWS: readonly ReadinessRow[] = [
   reason("validation_worker_load_failed"),
   reason("validation_worker_start_failed"),
   // The `/readyz` handler (`commands/http/readiness*.ts`).
+  reason("pending_pool_stopping"),
   reason("pending_pool_age_exceeded", COUNT, COUNT),
   reason("provider_query_unhealthy", oneOf("l1-provider")),
   detail("provider_query_degraded", oneOf("l1-provider"), COUNT),
