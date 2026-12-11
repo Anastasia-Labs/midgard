@@ -5,13 +5,28 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import {
-  clearTable,
-  DatabaseError,
-  sqlErrorToDatabaseError,
-} from "./utils/common.js";
+  ensurePartitionsForDays,
+  ensurePartitionsForWindow,
+  type PrunedRejectionPartitions,
+  prunePartitionsOlderThan,
+  TX_REJECTION_CAUSES_TABLE,
+  TX_REJECTIONS_TABLE,
+  txRejectionCausesPartitionName,
+  txRejectionsPartitionName,
+} from "./txRejections.partitions.js";
+import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray, insertableParts } from "./utils/statement-size.js";
 
-export const tableName = "tx_rejections";
+export {
+  ensurePartitionsForDays,
+  ensurePartitionsForWindow,
+  type PrunedRejectionPartitions,
+  prunePartitionsOlderThan,
+  txRejectionCausesPartitionName,
+  txRejectionsPartitionName,
+};
+
+export const tableName = TX_REJECTIONS_TABLE;
 
 export enum Columns {
   TX_ID = "tx_id",
@@ -34,6 +49,19 @@ export const insert = (
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const existing = yield* sql<{ readonly tx_id: Buffer }>`
+      SELECT ${sql(Columns.TX_ID)} FROM ${sql(tableName)}
+      WHERE ${sql(Columns.TX_ID)} = ${entry[Columns.TX_ID]}
+      LIMIT 1`;
+    if (existing.length > 0) {
+      return yield* Effect.fail(
+        new DatabaseError({
+          table: tableName,
+          message: "Failed to insert tx rejection",
+          cause: `duplicate tx_id ${entry[Columns.TX_ID].toString("hex")}`,
+        }),
+      );
+    }
     yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entry)}`;
   }).pipe(
     Effect.withLogSpan(`insert ${tableName}`),
@@ -48,6 +76,36 @@ export const insertMany = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
+    const seen = new Set<string>();
+    const txIds: Buffer[] = [];
+    for (const entry of entries) {
+      const txId = entry[Columns.TX_ID];
+      const hex = txId.toString("hex");
+      if (seen.has(hex)) {
+        return yield* Effect.fail(
+          new DatabaseError({
+            table: tableName,
+            message: "Failed to insert tx rejections",
+            cause: `duplicate tx_id ${hex} in batch`,
+          }),
+        );
+      }
+      seen.add(hex);
+      txIds.push(txId);
+    }
+    const existing = yield* sql<{ readonly tx_id: Buffer }>`
+      SELECT ${sql(Columns.TX_ID)} FROM ${sql(tableName)}
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])
+      LIMIT 1`;
+    if (existing.length > 0) {
+      return yield* Effect.fail(
+        new DatabaseError({
+          table: tableName,
+          message: "Failed to insert tx rejections",
+          cause: `duplicate tx_id ${existing[0]!.tx_id.toString("hex")}`,
+        }),
+      );
+    }
     for (const part of insertableParts(entries))
       yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}`;
   }).pipe(
@@ -56,7 +114,7 @@ export const insertMany = (
   );
 
 /** The rejected transactions a rejection follows from. */
-export const causesTableName = "tx_rejection_causes";
+export const causesTableName = TX_REJECTION_CAUSES_TABLE;
 
 export type Cause = Readonly<{ txId: Buffer; causeTxId: Buffer }>;
 
@@ -109,12 +167,17 @@ export const deleteWithTracedRejections = (
     }
     const ids = [...deleted.values()];
     const removed: Buffer[] = [];
-    for (let start = 0; start < ids.length; start += 1_000)
+    for (let start = 0; start < ids.length; start += 1_000) {
+      const chunk = ids.slice(start, start + 1_000);
+      const chunkArray = byteaArray(sql, chunk);
+      yield* sql`DELETE FROM ${sql(causesTableName)}
+        WHERE tx_id = ANY(${chunkArray}::bytea[])`;
       removed.push(
         ...(yield* sql<{ tx_id: Buffer }>`DELETE FROM ${sql(tableName)}
-          WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, ids.slice(start, start + 1_000))}::bytea[])
+          WHERE ${sql(Columns.TX_ID)} = ANY(${chunkArray}::bytea[])
           RETURNING ${sql(Columns.TX_ID)}`).map(({ tx_id }) => tx_id),
       );
+    }
     return removed;
   }).pipe(
     Effect.withLogSpan(`deleteWithTracedRejections ${tableName}`),
@@ -140,18 +203,22 @@ export const retrieveByTxId = (
 export const pruneOlderThan = (
   cutoff: Date,
 ): Effect.Effect<number, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const deleted = yield* sql`DELETE FROM ${sql(tableName)}
-      WHERE ${sql(Columns.CREATED_AT)} < ${cutoff}
-      RETURNING ${sql(Columns.TX_ID)}`;
-    return deleted.length;
-  }).pipe(
-    Effect.withLogSpan(`pruneOlderThan ${tableName}`),
-    sqlErrorToDatabaseError(tableName, "Failed to prune tx rejections"),
+  prunePartitionsOlderThan(cutoff).pipe(
+    Effect.map(
+      ({ droppedRejectionPartitions, prunedDefaultRows }) =>
+        droppedRejectionPartitions.length + prunedDefaultRows,
+    ),
   );
 
-export const clear = clearTable(tableName);
+export const clear: Effect.Effect<void, DatabaseError, Database> = Effect.gen(
+  function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`TRUNCATE TABLE ${sql(causesTableName)}, ${sql(tableName)} CASCADE`;
+  },
+).pipe(
+  Effect.withLogSpan(`clear ${tableName}`),
+  sqlErrorToDatabaseError(tableName, "Failed at truncating table"),
+);
 
 /** The ids among `txIds` that have a rejection. */
 export const rejectedAmong = (
@@ -183,14 +250,15 @@ export const insertUnlessAccepted = (
     const rows = yield* withFollowerWrite(
       sql<{ tx_id: Buffer }>`
         WITH verdict AS (
-          SELECT * FROM unnest(
+          SELECT DISTINCT ON (v.tx_id) v.tx_id, v.reject_code, v.reject_detail
+          FROM unnest(
             ${byteaArray(
               sql,
               rejections.map((entry) => entry[Columns.TX_ID]),
             )}::bytea[],
             ${pg.array(rejections.map((entry) => entry[Columns.REJECT_CODE]))}::text[],
             ${pg.array(rejections.map((entry) => entry[Columns.REJECT_DETAIL]))}::text[]
-          ) AS verdict(tx_id, reject_code, reject_detail)
+          ) AS v(tx_id, reject_code, reject_detail)
         ),
         accepted AS (
           SELECT verdict.tx_id FROM verdict
@@ -204,7 +272,10 @@ export const insertUnlessAccepted = (
           SELECT verdict.tx_id, verdict.reject_code, verdict.reject_detail
           FROM verdict
           WHERE verdict.tx_id NOT IN (SELECT tx_id FROM accepted)
-          ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING
+            AND NOT EXISTS (
+              SELECT 1 FROM ${sql(tableName)} existing
+              WHERE existing.${sql(Columns.TX_ID)} = verdict.tx_id
+            )
         )
         SELECT tx_id FROM accepted`,
     );

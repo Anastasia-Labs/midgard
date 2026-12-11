@@ -255,6 +255,9 @@ export const retentionSweepAction = (
       ),
       Effect.orElseSucceed(() => 0),
     );
+    // Keep UTC daily partitions provisioned ahead of sweptAt even if
+    // housekeeping pruning is disabled.
+    yield* TxRejectionsDB.ensurePartitionsForWindow(sweptAt);
     if (!shouldPruneRetention(retentionDays)) {
       yield* Effect.logInfo(
         `🧹 Retention sweep done (challengeableCutoff=${challengeableCutoff.toISOString()}, housekeeping disabled: no verified manifest window and RETENTION_DAYS unset, or RETENTION_DAYS=0): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, mempool_tx_deltas=${prunedOrphanDeltas}`,
