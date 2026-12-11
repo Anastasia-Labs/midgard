@@ -1,3 +1,16 @@
+mod block_replay;
+mod cbor;
+mod ed25519;
+mod hash;
+mod native_script;
+mod plutus_decode;
+mod pool;
+mod reject;
+mod script_context;
+mod stateful;
+mod stateless;
+mod tx_v1;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 #[cfg(not(test))]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +26,7 @@ use std::{
 
 #[cfg(not(test))]
 use napi::{
-    bindgen_prelude::{BigInt, BigInt64Array, Result as NapiResult, Uint8Array},
+    bindgen_prelude::{BigInt, BigInt64Array, Buffer, Result as NapiResult, Uint8Array},
     Env, JsObject,
 };
 #[cfg(not(test))]
@@ -268,12 +281,12 @@ fn with_program_cache<T>(f: impl Fn(&mut ProgramCache) -> T) -> T {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CoreEvalResult {
-    ok: bool,
-    cpu: u64,
-    mem: u64,
-    error_kind: u32,
-    logs: Vec<String>,
+pub(crate) struct CoreEvalResult {
+    pub(crate) ok: bool,
+    pub(crate) cpu: u64,
+    pub(crate) mem: u64,
+    pub(crate) error_kind: u32,
+    pub(crate) logs: Vec<String>,
 }
 
 /// Plain JS object returned by `eval_program_raw`, matching the fields of
@@ -290,7 +303,7 @@ pub struct EvalProgramResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn eval_program_with_data(
+pub(crate) fn eval_program_with_data(
     program_flat: &[u8],
     args: Vec<Data>,
     language: u8,
@@ -964,6 +977,344 @@ pub fn uplc_build_info() -> String {
             format!(r#"{{"failed":["{}"]}}"#, failures.join(r#"",""#))
         },
     )
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct StatelessBatchParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeOutrefs")]
+    pub include_outrefs: Option<bool>,
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct StatefulBatchParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "nowCardanoSlotNo")]
+    pub now_cardano_slot_no: BigInt,
+    #[napi(js_name = "zeroTime")]
+    pub zero_time: BigInt,
+    #[napi(js_name = "zeroSlot")]
+    pub zero_slot: BigInt,
+    #[napi(js_name = "slotLength")]
+    pub slot_length: BigInt,
+    #[napi(js_name = "coinsPerUtxoByte")]
+    pub coins_per_utxo_byte: Option<BigInt>,
+    #[napi(js_name = "enforceScriptBudget")]
+    pub enforce_script_budget: Option<bool>,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeDeltas")]
+    pub include_deltas: Option<bool>,
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct BlockReplayParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "nowCardanoSlotNo")]
+    pub now_cardano_slot_no: BigInt,
+    #[napi(js_name = "zeroTime")]
+    pub zero_time: BigInt,
+    #[napi(js_name = "zeroSlot")]
+    pub zero_slot: BigInt,
+    #[napi(js_name = "slotLength")]
+    pub slot_length: BigInt,
+    #[napi(js_name = "coinsPerUtxoByte")]
+    pub coins_per_utxo_byte: Option<BigInt>,
+    #[napi(js_name = "enforceScriptBudget")]
+    pub enforce_script_budget: Option<bool>,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeNetDeltas")]
+    pub include_net_deltas: Option<bool>,
+    #[napi(js_name = "includeStepDeltas")]
+    pub include_step_deltas: Option<bool>,
+    #[napi(js_name = "failFastOnNormalReject")]
+    pub fail_fast_on_normal_reject: Option<bool>,
+}
+
+#[cfg(not(test))]
+fn parse_stateless_params(
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<(stateless::StatelessParams, bool)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    Ok((
+        stateless::StatelessParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        params.include_outrefs.unwrap_or(false),
+    ))
+}
+
+#[cfg(not(test))]
+fn parse_stateful_params(
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<(stateful::StatefulParams, bool)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    let now_cardano_slot_no = bigint_to_u64(params.now_cardano_slot_no, "nowCardanoSlotNo")
+        .map_err(napi::Error::from_reason)?;
+    let zero_time =
+        bigint_to_u64(params.zero_time, "zeroTime").map_err(napi::Error::from_reason)?;
+    let zero_slot =
+        bigint_to_u64(params.zero_slot, "zeroSlot").map_err(napi::Error::from_reason)?;
+    let slot_length =
+        bigint_to_u64(params.slot_length, "slotLength").map_err(napi::Error::from_reason)?;
+    let coins_per_utxo_byte = match params.coins_per_utxo_byte {
+        Some(v) => bigint_to_u64(v, "coinsPerUtxoByte").map_err(napi::Error::from_reason)?,
+        None => tx_v1::DEFAULT_COINS_PER_UTXO_BYTE,
+    };
+    Ok((
+        stateful::StatefulParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            now_cardano_slot_no,
+            l1_slot_config: script_context::L1SlotConfig {
+                zero_time,
+                zero_slot,
+                slot_length,
+            },
+            coins_per_utxo_byte,
+            enforce_script_budget: params.enforce_script_budget.unwrap_or(true),
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        params.include_deltas.unwrap_or(true),
+    ))
+}
+
+#[cfg(not(test))]
+fn parse_block_replay_params(
+    params: BlockReplayParamsNapi,
+) -> NapiResult<(stateful::StatefulParams, block_replay::BlockReplayOptions)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    let now_cardano_slot_no = bigint_to_u64(params.now_cardano_slot_no, "nowCardanoSlotNo")
+        .map_err(napi::Error::from_reason)?;
+    let zero_time =
+        bigint_to_u64(params.zero_time, "zeroTime").map_err(napi::Error::from_reason)?;
+    let zero_slot =
+        bigint_to_u64(params.zero_slot, "zeroSlot").map_err(napi::Error::from_reason)?;
+    let slot_length =
+        bigint_to_u64(params.slot_length, "slotLength").map_err(napi::Error::from_reason)?;
+    let coins_per_utxo_byte = match params.coins_per_utxo_byte {
+        Some(v) => bigint_to_u64(v, "coinsPerUtxoByte").map_err(napi::Error::from_reason)?,
+        None => tx_v1::DEFAULT_COINS_PER_UTXO_BYTE,
+    };
+    Ok((
+        stateful::StatefulParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            now_cardano_slot_no,
+            l1_slot_config: script_context::L1SlotConfig {
+                zero_time,
+                zero_slot,
+                slot_length,
+            },
+            coins_per_utxo_byte,
+            enforce_script_budget: params.enforce_script_budget.unwrap_or(true),
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        block_replay::BlockReplayOptions {
+            include_net_deltas: params.include_net_deltas.unwrap_or(true),
+            include_step_deltas: params.include_step_deltas.unwrap_or(false),
+            fail_fast_on_normal_reject: params.fail_fast_on_normal_reject.unwrap_or(true),
+        },
+    ))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "nativeValidationInfo")]
+pub fn native_validation_info() -> NapiResult<String> {
+    let threads = pool::native_thread_count().map_err(napi::Error::from_reason)?;
+    Ok(format!(
+        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","ed25519","plutus_v3","midgard_v1"]}}"#
+    ))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "verifyEd25519Native")]
+pub fn verify_ed25519_native(vkey: Uint8Array, message: Uint8Array, signature: Uint8Array) -> bool {
+    let vkey_arr: [u8; 32] = match vkey.as_ref().try_into() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    let sig_arr: [u8; 64] = match signature.as_ref().try_into() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    ed25519::verify_ledger_ed25519(&vkey_arr, message.as_ref(), &sig_arr)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "checkBatchStateless")]
+pub fn check_batch_stateless(
+    packed_txs: Uint8Array,
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateless_params, include_outrefs) = parse_stateless_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let inputs = stateless::unpack_tx_batch(packed_txs.as_ref())?;
+        let results = stateless::validate_batch_stateless(pool, &inputs, stateless_params);
+        Ok::<Vec<u8>, String>(stateless::pack_stateless_results(&results, include_outrefs))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native stateless batch validator panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "checkBatchStatelessAsync")]
+pub fn check_batch_stateless_async(
+    env: Env,
+    packed_txs: Uint8Array,
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateless_params, include_outrefs) = parse_stateless_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_txs = packed_txs.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let inputs = stateless::unpack_tx_batch(&owned_txs)?;
+            let results = stateless::validate_batch_stateless(pool, &inputs, stateless_params);
+            Ok::<Vec<u8>, String>(stateless::pack_stateless_results(&results, include_outrefs))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native stateless batch validator panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "validateBatchStateful")]
+pub fn validate_batch_stateful(
+    packed_txs: Uint8Array,
+    utxo_snapshot: Uint8Array,
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateful_params, include_deltas) = parse_stateful_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let inputs = stateless::unpack_tx_batch(packed_txs.as_ref())?;
+        let utxos = stateful::unpack_utxo_snapshot(utxo_snapshot.as_ref())?;
+        let res = stateful::validate_batch_stateful(pool, &inputs, &utxos, stateful_params);
+        Ok::<Vec<u8>, String>(stateful::pack_stateful_batch_result(&res, include_deltas))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native stateful batch validator panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "validateBatchStatefulAsync")]
+pub fn validate_batch_stateful_async(
+    env: Env,
+    packed_txs: Uint8Array,
+    utxo_snapshot: Uint8Array,
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateful_params, include_deltas) = parse_stateful_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_txs = packed_txs.to_vec();
+    let owned_utxos = utxo_snapshot.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let inputs = stateless::unpack_tx_batch(&owned_txs)?;
+            let utxos = stateful::unpack_utxo_snapshot(&owned_utxos)?;
+            let res = stateful::validate_batch_stateful(pool, &inputs, &utxos, stateful_params);
+            Ok::<Vec<u8>, String>(stateful::pack_stateful_batch_result(&res, include_deltas))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native stateful batch validator panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "replayBlockNative")]
+pub fn replay_block_native(
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    params: BlockReplayParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateful_params, options) = parse_block_replay_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let events = block_replay::unpack_block_events(ordered_events.as_ref())?;
+        let utxos = stateful::unpack_utxo_snapshot(pre_state_utxos.as_ref())?;
+        let res =
+            block_replay::replay_block_native(pool, &events, &utxos, stateful_params, options);
+        Ok::<Vec<u8>, String>(block_replay::pack_block_replay_result(&res))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native block replay engine panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "replayBlockNativeAsync")]
+pub fn replay_block_native_async(
+    env: Env,
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    params: BlockReplayParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateful_params, options) = parse_block_replay_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_events = ordered_events.to_vec();
+    let owned_utxos = pre_state_utxos.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let events = block_replay::unpack_block_events(&owned_events)?;
+            let utxos = stateful::unpack_utxo_snapshot(&owned_utxos)?;
+            let res =
+                block_replay::replay_block_native(pool, &events, &utxos, stateful_params, options);
+            Ok::<Vec<u8>, String>(block_replay::pack_block_replay_result(&res))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native block replay engine panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
 }
 
 #[cfg(test)]
