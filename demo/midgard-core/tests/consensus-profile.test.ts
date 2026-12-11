@@ -250,4 +250,29 @@ describe("canonical V1 consensus profile", () => {
     ).toBe(true);
     expect(Object.isFrozen(MIDGARD_CONSENSUS_PROFILE.limits)).toBe(true);
   });
+
+  it("keeps per-block capacity limits internally consistent with on-chain bounds", () => {
+    expect(MIDGARD_CONSENSUS_LIMITS.maxL2TransactionCount).toBe(150_000);
+    expect(MIDGARD_CONSENSUS_LIMITS.maxWithdrawalCount).toBe(10_000);
+    expect(MIDGARD_CONSENSUS_LIMITS.maxForcedTransactionCount).toBe(10_000);
+    expect(MIDGARD_CONSENSUS_LIMITS.maxDepositCount).toBe(10_000);
+    expect(MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount).toBe(
+      MIDGARD_CONSENSUS_LIMITS.maxL2TransactionCount +
+        MIDGARD_CONSENSUS_LIMITS.maxWithdrawalCount +
+        MIDGARD_CONSENSUS_LIMITS.maxForcedTransactionCount +
+        MIDGARD_CONSENSUS_LIMITS.maxDepositCount,
+    );
+    expect(MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount).toBe(
+      MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
+    );
+    expect(MIDGARD_CONSENSUS_LIMITS.maxValidationTraceCount).toBe(
+      MIDGARD_CONSENSUS_LIMITS.maxL2TransactionCount +
+        MIDGARD_CONSENSUS_LIMITS.maxForcedTransactionCount,
+    );
+    expect(MIDGARD_CONSENSUS_LIMITS.maxLedgerOperationCount).toBe(600_000);
+    expect(MIDGARD_CONSENSUS_LIMITS.maxCanonicalTransactionBytesPerBlock).toBe(
+      128 * 1024 * 1024,
+    );
+    expect(MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes).toBe(64 * 1024 * 1024);
+  });
 });

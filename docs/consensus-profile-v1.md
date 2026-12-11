@@ -453,7 +453,7 @@ families, and the profile digest cannot drift from source.
 
 <!-- BEGIN MIDGARD_CONSENSUS_PROFILE_V1_GENERATED: do not edit -->
 
-Profile digest: `b29382cbcca5d2ddfe316ba13c01ed66176027180190c97b38e86e013ccea492`
+Profile digest: `ba33b62db940df859c9a1e41dc2fed18157fb88249dae68cfc53a617abc8b089`
 
 ```json
 {
@@ -487,7 +487,7 @@ Profile digest: `b29382cbcca5d2ddfe316ba13c01ed66176027180190c97b38e86e013ccea49
     "coinsPerUtxoByte": 4310,
     "maxAddressWitnessCount": 16384,
     "maxAddressWitnessesPreimageBytes": 32768,
-    "maxCanonicalTransactionBytesPerBlock": 16777216,
+    "maxCanonicalTransactionBytesPerBlock": 134217728,
     "maxCekBlobChunkBytes": 4095,
     "maxCekBuiltinTag": 100,
     "maxCekDirectBlsExpressionDepth": 10,
@@ -496,9 +496,9 @@ Profile digest: `b29382cbcca5d2ddfe316ba13c01ed66176027180190c97b38e86e013ccea49
     "maxDepositCount": 10000,
     "maxDistinctAssetCount": 16384,
     "maxForcedTransactionCount": 10000,
-    "maxL2TransactionCount": 10000,
+    "maxL2TransactionCount": 150000,
     "maxLedgerMembershipProofOverheadBytes": 12288,
-    "maxLedgerOperationCount": 40000,
+    "maxLedgerOperationCount": 600000,
     "maxLedgerOutputPreimageBytes": 16384,
     "maxMintPreimageBytes": 32768,
     "maxNativeScriptDepth": 16384,
@@ -518,15 +518,15 @@ Profile digest: `b29382cbcca5d2ddfe316ba13c01ed66176027180190c97b38e86e013ccea49
     "maxSinglePublicationCompleteItemBytes": 14396,
     "maxSpendInputCount": 16384,
     "maxSpendInputsPreimageBytes": 32768,
-    "maxTotalEventCount": 40000,
+    "maxTotalEventCount": 180000,
     "maxTransactionAggregateFieldBytes": 32768,
     "maxTransactionFieldChunkBytes": 4095,
     "maxTransactionFieldProofOverheadBytes": 7168,
-    "maxTransitionStepCount": 40000,
+    "maxTransitionStepCount": 180000,
     "maxTxCanonicalCborBytes": 295041,
     "maxValidationBisectionRounds": 32,
     "maxValidationMachineStepCount": 4294967295,
-    "maxValidationTraceCount": 20000,
+    "maxValidationTraceCount": 160000,
     "maxWithdrawalCount": 10000,
     "minSupportedL1MaxTxBytes": 16384,
     "minSupportedL1MaxTxCpuUnits": 10000000000,

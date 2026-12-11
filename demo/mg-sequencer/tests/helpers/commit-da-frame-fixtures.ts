@@ -72,9 +72,6 @@ export const PROGRAM_LIMITS = (
 ): CommitBatchBudgetLimits => ({
   ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
   maxDaPayloadBytes: maxDaPayloadInnerBytes(envelopeMode),
-  maxL2TxCount: 10_000,
-  maxLedgerOpCount: 40_000,
-  maxTransitionStepCount: 40_000,
 });
 
 export const header: SDK.Header = {

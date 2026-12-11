@@ -1481,3 +1481,36 @@ test state_queue_commit_rejects_total_fees_at_width_bound() fail {
     ),
   )
 }
+
+// ## Header l2_transaction_count V1 capacity boundary
+
+fn l2_block_header_with_tx_count(l2_transaction_count: Int) -> HeaderV1 {
+  HeaderV1 {
+    ..l2_block_header_with_fees(0),
+    l2_transaction_count,
+    total_event_count: l2_transaction_count,
+    transition_step_count: l2_transaction_count,
+  }
+}
+
+test state_queue_commit_accepts_l2_transaction_count_at_v1_maximum() {
+  commit_is_accepted(
+    commit_transaction(
+      root_output(None),
+      l2_block_header_with_tx_count(150_000),
+    ),
+  )
+}
+
+/// Control: `state_queue_commit_accepts_l2_transaction_count_at_v1_maximum`.
+/// Refused by `header.l2_transaction_count <= max_l2_transaction_count_v1` in
+/// `header_v1_is_valid`, reached through
+/// `commit_block_header_output_is_valid_v1`.
+test state_queue_commit_rejects_l2_transaction_count_above_v1_maximum() fail {
+  validates_commit(
+    commit_transaction(
+      root_output(None),
+      l2_block_header_with_tx_count(150_001),
+    ),
+  )
+}
