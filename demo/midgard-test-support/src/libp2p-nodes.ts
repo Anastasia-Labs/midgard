@@ -1,4 +1,3 @@
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import type {
@@ -11,9 +10,15 @@ import { tcp } from "@libp2p/tcp";
 import { createLibp2p, type Libp2p, type Libp2pOptions } from "libp2p";
 import { afterEach } from "vitest";
 
-/** Starts real libp2p nodes on 127.0.0.1 with the committee node's muxer
- * limits, and stops every one of them after each test. */
-export const libp2pNodes = () => {
+/** The muxer limits a node runs with; callers pass the committee node's. */
+export type Libp2pNodeLimits = {
+  readonly maxStreamsPerPeer: number;
+  readonly maxChunkBytes: number;
+};
+
+/** Starts real libp2p nodes on 127.0.0.1 with the given muxer limits, and
+ * stops every one of them after each test. */
+export const libp2pNodes = (limits: Libp2pNodeLimits) => {
   let started: Libp2p<ServiceMap>[] = [];
   afterEach(async () => {
     const stopping = started;
@@ -35,9 +40,9 @@ export const libp2pNodes = () => {
       connectionEncrypters: [noise()],
       streamMuxers: [
         yamux({
-          maxInboundStreams: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
-          maxOutboundStreams: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
-          maxMessageSize: DA_TRANSPORT_LIMITS.maxChunkBytes,
+          maxInboundStreams: limits.maxStreamsPerPeer,
+          maxOutboundStreams: limits.maxStreamsPerPeer,
+          maxMessageSize: limits.maxChunkBytes,
         }),
       ],
       ...(options.services === undefined ? {} : { services: options.services }),

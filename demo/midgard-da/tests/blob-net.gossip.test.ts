@@ -5,6 +5,11 @@ import {
   DaBlobGossipTopic,
   daBlobGossipTopicId,
 } from "@al-ft/midgard-core/da-blob";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import {
+  deferred,
+  libp2pNodes,
+} from "@al-ft/midgard-test-support/libp2p-nodes";
 import { type GossipSub, gossipsub } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
 import type { PeerId } from "@libp2p/interface";
@@ -16,12 +21,11 @@ import {
   keepDaConnection,
 } from "../src/blob-net.js";
 import { eventLog, handTimer } from "./helpers/kept-connection.js";
-import { deferred, libp2pNodes } from "./helpers/libp2p-nodes.js";
 
 const FINGERPRINT = "ef".repeat(28);
 const TOPIC = daBlobGossipTopicId(FINGERPRINT, DaBlobGossipTopic.blobOffers);
 
-const startNode = libp2pNodes();
+const startNode = libp2pNodes(DA_TRANSPORT_LIMITS);
 
 /** A node set up as the committee's: the DA options and the hang-up. */
 const gossipNode = async (options = daGossipsubOptions(FINGERPRINT)) => {

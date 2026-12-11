@@ -1,4 +1,5 @@
 export {
+  type DaBlobRetainedDaSourceOptions,
   type DaLibp2pRetainedDaSourceOptions,
   type FetchRetainedDaPayloadOptions,
   type RetainedDaEventToStep,
@@ -15,6 +16,7 @@ export {
   type RetainedDaProofBundle,
   type RetainedDaTraceStep,
 } from "./fetch.admit-retained-da-provenance.js";
+export { DaBlobRetainedDaSource } from "./fetch.da-blob-retained-da-source.js";
 export { DaLibp2pRetainedDaSource } from "./fetch.da-libp2p-retained-da-source.js";
 export { fetchRetainedDaPayloadByHeaderHash } from "./fetch.fetch-retained-da-payload-by-header-hash.js";
 export {

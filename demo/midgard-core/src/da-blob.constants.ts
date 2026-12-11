@@ -52,6 +52,11 @@ export const DA_HOLD_BACK_BLOBS = 32;
 /** A request open this long makes its peer suspect; one that completes
  * within it clears the mark. */
 export const DA_SUSPECT_AFTER_MS = 5_000;
+/** A reader aborts its own request once it has been open this long. A
+ * reader has at most eight requests of at most 1 MiB open at each peer: at
+ * seven peers that is 56 MiB, which a 3.9 Mbit/s link carries in this time,
+ * or 7.8 Mbit/s if every request has been repeated once. */
+export const DA_READER_REQUEST_LIMIT_MS = 120_000;
 
 // Timers and fan-out.
 

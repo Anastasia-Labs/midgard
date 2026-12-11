@@ -1,10 +1,13 @@
+import type { DaBlobProtocol } from "@al-ft/midgard-core/da-blob";
 import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
+import type { DaTimer } from "@al-ft/midgard-da/blob-net";
 import {
   admitEvidenceProvenance,
   assertSecurityGradeEvidence,
   type EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
+import type { Connection } from "@libp2p/interface";
 
 export type RetainedDaLibp2pPeer = {
   readonly peerId: string;
@@ -33,7 +36,10 @@ export type RetainedDaFetchAttemptStatus =
 export type RetainedDaFetchAttempt = {
   readonly sourceId: string;
   readonly sourcePeerId: string;
-  readonly protocol: DaRequestResponseProtocol;
+  readonly protocol:
+    | DaRequestResponseProtocol
+    | typeof DaBlobProtocol.blobById
+    | typeof DaBlobProtocol.manifestByHeader;
   readonly status: RetainedDaFetchAttemptStatus;
   readonly detail: string;
 };
@@ -132,6 +138,19 @@ export type DaLibp2pRetainedDaSourceOptions = {
   readonly timeoutMs?: number;
   readonly maxInlineResponseBytes?: number;
   readonly maxChunkBytes?: number;
+};
+
+export type DaBlobRetainedDaSourceOptions = {
+  readonly sourceId?: string;
+  readonly deploymentFingerprint: string;
+  readonly peers: readonly RetainedDaLibp2pPeer[];
+  /** Gives an open connection to the peer. The caller owns the node and
+   * decides how to dial; `signal` ends a dial the fetch no longer needs. */
+  readonly connect: (
+    peer: RetainedDaLibp2pPeer,
+    signal: AbortSignal,
+  ) => Promise<Connection>;
+  readonly timer?: DaTimer;
 };
 
 export type SourceSuccess<T> = { readonly ok: true } & T;

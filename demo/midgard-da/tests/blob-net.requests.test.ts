@@ -13,6 +13,13 @@ import {
   encodeDaBlockManifest,
 } from "@al-ft/midgard-core/da-messages";
 import { readSingleDaStreamFrame } from "@al-ft/midgard-core/da-stream-codec";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import {
+  captureStreams,
+  deferred,
+  libp2pNodes,
+  streamClosed,
+} from "@al-ft/midgard-test-support/libp2p-nodes";
 import type { Stream } from "@libp2p/interface";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
@@ -24,17 +31,11 @@ import {
   serveDaBlobById,
   serveDaManifestByHeader,
 } from "../src/blob-net.js";
-import {
-  captureStreams,
-  deferred,
-  libp2pNodes,
-  streamClosed,
-} from "./helpers/libp2p-nodes.js";
 
 const FINGERPRINT = "ab".repeat(28);
 const BLOB_BY_ID = daBlobProtocolId(FINGERPRINT, DaBlobProtocol.blobById);
 
-const startNode = libp2pNodes();
+const startNode = libp2pNodes(DA_TRANSPORT_LIMITS);
 
 const connectedPair = async () => {
   const [client, server] = await Promise.all([startNode(), startNode()]);

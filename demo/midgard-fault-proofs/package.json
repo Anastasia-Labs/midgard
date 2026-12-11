@@ -537,6 +537,7 @@
     "@al-ft/midgard-mpf-native": "workspace:*",
     "@al-ft/midgard-sdk": "workspace:*",
     "@al-ft/midgard-validation": "workspace:*",
+    "@libp2p/interface": "3.2.4",
     "@lucid-evolution/lucid": "0.8.9",
     "effect": "^3.14.22",
     "json-bigint": "npm:@cardanosolutions/json-bigint@1.1.0"

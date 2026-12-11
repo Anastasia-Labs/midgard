@@ -64,6 +64,10 @@
     "./aiken-evaluator": {
       "midgard-source": "./src/aiken-evaluator.ts",
       "types": "./src/aiken-evaluator.ts"
+    },
+    "./libp2p-nodes": {
+      "midgard-source": "./src/libp2p-nodes.ts",
+      "types": "./src/libp2p-nodes.ts"
     }
   },
   "files": [
@@ -99,8 +103,13 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@chainsafe/libp2p-noise": "17.0.0",
+    "@chainsafe/libp2p-yamux": "8.0.1",
+    "@libp2p/interface": "3.2.4",
+    "@libp2p/tcp": "11.0.22",
     "@types/node": "^22.17.0",
     "esbuild": "0.25.0",
+    "libp2p": "3.3.4",
     "typescript": "^5.7.3",
     "vitest": "^5.0.3"
   }

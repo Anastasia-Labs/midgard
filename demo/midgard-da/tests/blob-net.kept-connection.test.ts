@@ -1,11 +1,15 @@
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import {
+  deferred,
+  libp2pNodes,
+} from "@al-ft/midgard-test-support/libp2p-nodes";
 import type { Connection, Libp2p } from "@libp2p/interface";
 import { describe, expect, it } from "vitest";
 
 import { daRedialDelayMs, keepDaConnection } from "../src/blob-net.js";
 import { eventLog, handTimer } from "./helpers/kept-connection.js";
-import { deferred, libp2pNodes } from "./helpers/libp2p-nodes.js";
 
-const startNode = libp2pNodes();
+const startNode = libp2pNodes(DA_TRANSPORT_LIMITS);
 
 describe("daRedialDelayMs", () => {
   it("waits 1, 2, 4 and 8 seconds, then 8 seconds for ever", () => {
