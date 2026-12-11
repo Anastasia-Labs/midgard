@@ -43,19 +43,15 @@ export type CommitWorkerPort = Pick<
   "on" | "postMessage" | "close"
 >;
 
-const closeTransferredPort = (input: unknown): void => {
-  if (
-    typeof input === "object" &&
-    input !== null &&
-    "nativeMpf" in input &&
-    typeof (input as { readonly nativeMpf?: { readonly port?: unknown } })
-      .nativeMpf?.port === "object"
-  ) {
-    const port = (
-      input as {
-        readonly nativeMpf?: { readonly port?: { close?: () => void } };
-      }
-    ).nativeMpf?.port;
+/** Closes the ports a job's input carried: the native MPF owner's and the
+ * DA thread's seal port. */
+const closeTransferredPorts = (input: unknown): void => {
+  if (typeof input !== "object" || input === null) return;
+  const { nativeMpf, daSealPort } = input as {
+    readonly nativeMpf?: { readonly port?: { close?: () => void } };
+    readonly daSealPort?: { close?: () => void };
+  };
+  for (const port of [nativeMpf?.port, daSealPort]) {
     try {
       port?.close?.();
     } catch {
@@ -115,7 +111,7 @@ export const serveWarmCommitWorker = <Input = WorkerInput>(
 
     const { jobId, input } = raw;
     if (shuttingDown) {
-      closeTransferredPort(input);
+      closeTransferredPorts(input);
       post({
         type: "result",
         jobId,
@@ -127,7 +123,7 @@ export const serveWarmCommitWorker = <Input = WorkerInput>(
       return;
     }
     if (activeJob !== undefined) {
-      closeTransferredPort(input);
+      closeTransferredPorts(input);
       post({
         type: "result",
         jobId,
@@ -155,7 +151,7 @@ export const serveWarmCommitWorker = <Input = WorkerInput>(
         logCommitWorkerOutput(output);
         post({ type: "result", jobId, output });
       } finally {
-        closeTransferredPort(input);
+        closeTransferredPorts(input);
         activeJob = undefined;
       }
     })();

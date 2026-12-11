@@ -5,6 +5,7 @@ import {
   createCelestiaDaBackendFromEnv,
   type DaPublisher,
   type DaReader,
+  type DaResponseGeometry,
   DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
   InMemoryDaBackend,
 } from "@al-ft/midgard-da";
@@ -108,6 +109,45 @@ export const makeCommitteeL1ReadPort = (
 });
 
 /**
+ * A `committee-v1` deployment manifest's response geometry and the
+ * availability parameters the bond pool's status is read with. A manifest
+ * without them is refused.
+ */
+export const committeeAvailability = (
+  avail: NonNullable<
+    ContractDeploymentIdentityValue["manifest"]
+  >["availabilityChallenge"],
+): {
+  readonly responseGeometry: DaResponseGeometry;
+  readonly parameters: SDKDa.DaAvailabilityParameters;
+} => {
+  if (avail === null) {
+    throw new Error(
+      "committee-v1 deployment manifest is missing availabilityChallenge parameters",
+    );
+  }
+  return {
+    responseGeometry: avail.responseGeometry,
+    parameters: SDKDa.daAvailabilityParameters({
+      responseGeometry: SDKDa.availabilityResponseGeometry(
+        avail.responseGeometry,
+      ),
+      daBondLovelace: BigInt(avail.daBondLovelace),
+      daSlashPenaltyLovelace: BigInt(avail.daSlashPenaltyLovelace),
+      daBondMinTopUpLovelace: BigInt(avail.daBondMinTopUpLovelace),
+      daBondPoolFloorLovelace: BigInt(avail.daBondPoolFloorLovelace),
+      challengeRecordLovelace: BigInt(avail.challengeRecordLovelace),
+      challengerBondLovelace: BigInt(avail.challengerBondLovelace),
+      maxOpenFeeLovelace: BigInt(avail.maxOpenFeeLovelace),
+      maxPublicationFeeLovelace: BigInt(avail.maxPublicationFeeLovelace),
+      maxSettlementFeeLovelace: BigInt(avail.maxSettlementFeeLovelace),
+      maxCloseFeeLovelace: BigInt(avail.maxCloseFeeLovelace),
+      maxTimeoutFeeLovelace: BigInt(avail.maxTimeoutFeeLovelace),
+    }),
+  };
+};
+
+/**
  * The `committee-v1` publisher over a producer manifest's committee peers and
  * an open producer transport: a node's own, or a drill's that commits as an
  * operator of the same deployment.
@@ -127,38 +167,17 @@ export const makeCommitteeDaPublisher = (input: {
   readonly lucid: LucidEvolution;
 }): CommitteeDaBackend => {
   const { producerManifest, transport } = input;
-  const avail = input.availabilityChallenge;
-  if (avail === null) {
-    throw new Error(
-      "committee-v1 deployment manifest is missing availabilityChallenge parameters",
-    );
-  }
+  const availability = committeeAvailability(input.availabilityChallenge);
   const { daParamsGovernor, daBondPool } = input.contracts;
   if (daParamsGovernor === undefined || daBondPool === undefined) {
     throw new Error(
       "committee-v1 DA publisher requires daParamsGovernor and daBondPool validators",
     );
   }
-  const availabilityParameters = SDKDa.daAvailabilityParameters({
-    responseGeometry: SDKDa.availabilityResponseGeometry(
-      avail.responseGeometry,
-    ),
-    daBondLovelace: BigInt(avail.daBondLovelace),
-    daSlashPenaltyLovelace: BigInt(avail.daSlashPenaltyLovelace),
-    daBondMinTopUpLovelace: BigInt(avail.daBondMinTopUpLovelace),
-    daBondPoolFloorLovelace: BigInt(avail.daBondPoolFloorLovelace),
-    challengeRecordLovelace: BigInt(avail.challengeRecordLovelace),
-    challengerBondLovelace: BigInt(avail.challengerBondLovelace),
-    maxOpenFeeLovelace: BigInt(avail.maxOpenFeeLovelace),
-    maxPublicationFeeLovelace: BigInt(avail.maxPublicationFeeLovelace),
-    maxSettlementFeeLovelace: BigInt(avail.maxSettlementFeeLovelace),
-    maxCloseFeeLovelace: BigInt(avail.maxCloseFeeLovelace),
-    maxTimeoutFeeLovelace: BigInt(avail.maxTimeoutFeeLovelace),
-  });
   return new CommitteeDaBackend({
     deploymentIdentity: input.deploymentIdentity,
     verifierScriptHash: input.contracts.daVerifier.withdrawalScriptHash,
-    responseGeometry: avail.responseGeometry,
+    responseGeometry: availability.responseGeometry,
     maxEnvelopeBytes: input.maxEnvelopeBytes,
     libp2p: makeCommitteeLibp2pPort(
       producerManifest.deploymentFingerprint,
@@ -168,7 +187,7 @@ export const makeCommitteeDaPublisher = (input: {
     l1Read: makeCommitteeL1ReadPort(
       input.lucid,
       { daParamsGovernor, daBondPool },
-      availabilityParameters,
+      availability.parameters,
     ),
   });
 };

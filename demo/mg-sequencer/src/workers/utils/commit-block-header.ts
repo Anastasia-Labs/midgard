@@ -23,6 +23,9 @@ export type WorkerInput = {
     readonly durableRoot: string;
     readonly ownerBinarySha256: string;
   };
+  /** This round's end of a channel to the DA thread, which seals the
+   * round's block (`daSealClient`). */
+  readonly daSealPort?: MessagePort;
   data: {
     availableConfirmedBlock: "" | SerializedStateQueueUTxO;
     currentBlockStartTimeMs: number;
