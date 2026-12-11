@@ -6,7 +6,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
-  SOFT_FEED_MAX_MESSAGE_BYTES,
+  SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   type SoftFeedSigner,
 } from "@al-ft/midgard-core/soft-feed";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
@@ -85,14 +85,16 @@ export const startTestSoftFeedPublisherNode = async (topic: string) => {
     addresses: { listen: ["/ip4/127.0.0.1/tcp/0"] },
     transports: [tcp()],
     connectionEncrypters: [noise()],
-    streamMuxers: [yamux({ maxMessageSize: SOFT_FEED_MAX_MESSAGE_BYTES })],
+    streamMuxers: [
+      yamux({ maxMessageSize: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES }),
+    ],
     services: {
       identify: identify(),
       pubsub: gossipsub({
         globalSignaturePolicy: StrictSign,
         allowPublishToZeroTopicPeers: true,
         allowedTopics: new Set([topic]),
-        maxInboundDataLength: SOFT_FEED_MAX_MESSAGE_BYTES,
+        maxInboundDataLength: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
       }),
     },
   });

@@ -7,6 +7,7 @@ import {
   buildMgNodeConfigFromManifest,
   type MgNodeConfigFile,
 } from "./manifest-config.js";
+import { startSoftFeedRelay } from "./soft-feed/relay.js";
 import { parseSequencerEndpointSpec } from "./submit/router.js";
 import { startMgNodeWorkerRuntime } from "./worker-runtime.js";
 
@@ -14,6 +15,51 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   const opts = parseMgNodeCliArgs(argv);
   if (opts.help) {
     process.stdout.write(MG_NODE_HELP_TEXT);
+    return;
+  }
+  if (opts.softFeedRelay) {
+    let policyId = opts.hubOraclePolicyId;
+    if (policyId === undefined && opts.manifestPath !== undefined) {
+      const raw = JSON.parse(readFileSync(opts.manifestPath, "utf8")) as {
+        contracts?: Record<string, { scriptHash?: string }>;
+      };
+      policyId = raw.contracts?.hub_oracle_mint?.scriptHash;
+    } else if (policyId === undefined && opts.configPath !== undefined) {
+      const cfg = JSON.parse(
+        readFileSync(opts.configPath, "utf8"),
+      ) as MgNodeConfigFile;
+      policyId = cfg.deployment.hubOracleMint;
+    }
+    if (policyId === undefined) {
+      throw new Error(
+        "--soft-feed-relay requires --hub-oracle-policy-id, --manifest, or --config",
+      );
+    }
+    const listenMultiaddrs =
+      opts.softFeedRelayListen.length > 0
+        ? opts.softFeedRelayListen
+        : opts.p2pListen.length > 0
+          ? opts.p2pListen
+          : ["/ip4/0.0.0.0/tcp/39010"];
+    const relay = await startSoftFeedRelay({
+      hubOraclePolicyId: policyId,
+      listenMultiaddrs,
+      upstreamPeers: opts.softFeedPeers,
+    });
+    process.stdout.write(
+      `${JSON.stringify({
+        event: "mg_node_soft_feed_relay_started",
+        topic: relay.topic,
+        peerId: relay.peerId,
+        multiaddrs: relay.multiaddrs,
+      })}\n`,
+    );
+    const shutdownRelay = async () => {
+      await relay.close();
+      process.exit(0);
+    };
+    process.once("SIGINT", () => void shutdownRelay());
+    process.once("SIGTERM", () => void shutdownRelay());
     return;
   }
   if (opts.configPath !== undefined && opts.manifestPath !== undefined) {
@@ -90,6 +136,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       archive: opts.archive,
       p2pListen,
       syncIntervalMs: opts.syncIntervalMs,
+      softFeedEnabled,
     },
     http: {
       host: opts.httpHost,
@@ -117,6 +164,17 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     softFeed: {
       enabled: softFeedEnabled,
       peers: softFeedPeers,
+      ...((opts.softFeedMaxTxs ?? cfg.softFeedMaxTxs) === undefined
+        ? {}
+        : { maxSoftTxs: opts.softFeedMaxTxs ?? cfg.softFeedMaxTxs }),
+      ...((opts.softFeedMaxOutputs ?? cfg.softFeedMaxOutputs) === undefined
+        ? {}
+        : {
+            maxSoftOutputs: opts.softFeedMaxOutputs ?? cfg.softFeedMaxOutputs,
+          }),
+      ...((opts.softFeedMaxBytes ?? cfg.softFeedMaxBytes) === undefined
+        ? {}
+        : { maxSoftBytes: opts.softFeedMaxBytes ?? cfg.softFeedMaxBytes }),
     },
     onSyncError: (message) => {
       process.stderr.write(`mg-node sync error: ${message}\n`);

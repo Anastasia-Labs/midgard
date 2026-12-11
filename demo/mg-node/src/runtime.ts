@@ -70,6 +70,12 @@ export type MgNodeRuntimeOptions = Readonly<{
     enabled: boolean;
     peers?: readonly string[];
     activeOperatorKey?: () => Promise<string | undefined>;
+    activeOperatorKeySync?: () => string | undefined;
+    activeOperatorKeyTtlMs?: number;
+    maxSoftTxs?: number;
+    maxSoftOutputs?: number;
+    maxSoftBytes?: number;
+    maxQueuedMessages?: number;
   }>;
   submit?: Readonly<{
     endpoints: readonly SequencerEndpoint[];
@@ -108,7 +114,13 @@ const wrapHandlersWithSoftOverlay = (
     },
     onBlockApplied: async (block) => {
       await base.onBlockApplied?.(block);
-      softOverlay.onLandedTipChanged(block.headerHash);
+      softOverlay.rebaseOnLandedBlock({
+        headerHash: block.headerHash,
+        prevHeaderHash: block.prevHeaderHash,
+        txIds: block.txIds,
+        spent: block.spent,
+        producedOutRefs: block.produced,
+      });
     },
     onRollback: async (event) => {
       await base.onRollback?.(event);
@@ -155,7 +167,11 @@ export const startMgNodeRuntime = async (
 
     const softFeedEnabled = options.softFeed?.enabled === true;
     if (softFeedEnabled) {
-      softOverlay = new MgNodeSoftOverlay();
+      softOverlay = new MgNodeSoftOverlay({
+        maxSoftTxs: options.softFeed?.maxSoftTxs,
+        maxSoftOutputs: options.softFeed?.maxSoftOutputs,
+        maxSoftBytes: options.softFeed?.maxSoftBytes,
+      });
     }
 
     const activeOperatorKey =
@@ -207,9 +223,16 @@ export const startMgNodeRuntime = async (
       inFlightSync = driver
         .sync()
         .then(async (result) => {
-          if (softOverlay !== undefined && softOverlay.active) {
-            const opKey = await activeOperatorKey().catch(() => undefined);
-            softOverlay.onOperatorShiftChanged(opKey);
+          if (softOverlay !== undefined) {
+            const opKey =
+              options.softFeed?.activeOperatorKeySync !== undefined
+                ? options.softFeed.activeOperatorKeySync()
+                : await activeOperatorKey().catch(() => undefined);
+            if (softFeedSubscriber !== undefined) {
+              softFeedSubscriber.setActiveOperatorKey(opKey);
+            } else {
+              softOverlay.onOperatorShiftChanged(opKey);
+            }
           }
           return result;
         })
@@ -262,6 +285,9 @@ export const startMgNodeRuntime = async (
         overlay: softOverlay,
         landedTipHeaderHash: () => projection?.tip()?.headerHash,
         activeOperatorKey,
+        activeOperatorKeySync: options.softFeed?.activeOperatorKeySync,
+        activeOperatorKeyTtlMs: options.softFeed?.activeOperatorKeyTtlMs,
+        maxQueuedMessages: options.softFeed?.maxQueuedMessages,
         existingHost: peerServer?.libp2p,
       });
     }

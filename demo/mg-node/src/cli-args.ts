@@ -29,6 +29,12 @@ export type MgNodeCliOptions = Readonly<{
   p2pListen: readonly string[];
   softFeed: boolean;
   softFeedPeers: readonly string[];
+  softFeedMaxTxs?: number;
+  softFeedMaxOutputs?: number;
+  softFeedMaxBytes?: number;
+  softFeedRelay: boolean;
+  softFeedRelayListen: readonly string[];
+  hubOraclePolicyId?: string;
   forwardClientIp: boolean;
   trustedProxyPeers: readonly string[];
   submitLocalAddress?: string;
@@ -69,6 +75,12 @@ Options:
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
   --soft-feed                 Enable opt-in ephemeral libp2p soft-confirmation overlay
   --soft-feed-peer <maddr>    Libp2p multiaddr to dial for soft-feed GossipSub (repeatable)
+  --soft-feed-max-txs <n>     Max unconfirmed soft txs in overlay (default: 400000)
+  --soft-feed-max-outputs <n> Max unconfirmed soft outputs in overlay (default: 1200000)
+  --soft-feed-max-bytes <n>   Max soft overlay memory budget in bytes (default: 536870912)
+  --soft-feed-relay           Run lightweight stateless GossipSub soft-feed relay mode
+  --soft-feed-relay-listen <maddr> Listen multiaddr for --soft-feed-relay (repeatable)
+  --hub-oracle-policy-id <hex> 28-byte hub-oracle policy id (for standalone --soft-feed-relay)
   --forward-client-ip         Forward X-Midgard-Client-IP to upstream mg-sequencer
   --trusted-proxy-peers <cidrs> Comma-separated reverse-proxy IP/CIDR list for X-Forwarded-For / X-Real-IP (repeatable; or MG_NODE_TRUSTED_PROXY_PEERS)
   --submit-local-address <ip> Optional source IP for outbound POST /submit sockets (e.g. 127.0.0.2)
@@ -105,6 +117,12 @@ export const parseMgNodeCliArgs = (
   const p2pListen: string[] = [];
   let softFeed = false;
   const softFeedPeers: string[] = [];
+  let softFeedMaxTxs: number | undefined;
+  let softFeedMaxOutputs: number | undefined;
+  let softFeedMaxBytes: number | undefined;
+  let softFeedRelay = false;
+  const softFeedRelayListen: string[] = [];
+  let hubOraclePolicyId: string | undefined;
   let forwardClientIp = false;
   const trustedProxyPeers: string[] = [];
   let submitLocalAddress: string | undefined;
@@ -210,6 +228,35 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--soft-feed-peer") {
       softFeedPeers.push(nextValue(i, arg));
       i += 1;
+    } else if (arg === "--soft-feed-max-txs") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --soft-feed-max-txs: ${argv[i + 1]}`);
+      }
+      softFeedMaxTxs = parsed;
+      i += 1;
+    } else if (arg === "--soft-feed-max-outputs") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --soft-feed-max-outputs: ${argv[i + 1]}`);
+      }
+      softFeedMaxOutputs = parsed;
+      i += 1;
+    } else if (arg === "--soft-feed-max-bytes") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --soft-feed-max-bytes: ${argv[i + 1]}`);
+      }
+      softFeedMaxBytes = parsed;
+      i += 1;
+    } else if (arg === "--soft-feed-relay") {
+      softFeedRelay = true;
+    } else if (arg === "--soft-feed-relay-listen") {
+      softFeedRelayListen.push(nextValue(i, arg));
+      i += 1;
+    } else if (arg === "--hub-oracle-policy-id") {
+      hubOraclePolicyId = nextValue(i, arg);
+      i += 1;
     } else if (arg === "--forward-client-ip") {
       forwardClientIp = true;
     } else if (arg === "--trusted-proxy-peers") {
@@ -270,6 +317,12 @@ export const parseMgNodeCliArgs = (
     p2pListen,
     softFeed,
     softFeedPeers,
+    ...(softFeedMaxTxs === undefined ? {} : { softFeedMaxTxs }),
+    ...(softFeedMaxOutputs === undefined ? {} : { softFeedMaxOutputs }),
+    ...(softFeedMaxBytes === undefined ? {} : { softFeedMaxBytes }),
+    softFeedRelay,
+    softFeedRelayListen,
+    ...(hubOraclePolicyId === undefined ? {} : { hubOraclePolicyId }),
     forwardClientIp,
     trustedProxyPeers,
     ...(submitLocalAddress === undefined ? {} : { submitLocalAddress }),

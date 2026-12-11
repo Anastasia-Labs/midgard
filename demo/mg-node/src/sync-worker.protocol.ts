@@ -11,6 +11,7 @@ export type SyncWorkerInitPayload = Readonly<{
   archive: boolean;
   p2pListen: readonly string[];
   syncIntervalMs: number;
+  softFeedEnabled?: boolean;
 }>;
 
 /** Snapshot of follower-backed metadata pushed from the sync worker to the HTTP thread. */
@@ -45,6 +46,10 @@ export type SyncWorkerToMainMessage =
       type: "projectionChanged";
       kind: "bootstrap" | "blockApplied" | "rollback" | "headLevels";
       headerHash?: string;
+      prevHeaderHash?: string;
+      txIds?: readonly string[];
+      spent?: readonly string[];
+      producedOutRefs?: readonly string[];
     }>
   | Readonly<{ type: "followerState"; snapshot: SyncFollowerSnapshot }>
   | Readonly<{ type: "syncError"; message: string }>

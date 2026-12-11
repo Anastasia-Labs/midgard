@@ -53,6 +53,10 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
   softFeed?: Readonly<{
     enabled: boolean;
     peers?: readonly string[];
+    maxSoftTxs?: number;
+    maxSoftOutputs?: number;
+    maxSoftBytes?: number;
+    maxQueuedMessages?: number;
   }>;
   onSyncError?: (message: string) => void;
 }>;
@@ -157,7 +161,22 @@ export const startMgNodeWorkerRuntime = async (
         projectionReader?.refreshMeta();
         if (softOverlay !== undefined) {
           if (msg.kind === "blockApplied" && msg.headerHash !== undefined) {
-            softOverlay.onLandedTipChanged(msg.headerHash);
+            if (
+              msg.prevHeaderHash !== undefined &&
+              msg.txIds !== undefined &&
+              msg.spent !== undefined &&
+              msg.producedOutRefs !== undefined
+            ) {
+              softOverlay.rebaseOnLandedBlock({
+                headerHash: msg.headerHash,
+                prevHeaderHash: msg.prevHeaderHash,
+                txIds: msg.txIds,
+                spent: msg.spent,
+                producedOutRefs: msg.producedOutRefs,
+              });
+            } else {
+              softOverlay.onLandedTipChanged(msg.headerHash);
+            }
           } else if (msg.kind === "bootstrap" || msg.kind === "rollback") {
             softOverlay.clear();
           }
@@ -166,7 +185,11 @@ export const startMgNodeWorkerRuntime = async (
       }
       if (msg.type === "followerState") {
         followerSnapshot = msg.snapshot;
-        if (softOverlay !== undefined && softOverlay.active) {
+        if (softFeedSubscriber !== undefined) {
+          softFeedSubscriber.setActiveOperatorKey(
+            msg.snapshot.activeOperatorKey,
+          );
+        } else if (softOverlay !== undefined) {
           softOverlay.onOperatorShiftChanged(msg.snapshot.activeOperatorKey);
         }
         return;
@@ -268,7 +291,11 @@ export const startMgNodeWorkerRuntime = async (
       network: cfg.network,
     });
     if (softFeedEnabled) {
-      softOverlay = new MgNodeSoftOverlay();
+      softOverlay = new MgNodeSoftOverlay({
+        maxSoftTxs: options.softFeed?.maxSoftTxs,
+        maxSoftOutputs: options.softFeed?.maxSoftOutputs,
+        maxSoftBytes: options.softFeed?.maxSoftBytes,
+      });
     }
 
     const historicalLedgerStore: HistoricalLedgerStore = Object.freeze({
@@ -326,7 +353,8 @@ export const startMgNodeWorkerRuntime = async (
         peers: options.softFeed?.peers ?? [],
         overlay: softOverlay,
         landedTipHeaderHash: () => projectionReader?.tip()?.headerHash,
-        activeOperatorKey: async () => followerSnapshot.activeOperatorKey,
+        activeOperatorKeySync: () => followerSnapshot.activeOperatorKey,
+        maxQueuedMessages: options.softFeed?.maxQueuedMessages,
       });
     }
 

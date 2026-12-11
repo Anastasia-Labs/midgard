@@ -69,6 +69,9 @@ export type MgNodeConfigFile = Readonly<{
   p2pListen?: readonly string[];
   softFeed?: boolean;
   softFeedPeers?: readonly string[];
+  softFeedMaxTxs?: number;
+  softFeedMaxOutputs?: number;
+  softFeedMaxBytes?: number;
   forwardClientIp?: boolean;
   trustedProxyPeers?: readonly string[];
   submitLocalAddress?: string;
