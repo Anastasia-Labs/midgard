@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { Worker } from "node:worker_threads";
 
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { resolveSqliteCachePragmas } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -419,5 +420,61 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
       ),
     );
     expect(concurrentReads).toHaveLength(20);
+  });
+
+  it("applies tuned SQLite cache/mmap/temp_store pragmas and fails fast on invalid values", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mg-node-sqlite-pragmas-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const projectionPath = join(dir, "projection.sqlite");
+    const store = new MgNodeProjectionStore({
+      path: projectionPath,
+      cacheSizeBytes: 128 * 1024 * 1024,
+      mmapSizeBytes: 256 * 1024 * 1024,
+    });
+    cleanups.push(() => store.close());
+    const cacheSize = (
+      store.db.prepare("PRAGMA cache_size").get() as { cache_size: number }
+    ).cache_size;
+    const tempStore = (
+      store.db.prepare("PRAGMA temp_store").get() as { temp_store: number }
+    ).temp_store;
+    const mmapSize = (
+      store.db.prepare("PRAGMA mmap_size").get() as { mmap_size: number }
+    ).mmap_size;
+    expect(cacheSize).toBe(-131_072);
+    expect(tempStore).toBe(2); // MEMORY
+    expect(mmapSize).toBe(256 * 1024 * 1024);
+
+    // Invalid SQLite cache env fails before creating/leaking handles.
+    const untouchedPath = join(dir, "never-created.sqlite");
+    expect(
+      () =>
+        new MgNodeProjectionStore({
+          path: untouchedPath,
+          cacheSizeBytes: 512,
+        }),
+    ).toThrow(/cacheSizeBytes/);
+    expect(
+      () =>
+        new MgNodeProjectionReader({
+          path: untouchedPath,
+          mmapSizeBytes: -1,
+        }),
+    ).toThrow(/mmapSizeBytes/);
+    expect(existsSync(untouchedPath)).toBe(false);
+
+    expect(
+      resolveSqliteCachePragmas({
+        env: {
+          MIDGARD_SQLITE_CACHE_BYTES: String(256 * 1024 * 1024),
+          MIDGARD_SQLITE_MMAP_BYTES: "0",
+        },
+      }),
+    ).toEqual({ cacheSizeKib: -262_144, mmapSizeBytes: 0 });
+    expect(() =>
+      resolveSqliteCachePragmas({
+        env: { MIDGARD_SQLITE_CACHE_BYTES: "bogus" },
+      }),
+    ).toThrow(/MIDGARD_SQLITE_CACHE_BYTES/);
   });
 });

@@ -4,6 +4,10 @@ import {
   type StatementSync,
 } from "node:sqlite";
 
+import {
+  buildSqliteCachePragmaSql,
+  DEFAULT_SQLITE_READER_CACHE_SIZE_BYTES,
+} from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import type {
   Cursor,
   FactStore,
@@ -66,10 +70,25 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
   private readonly db: DatabaseSync;
   private readonly queries: MgNodeProjectionQueries;
 
-  constructor(options: Readonly<{ path: string; indexHistory?: boolean }>) {
+  constructor(
+    options: Readonly<{
+      path: string;
+      indexHistory?: boolean;
+      cacheSizeBytes?: number;
+      mmapSizeBytes?: number;
+    }>,
+  ) {
     this.indexHistory = options.indexHistory === true;
+    const cachePragmas = buildSqliteCachePragmaSql({
+      cacheSizeBytes: options.cacheSizeBytes,
+      mmapSizeBytes: options.mmapSizeBytes,
+      defaultCacheSizeBytes: DEFAULT_SQLITE_READER_CACHE_SIZE_BYTES,
+      inMemory: options.path === ":memory:",
+    });
     this.db = new DatabaseSync(options.path);
-    this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;");
+    this.db.exec(
+      `PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; ${cachePragmas}`,
+    );
     this.queries = new MgNodeProjectionQueries(this.db, {
       indexHistory: this.indexHistory,
     });
@@ -170,7 +189,9 @@ export const openReadOnlyFollowerEventsReader = (
   }>,
 ): Readonly<{ l1Events: L1EventsReader; close: () => void }> => {
   const db = new DatabaseSync(input.followerPath);
-  db.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;");
+  db.exec(
+    "PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA temp_store = MEMORY;",
+  );
   const statements = new Map<string, StatementSync>();
   const prepare = (sql: string): StatementSync => {
     let stmt = statements.get(sql);

@@ -28,6 +28,14 @@ export {
   validateEventLog,
 } from "./event-log.js";
 export {
+  NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES,
+  type NativeOwnerCgroupMemoryBudget,
+  parseNativeOwnerCgroupMemoryLimit,
+  readCgroupMemoryBudget,
+  resolveNativeMpfReplicaNodeCacheBytes,
+  resolveNativeMpfSequencerNodeCacheBytes,
+} from "./memory-budget.js";
+export {
   decodeStoredNodeBody,
   encodeStoredNodeBody,
   encodeStoredNodeRecord,

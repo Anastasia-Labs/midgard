@@ -10,6 +10,10 @@ import {
 import { toBufferView } from "./codec.js";
 import { encodeNativeMpfEventLog } from "./event-log.js";
 import {
+  readCgroupMemoryBudget,
+  resolveNativeMpfReplicaNodeCacheBytes,
+} from "./memory-budget.js";
+import {
   encodeTrustedStoredNodeRecord,
   parsePromotionRecordsMap,
 } from "./node-codec.js";
@@ -18,7 +22,6 @@ import {
   NATIVE_MPF_APPLY_MAX_NODE_ROUNDS,
   NATIVE_MPF_EMPTY_ROOT,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
-  NATIVE_MPF_OWNER_NODE_CACHE_BYTES,
   NativeMpfClosureIncomplete,
   NativeMpfMutationRefused,
   NativeMpfRpcKind,
@@ -42,7 +45,7 @@ export type NativeMpfBatchEngineOptions = {
   readonly binaryPath?: string;
   /** Expected lowercase SHA-256 of the binary; computed once if omitted. */
   readonly binarySha256?: string;
-  /** Child node cache budget in bytes (default 256 MiB). */
+  /** Optional explicit child node cache budget in bytes; auto-sized from cgroup/host memory when omitted. */
   readonly nodeCacheBytes?: number;
   readonly maxFrameBytes?: number;
   readonly maxChunkBytes?: number;
@@ -135,9 +138,13 @@ export const createNativeMpfBatchEngine = (
   options: NativeMpfBatchEngineOptions = {},
 ): NativeMpfBatchEngine => {
   const binaryPath = options.binaryPath ?? defaultNativeMpfOwnerBinaryPath();
-  const nodeCacheBytes =
-    options.nodeCacheBytes ??
-    Math.min(256 * 1024 * 1024, NATIVE_MPF_OWNER_NODE_CACHE_BYTES);
+  if (
+    options.nodeCacheBytes !== undefined &&
+    (!Number.isSafeInteger(options.nodeCacheBytes) ||
+      options.nodeCacheBytes < 0)
+  ) {
+    throw new Error("nodeCacheBytes must be a non-negative safe integer");
+  }
   const maxFrameBytes =
     options.maxFrameBytes ?? NATIVE_MPF_OWNER_DEFAULT_CAPS.maxFrameBytes;
   const maxChunkBytes =
@@ -146,6 +153,7 @@ export const createNativeMpfBatchEngine = (
     options.requestTimeoutMs ?? NATIVE_MPF_OWNER_DEFAULT_CAPS.requestTimeoutMs;
 
   let resolvedSha256: string | undefined = options.binarySha256;
+  let resolvedNodeCacheBytes: number | undefined = options.nodeCacheBytes;
   let rpc: NativeChildRpc | undefined;
   let currentRoot: NodeHash = NATIVE_MPF_EMPTY_ROOT;
   let closed = false;
@@ -168,6 +176,9 @@ export const createNativeMpfBatchEngine = (
     }
     const computedNow = resolvedSha256 === undefined;
     resolvedSha256 ??= await computeBinarySha256(binaryPath);
+    resolvedNodeCacheBytes ??= resolveNativeMpfReplicaNodeCacheBytes({
+      cgroup: await readCgroupMemoryBudget(),
+    });
     rpc = await startNativeChild({
       options: {
         binaryPath,
@@ -175,7 +186,7 @@ export const createNativeMpfBatchEngine = (
         skipBinaryHashCheck: computedNow,
         maxFrameBytes,
         requestTimeoutMs,
-        nodeCacheBytes,
+        nodeCacheBytes: resolvedNodeCacheBytes,
       },
       root,
     });

@@ -1,5 +1,4 @@
 import { timingSafeEqual } from "node:crypto";
-import { getHeapStatistics } from "node:v8";
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 
 import {
@@ -52,16 +51,14 @@ import {
   type LedgerRetention,
 } from "./service.ledger-lock.js";
 import {
-  assertNativeOwnerRuntimeMemoryBudget,
   assertStoredHash,
   digest,
   EVENT_LOG_DIGEST_DOMAIN,
   HASH_BYTES,
   type NativeMpfOwnerServiceOptions,
   type NormalizedNativeMpfOwnerServiceOptions,
-  normalizeOwnerOptions,
+  prepareNativeOwnerOptions,
   PROMOTION_DIGEST_DOMAIN,
-  readCgroupMemoryBudget,
   type StoredValue,
   type WorkerGenerationLease,
 } from "./service.normalize-owner-options.js";
@@ -111,23 +108,17 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     let rpc: NativeChildRpc | undefined;
     try {
       await prepareEventFlatDigest();
-      const normalized = normalizeOwnerOptions(options);
-      assertNativeOwnerRuntimeMemoryBudget({
-        cgroup: await readCgroupMemoryBudget(),
-        v8HeapLimitBytes: getHeapStatistics().heap_size_limit,
-      });
-      assertNativeMpfHashHex(normalized.binarySha256, "binarySha256");
-      await assertPinnedOwnerBinary(
-        normalized.binaryPath,
-        normalized.binarySha256,
-      );
+      const normalized = await prepareNativeOwnerOptions(options);
+      const { binaryPath, binarySha256 } = normalized;
+      assertNativeMpfHashHex(binarySha256, "binarySha256");
+      await assertPinnedOwnerBinary(binaryPath, binarySha256);
       const marker = assertStoredHash(await db.get("__root__"), "durableRoot");
       rpc = await startNativeChild({ options: normalized, root: marker });
       const service = new ProductionNativeMpfOwnerService(
         db,
         store,
         rpc,
-        normalized.binarySha256,
+        binarySha256,
         marker,
         normalized,
       );

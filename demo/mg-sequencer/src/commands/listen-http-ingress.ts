@@ -7,6 +7,7 @@ import {
 import type { HttpBodyError } from "@effect/platform/HttpBody";
 import { Effect, Option } from "effect";
 
+import { DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE } from "../services/config.ingress.js";
 import { NodeConfig, type NodeConfigDep } from "../services/config.js";
 import {
   isLoopbackHttpAddress,
@@ -179,7 +180,7 @@ const PUBLIC_ACTIVE_MAX = 64;
  * the 64 above, where at 5,000 req/s any main-thread pause past 13 ms would
  * refuse it.
  */
-const SUBMIT_ACTIVE_MAX = 256;
+const SUBMIT_ACTIVE_MAX = DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE;
 /**
  * Health and admin requests in flight. A budget of their own keeps them
  * answering while public requests hold every public slot. Their bodies are

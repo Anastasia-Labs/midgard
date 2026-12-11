@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
+import { buildSqliteCachePragmaSql } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import type {
   EagerLandedTipHandlers,
   ReplicaAppliedBlock,
@@ -71,6 +72,10 @@ export type MgNodeProjectionOptions = Readonly<{
   retainedDaPayloadBlocks?: number;
   /** Block maturity duration in ms; `block_deposits` and `block_withdrawals` are retained for `>= 2 * blockMaturityMs`. */
   blockMaturityMs?: number;
+  /** Optional SQLite page cache budget in bytes (default: 128 MiB / `MIDGARD_SQLITE_CACHE_BYTES`). */
+  cacheSizeBytes?: number;
+  /** Optional SQLite mmap budget in bytes (default: 256 MiB / `MIDGARD_SQLITE_MMAP_BYTES`). */
+  mmapSizeBytes?: number;
 }>;
 
 export class MgNodeProjectionStore {
@@ -95,9 +100,14 @@ export class MgNodeProjectionStore {
       options.blockMaturityMs ?? DEFAULT_BLOCK_MATURITY_MS;
     this.eventRetentionMs = Math.max(0, blockMaturityMs * 2);
 
+    const cachePragmas = buildSqliteCachePragmaSql({
+      cacheSizeBytes: options.cacheSizeBytes,
+      mmapSizeBytes: options.mmapSizeBytes,
+      inMemory: options.path === ":memory:",
+    });
     this.db = new DatabaseSync(options.path);
     this.db.exec(
-      "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;",
+      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; ${cachePragmas}`,
     );
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);

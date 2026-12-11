@@ -6,6 +6,7 @@ import {
   getMpfScratchBuild,
   setMpfScratchBuild,
 } from "../src/mpf/engine-config.js";
+import { assertNativeOwnerRuntimeMemoryBudget } from "../src/services/mpf-native-owner/index.js";
 import {
   NATIVE_OWNER_PIN_REMEDY,
   requirePinnedNativeOwnerBinary,
@@ -81,4 +82,22 @@ describe("commit MPF runtime configuration", () => {
       expect(NATIVE_OWNER_PIN_REMEDY).toContain("sha256sum");
     },
   );
+
+  it("enforces custom owner nodeCacheBytes in runtime memory budget checks", () => {
+    const giB = 1024 * 1024 * 1024;
+    expect(() =>
+      assertNativeOwnerRuntimeMemoryBudget({
+        cgroup: { kind: "finite", limitBytes: 8 * giB },
+        v8HeapLimitBytes: 4 * giB,
+        nodeCacheBytes: 4 * giB,
+      }),
+    ).toThrow(/owner_cache_bytes=4294967296/);
+    expect(() =>
+      assertNativeOwnerRuntimeMemoryBudget({
+        cgroup: { kind: "finite", limitBytes: 12 * giB },
+        v8HeapLimitBytes: 4 * giB,
+        nodeCacheBytes: 4 * giB,
+      }),
+    ).not.toThrow();
+  });
 });

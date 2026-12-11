@@ -10,6 +10,8 @@ import {
   NativeMpfMutationRefused,
   type NodeHash,
   parsePromotionRecords,
+  resolveNativeMpfReplicaNodeCacheBytes,
+  resolveNativeMpfSequencerNodeCacheBytes,
   type StoredNode,
 } from "../src/index.js";
 
@@ -213,5 +215,87 @@ describe("createNativeMpfBatchEngine", () => {
     } finally {
       await engine.close();
     }
+  });
+
+  it("programmatically sizes sequencer and replica node caches from cgroup and host RAM", () => {
+    const miB = 1024 * 1024;
+    const giB = 1024 * miB;
+    // Sequencer: finite cgroup scales between 1 GiB floor and 8 GiB cap.
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 8 * giB },
+        v8HeapLimitBytes: 4 * giB,
+      }),
+    ).toBe(1.5 * giB);
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 16 * giB },
+        v8HeapLimitBytes: 4 * giB,
+      }),
+    ).toBe(5.5 * giB);
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 32 * giB },
+        v8HeapLimitBytes: 4 * giB,
+      }),
+    ).toBe(8 * giB);
+    // Undersized container stays at 1 GiB floor so budget enforcement fails fast.
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 8 * giB },
+        v8HeapLimitBytes: 7 * giB,
+      }),
+    ).toBe(giB);
+    // Sequencer unconstrained host: totalMem / 8 clamped to [1 GiB, 8 GiB].
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "unlimited" },
+        v8HeapLimitBytes: 4 * giB,
+        totalMemBytes: 32 * giB,
+      }),
+    ).toBe(4 * giB);
+    expect(
+      resolveNativeMpfSequencerNodeCacheBytes({
+        cgroup: { kind: "unlimited" },
+        v8HeapLimitBytes: 4 * giB,
+        totalMemBytes: 128 * giB,
+      }),
+    ).toBe(8 * giB);
+
+    // Replica: finite cgroup = 25% clamped to [64 MiB, 4 GiB].
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 512 * miB },
+      }),
+    ).toBe(128 * miB);
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 8 * giB },
+      }),
+    ).toBe(2 * giB);
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "finite", limitBytes: 32 * giB },
+      }),
+    ).toBe(4 * giB);
+    // Replica unconstrained host: totalMem / 16 clamped to [512 MiB, 4 GiB].
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "unlimited" },
+        totalMemBytes: 8 * giB,
+      }),
+    ).toBe(512 * miB);
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "unlimited" },
+        totalMemBytes: 32 * giB,
+      }),
+    ).toBe(2 * giB);
+    expect(
+      resolveNativeMpfReplicaNodeCacheBytes({
+        cgroup: { kind: "unavailable", containerized: true },
+        totalMemBytes: 64 * giB,
+      }),
+    ).toBe(512 * miB);
   });
 });

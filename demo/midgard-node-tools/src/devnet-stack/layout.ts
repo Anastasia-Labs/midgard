@@ -92,6 +92,27 @@ export const makeLayout = (runDir: string) => {
   };
 };
 
+export const ISOLATED_CHAIN_POSTGRES_TUNING_KEYS = [
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_CONNECTIONS",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_SHARED_BUFFERS",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_EFFECTIVE_CACHE_SIZE",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_WORK_MEM",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAINTENANCE_WORK_MEM",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_WAL_SIZE",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_SYNCHRONOUS_COMMIT",
+] as const;
+
+export const pickIsolatedChainPostgresTuningEnv = (
+  source: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string>> => {
+  const picked: Record<string, string> = {};
+  for (const key of ISOLATED_CHAIN_POSTGRES_TUNING_KEYS) {
+    const value = source[key]?.trim();
+    if (value !== undefined && value.length > 0) picked[key] = value;
+  }
+  return picked;
+};
+
 export type RunEnv = {
   readonly runId: string;
   readonly composeProject: string;
@@ -106,6 +127,8 @@ export type RunEnv = {
   readonly postgresImage: string;
   /** Host-port offset of this checkout; every service port shifts by it. */
   readonly portOffset: number;
+  /** Optional PostgreSQL tuning overrides recorded in `run.env`. */
+  readonly postgresTuning?: Readonly<Record<string, string>>;
 };
 
 export const readRunEnv = (layout: Layout): RunEnv => {
@@ -121,6 +144,7 @@ export const readRunEnv = (layout: Layout): RunEnv => {
   )
     throw new Error("run.env belongs to a different run directory");
   const ogmiosPort = Number(need("MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT"));
+  const postgresTuning = pickIsolatedChainPostgresTuningEnv(env);
   return {
     runId: need("MIDGARD_ISOLATED_CHAIN_RUN_ID"),
     composeProject: need("MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT"),
@@ -134,6 +158,7 @@ export const readRunEnv = (layout: Layout): RunEnv => {
     cardanoImage: need("MIDGARD_ISOLATED_CHAIN_CARDANO_NODE_IMAGE"),
     postgresImage: need("MIDGARD_ISOLATED_CHAIN_POSTGRES_IMAGE"),
     portOffset: ogmiosPort - 2337,
+    ...(Object.keys(postgresTuning).length > 0 ? { postgresTuning } : {}),
   };
 };
 

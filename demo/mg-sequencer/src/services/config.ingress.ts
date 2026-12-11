@@ -18,6 +18,8 @@ import {
   stringConfig,
 } from "./config.parse.js";
 
+export const DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE = 512;
+
 /**
  * What the node serves and takes in: its HTTP API, the L2 peers it shares
  * transactions with, submission ingress and the pending pool,
@@ -52,7 +54,7 @@ export const ingressConfig = Config.all([
      * request is answered 503. */
     SUBMIT_INGRESS_WORKER_QUEUE: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_WORKER_QUEUE",
-      256,
+      DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE,
     ),
     /** Body bytes `/submit` requests hold while read, queued for or in a
      * submit check worker; a peer request's bytes are bounded on their own.

@@ -25,7 +25,7 @@ export const NATIVE_MPF_OWNER_DEFAULT_CAPS = {
   shutdownTimeoutMs: 10_000,
 } as const;
 
-/** The byte budget of the child's trie node cache, sent in Hello. */
+/** Minimum/baseline byte budget of the sequencer child's trie node cache (1 GiB). */
 export const NATIVE_MPF_OWNER_NODE_CACHE_BYTES = 1024 * 1024 * 1024;
 
 /** Maximum NeedNodes rounds per apply: 64 nibbles + leaf + delete-collapse sibling. */

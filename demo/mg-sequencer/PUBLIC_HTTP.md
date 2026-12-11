@@ -137,7 +137,7 @@ check run on a pool of worker threads apart from the validation workers
 between 4 and 8); the main thread only reads the
 body and hands it over. A `/submit` request holds a slot of that pool's queue
 from the body read to the verdict: `SUBMIT_INGRESS_WORKER_QUEUE` slots
-(default 256) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
+(default 512) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
 HTTP ingress lets that many `/submit` requests run at once, apart from the 64
 in flight the other public routes share, so reads never take a submission's
 slot and a burst of submissions never takes a read's. A full queue answers 503
@@ -160,7 +160,10 @@ shape (inputs/outputs; the stateless checks and the commit material):
 
 Eight workers check about 11,000 4-in/4-out txs a second. Give the pool one
 more worker than cluster TPS ÷ per-worker rate, on cores the validation
-workers do not need.
+workers do not need. Auto-sizing intentionally caps `SUBMIT_INGRESS_WORKER_POOL_SIZE`
+at 8 and `VALIDATION_WORKER_POOL_SIZE` at 4 so each V8 worker isolate's baseline
+RSS stays safe inside 8 GiB containers; dedicated high-core/high-RAM hosts
+targeting 5,000–10,000+ TPS bursts should override those two variables explicitly.
 
 The pending pool holds, in the node's memory, every transaction the node
 acknowledged and has not judged yet. `/submit` answers from it
