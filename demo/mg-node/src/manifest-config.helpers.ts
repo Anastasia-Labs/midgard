@@ -72,6 +72,9 @@ export type MgNodeConfigFile = Readonly<{
   forwardClientIp?: boolean;
   trustedProxyPeers?: readonly string[];
   submitLocalAddress?: string;
+  submitBatchEnabled?: boolean;
+  submitBatchWindowMs?: number;
+  submitBatchMaxTxs?: number;
 }>;
 
 export type MgNodeManifestOverrides = Readonly<{

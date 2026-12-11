@@ -32,6 +32,9 @@ export type MgNodeCliOptions = Readonly<{
   forwardClientIp: boolean;
   trustedProxyPeers: readonly string[];
   submitLocalAddress?: string;
+  submitBatchEnabled: boolean;
+  submitBatchWindowMs?: number;
+  submitBatchMaxTxs?: number;
   syncIntervalMs: number;
   help: boolean;
 }>;
@@ -69,6 +72,9 @@ Options:
   --forward-client-ip         Forward X-Midgard-Client-IP to upstream mg-sequencer
   --trusted-proxy-peers <cidrs> Comma-separated reverse-proxy IP/CIDR list for X-Forwarded-For / X-Real-IP (repeatable; or MG_NODE_TRUSTED_PROXY_PEERS)
   --submit-local-address <ip> Optional source IP for outbound POST /submit sockets (e.g. 127.0.0.2)
+  --submit-batch-window-ms <ms> Micro-batch coalescing flush window in ms (default: 5)
+  --submit-batch-max-txs <n>  Max transactions per coalesced upstream batch (default: 128, max: 512)
+  --no-submit-batch           Disable coalescing micro-batch forwarding (use direct per-tx POST /submit)
   --sync-interval-ms <ms>     L1+DA sync poll interval in ms (default: 1000)
   -h, --help                  Show this help message
 `;
@@ -102,6 +108,9 @@ export const parseMgNodeCliArgs = (
   let forwardClientIp = false;
   const trustedProxyPeers: string[] = [];
   let submitLocalAddress: string | undefined;
+  let submitBatchEnabled = true;
+  let submitBatchWindowMs: number | undefined;
+  let submitBatchMaxTxs: number | undefined;
   let syncIntervalMs = 1_000;
   let help = false;
 
@@ -209,6 +218,22 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--submit-local-address") {
       submitLocalAddress = nextValue(i, arg);
       i += 1;
+    } else if (arg === "--no-submit-batch") {
+      submitBatchEnabled = false;
+    } else if (arg === "--submit-batch-window-ms") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 1_000) {
+        throw new Error(`Invalid --submit-batch-window-ms: ${argv[i + 1]}`);
+      }
+      submitBatchWindowMs = parsed;
+      i += 1;
+    } else if (arg === "--submit-batch-max-txs") {
+      const parsed = Number(nextValue(i, arg));
+      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 512) {
+        throw new Error(`Invalid --submit-batch-max-txs: ${argv[i + 1]}`);
+      }
+      submitBatchMaxTxs = parsed;
+      i += 1;
     } else if (arg === "--sync-interval-ms") {
       const parsed = Number(nextValue(i, arg));
       if (!Number.isSafeInteger(parsed) || parsed <= 0) {
@@ -248,6 +273,9 @@ export const parseMgNodeCliArgs = (
     forwardClientIp,
     trustedProxyPeers,
     ...(submitLocalAddress === undefined ? {} : { submitLocalAddress }),
+    submitBatchEnabled,
+    ...(submitBatchWindowMs === undefined ? {} : { submitBatchWindowMs }),
+    ...(submitBatchMaxTxs === undefined ? {} : { submitBatchMaxTxs }),
     syncIntervalMs,
     help,
   };

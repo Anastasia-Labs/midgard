@@ -436,10 +436,11 @@ Preprod wallets.
 
 ## Fronting `mg-sequencer` with `mg-node`
 
-When exposing RPC and `POST /submit` through `mg-node` in front of
-`mg-sequencer` over TCP, pair client-IP forwarding on both services so all
-users are not collapsed into one proxy IP rate bucket:
+When exposing RPC, `POST /submit`, and `POST /submit/batch` through a public
+`mg-node` edge fleet in front of `mg-sequencer`, pair client-IP forwarding and
+coalesced batching on both services so all users are not collapsed into one
+proxy IP rate bucket or capped by nginx `limit_conn`:
 
-- Start `mg-node` with `--forward-client-ip` (and on Linux `--submit-local-address 127.0.0.2` when co-located on loopback so direct `127.0.0.1` probes and CLI submissions stay untrusted).
-- Configure `HTTP_TRUSTED_PROXY_PEERS` on `mg-sequencer` with `mg-node`'s egress IP/CIDR (e.g. `127.0.0.2` on local Linux stacks or the private VPC CIDR).
-- If `mg-node` itself sits behind a TLS reverse proxy (Nginx/Envoy/Cloudflare), also pass `--trusted-proxy-peers <cidrs>` (or `MG_NODE_TRUSTED_PROXY_PEERS`) to `mg-node` so it resolves client IPs right-to-left from `X-Forwarded-For` / `X-Real-IP` / `X-Midgard-Client-IP`. See `demo/mg-sequencer/PUBLIC_HTTP.md` for details.
+- Start `mg-node` with `--forward-client-ip` (and on Linux `--submit-local-address 127.0.0.2` when co-located on loopback so direct `127.0.0.1` probes and CLI submissions stay untrusted). `mg-node` validates every submission statelessly at the edge (canonical CBOR, consensus size/shape limits, Ed25519 signatures, min-fee floor, expiry) before coalescing valid transactions into zstd-compressed micro-batches (default 5 ms / 128 txs; tunable with `--submit-batch-window-ms` and `--submit-batch-max-txs`, or disabled with `--no-submit-batch`) to the active operator's `POST /submit/batch` with automatic failover across standby operators.
+- Over TCP, configure `HTTP_TRUSTED_PROXY_PEERS` on `mg-sequencer` with `mg-node`'s egress IP/CIDR (e.g. `127.0.0.2` on local Linux stacks or the private VPC CIDR). Behind `public-ingress.mjs` (Unix socket), set `MIDGARD_PUBLIC_INGRESS_TRUSTED_PROXY_CIDRS` to the `mg-node` fleet CIDRs so nginx exempts them from per-TCP-peer `limit_conn 16` and stamps `X-Midgard-Trusted-Proxy: 1` for `POST /submit/batch` proxy batches while untrusted direct internet callers stay capped at 16 in-flight connections.
+- If `mg-node` itself sits behind a TLS reverse proxy (Nginx/Envoy/Cloudflare), also pass `--trusted-proxy-peers <cidrs>` (or set `MG_NODE_TRUSTED_PROXY_PEERS`) to `mg-node` so it resolves client IPs right-to-left from `X-Forwarded-For` / `X-Real-IP` / `X-Midgard-Client-IP`. See `demo/mg-sequencer/PUBLIC_HTTP.md` for details.

@@ -21,9 +21,11 @@ import {
   type SoftFeedSubscriber,
   startMgNodeSoftFeedSubscriber,
 } from "./soft-feed/subscriber.js";
+import type { EdgeStatelessPreCheck } from "./submit/edge-precheck.js";
 import {
   createMultiOperatorSubmitRouter,
   type SequencerEndpoint,
+  type SubmitBatchingOptions,
   type SubmitFetch,
 } from "./submit/router.js";
 import type {
@@ -39,11 +41,13 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
     host: string;
     port: number;
     trustedProxyPeers?: readonly string[];
+    edgePreCheck?: EdgeStatelessPreCheck | false;
   }>;
   submit: Readonly<{
     endpoints: readonly SequencerEndpoint[];
     forwardClientIp: boolean;
     localAddress?: string;
+    batching?: boolean | SubmitBatchingOptions;
     fetch?: SubmitFetch;
   }>;
   softFeed?: Readonly<{
@@ -224,6 +228,7 @@ export const startMgNodeWorkerRuntime = async (
     endpoints: options.submit.endpoints,
     forwardClientIp: options.submit.forwardClientIp,
     localAddress: options.submit.localAddress,
+    batching: options.submit.batching,
     activeOperatorKey: async () => followerSnapshot.activeOperatorKey,
     activeOperatorCacheTtlMs: 0,
     fetch: options.submit.fetch,
@@ -304,6 +309,7 @@ export const startMgNodeWorkerRuntime = async (
       },
       submitRouter,
       trustedProxyPeers: options.http.trustedProxyPeers,
+      edgePreCheck: options.http.edgePreCheck,
       readiness: async () => ({
         ready: followerSnapshot.ready,
         reasons: followerSnapshot.reasons,

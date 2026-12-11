@@ -28,10 +28,10 @@ import type {
 } from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
-  type MultiOperatorSubmitRouter,
-  V1_SUBMISSION_MEDIA_TYPE,
-} from "../submit/router.js";
-import { resolveMgNodeClientIp } from "./client-ip.js";
+  createDefaultEdgeStatelessPreCheck,
+  type EdgeStatelessPreCheck,
+} from "../submit/edge-precheck.js";
+import type { MultiOperatorSubmitRouter } from "../submit/router.js";
 import {
   createLocalTxEvaluator,
   MAX_EVALUATE_JSON_BODY_BYTES,
@@ -40,9 +40,12 @@ import {
   type MgNodeHeadParam,
   parseHeadParam,
   PublicReadDataLimitError,
-  requestMediaType,
 } from "./params.js";
 import { handleReadRoute } from "./routes-read.js";
+import {
+  handleBatchSubmitRoute,
+  handleSingleSubmitRoute,
+} from "./routes-submit.js";
 
 export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
@@ -65,6 +68,7 @@ const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/txs": ["GET"],
   "/tx/evaluate": ["POST"],
   "/submit": ["POST"],
+  "/submit/batch": ["POST"],
 };
 
 const MAX_JSON_BODY_BYTES = 128 * 1024;
@@ -94,6 +98,8 @@ export type MgNodeHttpServerOptions = Readonly<{
   submitRouter: MultiOperatorSubmitRouter;
   /** Optional reverse-proxy IP/CIDR allowlist for X-Forwarded-For / X-Real-IP / X-Midgard-Client-IP. */
   trustedProxyPeers?: readonly string[];
+  /** Pluggable stateless edge pre-check (defaults to canonical CBOR + signature + fee pre-check; pass `false` to disable). */
+  edgePreCheck?: EdgeStatelessPreCheck | false;
   readiness?: MgNodeReadinessCheck;
   maxEvaluateConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
@@ -226,6 +232,17 @@ export const createMgNodeHttpServer = (
     options;
   const trustedProxyPeers = options.trustedProxyPeers ?? [];
   const l1Events = options.l1Events ?? emptyL1EventsReader;
+  const edgePreCheck: EdgeStatelessPreCheck | undefined =
+    options.edgePreCheck === false
+      ? undefined
+      : (options.edgePreCheck ??
+        createDefaultEdgeStatelessPreCheck({
+          expectedNetworkId: protocolInfo.network === "Mainnet" ? 1n : 0n,
+          minFeeA: protocolInfo.minFeeA,
+          minFeeB: protocolInfo.minFeeB,
+          maxSubmitTxCborBytes: protocolInfo.maxSubmitTxCborBytes,
+          l1SlotConfig: options.l1SlotConfig,
+        }));
   const evaluator = createLocalTxEvaluator({
     projection,
     softOverlay,
@@ -251,11 +268,21 @@ export const createMgNodeHttpServer = (
     isBodyTooLarge: (error: unknown) => error instanceof BodyTooLargeError,
   };
 
+  const submitCtx = {
+    maxSubmitBodyBytes: MAX_SUBMIT_BODY_BYTES,
+    trustedProxyPeers,
+    submitRouter,
+    ...(edgePreCheck === undefined ? {} : { edgePreCheck }),
+    readBoundedBody,
+    isBodyTooLarge: (error: unknown) => error instanceof BodyTooLargeError,
+    sendJson,
+    sendRaw,
+  };
+
   const handleRequest = async (
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> => {
-    const remoteAddress = req.socket.remoteAddress;
     const method = (req.method ?? "GET").toUpperCase();
     let url: URL;
     try {
@@ -276,7 +303,10 @@ export const createMgNodeHttpServer = (
       res.writeHead(204, {
         "access-control-allow-origin": "*",
         "access-control-allow-methods": [...allowed, "OPTIONS"].join(", "),
-        "access-control-allow-headers": "Content-Type",
+        "access-control-allow-headers":
+          pathname === "/submit/batch"
+            ? "Content-Type, Content-Encoding"
+            : "Content-Type",
         "access-control-max-age": "86400",
       });
       res.end();
@@ -361,45 +391,12 @@ export const createMgNodeHttpServer = (
     }
 
     if (method === "POST" && pathname === "/submit") {
-      if (
-        requestMediaType(req.headers["content-type"]) !==
-        V1_SUBMISSION_MEDIA_TYPE
-      ) {
-        sendJson(res, 415, {
-          error: `V1 requests must be a canonical proof submission envelope with Content-Type ${V1_SUBMISSION_MEDIA_TYPE}`,
-        });
-        return;
-      }
-      let body: Buffer;
-      try {
-        body = await readBoundedBody(req, MAX_SUBMIT_BODY_BYTES);
-      } catch (error) {
-        sendJson(res, error instanceof BodyTooLargeError ? 413 : 400, {
-          error:
-            error instanceof BodyTooLargeError
-              ? "V1 submission exceeds maximum size"
-              : "Invalid Content-Length",
-        });
-        return;
-      }
-      const forwarded = await submitRouter.forward({
-        body,
-        contentType: V1_SUBMISSION_MEDIA_TYPE,
-        clientIp: resolveMgNodeClientIp({
-          remoteAddress,
-          headers: req.headers,
-          trustedProxyPeers,
-        }),
-      });
-      sendRaw(
-        res,
-        forwarded.status,
-        forwarded.bodyText,
-        forwarded.contentType,
-        forwarded.retryAfter === undefined
-          ? undefined
-          : { "retry-after": forwarded.retryAfter },
-      );
+      await handleSingleSubmitRoute(req, res, submitCtx);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/submit/batch") {
+      await handleBatchSubmitRoute(req, res, submitCtx);
       return;
     }
 

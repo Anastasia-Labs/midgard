@@ -1,3 +1,4 @@
+import { Agent, request as httpRequest } from "node:http";
 import { availableParallelism } from "node:os";
 
 import {
@@ -227,6 +228,95 @@ describe("raw POST /submit/batch handler", () => {
       trustedProxyBatch: true,
     });
     if (trustedUnix.admitted) trustedUnix.release();
+  });
+
+  it("handles 24+ concurrent trusted-proxy batches (> CLIENT_ACTIVE_MAX=16) with 0 proxy 503s while accurately rate-limiting an abusive IP at 50 tx/s", async () => {
+    const node = await serveSubmit(DEFAULT_HTTP_RATE_LIMITS);
+    const sampleTx = makeNativeSubmitTx().txCanonicalCbor;
+
+    // 24 concurrent trusted-proxy batches (exceeding CLIENT_ACTIVE_MAX = 16) from 3 simulated
+    // mg-node replicas: 12 honest client IPs (240 txs) + 1 abusive client IP (240 txs > 200 burst).
+    const batches = Array.from({ length: 24 }, (_, b) => {
+      const entries = [
+        ...Array.from({ length: 10 }, (_, j) => ({
+          clientIp: `198.51.${((b + 1) % 200).toString()}.${(j + 1).toString()}`,
+          txCbor: sampleTx,
+        })),
+        ...Array.from({ length: 10 }, () => ({
+          clientIp: "203.0.113.77",
+          txCbor: sampleTx,
+        })),
+      ];
+      return compressSubmitBatchZstd(encodeProxySubmitBatch(entries), 1);
+    });
+    const compressedBatches = await Promise.all(batches);
+
+    const proxyAgent = new Agent({ keepAlive: true, maxSockets: 32 });
+    const sendConcurrent = (body: Buffer) =>
+      new Promise<{ status: number; body: SubmitBatchResponse }>(
+        (resolve, reject) => {
+          const req = httpRequest(
+            {
+              host: "127.0.0.1",
+              port: node.port,
+              path: "/submit/batch",
+              method: "POST",
+              agent: proxyAgent,
+              headers: {
+                "content-type": V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
+                "content-encoding": "zstd",
+                "content-length": body.byteLength.toString(),
+              },
+            },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on("data", (c: Buffer) => chunks.push(c));
+              res.once("end", () =>
+                resolve({
+                  status: res.statusCode!,
+                  body: JSON.parse(
+                    Buffer.concat(chunks).toString("utf8"),
+                  ) as SubmitBatchResponse,
+                }),
+              );
+            },
+          );
+          req.once("error", reject);
+          req.end(body);
+        },
+      );
+
+    let replies: { status: number; body: SubmitBatchResponse }[];
+    try {
+      replies = await Promise.all(compressedBatches.map(sendConcurrent));
+    } finally {
+      proxyAgent.destroy();
+    }
+
+    // Zero proxy-level 503s despite 24 concurrent proxy batches > CLIENT_ACTIVE_MAX=16.
+    expect(replies.every((r) => r.status === 200 || r.status === 207)).toBe(
+      true,
+    );
+    let honestAccepted = 0;
+    let abusiveAccepted = 0;
+    let abusive429 = 0;
+    for (const reply of replies) {
+      const parsed = reply.body;
+      expect(parsed.results).toHaveLength(20);
+      for (let i = 0; i < 10; i += 1) {
+        if (parsed.results[i]!.status === 202) honestAccepted += 1;
+      }
+      for (let i = 10; i < 20; i += 1) {
+        const st = parsed.results[i]!.status;
+        if (st === 202) abusiveAccepted += 1;
+        else if (st === 429) abusive429 += 1;
+      }
+    }
+    expect(honestAccepted).toBe(240);
+    // Burst is 200 at 50 tx/s; ~200 accepted, ~40 accurately rate-limited with 429.
+    expect(abusiveAccepted).toBeGreaterThanOrEqual(200);
+    expect(abusiveAccepted).toBeLessThanOrEqual(210);
+    expect(abusive429).toBeGreaterThanOrEqual(30);
   });
 
   it("scales SUBMIT_INGRESS_WORKER_POOL_SIZE default up to 32 instead of capping at 8", async () => {

@@ -34,10 +34,12 @@ import {
   type SoftFeedSubscriber,
   startMgNodeSoftFeedSubscriber,
 } from "./soft-feed/subscriber.js";
+import type { EdgeStatelessPreCheck } from "./submit/edge-precheck.js";
 import {
   createMultiOperatorSubmitRouter,
   type MultiOperatorSubmitRouter,
   type SequencerEndpoint,
+  type SubmitBatchingOptions,
   type SubmitFetch,
 } from "./submit/router.js";
 
@@ -58,6 +60,7 @@ export type MgNodeRuntimeOptions = Readonly<{
     host?: string;
     port: number;
     trustedProxyPeers?: readonly string[];
+    edgePreCheck?: EdgeStatelessPreCheck | false;
   }>;
   p2p?: Readonly<{
     deploymentFingerprint: string;
@@ -73,6 +76,7 @@ export type MgNodeRuntimeOptions = Readonly<{
     activeOperatorKey?: () => Promise<string | undefined>;
     forwardClientIp?: boolean;
     localAddress?: string;
+    batching?: boolean | SubmitBatchingOptions;
     fetch?: SubmitFetch;
   }>;
   /** Optional polling interval in ms (default: 0 = manual `sync()` / event-driven only). */
@@ -194,6 +198,7 @@ export const startMgNodeRuntime = async (
       activeOperatorKey: options.submit?.activeOperatorKey,
       forwardClientIp: options.submit?.forwardClientIp,
       localAddress: options.submit?.localAddress,
+      batching: options.submit?.batching,
       fetch: options.submit?.fetch,
     });
 
@@ -225,6 +230,7 @@ export const startMgNodeRuntime = async (
         protocolInfo: options.protocolInfo,
         submitRouter,
         trustedProxyPeers: options.http.trustedProxyPeers,
+        edgePreCheck: options.http.edgePreCheck,
         readiness: options.readiness,
       });
       httpAddress = await httpServer.listen(

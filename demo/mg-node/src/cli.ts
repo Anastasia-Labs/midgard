@@ -68,6 +68,11 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   const softFeedPeers = [...opts.softFeedPeers, ...(cfg.softFeedPeers ?? [])];
   const forwardClientIp = opts.forwardClientIp || cfg.forwardClientIp === true;
   const submitLocalAddress = opts.submitLocalAddress ?? cfg.submitLocalAddress;
+  const submitBatchEnabled =
+    opts.submitBatchEnabled && cfg.submitBatchEnabled !== false;
+  const submitBatchWindowMs =
+    opts.submitBatchWindowMs ?? cfg.submitBatchWindowMs;
+  const submitBatchMaxTxs = opts.submitBatchMaxTxs ?? cfg.submitBatchMaxTxs;
   const trustedProxyPeers = parseMgNodeTrustedProxyPeers([
     ...(cfg.trustedProxyPeers ?? []),
     ...(process.env.MG_NODE_TRUSTED_PROXY_PEERS === undefined
@@ -97,6 +102,17 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       ...(submitLocalAddress === undefined
         ? {}
         : { localAddress: submitLocalAddress }),
+      batching: submitBatchEnabled
+        ? {
+            enabled: true,
+            ...(submitBatchWindowMs === undefined
+              ? {}
+              : { flushWindowMs: submitBatchWindowMs }),
+            ...(submitBatchMaxTxs === undefined
+              ? {}
+              : { maxBatchTxs: submitBatchMaxTxs }),
+          }
+        : false,
     },
     softFeed: {
       enabled: softFeedEnabled,
