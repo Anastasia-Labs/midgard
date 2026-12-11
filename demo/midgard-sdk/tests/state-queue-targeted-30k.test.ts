@@ -1,6 +1,11 @@
 import { performance } from "node:perf_hooks";
 
-import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";
+import {
+  type Credential,
+  credentialToAddress,
+  Data,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -217,7 +222,7 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
     let stateQueueFullScans = 0;
     let stateQueueUnitLookups = 0;
     const lucidStub = {
-      utxosAt: async (address: string): Promise<UTxO[]> => {
+      utxosAt: async (address: string | Credential): Promise<UTxO[]> => {
         if (address === SQ_ADDRESS) {
           stateQueueFullScans += 1;
           throw new Error("Forbidden full utxosAt(stateQueueAddress) scan!");
@@ -228,7 +233,7 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
         return [];
       },
       utxosAtWithUnit: async (
-        address: string,
+        address: string | Credential,
         unit: string,
       ): Promise<UTxO[]> => {
         if (address === SQ_ADDRESS) {
