@@ -7,6 +7,9 @@ import {
   type FactStore,
   openPostgresFactStore,
   type OutRef,
+  type PruneFloor,
+  type PruneHook,
+  type PruneResult,
   stepSettled,
   type TrackedSet,
 } from "@al-ft/midgard-l1-follower";
@@ -23,12 +26,17 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { expect, onTestFinished } from "vitest";
 
 import { committeeProjection } from "../../src/l1/follower/projection.js";
-import { HeldBlocks } from "../../src/store/held-blocks.js";
+import { HeldBlocks, type HoldProof } from "../../src/store/held-blocks.js";
 import {
   openTestCommitteeStore,
   testStoreDatabase,
 } from "../helpers/committee-store.js";
-import { BACKFILL, blobRoot, testPool } from "../helpers/held-blocks.js";
+import {
+  BACKFILL,
+  blobRoot,
+  countingSigner,
+  testPool,
+} from "../helpers/held-blocks.js";
 import {
   nodeDatum,
   queueOutput,
@@ -99,17 +107,35 @@ const grown = (tracked: TrackedSet): TrackedSet => ({
   addresses: new Set([...tracked.addresses, `61${"77".repeat(28)}`]),
 });
 
+/** The member's blob files, which its block store and retention share. */
+export type LandingBlobs = Readonly<{ root: string; store: DaBlobStore }>;
+
+export type LandingChainOptions = Readonly<{
+  /** The follower's block retention, over the member's blob files. */
+  retention?: (
+    blobs: LandingBlobs,
+  ) => Readonly<{ hook: PruneHook; floor: PruneFloor }>;
+}>;
+
 /**
  * A committee member's database: the committee store, its block store, and
  * the follower with the committee's queue derivation, initialized at the
  * simulator's origin. `reads` is the follower's read side, counting each
  * transaction and rewind read it serves.
  */
-export const openLandingChain = async () => {
+export const openLandingChain = async (options: LandingChainOptions = {}) => {
   const database = await testStoreDatabase();
   const committee = await openTestCommitteeStore(database);
+  const root = await blobRoot();
+  const blobs = new DaBlobStore(root);
   const base = simStoreOptions(
-    [committeeProjection(SIM_QUEUE)],
+    [
+      committeeProjection(
+        SIM_QUEUE,
+        undefined,
+        options.retention?.({ root, store: blobs }),
+      ),
+    ],
     SIM_K,
     "postgres",
   );
@@ -120,15 +146,16 @@ export const openLandingChain = async () => {
       connection: { connectionString: database.url, maxConnections: 2 },
       writerLease: async () => committee.instanceLock.followerWriterLease(),
     });
-  let store = open(base.trackedSet);
+  let tracked = base.trackedSet;
+  let store = open(tracked);
   onTestFinished(() => store.close());
   expect(await store.start()).toMatchObject({ kind: "ready" });
   expect(await store.initialize(SIM_ORIGIN)).toMatchObject({
     kind: "initialized",
   });
   const chain = new SimChain(simUniverse(), SIM_ORIGIN);
-  const blobs = new DaBlobStore(await blobRoot());
-  const held = new HeldBlocks(testPool(database.url), blobs);
+  const pool = testPool(database.url);
+  const held = new HeldBlocks(pool, blobs);
   const counts = { transactions: 0, rewinds: 0 };
   const reads: Pick<FactStore, "transaction" | "rewindsSince"> = {
     transaction: (mode, run, options) => {
@@ -156,11 +183,34 @@ export const openLandingChain = async () => {
     };
   };
 
+  /** Holds the block of `header` with `commitment`, by `proof`. */
+  const holdBy = async (
+    proof: HoldProof,
+    header: LandingHeader,
+    commitment = header.commitment,
+  ) => {
+    const blobId = daBlobId(header.blob);
+    await blobs.writePending(blobId, header.blob);
+    const result = await held.hold(
+      {
+        headerHash: Buffer.from(header.headerHash, "hex"),
+        header: SDK.encodeHeaderCbor(header.header),
+        commitment,
+        blockSlot: header.header.blockSlot,
+        blobs: [{ blobId, byteLength: header.blob.length }],
+      },
+      proof,
+    );
+    expect(result.kind).toBe("held");
+  };
+
   return {
     store: () => store,
     reads,
     counts,
     chain,
+    pool,
+    blobs: { root, store: blobs } satisfies LandingBlobs,
     forwardTxs,
     /** Lands one block whose one tx creates `outputs`; returns the slot. */
     forward: async (outputs: readonly SimOutput[], spends: OutRef[] = []) =>
@@ -179,20 +229,37 @@ export const openLandingChain = async () => {
       ).slot,
     rollBack: (depth: number) => apply(chain.backward(depth)),
     /** Holds the block of `header` with `commitment`, as backfill does. */
-    hold: async (header: LandingHeader, commitment = header.commitment) => {
-      const blobId = daBlobId(header.blob);
-      await blobs.writePending(blobId, header.blob);
-      const result = await held.hold(
-        {
-          headerHash: Buffer.from(header.headerHash, "hex"),
-          header: SDK.encodeHeaderCbor(header.header),
-          commitment,
-          blockSlot: header.header.blockSlot,
-          blobs: [{ blobId, byteLength: header.blob.length }],
-        },
-        BACKFILL,
+    hold: (header: LandingHeader, commitment = header.commitment) =>
+      holdBy(BACKFILL, header, commitment),
+    /** Signs and holds the block of `header`, which has not landed. */
+    sign: (header: LandingHeader) => holdBy(countingSigner().proof, header),
+    /** Runs one prune step; returns what it did, or throws its error. */
+    prune: async (): Promise<PruneResult> => {
+      const result = await store.prune();
+      if (!("kind" in result)) return result;
+      throw result.kind === "error"
+        ? result.error
+        : new Error(`prune step: ${result.kind}`);
+    },
+    /** The boundary the next prune step fixes when no floor holds it. */
+    retainedBoundary: async (): Promise<number> => {
+      const [row] = await store.transaction("read", (tx) =>
+        tx.query(
+          "SELECT b.slot FROM l1_blocks b JOIN l1_follower_cursor c ON b.height = c.height - ?",
+          [SIM_K],
+        ),
       );
-      expect(result.kind).toBe("held");
+      return Number(row?.slot);
+    },
+    /** Restarts the follower: closes its store and opens it again. */
+    restart: async () => {
+      await store.close();
+      store = open(tracked);
+      expect(await store.start()).toMatchObject({ kind: "ready" });
+    },
+    /** Ends the replay a rebuild left marked. */
+    endReplay: async () => {
+      expect(await store.endTrackedSetReplay()).toBe("ended");
     },
     /**
      * Restarts the follower with one more tracked address, which resets its
@@ -201,7 +268,8 @@ export const openLandingChain = async () => {
      */
     rebuild: async () => {
       await store.close();
-      store = open(grown(base.trackedSet));
+      tracked = grown(tracked);
+      store = open(tracked);
       expect(await store.start()).toMatchObject({
         kind: "ready",
         replaying: true,

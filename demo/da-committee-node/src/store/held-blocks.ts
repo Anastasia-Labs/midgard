@@ -1,6 +1,12 @@
 import type { DaBlobRef } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
+import {
+  openPostgresBackend,
+  type SqlBackend,
+} from "@al-ft/midgard-l1-follower";
 import type { Pool, PoolClient } from "pg";
+
+import { deleteHeldBlocksIn } from "./delete-blocks.js";
 
 /**
  * First key of the two-key advisory lock a hold takes on its header hash.
@@ -66,10 +72,13 @@ type StoredBlock = Pick<HeldBlock, "commitment" | "signature">;
 export class HeldBlocks {
   readonly #pool: Pool;
   readonly #blobs: DaBlobStore;
+  /** The same pool, as the follower's transactions over it. */
+  readonly #sql: SqlBackend;
 
   constructor(pool: Pool, blobs: DaBlobStore) {
     this.#pool = pool;
     this.#blobs = blobs;
+    this.#sql = openPostgresBackend({ pool });
   }
 
   /** The held block with this header hash, or `undefined`. */
@@ -123,35 +132,17 @@ export class HeldBlocks {
 
   /**
    * Deletes the block's row and blob list, and first the files of the blobs
-   * no other row names and `isNamed` does not name. `isNamed` answers for the
-   * blocks being collected and the backfill in progress; a block stays named
-   * there until its hold has returned. The other rows are read first, then
-   * `isNamed` is asked and the files unlinked in one synchronous step, so a
-   * block that starts naming a blob meanwhile is seen. A stop before the rows
-   * go leaves them, and the same call again finishes the job.
+   * no other row names and `isNamed` does not name, by the rule retention
+   * deletes with (`deleteHeldBlocksIn`), in a write transaction of its own.
+   * A stop before the rows go leaves them, and the same call again finishes
+   * the job.
    */
   async delete(
     headerHash: Uint8Array,
     isNamed: (blobId: Buffer) => boolean,
   ): Promise<void> {
-    const { rows } = await this.#pool.query<{ blob_id: Buffer }>(
-      `SELECT DISTINCT l.blob_id
-         FROM committee_block_blobs l
-        WHERE l.header_hash = $1
-          AND NOT EXISTS (
-            SELECT 1 FROM committee_block_blobs o
-             WHERE o.blob_id = l.blob_id AND o.header_hash <> $1
-          )`,
-      [headerHash],
-    );
-    for (const { blob_id: blobId } of rows) {
-      if (!isNamed(blobId)) {
-        this.#blobs.removeSync(blobId);
-      }
-    }
-    await this.#pool.query(
-      "DELETE FROM committee_blocks WHERE header_hash = $1",
-      [headerHash],
+    await this.#sql.transaction("write", (tx) =>
+      deleteHeldBlocksIn(tx, this.#blobs, [Buffer.from(headerHash)], isNamed),
     );
   }
 

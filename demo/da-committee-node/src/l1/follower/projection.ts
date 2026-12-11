@@ -3,6 +3,8 @@ import {
   type DepthParameters,
   type FactStore,
   type FollowerProjection,
+  type PruneFloor,
+  type PruneHook,
   type SqlRow,
   type SqlTx,
   type TrackedSet,
@@ -69,10 +71,15 @@ export const committeeTrackedSet = (
   ]),
 });
 
-/** The committee's projections, as the follower store plugs them in. */
+/**
+ * The committee's projections, as the follower store plugs them in, with
+ * the member's block retention as its prune hook and floor when `retention`
+ * is given.
+ */
 export const committeeProjection = (
   parameters: CommitteeQueueParameters,
   tracked?: CommitteeTracked,
+  retention?: Readonly<{ hook: PruneHook; floor: PruneFloor }>,
 ): FollowerProjection => ({
   name: "committee",
   trackedSet: committeeTrackedSet(parameters, tracked),
@@ -80,6 +87,9 @@ export const committeeProjection = (
   schema: committeeSchema,
   derivations: [committeeQueueDerivation(parameters)],
   retentionPins: COMMITTEE_RETENTION_PINS,
+  ...(retention === undefined
+    ? {}
+    : { pruneHooks: [retention.hook], pruneFloor: retention.floor }),
 });
 
 /** Where a header left the landed queue: the block that spent its last node. */
