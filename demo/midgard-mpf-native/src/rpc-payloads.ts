@@ -165,6 +165,32 @@ export const encodeScratchRootRequest = (
   return payload;
 };
 
+/** Bytes of the entry count that opens a BuildScratchRoot request. */
+const SCRATCH_ROOT_COUNT_BYTES = 4;
+
+/** One BuildScratchRoot request from requests `encodeScratchRootRequest`
+ * wrote apart for the same root: their summed count, then each one's entries
+ * in order, copied as they are. A key repeated across them reaches the
+ * builder, which refuses it. */
+export const joinScratchRootRequests = (
+  requests: readonly Uint8Array[],
+): Buffer => {
+  let count = 0;
+  let totalBytes = SCRATCH_ROOT_COUNT_BYTES;
+  for (const request of requests) {
+    count += toBufferView(request).readUInt32LE(0);
+    totalBytes += request.byteLength - SCRATCH_ROOT_COUNT_BYTES;
+  }
+  const payload = Buffer.from(new ArrayBuffer(totalBytes));
+  payload.writeUInt32LE(count, 0);
+  let offset = SCRATCH_ROOT_COUNT_BYTES;
+  for (const request of requests) {
+    payload.set(request.subarray(SCRATCH_ROOT_COUNT_BYTES), offset);
+    offset += request.byteLength - SCRATCH_ROOT_COUNT_BYTES;
+  }
+  return payload;
+};
+
 /** ScratchRoot: root[32]. */
 export const decodeScratchRoot = (response: Uint8Array): string => {
   if (response.byteLength !== HASH_BYTES) {

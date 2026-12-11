@@ -14,12 +14,14 @@ import {
   countMismatches,
   eventKeyFingerprint,
   eventPhase,
+  sourceEventFingerprints,
+} from "./payload.source-event-fingerprints.js";
+import {
   L2_EVENT_KEY_PREFIX,
   L2_EVENT_KEY_SUFFIX,
   parseCanonicalL2EventToStep,
   parseCanonicalL2TransitionStep,
-  sourceEventFingerprints,
-} from "./payload.source-event-fingerprints.js";
+} from "./trace-entry-parsers.js";
 
 /**
  * The committed `event_to_step` map, keyed by the canonical event-key

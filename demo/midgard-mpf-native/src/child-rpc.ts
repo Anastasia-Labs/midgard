@@ -14,6 +14,7 @@ import {
   assertBufferLength,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NATIVE_MPF_RPC_SCHEMA,
+  NativeMpfRequestRefused,
   type NativeMpfRpcFrame,
   NativeMpfRpcKind,
   ZERO_EPOCH,
@@ -272,7 +273,9 @@ export class NativeChildRpc {
       this.promotions.delete(frame.requestId);
       if (frame.kind === NativeMpfRpcKind.Error) {
         promotion.reject(
-          new Error(toBufferView(frame.payload).toString("utf8")),
+          new NativeMpfRequestRefused(
+            toBufferView(frame.payload).toString("utf8"),
+          ),
         );
       } else if (frame.kind !== NativeMpfRpcKind.PromotionEnd) {
         promotion.reject(
@@ -300,7 +303,11 @@ export class NativeChildRpc {
     clearTimeout(pending.timer);
     this.pending.delete(frame.requestId);
     if (frame.kind === NativeMpfRpcKind.Error) {
-      pending.reject(new Error(toBufferView(frame.payload).toString("utf8")));
+      pending.reject(
+        new NativeMpfRequestRefused(
+          toBufferView(frame.payload).toString("utf8"),
+        ),
+      );
     } else if (!matchesExpected(pending.expected, frame.kind)) {
       pending.reject(
         new Error(

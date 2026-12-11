@@ -183,6 +183,14 @@ export class NativeMpfMutationRefused extends Error {
   }
 }
 
+/** The owner refused one request and serves on: the child answered it with an
+ * Error frame, or the client did not send it because its frame is over
+ * `maxFrameBytes`. A closed client, a timeout, a child exit and a response
+ * the client cannot read are not refusals. */
+export class NativeMpfRequestRefused extends Error {
+  readonly _tag = "NativeMpfRequestRefused";
+}
+
 export const assertNativeMpfHashHex = (value: string, field: string): void => {
   if (!/^[0-9a-f]{64}$/.test(value)) {
     throw new Error(`${field} must be canonical 32-byte lowercase hex`);

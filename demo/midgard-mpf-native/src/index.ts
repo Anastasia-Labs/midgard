@@ -56,6 +56,7 @@ export {
   NativeMpfMutationRefused,
   type NativeMpfOwnerClient,
   type NativeMpfOwnerDiagnostics,
+  NativeMpfRequestRefused,
   NativeMpfRestoreReadFailed,
   NativeMpfRootNotRetained,
   type NativeMpfRpcFrame,
@@ -84,6 +85,7 @@ export {
   encodeProvideNodes,
   encodeScratchRootRequest,
   encodeSetRoot,
+  joinScratchRootRequests,
   requestScratchRoot,
   SELF_TEST_DOMAIN,
 } from "./rpc-payloads.js";

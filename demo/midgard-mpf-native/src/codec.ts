@@ -5,6 +5,7 @@ import {
   NATIVE_MPF_RPC_DIGEST_DOMAIN,
   NATIVE_MPF_RPC_MAGIC,
   NATIVE_MPF_RPC_SCHEMA,
+  NativeMpfRequestRefused,
   type NativeMpfRpcFrame,
   NativeMpfRpcKind,
 } from "./protocol.js";
@@ -64,7 +65,7 @@ export const encodeNativeMpfRpcFrame = (
   const payload = toBufferView(frame.payload);
   const frameBytes = HEADER_BYTES + payload.byteLength + DIGEST_BYTES;
   if (frameBytes > maxFrameBytes) {
-    throw new Error(
+    throw new NativeMpfRequestRefused(
       `Native MPF RPC frame exceeds cap: bytes=${frameBytes.toString()},cap=${maxFrameBytes.toString()}`,
     );
   }

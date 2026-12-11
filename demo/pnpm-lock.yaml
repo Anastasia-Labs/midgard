@@ -61,6 +61,9 @@ importers:
       '@al-ft/midgard-l1-follower':
         specifier: workspace:*
         version: link:../midgard-l1-follower
+      '@al-ft/midgard-mpf-native':
+        specifier: workspace:*
+        version: link:../midgard-mpf-native
       '@al-ft/midgard-sdk':
         specifier: workspace:*
         version: link:../midgard-sdk
