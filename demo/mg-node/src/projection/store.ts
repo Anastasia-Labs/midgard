@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import { buildSqliteCachePragmaSql } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import type {
   EagerLandedTipHandlers,
@@ -10,15 +9,25 @@ import type {
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "@al-ft/midgard-replica";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 
+import {
+  bulkDeleteSpentUtxos,
+  bulkDeleteUtxos,
+  bulkInsertTxInclusions,
+  bulkUpsertUtxos,
+  prepareBlockWriteData,
+  prepareBulkWriteStmts,
+  PROJECTION_WAL_JOURNAL_SIZE_LIMIT_BYTES,
+  type ProjectionBulkStmts,
+  WAL_PASSIVE_CHECKPOINT_ROW_THRESHOLD,
+  writeBlockMetadataAndEvents,
+} from "./bulk-write.js";
 import { MgNodeProjectionQueries } from "./queries.js";
 import type { HistoricalLedgerStore } from "./reader.js";
 import {
   ADDRESS_HISTORY_DDL,
   decodeOutRefList,
   decodeUndoRows,
-  encodeOutRefList,
   encodeUndoRows,
   ensureProjectionSchemaUpgrades,
   HEAD_LEVEL_RANK,
@@ -41,9 +50,7 @@ import {
   toBuffer,
 } from "./types.js";
 import {
-  collectTxAddresses,
   decodeLiveRow,
-  insertBlockEvents,
   prepareWriteStmts,
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
@@ -87,11 +94,15 @@ export class MgNodeProjectionStore {
   private readonly eventRetentionMs: number;
   private readonly queries: MgNodeProjectionQueries;
   private readonly stmts: ProjectionWriteStmts;
+  private readonly bulkStmts: ProjectionBulkStmts;
+  private readonly isMemory: boolean;
+  private walDirtyRows = 0;
   private nextSeq = 0;
 
   constructor(options: MgNodeProjectionOptions) {
     this.archive = options.archive === true;
     this.indexHistory = this.archive || options.indexHistory === true;
+    this.isMemory = options.path === ":memory:";
     this.txRetentionBlocks =
       options.txRetentionBlocks ?? DEFAULT_TX_RETENTION_BLOCKS;
     this.retainedDaPayloadBlocks =
@@ -103,11 +114,14 @@ export class MgNodeProjectionStore {
     const cachePragmas = buildSqliteCachePragmaSql({
       cacheSizeBytes: options.cacheSizeBytes,
       mmapSizeBytes: options.mmapSizeBytes,
-      inMemory: options.path === ":memory:",
+      inMemory: this.isMemory,
     });
+    const walPragmas = this.isMemory
+      ? ""
+      : `PRAGMA wal_autocheckpoint = 0; PRAGMA journal_size_limit = ${PROJECTION_WAL_JOURNAL_SIZE_LIMIT_BYTES};`;
     this.db = new DatabaseSync(options.path);
     this.db.exec(
-      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; ${cachePragmas}`,
+      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; ${walPragmas} ${cachePragmas}`,
     );
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);
@@ -117,6 +131,7 @@ export class MgNodeProjectionStore {
     const flags = { indexHistory: this.indexHistory };
     this.queries = new MgNodeProjectionQueries(this.db, flags);
     this.stmts = prepareWriteStmts(this.db, flags);
+    this.bulkStmts = prepareBulkWriteStmts(this.db);
     this.stmts.setMeta.run("schema_version", PROJECTION_SCHEMA_VERSION);
     const maxRow = this.db
       .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM landed_blocks")
@@ -138,6 +153,15 @@ export class MgNodeProjectionStore {
       this.db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  private maybePassiveWalCheckpoint(mutatedRows: number): void {
+    if (this.isMemory) return;
+    this.walDirtyRows += mutatedRows;
+    if (this.walDirtyRows < WAL_PASSIVE_CHECKPOINT_ROW_THRESHOLD) return;
+    this.walDirtyRows = 0;
+    // PASSIVE never blocks concurrent WAL readers on the HTTP thread.
+    this.db.exec("PRAGMA wal_checkpoint(PASSIVE);");
   }
 
   private setTipMeta(tip: ProjectionTip): void {
@@ -178,9 +202,8 @@ export class MgNodeProjectionStore {
         "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_payloads;",
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
-      for (const row of entries) {
-        this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
-      }
+      entries.sort((a, b) => Buffer.compare(a.outref, b.outref));
+      bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, entries);
       this.nextSeq = 0;
       this.stmts.setMeta.run("anchor_header_hash", anchor.headerHash);
       this.stmts.setMeta.run("anchor_utxos_root", anchor.utxosRoot);
@@ -190,143 +213,64 @@ export class MgNodeProjectionStore {
     this.queries.setCachedAnchor(anchor);
     this.queries.setCachedTip(anchor);
     this.queries.invalidateMergedMmrCache();
+    this.maybePassiveWalCheckpoint(entries.length);
   }
 
   applyBlock(block: ReplicaAppliedBlock): void {
-    const headerHashBuf = Buffer.from(block.headerHash, "hex");
-    const parentHashBuf = Buffer.from(block.prevHeaderHash, "hex");
-    const utxosRootBuf = Buffer.from(block.header.utxosRoot, "hex");
-    const depositsRootBuf = Buffer.from(block.header.depositsRoot, "hex");
-    const withdrawalsRootBuf = Buffer.from(block.header.withdrawalsRoot, "hex");
-    const forcedTransactionsRootBuf = Buffer.from(
-      block.header.forcedTransactionsRoot,
-      "hex",
-    );
-    const endTimeMs = Number(block.header.endTime);
-    const producedRows: LiveUtxoRow[] = [];
-    const producedOutRefs: Buffer[] = [];
-    for (const [outRefHex, outputBuf] of block.produced) {
-      const outRefBuf = Buffer.from(outRefHex, "hex");
-      producedOutRefs.push(outRefBuf);
-      producedRows.push(decodeLiveRow(outRefBuf, outputBuf));
-    }
-    const payloadCbor =
-      block.payloadEnvelopeCbor ?? SDKDa.encodeDaPayload(block.payload);
-    const payloadSha256 = computeDaSha256Hash(payloadCbor);
+    const prepared = prepareBlockWriteData(block, this.indexHistory);
+    const {
+      headerHashBuf,
+      producedRows,
+      producedOutRefsBlob,
+      spentOutRefs,
+      txRows,
+      sortedTxRows,
+    } = prepared;
 
     let newAnchor: ProjectionTip | undefined;
     let newTip: ProjectionTip | undefined;
     this.inTransaction(() => {
       const seq = this.nextSeq + 1;
-      const spentRows: LiveUtxoRow[] = [];
-      const spentAddrByOutRef = new Map<string, string>();
-      for (const outRefHex of block.spent) {
-        const outRefBuf = Buffer.from(outRefHex, "hex");
-        const existing = this.stmts.deleteUtxoReturning.get(outRefBuf) as
-          | { outref: Uint8Array; address: string; output_cbor: Uint8Array }
-          | undefined;
-        if (existing !== undefined) {
-          const row: LiveUtxoRow = {
-            outref: toBuffer(existing.outref),
-            address: String(existing.address),
-            outputCbor: toBuffer(existing.output_cbor),
-          };
-          spentRows.push(row);
-          if (this.indexHistory) spentAddrByOutRef.set(outRefHex, row.address);
-        }
-      }
+      const spentAddrByOutRef = this.indexHistory
+        ? new Map<string, string>()
+        : undefined;
+      const spentRows = bulkDeleteSpentUtxos(
+        this.bulkStmts,
+        this.stmts.deleteUtxoReturning,
+        spentOutRefs,
+        spentAddrByOutRef,
+      );
 
-      for (const row of producedRows) {
-        this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
-      }
+      bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, producedRows);
 
       this.stmts.insertUndo.run(
         headerHashBuf,
         seq,
         encodeUndoRows(spentRows),
-        encodeOutRefList(producedOutRefs),
+        producedOutRefsBlob,
       );
 
-      const l2Count = block.txIds.length;
-      const depCount = block.depositIds.length;
-      const wdCount = block.withdrawalIds.length;
-      const forcedCount = block.forcedTxIds.length;
-      this.stmts.insertBlock.run(
+      bulkInsertTxInclusions(
+        this.bulkStmts,
+        this.stmts.insertTx,
+        sortedTxRows,
         headerHashBuf,
-        parentHashBuf,
-        utxosRootBuf,
-        depositsRootBuf,
-        withdrawalsRootBuf,
-        forcedTransactionsRootBuf,
-        Number(block.header.startTime),
-        endTimeMs,
-        block.blockTimeMs,
-        l2Count,
-        depCount,
-        wdCount,
-        forcedCount,
-        l2Count + depCount + wdCount + forcedCount,
-        block.headLevel,
-        HEAD_LEVEL_RANK[block.headLevel],
         seq,
       );
 
-      const intraOutAddr = new Map<string, string>();
-      for (const [txIdHex, txCborHex] of block.transactions) {
-        const txIdBuf = Buffer.from(txIdHex, "hex");
-        const txCborBuf = Buffer.from(txCborHex, "hex");
-        this.stmts.insertTx.run(txIdBuf, headerHashBuf, txCborBuf, seq);
-        if (this.stmts.insertAddressHistory !== undefined) {
-          const addresses = collectTxAddresses(
-            txIdBuf,
-            txCborBuf,
-            spentAddrByOutRef,
-            intraOutAddr,
-          );
-          for (const address of addresses) {
-            this.stmts.insertAddressHistory.run(
-              address,
-              txIdBuf,
-              headerHashBuf,
-            );
-          }
-        }
-      }
-
-      insertBlockEvents(
-        this.stmts.insertDeposit,
-        block.payload.block_body.deposits,
-        headerHashBuf,
-        endTimeMs,
+      writeBlockMetadataAndEvents(
+        this.stmts,
+        block,
+        prepared,
         seq,
+        spentAddrByOutRef,
+        {
+          archive: this.archive,
+          txRetentionBlocks: this.txRetentionBlocks,
+          retainedDaPayloadBlocks: this.retainedDaPayloadBlocks,
+          eventRetentionMs: this.eventRetentionMs,
+        },
       );
-      insertBlockEvents(
-        this.stmts.insertWithdrawal,
-        block.payload.block_body.withdrawals,
-        headerHashBuf,
-        endTimeMs,
-        seq,
-      );
-
-      this.stmts.upsertRetainedPayload.run(
-        headerHashBuf,
-        payloadSha256,
-        payloadCbor,
-        seq,
-      );
-      if (!this.archive) {
-        const txFloor = seq - this.txRetentionBlocks;
-        if (txFloor > 0) {
-          this.stmts.pruneTxsBelowSeq.run(txFloor);
-        }
-        const daFloor = seq - this.retainedDaPayloadBlocks;
-        if (daFloor > 0) this.stmts.pruneRetainedPayloadsBelowSeq.run(daFloor);
-        const eventCutoffMs = endTimeMs - this.eventRetentionMs;
-        if (eventCutoffMs > 0) {
-          this.stmts.pruneDepositsBeforeEndTime.run(eventCutoffMs);
-          this.stmts.pruneWithdrawalsBeforeEndTime.run(eventCutoffMs);
-        }
-      }
 
       if (seq === 1 && this.queries.anchorHeadLevel() === undefined) {
         newAnchor = {
@@ -354,10 +298,14 @@ export class MgNodeProjectionStore {
     if (HEAD_LEVEL_RANK[block.headLevel] >= 2) {
       this.queries.invalidateMergedMmrCache();
     }
+    this.maybePassiveWalCheckpoint(
+      spentOutRefs.length + producedRows.length + txRows.length,
+    );
   }
 
   applyRollback(event: ReplicaRollbackEvent): void {
     let newTip: ProjectionTip | undefined;
+    let rolledBackRows = 0;
     this.inTransaction(() => {
       for (const headerHashHex of event.rolledBackHeaders) {
         const headerHashBuf = Buffer.from(headerHashHex, "hex");
@@ -369,12 +317,11 @@ export class MgNodeProjectionStore {
             `Cannot rollback projection across ${headerHashHex}: missing block_undo row`,
           );
         }
-        for (const outRef of decodeOutRefList(undoRow.produced_outrefs)) {
-          this.stmts.deleteUtxo.run(outRef);
-        }
-        for (const row of decodeUndoRows(undoRow.spent_utxos)) {
-          this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
-        }
+        const producedToDrop = decodeOutRefList(undoRow.produced_outrefs);
+        const spentToRestore = decodeUndoRows(undoRow.spent_utxos);
+        rolledBackRows += producedToDrop.length + spentToRestore.length;
+        bulkDeleteUtxos(this.bulkStmts, this.stmts.deleteUtxo, producedToDrop);
+        bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, spentToRestore);
         this.stmts.deleteUndo.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);
         this.stmts.deleteTxsByHeader.run(headerHashBuf);
@@ -402,6 +349,7 @@ export class MgNodeProjectionStore {
     });
     if (newTip !== undefined) this.queries.setCachedTip(newTip);
     this.queries.invalidateMergedMmrCache();
+    this.maybePassiveWalCheckpoint(rolledBackRows);
   }
 
   applyHeadLevelChanges(changes: readonly ReplicaHeadLevelChange[]): void {
