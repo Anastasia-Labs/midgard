@@ -1,4 +1,5 @@
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
+import { simTxHash } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -163,9 +164,10 @@ describe.each(["sqlite", "postgres"] as const)(
         readConfirmedMmrPeaksIn(tx),
       );
       expect(peaks.eventBlocksCount).toBe(2n);
-      expect(SDK.buildMmrAppendWitnessFromPeaks(peaks)).toEqual(
-        SDK.buildMmrAppendWitnessWithRoot(leaves),
-      );
+      expect(SDK.buildMmrAppendWitnessFromPeaks(peaks)).toEqual({
+        witness: SDK.buildMmrAppendWitness(leaves),
+        currentRoot: SDK.computeMmrRoot(leaves),
+      });
       expect(
         await store.transaction("read", (tx) =>
           readConfirmedMmrLeafByHeaderIn(tx, h3Hash),
@@ -194,9 +196,10 @@ describe.each(["sqlite", "postgres"] as const)(
         readConfirmedMmrPeaksIn(tx),
       );
       expect(peaksAfterRollback.eventBlocksCount).toBe(1n);
-      expect(SDK.buildMmrAppendWitnessFromPeaks(peaksAfterRollback)).toEqual(
-        SDK.buildMmrAppendWitnessWithRoot(afterRollback),
-      );
+      expect(SDK.buildMmrAppendWitnessFromPeaks(peaksAfterRollback)).toEqual({
+        witness: SDK.buildMmrAppendWitness(afterRollback),
+        currentRoot: SDK.computeMmrRoot(afterRollback),
+      });
       expect(
         await store.transaction("read", (tx) =>
           readConfirmedMmrLeafByHeaderIn(tx, h3Hash),
@@ -260,9 +263,10 @@ describe.each(["sqlite", "postgres"] as const)(
         ]);
         expect(leaves).toHaveLength(expectedLeaves.length);
         expect(peaks.eventBlocksCount).toBe(BigInt(expectedLeaves.length));
-        expect(SDK.buildMmrAppendWitnessFromPeaks(peaks)).toEqual(
-          SDK.buildMmrAppendWitnessWithRoot(expectedLeaves),
-        );
+        expect(SDK.buildMmrAppendWitnessFromPeaks(peaks)).toEqual({
+          witness: SDK.buildMmrAppendWitness(expectedLeaves),
+          currentRoot: SDK.computeMmrRoot(expectedLeaves),
+        });
       };
 
       const mergeTx = (idx: number, inputRoot: OutRef) => {
@@ -302,77 +306,45 @@ describe.each(["sqlite", "postgres"] as const)(
       expect("kind" in pruned).toBe(false);
       await assertParity();
 
-      // Merge blocks 6 and 7 in a SINGLE L1 block (crosses 6 -> 7 -> 8, full 3-peak carry!).
+      // 1. Merge blocks 6 and 7 in ONE SINGLE L1 block (6 -> 7 -> 8: opens
+      //    height-0 peak and immediately collapses heights 0..2 into height-3
+      //    peak inside the same slot), then verify rollback rewinds both cleanly.
       const preMultiRootRef = rootRef;
       const preMultiLeaves = [...expectedLeaves];
-      const tx6 = mergeTx(6, rootRef);
-      const [m6Hash] = await chain.forward([tx6]);
-      rootRef = { txHash: m6Hash!, index: 0 };
+      const tx6InBlock = mergeTx(6, rootRef);
+      const tx6Hash = simTxHash(tx6InBlock);
+      const tx7InBlock = mergeTx(7, { txHash: tx6Hash, index: 0 });
+      const [m6Hash, m7Hash] = await chain.forward([tx6InBlock, tx7InBlock]);
+      expect(m6Hash).toEqual(tx6Hash);
+      expect(m7Hash).toBeDefined();
       await assertParity();
 
-      // Merge blocks 7 and 8 in one L1 block (count 7 -> 8 -> 9: collapses 3 peaks into height-3 peak, then opens height-0 peak in the same slot).
-      const preDoubleSlotRootRef = rootRef;
-      const preDoubleSlotLeaves = [...expectedLeaves];
-      const tx7 = mergeTx(7, rootRef);
-      const [m7Hash] = await chain.forward([tx7]);
-      const midRootRef: OutRef = { txHash: m7Hash!, index: 0 };
-      await assertParity();
-
-      // Roll back block 7 merge, then replay both 7 and 8 in the same L1 block.
       await chain.backward(1);
-      rootRef = preDoubleSlotRootRef;
-      expectedLeaves = [...preDoubleSlotLeaves];
+      rootRef = preMultiRootRef;
+      expectedLeaves = [...preMultiLeaves];
       await assertParity();
 
-      const header7 = headers[7]!;
-      const header8 = headers[8]!;
-      const leaf7 = {
-        withdrawalsRoot: header7.withdrawalsRoot,
-        forcedTransactionsRoot: header7.forcedTransactionsRoot,
-      };
-      const leaf8 = {
-        withdrawalsRoot: header8.withdrawalsRoot,
-        forcedTransactionsRoot: header8.forcedTransactionsRoot,
-      };
-      const leavesAfter7 = [...expectedLeaves, leaf7];
-      const leavesAfter8 = [...leavesAfter7, leaf8];
-      const sameBlockRoot7Tx = {
-        inputs: [rootRef, nodeRefs[7]!],
-        outputs: [
-          queueOutput(
-            ROOT,
-            rootDatum(hashes[7]!, hashes[8]!, header7.endTime, {
-              eventBlocksCount: BigInt(leavesAfter7.length),
-              mmrRoot: SDK.computeMmrRoot(leavesAfter7),
-            }),
-          ),
-        ],
-        nonce: nonce(),
-      };
-      const [sameBlockTx0] = await chain.forward([sameBlockRoot7Tx]);
-      // Now merge block 8 on a second block, then roll back 2 blocks to preMultiLeaves (depth 3 <= k).
-      const [sameBlockTx1] = await chain.forward([
-        {
-          inputs: [{ txHash: sameBlockTx0!, index: 0 }, nodeRefs[8]!],
-          outputs: [
-            queueOutput(
-              ROOT,
-              rootDatum(hashes[8]!, hashes[9]!, header8.endTime, {
-                eventBlocksCount: BigInt(leavesAfter8.length),
-                mmrRoot: SDK.computeMmrRoot(leavesAfter8),
-              }),
-            ),
-          ],
-          nonce: nonce(),
-        },
+      // 2. Merge block 6 alone (count = 7), then merge blocks 7 and 8 inside ONE
+      //    SINGLE L1 block (count 7 -> 8 -> 9: collapses 3 peaks into height-3
+      //    peak and opens a new height-0 peak in the same slot).
+      const [single6Hash] = await chain.forward([mergeTx(6, rootRef)]);
+      rootRef = { txHash: single6Hash!, index: 0 };
+      await assertParity();
+
+      const tx7SameSlot = mergeTx(7, rootRef);
+      const tx7SameSlotHash = simTxHash(tx7SameSlot);
+      const tx8SameSlot = mergeTx(8, { txHash: tx7SameSlotHash, index: 0 });
+      const [sameBlockTx0, sameBlockTx1] = await chain.forward([
+        tx7SameSlot,
+        tx8SameSlot,
       ]);
-      void midRootRef;
+      expect(sameBlockTx0).toEqual(tx7SameSlotHash);
       rootRef = { txHash: sameBlockTx1!, index: 0 };
-      expectedLeaves = leavesAfter8;
       await assertParity();
 
-      // Roll back 3 blocks (back to count = 6, preMultiLeaves).
-      await chain.backward(3);
+      // Roll back both the same-block (7, 8) merge and block 6 merge (depth 2 <= k)
+      // back to count = 6 (preMultiLeaves).
+      await chain.backward(2);
       rootRef = preMultiRootRef;
       expectedLeaves = [...preMultiLeaves];
       await assertParity();

@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
-import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { FactStore, SqlTx } from "@al-ft/midgard-l1-follower";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { readStateQueueInspectSummaryIn } from "../src/l1-state-queue/landed.js";
@@ -25,12 +24,16 @@ const moduleDir = dirname(fileURLToPath(import.meta.url));
 const demoRoot = resolve(moduleDir, "../..");
 
 /**
- * Only the SDK module that defines & re-exports the legacy test/diagnostic
- * `fetchSortedStateQueueUTxOs*` helpers may reference full `utxosAt(stateQueueAddress)`.
+ * Per-pattern allowlist for legacy test/diagnostic SDK definitions & re-exports.
+ * Production callers must never reference these unbounded state-queue scan APIs.
  */
-const ALLOWED_FILES = new Set([
+const LEGACY_STATE_QUEUE_SCAN_FILES = new Set([
   "midgard-sdk/src/state-queue.ts",
   "midgard-sdk/src/state-queue.update-latest-blocks-datum-and-get-the-new-header-program.ts",
+]);
+
+const LEGACY_DIRECTORY_SNAPSHOT_FILES = new Set([
+  "midgard-sdk/src/operator-lifecycle/directory.ts",
 ]);
 
 const SCANNED_PACKAGES = [
@@ -64,16 +67,44 @@ afterAll(async () => {
 });
 
 describe("StateQueue unbounded L1 scan guardrails", () => {
-  it("forbids unbounded utxosAt(stateQueueAddress) and fetchSortedStateQueueUTxOs in production src/", () => {
+  it("forbids unbounded state-queue L1 scans and full-scan helpers in production src/", () => {
     const violations: string[] = [];
-    const forbiddenPatterns = [
+    const forbiddenPatterns: readonly Readonly<{
+      label: string;
+      regex: RegExp;
+      allowedFiles: ReadonlySet<string>;
+    }>[] = [
       {
         label: "fetchSortedStateQueueUTxOs",
         regex: /\bfetchSortedStateQueueUTxOs(?:Program)?\b/u,
+        allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
+      },
+      {
+        label: "fetchLatestCommittedBlock",
+        regex: /\bfetchLatestCommittedBlock(?:Program)?\b/u,
+        allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
+      },
+      {
+        label: "fetchOperatorDirectorySnapshotProgram",
+        regex: /\bfetchOperatorDirectorySnapshotProgram\b/u,
+        allowedFiles: LEGACY_DIRECTORY_SNAPSHOT_FILES,
       },
       {
         label: "utxosAt(stateQueueAddress)",
         regex: /\butxosAt\s*\(\s*[^)]*(?:stateQueue|state_queue)[^)]*\)/iu,
+        allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
+      },
+      {
+        label: "utxosAtByNFTPolicyId(...stateQueue...)",
+        regex:
+          /\butxosAtByNFTPolicyId\s*\(\s*[^)]*(?:stateQueue|state_queue)[^)]*\)/iu,
+        allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
+      },
+      {
+        label: "utxosAtWithPolicy(...stateQueue...)",
+        regex:
+          /\butxosAtWithPolicy\s*\(\s*[^)]*(?:stateQueue|state_queue)[^)]*\)/iu,
+        allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
       },
     ];
 
@@ -83,9 +114,9 @@ describe("StateQueue unbounded L1 scan guardrails", () => {
       collectTsFiles(srcDir, files);
       for (const file of files) {
         const rel = relative(demoRoot, file).replace(/\\/gu, "/");
-        if (ALLOWED_FILES.has(rel)) continue;
         const stripped = stripComments(readFileSync(file, "utf8"));
-        for (const { label, regex } of forbiddenPatterns) {
+        for (const { label, regex, allowedFiles } of forbiddenPatterns) {
+          if (allowedFiles.has(rel)) continue;
           if (regex.test(stripped)) {
             violations.push(`${rel}: forbidden ${label}`);
           }
@@ -96,7 +127,7 @@ describe("StateQueue unbounded L1 scan guardrails", () => {
     expect(violations).toEqual([]);
   });
 
-  it("reads 30,000-block inspect summary from indexed follower tables in < 50 ms", async () => {
+  it("reads 30,000-block inspect summary from indexed follower tables in O(1) queries without bulk row hydration", async () => {
     const open = storeOpener("sqlite", databases);
     const store = await open([stateQueueProjection(SIM_QUEUE_CONFIG)], 10);
     opened.push(store);
@@ -172,11 +203,20 @@ describe("StateQueue unbounded L1 scan guardrails", () => {
       );
     });
 
-    const t0 = performance.now();
-    const summary = await store.transaction("read", (tx) =>
-      readStateQueueInspectSummaryIn(tx, store.dialect),
-    );
-    const elapsedMs = performance.now() - t0;
+    let queryCount = 0;
+    let totalRowsReturned = 0;
+    const summary = await store.transaction("read", (tx) => {
+      const countingTx: SqlTx = {
+        query: async (sql, params) => {
+          queryCount += 1;
+          const rows = await tx.query(sql, params);
+          totalRowsReturned += rows.length;
+          return rows;
+        },
+        exec: (sql) => tx.exec(sql),
+      };
+      return readStateQueueInspectSummaryIn(countingTx, store.dialect);
+    });
 
     expect(summary.kind).toBe("ok");
     if (summary.kind !== "ok") return;
@@ -186,10 +226,10 @@ describe("StateQueue unbounded L1 scan guardrails", () => {
     expect(summary.unmergedBlockCount).toBe(BLOCK_COUNT);
     expect(summary.challengedBlockCount).toBe(2);
     expect(summary.fraudulentBlockCount).toBe(1);
-    expect(elapsedMs).toBeLessThan(50);
-
-    console.info(
-      `[30k-inspect-db] readStateQueueInspectSummaryIn(${BLOCK_COUNT} blocks)=${elapsedMs.toFixed(3)}ms`,
-    );
+    // O(1) indexed reads regardless of the 30,000 queued blocks:
+    // view + health + root + challenged count + fraudulent count + root hydration.
+    expect(queryCount).toBeGreaterThan(0);
+    expect(queryCount).toBeLessThanOrEqual(8);
+    expect(totalRowsReturned).toBeLessThanOrEqual(queryCount);
   });
 });

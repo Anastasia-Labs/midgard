@@ -288,7 +288,7 @@ export const retentionSweepAction = (
           );
 
     yield* Effect.logInfo(
-      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
+      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejection_partitions=${prunedTxRejections.droppedRejectionPartitions.length}, tx_rejection_cause_partitions=${prunedTxRejections.droppedCausePartitions.length}, tx_rejections_default_rows=${prunedTxRejections.prunedDefaultRows}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
     );
   });
 

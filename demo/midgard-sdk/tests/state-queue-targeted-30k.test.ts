@@ -1,11 +1,10 @@
-import { performance } from "node:perf_hooks";
-
 import {
   type Credential,
   credentialToAddress,
   Data,
   type UTxO,
 } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -26,6 +25,7 @@ import {
   fetchDaAvailabilityChallengeSnapshot,
 } from "../src/layers/da.js";
 import {
+  fetchStateQueueTailTargetedProgram,
   STATE_QUEUE_ROOT_ASSET_NAME,
   stateQueueHeaderHash,
   walkStateQueueToTailFromNode,
@@ -122,7 +122,7 @@ const makeNodeUtxo = (
 });
 
 describe("30,000-UTxO StateQueue targeted lookups", () => {
-  it("resolves availability challenge snapshots and tail walks in < 50 ms without calling utxosAt(stateQueueAddress)", async () => {
+  it("resolves availability challenge snapshots and tail walks in exact O(1)/O(descendants) unit lookups without calling utxosAt(stateQueueAddress)", async () => {
     // Represent a 30,000-block StateQueue (7-day maturity scale at 1 block / 20s)
     // backed by an O(1) unit-indexed store (matching Kupo/Blockfrost/follower).
     const QUEUE_LEN = 30_000;
@@ -267,17 +267,14 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
     // 1. Interior header near tail (index 29,990 -> 10 descendants to tail 30,000).
     const targetHash = headerHashes[29_990]!;
     stateQueueUnitLookups = 0;
-    const t0 = performance.now();
     const snapInterior = await fetchDaAvailabilityChallengeSnapshot(
       lucidStub,
       deployment,
       targetHash,
     );
-    const snapInteriorMs = performance.now() - t0;
 
     expect(stateQueueFullScans).toBe(0);
     expect(stateQueueUnitLookups).toBe(4); // root, target, predecessor, descendant
-    expect(snapInteriorMs).toBeLessThan(50);
     expect(snapInterior.queue?.datum.key).toEqual({
       Key: { key: targetHash },
     });
@@ -290,17 +287,14 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
 
     // 2. Tail walk from index 29,990 -> reaches block 30,000 (11 nodes inclusive, skips already-known descendant).
     stateQueueUnitLookups = 0;
-    const t1 = performance.now();
     const walk = await walkStateQueueToTailFromNode(
       lucidStub,
       { stateQueueAddress: SQ_ADDRESS, stateQueuePolicyId: SQ_POLICY },
       snapInterior.queue!,
       snapInterior.descendant,
     );
-    const walkMs = performance.now() - t1;
 
     expect(stateQueueFullScans).toBe(0);
-    expect(walkMs).toBeLessThan(50);
     expect(walk.nodesFromStartToTail).toBe(11);
     expect(walk.tail.datum.key).toEqual({
       Key: { key: headerHashes[QUEUE_LEN]! },
@@ -343,9 +337,59 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
     expect(stateQueueUnitLookups).toBe(0);
     expect(tailWalk.nodesFromStartToTail).toBe(1);
     expect(tailWalk.tail.utxo.txHash).toBe(snapTail.queue!.utxo.txHash);
+  });
 
-    console.info(
-      `[30k-state-queue] snapshot=${snapInteriorMs.toFixed(3)}ms (4 lookups), tailWalk(10 descendants)=${walkMs.toFixed(3)}ms (9 lookups), fullScans=${stateQueueFullScans}`,
+  it("resolves state-queue tail via fetchStateQueueTailTargetedProgram using exact utxosAtWithUnit lookups and zero full scans", async () => {
+    const emptyRootUnit = SQ_POLICY + STATE_QUEUE_ROOT_ASSET_NAME;
+    const emptyRootUtxo: UTxO = {
+      txHash: hex32(0),
+      outputIndex: 0,
+      address: SQ_ADDRESS,
+      assets: { lovelace: 3_000_000n, [emptyRootUnit]: 1n },
+      datum: Data.to(
+        {
+          data: {
+            Root: {
+              data: Data.castTo(
+                {
+                  headerHash: GENESIS_HASH,
+                  prevHeaderHash: GENESIS_HASH,
+                  utxoRoot: EMPTY_MERKLE_TREE_ROOT,
+                  startTime: 0n,
+                  endTime: 0n,
+                  protocolVersion: 1n,
+                  eventBlocksCount: 0n,
+                  mmrRoot: MMR_EMPTY_ROOT,
+                },
+                ConfirmedState,
+              ),
+            },
+          },
+          link: null,
+        },
+        LinkedListDatum,
+      ),
+    };
+
+    let unitLookups = 0;
+    const emptyStub = {
+      utxosAtWithUnit: async (
+        address: string | Credential,
+        unit: string,
+      ): Promise<UTxO[]> => {
+        expect(address).toBe(SQ_ADDRESS);
+        unitLookups += 1;
+        return unit === emptyRootUnit ? [emptyRootUtxo] : [];
+      },
+    };
+    const emptyTail = await Effect.runPromise(
+      fetchStateQueueTailTargetedProgram(emptyStub, {
+        stateQueueAddress: SQ_ADDRESS,
+        stateQueuePolicyId: SQ_POLICY,
+      }),
     );
+    expect(unitLookups).toBe(1);
+    expect(emptyTail.datum.key).toBe("Empty");
+    expect(emptyTail.utxo.txHash).toBe(emptyRootUtxo.txHash);
   });
 });

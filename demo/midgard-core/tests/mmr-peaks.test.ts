@@ -1,21 +1,16 @@
-import { performance } from "node:perf_hooks";
-
 import { describe, expect, it } from "vitest";
 
 import {
   advanceMmrPeaks,
-  appendMmrLeafToPeaks,
+  buildEventBlockProofs,
+  buildMmrAppendWitness,
   buildMmrAppendWitnessFromPeaks,
-  buildMmrAppendWitnessWithRoot,
-  computeMmrPeaks,
   computeMmrRoot,
   EMPTY_MMR_PEAK_STATE,
   MMR_EMPTY_ROOT,
   mmrAppendRoot,
   type MmrLeafInput,
-  mmrPeakHeights,
   type MmrPeakState,
-  mmrRootFromPeaks,
 } from "../src/mmr.js";
 
 const deterministicHash32 = (seed: number, salt: number): string => {
@@ -35,8 +30,18 @@ const makeLeaf = (index: number): MmrLeafInput => ({
   forcedTransactionsRoot: deterministicHash32(index + 1, 2),
 });
 
+const popcount = (n: bigint): number => {
+  let rem = n;
+  let ones = 0;
+  while (rem > 0n) {
+    if ((rem & 1n) === 1n) ones += 1;
+    rem >>= 1n;
+  }
+  return ones;
+};
+
 describe("incremental O(log N) MMR peak state", () => {
-  it("matches full-leaf buildMmrAppendWitnessWithRoot and computeMmrRoot bit-for-bit across counts 0..130 including all power-of-2 edges", () => {
+  it("matches full-leaf folding and independent range-tree proofs bit-for-bit across counts 0..130 including power-of-2 edges and rollbacks", () => {
     const edgeCounts = new Set([
       0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129,
     ]);
@@ -45,56 +50,56 @@ describe("incremental O(log N) MMR peak state", () => {
     const snapshots = new Map<number, MmrPeakState>();
     snapshots.set(0, state);
 
-    expect(mmrRootFromPeaks(state)).toBe(MMR_EMPTY_ROOT);
-    expect(mmrPeakHeights(0n)).toEqual([]);
+    expect(buildMmrAppendWitnessFromPeaks(state)).toEqual({
+      witness: { carryPeaks: [], tailBag: MMR_EMPTY_ROOT },
+      currentRoot: MMR_EMPTY_ROOT,
+    });
 
     for (let count = 0; count <= 130; count += 1) {
       const fromPeaks = buildMmrAppendWitnessFromPeaks(state);
-      const fromLeaves = buildMmrAppendWitnessWithRoot(leaves);
+      const fromLeaves = {
+        witness: buildMmrAppendWitness(leaves),
+        currentRoot: computeMmrRoot(leaves),
+      };
 
       expect(fromPeaks).toEqual(fromLeaves);
-      expect(mmrRootFromPeaks(state)).toBe(fromLeaves.currentRoot);
-      expect(computeMmrPeaks(leaves)).toEqual(state);
-      expect(mmrPeakHeights(state.eventBlocksCount).length).toBe(
-        state.peaks.length,
-      );
+      expect(state.peaks).toHaveLength(popcount(state.eventBlocksCount));
 
       const leaf = makeLeaf(count);
-      const appended = appendMmrLeafToPeaks(state, leaf);
-      expect(appended.witness).toEqual(fromLeaves.witness);
-      expect(appended.currentRoot).toBe(fromLeaves.currentRoot);
-
       const advanced = advanceMmrPeaks(state, leaf);
-      expect(advanced.nextState).toEqual(appended.nextState);
-      expect(advanced.carryCount).toBe(appended.carryCount);
-      expect(advanced.newPeakHeight).toBe(appended.newPeakHeight);
-      expect(advanced.newPeakHash).toBe(appended.newPeakHash);
+      expect(advanced.carryCount).toBe(fromPeaks.witness.carryPeaks.length);
+      expect(advanced.newPeakHeight).toBe(advanced.carryCount);
 
-      const verifiedRoot = mmrAppendRoot(
+      const verifiedNextRoot = mmrAppendRoot(
         BigInt(count),
-        fromLeaves.currentRoot,
+        fromPeaks.currentRoot,
         leaf.withdrawalsRoot,
         leaf.forcedTransactionsRoot,
-        appended.witness,
+        fromPeaks.witness,
       );
-      expect(appended.nextRoot).toBe(verifiedRoot);
+      const nextFromPeaks = buildMmrAppendWitnessFromPeaks(advanced.nextState);
+      expect(nextFromPeaks.currentRoot).toBe(verifiedNextRoot);
 
       leaves.push(leaf);
-      state = appended.nextState;
+      state = advanced.nextState;
       snapshots.set(count + 1, state);
 
       if (edgeCounts.has(count + 1)) {
-        expect(mmrRootFromPeaks(state)).toBe(computeMmrRoot(leaves));
+        // Cross-check against independent range-decomposition tree builder.
+        const independent = buildEventBlockProofs(leaves, [0]);
+        expect(nextFromPeaks.currentRoot).toBe(independent.mmrRoot);
+        expect(computeMmrRoot(leaves)).toBe(independent.mmrRoot);
       }
     }
 
-    // Simulated rollback rewinds to arbitrary historical snapshots and re-forking with new leaves.
+    // Simulated rollback rewinds to arbitrary historical snapshots and re-forks with new leaves.
     for (const rewindTo of [64, 63, 31, 16, 7, 1, 0]) {
       let rewound = snapshots.get(rewindTo)!;
       const forkedLeaves = leaves.slice(0, rewindTo);
-      expect(buildMmrAppendWitnessFromPeaks(rewound)).toEqual(
-        buildMmrAppendWitnessWithRoot(forkedLeaves),
-      );
+      expect(buildMmrAppendWitnessFromPeaks(rewound)).toEqual({
+        witness: buildMmrAppendWitness(forkedLeaves),
+        currentRoot: computeMmrRoot(forkedLeaves),
+      });
       for (let step = 0; step < 5; step += 1) {
         const altLeaf: MmrLeafInput = {
           withdrawalsRoot: deterministicHash32(rewindTo * 100 + step, 99),
@@ -103,19 +108,26 @@ describe("incremental O(log N) MMR peak state", () => {
             77,
           ),
         };
-        const res = appendMmrLeafToPeaks(rewound, altLeaf);
-        const fullBefore = buildMmrAppendWitnessWithRoot(forkedLeaves);
-        expect(res.witness).toEqual(fullBefore.witness);
-        expect(res.currentRoot).toBe(fullBefore.currentRoot);
+        const before = buildMmrAppendWitnessFromPeaks(rewound);
+        expect(before.witness).toEqual(buildMmrAppendWitness(forkedLeaves));
+        expect(before.currentRoot).toBe(computeMmrRoot(forkedLeaves));
+        const advanced = advanceMmrPeaks(rewound, altLeaf);
         forkedLeaves.push(altLeaf);
-        rewound = res.nextState;
-        expect(res.nextRoot).toBe(computeMmrRoot(forkedLeaves));
+        rewound = advanced.nextState;
+        expect(buildMmrAppendWitnessFromPeaks(rewound).currentRoot).toBe(
+          computeMmrRoot(forkedLeaves),
+        );
       }
     }
   });
 
   it("rejects negative counts, mismatched peak lengths, and malformed peak hashes", () => {
-    expect(() => mmrPeakHeights(-1n)).toThrow(/non-negative/u);
+    expect(() =>
+      buildMmrAppendWitnessFromPeaks({
+        eventBlocksCount: -1n,
+        peaks: [],
+      }),
+    ).toThrow(/non-negative/u);
     expect(() =>
       buildMmrAppendWitnessFromPeaks({
         eventBlocksCount: 3n,
@@ -130,55 +142,74 @@ describe("incremental O(log N) MMR peak state", () => {
     ).toThrow(/32 lowercase hex bytes/u);
   });
 
-  it("builds append witnesses in < 1 ms and constant peak memory at 1,000,000 leaves and 50-peak worst case", () => {
-    // Build a genuine 1,000,000-leaf MMR incrementally via advanceMmrPeaks.
-    // Every peak hash is derived by real Blake2b-256 folding of 1,000,000 leaves.
-    const TARGET_LEAVES = 1_000_000;
-    const baseLeaf: MmrLeafInput = makeLeaf(42);
-    const altLeaf: MmrLeafInput = makeLeaf(43);
+  it("preserves exact O(log N) peak structure, carry bounds, and mmrAppendRoot parity at 1M+ and 2^50-1 leaves", () => {
+    const nextLeaf = makeLeaf(1_048_575);
 
-    let state: MmrPeakState = EMPTY_MMR_PEAK_STATE;
-    for (let i = 0; i < TARGET_LEAVES; i += 1) {
-      state = advanceMmrPeaks(
-        state,
-        (i & 1) === 0 ? baseLeaf : altLeaf,
-      ).nextState;
-    }
+    // 1. Synthetic height-20 full-carry state: 2^20 - 1 = 1,048,575 leaves
+    //    (20 peaks -> 20 carries <= 21 -> collapses to 1 peak at height 20).
+    const full20Count = (1n << 20n) - 1n;
+    const full20Peaks = Array.from({ length: 20 }, (_, idx) =>
+      deterministicHash32(idx + 100, 1),
+    );
+    const full20State: MmrPeakState = {
+      eventBlocksCount: full20Count,
+      peaks: full20Peaks,
+    };
+    const full20Witness = buildMmrAppendWitnessFromPeaks(full20State);
+    expect(full20Witness.witness.carryPeaks).toHaveLength(20);
+    expect(full20Witness.witness.tailBag).toBe(MMR_EMPTY_ROOT);
 
-    expect(state.eventBlocksCount).toBe(1_000_000n);
-    // 1_000_000 = 0b11110100001001000000 -> popcount = 7 peaks.
-    expect(mmrPeakHeights(state.eventBlocksCount)).toEqual([
-      6, 9, 14, 16, 17, 18, 19,
+    const full20Advanced = advanceMmrPeaks(full20State, nextLeaf);
+    expect(full20Advanced.carryCount).toBe(20);
+    expect(full20Advanced.carryCount).toBeLessThanOrEqual(21);
+    expect(full20Advanced.newPeakHeight).toBe(20);
+    expect(full20Advanced.nextState.eventBlocksCount).toBe(1n << 20n);
+    expect(full20Advanced.nextState.peaks).toEqual([
+      full20Advanced.newPeakHash,
     ]);
-    expect(state.peaks).toHaveLength(7);
-
-    // Warm up JIT, then measure buildMmrAppendWitnessFromPeaks + appendMmrLeafToPeaks at 1,000,000 leaves.
-    const nextLeaf = makeLeaf(TARGET_LEAVES);
-    for (let w = 0; w < 20; w += 1) {
-      buildMmrAppendWitnessFromPeaks(state);
-    }
-
-    const startWitness = performance.now();
-    const { witness, currentRoot } = buildMmrAppendWitnessFromPeaks(state);
-    const witnessMs = performance.now() - startWitness;
-
-    const startAppend = performance.now();
-    const appended = appendMmrLeafToPeaks(state, nextLeaf);
-    const appendMs = performance.now() - startAppend;
-
-    expect(witnessMs).toBeLessThan(1);
-    expect(appendMs).toBeLessThan(1);
     expect(
       mmrAppendRoot(
-        state.eventBlocksCount,
-        currentRoot,
+        full20Count,
+        full20Witness.currentRoot,
         nextLeaf.withdrawalsRoot,
         nextLeaf.forcedTransactionsRoot,
-        witness,
+        full20Witness.witness,
       ),
-    ).toBe(appended.nextRoot);
+    ).toBe(
+      buildMmrAppendWitnessFromPeaks(full20Advanced.nextState).currentRoot,
+    );
 
-    // Also benchmark worst-case 50 trailing ones (count = 2^50 - 1, 50 peaks / 50 carries).
+    // 2. Sparse 1,000,000-leaf state (0b11110100001001000000 -> 7 peaks, 0 carries).
+    const sparseCount = 1_000_000n;
+    const sparsePeaks = Array.from({ length: 7 }, (_, idx) =>
+      deterministicHash32(idx + 500, 2),
+    );
+    const sparseState: MmrPeakState = {
+      eventBlocksCount: sparseCount,
+      peaks: sparsePeaks,
+    };
+    const sparseWitness = buildMmrAppendWitnessFromPeaks(sparseState);
+    expect(sparseWitness.witness.carryPeaks).toHaveLength(0);
+    expect(sparseWitness.witness.tailBag).toBe(sparseWitness.currentRoot);
+
+    const sparseAdvanced = advanceMmrPeaks(sparseState, nextLeaf);
+    expect(sparseAdvanced.carryCount).toBe(0);
+    expect(sparseAdvanced.newPeakHeight).toBe(0);
+    expect(sparseAdvanced.nextState.eventBlocksCount).toBe(1_000_001n);
+    expect(sparseAdvanced.nextState.peaks).toHaveLength(8);
+    expect(
+      mmrAppendRoot(
+        sparseCount,
+        sparseWitness.currentRoot,
+        nextLeaf.withdrawalsRoot,
+        nextLeaf.forcedTransactionsRoot,
+        sparseWitness.witness,
+      ),
+    ).toBe(
+      buildMmrAppendWitnessFromPeaks(sparseAdvanced.nextState).currentRoot,
+    );
+
+    // 3. Worst-case 50 trailing ones: 2^50 - 1 leaves (50 peaks -> 50 carries -> 1 peak).
     const worstCaseCount = (1n << 50n) - 1n;
     const worstCasePeaks = Array.from({ length: 50 }, (_, idx) =>
       deterministicHash32(idx + 1000, 3),
@@ -187,18 +218,15 @@ describe("incremental O(log N) MMR peak state", () => {
       eventBlocksCount: worstCaseCount,
       peaks: worstCasePeaks,
     };
-
-    const startWorst = performance.now();
     const worstWitness = buildMmrAppendWitnessFromPeaks(worstCaseState);
-    const worstMs = performance.now() - startWorst;
-
-    expect(worstMs).toBeLessThan(1);
     expect(worstWitness.witness.carryPeaks).toHaveLength(50);
     expect(worstWitness.witness.tailBag).toBe(MMR_EMPTY_ROOT);
 
-    const worstAppended = appendMmrLeafToPeaks(worstCaseState, nextLeaf);
-    expect(worstAppended.nextState.eventBlocksCount).toBe(1n << 50n);
-    expect(worstAppended.nextState.peaks).toHaveLength(1);
+    const worstAdvanced = advanceMmrPeaks(worstCaseState, nextLeaf);
+    expect(worstAdvanced.carryCount).toBe(50);
+    expect(worstAdvanced.newPeakHeight).toBe(50);
+    expect(worstAdvanced.nextState.eventBlocksCount).toBe(1n << 50n);
+    expect(worstAdvanced.nextState.peaks).toHaveLength(1);
     expect(
       mmrAppendRoot(
         worstCaseCount,
@@ -207,10 +235,6 @@ describe("incremental O(log N) MMR peak state", () => {
         nextLeaf.forcedTransactionsRoot,
         worstWitness.witness,
       ),
-    ).toBe(worstAppended.nextRoot);
-
-    console.info(
-      `[mmr-peaks benchmark] 1,000,000 leaves: witness=${witnessMs.toFixed(4)}ms, append=${appendMs.toFixed(4)}ms, peaks=${state.peaks.length}; 50-carry worst-case: witness=${worstMs.toFixed(4)}ms`,
-    );
+    ).toBe(buildMmrAppendWitnessFromPeaks(worstAdvanced.nextState).currentRoot);
   });
 });

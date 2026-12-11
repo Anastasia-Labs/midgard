@@ -202,13 +202,8 @@ export const retrieveByTxId = (
 
 export const pruneOlderThan = (
   cutoff: Date,
-): Effect.Effect<number, DatabaseError, Database> =>
-  prunePartitionsOlderThan(cutoff).pipe(
-    Effect.map(
-      ({ droppedRejectionPartitions, prunedDefaultRows }) =>
-        droppedRejectionPartitions.length + prunedDefaultRows,
-    ),
-  );
+): Effect.Effect<PrunedRejectionPartitions, DatabaseError, Database> =>
+  prunePartitionsOlderThan(cutoff);
 
 export const clear: Effect.Effect<void, DatabaseError, Database> = Effect.gen(
   function* () {

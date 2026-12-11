@@ -1,6 +1,5 @@
 import {
   bagPeaksBytes,
-  bagStepBytes,
   leafInputToBytes,
   type MmrAppendWitness,
   type MmrLeafInput,
@@ -35,13 +34,6 @@ export type MmrPeakAdvance = Readonly<{
   readonly newPeakHash: string;
 }>;
 
-export type MmrPeakAppendResult = MmrPeakAdvance &
-  Readonly<{
-    readonly witness: MmrAppendWitness;
-    readonly currentRoot: string;
-    readonly nextRoot: string;
-  }>;
-
 const assertNonNegativeCount = (count: bigint, fieldName: string): void => {
   if (count < 0n) {
     throw new Error(`${fieldName} must be non-negative (got ${count})`);
@@ -68,23 +60,6 @@ const trailingOnesBigInt = (count: bigint): number => {
   return ones;
 };
 
-/**
- * Returns the ascending peak heights (set bit positions) of `eventBlocksCount`,
- * matching the LSB-first ordering of `MmrPeakState.peaks`.
- */
-export const mmrPeakHeights = (eventBlocksCount: bigint): number[] => {
-  assertNonNegativeCount(eventBlocksCount, "eventBlocksCount");
-  const heights: number[] = [];
-  let n = eventBlocksCount;
-  let bit = 0;
-  while (n > 0n) {
-    if ((n & 1n) === 1n) heights.push(bit);
-    n >>= 1n;
-    bit += 1;
-  }
-  return heights;
-};
-
 const validatePeaksBytes = (state: MmrPeakState): Buffer[] => {
   assertNonNegativeCount(state.eventBlocksCount, "eventBlocksCount");
   const expectedPeaks = popcountBigInt(state.eventBlocksCount);
@@ -97,13 +72,6 @@ const validatePeaksBytes = (state: MmrPeakState): Buffer[] => {
     requireHash32Bytes(peak, `peaks[${idx}]`),
   );
 };
-
-/**
- * Computes the fixed 32-byte bagged `mmr_root` directly from `MmrPeakState`
- * in $O(\log N)$ time and space.
- */
-export const mmrRootFromPeaks = (state: MmrPeakState): string =>
-  bagPeaksBytes(validatePeaksBytes(state)).toString("hex");
 
 /**
  * Builds the `MmrAppendWitness` and current bagged `mmr_root` directly from
@@ -150,57 +118,4 @@ export const advanceMmrPeaks = (
     newPeakHeight: carries,
     newPeakHash,
   };
-};
-
-/**
- * Derives the `MmrAppendWitness`, `currentRoot`, updated `nextState`, and
- * `nextRoot` for appending `leaf` onto `state` in $O(\log N)$ time and space.
- */
-export const appendMmrLeafToPeaks = (
-  state: MmrPeakState,
-  leaf: MmrLeafInput,
-): MmrPeakAppendResult => {
-  const peakBytes = validatePeaksBytes(state);
-  const carries = trailingOnesBigInt(state.eventBlocksCount);
-  const carryPeakBytes = peakBytes.slice(0, carries);
-  const unchangedPeakBytes = peakBytes.slice(carries);
-  const tailBagBytes = bagPeaksBytes(unchangedPeakBytes);
-  const currentRootBytes = bagPeaksBytes(carryPeakBytes, tailBagBytes);
-
-  let node = leafInputToBytes(leaf);
-  for (let i = 0; i < carries; i += 1) {
-    node = nodeHashBytes(carryPeakBytes[i]!, node);
-  }
-  const newPeakHash = node.toString("hex");
-  const nextRootBytes = bagStepBytes(node, tailBagBytes);
-
-  return {
-    witness: {
-      carryPeaks: state.peaks.slice(0, carries),
-      tailBag: tailBagBytes.toString("hex"),
-    },
-    currentRoot: currentRootBytes.toString("hex"),
-    nextState: {
-      eventBlocksCount: state.eventBlocksCount + 1n,
-      peaks: [newPeakHash, ...state.peaks.slice(carries)],
-    },
-    nextRoot: nextRootBytes.toString("hex"),
-    carryCount: carries,
-    newPeakHeight: carries,
-    newPeakHash,
-  };
-};
-
-/**
- * Folds a sequence of leaves into its compact `MmrPeakState` in $O(N)$ time
- * and $O(\log N)$ working memory.
- */
-export const computeMmrPeaks = (
-  leaves: readonly MmrLeafInput[],
-): MmrPeakState => {
-  let state = EMPTY_MMR_PEAK_STATE;
-  for (const leaf of leaves) {
-    state = advanceMmrPeaks(state, leaf).nextState;
-  }
-  return state;
 };

@@ -25,8 +25,9 @@ import {
  * times.
  *
  * The per-entry allowances are estimates, not measurements, and the ceiling
- * (900 s) clips the largest asks: more than 7,200 pending events, or more
- * than 3,200 beside a full block of transactions.
+ * (900 s) clips the largest asks: more than 7,200 pending events or more
+ * than 18,000 queued transactions (a full 150,000-transaction block already
+ * hits the ceiling on its own).
  */
 export const COMMIT_HOLD_BASE_MS = 180_000;
 export const COMMIT_HOLD_PER_TX_MS = 20;

@@ -879,9 +879,9 @@ CREATE INDEX idx_state_queue_mutation_leases_status_updated ON public.state_queu
 
 CREATE INDEX idx_tx_rejection_causes_cause ON public.tx_rejection_causes USING btree (cause_tx_id);
 
-CREATE INDEX idx_tx_rejection_causes_created_at ON public.tx_rejection_causes USING btree (created_at);
+CREATE INDEX idx_tx_rejection_causes_created_at ON public.tx_rejection_causes_default USING btree (created_at);
 
-CREATE INDEX idx_tx_rejections_created_at ON public.tx_rejections USING btree (created_at);
+CREATE INDEX idx_tx_rejections_created_at ON public.tx_rejections_default USING btree (created_at);
 
 CREATE INDEX idx_withdrawal_ledger_outref_pending ON public.withdrawal_utxos USING btree (l2_ledger_outref) WHERE ((l2_ledger_outref_state = 'decoded'::text) AND (status = ANY (ARRAY['awaiting'::text, 'projected'::text])) AND ((validity IS NULL) OR (validity = 'WithdrawalIsValid'::text)));
 

@@ -28,7 +28,6 @@ import {
   REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES,
   STATE_QUEUE_REMOVE_REFERENCE_SCRIPT_NAMES,
 } from "./remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
-import { type StateQueueTopology } from "./remove-fraudulent-block.remove-fraudulent-block-explicit-category.js";
 import { outRefLabel } from "./runtime.js";
 
 export const resolveReferenceScripts = async ({
@@ -236,67 +235,6 @@ export const loadStateQueueTargetNeighborhood = async ({
     return { root, target, predecessor: candidate, successor: undefined };
   }
   return { root, target, predecessor: undefined, successor: undefined };
-};
-
-export const loadStateQueueTopology = async ({
-  lucid,
-  stateQueueAddress,
-  stateQueuePolicyId,
-}: {
-  readonly lucid: LucidEvolution;
-  readonly stateQueueAddress: string;
-  readonly stateQueuePolicyId: string;
-}): Promise<StateQueueTopology> => {
-  const config = { stateQueueAddress, stateQueuePolicyId };
-  const confirmed = await Effect.runPromise(
-    fetchConfirmedStateUTxOProgram(lucid, config),
-  );
-  const root = confirmed.utxo;
-  if (root.assetName !== STATE_QUEUE_ROOT_ASSET_NAME) {
-    throw new Error(
-      `State-queue root ${outRefLabel(root.utxo)} has unexpected asset name ${root.assetName}.`,
-    );
-  }
-
-  const ordered: StateQueueUTxO[] = [root];
-  const nodeByHeaderHash = new Map<string, StateQueueUTxO>();
-  const predecessorByHeaderHash = new Map<string, StateQueueUTxO>();
-  const successorByHeaderHash = new Map<string, StateQueueUTxO>();
-  const visited = new Set<string>();
-  let predecessor = root;
-  let currentKey = nextKeyValue(root.datum);
-  while (currentKey !== null) {
-    if (visited.has(currentKey)) {
-      throw new Error(`State queue contains a cycle at ${currentKey}.`);
-    }
-    visited.add(currentKey);
-    const current = await Effect.runPromise(
-      fetchStateQueueNodeByHeaderHashProgram(lucid, config, currentKey),
-    );
-    if (current === undefined) {
-      throw new Error(`State queue points to missing block ${currentKey}.`);
-    }
-    const headerHash = await requireStateQueueHeaderHash(current);
-    nodeByHeaderHash.set(headerHash, current);
-    ordered.push(current);
-    predecessorByHeaderHash.set(currentKey, predecessor);
-    if (predecessor !== root) {
-      const predKey = nodeKeyValue(predecessor.datum.key);
-      if (predKey !== null) {
-        successorByHeaderHash.set(predKey, current);
-      }
-    }
-    predecessor = current;
-    currentKey = nextKeyValue(current.datum);
-  }
-
-  return {
-    root,
-    ordered,
-    nodeByHeaderHash,
-    predecessorByHeaderHash,
-    successorByHeaderHash,
-  };
 };
 
 export const activeOperatorUnit = (

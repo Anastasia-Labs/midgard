@@ -1,5 +1,11 @@
 import {
-  bagPeaksBytes,
+  advanceMmrPeaks,
+  buildMmrAppendWitnessFromPeaks,
+  EMPTY_MMR_PEAK_STATE,
+  type MmrPeakAdvance,
+  type MmrPeakState,
+} from "./mmr-peaks.js";
+import {
   bagStepBytes,
   EMPTY_MERKLE_TREE_ROOT,
   HEX_32_BYTES_REGEX,
@@ -14,20 +20,15 @@ import {
 } from "./mmr-primitives.js";
 
 export {
+  advanceMmrPeaks,
+  buildMmrAppendWitnessFromPeaks,
   EMPTY_MERKLE_TREE_ROOT,
+  EMPTY_MMR_PEAK_STATE,
   MMR_EMPTY_ROOT,
   type MmrAppendWitness,
   type MmrLeafInput,
-};
-
-const trailingOnes = (count: number): number => {
-  let n = count;
-  let ones = 0;
-  while ((n & 1) === 1) {
-    ones += 1;
-    n = Math.floor(n / 2);
-  }
-  return ones;
+  type MmrPeakAdvance,
+  type MmrPeakState,
 };
 
 type PeakRange = {
@@ -109,11 +110,6 @@ const computePeakRootAndSiblings = (
   return { root: level[0]!, siblingsByLocalIndex };
 };
 
-const computePeaksBytes = (leaves: readonly MmrLeafInput[]): Buffer[] => {
-  const ranges = decomposePeakRangesLsbFirst(leaves.length);
-  return ranges.map((range) => computePeakRootBytes(leaves, range));
-};
-
 export type EventBlockProof = {
   readonly withdrawalsRoot: string;
   readonly forcedTransactionsRoot: string;
@@ -138,39 +134,27 @@ export const headerNeedsMmrEntry = (
   withdrawalsRoot !== EMPTY_MERKLE_TREE_ROOT ||
   forcedTransactionsRoot !== EMPTY_MERKLE_TREE_ROOT;
 
-/** Computes the fixed 32-byte bagged `mmr_root` over `leaves`. */
-export const computeMmrRoot = (leaves: readonly MmrLeafInput[]): string =>
-  bagPeaksBytes(computePeaksBytes(leaves)).toString("hex");
-
-/**
- * Builds the `MmrAppendWitness` and current bagged `mmr_root` in a single pass
- * over `existingLeaves`.
- */
-export const buildMmrAppendWitnessWithRoot = (
-  existingLeaves: readonly MmrLeafInput[],
-): { readonly witness: MmrAppendWitness; readonly currentRoot: string } => {
-  const peaks = computePeaksBytes(existingLeaves);
-  const carries = trailingOnes(existingLeaves.length);
-  const carryPeakBytes = peaks.slice(0, carries);
-  const tailBagBytes = bagPeaksBytes(peaks.slice(carries));
-  const currentRootBytes = bagPeaksBytes(carryPeakBytes, tailBagBytes);
-  return {
-    witness: {
-      carryPeaks: carryPeakBytes.map((peak) => peak.toString("hex")),
-      tailBag: tailBagBytes.toString("hex"),
-    },
-    currentRoot: currentRootBytes.toString("hex"),
-  };
+const foldLeafPeaks = (leaves: readonly MmrLeafInput[]): MmrPeakState => {
+  let state = EMPTY_MMR_PEAK_STATE;
+  for (const leaf of leaves) {
+    state = advanceMmrPeaks(state, leaf).nextState;
+  }
+  return state;
 };
+
+/** Computes the fixed 32-byte bagged `mmr_root` over `leaves` in $O(\log N)$ memory. */
+export const computeMmrRoot = (leaves: readonly MmrLeafInput[]): string =>
+  buildMmrAppendWitnessFromPeaks(foldLeafPeaks(leaves)).currentRoot;
 
 /**
  * Builds the exact `MmrAppendWitness` required by `state_queue`
  * `MergeToConfirmedStateV1` to append the next event-bearing block onto
- * `existingLeaves`.
+ * `existingLeaves` in $O(\log N)$ memory.
  */
 export const buildMmrAppendWitness = (
   existingLeaves: readonly MmrLeafInput[],
-): MmrAppendWitness => buildMmrAppendWitnessWithRoot(existingLeaves).witness;
+): MmrAppendWitness =>
+  buildMmrAppendWitnessFromPeaks(foldLeafPeaks(existingLeaves)).witness;
 
 const mmrCarryBytes = (
   carryPeaks: readonly Buffer[],
@@ -393,15 +377,3 @@ export {
   eventBlockProofToJson,
   parseEventBlockProofJson,
 } from "./mmr-json.js";
-export {
-  advanceMmrPeaks,
-  appendMmrLeafToPeaks,
-  buildMmrAppendWitnessFromPeaks,
-  computeMmrPeaks,
-  EMPTY_MMR_PEAK_STATE,
-  type MmrPeakAdvance,
-  type MmrPeakAppendResult,
-  mmrPeakHeights,
-  type MmrPeakState,
-  mmrRootFromPeaks,
-} from "./mmr-peaks.js";

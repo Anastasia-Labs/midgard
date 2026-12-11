@@ -52,6 +52,7 @@ export {
 export {
   fetchStateQueueNodeByHeaderHash,
   fetchStateQueueNodeByHeaderHashProgram,
+  fetchStateQueueTailTargetedProgram,
   fetchStateQueueTargetedSummaryProgram,
   type StateQueueTailWalkResult,
   type StateQueueTargetedSummary,

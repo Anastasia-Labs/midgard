@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildEventBlockProof,
   buildEventBlockProofs,
-  buildMmrAppendWitnessWithRoot,
+  buildMmrAppendWitness,
   computeMmrRoot,
   EMPTY_MERKLE_TREE_ROOT,
   eventBlockProofToJson,
@@ -40,8 +40,8 @@ describe("bagged MMR (midgard/common/mmr parity)", () => {
         withdrawalsRoot: makeHex32((i + 1) & 0xff),
         forcedTransactionsRoot: makeHex32((i + 0x80) & 0xff),
       };
-      const { witness, currentRoot } = buildMmrAppendWitnessWithRoot(leaves);
-      expect(currentRoot).toBe(root);
+      const witness = buildMmrAppendWitness(leaves);
+      expect(computeMmrRoot(leaves)).toBe(root);
       const nextRoot = mmrAppendRoot(
         BigInt(i),
         root,
@@ -109,7 +109,7 @@ describe("bagged MMR (midgard/common/mmr parity)", () => {
     ).toBe(false);
     expect(mmrVerifyEventBlockProof(makeHex32(0xee), proof)).toBe(false);
 
-    const { witness } = buildMmrAppendWitnessWithRoot(leaves);
+    const witness = buildMmrAppendWitness(leaves);
     expect(() =>
       mmrAppendRoot(BigInt(leaves.length), root, makeHex32(7), makeHex32(8), {
         ...witness,

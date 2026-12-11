@@ -3,7 +3,7 @@ import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
-import { byteaArray, insertableParts } from "./utils/statement-size.js";
+import { insertableParts } from "./utils/statement-size.js";
 
 const DAY_MS = 86_400_000;
 const PARTITION_LOCK_KEY = "midgard-node:tx_rejections_partitions";
@@ -15,6 +15,43 @@ export const TX_REJECTION_CAUSES_TABLE = "tx_rejection_causes";
 export const TX_REJECTIONS_DEFAULT_PARTITION = "tx_rejections_default";
 export const TX_REJECTION_CAUSES_DEFAULT_PARTITION =
   "tx_rejection_causes_default";
+
+type PartitionTableSpec = Readonly<{
+  parentTable: typeof TX_REJECTIONS_TABLE | typeof TX_REJECTION_CAUSES_TABLE;
+  defaultTable:
+    | typeof TX_REJECTIONS_DEFAULT_PARTITION
+    | typeof TX_REJECTION_CAUSES_DEFAULT_PARTITION;
+}>;
+
+type PartitionRow =
+  | Readonly<{
+      tx_id: Buffer;
+      reject_code: string;
+      reject_detail: string | null;
+      created_at: Date;
+    }>
+  | Readonly<{
+      tx_id: Buffer;
+      cause_tx_id: Buffer;
+      created_at: Date;
+    }>;
+
+const CAUSES_SPEC: PartitionTableSpec = {
+  parentTable: TX_REJECTION_CAUSES_TABLE,
+  defaultTable: TX_REJECTION_CAUSES_DEFAULT_PARTITION,
+};
+
+const REJECTIONS_SPEC: PartitionTableSpec = {
+  parentTable: TX_REJECTIONS_TABLE,
+  defaultTable: TX_REJECTIONS_DEFAULT_PARTITION,
+};
+
+// Always process causes before rejections to match deleteWithTracedRejections
+// and clear lock ordering whenever multiple tables are visited in one tx.
+const PARTITION_TABLE_SPECS: readonly PartitionTableSpec[] = [
+  CAUSES_SPEC,
+  REJECTIONS_SPEC,
+];
 
 export type UtcDayBounds = Readonly<{
   key: string;
@@ -95,66 +132,75 @@ const windowDates = (
   return dates;
 };
 
-const ensureSingleRejectionsPartitionInTx = (
+const listChildPartitions = (
   sql: SqlClient.SqlClient,
-  bounds: UtcDayBounds,
-): Effect.Effect<string | undefined, SqlError.SqlError> =>
-  Effect.gen(function* () {
-    const partName = `${TX_REJECTIONS_TABLE}_p_${bounds.key}`;
-    const [existing] = yield* sql<{ readonly exists: boolean }>`
-      SELECT to_regclass(${`public.${partName}`}) IS NOT NULL AS exists`;
-    if (existing?.exists === true) return undefined;
+): Effect.Effect<
+  readonly Readonly<{ parent: string; name: string }>[],
+  SqlError.SqlError
+> =>
+  sql<{ readonly parent: string; readonly name: string }>`
+    SELECT parent.relname AS parent, child.relname AS name
+    FROM pg_inherits inh
+    JOIN pg_class parent ON parent.oid = inh.inhparent
+    JOIN pg_class child ON child.oid = inh.inhrelid
+    JOIN pg_namespace ns ON ns.oid = parent.relnamespace
+    WHERE ns.nspname = 'public'
+      AND parent.relname IN (${TX_REJECTIONS_TABLE}, ${TX_REJECTION_CAUSES_TABLE})
+    ORDER BY parent.relname ASC, child.relname ASC`;
 
-    const moved = yield* sql<{
-      readonly tx_id: Buffer;
-      readonly reject_code: string;
-      readonly reject_detail: string | null;
-      readonly created_at: Date;
-    }>`
-      DELETE FROM public.tx_rejections_default
-      WHERE created_at >= ${bounds.startIso}::timestamptz
-        AND created_at < ${bounds.endIso}::timestamptz
-      RETURNING tx_id, reject_code, reject_detail, created_at`;
-
-    yield* sql.unsafe(
-      `CREATE TABLE IF NOT EXISTS public."${partName}" PARTITION OF public.${TX_REJECTIONS_TABLE} FOR VALUES FROM ('${bounds.startIso}') TO ('${bounds.endIso}')`,
-    );
-
-    if (moved.length > 0) {
-      for (const part of insertableParts(moved)) {
-        yield* sql`INSERT INTO public.tx_rejections ${sql.insert(part)}`;
+const findMissingPartitions = (
+  sql: SqlClient.SqlClient,
+  uniqueBounds: readonly UtcDayBounds[],
+): Effect.Effect<
+  readonly Readonly<{ spec: PartitionTableSpec; bounds: UtcDayBounds }>[],
+  SqlError.SqlError
+> =>
+  Effect.map(listChildPartitions(sql), (children) => {
+    const existing = new Set(children.map((row) => row.name));
+    const missing: { spec: PartitionTableSpec; bounds: UtcDayBounds }[] = [];
+    for (const spec of PARTITION_TABLE_SPECS) {
+      for (const bounds of uniqueBounds) {
+        const partName = `${spec.parentTable}_p_${bounds.key}`;
+        if (!existing.has(partName)) {
+          missing.push({ spec, bounds });
+        }
       }
     }
-    return partName;
+    return missing;
   });
 
-const ensureSingleCausesPartitionInTx = (
+const ensureSinglePartitionInTx = (
   sql: SqlClient.SqlClient,
+  spec: PartitionTableSpec,
   bounds: UtcDayBounds,
 ): Effect.Effect<string | undefined, SqlError.SqlError> =>
   Effect.gen(function* () {
-    const partName = `${TX_REJECTION_CAUSES_TABLE}_p_${bounds.key}`;
+    const partName = `${spec.parentTable}_p_${bounds.key}`;
     const [existing] = yield* sql<{ readonly exists: boolean }>`
       SELECT to_regclass(${`public.${partName}`}) IS NOT NULL AS exists`;
     if (existing?.exists === true) return undefined;
 
-    const moved = yield* sql<{
-      readonly tx_id: Buffer;
-      readonly cause_tx_id: Buffer;
-      readonly created_at: Date;
-    }>`
-      DELETE FROM public.tx_rejection_causes_default
+    // Acquire ACCESS EXCLUSIVE on parent before default child on the rare
+    // missing-partition path: prevents parent->child lock inversion with live
+    // DML, prevents ROW EXCLUSIVE -> ACCESS EXCLUSIVE lock-upgrade deadlocks,
+    // and prevents rows racing into *_default before CREATE TABLE (23514).
+    yield* sql.unsafe(
+      `LOCK TABLE public.${spec.parentTable}, public.${spec.defaultTable} IN ACCESS EXCLUSIVE MODE`,
+    );
+
+    const moved = yield* sql<PartitionRow>`
+      DELETE FROM public.${sql(spec.defaultTable)}
       WHERE created_at >= ${bounds.startIso}::timestamptz
         AND created_at < ${bounds.endIso}::timestamptz
-      RETURNING tx_id, cause_tx_id, created_at`;
+      RETURNING *`;
 
     yield* sql.unsafe(
-      `CREATE TABLE IF NOT EXISTS public."${partName}" PARTITION OF public.${TX_REJECTION_CAUSES_TABLE} FOR VALUES FROM ('${bounds.startIso}') TO ('${bounds.endIso}')`,
+      `CREATE TABLE IF NOT EXISTS public."${partName}" PARTITION OF public.${spec.parentTable} FOR VALUES FROM ('${bounds.startIso}') TO ('${bounds.endIso}')`,
     );
 
     if (moved.length > 0) {
       for (const part of insertableParts(moved)) {
-        yield* sql`INSERT INTO public.tx_rejection_causes ${sql.insert(part)}`;
+        yield* sql`INSERT INTO public.${sql(spec.parentTable)} ${sql.insert(part)}`;
       }
     }
     return partName;
@@ -171,13 +217,13 @@ export const ensurePartitionsInTx = (
   Effect.gen(function* () {
     const uniqueBounds = dedupeDayBounds(dates);
     if (uniqueBounds.length === 0) return [];
+    const missing = yield* findMissingPartitions(sql, uniqueBounds);
+    if (missing.length === 0) return [];
     yield* sql`SELECT pg_advisory_xact_lock(hashtext(${PARTITION_LOCK_KEY}))`;
     const created: string[] = [];
-    for (const bounds of uniqueBounds) {
-      const rejPart = yield* ensureSingleRejectionsPartitionInTx(sql, bounds);
-      if (rejPart !== undefined) created.push(rejPart);
-      const causePart = yield* ensureSingleCausesPartitionInTx(sql, bounds);
-      if (causePart !== undefined) created.push(causePart);
+    for (const { spec, bounds } of missing) {
+      const part = yield* ensureSinglePartitionInTx(sql, spec, bounds);
+      if (part !== undefined) created.push(part);
     }
     return created;
   });
@@ -196,13 +242,32 @@ export const ensurePartitionsForWindowInTx = (
     windowDates(centerDate, options?.lookbackDays, options?.lookaheadDays),
   );
 
-/** Ensures UTC daily partitions exist for the explicit `dates`. */
+/**
+ * Ensures UTC daily partitions exist for the explicit `dates`. Short-circuits
+ * with a single `pg_inherits` check when all requested partitions already
+ * exist, and creates each missing partition in its own short transaction so
+ * both parent tables are never exclusively locked together.
+ */
 export const ensurePartitionsForDays = (
   dates: readonly Date[],
 ): Effect.Effect<readonly string[], DatabaseError, Database> =>
   Effect.gen(function* () {
+    const uniqueBounds = dedupeDayBounds(dates);
+    if (uniqueBounds.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(ensurePartitionsInTx(sql, dates));
+    const missing = yield* findMissingPartitions(sql, uniqueBounds);
+    if (missing.length === 0) return [];
+    const created: string[] = [];
+    for (const { spec, bounds } of missing) {
+      const part = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* sql`SELECT pg_advisory_xact_lock(hashtext(${PARTITION_LOCK_KEY}))`;
+          return yield* ensureSinglePartitionInTx(sql, spec, bounds);
+        }),
+      );
+      if (part !== undefined) created.push(part);
+    }
+    return created;
   }).pipe(
     Effect.withLogSpan(`ensurePartitionsForDays ${TX_REJECTIONS_TABLE}`),
     sqlErrorToDatabaseError(
@@ -230,84 +295,83 @@ export type PrunedRejectionPartitions = Readonly<{
   prunedDefaultRows: number;
 }>;
 
-const listChildPartitionsInTx = (
+const dropSinglePartition = (
   sql: SqlClient.SqlClient,
-  parentTable: string,
-): Effect.Effect<readonly string[], SqlError.SqlError> =>
-  sql<{ readonly name: string }>`
-    SELECT child.relname AS name
-    FROM pg_inherits inh
-    JOIN pg_class parent ON parent.oid = inh.inhparent
-    JOIN pg_class child ON child.oid = inh.inhrelid
-    JOIN pg_namespace ns ON ns.oid = parent.relnamespace
-    WHERE ns.nspname = 'public' AND parent.relname = ${parentTable}
-    ORDER BY child.relname ASC`.pipe(
-    Effect.map((rows) => rows.map((row) => row.name)),
+  partitionName: string,
+): Effect.Effect<boolean, SqlError.SqlError> =>
+  sql.withTransaction(
+    Effect.gen(function* () {
+      yield* sql`SELECT pg_advisory_xact_lock(hashtext(${PARTITION_LOCK_KEY}))`;
+      const [existing] = yield* sql<{ readonly exists: boolean }>`
+        SELECT to_regclass(${`public.${partitionName}`}) IS NOT NULL AS exists`;
+      if (existing?.exists !== true) return false;
+      yield* sql.unsafe(`DROP TABLE IF EXISTS public."${partitionName}"`);
+      return true;
+    }),
   );
 
 /**
- * Drops every UTC daily partition of `tx_rejections` and `tx_rejection_causes`
- * whose exclusive upper bound is `<= cutoff` via instant $O(1)$ `DROP TABLE`,
- * and cleans up any out-of-window rows that landed in the default partitions.
+ * Drops every UTC daily partition of `tx_rejection_causes` and `tx_rejections`
+ * whose exclusive upper bound is `<= cutoff` via instant $O(1)$ `DROP TABLE`
+ * in separate per-partition transactions (so both parent tables are never
+ * locked together, eliminating AB-BA deadlocks with concurrent DML), then
+ * cleans up any expired rows in the default partitions.
  */
 export const prunePartitionsOlderThan = (
   cutoff: Date,
 ): Effect.Effect<PrunedRejectionPartitions, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(
+    const children = yield* listChildPartitions(sql);
+    const expiredCauseNames: string[] = [];
+    const expiredRejectionNames: string[] = [];
+    for (const { parent, name } of children) {
+      const dayEnd = parsePartitionDayEnd(name, parent);
+      if (dayEnd !== null && dayEnd.getTime() <= cutoff.getTime()) {
+        if (parent === TX_REJECTION_CAUSES_TABLE) {
+          expiredCauseNames.push(name);
+        } else if (parent === TX_REJECTIONS_TABLE) {
+          expiredRejectionNames.push(name);
+        }
+      }
+    }
+
+    const droppedCausePartitions: string[] = [];
+    for (const name of expiredCauseNames) {
+      if (yield* dropSinglePartition(sql, name)) {
+        droppedCausePartitions.push(name);
+      }
+    }
+
+    const droppedRejectionPartitions: string[] = [];
+    for (const name of expiredRejectionNames) {
+      if (yield* dropSinglePartition(sql, name)) {
+        droppedRejectionPartitions.push(name);
+      }
+    }
+
+    const prunedDefaultRows = yield* sql.withTransaction(
       Effect.gen(function* () {
-        yield* sql`SELECT pg_advisory_xact_lock(hashtext(${PARTITION_LOCK_KEY}))`;
-
-        const rejectionChildren = yield* listChildPartitionsInTx(
-          sql,
-          TX_REJECTIONS_TABLE,
-        );
-        const droppedRejectionPartitions: string[] = [];
-        for (const name of rejectionChildren) {
-          const dayEnd = parsePartitionDayEnd(name, TX_REJECTIONS_TABLE);
-          if (dayEnd !== null && dayEnd.getTime() <= cutoff.getTime()) {
-            yield* sql.unsafe(`DROP TABLE IF EXISTS public."${name}"`);
-            droppedRejectionPartitions.push(name);
-          }
-        }
-
-        const causeChildren = yield* listChildPartitionsInTx(
-          sql,
-          TX_REJECTION_CAUSES_TABLE,
-        );
-        const droppedCausePartitions: string[] = [];
-        for (const name of causeChildren) {
-          const dayEnd = parsePartitionDayEnd(name, TX_REJECTION_CAUSES_TABLE);
-          if (dayEnd !== null && dayEnd.getTime() <= cutoff.getTime()) {
-            yield* sql.unsafe(`DROP TABLE IF EXISTS public."${name}"`);
-            droppedCausePartitions.push(name);
-          }
-        }
-
+        yield* sql`
+          DELETE FROM public.tx_rejection_causes_default
+          WHERE created_at < ${cutoff}
+             OR tx_id IN (
+               SELECT tx_id FROM public.tx_rejections_default
+               WHERE created_at < ${cutoff}
+             )`;
         const deletedDefault = yield* sql<{ readonly tx_id: Buffer }>`
           DELETE FROM public.tx_rejections_default
           WHERE created_at < ${cutoff}
           RETURNING tx_id`;
-        if (deletedDefault.length > 0) {
-          const deletedIds = deletedDefault.map((row) => row.tx_id);
-          yield* sql`
-            DELETE FROM public.tx_rejection_causes_default
-            WHERE created_at < ${cutoff}
-               OR tx_id = ANY(${byteaArray(sql, deletedIds)}::bytea[])`;
-        } else {
-          yield* sql`
-            DELETE FROM public.tx_rejection_causes_default
-            WHERE created_at < ${cutoff}`;
-        }
-
-        return {
-          droppedRejectionPartitions,
-          droppedCausePartitions,
-          prunedDefaultRows: deletedDefault.length,
-        };
+        return deletedDefault.length;
       }),
     );
+
+    return {
+      droppedRejectionPartitions,
+      droppedCausePartitions,
+      prunedDefaultRows,
+    };
   }).pipe(
     Effect.withLogSpan(`prunePartitionsOlderThan ${TX_REJECTIONS_TABLE}`),
     sqlErrorToDatabaseError(

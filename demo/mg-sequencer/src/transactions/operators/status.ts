@@ -13,6 +13,7 @@ import { Effect } from "effect";
 
 import type { OperatorWatchdogRecord } from "../../fibers/operator-watchdog-policy.js";
 import { resolveL1NowMsOrRefuse } from "../register-active-operator/clock.js";
+import { resolveOperatorDirectorySnapshotProgram } from "./exit.resolve-operator-script-refs-program.js";
 
 export type OperatorStatusReport = {
   readonly operatorKeyHash: string;
@@ -79,6 +80,8 @@ export type OperatorStatusInput = {
   };
   readonly nowMs?: bigint;
   readonly snapshot?: SDKOperators.OperatorDirectorySnapshot;
+  /** Pre-resolved state-queue tail (avoids any L1 state-queue lookup). */
+  readonly stateQueueTail?: SDKOperators.StateQueueTail;
   /** The cited event, read from the provider when omitted. */
   readonly neglectedEvent?: SDKOperators.NeglectedUserEventClaim | null;
 };
@@ -248,9 +251,10 @@ export const operatorStatusProgram = (
   Effect.gen(function* () {
     const snapshot =
       input.snapshot ??
-      (yield* SDKOperators.fetchOperatorDirectorySnapshotProgram(
+      (yield* resolveOperatorDirectorySnapshotProgram(
         lucid,
         contracts,
+        input.stateQueueTail,
       ));
     const nowMs =
       input.nowMs ?? (yield* resolveL1NowMsOrRefuse(lucid, "status"));

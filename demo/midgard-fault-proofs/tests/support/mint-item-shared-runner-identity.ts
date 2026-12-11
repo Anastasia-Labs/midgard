@@ -10,7 +10,6 @@ import {
   MINT_ITEM_NON_CANONICAL_WORKFLOW,
 } from "../../src/mint-item-non-canonical/workflow.load-manifest-bound-mint-item-non-canonical-config.js";
 import { MINT_ITEM_NON_CANONICAL_FAMILY_DEFINITION } from "../../src/mint-item-non-canonical/workflow.mint-item-non-canonical-family-definition.js";
-import { loadStateQueueTopology } from "../../src/remove-fraudulent-block.load-state-queue-topology.js";
 import * as deployment from "../../src/workflow/deployment-manifest-binding.js";
 import * as observations from "../../src/workflow/family-l1-observation.js";
 import {
@@ -33,6 +32,7 @@ import { makeHeader } from "./emulator/header-fixtures.js";
 import { makeNativeTx } from "./emulator/native-tx.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
+import { loadStateQueueTopology } from "./load-state-queue-topology.js";
 import {
   evidenceOf,
   registeredContracts,

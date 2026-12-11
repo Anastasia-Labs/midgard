@@ -29,14 +29,12 @@ import {
   resolveFraudSlashEconomics,
 } from "../../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { resolveOperatorSlashingPlan } from "../../src/remove-fraudulent-block.build-active-slashing-inputs.js";
-import {
-  loadStateQueueTopology,
-  resolveReferenceScripts,
-} from "../../src/remove-fraudulent-block.load-state-queue-topology.js";
+import { resolveReferenceScripts } from "../../src/remove-fraudulent-block.load-state-queue-topology.js";
 import { resolveRegisteredOperatorRemovalWitness } from "../../src/remove-fraudulent-block.resolve-registered-operator-removal-witness.js";
 import { buildSlashingInputs } from "../../src/remove-fraudulent-block.resolve-state-queue-slashing-approach.js";
 import { outRefLabel } from "../../src/runtime.js";
 import { network } from "./emulator/blueprints.js";
+import { loadStateQueueTopology } from "./load-state-queue-topology.js";
 import { type ProvedDoubleSpendFixture } from "./submit-init-emulator-fixtures.js";
 import { proverEnterpriseAddress } from "./validation-trace-removal.js";
 

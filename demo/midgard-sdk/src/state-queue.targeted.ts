@@ -155,6 +155,31 @@ export const walkStateQueueToTailFromNode = (
     ),
   ).unsafeRun();
 
+/**
+ * Fetches the live state-queue tail (`datum.next === "Empty"`) starting from
+ * the authenticated confirmed-state root using targeted `utxosAtWithUnit`
+ * lookups, without scanning `stateQueueAddress`.
+ *
+ * Prefer the indexed follower DB (`landedStateQueueTail` / `Globals.OPERATOR_SET`)
+ * whenever a node database is available.
+ */
+export const fetchStateQueueTailTargetedProgram = (
+  lucid: Pick<LucidEvolution, "utxosAtWithUnit">,
+  config: StateQueueFetchConfig,
+): Effect.Effect<
+  StateQueueUTxO,
+  LucidError | StateQueueError | LinkedListError
+> =>
+  Effect.gen(function* () {
+    const confirmed = yield* fetchConfirmedStateUTxOProgram(lucid, config);
+    const { tail } = yield* walkStateQueueToTailFromNodeProgram(
+      lucid,
+      config,
+      confirmed.utxo,
+    );
+    return tail;
+  });
+
 export type StateQueueTargetedSummary = Readonly<{
   rootUtxo: UTxO;
   totalNodes: number;
