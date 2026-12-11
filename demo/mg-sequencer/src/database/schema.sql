@@ -194,6 +194,29 @@ CREATE TABLE public.mpf_engine_state (
     CONSTRAINT mpf_engine_state_root_hex_check CHECK (((root_hex IS NULL) OR (root_hex ~ '^[0-9a-f]{64}$'::text)))
 );
 
+-- class: B; retention: one row per blob a held block's manifest names, deleted with the block's row
+-- The blobs each manifest of `node_block_manifests` names, at their position
+-- in it: written with the manifest, from the manifest's own list.
+CREATE TABLE public.node_block_manifest_blobs (
+    header_hash bytea NOT NULL,
+    position smallint NOT NULL,
+    blob_id bytea NOT NULL,
+    CONSTRAINT node_block_manifest_blobs_blob_id_check CHECK ((octet_length(blob_id) = 32)),
+    CONSTRAINT node_block_manifest_blobs_position_check CHECK ((position >= 0))
+);
+
+-- class: B; retention: one row per held block; deleted once its header can no longer land (its block_slot is final and the state queue holds no node for it), or once it is past the retention horizon, neither in the queue nor the confirmed header, and its exit from the queue is final, each read from the node's own L1 tables
+-- The manifest of each DA block the node holds, by header: `own` for a block
+-- this node sealed, `fetched` for one it fetched from another operator.
+CREATE TABLE public.node_block_manifests (
+    header_hash bytea NOT NULL,
+    manifest bytea NOT NULL,
+    origin text NOT NULL,
+    CONSTRAINT node_block_manifests_header_hash_check CHECK ((octet_length(header_hash) = 28)),
+    CONSTRAINT node_block_manifests_manifest_check CHECK ((octet_length(manifest) > 0)),
+    CONSTRAINT node_block_manifests_origin_check CHECK ((origin = ANY (ARRAY['own'::text, 'fetched'::text])))
+);
+
 -- class: D-x; retention: one row, advanced by every merge folded into confirmed_ledger
 -- The landed header whose post-state `confirmed_ledger` holds: the merged
 -- queue root, once every block up to it is folded in.
@@ -723,6 +746,12 @@ ALTER TABLE ONLY public.mempool_tx_deltas
 ALTER TABLE ONLY public.mpf_engine_state
     ADD CONSTRAINT mpf_engine_state_pkey PRIMARY KEY (store_name);
 
+ALTER TABLE ONLY public.node_block_manifest_blobs
+    ADD CONSTRAINT node_block_manifest_blobs_pkey PRIMARY KEY (header_hash, position);
+
+ALTER TABLE ONLY public.node_block_manifests
+    ADD CONSTRAINT node_block_manifests_pkey PRIMARY KEY (header_hash);
+
 ALTER TABLE ONLY public.node_confirmed_ledger_frontier
     ADD CONSTRAINT node_confirmed_ledger_frontier_pkey PRIMARY KEY (id);
 
@@ -848,6 +877,9 @@ CREATE INDEX idx_mempool_ledger_address_outref ON public.mempool_ledger USING bt
 
 CREATE INDEX idx_mempool_time_stamp_tz_tx_id ON public.mempool USING btree (time_stamp_tz, tx_id) WHERE (included_by IS NULL);
 
+-- Which held blocks name a blob: one index probe per blob id.
+CREATE INDEX idx_node_block_manifest_blobs_blob_id ON public.node_block_manifest_blobs USING btree (blob_id);
+
 -- The output at an out-ref a fold spent from `confirmed_ledger` (a confirmed
 -- root older than the frontier, served to a peer fetching a ledger snapshot
 -- while the node folds): one index probe per out-ref.
@@ -896,6 +928,9 @@ CREATE UNIQUE INDEX uniq_tx_rejections_tx_id ON public.tx_rejections USING btree
 
 ALTER TABLE ONLY public.mempool_ledger
     ADD CONSTRAINT mempool_ledger_source_event_id_fkey FOREIGN KEY (source_event_id) REFERENCES public.deposits_utxos(event_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.node_block_manifest_blobs
+    ADD CONSTRAINT node_block_manifest_blobs_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_block_manifests(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.node_confirmed_ledger_spent
     ADD CONSTRAINT node_confirmed_ledger_spent_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_confirmed_merges(header_hash) ON DELETE CASCADE;
