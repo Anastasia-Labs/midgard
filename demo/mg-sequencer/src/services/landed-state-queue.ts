@@ -52,6 +52,7 @@ export {
   landedStateQueueUTxOs,
   readConfirmedMmrLeafByHeader,
   readConfirmedMmrLeaves,
+  readConfirmedMmrPeaks,
   readLandedStateQueue,
   readLandedStateQueueBoundary,
   readLandedStateQueuePacing,

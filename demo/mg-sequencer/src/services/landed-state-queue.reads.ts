@@ -22,6 +22,7 @@ import {
   type LandedStateQueueRead,
   readConfirmedMmrLeafByHeaderIn,
   readConfirmedMmrLeavesIn,
+  readConfirmedMmrPeaksIn,
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
@@ -124,6 +125,16 @@ export const readConfirmedMmrLeafByHeader = (
   SDKStateQueue.StateQueueError,
   SqlClient.SqlClient
 > => readSnapshot((tx) => readConfirmedMmrLeafByHeaderIn(tx, headerHashHex));
+
+/**
+ * Reads the current live confirmed MMR peaks ($\le 64$ rows) in $O(\log N)$
+ * from `node_l1_confirmed_mmr_peaks` without scanning historical leaves.
+ */
+export const readConfirmedMmrPeaks = (): Effect.Effect<
+  SDK.MmrPeakState,
+  SDKStateQueue.StateQueueError,
+  SqlClient.SqlClient
+> => readSnapshot((tx) => readConfirmedMmrPeaksIn(tx));
 
 /** Why a read gave no healthy queue, as the error a proposal stops on. */
 export const unhealthyQueueError = (

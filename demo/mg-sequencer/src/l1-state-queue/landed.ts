@@ -35,7 +35,10 @@ import {
   type LandedStateQueueElement,
   outRefText,
 } from "./landed.core.js";
-import { CONFIRMED_MMR_LEAVES_TABLE } from "./schema.js";
+import {
+  CONFIRMED_MMR_LEAVES_TABLE,
+  CONFIRMED_MMR_PEAKS_TABLE,
+} from "./schema.js";
 
 export {
   type ConfirmedMmrLeafRow,
@@ -239,4 +242,28 @@ export const readConfirmedMmrLeafByHeaderIn = async (
     [Buffer.from(headerHashHex, "hex")],
   );
   return rows.length === 0 ? undefined : parseConfirmedMmrLeafRow(rows[0]!);
+};
+
+/**
+ * Reads the current live confirmed MMR peaks ($\le 64$ rows) in ascending
+ * `peak_height` (LSB-first) order inside a snapshot transaction.
+ */
+export const readConfirmedMmrPeaksIn = async (
+  tx: SqlTx,
+): Promise<SDK.MmrPeakState> => {
+  const rows = await tx.query(
+    `SELECT peak_height, peak_hash
+     FROM ${CONFIRMED_MMR_PEAKS_TABLE}
+     WHERE to_slot IS NULL
+     ORDER BY peak_height ASC`,
+    [],
+  );
+  let eventBlocksCount = 0n;
+  const peaks: string[] = [];
+  for (const row of rows) {
+    const height = Number(row.peak_height);
+    eventBlocksCount |= 1n << BigInt(height);
+    peaks.push(row.peak_hash as string);
+  }
+  return { eventBlocksCount, peaks };
 };
