@@ -1,3 +1,12 @@
+import {
+  DA_BLOB_ID_LENGTH,
+  DA_BLOB_MAX_BYTES,
+  DA_BLOCK_MAX_BLOBS,
+} from "@al-ft/midgard-core/da-blob";
+import {
+  DA_GOSSIP_SIGNATURE_LENGTH,
+  DA_HEADER_HASH_LENGTH,
+} from "@al-ft/midgard-core/da-transport";
 import type { Pool } from "pg";
 
 import type { PostgresStoreInstanceLock } from "./postgres.instance-lock.js";
@@ -140,12 +149,34 @@ CREATE TABLE IF NOT EXISTS committee_store_counts (
   name text PRIMARY KEY,
   value bigint NOT NULL CHECK (value >= 0)
 );
+
+-- class: B; retention: one row per block the member holds; deleted once its header can no longer land, or once it is past the retention horizon and its exit from the state queue is final
+CREATE TABLE IF NOT EXISTS committee_blocks (
+  header_hash bytea PRIMARY KEY CHECK (octet_length(header_hash) = ${DA_HEADER_HASH_LENGTH}),
+  header bytea NOT NULL CHECK (octet_length(header) > 0),
+  commitment bytea NOT NULL CHECK (octet_length(commitment) > 0),
+  signature bytea CHECK (octet_length(signature) = ${DA_GOSSIP_SIGNATURE_LENGTH}),
+  block_slot bigint NOT NULL CHECK (block_slot >= 0),
+  landed boolean NOT NULL
+);
+
+-- class: B; retention: one row per blob of a held block, deleted with the block's row
+CREATE TABLE IF NOT EXISTS committee_block_blobs (
+  header_hash bytea NOT NULL REFERENCES committee_blocks ON DELETE CASCADE,
+  position smallint NOT NULL CHECK (position >= 0 AND position < ${DA_BLOCK_MAX_BLOBS}),
+  blob_id bytea NOT NULL CHECK (octet_length(blob_id) = ${DA_BLOB_ID_LENGTH}),
+  byte_length integer NOT NULL CHECK (byte_length >= 1 AND byte_length <= ${DA_BLOB_MAX_BYTES}),
+  PRIMARY KEY (header_hash, position)
+);
 `;
 
 /**
  * Indexes and triggers. The unsettled-header index serves the tick's header
  * read in O(unsettled headers). The outbox and peer-broadcast header indexes
- * serve signed-decision pruning, which deletes by header hash. The triggers
+ * serve signed-decision pruning, which deletes by header hash. The block
+ * indexes serve retention, which reads held blocks oldest slot first, and
+ * the unsettled ones among them; the blob-id index serves the deleting rule,
+ * which asks which other blocks name a blob. The triggers
  * keep `committee_store_counts`, so the probe reads its totals without listing
  * rows.
  */
@@ -170,6 +201,16 @@ CREATE INDEX IF NOT EXISTS committee_decision_outbox_header
 
 CREATE INDEX IF NOT EXISTS committee_peer_broadcasts_header
   ON committee_peer_broadcasts (header_hash);
+
+CREATE INDEX IF NOT EXISTS committee_blocks_slot
+  ON committee_blocks (block_slot);
+
+CREATE INDEX IF NOT EXISTS committee_blocks_unsettled_slot
+  ON committee_blocks (block_slot)
+  WHERE NOT landed;
+
+CREATE INDEX IF NOT EXISTS committee_block_blobs_blob
+  ON committee_block_blobs (blob_id);
 
 -- The counters move once per statement, by the rows it changed (its
 -- transition tables), never once per row: a statement that deletes a

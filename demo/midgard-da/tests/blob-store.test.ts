@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   mkdir,
   readdir,
@@ -169,16 +170,18 @@ describe("DaBlobStore", () => {
     });
   });
 
-  it("removes a blob from pending/ and from the store, and a missing one quietly", async () => {
+  it("removes a blob from pending/ and from the store before returning, and a missing one quietly", async () => {
     const pending = blob();
     const stored = blob();
     await store.writePending(pending.id, pending.bytes);
     await store.writePending(stored.id, stored.bytes);
     await store.move(stored.id);
 
-    await store.remove(pending.id);
-    await store.remove(stored.id);
-    await store.remove(blob().id);
+    store.removeSync(pending.id);
+    store.removeSync(stored.id);
+    store.removeSync(blob().id);
+    expect(existsSync(pendingPath(root, pending.id))).toBe(false);
+    expect(existsSync(storePath(root, stored.id))).toBe(false);
 
     expect(await store.read(pending.id)).toBeUndefined();
     expect(await store.read(stored.id)).toBeUndefined();

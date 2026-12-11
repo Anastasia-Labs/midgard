@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import {
   access,
   mkdir,
@@ -109,12 +110,11 @@ export class DaBlobStore {
   }
 
   /** Deletes the blob from the store and from `pending/`; a missing file is
-   * not an error. */
-  async remove(blobId: Uint8Array): Promise<void> {
-    await Promise.all([
-      rm(this.#storePath(blobId), { force: true }),
-      rm(this.#pendingPath(blobId), { force: true }),
-    ]);
+   * not an error. Synchronous, so a caller can decide which blobs to delete
+   * and delete them without another task writing one in between. */
+  removeSync(blobId: Uint8Array): void {
+    rmSync(this.#storePath(blobId), { force: true });
+    rmSync(this.#pendingPath(blobId), { force: true });
   }
 
   /** Ids of the files in `pending/` whose names are blob ids. */
