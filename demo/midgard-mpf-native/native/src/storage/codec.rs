@@ -13,6 +13,41 @@ pub(crate) fn read_last_written_epoch(bytes: &[u8]) -> Result<u64, String> {
     Ok(u64::from_le_bytes(bytes[0..8].try_into().unwrap()))
 }
 
+pub(crate) fn encode_stored_utxo(epoch: u64, value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + value.len());
+    out.extend_from_slice(&epoch.to_le_bytes());
+    out.extend_from_slice(value);
+    out
+}
+
+pub(crate) fn decode_stored_utxo(bytes: &[u8]) -> Result<(u64, &[u8]), String> {
+    if bytes.len() < 8 {
+        return Err("KV stored UTxO record is truncated before epoch header".to_owned());
+    }
+    let epoch = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+    Ok((epoch, &bytes[8..]))
+}
+
+/// Fast-path inspection of a stored node record: returns `Ok(Some((epoch, key)))`
+/// for leaves without decoding or hashing values, and `Ok(None)` for branches.
+pub(crate) fn decode_leaf_epoch_and_key(bytes: &[u8]) -> Result<Option<(u64, Vec<u8>)>, String> {
+    let mut reader = Reader::new(bytes);
+    let epoch = reader.u64()?;
+    let kind = reader.u8()?;
+    if kind != KIND_LEAF {
+        return Ok(None);
+    }
+    let prefix_len = reader.u8()? as usize;
+    if prefix_len > 64 {
+        return Err("KV stored MPF node prefix exceeds 64 nibbles".to_owned());
+    }
+    let _ = reader.take(prefix_len.div_ceil(2))?;
+    let key_len = reader.u16()? as usize;
+    let _value_len = reader.u32()?;
+    let key = reader.take(key_len)?.to_vec();
+    Ok(Some((epoch, key)))
+}
+
 fn pack_prefix_into(prefix: &[u8], out: &mut Vec<u8>) -> Result<(), String> {
     if prefix.len() > 64 {
         return Err("KV MPF node prefix exceeds 64 nibbles".to_owned());

@@ -143,7 +143,6 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       return service;
     } catch (error) {
       await rpc?.close().catch(() => undefined);
-      await ledger.close().catch(() => undefined);
       throw error;
     }
   }
@@ -441,7 +440,6 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       );
     }
     const restore = this.ledgerLock.run(async () => {
-      await this.ledgerLock.deleted();
       await this.restoreRetainedRoot(captured);
     });
     this.restoration = restore;

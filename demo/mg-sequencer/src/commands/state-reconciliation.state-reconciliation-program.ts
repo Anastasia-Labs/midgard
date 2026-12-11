@@ -2,7 +2,10 @@ import { cp, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { inspectNativeKvRoot } from "@al-ft/midgard-mpf-native";
+import {
+  assertPinnedOwnerBinary,
+  inspectNativeKvRoot,
+} from "@al-ft/midgard-mpf-native";
 import { Effect, Either } from "effect";
 
 import { NodeConfig } from "../services/config.make-config.js";
@@ -93,13 +96,17 @@ export const readNativeRootFromReadiness = async (
 };
 
 /**
- * Reads the persisted `__root__` marker from a private copy of the LevelDB
- * directory. The live store is never opened (LevelDB holds an exclusive lock
- * and opening can write), so this is safe beside a running node; a copy taken
- * mid-write may be stale, which the before/after comparison catches.
+ * Reads the persisted durable root marker from a private copy of the MPF KV
+ * directory. The live store is never opened (Fjall holds an exclusive lock and
+ * opening can recover/write), so this is safe beside a running node; a copy
+ * taken mid-write may be stale, which the before/after comparison catches.
  */
 export const readNativeRootFromLevelCopy = async (
   dbPath: string,
+  options?: {
+    readonly binaryPath?: string;
+    readonly binarySha256?: string;
+  },
 ): Promise<NativeRootObservation> => {
   try {
     const info = await stat(dbPath);
@@ -115,8 +122,13 @@ export const readNativeRootFromLevelCopy = async (
       reason: "no MPF KV store exists at LEDGER_MPF_DB_PATH",
     };
   }
+  const binaryPath = options?.binaryPath?.trim() || undefined;
+  const binarySha256 = options?.binarySha256?.trim() || undefined;
   const copy = await mkdtemp(join(tmpdir(), "midgard-state-reconcile-"));
   try {
+    if (binaryPath !== undefined && binarySha256 !== undefined) {
+      await assertPinnedOwnerBinary(binaryPath, binarySha256);
+    }
     await cp(dbPath, copy, {
       recursive: true,
       filter: (source) => {
@@ -127,7 +139,7 @@ export const readNativeRootFromLevelCopy = async (
     // Fjall requires an existing `lock` file when reopening an existing DB dir;
     // creating a fresh file in the private copy keeps the live lock untouched.
     await writeFile(join(copy, "lock"), "");
-    const marker = await inspectNativeKvRoot(copy);
+    const marker = await inspectNativeKvRoot(copy, binaryPath);
     if (marker === undefined) {
       return {
         kind: "unavailable",
@@ -168,7 +180,10 @@ export const readNativeRoot = (
     if (fromReadiness.kind !== "unavailable" || options.nodeUrl !== undefined)
       return fromReadiness;
     const fromCopy = yield* Effect.promise(() =>
-      readNativeRootFromLevelCopy(config.LEDGER_MPF_DB_PATH),
+      readNativeRootFromLevelCopy(config.LEDGER_MPF_DB_PATH, {
+        binaryPath: config.MPF_NATIVE_OWNER_BINARY_PATH,
+        binarySha256: config.MPF_NATIVE_OWNER_BINARY_SHA256,
+      }),
     );
     return fromCopy.kind === "observed"
       ? fromCopy

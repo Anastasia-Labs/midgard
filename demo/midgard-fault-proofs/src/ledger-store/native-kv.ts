@@ -1,18 +1,9 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-
-import {
-  isSqliteMutexBusy,
-  SqliteProcessMutex,
-} from "@al-ft/midgard-core/sqlite-process-mutex";
 import {
   createNativeMpfBatchEngine,
   defaultNativeMpfOwnerBinaryPath,
-  encodeNativeMpfEventLog,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeKvClient,
   type NativeMpfBatchEngine,
-  NativeMpfMutationRefused,
   NativeMpfRootNotRetained,
   parsePromotionRecordsMap,
 } from "@al-ft/midgard-mpf-native";
@@ -37,23 +28,25 @@ import {
   admitFromEmptyKv,
   admitOffTipKv,
   collectUnheldReachable,
-  exclusive,
-  findMutationRefusalIndex,
+} from "./native-kv.admit.js";
+import {
+  acquireNativeKvLease,
+  createNativeKvStorageHandle,
+  type DetachedStagedOps,
   type NativeKvLedgerStorageHandle,
   type NativeKvLedgerStoreHandle,
   type OpenNativeKvLedgerStoreOptions,
+  runFastKvApplyLocked,
   type StagedRef,
 } from "./native-kv.helpers.js";
 import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
-import type { LedgerAdoption, LedgerStore } from "./store.js";
+import { exclusive, type LedgerAdoption, type LedgerStore } from "./store.js";
 
 export type {
   NativeKvLedgerStorageHandle,
   NativeKvLedgerStoreHandle,
   OpenNativeKvLedgerStoreOptions,
 };
-
-const VERIFIED_HEAD_META_KEY = "verified_head";
 
 /**
  * Opens a `LedgerStore` backed directly by the embedded Rust `fjall` binary KV
@@ -63,19 +56,7 @@ const VERIFIED_HEAD_META_KEY = "verified_head";
 export const openNativeKvLedgerStore = (
   options: OpenNativeKvLedgerStoreOptions,
 ): NativeKvLedgerStoreHandle => {
-  mkdirSync(dirname(options.path), { recursive: true });
-  let lease: SqliteProcessMutex;
-  try {
-    lease = SqliteProcessMutex.acquire(`${options.path}.writer-lease`);
-  } catch (error) {
-    if (isSqliteMutexBusy(error)) {
-      throw new Error(
-        `ledger database ${options.path} is open in another process`,
-      );
-    }
-    throw error;
-  }
-
+  const lease = acquireNativeKvLease(options.path);
   const binaryPath = options.binaryPath ?? defaultNativeMpfOwnerBinaryPath();
   const manageOutputs = options.readOutputs === undefined;
   const owner = {};
@@ -134,29 +115,29 @@ export const openNativeKvLedgerStore = (
   const materializeStagedLocked = async (): Promise<void> => {
     const active = activeStaged;
     if (active === undefined) return;
-    activeStaged = undefined;
-    active.ledger.staged = undefined;
     const kv = await ensureClient();
     const { bytes } = await kv.rpc.promotion(
       active.ref.handle.generationId,
       NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
     );
     const nodes = parsePromotionRecordsMap(bytes);
-    await kv.discard(active.ref.handle).catch(() => undefined);
     active.ledger.overlay = {
       nodes,
       outputs: active.ref.outputs,
       parent: undefined,
       size: nodes.size + active.ref.outputs.size,
     };
+    activeStaged = undefined;
+    active.ledger.staged = undefined;
+    active.ledger.detached = undefined;
+    await kv.discard(active.ref.handle).catch(() => undefined);
   };
 
   const readStoredNodes = async (
     hashes: readonly NodeHash[],
   ): Promise<(StoredNode | undefined)[]> => {
     if (hashes.length === 0) return [];
-    const kv = await ensureClient();
-    return await kv.readNodes(hashes);
+    return await (await ensureClient()).readNodes(hashes);
   };
 
   const readStoredOutputs = async (
@@ -166,8 +147,9 @@ export const openNativeKvLedgerStore = (
     if (options.readOutputs !== undefined) {
       return await options.readOutputs(outRefs);
     }
-    const kv = await ensureClient();
-    return await kv.getUtxos(outRefs.map((h) => Buffer.from(h, "hex")));
+    return await (
+      await ensureClient()
+    ).getUtxos(outRefs.map((h) => Buffer.from(h, "hex")));
   };
 
   const source: LedgerSource = {
@@ -196,18 +178,40 @@ export const openNativeKvLedgerStore = (
 
   class NativeKvLedger extends LedgerValue {
     public staged: StagedRef | undefined;
+    public detached: DetachedStagedOps | undefined;
 
     constructor(
       root: NodeHash,
       overlay: Overlay | undefined,
       staged?: StagedRef,
+      detached?: DetachedStagedOps,
     ) {
       super(root, owner, overlay, source, lazyEngine);
       this.staged = staged;
+      this.detached = detached;
     }
 
-    protected override async beforeAccess(): Promise<void> {
-      if (this.staged !== undefined) await lock(materializeStagedLocked);
+    public override async beforeAccess(): Promise<void> {
+      if (this.staged !== undefined) {
+        await lock(materializeStagedLocked);
+        return;
+      }
+      const det = this.detached;
+      if (det !== undefined && this.overlay === undefined) {
+        await det.parent.beforeAccess();
+        const res = await lazyEngine.applyEvents!(
+          det.parent.root,
+          det.eventOps,
+          det.parent.readNodes,
+        );
+        this.overlay = {
+          nodes: res.nodes,
+          outputs: det.outputs,
+          parent: det.parent.overlay,
+          size: res.nodes.size + det.outputs.size,
+        };
+        this.detached = undefined;
+      }
     }
 
     override async applySteps(
@@ -220,56 +224,55 @@ export const openNativeKvLedgerStore = (
       if (totalOps === 0) {
         return { ledger: this, roots: steps.map(() => this.root) };
       }
+      const singleChunk =
+        steps.length <= NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents &&
+        totalOps <= NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
       if (
         this.overlay === undefined &&
-        this.staged === undefined &&
-        steps.length <= NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents &&
-        totalOps <= NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps
+        (this.staged !== undefined || this.detached === undefined)
       ) {
-        const fast = await lock(async () => {
+        const outcome = await lock(async () => {
           const kv = await ensureClient();
-          if (this.root !== durableRoot) return undefined;
-          await materializeStagedLocked();
-          const handle = await kv.fork(durableRoot);
-          try {
-            const applied = await kv.applyEvents(
-              handle,
-              encodeNativeMpfEventLog(durableRoot, eventOps),
-            );
-            if (applied.candidateRoot === this.root) {
-              await kv.discard(handle).catch(() => undefined);
-              return { ledger: this as Ledger, roots: applied.eventRoots };
-            }
-            const ref: StagedRef = {
-              handle,
-              baseRoot: durableRoot,
-              candidateRoot: applied.candidateRoot,
-              outputs,
-            };
-            const next = new NativeKvLedger(
-              applied.candidateRoot,
-              undefined,
-              ref,
-            );
-            activeStaged = { ledger: next, ref };
-            return { ledger: next as Ledger, roots: applied.eventRoots };
-          } catch (error) {
-            await kv.discard(handle).catch(() => undefined);
-            if (error instanceof NativeMpfMutationRefused) {
-              throw new LedgerMutationRefused(
-                error.reason,
-                Buffer.from(error.keyHex, "hex"),
-                await findMutationRefusalIndex(
-                  this,
-                  steps.flat(),
-                  error.keyHex,
-                ),
-              );
-            }
-            throw error;
-          }
+          const res = await runFastKvApplyLocked({
+            kv,
+            durableRoot,
+            ledgerRoot: this.root,
+            ledgerStaged: this.staged,
+            isActiveStaged: activeStaged?.ledger === this,
+            materializeActive: materializeStagedLocked,
+            clearActiveOnMutatedFailure: () => {
+              activeStaged = undefined;
+              this.staged = undefined;
+            },
+            steps,
+            eventOps,
+            outputs,
+            singleChunk,
+          });
+          if (res.kind !== "staged") return res;
+          const next = new NativeKvLedger(
+            res.ref.candidateRoot,
+            undefined,
+            res.ref,
+            { parent: this, eventOps, outputs },
+          );
+          if (this.staged !== undefined) this.staged = undefined;
+          activeStaged = { ledger: next, ref: res.ref };
+          return { kind: "done" as const, ledger: next, roots: res.eventRoots };
         });
-        if (fast !== undefined) return fast;
+        if (outcome.kind === "same") {
+          return { ledger: this, roots: outcome.eventRoots };
+        }
+        if (outcome.kind === "done") {
+          return { ledger: outcome.ledger, roots: outcome.roots };
+        }
+        if (outcome.kind === "refused") {
+          throw new LedgerMutationRefused(
+            outcome.error.reason,
+            Buffer.from(outcome.error.keyHex, "hex"),
+            await this.findRefusedIndex(steps.flat(), outcome.error.keyHex),
+          );
+        }
       }
       await this.beforeAccess();
       const res = await super.applySteps(steps);
@@ -304,7 +307,7 @@ export const openNativeKvLedgerStore = (
       lock(async () => {
         const kv = await ensureClient();
         await materializeStagedLocked();
-        if (durableRoot === EMPTY_LEDGER_ROOT) {
+        if (durableRoot === EMPTY_LEDGER_ROOT && opts?.current !== false) {
           const root = await admitFromEmptyKv(
             kv,
             entries,
@@ -333,24 +336,33 @@ export const openNativeKvLedgerStore = (
       if (!(ledger instanceof LedgerValue) || ledger.owner !== owner) {
         throw new Error("persist: the ledger does not belong to this store");
       }
+      if (
+        ledger instanceof NativeKvLedger &&
+        ledger.staged === undefined &&
+        ledger.detached !== undefined
+      ) {
+        await ledger.beforeAccess();
+      }
       const moveMarker = opts?.current === true;
       await lock(async () => {
         const kv = await ensureClient();
         if (
+          opts?.current !== false &&
           ledger instanceof NativeKvLedger &&
           ledger.staged !== undefined &&
           activeStaged?.ledger === ledger &&
           ledger.staged.baseRoot === durableRoot
         ) {
           const staged = ledger.staged;
-          activeStaged = undefined;
-          ledger.staged = undefined;
           if (manageOutputs && staged.outputs.size > 0) {
             await kv.putUtxos(
               [...staged.outputs].map(([k, v]) => [Buffer.from(k, "hex"), v]),
             );
           }
           await kv.promoteEpoch(staged.handle);
+          activeStaged = undefined;
+          ledger.staged = undefined;
+          ledger.detached = undefined;
           durableRoot = staged.candidateRoot;
           return;
         }
@@ -447,34 +459,12 @@ export const openNativeKvLedgerStore = (
     }
   };
 
-  const storage: NativeKvLedgerStorageHandle = {
-    verifiedHead: {
-      read: async () =>
-        (
-          await (await ensureClient()).getMeta(VERIFIED_HEAD_META_KEY)
-        )?.toString("hex"),
-      write: async (headerHash) => {
-        await (
-          await ensureClient()
-        ).setMeta(VERIFIED_HEAD_META_KEY, Buffer.from(headerHash, "hex"));
-      },
-    },
-    counts: async () => {
-      const stats = await (await ensureClient()).storeStats();
-      return {
-        nodes: stats.nodeCount,
-        outputs: 0,
-        roots: stats.retainedRootCount,
-        nodeRefs: stats.nodeCount,
-        outputRefs: 0,
-        dead: 0,
-      };
-    },
-    readNodes: readStoredNodes,
-    readOutputs: readStoredOutputs,
-    retainedRoots: async () => await (await ensureClient()).listRetainedRoots(),
+  const storage = createNativeKvStorageHandle({
+    ensureClient,
+    readStoredNodes,
+    readStoredOutputs,
     close,
-  };
+  });
 
   return Object.freeze({ store, storage, close });
 };

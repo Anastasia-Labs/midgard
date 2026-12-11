@@ -966,38 +966,12 @@ export const processMpfs = (
       l2TransactionCount: processedMempoolTxs.length,
       depositCount: includedDepositEntries.length,
     });
-    const hydration = transitionTraceBuild.pathHydration;
     yield* logCommitMpfPhaseTiming(
       "transition_trace_build",
       transitionTraceStartedAtMs,
       {
         source_event_count: sourceEvents.length,
         ledger_op_count: transitionLedgerOps.length,
-        ...(hydration === undefined
-          ? {}
-          : {
-              prefetch_ms: hydration.prefetchMs,
-              prefetch_unique_paths: hydration.uniquePaths,
-              prefetch_nodes_requested: hydration.nodesRequested,
-              prefetch_hydration_hits: hydration.hydrationHits,
-              prefetch_hydration_misses: hydration.hydrationMisses,
-              prefetch_max_in_flight: hydration.maxInFlight,
-              prefetch_max_batch_keys: hydration.maxBatchKeys,
-              prefetch_retained_bytes_estimate: hydration.retainedBytesEstimate,
-              hydration_chunk_count: hydration.chunkCount,
-              arena_checkpoint_ms: hydration.checkpointMs,
-              arena_authentication_ms: hydration.authenticationMs,
-              arena_materialize_ms: hydration.materializeMs,
-              arena_collapse_ms: hydration.collapseMs,
-              arena_checkpoint_serialized_nodes:
-                hydration.checkpointSerializedNodes,
-              arena_checkpoint_serialized_bytes:
-                hydration.checkpointSerializedBytes,
-              arena_verified_upper_nodes: hydration.verifiedUpperNodes,
-              arena_retained_upper_nodes: hydration.retainedUpperNodes,
-              arena_collapsed_nodes: hydration.collapsedNodes,
-              arena_peak_decoded_nodes: hydration.peakDecodedNodes,
-            }),
       },
     );
     const txRoot = yield* Fiber.join(txRootFiber);

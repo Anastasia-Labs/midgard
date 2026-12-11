@@ -28,9 +28,10 @@
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-mempool-native",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
     "clean": "rimraf dist",
-    "native:build": "node scripts/build-native.mjs",
+    "native:build": "node ../../scripts/contrib.mjs native --package @al-ft/midgard-mempool-native",
+    "native:build:contrib-raw": "node scripts/build-native.mjs",
     "native:test": "cargo fmt --check --manifest-path native/Cargo.toml && cargo test --release --locked --manifest-path native/Cargo.toml",
-    "test": "vitest run",
+    "test": "node ../scripts/package-test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -62,6 +63,16 @@
       "command": [
         "vitest",
         "run"
+      ],
+      "prerequisites": [
+        {
+          "kind": "build",
+          "package": "@al-ft/midgard-mempool-native"
+        },
+        {
+          "kind": "native",
+          "package": "@al-ft/midgard-mempool-native"
+        }
       ]
     }
   }

@@ -1,8 +1,8 @@
 //! Unified `MempoolEngine` coordinating the single-writer causal DAG with the
 //! group-committed segmented WAL, crash recovery, L1 reconciliation, and diagnostics.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 
 use ahash::AHashSet;
 
@@ -15,8 +15,52 @@ use crate::types::{
 };
 use crate::wal::{CompletionCallback, FrameKind, FrameMeta, WalHandle, WriteRequest};
 use crate::wire::{
-    encode_append_tx_from_input_into, encode_evict_frame_into, encode_watermark_frame_into,
+    encode_append_tx_from_input_into, encode_evict_frames_chunked_into, encode_watermark_frame_into,
 };
+
+fn wait_callback<T, F>(register: F) -> Result<T, EngineError>
+where
+    T: Send + 'static,
+    F: FnOnce(Box<dyn FnOnce(Result<T, String>) + Send + 'static>) -> Result<(), EngineError>,
+{
+    let signal = Arc::new((Mutex::new(None::<Result<T, String>>), Condvar::new()));
+    let signal_clone = Arc::clone(&signal);
+    register(Box::new(move |res| {
+        let (lock, cvar) = &*signal_clone;
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *slot = Some(res);
+        cvar.notify_one();
+    }))?;
+
+    let (lock, cvar) = &*signal;
+    let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+    while slot.is_none() {
+        slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
+    }
+    match slot.take().unwrap() {
+        Ok(val) => Ok(val),
+        Err(msg) => Err(EngineError::Poisoned(msg)),
+    }
+}
+
+fn build_chunked_evict_request(seqs: &[u64]) -> WriteRequest {
+    let mut frames = Vec::with_capacity(32 + seqs.len() * 8);
+    let spans = encode_evict_frames_chunked_into(&mut frames, seqs);
+    let metas = spans
+        .into_iter()
+        .map(|(offset_in_buf, frame_len, max_evicted_seq)| FrameMeta {
+            offset_in_buf,
+            frame_len,
+            kind: FrameKind::Evict { max_evicted_seq },
+        })
+        .collect();
+    WriteRequest {
+        frames,
+        metas,
+        urgent: false,
+        on_complete: None,
+    }
+}
 
 struct EngineCore {
     dag: CausalMempoolDag,
@@ -34,8 +78,6 @@ pub struct MempoolEngine {
     closed: AtomicBool,
     // Serializes watermark updates so committed_through_seq stays strictly monotonic.
     watermark_lock: Mutex<u64>,
-    // Tracked for fast lock-free diagnostics / sanity checks.
-    last_assigned_seq: AtomicU64,
 }
 
 impl MempoolEngine {
@@ -119,7 +161,6 @@ impl MempoolEngine {
             sync_mode,
             closed: AtomicBool::new(false),
             watermark_lock: Mutex::new(recovery.committed_through_seq),
-            last_assigned_seq: AtomicU64::new(next_accept_seq.saturating_sub(1)),
         });
 
         Ok((engine, summary))
@@ -150,24 +191,27 @@ impl MempoolEngine {
 
         let outcome = {
             let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
-            let (outcome, accepted) = core.dag.admit_batch(txs, all_or_nothing);
-            if accepted.is_empty() {
+            self.ensure_open()?;
+            // Reserve WAL writability BEFORE mutating `core.dag` so a closed or
+            // poisoned WAL can never leave dirty state in the DAG.
+            let wal_guard = self.wal.begin_write()?;
+
+            let mut frames = Vec::with_capacity(txs.len() * 256);
+            let mut metas = Vec::with_capacity(txs.len());
+            let outcome = core.dag.admit_batch(txs, all_or_nothing, |seq, tx| {
+                let offset = frames.len();
+                encode_append_tx_from_input_into(&mut frames, seq, tx);
+                let frame_len = frames.len() - offset;
+                metas.push(FrameMeta {
+                    offset_in_buf: offset,
+                    frame_len,
+                    kind: FrameKind::AppendTx { accept_seq: seq },
+                });
+            });
+
+            if metas.is_empty() {
                 outcome
             } else {
-                let mut frames = Vec::with_capacity(accepted.len() * 256);
-                let mut metas = Vec::with_capacity(accepted.len());
-                for (seq, tx) in &accepted {
-                    let offset = frames.len();
-                    encode_append_tx_from_input_into(&mut frames, *seq, tx);
-                    let frame_len = frames.len() - offset;
-                    metas.push(FrameMeta {
-                        offset_in_buf: offset,
-                        frame_len,
-                        kind: FrameKind::AppendTx { accept_seq: *seq },
-                    });
-                }
-                self.last_assigned_seq
-                    .store(outcome.last_accept_seq, Ordering::Release);
                 let outcome_for_cb = outcome.clone();
                 let cb: CompletionCallback = Box::new(move |res| match res {
                     Ok(()) => on_durable(Ok(outcome_for_cb)),
@@ -179,9 +223,9 @@ impl MempoolEngine {
                     urgent: false,
                     on_complete: Some(cb),
                 };
-                // Enqueue while still holding `core` lock so WAL frame sequence order
-                // is guaranteed strictly monotonic across concurrent callers.
-                self.wal.enqueue(req)?;
+                // Commit infallibly while holding `core` and WAL write guard so
+                // WAL frame sequence order is strictly monotonic across callers.
+                wal_guard.commit(req);
                 return Ok(());
             }
         };
@@ -197,137 +241,19 @@ impl MempoolEngine {
         txs: Vec<TxInput>,
         all_or_nothing: bool,
     ) -> Result<AdmitBatchOutcome, EngineError> {
-        self.ensure_open()?;
-
-        let (outcome, req_opt) = {
-            let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
-            let (outcome, accepted) = core.dag.admit_batch(txs, all_or_nothing);
-            if accepted.is_empty() {
-                (outcome, None)
-            } else {
-                let mut frames = Vec::with_capacity(accepted.len() * 256);
-                let mut metas = Vec::with_capacity(accepted.len());
-                for (seq, tx) in &accepted {
-                    let offset = frames.len();
-                    encode_append_tx_from_input_into(&mut frames, *seq, tx);
-                    let frame_len = frames.len() - offset;
-                    metas.push(FrameMeta {
-                        offset_in_buf: offset,
-                        frame_len,
-                        kind: FrameKind::AppendTx { accept_seq: *seq },
-                    });
-                }
-                self.last_assigned_seq
-                    .store(outcome.last_accept_seq, Ordering::Release);
-                let signal = Arc::new((
-                    Mutex::new(None::<Result<(), String>>),
-                    std::sync::Condvar::new(),
-                ));
-                let signal_clone = Arc::clone(&signal);
-                let req = WriteRequest {
-                    frames,
-                    metas,
-                    urgent: false,
-                    on_complete: Some(Box::new(move |res| {
-                        let (lock, cvar) = &*signal_clone;
-                        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-                        *slot = Some(res);
-                        cvar.notify_one();
-                    })),
-                };
-                self.wal.enqueue(req)?;
-                (outcome, Some(signal))
-            }
-        };
-
-        if let Some(signal) = req_opt {
-            let (lock, cvar) = &*signal;
-            let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-            while slot.is_none() {
-                slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
-            }
-            if let Err(msg) = slot.take().unwrap() {
-                return Err(EngineError::Poisoned(msg));
-            }
-        }
-        Ok(outcome)
+        wait_callback(|cb| self.admit_batch_with_callback(txs, all_or_nothing, cb))
     }
 
     /// Persists an own-block `Watermark(wal_end_seq, header_hash)` durably to the WAL
     /// and retires all pending DAG transactions with `accept_seq <= wal_end_seq` while
     /// keeping newer chained descendants valid and anchored to the new base.
     pub fn advance_committed_watermark_sync(
-        &self,
+        self: &Arc<Self>,
         wal_end_seq: u64,
         header_hash: HeaderHash,
     ) -> Result<AdvanceWatermarkSummary, EngineError> {
-        self.ensure_open()?;
-        let mut frames = Vec::with_capacity(64);
-        encode_watermark_frame_into(&mut frames, wal_end_seq, &header_hash);
-        let frame_len = frames.len();
-
-        let signal = Arc::new((
-            Mutex::new(None::<Result<(), String>>),
-            std::sync::Condvar::new(),
-        ));
-        let signal_clone = Arc::clone(&signal);
-        {
-            let mut queued_wm = self
-                .watermark_lock
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if wal_end_seq < *queued_wm {
-                return Err(EngineError::InvalidArgument(format!(
-                    "watermark {wal_end_seq} is behind current committed_through_seq {}",
-                    *queued_wm
-                )));
-            }
-            let req = WriteRequest {
-                frames,
-                metas: vec![FrameMeta {
-                    offset_in_buf: 0,
-                    frame_len,
-                    kind: FrameKind::Watermark {
-                        committed_through_seq: wal_end_seq,
-                        header_hash,
-                    },
-                }],
-                urgent: true,
-                on_complete: Some(Box::new(move |res| {
-                    let (lock, cvar) = &*signal_clone;
-                    let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-                    *slot = Some(res);
-                    cvar.notify_one();
-                })),
-            };
-            self.wal.enqueue(req)?;
-            *queued_wm = wal_end_seq;
-        }
-
-        {
-            let (lock, cvar) = &*signal;
-            let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-            while slot.is_none() {
-                slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
-            }
-            if let Err(msg) = slot.take().unwrap() {
-                return Err(EngineError::Poisoned(msg));
-            }
-        }
-
-        let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
-        let retired_tx_count = core.dag.advance_committed_watermark(wal_end_seq);
-        if wal_end_seq >= core.committed_through_seq {
-            core.committed_through_seq = wal_end_seq;
-            core.committed_header_hash = header_hash;
-        }
-        core.dag
-            .set_min_next_accept_seq(wal_end_seq.saturating_add(1));
-
-        Ok(AdvanceWatermarkSummary {
-            committed_through_seq: core.committed_through_seq,
-            retired_tx_count,
-            remaining_pending_count: core.dag.len() as u64,
+        wait_callback(|cb| {
+            self.advance_committed_watermark_with_callback(wal_end_seq, header_hash, cb)
         })
     }
 
@@ -399,6 +325,9 @@ impl MempoolEngine {
     ) -> Result<ForeignReconcileResult, EngineError> {
         self.ensure_open()?;
         let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
+        self.ensure_open()?;
+        let wal_guard = self.wal.begin_write()?;
+
         let (result, removed_seqs) = core.dag.reconcile_foreign_block(
             included_tx_ids,
             conflict_spent_outrefs,
@@ -408,21 +337,8 @@ impl MempoolEngine {
         core.total_foreign_conflicted_txs += result.conflicted_evicted.len() as u64;
 
         if !removed_seqs.is_empty() {
-            let max_evicted_seq = removed_seqs.iter().copied().max().unwrap_or(0);
-            let mut frames = Vec::with_capacity(32 + removed_seqs.len() * 8);
-            encode_evict_frame_into(&mut frames, &removed_seqs);
-            let frame_len = frames.len();
             // Queued in exact order before any subsequent replacement tx admission.
-            self.wal.enqueue(WriteRequest {
-                frames,
-                metas: vec![FrameMeta {
-                    offset_in_buf: 0,
-                    frame_len,
-                    kind: FrameKind::Evict { max_evicted_seq },
-                }],
-                urgent: false,
-                on_complete: None,
-            })?;
+            wal_guard.commit(build_chunked_evict_request(&removed_seqs));
         }
         Ok(result)
     }
@@ -434,6 +350,9 @@ impl MempoolEngine {
     ) -> Result<EvictionResult, EngineError> {
         self.ensure_open()?;
         let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
+        self.ensure_open()?;
+        let wal_guard = self.wal.begin_write()?;
+
         let result = core
             .dag
             .evict_lowest_fee_subtree(max_tx_count, target_free_bytes);
@@ -441,20 +360,7 @@ impl MempoolEngine {
 
         if !result.evicted.is_empty() {
             let seqs: Vec<u64> = result.evicted.iter().map(|(seq, _)| *seq).collect();
-            let max_evicted_seq = seqs.iter().copied().max().unwrap_or(0);
-            let mut frames = Vec::with_capacity(32 + seqs.len() * 8);
-            encode_evict_frame_into(&mut frames, &seqs);
-            let frame_len = frames.len();
-            self.wal.enqueue(WriteRequest {
-                frames,
-                metas: vec![FrameMeta {
-                    offset_in_buf: 0,
-                    frame_len,
-                    kind: FrameKind::Evict { max_evicted_seq },
-                }],
-                urgent: false,
-                on_complete: None,
-            })?;
+            wal_guard.commit(build_chunked_evict_request(&seqs));
         }
         Ok(result)
     }

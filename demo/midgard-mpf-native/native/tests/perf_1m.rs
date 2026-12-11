@@ -1,68 +1,9 @@
-use std::{
-    io::{Read, Write},
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    time::Instant,
-};
+mod common;
 
-use blake2::{
-    digest::{Update, VariableOutput},
-    Blake2bVar,
-};
-use midgard_mpf_event_flat_wasm::{
-    phas::build_phas_root, ABSOLUTE_MAX_EVENTS, ABSOLUTE_MAX_OPS, EMPTY_ROOT,
-};
+use std::time::Instant;
 
-const RPC_MAGIC: [u8; 4] = *b"MGRP";
-const RPC_SCHEMA: u16 = 2;
-const RPC_DIGEST_DOMAIN: &[u8] = b"MIDGARD-MPF-OWNER-RPC-V2";
-
-fn digest(parts: &[&[u8]]) -> [u8; 32] {
-    let mut hasher = Blake2bVar::new(32).unwrap();
-    for p in parts {
-        hasher.update(p);
-    }
-    let mut out = [0u8; 32];
-    hasher.finalize_variable(&mut out).unwrap();
-    out
-}
-
-fn write_frame(
-    writer: &mut impl Write,
-    kind: u16,
-    request_id: u64,
-    epoch: [u8; 16],
-    payload: &[u8],
-) {
-    let frame_bytes = 36 + payload.len() + 32;
-    let mut buf = Vec::with_capacity(4 + frame_bytes);
-    buf.extend_from_slice(&(frame_bytes as u32).to_le_bytes());
-    buf.extend_from_slice(&RPC_MAGIC);
-    buf.extend_from_slice(&RPC_SCHEMA.to_le_bytes());
-    buf.extend_from_slice(&kind.to_le_bytes());
-    buf.extend_from_slice(&request_id.to_le_bytes());
-    buf.extend_from_slice(&epoch);
-    buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-    buf.extend_from_slice(payload);
-    let checksum = digest(&[RPC_DIGEST_DOMAIN, &buf[4..]]);
-    buf.extend_from_slice(&checksum);
-    writer.write_all(&buf).unwrap();
-    writer.flush().unwrap();
-}
-
-fn read_frame(reader: &mut impl Read) -> (u16, u64, [u8; 16], Vec<u8>) {
-    let mut len_buf = [0u8; 4];
-    reader.read_exact(&mut len_buf).unwrap();
-    let frame_bytes = u32::from_le_bytes(len_buf) as usize;
-    let mut body = vec![0u8; frame_bytes];
-    reader.read_exact(&mut body).unwrap();
-    let kind = u16::from_le_bytes(body[6..8].try_into().unwrap());
-    let req_id = u64::from_le_bytes(body[8..16].try_into().unwrap());
-    let epoch: [u8; 16] = body[16..32].try_into().unwrap();
-    let plen = u32::from_le_bytes(body[32..36].try_into().unwrap()) as usize;
-    let payload = body[36..36 + plen].to_vec();
-    (kind, req_id, epoch, payload)
-}
+use common::{encode_stream, fresh_temp_dir, OwnerClient};
+use midgard_mpf_event_flat_wasm::{phas::build_phas_root, EMPTY_ROOT};
 
 fn key_of(i: u64) -> [u8; 32] {
     let mut out = [0u8; 32];
@@ -74,93 +15,6 @@ fn val_of(i: u64) -> [u8; 64] {
     let mut out = [0x55u8; 64];
     out[0..8].copy_from_slice(&i.to_le_bytes());
     out
-}
-
-fn encode_stream(base_root: [u8; 32], events: &[Vec<(u8, [u8; 32], Option<[u8; 64]>)>]) -> Vec<u8> {
-    let op_count: usize = events.iter().map(Vec::len).sum();
-    let mut body = Vec::with_capacity(events.len() * 4 + op_count * 72);
-    for ev in events {
-        body.extend_from_slice(&(ev.len() as u32).to_le_bytes());
-        for (kind, key, val) in ev {
-            body.push(*kind);
-            body.extend_from_slice(&(32u16).to_le_bytes());
-            let vbytes: &[u8] = val.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
-            body.extend_from_slice(&(vbytes.len() as u32).to_le_bytes());
-            body.extend_from_slice(key);
-            body.extend_from_slice(vbytes);
-        }
-    }
-    let mut out = Vec::with_capacity(92 + body.len());
-    out.extend_from_slice(b"MEGO");
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    for v in [
-        events.len() as u32,
-        op_count as u32,
-        ABSOLUTE_MAX_EVENTS as u32,
-        ABSOLUTE_MAX_OPS as u32,
-        536_870_912u32,
-    ] {
-        out.extend_from_slice(&v.to_le_bytes());
-    }
-    out.extend_from_slice(&base_root);
-    let d = digest(&[
-        b"MIDGARD-MPF-ARCH-G-EVENTS-V1",
-        &out[8..28],
-        &base_root,
-        &body,
-    ]);
-    out.extend_from_slice(&d);
-    out.extend_from_slice(&body);
-    out
-}
-
-struct Client {
-    child: Child,
-    epoch: [u8; 16],
-    req_id: u64,
-}
-
-impl Client {
-    fn spawn(db_path: &Path, cache_budget: u64) -> Self {
-        let bin = env!("CARGO_BIN_EXE_architecture-g-owner");
-        let mut child = Command::new(bin)
-            .args(["--rpc", "--db", db_path.to_str().unwrap()])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let mut hello = vec![0x11u8; 32];
-        hello.extend_from_slice(&cache_budget.to_le_bytes());
-        write_frame(child.stdin.as_mut().unwrap(), 1, 1, [0; 16], &hello);
-        let (kind, _, epoch, _) = read_frame(child.stdout.as_mut().unwrap());
-        assert_eq!(kind, 2);
-        Self {
-            child,
-            epoch,
-            req_id: 1,
-        }
-    }
-
-    fn req(&mut self, kind: u16, payload: &[u8]) -> (u16, Vec<u8>) {
-        self.req_id += 1;
-        write_frame(
-            self.child.stdin.as_mut().unwrap(),
-            kind,
-            self.req_id,
-            self.epoch,
-            payload,
-        );
-        let (rk, _, _, rp) = read_frame(self.child.stdout.as_mut().unwrap());
-        (rk, rp)
-    }
-
-    fn shutdown(mut self) {
-        let (k, _) = self.req(21, &[]);
-        assert_eq!(k, 22);
-        assert!(self.child.wait().unwrap().success());
-    }
 }
 
 #[test]
@@ -199,14 +53,11 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     );
 
     // Part 2: Seed 1,000,000 live UTxOs into Rust-owned fjall KV store
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("midgard-bench-1m-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = fresh_temp_dir("bench-1m");
 
     // 2 GiB cache budget (realistic production node cache from memory-budget.ts)
-    let mut client = Client::spawn(&dir, 2 * 1024 * 1024 * 1024);
-    let (k, _) = client.req(3, &EMPTY_ROOT);
+    let mut client = OwnerClient::spawn(&dir, 2 * 1024 * 1024 * 1024);
+    let (k, _) = client.request(3, &EMPTY_ROOT);
     assert_eq!(k, 6);
 
     let mut root = EMPTY_ROOT;
@@ -217,17 +68,17 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
             .map(|i| (1u8, key_of(i), Some(val_of(i))))
             .collect();
         let stream = encode_stream(root, &[ops]);
-        let (k, p) = client.req(7, &root);
+        let (k, p) = client.request(7, &root);
         assert_eq!(k, 8);
         let gen_id: [u8; 16] = p[..16].try_into().unwrap();
         let mut req = gen_id.to_vec();
         req.extend_from_slice(&stream);
-        let (k, p) = client.req(9, &req);
+        let (k, p) = client.request(9, &req);
         assert_eq!(k, 10);
         let cand: [u8; 32] = p[16..48].try_into().unwrap();
         let mut promo = gen_id.to_vec();
         promo.extend_from_slice(&0u64.to_le_bytes());
-        let (k, _) = client.req(29, &promo);
+        let (k, _) = client.request(29, &promo);
         assert_eq!(k, 30);
         root = cand;
     }
@@ -247,13 +98,13 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
         .collect();
     let stream_single = encode_stream(root, &[ops_400k_single]);
     let t_total = Instant::now();
-    let (k, p) = client.req(7, &root);
+    let (k, p) = client.request(7, &root);
     assert_eq!(k, 8);
     let gen_id: [u8; 16] = p[..16].try_into().unwrap();
     let mut req = gen_id.to_vec();
     req.extend_from_slice(&stream_single);
     let t_apply = Instant::now();
-    let (k, p) = client.req(9, &req);
+    let (k, p) = client.request(9, &req);
     assert_eq!(k, 10);
     let apply_ms = t_apply.elapsed().as_millis();
     let cand: [u8; 32] = p[16..48].try_into().unwrap();
@@ -263,7 +114,7 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     let t_promo = Instant::now();
     let mut promo = gen_id.to_vec();
     promo.extend_from_slice(&0u64.to_le_bytes());
-    let (k, pp) = client.req(29, &promo);
+    let (k, pp) = client.request(29, &promo);
     assert_eq!(k, 30);
     let promo_ms = t_promo.elapsed().as_millis();
     let total_single_ms = t_total.elapsed().as_millis();
@@ -294,13 +145,13 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
         .collect();
     let stream_100k = encode_stream(root, &events_100k);
     let t_total2 = Instant::now();
-    let (k, p) = client.req(7, &root);
+    let (k, p) = client.request(7, &root);
     assert_eq!(k, 8);
     let gen_id: [u8; 16] = p[..16].try_into().unwrap();
     let mut req = gen_id.to_vec();
     req.extend_from_slice(&stream_100k);
     let t_apply2 = Instant::now();
-    let (k, p) = client.req(9, &req);
+    let (k, p) = client.request(9, &req);
     assert_eq!(k, 10);
     let apply2_ms = t_apply2.elapsed().as_millis();
     let proof2_ms =
@@ -310,7 +161,7 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     let t_promo2 = Instant::now();
     let mut promo = gen_id.to_vec();
     promo.extend_from_slice(&0u64.to_le_bytes());
-    let (k, pp) = client.req(29, &promo);
+    let (k, pp) = client.request(29, &promo);
     assert_eq!(k, 30);
     let promo2_ms = t_promo2.elapsed().as_millis();
     let total_100k_ms = t_total2.elapsed().as_millis();
@@ -323,7 +174,7 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     );
 
     // Check diagnostics + RSS + prune_before_epoch!
-    let (k, diag) = client.req(17, &[]);
+    let (k, diag) = client.request(17, &[]);
     assert_eq!(k, 18);
     let cached_mib = u64::from_le_bytes(diag[40..48].try_into().unwrap()) / (1024 * 1024);
     let rss_mib = u64::from_le_bytes(diag[72..80].try_into().unwrap()) / 1024;
@@ -331,7 +182,7 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     println!("Diagnostics: cached={cached_mib}MiB rss={rss_mib}MiB hwm={hwm_mib}MiB");
 
     let t_prune = Instant::now();
-    let (k, pr) = client.req(33, &tip_epoch_b.to_le_bytes());
+    let (k, pr) = client.request(33, &tip_epoch_b.to_le_bytes());
     assert_eq!(k, 34);
     let deleted = u64::from_le_bytes(pr[0..8].try_into().unwrap());
     println!(

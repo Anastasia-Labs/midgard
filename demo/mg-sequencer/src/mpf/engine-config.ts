@@ -1,38 +1,15 @@
 /**
- * Process-wide MPF configuration: store modes, scratch-build mode,
- * path-hydration mode, arena limits, and the diagnostics they report.
+ * Process-wide MPF configuration for scratch trie construction.
  */
 
 import { Effect } from "effect";
 
-import { positiveSafeInteger } from "../artifact-schema.js";
 import { type NodeConfigDep } from "../services/index.js";
 import { type MpfError } from "./errors.js";
-
-/**
- * How a TypeScript MPF store applies writes: `direct` writes each mutation
- * through, `overlay` buffers a block's mutations until it is flushed or
- * discarded. The node's ledger itself is held by the native owner.
- */
-export type MpfStoreMode = "direct" | "overlay";
 
 export type MpfScratchBuild = "insert" | "fromlist";
 
 export type MpfPathHydrationMode = "whole_block" | "chunked" | "chunked_arena";
-
-export type MpfArenaLimits = {
-  readonly pathCacheMaxNodes: number;
-  readonly pathCacheMaxBytes: number;
-  readonly liveArenaMaxNodes: number;
-  readonly liveArenaMaxBytes: number;
-};
-
-export const DEFAULT_MPF_ARENA_LIMITS: MpfArenaLimits = {
-  pathCacheMaxNodes: 1_000_000,
-  pathCacheMaxBytes: 1024 * 1024 * 1024,
-  liveArenaMaxNodes: 1_000_000,
-  liveArenaMaxBytes: 1024 * 1024 * 1024,
-};
 
 export type MpfPathHydrationConfig = {
   readonly mode: MpfPathHydrationMode;
@@ -46,10 +23,6 @@ let configuredMpfPathHydration: MpfPathHydrationConfig = {
   mode: "whole_block",
   chunkOps: 512,
   retainDepth: 2,
-};
-
-let configuredMpfArenaLimits: MpfArenaLimits = {
-  ...DEFAULT_MPF_ARENA_LIMITS,
 };
 
 export const setMpfScratchBuild = (mode: MpfScratchBuild): void => {
@@ -80,103 +53,6 @@ export const configureMpfPathHydration = ({
 export const getMpfPathHydrationConfig = (): MpfPathHydrationConfig => ({
   ...configuredMpfPathHydration,
 });
-
-export const configureMpfArenaLimits = (limits: MpfArenaLimits): void => {
-  for (const [name, value] of Object.entries(limits)) {
-    positiveSafeInteger(value, name);
-  }
-  configuredMpfArenaLimits = { ...limits };
-};
-
-export const resetMpfArenaLimits = (): void => {
-  configuredMpfArenaLimits = { ...DEFAULT_MPF_ARENA_LIMITS };
-};
-
-export const getMpfArenaLimits = (): MpfArenaLimits => ({
-  ...configuredMpfArenaLimits,
-});
-
-export type MpfStoreDiagnostics = {
-  readonly entries: number;
-  readonly storePuts: number;
-  readonly storeDels: number;
-  readonly serialiseCalls: number;
-  readonly serialiseMs: number;
-  readonly deferredMaterializedEstimatedBytes: number;
-  readonly deferredMaterializedActualBytes: number;
-  readonly deferredLazyReads: number;
-  readonly deferredLazySerialiseMs: number;
-  readonly deferredLazySerialisedBytes: number;
-  readonly arenaCheckpointCalls: number;
-  readonly arenaCheckpointMs: number;
-  readonly arenaCheckpointNodes: number;
-  readonly arenaCheckpointBytes: number;
-  readonly pathCacheEntries: number;
-  readonly pathCacheBytes: number;
-  readonly pathCacheHits: number;
-  readonly liveArenaPrunedNodes: number;
-  readonly liveArenaPromotedNodes: number;
-  readonly liveArenaPromotedBytes: number;
-  readonly retainedSnapshotAuthentications: number;
-  readonly retainedSnapshotAuthenticationMs: number;
-  readonly transientLiveNodes: number;
-  readonly transientLiveBytes: number;
-  readonly transientDirtyNodes: number;
-  readonly transientSnapshotsCaptured: number;
-  readonly eventAtomicFinalizations: number;
-  readonly eventAtomicDirtyNodes: number;
-  readonly eventAtomicMaxDirtyNodes: number;
-  readonly levelGets: number;
-  readonly levelGetManyCalls: number;
-  readonly levelGetManyMaxKeys: number;
-  readonly levelGetMs: number;
-  readonly jsonCodecMs: number;
-  readonly overlayHits: number;
-  readonly readCacheHits: number;
-  readonly levelBatchWrites: number;
-  readonly bytesFlushed: number;
-  readonly overlayEntries: number;
-  readonly overlayBytes: number;
-  readonly overlaySpills: number;
-  readonly overlaySpillMs: number;
-  readonly flushMs: number;
-};
-
-export type MpfPathHydrationDiagnostics = {
-  readonly prefetchMs: number;
-  readonly uniquePaths: number;
-  readonly nodesRequested: number;
-  readonly hydrationHits: number;
-  readonly hydrationMisses: number;
-  readonly loadedNodes: number;
-  readonly maxInFlight: number;
-  readonly maxBatchKeys: number;
-  readonly maxFrontierPaths: number;
-  readonly retainedBytesEstimate: number;
-  readonly chunkCount: number;
-  readonly checkpointMs: number;
-  readonly authenticationMs: number;
-  readonly materializeMs: number;
-  readonly collapseMs: number;
-  readonly checkpointSerializedNodes: number;
-  readonly checkpointSerializedBytes: number;
-  readonly verifiedUpperNodes: number;
-  readonly retainedUpperNodes: number;
-  readonly collapsedNodes: number;
-  readonly peakDecodedNodes: number;
-};
-
-export type MpfArenaCheckpointDiagnostics = {
-  readonly checkpointMs: number;
-  readonly authenticationMs: number;
-  readonly materializeMs: number;
-  readonly collapseMs: number;
-  readonly serializedNodes: number;
-  readonly serializedBytes: number;
-  readonly verifiedUpperNodes: number;
-  readonly retainedUpperNodes: number;
-  readonly collapsedNodes: number;
-};
 
 export const configureCommitMpfRuntime = (
   nodeConfig: Pick<NodeConfigDep, "MPF_SCRATCH_BUILD">,

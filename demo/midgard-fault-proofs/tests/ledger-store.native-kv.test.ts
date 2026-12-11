@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { inspectNativeKvRoot } from "@al-ft/midgard-mpf-native";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LedgerRootMismatchError } from "../src/ledger-at.js";
@@ -15,6 +16,7 @@ import {
   LedgerSnapshotRefused,
   recordWitness,
 } from "../src/ledger-store/index.js";
+import type { LedgerValue } from "../src/ledger-store/ledger.js";
 import { openNativeKvLedgerStore } from "../src/ledger-store/native-kv.js";
 import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
 import {
@@ -191,6 +193,125 @@ describe("NativeKvLedgerStore (Rust fjall KV + Epoch GC + Native Witnesses)", ()
       );
     } finally {
       await handle.close();
+    }
+  });
+
+  it("proves on unpersisted staged ledgers, respects current:false, chains multi-chunk incremental applySteps, and GCs UTxO counts", async () => {
+    const dbPath = await freshDir();
+    const base = testLedgerEntries(0, 40);
+    const baseRoot = await oracleLedgerRoot(base);
+
+    // 1. admit(..., { current: false }) retains as side root without moving durableRoot
+    const handle = openNativeKvLedgerStore({
+      path: dbPath,
+      nodeCacheBytes: 16 * 1024 * 1024,
+    });
+    try {
+      const sideAdmitted = await handle.store.admit(base, baseRoot, {
+        current: false,
+      });
+      expect(sideAdmitted.root).toBe(baseRoot);
+      expect((await handle.storage.counts()).outputs).toBe(40);
+      await handle.close();
+      expect(await inspectNativeKvRoot(dbPath)).toBe(EMPTY_LEDGER_ROOT);
+    } finally {
+      await handle.close();
+    }
+
+    // 2. Reopen, promote base as current, test staged ledgerProof + persist(staged, { current: false })
+    const second = openNativeKvLedgerStore({
+      path: dbPath,
+      nodeCacheBytes: 16 * 1024 * 1024,
+    });
+    try {
+      const a = await second.store.admit(base, baseRoot, { current: true });
+      const sideStep = event([0, 1], [500, 501]);
+      const stagedForProof = await a.apply(sideStep);
+      // ledgerProof on unpersisted staged ledger must succeed without LedgerNodeMissing
+      const stagedProofPresent = await ledgerProof(
+        stagedForProof,
+        testOutRef(500),
+      );
+      expect(stagedProofPresent.length).toBeGreaterThan(0);
+      const stagedProofAbsent = await ledgerProof(
+        stagedForProof,
+        testOutRef(0),
+      );
+      expect(stagedProofAbsent.length).toBeGreaterThan(0);
+
+      // Fresh staged ledger persisted with { current: false } must NOT move durableRoot
+      const sideStep2 = event([2], [502]);
+      const stagedSide = await a.apply(sideStep2);
+      await second.store.persist(stagedSide, { current: false });
+      expect(await second.storage.retainedRoots()).toContain(stagedSide.root);
+      await second.close();
+      expect(await inspectNativeKvRoot(dbPath)).toBe(baseRoot);
+    } finally {
+      await second.close();
+    }
+
+    // 3. Multi-chunk incremental applySteps (>2,048 ops) stays staged on ONE KV child without spawning fallback + UTxO GC
+    const third = openNativeKvLedgerStore({
+      path: dbPath,
+      nodeCacheBytes: 32 * 1024 * 1024,
+    });
+    try {
+      const start = await third.store.at(baseRoot);
+      // Deposit/preflight apply followed by 3 chunks of 800 single-insert steps (2,400+ ops total!)
+      const afterDeposit = await start.apply(event([3, 4], [10_000, 10_001]));
+      let cur = afterDeposit;
+      let expectedEntries = appliedEntries(
+        base,
+        event([3, 4], [10_000, 10_001]),
+      );
+      for (let chunk = 0; chunk < 3; chunk += 1) {
+        const steps = Array.from({ length: 800 }, (_, i) => {
+          const id = 20_000 + chunk * 800 + i;
+          return event([], [id]);
+        });
+        const applied = await cur.applySteps!(steps);
+        for (const step of steps) {
+          expectedEntries = appliedEntries(expectedEntries, step);
+        }
+        expect(applied.roots).toHaveLength(800);
+        // Must remain staged on the single KV child (overlay stays undefined — no fallbackEngine!)
+        expect((applied.ledger as LedgerValue).overlay).toBeUndefined();
+        cur = applied.ledger;
+      }
+
+      // Detached intermediate staged ledger remains readable if accessed!
+      await expectLedgerMatches(
+        afterDeposit,
+        appliedEntries(base, event([3, 4], [10_000, 10_001])),
+      );
+
+      // Final multi-chunk ledger still promotes via fast path and matches exact oracle root
+      const expectedRoot = await oracleLedgerRoot(expectedEntries);
+      expect(cur.root).toBe(expectedRoot);
+      await third.store.persist(cur, { current: true });
+
+      // Drop older roots -> UTxO GC must reclaim outputs from dropped base/side roots
+      await third.store.retain(new Set([cur.root]));
+      const counts = await third.storage.counts();
+      expect(counts.roots).toBe(1);
+      expect(counts.outputs).toBe(expectedEntries.length);
+      expect(counts.outputRefs).toBe(expectedEntries.length);
+
+      // Spot-check newly inserted and spent UTxOs
+      const checkRead = await (
+        await third.store.at(cur.root)
+      ).read([testOutRef(3), testOutRef(10_000), testOutRef(22_399)]);
+      expect(
+        checkRead.get(testOutRef(3).toString("hex"))?.output,
+      ).toBeUndefined();
+      expect(
+        checkRead.get(testOutRef(10_000).toString("hex"))?.output,
+      ).toBeDefined();
+      expect(
+        checkRead.get(testOutRef(22_399).toString("hex"))?.output,
+      ).toBeDefined();
+    } finally {
+      await third.close();
     }
   });
 });

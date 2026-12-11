@@ -2,7 +2,7 @@ import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile"
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
-import { afterAll, beforeAll, describe, expect } from "vitest";
+import { describe, expect } from "vitest";
 
 import {
   buildTransitionTraceResult as buildTransitionTraceResultFromMpf,
@@ -10,7 +10,6 @@ import {
   type MpfBatchOp,
   type TransitionTraceSourceEvent,
 } from "../src/mpf/index.js";
-import { deleteMpfStore } from "./helpers/delete-mpf-store.js";
 import {
   depositEventKey,
   forcedTransactionEventKey,
@@ -25,22 +24,7 @@ import {
   noOpEvent,
   output,
   outRef,
-  TRACE_DIRECT_DB,
-  TRACE_OVERLAY_DB,
-  TRACE_PERSIST_DB,
 } from "./transition-trace-builder.snapshot-trace-oracle.js";
-
-beforeAll(async () => {
-  await Effect.runPromise(deleteMpfStore(TRACE_PERSIST_DB, "transition-trace"));
-  await Effect.runPromise(deleteMpfStore(TRACE_DIRECT_DB, "trace-direct"));
-  await Effect.runPromise(deleteMpfStore(TRACE_OVERLAY_DB, "trace-overlay"));
-});
-
-afterAll(async () => {
-  await Effect.runPromise(deleteMpfStore(TRACE_PERSIST_DB, "transition-trace"));
-  await Effect.runPromise(deleteMpfStore(TRACE_DIRECT_DB, "trace-direct"));
-  await Effect.runPromise(deleteMpfStore(TRACE_OVERLAY_DB, "trace-overlay"));
-});
 
 describe("transition trace builder", () => {
   it.effect("always emits the exact V1 transition-step schema", () =>
@@ -63,7 +47,7 @@ describe("transition trace builder", () => {
   );
 
   it.effect(
-    "replays every transition step with byte-identical direct and overlay store roots",
+    "replays every transition step with byte-identical scratch and fromList roots",
     () =>
       Effect.gen(function* () {
         const initialUtxos = [initialUtxo(10), initialUtxo(20)];
@@ -91,29 +75,26 @@ describe("transition trace builder", () => {
           key: entry.outref,
           value: entry.output,
         }));
-        const direct = yield* MidgardMpf.create(
-          "trace-direct",
-          TRACE_DIRECT_DB,
+        const scratch = yield* MidgardMpf.createScratch("trace-scratch");
+        yield* scratch.applyBatch(initialOps);
+        const fromList = yield* MidgardMpf.createScratchFromList(
+          "trace-fromlist",
+          initialUtxos.map((entry) => ({
+            key: entry.outref,
+            value: entry.output,
+          })),
         );
-        const overlay = yield* MidgardMpf.create(
-          "trace-overlay",
-          TRACE_OVERLAY_DB,
-          { mode: "overlay" },
-        );
-        yield* direct.applyBatch(initialOps);
-        yield* overlay.applyBatch(initialOps);
-        yield* overlay.beginBlockOverlay();
 
-        const directResult = yield* buildTransitionTraceResultFromMpf({
-          ledgerMpf: direct,
+        const scratchResult = yield* buildTransitionTraceResultFromMpf({
+          ledgerMpf: scratch,
           sourceEvents,
           withdrawalCount: 1,
           forcedTransactionCount: 1,
           l2TransactionCount: 1,
           depositCount: 1,
         });
-        const overlayResult = yield* buildTransitionTraceResultFromMpf({
-          ledgerMpf: overlay,
+        const fromListResult = yield* buildTransitionTraceResultFromMpf({
+          ledgerMpf: fromList,
           sourceEvents,
           withdrawalCount: 1,
           forcedTransactionCount: 1,
@@ -121,40 +102,21 @@ describe("transition trace builder", () => {
           depositCount: 1,
         });
 
-        expect(overlayResult.finalUtxosRoot).toBe(directResult.finalUtxosRoot);
-        expect(overlayResult.transitionTraceRoot).toBe(
-          directResult.transitionTraceRoot,
+        expect(fromListResult.finalUtxosRoot).toBe(
+          scratchResult.finalUtxosRoot,
         );
-        expect(overlayResult.eventToStepRoot).toBe(
-          directResult.eventToStepRoot,
+        expect(fromListResult.transitionTraceRoot).toBe(
+          scratchResult.transitionTraceRoot,
         );
-        expect(
-          overlayResult.transitionTraceMembers.map((member) => ({
-            pre: member.value.pre_utxos_root,
-            post: member.value.post_utxos_root,
-          })),
-        ).toEqual(
-          directResult.transitionTraceMembers.map((member) => ({
-            pre: member.value.pre_utxos_root,
-            post: member.value.post_utxos_root,
-          })),
+        expect(fromListResult.eventToStepRoot).toBe(
+          scratchResult.eventToStepRoot,
         );
-
-        yield* overlay.flushBlockOverlay(
-          Buffer.from(overlayResult.finalUtxosRoot, "hex"),
+        const proof = yield* fromList.prove(outRef(12));
+        expect((yield* fromList.verify(proof, true)).toString("hex")).toBe(
+          scratchResult.finalUtxosRoot,
         );
-        yield* direct.close();
-        yield* overlay.close();
-        const reopened = yield* MidgardMpf.create(
-          "trace-overlay",
-          TRACE_OVERLAY_DB,
-        );
-        expect(yield* reopened.rootHex()).toBe(directResult.finalUtxosRoot);
-        const proof = yield* reopened.prove(outRef(12));
-        expect((yield* reopened.verify(proof, true)).toString("hex")).toBe(
-          directResult.finalUtxosRoot,
-        );
-        yield* reopened.close();
+        yield* scratch.close();
+        yield* fromList.close();
       }),
   );
 
@@ -340,14 +302,10 @@ describe("transition trace builder", () => {
   );
 
   it.effect(
-    "persists the final root marker after an incremental trace succeeds",
+    "updates the scratch trie root and live entries after an incremental trace succeeds",
     () =>
       Effect.gen(function* () {
-        yield* deleteMpfStore(TRACE_PERSIST_DB, "transition-trace");
-        const ledgerMpf = yield* MidgardMpf.create(
-          "transition-trace",
-          TRACE_PERSIST_DB,
-        );
+        const ledgerMpf = yield* MidgardMpf.createScratch("transition-trace");
         yield* ledgerMpf.applyBatch([
           { type: "insert", key: outRef(60), value: output(60) },
         ]);
@@ -369,18 +327,11 @@ describe("transition trace builder", () => {
           l2TransactionCount: 1,
           depositCount: 0,
         });
+
+        expect(yield* ledgerMpf.rootHex()).toBe(result.finalUtxosRoot);
+        expect((yield* ledgerMpf.get(outRef(60)))._tag).toBe("None");
+        expect((yield* ledgerMpf.get(outRef(61)))._tag).toBe("Some");
         yield* ledgerMpf.close();
-
-        const reopened = yield* MidgardMpf.create(
-          "transition-trace",
-          TRACE_PERSIST_DB,
-        );
-        const reopenedRoot = yield* reopened.rootHex();
-        const inserted = yield* reopened.get(outRef(61));
-        yield* reopened.close();
-
-        expect(reopenedRoot).toBe(result.finalUtxosRoot);
-        expect(inserted._tag).toBe("Some");
       }),
   );
 

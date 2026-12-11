@@ -7,39 +7,11 @@ import {
   setChildRoot,
   startNativeChild,
 } from "./child-rpc.js";
-import { toBufferView } from "./codec.js";
+import { readSafeU64, toBufferView } from "./codec.js";
 import {
   type AdoptRootOptions,
   type AdoptRootResult,
   classifyNativeMpfError,
-  decodeEpochPromoted,
-  decodeEpochPruned,
-  decodeMetaBool,
-  decodeMetaGet,
-  decodeMetaListRetainedRoots,
-  decodeMetaStoreStats,
-  decodeNodesRead,
-  decodeRootAdopted,
-  decodeRootRewound,
-  decodeRootsRetained,
-  decodeUtxoCountResult,
-  decodeUtxoGetMany,
-  decodeWitnessProof,
-  encodeAdoptRoot,
-  encodeMetaGet,
-  encodeMetaHasRoot,
-  encodeMetaListRetainedRoots,
-  encodeMetaSet,
-  encodeMetaStoreStats,
-  encodePromoteEpoch,
-  encodeProveWitness,
-  encodePruneBeforeEpoch,
-  encodeReadNodes,
-  encodeRetainRoots,
-  encodeRewindToRoot,
-  encodeUtxoDeleteMany,
-  encodeUtxoGetMany,
-  encodeUtxoPutMany,
   type NativeKvStoreStats,
   type PromoteEpochResult,
   type PruneBeforeEpochResult,
@@ -47,6 +19,23 @@ import {
   type RewindToRootOptions,
   type RewindToRootResult,
 } from "./kv-payloads.js";
+import {
+  rpcAdoptRoot,
+  rpcDeleteUtxos,
+  rpcGetMeta,
+  rpcGetUtxos,
+  rpcHasRoot,
+  rpcListRetainedRoots,
+  rpcPromoteEpoch,
+  rpcProveWitness,
+  rpcPruneBeforeEpoch,
+  rpcPutUtxos,
+  rpcReadNodes,
+  rpcRetainRoots,
+  rpcRewindToRoot,
+  rpcSetMeta,
+  rpcStoreStats,
+} from "./kv-rpc.js";
 import {
   readCgroupMemoryBudget,
   resolveNativeMpfReplicaNodeCacheBytes,
@@ -72,14 +61,6 @@ import {
 import type { NodeHash, StoredNode } from "./types.js";
 
 const EMPTY_BUFFER = Buffer.alloc(0);
-
-const readSafeU64 = (buf: Buffer, offset: number, field: string): number => {
-  const value = buf.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(`Native MPF ${field} exceeds safe integer`);
-  }
-  return Number(value);
-};
 
 const decodeAppliedResponse = (
   payload: Buffer,
@@ -290,183 +271,91 @@ export class NativeKvClient implements NativeMpfOwnerClient {
     );
   }
 
-  public async promoteEpoch(
+  public promoteEpoch(
     handle: NativeMpfGenerationHandle,
     requestedEpoch = 0,
   ): Promise<PromoteEpochResult> {
     assertNativeMpfGenerationHandle(handle);
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.PromoteEpoch,
-      encodePromoteEpoch(handle.generationId, requestedEpoch),
-      NativeMpfRpcKind.EpochPromoted,
-      false,
+    return rpcPromoteEpoch(
+      this.rpc,
+      handle.generationId,
+      requestedEpoch,
       this.promotionTimeoutMs,
     );
-    return decodeEpochPromoted(response.payload);
   }
 
-  public async rewindToRoot(
+  public rewindToRoot(
     options: RewindToRootOptions,
   ): Promise<RewindToRootResult> {
-    try {
-      const response = await this.rpc.request(
-        NativeMpfRpcKind.RewindToRoot,
-        encodeRewindToRoot(options),
-        NativeMpfRpcKind.RootRewound,
-        false,
-        this.promotionTimeoutMs,
-      );
-      return decodeRootRewound(response.payload);
-    } catch (error) {
-      throw classifyNativeMpfError(error, options.targetRoot);
-    }
+    return rpcRewindToRoot(this.rpc, options, this.promotionTimeoutMs);
   }
 
-  public async pruneBeforeEpoch(
+  public pruneBeforeEpoch(
     minRetainedEpoch: number,
   ): Promise<PruneBeforeEpochResult> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.PruneBeforeEpoch,
-      encodePruneBeforeEpoch(minRetainedEpoch),
-      NativeMpfRpcKind.EpochPruned,
-      false,
+    return rpcPruneBeforeEpoch(
+      this.rpc,
+      minRetainedEpoch,
       this.promotionTimeoutMs,
     );
-    return decodeEpochPruned(response.payload);
   }
 
-  public async retainRoots(
-    roots: Iterable<NodeHash>,
-  ): Promise<RetainRootsResult> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.RetainRoots,
-      encodeRetainRoots(roots),
-      NativeMpfRpcKind.RootsRetained,
-      false,
-      this.promotionTimeoutMs,
-    );
-    return decodeRootsRetained(response.payload);
+  public retainRoots(roots: Iterable<NodeHash>): Promise<RetainRootsResult> {
+    return rpcRetainRoots(this.rpc, roots, this.promotionTimeoutMs);
   }
 
-  public async proveWitness(
+  public proveWitness(
     root: NodeHash,
     key: Uint8Array,
     mode: NativeMpfWitnessMode = "auto",
   ): Promise<NativeMpfWitnessResult> {
-    try {
-      const response = await this.rpc.request(
-        NativeMpfRpcKind.ProveWitness,
-        encodeProveWitness(root, key, mode),
-        NativeMpfRpcKind.WitnessProof,
-      );
-      return decodeWitnessProof(response.payload);
-    } catch (error) {
-      throw classifyNativeMpfError(error, root);
-    }
+    return rpcProveWitness(this.rpc, root, key, mode);
   }
 
-  public async readNodes(
+  public readNodes(
     hashes: readonly NodeHash[],
   ): Promise<(StoredNode | undefined)[]> {
-    if (hashes.length === 0) return [];
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.ReadNodes,
-      encodeReadNodes(hashes),
-      NativeMpfRpcKind.NodesRead,
-    );
-    return decodeNodesRead(response.payload, hashes);
+    return rpcReadNodes(this.rpc, hashes);
   }
 
-  public async adoptRoot(options: AdoptRootOptions): Promise<AdoptRootResult> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.AdoptRoot,
-      encodeAdoptRoot(options),
-      NativeMpfRpcKind.RootAdopted,
-      false,
-      this.promotionTimeoutMs,
-    );
-    return decodeRootAdopted(response.payload);
+  public adoptRoot(options: AdoptRootOptions): Promise<AdoptRootResult> {
+    return rpcAdoptRoot(this.rpc, options, this.promotionTimeoutMs);
   }
 
-  public async getUtxos(
+  public getUtxos(
     keys: readonly Uint8Array[],
   ): Promise<(Buffer | undefined)[]> {
-    if (keys.length === 0) return [];
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.UtxoOp,
-      encodeUtxoGetMany(keys),
-      NativeMpfRpcKind.UtxoResult,
-    );
-    return decodeUtxoGetMany(response.payload, keys.length);
+    return rpcGetUtxos(this.rpc, keys);
   }
 
-  public async putUtxos(
+  public putUtxos(
     entries: readonly (readonly [Uint8Array, Uint8Array])[],
   ): Promise<number> {
-    if (entries.length === 0) return 0;
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.UtxoOp,
-      encodeUtxoPutMany(entries),
-      NativeMpfRpcKind.UtxoResult,
-    );
-    return decodeUtxoCountResult(response.payload);
+    return rpcPutUtxos(this.rpc, entries);
   }
 
-  public async deleteUtxos(keys: readonly Uint8Array[]): Promise<number> {
-    if (keys.length === 0) return 0;
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.UtxoOp,
-      encodeUtxoDeleteMany(keys),
-      NativeMpfRpcKind.UtxoResult,
-    );
-    return decodeUtxoCountResult(response.payload);
+  public deleteUtxos(keys: readonly Uint8Array[]): Promise<number> {
+    return rpcDeleteUtxos(this.rpc, keys);
   }
 
-  public async getMeta(key: Uint8Array | string): Promise<Buffer | undefined> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.MetaOp,
-      encodeMetaGet(key),
-      NativeMpfRpcKind.MetaResult,
-    );
-    return decodeMetaGet(response.payload);
+  public getMeta(key: Uint8Array | string): Promise<Buffer | undefined> {
+    return rpcGetMeta(this.rpc, key);
   }
 
-  public async setMeta(
-    key: Uint8Array | string,
-    value: Uint8Array,
-  ): Promise<void> {
-    await this.rpc.request(
-      NativeMpfRpcKind.MetaOp,
-      encodeMetaSet(key, value),
-      NativeMpfRpcKind.MetaResult,
-    );
+  public setMeta(key: Uint8Array | string, value: Uint8Array): Promise<void> {
+    return rpcSetMeta(this.rpc, key, value);
   }
 
-  public async hasRoot(root: NodeHash): Promise<boolean> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.MetaOp,
-      encodeMetaHasRoot(root),
-      NativeMpfRpcKind.MetaResult,
-    );
-    return decodeMetaBool(response.payload);
+  public hasRoot(root: NodeHash): Promise<boolean> {
+    return rpcHasRoot(this.rpc, root);
   }
 
-  public async listRetainedRoots(): Promise<NodeHash[]> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.MetaOp,
-      encodeMetaListRetainedRoots(),
-      NativeMpfRpcKind.MetaResult,
-    );
-    return decodeMetaListRetainedRoots(response.payload);
+  public listRetainedRoots(): Promise<NodeHash[]> {
+    return rpcListRetainedRoots(this.rpc);
   }
 
-  public async storeStats(): Promise<NativeKvStoreStats> {
-    const response = await this.rpc.request(
-      NativeMpfRpcKind.MetaOp,
-      encodeMetaStoreStats(),
-      NativeMpfRpcKind.MetaResult,
-    );
-    return decodeMetaStoreStats(response.payload);
+  public storeStats(): Promise<NativeKvStoreStats> {
+    return rpcStoreStats(this.rpc);
   }
 
   public async diagnostics(): Promise<NativeMpfOwnerDiagnostics> {

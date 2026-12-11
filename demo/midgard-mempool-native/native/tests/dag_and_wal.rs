@@ -4,13 +4,14 @@ use std::io::{Seek, SeekFrom, Write};
 
 use midgard_mempool_native::engine::MempoolEngine;
 use midgard_mempool_native::types::{
-    AdmitStatus, BatchSelectionOptions, EngineConfig, OrderMode, OutRef, OutputBytes, TxId,
-    TxInput, WalRecord, SUBMIT_SOURCE_NATIVE, SUBMIT_SOURCE_PEER,
+    AdmitStatus, BatchSelectionOptions, EngineConfig, EngineError, OrderMode, OutRef, OutputBytes,
+    SyncMode, TxId, TxInput, WalRecord, SUBMIT_SOURCE_NATIVE, SUBMIT_SOURCE_PEER,
 };
 use midgard_mempool_native::wal::segment_filename;
 use midgard_mempool_native::wire::{
-    decode_wal_record_payload, parse_frame_header, verify_frame_crc, RECORD_TYPE_APPEND_TX,
-    WAL_FRAME_HEADER_BYTES,
+    decode_wal_record_payload, encode_evict_frames_chunked_into, parse_frame_header,
+    verify_frame_crc, MAX_BATCH_TXS, MAX_RECONCILE_IO_ITEMS, RECORD_TYPE_APPEND_TX,
+    RECORD_TYPE_EVICT, WAL_FRAME_HEADER_BYTES,
 };
 
 fn make_tx_id(seed: u64) -> TxId {
@@ -732,4 +733,148 @@ fn prune_preserves_evict_only_segment_until_evicted_seq_is_committed() {
     assert!(reopened.has_tx(&make_tx_id(101)).unwrap());
     reopened.verify_dag_invariants().unwrap();
     reopened.close();
+}
+
+#[test]
+fn large_batch_limits_and_chunked_evict_frames_roundtrip() {
+    assert_eq!(MAX_BATCH_TXS, 250_000);
+    assert_eq!(MAX_RECONCILE_IO_ITEMS, 1_000_000);
+    assert_eq!(BatchSelectionOptions::default().max_txs, 150_000);
+
+    // 1. Multi-frame chunking when evicting > MAX_BATCH_TXS entries.
+    let seqs: Vec<u64> = (1..=(MAX_BATCH_TXS as u64 + 17)).collect();
+    let mut frames = Vec::new();
+    let spans = encode_evict_frames_chunked_into(&mut frames, &seqs);
+    assert_eq!(spans.len(), 2);
+    assert_eq!(spans[0].2, MAX_BATCH_TXS as u64);
+    assert_eq!(spans[1].2, MAX_BATCH_TXS as u64 + 17);
+
+    let mut decoded_seqs = Vec::with_capacity(seqs.len());
+    for (offset, frame_len, _) in spans {
+        let slice = &frames[offset..offset + frame_len];
+        let hdr = parse_frame_header(slice).unwrap();
+        assert_eq!(hdr.record_type, RECORD_TYPE_EVICT);
+        let payload = &slice[WAL_FRAME_HEADER_BYTES..WAL_FRAME_HEADER_BYTES + hdr.payload_len];
+        assert!(verify_frame_crc(
+            &slice[..WAL_FRAME_HEADER_BYTES],
+            payload,
+            hdr.stored_crc
+        ));
+        match decode_wal_record_payload(hdr.record_type, payload).unwrap() {
+            WalRecord::Evict { accept_seqs } => {
+                assert!(accept_seqs.len() <= MAX_BATCH_TXS);
+                decoded_seqs.extend(accept_seqs);
+            }
+            other => panic!("expected Evict record, got {other:?}"),
+        }
+    }
+    assert_eq!(decoded_seqs, seqs);
+
+    // 2. End-to-end >100k batch admit, default-limit selection, eviction, and WAL recovery.
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = EngineConfig::new(dir.path());
+    cfg.wal.sync_mode = SyncMode::NoSync;
+    cfg.wal.group_commit_window_us = 0;
+
+    let count = 105_000usize;
+    let mut batch = Vec::with_capacity(count);
+    for i in 1..=(count as u64) {
+        batch.push(make_tx(
+            i,
+            1_000,
+            16,
+            vec![make_outref(1_000_000 + i, 0)],
+            0,
+        ));
+    }
+
+    let (engine, _) = MempoolEngine::open(cfg.clone()).unwrap();
+    let admit = engine.admit_batch_sync(batch, true).unwrap();
+    assert_eq!(admit.accepted_count as usize, count);
+
+    let selected = engine
+        .peek_causal_batch(BatchSelectionOptions {
+            include_cbor: false,
+            ..BatchSelectionOptions::default()
+        })
+        .unwrap();
+    assert_eq!(selected.len(), count);
+
+    let evicted = engine.evict_lowest_fee_subtree(count, 0).unwrap();
+    assert_eq!(evicted.evicted.len(), count);
+    assert_eq!(evicted.remaining_count, 0);
+    engine.close();
+
+    let (reopened, summary) = MempoolEngine::open(cfg).unwrap();
+    assert_eq!(summary.recovered_tx_count, 0);
+    assert_eq!(reopened.diagnostics().unwrap().pending_tx_count, 0);
+    reopened.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn wal_poison_failure_leaves_dag_unmutated() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = EngineConfig::new(dir.path());
+    cfg.wal.sync_mode = SyncMode::NoSync;
+    cfg.wal.group_commit_window_us = 0;
+    cfg.wal.segment_max_bytes = 512;
+
+    let (engine, _) = MempoolEngine::open(cfg).unwrap();
+    let tx1 = make_tx(1, 500, 100, vec![make_outref(10_001, 0)], 1);
+    let tx1_id = tx1.tx_id;
+    assert_eq!(
+        engine
+            .admit_batch_sync(vec![tx1], true)
+            .unwrap()
+            .accepted_count,
+        1
+    );
+
+    // Make WAL dir read-only so the next segment rotation fails and poisons the WAL.
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
+
+    // Trigger rotation (>512 bytes) -> writer poisons the WAL.
+    let tx_trigger = make_tx(2, 500, 500, vec![make_outref(10_002, 0)], 1);
+    let trigger_res = engine.admit_batch_sync(vec![tx_trigger], true);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        assert!(matches!(trigger_res, Err(EngineError::Poisoned(_))));
+
+        // Now WAL is poisoned: subsequent mutations MUST fail BEFORE mutating core.dag.
+        let diag_before = engine.diagnostics().unwrap();
+        let tx3 = make_tx(3, 500, 100, vec![make_outref(10_003, 0)], 1);
+        let tx3_id = tx3.tx_id;
+        assert!(matches!(
+            engine.admit_batch_sync(vec![tx3], true),
+            Err(EngineError::Poisoned(_))
+        ));
+        assert!(!engine.has_tx(&tx3_id).unwrap());
+
+        assert!(matches!(
+            engine.reconcile_foreign_block(&[tx1_id], &[], Vec::new()),
+            Err(EngineError::Poisoned(_))
+        ));
+        assert!(engine.has_tx(&tx1_id).unwrap());
+
+        assert!(matches!(
+            engine.evict_lowest_fee_subtree(1, 0),
+            Err(EngineError::Poisoned(_))
+        ));
+        assert!(engine.has_tx(&tx1_id).unwrap());
+
+        let diag_after = engine.diagnostics().unwrap();
+        assert_eq!(diag_after.pending_tx_count, diag_before.pending_tx_count);
+        assert_eq!(diag_after.next_accept_seq, diag_before.next_accept_seq);
+        assert_eq!(diag_after.total_evicted_txs, diag_before.total_evicted_txs);
+        engine.verify_dag_invariants().unwrap();
+    }));
+
+    // Always restore directory permissions so TempDir cleans up.
+    let _ = fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755));
+    engine.close();
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
 }

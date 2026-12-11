@@ -781,12 +781,73 @@ pub fn decode_raw_envelope(
     })
 }
 
-/// Checks field-0, field-1, and field-7 canonical item order, matching
-/// `canonicalFieldOrderFaultInPreimages` in `validation-machine/canonical-field-order.ts`.
+/// Lightweight CBOR-only extraction of spend out-refs, reference out-refs, and
+/// output count from a canonical Midgard V1 transaction without hashing,
+/// Ed25519 verification, or witness/output decoding.
+pub fn extract_tx_outrefs(
+    tx_cbor: &[u8],
+    source_kind: SourceKind,
+) -> Result<(Vec<[u8; 38]>, Vec<[u8; 38]>, u32), CborError> {
+    let expected_top = match source_kind {
+        SourceKind::Normal => 4,
+        SourceKind::Forced => 3,
+    };
+    let (top_len, cursor) = read_array_header(tx_cbor, 0, "transaction")?;
+    if top_len != expected_top {
+        return Err(CborError::new(format!(
+            "transaction must have {expected_top} elements, got {top_len}"
+        )));
+    }
+    let (version, cursor) = read_uint(tx_cbor, cursor, "transaction.version")?;
+    if version != MIDGARD_NATIVE_TX_VERSION {
+        return Err(CborError::new(format!(
+            "transaction.version must equal 1, got {version}"
+        )));
+    }
+    let (body_len, cursor) = read_array_header(tx_cbor, cursor, "transaction.body")?;
+    if body_len != 12 {
+        return Err(CborError::new(format!(
+            "transaction.body must have 12 elements, got {body_len}"
+        )));
+    }
+    let (spend_bytes, cursor) = read_bytes(tx_cbor, cursor, "body[0]")?;
+    let (ref_bytes, cursor) = read_bytes(tx_cbor, cursor, "body[1]")?;
+    let (outputs_bytes, _) = read_bytes(tx_cbor, cursor, "body[2]")?;
+
+    let spend_items = decode_field_preimage(spend_bytes)?;
+    let mut spend_outrefs = Vec::with_capacity(spend_items.len());
+    for item in spend_items {
+        let (raw, _, _) = decode_outref_38(item)?;
+        spend_outrefs.push(raw);
+    }
+
+    let ref_items = decode_field_preimage(ref_bytes)?;
+    let mut ref_outrefs = Vec::with_capacity(ref_items.len());
+    for item in ref_items {
+        let (raw, _, _) = decode_outref_38(item)?;
+        ref_outrefs.push(raw);
+    }
+
+    let output_items = decode_field_preimage(outputs_bytes)?;
+    let output_count = u32::try_from(output_items.len())
+        .map_err(|_| CborError::new("output count exceeds u32"))?;
+
+    Ok((spend_outrefs, ref_outrefs, output_count))
+}
+
+pub struct CanonicalFieldCheckOutcome {
+    /// `Some((field_index, item_index, is_oversized_output))` when CanonicalDecode refuses an item.
+    pub fault: Option<(usize, usize, bool)>,
+    /// Precomputed `blake2b_224(vkey)` hashes for field-7 items visited during the order walk.
+    pub vkey_hashes: Vec<[u8; 28]>,
+}
+
+/// Checks field-0, field-1, and field-7 canonical item order, followed by the
+/// field-2 canonical output width bound, matching `canonicalItemRefusal`,
+/// `canonicalFieldOrderFaultInPreimages`, and `oversizedOutputIndexInPreimage`.
 pub fn check_canonical_field_order_and_output_bound(
-    fields: &[&[u8]; 9],
-) -> Option<(usize, usize, bool)> {
-    // Returns Some((field_index, item_index, is_oversized_output))
+    parsed_fields: &[Result<Vec<&[u8]>, CborError>; 9],
+) -> CanonicalFieldCheckOutcome {
     const FIXED_WIDTHS: [Option<usize>; 9] = [
         Some(38),
         Some(38),
@@ -799,54 +860,69 @@ pub fn check_canonical_field_order_and_output_bound(
         None,
     ];
 
-    for (field_index, preimage) in fields.iter().enumerate() {
-        let Ok(items) = decode_field_preimage(preimage) else {
-            return None;
+    let mut vkey_hashes: Vec<[u8; 28]> = Vec::new();
+
+    'order_walk: for (field_index, field_res) in parsed_fields.iter().enumerate() {
+        let Ok(items) = field_res else {
+            break 'order_walk;
         };
-        let mut prev_signer_hash: Option<[u8; 28]> = None;
+        if field_index == 7 {
+            vkey_hashes.reserve(items.len());
+        }
         for (item_index, item) in items.iter().enumerate() {
             if let Some(fixed) = FIXED_WIDTHS[field_index] {
                 if item.len() != fixed {
-                    return None;
+                    break 'order_walk;
                 }
             }
             if field_index == 5 && item.is_empty() {
-                return None;
+                break 'order_walk;
             }
             if field_index == 2 && item.len() > MAX_LEDGER_OUTPUT_PREIMAGE_BYTES {
-                return None;
+                break 'order_walk;
             }
-            if item_index > 0 {
-                if field_index == 0 || field_index == 1 {
-                    if items[item_index - 1] > *item {
-                        return Some((field_index, item_index, false));
-                    }
-                } else if field_index == 7 {
+            if field_index == 7 {
+                let cur_hash = blake2b_224(&item[3..35]);
+                if item_index > 0 {
                     let prev = items[item_index - 1];
-                    let prev_hash = prev_signer_hash.unwrap_or_else(|| blake2b_224(&prev[3..35]));
-                    let cur_hash = blake2b_224(&item[3..35]);
+                    let prev_hash = vkey_hashes[item_index - 1];
                     let ord = prev_hash.cmp(&cur_hash).then_with(|| prev.cmp(item));
                     if ord != std::cmp::Ordering::Less {
-                        return Some((field_index, item_index, false));
+                        return CanonicalFieldCheckOutcome {
+                            fault: Some((field_index, item_index, false)),
+                            vkey_hashes,
+                        };
                     }
-                    prev_signer_hash = Some(cur_hash);
-                    continue;
                 }
-            } else if field_index == 7 {
-                prev_signer_hash = Some(blake2b_224(&item[3..35]));
+                vkey_hashes.push(cur_hash);
+            } else if item_index > 0 && (field_index == 0 || field_index == 1) {
+                if items[item_index - 1] > *item {
+                    return CanonicalFieldCheckOutcome {
+                        fault: Some((field_index, item_index, false)),
+                        vkey_hashes,
+                    };
+                }
             }
         }
     }
 
-    // Then check oversized output in field 2 (`oversizedOutputIndexInPreimage`).
-    if let Ok(outputs) = decode_field_preimage(fields[2]) {
+    // Always check oversized output in field 2 (`oversizedOutputIndexInPreimage`),
+    // even when the order walk broke early on a width or preimage-decode fault.
+    if let Ok(outputs) = &parsed_fields[2] {
         for (idx, output) in outputs.iter().enumerate() {
             if output.len() > MAX_LEDGER_OUTPUT_PREIMAGE_BYTES {
-                return Some((2, idx, true));
+                return CanonicalFieldCheckOutcome {
+                    fault: Some((2, idx, true)),
+                    vkey_hashes,
+                };
             }
         }
     }
-    None
+
+    CanonicalFieldCheckOutcome {
+        fault: None,
+        vkey_hashes,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -886,6 +962,7 @@ pub struct ScriptWitness {
 
 #[derive(Debug, Clone)]
 pub struct DecodedLedgerTx {
+    #[allow(dead_code)]
     pub source_kind: SourceKind,
     pub tx_id: [u8; 32],
     #[allow(dead_code)]
@@ -914,7 +991,11 @@ pub struct DecodedLedgerTx {
     pub held_output_fault: Option<ForcedOutputFault>,
 }
 
-pub fn decode_vkey_witness_item(item: &[u8], index: usize) -> Result<VKeyWitness, CborError> {
+pub fn decode_vkey_witness_item(
+    item: &[u8],
+    index: usize,
+    precomputed_key_hash: Option<[u8; 28]>,
+) -> Result<VKeyWitness, CborError> {
     if item.len() != 101
         || item[0] != 0x82
         || item[1] != 0x58
@@ -928,7 +1009,7 @@ pub fn decode_vkey_witness_item(item: &[u8], index: usize) -> Result<VKeyWitness
     vkey.copy_from_slice(&item[3..35]);
     let mut signature = [0u8; 64];
     signature.copy_from_slice(&item[37..101]);
-    let key_hash = blake2b_224(&vkey);
+    let key_hash = precomputed_key_hash.unwrap_or_else(|| blake2b_224(&vkey));
     Ok(VKeyWitness {
         index,
         key_hash,

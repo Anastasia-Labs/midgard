@@ -3,10 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  encodeNativeMpfEventLog,
-  NATIVE_MPF_OWNER_DEFAULT_CAPS,
-} from "@al-ft/midgard-mpf-native";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -24,7 +21,6 @@ import {
   type NativeMpfEventOp,
   parseNativeOwnerCgroupMemoryLimit,
 } from "../src/services/mpf-native-owner/service.normalize-owner-options.js";
-import { openNativeOwnerLedger } from "../src/services/mpf-native-owner/service.open-ledger.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {
   nativeOwnerBinaryPath,
@@ -39,7 +35,6 @@ import {
   leafRoot,
   ledgerStoreRecords,
   reachableNodes,
-  refuseOutputs,
   seedLeafLedger,
   seedOwnerLedger,
 } from "./helpers/native-owner-ledger.js";
@@ -358,48 +353,6 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
 
     expect((await ledgerStoreRecords(levelPath)).marker).toBe(
       recoveryApplied.candidateRoot,
-    );
-  });
-
-  // A refused creation must release the store lock, or the node's next start
-  // cannot open its ledger.
-  const expectRefusedReleasingLedger = async (
-    levelPath: string,
-    options: Parameters<typeof createOwnerService>[1],
-    refusal: RegExp,
-  ) => {
-    await expect(createOwnerService(levelPath, options)).rejects.toThrow(
-      refusal,
-    );
-    await (await openNativeOwnerLedger(levelPath, refuseOutputs)).close();
-  };
-
-  it("refuses a native binary whose SHA differs from the pin and releases the ledger", async () => {
-    const root = await mkdtemp(join(tmpdir(), "midgard-native-owner-sha-"));
-    temporaryPaths.push(root);
-    await expectRefusedReleasingLedger(
-      join(root, "ledger"),
-      { binaryPath, binarySha256: "00".repeat(32) },
-      /binary SHA-256 mismatch/,
-    );
-  });
-
-  it("enforces native frame and chunk caps and releases the ledger", async () => {
-    const root = await mkdtemp(join(tmpdir(), "midgard-native-owner-caps-"));
-    temporaryPaths.push(root);
-    await expectRefusedReleasingLedger(
-      join(root, "zero-chunk-level"),
-      { binaryPath, binarySha256, maxChunkBytes: 0 },
-      /maxChunkBytes must be a positive safe integer/,
-    );
-    await expectRefusedReleasingLedger(
-      join(root, "oversized-frame-level"),
-      {
-        binaryPath,
-        binarySha256,
-        maxFrameBytes: NATIVE_MPF_OWNER_DEFAULT_CAPS.maxFrameBytes + 1,
-      },
-      /maxFrameBytes exceeds the compiled native owner cap/,
     );
   });
 

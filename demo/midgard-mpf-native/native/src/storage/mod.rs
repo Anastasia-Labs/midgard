@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Instant,
 };
 
@@ -62,6 +65,7 @@ pub struct StoreStats {
     pub retained_root_count: u64,
     pub disk_space_bytes: u64,
     pub node_count: u64,
+    pub utxo_count: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +97,7 @@ pub struct KvStore {
     pub(crate) next_epoch: u64,
     pub(crate) tip_epoch: u64,
     pub(crate) min_retained_epoch: u64,
+    pub(crate) has_utxos: AtomicBool,
 }
 
 fn fjall_err(context: &str, error: impl std::fmt::Display) -> String {
@@ -247,6 +252,7 @@ impl KvStore {
         let next_epoch = read_u64_meta(&meta, META_NEXT_EPOCH, 1)?;
         let tip_epoch = read_u64_meta(&meta, META_TIP_EPOCH, 0)?;
         let min_retained_epoch = read_u64_meta(&meta, META_MIN_RETAINED_EPOCH, 0)?;
+        let has_utxos = utxos.iter().next().is_some();
 
         Ok(Self {
             path,
@@ -263,6 +269,7 @@ impl KvStore {
             next_epoch,
             tip_epoch,
             min_retained_epoch,
+            has_utxos: AtomicBool::new(has_utxos),
         })
     }
 
@@ -342,24 +349,17 @@ impl KvStore {
     }
 
     pub fn get_utxos(&self, keys: &[Vec<u8>]) -> Result<Vec<Option<Vec<u8>>>, String> {
+        let read_one = |k: &Vec<u8>| -> Result<Option<Vec<u8>>, String> {
+            let Some(raw) = self.utxos.get(k).map_err(|e| fjall_err("utxo get", e))? else {
+                return Ok(None);
+            };
+            let (_, val) = decode_stored_utxo(raw.as_ref())?;
+            Ok(Some(val.to_vec()))
+        };
         if keys.len() < 64 {
-            keys.iter()
-                .map(|k| {
-                    self.utxos
-                        .get(k)
-                        .map(|opt| opt.map(|v| v.as_ref().to_vec()))
-                        .map_err(|e| fjall_err("utxo get", e))
-                })
-                .collect()
+            keys.iter().map(read_one).collect()
         } else {
-            keys.par_iter()
-                .map(|k| {
-                    self.utxos
-                        .get(k)
-                        .map(|opt| opt.map(|v| v.as_ref().to_vec()))
-                        .map_err(|e| fjall_err("utxo get", e))
-                })
-                .collect()
+            keys.par_iter().map(read_one).collect()
         }
     }
 
@@ -367,11 +367,14 @@ impl KvStore {
         if entries.is_empty() {
             return Ok(());
         }
+        let epoch = self.next_epoch;
         let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
         for (k, v) in entries {
-            batch.insert(&self.utxos, k.as_slice(), v.as_slice());
+            batch.insert(&self.utxos, k.as_slice(), encode_stored_utxo(epoch, v));
         }
-        batch.commit().map_err(|e| fjall_err("utxo put", e))
+        batch.commit().map_err(|e| fjall_err("utxo put", e))?;
+        self.has_utxos.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     pub fn delete_utxos(&self, keys: &[Vec<u8>]) -> Result<(), String> {
@@ -549,15 +552,68 @@ impl KvStore {
             Vec::new()
         };
 
+        // When UTxO payloads are managed inside `self.utxos`, advance the
+        // epoch header on any surviving UTxO whose leaf was rewritten at `epoch`
+        // (e.g. sibling prefix split/collapse or resurrection), so deleting the
+        // retired leaf hash never reclaims a still-live UTxO payload.
+        let utxo_epoch_bumps: Vec<(fjall::UserKey, fjall::UserValue)> =
+            if self.has_utxos.load(Ordering::Relaxed) {
+                let check_leaf =
+                    |node: &Node| -> Result<Option<(fjall::UserKey, fjall::UserValue)>, String> {
+                        let Node::Leaf { key, .. } = node else {
+                            return Ok(None);
+                        };
+                        let Some(raw) = self
+                            .utxos
+                            .get(key.as_slice())
+                            .map_err(|e| fjall_err("promote utxo epoch read", e))?
+                        else {
+                            return Ok(None);
+                        };
+                        let (written_epoch, payload) = decode_stored_utxo(raw.as_ref())?;
+                        if written_epoch < epoch {
+                            Ok(Some((
+                                fjall::UserKey::from(key.as_slice()),
+                                fjall::UserValue::from(encode_stored_utxo(epoch, payload)),
+                            )))
+                        } else {
+                            Ok(None)
+                        }
+                    };
+                if new_nodes.len() >= 128 {
+                    new_nodes
+                        .par_iter()
+                        .map(check_leaf)
+                        .collect::<Result<Vec<_>, String>>()?
+                        .into_iter()
+                        .flatten()
+                        .collect()
+                } else {
+                    new_nodes
+                        .iter()
+                        .map(check_leaf)
+                        .collect::<Result<Vec<_>, String>>()?
+                        .into_iter()
+                        .flatten()
+                        .collect()
+                }
+            } else {
+                Vec::new()
+            };
+
         let batch_cap = encoded.len()
             + created_chunks.len()
             + retired_chunks.len()
             + existing_side_keys.len()
+            + utxo_epoch_bumps.len()
             + 8;
         let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), batch_cap)
             .durability(Some(PersistMode::SyncData));
         for (_, key, val) in encoded {
             batch.insert(&self.nodes, key, val);
+        }
+        for (key, val) in utxo_epoch_bumps {
+            batch.insert(&self.utxos, key, val);
         }
         for (key, val) in created_chunks {
             batch.insert(&self.created_by_epoch, key, val);
@@ -677,8 +733,34 @@ impl KvStore {
         for (hash, bytes) in &encoded {
             batch.insert(&self.nodes, hash.as_slice(), bytes.as_slice());
         }
+        if self.has_utxos.load(Ordering::Relaxed) && !to_write.is_empty() {
+            let supplied_utxo_keys: HashSet<&[u8]> =
+                utxos.iter().map(|(k, _)| k.as_slice()).collect();
+            for node in &to_write {
+                let Node::Leaf { key, .. } = node else {
+                    continue;
+                };
+                if supplied_utxo_keys.contains(key.as_slice()) {
+                    continue;
+                }
+                if let Some(raw) = self
+                    .utxos
+                    .get(key.as_slice())
+                    .map_err(|e| fjall_err("adopt utxo epoch read", e))?
+                {
+                    let (written_epoch, payload) = decode_stored_utxo(raw.as_ref())?;
+                    if written_epoch < epoch {
+                        batch.insert(
+                            &self.utxos,
+                            key.as_slice(),
+                            encode_stored_utxo(epoch, payload),
+                        );
+                    }
+                }
+            }
+        }
         for (k, v) in utxos {
-            batch.insert(&self.utxos, k.as_slice(), v.as_slice());
+            batch.insert(&self.utxos, k.as_slice(), encode_stored_utxo(epoch, v));
         }
 
         let mut new_tip_epoch = self.tip_epoch;
@@ -731,6 +813,9 @@ impl KvStore {
         }
 
         batch.commit().map_err(|e| fjall_err("adopt_root", e))?;
+        if !utxos.is_empty() {
+            self.has_utxos.store(true, Ordering::Relaxed);
+        }
         if move_marker {
             self.durable_root = Some(root);
             self.tip_epoch = new_tip_epoch;
@@ -744,6 +829,7 @@ impl KvStore {
     pub fn stats(&self) -> Result<StoreStats, String> {
         let retained_root_count = self.roots.len().map_err(|e| fjall_err("roots len", e))? as u64;
         let node_count = self.nodes.len().map_err(|e| fjall_err("nodes len", e))? as u64;
+        let utxo_count = self.utxos.len().map_err(|e| fjall_err("utxos len", e))? as u64;
         let disk_space_bytes = self
             .db
             .disk_space()
@@ -756,6 +842,7 @@ impl KvStore {
             retained_root_count,
             disk_space_bytes,
             node_count,
+            utxo_count,
         })
     }
 

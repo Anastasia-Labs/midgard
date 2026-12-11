@@ -578,7 +578,7 @@ pub(super) fn handle_rpc_frame(
                         );
                     }
                     let stats = owner.store_stats()?;
-                    let mut out = Vec::with_capacity(1 + 32 + 6 * 8);
+                    let mut out = Vec::with_capacity(1 + 32 + 7 * 8);
                     match stats.durable_root {
                         Some(root) => {
                             out.push(1);
@@ -596,6 +596,7 @@ pub(super) fn handle_rpc_frame(
                         stats.retained_root_count,
                         stats.disk_space_bytes,
                         stats.node_count,
+                        stats.utxo_count,
                     ] {
                         out.extend_from_slice(&value.to_le_bytes());
                     }

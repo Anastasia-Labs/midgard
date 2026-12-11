@@ -1,18 +1,6 @@
-import { toBufferView } from "./codec.js";
+import { readSafeU64, toBufferView } from "./codec.js";
 import { assertNativeMpfHashHex, HASH_BYTES } from "./protocol.js";
 import type { NodeHash } from "./types.js";
-
-const readSafeU64 = (
-  payload: Buffer,
-  offset: number,
-  field: string,
-): number => {
-  const value = payload.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(`Native MPF ${field} exceeds safe integer`);
-  }
-  return Number(value);
-};
 
 const toKeyBuffer = (key: Uint8Array | string): Buffer =>
   typeof key === "string" ? Buffer.from(key, "utf8") : toBufferView(key);
@@ -25,6 +13,7 @@ export type NativeKvStoreStats = {
   readonly retainedRootCount: number;
   readonly diskSpaceBytes: number;
   readonly nodeCount: number;
+  readonly utxoCount: number;
 };
 
 export const encodeUtxoGetMany = (keys: readonly Uint8Array[]): Buffer => {
@@ -213,7 +202,7 @@ export const decodeMetaStoreStats = (
   response: Uint8Array,
 ): NativeKvStoreStats => {
   const payload = toBufferView(response);
-  if (payload.byteLength !== 1 + HASH_BYTES + 6 * 8) {
+  if (payload.byteLength !== 1 + HASH_BYTES + 7 * 8) {
     throw new Error("Native MPF MetaResult StoreStats length invalid");
   }
   const hasRoot = payload[0] !== 0;
@@ -228,5 +217,6 @@ export const decodeMetaStoreStats = (
     retainedRootCount: readSafeU64(payload, 57, "stats retainedRootCount"),
     diskSpaceBytes: readSafeU64(payload, 65, "stats diskSpaceBytes"),
     nodeCount: readSafeU64(payload, 73, "stats nodeCount"),
+    utxoCount: readSafeU64(payload, 81, "stats utxoCount"),
   };
 };

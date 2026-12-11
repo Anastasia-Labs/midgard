@@ -10,7 +10,6 @@ export type LedgerRetention = Awaited<ReturnType<LedgerStore["retain"]>>;
 
 export const createOwnerLedgerLock = () => {
   let tail: Promise<unknown> = Promise.resolve();
-  let lastRetain: Promise<unknown> = Promise.resolve();
   const run = <T>(task: () => Promise<T>): Promise<T> => {
     const result = tail.then(task, task);
     tail = result.catch(() => undefined);
@@ -18,13 +17,7 @@ export const createOwnerLedgerLock = () => {
   };
   return {
     run,
-    retain: (
-      task: () => Promise<LedgerRetention>,
-    ): Promise<LedgerRetention> => {
-      const retaining = run(task);
-      lastRetain = retaining.catch(() => undefined);
-      return retaining;
-    },
-    deleted: (): Promise<unknown> => lastRetain,
+    retain: (task: () => Promise<LedgerRetention>): Promise<LedgerRetention> =>
+      run(task),
   };
 };

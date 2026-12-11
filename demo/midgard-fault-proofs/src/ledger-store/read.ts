@@ -52,17 +52,19 @@ export const ledgerProof = async (
   ledger: Ledger,
   key: Buffer,
 ): Promise<SDK.Proof> => {
-  if (
-    ledger instanceof LedgerValue &&
-    ledger.overlay === undefined &&
-    ledger.source.proveWitness !== undefined
-  ) {
-    const native = await ledger.source.proveWitness(
-      ledger.root,
-      Buffer.from(key),
-      "auto",
-    );
-    if (native !== undefined) return sdkProofFromCbor(native);
+  if (ledger instanceof LedgerValue) {
+    await ledger.beforeAccess();
+    if (
+      ledger.overlay === undefined &&
+      ledger.source.proveWitness !== undefined
+    ) {
+      const native = await ledger.source.proveWitness(
+        ledger.root,
+        Buffer.from(key),
+        "auto",
+      );
+      if (native !== undefined) return sdkProofFromCbor(native);
+    }
   }
   const trie = await ledgerTrie(ledger);
   const absent = (await trie.get(Buffer.from(key))) === undefined;

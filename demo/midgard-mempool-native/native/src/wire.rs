@@ -20,7 +20,8 @@ pub const RECORD_TYPE_WATERMARK: u8 = 2;
 pub const RECORD_TYPE_EVICT: u8 = 3;
 
 pub const MAX_RECORD_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
-pub const MAX_BATCH_TXS: usize = 100_000;
+pub const MAX_BATCH_TXS: usize = 250_000;
+pub const MAX_RECONCILE_IO_ITEMS: usize = 1_000_000;
 pub const MAX_IO_ITEMS_PER_TX: usize = 65_536;
 
 pub const BATCH_FLAG_ALL_OR_NOTHING: u8 = 1 << 0;
@@ -84,34 +85,6 @@ pub fn decode_segment_header(bytes: &[u8]) -> Result<SegmentHeader, EngineError>
     })
 }
 
-pub fn encode_append_tx_frame_into(out: &mut Vec<u8>, rec: &WalAppendTx) {
-    let start = out.len();
-    out.resize(start + WAL_FRAME_HEADER_BYTES, 0);
-
-    out.extend_from_slice(&rec.accept_seq.to_le_bytes());
-    out.push(rec.submit_source);
-    out.extend_from_slice(&rec.fee.to_le_bytes());
-    out.extend_from_slice(&rec.ex_units_mem.to_le_bytes());
-    out.extend_from_slice(&rec.ex_units_steps.to_le_bytes());
-    out.extend_from_slice(&rec.tx_id);
-    out.extend_from_slice(&(rec.tx_cbor.len() as u32).to_le_bytes());
-    out.extend_from_slice(&rec.tx_cbor);
-    out.extend_from_slice(&(rec.spent_outrefs.len() as u32).to_le_bytes());
-    for outref in &rec.spent_outrefs {
-        out.extend_from_slice(&(outref.len() as u32).to_le_bytes());
-        out.extend_from_slice(outref);
-    }
-    out.extend_from_slice(&(rec.produced_outputs.len() as u32).to_le_bytes());
-    for (outref, output) in &rec.produced_outputs {
-        out.extend_from_slice(&(outref.len() as u32).to_le_bytes());
-        out.extend_from_slice(outref);
-        out.extend_from_slice(&(output.len() as u32).to_le_bytes());
-        out.extend_from_slice(output);
-    }
-
-    finalize_frame_header(out, start, RECORD_TYPE_APPEND_TX);
-}
-
 pub fn encode_append_tx_from_input_into(out: &mut Vec<u8>, accept_seq: u64, tx: &TxInput) {
     let start = out.len();
     out.resize(start + WAL_FRAME_HEADER_BYTES, 0);
@@ -160,6 +133,24 @@ pub fn encode_evict_frame_into(out: &mut Vec<u8>, accept_seqs: &[u64]) {
         out.extend_from_slice(&seq.to_le_bytes());
     }
     finalize_frame_header(out, start, RECORD_TYPE_EVICT);
+}
+
+/// Encodes `accept_seqs` into one or more `RECORD_TYPE_EVICT` frames, each
+/// strictly bounded to `<= MAX_BATCH_TXS` entries so recovery can never fail on
+/// oversized eviction records. Returns `(offset_in_buf, frame_len, max_seq)` per frame.
+pub fn encode_evict_frames_chunked_into(
+    out: &mut Vec<u8>,
+    accept_seqs: &[u64],
+) -> Vec<(usize, usize, u64)> {
+    let mut spans = Vec::with_capacity(accept_seqs.len().div_ceil(MAX_BATCH_TXS));
+    for chunk in accept_seqs.chunks(MAX_BATCH_TXS) {
+        let offset = out.len();
+        encode_evict_frame_into(out, chunk);
+        let frame_len = out.len() - offset;
+        let max_seq = chunk.iter().copied().max().unwrap_or(0);
+        spans.push((offset, frame_len, max_seq));
+    }
+    spans
 }
 
 fn finalize_frame_header(buf: &mut [u8], start: usize, record_type: u8) {
@@ -408,7 +399,7 @@ pub fn decode_foreign_reconcile(bytes: &[u8]) -> Result<ForeignReconcilePayload,
     }
 
     let conflict_count = r.read_u32()? as usize;
-    if conflict_count > MAX_BATCH_TXS * 4 {
+    if conflict_count > MAX_RECONCILE_IO_ITEMS {
         return Err(EngineError::InvalidArgument(
             "conflict_spent_count exceeds cap".into(),
         ));
@@ -419,7 +410,7 @@ pub fn decode_foreign_reconcile(bytes: &[u8]) -> Result<ForeignReconcilePayload,
     }
 
     let produced_count = r.read_u32()? as usize;
-    if produced_count > MAX_BATCH_TXS * 4 {
+    if produced_count > MAX_RECONCILE_IO_ITEMS {
         return Err(EngineError::InvalidArgument(
             "produced_base_count exceeds cap".into(),
         ));

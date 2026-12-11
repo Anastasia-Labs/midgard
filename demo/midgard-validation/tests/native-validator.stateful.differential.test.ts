@@ -6,32 +6,22 @@
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardTxOutput,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
-import {
-  decodeMidgardForcedTxFullFromCanonicalCbor,
-  encodeMidgardForcedTxCanonical,
-} from "@al-ft/midgard-core/codec/forced";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
-import {
-  honestVkeyWitness,
-  TEST_SIGNER_SEED,
-} from "./ed25519-ledger-vectors.js";
 import {
   ctxAssertExactCborProgram,
   ctxMidgardV1Script,
   ctxV3Script,
   failingV3Script,
+  makeForcedWithBadSecondOutput,
   nonUnitV3Script,
   runDiffStateful,
 } from "./native-validator.differential.support.js";
 import {
-  encodeByteList,
   FUNDED_OUTPUT_LOVELACE,
   hashScriptWitness,
   makeMintPreimageCbor,
@@ -337,39 +327,13 @@ describe("native Rust V1 Phase-B stateful batch differential parity", () => {
       [uForced!, makeOutput(FUNDED_OUTPUT_LOVELACE)],
     ];
 
-    const baseForced = makeNativeTx({
-      spendInputs: [uForced!],
-      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
-    });
-    const baseFull = decodeMidgardNativeTxFullFromCanonicalCbor(
-      baseForced.txCbor,
+    const forcedBadOut = makeForcedWithBadSecondOutput(
+      makeNativeTx({
+        spendInputs: [uForced!],
+        outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      }),
+      FUNDED_OUTPUT_LOVELACE,
     );
-    const badOutBody = {
-      ...baseFull.body,
-      outputsPreimageCbor: encodeByteList([
-        makeOutput(FUNDED_OUTPUT_LOVELACE),
-        Buffer.from([0xa0]),
-      ]),
-    };
-    const forcedBadOutTxId = computeMidgardNativeTxId(
-      decodeMidgardForcedTxFullFromCanonicalCbor(
-        encodeMidgardForcedTxCanonical({
-          version: baseFull.version,
-          body: badOutBody,
-          witnessSet: baseFull.witnessSet,
-        }),
-      ),
-    );
-    const forcedBadOutCbor = encodeMidgardForcedTxCanonical({
-      version: baseFull.version,
-      body: badOutBody,
-      witnessSet: {
-        ...baseFull.witnessSet,
-        addrTxWitsPreimageCbor: encodeByteList([
-          honestVkeyWitness(TEST_SIGNER_SEED)(forcedBadOutTxId),
-        ]),
-      },
-    });
 
     const { natSync } = await runDiffStateful({
       label: "phase-b-rejections",
@@ -429,8 +393,8 @@ describe("native Rust V1 Phase-B stateful batch differential parity", () => {
           ]),
         }),
         {
-          txId: forcedBadOutTxId,
-          txCbor: forcedBadOutCbor,
+          txId: forcedBadOut.txId,
+          txCbor: forcedBadOut.txCbor,
           sourceKind: "forced",
         },
       ],

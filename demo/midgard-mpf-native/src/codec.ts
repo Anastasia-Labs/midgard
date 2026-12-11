@@ -22,6 +22,18 @@ export const toBufferView = (value: Uint8Array): Buffer =>
     ? value
     : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
 
+export const readSafeU64 = (
+  payload: Buffer,
+  offset: number,
+  field: string,
+): number => {
+  const value = payload.readBigUInt64LE(offset);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`Native MPF ${field} exceeds safe integer`);
+  }
+  return Number(value);
+};
+
 const assertDigest = (value: Uint8Array): Buffer => {
   const digest = toBufferView(value);
   if (digest.byteLength !== DIGEST_BYTES) {

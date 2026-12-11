@@ -25,6 +25,7 @@ export type NativeStatelessItemResult =
       readonly ok: true;
       readonly txId: Buffer;
       readonly fee: bigint;
+      readonly validityIntervalEnd?: bigint;
       readonly requiresLocalScriptDiscovery: boolean;
       readonly hasHeldOutputFault: boolean;
       readonly spendInputCount: number;
@@ -37,6 +38,15 @@ export type NativeStatelessItemResult =
       readonly ok: false;
       readonly rejection: RejectedTx;
     };
+
+export type NativeExtractedOutRefs =
+  | {
+      readonly ok: true;
+      readonly spendOutRefs: readonly Buffer[];
+      readonly referenceOutRefs: readonly Buffer[];
+      readonly outputCount: number;
+    }
+  | { readonly ok: false };
 
 export type NativeStatefulAccepted = {
   readonly inputIndex: number;

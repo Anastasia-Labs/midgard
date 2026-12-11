@@ -64,6 +64,8 @@ export type NativeValidationAddon = {
     message: Uint8Array,
     signature: Uint8Array,
   ) => boolean;
+  readonly extractBatchOutRefs: (packedTxs: Uint8Array) => Buffer;
+  readonly extractBatchOutRefsAsync: (packedTxs: Uint8Array) => Promise<Buffer>;
   readonly checkBatchStateless: (
     packedTxs: Uint8Array,
     params: {
@@ -165,6 +167,8 @@ type NativeUplcAddon = {
   readonly uplc_build_info?: unknown;
   readonly nativeValidationInfo?: unknown;
   readonly verifyEd25519Native?: unknown;
+  readonly extractBatchOutRefs?: unknown;
+  readonly extractBatchOutRefsAsync?: unknown;
   readonly checkBatchStateless?: unknown;
   readonly checkBatchStatelessAsync?: unknown;
   readonly validateBatchStateful?: unknown;
@@ -248,6 +252,8 @@ const verifyAddon = (
   const hasBatchValidator =
     typeof addon.nativeValidationInfo === "function" &&
     typeof addon.verifyEd25519Native === "function" &&
+    typeof addon.extractBatchOutRefs === "function" &&
+    typeof addon.extractBatchOutRefsAsync === "function" &&
     typeof addon.checkBatchStateless === "function" &&
     typeof addon.checkBatchStatelessAsync === "function" &&
     typeof addon.validateBatchStateful === "function" &&

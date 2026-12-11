@@ -70,6 +70,23 @@ export {
   type RewindToRootResult,
 } from "./kv-payloads.js";
 export {
+  rpcAdoptRoot,
+  rpcDeleteUtxos,
+  rpcGetMeta,
+  rpcGetUtxos,
+  rpcHasRoot,
+  rpcListRetainedRoots,
+  rpcPromoteEpoch,
+  rpcProveWitness,
+  rpcPruneBeforeEpoch,
+  rpcPutUtxos,
+  rpcReadNodes,
+  rpcRetainRoots,
+  rpcRewindToRoot,
+  rpcSetMeta,
+  rpcStoreStats,
+} from "./kv-rpc.js";
+export {
   NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES,
   type NativeOwnerCgroupMemoryBudget,
   parseNativeOwnerCgroupMemoryLimit,

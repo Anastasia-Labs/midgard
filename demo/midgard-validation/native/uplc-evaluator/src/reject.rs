@@ -142,6 +142,7 @@ pub enum RejectSubject {
         purpose_kind: u64,
         purpose_index: u64,
     },
+    #[allow(dead_code)]
     RedeemerMalformed {
         index: u64,
     },

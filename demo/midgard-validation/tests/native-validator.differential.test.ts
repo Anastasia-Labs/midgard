@@ -15,11 +15,16 @@ import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import {
+  MIDGARD_CONSENSUS_LIMITS,
+  MIDGARD_CONSENSUS_PROFILE,
+} from "@al-ft/midgard-core/consensus-profile";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   checkBatchStatelessAsync,
+  extractBatchOutRefs,
+  extractBatchOutRefsAsync,
   hasNativeBatchValidator,
   nativeValidationInfo,
   verifyEd25519Native,
@@ -37,11 +42,13 @@ import {
   assertPhaseAParity,
   type DifferentialPhaseACase,
   makeForcedFromNormal,
+  makeForcedWithBadSecondOutput,
   unitV3Script,
 } from "./native-validator.differential.support.js";
 import {
   encodeByteList,
   encodeRecomputedNativeTx,
+  makeMinAdaFundedExactSizeOutputItem,
   makeMintPreimageCbor,
   makeNativeTx,
   makeOutput,
@@ -204,30 +211,21 @@ describe("native Rust V1 Phase-A stateless differential parity", () => {
       ]),
     });
     const overExForced = makeForcedFromNormal(overExNormal);
-    const forcedBadOutBody = {
-      ...basicFull.body,
-      outputsPreimageCbor: encodeByteList([
-        makeOutput(1_500_000n),
-        Buffer.from([0xa0]),
-      ]),
-    };
-    const forcedBadOutTxId = computeMidgardNativeTxId(
-      decodeMidgardForcedTxFullFromCanonicalCbor(
-        encodeMidgardForcedTxCanonical({
-          version: basicFull.version,
-          body: forcedBadOutBody,
-          witnessSet: basicFull.witnessSet,
-        }),
-      ),
+    const forcedBadOut = makeForcedWithBadSecondOutput(basic, 1_500_000n);
+    const oversizedOutputItem = makeMinAdaFundedExactSizeOutputItem(
+      MIDGARD_CONSENSUS_LIMITS.maxLedgerOutputPreimageBytes + 1,
     );
-    const forcedBadOutCbor = encodeMidgardForcedTxCanonical({
-      version: basicFull.version,
-      body: forcedBadOutBody,
-      witnessSet: {
-        ...basicFull.witnessSet,
-        addrTxWitsPreimageCbor: encodeByteList([
-          honestVkeyWitness(TEST_SIGNER_SEED)(forcedBadOutTxId),
-        ]),
+    const oversizedNormal = makeNativeTx({
+      spendInputs: [outRefFromByte(0x21)],
+      outputs: [makeOutput(1_500_000n), oversizedOutputItem],
+    });
+    const oversizedForced = makeForcedFromNormal(oversizedNormal);
+    const oversizedWithField0WidthFault = encodeRecomputedNativeTx({
+      ...decodeMidgardNativeTxFullFromCanonicalCbor(oversizedNormal.txCbor),
+      body: {
+        ...decodeMidgardNativeTxFullFromCanonicalCbor(oversizedNormal.txCbor)
+          .body,
+        spendInputsPreimageCbor: encodeByteList([Buffer.from([0x01, 0x02])]),
       },
     });
     const badHeaderTx = encodeRecomputedNativeTx({
@@ -362,12 +360,13 @@ describe("native Rust V1 Phase-A stateless differential parity", () => {
       makeCase("observers untagged network", observersUntagged),
       makeCase("normal over ExUnits cap", overExNormal),
       makeCase("forced over ExUnits cap allowed", overExForced, "forced"),
-      {
-        name: "forced held bad output",
-        sourceKind: "forced",
-        expectedTxId: forcedBadOutTxId,
-        txCbor: forcedBadOutCbor,
-      },
+      makeCase("forced held bad output", forcedBadOut, "forced"),
+      makeCase("normal oversized output (>16384B)", oversizedNormal),
+      makeCase("forced oversized output (>16384B)", oversizedForced, "forced"),
+      makeCase(
+        "field-0 width fault + oversized output (>16384B)",
+        oversizedWithField0WidthFault,
+      ),
       {
         name: "malformed CBOR 0x80",
         expectedTxId: Buffer.alloc(32, 0xaa),
@@ -456,5 +455,31 @@ describe("native Rust V1 Phase-A stateless differential parity", () => {
     );
     expect(acceptedCount).toBe(2);
     expect(rejectedCount).toBe(2);
+  });
+
+  it("extractBatchOutRefs extracts spend/ref out-refs and outputCount without full Phase A", async () => {
+    const t0 = makeNativeTx({
+      spendInputs: [outRefFromByte(0x51), outRefFromByte(0x52)],
+      referenceInputs: [outRefFromByte(0x53)],
+      outputs: [makeOutput(1_500_000n), makeOutput(2_000_000n)],
+    });
+    const tForced = makeForcedFromNormal(t0);
+    const inputs = [
+      { sourceKind: "normal" as const, txCbor: t0.txCbor },
+      { sourceKind: "forced" as const, txCbor: tForced.txCbor },
+      { sourceKind: "normal" as const, txCbor: Buffer.from([0x80]) },
+    ];
+    const sync = extractBatchOutRefs(inputs);
+    const asyncRes = await extractBatchOutRefsAsync(inputs);
+    expect(asyncRes).toStrictEqual(sync);
+    expect(sync).toHaveLength(3);
+    expect(sync[0]).toEqual({
+      ok: true,
+      spendOutRefs: [outRefFromByte(0x51), outRefFromByte(0x52)],
+      referenceOutRefs: [outRefFromByte(0x53)],
+      outputCount: 2,
+    });
+    expect(sync[1]).toEqual(sync[0]);
+    expect(sync[2]).toEqual({ ok: false });
   });
 });

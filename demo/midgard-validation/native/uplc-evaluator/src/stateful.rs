@@ -25,10 +25,10 @@ use crate::stateless::{
 };
 use crate::tx_v1::{
     compute_script_integrity_hash, decode_midgard_tx_output, encode_outref_38, min_ada_lovelace,
-    CredentialKind, DecodedLedgerTx, DecodedOutput, LedgerRedeemer, SourceKind,
-    DEFAULT_COINS_PER_UTXO_BYTE, MAX_DISTINCT_ASSET_COUNT, MAX_TX_EXECUTION_CPU,
-    MAX_TX_EXECUTION_MEM, PLUTUS_V3_CANONICAL_COST_MODEL_VIEW, REDEEMER_TAG_MINT,
-    REDEEMER_TAG_RECEIVING, REDEEMER_TAG_REWARD, REDEEMER_TAG_SPEND,
+    CredentialKind, DecodedLedgerTx, DecodedOutput, LedgerRedeemer, DEFAULT_COINS_PER_UTXO_BYTE,
+    MAX_DISTINCT_ASSET_COUNT, MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
+    PLUTUS_V3_CANONICAL_COST_MODEL_VIEW, REDEEMER_TAG_MINT, REDEEMER_TAG_RECEIVING,
+    REDEEMER_TAG_REWARD, REDEEMER_TAG_SPEND,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -366,6 +366,13 @@ struct ScriptSourceRef<'a> {
     native_script: Option<&'a NativeScript>,
 }
 
+#[derive(Clone, Copy)]
+struct SchedItem {
+    is_spend: bool,
+    item_index: usize,
+    outref: [u8; 38],
+}
+
 /// Validates phases 8–11 + prepares phase 12 Plutus tasks + checks phase 13 ValueAndMint
 /// for one Phase-A-validated transaction against `lookup_utxo`.
 pub fn prepare_tx_stateful<'u, F, S>(
@@ -407,12 +414,6 @@ where
     }
 
     // 8b. Build exact input-resolution schedule: spend + ref merged & sorted by 38B outref.
-    #[derive(Clone, Copy)]
-    struct SchedItem {
-        is_spend: bool,
-        item_index: usize,
-        outref: [u8; 38],
-    }
     let mut schedule = Vec::with_capacity(tx.spend_inputs.len() + tx.reference_inputs.len());
     for (idx, &outref) in tx.spend_inputs.iter().enumerate() {
         schedule.push(SchedItem {
@@ -522,22 +523,8 @@ where
     }
 
     // --- Phase 9: ScriptSources ---
-    // 9a. For forced txs, check canonical redeemer Data (already enforced at decode, kept for defense).
-    if tx.source_kind == SourceKind::Forced {
-        for (idx, red) in tx.redeemers.iter().enumerate() {
-            if crate::cbor::validate_canonical_plutus_data(&red.data_cbor).is_err() {
-                return Err(Rejection::new(
-                    tx_id,
-                    RejectCode::InvalidFieldType,
-                    Some(format!("noncanonical redeemer Data at {idx}")),
-                    ConsensusPhase::ScriptSources,
-                    Some(RejectSubject::RedeemerMalformed { index: idx as u64 }),
-                ));
-            }
-        }
-    }
-
-    // 9b. Carried Plutus output scripts decode check (`validateCarriedPlutusOutputScripts`).
+    // Canonical redeemer Data is already enforced during Phase A decode.
+    // 9a. Carried Plutus output scripts decode check (`validateCarriedPlutusOutputScripts`).
     for (idx, output) in tx.outputs.iter().enumerate() {
         if let Some(script_ref) = &output.script_ref {
             if script_ref.language != ScriptLanguage::NativeCardano {
@@ -603,12 +590,8 @@ where
                 Some(RejectSubject::ScriptIntegrityHashMismatch),
             ));
         }
-        let vm_fault = check_value_and_mint(
-            tx,
-            &schedule.iter().map(|s| s.is_spend).collect::<Vec<_>>(),
-            &resolved_spent,
-            params.coins_per_utxo_byte,
-        );
+        let vm_fault =
+            check_value_and_mint(tx, &schedule, &resolved_spent, params.coins_per_utxo_byte);
         return Ok(PreparedTxStateful {
             plutus_tasks: Vec::new(),
             value_and_mint_fault: vm_fault,
@@ -1048,13 +1031,7 @@ where
     }
 
     // --- Phase 13: ValueAndMint ---
-    let sched_spends: Vec<bool> = schedule.iter().map(|s| s.is_spend).collect();
-    let vm_fault = check_value_and_mint(
-        tx,
-        &sched_spends,
-        &resolved_spent,
-        params.coins_per_utxo_byte,
-    );
+    let vm_fault = check_value_and_mint(tx, &schedule, &resolved_spent, params.coins_per_utxo_byte);
 
     Ok(PreparedTxStateful {
         plutus_tasks,
@@ -1065,7 +1042,7 @@ where
 /// Exact Rust port of `checkValueAndMint` in `demo/midgard-validation/src/phase-b/value-and-mint.ts`.
 fn check_value_and_mint(
     tx: &DecodedLedgerTx,
-    schedule_is_spend: &[bool],
+    schedule: &[SchedItem],
     resolved_spent: &[([u8; 38], Arc<DecodedOutput>)],
     coins_per_utxo_byte: u64,
 ) -> Option<Rejection> {
@@ -1075,8 +1052,8 @@ fn check_value_and_mint(
 
     // 1. Stage 2: Input fold in input-resolution schedule order.
     let mut spend_cursor = 0usize;
-    for (sched_idx, &is_spend) in schedule_is_spend.iter().enumerate() {
-        if !is_spend {
+    for (sched_idx, item) in schedule.iter().enumerate() {
+        if !item.is_spend {
             continue;
         }
         let val = &resolved_spent[spend_cursor].1.value;

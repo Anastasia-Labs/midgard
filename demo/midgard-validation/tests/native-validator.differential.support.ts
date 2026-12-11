@@ -45,8 +45,14 @@ import {
   UPLCVar,
 } from "../src/uplc-term.js";
 import {
+  honestVkeyWitness,
+  TEST_SIGNER_SEED,
+} from "./ed25519-ledger-vectors.js";
+import {
+  encodeByteList,
   ledgerEntry,
   type makeNativeTx,
+  makeOutput,
   makeQueued,
   plutusV3ScriptWitness,
 } from "./validation-fixtures.js";
@@ -150,6 +156,40 @@ export const makeForcedFromNormal = (
   return { txId: computeMidgardNativeTxId(forced), txCbor: forcedCbor };
 };
 
+export const makeForcedWithBadSecondOutput = (
+  normalFixture: ReturnType<typeof makeNativeTx>,
+  firstOutputLovelace: bigint,
+): { readonly txId: Buffer; readonly txCbor: Buffer } => {
+  const full = decodeMidgardNativeTxFullFromCanonicalCbor(normalFixture.txCbor);
+  const badOutBody = {
+    ...full.body,
+    outputsPreimageCbor: encodeByteList([
+      makeOutput(firstOutputLovelace),
+      Buffer.from([0xa0]),
+    ]),
+  };
+  const txId = computeMidgardNativeTxId(
+    decodeMidgardForcedTxFullFromCanonicalCbor(
+      encodeMidgardForcedTxCanonical({
+        version: full.version,
+        body: badOutBody,
+        witnessSet: full.witnessSet,
+      }),
+    ),
+  );
+  const txCbor = encodeMidgardForcedTxCanonical({
+    version: full.version,
+    body: badOutBody,
+    witnessSet: {
+      ...full.witnessSet,
+      addrTxWitsPreimageCbor: encodeByteList([
+        honestVkeyWitness(TEST_SIGNER_SEED)(txId),
+      ]),
+    },
+  });
+  return { txId, txCbor };
+};
+
 export type DifferentialPhaseACase = {
   readonly name: string;
   readonly sourceKind?: "normal" | "forced";
@@ -211,6 +251,9 @@ export const assertPhaseAParity = (
         tsOutcome.ledgerTx.txId.toString("hex"),
       );
       expect(nat.fee, `${c.name}: fee`).toBe(tsOutcome.ledgerTx.fee);
+      expect(nat.validityIntervalEnd, `${c.name}: validityIntervalEnd`).toBe(
+        tsOutcome.ledgerTx.validityIntervalEnd,
+      );
       expect(nat.requiresLocalScriptDiscovery, `${c.name}: discovery`).toBe(
         tsOutcome.derived.requiresLocalScriptDiscovery,
       );

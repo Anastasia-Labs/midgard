@@ -4,6 +4,7 @@ import type {
   NativeBlockEventVerdict,
   NativeBlockReplayResult,
   NativeBlockStepDelta,
+  NativeExtractedOutRefs,
   NativeScriptExUnits,
   NativeStatefulAccepted,
   NativeStatefulBatchResult,
@@ -269,6 +270,34 @@ class WireReader {
   }
 }
 
+export const unpackExtractedOutRefs = (
+  buf: Buffer,
+): NativeExtractedOutRefs[] => {
+  const r = new WireReader(buf);
+  const count = r.u32();
+  const out = new Array<NativeExtractedOutRefs>(count);
+  for (let i = 0; i < count; i += 1) {
+    const status = r.u8();
+    if (status === 0) {
+      const spendCount = r.u32();
+      const refCount = r.u32();
+      const outputCount = r.u32();
+      const spendOutRefs = new Array<Buffer>(spendCount);
+      for (let j = 0; j < spendCount; j += 1) {
+        spendOutRefs[j] = r.bytes(38);
+      }
+      const referenceOutRefs = new Array<Buffer>(refCount);
+      for (let j = 0; j < refCount; j += 1) {
+        referenceOutRefs[j] = r.bytes(38);
+      }
+      out[i] = { ok: true, spendOutRefs, referenceOutRefs, outputCount };
+    } else {
+      out[i] = { ok: false };
+    }
+  }
+  return out;
+};
+
 export const unpackStatelessResults = (
   buf: Buffer,
   includeOutrefs: boolean,
@@ -282,6 +311,7 @@ export const unpackStatelessResults = (
     if (status === 0) {
       const fee = r.u64();
       const flags = r.u8();
+      const validityIntervalEnd = (flags & 4) !== 0 ? r.u64() : undefined;
       const spendInputCount = r.u32();
       const referenceInputCount = r.u32();
       const outputCount = r.u32();
@@ -301,6 +331,7 @@ export const unpackStatelessResults = (
         ok: true,
         txId,
         fee,
+        ...(validityIntervalEnd !== undefined ? { validityIntervalEnd } : {}),
         requiresLocalScriptDiscovery: (flags & 1) !== 0,
         hasHeldOutputFault: (flags & 2) !== 0,
         spendInputCount,

@@ -10,41 +10,23 @@ import {
   type StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
-  type AdoptRootOptions,
-  decodeEpochPromoted,
-  decodeMetaBool,
-  decodeMetaGet,
-  decodeMetaListRetainedRoots,
-  decodeMetaStoreStats,
-  decodeNodesRead,
-  decodeRootAdopted,
-  decodeRootRewound,
-  decodeRootsRetained,
-  decodeWitnessProof,
-  encodeAdoptRoot,
-  encodeMetaGet,
-  encodeMetaHasRoot,
-  encodeMetaListRetainedRoots,
-  encodeMetaStoreStats,
-  encodePromoteEpoch,
-  encodeProveWitness,
-  encodeReadNodes,
-  encodeRetainRoots,
-  encodeRewindToRoot,
   hashRecoveryId,
-  NATIVE_MPF_OWNER_DEFAULT_CAPS,
   type NativeChildRpc,
-  type NativeKvStoreStats,
   NativeMpfClosureIncomplete,
   NativeMpfRestoreReadFailed,
   NativeMpfRootNotRetained,
-  NativeMpfRpcKind,
-  type NativeMpfWitnessMode,
-  type NativeMpfWitnessResult,
-  type PromoteEpochResult,
-  type RetainRootsResult,
   type RewindToRootOptions,
   type RewindToRootResult,
+  rpcAdoptRoot,
+  rpcGetMeta,
+  rpcHasRoot,
+  rpcListRetainedRoots,
+  rpcPromoteEpoch,
+  rpcProveWitness,
+  rpcReadNodes,
+  rpcRetainRoots,
+  rpcRewindToRoot,
+  rpcStoreStats,
 } from "@al-ft/midgard-mpf-native";
 
 import type { LedgerOutputReader } from "./service.open-ledger.js";
@@ -74,39 +56,14 @@ export const classifyKvApplyError = (
   return error;
 };
 
-export const kvStoreStats = async (
-  rpc: NativeChildRpc,
-): Promise<NativeKvStoreStats> => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.MetaOp,
-    encodeMetaStoreStats(),
-    NativeMpfRpcKind.MetaResult,
-  );
-  return decodeMetaStoreStats(res.payload);
-};
+export const kvStoreStats = rpcStoreStats;
 
 export const kvHasRoot = async (
   rpc: NativeChildRpc,
   root: NodeHash,
 ): Promise<boolean> => {
   if (root === EMPTY_LEDGER_ROOT) return true;
-  const res = await rpc.request(
-    NativeMpfRpcKind.MetaOp,
-    encodeMetaHasRoot(root),
-    NativeMpfRpcKind.MetaResult,
-  );
-  return decodeMetaBool(res.payload);
-};
-
-export const kvListRetainedRoots = async (
-  rpc: NativeChildRpc,
-): Promise<NodeHash[]> => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.MetaOp,
-    encodeMetaListRetainedRoots(),
-    NativeMpfRpcKind.MetaResult,
-  );
-  return decodeMetaListRetainedRoots(res.payload);
+  return await rpcHasRoot(rpc, root);
 };
 
 export const kvGetRecoveryReceipt = async (
@@ -117,108 +74,30 @@ export const kvGetRecoveryReceipt = async (
     Buffer.from("recovery:", "utf8"),
     hashRecoveryId(recoveryId),
   ]);
-  const res = await rpc.request(
-    NativeMpfRpcKind.MetaOp,
-    encodeMetaGet(key),
-    NativeMpfRpcKind.MetaResult,
-  );
-  return decodeMetaGet(res.payload)?.toString("utf8");
+  return (await rpcGetMeta(rpc, key))?.toString("utf8");
 };
 
-export const kvReadNodes = async (
-  rpc: NativeChildRpc,
-  hashes: readonly NodeHash[],
-): Promise<(StoredNode | undefined)[]> => {
-  if (hashes.length === 0) return [];
-  const res = await rpc.request(
-    NativeMpfRpcKind.ReadNodes,
-    encodeReadNodes(hashes),
-    NativeMpfRpcKind.NodesRead,
-  );
-  return decodeNodesRead(res.payload, hashes);
-};
-
-export const kvProveWitness = async (
-  rpc: NativeChildRpc,
-  root: NodeHash,
-  key: Uint8Array,
-  mode: NativeMpfWitnessMode = "auto",
-): Promise<NativeMpfWitnessResult> => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.ProveWitness,
-    encodeProveWitness(root, key, mode),
-    NativeMpfRpcKind.WitnessProof,
-  );
-  return decodeWitnessProof(res.payload);
-};
-
-export const kvPromoteEpoch = async (
-  rpc: NativeChildRpc,
-  generationId: Uint8Array,
-  requestedEpoch = 0,
-): Promise<PromoteEpochResult> => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.PromoteEpoch,
-    encodePromoteEpoch(generationId, requestedEpoch),
-    NativeMpfRpcKind.EpochPromoted,
-    false,
-    NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
-  );
-  return decodeEpochPromoted(res.payload);
-};
+export const kvReadNodes = rpcReadNodes;
+export const kvProveWitness = rpcProveWitness;
+export const kvPromoteEpoch = rpcPromoteEpoch;
+export const kvRetainRoots = rpcRetainRoots;
+export const kvListRetainedRoots = rpcListRetainedRoots;
+export const kvAdoptRoot = rpcAdoptRoot;
 
 export const kvRewindToRoot = async (
   rpc: NativeChildRpc,
   options: RewindToRootOptions,
 ): Promise<RewindToRootResult> => {
   try {
-    const res = await rpc.request(
-      NativeMpfRpcKind.RewindToRoot,
-      encodeRewindToRoot(options),
-      NativeMpfRpcKind.RootRewound,
-      false,
-      NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
-    );
-    return decodeRootRewound(res.payload);
+    return await rpcRewindToRoot(rpc, options);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.startsWith("RootNotRetained:")
-    ) {
+    if (error instanceof NativeMpfRootNotRetained) {
       throw new NativeMpfRootNotRetained(options.targetRoot, {
         cause: new LedgerNotRetained(options.targetRoot),
       });
     }
     throw error;
   }
-};
-
-export const kvRetainRoots = async (
-  rpc: NativeChildRpc,
-  roots: Iterable<NodeHash>,
-): Promise<RetainRootsResult> => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.RetainRoots,
-    encodeRetainRoots(roots),
-    NativeMpfRpcKind.RootsRetained,
-    false,
-    NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
-  );
-  return decodeRootsRetained(res.payload);
-};
-
-export const kvAdoptRoot = async (
-  rpc: NativeChildRpc,
-  options: AdoptRootOptions,
-) => {
-  const res = await rpc.request(
-    NativeMpfRpcKind.AdoptRoot,
-    encodeAdoptRoot(options),
-    NativeMpfRpcKind.RootAdopted,
-    false,
-    NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
-  );
-  return decodeRootAdopted(res.payload);
 };
 
 export const assertRetainedForRestore = async (
@@ -242,17 +121,14 @@ export const createOwnerLedgerSource = (
   getRpc: () => Promise<NativeChildRpc>,
   readOutputs: LedgerOutputReader,
 ): LedgerSource => ({
-  node: async (hash) => (await kvReadNodes(await getRpc(), [hash]))[0],
-  nodes: async (hashes) => await kvReadNodes(await getRpc(), hashes),
+  node: async (hash) => (await rpcReadNodes(await getRpc(), [hash]))[0],
+  nodes: async (hashes) => await rpcReadNodes(await getRpc(), hashes),
   outputs: readOutputs,
   proveWitness: async (root, key, mode) => {
     try {
-      return (await kvProveWitness(await getRpc(), root, key, mode)).proofCbor;
+      return (await rpcProveWitness(await getRpc(), root, key, mode)).proofCbor;
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.startsWith("RootNotRetained:")
-      ) {
+      if (error instanceof NativeMpfRootNotRetained) {
         throw new LedgerNodeMissing(root);
       }
       throw error;
@@ -291,7 +167,7 @@ export const persistOwnerLedgerView = async (
       .sort();
     for (let i = 0; i < unread.length; i += READ_BATCH) {
       const slice = unread.slice(i, i + READ_BATCH);
-      const found = await kvReadNodes(rpc, slice);
+      const found = await rpcReadNodes(rpc, slice);
       for (let j = 0; j < slice.length; j += 1) {
         if (found[j] !== undefined) checked.add(slice[j]!);
       }
@@ -310,5 +186,5 @@ export const persistOwnerLedgerView = async (
     }
     level = next;
   }
-  await kvAdoptRoot(rpc, { root: ledger.root, nodes, moveMarker: false });
+  await rpcAdoptRoot(rpc, { root: ledger.root, nodes, moveMarker: false });
 };

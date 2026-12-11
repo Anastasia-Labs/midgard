@@ -12,6 +12,7 @@ import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   type NativeBlockEventInput,
   type NativeBlockReplayResult,
+  type NativeExtractedOutRefs,
   type NativeStatefulBatchResult,
   type NativeStatelessItemResult,
   type NativeTxInput,
@@ -22,6 +23,7 @@ import {
 } from "./native-validator.wire-pack.js";
 import {
   unpackBlockReplayResult,
+  unpackExtractedOutRefs,
   unpackStatefulBatchResult,
   unpackStatelessResults,
 } from "./native-validator.wire-unpack.js";
@@ -36,6 +38,7 @@ export type {
   NativeBlockEventVerdict,
   NativeBlockReplayResult,
   NativeBlockStepDelta,
+  NativeExtractedOutRefs,
   NativeScriptExUnits,
   NativeStatefulAccepted,
   NativeStatefulBatchResult,
@@ -51,6 +54,7 @@ export {
 } from "./native-validator.wire-pack.js";
 export {
   unpackBlockReplayResult,
+  unpackExtractedOutRefs,
   unpackStatefulBatchResult,
   unpackStatelessResults,
 } from "./native-validator.wire-unpack.js";
@@ -138,6 +142,30 @@ export const verifyEd25519Native = (
   signature: Uint8Array,
 ): boolean =>
   requireNativeAddon().verifyEd25519Native(vkey, message, signature);
+
+/**
+ * Lightweight CBOR-only extraction of spend/reference out-refs and output
+ * counts for a batch of transactions (zero hashing or Ed25519 verification).
+ */
+export const extractBatchOutRefs = (
+  txs: Uint8Array | readonly NativeTxInput[],
+): NativeExtractedOutRefs[] => {
+  const addon = requireNativeAddon();
+  const packed = txs instanceof Uint8Array ? txs : packTxBatch(txs);
+  return unpackExtractedOutRefs(addon.extractBatchOutRefs(packed));
+};
+
+/**
+ * Off-thread async lightweight CBOR-only out-ref extractor on the native Rayon
+ * pool (zero hashing or Ed25519 verification).
+ */
+export const extractBatchOutRefsAsync = async (
+  txs: Uint8Array | readonly NativeTxInput[],
+): Promise<NativeExtractedOutRefs[]> => {
+  const addon = requireNativeAddon();
+  const packed = txs instanceof Uint8Array ? txs : packTxBatch(txs);
+  return unpackExtractedOutRefs(await addon.extractBatchOutRefsAsync(packed));
+};
 
 /**
  * Synchronous coarse-grained parallel Phase-A stateless batch check.

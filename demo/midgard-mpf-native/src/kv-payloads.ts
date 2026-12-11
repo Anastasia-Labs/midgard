@@ -1,6 +1,6 @@
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
-import { toBufferView } from "./codec.js";
+import { readSafeU64, toBufferView } from "./codec.js";
 import {
   encodeTrustedStoredNodeRecord,
   parsePromotionRecords,
@@ -20,18 +20,6 @@ const KEY_EXISTS_PREFIX = "Architecture F key already exists: ";
 const KEY_ABSENT_PREFIX = "Architecture F key is absent: ";
 const ROOT_NOT_RETAINED_PREFIX = "RootNotRetained:";
 const RECOVERY_ID_DOMAIN = Buffer.from("MIDGARD-MPF-RECOVERY-ID-V1");
-
-const readSafeU64 = (
-  payload: Buffer,
-  offset: number,
-  field: string,
-): number => {
-  const value = payload.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(`Native MPF ${field} exceeds safe integer`);
-  }
-  return Number(value);
-};
 
 export type PromoteEpochResult = {
   readonly candidateRoot: NodeHash;

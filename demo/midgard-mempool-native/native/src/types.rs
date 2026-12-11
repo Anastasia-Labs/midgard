@@ -183,7 +183,7 @@ impl Default for BatchSelectionOptions {
     fn default() -> Self {
         Self {
             order: OrderMode::AcceptSeq,
-            max_txs: 10_000,
+            max_txs: 150_000,
             max_bytes: u64::MAX,
             max_ex_units_mem: u64::MAX,
             max_ex_units_steps: u64::MAX,

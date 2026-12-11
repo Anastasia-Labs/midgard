@@ -525,16 +525,6 @@
     "reason": "processMpfs is the dominant indivisible declaration (1445 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "mg-sequencer/src/mpf/root-view-store.ts",
-    "max": 1493,
-    "reason": "MidgardMpfRootViewStore is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
-  },
-  {
-    "file": "mg-sequencer/src/mpf/store.midgard-mpf.ts",
-    "max": 962,
-    "reason": "MidgardMpf is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
-  },
-  {
     "file": "mg-sequencer/tests/helpers/always-succeeds.make-always-succeeds-service.ts",
     "max": 522,
     "reason": "makeAlwaysSucceedsService is the dominant indivisible declaration (529 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The canonicalDecodePrepare member aliases the canonical prepare validator."
@@ -683,11 +673,6 @@
     "file": "mg-sequencer/tests/mpf-native-owner-service.test.ts",
     "max": 612,
     "reason": "Test registration (731 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
-    "file": "mg-sequencer/tests/mpf.test.ts",
-    "max": 2302,
-    "reason": "Test registration “Midgard MPF wrapper” (2432 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/native-transaction-integration.test.ts",

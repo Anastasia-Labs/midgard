@@ -114,6 +114,27 @@ struct WriteQueue {
     shutdown: bool,
 }
 
+pub struct WalWriteGuard<'a> {
+    queue: std::sync::MutexGuard<'a, WriteQueue>,
+    _shared: std::sync::MutexGuard<'a, WalSharedState>,
+    cvar: &'a Condvar,
+}
+
+impl WalWriteGuard<'_> {
+    pub fn commit(mut self, req: WriteRequest) {
+        if self.queue.requests.is_empty() {
+            self.queue.first_enqueued_at = Some(Instant::now());
+        }
+        self.queue.queued_records += req.metas.len().max(1);
+        self.queue.queued_bytes += req.frames.len();
+        if req.urgent {
+            self.queue.urgent_pending = true;
+        }
+        self.queue.requests.push_back(req);
+        self.cvar.notify_one();
+    }
+}
+
 pub struct WalHandle {
     dir: PathBuf,
     queue: Arc<(Mutex<WriteQueue>, Condvar)>,
@@ -560,58 +581,33 @@ impl WalHandle {
         self.durable_head_seq.load(Ordering::Acquire)
     }
 
-    pub fn enqueue(&self, req: WriteRequest) -> Result<(), EngineError> {
+    /// Acquires write permission on the WAL before mutating in-memory DAG state.
+    /// Once returned, `WalWriteGuard::commit` is infallible so a closed or poisoned
+    /// WAL can never leave dirty state in the DAG.
+    pub fn begin_write(&self) -> Result<WalWriteGuard<'_>, EngineError> {
         if self.closed.load(Ordering::Acquire) {
             return Err(EngineError::Closed);
         }
-        {
-            let guard = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(err) = &guard.poisoned_error {
-                return Err(EngineError::Poisoned(err.clone()));
-            }
+        let shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(err) = &shared.poisoned_error {
+            return Err(EngineError::Poisoned(err.clone()));
         }
         let (lock, cvar) = &*self.queue;
-        let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
-        if q.shutdown {
+        let queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.shutdown {
             return Err(EngineError::Closed);
         }
-        if q.requests.is_empty() {
-            q.first_enqueued_at = Some(Instant::now());
-        }
-        q.queued_records += req.metas.len().max(1);
-        q.queued_bytes += req.frames.len();
-        if req.urgent {
-            q.urgent_pending = true;
-        }
-        q.requests.push_back(req);
-        cvar.notify_one();
-        Ok(())
+        Ok(WalWriteGuard {
+            queue,
+            _shared: shared,
+            cvar,
+        })
     }
 
-    pub fn enqueue_and_wait(&self, mut req: WriteRequest) -> Result<(), EngineError> {
-        let signal = Arc::new((Mutex::new(None::<Result<(), String>>), Condvar::new()));
-        let signal_clone = Arc::clone(&signal);
-        let existing_cb = req.on_complete.take();
-        req.on_complete = Some(Box::new(move |res| {
-            if let Some(cb) = existing_cb {
-                cb(res.clone());
-            }
-            let (lock, cvar) = &*signal_clone;
-            let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-            *slot = Some(res);
-            cvar.notify_one();
-        }));
-        self.enqueue(req)?;
-
-        let (lock, cvar) = &*signal;
-        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
-        while slot.is_none() {
-            slot = cvar.wait(slot).unwrap_or_else(|e| e.into_inner());
-        }
-        match slot.take().unwrap() {
-            Ok(()) => Ok(()),
-            Err(msg) => Err(EngineError::Poisoned(msg)),
-        }
+    pub fn enqueue(&self, req: WriteRequest) -> Result<(), EngineError> {
+        let guard = self.begin_write()?;
+        guard.commit(req);
+        Ok(())
     }
 
     /// Streams raw CRC32C-framed `AppendTx` records strictly past `after_seq`,

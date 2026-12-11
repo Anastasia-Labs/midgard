@@ -32,11 +32,12 @@ import {
   yieldToEventLoop,
 } from "./block-replay.faults.js";
 import type { BlockReplayContext } from "./block-replay.js";
-import { replayContiguousL2StepsNative } from "./block-replay.l2-native.js";
 import {
-  type BlockReplayLedgerChange,
-  readOutputs,
-} from "./block-replay.ledger.js";
+  applyOverlayStepDelta,
+  prefetchLedgerOutputs,
+  replayContiguousL2StepsNative,
+} from "./block-replay.l2-native.js";
+import type { BlockReplayLedgerChange } from "./block-replay.ledger.js";
 import type { ParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import {
   type StatelessL2TxItem,
@@ -50,7 +51,6 @@ import type {
 } from "./ledger-store/index.js";
 
 const MPF_STEP_BATCH_SIZE = 2_048;
-const READ_OUTPUTS_CHUNK_SIZE = 256;
 const YIELD_BUDGET_MS = 8;
 
 export type DecodedReplayStep = Readonly<{
@@ -259,28 +259,10 @@ export const replayContiguousL2Steps = (args: {
         producedEarlier.add(produced.outref.toString("hex"));
       }
     }
-    lastYieldMs = performance.now();
-    const overlay = new Map<string, Buffer>();
-    const neededBuffers = [...neededOutRefHexes].map((hex) =>
-      Buffer.from(hex, "hex"),
+    const overlay = yield* prefetchLedgerOutputs(
+      args.startLedger,
+      neededOutRefHexes,
     );
-    for (
-      let offset = 0;
-      offset < neededBuffers.length;
-      offset += READ_OUTPUTS_CHUNK_SIZE
-    ) {
-      if (offset > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
-        yield* yieldToEventLoop;
-        lastYieldMs = performance.now();
-      }
-      const chunk = yield* readOutputs(
-        args.startLedger,
-        neededBuffers.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE),
-      );
-      for (const [key, value] of chunk) {
-        if (value !== undefined) overlay.set(key, value);
-      }
-    }
     lastYieldMs = performance.now();
 
     for (let idx = 0; idx < entries.length; idx += 1) {
@@ -365,27 +347,11 @@ export const replayContiguousL2Steps = (args: {
       });
       descriptors.delete(entry.key);
 
-      const after = new Map<string, Buffer | undefined>();
-      for (const outRef of replay.statePatch.deletedOutRefs) {
-        after.set(outRef, undefined);
-      }
-      for (const [outRef, output] of replay.statePatch.upsertedOutRefs) {
-        after.set(outRef, output);
-      }
-      const mutations: LedgerMutation[] = [];
-      const appliedChanges: BlockReplayLedgerChange[] = [];
-      for (const [outRef, now] of after) {
-        const was = overlay.get(outRef);
-        if (now === undefined ? was === undefined : was?.equals(now) === true)
-          continue;
-        const key = Buffer.from(outRef, "hex");
-        if (was !== undefined) mutations.push({ type: "delete", outRef: key });
-        if (now !== undefined)
-          mutations.push({ type: "insert", outRef: key, output: now });
-        if (now === undefined) overlay.delete(outRef);
-        else overlay.set(outRef, now);
-        appliedChanges.push({ key: outRef, output: now ?? null });
-      }
+      const { mutations, applied } = applyOverlayStepDelta(
+        overlay,
+        replay.statePatch.deletedOutRefs,
+        replay.statePatch.upsertedOutRefs,
+      );
       const priorFees = runningFees;
       runningFees = priorFees + fee;
       pending.push({
@@ -393,7 +359,7 @@ export const replayContiguousL2Steps = (args: {
         priorFees,
         postFees: runningFees,
         mutations,
-        applied: Object.freeze(appliedChanges),
+        applied,
       });
       if (pending.length >= MPF_STEP_BATCH_SIZE) {
         yield* flushPending;

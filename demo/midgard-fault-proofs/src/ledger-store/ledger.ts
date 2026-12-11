@@ -143,7 +143,7 @@ export class LedgerValue implements Ledger {
     readonly engine?: LedgerApplyEngine,
   ) {}
 
-  protected beforeAccess(): Promise<void> {
+  public beforeAccess(): Promise<void> {
     return Promise.resolve();
   }
 
@@ -250,7 +250,7 @@ export class LedgerValue implements Ledger {
     return result;
   }
 
-  private async findRefusedIndex(
+  protected async findRefusedIndex(
     mutations: readonly LedgerMutation[],
     keyHex: string,
   ): Promise<number> {

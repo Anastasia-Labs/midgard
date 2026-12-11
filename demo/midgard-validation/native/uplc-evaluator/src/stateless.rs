@@ -20,9 +20,9 @@ use crate::tx_v1::{
     check_canonical_field_order_and_output_bound, check_consensus_limits,
     classify_forced_output_item, decode_midgard_tx_output, decode_mint_field, decode_observer_item,
     decode_outref_38, decode_raw_envelope, decode_redeemer_item, decode_vkey_witness_item,
-    locate_first_witness_script_fault, DecodedLedgerTx, DecodedOutput, ForcedOutputFault,
-    RawEnvelope, ScriptWitness, SourceKind, WitnessScriptFault, WitnessScriptFaultClass,
-    MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
+    extract_tx_outrefs, locate_first_witness_script_fault, DecodedLedgerTx, DecodedOutput,
+    ForcedOutputFault, RawEnvelope, ScriptWitness, SourceKind, WitnessScriptFault,
+    WitnessScriptFaultClass, MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +37,7 @@ pub struct StatelessParams {
 pub struct StatelessTxInput<'a> {
     pub source_kind: SourceKind,
     pub expected_tx_id: Option<[u8; 32]>,
+    pub expected_l2_source_value: Option<&'a [u8]>,
     pub tx_cbor: &'a [u8],
 }
 
@@ -196,6 +197,7 @@ fn script_item_rejection(tx_id: [u8; 32], fault: WitnessScriptFault) -> Rejectio
 fn decode_non_script_fields(
     envelope: &RawEnvelope<'_>,
     field_items: &[Vec<&[u8]>; 9],
+    precomputed_vkey_hashes: &[[u8; 28]],
     output_limit: Option<usize>,
 ) -> Result<
     (
@@ -277,7 +279,7 @@ fn decode_non_script_fields(
     let mut witness_key_hashes = Vec::with_capacity(field_items[7].len());
     let mut witness_key_set = AHashSet::with_capacity(field_items[7].len());
     for (idx, item) in field_items[7].iter().enumerate() {
-        let wit = decode_vkey_witness_item(item, idx)
+        let wit = decode_vkey_witness_item(item, idx, precomputed_vkey_hashes.get(idx).copied())
             .map_err(|e| (RejectCode::InvalidFieldType, e.message, None))?;
         if witness_key_set.insert(wit.key_hash) {
             witness_key_hashes.push(wit.key_hash);
@@ -332,10 +334,13 @@ pub fn validate_phase_a_single(
     };
     let report_tx_id = input.expected_tx_id.unwrap_or(envelope.tx_id);
 
-    // 2. CanonicalDecode item refusals: field order (0/1/7) then oversized output (2).
-    if let Some((field_idx, item_idx, is_oversized)) =
-        check_canonical_field_order_and_output_bound(&envelope.fields)
-    {
+    // 2. Decode all 9 §5.1 field preimage envelopes once.
+    let parsed_field_results: [Result<Vec<&[u8]>, crate::cbor::CborError>; 9] =
+        std::array::from_fn(|idx| decode_field_preimage(envelope.fields[idx]));
+
+    // 3. CanonicalDecode item refusals: field order (0/1/7) then oversized output (2).
+    let field_check = check_canonical_field_order_and_output_bound(&parsed_field_results);
+    if let Some((field_idx, item_idx, is_oversized)) = field_check.fault {
         let detail = if is_oversized {
             format!("output[{item_idx}] exceeds the declared canonical output preimage bound")
         } else {
@@ -353,10 +358,9 @@ pub fn validate_phase_a_single(
         ));
     }
 
-    // 3. Decode all 9 §5.1 field preimage envelopes.
     let mut parsed_fields: [Vec<&[u8]>; 9] = Default::default();
-    for (idx, field_bytes) in envelope.fields.iter().enumerate() {
-        match decode_field_preimage(field_bytes) {
+    for (idx, res) in parsed_field_results.into_iter().enumerate() {
+        match res {
             Ok(items) => parsed_fields[idx] = items,
             Err(e) => {
                 return Err(Rejection::new(
@@ -394,7 +398,12 @@ pub fn validate_phase_a_single(
         witness_key_hashes,
         witness_key_set,
         redeemers,
-    ) = match decode_non_script_fields(&envelope, &parsed_fields, output_limit) {
+    ) = match decode_non_script_fields(
+        &envelope,
+        &parsed_fields,
+        &field_check.vkey_hashes,
+        output_limit,
+    ) {
         Ok(tuple) => tuple,
         Err((code, detail, subject)) => {
             // Mirror validatePhaseASingleFromBytes: if a forced tx has a script fault
@@ -580,7 +589,8 @@ pub fn validate_phase_a_single(
 
     // --- Phase A after decode (`validatePhaseAAfterDecode`) ---
 
-    // 7. Compact binding: queued tx_id must match derived native tx_id.
+    // 7. Compact binding: queued tx_id and optional L2 source value commitment must match
+    // derived native envelope BEFORE Phases 3–7.
     if let Some(expected) = input.expected_tx_id {
         if expected != ledger_tx.tx_id {
             return Err(Rejection::new(
@@ -591,6 +601,18 @@ pub fn validate_phase_a_single(
                     hex::encode(expected),
                     hex::encode(ledger_tx.tx_id)
                 )),
+                ConsensusPhase::CompactBinding,
+                None,
+            ));
+        }
+    }
+    if let Some(expected_src) = input.expected_l2_source_value {
+        let actual_src = envelope.encode_l2_source_value();
+        if actual_src.as_slice() != expected_src {
+            return Err(Rejection::new(
+                ledger_tx.tx_id,
+                RejectCode::TxHashMismatch,
+                Some("foreign transaction preimage source mismatch".to_string()),
                 ConsensusPhase::CompactBinding,
                 None,
             ));
@@ -931,6 +953,7 @@ pub fn unpack_tx_batch(packed: &[u8]) -> Result<Vec<StatelessTxInput<'_>>, Strin
         out.push(StatelessTxInput {
             source_kind,
             expected_tx_id,
+            expected_l2_source_value: None,
             tx_cbor: &packed[cursor..end],
         });
         cursor = end;
@@ -944,12 +967,53 @@ pub fn unpack_tx_batch(packed: &[u8]) -> Result<Vec<StatelessTxInput<'_>>, Strin
     Ok(out)
 }
 
+/// Extracts spend/reference out-refs and output count for a batch of transactions
+/// using CBOR framing only (zero hashing, zero Ed25519, zero witness/output decode).
+pub fn extract_batch_outrefs(pool: &rayon::ThreadPool, inputs: &[StatelessTxInput<'_>]) -> Vec<u8> {
+    let extracted: Vec<Result<(Vec<[u8; 38]>, Vec<[u8; 38]>, u32), _>> = if inputs.len() <= 64 {
+        inputs
+            .iter()
+            .map(|inp| extract_tx_outrefs(inp.tx_cbor, inp.source_kind))
+            .collect()
+    } else {
+        pool.install(|| {
+            inputs
+                .par_iter()
+                .map(|inp| extract_tx_outrefs(inp.tx_cbor, inp.source_kind))
+                .collect()
+        })
+    };
+
+    let mut out = Vec::with_capacity(4 + extracted.len() * 64);
+    out.extend_from_slice(&(extracted.len() as u32).to_le_bytes());
+    for res in extracted {
+        match res {
+            Ok((spend, reference, output_count)) => {
+                out.push(0);
+                out.extend_from_slice(&(spend.len() as u32).to_le_bytes());
+                out.extend_from_slice(&(reference.len() as u32).to_le_bytes());
+                out.extend_from_slice(&output_count.to_le_bytes());
+                for outref in &spend {
+                    out.extend_from_slice(outref);
+                }
+                for outref in &reference {
+                    out.extend_from_slice(outref);
+                }
+            }
+            Err(_) => {
+                out.push(1);
+            }
+        }
+    }
+    out
+}
+
 /// Serializes stateless batch results into a compact binary buffer.
 pub fn pack_stateless_results(
     results: &[Result<ValidatedPhaseATx, Rejection>],
     include_outrefs: bool,
 ) -> Vec<u8> {
-    let mut out = Vec::with_capacity(4 + results.len() * 52);
+    let mut out = Vec::with_capacity(4 + results.len() * 60);
     out.extend_from_slice(&(results.len() as u32).to_le_bytes());
     for res in results {
         match res {
@@ -964,7 +1028,13 @@ pub fn pack_stateless_results(
                 if valid.ledger_tx.held_output_fault.is_some() {
                     flags |= 2;
                 }
+                if valid.ledger_tx.validity_interval_end.is_some() {
+                    flags |= 4;
+                }
                 out.push(flags);
+                if let Some(end) = valid.ledger_tx.validity_interval_end {
+                    out.extend_from_slice(&end.to_le_bytes());
+                }
                 out.extend_from_slice(&(valid.ledger_tx.spend_inputs.len() as u32).to_le_bytes());
                 out.extend_from_slice(
                     &(valid.ledger_tx.reference_inputs.len() as u32).to_le_bytes(),

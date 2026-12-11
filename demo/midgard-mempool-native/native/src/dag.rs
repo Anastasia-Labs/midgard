@@ -282,40 +282,40 @@ impl CausalMempoolDag {
         }
     }
 
-    /// Atomically admits a batch of transactions into the causal DAG.
+    /// Atomically admits a batch of transactions into the causal DAG, invoking
+    /// `on_accept(accept_seq, &tx)` for each accepted transaction in strictly
+    /// ascending `accept_seq` order BEFORE moving `tx` into `TxNode` (zero
+    /// `TxInput` clones on admission).
     ///
     /// - In default mode (`all_or_nothing == false`), each tx is validated atomically
     ///   (either all of its inputs succeed or zero state is modified for that tx),
     ///   while subsequent valid txs in the same batch can chain off earlier accepted txs.
     /// - In `all_or_nothing == true` mode, the entire batch is staged first; if any
     ///   tx fails validation, zero txs are admitted and valid txs are marked `BatchAborted`.
-    ///
-    /// Returns `(outcome, accepted_seq_and_tx_pairs)` where `accepted_seq_and_tx_pairs`
-    /// are ordered by strictly ascending `accept_seq`.
-    pub fn admit_batch(
+    pub fn admit_batch<F>(
         &mut self,
         txs: Vec<TxInput>,
         all_or_nothing: bool,
-    ) -> (AdmitBatchOutcome, Vec<(u64, TxInput)>) {
+        mut on_accept: F,
+    ) -> AdmitBatchOutcome
+    where
+        F: FnMut(u64, &TxInput),
+    {
         if txs.is_empty() {
-            return (
-                AdmitBatchOutcome {
-                    results: Vec::new(),
-                    accepted_count: 0,
-                    rejected_count: 0,
-                    first_accept_seq: 0,
-                    last_accept_seq: 0,
-                },
-                Vec::new(),
-            );
+            return AdmitBatchOutcome {
+                results: Vec::new(),
+                accepted_count: 0,
+                rejected_count: 0,
+                first_accept_seq: 0,
+                last_accept_seq: 0,
+            };
         }
 
         if all_or_nothing {
-            return self.admit_batch_all_or_nothing(txs);
+            return self.admit_batch_all_or_nothing(txs, on_accept);
         }
 
         let mut results = Vec::with_capacity(txs.len());
-        let mut accepted_list: Vec<(u64, TxInput)> = Vec::with_capacity(txs.len());
         let mut accepted_count = 0u32;
         let mut rejected_count = 0u32;
         let mut first_accept_seq = 0u64;
@@ -326,7 +326,8 @@ impl CausalMempoolDag {
                 Ok(parents) => {
                     let seq = self.next_accept_seq;
                     self.next_accept_seq += 1;
-                    self.insert_validated_node(seq, &tx, parents);
+                    on_accept(seq, &tx);
+                    self.insert_validated_node(seq, tx, parents);
                     if accepted_count == 0 {
                         first_accept_seq = seq;
                     }
@@ -336,7 +337,6 @@ impl CausalMempoolDag {
                         status: AdmitStatus::Accepted,
                         accept_seq: seq,
                     });
-                    accepted_list.push((seq, tx));
                 }
                 Err(status) => {
                     rejected_count += 1;
@@ -348,35 +348,36 @@ impl CausalMempoolDag {
             }
         }
 
-        (
-            AdmitBatchOutcome {
-                results,
-                accepted_count,
-                rejected_count,
-                first_accept_seq,
-                last_accept_seq,
-            },
-            accepted_list,
-        )
+        AdmitBatchOutcome {
+            results,
+            accepted_count,
+            rejected_count,
+            first_accept_seq,
+            last_accept_seq,
+        }
     }
 
-    fn admit_batch_all_or_nothing(
+    fn admit_batch_all_or_nothing<F>(
         &mut self,
         txs: Vec<TxInput>,
-    ) -> (AdmitBatchOutcome, Vec<(u64, TxInput)>) {
-        // Stage all checks against a lightweight scratch overlay without mutating `self`.
+        mut on_accept: F,
+    ) -> AdmitBatchOutcome
+    where
+        F: FnMut(u64, &TxInput),
+    {
+        // Stage all checks against a lightweight scratch overlay without mutating `self`,
+        // capturing exact parent seqs so accepted batches commit without re-validating.
         let mut staged_tx_ids: AHashSet<TxId> = AHashSet::with_capacity(txs.len());
         let mut staged_produced: AHashMap<OutRef, u64> = AHashMap::new();
         let mut staged_spent: AHashSet<OutRef> = AHashSet::new();
         let mut staged_statuses: Vec<AdmitStatus> = Vec::with_capacity(txs.len());
+        let mut staged_parents: Vec<SmallVec<[u64; 4]>> = Vec::with_capacity(txs.len());
         let mut any_failed = false;
 
         let mut probe_seq = self.next_accept_seq;
         for tx in &txs {
-            let status =
-                self.validate_tx_staged(tx, &staged_tx_ids, &staged_produced, &staged_spent);
-            match status {
-                Ok(()) => {
+            match self.validate_tx_staged(tx, &staged_tx_ids, &staged_produced, &staged_spent) {
+                Ok(parents) => {
                     staged_tx_ids.insert(tx.tx_id);
                     for outref in &tx.spent_outrefs {
                         staged_produced.remove(outref);
@@ -387,6 +388,9 @@ impl CausalMempoolDag {
                     }
                     probe_seq += 1;
                     staged_statuses.push(AdmitStatus::Accepted);
+                    if !any_failed {
+                        staged_parents.push(parents);
+                    }
                 }
                 Err(err_status) => {
                     any_failed = true;
@@ -409,31 +413,25 @@ impl CausalMempoolDag {
                 });
             }
             let rejected_count = results.len() as u32;
-            return (
-                AdmitBatchOutcome {
-                    results,
-                    accepted_count: 0,
-                    rejected_count,
-                    first_accept_seq: 0,
-                    last_accept_seq: 0,
-                },
-                Vec::new(),
-            );
+            return AdmitBatchOutcome {
+                results,
+                accepted_count: 0,
+                rejected_count,
+                first_accept_seq: 0,
+                last_accept_seq: 0,
+            };
         }
 
-        // Every tx validated cleanly — commit sequentially to `self`.
+        // Every tx validated cleanly — commit sequentially using captured parents.
         let mut results = Vec::with_capacity(txs.len());
-        let mut accepted_list = Vec::with_capacity(txs.len());
         let mut first_accept_seq = 0u64;
         let mut last_accept_seq = 0u64;
 
-        for (idx, tx) in txs.into_iter().enumerate() {
-            let parents = self
-                .validate_tx_against_live(&tx)
-                .expect("staged all-or-nothing tx must validate cleanly");
+        for (idx, (tx, parents)) in txs.into_iter().zip(staged_parents).enumerate() {
             let seq = self.next_accept_seq;
             self.next_accept_seq += 1;
-            self.insert_validated_node(seq, &tx, parents);
+            on_accept(seq, &tx);
+            self.insert_validated_node(seq, tx, parents);
             if idx == 0 {
                 first_accept_seq = seq;
             }
@@ -442,20 +440,16 @@ impl CausalMempoolDag {
                 status: AdmitStatus::Accepted,
                 accept_seq: seq,
             });
-            accepted_list.push((seq, tx));
         }
 
         let accepted_count = results.len() as u32;
-        (
-            AdmitBatchOutcome {
-                results,
-                accepted_count,
-                rejected_count: 0,
-                first_accept_seq,
-                last_accept_seq,
-            },
-            accepted_list,
-        )
+        AdmitBatchOutcome {
+            results,
+            accepted_count,
+            rejected_count: 0,
+            first_accept_seq,
+            last_accept_seq,
+        }
     }
 
     /// Replays a persisted WAL `AppendTx` record during recovery.
@@ -497,7 +491,7 @@ impl CausalMempoolDag {
             },
         };
 
-        self.insert_validated_node(rec.accept_seq, &tx, parents);
+        self.insert_validated_node(rec.accept_seq, tx, parents);
         Ok(true)
     }
 
@@ -580,7 +574,7 @@ impl CausalMempoolDag {
         staged_tx_ids: &AHashSet<TxId>,
         staged_produced: &AHashMap<OutRef, u64>,
         staged_spent: &AHashSet<OutRef>,
-    ) -> Result<(), AdmitStatus> {
+    ) -> Result<SmallVec<[u64; 4]>, AdmitStatus> {
         if staged_tx_ids.contains(&tx.tx_id) {
             return Err(AdmitStatus::DuplicateTx);
         }
@@ -590,6 +584,7 @@ impl CausalMempoolDag {
                 return Err(AdmitStatus::InvalidTx);
             }
         }
+        let mut parents: SmallVec<[u64; 4]> = SmallVec::new();
         for outref in &tx.spent_outrefs {
             if staged_spent.contains(outref)
                 || self.spent_base_outrefs.contains_key(outref)
@@ -597,22 +592,23 @@ impl CausalMempoolDag {
             {
                 return Err(AdmitStatus::DoubleSpend);
             }
-            if staged_produced.contains_key(outref) || self.uncommitted_utxos.contains_key(outref) {
-                continue;
-            }
-            if self.config.require_base_utxos && !self.base_utxos.contains_key(outref) {
+            if let Some(&producer_seq) = staged_produced.get(outref) {
+                if !parents.contains(&producer_seq) {
+                    parents.push(producer_seq);
+                }
+            } else if let Some(u) = self.uncommitted_utxos.get(outref) {
+                if !parents.contains(&u.producer_seq) {
+                    parents.push(u.producer_seq);
+                }
+            } else if self.config.require_base_utxos && !self.base_utxos.contains_key(outref) {
                 return Err(AdmitStatus::MissingInput);
             }
         }
-        Ok(())
+        parents.sort_unstable();
+        Ok(parents)
     }
 
-    fn insert_validated_node(
-        &mut self,
-        accept_seq: u64,
-        tx: &TxInput,
-        parents: SmallVec<[u64; 4]>,
-    ) {
+    fn insert_validated_node(&mut self, accept_seq: u64, tx: TxInput, parents: SmallVec<[u64; 4]>) {
         for outref in &tx.spent_outrefs {
             if let Some(uncommitted) = self.uncommitted_utxos.remove(outref) {
                 self.spent_uncommitted_outrefs
@@ -650,11 +646,11 @@ impl CausalMempoolDag {
             fee: tx.fee,
             ex_units_mem: tx.ex_units_mem,
             ex_units_steps: tx.ex_units_steps,
-            tx_cbor: tx.tx_cbor.clone(),
+            tx_cbor: tx.tx_cbor,
             tx_bytes,
             weight,
-            spent_outrefs: tx.spent_outrefs.clone(),
-            produced_outputs: tx.produced_outputs.clone(),
+            spent_outrefs: tx.spent_outrefs,
+            produced_outputs: tx.produced_outputs,
             parents,
             children: SmallVec::new(),
             anc_fee: u128::from(tx.fee),

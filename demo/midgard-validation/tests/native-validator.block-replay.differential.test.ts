@@ -4,20 +4,9 @@
  * TypeScript `replayValidationVerdictEvent` execution.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeCbor,
-} from "@al-ft/midgard-core/codec";
-import {
-  decodeMidgardForcedTxFullFromCanonicalCbor,
-  encodeMidgardForcedTxCanonical,
-} from "@al-ft/midgard-core/codec/forced";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import {
   type NativeBlockEventInput,
   replayBlockNative,
@@ -25,15 +14,13 @@ import {
   replayValidationVerdictEvent,
 } from "../src/index.js";
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
-import { UPLCConst } from "../src/uplc-constant.js";
 import {
-  Application,
-  Builtin,
-  ErrorUPLC,
-  Lambda,
-  UPLCProgram,
-  UPLCVar,
-} from "../src/uplc-term.js";
+  ctxV3Script,
+  DIFF_L1_SLOT_CONFIG,
+  DIFF_NOW_SLOT,
+  failingV3Script,
+  makeForcedFromNormal,
+} from "./native-validator.differential.support.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
   hashScriptWitness,
@@ -43,39 +30,9 @@ import {
   makeRedeemersCbor,
   outRefFromByte,
   outRefFromTxId,
-  plutusV3ScriptWitness,
 } from "./validation-fixtures.js";
 
 beforeAll(() => ledgerEd25519SignatureReady());
-
-const L1_SLOT_CONFIG = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
-const NOW_SLOT = 100n;
-
-const flatCbor = (program: UPLCProgram): Buffer =>
-  encodeCbor(Buffer.from(encodeMidgardCekCardanoFlatProgram(program)));
-
-const ctxV3Script = () =>
-  plutusV3ScriptWitness(
-    flatCbor(
-      new UPLCProgram(
-        [1, 1, 0],
-        new Lambda(
-          new Application(
-            new Lambda(UPLCConst.unit),
-            new Application(
-              new Builtin(20), // blake2b_256
-              new Application(new Builtin(51), new UPLCVar(0)), // serialiseData
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-const failingV3Script = () =>
-  plutusV3ScriptWitness(
-    flatCbor(new UPLCProgram([1, 1, 0], new Lambda(new ErrorUPLC()))),
-  );
 
 describe("native Rust V1 block replay differential parity", () => {
   it("matches sequential replayValidationVerdictEvent on mixed blocks and fail-fast Plutus faults", async () => {
@@ -91,29 +48,14 @@ describe("native Rust V1 block replay differential parity", () => {
       [u3!, makeOutput(FUNDED_OUTPUT_LOVELACE)],
     ];
 
-    const toForced = (f: ReturnType<typeof makeNativeTx>) => {
-      const full = decodeMidgardNativeTxFullFromCanonicalCbor(f.txCbor);
-      const cbor = encodeMidgardForcedTxCanonical({
-        version: full.version,
-        body: full.body,
-        witnessSet: full.witnessSet,
-      });
-      return {
-        txId: computeMidgardNativeTxId(
-          decodeMidgardForcedTxFullFromCanonicalCbor(cbor),
-        ),
-        txCbor: cbor,
-      };
-    };
-
-    const f0 = toForced(
+    const f0 = makeForcedFromNormal(
       makeNativeTx({
         spendInputs: [u0!],
         outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE - 25n)],
         fee: 25n,
       }),
     );
-    const f1 = toForced(
+    const f1 = makeForcedFromNormal(
       makeNativeTx({
         spendInputs: [u1!],
         outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE / 2n)],
@@ -167,8 +109,8 @@ describe("native Rust V1 block replay differential parity", () => {
           expectedNetworkId: 0n,
           minFeeA: 0n,
           minFeeB: 0n,
-          blockSlot: NOW_SLOT,
-          l1SlotConfig: L1_SLOT_CONFIG,
+          blockSlot: DIFF_NOW_SLOT,
+          l1SlotConfig: DIFF_L1_SLOT_CONFIG,
           sourceKind: ev.sourceKind ?? "normal",
         }),
       );
@@ -185,8 +127,8 @@ describe("native Rust V1 block replay differential parity", () => {
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
-      nowCardanoSlotNo: NOW_SLOT,
-      l1SlotConfig: L1_SLOT_CONFIG,
+      nowCardanoSlotNo: DIFF_NOW_SLOT,
+      l1SlotConfig: DIFF_L1_SLOT_CONFIG,
       includeNetDeltas: true,
       includeStepDeltas: true,
       failFastOnNormalReject: true,
@@ -270,5 +212,125 @@ describe("native Rust V1 block replay differential parity", () => {
         purposeIndex: 0n,
       });
     }
+  });
+
+  it("enforces Phase 2 CompactBinding source precedence and non-fail-fast overlay isolation", () => {
+    const failS = failingV3Script();
+    const [uFail, uGood, uSrc] = [0x61, 0x62, 0x63].map((b) =>
+      outRefFromByte(b),
+    );
+    const preUtxos: [Buffer, Buffer][] = [
+      [
+        uFail!,
+        makeProtectedScriptOutput(
+          hashScriptWitness(failS),
+          FUNDED_OUTPUT_LOVELACE,
+        ),
+      ],
+      [uGood!, makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      [uSrc!, makeOutput(FUNDED_OUTPUT_LOVELACE)],
+    ];
+
+    // Phase 2 CompactBinding (expectedL2SourceValue) must precede Phases 3-7
+    // (minFee / networkId / signatures).
+    const txWithLaterFaults = makeNativeTx({
+      spendInputs: [uSrc!],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      fee: 0n,
+      networkId: 1n,
+    });
+    const srcPrecedence = replayBlockNative(
+      [
+        {
+          sourceKind: "normal",
+          expectedTxId: txWithLaterFaults.txId,
+          expectedL2SourceValue: Buffer.from([0xde, 0xad]),
+          txCbor: txWithLaterFaults.txCbor,
+        },
+      ],
+      preUtxos,
+      {
+        expectedNetworkId: 0n,
+        minFeeA: 44n,
+        minFeeB: 155_381n,
+        nowCardanoSlotNo: DIFF_NOW_SLOT,
+        l1SlotConfig: DIFF_L1_SLOT_CONFIG,
+        includeNetDeltas: false,
+        includeStepDeltas: false,
+        failFastOnNormalReject: true,
+      },
+    );
+    expect(srcPrecedence.blockOk).toBe(false);
+    expect(srcPrecedence.verdicts).toHaveLength(1);
+    const sv = srcPrecedence.verdicts[0]!;
+    expect(sv.ok).toBe(false);
+    if (!sv.ok) {
+      expect(sv.rejection.code).toBe("E_TX_HASH_MISMATCH");
+      expect(sv.rejection.consensusPhase).toBe("compactBinding");
+      expect(sv.rejection.detail).toBe(
+        "foreign transaction preimage source mismatch",
+      );
+    }
+
+    // With failFastOnNormalReject: false, a Plutus-rejected normal tx must NOT
+    // pollute overlay or stepDeltas, and firstNormalFaultIndex must record the
+    // FIRST failing normal index (not the last).
+    const txFailPlutus = makeNativeTx({
+      spendInputs: [uFail!],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      scriptWitnesses: [failS],
+      scriptLanguages: ["PlutusV3"],
+      redeemerTxWitsPreimageCbor: makeRedeemersCbor([
+        {
+          tag: MidgardRedeemerTag.Spend,
+          index: 0n,
+          exUnits: [5_000_000n, 500_000_000n],
+        },
+      ]),
+    });
+    const txSpendsRejectedOutput = makeNativeTx({
+      spendInputs: [outRefFromTxId(txFailPlutus.txId, 0n)],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+    });
+    const txIndependentValid = makeNativeTx({
+      spendInputs: [uGood!],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE - 10n)],
+      fee: 10n,
+    });
+    const txSecondSyncFault = makeNativeTx({
+      spendInputs: [outRefFromByte(0xfe)],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+    });
+
+    const nonFailFast = replayBlockNative(
+      [
+        { txCbor: txFailPlutus.txCbor },
+        { txCbor: txSpendsRejectedOutput.txCbor },
+        { txCbor: txIndependentValid.txCbor },
+        { txCbor: txSecondSyncFault.txCbor },
+      ],
+      preUtxos,
+      {
+        expectedNetworkId: 0n,
+        minFeeA: 0n,
+        minFeeB: 0n,
+        nowCardanoSlotNo: DIFF_NOW_SLOT,
+        l1SlotConfig: DIFF_L1_SLOT_CONFIG,
+        includeNetDeltas: false,
+        includeStepDeltas: true,
+        failFastOnNormalReject: false,
+      },
+    );
+    expect(nonFailFast.blockOk).toBe(false);
+    expect(nonFailFast.firstNormalFaultIndex).toBe(0);
+    expect(nonFailFast.verdicts).toHaveLength(4);
+    expect(nonFailFast.verdicts[0]!.ok).toBe(false);
+    expect(nonFailFast.verdicts[1]!.ok).toBe(false);
+    if (!nonFailFast.verdicts[1]!.ok) {
+      expect(nonFailFast.verdicts[1]!.rejection.code).toBe("E_INPUT_NOT_FOUND");
+    }
+    expect(nonFailFast.verdicts[2]!.ok).toBe(true);
+    expect(nonFailFast.verdicts[3]!.ok).toBe(false);
+    expect(nonFailFast.stepDeltas.map((d) => d.eventIndex)).toEqual([2]);
   });
 });

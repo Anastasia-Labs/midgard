@@ -515,9 +515,6 @@ importers:
       json-bigint:
         specifier: npm:@cardanosolutions/json-bigint@1.1.0
         version: '@cardanosolutions/json-bigint@1.1.0'
-      level:
-        specifier: ^10.0.0
-        version: 10.0.0
       libp2p:
         specifier: 3.3.4
         version: 3.3.4

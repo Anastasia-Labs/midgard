@@ -8,6 +8,14 @@ export const NATIVE_RECIPES = {
       ["rustc", "--version"],
     ],
   },
+  "@al-ft/midgard-mempool-native": {
+    recipe: "native:build",
+    output: "native/target/release/midgard-mempool-native.node",
+    tools: [
+      ["cargo", "--version"],
+      ["rustc", "--version"],
+    ],
+  },
   "@al-ft/l1-node-transport": {
     recipe: "native:build",
     output: "dist/native/midgard-l1-node-transport",

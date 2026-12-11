@@ -23,7 +23,7 @@ use std::sync::Arc;
 use ahash::AHashMap;
 use rayon::prelude::*;
 
-use crate::reject::{ConsensusPhase, RejectCode, Rejection};
+use crate::reject::Rejection;
 use crate::stateful::{
     execute_tx_plutus_tasks, prepare_tx_stateful, PreparedPlutusTask, ScriptExUnits,
     StatefulParams, UtxoEntry,
@@ -31,7 +31,7 @@ use crate::stateful::{
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
 };
-use crate::tx_v1::{decode_raw_envelope, encode_outref_38, SourceKind};
+use crate::tx_v1::{encode_outref_38, DecodedLedgerTx, SourceKind};
 
 #[derive(Debug, Clone, Copy)]
 pub struct BlockReplayEventInput<'a> {
@@ -179,6 +179,48 @@ impl Default for BlockReplayOptions {
     }
 }
 
+fn apply_accepted_tx_delta(
+    idx: usize,
+    tx: &DecodedLedgerTx,
+    overlay: &mut AHashMap<[u8; 38], Option<UtxoEntry>>,
+    step_deltas: &mut Vec<StepDelta>,
+    include_step_deltas: bool,
+) {
+    let mut del = if include_step_deltas {
+        Vec::with_capacity(tx.spend_inputs.len())
+    } else {
+        Vec::new()
+    };
+    let mut ins = if include_step_deltas {
+        Vec::with_capacity(tx.outputs.len())
+    } else {
+        Vec::new()
+    };
+    for &outref in &tx.spend_inputs {
+        overlay.insert(outref, None);
+        if include_step_deltas {
+            del.push(outref);
+        }
+    }
+    for (out_idx, output) in tx.outputs.iter().enumerate() {
+        if let Ok(idx16) = u16::try_from(out_idx) {
+            let outref = encode_outref_38(&tx.tx_id, idx16);
+            let arc_out = Arc::new(output.clone());
+            overlay.insert(outref, Some(UtxoEntry::Decoded(arc_out)));
+            if include_step_deltas {
+                ins.push((outref, output.raw_cbor.clone()));
+            }
+        }
+    }
+    if include_step_deltas {
+        step_deltas.push(StepDelta {
+            event_index: idx,
+            deleted_outrefs: del,
+            inserted_utxos: ins,
+        });
+    }
+}
+
 /// Runs full parallel canonical V1 block replay across `events` over `pre_state_utxos`.
 pub fn replay_block_native(
     pool: &rayon::ThreadPool,
@@ -209,39 +251,17 @@ pub fn replay_block_native(
         skip_consensus_check: params.skip_consensus_check,
     };
 
-    // --- Stage 1: Embarrassingly parallel Phase A + optional L2 source value verification ---
+    // --- Stage 1: Embarrassingly parallel Phase A + Phase 2 CompactBinding L2 source check ---
     let run_stage1 = |event: &BlockReplayEventInput<'_>| -> Result<ValidatedPhaseATx, Rejection> {
-        let valid = validate_phase_a_single(
+        validate_phase_a_single(
             StatelessTxInput {
                 source_kind: event.source_kind,
                 expected_tx_id: event.expected_tx_id,
+                expected_l2_source_value: event.expected_l2_source_value,
                 tx_cbor: event.tx_cbor,
             },
             stateless_params,
-        )?;
-        if let Some(expected_src) = event.expected_l2_source_value {
-            // Re-verify exact L2TransactionSourceV1 commitment bytes against the DA source leaf.
-            let env = decode_raw_envelope(event.tx_cbor, event.source_kind).map_err(|e| {
-                Rejection::new(
-                    valid.ledger_tx.tx_id,
-                    RejectCode::CborDeserialization,
-                    Some(e.message),
-                    ConsensusPhase::CanonicalDecode,
-                    None,
-                )
-            })?;
-            let actual_src = env.encode_l2_source_value();
-            if actual_src.as_slice() != expected_src {
-                return Err(Rejection::new(
-                    valid.ledger_tx.tx_id,
-                    RejectCode::TxHashMismatch,
-                    Some("foreign transaction preimage source mismatch".to_string()),
-                    ConsensusPhase::CompactBinding,
-                    None,
-                ));
-            }
-        }
-        Ok(valid)
+        )
     };
 
     let stage1: Vec<Result<ValidatedPhaseATx, Rejection>> = if n <= 4 {
@@ -281,7 +301,7 @@ pub fn replay_block_native(
                     rejection: rej.clone(),
                 });
                 if !is_forced {
-                    first_normal_sync_fault = Some(idx);
+                    first_normal_sync_fault.get_or_insert(idx);
                     if options.fail_fast_on_normal_reject {
                         break;
                     }
@@ -306,7 +326,7 @@ pub fn replay_block_native(
             Err(rej) => {
                 verdicts[idx] = Some(EventVerdict::Rejected { rejection: rej });
                 if !is_forced {
-                    first_normal_sync_fault = Some(idx);
+                    first_normal_sync_fault.get_or_insert(idx);
                     if options.fail_fast_on_normal_reject {
                         break;
                     }
@@ -315,13 +335,18 @@ pub fn replay_block_native(
             }
         };
 
-        // Case A: Forced transaction -> evaluate any Plutus scripts now so we know
-        // deterministically whether its outputs enter the UTxO overlay for later events.
-        if is_forced {
+        // Case A: Forced transaction, or Plutus-bearing normal transaction when
+        // `fail_fast_on_normal_reject` is false -> evaluate Plutus synchronously
+        // BEFORE mutating `overlay` or `step_deltas` so rejected txs never pollute
+        // subsequent events.
+        if is_forced || (!options.fail_fast_on_normal_reject && !prepared.plutus_tasks.is_empty()) {
             let script_res = execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id);
             match script_res {
                 Err(rej) => {
                     verdicts[idx] = Some(EventVerdict::Rejected { rejection: rej });
+                    if !is_forced {
+                        first_normal_sync_fault.get_or_insert(idx);
+                    }
                     continue;
                 }
                 Ok(ex_units) => {
@@ -329,34 +354,18 @@ pub fn replay_block_native(
                         verdicts[idx] = Some(EventVerdict::Rejected {
                             rejection: vm_fault,
                         });
+                        if !is_forced {
+                            first_normal_sync_fault.get_or_insert(idx);
+                        }
                         continue;
                     }
-                    // Accepted forced tx: apply UTxO deltas!
-                    let mut del = Vec::with_capacity(tx.spend_inputs.len());
-                    let mut ins = Vec::with_capacity(tx.outputs.len());
-                    for &outref in &tx.spend_inputs {
-                        overlay.insert(outref, None);
-                        if options.include_step_deltas {
-                            del.push(outref);
-                        }
-                    }
-                    for (out_idx, output) in tx.outputs.iter().enumerate() {
-                        if let Ok(idx16) = u16::try_from(out_idx) {
-                            let outref = encode_outref_38(&tx.tx_id, idx16);
-                            let arc_out = Arc::new(output.clone());
-                            overlay.insert(outref, Some(UtxoEntry::Decoded(arc_out)));
-                            if options.include_step_deltas {
-                                ins.push((outref, output.raw_cbor.clone()));
-                            }
-                        }
-                    }
-                    if options.include_step_deltas {
-                        step_deltas.push(StepDelta {
-                            event_index: idx,
-                            deleted_outrefs: del,
-                            inserted_utxos: ins,
-                        });
-                    }
+                    apply_accepted_tx_delta(
+                        idx,
+                        tx,
+                        &mut overlay,
+                        &mut step_deltas,
+                        options.include_step_deltas,
+                    );
                     verdicts[idx] = Some(EventVerdict::Accepted {
                         tx_id: tx.tx_id,
                         fee: tx.fee,
@@ -373,37 +382,19 @@ pub fn replay_block_native(
                 verdicts[idx] = Some(EventVerdict::Rejected {
                     rejection: vm_fault,
                 });
-                first_normal_sync_fault = Some(idx);
+                first_normal_sync_fault.get_or_insert(idx);
                 if options.fail_fast_on_normal_reject {
                     break;
                 }
                 continue;
             }
-            let mut del = Vec::new();
-            let mut ins = Vec::new();
-            for &outref in &tx.spend_inputs {
-                overlay.insert(outref, None);
-                if options.include_step_deltas {
-                    del.push(outref);
-                }
-            }
-            for (out_idx, output) in tx.outputs.iter().enumerate() {
-                if let Ok(idx16) = u16::try_from(out_idx) {
-                    let outref = encode_outref_38(&tx.tx_id, idx16);
-                    let arc_out = Arc::new(output.clone());
-                    overlay.insert(outref, Some(UtxoEntry::Decoded(arc_out)));
-                    if options.include_step_deltas {
-                        ins.push((outref, output.raw_cbor.clone()));
-                    }
-                }
-            }
-            if options.include_step_deltas {
-                step_deltas.push(StepDelta {
-                    event_index: idx,
-                    deleted_outrefs: del,
-                    inserted_utxos: ins,
-                });
-            }
+            apply_accepted_tx_delta(
+                idx,
+                tx,
+                &mut overlay,
+                &mut step_deltas,
+                options.include_step_deltas,
+            );
             verdicts[idx] = Some(EventVerdict::Accepted {
                 tx_id: tx.tx_id,
                 fee: tx.fee,
@@ -412,9 +403,9 @@ pub fn replay_block_native(
             continue;
         }
 
-        // Case C: Normal transaction WITH Plutus scripts!
-        // If `value_and_mint_fault` is Some, we MUST stop after evaluating this tx's
-        // Plutus scripts (so phase-12 CEK fault takes precedence over phase-13 ValueAndMint).
+        // Case C: Normal transaction WITH Plutus scripts under `fail_fast_on_normal_reject: true`.
+        // If `value_and_mint_fault` is Some, stop after deferring this tx's Plutus scripts so
+        // phase-12 CEK still takes precedence over phase-13 ValueAndMint without mutating overlay.
         let has_vm_fault = prepared.value_and_mint_fault.is_some();
         deferred_plutus_by_tx.push((
             idx,
@@ -423,40 +414,20 @@ pub fn replay_block_native(
             prepared.value_and_mint_fault,
         ));
         if has_vm_fault {
-            first_normal_sync_fault = Some(idx);
-            if options.fail_fast_on_normal_reject {
-                break;
-            }
-            continue;
+            first_normal_sync_fault.get_or_insert(idx);
+            break;
         }
 
         // Optimistically apply UTxO delta for this normal L2 tx so later txs in the
-        // block can resolve its outputs while all Plutus scripts run in parallel in Stage 3!
-        let mut del = Vec::new();
-        let mut ins = Vec::new();
-        for &outref in &tx.spend_inputs {
-            overlay.insert(outref, None);
-            if options.include_step_deltas {
-                del.push(outref);
-            }
-        }
-        for (out_idx, output) in tx.outputs.iter().enumerate() {
-            if let Ok(idx16) = u16::try_from(out_idx) {
-                let outref = encode_outref_38(&tx.tx_id, idx16);
-                let arc_out = Arc::new(output.clone());
-                overlay.insert(outref, Some(UtxoEntry::Decoded(arc_out)));
-                if options.include_step_deltas {
-                    ins.push((outref, output.raw_cbor.clone()));
-                }
-            }
-        }
-        if options.include_step_deltas {
-            step_deltas.push(StepDelta {
-                event_index: idx,
-                deleted_outrefs: del,
-                inserted_utxos: ins,
-            });
-        }
+        // block can resolve its outputs while all Plutus scripts run in parallel in Stage 3.
+        // On any Stage 3 failure, fail-fast truncation discards everything at/after the fault.
+        apply_accepted_tx_delta(
+            idx,
+            tx,
+            &mut overlay,
+            &mut step_deltas,
+            options.include_step_deltas,
+        );
         verdicts[idx] = Some(EventVerdict::Accepted {
             tx_id: tx.tx_id,
             fee: tx.fee,

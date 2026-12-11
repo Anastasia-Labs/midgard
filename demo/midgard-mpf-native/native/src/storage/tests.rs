@@ -849,3 +849,369 @@ fn missing_cold_node_reports_unavailable_frontier_and_unaffected_block_applies()
     );
     assert_ne!(next_root, base);
 }
+
+#[test]
+fn interior_hole_resurrection_preserves_left_kept_root_and_reclaims_later() {
+    let dir = TempDir::new("hole-resurrect");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(4 * 1024 * 1024);
+
+    // E1 (kept): creates K0..K20 including target K5.
+    let (r1, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[(0..20)
+            .map(|i| Op::Insert {
+                key: key_of(i),
+                value: val_of(i, 1),
+            })
+            .collect()],
+    );
+    // E2 (dropped): retires K5.
+    let (r2, _, _) = apply_and_promote(&mut kv, &mut cache, &[vec![Op::Delete { key: key_of(5) }]]);
+    // E3 (dropped): resurrects K5 with identical value (plus extra K99 so E3 != E1).
+    let (r3, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![
+            Op::Insert {
+                key: key_of(5),
+                value: val_of(5, 1),
+            },
+            Op::Insert {
+                key: key_of(99),
+                value: val_of(99, 1),
+            },
+        ]],
+    );
+    // E4 (dropped): retires K5 again (and K99).
+    let (_r4, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![
+            Op::Delete { key: key_of(5) },
+            Op::Delete { key: key_of(99) },
+        ]],
+    );
+    // E5 (kept): inserts K200; K5 is absent.
+    let (r5, _, ep5) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![Op::Insert {
+            key: key_of(200),
+            value: val_of(200, 1),
+        }]],
+    );
+    assert_ne!(r1, r2);
+    assert_ne!(r3, r5);
+
+    // Keep only R1 and R5, dropping interior hole [E2, E3, E4].
+    // K5 was live at R1, retired at E2, resurrected at E3, retired at E4 -> MUST remain intact in R1!
+    let keep: HashSet<Hash> = [r1, r5].into_iter().collect();
+    kv.retain_roots(&keep).unwrap();
+    let mut expected_live = assert_closure_intact(&kv, r1);
+    expected_live.extend(assert_closure_intact(&kv, r5));
+    assert_eq!(kv.list_all_node_hashes().unwrap(), expected_live);
+
+    let proof_k5 =
+        prove_witness(r1, &key_of(5), WitnessMode::Membership, |h| kv.get_node(h)).unwrap();
+    assert!(proof_k5.found);
+    assert_eq!(proof_k5.value.as_deref(), Some(val_of(5, 1).as_slice()));
+
+    // Now prune before E5 (dropping R1): K5 must be cleanly reclaimed!
+    kv.prune_before_epoch(ep5).unwrap();
+    let live_r5 = assert_closure_intact(&kv, r5);
+    assert_eq!(kv.list_all_node_hashes().unwrap(), live_r5);
+}
+
+#[test]
+fn adopt_root_discontinuity_reusing_retired_node_survives_prune() {
+    let dir = TempDir::new("adopt-reuse");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(4 * 1024 * 1024);
+
+    // Build an external target root containing K0..K10 plus K500 using an independent Arena.
+    let mut ext_arena = Arena::new();
+    let base_ops: Vec<Op> = (0..10)
+        .map(|i| Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        })
+        .collect();
+    let mut ext_ops = base_ops.clone();
+    ext_ops.push(Op::Insert {
+        key: key_of(500),
+        value: val_of(500, 1),
+    });
+    let adopted_root = ext_arena.apply_event(&ext_ops).unwrap();
+    let adopted_nodes: Vec<Node> = ext_arena.nodes.clone();
+
+    // E1: Insert K0..K10 (writes K0..K10 with last_written_epoch = 1).
+    let (_r1, _, _ep1) = apply_and_promote(&mut kv, &mut cache, &[base_ops]);
+    // E2: Delete K0 (retires K0's leaf at epoch 2 while last_written_epoch == 1).
+    let (_r2, _, _ep2) =
+        apply_and_promote(&mut kv, &mut cache, &[vec![Op::Delete { key: key_of(0) }]]);
+    // E3: Adopt `adopted_root` (reuses K0's already-present leaf in `kv.nodes`, leaving its last_written_epoch == 1!).
+    let ep3 = kv
+        .adopt_root(adopted_root, &adopted_nodes, &[], true)
+        .unwrap();
+    // E4: Promote another block on top of `adopted_root` (untouched K0).
+    let (r4, _, ep4) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![Op::Insert {
+            key: key_of(600),
+            value: val_of(600, 1),
+        }]],
+    );
+
+    // Prune before E3 (and also test pruning before E4): K0 MUST NOT be deleted!
+    kv.prune_before_epoch(ep3).unwrap();
+    assert_closure_intact(&kv, adopted_root);
+    assert_closure_intact(&kv, r4);
+
+    kv.prune_before_epoch(ep4).unwrap();
+    let live4 = assert_closure_intact(&kv, r4);
+    let w = prove_witness(r4, &key_of(0), WitnessMode::Membership, |h| kv.get_node(h)).unwrap();
+    assert!(w.found);
+    assert_eq!(w.value.as_deref(), Some(val_of(0, 1).as_slice()));
+    // Note: live4 must be a subset of stored (and all live nodes present).
+    let stored = kv.list_all_node_hashes().unwrap();
+    for h in &live4 {
+        assert!(stored.contains(h));
+    }
+}
+
+#[test]
+fn dropped_side_root_preserves_nodes_shared_with_adopted_or_rewound_canonical_root() {
+    let dir = TempDir::new("side-shared");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+
+    // Build two roots sharing K0..K10 but differing on K100 vs K200.
+    let shared_ops: Vec<Op> = (0..10)
+        .map(|i| Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        })
+        .collect();
+
+    let mut arena_s1 = Arena::new();
+    let mut ops_s1 = shared_ops.clone();
+    ops_s1.push(Op::Insert {
+        key: key_of(100),
+        value: val_of(100, 1),
+    });
+    let side_root = arena_s1.apply_event(&ops_s1).unwrap();
+
+    let mut arena_c = Arena::new();
+    let mut ops_c = shared_ops;
+    ops_c.push(Op::Insert {
+        key: key_of(200),
+        value: val_of(200, 1),
+    });
+    let canonical_root = arena_c.apply_event(&ops_c).unwrap();
+
+    // 1. Persist `side_root` as a side root (writes K0..K10 with last_written == side_epoch!).
+    kv.adopt_root(side_root, &arena_s1.nodes, &[], false)
+        .unwrap();
+    // 2. Adopt `canonical_root` with move_marker=true (reuses existing K0..K10 without overwriting last_written!).
+    kv.adopt_root(canonical_root, &arena_c.nodes, &[], true)
+        .unwrap();
+
+    // 3. Drop `side_root` while keeping only `canonical_root` (no kept side roots!).
+    let keep: HashSet<Hash> = [canonical_root].into_iter().collect();
+    let stats = kv.retain_roots(&keep).unwrap();
+    assert!(stats.not_retained.is_empty());
+    assert!(
+        stats.deleted_nodes > 0,
+        "exclusive side-root nodes must be reclaimed"
+    );
+    let live = assert_closure_intact(&kv, canonical_root);
+    assert_eq!(kv.list_all_node_hashes().unwrap(), live);
+}
+
+#[test]
+fn epoch_safe_utxo_gc_reclaims_spent_and_preserves_live_sibling_updated_and_rewound_utxos() {
+    let dir = TempDir::new("utxo-gc");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(4 * 1024 * 1024);
+
+    // E1: Insert K0..K20 with UTxO payloads before promote_epoch.
+    let e1_utxos: Vec<(Vec<u8>, Vec<u8>)> = (0..20).map(|i| (key_of(i), val_of(i, 1))).collect();
+    kv.put_utxos(&e1_utxos).unwrap();
+    let e1_ops: Vec<Op> = e1_utxos
+        .iter()
+        .map(|(k, v)| Op::Insert {
+            key: k.clone(),
+            value: v.clone(),
+        })
+        .collect();
+    let (r1, _, _ep1) = apply_and_promote(&mut kv, &mut cache, &[e1_ops]);
+    assert_eq!(kv.stats().unwrap().utxo_count, 20);
+
+    // E2: Spend K0..K9, update K10 with a new value, and insert K100..K130
+    // (causing sibling prefix splits/collapses on untouched surviving leaves K11..K19!).
+    let mut e2_utxos: Vec<(Vec<u8>, Vec<u8>)> = vec![(key_of(10), val_of(10, 2))];
+    for i in 100..130 {
+        e2_utxos.push((key_of(i), val_of(i, 1)));
+    }
+    kv.put_utxos(&e2_utxos).unwrap();
+    let mut e2_ops: Vec<Op> = (0..10).map(|i| Op::Delete { key: key_of(i) }).collect();
+    e2_ops.push(Op::Delete { key: key_of(10) });
+    e2_ops.push(Op::Insert {
+        key: key_of(10),
+        value: val_of(10, 2),
+    });
+    for i in 100..130 {
+        e2_ops.push(Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        });
+    }
+    let (r2, _, ep2) = apply_and_promote(&mut kv, &mut cache, &[e2_ops]);
+    assert_eq!(kv.stats().unwrap().utxo_count, 50);
+
+    // While R1 is still retained, K0..K9 UTxOs are still readable.
+    assert_eq!(
+        kv.get_utxos(&[key_of(0)]).unwrap(),
+        vec![Some(val_of(0, 1))]
+    );
+
+    // Prune before E2 (dropping R1): K0..K9 must be GC'd, while K10 (updated),
+    // K11..K19 (surviving, possibly re-prefixed!), and K100..K129 MUST remain intact!
+    kv.prune_before_epoch(ep2).unwrap();
+    assert_closure_intact(&kv, r2);
+    assert_eq!(kv.stats().unwrap().utxo_count, 40);
+    for i in 0..10 {
+        assert_eq!(
+            kv.get_utxos(&[key_of(i)]).unwrap(),
+            vec![None],
+            "spent K{i} must be GC'd"
+        );
+    }
+    assert_eq!(
+        kv.get_utxos(&[key_of(10)]).unwrap(),
+        vec![Some(val_of(10, 2))]
+    );
+    for i in 11..20 {
+        assert_eq!(
+            kv.get_utxos(&[key_of(i)]).unwrap(),
+            vec![Some(val_of(i, 1))],
+            "surviving K{i} must survive sibling prefix changes"
+        );
+    }
+    for i in 100..130 {
+        assert_eq!(
+            kv.get_utxos(&[key_of(i)]).unwrap(),
+            vec![Some(val_of(i, 1))]
+        );
+    }
+
+    // E3: Insert K200..K240 (triggers sibling splits on K11..K19), then REWIND back to R2 and prune!
+    let e3_utxos: Vec<(Vec<u8>, Vec<u8>)> = (200..240).map(|i| (key_of(i), val_of(i, 1))).collect();
+    kv.put_utxos(&e3_utxos).unwrap();
+    let e3_ops: Vec<Op> = e3_utxos
+        .iter()
+        .map(|(k, v)| Op::Insert {
+            key: k.clone(),
+            value: v.clone(),
+        })
+        .collect();
+    let (_r3, _, _ep3) = apply_and_promote(&mut kv, &mut cache, &[e3_ops]);
+    assert_eq!(kv.stats().unwrap().utxo_count, 80);
+
+    kv.rewind_to_root(r2, None, None).unwrap();
+    kv.prune_before_epoch(ep2).unwrap();
+    assert_closure_intact(&kv, r2);
+    assert_eq!(kv.stats().unwrap().utxo_count, 40);
+    for i in 11..20 {
+        assert_eq!(
+            kv.get_utxos(&[key_of(i)]).unwrap(),
+            vec![Some(val_of(i, 1))],
+            "surviving K{i} must survive rewind + prune"
+        );
+    }
+    for i in 200..240 {
+        assert_eq!(kv.get_utxos(&[key_of(i)]).unwrap(), vec![None]);
+    }
+    let _ = r1;
+}
+
+#[test]
+fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
+    let dir = TempDir::new("par-then-inc");
+    let mut kv = KvStore::open(dir.path(), 16 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(16 * 1024 * 1024);
+
+    // Seed 256 keys so the root is a zero-prefix branch eligible for parallel batch mode.
+    let seed_ops: Vec<Op> = (0..256)
+        .map(|i| Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 0),
+        })
+        .collect();
+    let (base, _, _) = apply_and_promote(&mut kv, &mut cache, &[seed_ops.clone()]);
+
+    let mut reference = Arena::new();
+    assert_eq!(reference.apply_event(&seed_ops).unwrap(), base);
+
+    // Step 1: Large single event (>= 1,024 ops, transactional=false) triggers `try_apply_single_event_parallel`!
+    let mut par_ops: Vec<Op> = (0..200).map(|i| Op::Delete { key: key_of(i) }).collect();
+    for i in 1_000..2_200 {
+        par_ops.push(Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        });
+    }
+    let exp_par = reference.apply_event(&par_ops).unwrap();
+
+    let mut tree = WorkingTree::new(base);
+    let (r_par, _, _) = tree
+        .apply_events_kv(&[par_ops], &mut cache, &kv, false)
+        .unwrap();
+    assert_eq!(r_par, vec![exp_par]);
+
+    // Step 2: Subsequent `ApplyIncremental` (transactional=true) that fails halfway must roll back cleanly!
+    let failing_inc = vec![
+        vec![Op::Delete { key: key_of(1_000) }],
+        vec![Op::Insert {
+            key: key_of(1_001),
+            value: val_of(1_001, 9),
+        }],
+    ];
+    assert!(tree
+        .apply_events_kv(&failing_inc, &mut cache, &kv, true)
+        .is_err());
+    assert_eq!(tree.current_root(), exp_par);
+
+    // Step 3: Subsequent `ApplyIncremental` mutating newly written parallel nodes succeeds!
+    let inc_ops = vec![vec![
+        Op::Delete { key: key_of(1_000) },
+        Op::Insert {
+            key: key_of(9_000),
+            value: val_of(9_000, 2),
+        },
+    ]];
+    let exp_inc = reference.apply_event(&inc_ops[0]).unwrap();
+    let (r_inc, _, _) = tree
+        .apply_events_kv(&inc_ops, &mut cache, &kv, true)
+        .unwrap();
+    assert_eq!(r_inc, vec![exp_inc]);
+
+    // Step 4: Promote and verify exact closure & GC!
+    let (new_nodes, retired) = tree.into_delta().unwrap();
+    let stats = kv
+        .promote_epoch(base, exp_inc, &new_nodes, &retired, 0)
+        .unwrap();
+    assert_closure_intact(&kv, exp_inc);
+    assert_closure_intact(&kv, base);
+
+    kv.prune_before_epoch(stats.epoch).unwrap();
+    let live = assert_closure_intact(&kv, exp_inc);
+    assert_eq!(kv.list_all_node_hashes().unwrap(), live);
+}
