@@ -15,6 +15,7 @@ import {
 } from "../src/native-script-decoding/artifact.js";
 import { prepareNativeScriptDecodingReplay } from "../src/native-script-decoding/replay.js";
 import { keyValuePhasProof } from "../src/transition-trace/phas.js";
+import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
@@ -27,10 +28,7 @@ import {
   type Step,
 } from "./helpers/event-ledger-committed-steps.js";
 import { referenceLedgerBefore } from "./helpers/event-ledger-reference.js";
-import {
-  fixturePayload,
-  reconstructFixture,
-} from "./support/fixture-header.js";
+import { fixturePayload } from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 import { ledgerEntriesAfter } from "./support/predecessor-ledger.js";
@@ -146,8 +144,9 @@ it("reconstructs a block whose native script_ref does not decode, from the outpu
     fixture.predecessor.reconstruction.payloadEnvelopeCbor,
   );
   expect(payload.block_body.validation_trace_witnesses).toEqual([]);
-  const reconstruction = await reconstructFixture({
+  const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    committedHeader: fixture.predecessor.header,
     expectedHeaderHash: fixture.predecessor.headerHash,
   });
   expect(reconstruction.header.utxosRoot).toBe(

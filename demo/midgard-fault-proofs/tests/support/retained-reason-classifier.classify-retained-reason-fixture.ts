@@ -1,4 +1,4 @@
-import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
+import { EMPTY_MERKLE_TREE_ROOT, type Header } from "@al-ft/midgard-sdk/core";
 import { type AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { emptyLedger, type LedgerAt } from "../../src/ledger-at.js";
@@ -34,6 +34,7 @@ export const classifyRetainedReasonFixture = async ({
   readonly releaseFinalityAuthority: FraudProofReleaseFinalityAuthority;
   readonly replayer: CompleteCanonicalReplay;
   readonly history?: readonly {
+    readonly header: Header;
     readonly headerHash: string;
     readonly payloadEnvelopeCbor: Buffer;
   }[];
@@ -108,9 +109,13 @@ export const classifyRetainedReasonFixture = async ({
               headerHash === observation.header.prevHeaderHash &&
               observation.header.prevUtxosRoot === EMPTY_MERKLE_TREE_ROOT
                 ? emptyLedger()
-                : await fixtureLedgerAt({ sources: replaySource.sources })(
-                    headerHash,
-                  )),
+                : await fixtureLedgerAt(replaySource.sources, [
+                    observation,
+                    ...(predecessor === undefined
+                      ? []
+                      : [predecessor.observation]),
+                    ...history,
+                  ])(headerHash)),
         }
       : {}),
   });

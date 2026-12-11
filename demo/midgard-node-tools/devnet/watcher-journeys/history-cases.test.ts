@@ -139,7 +139,7 @@ it
       });
       const context = {
         predecessor: await admitCompleteCanonicalReplayPredecessor({
-          ledgerAt: payloadLedgerAt(predecessor.payloadEnvelopeCbor),
+          ledgerAt: payloadLedgerAt(predecessor),
           currentEvidence: evidence,
         }),
       };
@@ -243,7 +243,7 @@ describe("history transaction fixtures on a predecessor with a Preprod stack's f
         });
         const context = {
           predecessor: await admitCompleteCanonicalReplayPredecessor({
-            ledgerAt: payloadLedgerAt(predecessor.payloadEnvelopeCbor),
+            ledgerAt: payloadLedgerAt(predecessor),
             currentEvidence: evidence,
           }),
         };

@@ -30,7 +30,6 @@ import {
   type ReplayedLedgerSource,
 } from "../src/replayed-ledger.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
-import { fixturePayload } from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 
 /** The injected evaluator failure, and how often the evaluator ran. */
@@ -76,9 +75,7 @@ afterEach(() => {
  * serving the block. */
 const scene = async (scenario: "passing" | "failing") => {
   const fixture = await plutusExecutionBlockFixture(scenario);
-  const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
-  const header = payload.block_body.header;
-  const headerHash = payload.block_body.header_hash;
+  const { header, headerHash } = fixture.evidence;
   const refusals: ReplayedLedgerRefusal[] = [];
   const store = createLedgerStore(createMemoryLedgerStorage());
   await store.admit(fixture.predecessorEntries, header.prevUtxosRoot);

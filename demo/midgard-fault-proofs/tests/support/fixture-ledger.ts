@@ -15,7 +15,7 @@ import {
 } from "../../src/ledger-store/index.js";
 import type { RetainedDaPayloadSource } from "../../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
-import { reconstructFixture } from "./fixture-header.js";
+import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 
 type FixtureLedgerEntry =
@@ -87,23 +87,28 @@ export const fixtureLedgerEntriesByRoot = (utxosRoot: string): LedgerEntry[] =>
   }));
 
 /**
- * A `LedgerAt` over retained fixture payloads: it reads the header of the
- * requested block from `sources` and returns the ledger recorded for its
- * `utxos_root`, or `undefined` when none was recorded.
+ * A `LedgerAt` over retained fixture payloads: it fetches the requested
+ * block from `sources`, reconstructs it under its header from `headers`, and
+ * returns the ledger recorded for its `utxos_root`, or `undefined` when none
+ * was recorded.
  */
 export const fixtureLedgerAt =
-  ({
-    sources,
-  }: {
-    readonly sources: readonly RetainedDaPayloadSource[];
-  }): LedgerAt =>
+  (
+    sources: readonly RetainedDaPayloadSource[],
+    /** The L1 headers of the blocks whose ledger it may serve. */
+    headers: readonly Readonly<{ header: SDK.Header; headerHash: string }>[],
+  ): LedgerAt =>
   async (headerHash) => {
     const fetched = await fetchRetainedDaPayloadByHeaderHash({
       headerHash,
       sources,
     });
-    const block = await reconstructFixture({
+    const committed = headers.find((block) => block.headerHash === headerHash);
+    if (committed === undefined)
+      throw new Error(`no fixture header given for ${headerHash}`);
+    const block = await reconstructDaPayload({
       payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
+      committedHeader: committed.header,
       expectedHeaderHash: headerHash,
     });
     const root = block.header.utxosRoot;

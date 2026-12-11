@@ -10,11 +10,11 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
+import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
 } from "../helpers/canonical-block-evidence-fixture.js";
-import { reconstructFixture } from "./fixture-header.js";
 
 /** Sixty-four distinct credentials in deliberately unsorted output order, two
  * repetitions, and a plain output. Pad only canonical datum bytes, distributing
@@ -106,8 +106,9 @@ export const directReceiveLifecycleMaterial = async (
     ],
   });
   const material = await prepareDirectScriptMaterial({
-    current: await reconstructFixture({
+    current: await reconstructDaPayload({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+      committedHeader: fixture.header,
     }),
     eventKey,
   });

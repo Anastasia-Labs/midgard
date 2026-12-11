@@ -18,12 +18,12 @@ import { prepareDirectScriptMaterial } from "../src/direct-script-derivation/mat
 import { directResolvedSources } from "../src/direct-script-derivation/sources.js";
 import type { Ledger } from "../src/ledger-store/index.js";
 import { keyValuePhasProof } from "../src/transition-trace/phas.js";
+import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { referenceLedgerOf } from "./helpers/event-ledger-reference.js";
-import { reconstructFixture } from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
 
@@ -76,8 +76,9 @@ const materialFor = async ({
     ],
   });
   const material = await prepareDirectScriptMaterial({
-    current: await reconstructFixture({
+    current: await reconstructDaPayload({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+      committedHeader: fixture.header,
     }),
     eventKey,
     predecessor: ledger,

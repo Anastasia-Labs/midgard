@@ -1,7 +1,7 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -13,16 +13,13 @@ import {
   createReplayedLedger,
   type ReplayedLedgerRefusal,
 } from "../src/replayed-ledger.js";
+import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { classifyHeader } from "../src/workflow/header-classifier.classify-header.js";
 import {
   replayBudget,
   setup,
   transport,
 } from "./support/catalogue-retained-classification.setup.js";
-import {
-  fixturePayload,
-  reconstructFixture,
-} from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 import { ledgerEntriesAfter } from "./support/predecessor-ledger.js";
 import { buildRetainedPlutusIdentityFixture } from "./support/retained-reason-classifier.build-retained-plutus-fixture.js";
@@ -41,30 +38,23 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
   const fixture = await buildRetainedPlutusIdentityFixture({
     verdict: "accepted",
   });
-  const predecessor = await reconstructFixture({
+  const predecessor = await reconstructDaPayload({
     payloadEnvelopeCbor: fixture.predecessor.payloadEnvelopeCbor,
+    committedHeader: fixture.predecessor.header,
   });
   const header = {
     ...fixture.block.header,
     utxosRoot: claimedRoot(predecessor.header.utxosRoot),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const original = await fixturePayload(fixture.block.payloadEnvelopeCbor);
-  const payload = {
-    ...original,
-    block_body: {
-      ...original.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
+  const block = { ...fixture.block.block, header };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   fixture.block = {
-    ...fixture.block,
+    block,
     header,
     headerHash,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
   const { classifyInput } = await setup(fixture, "normal");
   const store = createLedgerStore(createMemoryLedgerStorage());

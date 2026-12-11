@@ -1,6 +1,10 @@
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   credentialToAddress,
   getAddressDetails,
@@ -39,10 +43,7 @@ import {
   FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
   RELEASE_L1_FINALITY_POLICY,
 } from "../src/workflow/release-finality-policy.js";
-import {
-  authenticatedHeaderObservation,
-  reencodeFixturePayload,
-} from "./helpers/canonical-block-evidence-fixture.js";
+import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import { TRANSITION_HISTORY_FIXTURE_PARAMETERS } from "./helpers/transition-history-fixture.js";
 import { fixturePayload } from "./support/fixture-header.js";
 import { fixtureLedgerAt } from "./support/fixture-ledger.js";
@@ -68,48 +69,39 @@ type Block = Pick<
   Fixture["block"],
   "header" | "headerHash" | "payloadEnvelopeCbor"
 >;
-type Body = SDKDa.DaPayload["block_body"];
 
-const entries = (values: readonly SDKDa.DaPayloadEntry[]) =>
+const entries = (values: readonly DaBlockEntry[]) =>
   values.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),
     value: Buffer.from(value, "hex"),
   }));
 
-/** Re-commits a mutated body under a new header, so the roots authenticate. */
+/** Re-commits a mutated block under a new header, so the roots authenticate. */
 const recommit = async (
-  block: Block,
-  mutate: (body: Body) => Partial<Body>,
+  fixtureBlock: Fixture["block"],
+  mutate: (block: DaBlock) => Partial<DaBlock>,
   headerOverrides: Partial<SDK.Header> = {},
 ): Promise<Block> => {
-  const payload = await fixturePayload(block.payloadEnvelopeCbor);
-  const body = { ...payload.block_body, ...mutate(payload.block_body) };
-  const sorted = (values: readonly SDKDa.DaPayloadEntry[]) =>
+  const block = { ...fixtureBlock.block, ...mutate(fixtureBlock.block) };
+  const sorted = (values: readonly DaBlockEntry[] = []) =>
     [...values].sort(([left], [right]) =>
       left < right ? -1 : left > right ? 1 : 0,
     );
-  const eventToStep = sorted(body.event_to_step);
+  const eventToStep = sorted(block.eventToStep);
   const header: SDK.Header = {
-    ...body.header,
+    ...block.header,
     eventToStepRoot: (
       await buildCountedRoot(SDK.ROOT_DOMAINS.eventToStep, entries(eventToStep))
     ).root,
     ...headerOverrides,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  return {
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    ...block,
+    eventToStep,
     header,
-    headerHash,
-    payloadEnvelopeCbor: await reencodeFixturePayload({
-      ...payload,
-      block_body: {
-        ...body,
-        event_to_step: eventToStep,
-        header,
-        header_hash: headerHash,
-      },
-    }),
-  };
+  });
+  return { header, headerHash, payloadEnvelopeCbor };
 };
 
 const eventToStepValue = (value: SDK.EventToStepValue) =>
@@ -248,7 +240,10 @@ const classify = async ({
     sources,
     ...(installed
       ? {
-          predecessorLedgerAt: fixtureLedgerAt({ sources }),
+          predecessorLedgerAt: fixtureLedgerAt(sources, [
+            block,
+            fixture.predecessor,
+          ]),
         }
       : {}),
     authenticatedObservationDigest:
@@ -279,11 +274,11 @@ const structuralReplayDigest = (
 // Each case builds retained evidence and, when installed, the full catalogue.
 const replayBudget = { timeout: 60_000 };
 describe("pre-union transition trace structural route", replayBudget, () => {
-  const tampers: readonly [string, (body: Body) => Partial<Body>][] = [
+  const tampers: readonly [string, (block: DaBlock) => Partial<DaBlock>][] = [
     [
       "an event_to_step entry naming another step",
-      (body) => ({
-        event_to_step: body.event_to_step.map(([key]) => [
+      (block) => ({
+        eventToStep: (block.eventToStep ?? []).map(([key]) => [
           key,
           eventToStepValue({ step_index: 1n, phase: "L2Transaction" }),
         ]),
@@ -291,8 +286,8 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     ],
     [
       "an event_to_step entry naming another phase",
-      (body) => ({
-        event_to_step: body.event_to_step.map(([key]) => [
+      (block) => ({
+        eventToStep: (block.eventToStep ?? []).map(([key]) => [
           key,
           eventToStepValue({ step_index: 0n, phase: "Deposit" }),
         ]),
@@ -300,8 +295,8 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     ],
     [
       "an event_to_step entry re-keyed to an uncommitted event",
-      (body) => ({
-        event_to_step: body.event_to_step.map(([, value]) => [
+      (block) => ({
+        eventToStep: (block.eventToStep ?? []).map(([, value]) => [
           encodeData(
             { L2TransactionEventKey: { tx_id: "ab".repeat(32) } },
             SDK.EventKeySchema,
@@ -394,8 +389,8 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     expect(fixture.replay.trace.verdict).toBe("accepted");
     const payload = await fixturePayload(fixture.block.payloadEnvelopeCbor);
     expect(payload.block_body.validation_trace_witnesses).toEqual([]);
-    expect(payload.block_body.transactions).toHaveLength(1);
-    expect(payload.block_body.forced_transactions).toEqual([]);
+    expect(fixture.block.view.transactions).toHaveLength(1);
+    expect(fixture.block.view.forced_transactions).toEqual([]);
     const installed = await classify({
       fixture,
       block: fixture.block,

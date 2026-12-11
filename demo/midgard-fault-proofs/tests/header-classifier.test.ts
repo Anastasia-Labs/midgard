@@ -489,7 +489,7 @@ describe("production authenticated-header classifier V1", () => {
       observation,
       authenticatedObservationDigest,
       sources: [source],
-      predecessorLedgerAt: fixtureLedgerAt({ sources: [source] }),
+      predecessorLedgerAt: fixtureLedgerAt([source], [current, predecessor]),
     });
     expect(admitted.decision).toBe("healthy");
     expect(headerDecisionReplayContext(admitted)?.predecessor).toBeDefined();

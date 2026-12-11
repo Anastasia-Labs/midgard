@@ -15,6 +15,11 @@ import {
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { commitMidgardCekDataTree } from "@al-ft/midgard-validation/cek-data-tree";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { scriptContextTxOutData } from "@al-ft/midgard-validation/script-context";
@@ -33,7 +38,6 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
-import { fixturePayload } from "./fixture-header.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { makeReferenceNativeTx as makeNativeTx } from "./no-reference-input-native.js";
 import { payloadLedgerAt } from "./predecessor-ledger.js";
@@ -215,18 +219,14 @@ export const nativeDecodingFixture = async ({
     base.eventKey.ForcedTransactionEventKey.tx_order_id,
     SDK.OutputReference,
   );
-  const sourceValue = Data.to(
-    leaf as SDK.ForcedInclusionTxV1,
-    SDK.ForcedInclusionTxV1,
-  );
-  const entries: SDKDa.DaPayloadEntry[] = [[sourceKey, sourceValue]];
-  const preimages: SDKDa.DaPayloadEntry[] = [
-    [
-      sourceKey,
-      encodeMidgardForcedTxCanonical(
+  const forcedTransactions: DaBlockForcedTransaction[] = [
+    {
+      key: sourceKey,
+      value: Data.to(leaf as SDK.ForcedInclusionTxV1, SDK.ForcedInclusionTxV1),
+      tx: encodeMidgardForcedTxCanonical(
         materializeMidgardForcedTxFromCanonical(native),
       ).toString("hex"),
-    ],
+    },
   ];
   const finalRoot = consumed
     ? SDK.EMPTY_MERKLE_TREE_ROOT
@@ -238,10 +238,10 @@ export const nativeDecodingFixture = async ({
     pre_utxos_root: finalRoot,
     post_utxos_root: finalRoot,
   };
-  const traces: SDKDa.DaPayloadEntry[] = [
+  const traces: DaBlockEntry[] = [
     [Data.to(targetIndex), Data.to(step, SDK.TransitionStep)],
   ];
-  const events: SDKDa.DaPayloadEntry[] = [
+  const events: DaBlockEntry[] = [
     [
       Data.to(base.eventKey, SDK.EventKey),
       Data.to(
@@ -250,10 +250,7 @@ export const nativeDecodingFixture = async ({
       ),
     ],
   ];
-  const basePayload = await fixturePayload(
-    base.reconstruction.payloadEnvelopeCbor,
-  );
-  const validations = [...basePayload.block_body.validation_traces];
+  const validations = [...(base.block.validationTraces ?? [])];
   if (consumed) {
     const priorNative = makeNativeTx({ spendInputCbors: [key], fee: 1n });
     const priorSource = deriveMidgardForcedTxProofSource(priorNative);
@@ -261,10 +258,9 @@ export const nativeDecodingFixture = async ({
     const priorEvent: SDK.EventKey = {
       ForcedTransactionEventKey: { tx_order_id: priorKey },
     };
-    const priorKeyCbor = Data.to(priorKey, SDK.OutputReference);
-    entries.unshift([
-      priorKeyCbor,
-      Data.to(
+    forcedTransactions.unshift({
+      key: Data.to(priorKey, SDK.OutputReference),
+      value: Data.to(
         {
           tx_id: computeMidgardNativeTxId(priorNative).toString("hex"),
           submitted_source: {
@@ -278,11 +274,8 @@ export const nativeDecodingFixture = async ({
         },
         SDK.ForcedInclusionTxV1,
       ),
-    ]);
-    preimages.unshift([
-      priorKeyCbor,
-      encodeMidgardForcedTxCanonical(priorNative).toString("hex"),
-    ]);
+      tx: encodeMidgardForcedTxCanonical(priorNative).toString("hex"),
+    });
     traces.unshift([
       Data.to(0n),
       Data.to(
@@ -314,10 +307,7 @@ export const nativeDecodingFixture = async ({
       ),
     ]);
   }
-  const rootFor = async (
-    domain: SDK.RootDomain,
-    rows: SDKDa.DaPayloadEntry[],
-  ) =>
+  const rootFor = async (domain: SDK.RootDomain, rows: DaBlockEntry[]) =>
     buildCountedRoot(
       domain,
       rows.map(([key, value]) => ({
@@ -325,21 +315,20 @@ export const nativeDecodingFixture = async ({
         value: Buffer.from(value, "hex"),
       })),
     );
-  const root = await rootFor(SDK.ROOT_DOMAINS.forcedTransactionsV1, entries);
+  const root = await rootFor(
+    SDK.ROOT_DOMAINS.forcedTransactionsV1,
+    forcedTransactions.map(({ key, value }) => [key, value]),
+  );
   const traceRoot = await rootFor(SDK.ROOT_DOMAINS.transitionTrace, traces);
   const eventRoot = await rootFor(SDK.ROOT_DOMAINS.eventToStep, events);
-  const counts = {
-    ...basePayload.block_body.counts,
-    forcedTransactionCount: BigInt(entries.length),
-    totalEventCount: BigInt(entries.length),
-    transitionStepCount: BigInt(entries.length),
-    validationTraceCount: BigInt(entries.length),
-  };
+  const count = BigInt(forcedTransactions.length);
   const header = {
     ...base.header,
     blockSlot: fixtureBlockSlot(BigInt(now) + 61_000n, 10n),
     endTime: BigInt(now) + 61_000n,
-    ...counts,
+    forcedTransactionCount: count,
+    totalEventCount: count,
+    transitionStepCount: count,
     prevHeaderHash: predecessorFixture.headerHash,
     prevUtxosRoot: predecessorFixture.header.utxosRoot,
     utxosRoot: finalRoot,
@@ -353,32 +342,24 @@ export const nativeDecodingFixture = async ({
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const payload = {
-    ...basePayload,
-    block_body: {
-      ...basePayload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      validation_trace_witnesses: [],
-      forced_transactions: entries,
-      forced_transaction_preimages: preimages,
-      transition_trace: traces,
-      event_to_step: events,
-      validation_traces: validations,
-    },
-  } as SDKDa.DaPayload;
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation(predecessorFixture, {
       header,
       headerHash,
     }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header,
+      forcedTransactions,
+      transitionTrace: traces,
+      eventToStep: events,
+      validationTraces: validations,
+    }),
     daProvenance: provenance,
   });
   const context = {
     predecessor: await admitCompleteCanonicalReplayPredecessor({
-      ledgerAt: payloadLedgerAt(predecessorFixture.payloadEnvelopeCbor),
+      ledgerAt: payloadLedgerAt(predecessorFixture),
       currentEvidence: evidence,
     }),
   };

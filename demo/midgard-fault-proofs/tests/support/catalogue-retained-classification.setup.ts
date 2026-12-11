@@ -192,7 +192,10 @@ export const setup = async (
     classifier,
     observation,
     sources,
-    predecessorLedgerAt: fixtureLedgerAt({ sources }),
+    predecessorLedgerAt: fixtureLedgerAt(sources, [
+      fixture.block,
+      fixture.predecessor,
+    ]),
     authenticatedObservationDigest:
       await authenticatedStateQueueObservationDigest({
         observation,

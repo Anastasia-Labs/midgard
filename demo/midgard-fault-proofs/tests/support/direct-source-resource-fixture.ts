@@ -7,11 +7,11 @@ import { expect } from "vitest";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { buildDirectSourceIndexEvidence } from "../../src/direct-script-derivation/source-index.js";
+import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
 } from "../helpers/canonical-block-evidence-fixture.js";
-import { reconstructFixture } from "./fixture-header.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 
@@ -64,8 +64,9 @@ export const prepareDirectSourceResourceFixture = async () => {
     ],
   });
   const material = await prepareDirectScriptMaterial({
-    current: await reconstructFixture({
+    current: await reconstructDaPayload({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+      committedHeader: fixture.header,
     }),
     eventKey,
     predecessor: predecessor,

@@ -1,7 +1,10 @@
 import { computeHash28, computeMidgardNativeTxId } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -13,9 +16,7 @@ import { VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/c
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
-import { fixturePayload } from "./support/fixture-header.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { ledgerAfter, ledgerAtAfter } from "./support/predecessor-ledger.js";
 import {
@@ -69,23 +70,13 @@ const fixture = async (forced: boolean, balanced: boolean) => {
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const basePayload = await fixturePayload(
-    base.reconstruction.payloadEnvelopeCbor,
-  );
-  const payload: SDKDa.DaPayload = {
-    ...basePayload,
-    block_body: {
-      ...basePayload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
+  const payloadEnvelopeCbor = await daBlockEnvelope({ ...base.block, header });
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation(predecessorFixture, {
       header,
       headerHash,
     }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor,
     daProvenance: provenance,
   });
   const predecessorEvidence = await canonicalBlockEvidenceFromVerifiedPayload({
@@ -209,26 +200,22 @@ it.each([true, false])(
       }),
     );
     for (const corruptPriorEffect of [false, true]) {
-      const a = (await fixturePayload(first.reconstruction.payloadEnvelopeCbor))
-        .block_body;
-      const secondPayload = await fixturePayload(
-        second.reconstruction.payloadEnvelopeCbor,
-      );
-      const b = secondPayload.block_body;
+      const a = first.block;
+      const b = second.block;
       const merge = (
-        left: readonly SDKDa.DaPayloadEntry[],
-        right: readonly SDKDa.DaPayloadEntry[],
-      ): SDKDa.DaPayloadEntry[] =>
+        left: readonly DaBlockEntry[] = [],
+        right: readonly DaBlockEntry[] = [],
+      ): DaBlockEntry[] =>
         [...left, ...right].sort(([l], [r]) => l.localeCompare(r));
       const firstStep = Data.from(
-        a.transition_trace[0]![1],
+        first.view.transition_trace[0]![1],
         SDK.TransitionStepSchema,
       );
       const secondStep = Data.from(
-        b.transition_trace[0]![1],
+        second.view.transition_trace[0]![1],
         SDK.TransitionStepSchema,
       );
-      const transition_trace: SDKDa.DaPayloadEntry[] = [
+      const transition_trace: DaBlockEntry[] = [
         [
           Data.to(0n),
           Data.to(
@@ -247,8 +234,8 @@ it.each([true, false])(
         ],
       ];
       const event_to_step = merge(
-        a.event_to_step,
-        b.event_to_step.map(([key, value]) => [
+        a.eventToStep,
+        (b.eventToStep ?? []).map(([key, value]) => [
           key,
           Data.to(
             { ...Data.from(value, SDK.EventToStepValueSchema), step_index: 1n },
@@ -256,14 +243,14 @@ it.each([true, false])(
           ),
         ]),
       );
-      const forced_transactions = merge(
-        a.forced_transactions,
-        b.forced_transactions,
-      );
-      const validation_traces = merge(a.validation_traces, b.validation_traces);
+      const forced_transactions = [
+        ...(a.forcedTransactions ?? []),
+        ...(b.forcedTransactions ?? []),
+      ].sort((l, r) => (l.key < r.key ? -1 : l.key > r.key ? 1 : 0));
+      const validation_traces = merge(a.validationTraces, b.validationTraces);
       const root = async (
         domain: Parameters<typeof buildCountedRoot>[0],
-        entries: readonly SDKDa.DaPayloadEntry[],
+        entries: readonly DaBlockEntry[],
       ) =>
         (
           await buildCountedRoot(
@@ -284,7 +271,7 @@ it.each([true, false])(
         transitionStepCount: 2n,
         forcedTransactionsRoot: await root(
           SDK.ROOT_DOMAINS.forcedTransactionsV1,
-          forced_transactions,
+          forced_transactions.map(({ key, value }) => [key, value]),
         ),
         transitionTraceRoot: await root(
           SDK.ROOT_DOMAINS.transitionTrace,
@@ -301,35 +288,20 @@ it.each([true, false])(
       const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
         "hex",
       );
-      const payload: SDKDa.DaPayload = {
-        ...secondPayload,
-        block_body: {
-          ...b,
-          header,
-          header_hash: headerHash,
-          counts: {
-            ...b.counts,
-            forcedTransactionCount: BigInt(forced_transactions.length),
-            totalEventCount: 2n,
-            transitionStepCount: 2n,
-            validationTraceCount: 2n,
-          },
-          forced_transactions,
-          forced_transaction_preimages: merge(
-            a.forced_transaction_preimages,
-            b.forced_transaction_preimages,
-          ),
-          transition_trace,
-          event_to_step,
-          validation_traces,
-        },
-      };
+      const payloadEnvelopeCbor = await daBlockEnvelope({
+        ...b,
+        header,
+        forcedTransactions: forced_transactions,
+        transitionTrace: transition_trace,
+        eventToStep: event_to_step,
+        validationTraces: validation_traces,
+      });
       const block = await canonicalBlockEvidenceFromVerifiedPayload({
         observation: authenticatedHeaderObservation(before, {
           header,
           headerHash,
         }),
-        payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+        payloadEnvelopeCbor,
         daProvenance: provenance,
       });
       const result = prepareValueConservationArtifact({

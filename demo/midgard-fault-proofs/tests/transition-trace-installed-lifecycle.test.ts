@@ -610,7 +610,7 @@ describe("transition trace installed retained-history workflow", () => {
               minimumConfirmationDepth: finalityPolicy.confirmationDepth,
             }),
           sources,
-          predecessorLedgerAt: fixtureLedgerAt({ sources }),
+          predecessorLedgerAt: fixtureLedgerAt(sources, [...archive.values()]),
         });
         expect(decision.decision).toBe(honest ? "healthy" : "fault_detected");
         if (!honest)
@@ -756,7 +756,9 @@ describe("transition trace installed retained-history workflow", () => {
                   authenticatedObservationDigest:
                     decision.authenticatedObservationDigest,
                   sources,
-                  predecessorLedgerAt: fixtureLedgerAt({ sources }),
+                  predecessorLedgerAt: fixtureLedgerAt(sources, [
+                    ...archive.values(),
+                  ]),
                 });
                 expect(reclassified.decisionDigest).toBe(
                   decision.decisionDigest,

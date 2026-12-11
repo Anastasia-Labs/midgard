@@ -4,11 +4,13 @@
  * root the test names; the production code under test binds what it gets to
  * the authenticated header's root.
  */
+import type { Header } from "@al-ft/midgard-sdk/core";
+
 import type { CanonicalBlockEvidence } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerAt, type LedgerEntry } from "../../src/ledger-at.js";
 import type { Ledger } from "../../src/ledger-store/index.js";
+import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import type { TransitionTraceReconstruction } from "../../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
-import { reconstructFixture } from "./fixture-header.js";
 import { fixtureLedgerEntriesByRoot, memoryLedger } from "./fixture-ledger.js";
 
 type Block = CanonicalBlockEvidence | TransitionTraceReconstruction;
@@ -43,11 +45,18 @@ export const ledgerAtAfter = (block: Block): LedgerAt =>
 export const ledgerAfter = async (block: Block): Promise<Ledger> =>
   await memoryLedger(ledgerEntriesAfter(block), block.header.utxosRoot);
 
-/** A `LedgerAt` that holds only the ledger after the block in `payloadEnvelopeCbor`. */
+/** A `LedgerAt` that holds only the ledger after the block in
+ * `payloadEnvelopeCbor`, committed under `header`. */
 export const payloadLedgerAt =
-  (payloadEnvelopeCbor: Uint8Array): LedgerAt =>
+  ({
+    payloadEnvelopeCbor,
+    header,
+  }: Readonly<{ payloadEnvelopeCbor: Uint8Array; header: Header }>): LedgerAt =>
   async (headerHash) => {
-    const block = await reconstructFixture({ payloadEnvelopeCbor });
+    const block = await reconstructDaPayload({
+      payloadEnvelopeCbor,
+      committedHeader: header,
+    });
     return block.headerHash === headerHash
       ? await ledgerAfter(block)
       : undefined;

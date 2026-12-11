@@ -7,6 +7,7 @@ import {
   type MidgardNativeScript,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
@@ -17,7 +18,6 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
-import { fixturePayload } from "./fixture-header.js";
 import {
   buildMintAuthorizationSubject,
   directionBNativeScript,
@@ -133,17 +133,6 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const currentPayload = await fixturePayload(
-    current.reconstruction.payloadEnvelopeCbor,
-  );
-  const payload = {
-    ...currentPayload,
-    block_body: {
-      ...currentPayload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
   const provenance = {
     trustClass: "public_or_permissionless_da",
     sourceId: "retained-mint-reference",
@@ -154,12 +143,12 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
       header,
       headerHash,
     }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({ ...current.block, header }),
     daProvenance: provenance,
   });
   const context = {
     predecessor: await admitCompleteCanonicalReplayPredecessor({
-      ledgerAt: payloadLedgerAt(predecessorFixture.payloadEnvelopeCbor),
+      ledgerAt: payloadLedgerAt(predecessorFixture),
       currentEvidence: evidence,
     }),
   };

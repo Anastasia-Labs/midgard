@@ -22,6 +22,7 @@ import {
 } from "../src/direct-script-derivation/binding-plan.js";
 import { prepareDirectScriptMaterial } from "../src/direct-script-derivation/material.js";
 import { carriedCountedMembership } from "../src/input-existence/counted-membership-carriage.js";
+import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { computationThreadOutputPredicate } from "../src/tx-layout.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
@@ -43,7 +44,6 @@ import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import { reconstructFixture } from "./support/fixture-header.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 
 const materialFor = async (direction: "A-N" | "A-F" | "R-F") => {
@@ -83,8 +83,9 @@ const materialFor = async (direction: "A-N" | "A-F" | "R-F") => {
     ],
   });
   return prepareDirectScriptMaterial({
-    current: await reconstructFixture({
+    current: await reconstructDaPayload({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+      committedHeader: fixture.header,
     }),
     eventKey,
   });
