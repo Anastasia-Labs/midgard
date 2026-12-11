@@ -6,85 +6,49 @@ import {
   encodeDaBlockManifest,
 } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
-import {
-  type NativeChildRpc,
-  requestScratchRoot,
-} from "@al-ft/midgard-mpf-native";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data as LucidData } from "@lucid-evolution/lucid";
+import { requestScratchRoot } from "@al-ft/midgard-mpf-native";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import { BlockCheckRefusal, checkBlock } from "../da/block-check.js";
 import {
-  type MemberBlobOptions,
-  type MemberGossipOptions,
+  type BlockCheckReasonCode,
+  BlockCheckRefusal,
+  checkBlock,
+} from "../da/block-check.js";
+import {
   type MemberNetwork,
-  type MemberNetworkOptions,
   startMemberNetwork,
 } from "../net/member-network.js";
-import type { DaAvailabilityCommitmentAuthority } from "../peer/signatures.js";
-import { type DaSigner, signDaAttestation } from "../signer.js";
-import type { HeldBlocks } from "../store/held-blocks.js";
+import { signDaAttestation } from "../signer.js";
 import { BlobAccounting } from "./accounting.js";
 import { builtCheckWorkerEntry, CheckPool } from "./check-pool.js";
+import {
+  blockSlotOf,
+  type CommitteeMemberOptions,
+  type DaParamsVerdict,
+  hex,
+  type MemberNetworkSettings,
+} from "./committee-member.options.js";
 import type { AccountedBlock } from "./producer-account.js";
+
+export type { CommitteeMemberOptions, DaParamsVerdict, MemberNetworkSettings };
 
 /** A header hash is the blake2b-224 of the header's bytes. */
 const HEADER_HASH_BYTES = 28;
 
-/** Whether the DA parameters on L1 are the ones the member signs under. */
-export type DaParamsVerdict =
-  | { readonly kind: "match" }
-  | { readonly kind: "mismatch"; readonly reason: string }
-  | { readonly kind: "unread"; readonly reason: string };
-
-/** The member's libp2p node: its key, the registry, its addresses and,
- * for the network's own timer only, a clock. */
-export type MemberNetworkSettings = Omit<
-  MemberNetworkOptions,
-  keyof MemberGossipOptions | keyof MemberBlobOptions | "deploymentFingerprint"
->;
-
-export interface CommitteeMemberOptions {
-  readonly network: MemberNetworkSettings;
-  readonly deploymentFingerprint: string;
-  readonly held: HeldBlocks;
-  readonly blobs: DaBlobStore;
-  readonly signer: DaSigner;
-  readonly signerIndex: number;
-  /** The deployment identity and response geometry of the commitment. */
-  readonly commitment: DaAvailabilityCommitmentAuthority;
-  /** The native trie builder for the per-header check. The member sets its
-   * failure handler; the caller closes it. */
-  readonly builder: NativeChildRpc;
-  /** Whether the manifest window holds a header. */
-  readonly inManifestWindow: (header: Uint8Array) => boolean;
-  readonly daParamsVerdict: () => DaParamsVerdict;
-  /** Called once, after the member stopped on a fault of its own. */
-  readonly onFailure: (error: Error) => void;
-  /** The check worker's entry; the package's built one by default. */
-  readonly checkWorkerEntry?: URL;
-}
+/** The blocks the member refused at the per-header check since it
+ * started, and the reason of the last. */
+export type MemberRejections = {
+  readonly count: number;
+  readonly lastReason: BlockCheckReasonCode | undefined;
+};
 
 type Commitment = {
   readonly commitment: DaCommitmentV1;
   readonly cbor: Buffer;
 };
 
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
-
-/** The header's `block_slot`, or `undefined` for bytes that are no
- * header. */
-const blockSlotOf = (header: Uint8Array): bigint | undefined => {
-  try {
-    return LucidData.from(hex(header), SDK.Header).blockSlot;
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * A committee member from a blob arriving to its attestation. It owns the
@@ -100,6 +64,9 @@ export class CommitteeMember {
   readonly #announced = new Map<string, Buffer>();
   /** Commitments of the blocks waiting for the DA parameters. */
   readonly #commitments = new WeakMap<AccountedBlock, Commitment>();
+  /** The header hash of the last attestation seen from each signer index. */
+  readonly #lastAttestations = new Map<number, Buffer>();
+  #rejections: MemberRejections = { count: 0, lastReason: undefined };
   readonly #tasks = new Set<Promise<void>>();
   /** The end of the last block step queued. */
   #turns: Promise<void> = Promise.resolve();
@@ -161,7 +128,12 @@ export class CommitteeMember {
         onManifest: (manifest, bytes, producer) => {
           this.#onManifest(manifest, bytes, producer);
         },
-        onAttestation: () => undefined,
+        onAttestation: (attestation) => {
+          this.#lastAttestations.set(
+            attestation.signerIndex,
+            Buffer.from(attestation.headerHash),
+          );
+        },
       });
     } catch (error) {
       await this.stop();
@@ -182,10 +154,31 @@ export class CommitteeMember {
 
   /** Whether the member keeps the blob's file, for the deleting rule: an
    * offer or a block in memory names it, until that block's hold has
-   * returned, or it is an unsigned blob the member holds. A bad blob is not
-   * named. */
+   * returned, or it is an unsigned blob the member holds, or `alsoNamed`
+   * names it. A bad blob is not named. */
   readonly isNamed = (blobId: Uint8Array): boolean =>
-    this.#accounting.isNamed(blobId);
+    this.#accounting.isNamed(blobId) ||
+    (this.#options.alsoNamed?.(blobId) ?? false);
+
+  /** The header hash of the last attestation seen on the topic from each
+   * signer index. */
+  get lastAttestations(): ReadonlyMap<number, Buffer> {
+    return this.#lastAttestations;
+  }
+
+  get rejections(): MemberRejections {
+    return this.#rejections;
+  }
+
+  /** Queues `step` after the block steps queued before it, with the check
+   * workers' commitment builder; a step that throws stops the member as
+   * its own faults do. Backfill's commitments and holds run here, so one
+   * block's files at most are in memory. */
+  runBlockStep(
+    step: (pool: Pick<CheckPool, "commitment">) => Promise<void>,
+  ): void {
+    this.#inTurn(() => step(this.#pool!));
+  }
 
   /** The DA parameters match again: the blocks waiting for that are held
    * and signed, oldest manifest first. */
@@ -334,6 +327,10 @@ export class CommitteeMember {
       if (!(error instanceof BlockCheckRefusal)) {
         throw error;
       }
+      this.#rejections = {
+        count: this.#rejections.count + 1,
+        lastReason: error.reasonCode,
+      };
       this.#accounting.reject(block);
       return;
     }

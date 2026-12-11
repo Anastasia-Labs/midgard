@@ -174,9 +174,11 @@ export type Seat = {
 
 let nextSignerSeed = 1;
 
+/** A seat with its own database and blob root, or with `place`'s. */
 export const newSeat = async (
   peer: Peer,
   signerIndex: number,
+  place?: { readonly url: string; readonly root: string },
 ): Promise<Seat> => {
   const signer = await loadDaSigner(
     `hex:${(nextSignerSeed++).toString(16).padStart(64, "0")}`,
@@ -193,17 +195,18 @@ export const newSeat = async (
       },
     },
     signs: () => signs,
-    url: await openHeldBlocksDatabase(),
-    root: await blobRoot(),
+    url: place?.url ?? (await openHeldBlocksDatabase()),
+    root: place?.root ?? (await blobRoot()),
     builder: await startTestBuilder(),
   };
 };
 
-/** A blob store that counts the blobs written to `pending/`, and the most
- * blob files in memory at once: being read, or read and not yet
- * transferred to a check worker. */
+/** A blob store that counts the blobs written to `pending/` and the reads
+ * that found a blob's file, and the most blob files in memory at once:
+ * being read, or read and not yet transferred to a check worker. */
 export class CountingBlobStore extends DaBlobStore {
   readonly written = new Map<string, number>();
+  readonly found = new Map<string, number>();
   #reading = 0;
   #read: Buffer[] = [];
   #mostInMemory = 0;
@@ -224,6 +227,8 @@ export class CountingBlobStore extends DaBlobStore {
       const bytes = await super.read(blobId);
       if (bytes !== undefined) {
         this.#read.push(bytes);
+        count(this.found, blobId);
+        notify();
       }
       return bytes;
     } finally {
@@ -241,13 +246,23 @@ export class CountingBlobStore extends DaBlobStore {
   }
 }
 
-/** Held blocks that count lookups per header hash, and record the blobs
- * each finished `deleteUnheld` was given. A lookup's answer waits for its
- * gate. */
+/** Held blocks that count lookups per header hash, record the blobs each
+ * finished `deleteUnheld` was given and each hold's result. A lookup's
+ * answer waits for its gate. */
 export class CountingHeldBlocks extends HeldBlocks {
   readonly lookups = new Map<string, number>();
   readonly unheld: string[] = [];
+  readonly holds: { headerHash: string; kind: string }[] = [];
   readonly lookupGate = new Gate();
+
+  override async hold(
+    ...args: Parameters<HeldBlocks["hold"]>
+  ): ReturnType<HeldBlocks["hold"]> {
+    const result = await super.hold(...args);
+    this.holds.push({ headerHash: hex(args[0].headerHash), kind: result.kind });
+    notify();
+    return result;
+  }
 
   override async lookup(
     headerHash: Uint8Array,
@@ -297,7 +312,7 @@ export const startMember = async (
   options: Partial<
     Pick<
       CommitteeMemberOptions,
-      "blobs" | "builder" | "commitment" | "daParamsVerdict"
+      "blobs" | "builder" | "commitment" | "daParamsVerdict" | "alsoNamed"
     >
   > = {},
 ): Promise<RunningMember> => {

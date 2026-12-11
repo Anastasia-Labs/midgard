@@ -13,7 +13,7 @@ import {
   nodeOutput,
   openLandingChain,
 } from "./landing-chain.js";
-import { queueOutput, rootDatum } from "./queue-sim-traffic.js";
+import { queueOutput, rootDatum, SIM_K } from "./queue-sim-traffic.js";
 
 const ROOT = SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME;
 const GENESIS = "00".repeat(28);
@@ -230,7 +230,7 @@ describe("the landing comparison", () => {
     expect(wanted(landing)).toEqual(hashes(missing));
   });
 
-  it("tells backfill whether a header still has a node row and whether one is unspent", async () => {
+  it("tells backfill whether a header still has a node row, whether one is unspent, its commitment and whether it is final", async () => {
     const member = await openLandingChain();
     const confirmed = landingHeader(1);
     const live = landingHeader(2);
@@ -248,12 +248,29 @@ describe("the landing comparison", () => {
     ]);
     await member.forward([], [{ txHash: created.txHashes[0]!, index: 2 }]);
     const landing = new LandingComparison(member.reads);
-    expect(await landing.queuePresence(live.headerHash)).toBe("unspent");
-    expect(await landing.queuePresence(removed.headerHash)).toBe("spent");
+    const unspent = (final: boolean) => ({
+      kind: "unspent",
+      daCommitment: Buffer.from(live.daCommitment, "hex"),
+      final,
+    });
+    expect(await landing.queueRow(live.headerHash)).toEqual(unspent(false));
+    expect(await landing.queueRow(removed.headerHash)).toEqual({
+      kind: "spent",
+    });
     // The root carries the confirmed header, which has left the queue.
-    expect(await landing.queuePresence(confirmed.headerHash)).toBe("none");
-    expect(await landing.queuePresence(landingHeader(4).headerHash)).toBe(
-      "none",
-    );
+    expect(await landing.queueRow(confirmed.headerHash)).toEqual({
+      kind: "none",
+    });
+    expect(await landing.queueRow(landingHeader(4).headerHash)).toEqual({
+      kind: "none",
+    });
+
+    // Final once the follower has pruned through the row's slot.
+    for (let block = 0; block <= SIM_K; block += 1) {
+      await member.forward([]);
+    }
+    const { prunedThroughSlot } = await member.prune();
+    expect(prunedThroughSlot).toBeGreaterThanOrEqual(created.slot);
+    expect(await landing.queueRow(live.headerHash)).toEqual(unspent(true));
   });
 });

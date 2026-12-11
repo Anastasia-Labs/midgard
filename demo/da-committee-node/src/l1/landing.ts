@@ -35,8 +35,16 @@ export type LandingStep =
   | Readonly<{ kind: "list_full"; rows: number }>
   | Readonly<{ kind: "compared"; rows: number }>;
 
-/** The header's node rows in the queue table: none, all spent, or one unspent. */
-export type QueuePresence = "none" | "spent" | "unspent";
+/**
+ * The header's node rows in the queue table: none, all spent, or one
+ * unspent, with the commitment it carries (`commitment_hash_v1`) and whether
+ * it is final: created at or below the follower's prune boundary, so no
+ * rollback takes it back.
+ */
+export type QueueRowState =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "spent" }>
+  | Readonly<{ kind: "unspent"; daCommitment: Buffer; final: boolean }>;
 
 type QueueRow = Readonly<{
   createdSlot: number;
@@ -58,7 +66,10 @@ const PAGE_ORDER =
 const FIRST_PAGE = `${PAGE_SELECT}q.created_slot > ?${PAGE_ORDER}`;
 const NEXT_PAGE = `${PAGE_SELECT}q.created_slot >= ? AND (q.created_slot, q.tx_hash, q.output_index) > (?, ?, ?)${PAGE_ORDER}`;
 
-const PRESENCE = `SELECT count(*) AS n, count(spent_slot) AS spent FROM ${COMMITTEE_QUEUE_TABLE} WHERE header_hash = ? AND kind = 'node'`;
+const HEADER_ROWS = `SELECT q.da_commitment, q.spent_slot, q.created_slot, c.pruned_through_slot
+  FROM ${COMMITTEE_QUEUE_TABLE} q
+  LEFT JOIN l1_follower_cursor c ON 1 = 1
+ WHERE q.header_hash = ? AND q.kind = 'node'`;
 
 const integer = (value: unknown): number => {
   const parsed = Number(value);
@@ -197,13 +208,24 @@ export class LandingComparison {
    * The header's node rows in the queue table, read by its hash (lowercase
    * hex). The root row is not counted: it carries the confirmed header.
    */
-  async queuePresence(headerHash: string): Promise<QueuePresence> {
-    const [row] = await this.#store.transaction("read", (tx) =>
-      tx.query(PRESENCE, [headerHash]),
+  async queueRow(headerHash: string): Promise<QueueRowState> {
+    const rows = await this.#store.transaction("read", (tx) =>
+      tx.query(HEADER_ROWS, [headerHash]),
     );
-    const total = integer(row?.n ?? 0);
-    const spent = integer(row?.spent ?? 0);
-    return total === 0 ? "none" : spent < total ? "unspent" : "spent";
+    if (rows.length === 0) return { kind: "none" };
+    const unspent = rows.find(
+      (row) => row.spent_slot === null || row.spent_slot === undefined,
+    );
+    if (unspent === undefined) return { kind: "spent" };
+    const boundary = unspent.pruned_through_slot;
+    return {
+      kind: "unspent",
+      daCommitment: Buffer.from(text(unspent.da_commitment), "hex"),
+      final:
+        boundary !== null &&
+        boundary !== undefined &&
+        integer(unspent.created_slot) <= integer(boundary),
+    };
   }
 
   async #page(after: QueueRow | null): Promise<readonly QueueRow[]> {

@@ -11,11 +11,13 @@ import { DaBlobStore } from "../src/blob-store.js";
 
 // Every `open`, `mkdir` and `readFile` the store makes goes through the real
 // filesystem; these wrappers only record which paths were fsynced and
-// created, and can run a step once after the next file read.
+// created, and can run a step once after the next file read or directory
+// creation.
 const fsCalls = vi.hoisted(() => ({
   synced: [] as string[],
   made: [] as string[],
   afterRead: undefined as (() => Promise<void>) | undefined,
+  afterMkdir: undefined as (() => Promise<void>) | undefined,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -31,9 +33,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       };
       return handle;
     },
-    mkdir: (...args: Parameters<typeof actual.mkdir>) => {
+    mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
       fsCalls.made.push(String(args[0]));
-      return actual.mkdir(...args);
+      const step = fsCalls.afterMkdir;
+      fsCalls.afterMkdir = undefined;
+      try {
+        return await actual.mkdir(...args);
+      } finally {
+        await step?.();
+      }
     },
     readFile: async (...args: Parameters<typeof actual.readFile>) => {
       const step = fsCalls.afterRead;
@@ -174,6 +182,24 @@ describe("DaBlobStore", () => {
     await store.writePending(item.id, item.bytes);
     await store.move(item.id);
     await store.move(item.id);
+    await expectHeld(store, item);
+  });
+
+  it("moves one blob for two callers at once: the one whose rename comes second finds it moved", async () => {
+    const item = blob();
+    await store.writePending(item.id, item.bytes);
+    // The first move finds no directory for the blob and makes it; the
+    // second runs whole before the first renames.
+    let second: Promise<void> | undefined;
+    fsCalls.afterMkdir = () => {
+      second = store.move(item.id);
+      return second;
+    };
+
+    await store.move(item.id);
+    await second;
+    expect(second).toBeDefined();
+    expect(await readdir(join(root, "pending"))).toEqual([]);
     await expectHeld(store, item);
   });
 

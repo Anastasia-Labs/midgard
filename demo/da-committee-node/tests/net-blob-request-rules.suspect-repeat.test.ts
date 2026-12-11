@@ -135,6 +135,9 @@ describe("rule 6: repeat", () => {
       starts: [],
       aborts: [],
       announces: [],
+      delivered: [],
+      landedFiles: [],
+      outOfPeers: [],
       wakeAt: undefined,
     });
     expect(rules.want(1, undefined, 7_000).starts).toEqual([]);

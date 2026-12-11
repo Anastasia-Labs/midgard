@@ -1,8 +1,10 @@
 import {
   type DaBlobHaveSender,
+  type DaManifestResponse,
   type DaTimer,
   openDaBlobHaveSender,
   requestDaBlob,
+  requestDaManifest,
   serveDaBlobById,
   serveDaBlobHave,
   serveDaManifestByHeader,
@@ -10,6 +12,7 @@ import {
 import type { Connection, Libp2p } from "@libp2p/interface";
 
 import {
+  type BlobCopyOwner,
   BlobRequestRules,
   type BlobRequestStep,
 } from "./blob-request-rules.js";
@@ -37,7 +40,25 @@ export type MemberBlobOptions = {
   readonly onBlob: (blobId: Buffer, blob: Buffer) => void;
 };
 
-/** The events the member reports to its request rules. */
+/** Where the blobs backfill wants for landed blocks go. */
+export type LandedBlobHandlers = {
+  /** A whole copy of a blob only backfill wants, matching its id. Backfill
+   * writes it and calls `landedWritten`, or calls `landedDropped`. */
+  readonly onBlob: (blobId: Buffer, blob: Buffer) => void;
+  /** The member wrote a blob backfill wants to its file. */
+  readonly onFile: (blobId: Buffer) => void;
+  /** No connected peer is left to ask for a blob backfill wants, until
+   * backfill says to try again. */
+  readonly onOutOfPeers: (blobId: Buffer) => void;
+};
+
+/** How a `manifest-by-header` request ended. */
+export type ManifestRequestResult =
+  | DaManifestResponse
+  | { readonly status: "error" };
+
+/** The events the member and backfill report to the request rules, and
+ * backfill's manifest requests. */
 export type MemberBlobs = {
   /** An accepted offer or manifest names a blob the member does not hold.
    * `manifestOrder` places the earliest accepted manifest that names it,
@@ -49,12 +70,35 @@ export type MemberBlobs = {
   written(blobId: Uint8Array): void;
   /** The entry checks of a blob from `onBlob` have ended. */
   checked(blobId: Uint8Array): void;
+  /** Sets where the blobs backfill wants go, before its first
+   * `wantLanded`. */
+  receiveLanded(handlers: LandedBlobHandlers): void;
+  /** Backfill wants a blob for a landed block. */
+  wantLanded(blobId: Uint8Array): void;
+  /** Backfill no longer wants the blob. */
+  unwantLanded(blobId: Uint8Array): void;
+  /** Peers that had no copy of a blob backfill wants may be asked again. */
+  tryAgain(blobId: Uint8Array): void;
+  /** A blob from the landed `onBlob` is written to its file. */
+  landedWritten(blobId: Uint8Array): void;
+  /** A blob from the landed `onBlob` is dropped unwritten. */
+  landedDropped(blobId: Uint8Array): void;
+  /** The peers connected now, in one fixed order. */
+  connectedPeers(): readonly string[];
+  /** Asks `peer` for the manifest of a header, in one of the peer's eight
+   * request places; `undefined` when the peer is not connected or has no
+   * free place. */
+  requestManifest(
+    peer: string,
+    headerHash: Uint8Array,
+  ): Promise<ManifestRequestResult> | undefined;
 };
 
 /**
  * Serves `blob-have`, `blob-by-id` and `manifest-by-header` on every
  * connection. To each peer it announces, and makes the `blob-by-id` requests
- * the rules call for, on one connection: the newest open one. One timer, set
+ * the rules call for and backfill's `manifest-by-header` requests, on one
+ * connection: the newest open one. One timer, set
  * to when the rules next need the time, is the only one. Register before the
  * node starts, so that no connection opens without it.
  */
@@ -75,6 +119,8 @@ export const exchangeMemberBlobs = async (
   // in use again when a newer one closes before it.
   const senders = new WeakMap<Connection, DaBlobHaveSender>();
   const requests = new Map<number, AbortController>();
+  const manifestRequests = new Set<AbortController>();
+  let landed: LandedBlobHandlers | undefined;
   let wake: { readonly at: number; readonly cancel: () => void } | undefined;
   let stopped = false;
 
@@ -93,25 +139,46 @@ export const exchangeMemberBlobs = async (
         if (!requests.delete(request)) {
           return;
         }
-        apply(rules.ended(request, response.status, clock.now()));
+        const step = rules.ended(request, response.status, clock.now());
+        let owner: BlobCopyOwner | undefined;
+        for (const action of step.actions) {
+          if (action.kind === "deliver") {
+            owner = action.to;
+          }
+        }
+        apply(step);
         if (response.status === "found") {
-          options.onBlob(Buffer.from(blobId), response.blob);
+          (owner === "landed" ? landed!.onBlob : options.onBlob)(
+            Buffer.from(blobId),
+            response.blob,
+          );
         }
       });
   };
 
+  // Backfill is told after every other action of a step is taken: what it
+  // does in turn is a step of its own.
   const apply = (step: BlobRequestStep): void => {
     if (stopped) {
       return;
     }
+    const tell: (() => void)[] = [];
     for (const action of step.actions) {
       if (action.kind === "start") {
         start(action.request, action.peer, action.blobId);
       } else if (action.kind === "abort") {
         requests.get(action.request)!.abort();
         requests.delete(action.request);
-      } else {
+      } else if (action.kind === "announce") {
         current.get(action.peer)!.sender.announce(action.blobIds);
+      } else if (action.kind === "landed_file") {
+        tell.push(() => {
+          landed!.onFile(Buffer.from(action.blobId));
+        });
+      } else if (action.kind === "out_of_peers") {
+        tell.push(() => {
+          landed!.onOutOfPeers(Buffer.from(action.blobId));
+        });
       }
     }
     if (step.wakeAt !== wake?.at) {
@@ -130,6 +197,9 @@ export const exchangeMemberBlobs = async (
                 Math.max(0, at - clock.now()),
               ),
             };
+    }
+    for (const told of tell) {
+      told();
     }
   };
 
@@ -193,13 +263,53 @@ export const exchangeMemberBlobs = async (
     checked: (blobId) => {
       apply(rules.checked(blobId, clock.now()));
     },
+    receiveLanded: (handlers) => {
+      landed = handlers;
+    },
+    wantLanded: (blobId) => {
+      apply(rules.wantLanded(blobId, clock.now()));
+    },
+    unwantLanded: (blobId) => {
+      apply(rules.unwantLanded(blobId, clock.now()));
+    },
+    tryAgain: (blobId) => {
+      apply(rules.tryAgain(blobId, clock.now()));
+    },
+    landedWritten: (blobId) => {
+      apply(rules.landedWritten(blobId, clock.now()));
+    },
+    landedDropped: (blobId) => {
+      apply(rules.landedDropped(blobId, clock.now()));
+    },
+    connectedPeers: () => [...current.keys()].sort(),
+    requestManifest: (peer, headerHash) => {
+      const open = current.get(peer);
+      if (stopped || open === undefined || !rules.takeManifestPlace(peer)) {
+        return undefined;
+      }
+      const controller = new AbortController();
+      manifestRequests.add(controller);
+      return requestDaManifest(
+        open.connection,
+        deploymentFingerprint,
+        headerHash,
+        controller.signal,
+      )
+        .catch((): ManifestRequestResult => ({ status: "error" }))
+        .then((result) => {
+          manifestRequests.delete(controller);
+          apply(rules.releaseManifestPlace(peer, clock.now()));
+          return result;
+        });
+    },
     stop: () => {
       stopped = true;
       wake?.cancel();
-      for (const controller of requests.values()) {
+      for (const controller of [...requests.values(), ...manifestRequests]) {
         controller.abort();
       }
       requests.clear();
+      manifestRequests.clear();
     },
   };
 };

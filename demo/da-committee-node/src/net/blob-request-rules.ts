@@ -5,88 +5,28 @@ import {
   DA_SUSPECT_AFTER_MS,
 } from "@al-ft/midgard-core/da-blob";
 
-/** How a `blob-by-id` request ended. `found` is a whole copy that matches
- * the id. */
-export type BlobRequestOutcome =
-  | "found"
-  | "not_found"
-  | "wrong_bytes"
-  | "error";
+import {
+  type BlobCopyOwner,
+  type BlobRequestAction,
+  type BlobRequestOutcome,
+  type BlobRequestStep,
+  type Candidate,
+  type HandedCopy,
+  inFlight,
+  isBefore,
+  keyOf,
+  type OpenRequest,
+  outOfPeers,
+  type Peer,
+  type WantedBlob,
+} from "./blob-request-rules.state.js";
 
-/** What the caller must do: open a `blob-by-id` request, abort one, or send
- * ids on the peer's `blob-have` stream. */
-export type BlobRequestAction =
-  | {
-      readonly kind: "start";
-      readonly request: number;
-      readonly peer: string;
-      readonly blobId: Uint8Array;
-    }
-  | { readonly kind: "abort"; readonly request: number }
-  | {
-      readonly kind: "announce";
-      readonly peer: string;
-      readonly blobIds: readonly Uint8Array[];
-    };
-
-/** The actions an event calls for, and when the rules next need to be told
- * the time: `undefined` while no open request can still turn its peer
- * suspect. */
-export type BlobRequestStep = {
-  readonly actions: readonly BlobRequestAction[];
-  readonly wakeAt: number | undefined;
+export type {
+  BlobCopyOwner,
+  BlobRequestAction,
+  BlobRequestOutcome,
+  BlobRequestStep,
 };
-
-type Peer = {
-  connected: boolean;
-  suspect: boolean;
-  /** Announced ids, oldest first, each with the sequence number of its
-   * first announcement. */
-  readonly remembered: Map<string, number>;
-  readonly requests: Set<number>;
-  manifestPlaces: number;
-};
-
-type WantedBlob = {
-  readonly id: Uint8Array;
-  readonly key: string;
-  manifestOrder: number;
-  readonly wantedAt: number;
-  /** Peers that served wrong bytes for it. */
-  readonly refused: Set<string>;
-  /** Peers whose request for it ended with an error or `not_found` and that
-   * have not announced it since. */
-  readonly spent: Set<string>;
-  /** The open request at each peer. */
-  readonly open: Map<string, number>;
-};
-
-type OpenRequest = {
-  readonly blob: WantedBlob;
-  readonly peer: string;
-  readonly startedAt: number;
-  timedOut: boolean;
-};
-
-type Candidate = {
-  readonly peer: string;
-  readonly suspect: boolean;
-  readonly inFlight: number;
-  readonly first: number;
-};
-
-const keyOf = (blobId: Uint8Array): string =>
-  Buffer.from(blobId).toString("hex");
-
-const inFlight = (peer: Peer): number =>
-  peer.requests.size + peer.manifestPlaces;
-
-/** Peers that are not suspect first, then the fewest requests in flight,
- * then the earliest announcement. */
-const isBefore = (left: Candidate, right: Candidate): boolean =>
-  (Number(left.suspect) - Number(right.suspect) ||
-    left.inFlight - right.inFlight ||
-    left.first - right.first) < 0;
 
 /**
  * The member's request rules for blobs. It does no I/O, holds no timer and
@@ -95,13 +35,19 @@ const isBefore = (left: Candidate, right: Candidate): boolean =>
  *
  * Every event first applies the time: a request open `DA_SUSPECT_AFTER_MS`
  * makes its peer suspect, once. Then it applies the event, then starts the
- * requests the rules allow, most urgent blob first.
+ * requests the rules allow, most urgent blob first, then tells backfill of
+ * the blobs it wants that no connected peer is left to ask for.
+ *
+ * A blob is wanted by the member (an accepted offer or manifest names it),
+ * by backfill (a landed block names it), or both. The member's blobs go
+ * first and are asked only of peers that announced them; a blob only
+ * backfill wants may be asked of any connected peer.
  */
 export class BlobRequestRules {
   private readonly peers = new Map<string, Peer>();
   private readonly wanted = new Map<string, WantedBlob>();
-  /** Blobs whose whole copy arrived and whose entry checks have not ended. */
-  private readonly awaitingChecks = new Set<string>();
+  /** Whole copies whose owner has not finished with them. */
+  private readonly copies = new Map<string, HandedCopy>();
   private readonly requests = new Map<number, OpenRequest>();
   private nextRequest = 1;
   private nextAnnouncement = 0;
@@ -156,7 +102,10 @@ export class BlobRequestRules {
         if (remembered.size > DA_PEER_REMEMBERED_BLOB_IDS) {
           remembered.delete(remembered.keys().next().value!);
         }
-        this.wanted.get(key)?.spent.delete(peer);
+        const blob = this.wanted.get(key);
+        if (blob?.live) {
+          blob.spent.delete(peer);
+        }
       }
     });
   }
@@ -166,7 +115,8 @@ export class BlobRequestRules {
    * `manifestOrder` is the place of the earliest accepted manifest that
    * names it, lower first; `undefined` while only offers name it. Blobs only
    * offers name come after every blob a manifest names, in the order they
-   * became wanted. Wanting a blob again keeps the lower place.
+   * became wanted. Wanting a blob again keeps the lower place. A blob whose
+   * copy backfill is writing is asked for once that copy ends.
    */
   want(
     blobId: Uint8Array,
@@ -174,43 +124,81 @@ export class BlobRequestRules {
     now: number,
   ): BlobRequestStep {
     return this.run(now, () => {
-      const key = keyOf(blobId);
-      const order = manifestOrder ?? Number.POSITIVE_INFINITY;
-      const blob = this.wanted.get(key);
+      if (this.copies.get(keyOf(blobId))?.to === "member") {
+        return;
+      }
+      const blob = this.wantedBlob(blobId);
+      blob.live = true;
+      blob.manifestOrder = Math.min(
+        blob.manifestOrder,
+        manifestOrder ?? Number.POSITIVE_INFINITY,
+      );
+    });
+  }
+
+  /** No accepted offer or manifest needs the blob any more: unless backfill
+   * wants it, its requests are aborted and what the rules kept about it is
+   * forgotten. */
+  unwant(blobId: Uint8Array, now: number): BlobRequestStep {
+    return this.run(now, (actions) => {
+      const blob = this.wanted.get(keyOf(blobId));
       if (blob !== undefined) {
-        blob.manifestOrder = Math.min(blob.manifestOrder, order);
-      } else if (!this.awaitingChecks.has(key)) {
-        this.wanted.set(key, {
-          id: blobId,
-          key,
-          manifestOrder: order,
-          wantedAt: this.nextWant++,
-          refused: new Set(),
-          spent: new Set(),
-          open: new Map(),
-        });
+        blob.live = false;
+        this.forgetUnwanted(blob, actions);
       }
     });
   }
 
-  /** No accepted offer or manifest needs the blob any more: its requests
-   * are aborted and what the rules kept about it is forgotten. */
-  unwant(blobId: Uint8Array, now: number): BlobRequestStep {
+  /** Backfill wants a blob for a landed block. When the member has the copy
+   * already, backfill is told once the member wrote it. */
+  wantLanded(blobId: Uint8Array, now: number): BlobRequestStep {
     return this.run(now, (actions) => {
+      const copy = this.copies.get(keyOf(blobId));
+      if (copy?.to === "member") {
+        if (copy.written) {
+          actions.push({ kind: "landed_file", blobId });
+        } else {
+          copy.landedWaits = true;
+        }
+      } else if (copy === undefined) {
+        this.wantedBlob(blobId).landed = true;
+      }
+    });
+  }
+
+  /** Backfill no longer wants the blob. */
+  unwantLanded(blobId: Uint8Array, now: number): BlobRequestStep {
+    return this.run(now, (actions) => {
+      const key = keyOf(blobId);
+      const copy = this.copies.get(key);
+      if (copy?.to === "member") {
+        copy.landedWaits = false;
+      }
+      const blob = this.wanted.get(key);
+      if (blob !== undefined) {
+        blob.landed = false;
+        blob.outOfPeers = false;
+        this.forgetUnwanted(blob, actions);
+      }
+    });
+  }
+
+  /** Backfill says to try again: every peer that ended a request for the
+   * blob with an error or `not_found` may be asked again. A peer that served
+   * wrong bytes for it never is. */
+  tryAgain(blobId: Uint8Array, now: number): BlobRequestStep {
+    return this.run(now, () => {
       const blob = this.wanted.get(keyOf(blobId));
-      if (blob === undefined) {
-        return;
+      if (blob !== undefined) {
+        blob.spent.clear();
+        blob.outOfPeers = false;
       }
-      for (const request of blob.open.values()) {
-        actions.push({ kind: "abort", request });
-        this.forget(request);
-      }
-      this.wanted.delete(blob.key);
     });
   }
 
   /** A request ended. One the rules already aborted is ignored. After
-   * `found` the copy holds a place until `checked`. */
+   * `found` the copy goes to its owner and holds a place until the owner
+   * finishes with it. */
   ended(
     request: number,
     outcome: BlobRequestOutcome,
@@ -223,24 +211,52 @@ export class BlobRequestRules {
     });
   }
 
-  /** The blob's bytes are written to a file: it is announced to every
-   * connected peer that has not announced it. */
+  /** The member wrote a blob from its copy to a file: it is announced to
+   * every connected peer that has not announced it, and backfill is told
+   * if it wants the blob. */
   written(blobId: Uint8Array, now: number): BlobRequestStep {
     return this.run(now, (actions) => {
-      const key = keyOf(blobId);
-      for (const [peer, state] of this.peers) {
-        if (state.connected && !state.remembered.has(key)) {
-          actions.push({ kind: "announce", peer, blobIds: [blobId] });
+      this.announce(blobId, actions);
+      const copy = this.copies.get(keyOf(blobId));
+      if (copy?.to === "member") {
+        copy.written = true;
+        if (copy.landedWaits) {
+          copy.landedWaits = false;
+          actions.push({ kind: "landed_file", blobId });
         }
       }
     });
   }
 
   /** The entry checks of a blob that arrived have ended, whatever they
-   * found: it no longer holds a place. */
+   * found: it no longer holds a place. When the member did not write it,
+   * backfill's want of it is asked for again. */
   checked(blobId: Uint8Array, now: number): BlobRequestStep {
     return this.run(now, () => {
-      this.awaitingChecks.delete(keyOf(blobId));
+      const key = keyOf(blobId);
+      const copy = this.copies.get(key);
+      if (copy?.to === "member") {
+        this.copies.delete(key);
+        if (copy.landedWaits) {
+          this.wantedBlob(blobId).landed = true;
+        }
+      }
+    });
+  }
+
+  /** Backfill wrote a blob from its copy to a file: the copy no longer
+   * holds a place, and the blob is announced as `written` does. */
+  landedWritten(blobId: Uint8Array, now: number): BlobRequestStep {
+    return this.run(now, (actions) => {
+      this.endLandedCopy(blobId);
+      this.announce(blobId, actions);
+    });
+  }
+
+  /** Backfill dropped its copy of a blob without writing it. */
+  landedDropped(blobId: Uint8Array, now: number): BlobRequestStep {
+    return this.run(now, () => {
+      this.endLandedCopy(blobId);
     });
   }
 
@@ -284,6 +300,10 @@ export class BlobRequestRules {
     const actions: BlobRequestAction[] = [];
     event(actions);
     this.startRequests(actions, now);
+    for (const blob of outOfPeers(this.peers, this.wanted.values())) {
+      blob.outOfPeers = true;
+      actions.push({ kind: "out_of_peers", blobId: blob.id });
+    }
     let wakeAt: number | undefined;
     for (const request of this.requests.values()) {
       if (!request.timedOut) {
@@ -309,6 +329,56 @@ export class BlobRequestRules {
     return state;
   }
 
+  private wantedBlob(blobId: Uint8Array): WantedBlob {
+    const key = keyOf(blobId);
+    let blob = this.wanted.get(key);
+    if (blob === undefined) {
+      blob = {
+        id: blobId,
+        key,
+        manifestOrder: Number.POSITIVE_INFINITY,
+        wantedAt: this.nextWant++,
+        live: false,
+        landed: false,
+        outOfPeers: false,
+        refused: new Set(),
+        spent: new Set(),
+        open: new Map(),
+      };
+      this.wanted.set(key, blob);
+    }
+    return blob;
+  }
+
+  /** A blob neither the member nor backfill wants: its requests are
+   * aborted and it is forgotten. */
+  private forgetUnwanted(blob: WantedBlob, actions: BlobRequestAction[]) {
+    if (blob.live || blob.landed) {
+      return;
+    }
+    for (const request of blob.open.values()) {
+      actions.push({ kind: "abort", request });
+      this.forget(request);
+    }
+    this.wanted.delete(blob.key);
+  }
+
+  private endLandedCopy(blobId: Uint8Array): void {
+    const key = keyOf(blobId);
+    if (this.copies.get(key)?.to === "landed") {
+      this.copies.delete(key);
+    }
+  }
+
+  private announce(blobId: Uint8Array, actions: BlobRequestAction[]): void {
+    const key = keyOf(blobId);
+    for (const [peer, state] of this.peers) {
+      if (state.connected && !state.remembered.has(key)) {
+        actions.push({ kind: "announce", peer, blobIds: [blobId] });
+      }
+    }
+  }
+
   private end(
     request: number,
     outcome: BlobRequestOutcome,
@@ -330,7 +400,13 @@ export class BlobRequestRules {
       this.forget(other);
     }
     this.wanted.delete(blob.key);
-    this.awaitingChecks.add(blob.key);
+    // A blob the member wants goes to the member, which writes it; backfill,
+    // if it wants it too, is told once it is written.
+    const copy: HandedCopy = blob.live
+      ? { to: "member", landedWaits: blob.landed, written: false }
+      : { to: "landed" };
+    this.copies.set(blob.key, copy);
+    actions.push({ kind: "deliver", request, to: copy.to });
   }
 
   private forget(request: number): OpenRequest {
@@ -342,20 +418,21 @@ export class BlobRequestRules {
   }
 
   private startRequests(actions: BlobRequestAction[], now: number): void {
-    // Places taken: copies waiting for their checks, and blobs in flight at
-    // a peer that is not suspect. A blob in flight only at suspects is not
-    // counted and may be asked again.
-    let holding = this.awaitingChecks.size;
+    // Places taken: copies whose owner has not finished with them, and blobs
+    // in flight at a peer that is not suspect. A blob in flight only at
+    // suspects is not counted and may be asked again.
+    let holding = this.copies.size;
     const waiting: WantedBlob[] = [];
     for (const blob of this.wanted.values()) {
       if ([...blob.open.keys()].some((peer) => !this.peer(peer).suspect)) {
         holding += 1;
-      } else {
+      } else if (!this.copies.has(blob.key)) {
         waiting.push(blob);
       }
     }
     waiting.sort(
       (left, right) =>
+        Number(right.live) - Number(left.live) ||
         left.manifestOrder - right.manifestOrder ||
         left.wantedAt - right.wantedAt,
     );
@@ -384,15 +461,17 @@ export class BlobRequestRules {
   }
 
   /**
-   * The peer to ask for a blob: connected, it announced the blob, it never
-   * served wrong bytes for it, it is not spent for it and it has a free
-   * place. A blob already in flight, at suspects, is asked again only of a
-   * peer that is not suspect, so never of a peer it is open at.
+   * The peer to ask for a blob: connected, it never served wrong bytes for
+   * it, it is not spent for it and it has a free place; for a blob the
+   * member wants, it announced the blob. A blob already in flight, at
+   * suspects, is asked again only of a peer that is not suspect, so never of
+   * a peer it is open at. Among peers a blob only backfill wants may be
+   * asked of, an announcement is no reason to prefer one.
    */
   private choosePeer(blob: WantedBlob): string | undefined {
     let best: Candidate | undefined;
     for (const [peer, state] of this.peers) {
-      const first = state.remembered.get(blob.key);
+      const first = blob.live ? state.remembered.get(blob.key) : 0;
       if (
         first === undefined ||
         !state.connected ||

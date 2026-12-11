@@ -19,6 +19,8 @@ import { createDaConnectionGater } from "../da/libp2p/DaConnectionGater.js";
 import type { DaPeerRegistry } from "../da/libp2p/DaPeerRegistry.js";
 import {
   exchangeMemberBlobs,
+  type LandedBlobHandlers,
+  type ManifestRequestResult,
   type MemberBlobOptions,
   type MemberBlobs,
   type MemberNetworkClock,
@@ -29,6 +31,8 @@ import {
 } from "./member-network.gossip.js";
 
 export type {
+  LandedBlobHandlers,
+  ManifestRequestResult,
   MemberBlobOptions,
   MemberBlobs,
   MemberGossipOptions,

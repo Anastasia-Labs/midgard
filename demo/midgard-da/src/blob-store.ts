@@ -74,7 +74,8 @@ export class DaBlobStore {
   }
 
   /** Renames `pending/<id>` into the store. A blob already moved is not an
-   * error; a blob in neither place is. */
+   * error, also when another move of the same blob renamed it while this one
+   * made its directory; a blob in neither place is. */
   async move(blobId: Uint8Array): Promise<void> {
     const from = this.#pendingPath(blobId);
     const to = this.#storePath(blobId);
@@ -88,7 +89,13 @@ export class DaBlobStore {
         return;
       }
       await mkdir(dirname(to), { recursive: true });
-      await rename(from, to);
+      try {
+        await rename(from, to);
+      } catch (again) {
+        if (!isMissing(again) || !(await exists(to))) {
+          throw again;
+        }
+      }
     }
   }
 

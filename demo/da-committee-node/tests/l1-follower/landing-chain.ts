@@ -205,6 +205,8 @@ export const openLandingChain = async (options: LandingChainOptions = {}) => {
   };
 
   return {
+    /** The database, for a member that runs on it. */
+    url: database.url,
     store: () => store,
     reads,
     counts,

@@ -22,6 +22,12 @@ export type Seen = {
   readonly starts: readonly string[];
   readonly aborts: readonly string[];
   readonly announces: readonly (readonly [string, readonly number[]])[];
+  /** Each found copy, by request name, and who it went to. */
+  readonly delivered: readonly (readonly [string, string])[];
+  /** Blobs backfill was told the member wrote. */
+  readonly landedFiles: readonly number[];
+  /** Blobs backfill was told no connected peer is left to ask for. */
+  readonly outOfPeers: readonly number[];
   readonly wakeAt: number | undefined;
 };
 
@@ -30,24 +36,44 @@ export type Seen = {
 export const rulesDriver = () => {
   const rules = new BlobRequestRules();
   const open = new Map<string, number>();
+  // Every request started, by number, for naming the copies delivered.
+  const names = new Map<number, string>();
   const seen = (step: BlobRequestStep): Seen => {
     const starts: string[] = [];
     const aborts: string[] = [];
     const announces: [string, number[]][] = [];
+    const delivered: [string, string][] = [];
+    const landedFiles: number[] = [];
+    const outOfPeers: number[] = [];
     for (const action of step.actions) {
       if (action.kind === "start") {
         const name = `${action.peer} ${blobOf(action.blobId).toString()}`;
         open.set(name, action.request);
+        names.set(action.request, name);
         starts.push(name);
       } else if (action.kind === "abort") {
         const name = [...open].find(([, id]) => id === action.request)![0];
         open.delete(name);
         aborts.push(name);
-      } else {
+      } else if (action.kind === "announce") {
         announces.push([action.peer, action.blobIds.map(blobOf)]);
+      } else if (action.kind === "deliver") {
+        delivered.push([names.get(action.request)!, action.to]);
+      } else if (action.kind === "landed_file") {
+        landedFiles.push(blobOf(action.blobId));
+      } else {
+        outOfPeers.push(blobOf(action.blobId));
       }
     }
-    return { starts, aborts, announces, wakeAt: step.wakeAt };
+    return {
+      starts,
+      aborts,
+      announces,
+      delivered,
+      landedFiles,
+      outOfPeers,
+      wakeAt: step.wakeAt,
+    };
   };
   return {
     rules,
@@ -76,6 +102,16 @@ export const rulesDriver = () => {
       seen(rules.ended(request, outcome, now)),
     written: (blob: number, now = 0) => seen(rules.written(blobId(blob), now)),
     checked: (blob: number, now = 0) => seen(rules.checked(blobId(blob), now)),
+    wantLanded: (blob: number, now = 0) =>
+      seen(rules.wantLanded(blobId(blob), now)),
+    unwantLanded: (blob: number, now = 0) =>
+      seen(rules.unwantLanded(blobId(blob), now)),
+    tryAgain: (blob: number, now = 0) =>
+      seen(rules.tryAgain(blobId(blob), now)),
+    landedWritten: (blob: number, now = 0) =>
+      seen(rules.landedWritten(blobId(blob), now)),
+    landedDropped: (blob: number, now = 0) =>
+      seen(rules.landedDropped(blobId(blob), now)),
     tick: (now: number) => seen(rules.tick(now)),
     releaseManifestPlace: (peer: string, now = 0) =>
       seen(rules.releaseManifestPlace(peer, now)),
