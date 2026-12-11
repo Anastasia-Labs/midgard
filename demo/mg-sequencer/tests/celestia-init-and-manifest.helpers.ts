@@ -1,4 +1,3 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   computeDeploymentManifestJsonDigest,
   DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE,
@@ -7,8 +6,8 @@ import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-prof
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { userNamespaceV0 } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   Emulator,
   type LucidEvolution,
@@ -127,39 +126,8 @@ const testCelestiaRefOutRefs = (
   return outRefs;
 };
 
-export const makeBlockPayloadEnvelope = (
-  header: SDK.Header,
-  headerHash: string,
-) =>
-  wrapDaPayload(
-    SDKDa.encodeDaPayload({
-      version: SDKDa.DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        deposits: [],
-        withdrawals: [],
-        forced_transactions: [],
-        transactions: [],
-        transaction_preimages: [],
-        forced_transaction_preimages: [],
-        transition_trace: [],
-        event_to_step: [],
-        validation_traces: [],
-        validation_trace_witnesses: [],
-        counts: {
-          depositCount: 1n,
-          withdrawalCount: 0n,
-          forcedTransactionCount: 0n,
-          l2TransactionCount: 0n,
-          totalEventCount: 1n,
-          transitionStepCount: 1n,
-          validationTraceCount: 0n,
-        },
-      },
-    }),
-    { mode: "zstd", zstdLevel: 3 },
-  );
+export const makeBlockPayloadEnvelope = (header: SDK.Header) =>
+  daBlockEnvelope({ header }, { mode: "zstd", zstdLevel: 3 });
 
 export const buildFinalizedCelestiaTestManifest = async (params: {
   readonly contracts: SDK.MidgardValidators;

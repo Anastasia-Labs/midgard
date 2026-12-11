@@ -22,6 +22,7 @@ import {
 } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 
 import { countedMachineTransactionChunkSteps } from "../../src/validation-machine/index.js";
@@ -206,25 +207,15 @@ export const exerciseMidgardRetainedDaCanonicalBoundary = async ({
     sourceScriptHash,
     resolvedReferenceUtxos,
   });
-  const retainedSource: SDK.L2TransactionSource = {
-    tx_id: transactionIdHex,
-    source: {
-      compact_cbor: source.compactCbor.toString("hex"),
-      witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-      field_preimage_lengths_cbor:
-        source.fieldPreimageLengthsCbor.toString("hex"),
-    },
-  };
   const forcedTransaction =
     materializeMidgardForcedTxFromCanonical(transaction);
   const forcedProofSource = deriveMidgardForcedTxProofSource(forcedTransaction);
   const forcedTransactionCommitmentHex =
     computeMidgardForcedTxProofCommitment(forcedProofSource).toString("hex");
-  const payload = makeRetainedPairPayload({
+  const block = makeRetainedPairPayload({
     transactionIdHex,
     forcedOrderIdHex,
     transactionCborHex: exactCanonicalTransactionCbor.toString("hex"),
-    source: retainedSource,
     forcedTransactionCborHex:
       encodeMidgardForcedTxCanonical(forcedTransaction).toString("hex"),
     forcedSource: {
@@ -239,7 +230,7 @@ export const exerciseMidgardRetainedDaCanonicalBoundary = async ({
       verdict: "ForcedTxValid",
     },
   });
-  const innerPayloadCbor = SDKDa.encodeDaPayload(payload);
+  const innerPayloadCbor = encodeDaBlock(block);
   const storedPayloadCbor = await wrapDaPayload(innerPayloadCbor, {
     mode: "identity",
   });
@@ -249,24 +240,24 @@ export const exerciseMidgardRetainedDaCanonicalBoundary = async ({
   if (!unwrapped.innerBytes.equals(innerPayloadCbor)) {
     throw new Error("retained DA envelope changed the canonical inner payload");
   }
-  const decoded = SDKDa.decodeDaPayload(unwrapped.innerBytes);
+  const view = await SDKDa.decodeDaBlockView(storedPayloadCbor);
   const normalSourceEntry = requireEntry(
-    decoded.block_body.transactions,
+    view.transactions,
     transactionIdHex,
     "transactions",
   );
   const normalPreimageEntry = requireEntry(
-    decoded.block_body.transaction_preimages,
+    view.transaction_preimages,
     transactionIdHex,
     "transaction_preimages",
   );
   const forcedSourceEntry = requireEntry(
-    decoded.block_body.forced_transactions,
+    view.forced_transactions,
     forcedOrderIdHex,
     "forced_transactions",
   );
   const forcedPreimageEntry = requireEntry(
-    decoded.block_body.forced_transaction_preimages,
+    view.forced_transaction_preimages,
     forcedOrderIdHex,
     "forced_transaction_preimages",
   );

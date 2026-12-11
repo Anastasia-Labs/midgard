@@ -4,7 +4,6 @@
  * DA payload they commit to, and the replay material a replica needs.
  */
 import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
@@ -15,6 +14,11 @@ import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { BlockReplayMaterial } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   FUNDED_OUTPUT_LOVELACE,
   makeNativeTx,
@@ -104,15 +108,11 @@ export const buildTestBlock = async (
     { readonly key: string; readonly output: Buffer | null }
   >();
   const body = {
-    withdrawals: [] as SDKDa.DaPayloadEntry[],
-    forced_transactions: [] as SDKDa.DaPayloadEntry[],
-    transactions: [] as SDKDa.DaPayloadEntry[],
-    deposits: [] as SDKDa.DaPayloadEntry[],
-    transition_trace: [] as SDKDa.DaPayloadEntry[],
-    event_to_step: [] as SDKDa.DaPayloadEntry[],
-    validation_traces: [] as SDKDa.DaPayloadEntry[],
-    transaction_preimages: [] as SDKDa.DaPayloadEntry[],
-    forced_transaction_preimages: [] as SDKDa.DaPayloadEntry[],
+    transactions: [] as DaBlockTransaction[],
+    deposits: [] as DaBlockEntry[],
+    transitionTrace: [] as DaBlockEntry[],
+    eventToStep: [] as DaBlockEntry[],
+    validationTraces: [] as DaBlockEntry[],
   };
   const txIds: string[] = [];
   const depositEventIds: string[] = [];
@@ -182,13 +182,9 @@ export const buildTestBlock = async (
         ledger.set(key, value);
       }
       eventKey = { L2TransactionEventKey: { tx_id: txIdHex } };
-      body.transactions.push([
-        txIdHex,
-        SDK.encodeTransactionRootValue(cbor).toString("hex"),
-      ]);
-      body.transaction_preimages.push([txIdHex, cbor.toString("hex")]);
+      body.transactions.push({ id: txIdHex, tx: cbor.toString("hex") });
       const eventKeyCbor = Data.to(eventKey, SDK.EventKey);
-      body.validation_traces.push([
+      body.validationTraces.push([
         eventKeyCbor,
         Data.to(
           SDKDa.validationTraceDescriptorDataFromCore(
@@ -211,7 +207,7 @@ export const buildTestBlock = async (
     const postRoot = await rootOf(ledger);
     const preFees = runningFees;
     runningFees += stepFee;
-    body.transition_trace.push([
+    body.transitionTrace.push([
       encodeTransitionIntegerCbor(BigInt(index)).toString("hex"),
       encodeTransitionStepCbor({
         schema_version: 1n,
@@ -224,7 +220,7 @@ export const buildTestBlock = async (
         post_fees_collected: runningFees,
       }).toString("hex"),
     ]);
-    body.event_to_step.push([
+    body.eventToStep.push([
       Data.to(eventKey, SDK.EventKey),
       encodeEventToStepValueCbor({
         step_index: BigInt(index),
@@ -249,8 +245,8 @@ export const buildTestBlock = async (
     l2TransactionCount: BigInt(body.transactions.length),
     depositCount: BigInt(body.deposits.length),
     totalEventCount: BigInt(input.actions.length),
-    transitionStepCount: BigInt(body.transition_trace.length),
-    validationTraceCount: BigInt(body.validation_traces.length),
+    transitionStepCount: BigInt(body.transitionTrace.length),
+    validationTraceCount: BigInt(body.validationTraces.length),
     startTime: input.endTime - 1_000n,
     endTime: input.endTime,
     blockSlot: 0n,
@@ -263,24 +259,6 @@ export const buildTestBlock = async (
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload = {
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: headerHash,
-      ...body,
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: header.withdrawalCount,
-        forcedTransactionCount: header.forcedTransactionCount,
-        l2TransactionCount: header.l2TransactionCount,
-        depositCount: header.depositCount,
-        totalEventCount: header.totalEventCount,
-        transitionStepCount: header.transitionStepCount,
-        validationTraceCount: header.validationTraceCount,
-      },
-    },
-  } as unknown as SDKDa.DaPayload;
   const material: BlockReplayMaterial = {
     blockTimeMs: Number(input.endTime),
     replayUserEvent: ({ source }) => {
@@ -296,9 +274,7 @@ export const buildTestBlock = async (
     headerHash,
     prevHeaderHash: input.prevHeaderHash,
     header,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await daBlockEnvelope({ header, ...body }),
     material,
     postLedger: ledger,
     txIds,

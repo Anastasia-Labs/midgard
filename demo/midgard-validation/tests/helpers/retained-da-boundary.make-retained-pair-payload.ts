@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { type DaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 
 const ZERO_HASH_28 = "00".repeat(28);
@@ -87,11 +88,6 @@ export type RetainedDaCanonicalScriptProjection = {
   readonly sourceScriptHash: string;
 };
 
-const sourceValueHex = (source: SDK.L2TransactionSource): string =>
-  aikenSerialisedPlutusDataCbor(
-    Data.to(source as never, SDK.L2TransactionSourceSchema as never),
-  );
-
 const forcedSourceValueHex = (source: SDK.ForcedInclusionTxV1): string =>
   aikenSerialisedPlutusDataCbor(
     Data.to(
@@ -109,15 +105,13 @@ export const makeRetainedPairPayload = ({
   transactionCborHex,
   forcedTransactionCborHex,
   forcedSource,
-  source,
 }: {
   readonly transactionIdHex: string;
   readonly forcedOrderIdHex: string;
   readonly transactionCborHex: string;
   readonly forcedTransactionCborHex: string;
   readonly forcedSource: SDK.ForcedInclusionTxV1;
-  readonly source: SDK.L2TransactionSource;
-}): SDKDa.DaPayload => {
+}): DaBlock => {
   const counts: SDKDa.DaPayloadCounts = {
     withdrawalCount: 0n,
     forcedTransactionCount: 1n,
@@ -156,26 +150,15 @@ export const makeRetainedPairPayload = ({
     protocolVersion: 1n,
   };
   return {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: ZERO_HASH_28,
-      header,
-      withdrawals: [],
-      forced_transactions: [
-        [forcedOrderIdHex, forcedSourceValueHex(forcedSource)],
-      ],
-      transactions: [[transactionIdHex, sourceValueHex(source)]],
-      transaction_preimages: [[transactionIdHex, transactionCborHex]],
-      forced_transaction_preimages: [
-        [forcedOrderIdHex, forcedTransactionCborHex],
-      ],
-      deposits: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts,
-    },
+    header,
+    forcedTransactions: [
+      {
+        key: forcedOrderIdHex,
+        value: forcedSourceValueHex(forcedSource),
+        tx: forcedTransactionCborHex,
+      },
+    ],
+    transactions: [{ id: transactionIdHex, tx: transactionCborHex }],
   };
 };
 

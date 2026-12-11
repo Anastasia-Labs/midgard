@@ -330,10 +330,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         });
       const proof = await celestia.publish({
         headerHash: newHeaderHash,
-        payloadEnvelopeCbor: await makeBlockPayloadEnvelope(
-          newHeader,
-          newHeaderHash,
-        ),
+        payloadEnvelopeCbor: await makeBlockPayloadEnvelope(newHeader),
       });
       expect(proof.daCommitment).toHaveLength(40);
 

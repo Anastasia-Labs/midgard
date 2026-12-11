@@ -5,7 +5,6 @@
  * and kind, logged once, and listed in `/v1/status`, and `/metrics` serves
  * both to Prometheus.
  */
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
@@ -18,6 +17,7 @@ import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transi
 import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -217,17 +217,7 @@ describe("the replayed ledger's root mismatch alarm", () => {
     const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
     const block = {
       headerHash,
-      payloadEnvelopeCbor: await wrapDaPayload(
-        SDKDa.encodeDaPayload({
-          ...honest.payload,
-          block_body: {
-            ...honest.payload.block_body,
-            header,
-            header_hash: headerHash,
-          },
-        }),
-        { mode: "identity" },
-      ),
+      payloadEnvelopeCbor: await daBlockEnvelope({ header }),
     };
     const commitment = SDKDa.buildDaAvailabilityCommitment({
       ...availabilityAuthority(),

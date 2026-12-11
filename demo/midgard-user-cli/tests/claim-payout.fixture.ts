@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
@@ -24,8 +23,8 @@ import {
   type MmrLeafInput,
   WithdrawalValidity,
 } from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   buildUnsignedDepositTxWithMetadataProgram,
   buildUnsignedWithdrawalTxWithMetadataProgram,
@@ -301,37 +300,13 @@ export const setupClaimScene = async (options?: {
       await tx.complete({ coinSelection: false, localUPLCEval: true }),
     );
 
-    const daPayload: SDKDa.DaPayload = {
-      version: 1n,
-      block_body: {
-        header,
-        header_hash: headerHash,
-        withdrawals: [...withdrawalEntries],
-        forced_transactions: [],
-        transactions: [],
-        deposits: [...depositEntries],
-        transition_trace: [],
-        event_to_step: [],
-        validation_traces: [],
-        transaction_preimages: [],
-        forced_transaction_preimages: [],
-        validation_trace_witnesses: [],
-        counts: {
-          withdrawalCount: header.withdrawalCount,
-          forcedTransactionCount: 0n,
-          l2TransactionCount: 0n,
-          depositCount: header.depositCount,
-          totalEventCount: header.totalEventCount,
-          transitionStepCount: 0n,
-          validationTraceCount: 0n,
-        },
-      },
-    } as unknown as SDKDa.DaPayload;
     const daPayloadPath = join(dir, `da-${headerHash.slice(0, 8)}.cbor`);
     writeFileSync(
       daPayloadPath,
-      await wrapDaPayload(SDKDa.encodeDaPayload(daPayload), {
-        mode: "identity",
+      await daBlockEnvelope({
+        header,
+        withdrawals: withdrawalEntries,
+        deposits: depositEntries,
       }),
     );
     const headerPath = join(dir, `header-${headerHash.slice(0, 8)}.cbor`);

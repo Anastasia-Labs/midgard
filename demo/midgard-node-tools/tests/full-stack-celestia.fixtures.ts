@@ -312,7 +312,7 @@ export async function testBlockEnvelope() {
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const envelope = await makeBlockPayloadEnvelope(header, headerHash);
+  const envelope = await makeBlockPayloadEnvelope(header);
   return { headerHash, envelope };
 }
 

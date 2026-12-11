@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -49,30 +49,10 @@ const makeEmptyTransitionTraceEnvelope = async () => {
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDK.DaPayload = {
-    version: SDK.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      deposits: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts,
-    },
-  };
   return {
     header,
     headerHash,
-    envelope: await wrapDaPayload(SDK.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    envelope: await daBlockEnvelope({ header }),
   };
 };
 

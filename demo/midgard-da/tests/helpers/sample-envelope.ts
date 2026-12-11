@@ -1,7 +1,7 @@
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
+import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 
 export const makeSampleEnvelope = async (
   nonce: number,
@@ -48,31 +48,9 @@ export const makeSampleEnvelope = async (
     protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerCbor = SDKDa.encodeDaPayload({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      deposits: withDeposit ? [["01", "02"]] : [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: 0n,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        depositCount: withDeposit ? 1n : 0n,
-        totalEventCount: withDeposit ? 1n : 0n,
-        transitionStepCount: withDeposit ? 1n : 0n,
-        validationTraceCount: 0n,
-      },
-    },
+  const innerCbor = encodeDaBlock({
+    header,
+    deposits: withDeposit ? [["01", "02"]] : [],
   });
   const mode = opts.mode ?? "zstd";
   const envelopeCbor = await wrapDaPayload(

@@ -1,5 +1,4 @@
 import { ensureHash32 } from "@al-ft/midgard-core/codec/hash";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   buildMidgardMpfProofFoldTrace,
   type MidgardMpfProofStep,
@@ -18,6 +17,7 @@ import {
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   FUNDED_OUTPUT_LOVELACE,
   makeOutput,
@@ -176,14 +176,9 @@ export const buildEventBlock = async (input: {
   >();
   const body = {
     withdrawals: [] as SDKDa.DaPayloadEntry[],
-    forced_transactions: [] as SDKDa.DaPayloadEntry[],
-    transactions: [] as SDKDa.DaPayloadEntry[],
     deposits: [] as SDKDa.DaPayloadEntry[],
     transition_trace: [] as SDKDa.DaPayloadEntry[],
     event_to_step: [] as SDKDa.DaPayloadEntry[],
-    validation_traces: [] as SDKDa.DaPayloadEntry[],
-    transaction_preimages: [] as SDKDa.DaPayloadEntry[],
-    forced_transaction_preimages: [] as SDKDa.DaPayloadEntry[],
   };
   const depositEventIds: string[] = [];
   const withdrawalEventIds: string[] = [];
@@ -299,24 +294,6 @@ export const buildEventBlock = async (input: {
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload = {
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: headerHash,
-      ...body,
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: header.withdrawalCount,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        depositCount: header.depositCount,
-        totalEventCount: header.totalEventCount,
-        transitionStepCount: header.transitionStepCount,
-        validationTraceCount: 0n,
-      },
-    },
-  } as unknown as SDKDa.DaPayload;
   const material: BlockReplayMaterial = {
     blockTimeMs: Number(input.endTime),
     replayUserEvent: ({ source }) => {
@@ -331,8 +308,12 @@ export const buildEventBlock = async (input: {
     headerHash,
     prevHeaderHash: input.prevHeaderHash,
     header,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      header,
+      withdrawals: body.withdrawals,
+      deposits: body.deposits,
+      transitionTrace: body.transition_trace,
+      eventToStep: body.event_to_step,
     }),
     material,
     postLedger: ledger,

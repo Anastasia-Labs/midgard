@@ -1,18 +1,18 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import {
+  daBlockEnvelope,
+  encodeDaBlock,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { describe, expect, it } from "vitest";
 
 import {
-  DA_PAYLOAD_VERSION,
   daBlockPayloadSha256,
   type DaBlockView,
-  type DaPayload,
   type DaPayloadEntry,
   decodeDaBlockView,
   EMPTY_MERKLE_TREE_ROOT,
-  encodeDaPayload,
   encodeTransactionRootValue,
 } from "../src/index.js";
 
@@ -44,10 +44,12 @@ const filler = (seed: number, count: number): DaPayloadEntry[] =>
     ]),
   );
 
-const goldenBlock = (): DaPayload["block_body"] => {
-  const transactions = byKey(
-    golden.transactions.map((tx) => [tx.keyHex, tx.valueCborHex]),
-  );
+const goldenBlock = () => {
+  const transactions = golden.transactions
+    .map((tx) => ({ id: tx.txIdHex, tx: tx.canonicalTransactionCborHex }))
+    .sort((left, right) =>
+      left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+    );
   const counts = {
     withdrawalCount: 1n,
     forcedTransactionCount: 2n,
@@ -57,8 +59,8 @@ const goldenBlock = (): DaPayload["block_body"] => {
     transitionStepCount: 4n,
     validationTraceCount: 0n,
   };
+  const forcedPreimages = filler(0x30, 2);
   return {
-    header_hash: "0a".repeat(28),
     header: {
       prevUtxosRoot: "01".repeat(32),
       utxosRoot: "02".repeat(32),
@@ -82,44 +84,42 @@ const goldenBlock = (): DaPayload["block_body"] => {
       protocolVersion: 1n,
     },
     withdrawals: filler(0x10, 1),
-    forced_transactions: filler(0x20, 2),
+    forcedTransactions: filler(0x20, 2).map(([key, value], index) => ({
+      key,
+      value,
+      tx: forcedPreimages[index]![1],
+    })),
     transactions,
-    transaction_preimages: byKey(
-      golden.transactions.map((tx) => [
-        tx.txIdHex,
-        tx.canonicalTransactionCborHex,
-      ]),
-    ),
-    forced_transaction_preimages: filler(0x30, 2),
     deposits: filler(0x40, 3),
-    transition_trace: filler(0x50, 4),
-    event_to_step: filler(0x60, 4),
-    validation_traces: [],
-    validation_trace_witnesses: [],
-    counts,
+    transitionTrace: filler(0x50, 4),
+    eventToStep: filler(0x60, 4),
   };
 };
 
-const envelope = (body: DaPayload["block_body"]): Promise<Buffer> =>
-  wrapDaPayload(
-    encodeDaPayload({ version: DA_PAYLOAD_VERSION, block_body: body }),
-    { mode: "identity" },
-  );
+const envelope = (block: ReturnType<typeof goldenBlock>): Promise<Buffer> =>
+  daBlockEnvelope(block);
 
 describe("decodeDaBlockView", () => {
   it("returns the block's eight lists in the order the bytes carry them, and nothing else", async () => {
-    const body = goldenBlock();
-    const view = await decodeDaBlockView(await envelope(body));
+    const block = goldenBlock();
+    const view = await decodeDaBlockView(await envelope(block));
 
     expect(view).toStrictEqual({
-      withdrawals: body.withdrawals,
-      forced_transactions: body.forced_transactions,
-      transactions: body.transactions,
-      transaction_preimages: body.transaction_preimages,
-      forced_transaction_preimages: body.forced_transaction_preimages,
-      deposits: body.deposits,
-      transition_trace: body.transition_trace,
-      event_to_step: body.event_to_step,
+      withdrawals: block.withdrawals,
+      forced_transactions: block.forcedTransactions.map(({ key, value }) => [
+        key,
+        value,
+      ]),
+      transactions: byKey(
+        golden.transactions.map((tx) => [tx.keyHex, tx.valueCborHex]),
+      ),
+      transaction_preimages: block.transactions.map(({ id, tx }) => [id, tx]),
+      forced_transaction_preimages: block.forcedTransactions.map(
+        ({ key, tx }) => [key, tx],
+      ),
+      deposits: block.deposits,
+      transition_trace: block.transitionTrace,
+      event_to_step: block.eventToStep,
     });
   });
 
@@ -172,12 +172,9 @@ describe("decodeDaBlockView", () => {
   });
 
   it("names a copy by the SHA-256 of its payload inside the envelope", async () => {
-    const body = goldenBlock();
-    const inner = encodeDaPayload({
-      version: DA_PAYLOAD_VERSION,
-      block_body: body,
-    });
-    const compressed = await wrapDaPayload(inner, { mode: "zstd" });
+    const block = goldenBlock();
+    const inner = encodeDaBlock(block);
+    const compressed = await daBlockEnvelope(block, { mode: "zstd" });
 
     expect(await daBlockPayloadSha256(compressed)).toBe(
       createHash("sha256").update(inner).digest("hex"),

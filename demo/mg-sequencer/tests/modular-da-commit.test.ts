@@ -2,8 +2,8 @@ import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { userNamespaceV0 } from "@al-ft/midgard-da";
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
+import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -40,32 +40,7 @@ const makeRealDaPayloadEnvelope = async () => {
     protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerBytes = SDKDa.encodeDaPayload({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      deposits: [],
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        depositCount: 0n,
-        withdrawalCount: 0n,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        totalEventCount: 0n,
-        transitionStepCount: 0n,
-        validationTraceCount: 0n,
-      },
-    },
-  });
+  const innerBytes = encodeDaBlock({ header });
   const envelope = await wrapDaPayload(innerBytes, {
     mode: "zstd",
     zstdLevel: 3,
