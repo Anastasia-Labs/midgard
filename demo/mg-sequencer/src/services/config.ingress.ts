@@ -17,6 +17,7 @@ import {
   positiveSafeIntegerConfig,
   stringConfig,
 } from "./config.parse.js";
+import { softFeedRelayPeersConfig } from "./config.soft-feed.js";
 
 export const DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE = 512;
 
@@ -31,6 +32,8 @@ export const ingressConfig = Config.all([
     /** The other operators' libp2p multiaddrs this node shares accepted L2
      * transactions with (`config.l2-tx-peers.ts`); empty turns sharing off. */
     L2_TX_PEERS: l2TxPeersConfig,
+    /** Dedicated Tier-1 soft-feed relay multiaddrs (`config.soft-feed.ts`). */
+    SOFT_FEED_RELAY_PEERS: softFeedRelayPeersConfig,
     PENDING_POOL_MAX_TXS: integerConfig(
       "PENDING_POOL_MAX_TXS",
       DEFAULT_PENDING_POOL_MAX_TXS,

@@ -53,6 +53,10 @@ import type { StartupStepFailedError } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
 import { WriteBehind } from "../services/write-behind.service.js";
 import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
+import {
+  type SoftFeedRelayPublisherTransport,
+  startSoftFeedRelayPublisherTransport,
+} from "../soft-feed/relay-transport.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";
 import { scopedWithExitDeadline } from "./listen.exit-deadline.js";
@@ -289,6 +293,7 @@ export const runNode = (
     const operatorSigner = daLocalSigners(nodeConfig).find(
       (local) => local.role === "operator",
     );
+    let softFeedRelayTransport: SoftFeedRelayPublisherTransport | undefined;
 
     // `/submit` and libp2p L2 peer mempool gossip share one check pool.
     const checkPool = yield* acquireSubmitCheckPool;
@@ -358,11 +363,33 @@ export const runNode = (
                           server.transport,
                         );
                         if (operatorSigner !== undefined) {
+                          let publishFn = (
+                            topic: string,
+                            payload: Uint8Array,
+                          ) => server.transport!.publish(topic, payload);
+                          if (nodeConfig.SOFT_FEED_RELAY_PEERS.length > 0) {
+                            const relayTransport = yield* Effect.promise(() =>
+                              startSoftFeedRelayPublisherTransport({
+                                hubOraclePolicyId: contracts.hubOracle.policyId,
+                                relayPeers: nodeConfig.SOFT_FEED_RELAY_PEERS,
+                                onDialError: (peer, error) => {
+                                  console.warn(
+                                    `soft-feed relay dial error (${peer}):`,
+                                    error instanceof Error
+                                      ? error.message
+                                      : String(error),
+                                  );
+                                },
+                              }),
+                            );
+                            softFeedRelayTransport = relayTransport;
+                            publishFn = (topic, payload) =>
+                              relayTransport.publish(topic, payload);
+                          }
                           const publisher = createSoftFeedPublisher({
                             hubOraclePolicyId: contracts.hubOracle.policyId,
                             signer: operatorSigner,
-                            publish: (topic, payload) =>
-                              server.transport!.publish(topic, payload),
+                            publish: publishFn,
                             onPublishError: (error) => {
                               console.warn(
                                 "soft-feed publish error:",
@@ -392,6 +419,13 @@ export const runNode = (
                           yield* Effect.promise(() => publisher.close()).pipe(
                             Effect.catchAll(() => Effect.void),
                           );
+                        }
+                        const relayTransport = softFeedRelayTransport;
+                        softFeedRelayTransport = undefined;
+                        if (relayTransport !== undefined) {
+                          yield* Effect.promise(() =>
+                            relayTransport.close(),
+                          ).pipe(Effect.catchAll(() => Effect.void));
                         }
                       }),
                   },
