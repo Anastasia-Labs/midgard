@@ -79,7 +79,9 @@ export const assertMeasurementEvidence = (
   if (input.route === undefined) return;
   const route = assertRouteEvidence(input.route, `${label}.route`);
   const routeLoadModel =
-    route.kind === "node" ? "open-loop-upper-bound" : "closed-loop-smoke";
+    route.kind === "node" || route.kind === "mg-node"
+      ? "open-loop-upper-bound"
+      : "closed-loop-smoke";
   if (input.loadModel !== routeLoadModel)
     throw new Error(
       `${label}.route ${route.kind} is evidence only for loadModel ${routeLoadModel}`,
@@ -144,7 +146,14 @@ export function parseE2EL2StressConfigArtifact(
       "allowUnsafeBounds",
       "wallets",
     ],
-    ["pollIntervalMs", "route"],
+    [
+      "pollIntervalMs",
+      "route",
+      "metricsEndpoint",
+      "challengerEndpoint",
+      "mgNodeProjectionDbPath",
+      "verifyMgNodeInclusions",
+    ],
   );
   if (input.schemaVersion !== E2E_L2_STRESS_CONFIG_SCHEMA_VERSION) {
     throw new Error(
@@ -173,6 +182,24 @@ export function parseE2EL2StressConfigArtifact(
   parseDecimalString(input.feeHeadroomLovelace, `${label}.feeHeadroomLovelace`);
   nonEmptyString(input.nodeEndpoint, `${label}.nodeEndpoint`);
   nonEmptyString(input.readEndpoint, `${label}.readEndpoint`);
+  if (input.metricsEndpoint !== undefined) {
+    nonEmptyString(input.metricsEndpoint, `${label}.metricsEndpoint`);
+  }
+  if (input.challengerEndpoint !== undefined) {
+    nonEmptyString(input.challengerEndpoint, `${label}.challengerEndpoint`);
+  }
+  if (input.mgNodeProjectionDbPath !== undefined) {
+    nonEmptyString(
+      input.mgNodeProjectionDbPath,
+      `${label}.mgNodeProjectionDbPath`,
+    );
+  }
+  if (input.verifyMgNodeInclusions !== undefined) {
+    booleanValue(
+      input.verifyMgNodeInclusions,
+      `${label}.verifyMgNodeInclusions`,
+    );
+  }
   nullableNonEmptyString(input.corpusPath, `${label}.corpusPath`);
   nonEmptyString(input.corpusSliceId, `${label}.corpusSliceId`);
   nonNegativeNumber(input.targetRateTps, `${label}.targetRateTps`);

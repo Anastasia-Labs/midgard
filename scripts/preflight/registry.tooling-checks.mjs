@@ -591,6 +591,7 @@ export const toolingChecks = (root) => [
     title: "The e2e acceptance runbook matches the CLIs it drives",
     triggers: [
       `${E2E_SKILL}/**`,
+      "demo/mg-node/src/cli-args.ts",
       "demo/mg-sequencer/src/index*.ts",
       "demo/mg-sequencer/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
       "demo/midgard-node-tools/src/**",

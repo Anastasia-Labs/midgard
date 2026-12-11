@@ -9,7 +9,7 @@ import { Pool } from "undici";
  */
 export const BENCHMARK_CLIENT_ADDRESS_MAX = 512;
 
-export const benchmarkClientAddresses = (count) => {
+const assertClientSpreadCount = (count) => {
   if (
     !Number.isSafeInteger(count) ||
     count < 1 ||
@@ -18,6 +18,10 @@ export const benchmarkClientAddresses = (count) => {
     throw new Error(
       `a client address spread must be 1 to ${BENCHMARK_CLIENT_ADDRESS_MAX.toString()} addresses`,
     );
+};
+
+export const benchmarkClientAddresses = (count) => {
+  assertClientSpreadCount(count);
   return Array.from(
     { length: count },
     (_, index) =>
@@ -26,15 +30,28 @@ export const benchmarkClientAddresses = (count) => {
 };
 
 /**
- * The client identities requests to the node's socket carry, in
- * `x-midgard-client-ip`. Each request takes the next address in turn that
- * has fewer than `activeMax` requests in flight, so every address carries an
- * even share of the rate and never more requests at once than the node lets
- * one client hold. A request that finds every address full waits for one,
- * as it would wait in the pool's queue for a connection.
+ * Real IPv4 loopback source addresses for local TCP spreads (one per /24 in
+ * `127.1.0.0/16` and `127.2.0.0/16`, up to 512 addresses). Avoids `127.0.0.1`
+ * and `127.0.0.2` so every synthetic client gets its own peer and /24 prefix
+ * rate-limit bucket through `mg-node` without touching proxy loopback IPs.
  */
-const createClientSpread = ({ count, activeMax }) => {
-  const addresses = benchmarkClientAddresses(count);
+export const benchmarkLoopbackClientAddresses = (count) => {
+  assertClientSpreadCount(count);
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      `127.${(1 + (index >> 8)).toString()}.${(index & 255).toString()}.1`,
+  );
+};
+
+/**
+ * Round-robin FIFO semaphore over a set of client addresses. Each request
+ * takes the next address with fewer than `activeMax` requests in flight so
+ * every address carries an even share of the rate and never exceeds the
+ * node's per-client concurrency cap.
+ */
+const createClientSpread = ({ addresses, activeMax }) => {
+  const count = addresses.length;
   const active = new Uint32Array(count);
   const waiting = [];
   let next = 0;
@@ -70,13 +87,19 @@ const createClientSpread = ({ count, activeMax }) => {
 };
 
 /**
- * The stress engine's HTTP client: one undici pool per origin. With
- * `socketPath`, requests to `socketOrigin` (the node's endpoint) go over the
- * node's Unix socket, where the node takes each client's address from
- * `x-midgard-client-ip`; `clientSpread` then names the number of synthetic
- * clients the requests spread over, and `clientActiveMax` the requests each
- * may have in flight (the node's per-client cap). Every other origin, such as
- * the metrics endpoint, stays on TCP.
+ * The stress engine's HTTP client: one undici pool per origin (or per
+ * `(origin, localAddress)` when spreading real TCP connections across
+ * loopback source IPs).
+ *
+ * Two mutually exclusive spread modes keep the sequencer's rate limiter on:
+ * - `socketPath` + `socketOrigin`: Unix socket straight to `mg-sequencer`,
+ *   passing each synthetic client in `x-midgard-client-ip` (198.18.x.1).
+ * - `localAddressOrigin`: real TCP to `mg-node` on loopback, binding each
+ *   pool to a distinct `127.1.x.1` / `127.2.x.1` source IP (with IPv4
+ *   resolution via `connect: { family: 4 }`) so `mg-node` observes real
+ *   per-client IPs.
+ *
+ * Every other origin, such as the metrics endpoint, stays on a plain TCP pool.
  */
 export class BenchmarkHttpClient {
   constructor({
@@ -85,6 +108,7 @@ export class BenchmarkHttpClient {
     timeoutMs,
     socketPath = null,
     socketOrigin = null,
+    localAddressOrigin = null,
     clientSpread = null,
     clientActiveMax = null,
   }) {
@@ -95,20 +119,35 @@ export class BenchmarkHttpClient {
     this.socketPath = socketPath;
     this.socketOrigin =
       socketOrigin === null ? null : new URL(socketOrigin).origin;
-    if ((socketPath === null) !== (clientSpread === null))
+    this.localAddressOrigin =
+      localAddressOrigin === null ? null : new URL(localAddressOrigin).origin;
+    this.clientActiveMax = clientActiveMax;
+
+    if (socketPath !== null && this.localAddressOrigin !== null)
       throw new Error(
-        "the node socket and a client address spread go together: the node refuses a socket request that names no client, and reads the name only on its socket",
+        "socketPath and localAddressOrigin are mutually exclusive",
       );
     if (socketPath !== null && this.socketOrigin === null)
       throw new Error("a node socket needs the origin it stands for");
+    const spreadOrigin =
+      socketPath !== null ? this.socketOrigin : this.localAddressOrigin;
+    if ((spreadOrigin === null) !== (clientSpread === null))
+      throw new Error(
+        "a client address spread requires either a node socket or a loopback localAddressOrigin, and vice versa",
+      );
+    this.spreadOrigin = spreadOrigin;
     if (clientSpread === null) {
       this.spread = null;
       return;
     }
     if (!Number.isSafeInteger(clientActiveMax) || clientActiveMax < 1)
       throw new Error("a client address spread needs a per-client cap");
+    const addresses =
+      this.localAddressOrigin !== null
+        ? benchmarkLoopbackClientAddresses(clientSpread)
+        : benchmarkClientAddresses(clientSpread);
     this.spread = createClientSpread({
-      count: clientSpread,
+      addresses,
       activeMax: clientActiveMax,
     });
     // At most `connections * pipelining` requests are in flight, so a spread
@@ -119,40 +158,56 @@ export class BenchmarkHttpClient {
       );
   }
 
-  poolFor(url) {
+  poolFor(url, localAddress = null) {
     const parsed = new URL(url);
-    let pool = this.pools.get(parsed.origin);
+    const poolKey =
+      localAddress === null
+        ? parsed.origin
+        : `${parsed.origin}|${localAddress}`;
+    let pool = this.pools.get(poolKey);
     if (pool === undefined) {
       pool = new Pool(parsed.origin, {
-        connections: this.connections,
+        connections:
+          localAddress === null
+            ? this.connections
+            : Math.min(this.connections, this.clientActiveMax),
         pipelining: this.pipelining,
         headersTimeout: this.timeoutMs,
         bodyTimeout: this.timeoutMs,
-        ...(this.socketPath !== null && parsed.origin === this.socketOrigin
-          ? { connect: { socketPath: this.socketPath } }
-          : {}),
+        ...(localAddress !== null
+          ? {
+              localAddress,
+              connect: { family: 4 },
+            }
+          : this.socketPath !== null && parsed.origin === this.socketOrigin
+            ? { connect: { socketPath: this.socketPath } }
+            : {}),
       });
-      this.pools.set(parsed.origin, pool);
+      this.pools.set(poolKey, pool);
     }
     return pool;
   }
 
   async request(url, options = {}) {
     const parsed = new URL(url);
-    const pool = this.poolFor(url);
     const startedAt = performance.now();
     const client =
-      this.spread !== null && parsed.origin === this.socketOrigin
+      this.spread !== null && parsed.origin === this.spreadOrigin
         ? await this.spread.acquire()
         : null;
     try {
+      const localAddress =
+        client !== null && this.localAddressOrigin !== null
+          ? client.address
+          : null;
+      const pool = this.poolFor(url, localAddress);
       const response = await pool.request({
         method: options.method ?? "GET",
         path: `${parsed.pathname}${parsed.search}`,
         headers:
-          client === null
-            ? options.headers
-            : { ...options.headers, "x-midgard-client-ip": client.address },
+          client !== null && this.socketPath !== null
+            ? { ...options.headers, "x-midgard-client-ip": client.address }
+            : options.headers,
         body: options.body,
         headersTimeout: this.timeoutMs,
         bodyTimeout: this.timeoutMs,

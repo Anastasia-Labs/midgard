@@ -71,12 +71,94 @@ const bufferView = (value: Uint8Array): Buffer =>
     : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
 const hex = (value: Uint8Array): string => bufferView(value).toString("hex");
 
+export const DEFAULT_SQLITE_CACHE_SIZE_BYTES = 128 * 1024 * 1024;
+export const DEFAULT_SQLITE_READER_CACHE_SIZE_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_SQLITE_MMAP_SIZE_BYTES = 256 * 1024 * 1024;
+
+export type SqliteCachePragmaOptions = Readonly<{
+  cacheSizeBytes?: number | undefined;
+  mmapSizeBytes?: number | undefined;
+  defaultCacheSizeBytes?: number | undefined;
+  env?: NodeJS.ProcessEnv | undefined;
+  inMemory?: boolean | undefined;
+}>;
+
+const parseOptionalByteEnv = (
+  env: NodeJS.ProcessEnv,
+  name: string,
+  minValue: number,
+): number | undefined => {
+  const raw = env[name]?.trim();
+  if (raw === undefined || raw.length === 0) return undefined;
+  if (!/^[0-9]+$/u.test(raw)) {
+    throw new Error(`${name} must be an integer byte count >= ${minValue}`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < minValue) {
+    throw new Error(`${name} must be a safe integer >= ${minValue}`);
+  }
+  return parsed;
+};
+
+/**
+ * Resolves SQLite page-cache and mmap byte budgets from explicit options or
+ * `MIDGARD_SQLITE_CACHE_BYTES` / `MIDGARD_SQLITE_MMAP_BYTES` env overrides.
+ */
+export const resolveSqliteCachePragmas = (
+  options: SqliteCachePragmaOptions = {},
+): Readonly<{ cacheSizeKib: number; mmapSizeBytes: number }> => {
+  const env = options.env ?? process.env;
+  const cacheBytes =
+    options.cacheSizeBytes ??
+    parseOptionalByteEnv(env, "MIDGARD_SQLITE_CACHE_BYTES", 1024) ??
+    options.defaultCacheSizeBytes ??
+    DEFAULT_SQLITE_CACHE_SIZE_BYTES;
+  if (!Number.isSafeInteger(cacheBytes) || cacheBytes < 1024) {
+    throw new Error("SQLite cacheSizeBytes must be a safe integer >= 1024");
+  }
+  const mmapBytes =
+    options.inMemory === true
+      ? 0
+      : (options.mmapSizeBytes ??
+        parseOptionalByteEnv(env, "MIDGARD_SQLITE_MMAP_BYTES", 0) ??
+        DEFAULT_SQLITE_MMAP_SIZE_BYTES);
+  if (!Number.isSafeInteger(mmapBytes) || mmapBytes < 0) {
+    throw new Error("SQLite mmapSizeBytes must be a non-negative safe integer");
+  }
+  return {
+    cacheSizeKib: -Math.floor(cacheBytes / 1024),
+    mmapSizeBytes: mmapBytes,
+  };
+};
+
+/** Builds the SQLite `PRAGMA` statements for cache size, temp store, and mmap. */
+export const buildSqliteCachePragmaSql = (
+  options: SqliteCachePragmaOptions = {},
+): string => {
+  const { cacheSizeKib, mmapSizeBytes } = resolveSqliteCachePragmas(options);
+  return mmapSizeBytes > 0
+    ? `PRAGMA cache_size = ${cacheSizeKib}; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = ${mmapSizeBytes};`
+    : `PRAGMA cache_size = ${cacheSizeKib}; PRAGMA temp_store = MEMORY;`;
+};
+
+export type OpenSqliteLedgerStorageOptions = Readonly<{
+  cacheSizeBytes?: number;
+  mmapSizeBytes?: number;
+}>;
+
 /**
  * Opens (creating when absent) the ledger database at `path`. The process
  * holds a writer lease on `<path>.writer-lease` until `close`; a second
  * opener is refused while it is held.
  */
-export const openSqliteLedgerStorage = (path: string): SqliteLedgerStorage => {
+export const openSqliteLedgerStorage = (
+  path: string,
+  options?: OpenSqliteLedgerStorageOptions,
+): SqliteLedgerStorage => {
+  const cachePragmas = buildSqliteCachePragmaSql({
+    ...options,
+    inMemory: path === ":memory:",
+  });
   let lease: SqliteProcessMutex;
   try {
     lease = SqliteProcessMutex.acquire(`${path}.writer-lease`);
@@ -93,6 +175,7 @@ export const openSqliteLedgerStorage = (path: string): SqliteLedgerStorage => {
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
       PRAGMA busy_timeout = 5000;
+      ${cachePragmas}
       ${SCHEMA}
     `);
   } catch (error) {

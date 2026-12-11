@@ -159,6 +159,21 @@ describe("the role processes the stack starts", () => {
       ).toEqual([]);
   });
 
+  it("wires mg-node client-IP forwarding to match the sequencer's HTTP_TRUSTED_PROXY_PEERS", () => {
+    const specs = serviceSpecs(context(), oneShot);
+    const node = specs.find((spec) => spec.name === "node")!;
+    const mgNode = specs.find((spec) => spec.name === "mg-node")!;
+    const expectedProxyIp =
+      process.platform === "linux" ? "127.0.0.2" : "127.0.0.1";
+    expect(node.env.HTTP_TRUSTED_PROXY_PEERS).toBe(expectedProxyIp);
+    expect(mgNode.args).toContain("--forward-client-ip");
+    if (process.platform === "linux") {
+      const idx = mgNode.args.indexOf("--submit-local-address");
+      expect(idx).toBeGreaterThan(-1);
+      expect(mgNode.args[idx + 1]).toBe(expectedProxyIp);
+    }
+  });
+
   it("refuse, by service and setting, an environment that would carry one", () => {
     const node = serviceSpecs(context(), oneShot).find(
       (spec) => spec.name === "node",

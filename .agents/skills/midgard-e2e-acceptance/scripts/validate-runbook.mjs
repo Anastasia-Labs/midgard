@@ -42,6 +42,7 @@ const paths = {
   // The stack, finalizer and stress commands are registered in the tooling
   // binary, not the operator binary.
   toolsCli: join(tools, "src/index.ts"),
+  mgNodeCli: join(repoRoot, "demo/mg-node/src/cli-args.ts"),
   toolsPackage: join(tools, "package.json"),
   nonceResume: join(
     repoRoot,
@@ -74,6 +75,7 @@ const documents = Object.fromEntries(
 const preprodStackDoc = read(paths.preprodStack);
 const cliSource = read(paths.cli);
 const toolsCliSource = read(paths.toolsCli);
+const mgNodeCliSource = read(paths.mgNodeCli);
 const nonceResumeSource = read(paths.nonceResume);
 const finalizerSource = read(paths.finalizer);
 const allJourneysRunnerSource = read(paths.allJourneysRunner);
@@ -205,7 +207,9 @@ const stackFlags = new Set(
 );
 const declaredFlags = new Set([
   ...[
-    ...`${cliSource}\n${toolsCliSource}`.matchAll(/"(--[a-z][a-z0-9-]*)/g),
+    ...`${cliSource}\n${toolsCliSource}\n${mgNodeCliSource}`.matchAll(
+      /"(--[a-z][a-z0-9-]*)/g,
+    ),
   ].map((match) => match[1]),
   ...[...contributorHelp.matchAll(/--[a-z][a-z0-9-]*/g)].map(
     (match) => match[0],

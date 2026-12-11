@@ -1,5 +1,6 @@
 export {
   createNativeMpfBatchEngine,
+  type NativeMpfBatchApplyEventsResult,
   type NativeMpfBatchApplyResult,
   type NativeMpfBatchEngine,
   type NativeMpfBatchEngineOptions,
@@ -26,6 +27,14 @@ export {
   PROMOTION_DIGEST_DOMAIN,
   validateEventLog,
 } from "./event-log.js";
+export {
+  NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES,
+  type NativeOwnerCgroupMemoryBudget,
+  parseNativeOwnerCgroupMemoryLimit,
+  readCgroupMemoryBudget,
+  resolveNativeMpfReplicaNodeCacheBytes,
+  resolveNativeMpfSequencerNodeCacheBytes,
+} from "./memory-budget.js";
 export {
   decodeStoredNodeBody,
   encodeStoredNodeBody,

@@ -183,23 +183,27 @@ export const isoFromEpochMs = (
 export const minIso = (
   values: readonly (string | null | undefined)[],
 ): string | null => {
-  const timestamps = values
-    .map(parseTimestampMs)
-    .filter((value): value is number => value !== null);
-  return timestamps.length === 0
-    ? null
-    : new Date(Math.min(...timestamps)).toISOString();
+  let minMs = Number.POSITIVE_INFINITY;
+  for (const value of values) {
+    const parsed = parseTimestampMs(value);
+    if (parsed !== null && parsed < minMs) {
+      minMs = parsed;
+    }
+  }
+  return Number.isFinite(minMs) ? new Date(minMs).toISOString() : null;
 };
 
 export const maxIso = (
   values: readonly (string | null | undefined)[],
 ): string | null => {
-  const timestamps = values
-    .map(parseTimestampMs)
-    .filter((value): value is number => value !== null);
-  return timestamps.length === 0
-    ? null
-    : new Date(Math.max(...timestamps)).toISOString();
+  let maxMs = Number.NEGATIVE_INFINITY;
+  for (const value of values) {
+    const parsed = parseTimestampMs(value);
+    if (parsed !== null && parsed > maxMs) {
+      maxMs = parsed;
+    }
+  }
+  return Number.isFinite(maxMs) ? new Date(maxMs).toISOString() : null;
 };
 
 export const normalizeHash = (value: string): string => value.toLowerCase();

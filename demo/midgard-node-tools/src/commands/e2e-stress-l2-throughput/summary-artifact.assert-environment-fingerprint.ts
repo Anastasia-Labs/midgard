@@ -303,3 +303,164 @@ export const assertGroundTruthMetrics = (
   }
   assertEnvironmentFingerprint(input.fingerprint, `${label}.fingerprint`);
 };
+
+export const assertStressReconciliation = (
+  value: unknown,
+  label: string,
+): void => {
+  const input = exactRecord(
+    value,
+    label,
+    [
+      "submitted2xxCount",
+      "mempoolCount",
+      "processedMempoolCount",
+      "journalMemberCount",
+      "landedCommitCount",
+      "rejectedCount",
+      "accountedCount",
+      "silentlyDroppedCount",
+      "silentlyDroppedSample",
+    ],
+    ["drainCompleted", "mgNode", "challenger"],
+  );
+  const submitted2xxCount = nonNegativeInteger(
+    input.submitted2xxCount,
+    `${label}.submitted2xxCount`,
+  );
+  const mempoolCount = nonNegativeInteger(
+    input.mempoolCount,
+    `${label}.mempoolCount`,
+  );
+  const processedMempoolCount = nonNegativeInteger(
+    input.processedMempoolCount,
+    `${label}.processedMempoolCount`,
+  );
+  const journalMemberCount = nonNegativeInteger(
+    input.journalMemberCount,
+    `${label}.journalMemberCount`,
+  );
+  const landedCommitCount = nonNegativeInteger(
+    input.landedCommitCount,
+    `${label}.landedCommitCount`,
+  );
+  const rejectedCount = nonNegativeInteger(
+    input.rejectedCount,
+    `${label}.rejectedCount`,
+  );
+  const accountedCount = nonNegativeInteger(
+    input.accountedCount,
+    `${label}.accountedCount`,
+  );
+  const silentlyDroppedCount = nonNegativeInteger(
+    input.silentlyDroppedCount,
+    `${label}.silentlyDroppedCount`,
+  );
+  const sample = stringArray(
+    input.silentlyDroppedSample,
+    `${label}.silentlyDroppedSample`,
+  );
+  if (input.drainCompleted !== undefined) {
+    booleanValue(input.drainCompleted, `${label}.drainCompleted`);
+  }
+  if (
+    accountedCount + silentlyDroppedCount !== submitted2xxCount ||
+    landedCommitCount > journalMemberCount ||
+    Math.max(
+      mempoolCount,
+      processedMempoolCount,
+      journalMemberCount,
+      rejectedCount,
+    ) > accountedCount ||
+    sample.length > silentlyDroppedCount
+  ) {
+    throw new Error(`${label} reconciliation counts are inconsistent`);
+  }
+  if (input.mgNode !== undefined) {
+    const mgNode = exactRecord(input.mgNode, `${label}.mgNode`, [
+      "source",
+      "checkedCount",
+      "committedCount",
+      "acceptedSoftCount",
+      "notFoundCount",
+    ]);
+    oneOf(mgNode.source, `${label}.mgNode.source`, [
+      "projection_sqlite",
+      "http_tx_status",
+    ]);
+    const checked = nonNegativeInteger(
+      mgNode.checkedCount,
+      `${label}.mgNode.checkedCount`,
+    );
+    const committed = nonNegativeInteger(
+      mgNode.committedCount,
+      `${label}.mgNode.committedCount`,
+    );
+    const soft = nonNegativeInteger(
+      mgNode.acceptedSoftCount,
+      `${label}.mgNode.acceptedSoftCount`,
+    );
+    const notFound = nonNegativeInteger(
+      mgNode.notFoundCount,
+      `${label}.mgNode.notFoundCount`,
+    );
+    if (committed + soft + notFound !== checked) {
+      throw new Error(`${label}.mgNode inclusion counts are inconsistent`);
+    }
+  }
+  if (input.challenger !== undefined) {
+    const challenger = exactRecord(
+      input.challenger,
+      `${label}.challenger`,
+      [
+        "endpoint",
+        "probeLatencyMs",
+        "readyzStatus",
+        "ready",
+        "liveness",
+        "readiness",
+        "readinessReasons",
+        "activeAlertCodes",
+        "replayRefusalCount",
+        "deltaReplayRefusalCount",
+        "healthy",
+      ],
+      ["baselineReplayRefusalCount"],
+    );
+    nonEmptyString(challenger.endpoint, `${label}.challenger.endpoint`);
+    nonNegativeNumber(
+      challenger.probeLatencyMs,
+      `${label}.challenger.probeLatencyMs`,
+    );
+    nonNegativeInteger(
+      challenger.readyzStatus,
+      `${label}.challenger.readyzStatus`,
+    );
+    booleanValue(challenger.ready, `${label}.challenger.ready`);
+    nonEmptyString(challenger.liveness, `${label}.challenger.liveness`);
+    nonEmptyString(challenger.readiness, `${label}.challenger.readiness`);
+    stringArray(
+      challenger.readinessReasons,
+      `${label}.challenger.readinessReasons`,
+    );
+    stringArray(
+      challenger.activeAlertCodes,
+      `${label}.challenger.activeAlertCodes`,
+    );
+    nonNegativeInteger(
+      challenger.replayRefusalCount,
+      `${label}.challenger.replayRefusalCount`,
+    );
+    if (challenger.baselineReplayRefusalCount !== undefined) {
+      nonNegativeInteger(
+        challenger.baselineReplayRefusalCount,
+        `${label}.challenger.baselineReplayRefusalCount`,
+      );
+    }
+    nonNegativeInteger(
+      challenger.deltaReplayRefusalCount,
+      `${label}.challenger.deltaReplayRefusalCount`,
+    );
+    booleanValue(challenger.healthy, `${label}.challenger.healthy`);
+  }
+};

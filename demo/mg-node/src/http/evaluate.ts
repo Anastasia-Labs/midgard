@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   evaluateMidgardCekVerdictAsync,
   evaluateMidgardTxRedeemers,
@@ -16,7 +15,10 @@ import {
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 
-import type { MgNodeProjectionStore } from "../projection/store.js";
+import type {
+  HistoricalLedgerStore,
+  MgNodeProjectionReadView,
+} from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   SUBMIT_RETRY_AFTER_SECONDS,
@@ -36,9 +38,9 @@ export const MAX_ADDITIONAL_UTXOS = 256;
 export const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
 
 export type EvaluateServiceOptions = Readonly<{
-  projection: MgNodeProjectionStore;
+  projection: MgNodeProjectionReadView;
   softOverlay?: MgNodeSoftOverlay;
-  ledgerStore?: LedgerStore;
+  ledgerStore?: HistoricalLedgerStore;
   expectedNetworkId: bigint;
   l1SlotConfig: L1SlotConfig;
   maxConcurrency?: number;

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { getHeapStatistics } from "node:v8";
 import { type MessagePort } from "node:worker_threads";
 
 import {
@@ -7,7 +7,12 @@ import {
   DEFAULT_RESTART_WINDOW_MS,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NATIVE_MPF_OWNER_NODE_CACHE_BYTES,
+  NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES,
   type NativeMpfGenerationHandle,
+  type NativeOwnerCgroupMemoryBudget,
+  parseNativeOwnerCgroupMemoryLimit,
+  readCgroupMemoryBudget,
+  resolveNativeMpfSequencerNodeCacheBytes,
   type StoredNode,
 } from "@al-ft/midgard-mpf-native";
 
@@ -30,7 +35,11 @@ export {
   ZERO_EPOCH,
 } from "@al-ft/midgard-mpf-native";
 
-const NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES = 1024 * 1024 * 1024;
+export {
+  type NativeOwnerCgroupMemoryBudget,
+  parseNativeOwnerCgroupMemoryLimit,
+  readCgroupMemoryBudget,
+};
 
 export type StoredValue = StoredNode | string;
 
@@ -56,9 +65,9 @@ export type NativeMpfOwnerServiceOptions = {
   readonly restartWindowMs?: number;
   readonly restartBackoffBaseMs?: number;
   readonly restartBackoffMaxMs?: number;
-  /** The child's node cache budget in bytes, for tests that need it small;
-   * production callers leave it undefined, which is
-   * `NATIVE_MPF_OWNER_NODE_CACHE_BYTES`. */
+  /** The child's trie node cache budget in bytes; production callers leave it
+   * undefined so `ProductionNativeMpfOwnerService.create` auto-sizes it from
+   * cgroup/host memory (1 GiB–8 GiB). */
   readonly nodeCacheBytes?: number;
   /** Process-crash and interleaving test seam; production callers must leave
    * this undefined. */
@@ -140,35 +149,14 @@ export const normalizeOwnerOptions = (
   };
 };
 
-export type NativeOwnerCgroupMemoryBudget =
-  | { readonly kind: "finite"; readonly limitBytes: number }
-  | { readonly kind: "unlimited" }
-  | { readonly kind: "unavailable"; readonly containerized: boolean };
-
-export const parseNativeOwnerCgroupMemoryLimit = (
-  value: string,
-):
-  | Extract<
-      NativeOwnerCgroupMemoryBudget,
-      { readonly kind: "finite" | "unlimited" }
-    >
-  | undefined => {
-  const normalized = value.trim();
-  if (normalized === "max") return { kind: "unlimited" };
-  if (!/^[0-9]+$/.test(normalized)) return undefined;
-  const parsed = BigInt(normalized);
-  if (parsed >= 1n << 60n) return { kind: "unlimited" };
-  return parsed > 0n && parsed <= BigInt(Number.MAX_SAFE_INTEGER)
-    ? { kind: "finite", limitBytes: Number(parsed) }
-    : undefined;
-};
-
 export const assertNativeOwnerRuntimeMemoryBudget = ({
   cgroup,
   v8HeapLimitBytes,
+  nodeCacheBytes = NATIVE_MPF_OWNER_NODE_CACHE_BYTES,
 }: {
   readonly cgroup: NativeOwnerCgroupMemoryBudget;
   readonly v8HeapLimitBytes: number;
+  readonly nodeCacheBytes?: number;
 }): void => {
   if (cgroup.kind === "unlimited") return;
   if (cgroup.kind === "unavailable") {
@@ -180,61 +168,45 @@ export const assertNativeOwnerRuntimeMemoryBudget = ({
     return;
   }
   const cgroupLimitBytes = cgroup.limitBytes;
-  // The child holds its node cache to the budget; the headroom covers the
-  // open generations' nodes and everything else.
-  const requiredBytes =
-    v8HeapLimitBytes +
-    NATIVE_MPF_OWNER_NODE_CACHE_BYTES +
-    NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES;
   if (
     !Number.isSafeInteger(cgroupLimitBytes) ||
     cgroupLimitBytes <= 0 ||
     !Number.isSafeInteger(v8HeapLimitBytes) ||
-    v8HeapLimitBytes <= 0
+    v8HeapLimitBytes <= 0 ||
+    !Number.isSafeInteger(nodeCacheBytes) ||
+    nodeCacheBytes < 0
   ) {
     throw new Error("Architecture G runtime memory budget is invalid");
   }
-  if (cgroupLimitBytes < requiredBytes) {
+  // The child holds its node cache to the budget; the headroom covers the
+  // open generations' nodes and everything else.
+  const requiredBytes =
+    BigInt(v8HeapLimitBytes) +
+    BigInt(nodeCacheBytes) +
+    BigInt(NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES);
+  if (BigInt(cgroupLimitBytes) < requiredBytes) {
     throw new Error(
-      `Architecture G runtime memory budget is insufficient: cgroup_limit_bytes=${cgroupLimitBytes.toString()},v8_heap_limit_bytes=${v8HeapLimitBytes.toString()},owner_cache_bytes=${NATIVE_MPF_OWNER_NODE_CACHE_BYTES.toString()},required_headroom_bytes=${NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES.toString()},required_total_bytes=${requiredBytes.toString()}`,
+      `Architecture G runtime memory budget is insufficient: cgroup_limit_bytes=${cgroupLimitBytes.toString()},v8_heap_limit_bytes=${v8HeapLimitBytes.toString()},owner_cache_bytes=${nodeCacheBytes.toString()},required_headroom_bytes=${NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES.toString()},required_total_bytes=${requiredBytes.toString()}`,
     );
   }
 };
 
-export const readCgroupMemoryBudget =
-  async (): Promise<NativeOwnerCgroupMemoryBudget> => {
-    const candidates = ["/sys/fs/cgroup/memory.max"];
-    try {
-      const membership = await readFile("/proc/self/cgroup", "utf8");
-      const unified = membership
-        .split("\n")
-        .find((line) => line.startsWith("0::"))
-        ?.slice(3);
-      if (unified !== undefined) {
-        candidates.unshift(
-          `/sys/fs/cgroup${unified === "/" ? "" : unified}/memory.max`,
-        );
-      }
-    } catch {
-      // The fixed root candidate still covers ordinary container cgroup mounts.
-    }
-    candidates.push("/sys/fs/cgroup/memory/memory.limit_in_bytes");
-    for (const path of candidates) {
-      try {
-        const value = (await readFile(path, "utf8")).trim();
-        const parsed = parseNativeOwnerCgroupMemoryLimit(value);
-        if (parsed !== undefined) return parsed;
-      } catch {
-        // Try the next supported cgroup layout.
-      }
-    }
-    const containerized = await Promise.any(
-      ["/.dockerenv", "/run/.containerenv"].map((path) =>
-        readFile(path).then(() => true),
-      ),
-    ).catch(() => false);
-    return { kind: "unavailable", containerized };
-  };
+export const prepareNativeOwnerOptions = async (
+  options: NativeMpfOwnerServiceOptions,
+): Promise<NormalizedNativeMpfOwnerServiceOptions> => {
+  const cgroup = await readCgroupMemoryBudget();
+  const v8HeapLimitBytes = getHeapStatistics().heap_size_limit;
+  const nodeCacheBytes =
+    options.nodeCacheBytes ??
+    resolveNativeMpfSequencerNodeCacheBytes({ cgroup, v8HeapLimitBytes });
+  const normalized = normalizeOwnerOptions({ ...options, nodeCacheBytes });
+  assertNativeOwnerRuntimeMemoryBudget({
+    cgroup,
+    v8HeapLimitBytes,
+    nodeCacheBytes: normalized.nodeCacheBytes,
+  });
+  return normalized;
+};
 
 export const assertStoredHash = (value: unknown, field: string): string => {
   if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {

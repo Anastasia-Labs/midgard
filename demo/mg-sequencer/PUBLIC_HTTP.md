@@ -54,11 +54,33 @@ address, so only processes that can enter its directory reach it.
 
 Over TCP, `HTTP_TRUSTED_PROXY_PEERS` (empty by default) lists up to 64 IPv4 or
 IPv6 addresses or CIDR ranges, at least /8 for IPv4 and /24 for IPv6 and with
-no host bits set, such as a cloud load balancer's published ranges. Only a
-peer in one of them may provide `X-Midgard-Client-IP`, and it must replace the
-header with its own client address. The setting is refused together with
-`HTTP_SOCKET_PATH`. Other forwarded headers have no role in quotas. Direct
-requests use their actual TCP peer.
+no host bits set, such as a cloud load balancer's published ranges or a
+co-located `mg-node` RPC frontend. Only a peer in one of them may provide
+`X-Midgard-Client-IP`, and it must replace the header with its own client
+address. The setting is refused together with `HTTP_SOCKET_PATH`. Other
+forwarded headers have no role in quotas. Direct requests use their actual TCP
+peer.
+
+When `HTTP_TRUSTED_PROXY_PEERS` includes a loopback address (`127.0.0.0/8` or
+`::1`), local `GET /healthz`, `GET /readyz`, and `GET /pipeline-status` probes
+that omit `X-Midgard-Client-IP` fall back to the loopback socket peer so local
+liveness/readiness monitors keep working; malformed headers and all other routes
+(including `POST /submit` and `GET /protocol-info`) remain fail-closed.
+
+When fronting `mg-sequencer` with `mg-node` (`demo/mg-node`), pair them so
+users are not collapsed into one proxy IP rate bucket:
+
+1. Start `mg-node` with `--forward-client-ip` (and on Linux optionally
+   `--submit-local-address 127.0.0.2` when co-located on loopback so direct
+   `127.0.0.1` clients stay untrusted).
+2. Add the `mg-node` egress IP/CIDR (e.g. `127.0.0.2` or private subnet) to
+   `mg-sequencer`'s `HTTP_TRUSTED_PROXY_PEERS`.
+3. If `mg-node` itself sits behind a TLS reverse proxy (Nginx, Envoy,
+   Cloudflare), pass `--trusted-proxy-peers <cidrs>` (or set
+   `MG_NODE_TRUSTED_PROXY_PEERS`) on `mg-node` so it resolves client IPs
+   right-to-left from `X-Forwarded-For` / `X-Real-IP` / `X-Midgard-Client-IP`
+   before forwarding `X-Midgard-Client-IP` upstream. Untrusted callers cannot
+   spoof these headers.
 
 ## Installed actions
 
@@ -115,7 +137,7 @@ check run on a pool of worker threads apart from the validation workers
 between 4 and 8); the main thread only reads the
 body and hands it over. A `/submit` request holds a slot of that pool's queue
 from the body read to the verdict: `SUBMIT_INGRESS_WORKER_QUEUE` slots
-(default 256) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
+(default 512) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
 HTTP ingress lets that many `/submit` requests run at once, apart from the 64
 in flight the other public routes share, so reads never take a submission's
 slot and a burst of submissions never takes a read's. A full queue answers 503
@@ -138,7 +160,10 @@ shape (inputs/outputs; the stateless checks and the commit material):
 
 Eight workers check about 11,000 4-in/4-out txs a second. Give the pool one
 more worker than cluster TPS ÷ per-worker rate, on cores the validation
-workers do not need.
+workers do not need. Auto-sizing intentionally caps `SUBMIT_INGRESS_WORKER_POOL_SIZE`
+at 8 and `VALIDATION_WORKER_POOL_SIZE` at 4 so each V8 worker isolate's baseline
+RSS stays safe inside 8 GiB containers; dedicated high-core/high-RAM hosts
+targeting 5,000–10,000+ TPS bursts should override those two variables explicitly.
 
 The pending pool holds, in the node's memory, every transaction the node
 acknowledged and has not judged yet. `/submit` answers from it

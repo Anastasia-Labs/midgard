@@ -24,7 +24,7 @@ export type OpenReplicaLedgerStoreOptions = Readonly<{
   nativeBinaryPath?: string;
   /** Optional expected lowercase SHA-256 of the binary. */
   nativeBinarySha256?: string;
-  /** Child node cache budget in bytes (defaults to 256 MiB). */
+  /** Optional explicit child node cache budget in bytes; auto-sized from cgroup/host memory when omitted. */
   nodeCacheBytes?: number;
 }>;
 

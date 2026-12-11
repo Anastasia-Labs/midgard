@@ -30,6 +30,8 @@ export type MgNodeCliOptions = Readonly<{
   softFeed: boolean;
   softFeedPeers: readonly string[];
   forwardClientIp: boolean;
+  trustedProxyPeers: readonly string[];
+  submitLocalAddress?: string;
   syncIntervalMs: number;
   help: boolean;
 }>;
@@ -65,6 +67,8 @@ Options:
   --soft-feed                 Enable opt-in ephemeral libp2p soft-confirmation overlay
   --soft-feed-peer <maddr>    Libp2p multiaddr to dial for soft-feed GossipSub (repeatable)
   --forward-client-ip         Forward X-Midgard-Client-IP to upstream mg-sequencer
+  --trusted-proxy-peers <cidrs> Comma-separated reverse-proxy IP/CIDR list for X-Forwarded-For / X-Real-IP (repeatable; or MG_NODE_TRUSTED_PROXY_PEERS)
+  --submit-local-address <ip> Optional source IP for outbound POST /submit sockets (e.g. 127.0.0.2)
   --sync-interval-ms <ms>     L1+DA sync poll interval in ms (default: 1000)
   -h, --help                  Show this help message
 `;
@@ -96,6 +100,8 @@ export const parseMgNodeCliArgs = (
   let softFeed = false;
   const softFeedPeers: string[] = [];
   let forwardClientIp = false;
+  const trustedProxyPeers: string[] = [];
+  let submitLocalAddress: string | undefined;
   let syncIntervalMs = 1_000;
   let help = false;
 
@@ -197,6 +203,12 @@ export const parseMgNodeCliArgs = (
       i += 1;
     } else if (arg === "--forward-client-ip") {
       forwardClientIp = true;
+    } else if (arg === "--trusted-proxy-peers") {
+      trustedProxyPeers.push(nextValue(i, arg));
+      i += 1;
+    } else if (arg === "--submit-local-address") {
+      submitLocalAddress = nextValue(i, arg);
+      i += 1;
     } else if (arg === "--sync-interval-ms") {
       const parsed = Number(nextValue(i, arg));
       if (!Number.isSafeInteger(parsed) || parsed <= 0) {
@@ -234,6 +246,8 @@ export const parseMgNodeCliArgs = (
     softFeed,
     softFeedPeers,
     forwardClientIp,
+    trustedProxyPeers,
+    ...(submitLocalAddress === undefined ? {} : { submitLocalAddress }),
     syncIntervalMs,
     help,
   };

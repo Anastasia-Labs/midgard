@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { buildSqliteCachePragmaSql } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import type {
   EagerLandedTipHandlers,
   ReplicaAppliedBlock,
@@ -13,6 +13,7 @@ import type {
 import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 
 import { MgNodeProjectionQueries } from "./queries.js";
+import type { HistoricalLedgerStore } from "./reader.js";
 import {
   ADDRESS_HISTORY_DDL,
   decodeOutRefList,
@@ -67,6 +68,10 @@ export type MgNodeProjectionOptions = Readonly<{
   retainedDaPayloadBlocks?: number;
   /** Block maturity duration in ms; `block_deposits` and `block_withdrawals` are retained for `>= 2 * blockMaturityMs`. */
   blockMaturityMs?: number;
+  /** Optional SQLite page cache budget in bytes (default: 128 MiB / `MIDGARD_SQLITE_CACHE_BYTES`). */
+  cacheSizeBytes?: number;
+  /** Optional SQLite mmap budget in bytes (default: 256 MiB / `MIDGARD_SQLITE_MMAP_BYTES`). */
+  mmapSizeBytes?: number;
 }>;
 
 export class MgNodeProjectionStore {
@@ -91,8 +96,15 @@ export class MgNodeProjectionStore {
       options.blockMaturityMs ?? DEFAULT_BLOCK_MATURITY_MS;
     this.eventRetentionMs = Math.max(0, blockMaturityMs * 2);
 
+    const cachePragmas = buildSqliteCachePragmaSql({
+      cacheSizeBytes: options.cacheSizeBytes,
+      mmapSizeBytes: options.mmapSizeBytes,
+      inMemory: options.path === ":memory:",
+    });
     this.db = new DatabaseSync(options.path);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    this.db.exec(
+      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; ${cachePragmas}`,
+    );
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);
     if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
@@ -469,7 +481,7 @@ export class MgNodeProjectionStore {
   async readOutputsMap(
     outRefHexes: readonly string[],
     head?: ReplicaHeadLevel,
-    ledgerStore?: LedgerStore,
+    ledgerStore?: HistoricalLedgerStore,
   ): Promise<ReadonlyMap<string, Buffer>> {
     const { rows } = await this.queries.querySpendableUtxosByOutRefs({
       outRefs: outRefHexes.map((hex) => Buffer.from(hex, "hex")),

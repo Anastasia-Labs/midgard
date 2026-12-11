@@ -35,7 +35,8 @@
     "@lucid-evolution/lucid": "0.8.9",
     "@multiformats/multiaddr": "13.0.3",
     "effect": "^3.14.22",
-    "libp2p": "3.3.4"
+    "libp2p": "3.3.4",
+    "undici": "^7.25.0"
   },
   "devDependencies": {
     "@al-ft/lucid-midgard": "workspace:*",
@@ -53,6 +54,7 @@
           "command": [
             "tsup",
             "src/cli.ts",
+            "src/sync-worker.ts",
             "--format",
             "esm",
             "--dts"

@@ -19,17 +19,34 @@ import { type E2EL2StressLoadModel } from "./types.js";
 /**
  * Where a rehearsal drill sends its load: `public-ingress` is the functional
  * check through the public TLS ingress as one client inside that client's
- * limits; `node` is the capacity run straight at the node's Unix socket with
- * the node's rate limiter on, its load spread over synthetic clients.
+ * limits; `node` is the capacity run straight at the sequencer's Unix socket
+ * with rate limits on; `mg-node` is the production-topology capacity run
+ * through `mg-node` over loopback TCP using a multi-IP (`127.1.x.1`) source
+ * address spread with rate limits on.
  */
-const E2E_L2_STRESS_ROUTES = ["public-ingress", "node"] as const;
+const E2E_L2_STRESS_ROUTES = ["public-ingress", "node", "mg-node"] as const;
 type E2EL2StressRouteKind = (typeof E2E_L2_STRESS_ROUTES)[number];
 
 /** The evidence label of each route, per the benchmark reference. */
 export const E2E_L2_STRESS_ROUTE_LABELS = {
   "public-ingress": "Functional E2E through the public ingress from one client",
   node: "Class A node capacity, load generator cohosted on the node socket",
+  "mg-node":
+    "Production topology capacity through mg-node over loopback client spread",
 } as const satisfies Record<E2EL2StressRouteKind, string>;
+
+const isLoopbackIpv4Host = (hostname: string): boolean => {
+  if (hostname === "localhost") return true;
+  const parts = hostname.split(".");
+  if (parts.length !== 4) return false;
+  const octets = parts.map((part) => Number(part));
+  return (
+    octets[0] === 127 &&
+    octets.every(
+      (octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255,
+    )
+  );
+};
 
 /**
  * The fraction of a client's refill the drill uses: each synthetic client of
@@ -65,6 +82,13 @@ export type E2EL2StressRoute =
       readonly clientActiveMax: number;
       readonly socketPath: string;
       /** Synthetic clients, each its own /24, the load spreads over. */
+      readonly clientSpread: number;
+    }
+  | {
+      readonly kind: "mg-node";
+      readonly label: (typeof E2E_L2_STRESS_ROUTE_LABELS)["mg-node"];
+      readonly clientActiveMax: number;
+      /** Loopback source IPs (`127.1.x.1` / `127.2.x.1`), each its own /24. */
       readonly clientSpread: number;
     };
 
@@ -177,6 +201,32 @@ export const parseE2EL2StressRoute = ({
       rateLimits,
     };
   }
+  if (kind === "mg-node") {
+    if (socketPath !== undefined && socketPath.length > 0)
+      throw new Error("--node-socket applies only with --route node.");
+    if (loadModel !== "open-loop-upper-bound")
+      throw new Error(
+        "--route mg-node is the open-loop production-topology capacity run; use --load-model open-loop-upper-bound.",
+      );
+    const parsedEndpoint = new URL(endpoint);
+    if (
+      parsedEndpoint.protocol !== "http:" ||
+      !isLoopbackIpv4Host(parsedEndpoint.hostname)
+    )
+      throw new Error(
+        "--route mg-node spreads connections over IPv4 loopback source addresses (127.1.x.1); pass a loopback http:// --endpoint such as http://127.0.0.1:4000.",
+      );
+    return {
+      kind: "mg-node",
+      label: E2E_L2_STRESS_ROUTE_LABELS["mg-node"],
+      clientActiveMax: CLIENT_ACTIVE_MAX,
+      clientSpread: nodeRouteClientSpread({
+        targetRateTps,
+        maxInFlight: openLoopMaxInFlight,
+        rateLimits,
+      }),
+    };
+  }
   if (loadModel !== "open-loop-upper-bound")
     throw new Error(
       "--route node is the open-loop capacity run; use --load-model open-loop-upper-bound.",
@@ -214,13 +264,20 @@ export const routeEvidence = (
           label: route.label,
           clientActiveMax: route.clientActiveMax,
         }
-      : {
-          kind: route.kind,
-          label: route.label,
-          clientActiveMax: route.clientActiveMax,
-          socketPath: route.socketPath,
-          clientSpread: route.clientSpread,
-        };
+      : route.kind === "mg-node"
+        ? {
+            kind: route.kind,
+            label: route.label,
+            clientActiveMax: route.clientActiveMax,
+            clientSpread: route.clientSpread,
+          }
+        : {
+            kind: route.kind,
+            label: route.label,
+            clientActiveMax: route.clientActiveMax,
+            socketPath: route.socketPath,
+            clientSpread: route.clientSpread,
+          };
 
 export const assertRouteEvidence = (
   value: unknown,
@@ -238,13 +295,16 @@ export const assertRouteEvidence = (
       `${label}.label must be "${E2E_L2_STRESS_ROUTE_LABELS[kind]}" for route ${kind}`,
     );
   positiveInteger(input.clientActiveMax, `${label}.clientActiveMax`);
-  const nodeFields = [input.socketPath, input.clientSpread];
   if (kind === "node") {
     nonEmptyString(input.socketPath, `${label}.socketPath`);
     positiveInteger(input.clientSpread, `${label}.clientSpread`);
-  } else if (nodeFields.some((field) => field !== undefined))
+  } else if (kind === "mg-node") {
+    if (input.socketPath !== undefined)
+      throw new Error(`${label} names a socket only for route node`);
+    positiveInteger(input.clientSpread, `${label}.clientSpread`);
+  } else if (input.socketPath !== undefined || input.clientSpread !== undefined)
     throw new Error(
-      `${label} names a socket or client spread only for route node`,
+      `${label} names a socket or client spread only for route node or mg-node`,
     );
   return input as E2EL2StressRouteEvidence;
 };

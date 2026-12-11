@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { formatJson } from "mg-sequencer/commands/command-utils";
+import { percentileOfSorted } from "mg-sequencer/percentile";
 import { sleep } from "mg-sequencer/sleep";
 
 import {
@@ -16,17 +17,26 @@ import {
   appendEvent,
   readCorpusRowsForRecords,
   readJsonFile,
-  readNdjsonLines,
   readSubmitRecords,
+  translateEngineEvents,
+  writeStressSummaryJson,
 } from "./artifact-files.js";
 import { artifactConfig } from "./config.raw-artifact-config.js";
 import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "./constants.js";
 import { canonicalEnginePaths, runCanonicalEngineProcess } from "./engine.js";
 import {
   classifyOpenLoopRun,
+  type EngineStageReportShape,
+  extractMeasuredEngineStage,
   runAggregateObserverDuring,
 } from "./open-loop.run-aggregate-observer-during.js";
 import { measurementEvidenceForConfig } from "./policy.js";
+import {
+  buildStressReconciliation,
+  type E2EL2StressReconciliation,
+  filterDbSourcesByTxHashes,
+  landedCommitTxHashes,
+} from "./reconciliation.js";
 import { renderStressSummaryMarkdown } from "./report.js";
 import { abortReason, signalWasAborted } from "./runtime.js";
 import { parseE2EL2StressSummary } from "./summary-artifact.parse-e2-el2-stress-summary.js";
@@ -74,6 +84,11 @@ export const runOpenLoopUpperBoundStress = async (
     placement,
   });
 
+  const challengerBaseline =
+    runtime.collectChallengerReconciliation === undefined
+      ? undefined
+      : await runtime.collectChallengerReconciliation();
+
   const { result: engineResult, observer } = await runAggregateObserverDuring({
     config,
     runtime,
@@ -93,8 +108,10 @@ export const runOpenLoopUpperBoundStress = async (
 
   const engineReport = (await readJsonFile(enginePaths.engineReportJson)) as {
     readonly calibration?: { readonly noOp?: NoOpCalibrationSummary | null };
+    readonly stages?: readonly EngineStageReportShape[];
     readonly summary?: { readonly firstErrors?: readonly string[] };
   };
+  const measuredStage = extractMeasuredEngineStage(engineReport.stages);
   const submitRecords = await readSubmitRecords(
     enginePaths.submitRecordsNdjson,
   );
@@ -106,25 +123,40 @@ export const runOpenLoopUpperBoundStress = async (
     const row = corpusRowsByTxHash.get(record.txHash);
     return row === undefined ? [] : [row];
   });
+  const scheduledTotal =
+    (measuredStage?.scheduledStarts ?? submitRecords.length) +
+    (measuredStage?.missedStarts ?? 0);
   const corpus: OpenLoopCorpusPlan = {
     rows: corpusRows,
-    requiredTransactionCount: submitRecords.length,
+    requiredTransactionCount: Math.max(submitRecords.length, scheduledTotal),
     selectedTransactionCount: submitRecords.length,
     corpusShape: config.corpusShape,
     corpusSliceId: config.corpusSliceId,
   };
-  const summaryStartedAtMs =
-    submitRecords.length === 0
-      ? startedAtDate.getTime()
-      : Math.min(...submitRecords.map((record) => record.scheduledAtMs));
-  const summaryFinishedAtMs =
-    submitRecords.length === 0
-      ? submissionFinishedAtDate.getTime()
-      : Math.max(
-          ...submitRecords.map(
-            (record) => record.submittedAtMs + record.latencyMs,
-          ),
-        );
+  let rawStartedAtMs = startedAtDate.getTime();
+  let rawFinishedAtMs = submissionFinishedAtDate.getTime();
+  if (submitRecords.length > 0) {
+    rawStartedAtMs = Number.POSITIVE_INFINITY;
+    rawFinishedAtMs = Number.NEGATIVE_INFINITY;
+    for (const record of submitRecords) {
+      if (record.scheduledAtMs < rawStartedAtMs) {
+        rawStartedAtMs = record.scheduledAtMs;
+      }
+      const completedAtMs = record.submittedAtMs + record.latencyMs;
+      if (completedAtMs > rawFinishedAtMs) {
+        rawFinishedAtMs = completedAtMs;
+      }
+    }
+  }
+  const summaryStartedAtMs = Math.floor(rawStartedAtMs);
+  const summaryFinishedAtMs = Math.max(
+    summaryStartedAtMs + 1,
+    Math.ceil(rawFinishedAtMs),
+  );
+  const maxObservedInFlight =
+    measuredStage?.inFlightHighWater === undefined
+      ? 0
+      : Math.min(config.openLoopMaxInFlight, measuredStage.inFlightHighWater);
   const submitResult = {
     records: submitRecords,
     summary: summarizeOpenLoopSubmissions({
@@ -132,7 +164,7 @@ export const runOpenLoopUpperBoundStress = async (
       offeredCount: submitRecords.length,
       targetRateTps: config.targetRateTps,
       maxInFlight: config.openLoopMaxInFlight,
-      maxObservedInFlight: config.openLoopMaxInFlight,
+      maxObservedInFlight,
       startedAtMs: summaryStartedAtMs,
       finishedAtMs: summaryFinishedAtMs,
       startedAtIso: new Date(summaryStartedAtMs).toISOString(),
@@ -152,59 +184,31 @@ export const runOpenLoopUpperBoundStress = async (
       `canonical stress engine exited with ${engineResult.exitCode.toString()} before submitting records`,
     );
   }
-  let translatedStageIndex = 0;
-  for await (const line of readNdjsonLines(enginePaths.engineEventsNdjson)) {
-    const event = JSON.parse(line) as {
-      readonly event?: string;
-      readonly at?: string;
-      readonly [key: string]: unknown;
-    };
-    if (event.event === "stage_started") {
-      await appendEvent(eventsNdjsonPath, {
-        event: "stress.observer.started",
-        at: event.at ?? now().toISOString(),
-        stageName: event.name,
-        targetRateTps: event.targetRateTps,
-      });
-    } else if (event.event === "counter_sample") {
-      await appendEvent(eventsNdjsonPath, {
-        event: "stress.aggregate_observer.sample",
-        at: event.at ?? now().toISOString(),
-        source: "canonical_engine",
-        counters: event.counters,
-        phase: event.phase,
-      });
-    } else if (event.event === "stage_finished") {
-      translatedStageIndex += 1;
-      await appendEvent(eventsNdjsonPath, {
-        event:
-          translatedStageIndex === 1
-            ? "stress_submission_finished"
-            : "stress.observer.finished",
-        at: event.at ?? now().toISOString(),
-        stageName: event.name,
-        submitted: event.submitted,
-        submitErrors: event.submitErrors,
-        abortedCorpusExhausted: event.aborted_corpus_exhausted,
-      });
-    }
+  await translateEngineEvents({
+    engineEventsNdjson: enginePaths.engineEventsNdjson,
+    eventsNdjsonPath,
+    now,
+  });
+  const submittedTxHashes: string[] = [];
+  const reconciliationTxHashes: string[] = [];
+  for (const record of submitResult.records) {
+    const isHttp2xx =
+      record.statusCode !== null &&
+      record.statusCode >= 200 &&
+      record.statusCode < 300;
+    if (!isHttp2xx) continue;
+    reconciliationTxHashes.push(record.txHash);
+    if (record.error === null) submittedTxHashes.push(record.txHash);
   }
-  const submittedTxHashes = submitResult.records.flatMap((record) =>
-    record.statusCode !== null &&
-    record.statusCode >= 200 &&
-    record.statusCode < 300
-      ? [record.txHash]
-      : [],
-  );
   let dbMetricSources: StressStageMetricDbSources | undefined;
   if (runtime.collectStageMetricSources !== undefined) {
     dbMetricSources = await runtime.collectStageMetricSources({
-      txHashes: submittedTxHashes,
+      txHashes: reconciliationTxHashes,
     });
     await appendEvent(eventsNdjsonPath, {
       event: "stress.stage_metrics.db_sources_collected",
       at: now().toISOString(),
-      txHashCount: submittedTxHashes.length,
+      txHashCount: reconciliationTxHashes.length,
       l2AcceptanceRows: dbMetricSources.l2Acceptances.length,
       l2RejectionRows: dbMetricSources.l2Rejections.length,
       l1CommitRows: dbMetricSources.l1Commits.length,
@@ -212,14 +216,48 @@ export const runOpenLoopUpperBoundStress = async (
       residueRows: dbMetricSources.residue.length,
     });
   }
+  let reconciliation: E2EL2StressReconciliation | undefined;
+  if (dbMetricSources !== undefined) {
+    const landedHashes = landedCommitTxHashes(
+      reconciliationTxHashes,
+      dbMetricSources,
+    );
+    const [mgNodeReconciliation, challengerReconciliation] = await Promise.all([
+      runtime.collectMgNodeReconciliation === undefined
+        ? Promise.resolve(undefined)
+        : runtime.collectMgNodeReconciliation({ txHashes: landedHashes }),
+      runtime.collectChallengerReconciliation === undefined
+        ? Promise.resolve(undefined)
+        : runtime.collectChallengerReconciliation({
+            baseline: challengerBaseline,
+          }),
+    ]);
+    reconciliation = buildStressReconciliation({
+      submittedTxHashes: reconciliationTxHashes,
+      dbSources: dbMetricSources,
+      drainCompleted: measuredStage?.drainCompleted,
+      mgNode: mgNodeReconciliation,
+      challenger: challengerReconciliation,
+    });
+    await appendEvent(eventsNdjsonPath, {
+      event: "stress.reconciliation.completed",
+      at: now().toISOString(),
+      ...reconciliation,
+    });
+  }
+  const metricsDbSources =
+    dbMetricSources === undefined ||
+    reconciliationTxHashes.length === submittedTxHashes.length
+      ? dbMetricSources
+      : filterDbSourcesByTxHashes(dbMetricSources, submittedTxHashes);
   const acceptedAtByTxHash = new Map(
-    (dbMetricSources?.l2Acceptances ?? []).map((row) => [
+    (metricsDbSources?.l2Acceptances ?? []).map((row) => [
       row.txHash,
       row.acceptedAt,
     ]),
   );
   const rejectedTxHashes = new Set(
-    (dbMetricSources?.l2Rejections ?? []).map((row) => row.txHash),
+    (metricsDbSources?.l2Rejections ?? []).map((row) => row.txHash),
   );
   const corpusByTxHash = new Map(corpus.rows.map((row) => [row.txHash, row]));
   const transactions: E2EL2StressTransaction[] = submitResult.records
@@ -230,6 +268,9 @@ export const runOpenLoopUpperBoundStress = async (
         record.statusCode >= 200 &&
         record.statusCode < 300 &&
         record.error === null;
+      const submissionError =
+        record.error ??
+        `POST /submit returned ${record.statusCode?.toString() ?? "no_status"}`;
       const acceptedAt = acceptedAtByTxHash.get(record.txHash);
       return {
         index,
@@ -237,7 +278,7 @@ export const runOpenLoopUpperBoundStress = async (
         txHash: successfulSubmit ? record.txHash : null,
         senderAddress: corpusRow.senderWalletId,
         destinationAddress: corpusRow.outputOutrefs.join(","),
-        selectedInputs: [corpusRow.selectedInputOutref],
+        selectedInputs: successfulSubmit ? [corpusRow.selectedInputOutref] : [],
         submission: successfulSubmit
           ? {
               status: "submitted",
@@ -247,18 +288,15 @@ export const runOpenLoopUpperBoundStress = async (
           : {
               status: "failed",
               submittedAt: null,
-              error:
-                record.error ??
-                `POST /submit returned ${record.statusCode?.toString() ?? "no_status"}`,
+              error: submissionError,
             },
-        acceptance:
-          acceptedAt !== undefined
+        acceptance: !successfulSubmit
+          ? { status: "not_submitted", error: submissionError }
+          : acceptedAt !== undefined
             ? { status: "accepted", acceptedAt }
             : rejectedTxHashes.has(record.txHash)
               ? { status: "rejected" }
-              : successfulSubmit
-                ? { status: "not_observed" }
-                : { status: "not_submitted" },
+              : { status: "not_observed" },
         finality: { status: "not_observed" },
         workerIndex: 0,
         walletSeedSource: corpusRow.senderWalletId,
@@ -288,7 +326,7 @@ export const runOpenLoopUpperBoundStress = async (
     submissionFinishedAt,
     finishedAt,
     transactions,
-    ...(dbMetricSources === undefined ? {} : { dbSources: dbMetricSources }),
+    ...(metricsDbSources === undefined ? {} : { dbSources: metricsDbSources }),
     ...(runtime.fullFinalityDrainProof === undefined
       ? {}
       : { fullFinalityDrainProof: runtime.fullFinalityDrainProof }),
@@ -299,6 +337,8 @@ export const runOpenLoopUpperBoundStress = async (
     calibration,
     placement,
     observer,
+    reconciliation,
+    measuredStage,
   });
   const groundTruth =
     runtime.collectGroundTruthMetrics === undefined
@@ -325,6 +365,9 @@ export const runOpenLoopUpperBoundStress = async (
         JSON.stringify(engineReport).includes("corpus_exhausted")
       ? "corpus_exhausted"
       : baseClassification;
+  const sortedSubmitLatenciesMs = submitResult.records
+    .map((record) => Math.max(0, record.latencyMs))
+    .sort((left, right) => left - right);
   const summary = parseE2EL2StressSummary({
     schemaVersion: E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION,
     runId: config.runId,
@@ -384,11 +427,12 @@ export const runOpenLoopUpperBoundStress = async (
     ),
     durationMs: Math.max(0, finishedAtDate.getTime() - startedAtDate.getTime()),
     metrics,
+    ...(reconciliation === undefined ? {} : { reconciliation }),
     ...(groundTruth === undefined ? {} : { groundTruth }),
     ...(fingerprint === undefined ? {} : { fingerprint }),
     latencyMs: {
-      submitP50: submitResult.summary.scheduleSlipMs.p50,
-      submitP95: submitResult.summary.scheduleSlipMs.p95,
+      submitP50: percentileOfSorted(sortedSubmitLatenciesMs, 0.5) ?? 0,
+      submitP95: percentileOfSorted(sortedSubmitLatenciesMs, 0.95) ?? 0,
       acceptanceP50: 0,
       acceptanceP95: 0,
       commitP50: 0,
@@ -406,7 +450,7 @@ export const runOpenLoopUpperBoundStress = async (
     },
     transactions,
   });
-  await writeFile(summaryJsonPath, `${formatJson(summary)}\n`, "utf8");
+  await writeStressSummaryJson(summaryJsonPath, summary);
   await writeFile(summaryMarkdownPath, renderStressSummaryMarkdown(summary), {
     encoding: "utf8",
   });

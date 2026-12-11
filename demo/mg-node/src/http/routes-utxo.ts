@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-
 import type { L1EventsReader } from "../projection/l1-events.js";
-import type { MgNodeProjectionStore } from "../projection/store.js";
+import type {
+  HistoricalLedgerStore,
+  MgNodeProjectionReadView,
+} from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   encodeReadPage,
@@ -18,9 +19,9 @@ import {
 } from "./params.js";
 
 export type ReadRouteContext = Readonly<{
-  projection: MgNodeProjectionStore;
+  projection: MgNodeProjectionReadView;
   softOverlay?: MgNodeSoftOverlay;
-  ledgerStore?: LedgerStore;
+  ledgerStore?: HistoricalLedgerStore;
   l1Events: L1EventsReader;
   readBoundedJson: (req: IncomingMessage) => Promise<unknown>;
   sendJson: (

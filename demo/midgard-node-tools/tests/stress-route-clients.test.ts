@@ -287,4 +287,89 @@ describe("throughput drill clients against the node's admission", () => {
       await client.close();
     }
   }, 30_000);
+
+  it("spreads the mg-node route over distinct 127.1.x.1 TCP source IPs without injecting x-midgard-client-ip", async () => {
+    const policy = nodeRateLimitsFromEnv(
+      uniformRateEnv({ burst: 10, perSecond: 10 }),
+    );
+    const targetRateTps = 100;
+    const { server, observed } = admissionServer(policy, undefined, 20);
+    let sawForwardedHeader = false;
+    server.on("request", (request) => {
+      if (request.headers["x-midgard-client-ip"] !== undefined) {
+        sawForwardedHeader = true;
+      }
+    });
+    await listen(server, 0);
+    servers.push(server);
+    const { port } = server.address() as AddressInfo;
+    const maxInFlight = 16;
+    const clientSpread = nodeRouteClientSpread({
+      targetRateTps,
+      maxInFlight,
+      rateLimits: policy,
+    });
+    const { BenchmarkHttpClient } = (await import(
+      new URL(
+        "../../mg-sequencer/scripts/lib/benchmark-http-client.mjs",
+        import.meta.url,
+      ).href
+    )) as {
+      BenchmarkHttpClient: new (options: Record<string, unknown>) => {
+        request: (
+          url: string,
+          options: Record<string, unknown>,
+        ) => Promise<{ status: number }>;
+        close: () => Promise<void>;
+      };
+    };
+    const endpoint = `http://127.0.0.1:${port.toString()}`;
+    const client = new BenchmarkHttpClient({
+      connections: maxInFlight,
+      pipelining: 1,
+      timeoutMs: 10_000,
+      localAddressOrigin: endpoint,
+      clientSpread,
+      clientActiveMax: CLIENT_ACTIVE_MAX,
+    });
+    try {
+      const sent: Promise<{ status: number }>[] = [];
+      const intervalMs = 1_000 / targetRateTps;
+      const startedAt = performance.now();
+      for (let index = 0; index < 2 * targetRateTps; index += 1) {
+        const due = startedAt + index * intervalMs;
+        const wait = due - performance.now();
+        if (wait > 0) await sleep(wait);
+        sent.push(
+          client.request(`${endpoint}/submit`, {
+            method: "POST",
+            body: new Uint8Array(32),
+            headers: { "content-type": "application/octet-stream" },
+          }),
+        );
+      }
+      await Promise.all(sent);
+      expect(sawForwardedHeader).toBe(false);
+      expect(Object.fromEntries(observed.statuses)).toEqual({
+        200: 2 * targetRateTps,
+      });
+      const observedAddresses = [...observed.maxActiveByClient.keys()];
+      expect(
+        observedAddresses.every((address) =>
+          /^127\.[12]\.\d+\.1$/u.test(address),
+        ),
+      ).toBe(true);
+      const prefixes = new Set(
+        observedAddresses.map((address) =>
+          address.split(".").slice(0, 3).join("."),
+        ),
+      );
+      expect(prefixes.size).toBe(clientSpread);
+      expect(
+        Math.max(...observed.maxActiveByClient.values()),
+      ).toBeLessThanOrEqual(CLIENT_ACTIVE_MAX);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
 });

@@ -133,7 +133,7 @@ The envelope decode and the submission check run on a pool of worker threads
 apart from the validation workers (`SUBMIT_INGRESS_WORKER_POOL_SIZE`, default
 4); the main thread only reads the body and hands it over. A `/submit` request
 holds a slot of that pool's queue from the body read to the verdict:
-`SUBMIT_INGRESS_WORKER_QUEUE` slots (default 256) and
+`SUBMIT_INGRESS_WORKER_QUEUE` slots (default 512) and
 `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. A full queue answers `503` with
 `Submit ingress capacity is full; retry later`. A check worker that crashes or
 stalls is replaced; the requests it held, and any that arrive while no worker
@@ -203,7 +203,7 @@ refuse them at the ingress; their database reads share the node's connection
 pool.
 
 `/submit` requests are capped at `SUBMIT_INGRESS_WORKER_QUEUE` in flight
-(default 256, the check pool's queue) and the other public requests at 64,
+(default 512, the check pool's queue) and the other public requests at 64,
 so neither can take the other's slots; both share a bound on in-flight body
 bytes. Health and admin requests are capped at 8 in flight; each client at 4
 in flight.

@@ -5,7 +5,12 @@ import { sleep } from "mg-sequencer/sleep";
 
 import { writeDurableFile, writeDurableJson } from "./durable.js";
 import { execLogged, type ExecResult, requireSuccess } from "./exec.js";
-import { type Layout, readRunEnv, type RunEnv } from "./layout.js";
+import {
+  type Layout,
+  pickIsolatedChainPostgresTuningEnv,
+  readRunEnv,
+  type RunEnv,
+} from "./layout.js";
 
 /**
  * Generates the private chain once. A directory left behind by a generation
@@ -31,6 +36,7 @@ export const ensureChainGenerated = async (layout: Layout): Promise<RunEnv> => {
           env: {
             MIDGARD_ISOLATED_CHAIN_RUN_DIR: layout.runDir,
             MIDGARD_ISOLATED_CHAIN_RUN_ID: basename(layout.runDir),
+            ...pickIsolatedChainPostgresTuningEnv(process.env),
           },
           logDir: join(layout.runDir, "..", `.${basename(layout.runDir)}-logs`),
           label: "generate",
@@ -135,6 +141,7 @@ const composeVariables = (run: RunEnv) => ({
   MIDGARD_ISOLATED_CHAIN_POSTGRES_USER: run.postgresUser,
   MIDGARD_ISOLATED_CHAIN_POSTGRES_PASSWORD: run.postgresPassword,
   MIDGARD_ISOLATED_CHAIN_POSTGRES_DATABASE: run.postgresDatabase,
+  ...run.postgresTuning,
 });
 
 export const startL1 = async (layout: Layout, run: RunEnv): Promise<void> => {

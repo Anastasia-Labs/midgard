@@ -71,8 +71,9 @@ export const buildL2AdmissionMetric = ({
     acceptedTransactions.map((tx) => tx.submission.submittedAt),
   );
   if (dbSources !== undefined) {
+    const expectedHashSet = new Set(expectedHashes);
     const acceptedRows = dbSources.l2Acceptances.filter((row) =>
-      expectedHashes.includes(row.txHash),
+      expectedHashSet.has(row.txHash),
     );
     return metricFromDbRange({
       count: acceptedRows.length,
@@ -128,15 +129,18 @@ export const buildL1CommitMetrics = ({
     };
   }
 
+  const expectedHashSet = new Set(expectedHashes);
   const rows = dbSources.l1Commits.filter((row) =>
-    expectedHashes.includes(row.txHash),
+    expectedHashSet.has(row.txHash),
   );
-  const rowsByHeader = new Map<string, readonly StressDbL1CommitRow[]>();
+  const rowsByHeader = new Map<string, StressDbL1CommitRow[]>();
   for (const row of rows) {
-    rowsByHeader.set(row.headerHash, [
-      ...(rowsByHeader.get(row.headerHash) ?? []),
-      row,
-    ]);
+    const bucket = rowsByHeader.get(row.headerHash);
+    if (bucket === undefined) {
+      rowsByHeader.set(row.headerHash, [row]);
+    } else {
+      bucket.push(row);
+    }
   }
   const committedHeaderHashes = [...rowsByHeader.entries()]
     .filter(([_headerHash, headerRows]) =>
@@ -184,8 +188,9 @@ export const buildImmutableObservationMetric = ({
 }: BuildStressMetricsInput): StressMetricWindow => {
   const expectedHashes = acceptedTxHashes(transactions);
   if (dbSources !== undefined) {
+    const expectedHashSet = new Set(expectedHashes);
     const rows = dbSources.immutableObservations.filter((row) =>
-      expectedHashes.includes(row.txHash),
+      expectedHashSet.has(row.txHash),
     );
     return metricFromDbRange({
       count: rows.length,

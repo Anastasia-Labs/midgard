@@ -92,6 +92,52 @@ export const makeLayout = (runDir: string) => {
   };
 };
 
+/**
+ * Safe byte cap for `cardano/ipc/node.socket` (Linux `sockaddr_un.sun_path` is
+ * 108 bytes including NUL; matches `HTTP_SOCKET_PATH` in `mg-sequencer`).
+ */
+export const MAX_CARDANO_SOCKET_PATH_BYTES = 100;
+
+/**
+ * Fails fast before building or generating L1 if `--run-dir` yields a Cardano
+ * Unix socket path that exceeds Linux's `sun_path` limit.
+ */
+export const assertCardanoSocketPathLength = (
+  layout: Pick<Layout, "runDir" | "cardanoSocket">,
+): void => {
+  const byteLength = Buffer.byteLength(layout.cardanoSocket, "utf8");
+  if (byteLength <= MAX_CARDANO_SOCKET_PATH_BYTES) return;
+  const suffixBytes = byteLength - Buffer.byteLength(layout.runDir, "utf8");
+  const maxRunDirBytes = Math.max(
+    1,
+    MAX_CARDANO_SOCKET_PATH_BYTES - suffixBytes,
+  );
+  throw new Error(
+    `Cardano Unix socket path ${layout.cardanoSocket} is ${byteLength.toString()} bytes, exceeding the ${MAX_CARDANO_SOCKET_PATH_BYTES.toString()}-byte limit (Linux sun_path max is 108 bytes); pass a shorter --run-dir (at most ${maxRunDirBytes.toString()} UTF-8 bytes)`,
+  );
+};
+
+export const ISOLATED_CHAIN_POSTGRES_TUNING_KEYS = [
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_CONNECTIONS",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_SHARED_BUFFERS",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_EFFECTIVE_CACHE_SIZE",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_WORK_MEM",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAINTENANCE_WORK_MEM",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_WAL_SIZE",
+  "MIDGARD_ISOLATED_CHAIN_POSTGRES_SYNCHRONOUS_COMMIT",
+] as const;
+
+export const pickIsolatedChainPostgresTuningEnv = (
+  source: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string>> => {
+  const picked: Record<string, string> = {};
+  for (const key of ISOLATED_CHAIN_POSTGRES_TUNING_KEYS) {
+    const value = source[key]?.trim();
+    if (value !== undefined && value.length > 0) picked[key] = value;
+  }
+  return picked;
+};
+
 export type RunEnv = {
   readonly runId: string;
   readonly composeProject: string;
@@ -106,6 +152,8 @@ export type RunEnv = {
   readonly postgresImage: string;
   /** Host-port offset of this checkout; every service port shifts by it. */
   readonly portOffset: number;
+  /** Optional PostgreSQL tuning overrides recorded in `run.env`. */
+  readonly postgresTuning?: Readonly<Record<string, string>>;
 };
 
 export const readRunEnv = (layout: Layout): RunEnv => {
@@ -121,6 +169,7 @@ export const readRunEnv = (layout: Layout): RunEnv => {
   )
     throw new Error("run.env belongs to a different run directory");
   const ogmiosPort = Number(need("MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT"));
+  const postgresTuning = pickIsolatedChainPostgresTuningEnv(env);
   return {
     runId: need("MIDGARD_ISOLATED_CHAIN_RUN_ID"),
     composeProject: need("MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT"),
@@ -134,6 +183,7 @@ export const readRunEnv = (layout: Layout): RunEnv => {
     cardanoImage: need("MIDGARD_ISOLATED_CHAIN_CARDANO_NODE_IMAGE"),
     postgresImage: need("MIDGARD_ISOLATED_CHAIN_POSTGRES_IMAGE"),
     portOffset: ogmiosPort - 2337,
+    ...(Object.keys(postgresTuning).length > 0 ? { postgresTuning } : {}),
   };
 };
 

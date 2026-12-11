@@ -94,6 +94,31 @@ describe("e2e-stress-l2-throughput drill route", () => {
       { route: "ingress", endpoint: "https://node.example" },
       "--route must be one of",
     ],
+    [
+      "a closed-loop mg-node capacity run",
+      { route: "mg-node", endpoint: "http://127.0.0.1:4000" },
+      "open-loop production-topology capacity run",
+    ],
+    [
+      "a socket on the mg-node route",
+      {
+        route: "mg-node",
+        endpoint: "http://127.0.0.1:4000",
+        nodeSocket: "/run/node.sock",
+        ...openLoop,
+      },
+      "--node-socket applies only with --route node",
+    ],
+    [
+      "a non-loopback endpoint on the mg-node route",
+      { route: "mg-node", endpoint: "http://node.example:4000", ...openLoop },
+      "IPv4 loopback source addresses",
+    ],
+    [
+      "an HTTPS endpoint on the mg-node route",
+      { route: "mg-node", endpoint: "https://127.0.0.1:4000", ...openLoop },
+      "IPv4 loopback source addresses",
+    ],
   ])("refuses %s", (_case, options, message) => {
     expect(() =>
       parseE2EL2StressConfig({ walletSeedPhrase: TEST_SEED, ...options }),
@@ -106,6 +131,11 @@ describe("e2e-stress-l2-throughput drill route", () => {
       route: "node",
       endpoint: "http://localhost",
       nodeSocket: "/run/node.sock",
+      ...openLoop,
+    },
+    {
+      route: "mg-node",
+      endpoint: "http://127.0.0.1:4000",
       ...openLoop,
     },
   ])("refuses the $route route with the node's rate limits off", (options) => {
@@ -265,5 +295,66 @@ describe("e2e-stress-l2-throughput drill route", () => {
         route: nodeRoute,
       }),
     ).toThrow("evidence only for loadModel open-loop-upper-bound");
+  });
+
+  it("sizes the mg-node route loopback client spread for 5,000 TPS sustained", () => {
+    const config = parseE2EL2StressConfig({
+      route: "mg-node",
+      endpoint: "http://127.0.0.1:4000",
+      readEndpoint: "http://127.0.0.1:4000",
+      metricsEndpoint: "http://127.0.0.1:9464/metrics",
+      challengerEndpoint: "http://127.0.0.1:8372",
+      mgNodeProjectionDbPath: "/tmp/projection.sqlite",
+      loadModel: "open-loop-upper-bound",
+      corpusPath: "/tmp/corpus.ndjson",
+      corpusShape: "chain",
+      targetRateTps: "5000",
+      openLoopDurationMs: "30000",
+      openLoopMaxInFlight: "512",
+    });
+    expect(config.route).toEqual({
+      kind: "mg-node",
+      label: E2E_L2_STRESS_ROUTE_LABELS["mg-node"],
+      clientActiveMax: CLIENT_ACTIVE_MAX,
+      clientSpread: 200,
+    });
+    expect(config.metricsEndpoint).toBe("http://127.0.0.1:9464/metrics");
+    expect(config.challengerEndpoint).toBe("http://127.0.0.1:8372");
+    expect(config.mgNodeProjectionDbPath).toBe("/tmp/projection.sqlite");
+  });
+
+  it("requires an explicit mg-node endpoint (or MIDGARD_READ_URL) and rejects open-loop verification flags in closed-loop mode", () => {
+    expect(() =>
+      parseE2EL2StressConfig({
+        route: "mg-node",
+        ...openLoop,
+        env: { MIDGARD_NODE_URL: "http://127.0.0.1:3000" },
+      }),
+    ).toThrow("--route mg-node requires an explicit --endpoint");
+
+    const fromReadEnv = parseE2EL2StressConfig({
+      route: "mg-node",
+      ...openLoop,
+      env: {
+        MIDGARD_NODE_URL: "http://127.0.0.1:3000",
+        MIDGARD_READ_URL: "http://127.0.0.1:3001",
+      },
+    });
+    expect(fromReadEnv.nodeEndpoint).toBe("http://127.0.0.1:3001");
+    expect(fromReadEnv.readEndpoint).toBe("http://127.0.0.1:3001");
+
+    for (const extra of [
+      { challengerEndpoint: "http://127.0.0.1:8372" },
+      { mgNodeProjectionDbPath: "/tmp/projection.sqlite" },
+      { verifyMgNodeInclusions: true },
+      { metricsEndpoint: "http://127.0.0.1:9464/metrics" },
+    ]) {
+      expect(() =>
+        parseE2EL2StressConfig({
+          walletSeedPhrase: TEST_SEED,
+          ...extra,
+        }),
+      ).toThrow("require --load-model open-loop-upper-bound");
+    }
   });
 });

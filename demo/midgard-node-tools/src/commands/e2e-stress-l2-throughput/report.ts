@@ -68,6 +68,36 @@ export const renderStressSummaryMarkdown = (
     }),
     "",
     "* rate_per_s is a raw count/duration ratio; read it together with rateSemantics above. It is not production throughput when rateSemantics=burst_cycle_rate.",
+    ...(summary.reconciliation === undefined
+      ? []
+      : [
+          "",
+          "## Reconciliation",
+          "",
+          `- submitted2xxCount: ${summary.reconciliation.submitted2xxCount.toString()}`,
+          `- mempoolCount: ${summary.reconciliation.mempoolCount.toString()}`,
+          `- processedMempoolCount: ${summary.reconciliation.processedMempoolCount.toString()}`,
+          `- journalMemberCount: ${summary.reconciliation.journalMemberCount.toString()}`,
+          `- landedCommitCount: ${summary.reconciliation.landedCommitCount.toString()}`,
+          `- rejectedCount: ${summary.reconciliation.rejectedCount.toString()}`,
+          `- accountedCount: ${summary.reconciliation.accountedCount.toString()}`,
+          `- silentlyDroppedCount: ${summary.reconciliation.silentlyDroppedCount.toString()}`,
+          ...(summary.reconciliation.drainCompleted === undefined
+            ? []
+            : [
+                `- drainCompleted: ${summary.reconciliation.drainCompleted.toString()}`,
+              ]),
+          ...(summary.reconciliation.mgNode === undefined
+            ? []
+            : [
+                `- mgNode (${summary.reconciliation.mgNode.source}): checked=${summary.reconciliation.mgNode.checkedCount.toString()} committed=${summary.reconciliation.mgNode.committedCount.toString()} acceptedSoft=${summary.reconciliation.mgNode.acceptedSoftCount.toString()} notFound=${summary.reconciliation.mgNode.notFoundCount.toString()}`,
+              ]),
+          ...(summary.reconciliation.challenger === undefined
+            ? []
+            : [
+                `- challenger (${summary.reconciliation.challenger.endpoint}): healthy=${summary.reconciliation.challenger.healthy.toString()} readyzStatus=${summary.reconciliation.challenger.readyzStatus.toString()} liveness=${summary.reconciliation.challenger.liveness} readiness=${summary.reconciliation.challenger.readiness} replayRefusalCount=${summary.reconciliation.challenger.replayRefusalCount.toString()} deltaReplayRefusalCount=${summary.reconciliation.challenger.deltaReplayRefusalCount.toString()} probeLatencyMs=${summary.reconciliation.challenger.probeLatencyMs.toString()}`,
+              ]),
+        ]),
     "",
     "## Transactions",
     "",

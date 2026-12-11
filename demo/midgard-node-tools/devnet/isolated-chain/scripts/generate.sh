@@ -136,6 +136,18 @@ MIDGARD_ISOLATED_CHAIN_POSTGRES_DATABASE=$postgres_database
 MIDGARD_ISOLATED_CHAIN_CARDANO_NODE_IMAGE=$ISOLATED_CHAIN_CARDANO_NODE_IMAGE
 MIDGARD_ISOLATED_CHAIN_POSTGRES_IMAGE=$ISOLATED_CHAIN_POSTGRES_IMAGE
 EOF
+for pg_var in $ISOLATED_CHAIN_POSTGRES_TUNING_VARS; do
+  eval "pg_val=\${$pg_var:-}"
+  if [ -n "$pg_val" ]; then
+    case "$pg_val" in
+      *[!A-Za-z0-9_.-]*)
+        die "$pg_var contains unsupported characters: $pg_val"
+        ;;
+    esac
+    printf '%s=%s\n' "$pg_var" "$pg_val" >>"$MIDGARD_ISOLATED_CHAIN_RUN_DIR/run.env"
+    export "$pg_var"
+  fi
+done
 
 find "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/genesis" -type f -name '*.skey' -exec chmod 600 {} +
 chmod 600 "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/run.env"

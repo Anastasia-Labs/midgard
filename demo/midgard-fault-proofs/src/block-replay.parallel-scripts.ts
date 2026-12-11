@@ -91,3 +91,7 @@ export const makeParallelScriptReplay = (enabled: boolean) =>
       verifyPending,
     };
   });
+
+export type ParallelScriptReplay = Effect.Effect.Success<
+  ReturnType<typeof makeParallelScriptReplay>
+>;

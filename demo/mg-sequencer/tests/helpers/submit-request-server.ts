@@ -19,6 +19,7 @@ import { submitRefusalCounter } from "../../src/commands/http/submission-metrics
 import { makeSubmitRequestHandler } from "../../src/commands/http/submit.js";
 import type { SubmittedTxRules } from "../../src/commands/http/transaction-admission.js";
 import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
+import { DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE } from "../../src/services/config.ingress.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Globals } from "../../src/services/globals.globals.js";
 import {
@@ -95,7 +96,7 @@ export const configLayer = (policy: HttpRateLimitPolicy) =>
       SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES:
         MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
       SUBMIT_INGRESS_WORKER_POOL_SIZE: 1,
-      SUBMIT_INGRESS_WORKER_QUEUE: 256,
+      SUBMIT_INGRESS_WORKER_QUEUE: DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE,
       MAX_SUBMIT_TX_CBOR_BYTES:
         MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
     }),
@@ -114,7 +115,7 @@ export const fixtureWorker = (name: string) =>
 export const startPool = (options: Partial<SubmitCheckPoolOptions> = {}) =>
   createSubmitCheckPool({
     size: 1,
-    maxQueued: 256,
+    maxQueued: DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE,
     maxQueuedBytes: MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
     config: checkConfig,
     ...options,

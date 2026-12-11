@@ -94,6 +94,51 @@ describe("HTTP admission quotas and admin replay", () => {
       ),
     ).toBeUndefined();
   });
+  it("allows headerless loopback GET probes on trusted loopback proxies while staying fail-closed on public/write routes and non-loopback proxies", () => {
+    const probe = (
+      remote: string,
+      peers: readonly string[],
+      method: string,
+      url: string,
+      requestHeaders: Headers.Headers = Headers.empty,
+    ) =>
+      httpClientIdentity(
+        {
+          remoteAddress: Option.some(remote),
+          headers: requestHeaders,
+          method,
+          url,
+        },
+        { HTTP_TRUSTED_PROXY_PEERS: peers, HTTP_SOCKET_PATH: undefined },
+      );
+    expect(probe("127.0.0.1", ["127.0.0.1"], "GET", "/healthz")).toBe(
+      "127.0.0.1",
+    );
+    expect(probe("::ffff:127.0.0.1", ["127.0.0.1"], "GET", "/readyz")).toBe(
+      "127.0.0.1",
+    );
+    expect(probe("::1", ["::1"], "GET", "/pipeline-status?brief=1")).toBe(
+      "::1",
+    );
+    // Malformed x-midgard-client-ip is never silently masked even on loopback probes.
+    expect(
+      probe(
+        "127.0.0.1",
+        ["127.0.0.1"],
+        "GET",
+        "/readyz",
+        Headers.fromInput({ "x-midgard-client-ip": "not-an-ip" }),
+      ),
+    ).toBeUndefined();
+    // Public/write routes and non-loopback proxies stay strictly fail-closed.
+    expect(
+      probe("127.0.0.1", ["127.0.0.1"], "POST", "/submit"),
+    ).toBeUndefined();
+    expect(
+      probe("127.0.0.1", ["127.0.0.1"], "GET", "/protocol-info"),
+    ).toBeUndefined();
+    expect(probe("10.0.0.2", ["10.0.0.2"], "GET", "/readyz")).toBeUndefined();
+  });
   it("names the client from the ingress header on the Unix socket, and only there", () => {
     const socket = (
       remoteAddress: Option.Option<string>,

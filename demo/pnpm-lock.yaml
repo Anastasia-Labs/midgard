@@ -367,6 +367,9 @@ importers:
       libp2p:
         specifier: 3.3.4
         version: 3.3.4
+      undici:
+        specifier: ^7.25.0
+        version: 7.30.0
     devDependencies:
       '@al-ft/lucid-midgard':
         specifier: workspace:*

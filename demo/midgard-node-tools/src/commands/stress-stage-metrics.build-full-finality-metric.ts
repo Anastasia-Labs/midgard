@@ -19,7 +19,6 @@ import {
   isoFromEpochMs,
   minIso,
   normalizeHash,
-  type SqlImmutableRow,
   type SqlL1CommitRow,
   type SqlRejectionRow,
   type SqlResidueRow,
@@ -56,8 +55,9 @@ const buildFullFinalityMetric = ({
     });
   }
 
+  const expectedHashSet = new Set(expectedHashes);
   const rows = dbSources.l1Commits.filter((row) =>
-    expectedHashes.includes(row.txHash),
+    expectedHashSet.has(row.txHash),
   );
   const headerByTx = new Map(rows.map((row) => [row.txHash, row.headerHash]));
   const finalizedHeaders = new Set(
@@ -93,7 +93,7 @@ const buildFullFinalityMetric = ({
   ].filter((headerHash) => queuedHeaders.has(headerHash)).length;
   const firstSubmittedAt = minIso(
     transactions
-      .filter((tx) => tx.txHash !== null && expectedHashes.includes(tx.txHash))
+      .filter((tx) => tx.txHash !== null && expectedHashSet.has(tx.txHash))
       .map((tx) => tx.submission.submittedAt),
   );
   return metricFromArtifactRange({
@@ -139,6 +139,13 @@ export const flattenStressMetricRows = (
   ["full_finality", metrics.fullFinality],
 ];
 
+/**
+ * Maximum `tx_id` parameters per `sql.in(...)` query. PostgreSQL's extended
+ * query protocol caps bind parameters at 65,535, so 5k TPS sustained runs
+ * (150k+ txs) chunk across safe batches instead of overflowing the wire limit.
+ */
+export const SQL_IN_TX_HASH_CHUNK_SIZE = 10_000;
+
 export const collectStressStageMetricSourcesFromSql = (
   txHashes: readonly string[],
 ): Effect.Effect<StressStageMetricDbSources, never, SqlClient.SqlClient> =>
@@ -148,50 +155,52 @@ export const collectStressStageMetricSourcesFromSql = (
       return emptyStressMetricDbSources();
     }
     const sql = yield* SqlClient.SqlClient;
-    const [
-      rejectionRows,
-      commitRows,
-      immutableRows,
-      mempoolRows,
-      processedRows,
-    ] = yield* Effect.all(
-      [
-        sql<SqlRejectionRow>`SELECT
-              encode(tx_id, 'hex') AS tx_hash,
-              created_at
-            FROM tx_rejections
-            WHERE ${sql.in("tx_id", txIds)}`,
-        sql<SqlL1CommitRow>`SELECT
-              encode(member.member_id, 'hex') AS tx_hash,
-              encode(pending.header_hash, 'hex') AS header_hash,
-              member.source_time_stamp_tz AS accepted_at,
-              ${ownCommitColumns(sql)}
-            FROM pending_block_finalization_txs AS member
-            JOIN pending_block_finalizations AS pending
-              ON pending.header_hash = member.header_hash
-            WHERE ${sql.in("member_id", txIds)}`,
-        sql<SqlImmutableRow>`SELECT
-              encode(member.member_id, 'hex') AS tx_hash,
-              to_timestamp(pending.observed_confirmed_at_ms / 1000.0) AS observed_at
-            FROM pending_block_finalization_txs AS member
-            JOIN pending_block_finalizations AS pending
-              ON pending.header_hash = member.header_hash
-            WHERE pending.observed_confirmed_at_ms IS NOT NULL
-              AND ${sql.in("member.member_id", txIds)}`,
-        sql<SqlResidueRow>`SELECT
-              encode(tx_id, 'hex') AS tx_hash,
-              'mempool' AS source,
-              time_stamp_tz AS observed_at
-            FROM mempool
-            WHERE ${sql.in("tx_id", txIds)}`,
-        sql<SqlResidueRow>`SELECT
-              encode(tx_id, 'hex') AS tx_hash,
-              'processed_mempool' AS source,
-              time_stamp_tz AS observed_at
-            FROM processed_mempool
-            WHERE ${sql.in("tx_id", txIds)}`,
-      ],
-      { concurrency: "unbounded" },
+    const rejectionRows: SqlRejectionRow[] = [];
+    const commitRows: SqlL1CommitRow[] = [];
+    const mempoolRows: SqlResidueRow[] = [];
+    const processedRows: SqlResidueRow[] = [];
+
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
+        for (
+          let offset = 0;
+          offset < txIds.length;
+          offset += SQL_IN_TX_HASH_CHUNK_SIZE
+        ) {
+          const chunk = txIds.slice(offset, offset + SQL_IN_TX_HASH_CHUNK_SIZE);
+          const chunkRejections = yield* sql<SqlRejectionRow>`SELECT
+                encode(tx_id, 'hex') AS tx_hash,
+                created_at
+              FROM tx_rejections
+              WHERE ${sql.in("tx_id", chunk)}`;
+          const chunkCommits = yield* sql<SqlL1CommitRow>`SELECT
+                encode(member.member_id, 'hex') AS tx_hash,
+                encode(pending.header_hash, 'hex') AS header_hash,
+                member.source_time_stamp_tz AS accepted_at,
+                ${ownCommitColumns(sql)}
+              FROM pending_block_finalization_txs AS member
+              JOIN pending_block_finalizations AS pending
+                ON pending.header_hash = member.header_hash
+              WHERE ${sql.in("member_id", chunk)}`;
+          const chunkMempool = yield* sql<SqlResidueRow>`SELECT
+                encode(tx_id, 'hex') AS tx_hash,
+                'mempool' AS source,
+                time_stamp_tz AS observed_at
+              FROM mempool
+              WHERE ${sql.in("tx_id", chunk)}`;
+          const chunkProcessed = yield* sql<SqlResidueRow>`SELECT
+                encode(tx_id, 'hex') AS tx_hash,
+                'processed_mempool' AS source,
+                time_stamp_tz AS observed_at
+              FROM processed_mempool
+              WHERE ${sql.in("tx_id", chunk)}`;
+          rejectionRows.push(...chunkRejections);
+          commitRows.push(...chunkCommits);
+          mempoolRows.push(...chunkMempool);
+          processedRows.push(...chunkProcessed);
+        }
+      }),
     );
 
     const acceptedAtByTx = new Map<string, Date>();
@@ -206,6 +215,13 @@ export const collectStressStageMetricSourcesFromSql = (
         acceptedAtByTx.set(normalizeHash(txHash), acceptedAt);
       }
     }
+    const l1Commits = commitRows.map((row) => ({
+      txHash: normalizeHash(row.tx_hash),
+      headerHash: normalizeHash(row.header_hash),
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+      observedConfirmedAt: isoFromEpochMs(row.observed_confirmed_at_ms),
+    }));
     return {
       l2Acceptances: [...acceptedAtByTx].map(([txHash, acceptedAt]) => ({
         txHash,
@@ -215,17 +231,12 @@ export const collectStressStageMetricSourcesFromSql = (
         txHash: normalizeHash(row.tx_hash),
         rejectedAt: row.created_at.toISOString(),
       })),
-      l1Commits: commitRows.map((row) => ({
-        txHash: normalizeHash(row.tx_hash),
-        headerHash: normalizeHash(row.header_hash),
-        status: row.status,
-        createdAt: row.created_at.toISOString(),
-        observedConfirmedAt: isoFromEpochMs(row.observed_confirmed_at_ms),
-      })),
-      immutableObservations: immutableRows.map((row) => ({
-        txHash: normalizeHash(row.tx_hash),
-        observedAt: row.observed_at.toISOString(),
-      })),
+      l1Commits,
+      immutableObservations: l1Commits.flatMap((row) =>
+        row.observedConfirmedAt === null
+          ? []
+          : [{ txHash: row.txHash, observedAt: row.observedConfirmedAt }],
+      ),
       residue: [...mempoolRows, ...processedRows].map((row) => ({
         txHash: normalizeHash(row.tx_hash),
         source: row.source,

@@ -28,6 +28,7 @@ import {
 import { walletInfos } from "./identities.js";
 import { servicePorts } from "./layout.js";
 import {
+  DEVNET_MG_NODE_PROXY_IP,
   type HubOracleOneShot,
   nodeEnvironment,
   preflightNodeConfig,
@@ -154,6 +155,10 @@ export const serviceSpecs = (
         String(ports.mgNodeHttp),
         "--sequencer-url",
         node,
+        "--forward-client-ip",
+        ...(process.platform === "linux"
+          ? ["--submit-local-address", DEVNET_MG_NODE_PROXY_IP]
+          : []),
         "--node-socket",
         layout.cardanoSocket,
         "--node-config",

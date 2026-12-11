@@ -25,6 +25,9 @@ export type LedgerOutputReader = (
   outRefs: readonly OutRefHex[],
 ) => Promise<(Buffer | undefined)[]>;
 
+const LEVELDB_CACHE_SIZE_BYTES = 64 * 1024 * 1024;
+const LEVELDB_WRITE_BUFFER_SIZE_BYTES = 32 * 1024 * 1024;
+
 /**
  * Opens the LevelDB at `path` and builds the ledger store over it. LevelDB
  * holds trie nodes only; the store reads outputs through `readOutputs`.
@@ -33,7 +36,11 @@ export const openNativeOwnerLedger = async (
   path: string,
   readOutputs: LedgerOutputReader,
 ): Promise<NativeOwnerLedger> => {
-  const level = new Level<string, StoredValue>(path, { valueEncoding: "json" });
+  const level = new Level<string, StoredValue>(path, {
+    valueEncoding: "json",
+    cacheSize: LEVELDB_CACHE_SIZE_BYTES,
+    writeBufferSize: LEVELDB_WRITE_BUFFER_SIZE_BYTES,
+  });
   await level.open();
   const storage = createLevelLedgerStorage({
     // The same handle: the adapter types values as the MPF store does.

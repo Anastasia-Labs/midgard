@@ -54,6 +54,10 @@ import {
 export const parseE2EL2StressConfig = ({
   endpoint,
   readEndpoint,
+  metricsEndpoint,
+  challengerEndpoint,
+  mgNodeProjectionDbPath,
+  verifyMgNodeInclusions = false,
   route: rawRoute,
   nodeSocket,
   loadModel: rawLoadModel,
@@ -195,12 +199,56 @@ export const parseE2EL2StressConfig = ({
     "--max-submission-failures",
     DEFAULT_MAX_SUBMISSION_FAILURES,
   );
+  const trimmedRoute = rawRoute?.trim();
+  const explicitEndpoint = endpoint?.trim();
+  const explicitReadEndpoint = readEndpoint?.trim();
+  if (
+    trimmedRoute === "mg-node" &&
+    (explicitEndpoint === undefined || explicitEndpoint.length === 0) &&
+    (explicitReadEndpoint === undefined || explicitReadEndpoint.length === 0) &&
+    (env.MIDGARD_READ_URL?.trim() ?? "").length === 0
+  ) {
+    throw new Error(
+      "--route mg-node requires an explicit --endpoint (or --read-endpoint / MIDGARD_READ_URL) pointing to mg-node (for example http://127.0.0.1:3001), not the sequencer default.",
+    );
+  }
   const normalizedEndpoint = parseNodeEndpoint(
-    endpoint ?? defaultMidgardNodeEndpoint(env),
+    trimmedRoute === "mg-node"
+      ? explicitEndpoint || explicitReadEndpoint || env.MIDGARD_READ_URL!.trim()
+      : (endpoint ?? defaultMidgardNodeEndpoint(env)),
   );
   const normalizedReadEndpoint = parseNodeEndpoint(
-    readEndpoint?.trim() || env.MIDGARD_READ_URL?.trim() || normalizedEndpoint,
+    explicitReadEndpoint || env.MIDGARD_READ_URL?.trim() || normalizedEndpoint,
   );
+  const explicitMetricsEndpoint = metricsEndpoint?.trim();
+  const rawChallengerEndpoint = challengerEndpoint?.trim();
+  const normalizedMgNodeProjectionDbPath =
+    mgNodeProjectionDbPath?.trim() || undefined;
+  if (
+    loadModel === "closed-loop-smoke" &&
+    ((explicitMetricsEndpoint !== undefined &&
+      explicitMetricsEndpoint.length > 0) ||
+      (rawChallengerEndpoint !== undefined &&
+        rawChallengerEndpoint.length > 0) ||
+      normalizedMgNodeProjectionDbPath !== undefined ||
+      verifyMgNodeInclusions)
+  ) {
+    throw new Error(
+      "--metrics-endpoint, --challenger-endpoint, --mg-node-projection-db, and --verify-mg-node-inclusions require --load-model open-loop-upper-bound.",
+    );
+  }
+  const rawMetricsEndpoint =
+    loadModel === "open-loop-upper-bound"
+      ? explicitMetricsEndpoint || env.STRESS_METRICS_ENDPOINT?.trim()
+      : undefined;
+  const normalizedMetricsEndpoint =
+    rawMetricsEndpoint === undefined || rawMetricsEndpoint.length === 0
+      ? undefined
+      : parseNodeEndpoint(rawMetricsEndpoint);
+  const normalizedChallengerEndpoint =
+    rawChallengerEndpoint === undefined || rawChallengerEndpoint.length === 0
+      ? undefined
+      : parseNodeEndpoint(rawChallengerEndpoint);
   const route = parseE2EL2StressRoute({
     route: rawRoute,
     nodeSocket,
@@ -294,6 +342,16 @@ export const parseE2EL2StressConfig = ({
     feeHeadroomLovelace,
     nodeEndpoint: normalizedEndpoint,
     readEndpoint: normalizedReadEndpoint,
+    ...(normalizedMetricsEndpoint === undefined
+      ? {}
+      : { metricsEndpoint: normalizedMetricsEndpoint }),
+    ...(normalizedChallengerEndpoint === undefined
+      ? {}
+      : { challengerEndpoint: normalizedChallengerEndpoint }),
+    ...(normalizedMgNodeProjectionDbPath === undefined
+      ? {}
+      : { mgNodeProjectionDbPath: normalizedMgNodeProjectionDbPath }),
+    ...(verifyMgNodeInclusions ? { verifyMgNodeInclusions: true } : {}),
     ...(route === undefined ? {} : { route }),
     ...(corpusPath === undefined || corpusPath.trim().length === 0
       ? {}
