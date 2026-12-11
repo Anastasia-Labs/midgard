@@ -376,6 +376,12 @@
       "types": "./dist/ed25519-ledger-signature.d.ts",
       "import": "./dist/ed25519-ledger-signature.js",
       "require": "./dist/ed25519-ledger-signature.cjs"
+    },
+    "./submit-batch": {
+      "midgard-source": "./src/submit-batch.ts",
+      "types": "./dist/submit-batch.d.ts",
+      "import": "./dist/submit-batch.js",
+      "require": "./dist/submit-batch.cjs"
     }
   },
   "publishConfig": {
@@ -961,6 +967,16 @@
           "types": "./dist/ed25519-ledger-signature.d.cts",
           "default": "./dist/ed25519-ledger-signature.cjs"
         }
+      },
+      "./submit-batch": {
+        "import": {
+          "types": "./dist/submit-batch.d.ts",
+          "default": "./dist/submit-batch.js"
+        },
+        "require": {
+          "types": "./dist/submit-batch.d.cts",
+          "default": "./dist/submit-batch.cjs"
+        }
       }
     },
     "imports": {
@@ -1110,6 +1126,7 @@
             "src/da-transport.ts",
             "src/da-stream-codec.ts",
             "src/soft-feed.ts",
+            "src/submit-batch.ts",
             "src/codec/index.ts",
             "src/codec/address.ts",
             "src/codec/cbor.ts",
