@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import * as SDK from "@al-ft/midgard-sdk/core";
+
 import { readCborHexFile, stringifyJson } from "./json-file.js";
 import type { TransitionTraceDetection } from "./transition-trace/detect.detect-count-faults.js";
 import { detectTransitionTraceFaults } from "./transition-trace/detect.detect-single-ledger-transitions.js";
@@ -14,6 +16,8 @@ export const TRANSITION_TRACE_PREPARE_SCHEMA_VERSION =
 export type PrepareTransitionTraceFromDaEnvelopeConfig = {
   readonly daPayloadEnvelopePath: string;
   readonly headerHash: string;
+  /** The block's header CBOR, from its state-queue node on L1. */
+  readonly committedHeaderPath: string;
   readonly outputDir?: string;
 };
 
@@ -83,22 +87,27 @@ const proofFileName = (
     .replace(/^-+/u, "")}.cbor`;
 
 /**
- * Authenticates retained-DA envelope bytes against a caller-pinned committed
- * header hash, detects every header-derivable transition-trace fault, and
- * writes canonical Data CBOR proofs plus an auditable plan.
+ * Authenticates retained-DA envelope bytes against the committed header, which
+ * must hash to the caller-pinned header hash, detects every header-derivable
+ * transition-trace fault, and writes canonical Data CBOR proofs plus an
+ * auditable plan.
  */
 export const prepareTransitionTraceFromDaEnvelope = async ({
   daPayloadEnvelopePath,
   headerHash,
+  committedHeaderPath,
   outputDir,
 }: PrepareTransitionTraceFromDaEnvelopeConfig): Promise<PreparedTransitionTraceOutput> => {
-  const payloadEnvelopeHex = await readCborHexFile(
-    daPayloadEnvelopePath,
-    "--da-payload-envelope",
-  );
+  const [payloadEnvelopeHex, committedHeaderHex] = await Promise.all([
+    readCborHexFile(daPayloadEnvelopePath, "--da-payload-envelope"),
+    readCborHexFile(committedHeaderPath, "--committed-header"),
+  ]);
   const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor: Buffer.from(payloadEnvelopeHex, "hex"),
     expectedHeaderHash: headerHash,
+    committedHeader: SDK.decodeHeaderCbor(
+      Buffer.from(committedHeaderHex, "hex"),
+    ),
   });
   const resolvedOutputDir =
     outputDir ?? `transition-trace-${reconstruction.headerHash}`;

@@ -86,6 +86,8 @@ describe("fault-proof CLI argument parsing", () => {
       "payload.cbor.json",
       "--header-hash",
       "33".repeat(28),
+      "--committed-header",
+      "header.cbor",
       "--output-dir",
       "proofs",
     ]);
@@ -93,6 +95,7 @@ describe("fault-proof CLI argument parsing", () => {
       command: "prepare-transition-trace",
       daPayloadEnvelopePath: "payload.cbor.json",
       headerHash: "33".repeat(28),
+      committedHeaderPath: "header.cbor",
       outputDir: "proofs",
     });
 
@@ -118,10 +121,15 @@ describe("fault-proof CLI argument parsing", () => {
     const fixture = await makeEmptyTransitionTraceEnvelope();
     const tempDir = mkdtempSync(join(tmpdir(), "transition-trace-bin-"));
     const envelopePath = join(tempDir, "payload.cbor.json");
+    const headerPath = join(tempDir, "header.cbor");
     const outputDir = join(tempDir, "proofs");
     writeFileSync(
       envelopePath,
       JSON.stringify({ cborHex: fixture.envelope.toString("hex") }),
+    );
+    writeFileSync(
+      headerPath,
+      SDK.encodeHeaderCbor(fixture.header).toString("hex"),
     );
     const previousArgv = process.argv;
     const stdout = vi
@@ -135,6 +143,8 @@ describe("fault-proof CLI argument parsing", () => {
       envelopePath,
       "--header-hash",
       fixture.headerHash,
+      "--committed-header",
+      headerPath,
       "--output-dir",
       outputDir,
     ];

@@ -24,7 +24,8 @@ midgard-user deposit  [--submission-id ID] --l2-address ADDR --lovelace N [optio
 midgard-user withdraw [--submission-id ID] --l2-out-ref TXHASH#INDEX|--select-lovelace N|--all \
                       --l1-address ADDR --node-endpoint URL [options]
 midgard-user claim-payout (--submission-id ID | --withdrawal-event-id HEX) \
-                          (--node-endpoint URL | --da-payload-file PATH | --proof-file PATH) \
+                          (--node-endpoint URL | --da-payload-file PATH --committed-header PATH \
+                           --header-hash HEX | --proof-file PATH) \
                           SEED [--dry-run] [--json]
 midgard-user status   (--submission-id ID --kind deposit|withdrawal | --list) [options]
 midgard-user config   init|show [options]
@@ -49,7 +50,10 @@ local record) or `--withdrawal-event-id`, plus a proof source:
 - `--node-endpoint <url>`: fetches withdrawal counted-MPF membership proofs and
   confirmed-state MMR block proofs from any `mg-node` (`GET /withdrawal-status`);
 - `--da-payload-file <path>`: computes withdrawal counted-MPF proofs 100%
-  offline from a raw DA block payload CBOR file (zero `mg-node` required);
+  offline from the block's DA envelope file (zero `mg-node` required). It
+  needs `--committed-header <path>`, the block's header CBOR from its
+  state-queue node on L1, and `--header-hash <hex>`, the hash that header
+  must have; the proof's leaf roots come from that header;
 - `--proof-file <path>`: loads a standalone JSON proof file (zero `mg-node`
   required).
 

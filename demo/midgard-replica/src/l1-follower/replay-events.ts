@@ -1,8 +1,8 @@
+import type { ReplayedBlock } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { eventKeyOfId, EVENTS_TABLE } from "@al-ft/midgard-l1-follower/events";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data } from "@lucid-evolution/lucid";
 
@@ -17,7 +17,7 @@ export const replayEventIds = async (
     store: FactStore;
     scripts: WatcherUserEventScripts;
     header: WatcherStateQueueHeaderObservation;
-    payload: SDKDa.DaPayload;
+    block: ReplayedBlock;
   }>,
 ) => {
   const commit = await input.store.txByHash(
@@ -27,7 +27,7 @@ export const replayEventIds = async (
     throw new FraudProofL1UnavailableError(
       "replay commit transaction was pruned",
     );
-  const { startTime, endTime } = input.payload.block_body.header;
+  const { startTime, endTime } = input.block.header;
   const slot = Number(input.header.observedSlot);
   const due = new Map<WatcherUserEventKind, Set<string>>([
     ["deposit", new Set()],
@@ -95,11 +95,11 @@ export const replayEventIds = async (
         due.get("forced_order")!.add(id);
     }
   }
-  const body = input.payload.block_body;
+  const { view } = input.block;
   for (const [kind, named] of [
-    ["deposit", body.deposits],
-    ["withdrawal", body.withdrawals],
-    ["forced_order", body.forced_transactions],
+    ["deposit", view.deposits],
+    ["withdrawal", view.withdrawals],
+    ["forced_order", view.forced_transactions],
   ] as const) {
     const ids = named.map(([id]) => id);
     const expected = due.get(kind)!;

@@ -4,7 +4,8 @@
  * absorption and reactive reserve consolidation when needed.
  *
  * Works with zero sequencer dependency via `--node-endpoint <url>` OR 100%
- * offline from `--da-payload-file <cbor>` / `--proof-file <json>` plus the
+ * offline from `--da-payload-file <cbor>` (with the block's
+ * `--committed-header` and `--header-hash`) / `--proof-file <json>` plus the
  * user's own L1 provider (Kupmios or Blockfrost).
  */
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
@@ -51,6 +52,8 @@ export type ClaimPayoutOptions = Omit<CommonOptions, "submissionId"> & {
   readonly withdrawalEventId?: string;
   readonly nodeEndpoint?: string;
   readonly daPayloadFile?: string;
+  readonly committedHeader?: string;
+  readonly headerHash?: string;
   readonly proofFile?: string;
   readonly walletSeedPhraseEnv?: string;
   readonly walletSeedPhraseFile?: string;
@@ -158,8 +161,20 @@ const loadProofSources = async (
       "Provide a proof source: --node-endpoint <url>, --da-payload-file <path>, or --proof-file <path>.",
     );
   }
+  if (
+    hasDa &&
+    (options.committedHeader === undefined || options.headerHash === undefined)
+  ) {
+    return refuse(
+      "--da-payload-file needs --committed-header <path> and --header-hash <hex>: the block's header CBOR from its state-queue node on L1, and that header's hash.",
+    );
+  }
   const daPayload = hasDa
-    ? await loadDaPayloadFile(options.daPayloadFile!.trim())
+    ? await loadDaPayloadFile({
+        daPayloadPath: options.daPayloadFile!.trim(),
+        committedHeaderPath: options.committedHeader!.trim(),
+        headerHash: options.headerHash!,
+      })
     : undefined;
   const proofFile = hasProof
     ? await loadProofFile(options.proofFile!.trim())

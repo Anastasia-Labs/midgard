@@ -40,12 +40,19 @@ export const sortedEntries = (
     left < right ? -1 : left > right ? 1 : 0,
   );
 
+/**
+ * The roots `lists` and `validationTraces` build. The payload carries no UTxO
+ * set: the post-state root is the header's `utxosRoot`, and transition-trace
+ * replay convicts a wrong one. A reader passes no validation traces, as a view
+ * carries none: that root is then the empty tree's, the value every header
+ * pins.
+ */
 export const computeDaPayloadRoots = (
-  payload: SDKDa.DaPayload,
-  options?: { readonly skipValidationTraces?: boolean },
+  lists: SDKDa.DaBlockView,
+  utxosRoot: string,
+  validationTraces?: readonly SDKDa.DaPayloadEntry[],
 ): Effect.Effect<PayloadRootSet, DatabaseError | MpfError> =>
   Effect.gen(function* () {
-    const body = payload.block_body;
     const [
       withdrawalsRoot,
       forcedTransactionsRoot,
@@ -58,38 +65,36 @@ export const computeDaPayloadRoots = (
       [
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.withdrawals,
-          body.withdrawals,
+          lists.withdrawals,
         ),
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.forcedTransactionsV1,
-          body.forced_transactions,
+          lists.forced_transactions,
         ),
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.transactionsV1,
-          body.transactions,
+          lists.transactions,
         ),
-        authenticatedPayloadRoot(SDK.ROOT_DOMAINS.deposits, body.deposits),
+        authenticatedPayloadRoot(SDK.ROOT_DOMAINS.deposits, lists.deposits),
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.transitionTrace,
-          body.transition_trace,
+          lists.transition_trace,
         ),
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.eventToStep,
-          body.event_to_step,
+          lists.event_to_step,
         ),
-        options?.skipValidationTraces
+        validationTraces === undefined
           ? Effect.succeed(SDK.EMPTY_MERKLE_TREE_ROOT)
           : authenticatedPayloadRoot(
               SDK.ROOT_DOMAINS.validationTraces,
-              body.validation_traces,
+              validationTraces,
             ),
       ],
       { concurrency: "unbounded" },
     );
     return {
-      // The payload carries no UTxO set: the post-state root is the
-      // header's, and transition-trace replay convicts a wrong one.
-      utxosRoot: body.header.utxosRoot,
+      utxosRoot,
       withdrawalsRoot,
       forcedTransactionsRoot,
       transactionsRoot,
@@ -100,7 +105,7 @@ export const computeDaPayloadRoots = (
     };
   });
 
-const authenticatedPayloadRoot = (
+export const authenticatedPayloadRoot = (
   domain: SDK.RootDomain,
   entries: readonly SDKDa.DaPayloadEntry[],
 ): Effect.Effect<string, MpfError> =>

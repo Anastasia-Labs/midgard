@@ -105,9 +105,8 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       epoch: () => 0,
       readCanonicalState: async () => canonical,
       headerAt: async (hash) => blocks.get(hash)?.header,
-      payloadAt: async (hash) => blocks.get(hash)?.payload,
-      materialFor: async (payload) =>
-        blocks.get(payload.block_body.header_hash)!.material,
+      payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
+      materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     };
 
@@ -295,9 +294,8 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       epoch: () => epoch,
       readCanonicalState: async () => canonical,
       headerAt: async (hash) => blocks.get(hash)?.header,
-      payloadAt: async (hash) => blocks.get(hash)?.payload,
-      materialFor: async (payload) =>
-        blocks.get(payload.block_body.header_hash)!.material,
+      payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
+      materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     };
 
@@ -450,9 +448,9 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       readCanonicalState: async () => canonical,
       headerAt: async () => undefined,
       payloadAt: async (hash) =>
-        hash === b3.headerHash ? b3.payload : undefined,
-      materialFor: async (payload) => {
-        expect(payload.block_body.header_hash).toBe(b3.headerHash);
+        hash === b3.headerHash ? b3.payloadEnvelopeCbor : undefined,
+      materialFor: async ({ headerHash }) => {
+        expect(headerHash).toBe(b3.headerHash);
         return b3.material;
       },
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,

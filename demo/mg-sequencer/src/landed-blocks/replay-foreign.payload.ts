@@ -9,6 +9,7 @@
  */
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
 import {
@@ -17,7 +18,6 @@ import {
   foreignRetainedDaInsert,
   verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
-import { decodeStoredPayload } from "../da/stored-payload.js";
 import { DaPayloadsDB } from "../database/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import { sha256 } from "../sha256.js";
@@ -91,7 +91,7 @@ const fetched = (
     Effect.map((acquired) => {
       refetching.delete(headerHash);
       return {
-        payload: acquired.payload,
+        view: acquired.view,
         verifiedRoots: acquired.roots,
         bound: acquired.bound,
         served: { peer: acquired.peer } as Served,
@@ -100,8 +100,6 @@ const fetched = (
           header,
           blockTime,
           acquired.payloadBytes,
-          acquired.roots,
-          acquired.counts,
         ),
       };
     }),
@@ -157,25 +155,13 @@ export const payloadOf = (
       )
     )
       return yield* corrupt("its stored digest or identity does not verify");
-    const payload = yield* Effect.either(
+    const view = yield* Effect.either(
       Effect.tryPromise(() =>
-        decodeStoredPayload({
-          payloadCbor: row[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-          schemaVersion: row[DaPayloadsDB.Columns.VERSION],
-        }),
+        SDKDa.decodeDaBlockView(row[DaPayloadsDB.Columns.PAYLOAD_CBOR]),
       ),
     );
-    if (payload._tag === "Left")
-      return yield* corrupt(`it does not decode: ${String(payload.left)}`);
-    // The body is the block's before its event lists are read, as a fetched
-    // payload's is.
-    if (
-      payload.right.block_body.header_hash !== headerHash ||
-      (yield* SDK.hashBlockHeader(payload.right.block_body.header).pipe(
-        Effect.orElseSucceed(() => undefined),
-      )) !== headerHash
-    )
-      return yield* corrupt("its body is not the block's");
+    if (view._tag === "Left")
+      return yield* corrupt(`it does not decode: ${String(view.left)}`);
     const bound = binding !== undefined && binding.daCommitment.length > 0;
     if (
       bound &&
@@ -196,7 +182,7 @@ export const payloadOf = (
     )
       return yield* corrupt("it differs from the attested payload commitment");
     return {
-      payload: payload.right,
+      view: view.right,
       verifiedRoots: undefined,
       bound,
       served: { stored: true } as Served,

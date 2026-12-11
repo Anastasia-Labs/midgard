@@ -33,6 +33,7 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
+import { fixturePayload } from "./fixture-header.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { makeReferenceNativeTx as makeNativeTx } from "./no-reference-input-native.js";
 import { payloadLedgerAt } from "./predecessor-ledger.js";
@@ -249,9 +250,10 @@ export const nativeDecodingFixture = async ({
       ),
     ],
   ];
-  const validations = [
-    ...base.reconstruction.payload.block_body.validation_traces,
-  ];
+  const basePayload = await fixturePayload(
+    base.reconstruction.payloadEnvelopeCbor,
+  );
+  const validations = [...basePayload.block_body.validation_traces];
   if (consumed) {
     const priorNative = makeNativeTx({ spendInputCbors: [key], fee: 1n });
     const priorSource = deriveMidgardForcedTxProofSource(priorNative);
@@ -327,7 +329,7 @@ export const nativeDecodingFixture = async ({
   const traceRoot = await rootFor(SDK.ROOT_DOMAINS.transitionTrace, traces);
   const eventRoot = await rootFor(SDK.ROOT_DOMAINS.eventToStep, events);
   const counts = {
-    ...base.reconstruction.payload.block_body.counts,
+    ...basePayload.block_body.counts,
     forcedTransactionCount: BigInt(entries.length),
     totalEventCount: BigInt(entries.length),
     transitionStepCount: BigInt(entries.length),
@@ -352,9 +354,9 @@ export const nativeDecodingFixture = async ({
     "hex",
   );
   const payload = {
-    ...base.reconstruction.payload,
+    ...basePayload,
     block_body: {
-      ...base.reconstruction.payload.block_body,
+      ...basePayload.block_body,
       header,
       header_hash: headerHash,
       counts,

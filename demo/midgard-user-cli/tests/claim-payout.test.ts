@@ -27,8 +27,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       const both = await scene.runClaim([
         "--withdrawal-event-id",
         wd.eventIdHex,
-        "--da-payload-file",
-        finalized.daPayloadPath,
+        ...finalized.daPayloadArgs,
         "--proof-file",
         join(scene.dir, "unused.json"),
       ]);
@@ -42,6 +41,27 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       ]);
       expect(missingSource.code).toBe(1);
       expect(missingSource.stderr).toContain("Provide a proof source");
+
+      // 2b. A DA file is refused without its header, and under a header that
+      // does not hash to --header-hash
+      const headerless = await scene.runClaim([
+        "--withdrawal-event-id",
+        wd.eventIdHex,
+        ...finalized.daPayloadArgs.slice(0, 2),
+      ]);
+      expect(headerless.code).toBe(1);
+      expect(headerless.stderr).toContain("needs --committed-header");
+      const otherHash = await scene.runClaim([
+        "--withdrawal-event-id",
+        wd.eventIdHex,
+        ...finalized.daPayloadArgs.slice(0, 4),
+        "--header-hash",
+        "ab".repeat(28),
+      ]);
+      expect(otherHash.code).toBe(1);
+      expect(otherHash.stderr).toContain(
+        `--committed-header hashes to ${finalized.headerHash}, not --header-hash`,
+      );
 
       // 3. hubOracle mismatch on --node-endpoint refused
       const wrongHubNode: UserNode = {
@@ -216,8 +236,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       const dry = await scene.runClaim([
         "--withdrawal-event-id",
         wd1.eventIdHex,
-        "--da-payload-file",
-        finalized.daPayloadPath,
+        ...finalized.daPayloadArgs,
         "--dry-run",
       ]);
       expect(dry.code).toBe(0);
@@ -229,8 +248,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       const res1 = await scene.runClaim([
         "--withdrawal-event-id",
         wd1.eventIdHex,
-        "--da-payload-file",
-        finalized.daPayloadPath,
+        ...finalized.daPayloadArgs,
       ]);
       expect(res1.stderr).toBe("");
       expect(res1.code).toBe(0);
@@ -314,8 +332,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       const resValid = await scene.runClaim([
         "--withdrawal-event-id",
         wdValid.eventIdHex,
-        "--da-payload-file",
-        finalized.daPayloadPath,
+        ...finalized.daPayloadArgs,
       ]);
       expect(resValid.stderr).toBe("");
       expect(resValid.code).toBe(0);
@@ -331,8 +348,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       const resInvalid = await scene.runClaim([
         "--withdrawal-event-id",
         wdInvalid.eventIdHex,
-        "--da-payload-file",
-        finalized.daPayloadPath,
+        ...finalized.daPayloadArgs,
       ]);
       expect(resInvalid.stderr).toBe("");
       expect(resInvalid.code).toBe(0);

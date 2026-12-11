@@ -15,6 +15,7 @@ import {
   buildCanonicalBlockFixture,
   reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
+import { fixturePayload } from "./support/fixture-header.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { ledgerAfter, ledgerAtAfter } from "./support/predecessor-ledger.js";
 import {
@@ -68,10 +69,13 @@ const fixture = async (forced: boolean, balanced: boolean) => {
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
+  const basePayload = await fixturePayload(
+    base.reconstruction.payloadEnvelopeCbor,
+  );
   const payload: SDKDa.DaPayload = {
-    ...base.reconstruction.payload,
+    ...basePayload,
     block_body: {
-      ...base.reconstruction.payload.block_body,
+      ...basePayload.block_body,
       header,
       header_hash: headerHash,
     },
@@ -205,8 +209,12 @@ it.each([true, false])(
       }),
     );
     for (const corruptPriorEffect of [false, true]) {
-      const a = first.reconstruction.payload.block_body;
-      const b = second.reconstruction.payload.block_body;
+      const a = (await fixturePayload(first.reconstruction.payloadEnvelopeCbor))
+        .block_body;
+      const secondPayload = await fixturePayload(
+        second.reconstruction.payloadEnvelopeCbor,
+      );
+      const b = secondPayload.block_body;
       const merge = (
         left: readonly SDKDa.DaPayloadEntry[],
         right: readonly SDKDa.DaPayloadEntry[],
@@ -294,7 +302,7 @@ it.each([true, false])(
         "hex",
       );
       const payload: SDKDa.DaPayload = {
-        ...second.reconstruction.payload,
+        ...secondPayload,
         block_body: {
           ...b,
           header,

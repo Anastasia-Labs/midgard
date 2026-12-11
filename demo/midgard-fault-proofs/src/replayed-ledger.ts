@@ -72,24 +72,31 @@ export type BlockReplayMaterial = Pick<
   "replayUserEvent" | "verifyForcedSource" | "blockTimeMs"
 >;
 
+/** One block a replay reads: its L1 header and its retained DA contents. */
+export type ReplayedBlock = {
+  readonly headerHash: string;
+  /** The header `ReplayedLedgerSource.headerAt` gave for `headerHash`. */
+  readonly header: SDK.Header;
+  readonly view: SDKDa.DaBlockView;
+};
+
 /** Where one operation reads blocks and their L1 material. */
 export type ReplayedLedgerSource = {
   /**
-   * The header of the block `headerHash`, or `undefined` when the source
-   * does not know the block. It must hash to `headerHash`.
+   * The header of the block `headerHash`, from its state-queue node on L1,
+   * or `undefined` when the source does not know the block. It must hash to
+   * `headerHash`.
    */
   readonly headerAt: (headerHash: string) => Promise<SDK.Header | undefined>;
   /**
-   * The retained DA payload of the block `headerHash`, or `undefined` when no
-   * source retains it. The payload's own header must hash to `headerHash`.
+   * The retained DA contents of the block `headerHash`, or `undefined` when
+   * no source retains them.
    */
   readonly payloadAt: (
     headerHash: string,
-  ) => Promise<SDKDa.DaPayload | undefined>;
+  ) => Promise<SDKDa.DaBlockView | undefined>;
   /** Throws when the facts are not available yet (the caller retries). */
-  readonly materialFor: (
-    payload: SDKDa.DaPayload,
-  ) => Promise<BlockReplayMaterial>;
+  readonly materialFor: (block: ReplayedBlock) => Promise<BlockReplayMaterial>;
   readonly l1SlotConfig: L1SlotConfig;
 };
 
@@ -234,14 +241,13 @@ export const createReplayedLedger = ({
     }
     const release = holds.reserve(header.utxosRoot);
     try {
-      const payload = await source.payloadAt(headerHash);
-      if (payload === undefined) {
+      const view = await source.payloadAt(headerHash);
+      if (view === undefined) {
         release();
         return { kind: "absent" };
       }
       const ledger = await replayBlock({
-        headerHash,
-        payload,
+        block: { headerHash, header, view },
         parent: parent.ledger,
         source,
         refuse,

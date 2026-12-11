@@ -192,7 +192,7 @@ describe("public DA of a committed block", () => {
     }
   });
 
-  it("refuses at once a served copy that does not commit to the header", async () => {
+  it("refuses at once a served copy that does not decode", async () => {
     const headerHash = "ab".repeat(28);
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const { source, calls } = scriptedSource([Buffer.from("820102", "hex")]);

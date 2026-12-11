@@ -351,26 +351,30 @@ export const foreignBlockReplayer = (deps: {
         ),
       );
       const absent = userAbsentWhere(coverage);
-      const { payload, verifiedRoots, acquired, bound, served } =
-        yield* payloadOf(
-          fetchDa,
-          refetching,
-          headerHash,
-          header,
-          input.blockTime,
-          {
-            daCommitment: input.daCommitment,
-            availabilityChallenge: input.availabilityChallenge,
-            authority: deps.availability,
-          },
-        );
+      const {
+        view: block,
+        verifiedRoots,
+        acquired,
+        bound,
+        served,
+      } = yield* payloadOf(
+        fetchDa,
+        refetching,
+        headerHash,
+        header,
+        input.blockTime,
+        {
+          daCommitment: input.daCommitment,
+          availabilityChallenge: input.availabilityChallenge,
+          authority: deps.availability,
+        },
+      );
       held = { bound, served };
-      const body = payload.block_body;
       const mismatch =
         exact(
           new Set(deposits.keys()),
           seen,
-          body.deposits,
+          block.deposits,
           "deposit",
           absent,
           undecodable,
@@ -378,7 +382,7 @@ export const foreignBlockReplayer = (deps: {
         exact(
           new Set(withdrawals.keys()),
           seen,
-          body.withdrawals,
+          block.withdrawals,
           "withdrawal",
           absent,
           undecodable,
@@ -386,7 +390,7 @@ export const foreignBlockReplayer = (deps: {
         exact(
           new Set(forced.keys()),
           seenForced,
-          body.forced_transactions,
+          block.forced_transactions,
           "forced order",
           absentWhere(coverage.txOrder),
           unreadable,
@@ -406,7 +410,7 @@ export const foreignBlockReplayer = (deps: {
         headerHash,
         parentHeaderHash: input.parentHeaderHash,
         parent: input.parent,
-        payload,
+        view: block,
         ...(verifiedRoots === undefined ? {} : { verifiedRoots }),
         expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: config.MIN_FEE_A,
@@ -422,7 +426,7 @@ export const foreignBlockReplayer = (deps: {
         l1SlotConfig: canonicalSlotConfigForLucid(lucid.api),
       });
       const forcedRows = yield* forcedEntries(
-        body.forced_transactions.map(([key]) => key),
+        block.forced_transactions.map(([key]) => key),
         orders,
         preimages,
       );
@@ -437,12 +441,12 @@ export const foreignBlockReplayer = (deps: {
         after: imported.after,
         spent: imported.spent,
         produced: imported.produced,
-        depositIds: body.deposits.map(([key]) => Buffer.from(key, "hex")),
+        depositIds: block.deposits.map(([key]) => Buffer.from(key, "hex")),
         withdrawals: memberships,
-        forcedIds: body.forced_transactions.map(([key]) =>
+        forcedIds: block.forced_transactions.map(([key]) =>
           Buffer.from(key, "hex"),
         ),
-        txIds: body.transactions.map(([key]) => Buffer.from(key, "hex")),
+        txIds: block.transactions.map(([key]) => Buffer.from(key, "hex")),
         scriptChecks: imported.scriptChecks,
         named: { events, forced: forcedRows },
       } satisfies ReplayOutcome;

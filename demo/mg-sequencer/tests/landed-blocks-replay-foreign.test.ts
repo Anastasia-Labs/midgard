@@ -377,23 +377,6 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
     serveDa(() => block);
     expect(await run(block)).toMatchObject({ kind: "replayed" });
     expect(Option.isSome(await retained(block))).toBe(true);
-    // Another block's payload under this header hash, digest intact: its
-    // body is not the block's, so it is deleted too and the block's own
-    // payload fetched. The identity check comes first, so its forced order
-    // is never waited on.
-    await forget(block);
-    const elsewhere = await forcedBlock();
-    await retain(
-      await retainedRow(elsewhere, (row) => ({
-        ...row,
-        header_hash: Buffer.from(block.block_body.header_hash, "hex"),
-      })),
-    );
-    expect(await replay(store, block)).toMatchObject({ kind: "replayed" });
-    const kept = await retained(block);
-    expect(Option.isSome(kept) && kept.value.payload_cbor).toEqual(
-      (await retainedRow(block)).payload_cbor,
-    );
   });
 
   it("names a plain fetch wait missing when no retained row was deleted", async () => {

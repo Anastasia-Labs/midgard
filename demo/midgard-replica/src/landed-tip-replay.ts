@@ -14,12 +14,13 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
   BlockReplayMaterial,
+  ReplayedBlock,
   ReplayedLedgerRefusal,
 } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { isRetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { isFraudProofL1WaitError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Cause, Effect, Exit } from "effect";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
@@ -65,12 +66,10 @@ export type ReplicaChainSource = Readonly<{
   readCanonicalState(): Promise<ReplicaCanonicalChainState | undefined>;
   /** Historical header lookup for walking merged blocks below current queue. */
   headerAt(headerHash: string): Promise<SDK.Header | undefined>;
-  /** Retained DA payload for headerHash, verified to hash to headerHash; undefined when unavailable. */
-  payloadAt(headerHash: string): Promise<SDKDa.DaPayload | undefined>;
-  /** Consumes the exact wire-format DA payload envelope bytes for the last `payloadAt(headerHash)` fetch. */
-  takePayloadEnvelope?(headerHash: string): Buffer | undefined;
-  /** Authenticated L1 material for replaying `payload`. */
-  materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
+  /** The block's DA payload envelope bytes as a DA source served them; undefined when unavailable. */
+  payloadAt(headerHash: string): Promise<Buffer | undefined>;
+  /** Authenticated L1 material for replaying `block`, whose header is the one on L1. */
+  materialFor(block: ReplayedBlock): Promise<BlockReplayMaterial>;
   l1SlotConfig: L1SlotConfig;
   /** Optional snapshot peers used when cold-starting past DA retention. */
   snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
@@ -92,10 +91,10 @@ export type ReplicaAppliedBlock = Readonly<{
   txIds: readonly string[];
   /** Accepted L2 transactions as `[txIdHex, txCborHex]` pairs in canonical order. */
   transactions: readonly (readonly [string, string])[];
-  /** Retained DA payload replayed for this block. */
-  payload: SDKDa.DaPayload;
-  /** Exact wire-format DA payload envelope bytes committed on-chain, when fetched over DA transport. */
-  payloadEnvelopeCbor?: Buffer;
+  /** The block's DA view this replay read. */
+  view: SDKDa.DaBlockView;
+  /** The DA payload envelope bytes the view was decoded from. */
+  payloadEnvelopeCbor: Buffer;
   /** Deposit event ids included in this block. */
   depositIds: readonly string[];
   /** Withdrawal event ids included in this block. */
@@ -265,17 +264,22 @@ export const replayCanonicalBlock = async (
       },
     };
   }
-  let payload: SDKDa.DaPayload | undefined;
+  let payloadEnvelopeCbor: Buffer | undefined;
   try {
-    payload = await source.payloadAt(block.headerHash);
+    payloadEnvelopeCbor = await source.payloadAt(block.headerHash);
   } catch (error) {
     if (isSourcePending(error)) return { kind: "pending" };
     throw error;
   }
-  if (payload === undefined) return { kind: "pending" };
+  if (payloadEnvelopeCbor === undefined) return { kind: "pending" };
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
   let material: BlockReplayMaterial;
   try {
-    material = await source.materialFor(payload);
+    material = await source.materialFor({
+      headerHash: block.headerHash,
+      header: block.header,
+      view,
+    });
   } catch (error) {
     if (isSourcePending(error)) return { kind: "pending" };
     throw error;
@@ -291,7 +295,7 @@ export const replayCanonicalBlock = async (
       minFeeB: block.header.minFeeB,
       blockSlot: block.header.blockSlot,
       l1SlotConfig: source.l1SlotConfig,
-      payload,
+      view,
       ...material,
       ...(verifyScripts === "optimistic"
         ? { committedVerdicts: noopOptimisticVerdicts }
@@ -340,8 +344,6 @@ export const replayCanonicalBlock = async (
   if (source.epoch() !== startEpoch) return { kind: "rewound" };
   await store.persist(postLedger);
   const { spent, produced } = reduceBlockDelta(blockMutations);
-  const payloadEnvelopeCbor = source.takePayloadEnvelope?.(block.headerHash);
-  const body = payload.block_body;
   return {
     kind: "applied",
     applied: Object.freeze({
@@ -354,13 +356,13 @@ export const replayCanonicalBlock = async (
       headLevel: block.headLevel,
       spent,
       produced,
-      txIds: body.transactions.map(([txId]) => txId),
-      transactions: body.transaction_preimages,
-      payload,
-      ...(payloadEnvelopeCbor === undefined ? {} : { payloadEnvelopeCbor }),
-      depositIds: body.deposits.map(([id]) => id),
-      withdrawalIds: body.withdrawals.map(([id]) => id),
-      forcedTxIds: body.forced_transactions.map(([id]) => id),
+      txIds: view.transactions.map(([txId]) => txId),
+      transactions: view.transaction_preimages,
+      view,
+      payloadEnvelopeCbor,
+      depositIds: view.deposits.map(([id]) => id),
+      withdrawalIds: view.withdrawals.map(([id]) => id),
+      forcedTxIds: view.forced_transactions.map(([id]) => id),
       ledger: postLedger,
     }),
   };

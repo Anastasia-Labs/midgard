@@ -227,16 +227,14 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("refuses a body the commitment binds that does not replay", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    for (const [variant, detail] of [
-      [undescribed(honest), /lacks its validation descriptor/u],
-      [otherPreimage(honest), /forced transaction differs from its order/u],
-    ] as const) {
-      serveDa(() => variant, 2);
-      expect(await run(honest, await attested(variant))).toMatchObject({
-        kind: "invalid",
-        detail: expect.stringMatching(detail),
-      });
-    }
+    const variant = otherPreimage(honest);
+    serveDa(() => variant, 2);
+    expect(await run(honest, await attested(variant))).toMatchObject({
+      kind: "invalid",
+      detail: expect.stringMatching(
+        /forced transaction differs from its order/u,
+      ),
+    });
   });
 
   it("drops a retained copy that differs from the commitment and fetches a bound one", async () => {

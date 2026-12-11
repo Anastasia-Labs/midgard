@@ -1,4 +1,5 @@
 import { ensureHash32 } from "@al-ft/midgard-core/codec/hash";
+import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   buildMidgardMpfProofFoldTrace,
   type MidgardMpfProofStep,
@@ -16,7 +17,7 @@ import {
   type BuiltTestBlock,
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   FUNDED_OUTPUT_LOVELACE,
   makeOutput,
@@ -330,7 +331,9 @@ export const buildEventBlock = async (input: {
     headerHash,
     prevHeaderHash: input.prevHeaderHash,
     header,
-    payload,
+    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
+      mode: "identity",
+    }),
     material,
     postLedger: ledger,
     txIds: [],

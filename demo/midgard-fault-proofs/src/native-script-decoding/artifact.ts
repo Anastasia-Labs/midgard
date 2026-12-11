@@ -1,3 +1,4 @@
+import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
@@ -28,11 +29,15 @@ export const admitNativeScriptDecodingWorkflowArtifact = async (
 ) => {
   if (
     Object.keys(value).sort().join(",") !==
-      "coordinate,detectionId,headerHash,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
+      "coordinate,detectionId,headerCbor,headerHash,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
     value.schemaVersion !== NATIVE_SCRIPT_DECODING_ARTIFACT
   )
     throw new Error("nativeScriptDecoding artifact shape changed");
-  for (const key of ["headerHash", "payloadEnvelopeCbor"] as const)
+  for (const key of [
+    "headerCbor",
+    "headerHash",
+    "payloadEnvelopeCbor",
+  ] as const)
     if (
       typeof value[key] !== "string" ||
       !/^(?:[0-9a-f]{2})+$/u.test(value[key])
@@ -44,6 +49,9 @@ export const admitNativeScriptDecodingWorkflowArtifact = async (
       "hex",
     ),
     expectedHeaderHash: value.headerHash as string,
+    committedHeader: SDK.decodeHeaderCbor(
+      Buffer.from(value.headerCbor as string, "hex"),
+    ),
   });
   // The witness opens the root the authenticated header commits, never one
   // the artifact names.
@@ -146,6 +154,7 @@ export const prepareNativeScriptDecodingWorkflowArtifact = async ({
   return normalizeWorkflowJson({
     schemaVersion: NATIVE_SCRIPT_DECODING_ARTIFACT,
     headerHash: evidence.headerHash,
+    headerCbor: SDK.encodeHeaderCbor(evidence.header).toString("hex"),
     detectionId: finding.detectionId,
     coordinate: finding.prepared.coordinate,
     payloadEnvelopeCbor:

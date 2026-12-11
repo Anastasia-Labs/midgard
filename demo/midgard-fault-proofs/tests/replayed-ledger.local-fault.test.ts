@@ -7,6 +7,7 @@
  * is injected at the pinned UPLC evaluator.
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 import {
   afterAll,
@@ -28,8 +29,8 @@ import {
   type ReplayedLedgerRefusal,
   type ReplayedLedgerSource,
 } from "../src/replayed-ledger.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
+import { fixturePayload } from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 
 /** The injected evaluator failure, and how often the evaluator ran. */
@@ -75,9 +76,7 @@ afterEach(() => {
  * serving the block. */
 const scene = async (scenario: "passing" | "failing") => {
   const fixture = await plutusExecutionBlockFixture(scenario);
-  const { payload } = await reconstructDaPayload({
-    payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-  });
+  const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
   const header = payload.block_body.header;
   const headerHash = payload.block_body.header_hash;
   const refusals: ReplayedLedgerRefusal[] = [];
@@ -89,7 +88,10 @@ const scene = async (scenario: "passing" | "failing") => {
   });
   const source: ReplayedLedgerSource = {
     headerAt: async (hash) => (hash === headerHash ? header : undefined),
-    payloadAt: async (hash) => (hash === headerHash ? payload : undefined),
+    payloadAt: async (hash) =>
+      hash === headerHash
+        ? await SDKDa.decodeDaBlockView(fixture.payloadEnvelopeCbor)
+        : undefined,
     materialFor: async () => ({
       blockTimeMs: Number(header.endTime),
       replayUserEvent: () => Effect.die("the block has no user event"),

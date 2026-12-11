@@ -3,7 +3,6 @@ export type TransitionTraceChallengerErrorCode =
   | "authenticatedCommittedFieldDefect"
   | "malformedPayload"
   | "nonCanonicalPayload"
-  | "wrongPayloadVersion"
   | "invalidPayloadEntries"
   | "headerMismatch"
   | "rootMismatch"

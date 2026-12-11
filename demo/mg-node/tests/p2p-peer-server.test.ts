@@ -26,7 +26,6 @@ import {
   queuedFrom,
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
 import { startMgNodeRuntime } from "../src/runtime.js";
@@ -96,7 +95,7 @@ describe("mg-node libp2p peer server (#1004)", () => {
       expect((await runtime.sync()).status).toBe("synced");
       await peerClient.start();
 
-      const expectedPayloadBytes = SDKDa.encodeDaPayload(b1.payload);
+      const expectedPayloadBytes = b1.payloadEnvelopeCbor;
       const expectedPayloadSha256 = computeDaSha256Hash(expectedPayloadBytes);
       const peer = {
         identity: "local-mg-node",

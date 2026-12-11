@@ -15,7 +15,7 @@ import {
 } from "../../src/ledger-store/index.js";
 import type { RetainedDaPayloadSource } from "../../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
-import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
+import { reconstructFixture } from "./fixture-header.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 
 type FixtureLedgerEntry =
@@ -102,7 +102,7 @@ export const fixtureLedgerAt =
       headerHash,
       sources,
     });
-    const block = await reconstructDaPayload({
+    const block = await reconstructFixture({
       payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
       expectedHeaderHash: headerHash,
     });

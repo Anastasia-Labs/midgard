@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
-import { retainedDaPayloadHeaderVerifier } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import { retainedDaBlockViewVerifier } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
   createWatcherRetainedDaRuntime,
   parseWatcherProcessConfig,
@@ -60,8 +60,8 @@ export const readStackJourneyWatcherConfig = async (
   ).watcherConfig;
 
 /**
- * The payload public DA serves for a header, checked to commit to that
- * header, from the first configured peer that serves it.
+ * The payload public DA serves for a header, checked to decode into a block
+ * view, from the first configured peer that serves it.
  */
 export const fetchJourneyPublicDaPayload = async (input: {
   watcherConfig: WatcherConfig;
@@ -77,7 +77,7 @@ export const fetchJourneyPublicDaPayload = async (input: {
   try {
     if (runtime.sources.length === 0)
       throw new Error("Public DA has no configured peer");
-    const verifyPayload = retainedDaPayloadHeaderVerifier(input.headerHash);
+    const verifyPayload = retainedDaBlockViewVerifier;
     const answer = await fetchUntilServed(async () => {
       const failures: unknown[] = [];
       for (const source of runtime.sources) {

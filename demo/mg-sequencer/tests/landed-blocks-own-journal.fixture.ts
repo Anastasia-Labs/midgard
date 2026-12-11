@@ -14,7 +14,7 @@ import {
   type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxWitnessSetCanonical,
 } from "@al-ft/midgard-core/codec";
-import { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
+import { encodeTransactionRootValue } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { computeMidgardTxIdFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { Data as LucidData } from "@lucid-evolution/lucid";

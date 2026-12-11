@@ -68,6 +68,7 @@ export * from "../scheduler.js";
 export * from "../scheduler-refresh.js";
 export * from "../script-decode.js";
 export * from "../state-queue-contracts.js";
+export * from "../transaction-root-value.js";
 export * from "../transition-trace.js";
 export * from "../tx-context-redeemer.js";
 export * from "../validity-range.js";

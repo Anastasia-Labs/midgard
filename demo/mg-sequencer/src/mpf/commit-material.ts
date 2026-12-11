@@ -11,10 +11,8 @@
  * (`MempoolTxDeltasDB.clearMaterial`).
  */
 import type { MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
-import {
-  encodeTransitionEventKeyCbor,
-  encodeValidatedTransactionRootValue,
-} from "@al-ft/midgard-fault-proofs/block-replay";
+import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
+import { encodeValidatedTransactionRootValue } from "@al-ft/midgard-sdk/core";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
 import * as Ledger from "../database/utils/ledger.js";

@@ -2,8 +2,6 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -21,112 +19,25 @@ import {
   type DecodedRootEntry,
   type DecodedTransactionEntry,
   entryBuffer,
-  normalizeHeaderHash,
-  validateDeclaredCounts,
   validatePayloadEntryArray,
 } from "./reconstruct.transition-trace-reconstruction.js";
 
-export type UnwrappedDaPayload = {
-  readonly payloadCbor: Buffer;
-  readonly payload: SDKDa.DaPayload;
-};
-
-const unwrappedDaPayloadCache = new WeakMap<
-  Uint8Array,
-  Promise<UnwrappedDaPayload>
->();
-
-/**
- * Unwraps a `DaPayloadEnvelopeV1` and decodes its canonical `DaPayloadV1`
- * once per buffer reference, sharing the result between header verification
- * and full reconstruction.
- */
-export const unwrapAndDecodeDaPayload = (
-  payloadEnvelopeCbor: Uint8Array,
-): Promise<UnwrappedDaPayload> => {
-  const cached = unwrappedDaPayloadCache.get(payloadEnvelopeCbor);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const pending = (async (): Promise<UnwrappedDaPayload> => {
-    const { innerBytes } = await unwrapDaPayload(payloadEnvelopeCbor, {
-      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    });
-    const payloadCbor = Buffer.isBuffer(innerBytes)
-      ? innerBytes
-      : Buffer.from(innerBytes);
-    const payload = SDKDa.decodeDaPayload(payloadCbor);
-    return { payloadCbor, payload };
-  })().catch((cause) => {
-    unwrappedDaPayloadCache.delete(payloadEnvelopeCbor);
-    throw cause;
-  });
-  unwrappedDaPayloadCache.set(payloadEnvelopeCbor, pending);
-  return pending;
-};
-
-export const validateDecodedPayloadStrict = (
-  payload: SDKDa.DaPayload,
-): SDKDa.DaPayload => {
-  if (payload.version !== SDKDa.DA_PAYLOAD_VERSION) {
-    throw transitionTraceError(
-      "wrongPayloadVersion",
-      `Expected DA payload version ${SDKDa.DA_PAYLOAD_VERSION.toString()}, got ${payload.version.toString()}.`,
-    );
-  }
-  normalizeHeaderHash(payload.block_body.header_hash, "payload header_hash");
-  validatePayloadEntryArray("withdrawals", payload.block_body.withdrawals);
-  validatePayloadEntryArray(
-    "forced_transactions",
-    payload.block_body.forced_transactions,
-  );
-  validatePayloadEntryArray("transactions", payload.block_body.transactions);
-  validatePayloadEntryArray("deposits", payload.block_body.deposits);
-  validatePayloadEntryArray(
-    "transition_trace",
-    payload.block_body.transition_trace,
-  );
-  validatePayloadEntryArray("event_to_step", payload.block_body.event_to_step);
+/** Every list of the view has well-formed hex entries, sorted by unique key. */
+export const validateViewEntries = (view: SDKDa.DaBlockView): void => {
+  validatePayloadEntryArray("withdrawals", view.withdrawals);
+  validatePayloadEntryArray("forced_transactions", view.forced_transactions);
+  validatePayloadEntryArray("transactions", view.transactions);
+  validatePayloadEntryArray("deposits", view.deposits);
+  validatePayloadEntryArray("transition_trace", view.transition_trace);
+  validatePayloadEntryArray("event_to_step", view.event_to_step);
   validatePayloadEntryArray(
     "transaction_preimages",
-    payload.block_body.transaction_preimages,
+    view.transaction_preimages,
   );
   validatePayloadEntryArray(
     "forced_transaction_preimages",
-    payload.block_body.forced_transaction_preimages,
+    view.forced_transaction_preimages,
   );
-  validatePayloadEntryArray(
-    "validation_traces",
-    payload.block_body.validation_traces,
-  );
-  validateDeclaredCounts(payload);
-  return payload;
-};
-
-export const decodePayloadStrict = (
-  payloadCbor: Uint8Array,
-): SDKDa.DaPayload => {
-  const buffer = Buffer.isBuffer(payloadCbor)
-    ? payloadCbor
-    : Buffer.from(payloadCbor);
-  let payload: SDKDa.DaPayload;
-  try {
-    payload = SDKDa.decodeDaPayload(buffer);
-  } catch (cause) {
-    if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
-      throw transitionTraceError(
-        "nonCanonicalPayload",
-        "DA payload CBOR is not canonical for DaPayloadV1.",
-        cause,
-      );
-    }
-    throw transitionTraceError(
-      "malformedPayload",
-      "Failed to decode DaPayloadV1 canonical CBOR.",
-      cause,
-    );
-  }
-  return validateDecodedPayloadStrict(payload);
 };
 
 /** The trace's keys must be exactly 0..n-1 for its n members. */

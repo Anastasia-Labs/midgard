@@ -56,13 +56,11 @@ export class MutableTestChainSource {
       epoch: () => this.currentEpoch,
       readCanonicalState: async () => this.canonical,
       headerAt: async (hash) => this.blocks.get(hash)?.header,
-      payloadAt: async (hash) => this.blocks.get(hash)?.payload,
-      materialFor: async (payload) => {
-        const block = this.blocks.get(payload.block_body.header_hash);
+      payloadAt: async (hash) => this.blocks.get(hash)?.payloadEnvelopeCbor,
+      materialFor: async ({ headerHash }) => {
+        const block = this.blocks.get(headerHash);
         if (block === undefined) {
-          throw new Error(
-            `missing material for ${payload.block_body.header_hash}`,
-          );
+          throw new Error(`missing material for ${headerHash}`);
         }
         return block.material;
       },

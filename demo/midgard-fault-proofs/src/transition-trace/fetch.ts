@@ -24,6 +24,6 @@ export {
 } from "./fetch.retained-da-payload-unavailable.js";
 export {
   rememberingRetainedDaPayloadVerifier,
+  retainedDaBlockViewVerifier,
   retainedDaPayloadCommitmentVerifier,
-  retainedDaPayloadHeaderVerifier,
-} from "./fetch.verify-retained-da-payload-header.js";
+} from "./fetch.verify-retained-da-payload.js";

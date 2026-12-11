@@ -17,6 +17,7 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
+import { fixturePayload } from "./fixture-header.js";
 import {
   buildMintAuthorizationSubject,
   directionBNativeScript,
@@ -132,10 +133,13 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
+  const currentPayload = await fixturePayload(
+    current.reconstruction.payloadEnvelopeCbor,
+  );
   const payload = {
-    ...current.reconstruction.payload,
+    ...currentPayload,
     block_body: {
-      ...current.reconstruction.payload.block_body,
+      ...currentPayload.block_body,
       header,
       header_hash: headerHash,
     },

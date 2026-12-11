@@ -183,6 +183,7 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
       l1SlotConfig: port.l1SlotConfig,
       cache: port.cache,
       ledgers: port.ledgers,
+      stateQueuePolicyId: port.stateQueuePolicyId,
       materialWorker: port.materialWorker,
     });
     const casePolicyId = port.dispute.case.policyId;

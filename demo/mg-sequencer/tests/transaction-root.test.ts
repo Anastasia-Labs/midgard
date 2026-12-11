@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { encodeTransactionRootValue as encodeProductionTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
+import { encodeTransactionRootValue as encodeProductionTransactionRootValue } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";

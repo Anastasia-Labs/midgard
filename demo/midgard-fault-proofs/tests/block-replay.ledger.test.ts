@@ -69,8 +69,8 @@ const replay = async (events: readonly FixtureEvent[], reads?: string[]) => {
   const forcedCodes: string[] = [];
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
-      header: block.payload.block_body.header,
-      payload: block.payload,
+      header: block.header,
+      view: block.view,
       parent:
         reads === undefined
           ? parentLedger
@@ -244,8 +244,8 @@ const replayDeposit = async (
   ]);
   return await Effect.runPromiseExit(
     replayBlockEvents({
-      header: block.payload.block_body.header,
-      payload: block.payload,
+      header: block.header,
+      view: block.view,
       parent: wrap(await admitted(parent, PARENT_ROOT)),
       ...FIXTURE_REPLAY_SETTINGS,
       ...block.material,

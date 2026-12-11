@@ -2,16 +2,11 @@ import {
   decodeMidgardNativeTxProofFieldLengths,
   deriveMidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-} from "@al-ft/midgard-core/da-transport";
+import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 
 import { isCommittedInvalidNormalLeaf } from "../evidence/committed-normal-leaf-validity.js";
 import type { RoutedFieldPreimageLengthEvidence } from "./evidence.js";
@@ -52,45 +47,22 @@ export const exactFieldPreimageLengthRawFinding = async ({
   readonly payloadEnvelopeCbor: Uint8Array;
   readonly orderOf?: (transactionIndex: number) => number;
 }): Promise<RoutedFieldPreimageLengthEvidence> => {
-  const payloadCbor = Buffer.from(
-    (
-      await unwrapDaPayload(payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      })
-    ).innerBytes,
-  );
-  const payload = SDKDa.decodeDaPayload(payloadCbor);
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor)) {
-    throw new Error("fieldPreimageLengthMismatch DA payload is not canonical");
-  }
-  const body = payload.block_body;
-  const embeddedHash = await Effect.runPromise(
-    SDK.hashBlockHeader(body.header),
-  );
-  if (
-    embeddedHash !== body.header_hash ||
-    embeddedHash !== observation.headerHash ||
-    Data.to(body.header as never, SDK.Header as never) !==
-      Data.to(observation.header as never, SDK.Header as never)
-  ) {
-    throw new Error(
-      "fieldPreimageLengthMismatch retained DA changed the authenticated L1 header",
-    );
-  }
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+  const payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
 
   let forcedFailure: unknown;
   try {
     const forced = await forcedFieldPreimageLengthRawFinding({
       headerHash: observation.headerHash,
       header: observation.header,
-      body,
+      view,
     });
     if (forced !== undefined)
       return Object.freeze({
         ...forced,
         payloadEnvelopeSha256:
           computeDaSha256Hash(payloadEnvelopeCbor).toString("hex"),
-        payloadSha256: computeDaSha256Hash(payloadCbor).toString("hex"),
+        payloadSha256,
       });
   } catch (cause) {
     forcedFailure = cause;
@@ -98,7 +70,7 @@ export const exactFieldPreimageLengthRawFinding = async ({
 
   try {
     const preimages = new Map<string, Buffer>();
-    for (const [index, [key, value]] of body.transaction_preimages.entries()) {
+    for (const [index, [key, value]] of view.transaction_preimages.entries()) {
       if (!/^[0-9a-f]{64}$/u.test(key) || preimages.has(key)) {
         throw new Error(
           `fieldPreimageLengthMismatch transaction_preimages[${index.toString()}] has a duplicate or non-canonical key`,
@@ -113,7 +85,7 @@ export const exactFieldPreimageLengthRawFinding = async ({
       readonly fieldIndex: number;
       readonly canonicalTransactionCbor: Buffer;
     }[] = [];
-    for (const [index, [key, valueCbor]] of body.transactions.entries()) {
+    for (const [index, [key, valueCbor]] of view.transactions.entries()) {
       const source = canonicalData<SDK.L2TransactionSource>(
         valueCbor,
         SDK.L2TransactionSourceSchema,
@@ -158,7 +130,7 @@ export const exactFieldPreimageLengthRawFinding = async ({
         }
       }
     }
-    if (preimages.size !== body.transactions.length) {
+    if (preimages.size !== view.transactions.length) {
       throw new Error(
         "fieldPreimageLengthMismatch transaction_preimages contains an uncommitted preimage",
       );
@@ -177,7 +149,7 @@ export const exactFieldPreimageLengthRawFinding = async ({
       headerHash: observation.headerHash,
       committedTransactionsRoot: observation.header.transactionsRoot,
       l2TransactionCount: observation.header.l2TransactionCount,
-      entries: body.transactions,
+      entries: view.transactions,
       transactionId: finding.transactionId,
       canonicalTransactionCbor: finding.canonicalTransactionCbor,
       fieldIndex: finding.fieldIndex,
@@ -191,7 +163,7 @@ export const exactFieldPreimageLengthRawFinding = async ({
       position: finding.position,
       payloadEnvelopeSha256:
         computeDaSha256Hash(payloadEnvelopeCbor).toString("hex"),
-      payloadSha256: computeDaSha256Hash(payloadCbor).toString("hex"),
+      payloadSha256,
       fieldMaterial: Object.freeze({
         nativeTxCompactCbor: material.proofSource.compactCbor.toString("hex"),
         witnessSetCompactCbor:

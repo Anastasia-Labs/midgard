@@ -52,13 +52,7 @@ export const operatorConfig = (seed: string) => ({
   L1_REFERENCE_SCRIPT_SEED_PHRASE: "",
 });
 
-/**
- * Retains `block`'s payload as the node does. The fixture's body carries
- * no validation traces, while a retained row of a block with transactions
- * must count one per transaction under a non-empty root; the row takes
- * those from the header's counts and a stand-in root (the defense reads
- * only the payload).
- */
+/** Retains `block`'s payload as the node does. */
 export const retain = (block: Block) => {
   const { header, headerHash } = block.evidence;
   return DaPayloadsDB.upsertAvailable(
@@ -67,11 +61,6 @@ export const retain = (block: Block) => {
       header,
       header.endTime,
       Buffer.from(block.payloadEnvelopeCbor),
-      { validationTracesRoot: "5a".repeat(32) },
-      {
-        validationTraceCount:
-          header.forcedTransactionCount + header.l2TransactionCount,
-      },
     ),
   );
 };

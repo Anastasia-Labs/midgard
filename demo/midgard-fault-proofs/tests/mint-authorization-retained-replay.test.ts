@@ -1,6 +1,9 @@
 import { encodeMidgardVersionedScript } from "@al-ft/midgard-core";
 import { encodeMidgardMintPolicyItem } from "@al-ft/midgard-core/codec";
-import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
+import {
+  EMPTY_MERKLE_TREE_ROOT,
+  encodeHeaderCbor,
+} from "@al-ft/midgard-sdk/core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { describe, expect, it } from "vitest";
 
@@ -66,6 +69,9 @@ describe("mint authorization retained evidence", () => {
       const artifact = {
         schemaVersion: MINT_AUTHORIZATION_ARTIFACT,
         headerHash: block.reconstruction.headerHash,
+        headerCbor: encodeHeaderCbor(block.reconstruction.header).toString(
+          "hex",
+        ),
         detectionId: mintAuthorizationDetectionId(findings[0]!.coordinate),
         coordinate: findings[0]!.coordinate,
         payloadEnvelopeCbor:

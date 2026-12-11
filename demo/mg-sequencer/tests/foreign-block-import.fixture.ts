@@ -149,11 +149,15 @@ export const fixture = async (
 };
 
 export const rebind = async (payload: SDKDa.DaPayload) => {
-  const roots = await Effect.runPromise(computeDaPayloadRoots(payload));
+  const roots = await Effect.runPromise(
+    computeDaPayloadRoots(
+      payload.block_body,
+      payload.block_body.header.utxosRoot,
+    ),
+  );
   const header = {
     ...payload.block_body.header,
     ...roots,
-    utxosRoot: payload.block_body.header.utxosRoot,
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -175,7 +179,13 @@ export const withBuiltValidationTracePair = async (payload: SDKDa.DaPayload) =>
   withHeader(payload, {
     ...payload.block_body.header,
     validationTracesRoot: (
-      await Effect.runPromise(computeDaPayloadRoots(payload))
+      await Effect.runPromise(
+        computeDaPayloadRoots(
+          payload.block_body,
+          payload.block_body.header.utxosRoot,
+          payload.block_body.validation_traces,
+        ),
+      )
     ).validationTracesRoot,
     validationTraceCount: payload.block_body.counts.validationTraceCount,
   });
@@ -191,7 +201,7 @@ const imported = (
         headerHash: payload.block_body.header_hash,
         parentHeaderHash: payload.block_body.header.prevHeaderHash,
         parent,
-        payload,
+        view: payload.block_body,
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,

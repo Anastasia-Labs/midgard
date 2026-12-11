@@ -100,8 +100,8 @@ const followerOver = (
     state: SDK.makeGenesisConfirmedState(1000n),
     current: () => true,
   }),
-  materialFor: async (payload) => ({
-    blockTimeMs: Number(payload.block_body.header.endTime),
+  materialFor: async ({ header }) => ({
+    blockTimeMs: Number(header.endTime),
     replayUserEvent: () => Effect.die("the block has no user event"),
     verifyForcedSource: () => Effect.die("the block has no forced order"),
   }),
@@ -300,13 +300,13 @@ describe(
         follower: {
           ...base,
           epoch: () => epoch,
-          materialFor: async (payload) => {
+          materialFor: async (block) => {
             materialReads += 1;
             if (epoch !== 0)
               throw new FraudProofL1UnavailableError(
                 "admission belongs to the prior generation",
               );
-            return base.materialFor(payload);
+            return base.materialFor(block);
           },
         },
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
@@ -343,9 +343,9 @@ describe(
         follower: {
           ...base,
           epoch: () => epoch,
-          materialFor: async (payload) => {
+          materialFor: async (block) => {
             epoch += 1;
-            return base.materialFor(payload);
+            return base.materialFor(block);
           },
         },
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,

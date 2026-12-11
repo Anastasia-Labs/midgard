@@ -32,13 +32,7 @@ const pinnedPair: ValidationTracePair = {
 
 const recommit = async (
   block: Block,
-  {
-    fields,
-    body = {},
-  }: {
-    readonly fields?: Partial<SDK.Header>;
-    readonly body?: Partial<SDKDa.DaPayload["block_body"]>;
-  },
+  { fields }: { readonly fields: Partial<SDK.Header> },
 ): Promise<Block> => {
   const header: SDK.Header = { ...block.header, ...fields };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
@@ -46,7 +40,6 @@ const recommit = async (
     ...block.payload,
     block_body: {
       ...block.payload.block_body,
-      ...body,
       header_hash: headerHash,
       header,
     },
@@ -93,7 +86,7 @@ const builtPair = async (block: Block): Promise<ValidationTracePair> => {
 };
 
 describe("validation-trace pair pinned to the empty tree", () => {
-  it("accepts an honest pinned block and keeps its members as body data", async () => {
+  it("accepts an honest pinned block whose body carries members", async () => {
     const block = await retainedBlock();
     expect(block.header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
     expect(block.header.validationTraceCount).toBe(0n);
@@ -108,9 +101,6 @@ describe("validation-trace pair pinned to the empty tree", () => {
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
     expect(reconstruction.counts.validationTraceCount).toBe(0n);
-    expect(
-      BigInt(reconstruction.payload.block_body.validation_traces.length),
-    ).toBe(block.payload.block_body.counts.validationTraceCount);
     expect(await detectTransitionTraceFaults(reconstruction)).toEqual([]);
   });
 
@@ -146,52 +136,6 @@ describe("validation-trace pair pinned to the empty tree", () => {
       await reconstruct(block),
     );
     expect(detections.map(({ kind }) => kind)).toContain("countFault");
-  });
-
-  it.each([
-    ["declares one member more than it carries", "overCount"],
-    ["carries one member fewer than it declares", "dropMember"],
-  ] as const)("refuses a body that %s", async (_label, tamper) => {
-    const honest = await retainedBlock();
-    const body = honest.payload.block_body;
-    const block = await recommit(honest, {
-      body:
-        tamper === "overCount"
-          ? {
-              counts: {
-                ...body.counts,
-                validationTraceCount: body.counts.validationTraceCount + 1n,
-              },
-            }
-          : { validation_traces: body.validation_traces.slice(1) },
-    });
-    await expect(reconstruct(block)).rejects.toMatchObject({
-      code: "countMismatch",
-    });
-  });
-
-  // Reconstruction checks the declared count against the traces the body
-  // carries, and nothing more: here it declares one, for its L2 transaction,
-  // and carries two. That the count covers forced plus L2 transactions is
-  // not checked here: the DA committee refuses such a payload
-  // (da-committee-node/src/da/payload.da-payload-validation-error.ts).
-  it("refuses a body that declares fewer traces than it carries", async () => {
-    const honest = await retainedBlock();
-    const body = honest.payload.block_body;
-    expect(body.counts.forcedTransactionCount).toBe(1n);
-    expect(body.counts.l2TransactionCount).toBe(1n);
-    expect(body.validation_traces).toHaveLength(2);
-    const block = await recommit(honest, {
-      body: {
-        counts: {
-          ...body.counts,
-          validationTraceCount: body.counts.l2TransactionCount,
-        },
-      },
-    });
-    await expect(reconstruct(block)).rejects.toMatchObject({
-      code: "countMismatch",
-    });
   });
 
   it("replays an honest pinned block with a transaction to no fault", async () => {

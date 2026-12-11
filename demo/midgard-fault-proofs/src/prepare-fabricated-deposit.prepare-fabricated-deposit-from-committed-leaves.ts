@@ -1,15 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-} from "@al-ft/midgard-core/da-transport";
+import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Effect } from "effect";
 
 import { stringifyJson } from "./json-file.js";
 import {
@@ -199,9 +194,9 @@ export type FabricatedDepositBlockEvidence = {
 
 /**
  * Extracts the committed `deposits` leaves from public retained-DA bytes without
- * requiring the block to be well-formed. Only the payload envelope, canonical
- * `DaPayload` framing and the embedded-header identity are enforced here; leaf
- * authenticity is what the family adjudicates.
+ * requiring the block to be well-formed. Only the payload envelope and
+ * canonical `DaPayload` framing are enforced here; leaf authenticity is what
+ * the family adjudicates.
  */
 export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
   observation,
@@ -229,53 +224,17 @@ export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
     );
   }
 
-  let payloadCbor: Buffer;
+  let view: SDKDa.DaBlockView;
+  let payloadSha256: string;
   try {
-    payloadCbor = Buffer.from(
-      (
-        await unwrapDaPayload(payloadEnvelopeCbor, {
-          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        })
-      ).innerBytes,
-    );
+    view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+    payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
   } catch (cause) {
     throw new FabricatedDepositRejection(
-      "malformed_da_payload",
-      `failed to decode the mandatory DaPayloadEnvelopeV1: ${String(cause)}`,
-    );
-  }
-  let payload: SDKDa.DaPayload;
-  try {
-    payload = SDKDa.decodeDaPayload(payloadCbor);
-  } catch (cause) {
-    throw new FabricatedDepositRejection(
-      "malformed_da_payload",
-      `failed to decode DaPayloadV1 canonical CBOR: ${String(cause)}`,
-    );
-  }
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor)) {
-    throw new FabricatedDepositRejection(
-      "non_canonical_da_payload",
-      "DA payload CBOR is not canonical for DaPayloadV1",
-    );
-  }
-  if (payload.version !== SDKDa.DA_PAYLOAD_VERSION) {
-    throw new FabricatedDepositRejection(
-      "wrong_da_payload_version",
-      `expected=${SDKDa.DA_PAYLOAD_VERSION.toString()} actual=${payload.version.toString()}`,
-    );
-  }
-  const body = payload.block_body;
-  const embeddedHeaderHash = await Effect.runPromise(
-    SDK.hashBlockHeader(body.header),
-  );
-  if (
-    embeddedHeaderHash !== body.header_hash.toLowerCase() ||
-    embeddedHeaderHash !== admittedObservation.headerHash
-  ) {
-    throw new FabricatedDepositRejection(
-      "header_hash_mismatch",
-      `embedded=${embeddedHeaderHash} payload=${body.header_hash.toLowerCase()} observed=${admittedObservation.headerHash}`,
+      cause instanceof SDKDa.DaPayloadNonCanonicalError
+        ? "non_canonical_da_payload"
+        : "malformed_da_payload",
+      `failed to decode the DA payload: ${String(cause)}`,
     );
   }
 
@@ -289,12 +248,12 @@ export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
     payloadEnvelopeSha256: computeDaSha256Hash(
       Buffer.from(payloadEnvelopeCbor),
     ).toString("hex"),
-    payloadSha256: computeDaSha256Hash(payloadCbor).toString("hex"),
+    payloadSha256,
     committedDepositsRoot: admittedObservation.header.depositsRoot,
     depositCount: admittedObservation.header.depositCount,
     headerStartTime: admittedObservation.header.startTime,
     headerEndTime: admittedObservation.header.endTime,
-    entries: body.deposits.map(
+    entries: view.deposits.map(
       ([keyHex, valueHex]) => [keyHex, valueHex] as const,
     ),
   };

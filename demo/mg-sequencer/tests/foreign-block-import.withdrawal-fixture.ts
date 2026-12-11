@@ -158,8 +158,10 @@ export const withdrawalFixture = async (
       ],
     },
   };
-  const roots = await Effect.runPromise(computeDaPayloadRoots(payload));
-  payload.block_body.header = { ...header, ...roots, utxosRoot: empty };
+  const roots = await Effect.runPromise(
+    computeDaPayloadRoots(payload.block_body, empty),
+  );
+  payload.block_body.header = { ...header, ...roots };
   payload.block_body.header_hash = await Effect.runPromise(
     SDK.hashBlockHeader(payload.block_body.header),
   );
@@ -196,7 +198,7 @@ export const withdrawalFixture = async (
             headerHash: payload.block_body.header_hash,
             parentHeaderHash: header.prevHeaderHash,
             parent,
-            payload,
+            view: payload.block_body,
             expectedNetworkId: 0n,
             minFeeA: 0n,
             minFeeB: 0n,

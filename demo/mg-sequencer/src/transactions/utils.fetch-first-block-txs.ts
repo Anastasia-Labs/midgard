@@ -1,6 +1,6 @@
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
-import { decodeStoredPayload } from "../da/stored-payload.js";
 import * as DaPayloadsDB from "../database/daPayloads.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Database } from "../services/index.js";
@@ -22,12 +22,11 @@ export const fetchFirstBlockTxs = (
     if (Option.isNone(stored)) {
       return { txs: [], txHashes: [] };
     }
-    const payload = yield* Effect.tryPromise({
+    const view = yield* Effect.tryPromise({
       try: () =>
-        decodeStoredPayload({
-          payloadCbor: stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-          schemaVersion: stored.value[DaPayloadsDB.Columns.VERSION],
-        }),
+        SDKDa.decodeDaBlockView(
+          stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
+        ),
       catch: (cause) =>
         new DatabaseError({
           table: DaPayloadsDB.tableName,
@@ -35,14 +34,12 @@ export const fetchFirstBlockTxs = (
           cause,
         }),
     });
-    const txHashes = payload.block_body.transactions.map(([key]) =>
-      Buffer.from(key, "hex"),
-    );
+    const txHashes = view.transactions.map(([key]) => Buffer.from(key, "hex"));
     if (txHashes.length === 0) {
       return { txs: [], txHashes };
     }
     const preimageById = new Map<string, Buffer>();
-    for (const [key, value] of payload.block_body.transaction_preimages) {
+    for (const [key, value] of view.transaction_preimages) {
       preimageById.set(key.toLowerCase(), Buffer.from(value, "hex"));
     }
     const txs: BlockTxPayload[] = [];

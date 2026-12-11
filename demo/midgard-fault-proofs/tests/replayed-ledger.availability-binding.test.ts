@@ -36,8 +36,8 @@ import {
 } from "../src/retained-payload-replay-source.js";
 import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { RetainedDaPayloadUnavailableError } from "../src/transition-trace/fetch.retained-da-payload-unavailable.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
+import { fixturePayload } from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 
 const AUTHORITY: SDKDa.DaPayloadAvailabilityAuthority = {
@@ -59,9 +59,7 @@ const envelope = (payload: SDKDa.DaPayload) =>
  */
 const blocks = async () => {
   const fixture = await plutusExecutionBlockFixture("passing");
-  const { payload } = await reconstructDaPayload({
-    payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-  });
+  const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
   const honest = payload.block_body;
   /** The block's header over a body with `alter` applied. */
   const tampered = (alter: Partial<SDKDa.DaPayload["block_body"]>) =>
@@ -187,8 +185,8 @@ const setup = async (
     return ledger.ledgerAt({
       headerAt: async (hash) => headers.get(hash),
       payloadAt: retained.payloadAt,
-      materialFor: async (payload) => ({
-        blockTimeMs: Number(payload.block_body.header.endTime),
+      materialFor: async ({ header }) => ({
+        blockTimeMs: Number(header.endTime),
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
@@ -347,8 +345,8 @@ describe("a retained payload against its node's availability commitment", () => 
         headerAt: async (hash) =>
           hash === b.headerHash ? b.header : undefined,
         payloadAt: retained.payloadAt,
-        materialFor: async (payload) => ({
-          blockTimeMs: Number(payload.block_body.header.endTime),
+        materialFor: async ({ header }) => ({
+          blockTimeMs: Number(header.endTime),
           replayUserEvent: () => Effect.die("the block has no user event"),
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         }),

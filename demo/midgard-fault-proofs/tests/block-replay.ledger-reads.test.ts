@@ -81,8 +81,8 @@ const replayOver = async (
   const forcedCodes: string[] = [];
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
-      header: block.payload.block_body.header,
-      payload: block.payload,
+      header: block.header,
+      view: block.view,
       parent: recordingLedger(await ledgerOf(parent), reads),
       ...FIXTURE_REPLAY_SETTINGS,
       replayUserEvent,
@@ -138,7 +138,7 @@ describe("a user event reading the parent ledger", () => {
     );
     expect(blockFaultOf(exit)).toBeUndefined();
     if (Exit.isFailure(exit)) return;
-    expect(exit.value.root).toBe(block.payload.block_body.header.utxosRoot);
+    expect(exit.value.root).toBe(block.header.utxosRoot);
     expect(seen).toEqual([
       [hex(p(0)), fixtureOutput().toString("hex")],
       [hex(deposited), undefined],

@@ -32,7 +32,6 @@ import {
   plutusExecutionBlockFixture,
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import { buildPortableValidationTraceDefenseMaterial } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -66,9 +65,9 @@ const servedBuild = async (
   try {
     return await buildPortableDefenseOutcome({
       payloadEnvelopeCbor: block.payloadEnvelopeCbor,
-      schemaVersion: Number(SDKDa.DA_PAYLOAD_VERSION),
       point: { slot: 1, hash: "00".repeat(32) },
       headerHash: block.evidence.headerHash,
+      header: block.evidence.header,
       parentHeaderHash: block.evidence.header.prevHeaderHash,
       parentUtxosRoot: block.evidence.header.prevUtxosRoot,
       ledgerPort: channel.port2,

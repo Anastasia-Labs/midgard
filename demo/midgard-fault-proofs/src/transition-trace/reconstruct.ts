@@ -1,5 +1,4 @@
 export { rootMismatches } from "./reconstruct.authenticate-forced-transaction-preimages.js";
-export { decodePayloadStrict } from "./reconstruct.decode-transactions.js";
 export { reconstructDaPayload } from "./reconstruct.reconstruct-da-payload.js";
 export {
   type DecodedForcedTransactionEntry,
@@ -9,7 +8,6 @@ export {
   eventKeyFingerprint,
   eventKeyPhase,
   type PayloadCountSet,
-  payloadMemberCounts,
   type PayloadRootSet,
   type ReconstructDaPayloadOptions,
   sourceEventKey,

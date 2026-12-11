@@ -65,7 +65,7 @@ const replay = async (
   const after = await Effect.runPromise(
     replayBlockEvents({
       header: block.payload.block_body.header,
-      payload: block.payload,
+      view: block.payload.block_body,
       parent: parentLedger,
       expectedNetworkId: 0n,
       minFeeA: 0n,

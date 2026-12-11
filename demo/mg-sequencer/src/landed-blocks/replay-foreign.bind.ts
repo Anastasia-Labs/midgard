@@ -125,8 +125,6 @@ export const bindRetainedForeignPayloads = (deps: {
             node.header,
             node.block_time,
             fetched.right.payloadBytes,
-            fetched.right.roots,
-            fetched.right.counts,
           ),
         ),
       );

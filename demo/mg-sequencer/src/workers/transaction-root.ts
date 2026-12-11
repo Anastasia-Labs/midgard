@@ -8,4 +8,4 @@
 export { encodeForcedInclusionValueV1 } from "../database/forcedTransactions.encode-forced-inclusion-value-v1.js";
 export { buildAuthenticatedRootFromEncodedEntries } from "./commit-block-header/transition-roots.js";
 export { keyValuePhasProof } from "./utils/mpf/phas.key-value-phas-non-membership-proof.js";
-export { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
+export { encodeTransactionRootValue } from "@al-ft/midgard-sdk/core";

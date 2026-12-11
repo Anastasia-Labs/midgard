@@ -265,7 +265,9 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
       headerAt: async (headerHash) =>
         headerHash === payload.block_body.header_hash ? header : undefined,
       payloadAt: async (headerHash) =>
-        headerHash === payload.block_body.header_hash ? payload : undefined,
+        headerHash === payload.block_body.header_hash
+          ? payload.block_body
+          : undefined,
       materialFor: async () => {
         const material = foreignReplayMaterial(new Map(), known, new Map(), []);
         return {

@@ -19,23 +19,23 @@ import { prepareFieldPreimageLengthWorkflow } from "./workflow.js";
 export const forcedFieldPreimageLengthRawFinding = async ({
   headerHash,
   header,
-  body,
+  view,
 }: {
   readonly headerHash: string;
   readonly header: SDK.Header;
-  readonly body: SDKDa.DaPayload["block_body"];
+  readonly view: SDKDa.DaBlockView;
 }): Promise<
   | (AuthenticatedFieldPreimageLengthEvidence & { readonly position: bigint })
   | undefined
 > => {
-  const entries = body.forced_transactions;
+  const entries = view.forced_transactions;
   if (BigInt(entries.length) !== header.forcedTransactionCount)
     throw new Error(
       "fieldPreimageLengthMismatch forced cardinality differs from the L1 header",
     );
-  const preimages = new Map(body.forced_transaction_preimages);
+  const preimages = new Map(view.forced_transaction_preimages);
   if (
-    preimages.size !== body.forced_transaction_preimages.length ||
+    preimages.size !== view.forced_transaction_preimages.length ||
     preimages.size !== entries.length
   )
     throw new Error(

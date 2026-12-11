@@ -1,17 +1,17 @@
 /**
  * One block's replay for the replayed ledger (`replayed-ledger.ts`): its
- * authenticated header and payload, and the replay of that payload over its
- * parent's ledger, with every failure sorted into the block's refusal, a
- * wait for a bound copy, or a local fault.
+ * authenticated header, and the replay of its DA contents over its parent's
+ * ledger, with every failure sorted into the block's refusal, a wait for a
+ * bound copy, or a local fault.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Cause, Effect, Exit } from "effect";
 
 import { isReplayLocalFault, ReplayLocalFault } from "./block-replay.faults.js";
 import { replayBlockEvents } from "./block-replay.js";
 import type { Ledger } from "./ledger-store/index.js";
 import type {
+  ReplayedBlock,
   ReplayedLedgerRefusal,
   ReplayedLedgerSource,
 } from "./replayed-ledger.js";
@@ -39,21 +39,20 @@ export const authenticHeader = async (
 };
 
 /**
- * The ledger after replaying `payload` over `parent`, or `undefined` when
- * the replay is refused (reported through `refuse`). A local fault is
- * raised, never refused: it says nothing about the block, so the block is
- * replayed again.
+ * The ledger after replaying `block` over `parent`, or `undefined` when the
+ * replay is refused (reported through `refuse`). A local fault is raised,
+ * never refused: it says nothing about the block, so the block is replayed
+ * again.
  */
 export const replayBlock = async (input: {
-  readonly headerHash: string;
-  readonly payload: SDKDa.DaPayload;
+  readonly block: ReplayedBlock;
   readonly parent: Ledger;
   readonly source: ReplayedLedgerSource;
   readonly refuse: (refusal: ReplayedLedgerRefusal) => void;
 }): Promise<Ledger | undefined> => {
-  const { headerHash, payload, source } = input;
-  const header = payload.block_body.header;
-  const material = await source.materialFor(payload);
+  const { block, source } = input;
+  const { headerHash, header } = block;
+  const material = await source.materialFor(block);
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
       header,
@@ -63,7 +62,7 @@ export const replayBlock = async (input: {
       minFeeB: header.minFeeB,
       blockSlot: header.blockSlot,
       l1SlotConfig: source.l1SlotConfig,
-      payload,
+      view: block.view,
       ...material,
     }),
   );

@@ -2,8 +2,6 @@ import {
   deriveMidgardNativeTxFaultEvidenceMaterial,
   type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -55,16 +53,7 @@ export const observersForbiddenRawBlockEvidenceFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const payloadCbor = Buffer.from(
-    (
-      await unwrapDaPayload(payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      })
-    ).innerBytes,
-  );
-  const payload = SDKDa.decodeDaPayload(payloadCbor);
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor))
-    throw new Error("observersForbidden DA payload is not canonical");
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
   const entries = raw.entries.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),
     value: Buffer.from(value, "hex"),
@@ -75,8 +64,8 @@ export const observersForbiddenRawBlockEvidenceFromVerifiedPayload = async ({
     expectedTransactionsRoot: raw.committedTransactionsRoot,
     count: raw.l2TransactionCount,
   });
-  const preimages = new Map(payload.block_body.transaction_preimages);
-  if (preimages.size !== payload.block_body.transaction_preimages.length)
+  const preimages = new Map(view.transaction_preimages);
+  if (preimages.size !== view.transaction_preimages.length)
     throw new Error("observersForbidden transaction preimages are duplicated");
   const transactions = raw.entries.map(([key, sourceCbor], index) => {
     const fullTransactionCbor = preimages.get(key);

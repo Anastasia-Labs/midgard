@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type {
   RetainedDaLibp2pTransport,
   RetainedDaPayloadSource,
+  RetainedDaPayloadVerifier,
 } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
@@ -21,7 +22,7 @@ let other: Fixture;
 
 beforeAll(async () => {
   requested = await buildPayloadFixture({});
-  // Same shape, different header: a well-formed copy of some other block.
+  // A well-formed copy of some other block, whose hash a peer may claim.
   other = await buildPayloadFixture({ prevUtxosRoot: "aa".repeat(32) });
   expect(other.headerHash).not.toBe(requested.headerHash);
 });
@@ -53,12 +54,23 @@ const servingSource = (
   };
 };
 
-const fetchFrom = (sources: readonly RetainedDaPayloadSource[]) =>
+const fetchFrom = (
+  sources: readonly RetainedDaPayloadSource[],
+  verifyPayload?: RetainedDaPayloadVerifier,
+) =>
   fetchRetainedDaPayloadByHeaderHash({
     headerHash: requested.headerHash,
     sources,
     retries: 1,
+    ...(verifyPayload === undefined ? {} : { verifyPayload }),
   });
+
+/** Refuses the other block's copy, as a verifier bound to the requested
+ * block's availability commitment would. */
+const refusesOther: RetainedDaPayloadVerifier = async (payload) =>
+  payload.equals(other.payloadEnvelopeCbor)
+    ? { ok: false, reason: "payload does not match the attested commitment" }
+    : { ok: true };
 
 type PeerServes =
   | "not_found"
@@ -108,40 +120,39 @@ const libp2pSource = (served: Readonly<Record<string, PeerServes>>) => {
 };
 
 describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
-  it("skips a peer serving another block's payload and returns the honest copy", async () => {
-    const wrong = servingSource(
-      "public-wrong",
-      () => other.payloadEnvelopeCbor,
+  it("skips a peer serving bytes that do not decode and returns the honest copy", async () => {
+    const malformed = servingSource("public-malformed", () =>
+      Buffer.from("d87980", "hex"),
     );
     const honest = servingSource(
       "public-honest",
       () => requested.payloadEnvelopeCbor,
     );
-    const fetched = await fetchFrom([wrong, honest]);
+    const fetched = await fetchFrom([malformed, honest]);
     expect(fetched.sourceId).toBe("public-honest");
     expect(
       fetched.payloadEnvelopeCbor.equals(requested.payloadEnvelopeCbor),
     ).toBe(true);
-    // The wrong copy is a failed attempt with its reason, never retried.
-    expect(wrong.calls()).toBe(1);
+    // The bad copy is a failed attempt with its reason, never retried.
+    expect(malformed.calls()).toBe(1);
     expect(fetched.attempts).toEqual([
       expect.objectContaining({
-        sourceId: "public-wrong",
+        sourceId: "public-malformed",
         status: "failed_verification",
-        detail: expect.stringContaining("header mismatch"),
+        detail: expect.stringContaining("malformed payload"),
       }),
     ]);
   });
 
-  it("fails with a typed unavailable error naming each refusal when every copy is wrong", async () => {
-    const wrongHeader = servingSource(
+  it("fails with a typed unavailable error naming each refusal when every copy is refused", async () => {
+    const wrong = servingSource(
       "public-wrong",
       () => other.payloadEnvelopeCbor,
     );
     const malformed = servingSource("public-malformed", () =>
       Buffer.from("d87980", "hex"),
     );
-    const failure = await fetchFrom([wrongHeader, malformed]).catch(
+    const failure = await fetchFrom([wrong, malformed], refusesOther).catch(
       (error: unknown) => error,
     );
     expect(isRetainedDaPayloadUnavailableError(failure)).toBe(true);
@@ -154,10 +165,10 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
     });
     const message = (failure as Error).message;
     expect(message).toContain("public-wrong/peer");
-    expect(message).toContain("header mismatch");
+    expect(message).toContain("does not match the attested commitment");
     expect(message).toContain("public-malformed/peer");
     expect(message).toContain("malformed payload");
-    expect(wrongHeader.calls()).toBe(1);
+    expect(wrong.calls()).toBe(1);
     expect(malformed.calls()).toBe(1);
   });
 
@@ -176,12 +187,12 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
     expect(unused.calls()).toBe(0);
   });
 
-  it("moves past a wrong peer inside one libp2p source", async () => {
+  it("moves past a peer whose copy the verifier refuses inside one libp2p source", async () => {
     const { source, payloadRequests } = libp2pSource({
       "peer-wrong": { bytes: () => other.payloadEnvelopeCbor },
       "peer-honest": { bytes: () => requested.payloadEnvelopeCbor },
     });
-    const fetched = await fetchFrom([source]);
+    const fetched = await fetchFrom([source], refusesOther);
     expect(fetched.sourcePeerId).toBe("peer-honest");
     expect(
       fetched.payloadEnvelopeCbor.equals(requested.payloadEnvelopeCbor),
@@ -190,6 +201,7 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
       expect.objectContaining({
         sourcePeerId: "peer-wrong",
         status: "failed_verification",
+        detail: "payload does not match the attested commitment",
       }),
     ]);
     expect(payloadRequests()).toEqual(["peer-wrong", "peer-honest"]);

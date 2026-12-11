@@ -1,6 +1,7 @@
 /**
  * File loaders and strict parsers for `--proof-file` and `--da-payload-file`
- * used by permissionless `midgard-user claim-payout`.
+ * (with its `--committed-header` and `--header-hash`) used by permissionless
+ * `midgard-user claim-payout`.
  */
 import { readFile } from "node:fs/promises";
 
@@ -166,36 +167,66 @@ export const loadProofFile = async (path: string): Promise<ParsedProofFile> => {
   return { withdrawal, mmrProof };
 };
 
-export const loadDaPayloadFile = async (
-  path: string,
-): Promise<LoadedDaPayload> => {
-  let bytes: Buffer;
+const readInput = async (path: string, option: string): Promise<Buffer> => {
   try {
-    bytes = await readFile(path);
+    return await readFile(path);
   } catch (cause) {
     return refuse(
-      `Cannot read --da-payload-file ${path}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Cannot read ${option} ${path}: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
   }
-  let payload: SDKDa.DaPayload;
+};
+
+/**
+ * A block's withdrawals from its DA envelope, with the MMR leaf roots from
+ * its header, which must hash to `headerHash`. The claim compares the
+ * withdrawals root the file's withdrawals build with the header's when it
+ * verifies the membership proof against that leaf.
+ */
+export const loadDaPayloadFile = async ({
+  daPayloadPath,
+  committedHeaderPath,
+  headerHash,
+}: {
+  readonly daPayloadPath: string;
+  readonly committedHeaderPath: string;
+  readonly headerHash: string;
+}): Promise<LoadedDaPayload> => {
+  const [envelope, headerCbor] = await Promise.all([
+    readInput(daPayloadPath, "--da-payload-file"),
+    readInput(committedHeaderPath, "--committed-header"),
+  ]);
+  let view: SDKDa.DaBlockView;
   try {
-    payload = SDKDa.decodeDaPayload(bytes);
+    view = await SDKDa.decodeDaBlockView(envelope);
   } catch (cause) {
     return refuse(
-      `Cannot decode --da-payload-file ${path} as a Midgard DA payload: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Cannot decode --da-payload-file ${daPayloadPath} as a Midgard DA envelope: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
   }
-  const headerHash = await Effect.runPromise(
-    SDKCore.hashBlockHeader(payload.block_body.header),
+  let header: SDKCore.Header;
+  try {
+    header = SDKCore.decodeHeaderCbor(headerCbor);
+  } catch (cause) {
+    return refuse(
+      `Cannot decode --committed-header ${committedHeaderPath} as a Midgard block header: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+  }
+  const committedHash = await Effect.runPromise(
+    SDKCore.hashBlockHeader(header),
   );
-  const withdrawals = payload.block_body.withdrawals.map(
+  if (committedHash !== headerHash.trim().toLowerCase()) {
+    return refuse(
+      `--committed-header hashes to ${committedHash}, not --header-hash ${headerHash}.`,
+    );
+  }
+  const withdrawals = view.withdrawals.map(
     ([id, info]) => [id.toLowerCase(), info.toLowerCase()] as const,
   );
   return {
-    headerHash,
-    withdrawalsRoot: payload.block_body.header.withdrawalsRoot.toLowerCase(),
-    forcedTransactionsRoot:
-      payload.block_body.header.forcedTransactionsRoot.toLowerCase(),
+    headerHash: committedHash,
+    withdrawalsRoot: header.withdrawalsRoot.toLowerCase(),
+    forcedTransactionsRoot: header.forcedTransactionsRoot.toLowerCase(),
     withdrawals,
     withdrawalByEventId: new Map(withdrawals),
   };

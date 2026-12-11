@@ -270,7 +270,15 @@ export const registerClaimPayoutCommand = (
     )
     .option(
       "--da-payload-file <path>",
-      "Offline DA block payload CBOR file (computes MPF proofs locally with zero mg-node)",
+      "Offline DA block envelope file (computes MPF proofs locally with zero mg-node)",
+    )
+    .option(
+      "--committed-header <path>",
+      "With --da-payload-file: the block's header CBOR, from its state-queue node on L1",
+    )
+    .option(
+      "--header-hash <hex>",
+      "With --da-payload-file: the hash --committed-header must have",
     )
     .option(
       "--proof-file <path>",

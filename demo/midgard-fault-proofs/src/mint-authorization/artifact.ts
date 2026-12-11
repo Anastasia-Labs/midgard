@@ -1,3 +1,5 @@
+import * as SDK from "@al-ft/midgard-sdk/core";
+
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { ledgerFromWitness, recordWitness } from "../ledger-store/witness.js";
 import {
@@ -40,6 +42,7 @@ const deriveMintAuthorizationWorkflowArtifact = async (
     [
       "schemaVersion",
       "headerHash",
+      "headerCbor",
       "detectionId",
       "coordinate",
       "payloadEnvelopeCbor",
@@ -64,6 +67,16 @@ const deriveMintAuthorizationWorkflowArtifact = async (
       "hex",
     ),
     expectedHeaderHash: headerHash,
+    committedHeader: SDK.decodeHeaderCbor(
+      Buffer.from(
+        canonicalHex(
+          record.headerCbor,
+          EVEN_HEX,
+          "mint authorization header cbor",
+        ),
+        "hex",
+      ),
+    ),
   });
   // The witness opens the root the authenticated header commits, never one
   // the artifact names.
@@ -190,6 +203,7 @@ export const prepareMintAuthorizationWorkflowArtifact = async ({
   return normalizeWorkflowJson({
     schemaVersion: MINT_AUTHORIZATION_ARTIFACT,
     headerHash: evidence.headerHash,
+    headerCbor: SDK.encodeHeaderCbor(evidence.header).toString("hex"),
     detectionId: finding.detectionId,
     coordinate: finding.prepared.coordinate,
     payloadEnvelopeCbor:

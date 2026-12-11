@@ -84,6 +84,8 @@ export const surveyValidationTraceDefense = (
     cache: DefenseMaterialCache;
     /** The ledgers the node's store retains, which material is built on. */
     ledgers: DefenseLedgers;
+    /** The state queue's policy, which names a block's node token. */
+    stateQueuePolicyId: string;
     /** The worker material is built in; the node's own by default. */
     materialWorker?: DefenseMaterialWorker | undefined;
   }>,
@@ -132,6 +134,7 @@ export const surveyValidationTraceDefense = (
           // The chain through the target's parent: every row before it.
           lineage: chain.slice(0, onChain.index),
           ledgers: input.ledgers,
+          stateQueuePolicyId: input.stateQueuePolicyId,
           caseDatum: found.datum,
           point: facts.point,
           l1SlotConfig: input.l1SlotConfig,

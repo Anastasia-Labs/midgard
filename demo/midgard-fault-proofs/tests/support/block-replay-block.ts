@@ -3,8 +3,8 @@
  * whose L1 material the fixture supplies), forced and L2 transactions signed
  * by one fixed key, so every transaction id, output and root is the same on
  * every run. The committed roots are computed with the validation machine's
- * own ledger root over the whole ledger, and each transaction's committed
- * verdict and state patch come from the validation machine replaying it over
+ * own ledger root over the whole ledger, and each transaction's verdict and
+ * state patch come from the validation machine replaying it over
  * the whole ledger, as the replay did before it read only what a transaction
  * names.
  */
@@ -25,23 +25,17 @@ import {
   outRefFromTxId,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
-import {
-  placeholderValidationTraceDescriptorV1,
-  replayValidationVerdictEvent,
-  validationTransactionCommitmentV1,
-} from "@al-ft/midgard-validation/validation-machine";
+import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Cause, Effect, Exit } from "effect";
 
 import {
   encodeEventToStepValueCbor,
-  encodeTransactionRootValue,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
   isBlockReplayFault,
 } from "../../src/block-replay.js";
 import type { Ledger } from "../../src/ledger-store/index.js";
-import { forcedVerdictForRejection } from "../../src/workflow/forced-rejection-reason.js";
 
 export type LedgerEntry = Readonly<{ outRef: Buffer; output: Buffer }>;
 
@@ -138,8 +132,8 @@ const eventId = (index: number) => ({
  * A block applying `events` in order on `parent`. A withdrawal deletes its
  * out-ref and a deposit inserts its entry when their L1 material is
  * replayed; a withdrawal of an absent out-ref and a deposit over a present
- * one are carried as given (the replay refuses them). Returns the payload,
- * the root before the block and after each event, each transaction's
+ * one are carried as given (the replay refuses them). Returns the block's
+ * header and DA view, the root before the block and after each event, each transaction's
  * verdict, the ledger after the block, every out-ref an event names (its
  * inputs, reference inputs and outputs, or its user event's out-ref), and
  * the block's L1 material.
@@ -166,7 +160,6 @@ export const fixtureBlock = async (
     deposits: [] as [string, string][],
     transition_trace: [] as [string, string][],
     event_to_step: [] as [string, string][],
-    validation_traces: [] as [string, string][],
   };
   for (const [index, event] of events.entries()) {
     const id = eventId(index);
@@ -219,7 +212,7 @@ export const fixtureBlock = async (
         eventKey = { L2TransactionEventKey: { tx_id: txId.toString("hex") } };
         body.transactions.push([
           txId.toString("hex"),
-          encodeTransactionRootValue(cbor).toString("hex"),
+          SDK.encodeTransactionRootValue(cbor).toString("hex"),
         ]);
         body.transaction_preimages.push([
           txId.toString("hex"),
@@ -233,36 +226,6 @@ export const fixtureBlock = async (
         body.forced_transactions.push([idCbor, "00"]);
         body.forced_transaction_preimages.push([idCbor, cbor.toString("hex")]);
       }
-      const eventKeyCbor = Data.to(eventKey, SDK.EventKey);
-      const reason =
-        replay.rejection === undefined
-          ? null
-          : (
-              forcedVerdictForRejection(replay.rejection) as {
-                ForcedTxInvalid: { reason: unknown };
-              }
-            ).ForcedTxInvalid.reason;
-      body.validation_traces.push([
-        eventKeyCbor,
-        Data.to(
-          SDKDa.validationTraceDescriptorDataFromCore(
-            placeholderValidationTraceDescriptorV1(
-              {
-                eventKeyCbor: Buffer.from(eventKeyCbor, "hex"),
-                transactionCommitment: validationTransactionCommitmentV1({
-                  canonicalTransactionCbor: cbor,
-                  sourceKind,
-                }),
-              },
-              replay.verdict,
-              reason as Parameters<
-                typeof placeholderValidationTraceDescriptorV1
-              >[2],
-            ),
-          ),
-          SDK.ValidationTraceDescriptor,
-        ),
-      ]);
     }
     const post = await ledgerRoot(ledger);
     const preFees = runningFees;
@@ -294,17 +257,10 @@ export const fixtureBlock = async (
     utxosRoot: roots[roots.length - 1]!,
     totalFees: runningFees,
   } as SDK.Header;
-  const payload = {
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: "00".repeat(28),
-      ...body,
-      validation_trace_witnesses: [],
-    },
-  } as unknown as SDKDa.DaPayload;
+  const view: SDKDa.DaBlockView = body;
   return {
-    payload,
+    header,
+    view,
     roots,
     verdicts,
     ledger: [...ledger].map(([key, output]) => ({

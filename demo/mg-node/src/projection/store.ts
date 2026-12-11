@@ -10,7 +10,6 @@ import type {
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "@al-ft/midgard-replica";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import { MgNodeProjectionQueries } from "./queries.js";
 import {
@@ -198,8 +197,7 @@ export class MgNodeProjectionStore {
       producedOutRefs.push(outRefBuf);
       producedRows.push(decodeLiveRow(outRefBuf, outputBuf));
     }
-    const payloadCbor =
-      block.payloadEnvelopeCbor ?? SDKDa.encodeDaPayload(block.payload);
+    const payloadCbor = block.payloadEnvelopeCbor;
     const payloadSha256 = computeDaSha256Hash(payloadCbor);
 
     let newAnchor: ProjectionTip | undefined;
@@ -283,14 +281,14 @@ export class MgNodeProjectionStore {
 
       insertBlockEvents(
         this.stmts.insertDeposit,
-        block.payload.block_body.deposits,
+        block.view.deposits,
         headerHashBuf,
         endTimeMs,
         seq,
       );
       insertBlockEvents(
         this.stmts.insertWithdrawal,
-        block.payload.block_body.withdrawals,
+        block.view.withdrawals,
         headerHashBuf,
         endTimeMs,
         seq,

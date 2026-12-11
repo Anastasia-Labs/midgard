@@ -127,8 +127,8 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
   }
 
   // The cross-check: every counted root and count of the public payload must
-  // equal the L1-committed header, and the embedded header must hash to the
-  // observed header hash.
+  // equal the L1-committed header, which must hash to the observed header
+  // hash.
   const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor,
     expectedHeaderHash: admittedObservation.headerHash,
@@ -158,9 +158,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
     payloadEnvelopeSha256: computeDaSha256Hash(
       Buffer.from(payloadEnvelopeCbor),
     ).toString("hex"),
-    payloadSha256: computeDaSha256Hash(reconstruction.payloadCbor).toString(
-      "hex",
-    ),
+    payloadSha256: reconstruction.payloadSha256,
     reconstruction,
     transactions,
     inclusionRootAuthentication,

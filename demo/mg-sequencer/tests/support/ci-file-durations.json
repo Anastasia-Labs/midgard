@@ -156,7 +156,6 @@
     "tests/forced-transactions.test.ts": 1.8,
     "tests/forced-verdict-totality.signed.test.ts": 2.1,
     "tests/forced-verdict-totality.test.ts": 9.1,
-    "tests/foreign-block-import.derived-descriptor.test.ts": 2.3,
     "tests/foreign-block-import.event-loop.test.ts": 4.2,
     "tests/foreign-block-import.local-fault-sites.test.ts": 5.3,
     "tests/foreign-block-import.local-fault.test.ts": 6.5,

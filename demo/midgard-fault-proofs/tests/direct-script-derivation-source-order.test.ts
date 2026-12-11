@@ -41,11 +41,11 @@ import {
   buildDirectSourceIndex,
   buildDirectSourceIndexEvidence,
 } from "../src/direct-script-derivation/source-index.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildCanonicalBlockFixture,
   fixtureTransactionFromCanonicalCbor,
 } from "./helpers/canonical-block-evidence-fixture.js";
+import { reconstructFixture } from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
 
@@ -125,7 +125,7 @@ const directMaterial = async (
     ],
   });
   return await prepareDirectScriptMaterial({
-    current: await reconstructDaPayload({
+    current: await reconstructFixture({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
     }),
     eventKey,

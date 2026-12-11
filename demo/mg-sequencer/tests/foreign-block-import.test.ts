@@ -128,8 +128,6 @@ describe("complete foreign block import", () => {
     expect(result._tag).toBe("Right");
     if (result._tag === "Left") throw result.left;
   });
-  // A validation descriptor is derived data: see
-  // foreign-block-import.derived-descriptor.test.ts.
   it.each(["transition", "mapping"] as const)(
     "refuses a self-consistent %s forgery with the same ledger root",
     async (field) => {
@@ -203,7 +201,7 @@ describe("complete foreign block import", () => {
   });
   it("waits for missing DA rather than declaring a matching ledger ready", async () => {
     const payload = await fixture();
-    const result = await verdict(payload, { payload: undefined });
+    const result = await verdict(payload, { view: undefined });
     expect(result._tag).toBe("Left");
     if (result._tag === "Left")
       expect(result.left).toMatchObject({ reason: "missing" });

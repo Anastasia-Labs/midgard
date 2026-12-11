@@ -205,6 +205,7 @@ export const openDefenseScene = async (
     dispute: scene.chain,
     activeOperatorsPolicyId: scene.h.contracts.activeOperators.policyId,
     hubOraclePolicyId: scene.h.contracts.hubOracle.policyId,
+    stateQueuePolicyId: scene.h.contracts.stateQueue.policyId,
     ourVkh: scene.operator.vkey,
     baseAddress: scene.funder.address,
     pocketAddress,

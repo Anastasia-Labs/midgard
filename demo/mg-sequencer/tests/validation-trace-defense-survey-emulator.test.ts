@@ -13,6 +13,8 @@
  * - a retained payload that is missing makes the material unavailable, and
  *   the next survey after it is back answers; with no payload the survey
  *   looks up no ledger and reads no ledger row;
+ * - a block with no live state-queue node makes the material unavailable
+ *   and keeps nothing, and the next survey that finds the node answers;
  * - a parent ledger the node's store cannot give (not retained, or the store
  *   not started) makes the material unavailable and keeps nothing, and the
  *   next survey with it held answers; a store retaining only the frontier's
@@ -89,6 +91,7 @@ const inNode = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
 const survey = async (
   cache: DefenseMaterialCache = new Map(),
   withLedgers: DefenseLedgers = ledgers,
+  stateQueuePolicyId: string = scene.h.contracts.stateQueue.policyId,
 ): Promise<DefenseSurvey> => {
   await env.follow();
   return await inNode(
@@ -98,6 +101,7 @@ const survey = async (
       l1SlotConfig,
       cache,
       ledgers: withLedgers,
+      stateQueuePolicyId,
     }),
   );
 };
@@ -207,6 +211,9 @@ beforeAll(async () => {
     nodeSchema: true,
     protocol: { contracts: scene.h.contracts, referenceScriptAddresses: [] },
   });
+  // The first pass seeds the protocol's outputs at the origin, the blocks'
+  // state-queue nodes among them.
+  await env.stage.run();
   await inNode(seedLanded(scene));
   ledgers = ledgersOf(await sceneLedgerStore(scene));
   falseClaim = await openFalseClaim(scene, await falseClaimMaterial(scene), 40);
@@ -368,6 +375,19 @@ describe("the validation-trace defense survey", () => {
     expect(lookups.count.lookups).toBeGreaterThan(0);
     expect(counting.count.reads).toBeGreaterThan(0);
     expect((await inNode(fullScans)) - scansBefore).toBe(0);
+  });
+
+  it("makes the material unavailable and keeps nothing while the block has no live state-queue node, and answers once it has", async () => {
+    const cache: DefenseMaterialCache = new Map();
+    // No live output holds a node token of this policy.
+    const found = await survey(cache, ledgers, "00".repeat(28));
+    for (const { outcome } of found.cases)
+      expect(outcome).toMatchObject({
+        kind: "unavailable",
+        detail: expect.stringMatching(/has no live state-queue node/u),
+      });
+    expect(cache.size).toBe(0);
+    expectAnswered(await survey(cache), await directPassingMaterial());
   });
 
   it("makes the material unavailable and keeps nothing while the store cannot give the parent ledger, and answers once it can", async () => {

@@ -1,9 +1,9 @@
 /**
  * A defending operator's material for a case on one of its landed blocks:
  * the block's evidence from the node's retained DA payload, checked
- * against the header the landed queue names, and its predecessor ledger,
- * the node's store ledger at the parent's root (retained, or rebuilt by
- * the processed deltas from the newest retained root before it,
+ * against the header of its live state-queue node, and its predecessor
+ * ledger, the node's store ledger at the parent's root (retained, or
+ * rebuilt by the processed deltas from the newest retained root before it,
  * `landed-blocks/parent-ledger.ts`); then the defense material the
  * fault-proofs package builds from them (our trace of the case's event at
  * the case's step count). The payload is looked up first, so a block
@@ -15,11 +15,12 @@
  * on the main thread; the worker reads the trie nodes and outputs the
  * replay touches over a read channel of its own (`ledger-port.ts`).
  *
- * Every transient lack (no retained payload, a parent ledger the store
- * cannot give, a store that cannot be read, a build that throws, a read
- * that fails, a worker that fails or outruns its bound) is `unavailable`
- * with its detail; the tick retries it. A deterministic outcome (our own
- * fault, or a trace that disagrees) is final for the case.
+ * Every transient lack (no retained payload, a block with no live
+ * state-queue node, a parent ledger the store cannot give, a store that
+ * cannot be read, a build that throws, a read that fails, a worker that
+ * fails or outruns its bound) is `unavailable` with its detail; the tick
+ * retries it. A deterministic outcome (our own fault, or a trace that
+ * disagrees) is final for the case.
  */
 import { MessageChannel, Worker } from "node:worker_threads";
 
@@ -33,11 +34,15 @@ import {
   validationTraceDefenseFromPortable,
   type ValidationTraceDefenseMaterial,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
+import { liveUtxosIn, postgresDialect } from "@al-ft/midgard-l1-follower";
+import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
+import { inFollowerSnapshot } from "../database/follower-schema.js";
 import { DaPayloadsDB } from "../database/index.js";
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
+import { readStateQueueNodeDatumIn } from "../l1-state-queue/landed.js";
 import { ledgerAt } from "../landed-blocks/parent-ledger.js";
 import { type LandedBlockHead, rowsOf } from "../landed-blocks/store.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "../services/validation-pool.bundled-worker-exec-argv.js";
@@ -73,6 +78,31 @@ const unavailable = (
   kind: "unavailable",
   detail,
 });
+
+/** The header in block `headerHash`'s live state-queue node, the one live
+ * output holding the node token the queue's policy names by that hash, from
+ * the follower's L1 outputs; null when no single output holds it. */
+const landedHeader = (stateQueuePolicyId: string, headerHash: string) =>
+  inFollowerSnapshot(async (tx) => {
+    const read = await liveUtxosIn(tx, postgresDialect, {
+      by: "unit",
+      policyId: Buffer.from(stateQueuePolicyId, "hex"),
+      assetName: Buffer.from(
+        STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
+        "hex",
+      ),
+    });
+    if (read.kind !== "ok")
+      throw new Error(`the follower cannot read live outputs: ${read.kind}`);
+    const [only, ...rest] = read.utxos;
+    if (only === undefined || rest.length > 0) return null;
+    const node = await readStateQueueNodeDatumIn(
+      tx,
+      postgresDialect,
+      only.outRef,
+    );
+    return node?.header ?? null;
+  });
 
 /**
  * The worker a build runs in: its entry module, and how long a build may
@@ -177,6 +207,8 @@ export const validationTraceDefenseOutcome = (
     target: LandedBlockHead;
     lineage: readonly LandedBlockHead[];
     ledgers: DefenseLedgers;
+    /** The state queue's policy, which names a block's node token. */
+    stateQueuePolicyId: string;
     caseDatum: SDK.Case;
     point: DefenseObservationPoint;
     l1SlotConfig: L1SlotConfig;
@@ -193,6 +225,17 @@ export const validationTraceDefenseOutcome = (
       return unavailable(
         `no retained DA payload of block ${target.headerHash}`,
       );
+    const header = yield* Effect.either(
+      landedHeader(input.stateQueuePolicyId, target.headerHash),
+    );
+    if (header._tag === "Left")
+      return unavailable(
+        `the state-queue node of block ${target.headerHash} cannot be read: ${formatUnknownError(header.left)}`,
+      );
+    if (header.right === null)
+      return unavailable(
+        `block ${target.headerHash} has no live state-queue node`,
+      );
     const parent = yield* Effect.either(
       ledgerAt(input.ledgers, target.parentUtxosRoot, rowsOf(input.lineage)),
     );
@@ -207,9 +250,9 @@ export const validationTraceDefenseOutcome = (
     const outcome = yield* buildInWorker(
       {
         payloadEnvelopeCbor: stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-        schemaVersion: stored.value[DaPayloadsDB.Columns.VERSION],
         point: input.point,
         headerHash: target.headerHash,
+        header: header.right,
         parentHeaderHash: target.parentHeaderHash,
         parentUtxosRoot: target.parentUtxosRoot,
         eventKey: caseDatum.event_key,

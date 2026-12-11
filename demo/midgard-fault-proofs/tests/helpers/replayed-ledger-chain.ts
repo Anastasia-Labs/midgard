@@ -5,12 +5,12 @@
  * block no fixture header names. */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
 import { type LedgerEntry } from "../../src/ledger-at.js";
 import type { ReplayedLedgerSource } from "../../src/replayed-ledger.js";
-import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
+import { fixturePayload } from "../support/fixture-header.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
 import { reencodeFixturePayload } from "./canonical-block-evidence-fixture.js";
 import {
@@ -59,9 +59,7 @@ export const replayedLedgerChain = async (
       predecessorEntries: parent.entries,
       header: { prevHeaderHash: parent.headerHash },
     });
-    const { payload } = await reconstructDaPayload({
-      payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-    });
+    const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
     return {
       headerHash: payload.block_body.header_hash,
       header: payload.block_body.header,
@@ -144,11 +142,14 @@ export const replayedLedgerChainSource = (
       await options.onRequest?.(headerHash);
       if (options.serves !== undefined && !options.serves(headerHash))
         return undefined;
-      return byHash.get(headerHash)?.payload;
+      const block = byHash.get(headerHash);
+      return block === undefined
+        ? undefined
+        : await SDKDa.decodeDaBlockView(block.payloadEnvelopeCbor);
     },
     // The blocks carry only an L2 transaction.
-    materialFor: async (payload) => ({
-      blockTimeMs: Number(payload.block_body.header.endTime),
+    materialFor: async ({ header }) => ({
+      blockTimeMs: Number(header.endTime),
       replayUserEvent: () => Effect.die("the block has no user event"),
       verifyForcedSource: () => Effect.die("the block has no forced order"),
     }),

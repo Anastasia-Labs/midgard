@@ -48,7 +48,7 @@ CREATE TABLE public.da_payloads (
     CONSTRAINT da_payloads_l2_transaction_count_check CHECK ((l2_transaction_count >= 0)),
     CONSTRAINT da_payloads_payload_cbor_check CHECK ((octet_length(payload_cbor) > 0)),
     CONSTRAINT da_payloads_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32)),
-    CONSTRAINT da_payloads_profile_version_check CHECK (((version = 1) AND (validation_trace_count = (forced_transaction_count + l2_transaction_count)) AND (((validation_trace_count = 0) AND (validation_traces_root = '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text)) OR ((validation_trace_count > 0) AND (validation_traces_root <> '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text))))),
+    CONSTRAINT da_payloads_profile_version_check CHECK (((version = 1) AND (((validation_trace_count = 0) AND (validation_traces_root = '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text)) OR ((validation_trace_count > 0) AND (validation_traces_root <> '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text))))),
     CONSTRAINT da_payloads_total_event_count_check CHECK ((total_event_count >= 0)),
     CONSTRAINT da_payloads_trace_count_check CHECK ((transition_step_count = total_event_count)),
     CONSTRAINT da_payloads_transactions_root_check CHECK ((transactions_root ~ '^[0-9a-f]{64}$'::text)),

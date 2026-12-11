@@ -19,8 +19,6 @@ export const FABRICATED_DEPOSIT_EVIDENCE_SCHEMA_VERSION =
 export type FabricatedDepositRejectionCode =
   | "malformed_da_payload"
   | "non_canonical_da_payload"
-  | "wrong_da_payload_version"
-  | "header_hash_mismatch"
   | "deposits_root_mismatch"
   | "no_committed_deposit_leaf"
   | "leaf_not_committed"

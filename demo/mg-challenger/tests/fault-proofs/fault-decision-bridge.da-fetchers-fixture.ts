@@ -110,8 +110,8 @@ export const replayKeeper = async (
         current: () => true,
       }),
       // The blocks carry only an L2 transaction.
-      materialFor: async (payload) => ({
-        blockTimeMs: Number(payload.block_body.header.endTime),
+      materialFor: async ({ header }) => ({
+        blockTimeMs: Number(header.endTime),
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),

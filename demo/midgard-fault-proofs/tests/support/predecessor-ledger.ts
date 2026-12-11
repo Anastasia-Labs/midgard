@@ -7,8 +7,8 @@
 import type { CanonicalBlockEvidence } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerAt, type LedgerEntry } from "../../src/ledger-at.js";
 import type { Ledger } from "../../src/ledger-store/index.js";
-import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import type { TransitionTraceReconstruction } from "../../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
+import { reconstructFixture } from "./fixture-header.js";
 import { fixtureLedgerEntriesByRoot, memoryLedger } from "./fixture-ledger.js";
 
 type Block = CanonicalBlockEvidence | TransitionTraceReconstruction;
@@ -47,7 +47,7 @@ export const ledgerAfter = async (block: Block): Promise<Ledger> =>
 export const payloadLedgerAt =
   (payloadEnvelopeCbor: Uint8Array): LedgerAt =>
   async (headerHash) => {
-    const block = await reconstructDaPayload({ payloadEnvelopeCbor });
+    const block = await reconstructFixture({ payloadEnvelopeCbor });
     return block.headerHash === headerHash
       ? await ledgerAfter(block)
       : undefined;

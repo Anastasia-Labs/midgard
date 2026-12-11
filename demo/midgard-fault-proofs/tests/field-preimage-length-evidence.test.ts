@@ -77,7 +77,6 @@ it("routes a committed forced wrong acceptance after full reconstruction refuses
 
 it("does not manufacture forced evidence under a different counted root", async () => {
   const fixture = await forcedLengthMismatchFixture();
-  const observation = authenticatedObservation(fixture);
   await expect(
     forcedFieldPreimageLengthRawFinding({
       headerHash: fixture.headerHash,
@@ -85,21 +84,9 @@ it("does not manufacture forced evidence under a different counted root", async 
         ...fixture.header,
         forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       },
-      body: fixture.payload.block_body,
+      view: fixture.payload.block_body,
     }),
   ).rejects.toThrow("forced source root differs from the L1 header");
-  await expect(
-    fieldPreimageLengthEvidenceFromVerifiedPayload({
-      observation: {
-        ...observation,
-        header: {
-          ...observation.header,
-          forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        },
-      },
-      payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-    }),
-  ).rejects.toThrow("authenticated L1 header");
 });
 
 it("prepares the classified subject among multiple real forced contradictions", async () => {

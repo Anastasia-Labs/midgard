@@ -18,30 +18,23 @@ import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-m
 import { sha256 } from "../sha256.js";
 import {
   computeDaPayloadRoots,
-  headerCommittedCounts,
-  headerCommittedRoots,
   headerCounts,
   headerRoots,
-  type PayloadRootSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 import { resolveCelestiaDaReader } from "./da-backend.js";
 import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
-import { decodeStoredPayload } from "./stored-payload.js";
 
-/** Construct a retained row from the canonical header, the acquired bytes and
- * the verified body's roots and counts. The header pins the validation-trace
- * pair to the empty tree, so the row takes that pair from the body, as local
- * persist does. The caller persists the row once the block's replay reached
- * its header's root. */
+/** Construct a retained row from the canonical header and the acquired
+ * bytes; its roots and counts are the header's, and its validation-trace
+ * pair is the empty one every header pins. The caller persists the row once
+ * the block's replay reached its header's root. */
 export const foreignRetainedDaInsert = (
   headerHash: string,
   header: SDK.Header,
   blockTime: bigint,
   payloadBytes: Buffer,
-  roots: Pick<PayloadRootSet, "validationTracesRoot">,
-  counts: Pick<SDKDa.DaPayloadCounts, "validationTraceCount">,
 ): DaPayloadsDB.InsertInput => ({
   header_hash: Buffer.from(headerHash, "hex"),
   consensus_profile_id: MIDGARD_CONSENSUS_PROFILE_ID,
@@ -55,14 +48,14 @@ export const foreignRetainedDaInsert = (
   withdrawals_root: header.withdrawalsRoot,
   transition_trace_root: header.transitionTraceRoot,
   event_to_step_root: header.eventToStepRoot,
-  validation_traces_root: roots.validationTracesRoot,
+  validation_traces_root: SDK.EMPTY_MERKLE_TREE_ROOT,
   withdrawal_count: header.withdrawalCount,
   forced_transaction_count: header.forcedTransactionCount,
   l2_transaction_count: header.l2TransactionCount,
   deposit_count: header.depositCount,
   total_event_count: header.totalEventCount,
   transition_step_count: header.transitionStepCount,
-  validation_trace_count: counts.validationTraceCount,
+  validation_trace_count: 0n,
   block_start_time: new Date(Number(header.startTime)),
   block_end_time: new Date(Number(header.endTime)),
   block_time: new Date(Number(blockTime)),
@@ -155,51 +148,33 @@ export const fetchForeignRetainedDa = (
           return yield* Effect.fail(
             missing("foreign public DA exceeds its admitted byte bound"),
           );
-        const payload = yield* Effect.tryPromise(() =>
-          decodeStoredPayload({
-            payloadCbor: payloadBytes,
-            schemaVersion: Number(SDKDa.DA_PAYLOAD_VERSION),
-          }),
+        const view = yield* Effect.tryPromise(() =>
+          SDKDa.decodeDaBlockView(payloadBytes),
         );
-        if (
-          payload.block_body.header_hash !== headerHash ||
-          (yield* SDK.hashBlockHeader(payload.block_body.header)) !== headerHash
-        )
-          return yield* Effect.fail(
-            missing("foreign peer substituted the canonical header"),
-          );
-        const roots = yield* computeDaPayloadRoots(payload);
-        if (
-          rootMismatches(headerRoots(header), headerCommittedRoots(roots))
-            .length !== 0
-        )
+        const roots = yield* computeDaPayloadRoots(view, header.utxosRoot);
+        if (rootMismatches(headerRoots(header), roots).length !== 0)
           return yield* Effect.fail(
             missing("foreign peer body is not bound to canonical commitments"),
           );
-        const body = payload.block_body;
         const counts: SDKDa.DaPayloadCounts = {
-          depositCount: BigInt(body.deposits.length),
-          withdrawalCount: BigInt(body.withdrawals.length),
-          forcedTransactionCount: BigInt(body.forced_transactions.length),
-          l2TransactionCount: BigInt(body.transactions.length),
+          depositCount: BigInt(view.deposits.length),
+          withdrawalCount: BigInt(view.withdrawals.length),
+          forcedTransactionCount: BigInt(view.forced_transactions.length),
+          l2TransactionCount: BigInt(view.transactions.length),
           totalEventCount: BigInt(
-            body.deposits.length +
-              body.withdrawals.length +
-              body.forced_transactions.length +
-              body.transactions.length,
+            view.deposits.length +
+              view.withdrawals.length +
+              view.forced_transactions.length +
+              view.transactions.length,
           ),
-          transitionStepCount: BigInt(body.transition_trace.length),
-          validationTraceCount: BigInt(body.validation_traces.length),
+          transitionStepCount: BigInt(view.transition_trace.length),
+          validationTraceCount: 0n,
         };
-        const committedCounts = headerCommittedCounts(counts);
         const expectedHeaderCounts = headerCounts(header);
         for (const key of Object.keys(
           counts,
         ) as (keyof SDKDa.DaPayloadCounts)[]) {
-          if (
-            committedCounts[key] !== expectedHeaderCounts[key] ||
-            body.counts[key] !== counts[key]
-          )
+          if (counts[key] !== expectedHeaderCounts[key])
             return yield* Effect.fail(
               missing(
                 "foreign peer counts are not bound to canonical commitments",
@@ -223,9 +198,8 @@ export const fetchForeignRetainedDa = (
           );
         return {
           payloadBytes,
-          payload,
+          view,
           roots,
-          counts,
           bound: commitmentVerified || authority !== undefined,
           peer: peerIndex,
         };

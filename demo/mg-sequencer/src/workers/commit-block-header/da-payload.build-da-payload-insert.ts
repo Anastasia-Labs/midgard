@@ -1,7 +1,7 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import { encodeTransactionRootValue } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
@@ -197,7 +197,11 @@ export const buildDaPayloadInsert = ({
         validationTraces: memberSection(record.validationTraceMembers),
       },
     });
-    const roots = yield* computeDaPayloadRoots(payload);
+    const roots = yield* computeDaPayloadRoots(
+      payload.block_body,
+      header.utxosRoot,
+      payload.block_body.validation_traces,
+    );
     yield* verifyPayloadCommitments({ record, header, payload, roots });
     const payloadCbor = yield* encodeStoredDaPayload(payload);
     return {

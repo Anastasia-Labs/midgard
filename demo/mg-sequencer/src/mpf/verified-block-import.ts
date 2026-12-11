@@ -19,8 +19,6 @@ import type * as LedgerRows from "../database/utils/ledger.js";
 import { importCheckCommittedRunBytes } from "../import-check/kill.js";
 import {
   computeDaPayloadRoots,
-  headerCommittedCounts,
-  headerCommittedRoots,
   headerCounts,
   headerRoots,
   type PayloadRootSet,
@@ -185,16 +183,15 @@ class LocalFailure {
 /** The first payload section that names one key twice, if any: such a
  * section has no root, which is the block's fault. Keys compare as the
  * root computation reads them. */
-const repeatedKeySection = (body: SDKDa.DaPayload["block_body"]) =>
+const repeatedKeySection = (view: SDKDa.DaBlockView) =>
   (
     [
-      ["withdrawals", body.withdrawals],
-      ["forced_transactions", body.forced_transactions],
-      ["transactions", body.transactions],
-      ["deposits", body.deposits],
-      ["transition_trace", body.transition_trace],
-      ["event_to_step", body.event_to_step],
-      ["validation_traces", body.validation_traces],
+      ["withdrawals", view.withdrawals],
+      ["forced_transactions", view.forced_transactions],
+      ["transactions", view.transactions],
+      ["deposits", view.deposits],
+      ["transition_trace", view.transition_trace],
+      ["event_to_step", view.event_to_step],
     ] as const
   ).find(
     ([, entries]) =>
@@ -285,7 +282,7 @@ export const verifyAndImportBlock = (
   input: ImportedBlockReplayContext & {
     readonly headerHash: string;
     readonly parentHeaderHash: string;
-    readonly payload?: SDKDa.DaPayload;
+    readonly view?: SDKDa.DaBlockView;
     readonly verifiedRoots?: PayloadRootSet;
   },
 ) =>
@@ -318,28 +315,22 @@ export const verifyAndImportBlock = (
         "invalid",
         "foreign header validation context differs from deployment",
       );
-    if (input.payload === undefined)
+    if (input.view === undefined)
       return yield* fail("missing", "foreign DA payload is unavailable");
-    const payload = input.payload;
+    const view = input.view;
     // A header that does not encode is the observation's fault (a throw);
     // a hash that fails on encoded bytes is this node's.
-    const hashOf = (header: SDK.Header) =>
-      SDK.hashBlockHeader(header).pipe(
-        Effect.mapError((cause) => new LocalFailure("header hashing", cause)),
-      );
-    if (
-      (yield* hashOf(input.header)) !== input.headerHash ||
-      payload.block_body.header_hash !== input.headerHash ||
-      (yield* hashOf(payload.block_body.header)) !== input.headerHash ||
-      payload.version !== SDKDa.DA_PAYLOAD_VERSION
-    )
+    const headerHash = yield* SDK.hashBlockHeader(input.header).pipe(
+      Effect.mapError((cause) => new LocalFailure("header hashing", cause)),
+    );
+    if (headerHash !== input.headerHash)
       return yield* fail(
         "invalid",
-        "foreign DA/header identity differs from the canonical observation",
+        "foreign header differs from the canonical observation",
       );
     // Roots the payload's own entries cannot form (a key named twice) are
     // its fault; once its keys are distinct, a failure is this node's.
-    const repeated = repeatedKeySection(payload.block_body);
+    const repeated = repeatedKeySection(view);
     if (repeated !== undefined)
       return yield* fail(
         "invalid",
@@ -347,42 +338,33 @@ export const verifyAndImportBlock = (
       );
     const roots =
       input.verifiedRoots ??
-      (yield* computeDaPayloadRoots(payload, {
-        skipValidationTraces: true,
-      }).pipe(
+      (yield* computeDaPayloadRoots(view, input.header.utxosRoot).pipe(
         Effect.mapError((cause) => new LocalFailure("payload roots", cause)),
       ));
-    const mismatches = [
-      ...rootMismatches(headerRoots(input.header), headerCommittedRoots(roots)),
-    ];
-    const body = payload.block_body;
+    const mismatches = [...rootMismatches(headerRoots(input.header), roots)];
     const memberCounts: SDKDa.DaPayloadCounts = {
-      depositCount: BigInt(body.deposits.length),
-      withdrawalCount: BigInt(body.withdrawals.length),
-      forcedTransactionCount: BigInt(body.forced_transactions.length),
-      l2TransactionCount: BigInt(body.transactions.length),
+      depositCount: BigInt(view.deposits.length),
+      withdrawalCount: BigInt(view.withdrawals.length),
+      forcedTransactionCount: BigInt(view.forced_transactions.length),
+      l2TransactionCount: BigInt(view.transactions.length),
       totalEventCount: BigInt(
-        body.deposits.length +
-          body.withdrawals.length +
-          body.forced_transactions.length +
-          body.transactions.length,
+        view.deposits.length +
+          view.withdrawals.length +
+          view.forced_transactions.length +
+          view.transactions.length,
       ),
-      transitionStepCount: BigInt(body.transition_trace.length),
-      validationTraceCount: BigInt(body.validation_traces.length),
+      transitionStepCount: BigInt(view.transition_trace.length),
+      validationTraceCount: 0n,
     };
+    const committedCounts = headerCounts(input.header);
     for (const key of Object.keys(
       memberCounts,
     ) as (keyof SDKDa.DaPayloadCounts)[]) {
-      if (
-        headerCommittedCounts(memberCounts)[key] !==
-          headerCounts(input.header)[key] ||
-        body.counts[key] !== memberCounts[key]
-      )
-        mismatches.push(key);
+      if (memberCounts[key] !== committedCounts[key]) mismatches.push(key);
     }
-    if (body.event_to_step.length !== body.transition_trace.length)
+    if (view.event_to_step.length !== view.transition_trace.length)
       mismatches.push("event_to_step_count");
-    if (body.transition_trace.length !== Number(memberCounts.totalEventCount))
+    if (view.transition_trace.length !== Number(memberCounts.totalEventCount))
       mismatches.push("transition_step_count");
     if (mismatches.length > 0)
       return yield* fail(
@@ -403,7 +385,7 @@ export const verifyAndImportBlock = (
     const last = new Map<string, Buffer | null>();
     const replayed = yield* replayBlockEvents({
       ...input,
-      payload,
+      view,
       replayUserEvent: (event) => passThrough(input.replayUserEvent(event)),
       verifyForcedSource: (source) =>
         passThrough(input.verifyForcedSource(source)),
@@ -419,8 +401,7 @@ export const verifyAndImportBlock = (
       return yield* fail("invalid", "foreign replay UTxO root mismatch");
     const delta = yield* netDelta(input.parent, firstRemoved, last);
     // Replay compares every transition and mapping by its canonical bytes,
-    // independently of the payload's internally consistent roots; validation
-    // descriptors, which the header does not commit, only by verdict.
+    // independently of the payload's internally consistent roots.
     return {
       headerHash: input.headerHash,
       after: replayed,

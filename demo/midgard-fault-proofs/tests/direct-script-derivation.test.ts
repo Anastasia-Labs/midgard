@@ -23,12 +23,12 @@ import {
   directResolvedSources,
   directWitnessSource,
 } from "../src/direct-script-derivation/sources.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
 } from "./helpers/canonical-block-evidence-fixture.js";
+import { reconstructFixture } from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
@@ -153,7 +153,7 @@ describe("direct script preparation", () => {
         },
       ],
     });
-    const current = await reconstructDaPayload({
+    const current = await reconstructFixture({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
     });
     const prepared = await prepareDirectScriptMaterial({ current, eventKey });
@@ -245,7 +245,7 @@ describe("direct script preparation", () => {
           },
         ],
       });
-      const current = await reconstructDaPayload({
+      const current = await reconstructFixture({
         payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
       });
       const prepared = await prepareDirectScriptMaterial({
@@ -297,7 +297,7 @@ describe("direct script preparation", () => {
       ],
     });
     const material = await prepareDirectScriptMaterial({
-      current: await reconstructDaPayload({
+      current: await reconstructFixture({
         payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
       }),
       eventKey,
@@ -371,7 +371,7 @@ describe("direct script preparation", () => {
       ],
     });
     const material = await prepareDirectScriptMaterial({
-      current: await reconstructDaPayload({
+      current: await reconstructFixture({
         payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
       }),
       eventKey,

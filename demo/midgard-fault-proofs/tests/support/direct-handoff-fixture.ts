@@ -9,13 +9,13 @@ import {
 import { Effect } from "effect";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
-import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { directSourceBatchFixture } from "./direct-source-fixture.js";
 import { network } from "./emulator/blueprints.js";
+import { reconstructFixture } from "./fixture-header.js";
 
 const emptyOrReceiveMaterial = async (empty: boolean) => {
   const outputs = empty
@@ -44,7 +44,7 @@ const emptyOrReceiveMaterial = async (empty: boolean) => {
     ],
   });
   return prepareDirectScriptMaterial({
-    current: await reconstructDaPayload({
+    current: await reconstructFixture({
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
     }),
     eventKey,

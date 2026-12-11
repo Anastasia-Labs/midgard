@@ -15,7 +15,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { FabricatedWithdrawalL1Witness } from "../src/prepare-fabricated-withdrawal.classify-fabricated-withdrawal-fault.js";
-import { fabricatedWithdrawalBlockEvidenceFromVerifiedPayload } from "../src/prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
+import {
+  fabricatedWithdrawalBlockEvidenceFromVerifiedPayload,
+  prepareFabricatedWithdrawalFromCommittedLeaves,
+} from "../src/prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
 import {
   AUTHENTIC_INCLUSION_TIME,
   AUTHENTIC_WITHDRAWAL_ID,
@@ -298,18 +301,29 @@ describe("fabricated-withdrawal evidence admission", () => {
     ).rejects.toBeInstanceOf(SDKFraudProof.CanonicalEvidenceRejection);
   });
 
-  it("refuses a payload whose embedded header is not the observed one", async () => {
+  it("refuses another block's copy, whose withdrawals do not open the observed L1 header's root", async () => {
     const observed = await buildWithdrawalsBlockFixture({
       leaves: [MM_LEAF],
     });
     const other = await buildWithdrawalsBlockFixture({ leaves: [FI_LEAF] });
-    expect(other.headerHash).not.toBe(observed.headerHash);
-    await expect(
-      fabricatedWithdrawalBlockEvidenceFromVerifiedPayload({
+    expect(other.withdrawalsRoot).not.toBe(observed.withdrawalsRoot);
+    const evidence = await fabricatedWithdrawalBlockEvidenceFromVerifiedPayload(
+      {
         observation: observed.observation,
         payloadEnvelopeCbor: other.payloadEnvelopeCbor,
         daProvenance: DA_PROVENANCE,
+      },
+    );
+    await expect(
+      prepareFabricatedWithdrawalFromCommittedLeaves({
+        headerHash: evidence.headerHash,
+        committedWithdrawalsRoot: evidence.committedWithdrawalsRoot,
+        withdrawalCount: evidence.withdrawalCount,
+        headerStartTime: evidence.headerStartTime,
+        headerEndTime: evidence.headerEndTime,
+        entries: evidence.entries,
+        witness: absentIdentityWitness(),
       }),
-    ).rejects.toMatchObject({ code: "header_hash_mismatch" });
+    ).rejects.toMatchObject({ code: "withdrawals_root_mismatch" });
   });
 });

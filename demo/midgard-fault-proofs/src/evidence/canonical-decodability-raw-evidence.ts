@@ -2,8 +2,6 @@ import {
   deriveMidgardNativeTxFaultEvidenceMaterial,
   type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -136,17 +134,7 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const payloadCbor = Buffer.from(
-    (
-      await unwrapDaPayload(payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      })
-    ).innerBytes,
-  );
-  const payload = SDKDa.decodeDaPayload(payloadCbor);
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor)) {
-    throw new Error("canonical-decodability DA payload is not canonical");
-  }
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
 
   const entries = raw.entries.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),
@@ -168,7 +156,7 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
   }
 
   const preimages = new Map(
-    payload.block_body.transaction_preimages.map(([key, value], index) => {
+    view.transaction_preimages.map(([key, value], index) => {
       if (!/^[0-9a-f]{64}$/u.test(key) || !/^(?:[0-9a-f]{2})+$/u.test(value)) {
         throw new Error(
           `canonical-decodability transaction_preimages[${index.toString()}] is malformed`,
@@ -177,7 +165,7 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
       return [key, value] as const;
     }),
   );
-  if (preimages.size !== payload.block_body.transaction_preimages.length) {
+  if (preimages.size !== view.transaction_preimages.length) {
     throw new Error(
       "canonical-decodability transaction preimages contain duplicate keys",
     );

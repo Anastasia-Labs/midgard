@@ -23,8 +23,9 @@ export const main = async (): Promise<void> => {
     return;
   }
 
-  // The retained DA envelope is authenticated byte-for-byte against the
-  // pinned committed header hash before any proof artifact is written.
+  // The retained DA envelope is authenticated against the committed header,
+  // which must hash to the pinned header hash, before any proof artifact is
+  // written.
   if (args.command === "prepare-transition-trace") {
     if (args.daPayloadEnvelopePath === undefined) {
       throw new Error(
@@ -34,10 +35,14 @@ export const main = async (): Promise<void> => {
     if (args.headerHash === undefined) {
       throw new Error(`Missing required --header-hash <hex>.\n${usage}`);
     }
+    if (args.committedHeaderPath === undefined) {
+      throw new Error(`Missing required --committed-header <path>.\n${usage}`);
+    }
     writeJson(
       await prepareTransitionTraceFromDaEnvelope({
         daPayloadEnvelopePath: args.daPayloadEnvelopePath,
         headerHash: args.headerHash,
+        committedHeaderPath: args.committedHeaderPath,
         ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
       }),
     );

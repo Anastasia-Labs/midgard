@@ -19,9 +19,8 @@ import {
   decodeTransactions,
   decodeTypedEntries,
   rawEntries,
-  unwrapAndDecodeDaPayload,
-  validateDecodedPayloadStrict,
   validateDenseTransitionTrace,
+  validateViewEntries,
 } from "./reconstruct.decode-transactions.js";
 import {
   eventKeyFingerprint,
@@ -34,13 +33,13 @@ import {
 export const reconstructDaPayload = async ({
   payloadEnvelopeCbor,
   expectedHeaderHash,
-  committedHeader,
+  committedHeader: header,
 }: ReconstructDaPayloadOptions): Promise<TransitionTraceReconstruction> => {
-  let payloadCbor: Buffer;
-  let decodedPayload: SDKDa.DaPayload;
+  let view: SDKDa.DaBlockView;
+  let payloadSha256: string;
   try {
-    ({ payloadCbor, payload: decodedPayload } =
-      await unwrapAndDecodeDaPayload(payloadEnvelopeCbor));
+    view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+    payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
   } catch (cause) {
     if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
       throw transitionTraceError(
@@ -55,42 +54,23 @@ export const reconstructDaPayload = async ({
       cause,
     );
   }
-  const payload = validateDecodedPayloadStrict(decodedPayload);
-  const body = payload.block_body;
-  const payloadBuffer = payloadCbor;
+  validateViewEntries(view);
   const payloadEnvelopeBuffer = Buffer.isBuffer(payloadEnvelopeCbor)
     ? payloadEnvelopeCbor
     : Buffer.from(payloadEnvelopeCbor);
-  const header = body.header;
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  if (headerHash !== body.header_hash) {
-    throw transitionTraceError(
-      "headerMismatch",
-      `Embedded header hashes to ${headerHash}, but payload header_hash is ${body.header_hash}.`,
-    );
-  }
   if (
     expectedHeaderHash !== undefined &&
     normalizeHeaderHash(expectedHeaderHash, "expected header hash") !==
-      body.header_hash
+      headerHash
   ) {
     throw transitionTraceError(
       "headerMismatch",
-      `Payload header_hash ${body.header_hash} does not match expected header_hash ${expectedHeaderHash}.`,
-    );
-  }
-  if (
-    committedHeader !== undefined &&
-    Data.to(committedHeader as never, SDK.Header as never) !==
-      Data.to(header as never, SDK.Header as never)
-  ) {
-    throw transitionTraceError(
-      "headerMismatch",
-      "Payload embedded header does not match the committed L1 header.",
+      `Committed header hashes to ${headerHash}, not the expected ${expectedHeaderHash}.`,
     );
   }
 
-  const rawTransactions = rawEntries("transactions", body.transactions);
+  const rawTransactions = rawEntries("transactions", view.transactions);
   const [
     withdrawalsRootData,
     forcedTransactionsRootData,
@@ -101,24 +81,24 @@ export const reconstructDaPayload = async ({
   ] = await Promise.all([
     buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,
-      rawEntries("withdrawals", body.withdrawals),
+      rawEntries("withdrawals", view.withdrawals),
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      rawEntries("forced_transactions", body.forced_transactions),
+      rawEntries("forced_transactions", view.forced_transactions),
     ),
     buildCountedRoot(SDK.ROOT_DOMAINS.transactionsV1, rawTransactions),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
-      rawEntries("deposits", body.deposits),
+      rawEntries("deposits", view.deposits),
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
-      rawEntries("transition_trace", body.transition_trace),
+      rawEntries("transition_trace", view.transition_trace),
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.eventToStep,
-      rawEntries("event_to_step", body.event_to_step),
+      rawEntries("event_to_step", view.event_to_step),
     ),
   ]);
   const rootData = {
@@ -129,17 +109,7 @@ export const reconstructDaPayload = async ({
     transitionTrace: transitionTraceRootData,
     eventToStep: eventToStepRootData,
   };
-  // The header pins the validation-trace pair to the empty tree, so it
-  // commits none of the body's members. Only check the body's declared count
-  // against the already-validated entry array length; skip building a trie
-  // whose root nothing commits.
-  const validationTraceCount = BigInt(body.validation_traces.length);
-  if (body.counts.validationTraceCount !== validationTraceCount) {
-    throw transitionTraceError(
-      "countMismatch",
-      `Payload declares ${body.counts.validationTraceCount.toString()} validation traces but carries ${validationTraceCount.toString()}.`,
-    );
-  }
+  // The header pins the validation-trace pair to the empty tree.
   const roots: PayloadRootSet = {
     withdrawalsRoot: rootData.withdrawals.root,
     forcedTransactionsRoot: rootData.forcedTransactions.root,
@@ -168,7 +138,7 @@ export const reconstructDaPayload = async ({
 
   // da-hash-preimage is the one family for which canonical reconstruction is expected to
   // reject the payload. Detect it only after the raw transactions MPF/count
-  // and embedded header have been authenticated against L1. This typed error
+  // have been authenticated against the L1 header. This typed error
   // is therefore not a generic decode/fetch fallback: it proves an exact
   // committed source leaf is itself a total da-hash-preimage violation.
   const authenticatedSourceLeafDefect = rawTransactions.find(
@@ -186,8 +156,8 @@ export const reconstructDaPayload = async ({
   }
 
   const transactions = await decodeTransactions({
-    entries: body.transactions,
-    preimages: body.transaction_preimages,
+    entries: view.transactions,
+    preimages: view.transaction_preimages,
   });
 
   const withdrawals = decodeTypedEntries<
@@ -195,7 +165,7 @@ export const reconstructDaPayload = async ({
     SDK.WithdrawalInfo
   >({
     fieldName: "withdrawals",
-    entries: body.withdrawals,
+    entries: view.withdrawals,
     keySchema: SDK.OutputReference as never,
     valueSchema: SDK.WithdrawalInfoSchema,
     // The authenticated leaf is already serialiseData, including opaque map
@@ -208,17 +178,17 @@ export const reconstructDaPayload = async ({
     SDK.ForcedInclusionTxV1
   >({
     fieldName: "forced_transactions",
-    entries: body.forced_transactions,
+    entries: view.forced_transactions,
     keySchema: SDK.OutputReference as never,
     valueSchema: SDK.ForcedInclusionTxV1Schema,
   });
   const forcedTransactions = authenticateForcedTransactionPreimages(
     decodedForcedTransactions,
-    body.forced_transaction_preimages,
+    view.forced_transaction_preimages,
   );
   const deposits = decodeTypedEntries<SDK.OutputReference, SDK.DepositInfo>({
     fieldName: "deposits",
-    entries: body.deposits,
+    entries: view.deposits,
     keySchema: SDK.OutputReference as never,
     valueSchema: SDK.DepositInfoSchema,
     valueEncoder: (_value, raw) =>
@@ -226,14 +196,14 @@ export const reconstructDaPayload = async ({
   });
   const transitionTrace = decodeTypedEntries<bigint, SDK.TransitionStep>({
     fieldName: "transition_trace",
-    entries: body.transition_trace,
+    entries: view.transition_trace,
     keySchema: Data.Integer() as never,
     valueSchema: SDK.TransitionStepSchema,
   });
   validateDenseTransitionTrace(transitionTrace);
   const eventToStep = decodeTypedEntries<SDK.EventKey, SDK.EventToStepValue>({
     fieldName: "event_to_step",
-    entries: body.event_to_step,
+    entries: view.event_to_step,
     keySchema: SDK.EventKeySchema,
     valueSchema: SDK.EventToStepValueSchema,
   });
@@ -255,9 +225,9 @@ export const reconstructDaPayload = async ({
   );
 
   return {
-    payload,
+    view,
     payloadEnvelopeCbor: payloadEnvelopeBuffer,
-    payloadCbor: payloadBuffer,
+    payloadSha256,
     header,
     headerHash,
     roots,

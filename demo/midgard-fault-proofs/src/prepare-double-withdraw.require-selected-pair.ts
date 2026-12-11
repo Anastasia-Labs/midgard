@@ -8,8 +8,6 @@ export const DOUBLE_WITHDRAW_EVIDENCE_SCHEMA_VERSION =
 export type DoubleWithdrawRejectionCode =
   | "malformed_da_payload"
   | "non_canonical_da_payload"
-  | "wrong_da_payload_version"
-  | "header_hash_mismatch"
   | "withdrawals_root_mismatch"
   | "malformed_withdrawal_leaf"
   | "non_canonical_withdrawal_leaf"

@@ -1,13 +1,14 @@
 /**
- * The block replay: a block's DA payload replayed over its parent's ledger.
+ * The block replay: a block's DA contents replayed over its parent's ledger.
  * Every event is re-run (L2 and forced transactions through the validation
  * machine, user events through the caller's L1 material), and every committed
  * transition and event-to-step mapping must equal the replay's canonical bytes.
- * Validation descriptors are derived data the header does not commit: each
- * replayed transaction needs one, canonical and bounded, carrying the replayed
- * verdict, and nothing more is asked of it (the DA committee's rule). The
- * node's foreign-block import and the watcher's ledger both run this one
- * function; each supplies the parent `Ledger` and its own L1 event material.
+ * Each replayed verdict must equal the one the block committed: a normal
+ * transaction's inclusion commits acceptance, and a forced transaction's
+ * committed value carries the operator's verdict, which `verifyForcedSource`
+ * compares with the replay's. The node's foreign-block import and the
+ * watcher's ledger both run this one function; each supplies the parent
+ * `Ledger`, the block's L1 header and its own L1 event material.
  *
  * The replay reads from the ledger only the out-refs the block's events name
  * (a transaction's spend and reference inputs and its outputs, a user event's
@@ -41,7 +42,6 @@ import {
   encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
-  encodeValidatedTransactionRootValue,
   transitionPhaseRank,
 } from "./block-replay.encoding.js";
 import {
@@ -62,12 +62,10 @@ import type { Ledger } from "./ledger-store/index.js";
 
 export {
   encodeEventToStepValueCbor,
-  encodeTransactionRootValue,
   encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionPhaseCbor,
   encodeTransitionStepCbor,
-  encodeValidatedTransactionRootValue,
   transitionPhaseRank,
 } from "./block-replay.encoding.js";
 export {
@@ -87,14 +85,6 @@ export {
   withdrawalClassificationInputReadable,
 } from "./withdrawal-classification-fault.js";
 
-/**
- * The verdict of a validation descriptor, which must be canonical for its
- * schema and a bounded V1 descriptor, as the DA committee requires (the SDK
- * decoder both run).
- */
-const descriptorVerdict = (valueHex: string) =>
-  SDKDa.decodeCanonicalValidationTraceDescriptorData(valueHex).verdict;
-
 /** An L2 transaction a replay applied by its committed verdict. */
 export type CommittedTransaction = Readonly<{
   transactionId: Buffer;
@@ -106,6 +96,7 @@ export type CommittedTransaction = Readonly<{
 }>;
 
 export type BlockReplayContext = {
+  /** The block's header, from its state-queue node on L1. */
   readonly header: SDK.Header;
   /** The ledger the block starts from. */
   readonly parent: Ledger;
@@ -160,11 +151,11 @@ export type BlockReplayContext = {
 
 export const replayBlockEvents = (
   input: BlockReplayContext & {
-    readonly payload: SDKDa.DaPayload;
+    readonly view: SDKDa.DaBlockView;
   },
 ) =>
   Effect.gen(function* () {
-    const body = input.payload.block_body;
+    const body = input.view;
     let ledger = input.parent;
     const steps = body.transition_trace
       .map(([key, value]) => {
@@ -220,7 +211,6 @@ export const replayBlockEvents = (
       DepositEventKey: { deposit_id: outref(key) },
     }));
     const mappings = new Map(body.event_to_step);
-    const descriptors = new Map(body.validation_traces);
     const transactionPreimages = new Map(body.transaction_preimages);
     const forcedPreimages = new Map(body.forced_transaction_preimages);
     if (
@@ -296,9 +286,9 @@ export const replayBlockEvents = (
               );
             }
             if (
-              encodeValidatedTransactionRootValue(decoded.nativeTx).toString(
-                "hex",
-              ) !== source.source[1]
+              SDK.encodeValidatedTransactionRootValue(
+                decoded.nativeTx,
+              ).toString("hex") !== source.source[1]
             )
               throw blockFault("foreign transaction preimage source mismatch");
             preDecodedNormalTx = { ...decoded, consensusValidated: true };
@@ -417,14 +407,6 @@ export const replayBlockEvents = (
             ),
           ];
           strict = false;
-          const descriptor = descriptors.get(key);
-          if (descriptor === undefined)
-            throw blockFault("foreign event lacks its validation descriptor");
-          if (descriptorVerdict(descriptor) !== replay.verdict)
-            throw blockFault(
-              "foreign validation descriptor verdict differs from the replayed verdict",
-            );
-          descriptors.delete(key);
         } else {
           changes = yield* input.replayUserEvent({
             step,
@@ -464,14 +446,8 @@ export const replayBlockEvents = (
         mappings.delete(key);
         if (input.committedVerdicts !== undefined) yield* yieldToEventLoop;
       }
-      if (
-        expectedSources.size !== 0 ||
-        mappings.size !== 0 ||
-        descriptors.size !== 0
-      )
-        throw blockFault(
-          "foreign replay omitted committed events, mappings or validation descriptors",
-        );
+      if (expectedSources.size !== 0 || mappings.size !== 0)
+        throw blockFault("foreign replay omitted committed events or mappings");
       if (runningFees !== input.header.totalFees)
         throw blockFault(
           "foreign block total_fees differs from deterministic replay",

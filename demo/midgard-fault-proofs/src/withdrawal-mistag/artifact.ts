@@ -1,3 +1,5 @@
+import * as SDK from "@al-ft/midgard-sdk/core";
+
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { ledgerFromWitness, recordWitness } from "../ledger-store/witness.js";
 import {
@@ -25,11 +27,15 @@ export const admitWithdrawalMistagWorkflowArtifact = async (
 ) => {
   if (
     Object.keys(value).sort().join(",") !==
-      "detectionId,headerHash,index,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
+      "detectionId,headerCbor,headerHash,index,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
     value.schemaVersion !== WITHDRAWAL_MISTAG_ARTIFACT
   )
     throw new Error("withdrawalMistag artifact shape changed");
-  for (const key of ["headerHash", "payloadEnvelopeCbor"] as const)
+  for (const key of [
+    "headerCbor",
+    "headerHash",
+    "payloadEnvelopeCbor",
+  ] as const)
     if (
       typeof value[key] !== "string" ||
       !/^(?:[0-9a-f]{2})+$/u.test(value[key])
@@ -41,6 +47,9 @@ export const admitWithdrawalMistagWorkflowArtifact = async (
       "hex",
     ),
     expectedHeaderHash: value.headerHash as string,
+    committedHeader: SDK.decodeHeaderCbor(
+      Buffer.from(value.headerCbor as string, "hex"),
+    ),
   });
   // The witness opens the root the authenticated header commits, never one
   // the artifact names.
@@ -109,6 +118,7 @@ export const prepareWithdrawalMistagWorkflowArtifact = async ({
   return normalizeWorkflowJson({
     schemaVersion: WITHDRAWAL_MISTAG_ARTIFACT,
     headerHash: evidence.headerHash,
+    headerCbor: SDK.encodeHeaderCbor(evidence.header).toString("hex"),
     detectionId: finding.detectionId,
     index: finding.index,
     payloadEnvelopeCbor:

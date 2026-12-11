@@ -44,6 +44,9 @@ export type ValidationTraceDefensePort = Readonly<{
   dispute: ValidationTraceDisputeContracts;
   activeOperatorsPolicyId: string;
   hubOraclePolicyId: string;
+  /** The state queue's policy: material reads a block's header from its
+   * node. */
+  stateQueuePolicyId: string;
   /** Our operator key hash. */
   ourVkh: string;
   /** The operator wallet's Base address. */

@@ -16,7 +16,6 @@ import { fetchFraudProofEvidence } from "../src/evidence/fraud-proof-evidence.js
 import {
   classifyCommittedTransactionsLeaves,
   daHashPreimageBlockEvidenceFromVerifiedPayload,
-  DaHashPreimageRejection,
   prepareDaHashPreimageFromCommittedLeaves,
 } from "../src/prepare-da-hash-preimage.js";
 import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.js";
@@ -306,7 +305,7 @@ describe("da-hash-preimage evidence admission", () => {
     ).rejects.toThrow();
   });
 
-  it("rejects a payload whose embedded header is not the observed one", async () => {
+  it("refuses another block's copy, whose transactions do not open the observed L1 header's root", async () => {
     const fixture = await buildBlock();
     const other = await buildCanonicalBlockFixture({
       transactions: [
@@ -317,13 +316,19 @@ describe("da-hash-preimage evidence admission", () => {
       ],
       transactionsRootMode: "payloadSource",
     });
+    const evidence = await daHashPreimageBlockEvidenceFromVerifiedPayload({
+      observation: authenticatedHeaderObservation(fixture),
+      payloadEnvelopeCbor: other.payloadEnvelopeCbor,
+      daProvenance: DA_PROVENANCE,
+    });
     await expect(
-      daHashPreimageBlockEvidenceFromVerifiedPayload({
-        observation: authenticatedHeaderObservation(fixture),
-        payloadEnvelopeCbor: other.payloadEnvelopeCbor,
-        daProvenance: DA_PROVENANCE,
+      prepareDaHashPreimageFromCommittedLeaves({
+        headerHash: evidence.headerHash,
+        committedTransactionsRoot: evidence.committedTransactionsRoot,
+        l2TransactionCount: evidence.l2TransactionCount,
+        entries: evidence.entries,
       }),
-    ).rejects.toBeInstanceOf(DaHashPreimageRejection);
+    ).rejects.toMatchObject({ code: "transactions_root_mismatch" });
   });
 });
 

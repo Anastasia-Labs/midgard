@@ -1,5 +1,6 @@
 import {
   computeMidgardNativeTxId,
+  deriveMidgardNativeTxFaultEvidenceMaterial,
   deriveMidgardNativeTxProofSourceFromCanonicalCbor,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
@@ -13,6 +14,7 @@ import {
   type L2TransactionSource,
   L2TransactionSource as L2TransactionSourceCodec,
 } from "@al-ft/midgard-sdk/core";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -113,6 +115,32 @@ const fixtureEvidence = async () => {
 };
 
 describe("production l2-tx-mistag public-evidence workflow V1", () => {
+  it("reads the mistagged leaf as committed, equal to the source its preimage derives", async () => {
+    const mistagged = mistaggedTransaction();
+    const fixture = await buildCanonicalBlockFixture({
+      transactions: [mistagged],
+    });
+    const view = await decodeDaBlockView(fixture.payloadEnvelopeCbor);
+    const preimage = new Map(view.transaction_preimages).get(mistagged.txId);
+    if (preimage === undefined) throw new Error("fixture has no preimage");
+    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
+      Buffer.from(preimage, "hex"),
+    );
+    const derived: L2TransactionSource = {
+      tx_id: material.transactionId.toString("hex"),
+      source: {
+        compact_cbor: material.proofSource.compactCbor.toString("hex"),
+        witness_set_compact_cbor:
+          material.proofSource.witnessSetCompactCbor.toString("hex"),
+        field_preimage_lengths_cbor:
+          material.proofSource.fieldPreimageLengthsCbor.toString("hex"),
+      },
+    };
+    expect(new Map(view.transactions).get(mistagged.txId)).toBe(
+      Data.to(derived, L2TransactionSourceCodec),
+    );
+  });
+
   it("selects the exact code-1 source leaf and replays its counted-root proof", async () => {
     const evidence = await fixtureEvidence();
     const replay =

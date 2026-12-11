@@ -1,7 +1,7 @@
 /**
  * The defense material build itself, as the material worker runs it: the
  * block's evidence from its retained DA payload, checked against the header
- * the landed queue names; its predecessor ledger, read from the node's store
+ * of its landed queue node; its predecessor ledger, read from the node's store
  * ledger at the parent's root over the job's read channel
  * (`ledger-port.ts`); then our trace of the case's event at the case's step
  * count. Its replay runs the event's scripts to the end, so it runs off the
@@ -21,7 +21,6 @@ import {
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
-import { decodeStoredPayload } from "../da/stored-payload.js";
 import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
 import { ledgerReadClient } from "./ledger-port.js";
 
@@ -29,10 +28,12 @@ import { ledgerReadClient } from "./ledger-port.js";
  * and the case. */
 export type DefenseMaterialJob = Readonly<{
   payloadEnvelopeCbor: Uint8Array;
-  schemaVersion: number;
   /** Where the node observed the landed block: the follower's cursor. */
   point: Readonly<{ slot: number; hash: string }>;
   headerHash: string;
+  /** The header of the block's landed queue node, which hashes to
+   * `headerHash`. */
+  header: SDKCore.Header;
   parentHeaderHash: string;
   parentUtxosRoot: string;
   /**
@@ -61,10 +62,6 @@ export const buildPortableDefenseOutcome = async (
   const reads = ledgerReadClient(job.ledgerPort);
   try {
     const payloadEnvelopeCbor = bytes(job.payloadEnvelopeCbor);
-    const payload = await decodeStoredPayload({
-      payloadCbor: payloadEnvelopeCbor,
-      schemaVersion: job.schemaVersion,
-    });
     const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
       observation: {
         schemaVersion: SDK.CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION,
@@ -80,7 +77,7 @@ export const buildPortableDefenseOutcome = async (
         },
         confirmationDepth: 1,
         headerHash: job.headerHash,
-        header: payload.block_body.header,
+        header: job.header,
       },
       payloadEnvelopeCbor,
       daProvenance: {

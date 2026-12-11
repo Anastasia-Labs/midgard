@@ -63,11 +63,11 @@ const source = (
     asked.push(headerHash);
     return payloads.find(
       (payload) => payload.block_body.header_hash === headerHash,
-    );
+    )?.block_body;
   },
   // The fixture blocks carry only an L2 transaction.
-  materialFor: async (payload) => ({
-    blockTimeMs: Number(payload.block_body.header.endTime),
+  materialFor: async (served) => ({
+    blockTimeMs: Number(served.header.endTime),
     replayUserEvent: () => Effect.die("fixture has no user event"),
     verifyForcedSource: () => Effect.die("fixture has no forced order"),
   }),

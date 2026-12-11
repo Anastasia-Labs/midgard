@@ -28,6 +28,7 @@ import {
   buildCountedRoot,
   keyValuePhasRootWithCount,
 } from "../../src/transition-trace/phas.js";
+import { fixturePayload } from "./fixture-header.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 
@@ -113,14 +114,15 @@ export const buildRetainedValidationBlockFixture = async ({
     operatorVkey,
     startTime: BigInt(blockStartTimeMs),
   });
+  const basePayload = await fixturePayload(
+    base.reconstruction.payloadEnvelopeCbor,
+  );
   const descriptors =
     descriptorEntries ??
-    base.reconstruction.payload.block_body.validation_traces.map(
-      ([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      }),
-    );
+    basePayload.block_body.validation_traces.map(([key, value]) => ({
+      key: Buffer.from(key, "hex"),
+      value: Buffer.from(value, "hex"),
+    }));
   const root = await buildCountedRoot(
     ROOT_DOMAINS.validationTraces,
     descriptors,
@@ -188,16 +190,16 @@ export const buildRetainedValidationBlockFixture = async ({
       .sort((a, b) => Buffer.compare(a.key, b.key))
       .map(({ key, value }) => [key.toString("hex"), value.toString("hex")]);
   const payload: DaPayload = {
-    ...base.reconstruction.payload,
+    ...basePayload,
     block_body: {
-      ...base.reconstruction.payload.block_body,
+      ...basePayload.block_body,
       header,
       header_hash: headerHash,
       validation_traces: entries(descriptors),
       validation_trace_witnesses: [],
       transition_trace: entries(transitionEntries),
       counts: {
-        ...base.reconstruction.payload.block_body.counts,
+        ...basePayload.block_body.counts,
         validationTraceCount: root.count,
       },
     },

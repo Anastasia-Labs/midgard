@@ -9,7 +9,7 @@ import { keyValuePhasRoot } from "../workers/utils/mpf/phas.key-value-phas-non-m
 import { MpfError } from "./errors.js";
 import { ledgerEntryToInsertBatchOp } from "./ledger-delta.js";
 
-export { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
+export { encodeTransactionRootValue } from "@al-ft/midgard-sdk/core";
 
 export const computeLedgerMpfRootFromLedgerEntries = (
   entries: readonly Ledger.MinimalEntry[],

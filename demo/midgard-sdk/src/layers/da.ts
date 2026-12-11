@@ -8,6 +8,7 @@ export * from "../availability-challenge-operation.js";
 export * from "../availability-challenge-transactions.js";
 export * from "../da-attestation.js";
 export * from "../da-availability-payload-binding.js";
+export * from "../da-block-view.js";
 export * from "../da-bond-pool.js";
 export * from "../da-bond-pool-quorum.js";
 export * from "../da-bond-pool-transactions.js";

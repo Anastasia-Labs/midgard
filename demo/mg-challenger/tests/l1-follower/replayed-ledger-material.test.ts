@@ -1,3 +1,4 @@
+import type { ReplayedBlock } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { buildCanonicalBlockFixture } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import {
   FraudProofL1CheckpointChangedError,
@@ -13,7 +14,7 @@ import {
   WatcherUserEventUnavailable,
 } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
@@ -118,12 +119,11 @@ const setup = async () => {
     transactions: [],
     utxos: [],
   });
-  const payload: SDKDa.DaPayload = {
-    ...empty.payload,
-    block_body: {
-      ...empty.payload.block_body,
-      header,
-      header_hash: admitted.headerHash,
+  const block: ReplayedBlock = {
+    headerHash: admitted.headerHash,
+    header,
+    view: {
+      ...(await SDKDa.decodeDaBlockView(empty.payloadEnvelopeCbor)),
       deposits: [[deposit.cborHex, "80"]],
       withdrawals: [[withdrawal.cborHex, "80"]],
       forced_transactions: [[forced.cborHex, "80"]],
@@ -161,7 +161,7 @@ const setup = async () => {
   };
   return {
     follower,
-    payload,
+    block,
     clock,
     afterCommit,
     source,
@@ -174,7 +174,7 @@ const setup = async () => {
 
 it("requires every due admission through the commit and reads its independent L1 commit clock", async () => {
   const {
-    payload,
+    block,
     clock,
     afterCommit,
     source: createSource,
@@ -182,29 +182,23 @@ it("requires every due admission through the commit and reads its independent L1
   } = await setup();
   const source = createSource();
   try {
-    expect((await source.materialFor(payload)).blockTimeMs).toBe(Number(clock));
+    expect((await source.materialFor(block)).blockTimeMs).toBe(Number(clock));
     await expect(
-      source.materialFor({
-        ...payload,
-        block_body: { ...payload.block_body, deposits: [] },
-      }),
+      source.materialFor({ ...block, view: { ...block.view, deposits: [] } }),
     ).rejects.toThrow("complete authenticated admission set");
     await expect(
       source.materialFor({
-        ...payload,
-        block_body: {
-          ...payload.block_body,
-          deposits: [
-            ...payload.block_body.deposits,
-            [afterCommit.cborHex, "80"],
-          ],
+        ...block,
+        view: {
+          ...block.view,
+          deposits: [...block.view.deposits, [afterCommit.cborHex, "80"]],
         },
       }),
     ).rejects.toThrow("complete authenticated admission set");
     await expect(
       source.materialFor({
-        ...payload,
-        block_body: { ...payload.block_body, forced_transactions: [] },
+        ...block,
+        view: { ...block.view, forced_transactions: [] },
       }),
     ).rejects.toThrow("complete authenticated admission set");
   } finally {
@@ -221,7 +215,7 @@ it("names unavailable or retired header fences as retryable L1 source misses", a
         throw new WatcherUserEventUnavailable("replay cutoff is unavailable");
       },
     });
-    await expect(missing.materialFor(h.payload)).rejects.toBeInstanceOf(
+    await expect(missing.materialFor(h.block)).rejects.toBeInstanceOf(
       FraudProofL1UnavailableError,
     );
     const retired = h.source({
@@ -237,7 +231,7 @@ it("names unavailable or retired header fences as retryable L1 source misses", a
         };
       },
     });
-    await expect(retired.materialFor(h.payload)).rejects.toBeInstanceOf(
+    await expect(retired.materialFor(h.block)).rejects.toBeInstanceOf(
       FraudProofL1CheckpointChangedError,
     );
   } finally {

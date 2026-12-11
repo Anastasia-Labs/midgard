@@ -23,6 +23,7 @@ import {
   buildCanonicalBlockFixture,
   reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
+import { fixturePayload } from "./fixture-header.js";
 import { makeReferenceNativeTx } from "./no-reference-input-native.js";
 import { ledgerAfter, ledgerAtAfter } from "./predecessor-ledger.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./submit-init/forced-transitions.js";
@@ -116,9 +117,10 @@ export const absentInputForcedReplayFixture =
         ),
       ],
     ];
-    const validations = [
-      ...base.reconstruction.payload.block_body.validation_traces,
-    ];
+    const basePayload = await fixturePayload(
+      base.reconstruction.payloadEnvelopeCbor,
+    );
+    const validations = [...basePayload.block_body.validation_traces];
     if (consumed) {
       const priorNative = makeReferenceNativeTx({
         spendInputCbors: [key],
@@ -199,7 +201,7 @@ export const absentInputForcedReplayFixture =
     const traceRoot = await rootFor(SDK.ROOT_DOMAINS.transitionTrace, traces);
     const eventRoot = await rootFor(SDK.ROOT_DOMAINS.eventToStep, events);
     const counts = {
-      ...base.reconstruction.payload.block_body.counts,
+      ...basePayload.block_body.counts,
       forcedTransactionCount: BigInt(entries.length),
       totalEventCount: BigInt(entries.length),
       transitionStepCount: BigInt(entries.length),
@@ -222,9 +224,9 @@ export const absentInputForcedReplayFixture =
       "hex",
     );
     const payload = {
-      ...base.reconstruction.payload,
+      ...basePayload,
       block_body: {
-        ...base.reconstruction.payload.block_body,
+        ...basePayload.block_body,
         header,
         header_hash: headerHash,
         counts,

@@ -1,5 +1,6 @@
 import type {
   BlockReplayMaterial,
+  ReplayedBlock,
   ReplayedLedgerBlockRoots,
 } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import {
@@ -13,7 +14,6 @@ import {
   type SqlTx,
 } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
 import { assertWatcherStateQueueObservation } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
@@ -123,7 +123,8 @@ export type WatcherFollowerReplaySource = Readonly<{
   ): Promise<
     Readonly<{ state: SDK.ConfirmedState | null; current(): boolean }>
   >;
-  materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
+  /** Authenticated L1 material for replaying `block`, whose header is the one on L1. */
+  materialFor(block: ReplayedBlock): Promise<BlockReplayMaterial>;
   /** The immutable `da_commitment` and `availability_challenge` the block's latest state-queue node carries. */
   daBinding(headerHash: string): Promise<
     Readonly<{
@@ -162,10 +163,9 @@ export const createWatcherFollowerReplaySource = (
     generation += 1;
     if (rewound.reset === true) input.retention.reset();
   });
-  const headerFor = async (
-    payload: SDKDa.DaPayload,
-  ): Promise<WatcherStateQueueHeaderObservation> => {
-    const hash = payload.block_body.header_hash;
+  const headerFor = async ({
+    headerHash: hash,
+  }: ReplayedBlock): Promise<WatcherStateQueueHeaderObservation> => {
     const row = (
       await input.store.transaction("read", (tx) =>
         tx.query(
@@ -181,13 +181,6 @@ export const createWatcherFollowerReplaySource = (
     const hex = (field: string) =>
       Buffer.from(row[field] as Uint8Array).toString("hex");
     const headerCborHex = hex("header_cbor");
-    if (
-      SDK.encodeHeaderCbor(payload.block_body.header).toString("hex") !==
-      headerCborHex
-    )
-      throw new Error(
-        "retained replay header differs from its authenticated L1 admission",
-      );
     const nodeCbor = hex("state_queue_node_cbor");
     const blockHash = hex("anchor_block_hash");
     const slot = String(row.anchor_slot);
@@ -323,7 +316,7 @@ export const createWatcherFollowerReplaySource = (
       });
       return { state, current: () => !closed && before === generation };
     },
-    materialFor: async (payload) => {
+    materialFor: async (block) => {
       const before = generation;
       let fence:
         | Awaited<ReturnType<WatcherUserEvents["headerFence"]>>
@@ -333,7 +326,7 @@ export const createWatcherFollowerReplaySource = (
           throw new FraudProofL1UnavailableError(
             "the follower replay source is closed",
           );
-        const header = await headerFor(payload);
+        const header = await headerFor(block);
         const node = Data.from(
           header.stateQueueNodeCborHex,
           SDK.StateQueueNode,
@@ -350,7 +343,7 @@ export const createWatcherFollowerReplaySource = (
           );
         fence = await input.userEvents.headerFence(header);
         const events = new Map<string, WatcherUserEvent>();
-        const due = await replayEventIds({ ...input, header, payload });
+        const due = await replayEventIds({ ...input, header, block });
         for (const [kind, ids] of due)
           for (const id of ids)
             events.set(
@@ -365,7 +358,7 @@ export const createWatcherFollowerReplaySource = (
         const activeFence = fence;
         return watcherReplayMaterial({
           network: input.identity.network,
-          header: payload.block_body.header,
+          header: block.header,
           blockTimeMs,
           event: async (kind: WatcherUserEventKind, id: string) => {
             if (!activeFence.current())

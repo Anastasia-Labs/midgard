@@ -1,5 +1,6 @@
-/** The direct purpose workflow artifact: the retained payload, the
- * predecessor ledger witness and the coordinate, re-planned on every admission; and
+/** The direct purpose workflow artifact: the retained payload, the block's
+ * L1 header, the predecessor ledger witness and the coordinate, re-planned on
+ * every admission; and
  * the admitted artifact's whole custody plan, kept per family, artifact,
  * deployment and prover. */
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -67,11 +68,15 @@ export const admitDirectPurposeArtifact = async <
   const { label } = family;
   if (
     Object.keys(value).sort().join(",") !==
-      "coordinate,detectionId,headerHash,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
+      "coordinate,detectionId,headerCbor,headerHash,payloadEnvelopeCbor,predecessorWitness,schemaVersion" ||
     value.schemaVersion !== family.artifactVersion
   )
     throw new Error(`${label} artifact shape changed`);
-  for (const key of ["headerHash", "payloadEnvelopeCbor"] as const)
+  for (const key of [
+    "headerCbor",
+    "headerHash",
+    "payloadEnvelopeCbor",
+  ] as const)
     if (typeof value[key] !== "string" || !HEX.test(value[key]))
       throw new Error(`${label} invalid ${key}`);
   const current = await reconstructDaPayload({
@@ -80,6 +85,9 @@ export const admitDirectPurposeArtifact = async <
       "hex",
     ),
     expectedHeaderHash: value.headerHash as string,
+    committedHeader: SDK.decodeHeaderCbor(
+      Buffer.from(value.headerCbor as string, "hex"),
+    ),
   });
   // The witness opens the root the authenticated header commits, never one
   // the artifact names.
@@ -157,6 +165,7 @@ export const prepareDirectPurposeArtifact = async <
   return normalizeWorkflowJson({
     schemaVersion: family.artifactVersion,
     headerHash: evidence.headerHash,
+    headerCbor: SDK.encodeHeaderCbor(evidence.header).toString("hex"),
     detectionId: finding.detectionId,
     coordinate: finding.prepared.coordinate,
     payloadEnvelopeCbor:

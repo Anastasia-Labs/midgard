@@ -82,9 +82,11 @@ export type SourceEventRecord =
     };
 
 export type TransitionTraceReconstruction = {
-  readonly payload: SDKDa.DaPayload;
+  readonly view: SDKDa.DaBlockView;
   readonly payloadEnvelopeCbor: Buffer;
-  readonly payloadCbor: Buffer;
+  /** `SDKDa.daBlockPayloadSha256` of `payloadEnvelopeCbor`. */
+  readonly payloadSha256: string;
+  /** The committed header, from the block's state-queue node on L1. */
   readonly header: SDK.Header;
   readonly headerHash: string;
   readonly roots: PayloadRootSet;
@@ -129,8 +131,10 @@ export type TransitionTraceReconstruction = {
 
 export type ReconstructDaPayloadOptions = {
   readonly payloadEnvelopeCbor: Uint8Array;
+  /** The block's header, from its state-queue node on L1. */
+  readonly committedHeader: SDK.Header;
+  /** When given, the hash `committedHeader` must have. */
   readonly expectedHeaderHash?: string;
-  readonly committedHeader?: SDK.Header;
 };
 
 export const normalizeHeaderHash = (value: string, fieldName: string): string =>
@@ -216,45 +220,3 @@ export const validatePayloadEntryArray = (
     previousKey = normalizedKey;
   }
 };
-
-/**
- * The payload's declared counts are not committed by the header: they are
- * bound only through the DA payload hash, and no on-chain arm reads them.
- * Reconstruction therefore authenticates counts against the header and only
- * requires the declared ones to be well formed. The one exception is
- * validation_trace_count, which the header pins to 0: reconstruction checks it
- * against the body's own validation-trace trie instead.
- */
-export const validateDeclaredCounts = (payload: SDKDa.DaPayload): void => {
-  const counts = payload.block_body.counts;
-  const fields = [
-    ["withdrawal_count", counts.withdrawalCount],
-    ["forced_transaction_count", counts.forcedTransactionCount],
-    ["l2_transaction_count", counts.l2TransactionCount],
-    ["deposit_count", counts.depositCount],
-    ["total_event_count", counts.totalEventCount],
-    ["transition_step_count", counts.transitionStepCount],
-    ["validation_trace_count", counts.validationTraceCount],
-  ] as const;
-  for (const [field, count] of fields) {
-    if (count < 0n) {
-      throw transitionTraceError("countMismatch", `${field} is negative.`);
-    }
-  }
-};
-
-export const payloadMemberCounts = (
-  payload: SDKDa.DaPayload,
-): PayloadCountSet => ({
-  withdrawalCount: BigInt(payload.block_body.withdrawals.length),
-  forcedTransactionCount: BigInt(payload.block_body.forced_transactions.length),
-  l2TransactionCount: BigInt(payload.block_body.transactions.length),
-  depositCount: BigInt(payload.block_body.deposits.length),
-  totalEventCount:
-    BigInt(payload.block_body.withdrawals.length) +
-    BigInt(payload.block_body.forced_transactions.length) +
-    BigInt(payload.block_body.transactions.length) +
-    BigInt(payload.block_body.deposits.length),
-  transitionStepCount: BigInt(payload.block_body.transition_trace.length),
-  validationTraceCount: BigInt(payload.block_body.validation_traces.length),
-});

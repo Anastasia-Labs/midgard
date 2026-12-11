@@ -6,7 +6,7 @@ import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { isDaError } from "@al-ft/midgard-da";
 import {
-  retainedDaPayloadHeaderVerifier,
+  retainedDaBlockViewVerifier,
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -90,13 +90,13 @@ async function fetchCommittedCelestiaDa(
     async () => {
       try {
         // `reader.fetch()` already verifies envelope integrity and headerHash binding;
-        // decode the already-unwrapped inner CBOR once for canonical DaPayloadV1 parity.
+        // decode the copy once as every reader does.
         const verified = await reader.fetch({
           headerHash,
           daCommitment: Buffer.from(daCommitment, "hex"),
           challengeStatus: null,
         });
-        SDKDa.decodeDaPayload(verified.payloadInnerCbor);
+        await SDKDa.decodeDaBlockView(verified.payloadEnvelopeCbor);
         return {
           payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
           sourcePeerId: verified.source,
@@ -188,19 +188,20 @@ export async function verifyPublicDa(
 }
 
 /**
- * Fetches a committed block's payload from public DA, checked to commit to
- * its header. The node reports a block committed before it has handed the
- * payload to the committee, whose store public DA serves, so an answer of
- * not_found from every peer is asked again until `timeoutMs` runs out. Any
- * other failure fails at once: a conflicting, invalid or refused copy is not
- * a delay, and an unreachable server is a stack fault, not a commit race.
+ * Fetches a committed block's payload from public DA, checked to decode
+ * into a block view. The node reports a block committed before it has
+ * handed the payload to the committee, whose store public DA serves, so an
+ * answer of not_found from every peer is asked again until `timeoutMs` runs
+ * out. Any other failure fails at once: a conflicting, invalid or refused
+ * copy is not a delay, and an unreachable server is a stack fault, not a
+ * commit race.
  */
 export async function fetchCommittedPublicDa(
   source: Pick<RetainedDaPayloadSource, "fetchPayloadByHeaderHash">,
   headerHash: string,
   timeoutMs: number,
 ) {
-  const verifyPayload = retainedDaPayloadHeaderVerifier(headerHash);
+  const verifyPayload = retainedDaBlockViewVerifier;
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const result = await source.fetchPayloadByHeaderHash(headerHash, {

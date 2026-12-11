@@ -11,11 +11,7 @@
  *   on-chain `da_commitment` + optional `availability_challenge`
  *   (`SDK.daPayloadAvailabilityBinding`).
  */
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  DA_TRANSPORT_LIMITS,
-  DaRequestResponseProtocol,
-} from "@al-ft/midgard-core/da-transport";
+import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import {
   type DaChallengeStatus,
   type DaReader,
@@ -113,16 +109,13 @@ export const retainedPayloadReplaySource = ({
   readonly availability?: RetainedPayloadAvailability | undefined;
 }): {
   readonly sources: readonly RetainedDaPayloadSource[];
-  readonly payloadAt: (headerHash: string) => Promise<SDK.DaPayload>;
+  readonly payloadAt: (headerHash: string) => Promise<SDK.DaBlockView>;
   /** Exact wire-format DA payload envelope bytes captured by the last `payloadAt` for `headerHash`. */
   readonly envelopeAt: (headerHash: string) => Buffer | undefined;
 } => {
   const captured = new Map<
     string,
-    RetainedDaPayloadFetchResult & {
-      readonly payloadEnvelopeCbor: Buffer;
-      readonly payloadInnerCbor?: Buffer;
-    }
+    RetainedDaPayloadFetchResult & { readonly payloadEnvelopeCbor: Buffer }
   >();
 
   const readerSourceId =
@@ -187,7 +180,6 @@ export const retainedPayloadReplaySource = ({
           sourceId: readerSourceId,
           sourcePeerId: verified.source,
           payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
-          payloadInnerCbor: verified.payloadInnerCbor,
           attempts: [],
         };
       } else {
@@ -257,16 +249,10 @@ export const retainedPayloadReplaySource = ({
   }
   return {
     sources: [source],
-    payloadAt: async (headerHash) => {
-      const entry = await ensureCaptured(headerHash);
-      if (entry.payloadInnerCbor !== undefined) {
-        return SDK.decodeDaPayload(entry.payloadInnerCbor);
-      }
-      const payload = await unwrapDaPayload(entry.payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      });
-      return SDK.decodeDaPayload(payload.innerBytes);
-    },
+    payloadAt: async (headerHash) =>
+      SDK.decodeDaBlockView(
+        (await ensureCaptured(headerHash)).payloadEnvelopeCbor,
+      ),
     envelopeAt: (headerHash) => captured.get(headerHash)?.payloadEnvelopeCbor,
   };
 };

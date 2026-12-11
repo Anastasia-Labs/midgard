@@ -107,12 +107,12 @@ const scene = async () => {
         },
         current: () => true,
       }),
-      materialFor: async (payload) => {
+      materialFor: async ({ header }) => {
         state.replays += 1;
         if (state.faulting)
           throw new ReplayLocalFault({ message: FAULT, cause: undefined });
         return {
-          blockTimeMs: Number(payload.block_body.header.endTime),
+          blockTimeMs: Number(header.endTime),
           replayUserEvent: () => Effect.die("the block has no user event"),
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         };

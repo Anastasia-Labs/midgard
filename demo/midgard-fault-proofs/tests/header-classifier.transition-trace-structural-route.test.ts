@@ -15,7 +15,6 @@ import {
   unsafeCreateTransitionTraceEventAuthorityFromRawForTest,
 } from "../src/transition-trace/l1-events.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { encodeData } from "../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { createCatalogueCompleteCanonicalReplay } from "../src/workflow/catalogue-replay.js";
 import { NETWORK_ID_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
@@ -45,6 +44,7 @@ import {
   reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { TRANSITION_HISTORY_FIXTURE_PARAMETERS } from "./helpers/transition-history-fixture.js";
+import { fixturePayload } from "./support/fixture-header.js";
 import { fixtureLedgerAt } from "./support/fixture-ledger.js";
 import { buildRetainedPlutusIdentityFixture } from "./support/retained-reason-classifier.build-retained-plutus-fixture.js";
 import { captureRetainedPlutusIdentityOrigins } from "./support/retained-reason-classifier.capture-retained-plutus-identity-origins.js";
@@ -82,9 +82,7 @@ const recommit = async (
   mutate: (body: Body) => Partial<Body>,
   headerOverrides: Partial<SDK.Header> = {},
 ): Promise<Block> => {
-  const { payload } = await reconstructDaPayload({
-    payloadEnvelopeCbor: block.payloadEnvelopeCbor,
-  });
+  const payload = await fixturePayload(block.payloadEnvelopeCbor);
   const body = { ...payload.block_body, ...mutate(payload.block_body) };
   const sorted = (values: readonly SDKDa.DaPayloadEntry[]) =>
     [...values].sort(([left], [right]) =>
@@ -394,9 +392,7 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // The fixture executes the actual UPLC identity program before deriving
     // its post ledger; no catalogue detector or CEK executor is mocked.
     expect(fixture.replay.trace.verdict).toBe("accepted");
-    const { payload } = await reconstructDaPayload({
-      payloadEnvelopeCbor: fixture.block.payloadEnvelopeCbor,
-    });
+    const payload = await fixturePayload(fixture.block.payloadEnvelopeCbor);
     expect(payload.block_body.validation_trace_witnesses).toEqual([]);
     expect(payload.block_body.transactions).toHaveLength(1);
     expect(payload.block_body.forced_transactions).toEqual([]);
@@ -474,9 +470,7 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // Same valid Plutus transaction and ledger effect; only the authenticated
     // header now requires a one-lovelace minimum fee that the zero-fee tx lacks.
     const block = await recommit(fixture.block, () => ({}), { minFeeB: 1n });
-    const { payload } = await reconstructDaPayload({
-      payloadEnvelopeCbor: block.payloadEnvelopeCbor,
-    });
+    const payload = await fixturePayload(block.payloadEnvelopeCbor);
     expect(payload.block_body.validation_trace_witnesses).toEqual([]);
     const { decision, classifier } = await classify({
       fixture,

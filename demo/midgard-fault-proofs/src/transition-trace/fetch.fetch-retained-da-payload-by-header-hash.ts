@@ -19,13 +19,13 @@ import {
 } from "./fetch.retained-da-payload-unavailable.js";
 import {
   rememberingRetainedDaPayloadVerifier,
-  retainedDaPayloadHeaderVerifier,
-} from "./fetch.verify-retained-da-payload-header.js";
+  retainedDaBlockViewVerifier,
+} from "./fetch.verify-retained-da-payload.js";
 
 /**
- * Returns the first served copy that verifies against `headerHash` (and
- * passes `verifyPayload`, when given), not the first answer: one peer serving
- * wrong bytes must not hide the honest ones.
+ * Returns the first served copy of `headerHash` that decodes into a block
+ * view (and passes `verifyPayload`, when given), not the first answer: one
+ * peer serving wrong bytes must not hide the honest ones.
  * A source is retried only while every attempt it reported is plausibly
  * transient, and never after it served a bad copy. Without a verified copy the
  * fetch reports the payload unavailable, whatever the attempts said.
@@ -38,13 +38,13 @@ export const fetchRetainedDaPayloadByHeaderHash = async ({
 }: FetchRetainedDaPayloadOptions): Promise<RetainedDaPayloadFetchResult> => {
   const normalizedHeaderHash = normalizeHeaderHash(headerHash);
   const attempts: RetainedDaFetchAttempt[] = [];
-  const header = retainedDaPayloadHeaderVerifier(normalizedHeaderHash);
   // Sources that ignore the verifier still have their copy checked below.
   const verifyPayload = rememberingRetainedDaPayloadVerifier(
     further === undefined
-      ? header
+      ? retainedDaBlockViewVerifier
       : async (payloadEnvelopeCbor) => {
-          const verdict = await header(payloadEnvelopeCbor);
+          const verdict =
+            await retainedDaBlockViewVerifier(payloadEnvelopeCbor);
           return verdict.ok ? further(payloadEnvelopeCbor) : verdict;
         },
   );

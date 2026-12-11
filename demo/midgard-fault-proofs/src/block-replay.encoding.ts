@@ -1,24 +1,17 @@
 /**
  * The block replay's canonical encoders: transition-trace integers, phases,
- * event keys, steps and event-to-step values, a transaction-root value, and
- * the canonical phase order. The node's block builder and every replayer
- * (node foreign-block import, watcher ledger) share these.
+ * event keys, steps and event-to-step values, and the canonical phase order.
+ * The node's block builder and every replayer (node foreign-block import,
+ * watcher ledger) share these.
  */
 
 import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxProofSource,
   encodeCborBytes,
   encodeCborInteger,
   encodeCborTagRaw,
-  type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
-import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
-import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data as LucidData } from "@lucid-evolution/lucid";
 
 const encodeUnsignedBigEndian = (value: bigint): Buffer => {
   if (value <= 0n) return Buffer.from([0]);
@@ -151,40 +144,4 @@ export const transitionPhaseRank = (phase: SDK.TransitionPhase): number => {
     case "Deposit":
       return 3;
   }
-};
-
-/**
- * The transaction-root value of `tx`, which must be the canonical decode of
- * transaction bytes that `validateMidgardConsensusTx` accepted under the V1
- * profile; `encodeTransactionRootValue` is that path from the bytes.
- */
-export const encodeValidatedTransactionRootValue = (
-  tx: MidgardNativeTxFull,
-): Buffer => {
-  const source = deriveMidgardNativeTxProofSource(tx);
-  const transactionId = computeMidgardNativeTxId(tx);
-  const value: SDK.L2TransactionSource = {
-    tx_id: transactionId.toString("hex"),
-    source: {
-      compact_cbor: source.compactCbor.toString("hex"),
-      witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-      field_preimage_lengths_cbor:
-        source.fieldPreimageLengthsCbor.toString("hex"),
-    },
-  };
-  return Buffer.from(
-    aikenSerialisedPlutusDataCbor(LucidData.to(value, SDK.L2TransactionSource)),
-    "hex",
-  );
-};
-
-export const encodeTransactionRootValue = (txCanonicalCbor: Buffer): Buffer => {
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
-  const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
-  if (violation !== null) {
-    throw new Error(
-      `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
-    );
-  }
-  return encodeValidatedTransactionRootValue(tx);
 };

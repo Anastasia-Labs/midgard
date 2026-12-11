@@ -67,7 +67,7 @@ const WIDE_WITNESS_COUNT = 142;
 
 /** The watcher's accepted-path artifact for the scenario's block. */
 const acceptedArtifact = (scenario: MissingSignatureScenario) => {
-  const body = scenario.block.reconstruction.payload.block_body;
+  const body = scenario.block.reconstruction.view;
   const sources = new Map(body.transactions);
   const transactions = body.transaction_preimages.map(([nodeTxId, txCbor]) => ({
     nodeTxId,

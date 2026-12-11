@@ -4,8 +4,6 @@
  * is decoded: where each falls on the block's event order, and the earliest
  * leaf committed with a non-zero validity code.
  */
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -60,11 +58,11 @@ export type RawNormalLeaves = Readonly<{
  * in committed order: the block has a structural trace fault of its own, and
  * this order is still one every watcher computes alike.
  */
-const decodedTrace = (body: SDKDa.DaPayload["block_body"]) => {
+const decodedTrace = (view: SDKDa.DaBlockView) => {
   try {
     const trace = decodeTypedEntries<bigint, SDK.TransitionStep>({
       fieldName: "transition_trace",
-      entries: body.transition_trace,
+      entries: view.transition_trace,
       keySchema: Data.Integer() as never,
       valueSchema: SDK.TransitionStepSchema,
     });
@@ -111,22 +109,11 @@ export const rawNormalLeavesFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const payload = SDKDa.decodeDaPayload(
-    Buffer.from(
-      (
-        await unwrapDaPayload(payloadEnvelopeCbor, {
-          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        })
-      ).innerBytes,
-    ),
-  );
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
   const fingerprints = raw.entries.map(([txId]) =>
     eventKeyFingerprint({ L2TransactionEventKey: { tx_id: txId } }),
   );
-  const orders = eventOrdersOver(
-    decodedTrace(payload.block_body),
-    fingerprints,
-  );
+  const orders = eventOrdersOver(decodedTrace(view), fingerprints);
   const orderOf = (transactionIndex: number): EventOrder => {
     const order = orders.get(fingerprints[transactionIndex] ?? "");
     if (order === undefined)

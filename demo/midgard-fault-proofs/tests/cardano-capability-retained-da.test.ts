@@ -103,8 +103,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         transitionTraceMapSize: reconstruction.traceByStepIndex.size,
         eventToStepCount: reconstruction.eventToStep.length,
         eventToStepMapSize: reconstruction.eventToStepByFingerprint.size,
-        validationTraceCount:
-          reconstruction.payload.block_body.validation_traces.length,
       }).toEqual({
         sourceEventCount: 2,
         sourceEventMapSize: 2,
@@ -112,7 +110,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         transitionTraceMapSize: 2,
         eventToStepCount: 2,
         eventToStepMapSize: 2,
-        validationTraceCount: 2,
       });
       for (const sourceEvent of reconstruction.sourceEvents) {
         const mapped = reconstruction.eventToStepByFingerprint.get(
@@ -205,8 +202,7 @@ describe("Cardano capability production retained-DA boundary", () => {
     ).rejects.toMatchObject({ code: "rootMismatch" });
 
     // Declared counts are not committed by the header, so a tamper of them
-    // alone still reconstructs, against the header's counts. The declared
-    // validation_trace_count is the exception: it must match the body's trie.
+    // alone still reconstructs, against the header's counts.
     const declaredCounts = fixture.payload.block_body.counts;
     const declaredOnlyPayload: SDKDa.DaPayload = {
       ...fixture.payload,

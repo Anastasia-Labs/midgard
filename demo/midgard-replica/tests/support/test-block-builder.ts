@@ -4,10 +4,10 @@
  * DA payload they commit to, and the replay material a replica needs.
  */
 import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
+import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
-  encodeTransactionRootValue,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
@@ -49,7 +49,8 @@ export type BuiltTestBlock = Readonly<{
   headerHash: string;
   prevHeaderHash: string;
   header: SDK.Header;
-  payload: SDKDa.DaPayload;
+  /** The block's DA payload envelope bytes. */
+  payloadEnvelopeCbor: Buffer;
   material: BlockReplayMaterial;
   postLedger: ReadonlyMap<string, Buffer>;
   txIds: readonly string[];
@@ -183,7 +184,7 @@ export const buildTestBlock = async (
       eventKey = { L2TransactionEventKey: { tx_id: txIdHex } };
       body.transactions.push([
         txIdHex,
-        encodeTransactionRootValue(cbor).toString("hex"),
+        SDK.encodeTransactionRootValue(cbor).toString("hex"),
       ]);
       body.transaction_preimages.push([txIdHex, cbor.toString("hex")]);
       const eventKeyCbor = Data.to(eventKey, SDK.EventKey);
@@ -295,7 +296,9 @@ export const buildTestBlock = async (
     headerHash,
     prevHeaderHash: input.prevHeaderHash,
     header,
-    payload,
+    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
+      mode: "identity",
+    }),
     material,
     postLedger: ledger,
     txIds,

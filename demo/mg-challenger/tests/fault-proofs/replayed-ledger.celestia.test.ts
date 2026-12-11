@@ -107,8 +107,8 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
               },
               current: () => true,
             }),
-            materialFor: async (payload) => ({
-              blockTimeMs: Number(payload.block_body.header.endTime),
+            materialFor: async ({ header }) => ({
+              blockTimeMs: Number(header.endTime),
               replayUserEvent: () => Effect.die("the block has no user event"),
               verifyForcedSource: () =>
                 Effect.die("the block has no forced order"),

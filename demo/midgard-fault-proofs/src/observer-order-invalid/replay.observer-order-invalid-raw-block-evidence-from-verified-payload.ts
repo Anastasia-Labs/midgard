@@ -5,8 +5,6 @@ import {
   type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -108,16 +106,7 @@ export const observerOrderInvalidRawBlockEvidenceFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const payloadCbor = Buffer.from(
-    (
-      await unwrapDaPayload(payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      })
-    ).innerBytes,
-  );
-  const payload = SDKDa.decodeDaPayload(payloadCbor);
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor))
-    throw new Error("observerOrderInvalid DA payload is not canonical");
+  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
 
   const entries = raw.entries.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),
@@ -130,8 +119,8 @@ export const observerOrderInvalidRawBlockEvidenceFromVerifiedPayload = async ({
     count: raw.l2TransactionCount,
   });
 
-  const preimages = new Map(payload.block_body.transaction_preimages);
-  if (preimages.size !== payload.block_body.transaction_preimages.length)
+  const preimages = new Map(view.transaction_preimages);
+  if (preimages.size !== view.transaction_preimages.length)
     throw new Error(
       "observerOrderInvalid transaction preimages are duplicated",
     );

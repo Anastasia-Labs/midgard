@@ -120,20 +120,20 @@ describe("a foreign block import failing locally", { timeout: 60_000 }, () => {
 
   it("refuses a payload that names one key twice, whose roots cannot form", async () => {
     const payload = await fixture();
-    const traces = payload.block_body.validation_traces;
-    expect(traces.length).toBeGreaterThan(0);
+    const forced = payload.block_body.forced_transactions;
+    expect(forced.length).toBeGreaterThan(0);
     const repeated = {
       ...payload,
       block_body: {
         ...payload.block_body,
-        validation_traces: [...traces, traces[0]!],
+        forced_transactions: [...forced, forced[0]!],
       },
     };
     expect(await verdict(repeated)).toMatchObject({
       _tag: "Left",
       left: {
         reason: "invalid",
-        detail: "foreign DA payload names a validation_traces key twice",
+        detail: "foreign DA payload names a forced_transactions key twice",
       },
     });
   });

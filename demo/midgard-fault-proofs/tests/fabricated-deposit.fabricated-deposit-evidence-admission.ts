@@ -11,8 +11,12 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { FabricatedDepositL1Witness } from "../src/prepare-fabricated-deposit.classify-fabricated-deposit-fault.js";
-import { fabricatedDepositBlockEvidenceFromVerifiedPayload } from "../src/prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
 import {
+  fabricatedDepositBlockEvidenceFromVerifiedPayload,
+  prepareFabricatedDepositFromCommittedLeaves,
+} from "../src/prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
+import {
+  absentIdentityWitness,
   AUTHENTIC_DEPOSIT_ID,
   AUTHENTIC_INCLUSION_TIME,
   buildDepositsBlockFixture,
@@ -236,16 +240,25 @@ describe("fabricated-deposit evidence admission", () => {
     ).rejects.toBeInstanceOf(SDKFraudProof.CanonicalEvidenceRejection);
   });
 
-  it("refuses a payload whose embedded header is not the observed one", async () => {
+  it("refuses another block's copy, whose deposits do not open the observed L1 header's root", async () => {
     const observed = await buildDepositsBlockFixture({ leaves: [MM_LEAF] });
     const other = await buildDepositsBlockFixture({ leaves: [FI_LEAF] });
-    expect(other.headerHash).not.toBe(observed.headerHash);
+    expect(other.depositsRoot).not.toBe(observed.depositsRoot);
+    const evidence = await fabricatedDepositBlockEvidenceFromVerifiedPayload({
+      observation: observed.observation,
+      payloadEnvelopeCbor: other.payloadEnvelopeCbor,
+      daProvenance: DA_PROVENANCE,
+    });
     await expect(
-      fabricatedDepositBlockEvidenceFromVerifiedPayload({
-        observation: observed.observation,
-        payloadEnvelopeCbor: other.payloadEnvelopeCbor,
-        daProvenance: DA_PROVENANCE,
+      prepareFabricatedDepositFromCommittedLeaves({
+        headerHash: evidence.headerHash,
+        committedDepositsRoot: evidence.committedDepositsRoot,
+        depositCount: evidence.depositCount,
+        headerStartTime: evidence.headerStartTime,
+        headerEndTime: evidence.headerEndTime,
+        entries: evidence.entries,
+        witness: absentIdentityWitness(),
       }),
-    ).rejects.toMatchObject({ code: "header_hash_mismatch" });
+    ).rejects.toMatchObject({ code: "deposits_root_mismatch" });
   });
 });

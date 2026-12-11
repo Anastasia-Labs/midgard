@@ -13,13 +13,16 @@ import {
   createReplayedLedger,
   type ReplayedLedgerRefusal,
 } from "../src/replayed-ledger.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { classifyHeader } from "../src/workflow/header-classifier.classify-header.js";
 import {
   replayBudget,
   setup,
   transport,
 } from "./support/catalogue-retained-classification.setup.js";
+import {
+  fixturePayload,
+  reconstructFixture,
+} from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 import { ledgerEntriesAfter } from "./support/predecessor-ledger.js";
 import { buildRetainedPlutusIdentityFixture } from "./support/retained-reason-classifier.build-retained-plutus-fixture.js";
@@ -38,7 +41,7 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
   const fixture = await buildRetainedPlutusIdentityFixture({
     verdict: "accepted",
   });
-  const predecessor = await reconstructDaPayload({
+  const predecessor = await reconstructFixture({
     payloadEnvelopeCbor: fixture.predecessor.payloadEnvelopeCbor,
   });
   const header = {
@@ -46,13 +49,11 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
     utxosRoot: claimedRoot(predecessor.header.utxosRoot),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const original = await reconstructDaPayload({
-    payloadEnvelopeCbor: fixture.block.payloadEnvelopeCbor,
-  });
+  const original = await fixturePayload(fixture.block.payloadEnvelopeCbor);
   const payload = {
-    ...original.payload,
+    ...original,
     block_body: {
-      ...original.payload.block_body,
+      ...original.block_body,
       header,
       header_hash: headerHash,
     },
@@ -82,9 +83,12 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
   ]);
   const ledgerAt = ledger.ledgerAt({
     headerAt: async (hash) => headers.get(hash),
-    payloadAt: async (hash) => (hash === headerHash ? payload : undefined),
+    payloadAt: async (hash) =>
+      hash === headerHash
+        ? await SDKDa.decodeDaBlockView(fixture.block.payloadEnvelopeCbor)
+        : undefined,
     materialFor: async (served) => ({
-      blockTimeMs: Number(served.block_body.header.endTime),
+      blockTimeMs: Number(served.header.endTime),
       replayUserEvent: () => Effect.die("fixture has no user event"),
       verifyForcedSource: () => Effect.die("fixture has no forced order"),
     }),

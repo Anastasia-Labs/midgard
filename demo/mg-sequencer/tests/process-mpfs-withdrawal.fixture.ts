@@ -204,7 +204,7 @@ export const replay = async (
         headerHash: payload.block_body.header_hash,
         parentHeaderHash: payload.block_body.header.prevHeaderHash,
         parent,
-        payload,
+        view: payload.block_body,
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,

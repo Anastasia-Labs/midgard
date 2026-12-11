@@ -44,11 +44,7 @@ import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { Lucid } from "../src/services/lucid.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import {
-  countsFromLengths,
-  headerFor,
-  sourceRoot,
-} from "./da-payload.record.js";
+import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { fixture, rebind } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
 import {
@@ -374,27 +370,13 @@ export const retainedRow = async (
   alter: (row: DaPayloadsDB.InsertInput) => DaPayloadsDB.InsertInput = (row) =>
     row,
 ) => {
-  const payload = payloadOf(copy);
+  const { header_hash, header } = payloadOf(copy).block_body;
   return alter(
     foreignRetainedDaInsert(
-      payload.block_body.header_hash,
-      payload.block_body.header,
-      payload.block_body.header.endTime,
+      header_hash,
+      header,
+      header.endTime,
       await envelope(copy),
-      // The body's validation-trace pair, as the fetch path verifies it; a
-      // body that repeats an event list still has one.
-      {
-        validationTracesRoot: await Effect.runPromise(
-          sourceRoot(
-            SDK.ROOT_DOMAINS.validationTraces,
-            payload.block_body.validation_traces.map(([key, value]) => [
-              Buffer.from(key, "hex"),
-              Buffer.from(value, "hex"),
-            ]),
-          ),
-        ),
-      },
-      payload.block_body.counts,
     ),
   );
 };

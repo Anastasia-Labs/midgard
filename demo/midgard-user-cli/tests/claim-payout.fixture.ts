@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
@@ -14,6 +15,7 @@ import {
   computeMmrRoot,
   type ConfirmedState,
   EMPTY_MERKLE_TREE_ROOT,
+  encodeHeaderCbor,
   encodeLinkedListNodeView,
   hashBlockHeader,
   type Header,
@@ -325,9 +327,24 @@ export const setupClaimScene = async (options?: {
         },
       },
     } as unknown as SDKDa.DaPayload;
-    const daPayloadCbor = SDKDa.encodeDaPayload(daPayload);
     const daPayloadPath = join(dir, `da-${headerHash.slice(0, 8)}.cbor`);
-    writeFileSync(daPayloadPath, daPayloadCbor);
+    writeFileSync(
+      daPayloadPath,
+      await wrapDaPayload(SDKDa.encodeDaPayload(daPayload), {
+        mode: "identity",
+      }),
+    );
+    const headerPath = join(dir, `header-${headerHash.slice(0, 8)}.cbor`);
+    writeFileSync(headerPath, encodeHeaderCbor(header));
+    // The DA source: the block's envelope and its header from L1.
+    const daPayloadArgs = [
+      "--da-payload-file",
+      daPayloadPath,
+      "--committed-header",
+      headerPath,
+      "--header-hash",
+      headerHash,
+    ];
 
     const buildWithdrawalProof = async (wdEventIdHex: string) => {
       const info = withdrawalEntries.find(([k]) => k === wdEventIdHex)![1];
@@ -351,7 +368,7 @@ export const setupClaimScene = async (options?: {
       depositsRoot,
       withdrawalsRoot,
       mmrProof,
-      daPayloadPath,
+      daPayloadArgs,
       buildWithdrawalProof,
     };
   };

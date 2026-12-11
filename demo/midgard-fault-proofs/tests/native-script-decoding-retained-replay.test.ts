@@ -15,7 +15,6 @@ import {
 } from "../src/native-script-decoding/artifact.js";
 import { prepareNativeScriptDecodingReplay } from "../src/native-script-decoding/replay.js";
 import { keyValuePhasProof } from "../src/transition-trace/phas.js";
-import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
@@ -28,6 +27,10 @@ import {
   type Step,
 } from "./helpers/event-ledger-committed-steps.js";
 import { referenceLedgerBefore } from "./helpers/event-ledger-reference.js";
+import {
+  fixturePayload,
+  reconstructFixture,
+} from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 import { ledgerEntriesAfter } from "./support/predecessor-ledger.js";
@@ -139,16 +142,16 @@ it("reconstructs a block whose native script_ref does not decode, from the outpu
     direction: 0,
     item: Buffer.from("8200428109", "hex"),
   });
-  const body = fixture.predecessor.reconstruction.payload.block_body;
-  expect(body.validation_trace_witnesses).toEqual([]);
-  const reconstruction = await reconstructDaPayload({
-    payloadEnvelopeCbor: await reencodeFixturePayload(
-      fixture.predecessor.reconstruction.payload,
-    ),
+  const payload = await fixturePayload(
+    fixture.predecessor.reconstruction.payloadEnvelopeCbor,
+  );
+  expect(payload.block_body.validation_trace_witnesses).toEqual([]);
+  const reconstruction = await reconstructFixture({
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     expectedHeaderHash: fixture.predecessor.headerHash,
   });
-  expect(reconstruction.payload.block_body.header.utxosRoot).toBe(
-    body.header.utxosRoot,
+  expect(reconstruction.header.utxosRoot).toBe(
+    payload.block_body.header.utxosRoot,
   );
 });
 

@@ -42,10 +42,6 @@ export const createFollowerReplicaChainSource = (
     snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
   }>,
 ): ReplicaChainSource => {
-  let lastEnvelope:
-    | Readonly<{ headerHash: string; payloadEnvelopeCbor: Buffer }>
-    | undefined;
-
   const toChallengeStatus = (
     status: SDK.DaAvailabilityChallengeStatus | null,
   ): DaChallengeStatus | null => {
@@ -62,7 +58,7 @@ export const createFollowerReplicaChainSource = (
     };
   };
 
-  const fetchPayload = async (headerHash: string): Promise<SDKDa.DaPayload> => {
+  const fetchPayload = async (headerHash: string): Promise<Buffer> => {
     if (input.daReader !== undefined) {
       const { daCommitment, availabilityChallenge } =
         await input.replaySource.daBinding(headerHash);
@@ -71,12 +67,7 @@ export const createFollowerReplicaChainSource = (
         daCommitment: Buffer.from(daCommitment, "hex"),
         challengeStatus: toChallengeStatus(availabilityChallenge),
       });
-      const payload = SDKDa.decodeDaPayload(verified.payloadInnerCbor);
-      lastEnvelope = {
-        headerHash,
-        payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
-      };
-      return payload;
+      return verified.payloadEnvelopeCbor;
     }
     const retained = retainedPayloadReplaySource({
       sources: input.daSources?.() ?? [],
@@ -87,12 +78,8 @@ export const createFollowerReplicaChainSource = (
           : { authority: input.availabilityAuthority }),
       },
     });
-    const payload = await retained.payloadAt(headerHash);
-    const envelope = retained.envelopeAt(headerHash);
-    if (envelope !== undefined) {
-      lastEnvelope = { headerHash, payloadEnvelopeCbor: envelope };
-    }
-    return payload;
+    await retained.payloadAt(headerHash);
+    return retained.envelopeAt(headerHash)!;
   };
 
   const readCanonicalState = async (): Promise<
@@ -163,12 +150,6 @@ export const createFollowerReplicaChainSource = (
     readCanonicalState,
     headerAt: input.replaySource.headerAt,
     payloadAt: fetchPayload,
-    takePayloadEnvelope: (headerHash) => {
-      if (lastEnvelope?.headerHash !== headerHash) return undefined;
-      const envelope = lastEnvelope.payloadEnvelopeCbor;
-      lastEnvelope = undefined;
-      return envelope;
-    },
     materialFor: input.replaySource.materialFor,
     l1SlotConfig: input.l1SlotConfig,
     ...(input.snapshotPeers === undefined

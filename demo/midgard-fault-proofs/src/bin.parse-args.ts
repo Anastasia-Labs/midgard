@@ -29,6 +29,7 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   let headerHash: string | undefined;
   let outputDir: string | undefined;
   let daPayloadEnvelopePath: string | undefined;
+  let committedHeaderPath: string | undefined;
   let transitionFaultProofPath: string | undefined;
   let transitionL2ReplayPath: string | undefined;
   const referenceInputOutRefs: string[] = [];
@@ -96,6 +97,9 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--da-payload-envelope":
         daPayloadEnvelopePath = rest[++index];
         break;
+      case "--committed-header":
+        committedHeaderPath = rest[++index];
+        break;
       case "--transition-fault-proof":
         transitionFaultProofPath = rest[++index];
         break;
@@ -149,6 +153,7 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     headerHash,
     outputDir,
     daPayloadEnvelopePath,
+    committedHeaderPath,
     transitionFaultProofPath,
     transitionL2ReplayPath,
     referenceInputOutRefs,
