@@ -1,14 +1,13 @@
+import { DaBlobProtocol, daBlobProtocolId } from "@al-ft/midgard-core/da-blob";
+import {
+  DaBlobProtocolFrames,
+  encodeDaManifestByHeaderRequest,
+} from "@al-ft/midgard-core/da-messages";
 import { withDaRequestDeadline } from "@al-ft/midgard-core/da-request-deadline";
 import {
   readSingleDaStreamFrame,
   writeDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
-import {
-  daDeploymentFingerprintFromHex,
-  DaRequestResponseProtocol,
-  daRequestResponseProtocolId,
-  encodeDaPayloadByHeaderRequestCbor,
-} from "@al-ft/midgard-core/da-transport";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 
 import { loadAndValidateProducerIdentity } from "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
@@ -42,18 +41,11 @@ export const runDaLibp2pPreflight = async ({
   readonly mode?: DaLibp2pPreflightMode;
   readonly listenCheck?: DaLibp2pPreflightListenCheck;
 }): Promise<DaLibp2pPreflightReport> => {
-  const protocolId = daRequestResponseProtocolId(
+  const protocolId = daBlobProtocolId(
     manifest.deploymentFingerprint,
-    DaRequestResponseProtocol.metadataByHeader,
+    DaBlobProtocol.manifestByHeader,
   );
-  const request = encodeDaPayloadByHeaderRequestCbor({
-    deploymentFingerprint: daDeploymentFingerprintFromHex(
-      manifest.deploymentFingerprint,
-    ),
-    headerHash: Buffer.alloc(28),
-    acceptedPayloadHashes: null,
-    maxInlineBytes: 0,
-  });
+  const request = encodeDaManifestByHeaderRequest(Buffer.alloc(28));
   const localPeerId = await transport.localPeerId();
   const identityFailure = preflightIdentityFailure(manifest, localPeerId);
   if (identityFailure !== undefined) {
@@ -194,12 +186,13 @@ export const createDaLibp2pProducerProbeTransport = async (
           ),
         run: async (stream) => {
           await writeDaStreamFrame(stream, payload, {
-            maxFrameBytes: manifest.maxPayloadBytes,
+            ...DaBlobProtocolFrames.manifestByHeaderRequest,
             close: true,
           });
-          return readSingleDaStreamFrame(stream, {
-            maxFrameBytes: manifest.maxPayloadBytes,
-          });
+          return readSingleDaStreamFrame(
+            stream,
+            DaBlobProtocolFrames.manifestByHeaderResponse,
+          );
         },
         abort: (stream, error) => stream.abort?.(error),
       }),

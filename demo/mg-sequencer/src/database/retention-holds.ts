@@ -4,7 +4,7 @@ import { Clock, Effect } from "effect";
 import {
   type RetentionL1View,
   retentionProtectedHeader,
-} from "./daPayloads.js";
+} from "./block-retention.js";
 import { orphanedAdmission } from "./l1-admission-identity.js";
 import { notAppliedOrFolded } from "./pendingBlockFinalizations.status-sql.js";
 

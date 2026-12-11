@@ -1,12 +1,9 @@
 import {
-  computeMidgardForcedTxProofCommitment,
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
-import { placeholderValidationTraceDescriptorV1 } from "@al-ft/midgard-validation/validation-machine";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -76,27 +73,6 @@ describe("transition trace retained descriptor mutations", () => {
     const transaction = forcedTx(88, {
       ForcedTxInvalid: { reason: "EmptyInputs" },
     });
-    const submitted = transaction.submitted_source;
-    const descriptor = SDKDa.validationTraceDescriptorDataFromCore(
-      placeholderValidationTraceDescriptorV1(
-        {
-          eventKeyCbor: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
-          transactionCommitment: computeMidgardForcedTxProofCommitment({
-            compactCbor: Buffer.from(submitted.compact_cbor, "hex"),
-            witnessSetCompactCbor: Buffer.from(
-              submitted.witness_set_compact_cbor,
-              "hex",
-            ),
-            fieldPreimageLengthsCbor: Buffer.from(
-              submitted.field_preimage_lengths_cbor,
-              "hex",
-            ),
-          }),
-        },
-        "rejected",
-        "EmptyInputs",
-      ),
-    );
     const current = await reconstruct(
       await buildPayloadFixture({
         prevHeaderHash: previous.headerHash,
@@ -123,12 +99,6 @@ describe("transition trace retained descriptor mutations", () => {
             step_index: 0n,
             phase: "ForcedTransaction",
           }),
-        ],
-        validationDescriptors: [
-          [
-            Data.to(eventKey, SDK.EventKey),
-            Data.to(descriptor, SDK.ValidationTraceDescriptor),
-          ],
         ],
       }),
     );

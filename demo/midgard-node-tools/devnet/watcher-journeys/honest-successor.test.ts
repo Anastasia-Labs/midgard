@@ -69,12 +69,6 @@ describe("stack successor", () => {
           faultCommitToOurNextShiftMs: 4_000,
         },
       },
-      // No DA attestation was applied to the fault before its removal.
-      faultAttestation: {
-        blockTimeMs: Number(drill.fault.header.endTime),
-        apply: null,
-        lagAfterBlockTimeMs: null,
-      },
     });
     // A resumed run reads the proven successor back.
     const resumed = drill.port();
@@ -83,7 +77,6 @@ describe("stack successor", () => {
     await expect(resumed.commit(drill.correction)).resolves.toMatchObject({
       successor: { headerHash: ours.headerHash },
       stage: { successorStage: "exercised" },
-      faultAttestation: { apply: null, lagAfterBlockTimeMs: null },
     });
   });
 
@@ -222,11 +215,6 @@ describe("stack successor", () => {
     await expect(port.commit(drill.correction)).resolves.toEqual({
       successor: expect.objectContaining({ headerHash: ours.headerHash }),
       stage: notReached,
-      faultAttestation: {
-        blockTimeMs: Number(drill.fault.header.endTime),
-        apply: null,
-        lagAfterBlockTimeMs: null,
-      },
     });
     // The family's evidence records it with the timing it was decided on.
     expect(

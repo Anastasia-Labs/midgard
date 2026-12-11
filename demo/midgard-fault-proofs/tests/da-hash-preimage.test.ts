@@ -1,13 +1,11 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { ROOT_DOMAINS } from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { prepareDaHashPreimageFromCommittedLeaves } from "../src/prepare-da-hash-preimage.js";
-import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import {
   admitDaHashPreimageArtifact,
@@ -19,7 +17,7 @@ import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import { createLinearFamilyWorkflowAdapter } from "../src/workflow/linear-family-adapter.js";
 import { type FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runDaHashPreimageWorkflowFromRetainedDa } from "../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runDaHashPreimageWorkflowFromCommittedLeaves } from "../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
 import {
   computeFraudProofReleaseFinalityPolicyDigest,
@@ -35,7 +33,6 @@ import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { signedWorkflowTransactionFixture } from "./support/signed-workflow-transaction.js";
 import { terminalVerifierOf } from "./support/terminal-verifier.js";
@@ -92,38 +89,13 @@ const routedQ44Fixture = async () => {
   const observedHeaderHash = await Effect.runPromise(
     SDK.hashBlockHeader(header),
   );
-  const payload: SDKDa.DaPayload = {
-    ...fixture.payload,
-    block_body: {
-      ...fixture.payload.block_body,
-      header,
-      header_hash: observedHeaderHash,
-      transactions: [[committedTxId, sourceValue.toString("hex")]],
-    },
-  };
-  const payloadEnvelopeCbor = await reencodeFixturePayload(payload);
-  const source: RetainedDaPayloadSource = {
-    sourceId: "retained-da-peer",
-    fetchPayloadByHeaderHash: async () => ({
-      ok: true,
-      provenance: {
-        trustClass: "public_or_permissionless_da",
-        sourceId: "retained-da-peer/peer-a",
-        grade: "security",
-      },
-      sourceId: "retained-da-peer",
-      sourcePeerId: "peer-a",
-      payloadEnvelopeCbor,
-      attempts: [],
-    }),
-  };
   return {
     observation: authenticatedHeaderObservation({
       ...fixture,
       header,
       headerHash: observedHeaderHash,
     }),
-    source,
+    entries: [[committedTxId, sourceValue.toString("hex")]] as const,
     headerHash: observedHeaderHash,
   };
 };
@@ -426,10 +398,10 @@ describe("production da-hash-preimage workflow V1", () => {
     const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
     const process = createTestWorkflowProcess();
     const run = () =>
-      runDaHashPreimageWorkflowFromRetainedDa({
+      runDaHashPreimageWorkflowFromCommittedLeaves({
         hubOraclePolicyId,
         observation: routed.observation,
-        sources: [routed.source],
+        entries: routed.entries,
         registry: createFraudProofWorkflowRegistry({
           adapters: [process.recording(adapter)],
           launchScope: ["daHashPreimage"],

@@ -1,6 +1,4 @@
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import type { View } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk";
 import { SqlClient } from "@effect/sql";
@@ -25,8 +23,6 @@ import { foldToRoot } from "../../src/landed-blocks/fold.js";
 import { CONFIRMED_LEDGER_BASE_MISMATCH } from "../../src/landed-blocks/holds.js";
 import { Frontier, insertRow } from "../../src/landed-blocks/store.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../../src/mpf/ledger-hydration.js";
-import { NodeConfig } from "../../src/services/config.js";
-import { buildDaPayloadInsert } from "../../src/workers/commit-block-header/da-payload.build-da-payload-insert.js";
 import { resolvePendingJournalLedgerState } from "../../src/workers/commit-block-header/pending-journal.js";
 import {
   makeMidgardTxOutput,
@@ -309,28 +305,7 @@ export const registerMpfTests = () => {
               ),
             );
             expect(snapshot.deltaChain).toHaveLength(3);
-            const unwrappedIn = (envelope: "identity" | "zstd") =>
-              buildDaPayloadInsert({ record: found.value }).pipe(
-                Effect.updateService(NodeConfig, (config) => ({
-                  ...config,
-                  MIDGARD_DA_PAYLOAD_ENVELOPE: envelope,
-                })),
-                Effect.flatMap((insert) =>
-                  Effect.tryPromise({
-                    try: () =>
-                      unwrapDaPayload(insert.payload_cbor, {
-                        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-                      }),
-                    catch: (cause) => cause,
-                  }),
-                ),
-              );
-            for (const envelope of ["identity", "zstd"] as const) {
-              const { innerBytes } = yield* unwrappedIn(envelope);
-              const payload = SDK.decodeDaPayload(innerBytes);
-              expect(payload.block_body.header.utxosRoot).toBe(roots[3]);
-            }
-
+            expect(found.value.expected_utxos_root).toBe(roots[3]);
             const utxoSet = (entries: readonly LedgerUtils.Entry[]) =>
               entries
                 .map(

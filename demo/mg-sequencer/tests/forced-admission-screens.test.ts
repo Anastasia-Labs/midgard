@@ -13,14 +13,11 @@ import {
   validateMidgardConsensusTxCbor,
 } from "@al-ft/midgard-core/consensus-validation";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import { hashMidgardValidationRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Data } from "@lucid-evolution/lucid";
-import { decodeDaPayloadStrict } from "da-committee-node/da/payload";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -35,9 +32,8 @@ import {
   makeSignedEffectfulTransaction,
   outputReferenceFromHash,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
+import { expectForcedBlockAdmission } from "./helpers/forced-block-admission.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
-import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
-import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 const time = new Date("2026-07-23T12:01:00.000Z");
 const validation = {
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
@@ -185,13 +181,6 @@ describe("forced admission screens", () => {
           : { ForcedTxInvalid: { reason: expectedReason } },
       );
       expect(result.rejectionCode).toBe(expectedCode);
-      const orderKey =
-        result.entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex");
-      const eventKey: SDK.EventKey = {
-        ForcedTransactionEventKey: {
-          tx_order_id: Data.from(orderKey, SDK.OutputReference),
-        },
-      };
       const priorRoot =
         result.ledgerMutationSteps[0]?.preRoot.toString("hex") ??
         (await Effect.runPromise(
@@ -202,9 +191,6 @@ describe("forced admission screens", () => {
             })),
           ),
         ));
-      const postRoot =
-        result.ledgerMutationSteps.at(-1)?.postRoot.toString("hex") ??
-        priorRoot;
       // The shared Phase A/B verdict replay agrees with the classification.
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
@@ -221,156 +207,7 @@ describe("forced admission screens", () => {
       );
       expect(replay.verdict).toBe(accepts ? "accepted" : "rejected");
       expect(replay.rejection?.code ?? null).toBe(expectedCode);
-      const [member] = await Effect.runPromise(
-        buildPlaceholderValidationTraceMembers({
-          transactions: [
-            {
-              eventKey,
-              canonicalTransactionCbor: transaction.canonicalCbor,
-              sourceKind: "forced",
-              verdict: accepts ? "accepted" : "rejected",
-              rejectionReason: result.rejectionReason,
-            },
-          ],
-        }),
-      );
-      expect(validationTraceDescriptor(member!).verdict).toBe(
-        accepts ? "Accepted" : "Rejected",
-      );
-      expect(validationTraceDescriptor(member!).rejection_code_hash).toBe(
-        accepts
-          ? "00".repeat(32)
-          : hashMidgardValidationRejectionReasonV1(
-              result.rejectionReason!,
-            ).toString("hex"),
-      );
-      const eventCbor = Data.to(eventKey, SDK.EventKey);
-      const counts = {
-        withdrawalCount: 0n,
-        forcedTransactionCount: 1n,
-        l2TransactionCount: 0n,
-        depositCount: 0n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
-        validationTraceCount: 1n,
-      };
-      const header: SDK.Header = {
-        blockSlot: 100n,
-        expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
-        totalFees: 0n,
-        prevHeaderHash: "00".repeat(28),
-        operatorVkey: "00".repeat(28),
-        startTime: BigInt(time.getTime() - 1),
-        endTime: BigInt(time.getTime()),
-        prevUtxosRoot: priorRoot,
-        utxosRoot: postRoot,
-        transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        protocolVersion: 1n,
-        ...counts,
-      };
-      const payload: SDKDa.DaPayload = {
-        version: 1n,
-        block_body: {
-          header,
-          header_hash: await Effect.runPromise(SDK.hashBlockHeader(header)),
-          counts,
-          transactions: [],
-          transaction_preimages: [],
-          forced_transactions: [
-            [
-              orderKey,
-              result.entry[
-                ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE
-              ].toString("hex"),
-            ],
-          ],
-          forced_transaction_preimages: [
-            [orderKey, transaction.canonicalCbor.toString("hex")],
-          ],
-          deposits: [],
-          withdrawals: [],
-          transition_trace: [
-            [
-              Data.to(0n),
-              Data.to(
-                {
-                  schema_version: 1n,
-                  step_index: 0n,
-                  event_key: eventKey,
-                  phase: "ForcedTransaction",
-                  pre_utxos_root: priorRoot,
-                  post_utxos_root: postRoot,
-                  pre_fees_collected: 0n,
-                  post_fees_collected: 0n,
-                },
-                SDK.TransitionStep,
-              ),
-            ],
-          ],
-          event_to_step: [
-            [
-              eventCbor,
-              Data.to(
-                { step_index: 0n, phase: "ForcedTransaction" },
-                SDK.EventToStepValue,
-              ),
-            ],
-          ],
-          validation_traces: [
-            [
-              member!.keyCbor.toString("hex"),
-              member!.valueCbor.toString("hex"),
-            ],
-          ],
-          validation_trace_witnesses: [],
-        },
-      };
-      const decoded = decodeDaPayloadStrict(SDKDa.encodeDaPayload(payload));
-      expect(decoded.block_body.forced_transactions).toEqual(
-        payload.block_body.forced_transactions,
-      );
-      expect(decoded.block_body.validation_traces).toEqual(
-        payload.block_body.validation_traces,
-      );
-      payload.block_body.forced_transactions = [
-        [
-          orderKey,
-          Data.to(
-            {
-              ...leaf,
-              verdict: accepts
-                ? { ForcedTxInvalid: { reason: "EmptyInputs" } }
-                : "ForcedTxValid",
-            },
-            SDK.ForcedInclusionTxV1,
-          ),
-        ],
-      ];
-      expect(() =>
-        decodeDaPayloadStrict(SDKDa.encodeDaPayload(payload)),
-      ).toThrow(/verdict/);
-      payload.block_body.forced_transactions = [
-        [orderKey, Data.to(leaf, SDK.ForcedInclusionTxV1)],
-      ];
-      payload.block_body.forced_transaction_preimages = [
-        [
-          orderKey,
-          Buffer.concat([transaction.canonicalCbor, Buffer.from([0])]).toString(
-            "hex",
-          ),
-        ],
-      ];
-      expect(() =>
-        decodeDaPayloadStrict(SDKDa.encodeDaPayload(payload)),
-      ).toThrow();
+      await expectForcedBlockAdmission(result, time, priorRoot);
     },
   );
 });

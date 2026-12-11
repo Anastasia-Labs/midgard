@@ -19,7 +19,6 @@ import {
   type RejectionReason,
   ROOT_DOMAINS,
   TransitionStepSchema,
-  ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
 import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { invalidOneStepTransitionFault } from "@al-ft/midgard-sdk/fraud-proof";
@@ -247,24 +246,6 @@ const buildForcedTransitionTraceFixture = async ({
       valueSchema: ForcedInclusionTxV1Schema,
     }),
   ];
-  const validationTraceEntries = [
-    transitionTraceDaEntry({
-      key: eventKey,
-      keySchema: EventKeySchema,
-      value: {
-        schema_version: 1n,
-        machine_version: 1n,
-        trace_root: h32("c1"),
-        step_count: 1n,
-        initial_state_hash: h32("c2"),
-        terminal_state_hash: h32("c3"),
-        verdict:
-          acceptedRedeemerDataHex === undefined ? "Rejected" : "Accepted",
-        rejection_code_hash: h32("c4"),
-      },
-      valueSchema: ValidationTraceDescriptorSchema,
-    }),
-  ];
   const traceEntries = [
     transitionTraceDaEntry({
       key: step.step_index,
@@ -320,7 +301,7 @@ const buildForcedTransitionTraceFixture = async ({
     depositCount: 0n,
     totalEventCount: 1n,
     transitionStepCount: 1n,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
   };
@@ -334,7 +315,6 @@ const buildForcedTransitionTraceFixture = async ({
     })),
     transitionTrace: traceEntries,
     eventToStep: eventToStepEntries,
-    validationTraces: validationTraceEntries,
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({

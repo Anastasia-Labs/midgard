@@ -16,20 +16,15 @@ import {
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_PROTOCOL_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import type { Header } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { inject } from "vitest";
 
-import { computeDaPayloadRoots } from "../src/da/payload.verify-da-payload-against-header.js";
-import type {
-  Header,
-  ObservedStateQueueNode,
-} from "../src/domain.da-payload-record.js";
 import type {} from "./global-setup.js";
-import { fixtureValidationTrace } from "./helpers.validation-trace.js";
+import { type FixturePayload, headerOverPayload } from "./helpers.da-blocks.js";
 
 /** A fixture directory under the run's temporary root (see global-setup). */
 export const tempDir = (): Promise<string> =>
@@ -110,9 +105,7 @@ export const makePayloadFixture = async (
     Pick<Header, "prevHeaderHash" | "prevUtxosRoot" | "utxosRoot">
   > = {},
 ): Promise<{
-  readonly payload: SDKDa.DaPayload;
-  readonly innerPayloadCbor: Buffer;
-  readonly payloadCbor: Buffer;
+  readonly payload: FixturePayload;
   readonly header: Header;
   readonly headerHash: string;
 }> => {
@@ -137,17 +130,13 @@ export const makePayloadFixture = async (
   );
   const transitionEntries = transitionTraceEntries(sourceEvents);
   const eventToStepEntries = eventToStepEntriesFor(sourceEvents);
-  const validationTraces = sourceEvents.map((eventKey, index) =>
-    fixtureValidationTrace(eventKey, transactions[index]!.txId),
-  );
-  const counts: SDKDa.DaPayloadCounts = {
+  const counts = {
     withdrawalCount: 0n,
     forcedTransactionCount: 0n,
     l2TransactionCount: BigInt(transactionCount),
     depositCount: 0n,
     totalEventCount: BigInt(transactionCount),
     transitionStepCount: BigInt(transactionCount),
-    validationTraceCount: BigInt(transactionCount),
   };
   const placeholderHeader: Header = {
     ...fixtureHeaderBase(),
@@ -158,10 +147,8 @@ export const makePayloadFixture = async (
     depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
-  const payloadWithoutHash: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
+  const payloadWithoutHash: FixturePayload = {
     block_body: {
-      header_hash: "00".repeat(28),
       header: placeholderHeader,
       transactions: sources.map((source) => [
         source.tx_id,
@@ -177,27 +164,10 @@ export const makePayloadFixture = async (
       forced_transaction_preimages: [],
       transition_trace: transitionEntries,
       event_to_step: eventToStepEntries,
-      validation_traces: sortedEntries(
-        validationTraces.map(({ entry }) => entry),
-      ),
-      validation_trace_witnesses: [],
-      counts,
     },
   };
-  const roots = await computeDaPayloadRoots(payloadWithoutHash);
   const header: Header = {
-    ...fixtureHeaderBase(),
-    ...headerOverrides,
-    utxosRoot: roots.utxosRoot,
-    forcedTransactionsRoot: roots.forcedTransactionsRoot,
-    transactionsRoot: roots.transactionsRoot,
-    depositsRoot: roots.depositsRoot,
-    withdrawalsRoot: roots.withdrawalsRoot,
-    transitionTraceRoot: roots.transitionTraceRoot,
-    eventToStepRoot: roots.eventToStepRoot,
-    // The header pins the validation-trace pair to the empty tree; the body
-    // keeps the built members.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    ...(await headerOverPayload(payloadWithoutHash)),
     withdrawalCount: counts.withdrawalCount,
     forcedTransactionCount: counts.forcedTransactionCount,
     l2TransactionCount: counts.l2TransactionCount,
@@ -206,61 +176,10 @@ export const makePayloadFixture = async (
     transitionStepCount: counts.transitionStepCount,
     validationTraceCount: 0n,
   };
-  return withHeader(payloadWithoutHash, header);
-};
-
-type PayloadFixture = Awaited<ReturnType<typeof makePayloadFixture>>;
-
-/** The fixture under a header that commits its built validation-trace pair. */
-export const withBuiltValidationTracePair = async (
-  fixture: PayloadFixture,
-  carried: {
-    readonly validationTracesRoot: boolean;
-    readonly validationTraceCount: boolean;
-  } = { validationTracesRoot: true, validationTraceCount: true },
-): Promise<PayloadFixture> => {
-  const roots = await computeDaPayloadRoots(fixture.payload);
-  return withHeader(fixture.payload, {
-    ...fixture.header,
-    ...(carried.validationTracesRoot
-      ? { validationTracesRoot: roots.validationTracesRoot }
-      : {}),
-    ...(carried.validationTraceCount
-      ? {
-          validationTraceCount:
-            fixture.payload.block_body.counts.validationTraceCount,
-        }
-      : {}),
-  });
-};
-
-/** The fixture re-bound under its header with `fields` replaced. */
-export const withHeaderFields = async (
-  fixture: PayloadFixture,
-  fields: Partial<Header>,
-): Promise<PayloadFixture> =>
-  withHeader(fixture.payload, { ...fixture.header, ...fields });
-
-const withHeader = async (
-  payloadWithoutHash: SDKDa.DaPayload,
-  header: Header,
-) => {
-  const headerHash = SDKStateQueue.stateQueueHeaderHash(header);
-  const payload: SDKDa.DaPayload = {
-    ...payloadWithoutHash,
-    block_body: {
-      ...payloadWithoutHash.block_body,
-      header_hash: headerHash,
-      header,
-    },
-  };
-  const innerPayloadCbor = SDKDa.encodeDaPayload(payload);
   return {
-    payload,
-    innerPayloadCbor,
-    payloadCbor: await wrapDaPayload(innerPayloadCbor, { mode: "identity" }),
+    payload: { block_body: { ...payloadWithoutHash.block_body, header } },
     header,
-    headerHash,
+    headerHash: SDKStateQueue.stateQueueHeaderHash(header),
   };
 };
 
@@ -319,73 +238,3 @@ const eventToStepEntriesFor = (
       ),
     ]),
   );
-
-export const makeObservedNode = ({
-  header,
-  headerHash,
-  daCommitment = "aa".repeat(32),
-  availabilityChallenge = null,
-  depth = 10,
-  outRef = "ab".repeat(32) + "#0",
-  slot = 1,
-  blockHash = "cd".repeat(32),
-  assetName = `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`,
-  linkedListKey = headerHash,
-}: {
-  readonly header: Header;
-  readonly headerHash: string;
-  readonly daCommitment?: string;
-  readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
-  readonly depth?: number;
-  readonly outRef?: string;
-  readonly slot?: number;
-  readonly blockHash?: string;
-  readonly assetName?: string;
-  readonly linkedListKey?: string | "Empty";
-}): ObservedStateQueueNode => ({
-  outRef,
-  assetName,
-  linkedListKey,
-  header,
-  daCommitment,
-  availabilityChallenge,
-  chainPoint: {
-    slot,
-    blockHash,
-    depth,
-    providerSource: "fixture",
-  },
-});
-
-/**
- * The raw state-queue node datum a follower stores beside `header`: the
- * authenticated source of the block's `block_time`, which every retention and
- * signing clock reads.
- */
-export const stateQueueNodeDatumCbor = ({
-  header,
-  headerHash,
-  blockTime = header.endTime,
-  daCommitment = "aa".repeat(32),
-  availabilityChallenge = null,
-}: {
-  readonly header: Header;
-  readonly headerHash: string;
-  readonly blockTime?: bigint;
-  readonly daCommitment?: string;
-  readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
-}): string =>
-  SDK.encodeLinkedListNodeView({
-    key: { Key: { key: headerHash } },
-    next: "Empty",
-    data: LucidData.castTo(
-      {
-        header,
-        block_time: blockTime,
-        da_commitment: daCommitment,
-        availability_challenge: availabilityChallenge,
-        proven_fraud: null,
-      },
-      SDK.StateQueueNode,
-    ),
-  });

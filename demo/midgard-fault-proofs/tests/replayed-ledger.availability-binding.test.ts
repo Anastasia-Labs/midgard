@@ -3,12 +3,10 @@
  * `da_commitment` and optional `availability_challenge` their block's
  * state-queue node carries (`retainedPayloadReplaySource` with `availability`,
  * through `SDK.daPayloadAvailabilityBinding` or a modular `@al-ft/midgard-da`
- * `DaReader`). The header does not commit every body section, so a source can
- * serve the canonical header over other bytes. A copy that does not match the
+ * `DaReader`). The header roots do not bind the compressed bytes. A copy that does not match the
  * committed `da_commitment` is skipped for the next source within the same
  * fetch, and only a bound copy's replay is the block's.
  */
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   CelestiaDaBackend,
@@ -18,6 +16,7 @@ import {
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -37,7 +36,6 @@ import {
 import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { RetainedDaPayloadUnavailableError } from "../src/transition-trace/fetch.retained-da-payload-unavailable.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
-import { fixturePayload } from "./support/fixture-header.js";
 import { entriesRoot } from "./support/fixture-ledger.js";
 
 const AUTHORITY: SDKDa.DaPayloadAvailabilityAuthority = {
@@ -49,9 +47,6 @@ const AUTHORITY: SDKDa.DaPayloadAvailabilityAuthority = {
   }),
 };
 
-const envelope = (payload: SDKDa.DaPayload) =>
-  wrapDaPayload(SDKDa.encodeDaPayload(payload), { mode: "identity" });
-
 /**
  * A block spending one output of its predecessor's ledger (the store holds
  * that ledger), its envelope, and copies of its header. The block changes
@@ -59,38 +54,23 @@ const envelope = (payload: SDKDa.DaPayload) =>
  */
 const blocks = async () => {
   const fixture = await plutusExecutionBlockFixture("passing");
-  const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
-  const honest = payload.block_body;
-  /** The block's header over a body with `alter` applied. */
-  const tampered = (alter: Partial<SDKDa.DaPayload["block_body"]>) =>
-    envelope({ ...payload, block_body: { ...honest, ...alter } });
-  // Preimages of no transaction beside the block's own: the header does not
-  // commit this section.
-  const strayPreimages = (txId: string) =>
-    tampered({
-      transaction_preimages: [
-        ...honest.transaction_preimages,
-        [txId, "00"] as [string, string],
-      ].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-    });
+  // Both copies decode, but neither supplies the transaction of the step.
+  const alternate = { ...fixture.block, transactions: [] };
   // A block that does not open its own root: the bytes are canonical, the
   // transition is not.
-  const header = { ...honest.header, utxosRoot: "99".repeat(32) };
+  const header = { ...fixture.block.header, utxosRoot: "99".repeat(32) };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   return {
-    headerHash: honest.header_hash,
-    header: honest.header,
+    headerHash: fixture.evidence.headerHash,
+    header: fixture.block.header,
     predecessorEntries: fixture.predecessorEntries,
     honest: fixture.payloadEnvelopeCbor,
-    stray: await strayPreimages("ab".repeat(32)),
-    strayOther: await strayPreimages("cd".repeat(32)),
+    stray: await daBlockEnvelope(alternate),
+    strayOther: await daBlockEnvelope(alternate, { mode: "zstd" }),
     fraud: {
       headerHash,
       header,
-      bytes: await envelope({
-        ...payload,
-        block_body: { ...honest, header, header_hash: headerHash },
-      }),
+      bytes: await daBlockEnvelope({ ...fixture.block, header }),
     },
   };
 };
@@ -250,7 +230,9 @@ describe("a retained payload against its node's availability commitment", () => 
       {
         headerHash: b.headerHash,
         kind: "replay-refused",
-        detail: expect.stringContaining("preimage coverage mismatch"),
+        detail: expect.stringContaining(
+          "transition source coverage/phase mismatch",
+        ),
       },
     ]);
   });

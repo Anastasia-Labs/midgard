@@ -6,13 +6,9 @@ import {
   type FactStoreOptions,
   followChain,
   FOLLOWER_CATCHING_UP,
-  FOLLOWER_NODE_BEHIND,
   FOLLOWER_NODE_UNAVAILABLE,
-  FOLLOWER_TRACKED_SET_CHANGED,
-  FOLLOWER_WAITING,
   type FollowStatus,
   openPostgresFactStore,
-  type PointStatus,
   projectionStoreOptions,
   slotTimeOnceRead,
   WALLET_SEED_PENDING,
@@ -20,10 +16,15 @@ import {
   type WriterLease,
 } from "@al-ft/midgard-l1-follower";
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
+import type { SlotConfig as SlotTime } from "@lucid-evolution/lucid";
 import { Lucid, type LucidEvolution } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
 import type { LoadedCommitteeConfig } from "../../config.committee-config.js";
+import {
+  blockRetention,
+  type BlockRetentionOptions,
+} from "../block-retention.js";
 import {
   addressBytes,
   type CommitteeL1FollowerPlan,
@@ -32,16 +33,10 @@ import {
   lucidNetwork,
   ownWallets,
 } from "./committee-follower-config.js";
-import type { SignedHeader, SlotTime } from "./obligations.js";
-import {
-  committeeProjection,
-  type CommitteeView,
-  readCommitteeView,
-} from "./projection.js";
+import { committeeProjection } from "./projection.js";
 import {
   type CommitteeL1Retention,
   committeeL1Retention,
-  type CommitteePinTargets,
   pruneAfterPins,
 } from "./retention-pins.js";
 
@@ -61,38 +56,15 @@ export const L1_NODE_HANDSHAKE_FAILED = "l1_node_handshake_failed";
 /** A reason the committee's L1 source holds it unready. */
 export type CommitteeL1Readiness = Readonly<{ reason: string; detail: string }>;
 
-/**
- * What the committee reads from L1: the follower's named readiness reasons,
- * and the committee view at the follower's cursor. Every L1 decision the
- * committee makes reads it, and nothing else.
- */
 export type CommitteeL1Source = Readonly<{
-  parameters: DepthParameters;
   /** Every reason the follower holds the committee unready; empty when it is ready. */
   readiness(): readonly CommitteeL1Readiness[];
-  /** The follower's cursor slot, or null before its first status. */
-  cursorSlot(): number | null;
-  /**
-   * The committee view at the follower's cursor, null before the store is
-   * initialized. Settles owed own-wallet seeds first. Throws on a transient
-   * read failure (the database, the node's ledger state).
-   */
-  readView(
-    options: Readonly<{
-      signed: readonly SignedHeader[];
-      exitsOf: readonly string[];
-    }>,
-  ): Promise<CommitteeView | null>;
   /**
    * Settles owed own-wallet seeds once the follower is ready (a seed is read
    * at the store's cursor); does nothing before then. Throws on a transient
    * read failure.
    */
   seedWallets(): Promise<void>;
-  /** Where `point` stands on the follower's chain. */
-  pointStatus(
-    point: Readonly<{ slot: number; blockHash: string }>,
-  ): Promise<PointStatus>;
 }>;
 
 /** The committee's running follower: its L1 source, store and provider. */
@@ -112,6 +84,8 @@ export type CommitteeL1Follower = Readonly<{
   retention: CommitteeL1Retention | null;
   /** A Lucid client on the follower's provider; throws when not configured. */
   lucid(): Promise<LucidEvolution>;
+  /** The node's slot configuration, read once; throws when not configured. */
+  slotTime(): Promise<SlotTime>;
   /** Settles once the follower stopped and released its store and transport. */
   stop(): Promise<void>;
 }>;
@@ -128,32 +102,17 @@ export const depthParameters = (
 });
 
 /** A source that holds the committee unready with `reason`. */
-const unconfiguredSource = (
-  parameters: DepthParameters,
-  reason: string,
-): CommitteeL1Source => ({
-  parameters,
+const unconfiguredSource = (reason: string): CommitteeL1Source => ({
   readiness: () => [{ reason: L1_FOLLOWER_UNCONFIGURED, detail: reason }],
-  cursorSlot: () => null,
-  readView: async () => null,
   seedWallets: async () => undefined,
-  pointStatus: async () => ({ kind: "not_initialized", detail: reason }),
 });
 
 export type CommitteeL1SourceParts = Readonly<{
-  store: FactStore;
-  parameters: DepthParameters;
   /** The follower loop's latest status, or null before its first one. */
   status: () => FollowStatus | null;
-  /** Lucid's slot configuration, read from the node's ledger state. */
-  slotTime: () => Promise<SlotTime>;
   seeder?: WalletSeeder;
 }>;
 
-/**
- * The committee's L1 source over a follower store: readiness from the loop's
- * status and the wallet seeder, and the view read at the store's cursor.
- */
 export const committeeL1Source = (
   parts: CommitteeL1SourceParts,
 ): CommitteeL1Source => {
@@ -198,46 +157,10 @@ export const committeeL1Source = (
         ];
   };
   return {
-    parameters: parts.parameters,
     readiness: () => [...followerReadiness(), ...seedPending()],
-    cursorSlot: () => parts.status()?.cursor?.slot ?? null,
     seedWallets,
-    readView: async (options) => {
-      await seedWallets();
-      return readCommitteeView(parts.store, {
-        parameters: parts.parameters,
-        slotTime: await parts.slotTime(),
-        signed: options.signed,
-        exitsOf: options.exitsOf,
-      });
-    },
-    pointStatus: (point) =>
-      parts.store.pointStatus({
-        slot: point.slot,
-        hash: Buffer.from(point.blockHash, "hex"),
-      }),
   };
 };
-
-/**
- * The first reason in `reasons` no wait clears (an intervention such as
- * `rollback_beyond_k`, a stuck point, no configuration), or undefined while
- * the follower only catches up, backs off, waits for the L1 node (down, or
- * behind wall-clock time), or replays a store reset from the origin
- * (`tracked_set_changed` clears once the replay reaches the node tip).
- */
-export const committeeL1InterventionReason = (
-  reasons: readonly CommitteeL1Readiness[],
-): CommitteeL1Readiness | undefined =>
-  reasons.find(
-    ({ reason }) =>
-      reason !== FOLLOWER_CATCHING_UP &&
-      reason !== FOLLOWER_WAITING &&
-      reason !== FOLLOWER_NODE_UNAVAILABLE &&
-      reason !== FOLLOWER_NODE_BEHIND &&
-      reason !== FOLLOWER_TRACKED_SET_CHANGED &&
-      reason !== WALLET_SEED_PENDING,
-  );
 
 /** The writer lease the committee holds for its follower, or null. */
 type CommitteeWriterLease = () => Promise<WriterLease | null>;
@@ -256,15 +179,28 @@ type FollowerParts = Readonly<{
 }>;
 
 /**
+ * What the member gives its follower: the block retention's options but the
+ * slot time, which the follower reads from its node, and a listener for
+ * each status the follow loop reports.
+ */
+export type CommitteeFollowerWiring = Readonly<{
+  retention: Omit<BlockRetentionOptions, "slotTime">;
+  onStatus: (status: FollowStatus) => void;
+}>;
+
+/**
  * The committee follower's store options: the committee projection and its
  * tracked set, with the committee's own wallets tracked by address
- * (`wallets`: seeded, never in the store's tracked-set record).
+ * (`wallets`: seeded, never in the store's tracked-set record). The block
+ * retention is installed on a Postgres store only: its statements are
+ * Postgres's.
  */
 export const committeeFollowerStoreOptions = (
   config: LoadedCommitteeConfig,
   parameters: DepthParameters,
   wallets: readonly Buffer[],
   dialect: "postgres" | "sqlite",
+  retention?: BlockRetentionOptions,
 ): FactStoreOptions => {
   const options = projectionStoreOptions(
     [
@@ -274,6 +210,9 @@ export const committeeFollowerStoreOptions = (
           stateQueuePolicyId: config.stateQueuePolicyId.toLowerCase(),
         },
         committeeTracked(config),
+        dialect === "postgres" && retention !== undefined
+          ? blockRetention(retention)
+          : undefined,
       ),
     ],
     {
@@ -295,6 +234,7 @@ const openFollowerParts = async (
   parameters: DepthParameters,
   writerLease: CommitteeWriterLease,
   log: (line: string) => void,
+  retention: CommitteeFollowerWiring["retention"] | undefined,
 ): Promise<FollowerParts> => {
   const wallets = await ownWallets(config);
   const transport = new L1NodeTransport({
@@ -303,10 +243,22 @@ const openFollowerParts = async (
     networkMagic: plan.networkMagic,
     onDiagnostic: (line) => log(`L1 follower transport: ${line}`),
   });
+  // Read by the retention's prune steps, which run once the provider exists.
+  let provider: L1FollowerProvider | undefined;
+  const slotTime = (): Promise<SlotTime> =>
+    provider!.cachedSlotConfig().catch((error: unknown) => {
+      throw new Error(`L1 slot configuration unavailable: ${message(error)}`);
+    });
   let store: FactStore;
   try {
     store = openPostgresFactStore({
-      ...committeeFollowerStoreOptions(config, parameters, wallets, "postgres"),
+      ...committeeFollowerStoreOptions(
+        config,
+        parameters,
+        wallets,
+        "postgres",
+        retention === undefined ? undefined : { ...retention, slotTime },
+      ),
       connection: {
         connectionString: plan.databaseUrl,
         maxConnections: 4,
@@ -320,20 +272,16 @@ const openFollowerParts = async (
     void transport.close();
     throw error;
   }
-  const provider = new L1FollowerProvider({ store, transport });
-  const slotTime = (): Promise<SlotTime> =>
-    provider.cachedSlotConfig().catch((error: unknown) => {
-      throw new Error(`L1 slot configuration unavailable: ${message(error)}`);
-    });
+  const opened = (provider = new L1FollowerProvider({ store, transport }));
   const network = lucidNetwork(config.network);
   return {
     store,
     transport,
     wallets,
-    provider,
+    provider: opened,
     slotTime,
     lucid: async () =>
-      Lucid(provider, network, {
+      Lucid(opened, network, {
         slotConfig: await slotTime(),
         evaluator: createScalusEvaluator(),
       }),
@@ -356,33 +304,32 @@ const openFollowerParts = async (
  * a missing configuration: the committee then stays unready with
  * `l1_follower_unconfigured`.
  *
- * `records` reads every L1 point and submission the committee store names:
- * before each prune step the loop brings their retention pins current, so
- * no history a stored record reads again is pruned.
- *
  * `onExhausted` is called once the loop stopped because transient store
  * failures outlived its budget (`l1_follower_transient_exhausted`).
+ * `wiring` installs the member's block retention and hears every status.
  */
 export const startCommitteeL1Follower = async (
   config: LoadedCommitteeConfig,
   writerLease: CommitteeWriterLease,
   log: (line: string) => void,
-  records: () => Promise<CommitteePinTargets>,
   onExhausted?: (detail: string) => void,
+  wiring?: CommitteeFollowerWiring,
 ): Promise<CommitteeL1Follower> => {
   const parameters = depthParameters(config);
   const plan = committeeL1FollowerPlan(config);
   if (plan.kind === "unconfigured") {
     log(`L1 follower is not configured: ${plan.reason}`);
+    const unconfigured = () =>
+      Promise.reject(
+        new Error(`L1 follower is not configured: ${plan.reason}`),
+      );
     return {
-      source: unconfiguredSource(parameters, plan.reason),
+      source: unconfiguredSource(plan.reason),
       store: null,
       provider: null,
       retention: null,
-      lucid: () =>
-        Promise.reject(
-          new Error(`L1 follower is not configured: ${plan.reason}`),
-        ),
+      lucid: unconfigured,
+      slotTime: unconfigured,
       stop: async () => undefined,
     };
   }
@@ -392,6 +339,7 @@ export const startCommitteeL1Follower = async (
     parameters,
     writerLease,
     log,
+    wiring?.retention,
   );
   const { store } = parts;
   const seeder =
@@ -403,7 +351,6 @@ export const startCommitteeL1Follower = async (
           wallets: parts.wallets,
         });
   const retention = committeeL1Retention(store);
-  retention.bind("records", records);
   let status: FollowStatus | null = null;
   const abort = new AbortController();
   const running = followChain({
@@ -422,6 +369,7 @@ export const startCommitteeL1Follower = async (
     },
     onStatus: (next) => {
       status = next;
+      wiring?.onStatus(next);
     },
   });
   // Transient store failures that outlived the loop's budget stop it
@@ -435,16 +383,14 @@ export const startCommitteeL1Follower = async (
   );
   return {
     source: committeeL1Source({
-      store,
-      parameters,
       status: () => status,
-      slotTime: parts.slotTime,
       ...(seeder === undefined ? {} : { seeder }),
     }),
     store,
     provider: parts.provider,
     retention,
     lucid: parts.lucid,
+    slotTime: parts.slotTime,
     stop: async () => {
       abort.abort();
       // The node connection before the loop: a wallet seed read in flight

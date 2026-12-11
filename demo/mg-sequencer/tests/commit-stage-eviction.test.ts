@@ -38,16 +38,8 @@ import {
 import { ledgerOf } from "./helpers/ledger-of.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
-/**
- * A normal transaction that a commit stage cannot process is rejected, with
- * its dependents, and the block is built without it, when the failure is the
- * transaction's own. A node fault or a failure that does not happen again
- * holds the build instead, as does a forced-transaction store fault. Past a
- * few rejections at one stage, the rest stay pending for later builds. Real
- * `processMpfs` over Postgres, with Phase A and Phase B reduced to their
- * ledger effects.
- */
-
+/** Real commit-stage rejections over Postgres, with Phase A and Phase B
+ * reduced to their ledger effects. */
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 const fixture = vi.hoisted(() => ({
@@ -358,6 +350,7 @@ describe("commit-stage eviction of normal transactions", () => {
   }, 60_000);
 
   it("rejects a transaction the DA step-down evicts, with its dependents, and the next block commits", async () => {
+    const offered: string[] = [];
     const evictions = new Map([
       [t1, { code: COMMIT_REJECT_CODE_DA_OVERSIZE, detail: "oversize" }],
     ]);
@@ -366,12 +359,20 @@ describe("commit-stage eviction of normal transactions", () => {
         yield* seed();
         const first = yield* build(SELECTION, {
           commitEvictions: evictions,
+          stream: {
+            selected: (rows: readonly EntryWithTimeStamp[]) =>
+              offered.push(...rows.map((row) => hex(row[TxColumns.TX_ID]))),
+            trace: () => {
+              throw new Error("trace before native roots");
+            },
+          },
         });
         const rejected = yield* rejections;
         return { first, rejected, next: yield* build(100) };
       }),
     );
     expect(result.first).toEqual([t3, t4]);
+    expect(offered).toEqual([t3, t4]);
     expect(result.rejected[t1]).toBe(COMMIT_REJECT_CODE_DA_OVERSIZE);
     expect(Object.keys(result.rejected).sort()).toEqual([t1, t2]);
     expect(result.next).toEqual([t3, t4, t5]);

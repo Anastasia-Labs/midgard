@@ -1,3 +1,5 @@
+import type { InterventionReason } from "@al-ft/midgard-l1-follower";
+
 import { isRecord } from "../../src/e2e/runner.parse-e2-estep.js";
 import {
   commandMismatches,
@@ -198,18 +200,23 @@ export type DaBondPoolReadyz = Readonly<{
   reasons: readonly string[];
   /** The reasons beginning `da_bond_pool_`, in the body's order. */
   poolReasons: readonly string[];
-  /** `scanner.lastStartedAt`: when the node's last tick started, if any. */
-  scannerLastStartedAt?: string;
-  /**
-   * `l1Source.status` and, when it is `intervention`, the follower's reason
-   * no wait clears (`l1Source.intervention`), when the body has them.
-   */
-  l1Source?: Readonly<{ status: string; intervention?: string }>;
+  /** Start of the latest completed pool read, if any. */
+  poolReadStartedAt?: string;
+  l1Intervention?: string;
 }>;
 
+const INTERVENTIONS = {
+  rollback_beyond_k: true,
+  intersection_outside_history: true,
+  origin_after_protocol_init: true,
+  origin_not_on_chain: true,
+  origin_mismatch: true,
+  store_integrity: true,
+} satisfies Record<InterventionReason, true>;
+
 /**
- * Reads the committee node's `/readyz` body (`{ ready, reasons, scanner }`,
- * served 200 when ready and 503 otherwise); refuses any other shape.
+ * Reads the committee node's `/readyz` body,
+ * served 200 when ready and 503 otherwise. Refuses any other shape.
  */
 export const parseDaBondPoolReadyz = (
   httpStatus: number,
@@ -231,28 +238,24 @@ export const parseDaBondPoolReadyz = (
       `/readyz answered ${httpStatus} with ready=${String(value.ready)}`,
     );
   const reasons = value.reasons as string[];
-  const lastStartedAt = isRecord(value.scanner)
-    ? value.scanner.lastStartedAt
+  const { poolReadStartedAt, l1Source } = value;
+  const intervention = Array.isArray(l1Source)
+    ? l1Source.find(
+        (entry) =>
+          isRecord(entry) &&
+          typeof entry.reason === "string" &&
+          Object.hasOwn(INTERVENTIONS, entry.reason),
+      )
     : undefined;
-  const l1Source = isRecord(value.l1Source) ? value.l1Source : undefined;
   return {
     httpStatus,
     ready: value.ready,
     reasons,
     poolReasons: reasons.filter((reason) => reason.startsWith("da_bond_pool_")),
-    ...(typeof lastStartedAt === "string"
-      ? { scannerLastStartedAt: lastStartedAt }
-      : {}),
-    ...(typeof l1Source?.status === "string"
-      ? {
-          l1Source: {
-            status: l1Source.status,
-            ...(typeof l1Source.intervention === "string"
-              ? { intervention: l1Source.intervention }
-              : {}),
-          },
-        }
-      : {}),
+    ...(typeof poolReadStartedAt === "string" ? { poolReadStartedAt } : {}),
+    ...(intervention === undefined
+      ? {}
+      : { l1Intervention: `${intervention.reason}: ${intervention.detail}` }),
   };
 };
 

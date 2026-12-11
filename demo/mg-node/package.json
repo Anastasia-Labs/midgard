@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@al-ft/midgard-core": "workspace:*",
+    "@al-ft/midgard-da": "workspace:*",
     "@al-ft/midgard-fault-proofs": "workspace:*",
     "@al-ft/midgard-l1-follower": "workspace:*",
     "@al-ft/midgard-mpf-native": "workspace:*",

@@ -7,37 +7,15 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  availabilityResponderL1BuildTime,
-  availabilityResponderTransactionOperation,
-} from "../src/availability/factory.discover-availability-responder-challenges.js";
+import { availabilityResponderTransactionOperation } from "../src/availability/factory.discover-availability-responder-challenges.js";
 import { runPlainAvailabilityResponderOperation } from "../src/availability/plain-response-run.js";
-import { committeePromiseNetworkClock } from "../src/availability/promise-network-clock.js";
+import { type AvailabilityResponderAction } from "../src/availability/responder.js";
+import { committeeL1Time } from "../src/l1/follower/l1-clock.js";
 import {
-  PROMISE_RESPONSE_BUILD_STAGE_MS,
-  PROMISE_RESPONSE_PROPAGATION_MS,
-  promiseResponseBuildTime,
-  promiseResponseTtl,
-} from "../src/availability/promise-response-build.js";
-import {
-  AvailabilityResponder,
-  type AvailabilityResponderAction,
-  type AvailabilityResponderReport,
-} from "../src/availability/responder.js";
-import {
-  AVAILABILITY_RESPONDER_RETRY_POLICY,
-  createAvailabilityResponseLoop,
-} from "../src/availability-response-loop.js";
-import { committeeL1NowMs } from "../src/l1/follower/l1-clock.js";
-import {
-  deploymentFingerprint,
-  deploymentIdentity,
   payload,
-  record,
   withResponseDeadline,
 } from "./helpers/availability-challenge.js";
 import { l1ClockAt } from "./helpers/l1-clock.js";
-import { testPromiseCausalPolicy } from "./helpers/promise-causal-policy.js";
 
 /**
  * A plain responder whose observed tip trails its L1 clock by more than
@@ -166,7 +144,7 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
         lucid,
         deployment,
         publishOf(deadlineMs),
-        () => availabilityResponderL1BuildTime(clock),
+        () => committeeL1Time(clock),
       ).build(new AbortController().signal);
       const { validFrom, validTo } = builtInterval();
       // The submit margin before the tip, and the longest range from it.
@@ -250,188 +228,3 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
  * up to a lag of 180 s. Up to 178 s the lookahead's interval is admissible
  * at the tip and is not anchored.
  */
-describe("a promise response on a tip trailing the L1 clock", () => {
-  /** The adopted calibration's TTL rule. */
-  const adopted = testPromiseCausalPolicy().authority.causal!;
-  /** With `wallStepMs`, the TTL is checked at the build stage's end, the
-   * wall stepped that far past the monotonic clock. */
-  const promiseResponderAt = (
-    lagMs: number,
-    wallStepMs?: number,
-    rule: Pick<typeof adopted, "minimumEligibleFutureSlots"> = adopted,
-  ) => {
-    const { clock: l1Clock } = clockAt(lagMs);
-    let wallMs = TIP_MS + lagMs - 2_000;
-    let monotonicMs = 0;
-    const network = committeePromiseNetworkClock({
-      slotConfig: lucid.config().slotConfig!,
-      initialProducerMemberSkewMs: 2_000,
-      maxWallMonotonicDriftMs: 2_000,
-      nowMs: () => wallMs,
-      monotonicMs: () => monotonicMs,
-    });
-    const ttls: number[] = [];
-    const built: Parameters<typeof promiseResponseTtl>[0][] = [];
-    const reports: AvailabilityResponderReport[] = [];
-    const lines: string[] = [];
-    const responder = new AvailabilityResponder({
-      deploymentFingerprint,
-      deploymentIdentity,
-      store: { getDaPayload: async () => record },
-      reconcile: async () => "ready",
-      discover: async () => [withResponseDeadline(TIP_MS + 600_000)],
-      execute: async (action) => {
-        const tx = await availabilityResponderTransactionOperation(
-          lucid,
-          deployment,
-          action,
-          promiseResponseBuildTime(l1Clock, network, rule),
-        ).build(new AbortController().signal);
-        if (wallStepMs !== undefined) {
-          monotonicMs += PROMISE_RESPONSE_BUILD_STAGE_MS;
-          wallMs += PROMISE_RESPONSE_BUILD_STAGE_MS + wallStepMs;
-        }
-        ttls.push(promiseResponseTtl(tx, network, rule));
-        built.push(tx);
-        return "pending";
-      },
-      now: () => committeeL1NowMs(l1Clock),
-    });
-    const loop = createAvailabilityResponseLoop({
-      drain: async () => {
-        const report = await responder.drain();
-        reports.push(report);
-        return report;
-      },
-      write: (_stream, line) => lines.push(line),
-      pollIntervalMs: 15_000,
-    });
-    /** Past the retry burst: enough drains to exhaust it were they failing. */
-    const runPastRetryBurst = async () => {
-      for (let i = 0; i < AVAILABILITY_RESPONDER_RETRY_POLICY.retries + 2; i++)
-        await loop.run();
-    };
-    return { network, ttls, built, reports, lines, loop, runPastRetryBurst };
-  };
-
-  it.each([179_000, 180_000])(
-    "builds the response now with a tip %d ms behind, its TTL clearing the adopted rule to the build stage's end",
-    async (lagMs) => {
-      const step = promiseResponderAt(lagMs);
-      await step.runPastRetryBurst();
-      expect(step.reports.map((report) => report.status)).toEqual(
-        Array(AVAILABILITY_RESPONDER_RETRY_POLICY.retries + 2).fill("pending"),
-      );
-      // Built on every drain, not deferred to the next block.
-      expect(
-        SDK.buildPublishDaAvailabilityChunkTxProgram,
-      ).toHaveBeenCalledTimes(AVAILABILITY_RESPONDER_RETRY_POLICY.retries + 2);
-      expect(step.reports[0]).toMatchObject({ action: "publish" });
-      const { validFrom, validTo } = builtInterval();
-      expect(validFrom).toBe(BigInt(slotStart(TIP_SLOT - 2)));
-      expect(validTo).toBe(BigInt(slotStart(TIP_SLOT - 2 + 240)));
-      const ttl = step.ttls[0]!;
-      expect(ttl).toBe(TIP_SLOT - 2 + 240);
-      // The room of 58 slots past the clock's slot, `lagMs` past the tip.
-      expect(ttl - (TIP_SLOT + lagMs / 1_000)).toBeGreaterThanOrEqual(58);
-      // The signed body's TTL is checked again until the build stage ends,
-      // the wall up to the drift bound past the monotonic clock.
-      expect(
-        step.network.eligibleFutureSlots(
-          ttl,
-          PROMISE_RESPONSE_PROPAGATION_MS +
-            PROMISE_RESPONSE_BUILD_STAGE_MS +
-            step.network.maxWallMonotonicDriftMs,
-        ),
-      ).toBeGreaterThanOrEqual(adopted.minimumEligibleFutureSlots);
-      expect(adopted.minimumEligibleFutureSlots).toBe(50);
-      expect(step.loop.reasons()).toEqual([]);
-    },
-  );
-
-  it.each([181_000, 200_000])(
-    "stays pending, never failed, with a tip %d ms behind: the anchored TTL is too short",
-    async (lagMs) => {
-      const step = promiseResponderAt(lagMs);
-      await step.runPastRetryBurst();
-      expect(step.loop.reasons()).toEqual([]);
-      expect(step.lines.join("")).not.toMatch(/failed|retries_exhausted/);
-      expect(step.reports).toHaveLength(
-        AVAILABILITY_RESPONDER_RETRY_POLICY.retries + 2,
-      );
-      for (const report of step.reports)
-        expect(report).toMatchObject({
-          status: "pending",
-          action: "publish",
-          detail: expect.stringContaining(
-            "has not reached the interval's lower bound",
-          ),
-        });
-      // Deferred before anything is built.
-      expect(
-        SDK.buildPublishDaAvailabilityChunkTxProgram,
-      ).not.toHaveBeenCalled();
-      expect(step.ttls).toEqual([]);
-    },
-  );
-
-  it.each([179_000, 180_000, 181_000, 182_000])(
-    "never fails with a tip %d ms behind and the wall stepped the drift bound ahead during the build stage",
-    async (lagMs) => {
-      const step = promiseResponderAt(lagMs, 2_000);
-      await step.loop.run();
-      expect(step.reports).toHaveLength(1);
-      expect(step.reports[0]).toMatchObject({
-        status: "pending",
-        action: "publish",
-      });
-      // Built and its TTL passed the rule at the stage's end, or deferred
-      // before anything was built.
-      expect(step.ttls).toHaveLength(
-        vi.mocked(SDK.buildPublishDaAvailabilityChunkTxProgram).mock.calls
-          .length,
-      );
-      expect(step.ttls.length).toBe(lagMs <= 180_000 ? 1 : 0);
-      expect(step.loop.reasons()).toEqual([]);
-    },
-  );
-
-  it("takes both the anchoring room and the TTL check from the adopted minimum", async () => {
-    // A minimum of 40 leaves a room of 48 slots: the anchored TTL (238 slots
-    // past the tip) is taken up to a lag of 190 s, past the adopted 50's 180.
-    const lower = { ...adopted, minimumEligibleFutureSlots: 40 };
-    const at190 = promiseResponderAt(190_000, undefined, lower);
-    await at190.loop.run();
-    expect(at190.ttls).toEqual([TIP_SLOT - 2 + 240]);
-    expect(at190.reports[0]).toMatchObject({
-      status: "pending",
-      action: "publish",
-    });
-    // Its TTL leaves 44 eligible slots: inside the lower minimum, short of 50.
-    const tx = at190.built[0]!;
-    expect(promiseResponseTtl(tx, at190.network, lower)).toBe(
-      TIP_SLOT - 2 + 240,
-    );
-    expect(() => promiseResponseTtl(tx, at190.network, adopted)).toThrow(
-      "Built response TTL has insufficient future slots",
-    );
-    expect(at190.loop.reasons()).toEqual([]);
-    // The adopted 50 defers the same lag before anything is built; so does
-    // the lower minimum one slot further behind.
-    for (const [lagMs, rule] of [
-      [190_000, adopted],
-      [191_000, lower],
-    ] as const) {
-      const step = promiseResponderAt(lagMs, undefined, rule);
-      await step.loop.run();
-      expect(step.reports[0]).toMatchObject({
-        status: "pending",
-        action: "publish",
-        detail: expect.stringContaining(
-          "has not reached the interval's lower bound",
-        ),
-      });
-      expect(step.ttls).toEqual([]);
-    }
-  });
-});

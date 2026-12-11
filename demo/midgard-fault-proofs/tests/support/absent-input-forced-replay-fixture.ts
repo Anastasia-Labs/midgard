@@ -121,7 +121,6 @@ export const absentInputForcedReplayFixture =
         ),
       ],
     ];
-    const validations = [...(base.block.validationTraces ?? [])];
     if (consumed) {
       const priorNative = makeReferenceNativeTx({
         spendInputCbors: [key],
@@ -171,17 +170,6 @@ export const absentInputForcedReplayFixture =
           SDK.EventToStepValue,
         ),
       ]);
-      const descriptor = Data.from(
-        validations[0]![1],
-        SDK.ValidationTraceDescriptor,
-      );
-      validations.unshift([
-        Data.to(priorEvent, SDK.EventKey),
-        Data.to(
-          { ...descriptor, verdict: "Accepted" },
-          SDK.ValidationTraceDescriptor,
-        ),
-      ]);
     }
     const rootFor = async (domain: SDK.RootDomain, rows: DaBlockEntry[]) =>
       buildCountedRoot(
@@ -209,7 +197,7 @@ export const absentInputForcedReplayFixture =
       forcedTransactionsRoot: root.root,
       transitionTraceRoot: traceRoot.root,
       eventToStepRoot: eventRoot.root,
-      // The header pins the validation-trace pair; the body keeps its traces.
+      // The header pins the validation-trace pair to the empty tree.
       validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       validationTraceCount: 0n,
     };
@@ -227,7 +215,6 @@ export const absentInputForcedReplayFixture =
         forcedTransactions,
         transitionTrace: traces,
         eventToStep: events,
-        validationTraces: validations,
       }),
       daProvenance: provenance,
     });

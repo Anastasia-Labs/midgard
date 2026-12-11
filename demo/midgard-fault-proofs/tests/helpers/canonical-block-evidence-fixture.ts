@@ -1,14 +1,14 @@
 /**
  * Deterministic canonical-block fixture for the evidence-source tests.
  *
- * By default it builds a `DaPayload` exactly the way the production node
- * does: the header's `transactions_root` is the counted root over
- * `(tx_id -> Data(L2TransactionSource))` leaves, which is what
- * `encodeTransactionRootValue` (src/block-replay.encoding.ts)
- * commits and what `reconstructDaPayloadV1` re-derives.  The native-compact
- * root mode is a test-only fixture for exercising the proof builder against
- * the on-chain inclusion convention; its root is still derived from the
- * actual compact CBOR leaves produced for each transaction.
+ * By default its header commits the block the way the production node does:
+ * `transactions_root` is the counted root over the leaves each transaction's
+ * bytes derive (`daBlockTransactionLeaf`), which is what
+ * `encodeTransactionRootValue` (src/block-replay.encoding.ts) commits and what
+ * `reconstructDaPayload` re-derives. The native-compact root mode is a
+ * test-only fixture for exercising the proof builder against the on-chain
+ * inclusion convention; its root is still derived from the actual compact CBOR
+ * leaves produced for each transaction.
  */
 import {
   computeMidgardNativeTxId,
@@ -24,11 +24,17 @@ import {
   MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { h28, h32, h32ForOrdinal } from "@al-ft/midgard-test-support/hex";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockTransaction,
+  daBlockTransactionLeaf,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -163,15 +169,15 @@ export const fixtureTransactionFromCanonicalCbor = ({
   };
 };
 
-const sortEntries = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
+const byKey = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+const sortEntries = (entries: readonly DaBlockEntry[]): DaBlockEntry[] =>
+  [...entries].sort(([left], [right]) => byKey(left, right));
 
 export type CanonicalBlockFixture = {
-  readonly payload: SDKDa.DaPayload;
+  readonly block: DaBlock;
+  readonly view: SDKDa.DaBlockView;
   readonly payloadEnvelopeCbor: Buffer;
   readonly header: SDK.Header;
   readonly headerHash: string;
@@ -183,7 +189,7 @@ export type CanonicalBlockFixture = {
 export type CanonicalTransactionsRootMode = "payloadSource" | "nativeCompact";
 
 const bufferEntries = (
-  entries: readonly SDKDa.DaPayloadEntry[],
+  entries: readonly DaBlockEntry[],
 ): readonly { readonly key: Buffer; readonly value: Buffer }[] =>
   entries.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),
@@ -193,7 +199,7 @@ const bufferEntries = (
 /** The counted root over hex `[key, value]` entries. */
 export const countedEntriesRoot = async (
   domain: SDK.RootDomain,
-  entries: readonly SDKDa.DaPayloadEntry[],
+  entries: readonly DaBlockEntry[],
 ): Promise<string> =>
   (await buildCountedRoot(domain, bufferEntries(entries))).root;
 
@@ -235,54 +241,28 @@ export const buildCanonicalBlockFixture = async ({
     entry: Readonly<{ outRef: Uint8Array; outputCbor: Uint8Array }>,
   ) => Buffer;
 }): Promise<CanonicalBlockFixture> => {
-  const transactionEntries: SDKDa.DaPayloadEntry[] = transactions.map((tx) => [
-    tx.txId,
-    tx.sourceValueBytes.toString("hex"),
-  ]);
-  const preimageEntries: SDKDa.DaPayloadEntry[] = transactions.map((tx) => [
-    tx.txId,
-    tx.canonicalCbor.toString("hex"),
-  ]);
-  const eventToStepEntries: SDKDa.DaPayloadEntry[] = transactions.map(
-    (tx, index) => [
-      encodeData(
-        { L2TransactionEventKey: { tx_id: tx.txId } } satisfies SDK.EventKey,
-        SDK.EventKeySchema,
-      ).toString("hex"),
-      encodeData(
-        {
-          step_index: BigInt(index),
-          phase: "L2Transaction",
-        } satisfies SDK.EventToStepValue,
-        SDK.EventToStepValueSchema,
-      ).toString("hex"),
-    ],
+  const blockTransactions: DaBlockTransaction[] = transactions
+    .map((tx) => ({ id: tx.txId, tx: tx.canonicalCbor.toString("hex") }))
+    .sort((left, right) => byKey(left.id, right.id));
+  const transactionLeaves: DaBlockEntry[] = blockTransactions.map(
+    ({ id, tx }) => [id, daBlockTransactionLeaf(tx)],
   );
-  const validationTraceEntries: SDKDa.DaPayloadEntry[] = transactions.map(
-    (tx, index) => [
-      encodeData(
-        { L2TransactionEventKey: { tx_id: tx.txId } } satisfies SDK.EventKey,
-        SDK.EventKeySchema,
-      ).toString("hex"),
-      encodeData(
-        {
-          schema_version: 1n,
-          machine_version: 1n,
-          trace_root: h32ForOrdinal(140 + index),
-          step_count: 1n,
-          initial_state_hash: h32ForOrdinal(150 + index),
-          terminal_state_hash: h32ForOrdinal(160 + index),
-          verdict: "Accepted",
-          rejection_code_hash: "00".repeat(32),
-        } satisfies SDK.ValidationTraceDescriptor,
-        SDK.ValidationTraceDescriptorSchema,
-      ).toString("hex"),
-    ],
-  );
-
+  const eventToStepEntries: DaBlockEntry[] = transactions.map((tx, index) => [
+    encodeData(
+      { L2TransactionEventKey: { tx_id: tx.txId } } satisfies SDK.EventKey,
+      SDK.EventKeySchema,
+    ).toString("hex"),
+    encodeData(
+      {
+        step_index: BigInt(index),
+        phase: "L2Transaction",
+      } satisfies SDK.EventToStepValue,
+      SDK.EventToStepValueSchema,
+    ).toString("hex"),
+  ]);
   const payloadSourceTransactionsRoot = await buildCountedRoot(
     SDK.ROOT_DOMAINS.transactionsV1,
-    bufferEntries(transactionEntries),
+    bufferEntries(transactionLeaves),
   );
   const transactionsRoot =
     transactionsRootMode === "nativeCompact"
@@ -300,12 +280,10 @@ export const buildCanonicalBlockFixture = async ({
     SDK.ROOT_DOMAINS.forcedTransactionsV1,
   );
   const depositsRoot = await emptyRoot(SDK.ROOT_DOMAINS.deposits);
-  const transitionTraceEntries: SDKDa.DaPayloadEntry[] = transitionSteps.map(
-    (step) => [
-      encodeData(step.step_index, Data.Integer()).toString("hex"),
-      encodeData(step, SDK.TransitionStepSchema).toString("hex"),
-    ],
-  );
+  const transitionTraceEntries: DaBlockEntry[] = transitionSteps.map((step) => [
+    encodeData(step.step_index, Data.Integer()).toString("hex"),
+    encodeData(step, SDK.TransitionStepSchema).toString("hex"),
+  ]);
   const transitionTraceRoot = await buildCountedRoot(
     SDK.ROOT_DOMAINS.transitionTrace,
     bufferEntries(transitionTraceEntries),
@@ -328,7 +306,6 @@ export const buildCanonicalBlockFixture = async ({
     depositCount: 0n,
     totalEventCount: BigInt(transactions.length),
     transitionStepCount: BigInt(transitionSteps.length),
-    validationTraceCount: BigInt(transactions.length),
   };
 
   recordFixtureLedger(utxosRoot.root, utxos);
@@ -343,7 +320,7 @@ export const buildCanonicalBlockFixture = async ({
     transitionTraceRoot: transitionTraceRoot.root,
     eventToStepRoot: eventToStepRoot.root,
     ...counts,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
     startTime,
@@ -358,27 +335,17 @@ export const buildCanonicalBlockFixture = async ({
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: sortEntries(transactionEntries),
-      deposits: [],
-      transition_trace: sortEntries(transitionTraceEntries),
-      event_to_step: sortEntries(eventToStepEntries),
-      transaction_preimages: sortEntries(preimageEntries),
-      forced_transaction_preimages: [],
-      validation_traces: sortEntries(validationTraceEntries),
-      validation_trace_witnesses: [],
-      counts,
-    },
+  const block: DaBlock = {
+    header,
+    transactions: blockTransactions,
+    transitionTrace: sortEntries(transitionTraceEntries),
+    eventToStep: sortEntries(eventToStepEntries),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
-    payload,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    block,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
+    payloadEnvelopeCbor,
     header,
     headerHash,
     transactionsRootMode,
@@ -437,9 +404,3 @@ export const authenticatedHeaderObservation = <
   header: fixture.header,
   ...overrides,
 });
-
-/** Re-encodes the fixture payload after an arbitrary block-body mutation. */
-export const reencodeFixturePayload = async (
-  payload: SDKDa.DaPayload,
-): Promise<Buffer> =>
-  await wrapDaPayload(SDKDa.encodeDaPayload(payload), { mode: "identity" });

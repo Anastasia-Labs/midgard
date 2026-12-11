@@ -20,7 +20,6 @@ import {
   MempoolInclusionsDB,
   MempoolTxDeltasDB,
 } from "../src/database/index.js";
-import { preparedDaPayloadsTableName } from "../src/database/pendingBlockFinalizations.columns.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
 import { mempoolLedgerCacheLayer } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache.js";
@@ -105,9 +104,6 @@ describe("clean own-block fast path", () => {
               txIds: [txIncluded],
               at: new Date(1_000),
             });
-            // Production commit worker stores the prepared DA payload alongside the journal.
-            yield* sql`INSERT INTO ${sql(preparedDaPayloadsTableName)} (header_hash, payload_cbor)
-              VALUES (${Buffer.from(OWN_TIP, "hex")}, ${Buffer.from("a0", "hex")})`;
             // Insert both txs with the EXACT SAME `time_stamp_tz` (simulating a
             // single validation batch split across a block boundary), ordered by `accept_seq`.
             const first = input.unincludedBeforeIncluded

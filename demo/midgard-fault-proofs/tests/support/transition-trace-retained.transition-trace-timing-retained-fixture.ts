@@ -1,6 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import type { DaBlockEntry } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import type * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { type Assets, Data } from "@lucid-evolution/lucid";
 
@@ -10,7 +10,7 @@ import { EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG } from "./emulator/header-fixtures.j
 import { fixtureLedgerAfter } from "./fixture-ledger.js";
 import {
   depositEventsRetainedBlock,
-  sealDepositPayload,
+  sealDepositBlock,
 } from "./transition-trace-retained.deposit-events-retained-block.js";
 
 /**
@@ -77,19 +77,19 @@ export const transitionTraceTimingRetainedFixture = async (input: {
   const eventKey: SDK.EventKey = {
     WithdrawalEventKey: { withdrawal_id: event.id },
   };
-  const withdrawals: SDKDa.DaPayloadEntry[] = [
+  const withdrawals: DaBlockEntry[] = [
     [
       Data.to(event.id, SDK.OutputReference),
       SDKFraudProof.committedWithdrawalValueBytes(info),
     ],
   ];
-  const eventToStep: SDKDa.DaPayloadEntry[] = [
+  const eventToStep: DaBlockEntry[] = [
     [
       Data.to(eventKey, SDK.EventKey),
       Data.to({ step_index: 0n, phase: "Withdrawal" }, SDK.EventToStepValue),
     ],
   ];
-  const transitionTrace: SDKDa.DaPayloadEntry[] = [
+  const transitionTrace: DaBlockEntry[] = [
     [
       Data.to(0n),
       Data.to(
@@ -107,10 +107,7 @@ export const transitionTraceTimingRetainedFixture = async (input: {
       ),
     ],
   ];
-  const root = async (
-    domain: SDK.RootDomain,
-    entries: SDKDa.DaPayloadEntry[],
-  ) =>
+  const root = async (domain: SDK.RootDomain, entries: DaBlockEntry[]) =>
     (
       await buildCountedRoot(
         domain,
@@ -120,15 +117,11 @@ export const transitionTraceTimingRetainedFixture = async (input: {
         })),
       )
     ).root;
-  const counts = {
-    ...current.payload.block_body.counts,
+  const header = {
+    ...current.header,
     withdrawalCount: 1n,
     totalEventCount: 1n,
     transitionStepCount: 1n,
-  };
-  const header = {
-    ...current.header,
-    ...counts,
     withdrawalsRoot: await root(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
     eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
     transitionTraceRoot: await root(
@@ -136,18 +129,12 @@ export const transitionTraceTimingRetainedFixture = async (input: {
       transitionTrace,
     ),
   };
-  return {
-    predecessor,
-    current: await sealDepositPayload({
-      ...current.payload,
-      block_body: {
-        ...current.payload.block_body,
-        withdrawals,
-        event_to_step: eventToStep,
-        transition_trace: transitionTrace,
-        header,
-        counts,
-      },
-    }),
-  };
+  const sealed = await sealDepositBlock({
+    ...current.block,
+    withdrawals,
+    eventToStep,
+    transitionTrace,
+    header,
+  });
+  return { predecessor, current: sealed };
 };

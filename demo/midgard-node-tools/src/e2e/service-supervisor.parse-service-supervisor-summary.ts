@@ -20,7 +20,7 @@ const TRANSIENT_PROVIDER_PATTERNS = [
 const FATAL_CONFIG_PATTERNS = [
   /invalid mnemonic/i,
   /missing required env/i,
-  /L1_SUBMITTER_KEY_SOURCE/i,
+  /DA_AVAILABILITY_SUBMITTER_KEY_SOURCE/i,
   /signer[-_ ]?index/i,
   /manifest fingerprint mismatch/i,
   /EADDRINUSE/i,

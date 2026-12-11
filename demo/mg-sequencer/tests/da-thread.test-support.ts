@@ -16,10 +16,7 @@ import type {
   DaThreadEnvelope,
   DaThreadRequest,
 } from "../src/da/da-thread.messages.js";
-import {
-  type DaRestartFeed,
-  serveDaThread,
-} from "../src/da/da-thread.serve.js";
+import { serveDaThread } from "../src/da/da-thread.serve.js";
 
 export type Deferred<T> = {
   readonly promise: Promise<T>;
@@ -92,6 +89,9 @@ export const recordingClient = (
       }
       record(`accepted ${batchLabel(batch)}`);
     },
+    trace: async (entries, final) => {
+      record(`trace ${entries.length} ${String(final)}`);
+    },
     mark: async () => {
       record("mark");
       await behavior.mark?.();
@@ -107,6 +107,7 @@ export const recordingClient = (
     health: () => ({
       outstandingBlobs: 3,
       cuttingStopped: false,
+      uploadedBlobBytes: 0,
       recoveryRounds: 1,
       firstHopPeers: [{ peerId: "peer-a", connected: true, behind: false }],
     }),
@@ -135,11 +136,10 @@ export const closeOpenPorts = (): void => {
 
 /**
  * Serves `client` on one end of a new channel and gives the main thread's
- * end. Returns at once: `served` settles when the feed has run.
+ * end.
  */
 export const serveOverChannel = (
   client: DaBlobClient,
-  feed: DaRestartFeed = () => Promise.resolve(),
   onShutdown: () => Promise<void> = () => Promise.resolve(),
 ) => {
   const { port1: main, port2: thread } = new MessageChannel();
@@ -156,7 +156,7 @@ export const serveOverChannel = (
       waiter.resolve(envelope);
     }
   });
-  const served = serveDaThread(thread, client, feed, onShutdown);
+  const served = serveDaThread(thread, client, onShutdown);
   const request = (message: DaThreadRequest): void => {
     main.postMessage(message);
   };

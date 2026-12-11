@@ -62,15 +62,23 @@ export const deriveMidgardNativeTxProofSource = (
   return proofSourceFromMaterial(tx, tx.compact);
 };
 
-/** The decoder checks the version and derives the compact from these bytes. */
+/** Compute both results from a single strict decode. The compact comes
+ * directly from the nine validated preimages, so there is no separately
+ * supplied compact to re-derive and compare. */
+export const decodeMidgardNativeTxWithProofSource = (
+  bytes: Uint8Array,
+): {
+  readonly tx: MidgardNativeTxFull;
+  readonly proofSource: MidgardNativeTxProofSource;
+} => {
+  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(bytes);
+  return { tx, proofSource: proofSourceFromMaterial(tx, tx.compact) };
+};
+
 export const deriveMidgardNativeTxProofSourceFromCanonicalCbor = (
   canonicalTransactionCbor: Uint8Array,
-): MidgardNativeTxProofSource => {
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(
-    canonicalTransactionCbor,
-  );
-  return proofSourceFromMaterial(tx, tx.compact);
-};
+): MidgardNativeTxProofSource =>
+  decodeMidgardNativeTxWithProofSource(canonicalTransactionCbor).proofSource;
 
 export type MidgardNativeTxFaultEvidenceMaterial = Readonly<{
   canonical: MidgardNativeTxCanonical;

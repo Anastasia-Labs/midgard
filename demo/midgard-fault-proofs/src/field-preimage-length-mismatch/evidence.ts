@@ -13,7 +13,7 @@ import {
 } from "../evidence/canonical-block-evidence.js";
 import { claimedIndex } from "../evidence/claimed-coordinate.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import { forcedTransactionSubject } from "../workflow/detection-subject.js";
@@ -314,7 +314,7 @@ export const fieldPreimageLengthEvidenceFromVerifiedPayload =
 /**
  * Package-owned production classifier. It first admits the full canonical
  * block. Only the exact source/preimage authentication failure may fall back
- * to the raw transactions-root branch; every other reconstruction failure is
+ * to the raw forced-transaction branch. Every other reconstruction failure is
  * preserved as a rejection.
  */
 export const detectAuthenticatedFieldPreimageLengthEvidence = async ({
@@ -347,10 +347,7 @@ export const detectAuthenticatedFieldPreimageLengthEvidence = async ({
     if (
       !(cause instanceof Error) ||
       cause.name !== "TransitionTraceChallengerError" ||
-      !(
-        cause.message.startsWith("Failed to authenticate transactions[") ||
-        cause.message.startsWith("Failed to authenticate forced_transactions[")
-      )
+      !cause.message.startsWith("Failed to authenticate forced_transactions[")
     ) {
       throw cause;
     }

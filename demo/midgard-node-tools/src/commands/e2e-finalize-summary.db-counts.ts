@@ -87,7 +87,10 @@ export const collectDbCounts = (): Effect.Effect<
       UNION ALL
       SELECT 'confirmed_ledger' AS label, COUNT(*) AS count FROM confirmed_ledger
       UNION ALL
-      SELECT 'da_payloads' AS label, COUNT(*) AS count FROM da_payloads
+      SELECT 'finalized_da_manifests' AS label, COUNT(*) AS count
+        FROM pending_block_finalizations f
+        JOIN node_block_manifests m USING (header_hash)
+        WHERE ${finalized}
     `;
     return new Map(
       rows.map((row) => [row.label, countValue(row.count)] as const),

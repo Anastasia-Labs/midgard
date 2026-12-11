@@ -89,10 +89,6 @@ export const classifyNodeFaultHold = (
 export type IndexedStateQueueHeader = Readonly<{
   headerHash: string;
   header: SDK.Header;
-  /** The node's block time (POSIX ms), its DA attestation timeout's start. */
-  blockTimeMs: number;
-  /** Whether the node carries a DA attestation (any status but unattested). */
-  attested: boolean;
   /** The transaction that created this output. */
   txHash: string;
   outputIndex: number;
@@ -180,8 +176,6 @@ const headerOfMatch = async (
   return {
     headerHash,
     header: queueNode.header,
-    blockTimeMs: Number(queueNode.block_time),
-    attested: queueNode.da_commitment !== "00".repeat(32),
     txHash: match.transaction_id,
     outputIndex: match.output_index,
     createdAtSlot: match.created_at.slot_no,
@@ -223,8 +217,7 @@ export const readIndexedStateQueueHeader = async (
 /**
  * The watcher's removal of the fault: the spend of whichever of its outputs
  * the removal transaction spent, named by that transaction and never by the
- * output's position. An attested fault's commit output is spent by its DA
- * apply, and the removal spends the attested output after it. The caller
+ * output's position. A challenge may have spent and recreated the node. The caller
  * passes the removal the watcher's correction authenticated. Null while
  * Kupo shows no output of the fault spent by it.
  */
@@ -300,11 +293,8 @@ type OperatorShiftOnFault = Readonly<{
 /**
  * Our operator's shifts, as L1's scheduler appointed them, that overlap the
  * window in which our node held the fault while it was the queue's tail:
- * from our node's first `landed_block_invalid` report on it, or its first
- * `landed_block_awaiting_da` report where it never reported the fault
- * invalid (`heldFromMs`), to the watcher's removal (`removalTxHash`
- * spending one of its state-queue outputs). An attested fault's DA apply
- * also spends its output, but the fault stays the tail after it. Where Kupo
+ * from our node's first `landed_block_invalid` report (`heldFromMs`) to
+ * the watcher's removal (`removalTxHash` spending a queue output). Where Kupo
  * shows no spend by the watcher's removal, the window ends when Kupo shows
  * every output of the fault spent, or at `untilSlot` while one is unspent;
  * the removal then stays unproven. A shift that ended before our node held

@@ -1,9 +1,10 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
 import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
+import { daBlockStream, daSealClient } from "../da/da-thread.seal-client.js";
 import {
   MempoolDB,
   MpfEngineStateDB,
@@ -110,6 +111,11 @@ export const buildOnVerifiedCommitBaseProgram = (
   | IntentJournal
 > =>
   Effect.gen(function* () {
+    // Observe a DA thread exit during the build, before posting the seal.
+    const seal =
+      workerInput.daSealPort === undefined
+        ? undefined
+        : daSealClient(workerInput.daSealPort);
     let acquiredCommitLucid: Lucid | undefined;
     const acquireCommitLucidOnce = Effect.suspend(() =>
       acquiredCommitLucid === undefined
@@ -323,10 +329,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       deploymentIdentity,
       nodeConfig,
     );
-    const daFrameInnerLimit = maxDaPayloadInnerBytes(
-      nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-      daFrameLimitBytes,
-    );
+    const daFrameInnerLimit = maxDaBlockEntryBytes(daFrameLimitBytes);
     const budgetedCommitSelection = planCommitBatchBudgets({
       candidateSelection: schedulerAwareCommitSelection.candidateSelection,
       limits: {
@@ -508,6 +511,9 @@ export const buildOnVerifiedCommitBaseProgram = (
     // against this fixed commit clock; an underestimate is a visible bound defect.
     mpfProcessingStartedAtMs = Date.now();
     const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+      stream: canBuildOnConfirmedBlock
+        ? daBlockStream(workerInput.daSealPort)
+        : undefined,
       fixedBlockEndTime: fixedHistoryEndTime,
       fixedBlockTime: new Date(blockTimeMs),
       currentBlockStartTime: canBuildOnConfirmedBlock
@@ -557,13 +563,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     });
     yield* verifyAdditiveCommitDaFrame({
       processed,
-      nodeConfig,
       additivePlan,
-      latestBlockForSchedulerPlanning,
-      lucid: lucidForEventPlan,
-      fixedHistoryEndTime,
-      blockTimeMs,
-      proofValidationSlotConfig,
       daFrameInnerLimit,
       daFrameLimitBytes,
       notifyParent,
@@ -702,6 +702,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       );
 
       const commonCommitInput = {
+        seal,
         contracts: submissionContracts,
         deploymentIdentity,
         hubOraclePolicyId,
@@ -746,7 +747,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         const output = yield* submitTxBackedCommit({
           ...commonCommitInput,
           processedMempoolTxs,
-          transactionRootValues: processed.transactionRootValues,
           mempoolTxHashes,
           mempoolTxSourceTable,
           sizeOfProcessedTxs,

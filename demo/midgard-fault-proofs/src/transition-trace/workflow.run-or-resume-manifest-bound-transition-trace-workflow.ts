@@ -17,7 +17,7 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import { createFraudProofWorkflowRegistry } from "../workflow/orchestrator.js";
-import { runFraudProofWorkflow } from "../workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../workflow/orchestrator.run-fraud-proof-workflow.js";
 import type { WorkflowRun } from "../workflow/workflow-run.js";
 import type { RetainedDaPayloadSource } from "./fetch.js";
 import {

@@ -3,7 +3,10 @@ import {
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
@@ -15,7 +18,6 @@ import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/comp
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
-  reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
@@ -72,15 +74,10 @@ export const retainedBlock = async ({
   const predecessorHash = computeHash28(
     SDK.encodeHeaderCbor(predecessorHeader),
   ).toString("hex");
-  const predecessorPayload = {
-    ...predecessorBase.payload,
-    block_body: {
-      ...predecessorBase.payload.block_body,
-      header: predecessorHeader,
-      header_hash: predecessorHash,
-    },
-  };
-  const predecessorEnvelope = await reencodeFixturePayload(predecessorPayload);
+  const predecessorEnvelope = await daBlockEnvelope({
+    ...predecessorBase.block,
+    header: predecessorHeader,
+  });
   const predecessorObservation = authenticatedHeaderObservation(
     predecessorBase,
     { header: predecessorHeader, headerHash: predecessorHash },
@@ -98,15 +95,11 @@ export const retainedBlock = async ({
     prevHeaderHash: predecessorHash,
     prevUtxosRoot: predecessor.header.utxosRoot,
   });
-  const counts = {
-    ...base.payload.block_body.counts,
+  const header = {
+    ...base.header,
     withdrawalCount: source.count,
     totalEventCount: source.count,
     transitionStepCount: trace.count,
-  };
-  const header = {
-    ...base.header,
-    ...counts,
     operatorVkey,
     blockSlot: fixtureBlockSlot(base.header.endTime, 10n),
     withdrawalsRoot: source.root,
@@ -116,23 +109,17 @@ export const retainedBlock = async ({
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const entries = (root: CountedRoot): SDKDa.DaPayloadEntry[] =>
+  const entries = (root: CountedRoot): DaBlockEntry[] =>
     root.entries.map((e) => [e.key.toString("hex"), e.value.toString("hex")]);
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      withdrawals: entries(source),
-      event_to_step: entries(event),
-      transition_trace: entries(trace),
-    },
-  };
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation(base, { header, headerHash }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header,
+      withdrawals: entries(source),
+      eventToStep: entries(event),
+      transitionTrace: entries(trace),
+    }),
     daProvenance: provenance,
   });
   const context = {

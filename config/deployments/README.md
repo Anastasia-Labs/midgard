@@ -78,6 +78,15 @@ testing profile assumes no deep L1 rollback. Like every profile field, it is
 part of the profile digest, so a deployment prepared before the key existed
 needs its manifest prepared again.
 
+`da_transport.retention_days` sets the public Preprod and rehearsal DA
+retention window to 15 days. The profile digest commits that off-chain
+minimum. Changing it changes the profile digest, so prepare and sign a new
+manifest for a new deployment. A finalized manifest may promise longer
+retention. Keep the agreed window for existing deployments. A fresh node
+needs a peer serving the ledger at the L1 confirmed UTxO root and DA for
+the blocks above it.
+The confirmed head and live queue remain available past the time limit.
+
 The existing economics schedule identifiers are retained as manifest data, not
 runtime selectors. Profiles sharing a schedule identifier must have identical
 economics. Settle launch parameter choices before deploying; generation does not
@@ -403,7 +412,7 @@ For generation and drift checking without compilation:
 ```sh
 pnpm --dir demo deployment:generate preprod-public
 pnpm --dir demo deployment:check preprod-public
-node --test demo/scripts/deployment-profiles.test.mjs
+node --test demo/scripts/deployment-profiles.test.mjs demo/scripts/deployment-profiles.retention.test.mjs
 ```
 
 The checkout's generated off-chain selection is `preprod-testing`. Production

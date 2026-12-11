@@ -387,10 +387,7 @@ export const stackLedgerOwnerFunding = async (
     onStage,
   });
   const readTail = async () =>
-    decodeJourneyRetainedBlock(
-      await da.readAttestedAtOrAfterTail(),
-      session.ledgerAt,
-    );
+    decodeJourneyRetainedBlock(await da.readAttestedTail(), session.ledgerAt);
   const ports: StackLedgerOwnerFundingPorts = {
     ourLedgerHoldsOutput: () =>
       ourLedgerHoldsLedgerOwnerOutput(ourLedger, owner),

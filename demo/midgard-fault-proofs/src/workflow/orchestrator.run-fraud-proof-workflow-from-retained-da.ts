@@ -20,7 +20,7 @@ import type {
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
 import { runAdmittedFraudProofWorkflow } from "./orchestrator.run-admitted-fraud-proof-workflow.js";
-import { runFraudProofWorkflow } from "./orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "./orchestrator.run-fraud-proof-workflow.js";
 import {
   FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
   type FraudProofReleaseFinalityAuthority,
@@ -109,11 +109,6 @@ export const runFraudProofWorkflowFromRetainedDa = async ({
       releaseFinality,
       ...(maxActions === undefined ? {} : { maxActions }),
     });
-  }
-  if (routed.kind === "da_hash_preimage") {
-    throw new Error(
-      "authenticated da-hash-preimage source-leaf defect requires the dedicated daHashPreimage workflow",
-    );
   }
   if (
     routed.kind === "field_preimage_length_mismatch" ||

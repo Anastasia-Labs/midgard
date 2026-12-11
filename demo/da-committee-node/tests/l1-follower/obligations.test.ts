@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { obligations } from "../../src/l1/follower/obligations.js";
+import { obligations } from "./obligations.js";
 import { SIM_DEPTHS } from "./queue-sim-traffic.js";
 
 const headerHash = "ab".repeat(28);

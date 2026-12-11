@@ -2,7 +2,7 @@
  * A forced transaction whose output Value is one byte over the 5,000-byte
  * Cardano cap is rejected with `OutputNonCanonical` at that output, the
  * existing arm the output-canonicality family proves, and the block that
- * carries the rejection is built and attested. Its 5,000-byte twin is valid
+ * carries the rejection is built and accepted by the committee. Its 5,000-byte twin is valid
  * and applied in the same block. The tx-order mint refuses such an order, so
  * an honest chain never carries one; the node still records a provable
  * verdict for it instead of stopping.
@@ -17,9 +17,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core/consensus-validation";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import { hashMidgardValidationRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import {
@@ -27,7 +25,6 @@ import {
   minAdaLovelace,
 } from "@al-ft/midgard-validation/value-accounting";
 import { Data } from "@lucid-evolution/lucid";
-import { decodeDaPayloadStrict } from "da-committee-node/da/payload";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -46,9 +43,8 @@ import {
   outputReferenceFromHash,
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
+import { expectForcedBlockAdmission } from "./helpers/forced-block-admission.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
-import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
-import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 const time = new Date("2026-07-23T12:01:00.000Z");
 const validation = {
@@ -104,132 +100,6 @@ const capTransaction = (tailQuantity: LongAssetNameTail, inputByte: number) => {
 
 const overCap = capTransaction(256n, 0x41);
 const atCap = capTransaction(24n, 0x42);
-
-/** The DA payload of a block whose only event is `entry`'s forced leaf. */
-const singleForcedBlockPayload = async ({
-  canonicalCbor,
-  entry,
-  rejectionReason,
-  ledgerMutationSteps,
-  priorRoot,
-}: {
-  readonly canonicalCbor: Buffer;
-  readonly entry: ForcedTransactionsDB.Entry;
-  readonly rejectionReason: SDK.RejectionReason | null;
-  readonly ledgerMutationSteps: readonly { readonly postRoot: Buffer }[];
-  readonly priorRoot: string;
-}): Promise<SDKDa.DaPayload> => {
-  const orderKey =
-    entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex");
-  const eventKey: SDK.EventKey = {
-    ForcedTransactionEventKey: {
-      tx_order_id: Data.from(orderKey, SDK.OutputReference),
-    },
-  };
-  const postRoot =
-    ledgerMutationSteps.at(-1)?.postRoot.toString("hex") ?? priorRoot;
-  const [member] = await Effect.runPromise(
-    buildPlaceholderValidationTraceMembers({
-      transactions: [
-        {
-          eventKey,
-          canonicalTransactionCbor: canonicalCbor,
-          sourceKind: "forced",
-          verdict: rejectionReason === null ? "accepted" : "rejected",
-          rejectionReason,
-        },
-      ],
-    }),
-  );
-  expect(validationTraceDescriptor(member!).rejection_code_hash).toBe(
-    rejectionReason === null
-      ? "00".repeat(32)
-      : hashMidgardValidationRejectionReasonV1(rejectionReason).toString("hex"),
-  );
-  const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 1n,
-    l2TransactionCount: 0n,
-    depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 1n,
-  };
-  const header: SDK.Header = {
-    blockSlot: 100n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    totalFees: 0n,
-    prevHeaderHash: "00".repeat(28),
-    operatorVkey: "00".repeat(28),
-    startTime: BigInt(time.getTime() - 1),
-    endTime: BigInt(time.getTime()),
-    prevUtxosRoot: priorRoot,
-    utxosRoot: postRoot,
-    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    protocolVersion: 1n,
-    ...counts,
-  };
-  return {
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: await Effect.runPromise(SDK.hashBlockHeader(header)),
-      counts,
-      transactions: [],
-      transaction_preimages: [],
-      forced_transactions: [
-        [
-          orderKey,
-          entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE].toString(
-            "hex",
-          ),
-        ],
-      ],
-      forced_transaction_preimages: [[orderKey, canonicalCbor.toString("hex")]],
-      deposits: [],
-      withdrawals: [],
-      transition_trace: [
-        [
-          Data.to(0n),
-          Data.to(
-            {
-              schema_version: 1n,
-              step_index: 0n,
-              event_key: eventKey,
-              phase: "ForcedTransaction",
-              pre_utxos_root: priorRoot,
-              post_utxos_root: postRoot,
-              pre_fees_collected: 0n,
-              post_fees_collected: 0n,
-            },
-            SDK.TransitionStep,
-          ),
-        ],
-      ],
-      event_to_step: [
-        [
-          Data.to(eventKey, SDK.EventKey),
-          Data.to(
-            { step_index: 0n, phase: "ForcedTransaction" },
-            SDK.EventToStepValue,
-          ),
-        ],
-      ],
-      validation_traces: [
-        [member!.keyCbor.toString("hex"), member!.valueCbor.toString("hex")],
-      ],
-      validation_trace_witnesses: [],
-    },
-  };
-};
 
 describe("forced transaction output Value at the 5,000-byte cap", () => {
   it("measures the twins at 5,001 and 5,000 bytes, each above min-Ada, and the mint admits only the 5,000-byte one", () => {
@@ -294,7 +164,7 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
     ["5,001-byte", overCap, RejectCodes.InvalidOutput],
     ["5,000-byte", atCap, null],
   ] as const)(
-    "the shared verdict replay agrees on the %s output and the DA committee attests its block",
+    "the shared verdict replay agrees on the %s output and the DA committee accepts its block",
     async (_label, shape, expectedCode) => {
       const initialState = new Map<string, Buffer>(shape.state);
       const [result] = await Effect.runPromise(
@@ -334,17 +204,7 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
           })),
         ),
       );
-      const payload = await singleForcedBlockPayload({
-        canonicalCbor: shape.transaction.canonicalCbor,
-        entry: result!.entry,
-        rejectionReason: result!.rejectionReason,
-        ledgerMutationSteps: result!.ledgerMutationSteps,
-        priorRoot,
-      });
-      const decoded = decodeDaPayloadStrict(SDKDa.encodeDaPayload(payload));
-      expect(decoded.block_body.forced_transactions).toEqual(
-        payload.block_body.forced_transactions,
-      );
+      await expectForcedBlockAdmission(result!, time, priorRoot);
     },
   );
 });

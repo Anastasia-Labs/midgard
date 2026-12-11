@@ -7,7 +7,7 @@
  * retained copy that does not rebuild it is such a copy, and a fetched one
  * must rebuild it.
  */
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
+
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
@@ -15,12 +15,11 @@ import { Effect, Option } from "effect";
 import {
   type ForeignDaBinding,
   type foreignDaFetchMemo,
-  foreignRetainedDaInsert,
   verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
-import { DaPayloadsDB } from "../database/index.js";
+import { fetchedBlock, readManifestBytes } from "../da/retained-block.js";
+import { BlockManifestsDB, BlockRetentionDB } from "../database/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
-import { sha256 } from "../sha256.js";
 import { Verdict } from "./replay-foreign.verdict.js";
 
 export type FetchDa = ReturnType<typeof foreignDaFetchMemo>;
@@ -51,7 +50,7 @@ const discardCorrupt = (
       `deleting the retained DA payload of ${headerHash} to refetch it: ${why}`,
     );
     yield* withFollowerWrite(
-      DaPayloadsDB.removeByHeaderHash(Buffer.from(headerHash, "hex")),
+      BlockRetentionDB.removeByHeaderHash(Buffer.from(headerHash, "hex")),
     );
     refetching.delete(headerHash);
     refetching.set(headerHash, why);
@@ -94,8 +93,7 @@ const fetched = (
         view: acquired.view,
         verifiedRoots: acquired.roots,
         bound: acquired.bound,
-        served: { peer: acquired.peer } as Served,
-        acquired: foreignRetainedDaInsert(
+        acquired: fetchedBlock(
           headerHash,
           header,
           blockTime,
@@ -105,12 +103,9 @@ const fetched = (
     }),
   );
 
-/** Where the payload came from: the peer that served it, or the node's row. */
-export type Served = Readonly<{ peer: number } | { stored: true }>;
-
 /**
  * The block's DA payload, the row to retain if it was fetched, whether its
- * queue node's availability commitment binds it, and where it came from.
+ * queue node's availability commitment binds it.
  */
 export const payloadOf = (
   fetchDa: FetchDa,
@@ -121,10 +116,8 @@ export const payloadOf = (
   binding?: ForeignDaBinding,
 ) =>
   Effect.gen(function* () {
-    const stored = yield* DaPayloadsDB.retrieveByHeaderHash(
-      Buffer.from(headerHash, "hex"),
-    );
-    if (Option.isNone(stored))
+    const stored = yield* BlockManifestsDB.get(Buffer.from(headerHash, "hex"));
+    if (stored === undefined)
       return yield* fetched(
         fetchDa,
         refetching,
@@ -143,22 +136,11 @@ export const payloadOf = (
         binding,
         why,
       );
-    const row = stored.value;
-    if (
-      !row[DaPayloadsDB.Columns.HEADER_HASH].equals(
-        Buffer.from(headerHash, "hex"),
-      ) ||
-      row[DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID] !==
-        MIDGARD_CONSENSUS_PROFILE_ID ||
-      !sha256(row[DaPayloadsDB.Columns.PAYLOAD_CBOR]).equals(
-        row[DaPayloadsDB.Columns.PAYLOAD_SHA256],
-      )
-    )
-      return yield* corrupt("its stored digest or identity does not verify");
+    const bytes = yield* readManifestBytes(stored);
+    if (Option.isNone(bytes))
+      return yield* corrupt("a stored blob is missing or corrupt");
     const view = yield* Effect.either(
-      Effect.tryPromise(() =>
-        SDKDa.decodeDaBlockView(row[DaPayloadsDB.Columns.PAYLOAD_CBOR]),
-      ),
+      Effect.tryPromise(() => SDKDa.decodeDaBlockView(bytes.value)),
     );
     if (view._tag === "Left")
       return yield* corrupt(`it does not decode: ${String(view.left)}`);
@@ -177,7 +159,7 @@ export const payloadOf = (
             ),
         }),
         headerHash,
-        payload: row[DaPayloadsDB.Columns.PAYLOAD_CBOR],
+        payload: bytes.value,
       })
     )
       return yield* corrupt("it differs from the attested payload commitment");
@@ -185,7 +167,7 @@ export const payloadOf = (
       view: view.right,
       verifiedRoots: undefined,
       bound,
-      served: { stored: true } as Served,
+
       acquired: undefined,
     };
   });

@@ -1,262 +1,92 @@
-import "./da-payload-libp2p-producer.manifest-fixture.js";
-
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
-  DA_TRANSPORT_LIMITS,
-  DaGossipTopic,
-  daGossipTopic,
-  DaRequestResponseProtocol,
-  daRequestResponseProtocolId,
-  decodeDaCapabilitiesRequestCbor,
-  decodeDaMetadataByHeaderResponseCbor,
-  decodeDaPayloadAnnouncementCbor,
-  decodeDaPayloadByHeaderResponseCbor,
-  decodeDaPayloadSubmitRequestCbor,
-  encodeDaCapabilitiesResponseCbor,
-  encodeDaMetadataByHeaderResponseCbor,
-  encodeDaPayloadByHeaderRequestCbor,
-  encodeDaPayloadSubmitResponseCbor,
-} from "@al-ft/midgard-core/da-transport";
+  daBlobId,
+  DaBlobProtocol,
+  daBlobProtocolId,
+} from "@al-ft/midgard-core/da-blob";
+import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
+import {
+  encodeDaStreamFrame,
+  readSingleDaStreamFrame,
+} from "@al-ft/midgard-core/da-stream-codec";
 import { describe, expect, it } from "vitest";
 
 import { writeSharedFrameChunks } from "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
-  closeDaLibp2pPublicationTransport,
   createDaLibp2pProducerProbeTransport,
   createDaLibp2pRetainedPayloadRequestHandlers,
   type DaProducerProbeTransport,
   type DaProducerStream,
-  type DaProducerTransport,
   parseDaProducerPublicationManifest,
-  probeDaEnvelopeCapabilities,
-  publishDaPayloadInsert,
   runDaLibp2pPreflight,
   runDaLibp2pPreflightFromEnv,
 } from "../src/da/libp2p-producer.js";
-import { getPublicationTransport } from "../src/da/libp2p-producer.publication-transport.js";
-import { DaPayloadsDB } from "../src/database/index.js";
 import {
-  callRetainedPayloadHandler,
   closeServer,
   DEPLOYMENT,
-  HEADER_HASH,
-  insertFixture,
   listenOnLoopback,
   manifestFixture,
   parseManifestFixture,
-  parseThreeCommitteePeerManifest,
-  PAYLOAD_CBOR,
-  PAYLOAD_HASH,
   PEER_A,
   PEER_B,
   PEER_C,
   PRODUCER_PRIVATE_KEY_SOURCE,
-  rowFixture,
   runtimeManifestFixture,
   serverPort,
 } from "./da-payload-libp2p-producer.manifest-fixture.js";
 
-describe("DA payload libp2p producer publication", () => {
-  it("marks a peer capable only with exact V1 envelope capabilities", async () => {
-    const manifest = parseThreeCommitteePeerManifest();
-    let incapablePeers = new Set([PEER_C]);
-    const transport: DaProducerProbeTransport = {
-      localPeerId: () => PEER_C,
-      request: async (peer, protocolId, payload) => {
-        expect(protocolId).toBe(
-          daRequestResponseProtocolId(
-            DEPLOYMENT,
-            DaRequestResponseProtocol.capabilities,
-          ),
-        );
-        expect(
-          decodeDaCapabilitiesRequestCbor(payload).deploymentFingerprint,
-        ).toEqual(Buffer.from(DEPLOYMENT, "hex"));
-        return encodeDaCapabilitiesResponseCbor({
-          deploymentFingerprint: Buffer.from(DEPLOYMENT, "hex"),
-          transportProtocolVersion: 1,
-          payloadSchemaVersions: [1],
-          envelopeContentEncodings: incapablePeers.has(peer.peerId)
-            ? [0]
-            : [0, 1],
-          maxPayloadBytes: manifest.maxPayloadBytes,
-          maxInlineResponseBytes: manifest.maxInlineResponseBytes,
-          maxChunkBytes: manifest.maxChunkBytes,
-          maxStreamsPerPeer: manifest.maxStreamsPerPeer,
-          requestTimeoutMs: manifest.requestTimeoutMs,
-        });
-      },
-    };
-
-    const capableByPeer = async () =>
-      Object.fromEntries(
-        (
-          await probeDaEnvelopeCapabilities({
-            manifest,
-            mode: "zstd",
-            transport,
-          })
-        ).map((result) => [result.peerId, result.capable]),
-      );
-    expect(await capableByPeer()).toEqual({
-      [PEER_A]: true,
-      [PEER_B]: true,
-      [PEER_C]: false,
-    });
-    incapablePeers = new Set([PEER_B, PEER_C]);
-    expect(await capableByPeer()).toEqual({
-      [PEER_A]: true,
-      [PEER_B]: false,
-      [PEER_C]: false,
-    });
-  });
-
-  it("sends payload-submit/1 to manifest committee peers and gossips an announcement", async () => {
+describe("libp2p DA producer", () => {
+  it("serves retained manifests and blobs in the deployment namespace, with empty misses", async () => {
     const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
-    const requests: {
-      readonly peerId: string;
-      readonly protocolId: string;
-      readonly payload: Uint8Array;
-    }[] = [];
-    let published:
-      | {
-          readonly topic: string;
-          readonly payload: Uint8Array;
-        }
-      | undefined;
-    const transport: DaProducerTransport = {
-      localPeerId: () => "producer-peer",
-      sign: () => Buffer.alloc(64, 0x0b),
-      request: async (peer, protocolId, payload) => {
-        requests.push({ peerId: peer.peerId, protocolId, payload });
-        return encodeDaPayloadSubmitResponseCbor({
-          status: peer.peerId === PEER_A ? "accepted" : "duplicate",
-          headerHash: HEADER_HASH,
-          payloadHash: PAYLOAD_HASH,
-          reasonCode: null,
-          retryAfterMs: null,
-        });
-      },
-      publish: async (topic, payload) => {
-        published = { topic, payload };
-        return { recipients: [PEER_A, PEER_B] };
-      },
-    };
-
-    const report = await publishDaPayloadInsert({
-      insert: insertFixture(),
-      manifest,
-      transport,
-      announcedAtSlot: 42,
+    const headerHash = Buffer.alloc(28, 4);
+    const blob = Buffer.from([0x41, 1]);
+    const id = daBlobId(blob);
+    const block = encodeDaBlockManifest({
+      deploymentFingerprint: Buffer.from(DEPLOYMENT, "hex"),
+      header: Buffer.alloc(32, 1),
+      blobs: [{ blobId: id, byteLength: blob.length }],
     });
-
-    expect(report.acceptedPeers).toBe(2);
-    expect(requests.map((request) => request.peerId)).toEqual([PEER_A, PEER_B]);
-    expect(requests[0]?.protocolId).toBe(
-      daRequestResponseProtocolId(
-        DEPLOYMENT,
-        DaRequestResponseProtocol.payloadSubmit,
-      ),
-    );
-    const decodedRequest = decodeDaPayloadSubmitRequestCbor(
-      requests[0]!.payload,
-    );
-    expect(decodedRequest.mode).toBe("inline");
-    expect(decodedRequest.payloadBytes).toEqual(PAYLOAD_CBOR);
-    expect(decodedRequest.headerHash).toEqual(HEADER_HASH);
-    expect(decodedRequest.payloadHash).toEqual(PAYLOAD_HASH);
-    expect(published?.topic).toBe(
-      daGossipTopic(DEPLOYMENT, DaGossipTopic.payloadAnnouncements),
-    );
-    const announcement = decodeDaPayloadAnnouncementCbor(published!.payload);
-    expect(announcement.announcedByPeerId).toBe("producer-peer");
-    expect(announcement.announcedAtSlot).toBe(42);
-    expect(announcement.signature).toEqual(Buffer.alloc(64, 0x0b));
-    expect(announcement.payloadHash).toEqual(PAYLOAD_HASH);
-  });
-
-  it("serves retained DA payloads by header hash for watcher backfill", async () => {
-    const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
     const handlers = createDaLibp2pRetainedPayloadRequestHandlers({
       manifest,
-      retrieveByHeaderHash: async (headerHash) =>
-        headerHash.equals(HEADER_HASH) ? rowFixture() : undefined,
+      retrieveByHeaderHash: async (key) =>
+        key.equals(headerHash) ? block : undefined,
+      readBlob: async (key) => (key.equals(id) ? blob : undefined),
     });
-
-    const byHeaderResponse = decodeDaPayloadByHeaderResponseCbor(
-      await callRetainedPayloadHandler({
-        handlers,
-        protocol: DaRequestResponseProtocol.payloadByHeader,
-        request: encodeDaPayloadByHeaderRequestCbor({
-          deploymentFingerprint: Buffer.from(DEPLOYMENT, "hex"),
-          headerHash: HEADER_HASH,
-          acceptedPayloadHashes: null,
-          maxInlineBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
-        }),
-      }),
+    const request = async (protocol: DaBlobProtocol, key: Buffer) => {
+      const chunks: Buffer[] = [];
+      const handler = handlers.get(daBlobProtocolId(DEPLOYMENT, protocol))!;
+      await handler({
+        async *[Symbol.asyncIterator]() {
+          yield encodeDaStreamFrame(key);
+        },
+        send: (chunk) => {
+          chunks.push(Buffer.from(chunk));
+          return true;
+        },
+        close: async () => {},
+      });
+      return readSingleDaStreamFrame(chunks, { allowEmpty: true });
+    };
+    expect(await request(DaBlobProtocol.blobById, id)).toEqual(blob);
+    expect(await request(DaBlobProtocol.manifestByHeader, headerHash)).toEqual(
+      block,
     );
-    expect(byHeaderResponse).toMatchObject({
-      status: "found_inline",
-      headerHash: HEADER_HASH,
-      payloadHash: PAYLOAD_HASH,
-      payloadBytes: PAYLOAD_CBOR,
-      reasonCode: null,
-    });
-
-    const metadataResponse = decodeDaMetadataByHeaderResponseCbor(
-      await callRetainedPayloadHandler({
-        handlers,
-        protocol: DaRequestResponseProtocol.metadataByHeader,
-        request: encodeDaPayloadByHeaderRequestCbor({
-          deploymentFingerprint: Buffer.from(DEPLOYMENT, "hex"),
-          headerHash: HEADER_HASH,
-          acceptedPayloadHashes: [PAYLOAD_HASH],
-          maxInlineBytes: 0,
-        }),
-      }),
+    expect(await request(DaBlobProtocol.blobById, Buffer.alloc(32))).toEqual(
+      Buffer.alloc(0),
     );
-    expect(metadataResponse).toMatchObject({
-      status: "found",
-      headerHash: HEADER_HASH,
-      payloadHash: PAYLOAD_HASH,
-      payloadSchemaVersion: 1,
-      payloadBytes: PAYLOAD_CBOR.length,
-      localStatus: "verified",
-    });
-    expect(metadataResponse.transitionTraceRoot).toEqual(
-      Buffer.from("15".repeat(32), "hex"),
-    );
-
-    const missingResponse = decodeDaPayloadByHeaderResponseCbor(
-      await callRetainedPayloadHandler({
-        handlers,
-        protocol: DaRequestResponseProtocol.payloadByHeader,
-        request: encodeDaPayloadByHeaderRequestCbor({
-          deploymentFingerprint: Buffer.from(DEPLOYMENT, "hex"),
-          headerHash: Buffer.alloc(28, 0xff),
-          acceptedPayloadHashes: null,
-          maxInlineBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
-        }),
-      }),
-    );
-    expect(missingResponse).toMatchObject({
-      status: "not_found",
-      payloadHash: null,
-      payloadBytes: null,
-      chunkManifest: null,
-    });
+    expect(
+      await request(DaBlobProtocol.manifestByHeader, Buffer.alloc(28)),
+    ).toEqual(Buffer.alloc(0));
+    expect(
+      handlers.has(
+        daBlobProtocolId("cd".repeat(28), DaBlobProtocol.manifestByHeader),
+      ),
+    ).toBe(false);
   });
-
   it("rejects an oversized retained-payload request at its length prefix", async () => {
     const manifest = parseManifestFixture();
     if (manifest === null) {
@@ -265,15 +95,13 @@ describe("DA payload libp2p producer publication", () => {
     const handlers = createDaLibp2pRetainedPayloadRequestHandlers({
       manifest,
       retrieveByHeaderHash: async () => undefined,
+      readBlob: async () => undefined,
     });
     const handler = handlers.get(
-      daRequestResponseProtocolId(
-        DEPLOYMENT,
-        DaRequestResponseProtocol.payloadByHeader,
-      ),
+      daBlobProtocolId(DEPLOYMENT, DaBlobProtocol.manifestByHeader),
     );
     if (handler === undefined) {
-      throw new Error("missing payload-by-header handler");
+      throw new Error("missing manifest-by-header handler");
     }
     const oversizedPrefix = Buffer.alloc(4);
     oversizedPrefix.writeUInt32BE(manifest.maxPayloadBytes + 1, 0);
@@ -300,141 +128,6 @@ describe("DA payload libp2p producer publication", () => {
     expect(abortedWith?.message).toMatch(/exceeds/);
   });
 
-  it("surfaces per-peer failures without HTTP fallback and enforces threshold", async () => {
-    const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
-    let publishCalled = false;
-    const transport: DaProducerTransport = {
-      localPeerId: () => "producer-peer",
-      sign: () => Buffer.alloc(64, 0x0b),
-      request: async (peer) => {
-        if (peer.peerId === PEER_B) {
-          throw new Error("dial failed");
-        }
-        return encodeDaPayloadSubmitResponseCbor({
-          status: "accepted",
-          headerHash: HEADER_HASH,
-          payloadHash: PAYLOAD_HASH,
-          reasonCode: null,
-          retryAfterMs: null,
-        });
-      },
-      publish: async () => {
-        publishCalled = true;
-        return { recipients: [PEER_A] };
-      },
-    };
-
-    await expect(
-      publishDaPayloadInsert({
-        insert: insertFixture(),
-        manifest,
-        transport,
-      }),
-    ).rejects.toMatchObject({
-      name: "DaPayloadPublicationError",
-      report: {
-        acceptedPeers: 1,
-        peerResults: expect.arrayContaining([
-          expect.objectContaining({
-            peerId: PEER_B,
-            status: "transport_error",
-          }),
-        ]),
-      },
-    });
-    expect(publishCalled).toBe(false);
-  });
-
-  it("returns at threshold without waiting for a slow peer and safely records the straggler", async () => {
-    const manifest = parseThreeCommitteePeerManifest();
-    let releaseSlowPeer!: () => void;
-    const slowPeer = new Promise<void>((resolve) => {
-      releaseSlowPeer = resolve;
-    });
-    const transport: DaProducerTransport = {
-      localPeerId: () => "producer-peer",
-      sign: () => Buffer.alloc(64, 0x0b),
-      request: async () => {
-        throw new Error("framed request path expected");
-      },
-      requestFramed: async (peer) => {
-        if (peer.peerId === PEER_C) {
-          await slowPeer;
-        }
-        return encodeDaPayloadSubmitResponseCbor({
-          status: "accepted",
-          headerHash: HEADER_HASH,
-          payloadHash: PAYLOAD_HASH,
-          reasonCode: null,
-          retryAfterMs: null,
-        });
-      },
-      publish: async () => ({ recipients: [PEER_A, PEER_B] }),
-    };
-
-    const publication = publishDaPayloadInsert({
-      insert: insertFixture(),
-      manifest,
-      transport,
-      onPeerResult: async () => {
-        throw new Error("durable result callback failed");
-      },
-    });
-    const report = await Promise.race([
-      publication,
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error("publication waited for straggler")),
-          100,
-        ),
-      ),
-    ]);
-    expect(report.acceptedPeers).toBe(2);
-    expect(report.peerResults).toHaveLength(2);
-    releaseSlowPeer();
-    const allPeerResults = await report.allPeerResults;
-    expect(report.peerResults).toHaveLength(2);
-    expect(allPeerResults).toHaveLength(3);
-    expect(allPeerResults).toEqual(
-      expect.arrayContaining([expect.objectContaining({ peerId: PEER_C })]),
-    );
-  });
-
-  it("succeeds when one committee peer rejects the payload", async () => {
-    const manifest = parseThreeCommitteePeerManifest();
-    const transport: DaProducerTransport = {
-      localPeerId: () => "producer-peer",
-      sign: () => Buffer.alloc(64, 0x0b),
-      request: async (peer) =>
-        encodeDaPayloadSubmitResponseCbor({
-          status: peer.peerId === PEER_C ? "rejected" : "accepted",
-          headerHash: HEADER_HASH,
-          payloadHash: PAYLOAD_HASH,
-          reasonCode: peer.peerId === PEER_C ? "payload_decode_failed" : null,
-          retryAfterMs: null,
-        }),
-      publish: async () => ({ recipients: [PEER_A, PEER_B] }),
-    };
-    const report = await publishDaPayloadInsert({
-      insert: { ...insertFixture(), [DaPayloadsDB.Columns.VERSION]: 1 },
-      manifest,
-      transport,
-    });
-    expect(report.acceptedPeers).toBeGreaterThanOrEqual(2);
-    expect(await report.allPeerResults).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          peerId: PEER_C,
-          status: "rejected",
-          error: "payload_decode_failed",
-        }),
-      ]),
-    );
-  });
-
   it("writes one shared frame in zero-copy chunks and honors backpressure", async () => {
     const chunks: Uint8Array[] = [];
     let drains = 0;
@@ -456,7 +149,7 @@ describe("DA payload libp2p producer publication", () => {
     expect(chunks.every((chunk) => chunk.buffer === frame.buffer)).toBe(true);
   });
 
-  it("preflights committee reachability with metadata-by-header probes", async () => {
+  it("preflights committee reachability with manifest-by-header probes", async () => {
     const manifest = parseManifestFixture();
     if (manifest === null) {
       throw new Error("expected libp2p publication manifest");
@@ -469,19 +162,7 @@ describe("DA payload libp2p producer publication", () => {
       localPeerId: () => PEER_C,
       request: async (peer, protocolId) => {
         requests.push({ peerId: peer.peerId, protocolId });
-        return encodeDaMetadataByHeaderResponseCbor({
-          status: "not_found",
-          headerHash: Buffer.alloc(28),
-          payloadHash: null,
-          payloadSchemaVersion: null,
-          payloadBytes: null,
-          rootSummaryHash: null,
-          proofBundleHash: null,
-          transitionTraceRoot: null,
-          eventToStepRoot: null,
-          retainedUntilSlot: null,
-          localStatus: null,
-        });
+        return Buffer.alloc(0);
       },
     };
 
@@ -505,10 +186,7 @@ describe("DA payload libp2p producer publication", () => {
     });
     expect(requests.map((request) => request.peerId)).toEqual([PEER_A, PEER_B]);
     expect(requests[0]?.protocolId).toBe(
-      daRequestResponseProtocolId(
-        DEPLOYMENT,
-        DaRequestResponseProtocol.metadataByHeader,
-      ),
+      daBlobProtocolId(DEPLOYMENT, DaBlobProtocol.manifestByHeader),
     );
     expect(report.peerResults).toEqual([
       expect.objectContaining({ peerId: PEER_A, status: "not_found" }),
@@ -527,19 +205,7 @@ describe("DA payload libp2p producer publication", () => {
         if (peer.peerId === PEER_B) {
           throw new Error("dial failed");
         }
-        return encodeDaMetadataByHeaderResponseCbor({
-          status: "not_found",
-          headerHash: Buffer.alloc(28),
-          payloadHash: null,
-          payloadSchemaVersion: null,
-          payloadBytes: null,
-          rootSummaryHash: null,
-          proofBundleHash: null,
-          transitionTraceRoot: null,
-          eventToStepRoot: null,
-          retainedUntilSlot: null,
-          localStatus: null,
-        });
+        return Buffer.alloc(0);
       },
     };
 
@@ -682,68 +348,6 @@ describe("DA payload libp2p producer publication", () => {
     } finally {
       await closeServer(server);
     }
-  });
-
-  it("clears a rejected cached transport creation so a corrected retry can recover", async () => {
-    const identity = await loadDaLibp2pIdentity(PRODUCER_PRIVATE_KEY_SOURCE);
-    const valid = parseDaProducerPublicationManifest(
-      runtimeManifestFixture(identity.peerId, 0),
-      { DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_PRIVATE_KEY_SOURCE },
-    );
-    if (valid === null) {
-      throw new Error("expected valid retry manifest");
-    }
-    await expect(
-      getPublicationTransport({
-        ...valid,
-        localPrivateKeySource: "seed:not-hex",
-      }),
-    ).rejects.toThrow();
-    const recovered = await getPublicationTransport(valid);
-    expect(await recovered.localPeerId()).toBe(identity.peerId);
-    await closeDaLibp2pPublicationTransport();
-  });
-
-  it("does not count accepted responses for the wrong payload hash", async () => {
-    const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
-    const transport: DaProducerTransport = {
-      localPeerId: () => "producer-peer",
-      sign: () => Buffer.alloc(64, 0x0b),
-      request: async (peer) =>
-        encodeDaPayloadSubmitResponseCbor({
-          status: "accepted",
-          headerHash: HEADER_HASH,
-          payloadHash:
-            peer.peerId === PEER_B ? Buffer.alloc(32, 0xff) : PAYLOAD_HASH,
-          reasonCode: null,
-          retryAfterMs: null,
-        }),
-      publish: async () => {
-        throw new Error("announcement should wait for threshold acceptance");
-      },
-    };
-
-    await expect(
-      publishDaPayloadInsert({
-        insert: insertFixture(),
-        manifest,
-        transport,
-      }),
-    ).rejects.toMatchObject({
-      report: {
-        acceptedPeers: 1,
-        peerResults: expect.arrayContaining([
-          expect.objectContaining({
-            peerId: PEER_B,
-            status: "transport_error",
-            error: expect.stringContaining("payload_hash mismatch"),
-          }),
-        ]),
-      },
-    });
   });
 
   it("rejects an unsupported runtime-manifest schema", () => {

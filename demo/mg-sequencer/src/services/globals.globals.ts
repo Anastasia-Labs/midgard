@@ -1,6 +1,7 @@
 import { TxHash } from "@lucid-evolution/lucid";
 import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
+import type { DaThreadHost } from "../da/da-thread.host.js";
 import type { DaProducerTransport } from "../da/libp2p-producer.parse-committee-peers.js";
 import {
   type CommitWorkerHost,
@@ -97,6 +98,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // Prevents overlapping commitment workers (periodic + manual trigger).
     const COMMIT_WORKER_ACTIVE = yield* Ref.make<boolean>(false);
     // Single warm reusable block-commitment worker thread for this node.
+    const DA_THREAD = yield* Ref.make<DaThreadHost | undefined>(undefined);
     const COMMIT_WORKER: CommitWorkerHost = makeCommitWorkerHost();
 
     // Latest measured worker candidate, separate from liveness holds. Null is
@@ -302,6 +304,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       OPERATOR_WATCHDOG,
       COMMIT_WORKER_ACTIVE,
       COMMIT_WORKER,
+      DA_THREAD,
       COMMIT_DA_FRAME_PRESSURE,
       COMMIT_PLANNING,
       COMMIT_BUILD_ALARMS,

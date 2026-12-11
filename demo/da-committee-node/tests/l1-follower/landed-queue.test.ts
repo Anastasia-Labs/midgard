@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  type QueueRow,
-  walkLandedQueue,
-} from "../../src/l1/follower/landed-queue.js";
+import { type QueueRow, walkLandedQueue } from "./landed-queue.js";
 
 const row = (
   outRef: string,

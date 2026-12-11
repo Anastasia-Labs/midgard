@@ -4,13 +4,9 @@
  * built `dist/index.js`, whose `GET /readyz` body and stderr pool events the
  * journey driver judges.
  *
- * The node submits to L1 (`DA_L1_SUBMISSION_ENABLED=true`), so its
- * coordinator hooks, its tick runner's pool read and its readiness pool
- * reasons all run in production form. It holds no DA signer key and never
- * receives a journey payload, so it cannot attest, answer an availability
- * challenge or Apply. Its two submitter keys are fresh, distinct from each
- * other and from every operational key; the unchanged-UTxO check proves it
- * spent nothing.
+ * The deployment's cosigner runs the committee member. Its isolated network
+ * receives no journey payload. A fresh availability wallet pays for any
+ * response. The unchanged-UTxO check proves it spent nothing.
  *
  * Everything here that decides something is a pure function or takes its
  * clock, reads and process as dependencies, so both polarities are testable

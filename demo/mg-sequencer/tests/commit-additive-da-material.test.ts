@@ -1,15 +1,16 @@
-import * as SDK from "@al-ft/midgard-sdk/da";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { commitDaSourceContributions } from "../src/workers/commit-block-header.plan-additive-da.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
-import { additiveDaFixedBytes } from "../src/workers/utils/commit-da-material.encoding.js";
+import {
+  commitDaEntries,
+  commitDaEntryBytes,
+} from "../src/workers/utils/commit-da-entries.js";
 import {
   blockContentFor,
-  header,
   mkCandidate,
 } from "./helpers/commit-da-frame-fixtures.js";
-import { daPayloadOf } from "./helpers/commit-da-payload.js";
 
 it("the additive full source budget covers real canonical DA encoding", async () => {
   const candidates = [mkCandidate(1), mkCandidate(2), mkCandidate(3)];
@@ -21,20 +22,10 @@ it("the additive full source budget covers real canonical DA encoding", async ()
     candidates,
   });
   const content = blockContentFor(candidates);
-  const actual = daPayloadOf({
-    ...content,
-    headerHash: "44".repeat(28),
-    header: {
-      ...header,
-      l2TransactionCount: 3n,
-      totalEventCount: 3n,
-      transitionStepCount: 3n,
-      validationTraceCount: 3n,
-    },
-  });
+  const actual = await Effect.runPromise(commitDaEntries(content));
   expect(
     budget.fixedBytes + budget.ordinaryBytes.reduce((a, b) => a + b, 0n),
-  ).toBeGreaterThanOrEqual(BigInt(SDK.encodeDaPayload(actual).length));
+  ).toBeGreaterThanOrEqual(BigInt(commitDaEntryBytes(actual)));
 });
 
 const counts = { deposits: 3, withdrawals: 0, forcedTransactions: 0 };
@@ -137,7 +128,7 @@ describe("bounded additive complete-prefix selection", () => {
         },
         events: [{ kind: "deposits", inclusionTimeMs: 10, bytes: 2n ** 80n }],
         ordinaryBytes: [],
-        fixedBytes: additiveDaFixedBytes(),
+        fixedBytes: 0n,
         maxInnerBytes: 64 * 1024 * 1024,
       }),
     ).toMatchObject({

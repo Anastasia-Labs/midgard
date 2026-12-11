@@ -1,7 +1,5 @@
 import {
   DA_TRANSPORT_LIMITS,
-  DaGossipTopic,
-  daGossipTopic,
   normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
 import { SOFT_FEED_MAX_MESSAGE_BYTES } from "@al-ft/midgard-core/soft-feed";
@@ -178,13 +176,7 @@ export const createDaLibp2pProducerTransport = async (
     extraAllowedTopics,
   }: DaProducerTransportOptions = {},
 ): Promise<DaProducerTransport> => {
-  const allowedTopics = new Set<string>([
-    daGossipTopic(
-      manifest.deploymentFingerprint,
-      DaGossipTopic.payloadAnnouncements,
-    ),
-    ...(extraAllowedTopics ?? []),
-  ]);
+  const allowedTopics = new Set<string>(extraAllowedTopics);
   const maxGossipBytes =
     extraAllowedTopics !== undefined && extraAllowedTopics.length > 0
       ? Math.max(manifest.maxGossipMessageBytes, SOFT_FEED_MAX_MESSAGE_BYTES)
@@ -196,7 +188,13 @@ export const createDaLibp2pProducerTransport = async (
     listenMultiaddrs: mode === "bind-listen" ? manifest.listenMultiaddrs : [],
     announceMultiaddrs:
       mode === "bind-listen" ? manifest.announceMultiaddrs : [],
-    bootstrapMultiaddrs: manifest.bootstrapMultiaddrs,
+    // The DA thread owns committee dials for this peer id.
+    bootstrapMultiaddrs: manifest.bootstrapMultiaddrs.filter(
+      (address) =>
+        !manifest.committeePeers.some((peer) =>
+          address.endsWith(`/p2p/${peer.peerId}`),
+        ),
+    ),
     maxStreamsPerPeer: manifest.maxStreamsPerPeer,
     maxChunkBytes: manifest.maxChunkBytes,
     maxPayloadBytes: manifest.maxPayloadBytes,

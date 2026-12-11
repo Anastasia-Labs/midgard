@@ -1,14 +1,3 @@
-/**
- * The DA client's content of a block (`commitDaEntries`), from the input the
- * old payload's sections take, and the entry sizes the planner reads:
- *
- * - transactions in block order; entries in kind order, each kind in the
- *   order the commit step holds it, with no transaction root value and no
- *   validation-trace member;
- * - an unclassified withdrawal fails it as it fails the old sections;
- * - each kind's size is its encoded length, across every CBOR length-head
- *   boundary of every part.
- */
 import { type DaEntry, encodeDaEntry } from "@al-ft/midgard-core/da-blob";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -22,10 +11,7 @@ import type {
   RetainedEventToStepMember,
   RetainedTransitionTraceMember,
 } from "../src/mpf/index.js";
-import {
-  commitDaPayloadSections,
-  type DaPayloadBlockContent,
-} from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import { type DaPayloadBlockContent } from "../src/workers/utils/commit-da-entries.js";
 import {
   commitDaEntries,
   daForcedTransactionEntryBytes,
@@ -33,7 +19,7 @@ import {
   type DaKeyedEntryKind,
   daTransactionEntryBytes,
 } from "../src/workers/utils/commit-da-entries.js";
-import { mkCandidate, traceFor } from "./helpers/commit-da-frame-fixtures.js";
+import { mkCandidate } from "./helpers/commit-da-frame-fixtures.js";
 
 const bytes = (hexText: string) => Buffer.from(hexText, "hex");
 const hex = (value: Uint8Array) => Buffer.from(value).toString("hex");
@@ -58,8 +44,13 @@ const forced = (orderId: string, value: string, tx: string) =>
     [ForcedTransactionsDB.Columns.NATIVE_TX_CBOR]: bytes(tx),
   }) as unknown as ForcedTransactionsDB.Entry;
 
-const member = <Member>(key: string, value: string) =>
-  ({ keyCbor: bytes(key), valueCbor: bytes(value) }) as unknown as Member;
+const member = <Member>(key: string, value: string, stepIndex: bigint) =>
+  ({
+    stepIndex,
+    value: { step_index: stepIndex },
+    keyCbor: bytes(key),
+    valueCbor: bytes(value),
+  }) as unknown as Member;
 
 // Each kind out of key order, so a sort anywhere shows.
 const content: DaPayloadBlockContent = {
@@ -71,23 +62,19 @@ const content: DaPayloadBlockContent = {
     forced("f1", "f2", "f3"),
   ],
   transitionTraceMembers: [
-    member<RetainedTransitionTraceMember>("49", "4a"),
-    member<RetainedTransitionTraceMember>("41", "42"),
+    member<RetainedTransitionTraceMember>("49", "4a", 9n),
+    member<RetainedTransitionTraceMember>("41", "42", 1n),
   ],
   eventToStepMembers: [
-    member<RetainedEventToStepMember>("59", "5a"),
-    member<RetainedEventToStepMember>("51", "52"),
+    member<RetainedEventToStepMember>("51", "52", 1n),
+    member<RetainedEventToStepMember>("59", "5a", 9n),
   ],
-  validationTraceMembers: [traceFor(9, 4), traceFor(3, 4)],
-  transactionRootValues: new Map([
-    [mkCandidate(9).tx_id.toString("hex"), bytes("ee")],
-  ]),
 };
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 describe("a block's DA client content", () => {
-  it("is its transactions in block order and its entries in kind order, each kind as the commit step holds it", async () => {
+  it("preserves block order and pairs trace entries by step even with shuffled events", async () => {
     const built = await run(commitDaEntries(content));
     expect(built.transactions.map((tx) => [hex(tx.id), hex(tx.bytes)])).toEqual(
       content.processedMempoolTxs.map((tx) => [hex(tx.tx_id), hex(tx.tx)]),
@@ -119,8 +106,8 @@ describe("a block's DA client content", () => {
         tx: bytes("f3"),
       },
       k("transitionStep", "49", "4a"),
-      k("transitionStep", "41", "42"),
       k("eventToStep", "59", "5a"),
+      k("transitionStep", "41", "42"),
       k("eventToStep", "51", "52"),
     ];
     expect(built.entries.map((entry) => hex(encodeDaEntry(entry)))).toEqual(
@@ -128,7 +115,7 @@ describe("a block's DA client content", () => {
     );
   });
 
-  it("fails on a withdrawal with no settlement event info, as the old payload's sections do", async () => {
+  it("fails on a withdrawal with no settlement event info", async () => {
     const unclassified = {
       ...content,
       includedWithdrawalEntries: [
@@ -136,20 +123,8 @@ describe("a block's DA client content", () => {
         withdrawal("c1", null),
       ],
     };
-    const fields = (error: {
-      _tag: string;
-      table: string;
-      message: string;
-      cause?: unknown;
-    }) => ({
-      tag: error._tag,
-      table: error.table,
-      message: error.message,
-      cause: error.cause,
-    });
-    const today = await run(Effect.flip(commitDaPayloadSections(unclassified)));
     const built = await run(Effect.flip(commitDaEntries(unclassified)));
-    expect(fields(built)).toEqual(fields(today));
+    expect(built.message).toContain("unclassified withdrawal");
     expect(built.cause).toBe("withdrawal_event_id=c1");
   });
 });

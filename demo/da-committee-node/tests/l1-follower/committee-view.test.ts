@@ -11,14 +11,12 @@ import {
 } from "@al-ft/midgard-l1-follower/testing";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { slotTimeMs } from "../../src/l1/follower/obligations.js";
-import {
-  committeeProjection,
-  readCommitteeView,
-} from "../../src/l1/follower/projection.js";
+import { committeeProjection } from "../../src/l1/follower/projection.js";
 import { postgresTestDatabases } from "../helpers/postgres-database.js";
+import { slotTimeMs } from "./obligations.js";
 import { QueueChain } from "./queue-chain.js";
 import { SIM_QUEUE, SIM_SLOT_TIME } from "./queue-sim.js";
+import { readCommitteeView } from "./queue-view.js";
 
 const K = 3;
 const PARAMETERS = { confirmationDepth: 1, securityParameter: K } as const;

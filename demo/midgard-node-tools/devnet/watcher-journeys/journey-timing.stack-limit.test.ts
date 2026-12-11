@@ -6,7 +6,6 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { JOURNEY_FIXTURE_CANDIDATES } from "./catalogue.js";
-import type { JourneyCategory } from "./fixture.js";
 import { journeyTimingForCategory } from "./journey-timing.journey-timing-for-plan.js";
 import {
   stackJourneyTimeoutMs,
@@ -19,10 +18,6 @@ import {
   OPERATOR_READINESS_READ_TIMEOUT_MS,
   OPERATOR_RESUME_POLL_INTERVAL_MS,
 } from "./operator-pause.js";
-import {
-  STACK_DA_REFUSED_CATEGORIES,
-  stackDaExpectation,
-} from "./stack-da-publication.js";
 import { stackTraceShiftWorkMs } from "./stack-trace-staging.js";
 
 /** A twin stack's event-history protection, as its manifest carries it. */
@@ -55,22 +50,15 @@ const preprod = {
 
 describe("an attached stack's per-family time limit", () => {
   const profile = DEPLOYMENT_PROFILES["preprod-rehearsal"].timing;
-  // The refusal-only families end at the committee's refusal, never at a
-  // proof.
-  it.each(["daHashPreimage", "canonicalDecodability", "l2TxMistag"])(
-    "gives %s its computed budget, one of our node's shifts, twice its own staging cover and its age-out at rehearsal cadence",
+  it.each(["zeroInput", "invalidSignature", "minFee"])(
+    "gives %s its computed budget, one of our node's shifts, twice its own staging cover at rehearsal cadence",
     async (category) => {
       const timing = journeyTimingForCategory(category, {
         ...preprod,
         actionDepth: 1,
       });
       const coverMs = fixtureCoverMs(category, { timing, profile });
-      const limitMs = stackJourneyTimeoutMs(
-        timing,
-        profile,
-        coverMs,
-        "refusal",
-      );
+      const limitMs = stackJourneyTimeoutMs(timing, profile, coverMs);
       // At worst the rest of operator-2's shift, our node's whole shift and
       // the staging's own cover, on top of everything the family's plan
       // waits for.
@@ -119,14 +107,7 @@ describe("an attached stack's per-family time limit", () => {
         operatorShiftMs: testing.timing.operator_shift_ms,
       }),
     );
-    expect(
-      stackJourneyTimeoutMs(
-        traceTiming,
-        testing.timing,
-        coverMs,
-        "attestation",
-      ),
-    ).toBe(
+    expect(stackJourneyTimeoutMs(traceTiming, testing.timing, coverMs)).toBe(
       traceTiming.journeyTimeoutMs +
         testing.timing.operator_shift_ms +
         2 * coverMs,
@@ -173,7 +154,7 @@ describe("an attached stack's per-family time limit", () => {
       timing,
       profile,
     });
-    expect(stackJourneyTimeoutMs(timing, profile, coverMs, "attestation")).toBe(
+    expect(stackJourneyTimeoutMs(timing, profile, coverMs)).toBe(
       generic.journeyTimeoutMs + profile.operator_shift_ms + 2 * coverMs,
     );
     // Every other family has no such window.
@@ -195,7 +176,6 @@ describe("an attached stack's per-family time limit", () => {
         { journeyTimeoutMs: 2_147_483_647 - profile.operator_shift_ms },
         profile,
         1,
-        "attestation",
       ),
     ).toThrow(/timer range/u);
   });
@@ -203,55 +183,10 @@ describe("an attached stack's per-family time limit", () => {
   it("refuses a staging cover one shift cannot hold", () => {
     for (const coverMs of [0, profile.operator_shift_ms + 1, 0.5])
       expect(() =>
-        stackJourneyTimeoutMs(
-          { journeyTimeoutMs: 1 },
-          profile,
-          coverMs,
-          "attestation",
-        ),
+        stackJourneyTimeoutMs({ journeyTimeoutMs: 1 }, profile, coverMs),
       ).toThrow(/does not fit one/u);
   });
 });
-
-describe.each([0.05, 0.25])(
-  "a refused family's age-out on an attached stack at active slot coefficient %s",
-  (activeSlotsCoeff) => {
-    const profile = DEPLOYMENT_PROFILES["preprod-rehearsal"].timing;
-    const cadence = { ...preprod, activeSlotsCoeff, actionDepth: 1 };
-    const limitOf = (category: JourneyCategory) => {
-      const timing = journeyTimingForCategory(category, cadence);
-      const coverMs = fixtureCoverMs(category, { timing, profile });
-      return {
-        timing,
-        coverMs,
-        limitMs: stackJourneyTimeoutMs(
-          timing,
-          profile,
-          coverMs,
-          stackDaExpectation(category),
-        ),
-      };
-    };
-
-    it.each([...STACK_DA_REFUSED_CATEGORIES])(
-      "gives %s the standard attached-stack shift budget under pre-commit DA",
-      (category) => {
-        const { timing, coverMs, limitMs } = limitOf(category);
-        expect(limitMs).toBe(
-          timing.journeyTimeoutMs + profile.operator_shift_ms + 2 * coverMs,
-        );
-      },
-    );
-
-    it("gives an attested family no age-out", () => {
-      expect(stackDaExpectation("zeroInput")).toBe("attestation");
-      const { timing, coverMs, limitMs } = limitOf("zeroInput");
-      expect(limitMs).toBe(
-        timing.journeyTimeoutMs + profile.operator_shift_ms + 2 * coverMs,
-      );
-    });
-  },
-);
 
 describe("a family the deployment's profile leaves out of its catalogue", () => {
   // The Preprod testing profile, as an attached twin stack's finalized
@@ -375,12 +310,7 @@ describe("an attached stack's limit against operator-2's worst shift wait", () =
     // The remainder, our node's shift, and the first millisecond of
     // operator-2's next shift.
     expect(waitMs).toBe(coverMs - 1 + shiftMs + 1);
-    const limitMs = stackJourneyTimeoutMs(
-      timing,
-      testing.timing,
-      coverMs,
-      "attestation",
-    );
+    const limitMs = stackJourneyTimeoutMs(timing, testing.timing, coverMs);
     // The family's own budget, then the wait, then the staging's own shift.
     expect(limitMs - timing.journeyTimeoutMs).toBeGreaterThanOrEqual(
       waitMs + coverMs,
@@ -400,7 +330,7 @@ describe("an attached stack's limit against operator-2's worst shift wait", () =
     );
     expect(waitMs).toBe(shiftMs + 1);
     expect(
-      stackJourneyTimeoutMs(timing, testing.timing, coverMs, "attestation") -
+      stackJourneyTimeoutMs(timing, testing.timing, coverMs) -
         timing.journeyTimeoutMs,
     ).toBeGreaterThanOrEqual(waitMs + coverMs);
   });

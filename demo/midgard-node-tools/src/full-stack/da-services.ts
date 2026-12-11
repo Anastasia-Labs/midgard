@@ -22,14 +22,15 @@ import {
 import { runL1Origin } from "./origin.js";
 import type { StackProcesses } from "./process.js";
 
+const BLOB_DIRECTORY = "/var/lib/midgard-da-blobs";
 /** Project-scoped, so two stacks on one host never overwrite each other's image. */
 const STACK_DA_IMAGE = "midgard-stack-da:${COMPOSE_PROJECT_NAME}";
 
 /** The public retained-DA reader's login and the only tables it may read. */
 export const STACK_DA_READER_ROLE = "midgard_da_reader";
 const STACK_DA_READER_TABLES = [
-  "committee_da_payloads",
-  "committee_state_queue_headers",
+  "committee_blocks",
+  "committee_block_blobs",
 ] as const;
 
 /**
@@ -97,11 +98,7 @@ export async function generateDaServices(processes: StackProcesses) {
       daVkey: member.daVkey,
       seedEnv: member.seedEnv,
       libp2pPrivateKeySource: env[member.transportEnv]!,
-      roles: [
-        "committee",
-        "retrieval",
-        ...(signerIndex === 0 ? ["coordinator"] : []),
-      ],
+      roles: ["committee", "retrieval"],
       endpoint: { port: da.ports.committeeTransportBase + signerIndex },
     };
   });
@@ -205,12 +202,11 @@ export async function generateDaServices(processes: StackProcesses) {
       DA_LIBP2P_PRIVATE_KEY_SOURCE: member.libp2pPrivateKeySource,
       DA_SIGNER_INDEX: String(member.signerIndex),
       DA_SIGNER_KEY_SOURCE: `cardano-seed:${env[member.seedEnv]}`,
-      DA_L1_SUBMISSION_ENABLED: String(member.signerIndex === 0),
-      // The submitting member also answers availability challenges, from a
-      // wallet of its own; its journal lives on the state volume.
+      DA_BLOB_STORE_PATH: BLOB_DIRECTORY,
+      // Only member 0 answers availability challenges. Its journal must stay
+      // private when the public reader mounts this member's blobs.
       ...(member.signerIndex === 0
         ? {
-            L1_SUBMITTER_KEY_SOURCE: `seed:${env[da.submitterSeedEnv]}`,
             DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: `seed:${env[config.wallets.daResponder!.seedEnv]}`,
             DA_AVAILABILITY_JOURNAL_PATH:
               "/var/lib/midgard-da/availability-journal.jsonl",
@@ -225,7 +221,6 @@ export async function generateDaServices(processes: StackProcesses) {
     services[`da-committee-${member.signerIndex}`] = {
       build,
       image: STACK_DA_IMAGE,
-      command: ["dist/index.js"],
       network_mode: "host",
       restart: "unless-stopped",
       env_file: [envFile],
@@ -239,7 +234,10 @@ export async function generateDaServices(processes: StackProcesses) {
         ),
         `${join(config.nodeRoot, "cardano/ipc")}:/ipc`,
         containerChainSync(processes).volume,
-        `da-committee-${member.signerIndex}-state:/var/lib/midgard-da`,
+        `da-committee-${member.signerIndex}-blobs:${BLOB_DIRECTORY}`,
+        ...(member.signerIndex === 0
+          ? ["da-committee-0-state:/var/lib/midgard-da"]
+          : []),
       ],
       depends_on: { "da-postgres": { condition: "service_healthy" } },
     };
@@ -249,6 +247,7 @@ export async function generateDaServices(processes: StackProcesses) {
     MIDGARD_DEPLOYMENT_MANIFEST_PATH: "/config/committee.json",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: "/config/manifest.json",
     DA_PUBLIC_RETAINED_DA_ENABLED: "true",
+    DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH: BLOB_DIRECTORY,
     DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE: env[da.retainedTransportEnv]!,
     DA_PUBLIC_RETAINED_DA_DATABASE_ROLE: "midgard_da_reader",
     DA_PUBLIC_RETAINED_DA_DATABASE_URL: `postgresql://midgard_da_reader:${encodeURIComponent(readerPassword)}@127.0.0.1:${da.ports.database}/midgard_da_0`,
@@ -265,6 +264,7 @@ export async function generateDaServices(processes: StackProcesses) {
       manifestPath,
     ]),
     volumes: [
+      mount("da-committee-0-blobs", BLOB_DIRECTORY),
       mount(join(directory, "committee-0.json"), "/config/committee.json"),
       mount(manifestPath, "/config/manifest.json"),
     ],
@@ -274,9 +274,15 @@ export async function generateDaServices(processes: StackProcesses) {
     directory,
     services,
     producer,
-    volumes: Object.fromEntries(
-      members.map((member) => [`da-committee-${member.signerIndex}-state`, {}]),
-    ),
+    volumes: {
+      "da-committee-0-state": {},
+      ...Object.fromEntries(
+        members.map((member) => [
+          `da-committee-${member.signerIndex}-blobs`,
+          {},
+        ]),
+      ),
+    },
   };
 }
 

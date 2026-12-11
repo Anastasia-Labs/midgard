@@ -170,10 +170,7 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
             TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da.scheme === "committee-v1"
               ? {
                   ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
-                  transportProfile: deploymentDaTransportProfile({
-                    MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
-                    MIDGARD_DA_ZSTD_LEVEL: 3,
-                  }),
+                  transportProfile: deploymentDaTransportProfile(),
                 }
               : TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
           artifacts: {

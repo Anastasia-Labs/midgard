@@ -8,7 +8,7 @@ until the validator-hash-bound proof evidence is complete.
 
 A transaction feature is supported by V1 only when an honest challenger can
 make an incorrect operator verdict or state transition lose on L1 before the
-challenged block matures. Off-chain admission, DA re-execution, and honest-node
+challenged block matures. Off-chain admission, committee checks, and honest-node
 agreement are defence in depth; none of them substitutes for the L1 path.
 
 Unknown versions, unknown machine instructions, missing preimages, malformed
@@ -40,45 +40,82 @@ submit, build, sign, attest, or challenge. Any non-V1 tuple is rejected.
 
 ## 3. Authenticated block data
 
-The V1 header carries `validation_traces_root` and `validation_trace_count`.
-Commit requires the root to be the root of an empty Merkle tree and the count
-to be zero (`header_v1_is_valid`): a block commits each transaction's leaf
-verdict and no validation-trace descriptor.
+### Manifest and retained bytes
 
-The DA payload retains one descriptor for each normal and forced transaction,
-keyed by the same `EventKey` used by the transition trace, as derived data the
-header does not commit:
+The producer seals a committee block with the canonical CBOR manifest
+`[1, deployment_fingerprint, header, [[blob_id, byte_length], ...]]`.
+The fingerprint is 28 bytes. The header is a byte string containing canonical
+header CBOR. Its Blake2b-224 digest is the header hash. A manifest fits one
+64 KiB message and lists 1 to 256 distinct blob IDs in order. Each ID is the
+SHA-256 of the exact encoded blob, whose byte length must match the reference.
+The concatenation of those blobs in manifest order is the DA payload. The
+manifest and any earlier blob offers are outside that byte string.
 
-```text
-ValidationTraceDescriptor {
-  schema_version,
-  machine_version,
-  trace_root,
-  step_count,
-  initial_state_hash,
-  terminal_state_hash,
-  verdict,
-  rejection_code_hash,
-}
-```
+Each blob is one self-delimiting CBOR envelope
+`[1, encoding, inner_length, inner_sha256, body]`. Identity (0) and zstd (1)
+both require the recovered bytes to match the declared length and SHA-256.
+The encoded blob and its decoded entry list each fit 1 MiB. The aggregate
+limit `maxDaPayloadBytes` applies to the concatenated encoded blobs. The
+[entry codec](../demo/midgard-core/src/da-blob.entries.ts) defines the inner
+schema as a definite-length canonical CBOR array. Each entry is an array
+with an unsigned tag followed by byte strings.
 
-The DA committee admits a payload only when each descriptor is canonical and
-carries the operator's verdict for its event: accepted for a normal
-transaction, and for a forced transaction accepted exactly when its committed
-verdict is `ForcedTxValid`.
+| Entry                 | Fields in wire order          | Leaf used for the counted root                                                           |
+| --------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- |
+| Normal transaction    | `[0, tx]`                     | Derive the transaction ID and compact source from the canonical full transaction (§4).   |
+| Withdrawal            | `[1, key, value]`             | L1 output reference and withdrawal value                                                 |
+| Deposit               | `[2, key, value]`             | L1 output reference and deposit value                                                    |
+| Forced transaction    | `[3, key, value, submission]` | Order output reference and `ForcedInclusionTxV1`, bound to the canonical submission (§4) |
+| Transition step       | `[4, key, value]`             | Step index and V1 transition step                                                        |
+| Event-to-step mapping | `[5, key, value]`             | Event key and event-to-step value                                                        |
 
-The payload descriptors are deterministic placeholders with two leaves and a
-`step_count` of 1; no machine trace is run for them. A dispute trace root is
-the binary Merkle root over state hashes 0..`step_count`, built off-chain by
-repeating the last state to the next power of two; L1 checks only openings at
-indices 0..`step_count`. In a dispute the challenger commits a trace root and a step count, and each
-defending operator commits its own trace root over the same step count.
+The sequencer places each transition step immediately before its corresponding
+event-to-step entry so zstd can reuse the event identifier. These remain
+separate entries. The sequencer can offer complete transaction and trace blobs
+before seal. It reuses only whole blobs consistent with the final block and
+cuts the remaining entries at seal. Packing and arrival order do not affect
+the six roots. Changing the retained bytes changes the availability commitment
+even when the roots stay the same.
 
-The DA payload contains the canonical full transactions. It carries neither
-the UTxO set nor the state-hash trace; the prior ledger comes from replaying
-earlier blocks. In a dispute each side reveals the requested bisection
-midpoints from its own tree. A side that does not move before its clock runs
-out (`validation-case-thread-v1.ak`) loses its thread.
+### Committee admission and L1 verification
+
+A member checks each [blob](../demo/da-committee-node/src/da/blob-check.ts)
+and the [complete block](../demo/da-committee-node/src/da/block-check.ts).
+It checks normal transactions against the profile, binds each forced source
+to its submission, enforces the aggregate transaction-byte and ledger-operation
+limits, and checks canonical keys, steps and mappings. Step keys must equal
+the encoded step indexes. For `n` steps these are the integers in `[0, n)`,
+each appearing once. A nonempty root binds its domain, trie root and actual
+leaf count. An empty trie has the empty Merkle root. The member rejects
+duplicate keys within a root, including across blobs, and requires all six
+roots to match the header. It takes `utxos_root` from the header.
+A challenger reconstructs the predecessor ledger by replay.
+
+The member builds [`CommitmentV1`](../demo/midgard-core/src/da-commitment.build.ts)
+over the retained payload using the hub oracle policy ID, header hash and
+deployment response geometry. Chunks and tranches can cross blob boundaries.
+The member signs `attestation_message_v1(commitment)` and publishes its
+signature only after the block and signature are durable. The queue node stores
+`commitment_hash_v1(commitment)`. The [committee verifier](../onchain/aiken/validators/da-verifier.ak)
+checks the commitment, governed signature threshold and bonded pool at commit.
+
+The [L1 header rule](../onchain/aiken/lib/midgard/ledger-state.ak) enforces
+the protocol version, per-source count bounds, the sum of the event counts,
+and equality of the step and event counts. It requires an empty
+`validation_traces_root` and zero `validation_trace_count`. Transition-trace
+fault proofs cover discrepancies between committed counts and members,
+source coverage, duplicate trace events, phase agreement and the two directions
+of the event-to-step mapping.
+
+### Validation disputes
+
+Blobs carry no validation-trace descriptors or validation-machine witnesses.
+A normal transaction's committed verdict is acceptance. A forced transaction's
+verdict is part of its forced-inclusion leaf. In an interactive dispute (§7)
+the challenger supplies a trace root and step count, and each defender
+commits its own root over that step count. Each tree covers state hashes at
+indices zero through `step_count` and repeats its final leaf to the next power
+of two. L1 checks openings only in that index range.
 
 ## 4. Canonical transaction and forced-order data
 
@@ -333,11 +370,10 @@ forced transaction committed as `ForcedTxInvalid` is a unilateral fault
 
 V1 requires the same accepted-transaction transition witness for valid forced
 transactions as for normal L2 transactions, with forced-source membership and
-full-transaction binding. Canonical block construction and DA verification
-retain the complete forced transaction preimage and apply its validated
-delete/insert frontier. Release activation remains closed until the complete
-validator-hash-bound normal and forced proof paths satisfy the release-evidence
-gate.
+full-transaction binding. The committee retains the complete forced submission.
+Block construction and replay apply the validated delete/insert frontier.
+Release activation remains closed until the complete validator-hash-bound
+normal and forced proof paths satisfy the release-evidence gate.
 
 ## 9. Feature surface
 
@@ -385,8 +421,8 @@ Aggregate fields and full ledger-output preimages can exceed one proof
 transaction's available witness budget. Their bounds therefore require
 incremental authentication and consumption, with real transaction framing
 included in each step's measurement. Plutus scripts are carried as their
-Cardano bytes. Exact encoded DA size, including tuple framing, remains the
-aggregate gate.
+Cardano bytes. The aggregate DA size includes the complete encoded blob
+envelopes in manifest order.
 
 Measured bytes and execution units are evidence tied to a compiler, blueprint,
 parameters, and fixture; they are not additional consensus constants. Use the
@@ -413,8 +449,8 @@ machine instruction and builtin must satisfy all of:
   this threshold is the exact V1 production block maturity (seven days;
   half-maturity 302,400,000 ms), never a scaled acceptance or test window
   (owner clarification, 2026-08-06);
-- canonical DA payload and decompressed payload stay within their compiled
-  limits;
+- the encoded DA payload, each blob and each decoded entry list stay within
+  their respective limits
 - mutation tests show unknown tags, omitted nodes, oversized preimages, wrong
   roots, and timeout paths all reject.
 

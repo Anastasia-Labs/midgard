@@ -1,12 +1,12 @@
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
-import * as DaPayloadsDB from "../database/daPayloads.js";
+import { readRetainedBlock } from "../da/retained-block.js";
 import { DatabaseError } from "../database/utils/common.js";
-import { Database } from "../services/index.js";
+import { Database, NodeConfig } from "../services/index.js";
 import { type BlockTxPayload } from "./utils.submit-recovery-options.js";
 
-/** Fetch the transactions of a block from its retained `da_payloads` row. */
+/** Fetch the transactions of a block from its retained blobs. */
 export const fetchFirstBlockTxs = (
   headerHash: Buffer,
 ): Effect.Effect<
@@ -15,21 +15,18 @@ export const fetchFirstBlockTxs = (
     txHashes: readonly Buffer[];
   },
   DatabaseError,
-  Database
+  Database | NodeConfig
 > =>
   Effect.gen(function* () {
-    const stored = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
+    const stored = yield* readRetainedBlock(headerHash);
     if (Option.isNone(stored)) {
       return { txs: [], txHashes: [] };
     }
     const view = yield* Effect.tryPromise({
-      try: () =>
-        SDKDa.decodeDaBlockView(
-          stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-        ),
+      try: () => SDKDa.decodeDaBlockView(stored.value),
       catch: (cause) =>
         new DatabaseError({
-          table: DaPayloadsDB.tableName,
+          table: "node_block_manifests",
           message: `Failed to decode retained DA payload for merge header ${headerHash.toString("hex")}`,
           cause,
         }),

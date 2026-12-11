@@ -1,19 +1,16 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import { encodeDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
-import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 
 export const makeSampleEnvelope = async (
   nonce: number,
   opts: {
     readonly startTime?: bigint;
-    readonly mode?: "identity" | "zstd";
     readonly withDeposit?: boolean;
   } = {},
 ): Promise<{
   readonly headerHash: string;
   readonly envelopeCbor: Buffer;
-  readonly innerCbor: Buffer;
 }> => {
   const startTime =
     opts.startTime ?? BigInt(1_700_000_000_000 + nonce * 10_000);
@@ -48,14 +45,10 @@ export const makeSampleEnvelope = async (
     protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerCbor = encodeDaBlock({
-    header,
-    deposits: withDeposit ? [["01", "02"]] : [],
-  });
-  const mode = opts.mode ?? "zstd";
-  const envelopeCbor = await wrapDaPayload(
-    innerCbor,
-    mode === "zstd" ? { mode: "zstd", zstdLevel: 3 } : { mode: "identity" },
+  const envelopeCbor = await encodeDaBlockBytes(
+    withDeposit
+      ? [{ kind: "deposit", key: Buffer.of(1), value: Buffer.of(2) }]
+      : [],
   );
-  return { headerHash, envelopeCbor, innerCbor };
+  return { headerHash, envelopeCbor };
 };

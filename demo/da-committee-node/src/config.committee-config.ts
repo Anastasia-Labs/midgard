@@ -1,11 +1,8 @@
-import { createHash } from "node:crypto";
-
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { type DeploymentManifestAvailabilityChallenge } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
-import type { CommitteePromiseAdoptionConfig } from "./config.promise-admission.js";
-import type { DaCommitteeMember } from "./domain.da-payload-record.js";
+import type { NativeTrieBuilderConfig } from "./config.member-settings.js";
 import { type MidgardNodeDeployment } from "./l1/deployment.deployment-contract.js";
 
 export type DaParamsConfig = {
@@ -23,25 +20,6 @@ export type LocalStateConfig = {
 export type CardanoL1SourceConfig = {
   readonly networkMagic: number;
 };
-
-/**
- * The identity of the committee's L1 source: its network and its node's
- * authority id. The deployment's L1 origin is deliberately out, so correcting
- * `L1_ORIGIN` (or moving it into the manifest later) never invalidates a
- * stored retirement floor. The committee store is bound to it; a change is
- * reported, never fatal.
- */
-export const l1SourceAuthorityDigest = (
-  config: Pick<CommitteeConfig, "network" | "nativeLedger">,
-): string =>
-  createHash("sha256")
-    .update(
-      JSON.stringify({
-        network: config.network,
-        authorityNodeId: config.nativeLedger?.authorityNodeId ?? null,
-      }),
-    )
-    .digest("hex");
 
 /**
  * The committee's local node: its socket, configuration and the native
@@ -82,28 +60,19 @@ export type CommitteeConfig = {
   readonly libp2pPrivateKeySource?: string;
   readonly signerIndex?: number;
   readonly signerKeySource?: string;
-  readonly l1SubmitterKeySource?: string;
-  readonly l1SubmissionEnabled: boolean;
-  readonly availabilityPromiseAdoption?: CommitteePromiseAdoptionConfig;
   readonly availabilityJournalPath?: string;
   readonly availabilitySubmitterKeySource?: string;
-  readonly l1SubmitterPreflight: L1SubmitterPreflightConfig;
-  readonly l1SubmitterId?: string;
-  readonly l1SubmitterIds: readonly string[];
   readonly localState: LocalStateConfig;
+  /** The member's blob directory (`DA_BLOB_STORE_PATH`). */
+  readonly blobStorePath: string;
+  readonly nativeTrieBuilder: NativeTrieBuilderConfig;
   readonly daParams: DaParamsConfig;
-  readonly daCommitteeMembers: readonly DaCommitteeMember[];
-  readonly l1SubmitterSignerIndexes: readonly number[];
   readonly daParamsGovernorPolicyId: string;
   readonly daParamsGovernorAddress: string;
   readonly stateQueuePolicyId: string;
   readonly stateQueueAddress: string;
   readonly hubOraclePolicyId: string;
   readonly correctionLockAddress: string;
-  readonly peerRequestTimeoutMs: number;
-  readonly peerRetryInitialDelayMs: number;
-  readonly peerRetryMaxDelayMs: number;
-  readonly peerRetryMaxAttempts: number;
   readonly apiHost: string;
   readonly apiPort: number;
   readonly pollIntervalMs: number;
@@ -113,17 +82,6 @@ export type CommitteeConfig = {
    * longer than it fails `/healthz` (`committee_tick_hung`).
    */
   readonly l1ViewFatalMs: number;
-  /**
-   * Opt-in retention deadline alert (`DA_RETENTION_ALERT_THRESHOLD_MS`): a
-   * still-challengeable payload with at most this many milliseconds left to
-   * its challengeability deadline is logged as `da_retention_deadline_alert`.
-   * Unset, no deadline alert is raised. Informational only: every merged
-   * payload passes through the threshold on its way to pruning, so the alert
-   * never affects `/readyz`, and pruning is the same either way. Must be below
-   * the merged-payload window (horizon minus block maturity), or it would
-   * alert on every merged payload from the moment it merges.
-   */
-  readonly retentionAlertThresholdMs?: number;
 };
 
 /**
@@ -143,7 +101,6 @@ export type Libp2pDaRole =
   | "producer"
   | "watcher"
   | "challenger"
-  | "coordinator"
   | "retrieval";
 
 export type Libp2pDaTransportLimits = {
@@ -194,7 +151,6 @@ export type PublicRetainedDaConfig = {
     readonly maxStreamsPerPeer: number;
     readonly maxInflightRequests: number;
     readonly maxInflightRequestsPerPeer: number;
-    readonly maxInflightProofRequests: number;
     readonly requestTimeoutMs: number;
   };
 };
@@ -203,59 +159,12 @@ export type PublicRetainedDaConfig = {
 export type PublicRetainedDaRuntimeConfig = {
   readonly deploymentFingerprint: string;
   readonly publicRetainedDa: PublicRetainedDaConfig;
-  readonly dataLimits: Libp2pDaTransportLimits;
+  readonly blobStorePath: string;
   readonly databaseUrl: string;
   readonly databaseRole: string;
 };
 
-export type L1SubmitterPreflightConfig = {
-  readonly enabled: boolean;
-  readonly minPlainAdaLovelace: bigint;
-  readonly minCollateralLovelace: bigint;
-  readonly minSpendableUtxoCount: number;
-  readonly autoFundKeySource?: string;
-  readonly autoFundBufferLovelace: bigint;
-  readonly retryCount: number;
-  readonly retryDelayMs: number;
-};
-
 export type Env = Record<string, string | undefined>;
-
-/**
- * What one DA attestation round spends in fees: the init, add-signatures and
- * apply fees, the separate collateral UTxO and the change output's minimum.
- */
-export const DA_L1_SUBMITTER_FEE_HEADROOM_LOVELACE = 50_000_000n;
-
-/**
- * The most lovelace one DA attestation output locks between init and apply:
- * the min-UTxO of the widest canonical attestation (a 64-tranche commitment,
- * a base-address rescue beneficiary and a signer count at its widest CBOR
- * form) at the ledger's `coinsPerUtxoByte`, rounded up to a whole ADA. Apply
- * and rescue return it to the rescue beneficiary, which is the submitter
- * wallet. `tests/tx-builders.test.ts` measures the widest attestation against
- * it.
- */
-export const DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE = 30_000_000n;
-
-/**
- * The least plain ADA that funds the next attestation round: the round's fees
- * plus the min-ADA the init locks until apply refunds it. The committee's
- * bond is the pooled DA bond, not the submitter wallet's, so no bond is part
- * of it. The startup preflight refuses a wallet below it, and the check
- * around each init reports one to readiness.
- */
-export const DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE =
-  DA_L1_SUBMITTER_FEE_HEADROOM_LOVELACE +
-  DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE;
-
-export const DEFAULT_L1_SUBMITTER_PREFLIGHT = {
-  minCollateralLovelace: 5_000_000n,
-  minSpendableUtxoCount: 2,
-  autoFundBufferLovelace: 10_000_000n,
-  retryCount: 3,
-  retryDelayMs: 5_000,
-} as const;
 
 export const LIBP2P_DA_TRANSPORT_LIMITS = {
   maxPayloadBytes: MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,

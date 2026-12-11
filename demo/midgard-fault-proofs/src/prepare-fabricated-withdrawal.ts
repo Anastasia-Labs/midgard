@@ -10,7 +10,7 @@
  * `docs/fault-proofs/decisions/0007-operator-owned-event-validity.md`), and a
  * verdict the chain contradicts is `withdrawalMistag`'s fault.
  *
- * Such a block cannot be reconstructed by `reconstructDaPayloadV1` — a whole block
+ * Such a block cannot be reconstructed by `reconstructDaPayload` — a whole block
  * whose withdrawal source set disagrees with L1 fails reconstruction long before
  * the leaf in question is reached — so, like `prepare-fabricated-deposit`, this
  * builder decodes the retained-DA envelope itself and performs exactly the
@@ -18,7 +18,7 @@
  *
  * 1. an authenticated L1 observation of the committed state-queue header
  *    (`authenticated_cardano_l1`), and
- * 2. the exact `DaPayloadEnvelopeV1` bytes retrieved over the public retained-DA
+ * 2. the exact block bytes retrieved over the public retained-DA
  *    protocol (`public_or_permissionless_da`),
  *
  * cross-checked by rebuilding the **raw** `(WithdrawalId, WithdrawalInfo)` MPF

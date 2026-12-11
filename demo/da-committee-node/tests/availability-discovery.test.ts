@@ -100,6 +100,9 @@ const lucidWith = (availabilityUtxos: readonly UTxO[]) =>
       address === AVAILABILITY_ADDRESS ? availabilityUtxos : [],
   }) as unknown as LucidEvolution;
 
+/** The keyed state-queue read; the snapshot is mocked, so it finds nothing. */
+const noQueueOutputs = async (): Promise<UTxO[]> => [];
+
 /** An authenticated snapshot whose record is `utxo`, as the SDK would return. */
 const snapshotOf = (utxo: UTxO, record: SDK.DaAvailabilityChallengeRecord) =>
   ({
@@ -145,6 +148,7 @@ describe("availability responder challenge discovery", () => {
         earlierUtxo,
       ]),
       deployment,
+      noQueueOutputs,
     );
 
     expect(challenges.map(({ record }) => record.utxo.txHash)).toEqual([
@@ -161,11 +165,66 @@ describe("availability responder challenge discovery", () => {
     );
   });
 
+  it("takes each record's snapshot over the state-queue outputs read for its header, never the state-queue address", async () => {
+    const first = challengeRecord("41", 1_000n);
+    const second = challengeRecord("42", 9_000n);
+    const firstUtxo = recordUtxo(first, "51");
+    const secondUtxo = recordUtxo(second, "52");
+    /** An output only the read for exactly `headerHash` returns. */
+    const queueOutput = (headerHash: string): UTxO => ({
+      txHash: "7a".repeat(32),
+      outputIndex: 7,
+      address: STATE_QUEUE_ADDRESS,
+      assets: { lovelace: 2_000_000n },
+      datum: headerHash,
+    });
+    const queueOutputs = vi.fn(async (headerHash: string) => [
+      queueOutput(headerHash),
+    ]);
+    const addresses: string[] = [];
+    const lucid = {
+      utxosAt: async (address: string) => {
+        addresses.push(address);
+        return address === AVAILABILITY_ADDRESS ? [firstUtxo, secondUtxo] : [];
+      },
+    } as unknown as LucidEvolution;
+    snapshotMock.mockImplementation(async (_, headerHash) =>
+      headerHash === first.commitment.header_hash
+        ? snapshotOf(firstUtxo, first)
+        : snapshotOf(secondUtxo, second),
+    );
+
+    const challenges = await discoverAvailabilityResponderChallenges(
+      lucid,
+      deployment,
+      queueOutputs,
+    );
+
+    expect(challenges).toHaveLength(2);
+    expect(
+      snapshotMock.mock.calls.map(([, headerHash, utxos]) => [
+        headerHash,
+        utxos.stateQueueUtxos,
+      ]),
+    ).toEqual([
+      [
+        first.commitment.header_hash,
+        [queueOutput(first.commitment.header_hash)],
+      ],
+      [
+        second.commitment.header_hash,
+        [queueOutput(second.commitment.header_hash)],
+      ],
+    ]);
+    expect(addresses).not.toContain(STATE_QUEUE_ADDRESS);
+  });
+
   it("finds nothing to answer when no DACH record is live", async () => {
     await expect(
       discoverAvailabilityResponderChallenges(
         lucidWith([otherUtxo("44414354" + "00".repeat(28), "61")]),
         deployment,
+        noQueueOutputs,
       ),
     ).resolves.toEqual([]);
     expect(snapshotMock).not.toHaveBeenCalled();
@@ -177,6 +236,7 @@ describe("availability responder challenge discovery", () => {
     const challenges = await discoverAvailabilityResponderChallenges(
       lucidWith(utxos),
       deployment,
+      noQueueOutputs,
       (skip) => skipped.push(skip),
     );
     return { challenges, skipped };

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "2";
+export const PROJECTION_SCHEMA_VERSION = "3";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -182,15 +182,20 @@ CREATE INDEX IF NOT EXISTS idx_address_history_header
   ON address_history (header_hash);
 `;
 
-export const RETAINED_DA_PAYLOADS_DDL = `
-CREATE TABLE IF NOT EXISTS retained_da_payloads (
-  header_hash BLOB PRIMARY KEY,
-  payload_sha256 BLOB NOT NULL,
-  payload_cbor BLOB NOT NULL,
-  seq INTEGER NOT NULL
+// The first blob carries the block header. The manifest reads only ids
+// and sizes, and a blob lookup never loads the rest of the block.
+export const RETAINED_DA_BLOBS_DDL = `
+CREATE TABLE IF NOT EXISTS retained_da_blobs (
+  header_hash BLOB NOT NULL,
+  position INTEGER NOT NULL,
+  header_cbor BLOB,
+  blob_id BLOB NOT NULL,
+  blob BLOB NOT NULL,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (header_hash, position)
 );
-CREATE INDEX IF NOT EXISTS idx_retained_da_payloads_seq
-  ON retained_da_payloads (seq);
+CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_id ON retained_da_blobs (blob_id);
+CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_seq ON retained_da_blobs (seq);
 `;
 
 export type LiveUtxoRow = Readonly<{

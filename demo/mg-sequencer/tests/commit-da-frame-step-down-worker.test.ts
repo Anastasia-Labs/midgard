@@ -1,4 +1,4 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { SqlClient } from "@effect/sql";
 import { Effect, Logger, Option } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -240,8 +240,7 @@ const runWorker = async (
           ...shape,
           ...(invalidateOnRebuild && builds.length > 1
             ? {
-                descriptorBytes:
-                  (shape.descriptorBytes ?? SYNTHETIC_TX_DA_BYTES) + 112,
+                stepBytes: (shape.stepBytes ?? SYNTHETIC_TX_DA_BYTES) + 112,
               }
             : {}),
         }),
@@ -308,7 +307,7 @@ const runWorker = async (
 };
 
 // About 900 KB of DA weight per transaction (see SYNTHETIC_TX_DA_BYTES).
-const HEAVY_TRANSFER: BlockShape = { descriptorBytes: 896_000 };
+const HEAVY_TRANSFER: BlockShape = { stepBytes: 896_000 };
 
 describe("commit worker DA frame step-down", () => {
   it("keeps the commit clock current when catch-up removes normal transactions", async () => {
@@ -353,9 +352,7 @@ describe("commit worker DA frame notices", () => {
           candidateStagePercent: 0,
           acceptedTxCount: 3,
           requiredWorkInnerBytesUpperBound: null,
-          effectiveInnerLimit: maxDaPayloadInnerBytes(
-            nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-          ),
+          effectiveInnerLimit: maxDaBlockEntryBytes(),
         }),
       }),
     ]);

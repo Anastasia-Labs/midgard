@@ -2,16 +2,13 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";
 
-import {
-  DaPayloadsDB,
-  PendingBlockFinalizationsDB,
-} from "../database/index.js";
+import { readRetainedBlock } from "../da/retained-block.js";
+import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { backfillMissingDaPayloadsFromAppliedJournals } from "../workers/commit-block-header/da-payload-backfill.js";
 import {
   evidence,
   optionRecordEvidence,
@@ -103,30 +100,16 @@ const fetchCanonicalDaAttestationObservations = Effect.gen(function* () {
 
 export const reconcileDaAttestedProgram = (options: {
   readonly headerHash: Buffer;
-  readonly repair: boolean;
 }): Effect.Effect<
   ReconciliationResult,
   DatabaseError,
   Database | Lucid | MidgardContracts | NodeConfig
 > =>
   Effect.gen(function* () {
-    const { headerHash, repair } = options;
+    const { headerHash } = options;
     const headerHashHex = headerHash.toString("hex");
-    let localPayload = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
+    const localPayload = yield* readRetainedBlock(headerHash);
     const repairActions: string[] = [];
-    let backfillSkipped: readonly { readonly reason: string }[] = [];
-    if (Option.isNone(localPayload) && repair) {
-      const backfill = yield* backfillMissingDaPayloadsFromAppliedJournals({
-        headerHash,
-        limit: 1,
-      });
-      repairActions.push("backfill_missing_da_payload");
-      backfillSkipped = backfill.skipped;
-      if (backfill.backfilled.includes(headerHashHex)) {
-        localPayload = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
-      }
-    }
-
     const evidenceEntries: ReconciliationEvidence[] = [
       evidence(
         "local_da_payload",
@@ -135,22 +118,10 @@ export const reconcileDaAttestedProgram = (options: {
           : {
               present: true,
               headerHash: headerHashHex,
-              consensusProfileId:
-                localPayload.value[DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID],
-              payloadSha256:
-                localPayload.value[
-                  DaPayloadsDB.Columns.PAYLOAD_SHA256
-                ].toString("hex"),
+              bytes: localPayload.value.length,
             },
       ),
     ];
-    if (backfillSkipped.length > 0) {
-      evidenceEntries.push(
-        evidence("da_payload_backfill_skipped", {
-          reasons: backfillSkipped.map((entry) => entry.reason),
-        }),
-      );
-    }
 
     const contracts = yield* MidgardContracts;
     const canonicalAttempt = yield* Effect.either(

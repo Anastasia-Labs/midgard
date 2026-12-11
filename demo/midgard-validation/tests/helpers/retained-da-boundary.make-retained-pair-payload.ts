@@ -112,15 +112,6 @@ export const makeRetainedPairPayload = ({
   readonly forcedTransactionCborHex: string;
   readonly forcedSource: SDK.ForcedInclusionTxV1;
 }): DaBlock => {
-  const counts: SDKDa.DaPayloadCounts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 1n,
-    l2TransactionCount: 1n,
-    depositCount: 0n,
-    totalEventCount: 2n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
-  };
   const header: SDK.Header = {
     prevUtxosRoot: EMPTY_ROOT,
     utxosRoot: EMPTY_ROOT,
@@ -131,13 +122,13 @@ export const makeRetainedPairPayload = ({
     transitionTraceRoot: EMPTY_ROOT,
     eventToStepRoot: EMPTY_ROOT,
     validationTracesRoot: EMPTY_ROOT,
-    withdrawalCount: counts.withdrawalCount,
-    forcedTransactionCount: counts.forcedTransactionCount,
-    l2TransactionCount: counts.l2TransactionCount,
-    depositCount: counts.depositCount,
-    totalEventCount: counts.totalEventCount,
-    transitionStepCount: counts.transitionStepCount,
-    validationTraceCount: counts.validationTraceCount,
+    withdrawalCount: 0n,
+    forcedTransactionCount: 1n,
+    l2TransactionCount: 1n,
+    depositCount: 0n,
+    totalEventCount: 2n,
+    transitionStepCount: 0n,
+    validationTraceCount: 0n,
     startTime: 0n,
     endTime: 1n,
     blockSlot: 0n,

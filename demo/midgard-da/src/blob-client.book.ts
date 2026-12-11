@@ -1,8 +1,11 @@
 import {
   DA_BLOCK_MAX_BLOBS,
   DaBlobCutter,
+  daBlobId,
+  type DaCutList,
   type DaEntry,
   encodeDaEntry,
+  encodeDaEntryList,
 } from "@al-ft/midgard-core/da-blob";
 
 /** A transaction as the sequencer accepted it: its id and its bytes. */
@@ -15,6 +18,8 @@ export type DaBlobClientTransaction = {
 export type DaBookBlob = {
   readonly id: Buffer;
   readonly byteLength: number;
+  /** The digest covers the exact entry encodings, including both roots. */
+  readonly trace?: { readonly count: number; readonly digest: Buffer };
   /** Hex ids of its transactions. */
   readonly txIds: readonly string[];
   /** The largest acceptance number of its transactions. */
@@ -25,6 +30,7 @@ export type DaBookBlob = {
  * the largest acceptance number among them. */
 export type DaBookList = {
   readonly inner: Buffer;
+  readonly trace?: DaBookBlob["trace"];
   readonly txIds: readonly string[];
   readonly last: number;
 };
@@ -66,6 +72,7 @@ const cutAll = (entries: Iterable<Uint8Array>): Buffer[] => {
  */
 export class DaCutBook {
   #open = new DaBlobCutter();
+  #trace = new DaBlobCutter();
   #openTxIds: string[] = [];
   #openLast = -1;
   readonly #closed = new Map<string, DaBookBlob>();
@@ -126,6 +133,25 @@ export class DaCutBook {
     return list;
   }
 
+  /** A trace has its own cutter so a changed state never invalidates an
+   * already distributed transaction blob. Batches need not end on a cut. */
+  *trace(entries: readonly DaEntry[], final: boolean): Generator<DaBookList> {
+    const list = ({ inner, entries: cut }: DaCutList): DaBookList => ({
+      inner,
+      txIds: [],
+      last: -1,
+      trace: { count: cut.length, digest: daBlobId(inner) },
+    });
+    for (const entry of entries) {
+      const closed = this.#trace.append(encodeDaEntry(entry));
+      if (closed !== undefined) yield list(closed);
+    }
+    if (final) {
+      const closed = this.#trace.close();
+      if (closed !== undefined) yield list(closed);
+    }
+  }
+
   /** Records a closed list once its blob is written. */
   add(blob: DaBookBlob): void {
     this.#closed.set(hex(blob.id), blob);
@@ -167,7 +193,10 @@ export class DaCutBook {
     }
     const covered = new Set<string>();
     const listable = (txIds: readonly string[]) =>
-      txIds.every((id) => inBlock.has(id) && !covered.has(id));
+      txIds.every((id) => inBlock.has(id) && !covered.has(id)) &&
+      // A port can close after posting half a selection, before mark().
+      // A restarted round may append that prefix again to the same list.
+      new Set(txIds).size === txIds.length;
     const cover = (txIds: readonly string[]) => {
       for (const id of txIds) {
         covered.add(id);
@@ -176,7 +205,32 @@ export class DaCutBook {
 
     let listed: DaBookBlob[] = [];
     const dropped: DaBookBlob[] = [];
+    // A replacement parent can change a trace without changing any tx id.
+    // Only consume a contiguous prefix of the final paired trace. An open
+    // tail, skipped batch or stale offer is recut from the seal itself.
+    this.#trace = new DaBlobCutter();
+    const first = entries.findIndex(
+      (entry) =>
+        entry.kind === "transitionStep" || entry.kind === "eventToStep",
+    );
+    let cursor = first;
     for (const blob of this.#closed.values()) {
+      if (blob.trace !== undefined) {
+        const end = cursor + blob.trace.count;
+        if (
+          cursor >= 0 &&
+          end <= entries.length &&
+          daBlobId(encodeDaEntryList(entries.slice(cursor, end))).equals(
+            blob.trace.digest,
+          )
+        ) {
+          listed.push(blob);
+          cursor = end;
+        } else {
+          dropped.push(blob);
+        }
+        continue;
+      }
       if (!blob.txIds.some((id) => inBlock.has(id))) {
         if (blob.last < newest) {
           dropped.push(blob);
@@ -200,18 +254,23 @@ export class DaCutBook {
       this.close();
     }
 
-    const rest = (skip: ReadonlySet<string>) =>
+    const rest = (skip: ReadonlySet<string>, remaining: readonly DaEntry[]) =>
       cutAll([
         ...transactions
           .filter((tx) => !skip.has(hex(tx.id)))
           .map(transactionEntry),
-        ...entries.map(encodeDaEntry),
+        ...remaining.map(encodeDaEntry),
       ]);
-    let lists = rest(covered);
+    let lists = rest(
+      covered,
+      first === cursor
+        ? entries
+        : [...entries.slice(0, first), ...entries.slice(cursor)],
+    );
     if (listed.length + lists.length > DA_BLOCK_MAX_BLOBS) {
       dropped.push(...listed);
       listed = [];
-      lists = rest(new Set());
+      lists = rest(new Set(), entries);
     }
     if (listed.length + lists.length === 0) {
       lists.push(new DaBlobCutter().closeOrEmpty().inner);

@@ -6,10 +6,14 @@ import { PublicRetainedDaListener } from "./da/libp2p/PublicRetainedDaListener.j
 import { loadPublicRetainedDaRuntimeConfig } from "./public-retained-da-config.js";
 import {
   listenPublicRetainedDaHealth,
+  probePublicRetainedDaStore,
   type PublicRetainedDaHealthServer,
 } from "./public-retained-da-health.js";
 import { stopPublicRetainedDaRuntime } from "./public-retained-da-runtime.js";
-import { PostgresPublicRetainedDaStore } from "./store/public-retained-da.js";
+import {
+  openPublicRetainedDaBlobs,
+  PostgresPublicRetainedDaStore,
+} from "./store/public-retained-da.js";
 
 const main = async (): Promise<void> => {
   if (process.argv.includes("--help")) {
@@ -29,16 +33,18 @@ const main = async (): Promise<void> => {
       "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE does not match public_retained_da.peer_id",
     );
   }
+  const blobs = openPublicRetainedDaBlobs(config.blobStorePath);
   const store = await PostgresPublicRetainedDaStore.open({
     databaseUrl: config.databaseUrl,
     expectedRole: config.databaseRole,
+    deploymentFingerprint: config.deploymentFingerprint,
   });
   const listener = new PublicRetainedDaListener({
     deploymentFingerprint: config.deploymentFingerprint,
     config: config.publicRetainedDa,
     store,
+    blobs,
     privateKey: identity.privateKey,
-    dataLimits: config.dataLimits,
   });
   try {
     await listener.start();
@@ -66,9 +72,6 @@ const main = async (): Promise<void> => {
   }
 };
 
-/** A header hash no state-queue header has: the probe only reaches the store. */
-const PROBE_HEADER_HASH = "00".repeat(28);
-
 /**
  * `/healthz` and `/readyz` for the reader's supervisor, on
  * DA_PUBLIC_RETAINED_DA_HEALTH_PORT (DA_PUBLIC_RETAINED_DA_HEALTH_HOST,
@@ -90,9 +93,7 @@ const listenHealthFromEnv = async (
     port: Number(port),
     host,
     listener,
-    probeStore: async () => {
-      await store.getStateQueueHeader(PROBE_HEADER_HASH);
-    },
+    probeStore: () => probePublicRetainedDaStore(store),
   });
   process.stdout.write(
     `midgard-public-retained-da health on http://${host}:${port}\n`,
@@ -136,13 +137,19 @@ Dedicated public retained-DA TCP/Noise/Yamux reader. It requires:
   DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE
   DA_PUBLIC_RETAINED_DA_DATABASE_URL
   DA_PUBLIC_RETAINED_DA_DATABASE_ROLE
+  DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH
 
 Optional: DA_PUBLIC_RETAINED_DA_HEALTH_PORT (and _HOST, default 127.0.0.1)
 serves /healthz and /readyz for a supervisor.
 
-The database role must have SELECT and no DML privileges on
-committee_da_payloads and committee_state_queue_headers, and no other table.
-The committee's DA_COMMITTEE_DATABASE_URL credentials are refused.
+The database role must have SELECT and no DML privileges on committee_blocks and
+committee_block_blobs,
+and no other table. The committee's DA_COMMITTEE_DATABASE_URL credentials are
+refused.
+
+DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH is the committee member's blob
+directory. The reader only reads it, and refuses to start on one the member
+has not opened yet (no pending/ directory).
 `);
 };
 

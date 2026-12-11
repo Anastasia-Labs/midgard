@@ -9,6 +9,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
 import { MpfError } from "./errors.js";
+import { COMMIT_STREAM_BATCH, type CommitStream } from "./process-config.js";
 import {
   type RetainedEventToStepMember,
   type RetainedTransitionTraceMember,
@@ -22,6 +23,7 @@ import {
 import { validateTransitionTraceSourceEvents } from "./transition-trace.validate-transition-trace-source-events.js";
 
 export const buildNativeTransitionTraceResult = ({
+  stream,
   nativeMpf,
   sourceEvents,
   withdrawalCount,
@@ -30,6 +32,7 @@ export const buildNativeTransitionTraceResult = ({
   depositCount,
   expectedTotalEventCount,
 }: {
+  readonly stream?: CommitStream;
   readonly nativeMpf: NativeMpfBuildContext;
   readonly sourceEvents: readonly TransitionTraceSourceEvent[];
   readonly withdrawalCount: number;
@@ -118,7 +121,21 @@ export const buildNativeTransitionTraceResult = ({
         valueCbor: encodeEventToStepValueCbor(eventToStepValue),
         value: eventToStepValue,
       });
+      if (stream !== undefined && (index + 1) % COMMIT_STREAM_BATCH === 0) {
+        stream.trace(
+          transitionTraceMembers.slice(-COMMIT_STREAM_BATCH),
+          eventToStepMembers.slice(-COMMIT_STREAM_BATCH),
+          false,
+        );
+      }
     }
+    const from =
+      sourceEvents.length - (sourceEvents.length % COMMIT_STREAM_BATCH);
+    stream?.trace(
+      transitionTraceMembers.slice(from),
+      eventToStepMembers.slice(from),
+      true,
+    );
     const memberAssemblyMs = performance.now() - memberAssemblyStartedAt;
     const retainedRootsStartedAt = performance.now();
     const [transitionTraceRoot, eventToStepRoot] = yield* Effect.all(

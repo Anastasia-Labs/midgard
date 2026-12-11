@@ -9,6 +9,17 @@ ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.94.1-bookworm
 # receipts belong to contributor builds, and the repository tooling is outside
 # this demo context.
 
+FROM ${MIDGARD_RUST_BUILD_IMAGE} AS native-mpf-owner
+WORKDIR /src
+COPY midgard-mpf-native/native ./midgard-mpf-native
+RUN cargo build --release --locked --bin architecture-g-owner \
+  --manifest-path midgard-mpf-native/Cargo.toml
+RUN mkdir -p /native \
+  && cp midgard-mpf-native/target/release/architecture-g-owner /native/ \
+  && sha256sum /native/architecture-g-owner \
+    | cut -d ' ' -f 1 > /native/architecture-g-owner.sha256 \
+  && printf 'MPF_NATIVE_OWNER_BINARY_SHA256=%s\n' "$(cat /native/architecture-g-owner.sha256)" > /native/owner.env
+
 # The node transport sidecar the committee's L1 follower reads its local node
 # through; the same recipe as CI and the node and watcher images.
 FROM ${MIDGARD_GO_BUILD_IMAGE} AS l1-node-transport
@@ -53,12 +64,16 @@ COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs
 COPY l1-node-transport ./l1-node-transport
 COPY midgard-core ./midgard-core
+COPY midgard-da ./midgard-da
+COPY midgard-mpf-native ./midgard-mpf-native
 COPY midgard-sdk ./midgard-sdk
 COPY midgard-l1-follower ./midgard-l1-follower
 COPY midgard-validation ./midgard-validation
 COPY da-committee-node ./da-committee-node
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
@@ -81,6 +96,8 @@ RUN node scripts/deployment-profiles.mjs generate "$MIDGARD_DEPLOYMENT_PROFILE" 
   && node ../scripts/release/check-image-inputs.mjs "$MIDGARD_DEPLOYMENT_PROFILE" "$MIDGARD_RELEASE_REVISION" /workspace/public-build-inputs.json
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
@@ -93,10 +110,12 @@ ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 WORKDIR /app
+COPY --from=native-mpf-owner /native /app/native
+ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
 RUN groupadd --gid 10001 midgard \
   && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /app/db /app/release /var/lib/midgard-da \
-  && chown 10001:10001 /app/db /var/lib/midgard-da
+  && mkdir -p /app/db /app/release /var/lib/midgard-da /var/lib/midgard-da-blobs \
+  && chown 10001:10001 /app/db /var/lib/midgard-da /var/lib/midgard-da-blobs
 COPY --from=public-build /prod/public-da-committee-node ./
 COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
@@ -105,16 +124,18 @@ COPY --from=onchain /plutus.json.deployment.json /onchain/aiken/plutus.json.depl
 ENV NODE_ENV=production
 USER 10001:10001
 ENTRYPOINT ["node"]
-CMD ["dist/index.js"]
+CMD ["--env-file=/app/native/owner.env", "dist/index.js"]
 
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE}
 WORKDIR /app
+COPY --from=native-mpf-owner /native /app/native
+ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
 COPY --from=build --chown=node:node /prod/da ./
 # L1_NODE_TRANSPORT_BINARY_PATH. The full stack mounts its own host
 # build over another path instead (midgard-node-tools full-stack/native-ledger.ts).
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
-RUN mkdir -p /var/lib/midgard-da && chown node:node /var/lib/midgard-da
+RUN mkdir -p /var/lib/midgard-da /var/lib/midgard-da-blobs && chown node:node /var/lib/midgard-da /var/lib/midgard-da-blobs
 USER node
 ENV NODE_ENV=production
 ENTRYPOINT ["node"]
-CMD ["dist/index.js"]
+CMD ["--env-file=/app/native/owner.env", "dist/index.js"]

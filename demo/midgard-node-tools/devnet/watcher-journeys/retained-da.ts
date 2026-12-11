@@ -4,27 +4,32 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import {
+  buildDaCommitmentV1,
+  type DaCommitmentV1Geometry,
+} from "@al-ft/midgard-core/da-commitment";
 import {
   identityFromSeedHex,
   loadDaLibp2pIdentity,
 } from "@al-ft/midgard-core/da-libp2p-identity";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_PUBLIC_RETAINED_DA_PROTOCOLS,
-  DA_TRANSPORT_LIMITS,
-} from "@al-ft/midgard-core/da-transport";
+import { DA_PUBLIC_RETAINED_DA_PROTOCOLS } from "@al-ft/midgard-core/da-transport";
+import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
+import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { PublicRetainedDaListener } from "da-committee-node/da/libp2p";
-import { libp2pSubmittedDaPayloadRecord } from "da-committee-node/store";
 import { PostgresCommitteeStore } from "da-committee-node/store/postgres";
 import { PostgresPublicRetainedDaStore } from "da-committee-node/store/public-retained-da";
+
+import type { JourneyBlock } from "./fixture.js";
 
 /** Real committee storage and the production TCP/Noise/Yamux public reader. */
 export const startJourneyRetainedDa = async ({
   runDirectory,
   runEnv,
   hubOraclePolicyId,
+  geometry,
 }: {
+  geometry: DaCommitmentV1Geometry;
   runDirectory: string;
   runEnv: Readonly<Record<string, string>>;
   hubOraclePolicyId: string;
@@ -72,7 +77,7 @@ export const startJourneyRetainedDa = async ({
         input: `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${readerRole}') THEN CREATE ROLE ${readerRole} LOGIN; END IF; END $$;
       ALTER ROLE ${readerRole} PASSWORD '${readerPassword}';
       GRANT USAGE ON SCHEMA public TO ${readerRole};
-      GRANT SELECT ON committee_da_payloads, committee_state_queue_headers TO ${readerRole};`,
+      GRANT SELECT ON committee_blocks, committee_block_blobs TO ${readerRole};`,
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
@@ -82,6 +87,7 @@ export const startJourneyRetainedDa = async ({
     const reader = await PostgresPublicRetainedDaStore.open({
       databaseUrl: readerUrl.toString(),
       expectedRole: readerRole,
+      deploymentFingerprint: hubOraclePolicyId,
     });
     cleanup.push(() => reader.close());
     const keyPath = join(runDirectory, "secrets/public-da-key.hex");
@@ -93,10 +99,13 @@ export const startJourneyRetainedDa = async ({
         mode: 0o600,
         flag: "wx",
       });
+    const blobs = new DaBlobStore(join(runDirectory, "retained-blobs"));
+    const held = writer.heldBlocks(blobs);
     const listener = new PublicRetainedDaListener({
       deploymentFingerprint: hubOraclePolicyId,
       privateKey: identity.privateKey,
       store: reader,
+      blobs,
       config: {
         peerId: identity.peerId,
         privateKeySource: `file:${join(runDirectory, "secrets/public-da-key.hex")}`,
@@ -107,16 +116,8 @@ export const startJourneyRetainedDa = async ({
           maxStreamsPerPeer: 8,
           maxInflightRequests: 32,
           maxInflightRequestsPerPeer: 8,
-          maxInflightProofRequests: 8,
           requestTimeoutMs: 30_000,
         },
-      },
-      dataLimits: {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        maxInlineResponseBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
-        maxChunkBytes: DA_TRANSPORT_LIMITS.maxChunkBytes,
-        maxStreamsPerPeer: 8,
-        requestTimeoutMs: 30_000,
       },
     });
     cleanup.push(() => listener.stop());
@@ -126,24 +127,35 @@ export const startJourneyRetainedDa = async ({
       throw new Error("Public DA did not bind a TCP address");
     return {
       peer: { identity: "journey-committee", multiaddr },
-      retain: async (block: {
-        headerHash: string;
-        payloadEnvelopeCbor: Uint8Array;
-      }) => {
-        const payloadCbor = Buffer.from(block.payloadEnvelopeCbor);
-        await unwrapDaPayload(payloadCbor, {
-          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+      retain: async (block: JourneyBlock) => {
+        const parts = splitDaBlockBytes(block.payloadEnvelopeCbor);
+        const refs = parts.map((blob) => ({
+          blobId: daBlobId(blob),
+          byteLength: blob.byteLength,
+        }));
+        const commitment = buildDaCommitmentV1({
+          deploymentIdentity: hubOraclePolicyId,
+          headerHash: block.headerHash,
+          blobs: parts,
+          geometry,
         });
-        await writer.saveDaPayload(
-          libp2pSubmittedDaPayloadRecord({
-            deploymentFingerprint: hubOraclePolicyId,
-            headerHash: block.headerHash,
-            payloadSchemaVersion: 1,
-            payloadCbor,
-            payloadSha256: computeDaSha256Hash(payloadCbor).toString("hex"),
-            receivedAt: new Date(),
-          }),
+        for (const [i, part] of parts.entries())
+          await blobs.writePending(refs[i]!.blobId, part);
+        // The isolated journey seeds its reader directly, without asking a member to sign.
+        const result = await held.hold(
+          {
+            headerHash: Buffer.from(block.headerHash, "hex"),
+            header: encodeHeaderCbor(block.header),
+            blockSlot: block.header.blockSlot,
+            blobs: refs,
+            commitment: commitment.cbor,
+          },
+          { kind: "landed" },
         );
+        if (result.kind !== "held" && result.kind !== "already_held")
+          throw new Error(
+            `Could not retain journey block ${block.headerHash}: ${result.kind}`,
+          );
       },
       close,
     };

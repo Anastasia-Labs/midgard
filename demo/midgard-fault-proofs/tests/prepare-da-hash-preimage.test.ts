@@ -1,12 +1,5 @@
-/**
- * `da-hash-preimage` DA-first evidence builder.
- *
- * Every case here goes through the same two security inputs the family is
- * allowed to consume: an authenticated L1 header observation and public
- * retained-DA payload bytes. There is no operator REST/DB/file input.
- */
+/** Explicit raw openings and public DA reconstruction are distinct inputs. */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -26,7 +19,6 @@ import {
   buildFixtureTransaction,
   type CanonicalBlockFixture,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 const FOREIGN_COMMITTED_KEY =
@@ -81,7 +73,7 @@ const recommitLeaf = async ({
   readonly committedKey: string;
   readonly leafValue: Buffer;
 }): Promise<{
-  readonly payloadEnvelopeCbor: Buffer;
+  readonly entries: readonly (readonly [string, string])[];
   readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
   readonly transactionsRoot: string;
 }> => {
@@ -93,17 +85,8 @@ const recommitLeaf = async ({
     transactionsRoot: counted.root,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...fixture.payload,
-    block_body: {
-      ...fixture.payload.block_body,
-      header,
-      header_hash: headerHash,
-      transactions: [[committedKey, leafValue.toString("hex")]],
-    },
-  };
   return {
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    entries: [[committedKey, leafValue.toString("hex")]],
     observation: authenticatedHeaderObservation({
       ...fixture,
       header,
@@ -178,12 +161,13 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: FOREIGN_COMMITTED_KEY,
       leafValue: tx.sourceValueBytes,
     });
-    const evidence = await daHashPreimageBlockEvidenceFromVerifiedPayload({
-      observation: recommitted.observation,
-      payloadEnvelopeCbor: recommitted.payloadEnvelopeCbor,
-      daProvenance: DA_PROVENANCE,
-    });
-    expect(evidence.grade).toBe("security");
+    const evidence = {
+      headerHash: recommitted.observation.headerHash,
+      committedTransactionsRoot:
+        recommitted.observation.header.transactionsRoot,
+      l2TransactionCount: recommitted.observation.header.l2TransactionCount,
+      entries: recommitted.entries,
+    };
     expect(evidence.committedTransactionsRoot).toBe(
       recommitted.transactionsRoot,
     );
@@ -216,11 +200,13 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: FOREIGN_COMMITTED_KEY,
       leafValue: garbage,
     });
-    const evidence = await daHashPreimageBlockEvidenceFromVerifiedPayload({
-      observation: recommitted.observation,
-      payloadEnvelopeCbor: recommitted.payloadEnvelopeCbor,
-      daProvenance: DA_PROVENANCE,
-    });
+    const evidence = {
+      headerHash: recommitted.observation.headerHash,
+      committedTransactionsRoot:
+        recommitted.observation.header.transactionsRoot,
+      l2TransactionCount: recommitted.observation.header.l2TransactionCount,
+      entries: recommitted.entries,
+    };
     const plan = await prepareDaHashPreimageFromCommittedLeaves({
       headerHash: evidence.headerHash,
       committedTransactionsRoot: evidence.committedTransactionsRoot,
@@ -240,11 +226,13 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: tx.txId,
       leafValue: tx.sourceValueBytes,
     });
-    const evidence = await daHashPreimageBlockEvidenceFromVerifiedPayload({
-      observation: recommitted.observation,
-      payloadEnvelopeCbor: recommitted.payloadEnvelopeCbor,
-      daProvenance: DA_PROVENANCE,
-    });
+    const evidence = {
+      headerHash: recommitted.observation.headerHash,
+      committedTransactionsRoot:
+        recommitted.observation.header.transactionsRoot,
+      l2TransactionCount: recommitted.observation.header.l2TransactionCount,
+      entries: recommitted.entries,
+    };
     await expect(
       prepareDaHashPreimageFromCommittedLeaves({
         headerHash: evidence.headerHash,
@@ -344,7 +332,7 @@ describe("da-hash-preimage exact production evidence route", () => {
     ).resolves.toMatchObject({ kind: "canonical_block" });
   });
 
-  it("routes only an L1-root-authenticated source-leaf violation to da-hash-preimage", async () => {
+  it("rejects an L1 root containing a foreign key because a blob only contains the transaction", async () => {
     const fixture = await buildBlock();
     const [tx] = fixture.transactions;
     const recommitted = await recommitLeaf({
@@ -352,40 +340,10 @@ describe("da-hash-preimage exact production evidence route", () => {
       committedKey: FOREIGN_COMMITTED_KEY,
       leafValue: tx.sourceValueBytes,
     });
-    const routed = await fetchFraudProofEvidence({
-      observation: recommitted.observation,
-      sources: [retainedSource(recommitted.payloadEnvelopeCbor)],
-      retries: 0,
-    });
-    expect(routed.kind).toBe("da_hash_preimage");
-    if (routed.kind !== "da_hash_preimage") throw new Error("wrong route");
-    expect(routed.plan.violation).toMatchObject({
-      committedTxId: FOREIGN_COMMITTED_KEY,
-      verdict: "KeyMismatch",
-      isViolation: true,
-    });
-    expect(
-      routed.plan.txInclusion.txMembershipProofCbor.length,
-    ).toBeGreaterThan(0);
-  });
-
-  it("does not turn a forged raw root/key/value substitution into da-hash-preimage", async () => {
-    const fixture = await buildBlock();
-    const [tx] = fixture.transactions;
-    const forgedPayload: SDKDa.DaPayload = {
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        transactions: [
-          [FOREIGN_COMMITTED_KEY, tx.sourceValueBytes.toString("hex")],
-        ],
-      },
-    };
-    const forgedEnvelope = await reencodeFixturePayload(forgedPayload);
     await expect(
       fetchFraudProofEvidence({
-        observation: authenticatedHeaderObservation(fixture),
-        sources: [retainedSource(forgedEnvelope)],
+        observation: recommitted.observation,
+        sources: [retainedSource(fixture.payloadEnvelopeCbor)],
         retries: 0,
       }),
     ).rejects.toMatchObject({ code: "rootMismatch" });

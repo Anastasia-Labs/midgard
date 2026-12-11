@@ -3,6 +3,7 @@
 // manifests and collects attestations. It is not the sequencer's client.
 import { DaBlobGossipTopic, daBlobId } from "@al-ft/midgard-core/da-blob";
 import {
+  type DaBlobRef,
   type DaBlockAttestation,
   decodeDaBlockAttestation,
   encodeDaBlobOffer,
@@ -45,6 +46,8 @@ export type ReceivedAttestation = DaBlockAttestation & {
 
 export type TestProducer = {
   readonly peer: Peer;
+  /** Its libp2p node, to dial a member's protocols. */
+  readonly node: Libp2p<{ identify: Identify; pubsub: GossipSub }>;
   /** `blob-by-id` requests served, per blob id. */
   readonly served: Map<string, number>;
   /** Attestations received, in order, each with its message bytes. */
@@ -62,8 +65,13 @@ export type TestProducer = {
     members: readonly ReachableMember[],
     blobs: readonly Uint8Array[],
   ): void;
-  /** Publishes a manifest of `header` over `blobs`; returns its bytes. */
-  manifest(header: Uint8Array, blobs: readonly Uint8Array[]): Promise<Buffer>;
+  /** Publishes a manifest of `header` over `blobs`, or naming `refs` when
+   * given; returns its bytes. */
+  manifest(
+    header: Uint8Array,
+    blobs: readonly Uint8Array[],
+    refs?: readonly DaBlobRef[],
+  ): Promise<Buffer>;
   stop(): Promise<void>;
 };
 
@@ -116,6 +124,7 @@ export const startTestProducer = async (peer: Peer): Promise<TestProducer> => {
 
   return {
     peer,
+    node,
     served,
     attestations,
     haves,
@@ -172,11 +181,11 @@ export const startTestProducer = async (peer: Peer): Promise<TestProducer> => {
           .announce(blobs.map((blob) => daBlobId(blob)));
       }
     },
-    manifest: async (header, blobs) => {
+    manifest: async (header, blobs, refs = refsOf(blobs)) => {
       const bytes = encodeDaBlockManifest({
         deploymentFingerprint: Buffer.from(FINGERPRINT, "hex"),
         header,
-        blobs: refsOf(blobs),
+        blobs: refs,
       });
       await publish(DaBlobGossipTopic.blockManifests, bytes);
       return bytes;

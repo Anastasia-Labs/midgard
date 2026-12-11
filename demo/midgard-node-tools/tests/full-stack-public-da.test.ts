@@ -1,18 +1,19 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
+import {
+  DaBlobProtocol,
+  encodeDaBlob,
+  encodeDaEntryList,
+} from "@al-ft/midgard-core/da-blob";
 import type {
   RetainedDaFetchAttempt,
   RetainedDaFetchAttemptStatus,
   RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { h28 } from "@al-ft/midgard-test-support/hex";
-import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchCommittedPublicDa } from "../src/full-stack/public-da.js";
+import { testBlockEnvelope } from "./full-stack-celestia.fixtures.js";
 
 const DA_PROVENANCE: SDKFraudProof.EvidenceProvenance = {
   trustClass: "public_or_permissionless_da",
@@ -20,74 +21,29 @@ const DA_PROVENANCE: SDKFraudProof.EvidenceProvenance = {
   grade: "security",
 };
 
-/**
- * The payload envelope of a block with no events, and its header hash. The
- * roots are the empty-tree root for every domain: the fetch checks only that
- * a served copy is a canonical payload that commits to the header asked for.
- */
-const emptyBlock = async () => {
-  const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 0n,
-    l2TransactionCount: 0n,
-    depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
-  };
-  const root = SDK.EMPTY_MERKLE_TREE_ROOT;
-  const header: SDK.Header = {
-    prevUtxosRoot: root,
-    utxosRoot: root,
-    withdrawalsRoot: root,
-    forcedTransactionsRoot: root,
-    transactionsRoot: root,
-    depositsRoot: root,
-    transitionTraceRoot: root,
-    eventToStepRoot: root,
-    ...counts,
-    validationTracesRoot: root,
-    startTime: 10n,
-    endTime: 20n,
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    totalFees: 0n,
-    prevHeaderHash: h28(90),
-    operatorVkey: h28(91),
-    protocolVersion: 1n,
-  };
-  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const envelope = await wrapDaPayload(
-    SDKDa.encodeDaPayload({
-      version: SDKDa.DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: [],
-        forced_transactions: [],
-        transactions: [],
-        deposits: [],
-        transition_trace: [],
-        event_to_step: [],
-        transaction_preimages: [],
-        forced_transaction_preimages: [],
-        validation_traces: [],
-        validation_trace_witnesses: [],
-        counts,
-      },
-    }),
-    { mode: "identity" },
-  );
-  return { headerHash, envelope };
-};
-
 describe("public DA of a committed block", () => {
-  // The node reports a block committed before the committee has stored its
-  // payload, so public DA can answer not_found for a while after commit.
+  // The public reader can lag a signing quorum that did not include member 0.
   const PEER = "12D3KooWAbcdefghijkmnopqrstuvwxyz12345";
   const STEP_LIMIT_MS = 60_000;
+  const headerHash = "ab".repeat(28);
+  const authority = {
+    deploymentIdentity: "c7".repeat(28),
+    responseGeometry: SDKDa.availabilityResponseGeometry({
+      chunkByteLength: 4096,
+      trancheByteLength: 64 * 1024,
+      maxTrancheCount: 1024,
+    }),
+  };
+  const binding = (payload: Buffer) => ({
+    authority,
+    daCommitment: SDKDa.daAvailabilityCommitmentHash(
+      SDKDa.buildDaAvailabilityCommitment({
+        ...authority,
+        headerHash,
+        payload,
+      }),
+    ),
+  });
   /**
    * A public DA source that gives `answers` in order and then repeats the
    * last: a list of failure statuses, or the bytes it serves. Like the
@@ -105,7 +61,7 @@ describe("public DA of a committed block", () => {
     ): RetainedDaFetchAttempt => ({
       sourceId: "public-da",
       sourcePeerId: PEER,
-      protocol: DaRequestResponseProtocol.payloadByHeader,
+      protocol: DaBlobProtocol.manifestByHeader,
       status,
       detail,
     });
@@ -141,38 +97,35 @@ describe("public DA of a committed block", () => {
   });
 
   it("keeps asking while the committee has not stored the payload, then returns what it serves", async () => {
-    const block = await emptyBlock();
-    const { headerHash } = block;
+    const { envelope } = await testBlockEnvelope();
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const { source, calls } = scriptedSource([
       ["not_found"],
       ["not_found"],
-      block.envelope,
+      envelope,
     ]);
     const served = fetchCommittedPublicDa(
       source,
       headerHash,
       STEP_LIMIT_MS,
+      binding(envelope),
     ).catch((error: Error) => error.message);
     await vi.runAllTimersAsync();
     expect(await served).toMatchObject({
       ok: true,
       sourcePeerId: PEER,
-      payloadEnvelopeCbor: block.envelope,
+      payloadEnvelopeCbor: envelope,
     });
     expect(calls).toHaveLength(3);
   });
 
   it("fails at once on any answer other than not stored yet", async () => {
-    const headerHash = "ab".repeat(28);
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     for (const statuses of [
-      ["conflict"],
       ["invalid_content"],
-      ["rejected"],
       ["transport_error"],
       ["timeout"],
-      ["not_found", "conflict"],
+      ["not_found", "invalid_content"],
       [],
     ] as const) {
       const { source, calls, lastAttempts } = scriptedSource([statuses]);
@@ -180,6 +133,7 @@ describe("public DA of a committed block", () => {
         source,
         headerHash,
         STEP_LIMIT_MS,
+        binding(Buffer.from([1])),
       ).then(
         () => undefined,
         (error: Error) => error.message,
@@ -192,30 +146,55 @@ describe("public DA of a committed block", () => {
     }
   });
 
+  it("refuses well-formed blobs for another commitment even when the source skips verification", async () => {
+    const { envelope: committed } = await testBlockEnvelope();
+    const other = await encodeDaBlob(
+      encodeDaEntryList([
+        { kind: "deposit", key: Buffer.from([1]), value: Buffer.from([2]) },
+      ]),
+    );
+    const { source } = scriptedSource([other]);
+    await expect(
+      fetchCommittedPublicDa(
+        {
+          fetchPayloadByHeaderHash: async (hash) =>
+            source.fetchPayloadByHeaderHash(hash),
+        },
+        headerHash,
+        STEP_LIMIT_MS,
+        binding(committed),
+      ),
+    ).rejects.toThrow(/differs from the canonical L1 DA commitment/u);
+  });
+
   it("refuses at once a served copy that does not decode", async () => {
-    const headerHash = "ab".repeat(28);
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const { source, calls } = scriptedSource([Buffer.from("820102", "hex")]);
     const failed = fetchCommittedPublicDa(
       source,
       headerHash,
       STEP_LIMIT_MS,
+      binding(Buffer.from("820102", "hex")),
     ).then(
       () => undefined,
       (error: Error) => error.message,
     );
     await vi.runAllTimersAsync();
     expect(await failed).toMatch(
-      `Public DA retrieval failed for ${headerHash}: [{"sourceId":"public-da","sourcePeerId":"${PEER}","protocol":"payload-by-header","status":"failed_verification"`,
+      `Public DA retrieval failed for ${headerHash}: [{"sourceId":"public-da","sourcePeerId":"${PEER}","protocol":"manifest-by-header","status":"failed_verification"`,
     );
     expect(calls).toHaveLength(1);
   });
 
   it("gives up at the step's limit with the last answer when the payload never arrives", async () => {
-    const headerHash = "ab".repeat(28);
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const { source, calls, lastAttempts } = scriptedSource([["not_found"]]);
-    const failed = fetchCommittedPublicDa(source, headerHash, 12_000).then(
+    const failed = fetchCommittedPublicDa(
+      source,
+      headerHash,
+      12_000,
+      binding(Buffer.from([1])),
+    ).then(
       () => undefined,
       (error: Error) => error.message,
     );

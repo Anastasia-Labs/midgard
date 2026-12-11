@@ -1,6 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 
-import { asArray, asBytes } from "./codec/cbor.js";
 import { MidgardTxCodecErrorCodes } from "./codec/errors.js";
 import {
   DA_PUBLIC_RETAINED_DA_ACCESS_POLICY,
@@ -8,28 +7,14 @@ import {
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
   DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
   DA_TRANSPORT_LIMITS,
-  DA_TRANSPORT_PROTOCOL_VERSION,
-  DaGossipTopic,
   type DaLibp2pRuntimeManifest,
   DaRequestResponseProtocol,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
+import { exactStringEnumValue, fail } from "./da-transport.enum-label.js";
 import {
-  ensureUint,
-  enumCode,
-  enumLabel,
-  exactStringEnumValue,
-  fail,
-  type NumericEnumLabel,
-  type NumericEnumTable,
-} from "./da-transport.enum-label.js";
-import {
-  ensureDaDeploymentFingerprint,
-  ensureDaHash32,
-  ensureDaHeaderHash,
-  ensureDaPayloadHash,
+  daName,
   exactRecordKeys,
   nonEmptyStringValue,
-  normalizeDaDeploymentFingerprintHex,
   parseDaLibp2pRuntimeManifestDeployment,
   parseDaLibp2pRuntimeTopology,
   recordValue,
@@ -96,7 +81,6 @@ const parsePublicRetainedDaProfile = (
       "max_streams_per_peer",
       "max_inflight_requests",
       "max_inflight_requests_per_peer",
-      "max_inflight_proof_requests",
       "request_timeout_ms",
     ],
     limitsFieldName,
@@ -116,12 +100,6 @@ const parsePublicRetainedDaProfile = (
   const maxInflightRequestsPerPeer = safeIntegerValue(
     limits.max_inflight_requests_per_peer,
     `${limitsFieldName}.max_inflight_requests_per_peer`,
-    1,
-    maxInflightRequests,
-  );
-  const maxInflightProofRequests = safeIntegerValue(
-    limits.max_inflight_proof_requests,
-    `${limitsFieldName}.max_inflight_proof_requests`,
     1,
     maxInflightRequests,
   );
@@ -158,7 +136,6 @@ const parsePublicRetainedDaProfile = (
       max_streams_per_peer: maxStreamsPerPeer,
       max_inflight_requests: maxInflightRequests,
       max_inflight_requests_per_peer: maxInflightRequestsPerPeer,
-      max_inflight_proof_requests: maxInflightProofRequests,
       request_timeout_ms: requestTimeoutMs,
     },
   };
@@ -232,100 +209,15 @@ export const parseDaLibp2pRuntimeManifest = (
 export const computeDaSha256Hash = (value: Uint8Array): Buffer =>
   Buffer.from(sha256(value));
 
-export const daGossipTopic = (
-  deploymentFingerprint: string | Uint8Array,
-  topic: DaGossipTopic,
-): string =>
-  `/midgard/${normalizeDaDeploymentFingerprintHex(
-    deploymentFingerprint,
-  )}/da/${exactStringEnumValue(
-    DaGossipTopic,
-    topic,
-    "gossip_topic",
-  )}/${DA_TRANSPORT_PROTOCOL_VERSION}`;
-
 export const daRequestResponseProtocolId = (
   deploymentFingerprint: string | Uint8Array,
   protocol: DaRequestResponseProtocol,
 ): string =>
-  `/midgard/${normalizeDaDeploymentFingerprintHex(
+  daName(
     deploymentFingerprint,
-  )}/da/${exactStringEnumValue(
-    DaRequestResponseProtocol,
-    protocol,
-    "request_response_protocol",
-  )}/${DA_TRANSPORT_PROTOCOL_VERSION}`;
-
-export const hashValue = (value: unknown, fieldName: string): Buffer =>
-  ensureDaHash32(asBytes(value, fieldName), fieldName);
-
-export const payloadHashValue = (value: unknown, fieldName: string): Buffer =>
-  ensureDaPayloadHash(asBytes(value, fieldName), fieldName);
-
-export const optionalPayloadHashValue = (
-  value: unknown,
-  fieldName: string,
-): Buffer | null => (value == null ? null : payloadHashValue(value, fieldName));
-
-export const headerHashValue = (value: unknown, fieldName: string): Buffer =>
-  ensureDaHeaderHash(asBytes(value, fieldName), fieldName);
-
-export const deploymentFingerprintValue = (
-  value: unknown,
-  fieldName: string,
-): Buffer =>
-  ensureDaDeploymentFingerprint(asBytes(value, fieldName), fieldName);
-
-export const cborEnum = <T extends NumericEnumTable>(
-  table: T,
-  label: NumericEnumLabel<T>,
-  fieldName: string,
-): bigint => BigInt(enumCode(table, label, fieldName));
-
-export const decodedEnum = <T extends NumericEnumTable>(
-  table: T,
-  value: unknown,
-  fieldName: string,
-): NumericEnumLabel<T> =>
-  enumLabel(table, ensureUint(value, fieldName), fieldName);
-
-export const cborOptionalEnum = <T extends NumericEnumTable>(
-  table: T,
-  label: NumericEnumLabel<T> | null,
-  fieldName: string,
-): bigint | null => (label == null ? null : cborEnum(table, label, fieldName));
-
-export const decodedOptionalEnum = <T extends NumericEnumTable>(
-  table: T,
-  value: unknown,
-  fieldName: string,
-): NumericEnumLabel<T> | null =>
-  value == null ? null : decodedEnum(table, value, fieldName);
-
-export const hashArrayValue = (value: unknown, fieldName: string): Buffer[] => {
-  const items = asArray(value, fieldName);
-  return items.map((item, index) => hashValue(item, `${fieldName}[${index}]`));
-};
-
-export const optionalHashArrayValue = (
-  value: unknown,
-  fieldName: string,
-): Buffer[] | null => (value == null ? null : hashArrayValue(value, fieldName));
-
-export const sortedUintArrayValue = (
-  value: unknown,
-  fieldName: string,
-): number[] => {
-  const result = asArray(value, fieldName).map((item, index) =>
-    ensureUint(item, `${fieldName}[${index}]`),
+    exactStringEnumValue(
+      DaRequestResponseProtocol,
+      protocol,
+      "request_response_protocol",
+    ),
   );
-  for (let index = 1; index < result.length; index += 1) {
-    if (result[index - 1]! >= result[index]!) {
-      fail(
-        MidgardTxCodecErrorCodes.SchemaMismatch,
-        `${fieldName} must be strictly increasing`,
-      );
-    }
-  }
-  return result;
-};

@@ -1,33 +1,12 @@
 /**
- * `da-hash-preimage` DA-first evidence builder.
- *
- * The fault this family proves is a committed `transactions_root` leaf whose
- * key is not the canonical native-V1 transaction id of its own value. Such a
- * block **cannot** be reconstructed by
- * `reconstructDaPayloadV1` — that routine fails closed with `malformedPayload`
- * exactly when `expectedTxId !== txId`
- * (`src/transition-trace/reconstruct.ts:476-491`) — so this builder cannot use
- * `fetchCanonicalBlockEvidenceV1`. It instead performs the one authentication
- * the proof actually needs, directly against the same two security inputs:
- *
- * 1. an authenticated L1 observation of the committed state-queue header
- *    (`authenticated_cardano_l1`), and
- * 2. the exact `DaPayloadEnvelopeV1` bytes retrieved over the public retained-DA
- *    protocol (`public_or_permissionless_da`),
- *
- * cross-checked by rebuilding the **raw** `(key, value)` MPF from the payload's
- * `transactions` entries, committing it under the counted
- * `TransactionsV1RootDomain`, and requiring it to equal the L1-committed
- * `transactions_root`. After that check every committed leaf is exactly as
- * trustworthy as the header, which is the same guarantee the L1 verifier
- * re-establishes in `verify_committed_transactions_leaf_in_state_queue_node`.
- *
- * No operator REST/DB/file input is reachable from this module.
+ * A miskeyed transactions-root leaf can be proven from an explicit opening
+ * of the counted root. A normal DA entry carries only the transaction bytes,
+ * so a different leaf or key is never recoverable by decoding that entry.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
+import { DaWireError } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -37,8 +16,6 @@ import {
   buildTrieView,
   requireProof,
 } from "./prepare-double-spend.resolve-double-spend-pair.js";
-import type { RetainedDaPayloadSource } from "./transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
 import {
   commitCountedRoot,
   keyValuePhasRootWithCount,
@@ -278,10 +255,8 @@ export type DaHashPreimageBlockEvidence = {
 };
 
 /**
- * Extracts the committed `transactions` leaves from public retained-DA bytes
- * without requiring the block to be well-formed. Only the payload envelope
- * and canonical `DaPayload` framing are enforced here; leaf correctness is
- * what the family adjudicates.
+ * Read the leaves derived from public DA for the raw field proof families.
+ * Each family must authenticate those leaves against the committed root.
  */
 export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
   observation,
@@ -316,7 +291,7 @@ export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
     payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
   } catch (cause) {
     throw new DaHashPreimageRejection(
-      cause instanceof SDKDa.DaPayloadNonCanonicalError
+      cause instanceof DaWireError
         ? "non_canonical_da_payload"
         : "malformed_da_payload",
       `failed to decode the DA payload: ${String(cause)}`,
@@ -330,9 +305,7 @@ export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
     ]),
     provenance: { l1: admittedObservation.provenance, da: admittedDa },
     headerHash: admittedObservation.headerHash,
-    payloadEnvelopeSha256: computeDaSha256Hash(
-      Buffer.from(payloadEnvelopeCbor),
-    ).toString("hex"),
+    payloadEnvelopeSha256: payloadSha256,
     payloadSha256,
     l1ChainPoint: admittedObservation.chainPoint,
     committedTransactionsRoot: admittedObservation.header.transactionsRoot,
@@ -341,61 +314,4 @@ export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
       ([keyHex, valueHex]) => [keyHex, valueHex] as const,
     ),
   };
-};
-
-/**
- * The security-grade entry point: authenticated L1 header observation + public
- * retained-DA payload -> a submittable `da-hash-preimage` proof plan.
- */
-export const prepareDaHashPreimageFromRetainedDa = async ({
-  observation,
-  sources,
-  retries,
-  minimumConfirmationDepth,
-  committedTxId,
-  outputDir,
-}: {
-  readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly sources: readonly RetainedDaPayloadSource[];
-  readonly retries?: number;
-  readonly minimumConfirmationDepth?: number;
-  readonly committedTxId?: string;
-  readonly outputDir?: string;
-}): Promise<PreparedDaHashPreimageOutput> => {
-  if (sources.length === 0) {
-    throw new SDKFraudProof.CanonicalEvidenceRejection(
-      "da_evidence_wrong_trust_class",
-      "no public DA source was configured",
-    );
-  }
-  const admittedObservation =
-    await SDKFraudProof.admitAuthenticatedStateQueueHeaderObservation({
-      observation,
-      ...(minimumConfirmationDepth === undefined
-        ? {}
-        : { minimumConfirmationDepth }),
-    });
-  const fetched = await fetchRetainedDaPayloadByHeaderHash({
-    headerHash: admittedObservation.headerHash,
-    sources,
-    ...(retries === undefined ? {} : { retries }),
-  });
-  const evidence = await daHashPreimageBlockEvidenceFromVerifiedPayload({
-    observation: admittedObservation,
-    payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-    daProvenance: SDKFraudProof.assertSecurityGradeEvidence(
-      SDKFraudProof.admitEvidenceProvenance({ provenance: fetched.provenance }),
-    ),
-    ...(minimumConfirmationDepth === undefined
-      ? {}
-      : { minimumConfirmationDepth }),
-  });
-  return await prepareDaHashPreimageFromCommittedLeaves({
-    headerHash: evidence.headerHash,
-    committedTransactionsRoot: evidence.committedTransactionsRoot,
-    l2TransactionCount: evidence.l2TransactionCount,
-    entries: evidence.entries,
-    ...(committedTxId === undefined ? {} : { committedTxId }),
-    ...(outputDir === undefined ? {} : { outputDir }),
-  });
 };

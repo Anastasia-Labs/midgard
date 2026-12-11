@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { Pool } from "pg";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BlockToHold } from "../src/store/held-blocks.js";
 import {
@@ -80,6 +80,51 @@ describe("deleting a held block", () => {
       blobs: 0,
     });
   });
+
+  it.each(["retention", "release"])(
+    "orders %s against a hold adopting the last shared file",
+    async (kind) => {
+      const blob = testBlob();
+      const {
+        root,
+        blocks,
+        held: [old],
+      } = await memberHolding([blob]);
+      const next = testBlock([blob]);
+      if (kind === "release") {
+        await blocks.delete(old.headerHash, () => true);
+      }
+
+      // Pause the hold with its prospective reference still invisible to other
+      // transactions. A concurrent release must not act on an old snapshot.
+      let finish!: () => void;
+      const signer = countingSigner(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const hold = blocks.hold(next, signer.proof);
+      await vi.waitFor(() => expect(signer.calls).toBe(1));
+      const removing =
+        kind === "release"
+          ? blocks.deleteUnheld([blob.id], nothingNamed)
+          : blocks.delete(old.headerHash, nothingNamed);
+      try {
+        await vi.waitFor(async () => {
+          const { rows } = await observer.query(
+            "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+          );
+          expect(rows.length).toBeGreaterThan(0);
+        });
+      } finally {
+        finish();
+      }
+      await removing;
+      await expect(hold).resolves.toMatchObject({ kind: "held" });
+      expect(await blocks.lookup(next.headerHash)).toBeDefined();
+      expectStored(root, [blob]);
+    },
+  );
 
   it("keeps a blob that a block being collected or a backfill names", async () => {
     const named = testBlob();

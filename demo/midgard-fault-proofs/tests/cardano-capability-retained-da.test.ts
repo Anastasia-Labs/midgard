@@ -6,9 +6,9 @@ import {
   hashMidgardVersionedScript,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -165,7 +165,7 @@ describe("Cardano capability production retained-DA boundary", () => {
     }
   }, 120_000);
 
-  it("keeps roots, counts, and forced-preimage authentication fail closed", async () => {
+  it("refuses a different transactions root or forced preimage", async () => {
     const canonicalCbor = Buffer.from(
       corpus.entries.find(
         ({ label }) => label === "maximum-list-redeemer-breadth",
@@ -182,70 +182,29 @@ describe("Cardano capability production retained-DA boundary", () => {
     const badRootHeaderHash = await Effect.runPromise(
       SDK.hashBlockHeader(badRootHeader),
     );
-    const badRootPayload: SDKDa.DaPayload = {
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        header_hash: badRootHeaderHash,
-        header: badRootHeader,
-      },
-    };
     await expect(
       reconstructDaPayload({
-        payloadEnvelopeCbor: await wrapDaPayload(
-          SDKDa.encodeDaPayload(badRootPayload),
-          { mode: "identity" },
-        ),
+        payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
         expectedHeaderHash: badRootHeaderHash,
         committedHeader: badRootHeader,
       }),
     ).rejects.toMatchObject({ code: "rootMismatch" });
 
-    // Declared counts are not committed by the header, so a tamper of them
-    // alone still reconstructs, against the header's counts.
-    const declaredCounts = fixture.payload.block_body.counts;
-    const declaredOnlyPayload: SDKDa.DaPayload = {
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        counts: {
-          ...declaredCounts,
-          transitionStepCount: declaredCounts.transitionStepCount + 1n,
-        },
-      },
-    };
-    const declaredOnly = await reconstructDaPayload({
-      payloadEnvelopeCbor: await wrapDaPayload(
-        SDKDa.encodeDaPayload(declaredOnlyPayload),
-        { mode: "identity" },
-      ),
-      expectedHeaderHash: fixture.headerHash,
-      committedHeader: fixture.header,
-    });
-    expect(declaredOnly.counts.transitionStepCount).toBe(
-      fixture.header.transitionStepCount,
-    );
-
     const alternateCanonicalCborHex = corpus.entries.find(
       ({ label }) => label === "mixed-size-balanced",
     )!.canonicalCborHex;
     expect(alternateCanonicalCborHex).not.toBe(canonicalCbor.toString("hex"));
-    const tamperedForcedPreimagePayload: SDKDa.DaPayload = {
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        forced_transaction_preimages:
-          fixture.payload.block_body.forced_transaction_preimages.map(
-            ([key]) => [key, alternateCanonicalCborHex],
-          ),
-      },
-    };
     await expect(
       reconstructDaPayload({
-        payloadEnvelopeCbor: await wrapDaPayload(
-          SDKDa.encodeDaPayload(tamperedForcedPreimagePayload),
-          { mode: "identity" },
-        ),
+        payloadEnvelopeCbor: await daBlockEnvelope({
+          ...fixture.block,
+          forcedTransactions: fixture.block.forcedTransactions!.map(
+            (entry) => ({
+              ...entry,
+              tx: alternateCanonicalCborHex,
+            }),
+          ),
+        }),
         expectedHeaderHash: fixture.headerHash,
         committedHeader: fixture.header,
       }),

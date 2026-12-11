@@ -91,9 +91,8 @@ export class CommitteeStartupFailedError extends Error {
  * The ledger's Ed25519 verifier unavailable (the attempt's first wait,
  * bounded where it is defined) fails it at once as
  * `committee_startup_verifier_unavailable`: its outcome is settled for the
- * life of the process, so no retry in it can repair it. A one-shot run
- * classifies every failure as fatal. A failed attempt must release whatever
- * it opened before it throws.
+ * life of the process, so no retry in it can repair it. A failed attempt
+ * must release whatever it opened before it throws.
  */
 export const retryStartup = async <T>(args: {
   readonly attempt: () => Promise<T>;
@@ -180,21 +179,21 @@ export const startupFailureOutcome = (error: unknown): "exit" | "hold" =>
 
 /**
  * Runs the startup `start`. On a failure that exits
- * (`startupFailureOutcome`), or with no starting server (a one-shot run),
- * closes the server and rethrows. On one that holds, `starting` reports
+ * (`startupFailureOutcome`), closes the server and rethrows. On one that
+ * holds, `starting` reports
  * `committee_startup_failed` with the failure's message, one named line is
  * written, and the result is undefined: the server keeps the process up.
  */
 export const startOrHold = async <T>(
-  starting: StartingServer | undefined,
+  starting: StartingServer,
   write: (line: string) => void,
   start: () => Promise<T>,
 ): Promise<T | undefined> => {
   try {
     return await start();
   } catch (error) {
-    if (starting === undefined || startupFailureOutcome(error) === "exit") {
-      await starting?.close();
+    if (startupFailureOutcome(error) === "exit") {
+      await starting.close();
       throw error;
     }
     const detail = error instanceof Error ? error.message : String(error);

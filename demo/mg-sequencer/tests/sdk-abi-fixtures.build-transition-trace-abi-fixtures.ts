@@ -1,12 +1,10 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import {
   type AbiFixtureValue,
   address,
-  daPayloadBodyFixture,
   eventKeys,
   eventToStepValueFixture,
   forcedInclusionTxFixture,
@@ -417,11 +415,6 @@ export const buildTransitionTraceAbiFixtures = (): Record<
       "EventToStepValue",
       eventToStepValueFixture,
       SDK.EventToStepValue,
-    ),
-    DaPayloadBodyV1: entry(
-      "DaPayloadBody",
-      daPayloadBodyFixture,
-      SDKDa.DaPayloadBody,
     ),
     // The descriptor the node commits as Plutus Data. Fields of one type all
     // differ, so the Aiken test that decodes these bytes field by field

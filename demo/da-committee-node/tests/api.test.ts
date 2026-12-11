@@ -3,50 +3,16 @@ import { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { createCommitteeApiServer } from "../src/api/server.js";
-import type { CommitteeReadinessSnapshot } from "../src/committee-service.ingest-da-conflict-evidence.js";
 
 const readinessSnapshot = (
   ready: boolean,
   reasons: readonly string[] = [],
-): CommitteeReadinessSnapshot => ({
+) => ({
   ready,
   deployment: {
     hubOraclePolicyId: "dep",
   },
-  contracts: {
-    stateQueuePolicyId: "policy-state",
-    stateQueueAddress: "addr-state",
-    daParamsGovernorPolicyId: "policy-gov",
-    daParamsGovernorAddress: "addr-gov",
-    committeeSignersHash: "cc".repeat(32),
-    threshold: 1,
-  },
-  peer: {
-    localPeerId: "committee-peer",
-    signerIndex: 0,
-    producerPeerIds: ["producer-peer"],
-    configuredPeerCount: 2,
-    producerTargetCount: 1,
-    localPeerIsProducer: false,
-    l1SubmissionEnabled: false,
-    l1SubmitterIds: [],
-    l1SubmitterSignerIndexes: [],
-    l1SubmitterPreflight: { status: "not_required" },
-  },
-  scanner: {
-    status: ready ? "ok" : "failed",
-    lastStartedAt: "2026-01-01T00:00:00.000Z",
-    lastFinishedAt: "2026-01-01T00:00:01.000Z",
-    scannedHeaders: 1,
-    reconciledHeaders: 0,
-    skippedHeaders: 0,
-    errors: reasons,
-  },
-  counts: {
-    discoveredHeaders: 1,
-    verifiedPayloads: 1,
-    signatures: 1,
-  },
+  peer: { localPeerId: "committee-peer", signerIndex: 0 },
   reasons,
 });
 
@@ -70,8 +36,7 @@ describe("committee node API", () => {
         deployment: {
           hubOraclePolicyId: "dep",
         },
-        scanner: { status: "ok", scannedHeaders: 1 },
-        counts: { discoveredHeaders: 1, verifiedPayloads: 1 },
+        peer: { localPeerId: "committee-peer", signerIndex: 0 },
         reasons: [],
       });
 
@@ -89,8 +54,7 @@ describe("committee node API", () => {
 
   it("returns 503 readiness with reasons when the snapshot is not ready", async () => {
     const api = createCommitteeApiServer({
-      readiness: () =>
-        readinessSnapshot(false, ["last state queue scanner tick failed"]),
+      readiness: () => readinessSnapshot(false, ["follower unavailable"]),
     });
     await api.listen(0, "127.0.0.1");
     try {
@@ -99,8 +63,7 @@ describe("committee node API", () => {
       expect(ready.status).toBe(503);
       await expect(ready.json()).resolves.toMatchObject({
         ready: false,
-        scanner: { status: "failed" },
-        reasons: ["last state queue scanner tick failed"],
+        reasons: ["follower unavailable"],
       });
     } finally {
       await api.close();

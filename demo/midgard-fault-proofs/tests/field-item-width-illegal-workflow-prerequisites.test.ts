@@ -8,8 +8,12 @@ import {
   encodeMidgardForcedTxCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -31,7 +35,6 @@ import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 const forcedBytes = () => {
@@ -53,11 +56,9 @@ const admittedForcedSubjects = async (
   }[],
 ) => {
   const base = await buildCanonicalBlockFixture({ transactions: [] });
-  const forced: SDKDa.DaPayloadEntry[] = [];
-  const preimages: SDKDa.DaPayloadEntry[] = [];
-  const steps: SDKDa.DaPayloadEntry[] = [];
-  const events: SDKDa.DaPayloadEntry[] = [];
-  const validations: SDKDa.DaPayloadEntry[] = [];
+  const forced: DaBlockForcedTransaction[] = [];
+  const steps: DaBlockEntry[] = [];
+  const events: DaBlockEntry[] = [];
   const subjects = sources.map(({ bytes, verdict }, index) => {
     const material = deriveMidgardForcedTxFaultEvidenceMaterial(bytes);
     const key = { transactionId: "42".repeat(32), outputIndex: BigInt(index) };
@@ -73,10 +74,12 @@ const admittedForcedSubjects = async (
       },
       verdict,
     };
-    const keyCbor = Data.to(key, SDK.OutputReference);
     const eventCbor = Data.to(event, SDK.EventKey);
-    forced.push([keyCbor, Data.to(leaf, SDK.ForcedInclusionTxV1)]);
-    preimages.push([keyCbor, bytes.toString("hex")]);
+    forced.push({
+      key: Data.to(key, SDK.OutputReference),
+      value: Data.to(leaf, SDK.ForcedInclusionTxV1),
+      tx: bytes.toString("hex"),
+    });
     steps.push([
       Data.to(BigInt(index)),
       Data.to(
@@ -100,31 +103,11 @@ const admittedForcedSubjects = async (
         SDK.EventToStepValue,
       ),
     ]);
-    validations.push([
-      eventCbor,
-      Data.to(
-        {
-          schema_version: 1n,
-          machine_version: 1n,
-          trace_root: "1a".repeat(32),
-          step_count: 1n,
-          initial_state_hash: "1b".repeat(32),
-          terminal_state_hash: "1c".repeat(32),
-          verdict: verdict === "ForcedTxValid" ? "Accepted" : "Rejected",
-          rejection_code_hash:
-            verdict === "ForcedTxValid" ? "00".repeat(32) : "1d".repeat(32),
-        },
-        SDK.ValidationTraceDescriptor,
-      ),
-    ]);
     return { key, eventCbor, leaf };
   });
-  const sorted = (entries: SDKDa.DaPayloadEntry[]) =>
+  const sorted = (entries: DaBlockEntry[]) =>
     entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const root = async (
-    domain: SDK.RootDomain,
-    entries: SDKDa.DaPayloadEntry[],
-  ) =>
+  const root = async (domain: SDK.RootDomain, entries: DaBlockEntry[]) =>
     (
       await buildCountedRoot(
         domain,
@@ -135,45 +118,34 @@ const admittedForcedSubjects = async (
       )
     ).root;
   const subjectCount = BigInt(sources.length);
-  const counts = {
-    ...base.payload.block_body.counts,
+  const header: SDK.Header = {
+    ...base.header,
     forcedTransactionCount: subjectCount,
     totalEventCount: subjectCount,
     transitionStepCount: subjectCount,
-    validationTraceCount: subjectCount,
-  };
-  const header: SDK.Header = {
-    ...base.header,
-    ...counts,
     // The header pins the validation-trace pair to the empty tree; the body
-    // keeps the built members and their count.
+    // keeps the built members.
     validationTraceCount: 0n,
     forcedTransactionsRoot: await root(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      forced,
+      forced.map(({ key, value }): DaBlockEntry => [key, value]),
     ),
     transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, steps),
     eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      forced_transactions: sorted(forced),
-      forced_transaction_preimages: sorted(preimages),
-      transition_trace: sorted(steps),
-      event_to_step: sorted(events),
-      validation_traces: sorted(validations),
-    },
-  };
+  forced.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    ...base.block,
+    header,
+    forcedTransactions: forced,
+    transitionTrace: sorted(steps),
+    eventToStep: sorted(events),
+  });
   const block = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({ header, headerHash }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor,
     daProvenance: {
       trustClass: "public_or_permissionless_da",
       sourceId: "fiwi-prerequisite-regression",

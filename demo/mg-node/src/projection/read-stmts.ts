@@ -19,9 +19,8 @@ export type ProjectionReadStmts = Readonly<{
   selectWithdrawalByEventId: StatementSync;
   selectWithdrawalsByHeader: StatementSync;
   selectAddressHistory?: StatementSync;
-  selectRetainedPayload: StatementSync;
-  selectRetainedPayloadMeta: StatementSync;
-  selectRetainedPayloadSha256: StatementSync;
+  selectRetainedManifest: StatementSync;
+  selectRetainedBlob: StatementSync;
 }>;
 
 export const prepareReadStmts = (
@@ -97,13 +96,10 @@ export const prepareReadStmts = (
         ),
       }
     : {}),
-  selectRetainedPayload: db.prepare(
-    "SELECT header_hash, payload_sha256, payload_cbor FROM retained_da_payloads WHERE header_hash = ?",
+  selectRetainedManifest: db.prepare(
+    "SELECT header_cbor, blob_id, length(blob) AS byte_length FROM retained_da_blobs WHERE header_hash = ? ORDER BY position",
   ),
-  selectRetainedPayloadMeta: db.prepare(
-    "SELECT payload_sha256, LENGTH(payload_cbor) AS payload_bytes FROM retained_da_payloads WHERE header_hash = ?",
-  ),
-  selectRetainedPayloadSha256: db.prepare(
-    "SELECT payload_sha256 FROM retained_da_payloads WHERE header_hash = ?",
+  selectRetainedBlob: db.prepare(
+    "SELECT blob FROM retained_da_blobs WHERE blob_id = ? LIMIT 1",
   ),
 });

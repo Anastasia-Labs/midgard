@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
@@ -15,10 +15,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
-import {
-  DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE,
-  DEFAULT_L1_SUBMITTER_PREFLIGHT,
-} from "da-committee-node/config";
 import { Effect } from "effect";
 import {
   authenticWatcherDaBondPool,
@@ -95,7 +91,7 @@ import {
 import {
   type AvailabilityRequest,
   commitWithinLedgerValidity,
-  DA_BOND_POOL_COMMITTEE_SUBMITTER_SECRETS,
+  DA_BOND_POOL_AVAILABILITY_SECRET,
   daBondPoolCommitteeL1,
   DaBondPoolCommitteeUnavailableError,
   DaBondPoolJourneyQueueNotEmptyError,
@@ -391,7 +387,11 @@ export const createLiveDaBondPoolJourneyPort = async (
     "demo/da-committee-node/dist/index.js",
   );
   const cliBin = join(REPOSITORY_ROOT, "demo/mg-sequencer/dist/index.js");
-  const missing = [manifestPath, committeeBin, cliBin].filter(
+  const owner = join(
+    REPOSITORY_ROOT,
+    "demo/midgard-mpf-native/native/target/release/architecture-g-owner",
+  );
+  const missing = [manifestPath, committeeBin, cliBin, owner].filter(
     (path) => !existsSync(path),
   );
   if (missing.length > 0)
@@ -406,7 +406,13 @@ export const createLiveDaBondPoolJourneyPort = async (
   );
   let committeeRuntime: DaBondPoolCommitteeRuntimeEvidence;
   try {
+    const cosigner = localSigners.find((signer) => signer.role === "cosigner");
+    if (cosigner === undefined || manifest.da.scheme !== "committee-v1")
+      throw new Error("The bond journey requires a committee with a cosigner");
     const runtimePlan = planDaBondPoolCommitteeRuntime({
+      observerSignerIndex: manifest.da.committeeVkeys.indexOf(
+        cosigner.verificationKeyHex,
+      ),
       runDirectory,
       deployment: manifest,
       portOffset: readWorktreePortOffset(REPOSITORY_ROOT),
@@ -492,7 +498,9 @@ export const createLiveDaBondPoolJourneyPort = async (
     let fundingTx = funder.newTx();
     for (const lovelace of shortfall)
       fundingTx = fundingTx.pay.ToAddress(challengerAddress, { lovelace });
-    const signed = await (await fundingTx.complete()).sign
+    const signed = await (
+      await fundingTx.complete({ localUPLCEval: true })
+    ).sign
       .withWallet()
       .complete();
     const txHash = await signed.submit();
@@ -507,7 +515,7 @@ export const createLiveDaBondPoolJourneyPort = async (
     });
   }
 
-  // The committee node: its submitter keys, database and environment.
+  // The committee member and its dedicated availability response wallet.
   const submitterKey = async (secret: string) => {
     const path = join(runDirectory, secret);
     const seed = loadOrCreateSeed(path);
@@ -522,11 +530,8 @@ export const createLiveDaBondPoolJourneyPort = async (
       address,
     };
   };
-  const l1Submitter = await submitterKey(
-    DA_BOND_POOL_COMMITTEE_SUBMITTER_SECRETS.l1,
-  );
   const availabilitySubmitter = await submitterKey(
-    DA_BOND_POOL_COMMITTEE_SUBMITTER_SECRETS.availability,
+    DA_BOND_POOL_AVAILABILITY_SECRET,
   );
   const { nativeLedger: nativeLedgerPaths, l1Origin: committeeL1Origin } =
     await daBondPoolCommitteeL1({
@@ -600,6 +605,8 @@ export const createLiveDaBondPoolJourneyPort = async (
   };
   const committeeSyncTimeoutMs =
     daBondPoolCommitteeSyncBoundMs(committeeCadence);
+  const blobDirectory = join(committeeDirectory, "blobs");
+  mkdirSync(blobDirectory, { recursive: true, mode: 0o700 });
   const committee = buildDaBondPoolCommitteeEnv({
     settings: daBondPoolCommitteeSettings({
       runtimeManifestPath,
@@ -608,7 +615,13 @@ export const createLiveDaBondPoolJourneyPort = async (
       l1Origin: committeeL1Origin,
       nativeLedger: nativeLedgerPaths,
     }),
-    l1Submitter,
+    signerIndex: committeeRuntime.observer.signerIndex,
+    signerKeySource: `cardano-seed:${cosignerSeed}`,
+    blobDirectory,
+    nativeOwner: {
+      path: owner,
+      sha256: createHash("sha256").update(readFileSync(owner)).digest("hex"),
+    },
     availabilitySubmitter,
     operationalKeyHashes: {
       operator: paymentCredentialOf(accounts.operator.address).hash,
@@ -659,34 +672,29 @@ export const createLiveDaBondPoolJourneyPort = async (
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
-  // Fund each submitter for the node's preflight: the plain ADA of one round
-  // and a collateral coin, from the availability account, once.
-  const submitterFunding = [
-    DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE,
-    DEFAULT_L1_SUBMITTER_PREFLIGHT.minCollateralLovelace * 2n,
-  ];
-  const unfunded: string[] = [];
-  for (const { address } of [l1Submitter, availabilitySubmitter])
-    if ((await readLucid.utxosAt(address)).length === 0) unfunded.push(address);
-  if (unfunded.length > 0) {
+  // Give the responder one spending output and one collateral output.
+  if ((await readLucid.utxosAt(availabilitySubmitter.address)).length === 0) {
     const funder = await newLucid();
     funder.selectWallet.fromSeed(availabilitySeed);
-    let fundingTx = funder.newTx();
-    for (const address of unfunded)
-      for (const lovelace of submitterFunding)
-        fundingTx = fundingTx.pay.ToAddress(address, { lovelace });
-    const signed = await (await fundingTx.complete()).sign
+    const fundingTx = funder
+      .newTx()
+      .pay.ToAddress(availabilitySubmitter.address, { lovelace: 80_000_000n })
+      .pay.ToAddress(availabilitySubmitter.address, { lovelace: 10_000_000n });
+    const signed = await (
+      await fundingTx.complete({ localUPLCEval: true })
+    ).sign
       .withWallet()
       .complete();
     const txHash = await signed.submit();
     await funder.awaitTx(txHash);
     await awaitActionDepth();
-    log(`funded committee submitters ${unfunded.join(", ")}: ${txHash}`);
+    log(
+      `funded availability responder ${availabilitySubmitter.address}: ${txHash}`,
+    );
   }
   await writeJourneyArtifact(
     join(committeeEvidenceDirectory, "committee.json"),
     {
-      l1SubmitterAddress: l1Submitter.address,
       availabilitySubmitterAddress: availabilitySubmitter.address,
       database: committeeDatabase,
       apiPort,
@@ -708,15 +716,7 @@ export const createLiveDaBondPoolJourneyPort = async (
       }),
     checkDaemons,
     submitterUtxos: async () =>
-      (
-        await Promise.all(
-          [l1Submitter.address, availabilitySubmitter.address].map((address) =>
-            readLucid.utxosAt(address),
-          ),
-        )
-      )
-        .flat()
-        .map(outRefOf),
+      (await readLucid.utxosAt(availabilitySubmitter.address)).map(outRefOf),
     expectedView: async () =>
       daBondPoolCommitteeExpectedView(
         await port.poolSnapshot(),

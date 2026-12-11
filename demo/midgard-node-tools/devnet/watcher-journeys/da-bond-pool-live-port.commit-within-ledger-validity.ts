@@ -173,11 +173,9 @@ export type LiveDaBondPoolJourneyPortOptions = Readonly<{
   resume?: Readonly<{ afterStep: 5 }>;
 }>;
 
-/** The committee node's two submitter mnemonics, relative to the run directory. */
-export const DA_BOND_POOL_COMMITTEE_SUBMITTER_SECRETS = Object.freeze({
-  l1: "secrets/da-bond-pool-committee-l1-submitter.seed",
-  availability: "secrets/da-bond-pool-committee-availability-submitter.seed",
-});
+/** The availability responder's mnemonic, relative to the run directory. */
+export const DA_BOND_POOL_AVAILABILITY_SECRET =
+  "secrets/da-bond-pool-committee-availability-submitter.seed";
 
 /** The finalized manifest the deployment writes and the CLI reads. */
 export const JOURNEY_DEPLOYMENT_MANIFEST = "deploymentInfo/manifest.json";

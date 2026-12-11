@@ -15,7 +15,13 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
@@ -28,7 +34,6 @@ import {
   buildCanonicalBlockFixture,
   countedEntriesRoot,
   fixtureTransactionFromCanonicalCbor,
-  reencodeFixturePayload,
 } from "./canonical-block-evidence-fixture.js";
 import {
   type PlutusExecutionScenario,
@@ -96,9 +101,6 @@ export const plutusExecutionSeedDeposit = (
   originalAssets: { lovelace },
   honest: true,
 });
-
-const sorted = (rows: SDKDa.DaPayloadEntry[]): SDKDa.DaPayloadEntry[] =>
-  rows.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
 
 /** Header fields an emulator commit fixes: the operator, the covered
  * interval, its commit slot and the chain link. */
@@ -222,17 +224,15 @@ export const plutusExecutionBlockFixture = async (
         ];
   const utxosRoot = await oracleLedgerRoot(postEntries);
 
-  const forcedRows: SDKDa.DaPayloadEntry[] = [];
-  const forcedPreimages: SDKDa.DaPayloadEntry[] = [];
+  const forcedTransactions: DaBlockForcedTransaction[] = [];
   if (forced) {
     const full = materializeMidgardForcedTxFromCanonical(
       decodeMidgardNativeTxFullFromCanonicalCbor(tx.canonicalCbor),
     );
     const source = deriveMidgardForcedTxProofSource(full);
-    const keyCbor = Data.to(forcedKey, SDK.OutputReference);
-    forcedRows.push([
-      keyCbor,
-      Data.to(
+    forcedTransactions.push({
+      key: Data.to(forcedKey, SDK.OutputReference),
+      value: Data.to(
         {
           tx_id: tx.txId,
           submitted_source: {
@@ -246,13 +246,10 @@ export const plutusExecutionBlockFixture = async (
         } satisfies SDK.ForcedInclusionTxV1,
         SDK.ForcedInclusionTxV1,
       ),
-    ]);
-    forcedPreimages.push([
-      keyCbor,
-      encodeMidgardForcedTxCanonical(full).toString("hex"),
-    ]);
+      tx: encodeMidgardForcedTxCanonical(full).toString("hex"),
+    });
   }
-  const trace: SDKDa.DaPayloadEntry[] = [
+  const trace: DaBlockEntry[] = [
     [
       Data.to(0n),
       Data.to(
@@ -270,7 +267,7 @@ export const plutusExecutionBlockFixture = async (
       ),
     ],
   ];
-  const events: SDKDa.DaPayloadEntry[] = [
+  const events: DaBlockEntry[] = [
     [
       Data.to(eventKey, SDK.EventKey),
       Data.to({ step_index: 0n, phase }, SDK.EventToStepValue),
@@ -284,13 +281,13 @@ export const plutusExecutionBlockFixture = async (
   const header: SDK.Header = {
     ...base.header,
     ...headerFields,
-    forcedTransactionCount: BigInt(forcedRows.length),
+    forcedTransactionCount: BigInt(forcedTransactions.length),
     totalEventCount: 1n,
     transitionStepCount: 1n,
     utxosRoot,
     forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      forcedRows,
+      forcedTransactions.map(({ key, value }): DaBlockEntry => [key, value]),
     ),
     transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
@@ -304,26 +301,14 @@ export const plutusExecutionBlockFixture = async (
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const body = base.payload.block_body;
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...body,
-      header,
-      header_hash: headerHash,
-      forced_transactions: sorted(forcedRows),
-      forced_transaction_preimages: sorted(forcedPreimages),
-      transition_trace: trace,
-      event_to_step: events,
-      counts: {
-        ...body.counts,
-        forcedTransactionCount: header.forcedTransactionCount,
-        totalEventCount: header.totalEventCount,
-        transitionStepCount: header.transitionStepCount,
-      },
-    },
+  const block: DaBlock = {
+    ...base.block,
+    header,
+    forcedTransactions,
+    transitionTrace: trace,
+    eventToStep: events,
   };
-  const payloadEnvelopeCbor = await reencodeFixturePayload(payload);
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({ header, headerHash }),
     payloadEnvelopeCbor,
@@ -345,8 +330,10 @@ export const plutusExecutionBlockFixture = async (
   };
   return {
     evidence,
+    block,
     /** The committed block's retained-DA payload envelope. */
     payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     context,
     eventKey,
     tx,

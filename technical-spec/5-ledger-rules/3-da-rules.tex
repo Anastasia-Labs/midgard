@@ -5,54 +5,84 @@
 \section{Data availability rules}
 \label{h:data-availability-rules}
 
-\subsection{Rule: Retained block payload matches its embedded header}
+\subsection{Committee attestation}
 
-In a committee deployment, the data availability committee retains a
-\code{DaPayloadV1} value keyed by \code{header\_hash} for each block it attests.
-The operator submits the payload before committing the header to L1, so the
-committee checks it against its embedded header.
-Before signing an attestation, a committee node must verify:
+In a committee deployment, the producer publishes a manifest before committing
+the header to L1. The manifest supplies the header and the ordered references
+to the blobs defined in \cref{h:data-availability-current-committee}.
+A member must withhold its signature unless all admission checks pass.
+
 \begin{enumerate}
-    \item The stored bytes are an exact V1 identity or zstd envelope, and the
-      authenticated inner payload CBOR is canonical with version~1.
-    \item The embedded header hashes to the payload's \code{header\_hash}, and its \code{protocol\_version} is~1.
-    \item The payload \code{header\_hash} equals the header hash being attested.
-    \item Every member array is sorted by canonical key bytes and has no duplicate keys.
-    \item The source roots, \code{transition\_trace\_root} and
-      \code{event\_to\_step\_root} recompute to the roots in the header. The
-      payload carries no UTxO set, so \code{utxos\_root} is taken from the
-      header and not recomputed.
-    \item The header's \code{validation\_traces\_root} is the root of an empty
-      Merkle tree and its \code{validation\_trace\_count} is zero.
-    \item Every compact normal or forced transaction source has one
-      same-key canonical full preimage and regenerates exactly from it.
+    \item The manifest is canonical. Its origin is an admitted producer on the
+      deployment's signed gossip topic. The header's block slot is above the
+      follower's prune boundary and at most 960 seconds ahead of its L1 tip.
+    \item The header has its canonical encoding. The member derives
+      \code{header\_hash} by hashing those bytes with Blake2b-224.
+    \item Every listed blob is present. Its encoded length and SHA-256 match
+      its reference. The envelope, decoded length, inner SHA-256, entry list
+      and size bounds satisfy \cref{h:data-availability-current-committee}.
+    \item The member decodes each normal transaction from canonical full
+      bytes and checks the V1 transaction profile. It derives the transaction
+      ID and compact transaction source from those same bytes. These form
+      the key and value used for \code{transactions\_root} and for its
+      membership and non-membership proofs.
+    \item A withdrawal, deposit or forced transaction has a canonical L1
+      output reference as its key. The withdrawal and deposit roots bind the
+      supplied value bytes directly. For a forced transaction, the canonical
+      \code{ForcedInclusionTxV1} value must match the transaction ID and all
+      three submitted proof-source fields derived from its canonical forced
+      envelope. For \code{ForcedTxValid}, its spent inputs and outputs must
+      decode.
+    \item A transition step has the canonical encoding of a version~1
+      \code{TransitionStep}. Its key is the canonical encoding of its
+      non-negative \code{step\_index}. For $n$ step entries, the indexes
+      must cover $0,\ldots,n-1$ exactly once, with no indexes for $n=0$.
+      Each event-to-step key and value must have the canonical encodings of
+      \code{EventKey} and \code{EventToStepValue}, respectively.
+    \item No key repeats in a single trie, even across blobs. The member
+      rebuilds the four source roots, \code{transition\_trace\_root} and
+      \code{event\_to\_step\_root}. For each, it uses the root's domain,
+      the trie built from the entries and the actual entry count, with the
+      empty Merkle root for an empty trie. All six counted roots must equal
+      the header's roots.
     \item Every normal transaction's canonical full preimage and each of its
       committed field preimages are within the canonical V1 size limits. A
       forced transaction's preimage must be a canonical forced envelope and is
       not held to the per-transaction limits. The aggregate canonical
       transaction bytes, with each forced submission counted at its size plus
       one byte, and the ledger-operation count are within the per-block
-      limits, and the declared counts are within the V1 maxima. These are DA-attestation admission rules, not standalone
+      limits. These are DA-attestation admission rules, not standalone
       non-interactive fault-proof categories.
-    \item The declared counts equal the member-array counts. They also equal the header counts, except that the declared \code{validation\_trace\_count} is the number of descriptors in the payload while the header's is zero.
-    \item \code{total\_event\_count} equals the sum of the per-source counts.
-    \item \code{transition\_step\_count} equals \code{total\_event\_count}.
-    \item The transition trace is dense, each trace key equals the opened \code{step\_index}, and each trace phase matches the event-key variant.
-    \item Each event-to-step member points to an existing trace step whose event key and phase point back to that member.
-    \item The payload holds exactly one canonical validation-trace descriptor for each committed normal and forced transaction, and none for any other event. Each descriptor carries the operator's verdict: accepted for a normal transaction, and for a forced transaction accepted exactly when its committed verdict is \code{ForcedTxValid}. The \code{validation\_trace\_witnesses} member is empty.
+    \item The governed DA parameters match the member's signing key and
+      index. A member signs at most one availability commitment per header
+      hash. It publishes its signature only after durably storing the header,
+      the ordered blob references, the exact blob bytes, the commitment and
+      the signature.
 \end{enumerate}
 
-If any check fails, the committee node must not sign the DA attestation for that header.
-This fail-closed rule is part of the fraud-proof soundness argument: a challenger can derive transition-trace witnesses only if the DA attestation covers the source members, event-to-step members, trace members, and counts needed to reconstruct the committed roots.
-The commit transaction accepts the attestation only for a queue node keyed by the attested header hash, so the header committed to L1 is the embedded header.
+Rule~8 allows at most 16~MiB of canonical transaction bytes and 40,000
+ledger operations. Each normal transaction and each \code{ForcedTxValid}
+submission contributes its number of spent inputs plus its number of outputs.
+Each deposit contributes one operation. Withdrawals and rejected forced
+submissions contribute zero.
 
-\subsection{Rule: Normal transaction root projection}
+\subsection{L1 commit and fault proofs}
 
-The retained payload carries compact authenticated transaction-source values
-separately from full Midgard-native transaction preimages used for replay and
-proof construction. \code{transactions\_root} is computed from the compact
-source values. DA validation regenerates each source from its same-key full
-preimage before recomputing the root. L2 source membership and non-membership
-proofs use those exact compact key/value bytes.
+The state queue binds the verifier's header hash and \code{da\_commitment}
+to the new queue node. The committee verifier checks the proof described in
+\cref{h:data-availability-commitment}. At commit, \code{header\_v1\_is\_valid}
+requires protocol version~1, the V1 bounds on the four source counts,
+\code{total\_event\_count} equal to their sum and
+\code{transition\_step\_count} equal to that total. It also requires the
+empty Merkle root for \code{validation\_traces\_root} and zero for
+\code{validation\_trace\_count}.
+
+The retained entries let a challenger open each counted root. Transition-trace
+fault proofs cover disagreement between the header's counts and the committed
+members, missing or duplicated events, phase mismatches and inconsistencies
+between steps and their reverse mappings. A member checks the individual
+encodings and dense step indexes needed to open those proofs. Checking each
+event against the other tries and replaying the ledger are challenger duties.
+The committee takes \code{utxos\_root} from the header.
 
 \end{document}

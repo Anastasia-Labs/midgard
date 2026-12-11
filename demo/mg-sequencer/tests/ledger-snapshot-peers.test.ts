@@ -124,6 +124,7 @@ describe("a node takes in a peer's ledger over libp2p", () => {
       JSON.stringify(runtimeManifestFixture(identity.peerId, port)),
     );
     const server = await startDaLibp2pRetainedPayloadServerFromEnv({
+      readBlob: async () => undefined,
       retrieveByHeaderHash: async () => undefined,
       ledgerEntries: async (utxosRoot, after) =>
         (await store.at(utxosRoot)).entries(

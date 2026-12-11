@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { createCommitteeApiServer } from "../src/api/server.js";
-import type { CommitteeReadinessSnapshot } from "../src/committee-service.ingest-da-conflict-evidence.js";
 import {
   classifyStartupFailure,
   CommitteeStartupFailedError,
@@ -190,27 +189,6 @@ describe("committee node startup retry", () => {
     ).toBe("fatal");
     expect(classifyStartupFailure("a string")).toBe("fatal");
   });
-
-  it("fails any failure at once on a one-shot run", async () => {
-    const cause = coded("connect ECONNREFUSED", "ECONNREFUSED");
-    let attempts = 0;
-    const error = await failureOf(
-      retryStartup({
-        attempt: () => {
-          attempts += 1;
-          return Promise.reject(cause);
-        },
-        onFailure: () => undefined,
-        write: () => undefined,
-        classify: () => "fatal",
-        sleep: async () => {
-          if (attempts > RETRY_GUARD) throw new Error("retried without bound");
-        },
-      }),
-    );
-    expect(error).toMatchObject({ reason: "committee_startup_failed", cause });
-    expect(attempts).toBe(1);
-  });
 });
 
 describe("committee node API while starting", () => {
@@ -237,7 +215,7 @@ describe("committee node API while starting", () => {
     const listening = port(starting.address());
     await starting.close();
     const api = createCommitteeApiServer({
-      readiness: () => ({ ready: true }) as CommitteeReadinessSnapshot,
+      readiness: () => ({ ready: true, reasons: [] }),
     });
     await api.listen(listening, "127.0.0.1");
     try {
@@ -252,7 +230,7 @@ describe("committee node process health", () => {
   it("fails /healthz only while the health callback reports the process wedged", async () => {
     let hung: number | undefined;
     const api = createCommitteeApiServer({
-      readiness: () => ({ ready: false }) as CommitteeReadinessSnapshot,
+      readiness: () => ({ ready: false, reasons: [] }),
       health: () =>
         hung === undefined
           ? { ok: true }

@@ -22,37 +22,25 @@ import { openLandingChain } from "./l1-follower/landing-chain.js";
  * longer than a unit test on a loaded machine. */
 const TIMEOUT_MS = 120_000;
 
-/** A member on `chain` with backfill and one data peer connected to it; the
- * headers backfill asks the network for a manifest of, in order. */
+/** A member on `chain` with backfill and one data peer connected to it. */
 const startOn = async (chain: LandingChain) => {
   const memberPeer = await newPeer();
   const dataPeer = await newPeer();
   const registry = registryOf([memberPeer], [], [dataPeer]);
   const data = await startDataPeer(dataPeer);
   onTestFinished(() => data.stop());
-  const asked: string[] = [];
   const member = await startBackfillMember(
     await seatOn(chain, memberPeer),
     registry,
     chain,
-    {},
-    {
-      network: (network) => ({
-        ...network,
-        requestManifest: (peer, headerHash) => {
-          asked.push(hex(headerHash));
-          return network.requestManifest(peer, headerHash);
-        },
-      }),
-    },
   );
   await data.connect(member);
-  return { member, data, asked };
+  return { member, data };
 };
 
 describe("backfill's wanted headers", () => {
   it(
-    "are worked on oldest first, at most 32 a step, and one whose rows are all spent is neither fetched nor counted",
+    "are worked on oldest first, at most 32 at once, and one whose rows are all spent is neither fetched nor counted",
     async () => {
       const chain = await openLandingChain();
       const spent = randomLandingBlock(1);
@@ -69,14 +57,28 @@ describe("backfill's wanted headers", () => {
       ]);
       await chain.forward([], [{ txHash: txHashes[0]!, index: 0 }]);
       await chain.forward([nodeOf(newest)]);
-      const { member, asked } = await startOn(chain);
+      const { member, data } = await startOn(chain);
+      const ready = older[0]!;
+      data.holdBlock(ready.headerBytes, ready.blobs);
+      data.withhold(ready.blobs);
+      data.holdBlock(newest.headerBytes, newest.blobs);
 
       await member.tick();
 
       expect(member.landing.wantedCount).toBe(DA_BACKFILL_MAX_IN_FLIGHT + 2);
-      expect([...asked].sort()).toEqual(
+      await until(() => data.manifestRequests.size === older.length);
+      expect([...data.manifestRequests.keys()].sort()).toEqual(
         older.map((block) => hex(block.headerHash)).sort(),
       );
+
+      // One hold frees one slot without another tick. All the not_found
+      // headers wait for a poll rather than using the slot to retry.
+      data.withheld.open();
+      await untilHeld(member, ready);
+      await untilHeld(member, newest);
+      expect(
+        [...data.manifestRequests.values()].every((count) => count === 1),
+      ).toBe(true);
     },
     TIMEOUT_MS,
   );

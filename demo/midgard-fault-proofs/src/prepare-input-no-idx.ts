@@ -10,7 +10,7 @@
  *
  * 1. an authenticated L1 observation of the state-queue header
  *    (`authenticated_cardano_l1`), and
- * 2. the exact `DaPayloadEnvelopeV1` bytes retrieved over the public retained-DA
+ * 2. the exact block bytes retrieved over the public retained-DA
  *    protocol (`public_or_permissionless_da`),
  *
  * reduced by the evidence-source API to a `CanonicalBlockEvidence` whose

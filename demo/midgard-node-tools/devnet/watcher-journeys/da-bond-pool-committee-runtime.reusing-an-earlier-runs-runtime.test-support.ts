@@ -185,7 +185,10 @@ describe("the committee node accepts the generated runtime", () => {
           : {}),
         l1Origin: { slot: 100, blockHash: "ab".repeat(32) },
       }),
-      l1Submitter: { source: await secret("l1.seed"), keyHash: "aa" },
+      signerIndex: plan.observer.signerIndex,
+      signerKeySource: await secret("signer.seed"),
+      blobDirectory: join(runDirectory, "committee"),
+      nativeOwner: { path: "/run/bin/owner", sha256: "cc".repeat(32) },
       availabilitySubmitter: {
         source: await secret("availability.seed"),
         keyHash: "bb",
@@ -201,9 +204,9 @@ describe("the committee node accepts the generated runtime", () => {
     }).env;
   };
 
-  it("loads the observer's configuration without a DA signer and admits its peer", async () => {
+  it("matches the committee signer's index to its libp2p identity", async () => {
     const env = await committeeEnv(plan.outPath, plan.observer.libp2pKeySource);
-    expect(env.DA_SIGNER_INDEX).toBeUndefined();
+    expect(env.DA_SIGNER_INDEX).toBe(plan.observer.signerIndex.toString());
     const written = JSON.parse(await readFile(plan.outPath, "utf8")) as {
       network: string;
       runtime_topology: { target: string; local_signer_index: number };

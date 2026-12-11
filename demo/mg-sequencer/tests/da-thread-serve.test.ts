@@ -56,23 +56,21 @@ const untilAborted = (signal?: AbortSignal): Promise<DaBlobClientProof> =>
     ),
   );
 
-describe("the DA thread's main-thread requests", () => {
-  it("hands accepts and marks to the client in the order posted, each after the one before resolved", async () => {
-    const [a, b, c] = [transaction(1), transaction(2), transaction(3)];
-    // The first batch resolves last of all and the mark late, so a client
-    // called on arrival would finish them out of order.
-    const { client, events, recorded } = recordingClient({
+describe("the DA thread requests", () => {
+  it("orders selected groups, mark and paired trace before seal", async () => {
+    const [a, b] = [transaction(1), transaction(2)];
+    const { client, events } = recordingClient({
       accept: (batch) => turns(hex(batch[0]!.id) === hex(a.id) ? 8 : 0),
       mark: () => turns(4),
+      seal: () => Promise.resolve(proof(3)),
     });
     const served = serveOverChannel(client);
-    await served.served;
-    served.request({ type: "accept", transactions: [a] });
-    served.request({ type: "accept", transactions: [b] });
-    served.request({ type: "mark" });
-    served.request({ type: "accept", transactions: [c] });
-    await recorded(`accepted ${hex(c.id)}`);
-
+    const port = served.sealPort();
+    const sent = block(3);
+    port.postMessage({ type: "selected", transactions: [a], final: false });
+    port.postMessage({ type: "selected", transactions: [b], final: true });
+    port.postMessage({ type: "trace", entries: [], final: true });
+    await daSealClient(port)(sent);
     expect(events).toEqual([
       `accept ${hex(a.id)}`,
       `accepted ${hex(a.id)}`,
@@ -80,37 +78,24 @@ describe("the DA thread's main-thread requests", () => {
       `accepted ${hex(b.id)}`,
       "mark",
       "marked",
-      `accept ${hex(c.id)}`,
-      `accepted ${hex(c.id)}`,
+      "trace 0 true",
+      `seal ${hex(sent.header)}`,
     ]);
   });
-
-  it("carries on after the client refuses a batch, from the restart feed or from the main thread", async () => {
-    const [pending, bad, good] = [
-      transaction(6),
-      transaction(4),
-      transaction(5),
-    ];
-    const refused = new Set([hex(pending.id), hex(bad.id)]);
+  it("keeps offering ordered groups after a refusal", async () => {
+    const [bad, good] = [transaction(4), transaction(5)];
     const { client, events, batches, recorded } = recordingClient({
       accept: (batch) =>
-        refused.has(hex(batch[0]!.id))
+        hex(batch[0]!.id) === hex(bad.id)
           ? Promise.reject(new Error("the blob store is full"))
           : Promise.resolve(),
     });
-    const served = serveOverChannel(client, async (accept) => {
-      await accept([pending]);
-    });
-    await served.served;
-    await served.envelope("ready");
-    served.request({ type: "accept", transactions: [bad] });
-    served.request({ type: "accept", transactions: [good] });
-    served.request({ type: "mark" });
+    const served = serveOverChannel(client);
+    const port = served.sealPort();
+    port.postMessage({ type: "selected", transactions: [bad], final: false });
+    port.postMessage({ type: "selected", transactions: [good], final: true });
     await recorded("marked");
-
     expect(events).toEqual([
-      `accept ${hex(pending.id)}`,
-      `refused ${hex(pending.id)}`,
       `accept ${hex(bad.id)}`,
       `refused ${hex(bad.id)}`,
       `accept ${hex(good.id)}`,
@@ -118,8 +103,7 @@ describe("the DA thread's main-thread requests", () => {
       "mark",
       "marked",
     ]);
-    // The bytes crossed as a copy, whole.
-    expect(Buffer.compare(batches[2]![0]!.bytes, good.bytes)).toBe(0);
+    expect(Buffer.compare(batches[1]![0]!.bytes, good.bytes)).toBe(0);
   });
 
   it("answers a health request with the client's health, by request id", async () => {
@@ -137,14 +121,14 @@ describe("the DA thread's main-thread requests", () => {
 
   it("stops the client on shutdown, releases the thread, then acknowledges and takes no more requests", async () => {
     const { client, events, batches, record } = recordingClient();
-    const served = serveOverChannel(client, undefined, async () => {
+    const served = serveOverChannel(client, async () => {
       await turns(2);
       record("released");
     });
     await served.served;
     const closed = once(served.main, "close");
     served.request({ type: "shutdown" });
-    served.request({ type: "accept", transactions: [transaction(6)] });
+    served.request({ type: "health", requestId: 12 });
     await served.envelope("shutdown_ack");
     record("acknowledged");
     await closed;

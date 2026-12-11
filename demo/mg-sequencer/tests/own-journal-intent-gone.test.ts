@@ -15,7 +15,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { PendingBlockFinalizationsDB } from "../src/database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
 import * as Leases from "../src/database/stateQueueMutationLeases.columns.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";

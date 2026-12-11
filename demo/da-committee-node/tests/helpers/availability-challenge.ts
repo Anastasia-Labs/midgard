@@ -1,9 +1,7 @@
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { UTxO } from "@lucid-evolution/lucid";
 
 import type { AvailabilityResponderChallenge } from "../../src/availability/responder.js";
-import type { DaPayloadRecord } from "../../src/domain.da-payload-record.js";
 
 export const deploymentIdentity = "11".repeat(28);
 export const deploymentFingerprint = "22".repeat(28);
@@ -28,7 +26,7 @@ export const utxo = (outputIndex: number): UTxO => ({
 
 export const challengeFixture = (
   bytes: Uint8Array = payload,
-): { challenge: AvailabilityResponderChallenge; stored: DaPayloadRecord } => {
+): { challenge: AvailabilityResponderChallenge } => {
   const frozen = SDK.buildDaAvailabilityCommitment({
     deploymentIdentity,
     headerHash: commitment.header_hash,
@@ -65,11 +63,6 @@ export const challengeFixture = (
         datum,
       })),
     },
-    stored: {
-      ...record,
-      payloadCborHex: Buffer.from(bytes).toString("hex"),
-      payloadSha256: computeDaSha256Hash(bytes).toString("hex"),
-    },
   };
 };
 
@@ -84,14 +77,3 @@ export const withResponseDeadline = (
     datum: { ...base.record.datum, response_deadline: BigInt(deadlineMs) },
   },
 });
-
-export const record: DaPayloadRecord = {
-  deploymentFingerprint,
-  headerHash: commitment.header_hash,
-  payloadSchemaVersion: 1,
-  payloadCborHex: Buffer.from(payload).toString("hex"),
-  payloadSha256: computeDaSha256Hash(payload).toString("hex"),
-  sourcePeerId: "retained-committee-peer",
-  fetchedAt: "2026-09-08T00:00:00.000Z",
-  validationStatus: "verified",
-};

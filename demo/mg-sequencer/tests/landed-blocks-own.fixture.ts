@@ -35,6 +35,7 @@ import type {
 } from "../src/landed-blocks/replay.js";
 import { landedBlockLocalFaultCounter } from "../src/landed-blocks/replay-outcome-hold.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import type { Database } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import { rootDatum } from "./helpers/landed-blocks-sim.traffic.js";
@@ -353,7 +354,9 @@ export const fixture = async (): Promise<Fixture> => {
   };
 };
 
-export const inNode = <A>(work: Effect.Effect<A, unknown, Database>) =>
+export const inNode = <A>(
+  work: Effect.Effect<A, unknown, Database | NodeConfig>,
+) =>
   Effect.runPromise(
     provideDatabaseLayers(
       Effect.gen(function* () {
@@ -382,7 +385,7 @@ export const installGenesis = (state: Pick<Harness, "ledgers">) =>
 /** `inNode` on a node that installed the genesis ledger (`installGenesis`). */
 export const inInstalledNode =
   (state: Pick<Harness, "ledgers">) =>
-  <A>(work: Effect.Effect<A, unknown, Database>) =>
+  <A>(work: Effect.Effect<A, unknown, Database | NodeConfig>) =>
     inNode(Effect.andThen(installGenesis(state), work));
 
 export const confirmedKeys = ConfirmedLedgerDB.retrieve.pipe(

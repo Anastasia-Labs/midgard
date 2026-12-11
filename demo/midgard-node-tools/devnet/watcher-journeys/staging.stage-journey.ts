@@ -392,13 +392,10 @@ export async function stageJourney(
         await writeJourneyArtifact(historyPath, history);
       }
       await retain(history.block, history.commitTxHash);
-      const historyAttested = await daPath.attestHistory(actor, history.block, [
-        historyPath,
-        checkpointPath,
-      ]);
+      const historyAttested = await daPath.attestHistory(actor, history.block);
       if (historyAttested.kind !== "attested")
         throw new Error(
-          `History block ${history.block.headerHash} was corrected by ${historyAttested.removalTxHash} before its DA attestation applied`,
+          `History block ${history.block.headerHash} was corrected by ${historyAttested.removalTxHash} during staging`,
         );
       const historyBlock = {
         ...history.block,
@@ -527,17 +524,12 @@ export async function stageJourney(
   }
   await retain(current, checkpoint.commitTxHash);
   await onFaultCommitted?.(current);
-  // The running watcher races this attestation: its fraud proof can consume
-  // the target between any two lookups, including after DA transactions were
-  // submitted. The actor finishes through the authenticated correction of the
-  // exact fault instead of failing on the missing header, and every DA
-  // transaction it signed is persisted before submission so a resumed run
-  // reconciles the same set rather than rebonding or forgetting it.
+  // A watcher can consume the committed fault before staging observes
+  // its queue output. Authenticate the correction against the exact header.
   // A saved correction is provenance, not authority after a possible rollback.
   const target = await daPath.settleFault({
     actor,
     block: current,
-    category: task.category,
     checkpoint,
     checkpointPath,
     reconcileSubmitted: async (record) => ({
@@ -552,9 +544,7 @@ export async function stageJourney(
     checkpoint.target = target;
     await writeJourneyArtifact(checkpointPath, checkpoint);
     onStage(
-      target.kind === "refused"
-        ? `fault ${current.headerHash} refused by the DA committee: ${Object.keys(target.delivery.peers).length.toString()} peer(s) took it, none attested by its deadline`
-        : `fault ${current.headerHash} corrected by ${target.removalTxHash} before DA apply; ${target.submittedDaTransactions.length.toString()} submitted DA transaction(s) reconciled`,
+      `fault ${current.headerHash} corrected by ${target.removalTxHash} during staging`,
     );
   } else if (checkpoint.target !== undefined) {
     delete checkpoint.target;
@@ -700,7 +690,7 @@ export async function stageJourney(
       });
       if (successorAttested.kind !== "attested")
         throw new Error(
-          `Honest successor ${successor.headerHash} was corrected by ${successorAttested.removalTxHash} before its DA attestation applied`,
+          `Honest successor ${successor.headerHash} was corrected by ${successorAttested.removalTxHash} during staging`,
         );
       return { ...successor, commitTxHash };
     },

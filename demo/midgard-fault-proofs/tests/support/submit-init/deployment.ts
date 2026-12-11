@@ -9,7 +9,9 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   Emulator,
   generateEmulatorAccount,
@@ -24,7 +26,6 @@ import { resolveProverSigner } from "../../../src/runtime.resolve-prover-signer.
 import {
   buildCanonicalL2BlockFixture,
   buildFixtureTransaction,
-  reencodeFixturePayload,
 } from "../../helpers/canonical-block-evidence-fixture.js";
 import {
   alwaysSucceedsBlueprintPath,
@@ -411,19 +412,14 @@ export const bindCanonicalFixtureHeader = async (
   header: SDK.Header,
   headerHash: string,
 ) => {
-  const payload = {
-    ...canonical.payload,
-    block_body: {
-      ...canonical.payload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
+  const block = { ...canonical.block, header };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
     ...canonical,
+    block,
     header,
     headerHash,
-    payload,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
 };

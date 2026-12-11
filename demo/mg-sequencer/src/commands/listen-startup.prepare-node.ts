@@ -5,7 +5,7 @@
  *
  * It seeds the commit base from the landed state queue, restores retained
  * script pins, hydrates the pending block finalization, releases the
- * previous node process's leases, and backfills missing DA payloads (a backfill error is logged and skipped). The native
+ * previous node process's leases. The native
  * MPF owner starts in the recompute itself.
  *
  * A failure fails the recompute as the named hold `startup_preparation_failed`
@@ -17,7 +17,6 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Effect } from "effect";
 
-import { backfillMissingDaPayloadsFromAppliedJournals } from "../workers/commit-block-header/da-payload-backfill.js";
 import { landedStateQueueStartupReasons } from "./listen-startup.await-landed-state-queue.js";
 import { releaseLedgerStoreLeaseOfPreviousNodeProcess } from "./listen-startup.release-ledger-store-lease-of-previous-node-process.js";
 import { releaseStateQueueLeasesOfPreviousNodeProcess } from "./listen-startup.release-state-queue-leases-of-previous-node-process.js";
@@ -64,20 +63,6 @@ export const prepareNodeOnStartup = Effect.gen(function* () {
   yield* step(
     "ledger store lease release",
     releaseLedgerStoreLeaseOfPreviousNodeProcess,
-  );
-  yield* backfillMissingDaPayloadsFromAppliedJournals({ limit: 100 }).pipe(
-    Effect.tap((summary) =>
-      summary.scanned === 0
-        ? Effect.void
-        : Effect.logInfo(
-            `Startup DA payload backfill scanned=${summary.scanned.toString()},backfilled=${summary.backfilled.length.toString()},skipped=${summary.skipped.length.toString()}`,
-          ),
-    ),
-    Effect.catchAll((error) =>
-      Effect.logWarning(
-        `Startup DA payload backfill skipped after error: ${formatUnknownError(error)}`,
-      ),
-    ),
   );
 }).pipe(
   Effect.tapError((error) =>

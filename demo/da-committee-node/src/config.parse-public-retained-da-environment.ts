@@ -8,6 +8,8 @@ export type PublicRetainedDaEnvironmentConfig = {
   readonly privateKeySource: string;
   readonly databaseUrl: string;
   readonly databaseRole: string;
+  /** The committee member's blob directory, which the reader only reads. */
+  readonly blobStorePath: string;
 };
 
 /**
@@ -49,12 +51,17 @@ export const parsePublicRetainedDaEnvironment = (
       "DA_PUBLIC_RETAINED_DA_DATABASE_ROLE must be a non-empty exact PostgreSQL role name",
     );
   }
+  const blobStorePath = requireEnv(
+    env,
+    "DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH",
+  );
   return {
     deploymentManifestPath,
     contractDeploymentInfoPath,
     privateKeySource,
     databaseUrl,
     databaseRole,
+    blobStorePath,
   };
 };
 

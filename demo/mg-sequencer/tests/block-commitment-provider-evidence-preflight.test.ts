@@ -38,10 +38,6 @@ vi.mock("../src/workers/utils/commit-end-time.js", () => ({
 vi.mock("../src/database/index.js", async () => {
   const { Effect: EffectModule } = await import("effect");
   return {
-    DaPayloadsDB: {
-      retrieveByHeaderHash: () => EffectModule.die("unexpected DA lookup"),
-      tableName: "da_payloads",
-    },
     DepositsDB: {
       retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
@@ -78,12 +74,12 @@ vi.mock("../src/database/index.js", async () => {
 
 // No signed commit intent awaits reconciliation.
 vi.mock(
-  "../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js",
+  "../src/database/pendingBlockFinalizations.housekeeping.js",
   async (importOriginal) => {
     const { Effect: EffectModule } = await import("effect");
     return {
       ...(await importOriginal<
-        typeof import("../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js")
+        typeof import("../src/database/pendingBlockFinalizations.housekeeping.js")
       >()),
       retrieveUnreconciledSignedSubmission: EffectModule.succeed(undefined),
     };

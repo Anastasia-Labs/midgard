@@ -14,8 +14,6 @@ const INITIAL_CAPITAL_ADA: Record<WalletRole, bigint> = {
   referenceScript: 100_000n,
   settlement: 50_000n,
   daCosigner: 1_000n,
-  daSubmitter0: 20_000n,
-  daSubmitter1: 20_000n,
   daAvailability0: 20_000n,
   daAvailability1: 20_000n,
   watcherProver: 50_000n,
@@ -41,8 +39,6 @@ const roleTransactionsPerDay = (role: WalletRole): number => {
     case "operator":
     case "merge":
     case "settlement":
-    case "daSubmitter0":
-    case "daSubmitter1":
     case "daAvailability0":
     case "daAvailability1":
     case "watcherProver":

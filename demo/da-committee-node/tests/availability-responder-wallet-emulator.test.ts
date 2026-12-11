@@ -100,7 +100,6 @@ const fixture = async () => {
 
   const config = {
     ...(await emulatorCommitteeConfig(responder.seedPhrase)),
-    l1SubmitterKeySource: `mnemonic:${attestation.seedPhrase}`,
   };
   const follower = await emulatorFollower(config);
   closers.push(follower.close);
@@ -123,7 +122,6 @@ const fixture = async () => {
   const operations = availabilityResponderOperations({
     lucid,
     reads: follower.reads,
-    assertSourceHealthy: async () => {},
     context: {
       hubOraclePolicyId,
       actor,

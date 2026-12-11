@@ -12,3 +12,4 @@ export {
   replacePlutusConstrFieldCbor,
 } from "./plutus-data-cbor.encode-cbor-node-with-definite-maps.js";
 export { countPlutusDataCborNodes } from "./plutus-data-cbor.parse-array-item-ranges.js";
+export { chunkedBytes as plutusByteStringParts } from "./plutus-data-lucid-iterative.to-cbor.js";

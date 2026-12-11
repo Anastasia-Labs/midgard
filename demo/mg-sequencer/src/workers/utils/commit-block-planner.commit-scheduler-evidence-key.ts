@@ -1,5 +1,5 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 
 import { EntryWithTimeStamp } from "../../database/utils/tx.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../../transactions/submit-timing-due-work.js";
@@ -60,7 +60,7 @@ export type PlannedCommitBatchSelection = {
   readonly prunedTxCount: number;
 };
 
-/** The built block's DA size under the longest-encoding header. */
+/** Encoded bytes of all entries in the built block. */
 export type CommitDaFrameMeasurement = {
   readonly innerBytesUpperBound: number;
   readonly acceptedTxCount: number;
@@ -90,16 +90,12 @@ export const DEFAULT_COMMIT_BATCH_BUDGET_LIMITS: CommitBatchBudgetLimits = {
     MIDGARD_CONSENSUS_LIMITS.maxCanonicalTransactionBytesPerBlock,
   maxLedgerOpCount: MIDGARD_CONSENSUS_LIMITS.maxLedgerOperationCount,
   maxTransitionStepCount: MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
-  // Inner DaPayloadV1 bytes. Zstd has the smaller limit, so this default fits
-  // either envelope mode; the commit program passes its configured mode's.
-  maxDaPayloadBytes: maxDaPayloadInnerBytes("zstd"),
+  maxDaPayloadBytes: maxDaBlockEntryBytes(),
   estimatedLedgerOpsPerTx: 2,
   estimatedTransitionStepsPerTx: 1,
-  // What a plain transfer adds beyond its two copies and ledger growth,
-  // measured on the V1 encodings: its source value's fixed part (393 bytes
-  // over the transaction), placeholder validation descriptor (195),
-  // transition step (129) and event-to-step entry (53).
-  estimatedDaOverheadBytesPerTx: 800,
+  // Two entries for a small transfer, rounded up. The additive check
+  // measures the particular event key and the widest index and fees.
+  estimatedDaOverheadBytesPerTx: 200,
   blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
 };
 

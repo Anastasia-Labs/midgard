@@ -1,10 +1,3 @@
-import {
-  DaRequestResponseProtocol,
-  daRequestResponseProtocolId,
-  decodeDaPayloadByHeaderRequestCbor,
-  encodeDaMetadataByHeaderResponseCbor,
-  encodeDaPayloadByHeaderResponseCbor,
-} from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Clock, Effect } from "effect";
@@ -15,11 +8,8 @@ import {
   FOREIGN_DA_RETRY_BASE_MS,
   foreignDaFetchMemo,
 } from "../src/da/foreign-retained-da.js";
-import type { DaProducerPublicationManifest } from "../src/da/libp2p-producer.parse-committee-peers.js";
-import * as Manifest from "../src/da/libp2p-producer.parse-da-producer-publication-manifest.js";
-import * as Publication from "../src/da/libp2p-producer.publication-transport.js";
+import { Globals } from "../src/services/globals.globals.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { sha256 } from "../src/sha256.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
 import {
   type ForeignBlock,
@@ -30,101 +20,40 @@ import {
   attested,
   AVAILABILITY,
 } from "./landed-blocks-replay-foreign.availability.js";
+import { serveBytes } from "./landed-blocks-replay-foreign.transport.js";
 
-const manifest: DaProducerPublicationManifest = {
-  deploymentFingerprint: "de".repeat(28),
-  localPrivateKeySource: "seed:" + "ef".repeat(32),
-  threshold: 1,
-  requestTimeoutMs: 100,
-  retentionDays: 15,
-  maxPayloadBytes: 16 * 1024 * 1024,
-  maxInlineResponseBytes: 1024 * 1024,
-  maxChunkBytes: 64 * 1024,
-  maxStreamsPerPeer: 1,
-  maxGossipMessageBytes: 1024,
-  listenMultiaddrs: [],
-  announceMultiaddrs: [],
-  bootstrapMultiaddrs: [],
-  committeePeers: [0, 1].map((index) => ({
-    signerIndex: index,
-    daVkey: (index === 0 ? "ab" : "ac").repeat(32),
-    peerId: `fabricated-committee-${index}`,
-    multiaddrs: [],
-    roles: ["committee"],
-  })),
-};
 const identity = ContractDeploymentIdentity.make({
   kind: "manifest",
-  hubOraclePolicyId: manifest.deploymentFingerprint,
+  hubOraclePolicyId: AVAILABILITY.deploymentIdentity,
 });
 /** The binding of `payload`'s queue node: every committed node carries one. */
 const bindingOf = async (payload: ForeignBlock) => ({
   ...(await attested(payload)),
   authority: () => AVAILABILITY,
 });
-const acquire = async (payload: ForeignBlock) =>
+const acquire = async (
+  payload: ForeignBlock,
+  deployment = AVAILABILITY.deploymentIdentity,
+) =>
   Effect.runPromise(
     Effect.either(
       fetchForeignRetainedDa(payload.headerHash, payload.header, {
         binding: await bindingOf(payload),
       }),
-    ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
+    ).pipe(
+      Effect.provide(Globals.Default),
+      Effect.provideService(
+        ContractDeploymentIdentity,
+        ContractDeploymentIdentity.make({
+          kind: "manifest",
+          hubOraclePolicyId: deployment,
+        }),
+      ),
+    ),
   );
 
-const transport = (material: (peerIndex: number) => Buffer | undefined) => {
-  vi.spyOn(
-    Manifest,
-    "loadDaProducerPublicationManifestFromEnv",
-  ).mockResolvedValue(manifest);
-  const requests: number[] = [];
-  const get = vi
-    .spyOn(Publication, "getPublicationTransport")
-    .mockResolvedValue({
-      localPeerId: () => "fabricated-outbound-client",
-      sign: () => Buffer.alloc(64),
-      publish: async () => ({ recipients: [] }),
-      request: async (peer, protocol, bytes) => {
-        const request = decodeDaPayloadByHeaderRequestCbor(bytes);
-        expect(request.deploymentFingerprint.toString("hex")).toBe(
-          manifest.deploymentFingerprint,
-        );
-        if (
-          protocol ===
-          daRequestResponseProtocolId(
-            manifest.deploymentFingerprint,
-            DaRequestResponseProtocol.payloadByHeader,
-          )
-        ) {
-          const signerIndex = manifest.committeePeers.findIndex(
-            (committee) => committee.peerId === peer.peerId,
-          );
-          requests.push(signerIndex);
-          const payloadBytes = material(signerIndex);
-          return encodeDaPayloadByHeaderResponseCbor({
-            status: payloadBytes === undefined ? "not_found" : "found_inline",
-            headerHash: request.headerHash,
-            payloadHash:
-              payloadBytes === undefined ? null : sha256(payloadBytes),
-            payloadBytes: payloadBytes ?? null,
-            chunkManifest: null,
-            reasonCode: null,
-          });
-        }
-        expect(protocol).toBe(
-          daRequestResponseProtocolId(
-            manifest.deploymentFingerprint,
-            DaRequestResponseProtocol.metadataByHeader,
-          ),
-        );
-        return encodeDaMetadataByHeaderResponseCbor({
-          ...Manifest.emptyRetainedPayloadMetadataResponse(request.headerHash),
-          status: "not_found",
-        });
-      },
-    });
-  return { requests, get };
-};
-
+const transport = (material: (index: number) => Buffer | undefined) =>
+  serveBytes(async (index) => material(index), 2);
 afterEach(() => vi.restoreAllMocks());
 
 it("acquires canonical-header-bound bytes from a configured committee without an optional retrieval role", async () => {
@@ -141,7 +70,7 @@ it("accepts an honest block with a transaction whose header pins the validation-
   const payload = await normalFixture();
   expect(payload.header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
   expect(payload.header.validationTraceCount).toBe(0n);
-  expect(payload.block.validationTraces).toHaveLength(1);
+  expect(payload.view.transactions).toHaveLength(1);
   const bytes = payload.bytes;
   transport(() => bytes);
   const result = await acquire(payload);
@@ -155,7 +84,7 @@ it("refuses a peer block whose header commits its built validation-trace pair", 
   const t = transport(() => bytes);
   const result = await acquire(payload);
   expect(result._tag).toBe("Left");
-  expect(t.requests).toEqual([0, 1]);
+  expect(t.requests).toEqual([0]);
 });
 
 it("refuses a self-consistent peer envelope whose body differs from canonical commitments", async () => {
@@ -184,17 +113,11 @@ it("returns typed missing when every configured public source is unavailable", a
   expect(t.requests).toEqual([0, 1]);
 });
 
-it("refuses a publication manifest from another deployment before opening transport", async () => {
+it("refuses a commitment authority from another deployment before opening transport", async () => {
   const payload = await normalFixture();
   const bytes = payload.bytes;
   const t = transport(() => bytes);
-  vi.mocked(
-    Manifest.loadDaProducerPublicationManifestFromEnv,
-  ).mockResolvedValue({
-    ...manifest,
-    deploymentFingerprint: "ff".repeat(28),
-  });
-  const result = await acquire(payload);
+  const result = await acquire(payload, "ff".repeat(28));
   expect(result._tag).toBe("Left");
   if (result._tag === "Left")
     expect(result.left).toMatchObject({ reason: "missing" });
@@ -222,6 +145,7 @@ it("backs off a header whose fetch failed, asking no peer before its next attemp
   const fetch = () =>
     Effect.runPromise(
       Effect.either(fetchDa(payload.headerHash, payload.header, binding)).pipe(
+        Effect.provide(Globals.Default),
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.withClock(fixedClock),
       ),
@@ -266,31 +190,13 @@ it("asks the next peer within the fetch when a body differs from the attested co
       fetchForeignRetainedDa(payload.headerHash, payload.header, {
         binding: await bindingOf(payload),
       }),
-    ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
+    ).pipe(
+      Effect.provide(Globals.Default),
+      Effect.provideService(ContractDeploymentIdentity, identity),
+    ),
   );
   if (result._tag === "Left") throw result.left;
-  expect(result.right).toMatchObject({ bound: true, peer: 1 });
+  expect(result.right).toMatchObject({ bound: true });
   expect(result.right.payloadBytes).toEqual(canonical);
   expect(t.requests).toEqual([0, 1]);
-});
-
-it("starts a header's next fetch at the peer after one whose copy was refused", async () => {
-  const payload = await normalFixture();
-  const bytes = payload.bytes;
-  const t = transport(() => bytes);
-  const fetchDa = foreignDaFetchMemo();
-  const binding = await bindingOf(payload);
-  const fetch = () =>
-    Effect.runPromise(
-      fetchDa(payload.headerHash, payload.header, binding).pipe(
-        Effect.provideService(ContractDeploymentIdentity, identity),
-        Effect.withClock(fixedClock),
-      ),
-    );
-  expect(await fetch()).toMatchObject({ peer: 0 });
-  fetchDa.refuse(payload.headerHash, 0);
-  expect(await fetch()).toMatchObject({ peer: 1 });
-  fetchDa.refuse(payload.headerHash, 1);
-  expect(await fetch()).toMatchObject({ peer: 0 });
-  expect(t.requests).toEqual([0, 1, 0]);
 });

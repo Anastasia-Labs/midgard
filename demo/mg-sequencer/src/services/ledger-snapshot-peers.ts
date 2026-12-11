@@ -1,8 +1,6 @@
 /**
  * The configured snapshot peers (`LEDGER_SNAPSHOT_PEERS`), dialed over libp2p
- * using the `committee-v1` DA producer transport when configured, or the
- * DA-agnostic dial transport (scoped by `deploymentFingerprint`) on
- * non-committee DA backends such as `celestia-v1`.
+ * using the dial-only transport scoped by deployment fingerprint.
  */
 import {
   DA_TRANSPORT_LIMITS,
@@ -14,10 +12,7 @@ import { Effect } from "effect";
 
 import { MANIFEST_PATH_ENV } from "../da/libp2p-producer.parse-committee-peers.js";
 import { loadDaProducerPublicationManifestFromEnv } from "../da/libp2p-producer.parse-da-producer-publication-manifest.js";
-import {
-  getNodeDialTransport,
-  getPublicationTransport,
-} from "../da/libp2p-producer.publication-transport.js";
+import { getNodeDialTransport } from "../da/libp2p-producer.publication-transport.js";
 import type { NodeConfigDep } from "./config.js";
 import type { LedgerSnapshotPeerSource } from "./ledger-snapshot-start.js";
 
@@ -46,7 +41,7 @@ export const configuredLedgerSnapshotPeers = (
             return {
               deploymentFingerprint: manifest.deploymentFingerprint,
               requestTimeoutMs: manifest.requestTimeoutMs,
-              transport: await getPublicationTransport(manifest),
+              transport: await getNodeDialTransport(env),
             };
           })()
         : await (async () => {

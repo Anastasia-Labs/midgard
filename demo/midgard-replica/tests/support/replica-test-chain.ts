@@ -1,8 +1,40 @@
+import { deploymentDaRetentionDays } from "@al-ft/midgard-core/da-transport";
+import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
+import {
+  daRetentionPruneDecision,
+  type RetentionQueueReference,
+} from "@al-ft/midgard-core/retention-window";
+
 import type {
   ReplicaAppliedBlock,
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "../../src/landed-tip-replay.js";
+import type { BuiltTestBlock } from "./test-block-builder.js";
+
+/** DA still served after a public Preprod sweep, with final merge history. */
+export const retainedPreprodPayloads = (
+  nowMs: number,
+  ...blocks: readonly [BuiltTestBlock, RetentionQueueReference][]
+) => {
+  const retentionDays = deploymentDaRetentionDays(
+    DEPLOYMENT_PROFILES["preprod-public"],
+  );
+  const payloads = new Map<string, Buffer>();
+  for (const [block, queueReference] of blocks) {
+    const { decision } = daRetentionPruneDecision({
+      nowMs,
+      retentionDays,
+      blockTimeMs: Number(block.header.endTime),
+      headerStatus: queueReference === "live_in_queue" ? "attested" : "merged",
+      queueReference,
+      terminalRecoveryFinal: true,
+    });
+    if (decision === "retain")
+      payloads.set(block.headerHash, block.payloadEnvelopeCbor);
+  }
+  return payloads;
+};
 
 /** Minimal in-memory projection + undo log matching mg-node's rollback contract. */
 export const createProjectedState = () => {

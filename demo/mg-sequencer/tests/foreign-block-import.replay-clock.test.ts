@@ -3,16 +3,11 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import {
-  forcedRejectionReason,
-  forcedVerdictForRejection,
-} from "@al-ft/midgard-fault-proofs/workflow/forced-rejection-reason";
+import { forcedVerdictForRejection } from "@al-ft/midgard-fault-proofs/workflow/forced-rejection-reason";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
-  placeholderValidationTraceDescriptorV1,
+  // Use the same entry point as the replay stub below.
   replayValidationVerdictEvent,
-  validationTransactionCommitmentV1,
 } from "@al-ft/midgard-validation";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -103,20 +98,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   const root = (await ledgerRootOver(ledgerWitnessEntries)).toString("hex");
   const [stepKey, stepValue] = payload.view.transition_trace[0]!;
   const step = Data.from(stepValue, SDK.TransitionStep);
-  const [traceKey] = payload.block.validationTraces![0]!;
-  const descriptor = SDKDa.validationTraceDescriptorDataFromCore(
-    placeholderValidationTraceDescriptorV1(
-      {
-        eventKeyCbor: Buffer.from(traceKey, "hex"),
-        transactionCommitment: validationTransactionCommitmentV1({
-          canonicalTransactionCbor,
-          sourceKind: "forced",
-        }),
-      },
-      "rejected",
-      forcedRejectionReason(commitVerdict.rejection),
-    ),
-  );
   const encoded = await Effect.runPromise(
     encodeForcedInclusionValueV1({
       nativeTxCbor: canonicalTransactionCbor,
@@ -147,9 +128,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
           post_utxos_root: root,
         }).toString("hex"),
       ],
-    ],
-    validationTraces: [
-      [traceKey, Data.to(descriptor, SDK.ValidationTraceDescriptor)],
     ],
   });
   expect(catchup.header.endTime).toBe(2n);

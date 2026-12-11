@@ -7,10 +7,10 @@ import { CML, type Emulator } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import type { RetainedDaPayloadSourceResult } from "../../src/transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "../../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { DaBlobRetainedDaSource } from "../../src/transition-trace/fetch.da-blob-retained-da-source.js";
 
 /** Retained DA answered from the committed block's payload envelope. */
-export class FixtureRetainedDaSource extends DaLibp2pRetainedDaSource {
+export class FixtureRetainedDaSource extends DaBlobRetainedDaSource {
   readonly #payloads: ReadonlyMap<string, Buffer>;
 
   constructor(

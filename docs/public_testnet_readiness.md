@@ -60,7 +60,7 @@ each one:
   too; `mainnet` excludes it.
 - A node or watcher that joins takes the ledger at the confirmed state from a
   node of the deployment, checked against the UTxO root on L1, and replays the
-  blocks above it from retained payloads (retained for 120 days). Only nodes
+  blocks above it from retained DA. The public window is 15 days. Only nodes
   serve that ledger, so a deployment with one node cannot rebuild that node's
   lost database.
 - Inactivity strikes skip an operator's shift but never eject the operator.
@@ -122,7 +122,7 @@ Every contract item merges before the validator freeze.
 | Evict normal transactions that cannot be committed                                      | Done   | Merge `830fd20cb`                                                                                                                                                                                                                                                                                        |
 | Deposit datum decoding in the L1 follower                                               | Done   | `3c6af325f`, merged in `3654a21a5`                                                                                                                                                                                                                                                                       |
 | Withdrawal payability and settlement retries                                            | Done   | Merges `a97f50266`, `3654a21a5`: the prover sizes the payout from the committed bytes (`1c93ed3e8`), and a failing status read backs off (`64bd913cc`)                                                                                                                                                   |
-| DA payloads carry no UTxO set                                                           | Done   | Payload and producers (`bb888bb2a`); fault-proof ledgers by replay (`f49a882cc`); shared node and watcher replay and the watcher's replayed ledger (`5190e0235`); stack replayed-ledger journeys in node CI (`f15f327b6`); 120-day retention on the public profile (`91538258f`)                         |
+| DA payloads carry no UTxO set                                                           | Done   | Payload and producers (`bb888bb2a`); fault-proof ledgers by replay (`f49a882cc`); shared node and watcher replay and the watcher's replayed ledger (`5190e0235`); stack replayed-ledger journeys in node CI (`f15f327b6`); 15-day retention with confirmed ledger bootstrap                            |
 | Unattended-liveness musts                                                               | Done   | Merges `66cb1b6dc`, `aa18a9264`. The final unattended run is a release drill                                                                                                                                                                                                                             |
 | The operator watchdog holds takeovers while the queue is progressing or cannot progress | Done   | `ff9dde981`, merged in `3654a21a5`                                                                                                                                                                                                                                                                       |
 | L1 reads for deployment, operator and user commands                                     | Done   | Deployment commands read their own outputs and the wallet straight from the Cardano node (`3fe2bcc97`); operator commands read the running node's index (`4fe49bfb7`); deposits and withdrawals go through `midgard-user` (`8242971b4`)                                                                  |
@@ -177,8 +177,8 @@ Every contract item merges before the validator freeze.
   `preprod-public` value with its unit, profile line and rationale, checked in
   CI, plus the values set outside the profile. Release tooling must refuse
   placeholder keys and unexplained zero economics.
-  - Settled: the 10-minute event validity range (`faee6e018`); 120-day
-    payload retention (`91538258f`); the public operator and DA bond figures;
+  - Settled: the 10-minute event validity range (`faee6e018`); 15-day
+    DA retention on public Preprod; the public operator and DA bond figures;
     no excluded category; DA slash grace 2 d and pool floor 5 ADA; no dispute
     response window (`67f390618`); a 2,500 ADA rehearsal challenger bond
     (`21b21cb07`).

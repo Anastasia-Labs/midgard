@@ -1,10 +1,4 @@
-import {
-  decodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardNativeTxProofFieldLengths,
-} from "@al-ft/midgard-core/codec";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
 import {
@@ -26,12 +20,8 @@ import {
   FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
   FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
 } from "../src/workflow/release-finality-policy.js";
-import {
-  authenticatedHeaderObservation,
-  buildCanonicalBlockFixture,
-  buildFixtureTransaction,
-  outRefCbor,
-} from "./helpers/canonical-block-evidence-fixture.js";
+import { forcedLengthMismatchFixture } from "./field-preimage-length-evidence.fixture.js";
+import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import { terminalVerifierOf } from "./support/terminal-verifier.js";
 import { createTestWorkflowProcess } from "./support/workflow-process.js";
 
@@ -50,36 +40,7 @@ const releaseFinalityAuthority = {
 };
 
 const fixtureFor = async () => {
-  const transaction = buildFixtureTransaction({
-    spendInputs: [outRefCbor(7, 0n)],
-    fee: 1n,
-  });
-  const lengths = [
-    ...decodeMidgardNativeTxProofFieldLengths(
-      Buffer.from(transaction.source.source.field_preimage_lengths_cbor, "hex"),
-    ),
-  ];
-  lengths[0] = lengths[0]! + 1;
-  const source = {
-    ...transaction.source,
-    source: {
-      ...transaction.source.source,
-      field_preimage_lengths_cbor:
-        encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-    },
-  };
-  const fixture = await buildCanonicalBlockFixture({
-    transactions: [
-      {
-        ...transaction,
-        source,
-        sourceValueBytes: Buffer.from(
-          Data.to(source, SDK.L2TransactionSource),
-          "hex",
-        ),
-      },
-    ],
-  });
+  const fixture = await forcedLengthMismatchFixture();
   const material = (routed: WorkflowRawFamilyEvidence) => {
     if (routed.kind !== "field_preimage_length_mismatch")
       throw new Error("wrong raw family");

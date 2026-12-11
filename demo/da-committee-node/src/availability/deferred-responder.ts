@@ -17,13 +17,15 @@ type BuiltResponder = Readonly<{
  * stays up throughout; `/readyz` names the follower's reasons.
  */
 export const deferredAvailabilityResponder = (
-  source: Pick<CommitteeL1Source, "readiness">,
+  source: Pick<CommitteeL1Source, "readiness" | "seedWallets">,
   build: () => Promise<BuiltResponder>,
 ): BuiltResponder => {
   let built: BuiltResponder | undefined;
   let building: Promise<BuiltResponder> | undefined;
   let closed = false;
   const drain = async (): Promise<AvailabilityResponderReport> => {
+    // A rollback can make a fresh collateral wallet seed necessary again.
+    await source.seedWallets();
     if (built === undefined) {
       const held = source.readiness();
       if (held.length > 0)

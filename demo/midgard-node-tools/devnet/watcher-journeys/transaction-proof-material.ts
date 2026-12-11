@@ -24,7 +24,6 @@ import {
   observersForbiddenRawBlockEvidenceFromVerifiedPayload,
   prepareObserversForbiddenAcceptedArtifact,
 } from "@al-ft/midgard-fault-proofs/observers-forbidden-on-untagged-network";
-import { prepareDaHashPreimageFromRetainedDa } from "@al-ft/midgard-fault-proofs/prepare-da-hash-preimage";
 import { prepareInvalidRangeFromTransactions } from "@al-ft/midgard-fault-proofs/prepare-invalid-range";
 import { prepareInvalidSignatureFromTransactions } from "@al-ft/midgard-fault-proofs/prepare-invalid-signature";
 import { prepareMinFeeFromTransactions } from "@al-ft/midgard-fault-proofs/prepare-min-fee";
@@ -59,12 +58,12 @@ export const prepareJourneyTransactionProof = async (input: {
   category:
     | JourneyTransactionCategory
     | JourneyForcedTransactionCategory
-    | JourneyTransactionSourceCategory;
+    | Exclude<JourneyTransactionSourceCategory, "daHashPreimage">;
   block: {
     header: SDKCore.Header;
     headerHash: string;
     payloadEnvelopeCbor: Uint8Array;
-    payload: SDKDa.DaPayload;
+    view: SDKDa.DaBlockView;
   };
   verified: Verification;
   predecessor: {
@@ -83,11 +82,6 @@ export const prepareJourneyTransactionProof = async (input: {
       grade: "security" as const,
     },
   };
-  if (category === "daHashPreimage")
-    return prepareDaHashPreimageFromRetainedDa({
-      observation: raw.observation,
-      sources: verified.sources,
-    });
   if (category === "observersForbiddenOnUntaggedNetwork")
     return prepareObserversForbiddenAcceptedArtifact(
       await observersForbiddenRawBlockEvidenceFromVerifiedPayload(raw),
@@ -100,7 +94,7 @@ export const prepareJourneyTransactionProof = async (input: {
     category === "canonicalDecodability" ||
     category === "committedFieldShape"
   ) {
-    const entry = block.payload.block_body.transaction_preimages[0];
+    const entry = block.view.transaction_preimages[0];
     if (entry === undefined) throw new Error("Source proof preimage missing");
     const tx = decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
       Buffer.from(entry[1], "hex"),

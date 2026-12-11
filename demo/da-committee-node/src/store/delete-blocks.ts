@@ -1,18 +1,18 @@
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
-import type { SqlTx } from "@al-ft/midgard-l1-follower";
+import type { SqlRow } from "@al-ft/midgard-l1-follower";
 
 // The blobs of the blocks being deleted that no row of another block names.
 const UNSHARED_BLOBS = `SELECT DISTINCT l.blob_id
   FROM committee_block_blobs l
- WHERE l.header_hash = ANY(?::bytea[])
+ WHERE l.header_hash = ANY($1::bytea[])
    AND NOT EXISTS (
      SELECT 1 FROM committee_block_blobs o
-      WHERE o.blob_id = l.blob_id AND o.header_hash <> ALL(?::bytea[])
+      WHERE o.blob_id = l.blob_id AND o.header_hash <> ALL($1::bytea[])
    )`;
 
 // The blob list goes with its block (`ON DELETE CASCADE`).
 const DELETE_BLOCKS =
-  "DELETE FROM committee_blocks WHERE header_hash = ANY(?::bytea[]) RETURNING 1 AS one";
+  "DELETE FROM committee_blocks WHERE header_hash = ANY($1::bytea[]) RETURNING 1 AS one";
 
 const bytes = (value: unknown): Buffer => {
   if (!(value instanceof Uint8Array))
@@ -21,30 +21,28 @@ const bytes = (value: unknown): Buffer => {
 };
 
 /**
- * Deletes held blocks in `tx`: first the files of their blobs that no other
- * block's row names and `isNamed` does not name, then their rows and blob
+ * Deletes held blocks under `LOCK_BLOCK_WRITES`: first any files named by
+ * neither another row nor `isNamed`, then the rows and the blob
  * lists. `isNamed` answers for the blocks being collected and the backfill
  * in progress; a block stays named there until its hold has returned. The
- * other rows are read first, then `isNamed` is asked and the files unlinked
- * in one synchronous step, so a block that starts naming a blob meanwhile is
- * seen: by the read once its hold has committed, by `isNamed` before. The
- * read must see the rows other connections have committed by then, and the
- * deletes `tx` has made already, so `tx` runs at READ COMMITTED. A stop
+ * caller takes the block write lock before it reads references at READ
+ * COMMITTED, so no other hold can commit and drop its in-memory names
+ * between the read and the synchronous check and unlink below. A stop
  * after the files go leaves the rows, and deleting again finishes the job.
  * Returns how many blocks it deleted.
  */
 export const deleteHeldBlocksIn = async (
-  tx: SqlTx,
+  query: (sql: string, params: [Buffer[]]) => Promise<SqlRow[]>,
   blobs: DaBlobStore,
   headerHashes: readonly Buffer[],
   isNamed: (blobId: Buffer) => boolean,
 ): Promise<number> => {
   if (headerHashes.length === 0) return 0;
   const hashes = [...headerHashes];
-  const unshared = await tx.query(UNSHARED_BLOBS, [hashes, hashes]);
+  const unshared = await query(UNSHARED_BLOBS, [hashes]);
   for (const row of unshared) {
     const blobId = bytes(row.blob_id);
     if (!isNamed(blobId)) blobs.removeSync(blobId);
   }
-  return (await tx.query(DELETE_BLOCKS, [hashes])).length;
+  return (await query(DELETE_BLOCKS, [hashes])).length;
 };

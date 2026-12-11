@@ -83,20 +83,11 @@ export const libp2pManifest = (
     announce_multiaddrs: [
       `/dns4/public-da.example/tcp/4002/p2p/${LIBP2P_PEER_ID_PUBLIC}`,
     ],
-    protocols: [
-      "capabilities",
-      "payload-by-header",
-      "payload-chunk",
-      "metadata-by-header",
-      "proof-bundle-by-header",
-      "trace-step-by-index",
-      "event-to-step-by-event",
-    ],
+    protocols: ["manifest-by-header", "blob-by-id"],
     limits: {
       max_streams_per_peer: 4,
       max_inflight_requests: 32,
       max_inflight_requests_per_peer: 2,
-      max_inflight_proof_requests: 1,
       request_timeout_ms: LIBP2P_DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
   },
@@ -142,4 +133,6 @@ export const libp2pConfigEnv = (
   MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: deploymentInfoPath,
   DA_LIBP2P_PRIVATE_KEY_SOURCE: LIBP2P_PRIVATE_KEY_SOURCE,
   DA_COMMITTEE_DATABASE_URL: "postgresql://unused.invalid/committee",
+  DA_BLOB_STORE_PATH: "/unused.invalid/blobs",
+  MPF_NATIVE_OWNER_BINARY_SHA256: "00".repeat(32),
 });

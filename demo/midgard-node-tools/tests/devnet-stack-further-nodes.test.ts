@@ -147,6 +147,7 @@ describe("a further node's environment", () => {
       "DA_LIBP2P_PRIVATE_KEY_SOURCE",
       "POSTGRES_DB",
       "LEDGER_MPF_DB_PATH",
+      "DA_BLOB_STORE_PATH",
       "PORT",
       "MIDGARD_NODE_URL",
       "PROM_METRICS_PORT",

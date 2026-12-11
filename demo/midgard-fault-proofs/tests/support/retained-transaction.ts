@@ -6,25 +6,19 @@ import {
   encodeMidgardSpendInputItem,
   submittedForcedTransactionFromNative,
 } from "@al-ft/midgard-core";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { replayValidationMachineEvent } from "@al-ft/midgard-validation/tests/validation-machine-event-replay.trace";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  buildRetainedValidationBlockFixture,
-  placeholderValidationTraceEntries,
-} from "./retained-reason-classifier.build-retained-validation-block-fixture.js";
+import { buildRetainedValidationBlockFixture } from "./retained-reason-classifier.build-retained-validation-block-fixture.js";
 
 /**
  * Commit an operator's transaction verdict against caller-supplied ledger
  * state. The real validation pipeline replays the event, so callers can read
  * its honest verdict (including its refusal when the operator's accepted
- * verdict is deliberately wrong) next to the committed placeholder descriptor.
+ * verdict is deliberately wrong) next to the operator verdict.
  */
 export const retainedTransactionFixture = async (input: {
   canonicalTransactionCbor: Buffer;
@@ -126,23 +120,13 @@ export const retainedTransactionFixture = async (input: {
     operatorVkey: input.operatorVkey,
     minFeeA: input.minFeeA ?? prior.minFeeA,
     minFeeB: input.minFeeB ?? prior.minFeeB,
-    ...placeholderValidationTraceEntries({
-      eventKey,
-      canonicalTransactionCbor,
-      sourceKind: input.source === undefined ? "normal" : "forced",
-      claim,
-    }),
     postLedgerEntries: [...postLedger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output,
     })),
   });
-  const envelope = await unwrapDaPayload(block.payloadEnvelopeCbor, {
-    maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-  });
   return {
     ...block,
-    payload: SDKDa.decodeDaPayload(Buffer.from(envelope.innerBytes)),
     replay,
     postLedgerEntries: [...postLedger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),

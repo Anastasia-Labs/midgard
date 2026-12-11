@@ -17,7 +17,6 @@ import {
   type RejectionReason,
   ROOT_DOMAINS,
   TransitionStepSchema,
-  ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
 import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import {
@@ -124,23 +123,6 @@ export const buildWidthForcedFixture = async ({
       valueSchema: EventToStepValueSchema,
     }),
   ];
-  const validationEntries = [
-    transitionTraceDaEntry({
-      key: eventKey,
-      keySchema: EventKeySchema,
-      value: {
-        schema_version: 1n,
-        machine_version: 1n,
-        trace_root: h32("c1"),
-        step_count: 1n,
-        initial_state_hash: h32("c2"),
-        terminal_state_hash: h32("c3"),
-        verdict: "Rejected",
-        rejection_code_hash: h32("c4"),
-      },
-      valueSchema: ValidationTraceDescriptorSchema,
-    }),
-  ];
   const counted = async (
     domain: Parameters<typeof buildCountedRoot>[0],
     entries: readonly (readonly [string, string])[],
@@ -174,7 +156,7 @@ export const buildWidthForcedFixture = async ({
     transitionTraceRoot: transitionRoot.root,
     eventToStepRoot: eventRoot.root,
     ...counts,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
   };
@@ -188,7 +170,6 @@ export const buildWidthForcedFixture = async ({
     })),
     transitionTrace: transitionEntries,
     eventToStep: eventEntries,
-    validationTraces: validationEntries,
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {

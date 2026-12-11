@@ -12,11 +12,11 @@ import {
   encodeMidgardNativeTxWitnessSetCompact,
   midgardNativeTxProofFieldPreimageLengths,
 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -49,7 +49,7 @@ export const buildJourneyTransactionSourceFault = async (
 ) => {
   const { category, ...controlInput } = input;
   const control = await buildJourneyTransactionControl(controlInput);
-  const first = control.payload.block_body.transaction_preimages[0];
+  const first = control.view.transaction_preimages[0];
   if (first === undefined)
     throw new Error("Source fixture needs its retained valid transaction");
   const original = decodeMidgardNativeTxFullFromCanonicalCbor(
@@ -95,6 +95,8 @@ export const buildJourneyTransactionSourceFault = async (
   };
   const compact = deriveMidgardNativeTxCompact(body, witnessSet, validity);
   const source: SDK.L2TransactionSource = {
+    // This mismatch only exists in the L1 root. An honest committee must
+    // refuse to attest because a normal DA entry supplies only the tx.
     tx_id: category === "daHashPreimage" ? "e5".repeat(32) : txId,
     source: {
       compact_cbor: encodeMidgardNativeTxCompact(compact).toString("hex"),
@@ -134,13 +136,10 @@ export const buildJourneyTransactionSourceFault = async (
   ]);
   const eventKey: SDK.EventKey = { L2TransactionEventKey: { tx_id: txId } };
   const eventKeyHex = Data.to(eventKey, SDK.EventKey);
-  const eventToStep = control.payload.block_body.event_to_step.map(
+  const eventToStep = control.view.event_to_step.map(
     ([, value]): SDKDa.DaPayloadEntry => [eventKeyHex, value],
   );
-  const validationTraces = control.payload.block_body.validation_traces.map(
-    ([, value]): SDKDa.DaPayloadEntry => [eventKeyHex, value],
-  );
-  const transitions = control.payload.block_body.transition_trace.map(
+  const transitions = control.view.transition_trace.map(
     ([key, value]): SDKDa.DaPayloadEntry => [
       key,
       Data.to(
@@ -171,27 +170,17 @@ export const buildJourneyTransactionSourceFault = async (
     ).root,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...control.payload,
-    block_body: {
-      ...control.payload.block_body,
-      header,
-      header_hash: headerHash,
-      transactions: [[txId, sourceBytes.toString("hex")]],
-      event_to_step: eventToStep,
-      validation_traces: validationTraces,
-      validation_trace_witnesses: [],
-      transition_trace: transitions,
-      transaction_preimages: [[txId, canonicalCbor.toString("hex")]],
-    },
-  };
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    header,
+    transactions: [{ id: txId, tx: canonicalCbor.toString("hex") }],
+    eventToStep,
+    transitionTrace: transitions,
+  });
   return {
     header,
     headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     control,
   };
 };

@@ -86,7 +86,10 @@ import {
   hexOf,
   logCommitMpfPhaseTiming,
 } from "./process.log-commit-mpf-phase-timing.js";
-import { type ProcessMpfsConfig } from "./process-config.js";
+import {
+  COMMIT_STREAM_BATCH,
+  type ProcessMpfsConfig,
+} from "./process-config.js";
 import {
   type CorpusHexEntry,
   type CorpusLedgerOp,
@@ -614,6 +617,7 @@ export const processMpfs = (
         ]),
       });
     let commitStageRejectionsSettled = false;
+    let offered = 0;
     const decodedByTxHash = new Map(
       decodedMempoolTxs.map((decoded) => [
         decoded.txHash.toString("hex"),
@@ -651,6 +655,21 @@ export const processMpfs = (
         blockSlot,
         normalState,
       });
+      // The certified prefix is final before the remaining candidates
+      // enter Phase A/B. Stream it while the uncached tail is validated.
+      if (config.stream !== undefined) {
+        while (offered < fastAccepted.length) {
+          const end = Math.min(
+            fastAccepted.length,
+            offered + COMMIT_STREAM_BATCH,
+          );
+          config.stream.selected(
+            processedMempoolTxs.slice(offered, end),
+            false,
+          );
+          offered = end;
+        }
+      }
       for (const { cert, decoded } of fastAccepted) {
         for (const outRefHex of cert.spentOutRefHexes) {
           fastAcceptedSpentOutRefHexes.add(outRefHex);
@@ -844,6 +863,10 @@ export const processMpfs = (
           }
         }
         processedMempoolTxs.push(decoded.entry);
+        if (processedMempoolTxs.length - offered === COMMIT_STREAM_BATCH) {
+          config.stream?.selected(processedMempoolTxs.slice(offered), false);
+          offered = processedMempoolTxs.length;
+        }
         mempoolTxHashes.push(decoded.txHash);
         sizeOfProcessedTxs += decoded.txCbor.length;
         transactionSourceOps.push({
@@ -888,6 +911,8 @@ export const processMpfs = (
         );
       }
     }
+
+    config.stream?.selected(processedMempoolTxs.slice(offered), true);
 
     if (depositLedgerEntries.length > 0) {
       yield* Effect.logInfo(
@@ -959,6 +984,7 @@ export const processMpfs = (
     ).pipe(Effect.fork);
     const transitionTraceStartedAtMs = Date.now();
     const transitionTraceBuild = yield* buildNativeTransitionTraceResult({
+      stream: config.stream,
       nativeMpf,
       sourceEvents,
       withdrawalCount: includedWithdrawalEntries.length,

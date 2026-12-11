@@ -7,19 +7,7 @@ import {
   resolveNodeP2pIdentityFromEnv,
   resolveNodeP2pKeySourceFromEnv,
 } from "./libp2p-node-transport.js";
-import { createDaLibp2pProducerTransport } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
-import {
-  type DaProducerPublicationManifest,
-  type DaProducerTransport,
-} from "./libp2p-producer.parse-committee-peers.js";
-import { publicationTransportKey } from "./libp2p-producer.publish-da-payload-insert.js";
-
-let cachedPublicationTransport:
-  | Promise<{
-      readonly key: string;
-      readonly transport: DaProducerTransport;
-    }>
-  | undefined;
+import type { DaProducerTransport } from "./libp2p-producer.parse-committee-peers.js";
 
 let cachedNodeDialTransport:
   | Promise<{
@@ -27,32 +15,6 @@ let cachedNodeDialTransport:
       readonly transport: DaProducerTransport;
     }>
   | undefined;
-
-export const getPublicationTransport = async (
-  manifest: DaProducerPublicationManifest,
-): Promise<DaProducerTransport> => {
-  const key = publicationTransportKey(manifest);
-  const existing = cachedPublicationTransport;
-  if (existing !== undefined) {
-    const resolved = await existing;
-    if (resolved.key === key) {
-      return resolved.transport;
-    }
-    await resolved.transport.close?.();
-  }
-  const created = createDaLibp2pProducerTransport(manifest, {
-    mode: "dial-only",
-  }).then((transport) => ({ key, transport }));
-  cachedPublicationTransport = created;
-  try {
-    return (await created).transport;
-  } catch (error) {
-    if (cachedPublicationTransport === created) {
-      cachedPublicationTransport = undefined;
-    }
-    throw error;
-  }
-};
 
 /**
  * Dial-only libp2p transport for DA-agnostic node requests (such as
@@ -103,16 +65,8 @@ export const getNodeDialTransport = async (
 };
 
 export const closeDaLibp2pPublicationTransport = async (): Promise<void> => {
-  const cached = cachedPublicationTransport;
-  const cachedDial = cachedNodeDialTransport;
-  cachedPublicationTransport = undefined;
+  const cached = cachedNodeDialTransport;
   cachedNodeDialTransport = undefined;
-  const [resolved, resolvedDial] = await Promise.all([
-    cached?.catch(() => undefined),
-    cachedDial?.catch(() => undefined),
-  ]);
-  await Promise.all([
-    resolved?.transport.close?.(),
-    resolvedDial?.transport.close?.(),
-  ]);
+  const transport = await cached?.catch(() => undefined);
+  await transport?.transport.close?.();
 };

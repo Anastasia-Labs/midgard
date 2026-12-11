@@ -1,9 +1,8 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import { encodeDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { userNamespaceV0 } from "@al-ft/midgard-da";
 import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
-import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -40,16 +39,11 @@ const makeRealDaPayloadEnvelope = async () => {
     protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerBytes = encodeDaBlock({ header });
-  const envelope = await wrapDaPayload(innerBytes, {
-    mode: "zstd",
-    zstdLevel: 3,
-  });
-  return { headerHash, innerBytes, envelope };
+  return { headerHash, envelope: await encodeDaBlockBytes([]) };
 };
 
 describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
-  it("resolves CelestiaDaBackend from a celestia-v1 manifest + env, verifies real DaPayloadV1 envelopes, and round-trips via MockCelestiaServer", async () => {
+  it("resolves CelestiaDaBackend from a celestia-v1 manifest + env, verifies DA block bytes, and round-trips via MockCelestiaServer", async () => {
     const server = new MockCelestiaServer();
     await server.start();
     try {
@@ -123,14 +117,13 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
       expect(preflight.ok).toBe(true);
       expect(preflight.scheme).toBe("celestia-v1");
 
-      const { headerHash, innerBytes, envelope } =
-        await makeRealDaPayloadEnvelope();
+      const { headerHash, envelope } = await makeRealDaPayloadEnvelope();
 
-      // Embedded header verification is ON by default: mismatched headerHash fails before touching Celestia.
+      // Reject a truncated blob before touching Celestia.
       await expect(
         resolved.publish({
-          headerHash: "ff".repeat(28),
-          payloadEnvelopeCbor: envelope,
+          headerHash,
+          payloadEnvelopeCbor: envelope.subarray(1),
         }),
       ).rejects.toMatchObject({ code: "envelope_invalid" });
 
@@ -164,7 +157,6 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
         daCommitment: proof.daCommitment,
       });
       expect(fetched.payloadEnvelopeCbor.equals(envelope)).toBe(true);
-      expect(fetched.payloadInnerCbor.equals(innerBytes)).toBe(true);
       expect(fetched.daCommitment.equals(proof.daCommitment)).toBe(true);
     } finally {
       await server.close();

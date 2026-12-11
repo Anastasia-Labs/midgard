@@ -1,22 +1,9 @@
 /**
- * Canonical evidence-source API — transport and block-evidence layer.
- *
- * Builders consume verified `DaPayloadV1`/proof bundles and authenticated L1
- * observations, not operator-private REST/DB/files.
- *
- * Every function here produces evidence from exactly two security inputs:
- *
- * 1. an authenticated L1 observation of the committed state-queue header
- *    (`authenticated_cardano_l1`), and
- * 2. a `DaPayloadEnvelopeV1` retrieved over the public retained-DA protocol
- *    (`public_or_permissionless_da`),
- *
- * which are cross-checked by `reconstructDaPayload`: it re-derives every
- * counted root and count from the payload and requires them to equal the
- * L1-committed header. Operator REST/DB/file inputs are not reachable from this
- * module.
+ * Builders consume an authenticated L1 state-queue header and the exact blobs
+ * retrieved from public DA. Reconstruction checks the counted roots against
+ * that header. The transition-trace classifier can then prove a separate
+ * header count wrong even when every root opens.
  */
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import { type Header } from "@al-ft/midgard-sdk/core";
 import {
   admitAuthenticatedStateQueueHeaderObservation,
@@ -32,7 +19,7 @@ import {
 
 import type { NodeTransactionPayload } from "../prepare-double-spend.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
 import { reconstructDaPayload } from "../transition-trace/reconstruct.reconstruct-da-payload.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 
@@ -40,10 +27,8 @@ export const CANONICAL_BLOCK_EVIDENCE_SCHEMA_VERSION =
   "midgard-canonical-block-evidence-v1" as const;
 
 /**
- * One transaction of a canonically verified block: the exact canonical native
- * CBOR carried by the payload's `transaction_preimages`, already authenticated
- * by `reconstructDaPayload` against the payload's `transactions` entry and
- * therefore against the L1-committed `transactions_root`.
+ * A normal DA entry supplies the full native transaction. Reconstruction
+ * derives its source leaf and authenticates the resulting counted tree.
  */
 export type CanonicalBlockTransaction = NodeTransactionPayload & {
   /** Canonical Data(L2TransactionSourceV1) bytes committed by the header. */
@@ -62,9 +47,8 @@ export type CanonicalBlockEvidence = {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly headerHash: string;
   readonly header: Header;
-  /** SHA-256 of the exact public `DaPayloadEnvelopeV1` bytes. */
+  /** Both digests name the exact concatenated blobs, including compression. */
   readonly payloadEnvelopeSha256: string;
-  /** SHA-256 of the unwrapped canonical `DaPayloadV1` bytes. */
   readonly payloadSha256: string;
   readonly reconstruction: TransitionTraceReconstruction;
   readonly transactions: readonly CanonicalBlockTransaction[];
@@ -96,7 +80,7 @@ export const authenticateTransactionsInclusionRoots = async ({
 /**
  * Builds canonical block evidence from bytes the caller already holds: an
  * authenticated L1 header observation plus the exact public
- * `DaPayloadEnvelopeV1` bytes (for example from the watcher's hash-addressed
+ * block bytes (for example from the watcher's hash-addressed
  * canonical store). No transport is involved, so this is the reusable core for
  * both the retained-DA client and offline deterministic replay.
  */
@@ -155,9 +139,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
     observation: admittedObservation,
     headerHash: admittedObservation.headerHash,
     header: admittedObservation.header,
-    payloadEnvelopeSha256: computeDaSha256Hash(
-      Buffer.from(payloadEnvelopeCbor),
-    ).toString("hex"),
+    payloadEnvelopeSha256: reconstruction.payloadSha256,
     payloadSha256: reconstruction.payloadSha256,
     reconstruction,
     transactions,
@@ -167,7 +149,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
 
 export type FetchCanonicalBlockEvidenceOptions = {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
-  /** Public retained-DA sources, e.g. `DaLibp2pRetainedDaSource`. */
+  /** Public retained-DA sources, e.g. `DaBlobRetainedDaSource`. */
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly retries?: number;
   readonly minimumConfirmationDepth?: number;

@@ -8,7 +8,7 @@ import { credentialToAddress, type UTxO } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import { proofMaterialsAddress } from "../../src/funding/proof-materials-address.js";
-import { DaLibp2pRetainedDaSource } from "../../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { DaBlobRetainedDaSource } from "../../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import * as deployment from "../../src/workflow/deployment-manifest-binding.js";
 import { FAMILY_APPLICATION_REGISTRY } from "../../src/workflow/family-application-registry.family-application-registry.js";
 import { familyStepContractNames } from "../../src/workflow/family-definition.family-definition.js";
@@ -274,7 +274,7 @@ export const prepareRegisteredFamilyReconciliation = (
           published[contractName] ?? reference,
         // Reconciliation reads no retained DA.
         retainedDaSources: [
-          new DaLibp2pRetainedDaSource({
+          new DaBlobRetainedDaSource({
             deploymentFingerprint: hubOraclePolicyId,
             peers: [{ peerId: "12D3KooWreconciliationOnly" }],
             transport: {

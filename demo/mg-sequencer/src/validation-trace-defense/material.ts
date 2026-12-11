@@ -39,8 +39,8 @@ import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
+import { readRetainedBlock } from "../da/retained-block.js";
 import { inFollowerSnapshot } from "../database/follower-schema.js";
-import { DaPayloadsDB } from "../database/index.js";
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import { readStateQueueNodeDatumIn } from "../l1-state-queue/landed.js";
 import { ledgerAt } from "../landed-blocks/parent-ledger.js";
@@ -218,7 +218,7 @@ export const validationTraceDefenseOutcome = (
 ) =>
   Effect.gen(function* () {
     const { target, caseDatum } = input;
-    const stored = yield* DaPayloadsDB.retrieveByHeaderHash(
+    const stored = yield* readRetainedBlock(
       Buffer.from(target.headerHash, "hex"),
     );
     if (Option.isNone(stored))
@@ -249,7 +249,7 @@ export const validationTraceDefenseOutcome = (
       );
     const outcome = yield* buildInWorker(
       {
-        payloadEnvelopeCbor: stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
+        payloadEnvelopeCbor: stored.value,
         point: input.point,
         headerHash: target.headerHash,
         header: header.right,

@@ -15,7 +15,6 @@ import {
   forcedTransactionsTableName,
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
-  preparedDaPayloadsTableName,
   type Row,
   tableName,
   transitionTraceTableName,
@@ -34,6 +33,7 @@ import {
   LIVE_JOURNAL_REFUSAL,
 } from "./pendingBlockFinalizations.derived-status.js";
 import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lease.js";
+import { withdrawalMemberToAssignment } from "./pendingBlockFinalizations.housekeeping.js";
 import {
   insertPendingDepositMembers,
   insertPendingStandardMembers,
@@ -51,7 +51,6 @@ import {
   parsePendingBlockFinalization,
   txMemberEntry,
 } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
-import { withdrawalMemberToAssignment } from "./pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
 import {
   deadHeader,
   notAppliedOrFolded,
@@ -384,13 +383,6 @@ export const preparePendingSubmission = (
           validationTracesTableName,
           validationTraceMembers,
         );
-        if (input.daPayloadCbor !== undefined)
-          yield* sql`INSERT INTO ${sql(preparedDaPayloadsTableName)} ${sql.insert(
-            {
-              [Columns.HEADER_HASH]: input.headerHash,
-              payload_cbor: input.daPayloadCbor,
-            },
-          )}`;
         return { kind: "prepared" as const };
       }),
     );

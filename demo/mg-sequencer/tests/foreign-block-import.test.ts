@@ -105,10 +105,6 @@ describe("complete foreign block import", () => {
           }).toString("hex"),
         ],
       ],
-      validationTraces: [
-        ...first.block.validationTraces!,
-        ...second.block.validationTraces!,
-      ],
     });
     const result = await verdict(merged);
     expect(result._tag).toBe("Right");

@@ -10,6 +10,7 @@
  * Every field but the seal port (transferred) is plain data a structured
  * clone copies; transaction bytes are copied, so the sender keeps its own.
  */
+import type { DaEntry } from "@al-ft/midgard-core/da-blob";
 import type { DaError } from "@al-ft/midgard-da";
 import type {
   DaBlobClientBlock,
@@ -19,14 +20,8 @@ import type {
 } from "@al-ft/midgard-da/blob-client";
 import type { MessagePort } from "worker_threads";
 
-/** The main thread to the DA thread. `accept` and `mark` are applied in the
- * order they arrive; neither is answered. */
+/** The main thread to the DA thread. */
 export type DaThreadRequest =
-  | {
-      readonly type: "accept";
-      readonly transactions: readonly DaBlobClientTransaction[];
-    }
-  | { readonly type: "mark" }
   /** One end of a channel a commit worker seals a round's block over. */
   | { readonly type: "seal-port"; readonly port: MessagePort }
   | { readonly type: "health"; readonly requestId: number }
@@ -46,6 +41,16 @@ export type DaThreadEnvelope =
 
 /** A commit worker to the DA thread, on a seal port. */
 export type DaSealRequest =
+  | {
+      readonly type: "selected";
+      readonly transactions: readonly DaBlobClientTransaction[];
+      readonly final: boolean;
+    }
+  | {
+      readonly type: "trace";
+      readonly entries: readonly DaEntry[];
+      readonly final: boolean;
+    }
   | {
       readonly type: "seal";
       readonly requestId: number;
@@ -69,3 +74,18 @@ export type DaSealReply =
       readonly requestId: number;
       readonly failure: DaSealFailure;
     };
+
+/** A foreign import shares the producer's authenticated committee connections. */
+export type DaFetchRequest = Readonly<{
+  type: "fetch";
+  headerHash: string;
+  daCommitment: string;
+  availabilityChallenge:
+    | import("@al-ft/midgard-sdk/core").DaAvailabilityChallengeStatus
+    | null;
+  authority: import("@al-ft/midgard-sdk/da").DaPayloadAvailabilityAuthority;
+}>;
+export type DaFetchReply =
+  | { readonly type: "fetched"; readonly bytes: Uint8Array }
+  | { readonly type: "fetch_failed"; readonly message: string };
+export type DaFetchBlock = (request: DaFetchRequest) => Promise<Buffer>;

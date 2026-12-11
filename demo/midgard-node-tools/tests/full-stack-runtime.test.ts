@@ -115,33 +115,6 @@ describe("runtime services step", () => {
       "runtime-start",
     );
   }, 30_000);
-  it("stops at once on a committee whose submitter wallet is short, naming what is missing", async () => {
-    const { processes, services, state } = await stack();
-    const short = { ...committeeReady(0), ready: false };
-    state.committee = {
-      status: 503,
-      body: {
-        ...short,
-        reasons: ["L1 submitter preflight failed"],
-        peer: {
-          ...short.peer,
-          l1SubmitterPreflight: {
-            status: "failed",
-            detail: {
-              address: "addr_test1short",
-              missingPlainLovelace: "5000000",
-            },
-          },
-        },
-      },
-    };
-    await expect(services.execute(undefined)).rejects.toThrow(
-      /da-committee-0 cannot become ready by waiting: its L1 submitter wallet check failed: .*addr_test1short.*"missingPlainLovelace":"5000000"/u,
-    );
-    expect(processes.calls.map((call) => call.id)).not.toContain(
-      "runtime-start",
-    );
-  }, 30_000);
   it("dials the producer's live listener whenever its container is up, even before it is ready", async () => {
     const { processes, services } = await stack();
     processes.responses["producer-container-state"] = {
@@ -183,7 +156,7 @@ describe("runtime services step", () => {
     expect(sql).toContain("REVOKE ALL ON TABLES FROM midgard_da_reader;");
     expect(
       sql.match(/GRANT SELECT ON ([^;]+) TO midgard_da_reader;/u)?.[1],
-    ).toBe("committee_da_payloads, committee_state_queue_headers");
+    ).toBe("committee_blocks, committee_block_blobs");
   });
   it("binds the producer port only before its container first starts", async () => {
     const { processes, services } = await stack();
@@ -200,6 +173,7 @@ describe("runtime services step", () => {
       await readFile(join(directory, "run/services/node.env")),
     );
     expect(nodeEnv.MPF_NATIVE_OWNER_BINARY_SHA256).toBe("c".repeat(64));
+    expect(nodeEnv.DA_BLOB_STORE_PATH).toBe("/app/db/da-blobs");
     expect(nodeEnv.DA_LIBP2P_PRIVATE_KEY_SOURCE).toBe(
       processes.env.STACK_DA_PRODUCER_TRANSPORT,
     );

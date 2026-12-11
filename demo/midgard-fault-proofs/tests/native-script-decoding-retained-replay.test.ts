@@ -19,7 +19,6 @@ import { reconstructDaPayload } from "../src/transition-trace/reconstruct.recons
 import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { reencodeFixturePayload } from "./helpers/canonical-block-evidence-fixture.js";
 import {
   block,
   NATIVE,
@@ -28,7 +27,6 @@ import {
   type Step,
 } from "./helpers/event-ledger-committed-steps.js";
 import { referenceLedgerBefore } from "./helpers/event-ledger-reference.js";
-import { fixturePayload } from "./support/fixture-header.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 import { ledgerEntriesAfter } from "./support/predecessor-ledger.js";
@@ -140,17 +138,13 @@ it("reconstructs a block whose native script_ref does not decode, from the outpu
     direction: 0,
     item: Buffer.from("8200428109", "hex"),
   });
-  const payload = await fixturePayload(
-    fixture.predecessor.reconstruction.payloadEnvelopeCbor,
-  );
-  expect(payload.block_body.validation_trace_witnesses).toEqual([]);
   const reconstruction = await reconstructDaPayload({
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: fixture.predecessor.reconstruction.payloadEnvelopeCbor,
     committedHeader: fixture.predecessor.header,
     expectedHeaderHash: fixture.predecessor.headerHash,
   });
   expect(reconstruction.header.utxosRoot).toBe(
-    payload.block_body.header.utxosRoot,
+    fixture.predecessor.header.utxosRoot,
   );
 });
 

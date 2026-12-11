@@ -12,12 +12,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   createCelestiaDaBackendFromEnv,
   userNamespaceV0,
 } from "@al-ft/midgard-da";
-import { blake2b } from "@noble/hashes/blake2.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -26,6 +24,7 @@ import {
   localCelestiaStatus,
   stopLocalCelestia,
 } from "../src/devnet-stack/celestia.js";
+import { testBlockEnvelope } from "./full-stack-celestia.fixtures.js";
 
 const tempDirs: string[] = [];
 const homesToStop: string[] = [];
@@ -50,23 +49,6 @@ const reserveFreePort = (): Promise<number> =>
       server.close((err) => (err ? reject(err) : resolvePort(port)));
     });
   });
-
-const makeTestEnvelope = async () => {
-  const headerCbor = Buffer.from([0x00]);
-  const headerHashBytes = Buffer.from(blake2b(headerCbor, { dkLen: 28 }));
-  const inner = Buffer.concat([
-    Buffer.from([0xd8, 0x79, 0x82, 0x01, 0xd8, 0x79, 0x82, 0x58, 0x1c]),
-    headerHashBytes,
-    headerCbor,
-  ]);
-  return {
-    headerHash: headerHashBytes.toString("hex"),
-    payloadEnvelopeCbor: await wrapDaPayload(inner, {
-      mode: "zstd",
-      zstdLevel: 3,
-    }),
-  };
-};
 
 afterEach(async () => {
   while (homesToStop.length > 0) {
@@ -144,7 +126,8 @@ describe("local Celestia devnet launcher — mock lifecycle, guardrails & CLI", 
       env: backendEnv,
       role: "publish",
     });
-    const { headerHash, payloadEnvelopeCbor } = await makeTestEnvelope();
+    const { headerHash, envelope: payloadEnvelopeCbor } =
+      await testBlockEnvelope();
     const proof = await publisher.publish({ headerHash, payloadEnvelopeCbor });
     expect(proof.daCommitment).toHaveLength(40);
 

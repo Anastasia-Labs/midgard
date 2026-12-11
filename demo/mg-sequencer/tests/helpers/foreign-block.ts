@@ -62,18 +62,13 @@ export const rebind = async (block: DaBlock): Promise<ForeignBlock> => {
 
 /** `foreign` under a header that commits its built validation-trace pair. */
 export const withBuiltValidationTracePair = async (foreign: ForeignBlock) => {
-  const traces = (foreign.block.validationTraces ?? []).map(
-    ([key, value]): SDKDa.DaPayloadEntry => [key, value],
-  );
-  const { validationTracesRoot } = await Effect.runPromise(
-    computeDaPayloadRoots(foreign.view, foreign.header.utxosRoot, traces),
-  );
+  const validationTracesRoot = "aa".repeat(32);
   return rehash({
     ...foreign.block,
     header: {
       ...foreign.header,
       validationTracesRoot,
-      validationTraceCount: BigInt(traces.length),
+      validationTraceCount: 1n,
     },
   });
 };

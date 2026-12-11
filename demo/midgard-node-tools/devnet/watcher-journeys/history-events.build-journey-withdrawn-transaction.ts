@@ -5,12 +5,16 @@ import {
   encodeMidgardTxOutput,
   type MidgardTxOutput,
 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { type CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -350,10 +354,10 @@ export const buildJourneyWithdrawnTransaction = async (
     },
     transactions: [transaction],
   });
-  const mappings: SDKDa.DaPayloadEntry[] = [
-    ...withdrawalBlock.payload.block_body.event_to_step,
-    ...transactions.payload.block_body.event_to_step.map(
-      ([key, value]): SDKDa.DaPayloadEntry => [
+  const mappings: DaBlockEntry[] = [
+    ...withdrawalBlock.view.event_to_step,
+    ...transactions.view.event_to_step.map(
+      ([key, value]): DaBlockEntry => [
         key,
         Data.to(
           { ...Data.from(value, SDK.EventToStepValue), step_index: 1n },
@@ -362,10 +366,10 @@ export const buildJourneyWithdrawnTransaction = async (
       ],
     ),
   ];
-  const transitions: SDKDa.DaPayloadEntry[] = [
-    ...withdrawalBlock.payload.block_body.transition_trace,
-    ...transactions.payload.block_body.transition_trace.map(
-      ([, value]): SDKDa.DaPayloadEntry => [
+  const transitions: DaBlockEntry[] = [
+    ...withdrawalBlock.view.transition_trace,
+    ...transactions.view.transition_trace.map(
+      ([, value]): DaBlockEntry => [
         Data.to(1n),
         Data.to(
           { ...Data.from(value, SDK.TransitionStep), step_index: 1n },
@@ -374,7 +378,7 @@ export const buildJourneyWithdrawnTransaction = async (
       ],
     ),
   ];
-  const root = (domain: SDK.RootDomain, entries: SDKDa.DaPayloadEntry[]) =>
+  const root = (domain: SDK.RootDomain, entries: DaBlockEntry[]) =>
     buildCountedRoot(
       domain,
       entries.map(([key, value]) => ({
@@ -391,7 +395,6 @@ export const buildJourneyWithdrawnTransaction = async (
     totalEventCount: 2n,
     transitionStepCount: 2n,
   };
-  const counts = { ...transactions.payload.block_body.counts, ...eventCounts };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.
   const header: SDK.Header = {
@@ -404,29 +407,24 @@ export const buildJourneyWithdrawnTransaction = async (
     transitionTraceRoot: traceRoot.root,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const sort = (entries: SDKDa.DaPayloadEntry[]) =>
+  const sort = (entries: DaBlockEntry[]) =>
     entries.sort(([left], [right]) => left.localeCompare(right));
-  const payload: SDKDa.DaPayload = {
-    ...transactions.payload,
-    block_body: {
-      ...transactions.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      withdrawals: withdrawalBlock.payload.block_body.withdrawals,
-      event_to_step: sort(mappings),
-      transition_trace: sort(transitions),
-    },
+  const block: DaBlock = {
+    ...transactions.block,
+    header,
+    withdrawals: withdrawalBlock.block.withdrawals,
+    eventToStep: sort(mappings),
+    transitionTrace: sort(transitions),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return checkedJourneyConstruction(
     {
       ...transactions,
       header,
       headerHash,
-      payload,
-      payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-        mode: "identity",
-      }),
+      block,
+      payloadEnvelopeCbor,
+      view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
       actualWithdrawal: input.withdrawal,
       targetEventKey: {
         L2TransactionEventKey: { tx_id: transaction.txId },

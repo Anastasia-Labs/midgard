@@ -1,25 +1,22 @@
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import {
   readSingleDaStreamFrame,
   writeDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
-  BoundedChunkTransferCache,
-  computeDaSha256Hash,
   DA_TRANSPORT_LIMITS,
   daDeploymentFingerprintFromHex,
   daLedgerSnapshotPage,
-  type DaPayloadChunkManifest,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
   decodeDaLedgerSnapshotRequestCbor,
-  decodeDaPayloadByHeaderRequestCbor,
-  decodeDaPayloadChunkRequestCbor,
   encodeDaLedgerSnapshotResponseCbor,
-  encodeDaMetadataByHeaderResponseCbor,
-  encodeDaPayloadByHeaderResponseCbor,
-  encodeDaPayloadChunkResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 import { SOFT_FEED_MAX_MESSAGE_BYTES } from "@al-ft/midgard-core/soft-feed";
+import {
+  serveDaBlobById,
+  serveDaManifestByHeader,
+} from "@al-ft/midgard-da/blob-net";
 import {
   LedgerNodeMissing,
   LedgerNotRetained,
@@ -47,7 +44,6 @@ export type MgNodePeerServerOptions = Readonly<{
   gossipsubTopics?: readonly string[];
   maxPayloadBytes?: number;
   maxInlineResponseBytes?: number;
-  maxChunkBytes?: number;
   requestTimeoutMs?: number;
 }>;
 
@@ -58,28 +54,6 @@ export type MgNodePeerServer = Readonly<{
   libp2p: Libp2p;
   close(): Promise<void>;
 }>;
-
-const containsHash = (hashes: readonly Buffer[], target: Buffer): boolean =>
-  hashes.some((hash) => hash.equals(target));
-
-const chunkManifestFor = (
-  payloadBytes: Buffer,
-  chunkSize: number,
-  payloadHash: Buffer,
-): DaPayloadChunkManifest => {
-  const chunkHashes: Buffer[] = [];
-  for (let offset = 0; offset < payloadBytes.length; offset += chunkSize) {
-    chunkHashes.push(
-      computeDaSha256Hash(payloadBytes.subarray(offset, offset + chunkSize)),
-    );
-  }
-  return {
-    payloadHash,
-    totalBytes: payloadBytes.length,
-    chunkSize,
-    chunkHashes,
-  };
-};
 
 const withTimeout = async <T>(
   promise: Promise<T>,
@@ -117,10 +91,7 @@ export const startMgNodePeerServer = async (
   const maxInlineResponseBytes =
     options.maxInlineResponseBytes ??
     DA_TRANSPORT_LIMITS.maxInlineResponseBytes;
-  const maxChunkBytes =
-    options.maxChunkBytes ?? DA_TRANSPORT_LIMITS.maxChunkBytes;
   const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
-  const chunkCache = new BoundedChunkTransferCache();
 
   const gossipTopics = options.gossipsubTopics ?? [];
   const baseHostConfig = {
@@ -178,200 +149,19 @@ export const startMgNodePeerServer = async (
     });
   };
 
-  register(DaRequestResponseProtocol.payloadByHeader, async (requestCbor) => {
-    const request = decodeDaPayloadByHeaderRequestCbor(requestCbor);
-    const headerHash = request.headerHash;
-    if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
-      return encodeDaPayloadByHeaderResponseCbor({
-        status: "rejected",
-        headerHash,
-        payloadHash: null,
-        payloadBytes: null,
-        chunkManifest: null,
-        reasonCode: "deployment_fingerprint_mismatch",
-      });
-    }
-    const row = options.projection.queryRetainedDaPayload(headerHash);
-    if (row === undefined) {
-      return encodeDaPayloadByHeaderResponseCbor({
-        status: "not_found",
-        headerHash,
-        payloadHash: null,
-        payloadBytes: null,
-        chunkManifest: null,
-        reasonCode: "payload_not_found",
-      });
-    }
-    if (
-      request.acceptedPayloadHashes !== null &&
-      !containsHash(request.acceptedPayloadHashes, row.payloadSha256)
-    ) {
-      return encodeDaPayloadByHeaderResponseCbor({
-        status: "conflict",
-        headerHash,
-        payloadHash: row.payloadSha256,
-        payloadBytes: null,
-        chunkManifest: null,
-        reasonCode: "payload_hash_not_accepted",
-      });
-    }
-    const inlineLimit = Math.min(
-      request.maxInlineBytes,
-      maxInlineResponseBytes,
-    );
-    if (row.payloadCbor.length <= inlineLimit) {
-      return encodeDaPayloadByHeaderResponseCbor({
-        status: "found_inline",
-        headerHash,
-        payloadHash: row.payloadSha256,
-        payloadBytes: row.payloadCbor,
-        chunkManifest: null,
-        reasonCode: null,
-      });
-    }
-    const headerHashHex = headerHash.toString("hex");
-    const payloadHashHex = row.payloadSha256.toString("hex");
-    const cached = chunkCache.get(headerHashHex, payloadHashHex);
-    const expectedChunks = Math.ceil(row.payloadCbor.length / maxChunkBytes);
-    let chunkManifest: DaPayloadChunkManifest;
-    if (cached !== undefined && cached.chunkHashes.length === expectedChunks) {
-      chunkManifest = {
-        payloadHash: row.payloadSha256,
-        totalBytes: row.payloadCbor.length,
-        chunkSize: maxChunkBytes,
-        chunkHashes: cached.chunkHashes,
-      };
-    } else {
-      chunkManifest = chunkManifestFor(
-        row.payloadCbor,
-        maxChunkBytes,
-        row.payloadSha256,
-      );
-      chunkCache.set(
-        headerHashHex,
-        payloadHashHex,
-        row.payloadCbor,
-        chunkManifest.chunkHashes,
-      );
-    }
-    return encodeDaPayloadByHeaderResponseCbor({
-      status: "found_chunked",
-      headerHash,
-      payloadHash: row.payloadSha256,
-      payloadBytes: null,
-      chunkManifest,
-      reasonCode: null,
-    });
-  });
-
-  register(DaRequestResponseProtocol.payloadChunk, async (requestCbor) => {
-    const request = decodeDaPayloadChunkRequestCbor(requestCbor);
-    const { headerHash, payloadHash, chunkIndex } = request;
-    if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
-      return encodeDaPayloadChunkResponseCbor({
-        status: "rejected",
-        headerHash,
-        payloadHash,
-        chunkIndex,
-        chunkBytes: null,
-      });
-    }
-    const headerHashHex = headerHash.toString("hex");
-    const payloadHashHex = payloadHash.toString("hex");
-    let cached = chunkCache.get(headerHashHex, payloadHashHex);
-    if (cached !== undefined) {
-      const liveSha =
-        options.projection.queryRetainedDaPayloadSha256(headerHash);
-      if (liveSha === undefined || !liveSha.equals(payloadHash)) {
-        chunkCache.evictHeader(headerHashHex);
-        cached = undefined;
-      }
-    }
-    let payloadBytes = cached?.payloadBytes;
-    if (payloadBytes === undefined) {
-      const row = options.projection.queryRetainedDaPayload(headerHash);
-      if (row !== undefined && row.payloadSha256.equals(payloadHash)) {
-        chunkCache.set(headerHashHex, payloadHashHex, row.payloadCbor, []);
-        payloadBytes = row.payloadCbor;
-      }
-    }
-    const offset = chunkIndex * maxChunkBytes;
-    if (payloadBytes === undefined || offset >= payloadBytes.length) {
-      return encodeDaPayloadChunkResponseCbor({
-        status: "not_found",
-        headerHash,
-        payloadHash,
-        chunkIndex,
-        chunkBytes: null,
-      });
-    }
-    const chunkBytes = payloadBytes.subarray(
-      offset,
-      Math.min(offset + maxChunkBytes, payloadBytes.length),
-    );
-    return encodeDaPayloadChunkResponseCbor({
-      status: "found",
-      headerHash,
-      payloadHash,
-      chunkIndex,
-      chunkBytes,
-    });
-  });
-
-  const emptyMetadata = (
-    headerHash: Buffer,
-    status: "rejected" | "not_found" | "conflict",
-    payloadHash: Buffer | null = null,
-  ) => ({
-    status,
-    headerHash,
-    payloadHash,
-    payloadSchemaVersion: null,
-    payloadBytes: null,
-    rootSummaryHash: null,
-    proofBundleHash: null,
-    transitionTraceRoot: null,
-    eventToStepRoot: null,
-    retainedUntilSlot: null,
-    localStatus: null,
-  });
-
-  register(DaRequestResponseProtocol.metadataByHeader, async (requestCbor) => {
-    const request = decodeDaPayloadByHeaderRequestCbor(requestCbor);
-    const headerHash = request.headerHash;
-    if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
-      return encodeDaMetadataByHeaderResponseCbor(
-        emptyMetadata(headerHash, "rejected"),
-      );
-    }
-    const meta = options.projection.queryRetainedDaPayloadMeta(headerHash);
-    if (meta === undefined) {
-      return encodeDaMetadataByHeaderResponseCbor(
-        emptyMetadata(headerHash, "not_found"),
-      );
-    }
-    if (
-      request.acceptedPayloadHashes !== null &&
-      !containsHash(request.acceptedPayloadHashes, meta.payloadSha256)
-    ) {
-      return encodeDaMetadataByHeaderResponseCbor(
-        emptyMetadata(headerHash, "conflict", meta.payloadSha256),
-      );
-    }
-    return encodeDaMetadataByHeaderResponseCbor({
-      status: "found",
-      headerHash,
-      payloadHash: meta.payloadSha256,
-      payloadSchemaVersion: 1,
-      payloadBytes: meta.payloadBytes,
-      rootSummaryHash: null,
-      proofBundleHash: null,
-      transitionTraceRoot: null,
-      eventToStepRoot: null,
-      retainedUntilSlot: null,
-      localStatus: "verified",
-    });
-  });
+  await serveDaManifestByHeader(
+    node,
+    deploymentFingerprint,
+    async (headerHash) => {
+      const row = options.projection.queryRetainedManifest(headerHash);
+      return row === undefined
+        ? undefined
+        : encodeDaBlockManifest({ deploymentFingerprint, ...row });
+    },
+  );
+  await serveDaBlobById(node, deploymentFingerprint, async (blobId) =>
+    options.projection.queryRetainedBlob(blobId),
+  );
 
   register(DaRequestResponseProtocol.ledgerSnapshot, async (requestCbor) => {
     const request = decodeDaLedgerSnapshotRequestCbor(requestCbor);

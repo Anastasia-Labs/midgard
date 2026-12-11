@@ -6,7 +6,7 @@ import { StateQueueMutationLeasesDB } from "../database/index.js";
 import {
   PENDING_FINALIZATION_AGE_BOUND_MS,
   retrieveUnreconciledSignedSubmission,
-} from "../database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+} from "../database/pendingBlockFinalizations.housekeeping.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Globals } from "../services/globals.globals.js";
 import { withL1ControlPlane } from "../services/globals.l1-control-plane.js";

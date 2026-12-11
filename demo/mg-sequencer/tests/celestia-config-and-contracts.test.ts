@@ -276,8 +276,6 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
       MIDGARD_DA_SCHEME: "celestia-v1" as const,
       MIDGARD_CELESTIA_NAMESPACE: driftedNamespaceHex,
       MIDGARD_CELESTIA_MAX_BLOB_BYTES: 1_800_000,
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "zstd" as const,
-      MIDGARD_DA_ZSTD_LEVEL: 3,
       L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS:
         existingManifest.referenceScriptDeployAddress,
       HUB_ORACLE_ONE_SHOT_TX_HASH: nonce.txHash,

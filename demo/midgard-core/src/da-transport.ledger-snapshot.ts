@@ -14,21 +14,26 @@
  * The server side reads its pages with `daLedgerSnapshotPage`; the asking
  * side reads a peer's stream with `fetchDaLedgerSnapshot`.
  */
-import { asArray, encodeCbor, encodeCborUnsigned } from "./codec/cbor.js";
+import {
+  asArray,
+  decodeSingleCbor,
+  encodeCbor,
+  encodeCborUnsigned,
+} from "./codec/cbor.js";
 import { MidgardTxCodecErrorCodes } from "./codec/errors.js";
-import { decodeTupleCbor } from "./da-transport.decode-payload-announcement-value.js";
-import { bytesValue, fail, fixedArray } from "./da-transport.enum-label.js";
+import { ensureHash32 } from "./codec/hash.js";
+import {
+  bytesValue,
+  ensureUint,
+  enumCode,
+  enumLabel,
+  fail,
+  fixedArray,
+} from "./da-transport.enum-label.js";
 import {
   ensureDaDeploymentFingerprint,
-  ensureDaHash32,
   optionalBytesValue,
 } from "./da-transport.parse-da-libp2p-runtime-manifest-deployment.js";
-import {
-  cborEnum,
-  decodedEnum,
-  deploymentFingerprintValue,
-  hashValue,
-} from "./da-transport.parse-public-retained-da-profile.js";
 
 const DaLedgerSnapshotStatus = {
   ok: 0,
@@ -69,7 +74,7 @@ export type DaLedgerSnapshotResponse =
 
 const encodeRequestValue = (message: DaLedgerSnapshotRequest): unknown[] => [
   ensureDaDeploymentFingerprint(message.deploymentFingerprint),
-  ensureDaHash32(message.utxosRoot, "utxos_root"),
+  ensureHash32(message.utxosRoot, "utxos_root"),
   message.after === null ? null : bytesValue(message.after, "after"),
 ];
 
@@ -79,11 +84,14 @@ const decodeRequestValue = (
 ): DaLedgerSnapshotRequest => {
   const v = fixedArray(value, 3, fieldName);
   return {
-    deploymentFingerprint: deploymentFingerprintValue(
-      v[0],
+    deploymentFingerprint: ensureDaDeploymentFingerprint(
+      bytesValue(v[0], `${fieldName}.deployment_fingerprint`),
       `${fieldName}.deployment_fingerprint`,
     ),
-    utxosRoot: hashValue(v[1], `${fieldName}.utxos_root`),
+    utxosRoot: ensureHash32(
+      bytesValue(v[1], `${fieldName}.utxos_root`),
+      `${fieldName}.utxos_root`,
+    ),
     after: optionalBytesValue(v[2], `${fieldName}.after`),
   };
 };
@@ -95,7 +103,7 @@ export const encodeDaLedgerSnapshotRequestCbor = (
 export const decodeDaLedgerSnapshotRequestCbor = (
   bytes: Uint8Array,
 ): DaLedgerSnapshotRequest =>
-  decodeTupleCbor(bytes, "LedgerSnapshotRequestV1", decodeRequestValue);
+  decodeRequestValue(decodeSingleCbor(bytes), "LedgerSnapshotRequestV1");
 
 const encodeEntryValue = (
   entry: DaLedgerSnapshotEntry,
@@ -127,22 +135,26 @@ const booleanValue = (value: unknown, fieldName: string): boolean =>
 const encodeResponseValue = (message: DaLedgerSnapshotResponse): unknown[] =>
   message.status === "ok"
     ? [
-        cborEnum(DaLedgerSnapshotStatus, message.status, "status"),
+        BigInt(enumCode(DaLedgerSnapshotStatus, message.status, "status")),
         message.entries.map((entry, index) =>
           encodeEntryValue(entry, `entries[${index}]`),
         ),
         booleanValue(message.done, "done"),
       ]
-    : [cborEnum(DaLedgerSnapshotStatus, message.status, "status"), null, null];
+    : [
+        BigInt(enumCode(DaLedgerSnapshotStatus, message.status, "status")),
+        null,
+        null,
+      ];
 
 const decodeResponseValue = (
   value: unknown,
   fieldName: string,
 ): DaLedgerSnapshotResponse => {
   const v = fixedArray(value, 3, fieldName);
-  const status = decodedEnum(
+  const status = enumLabel(
     DaLedgerSnapshotStatus,
-    v[0],
+    ensureUint(v[0], `${fieldName}.status`),
     `${fieldName}.status`,
   );
   if (status === "ok")
@@ -169,7 +181,7 @@ export const encodeDaLedgerSnapshotResponseCbor = (
 export const decodeDaLedgerSnapshotResponseCbor = (
   bytes: Uint8Array,
 ): DaLedgerSnapshotResponse =>
-  decodeTupleCbor(bytes, "LedgerSnapshotResponseV1", decodeResponseValue);
+  decodeResponseValue(decodeSingleCbor(bytes), "LedgerSnapshotResponseV1");
 
 /** Bytes of the CBOR head of an array of `n` items or a byte string of `n`
  * bytes. */

@@ -8,27 +8,21 @@ import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  availabilityResponderL1BuildTime,
   availabilityResponderTransactionOperation,
   buildAvailabilityResponderTransaction,
 } from "../src/availability/factory.discover-availability-responder-challenges.js";
 import { runPlainAvailabilityResponderOperation } from "../src/availability/plain-response-run.js";
-import { committeePromiseNetworkClock } from "../src/availability/promise-network-clock.js";
-import {
-  promiseResponseBuildTime,
-  promiseResponseTtl,
-} from "../src/availability/promise-response-build.js";
 import {
   type AvailabilityResponderAction,
   type AvailabilityResponderChallenge,
 } from "../src/availability/responder.js";
 import { AvailabilityResponderValidityDeferredError } from "../src/availability/validity-deferred-error.js";
+import { committeeL1Time } from "../src/l1/follower/l1-clock.js";
 import {
   payload,
   withResponseDeadline,
 } from "./helpers/availability-challenge.js";
 import { l1ClockAt } from "./helpers/l1-clock.js";
-import { testPromiseCausalPolicy } from "./helpers/promise-causal-policy.js";
 
 /**
  * The responder's validity interval and deadline decisions are taken on the
@@ -177,7 +171,7 @@ describe("responder publication validity on the committee L1 clock", () => {
       lucid,
       deployment,
       action,
-      () => availabilityResponderL1BuildTime(clock),
+      () => committeeL1Time(clock),
     );
     await expect(
       operation.build(new AbortController().signal),
@@ -195,7 +189,7 @@ describe("responder publication validity on the committee L1 clock", () => {
       lucid,
       deployment,
       publishOf(withDeadline(deadlineMs)),
-      availabilityResponderL1BuildTime(clock),
+      committeeL1Time(clock),
     );
     const { validFrom, validTo } = interval(
       SDK.buildPublishDaAvailabilityChunkTxProgram,
@@ -217,7 +211,7 @@ describe("responder publication validity on the committee L1 clock", () => {
         lucid,
         deployment,
         action,
-        availabilityResponderL1BuildTime(clock),
+        committeeL1Time(clock),
       ),
     ).rejects.toBeInstanceOf(AvailabilityResponderValidityDeferredError);
     // A block lands at slot TIP + 236 and the next boundary read observes it.
@@ -226,7 +220,7 @@ describe("responder publication validity on the committee L1 clock", () => {
       lucid,
       deployment,
       action,
-      availabilityResponderL1BuildTime(clock),
+      committeeL1Time(clock),
     );
     const { validFrom, validTo } = interval(
       SDK.buildPublishDaAvailabilityChunkTxProgram,
@@ -247,7 +241,7 @@ describe("responder publication validity on the committee L1 clock", () => {
         lucid,
         deployment,
         action,
-        () => availabilityResponderL1BuildTime(clock),
+        () => committeeL1Time(clock),
       ).build(new AbortController().signal);
       intervals.push(interval(SDK.buildPublishDaAvailabilityChunkTxProgram));
     }
@@ -262,7 +256,7 @@ describe("responder publication validity on the committee L1 clock", () => {
         lucid,
         deployment,
         publishOf(withDeadline(TIP_MS + 20_000)),
-        availabilityResponderL1BuildTime(clock),
+        committeeL1Time(clock),
       ),
     ).rejects.toMatchObject({
       name: "AvailabilityResponderValidityDeferredError",
@@ -276,7 +270,7 @@ describe("responder completion validity", () => {
     // The deadline is long past: completion work is never bounded by it.
     const challenge = published(withDeadline(TIP_MS - 600_000));
     const { clock } = clockAt(5_000);
-    const time = availabilityResponderL1BuildTime(clock);
+    const time = committeeL1Time(clock);
     await buildAvailabilityResponderTransaction(
       lucid,
       deployment,
@@ -309,7 +303,7 @@ describe("responder completion validity", () => {
       lucid,
       deployment,
       { kind: "settle", challenge, tranche: challenge.tranches[0]! },
-      availabilityResponderL1BuildTime(clock),
+      committeeL1Time(clock),
     );
     expect(windowLimits()).toEqual({ lowerLimitMs: BigInt(deadlineMs) });
     const { validFrom } = interval(
@@ -433,66 +427,5 @@ describe("the L1 deadline is checked again before the build returns", () => {
     } finally {
       s.close();
     }
-  });
-});
-
-describe("promise-mode response validity", () => {
-  // The tip was observed 5 s after it landed; the wall clock reads 25 s past
-  // it, so the L1 clock trails the wall by 20 s.
-  const wallMs = TIP_MS + 25_000;
-  const network = () =>
-    committeePromiseNetworkClock({
-      slotConfig: lucid.config().slotConfig!,
-      initialProducerMemberSkewMs: 2_000,
-      maxWallMonotonicDriftMs: 2_000,
-      nowMs: () => wallMs,
-      monotonicMs: () => 0,
-    });
-  /** The adopted calibration's TTL rule. */
-  const adopted = testPromiseCausalPolicy().authority.causal!;
-  const promiseBuild = async (
-    action: AvailabilityResponderAction,
-    useNetworkClock: boolean,
-  ) => {
-    const { clock } = clockAt(5_000);
-    const tx = await availabilityResponderTransactionOperation(
-      lucid,
-      deployment,
-      action,
-      useNetworkClock
-        ? promiseResponseBuildTime(clock, network(), adopted)
-        : () => availabilityResponderL1BuildTime(clock),
-    ).build(new AbortController().signal);
-    return promiseResponseTtl(tx, network(), adopted);
-  };
-
-  it("passes the adopted fifty-slot TTL rule with the L1 clock 20 s behind the wall", async () => {
-    const deadlineMs = TIP_MS + 600_000;
-    const ttl = await promiseBuild(publishOf(withDeadline(deadlineMs)), true);
-    expect(network().eligibleFutureSlots(ttl, 3_000)).toBeGreaterThanOrEqual(
-      50,
-    );
-    const { validFrom, validTo } = interval(
-      SDK.buildPublishDaAvailabilityChunkTxProgram,
-    );
-    expect(validFrom).toBeLessThanOrEqual(BigInt(TIP_MS));
-    expect(validTo).toBe(BigInt(wallMs + 2_000 + 60_000));
-    expect(windowLimits()).toEqual({ upperLimitMs: BigInt(deadlineMs) + 1n });
-  });
-
-  it("is refused by the TTL rule when the L1 clock picks the upper bound", async () => {
-    await expect(
-      promiseBuild(publishOf(withDeadline(TIP_MS + 600_000)), false),
-    ).rejects.toThrow("Built response TTL has insufficient future slots");
-  });
-
-  it("decides the deadline on the L1 clock: a network clock past it defers, never misses", async () => {
-    // The network clock's upper time is past the deadline; the L1 clock is not.
-    await expect(
-      promiseBuild(publishOf(withDeadline(TIP_MS + 20_000)), true),
-    ).rejects.toMatchObject({
-      name: "AvailabilityResponderValidityDeferredError",
-      reason: "no_validity_interval",
-    });
   });
 });

@@ -7,15 +7,9 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  awaitAttestedAtOrAfterStackQueueTail,
-  awaitAttestedStackQueueTail,
-  type StackQueueNode,
-  type StackQueuePorts,
-} from "./stack-journey-da.js";
-import {
   type QueueRootState,
+  readStateQueueTail,
   rebuildMergedRootBlock,
-  settledStateQueue,
   stagingAppendPoint,
 } from "./state-queue-root-anchor.js";
 import {
@@ -176,137 +170,37 @@ describe("the output a staged block is committed on after its parent", () => {
   });
 });
 
-/** How often a tail wait polls the fake queue, and its attestation timeout. */
-const POLL_MS = 10_000;
-const TIMEOUT_MS = 600_000n;
-
-const failure = (wait: Promise<unknown>) =>
-  wait.then(
-    () => undefined,
-    (error: unknown) => error as Error,
-  );
-
-/**
- * The stack's queue read whole, root included: our node merges an attested
- * block once it matures, whoever's shift it is, so the root advances to it.
- */
-const mergingQueue = (
-  initial: readonly { attested: boolean }[],
-  beforePoll: (queue: {
-    blocks: StackQueueNode[];
-    merge(): void;
-    append(attested?: boolean): void;
-  }) => void,
-) => {
-  let clock = 1_000_000_000;
-  let pauses = 0;
-  let root: QueueRootState = {
+describe("the committed tail of an attached stack", () => {
+  const root: QueueRootState = {
     headerHash: "ee".repeat(28),
     prevHeaderHash: "dd".repeat(28),
     utxoRoot: "55".repeat(32),
-    endTime: BigInt(clock - 60_000),
+    endTime: 1_000_000n,
   };
-  const blocks: StackQueueNode[] = [];
-  let made = 0;
-  const append = (attested = false) => {
-    made += 1;
-    blocks.push({
-      headerHash: made.toString(16).padStart(56, "0"),
-      blockTime: BigInt(clock),
-      attested,
-    });
-  };
-  const merge = () => {
-    const oldest = blocks.shift()!;
-    root = {
-      headerHash: oldest.headerHash,
-      prevHeaderHash: root.headerHash,
-      utxoRoot: "55".repeat(32),
-      endTime: oldest.blockTime,
-    };
-  };
-  for (const { attested } of initial) append(attested);
-  const ports: StackQueuePorts<StackQueueNode> = {
-    ...settledStateQueue({
-      readQueue: async () => ({ root, blocks: [...blocks] }),
-      decodeBlock: async (block: StackQueueNode) => block,
-      mergedRoot: (_root, node) => node,
-    }),
-    now: () => clock,
-    pause: async () => {
-      pauses += 1;
-      clock += POLL_MS;
-      beforePoll({ blocks, merge, append });
-    },
-    attestationTimeoutMs: TIMEOUT_MS,
-    onStage: () => undefined,
-  };
-  return { ports, root: () => root, pauses: () => pauses };
-};
-
-describe("an idle stack, whose every block merged into the root", () => {
-  it("takes the root as the attested tail at once", async () => {
-    const queue = mergingQueue([], () => undefined);
-    const tail = await awaitAttestedStackQueueTail(queue.ports);
-    expect(tail).toEqual({
-      headerHash: queue.root().headerHash,
-      blockTime: queue.root().endTime,
-      attested: true,
-    });
-    expect(queue.pauses()).toBe(0);
-    const settled = await awaitAttestedAtOrAfterStackQueueTail(queue.ports);
-    expect(settled.headerHash).toBe(queue.root().headerHash);
-    expect(queue.pauses()).toBe(0);
-  });
-
-  it("returns the root holding a pinned tail that merged while it was awaited", async () => {
-    const queue = mergingQueue([{ attested: false }], ({ blocks, merge }) => {
-      blocks[0] = { ...blocks[0]!, attested: true };
-      merge();
-    });
-    const block = await awaitAttestedAtOrAfterStackQueueTail(queue.ports);
-    expect(block.attested).toBe(true);
-    expect(block.headerHash).toBe(queue.root().headerHash);
-    expect(queue.pauses()).toBe(1);
-  });
-
-  it("returns the root that merged past a pinned tail, its child merged too", async () => {
-    const queue = mergingQueue(
-      [{ attested: false }],
-      ({ blocks, append, merge }) => {
-        blocks[0] = { ...blocks[0]!, attested: true };
-        append(true);
-        merge();
-        merge();
+  it("uses the latest queued block directly, even when an older one merged", async () => {
+    const decoded: string[] = [];
+    const tail = await readStateQueueTail({
+      readQueue: async () => ({ root, blocks: [otherHash, headerHash] }),
+      decodeBlock: async (hash) => {
+        decoded.push(hash);
+        return hash;
       },
-    );
-    const block = await awaitAttestedAtOrAfterStackQueueTail(queue.ports);
-    // The root holds the pinned tail's child, whose parent it names.
-    expect(block.headerHash).toBe(queue.root().headerHash);
-    expect(queue.root().prevHeaderHash).toBe("1".padStart(56, "0"));
+      mergedRoot: async () => {
+        throw new Error("should not rebuild a root");
+      },
+    });
+    expect(tail).toBe(headerHash);
+    expect(decoded).toEqual([headerHash]);
   });
 
-  it("returns a newer attested block after a pinned tail that merged", async () => {
-    const queue = mergingQueue([{ attested: false }], ({ blocks, merge }) => {
-      blocks[0] = { ...blocks[0]!, attested: true };
-      merge();
-      blocks.push({
-        headerHash: "ab".repeat(28),
-        blockTime: 1n,
-        attested: true,
-      });
+  it("reconstructs only the last merged block when the stack is idle", async () => {
+    const tail = await readStateQueueTail({
+      readQueue: async () => ({ root, blocks: [] }),
+      decodeBlock: async () => {
+        throw new Error("no queued blocks");
+      },
+      mergedRoot: async (state) => state.headerHash,
     });
-    const block = await awaitAttestedAtOrAfterStackQueueTail(queue.ports);
-    expect(block.headerHash).toBe("ab".repeat(28));
-  });
-
-  it("still refuses by name a pinned tail that was removed, not merged", async () => {
-    const queue = mergingQueue([{ attested: false }], ({ blocks }) => {
-      blocks.splice(0);
-    });
-    const error = await failure(
-      awaitAttestedAtOrAfterStackQueueTail(queue.ports),
-    );
-    expect(error?.name).toBe("StackQueueNodeRemovedError");
+    expect(tail).toBe(root.headerHash);
   });
 });

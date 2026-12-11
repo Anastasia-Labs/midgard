@@ -2,7 +2,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
-import { PendingBlockFinalizationsDB } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import { type MpfError } from "../../mpf/index.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "./transition-roots.js";
@@ -116,49 +115,6 @@ export const authenticatedPayloadRoot = (
       value: Buffer.from(value, "hex"),
     })),
   ).pipe(Effect.map((root) => root.root));
-
-export const expectedRoots = (
-  record: PendingBlockFinalizationsDB.Record,
-): PayloadRootSet => ({
-  utxosRoot: record[PendingBlockFinalizationsDB.Columns.EXPECTED_UTXOS_ROOT],
-  withdrawalsRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_WITHDRAWALS_ROOT],
-  forcedTransactionsRoot:
-    record[
-      PendingBlockFinalizationsDB.Columns.EXPECTED_FORCED_TRANSACTIONS_ROOT
-    ],
-  transactionsRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSACTIONS_ROOT],
-  depositsRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_DEPOSITS_ROOT],
-  transitionTraceRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSITION_TRACE_ROOT],
-  eventToStepRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_EVENT_TO_STEP_ROOT],
-  validationTracesRoot:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_VALIDATION_TRACES_ROOT],
-});
-
-export const expectedCounts = (
-  record: PendingBlockFinalizationsDB.Record,
-): PayloadCountSet => ({
-  withdrawalCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_WITHDRAWAL_COUNT],
-  forcedTransactionCount:
-    record[
-      PendingBlockFinalizationsDB.Columns.EXPECTED_FORCED_TRANSACTION_COUNT
-    ],
-  l2TransactionCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_L2_TRANSACTION_COUNT],
-  depositCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_DEPOSIT_COUNT],
-  totalEventCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_TOTAL_EVENT_COUNT],
-  transitionStepCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSITION_STEP_COUNT],
-  validationTraceCount:
-    record[PendingBlockFinalizationsDB.Columns.EXPECTED_VALIDATION_TRACE_COUNT],
-});
 
 export const headerRoots = (header: SDK.Header): PayloadRootSet => ({
   utxosRoot: header.utxosRoot,

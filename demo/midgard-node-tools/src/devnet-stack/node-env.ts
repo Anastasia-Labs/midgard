@@ -183,6 +183,7 @@ export const nodeEnvironment = (input: {
     POSTGRES_USER: run.postgresUser,
     POSTGRES_PASSWORD: run.postgresPassword,
     POSTGRES_DB: run.postgresDatabase,
+    DA_BLOB_STORE_PATH: join(layout.nodeData, "da-blobs"),
     LEDGER_MPF_DB_PATH: join(layout.nodeData, "ledger-mpf-db"),
     MPF_NATIVE_OWNER_BINARY_PATH: artifacts.nativeOwnerBinary,
     MPF_NATIVE_OWNER_BINARY_SHA256: artifacts.nativeOwnerSha256,

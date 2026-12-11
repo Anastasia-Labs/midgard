@@ -12,7 +12,7 @@ import {
   decodeDaPayloadEnvelope,
   wrapDaPayload,
 } from "../src/da-payload-envelope.js";
-import { projectDaPayloadSizes } from "../src/da-payload-sizing.js";
+import { daBlobSizeUpperBound } from "../src/da-payload-sizing.js";
 import {
   expectEntriesEqual,
   expectWireReason,
@@ -84,14 +84,12 @@ describe("DA blob", () => {
 
   describe("the close point", () => {
     it("is the most inner bytes whose zstd envelope is certain to fit", () => {
-      expect(
-        projectDaPayloadSizes(DA_BLOB_CLOSE_INNER_BYTES, "zstd")
-          .storedBytesUpperBound,
-      ).toBe(DA_BLOB_MAX_BYTES);
-      expect(
-        projectDaPayloadSizes(DA_BLOB_CLOSE_INNER_BYTES + 1, "zstd")
-          .storedBytesUpperBound,
-      ).toBe(DA_BLOB_MAX_BYTES + 1);
+      expect(daBlobSizeUpperBound(DA_BLOB_CLOSE_INNER_BYTES)).toBe(
+        DA_BLOB_MAX_BYTES,
+      );
+      expect(daBlobSizeUpperBound(DA_BLOB_CLOSE_INNER_BYTES + 1)).toBe(
+        DA_BLOB_MAX_BYTES + 1,
+      );
     });
 
     it("wraps incompressible entries at the close point inside the limit", async () => {

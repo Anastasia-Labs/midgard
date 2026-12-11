@@ -1,20 +1,10 @@
 import type { DaBlobRef } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
-import {
-  openPostgresBackend,
-  type SqlBackend,
-} from "@al-ft/midgard-l1-follower";
 import type { Pool, PoolClient } from "pg";
 
 import { deleteHeldBlocksIn } from "./delete-blocks.js";
-
-/**
- * First key of the two-key advisory lock a hold takes on its header hash.
- * No other two-key lock on the store's database uses it, and the two-key
- * space is apart from the one-key locks (the instance lock, the follower's
- * writer lease).
- */
-const HOLD_LOCK_SPACE = 1_684_103_524;
+import type { PostgresStoreInstanceLock } from "./postgres.instance-lock.js";
+import { fencedTransaction } from "./postgres.schema.js";
 
 /** A block the member holds, as its row and blob list record it. */
 export interface HeldBlock {
@@ -72,20 +62,19 @@ type HeldBlockRow = StoredBlock & {
  * signature and its blob list in one transaction, and then moves the files
  * into the store. So a signature is returned only once its block is on disk,
  * and a stop at any point leaves files that `recoverPending` and a repeated
- * hold finish. A hold looks for the row under a lock on the header hash
+ * hold finish. A hold looks for the row under the block write lock
  * before it signs, so the member signs one commitment per header hash, and a
  * repeated hold returns the stored signature.
  */
 export class HeldBlocks {
   readonly #pool: Pool;
   readonly #blobs: DaBlobStore;
-  /** The same pool, as the follower's transactions over it. */
-  readonly #sql: SqlBackend;
+  readonly #lock: PostgresStoreInstanceLock;
 
-  constructor(pool: Pool, blobs: DaBlobStore) {
+  constructor(pool: Pool, blobs: DaBlobStore, lock: PostgresStoreInstanceLock) {
     this.#pool = pool;
     this.#blobs = blobs;
-    this.#sql = openPostgresBackend({ pool });
+    this.#lock = lock;
   }
 
   /** The held block with this header hash, or `undefined`. */
@@ -147,8 +136,13 @@ export class HeldBlocks {
     headerHash: Uint8Array,
     isNamed: (blobId: Buffer) => boolean,
   ): Promise<void> {
-    await this.#sql.transaction("write", (tx) =>
-      deleteHeldBlocksIn(tx, this.#blobs, [Buffer.from(headerHash)], isNamed),
+    await this.#transaction((client) =>
+      deleteHeldBlocksIn(
+        async (sql, params) => (await client.query(sql, params)).rows,
+        this.#blobs,
+        [Buffer.from(headerHash)],
+        isNamed,
+      ),
     );
   }
 
@@ -164,14 +158,17 @@ export class HeldBlocks {
     isNamed: (blobId: Buffer) => boolean,
   ): Promise<Buffer[]> {
     const ids = blobIds.map((blobId) => Buffer.from(blobId));
-    const held = await this.#heldOf(ids);
-    const deleted = ids.filter(
-      (id) => !held.has(id.toString("hex")) && !isNamed(id),
-    );
-    for (const id of deleted) {
-      this.#blobs.removeSync(id);
-    }
-    return deleted;
+    if (ids.length === 0) return [];
+    return this.#transaction(async (client) => {
+      const held = await this.#heldOf(client, ids);
+      const deleted = ids.filter(
+        (id) => !held.has(id.toString("hex")) && !isNamed(id),
+      );
+      for (const id of deleted) {
+        this.#blobs.removeSync(id);
+      }
+      return deleted;
+    });
   }
 
   /**
@@ -181,24 +178,29 @@ export class HeldBlocks {
    * collected. The store itself is not listed.
    */
   async recoverPending(): Promise<void> {
-    const pending = await this.#blobs.listPending();
-    const held = await this.#heldOf(pending);
-    for (const blobId of pending) {
-      if (held.has(blobId.toString("hex"))) {
-        await this.#blobs.move(blobId);
-      } else {
-        this.#blobs.removeSync(blobId);
+    await this.#transaction(async (client) => {
+      const pending = await this.#blobs.listPending();
+      const held = await this.#heldOf(client, pending);
+      for (const blobId of pending) {
+        if (held.has(blobId.toString("hex"))) {
+          await this.#blobs.move(blobId);
+        } else {
+          this.#blobs.removeSync(blobId);
+        }
       }
-    }
-    await this.#blobs.removePendingStrays();
+      await this.#blobs.removePendingStrays();
+    });
   }
 
   /** The hex ids of `blobIds` that some row names. */
-  async #heldOf(blobIds: readonly Buffer[]): Promise<Set<string>> {
+  async #heldOf(
+    client: PoolClient,
+    blobIds: readonly Buffer[],
+  ): Promise<Set<string>> {
     if (blobIds.length === 0) {
       return new Set();
     }
-    const { rows } = await this.#pool.query<{ blob_id: Buffer }>(
+    const { rows } = await client.query<{ blob_id: Buffer }>(
       `SELECT DISTINCT blob_id FROM committee_block_blobs
         WHERE blob_id = ANY($1::bytea[])`,
       [blobIds],
@@ -211,12 +213,6 @@ export class HeldBlocks {
     block: BlockToHold,
     proof: HoldProof,
   ): Promise<HoldResult> {
-    // Its own statement, so every later read sees a row a concurrent hold
-    // committed while this one waited.
-    await client.query("SELECT pg_advisory_xact_lock($1, $2)", [
-      HOLD_LOCK_SPACE,
-      Buffer.from(block.headerHash).readInt32BE(0),
-    ]);
     if (proof.kind === "sign" && (await cannotLand(client, block.blockSlot))) {
       return { kind: "cannot_land" };
     }
@@ -261,18 +257,7 @@ export class HeldBlocks {
   }
 
   async #transaction<T>(run: (client: PoolClient) => Promise<T>): Promise<T> {
-    const client = await this.#pool.connect();
-    try {
-      await client.query("BEGIN");
-      const result = await run(client);
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
+    return fencedTransaction(this.#pool, this.#lock, run, true);
   }
 }
 

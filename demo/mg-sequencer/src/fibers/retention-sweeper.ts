@@ -20,12 +20,12 @@ import {
 } from "effect";
 
 import {
-  DaPayloadsDB,
+  BlockRetentionDB,
   MempoolTxDeltasDB,
   StateQueueMutationLeasesDB,
   TxRejectionsDB,
 } from "../database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import { pruneFoldedBeyondChallengeability } from "../database/pendingBlockFinalizations.housekeeping.js";
 import {
   computeChallengeableCutoff,
   computeHousekeepingCutoff,
@@ -78,7 +78,7 @@ const daPayloadRetentionDeadlineRemainingGauge = Metric.gauge(
  */
 const publishDaPayloadRetentionDeadline = (
   now: Date,
-  view: DaPayloadsDB.RetentionL1View | undefined,
+  view: BlockRetentionDB.RetentionL1View | undefined,
   hubOraclePolicyId: string | undefined,
 ): Effect.Effect<void, never, SqlClient.SqlClient> =>
   Effect.gen(function* () {
@@ -86,15 +86,15 @@ const publishDaPayloadRetentionDeadline = (
     const exempt =
       view === undefined
         ? sql`TRUE`
-        : sql`NOT ${DaPayloadsDB.retentionProtectedHeader(
+        : sql`NOT ${BlockRetentionDB.retentionProtectedHeader(
             sql,
-            "da_payloads.header_hash",
+            "node_block_manifests.header_hash",
             view,
             hubOraclePolicyId,
           )}`;
     const rows = yield* sql<{
       readonly oldest_block_time: Date | null;
-    }>`SELECT MIN(block_time) AS oldest_block_time FROM da_payloads WHERE ${exempt}
+    }>`SELECT MIN(block_time) AS oldest_block_time FROM node_block_manifests WHERE ${exempt}
       AND block_time >= ${computeChallengeableCutoff(now)}`;
     const oldest = rows[0]?.oldest_block_time ?? null;
     const remainingMs =
@@ -151,9 +151,9 @@ export const retentionL1ViewTimeoutMs = (input: {
  * `node_l1_state_queue_outputs`).
  */
 export const fetchRetentionL1View: Effect.Effect<
-  DaPayloadsDB.RetentionL1View,
+  BlockRetentionDB.RetentionL1View,
   SDK.StateQueueError,
-  MidgardContracts | ContractDeploymentIdentity | SqlClient.SqlClient
+  MidgardContracts | ContractDeploymentIdentity | SqlClient.SqlClient | Lucid
 > = Effect.gen(function* () {
   const contracts = yield* MidgardContracts;
   const identity = yield* ContractDeploymentIdentity;
@@ -173,7 +173,28 @@ export const fetchRetentionL1View: Effect.Effect<
         cause: `nodes=${queue.blockCount.toString()}`,
       }),
     );
+  const sql = yield* SqlClient.SqlClient;
+  const lucid = yield* Lucid;
+  const [cursor] = yield* sql<{
+    pruned_through_slot: string;
+  }>`SELECT pruned_through_slot FROM l1_follower_cursor`.pipe(
+    Effect.mapError(
+      (cause) =>
+        new SDK.StateQueueError({
+          message: "Cannot read the final DA retention slot",
+          cause,
+        }),
+    ),
+  );
   return {
+    ...(cursor === undefined
+      ? {}
+      : {
+          finalThroughTime: new Date(
+            lucid.api.slotToUnixTime(Number(cursor.pruned_through_slot) + 1) -
+              1,
+          ),
+        }),
     confirmedHeadHash: Buffer.from(queue.root.headerHash, "hex"),
     finalThroughHeight: heightAtDepth(queue.view.height, securityParameter + 1),
   };
@@ -202,7 +223,7 @@ export const fetchRetentionL1View: Effect.Effect<
  * status cannot authorize deleting either unpaid events or their proof siblings.
  */
 export const retentionSweepAction = (
-  view: DaPayloadsDB.RetentionL1View | undefined,
+  view: BlockRetentionDB.RetentionL1View | undefined,
   sweptAt: Date,
 ): Effect.Effect<
   void,
@@ -213,7 +234,8 @@ export const retentionSweepAction = (
     const nodeConfig = yield* NodeConfig;
     const deploymentIdentity = yield* ContractDeploymentIdentity;
     const prunedOrphanDeltas = yield* MempoolTxDeltasDB.deleteOrphans;
-    const challengeableCutoff = computeChallengeableCutoff(sweptAt);
+    const finalTime = view?.finalThroughTime ?? sweptAt;
+    const challengeableCutoff = computeChallengeableCutoff(finalTime);
     const { hubOraclePolicyId } = deploymentIdentity;
     const manifestRetentionDays =
       deploymentIdentity.manifest?.da.scheme === "committee-v1"
@@ -223,10 +245,10 @@ export const retentionSweepAction = (
       view === undefined
         ? Either.right(0)
         : yield* Effect.either(
-            DaPayloadsDB.pruneBeyondRetention({
+            BlockRetentionDB.pruneBeyondRetention({
               challengeableCutoff,
               retentionCutoff: computeRetentionCutoff(
-                sweptAt,
+                finalTime,
                 manifestRetentionDays ?? deploymentDaRetentionDays(),
               ),
               view,
@@ -257,7 +279,7 @@ export const retentionSweepAction = (
     );
     if (!shouldPruneRetention(retentionDays)) {
       yield* Effect.logInfo(
-        `🧹 Retention sweep done (challengeableCutoff=${challengeableCutoff.toISOString()}, housekeeping disabled: no verified manifest window and RETENTION_DAYS unset, or RETENTION_DAYS=0): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, mempool_tx_deltas=${prunedOrphanDeltas}`,
+        `🧹 Retention sweep done (challengeableCutoff=${challengeableCutoff.toISOString()}, housekeeping disabled: no verified manifest window and RETENTION_DAYS unset, or RETENTION_DAYS=0): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, mempool_tx_deltas=${prunedOrphanDeltas}`,
       );
       return;
     }
@@ -285,14 +307,14 @@ export const retentionSweepAction = (
           );
 
     yield* Effect.logInfo(
-      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
+      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
     );
   });
 
 export type RetentionSweeperOptions = {
   /** L1 view source; the live state queue by default. */
   readonly fetchL1View?: Effect.Effect<
-    DaPayloadsDB.RetentionL1View,
+    BlockRetentionDB.RetentionL1View,
     unknown,
     | Lucid
     | MidgardContracts

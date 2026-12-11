@@ -15,7 +15,7 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { ConfirmedLedgerDB, DepositsDB } from "../src/database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
 import type * as Ledger from "../src/database/utils/ledger.js";
 import { ledgerRows } from "../src/landed-blocks/ledger.js";
 import { ownJournalDisposition } from "../src/landed-blocks/own-journals.js";

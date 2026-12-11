@@ -36,8 +36,12 @@ import {
   type EntryWithTimeStamp,
 } from "../../src/database/utils/tx.js";
 import { processMpfs } from "../../src/mpf/process.process-mpfs.js";
+import type { CommitStream } from "../../src/mpf/process-config.js";
 import type { Lucid } from "../../src/services/index.js";
-import { assertExactCommitRescueDaFrame } from "../../src/workers/commit-block-header.assert-rescue-frame.js";
+import {
+  commitDaEntries,
+  commitDaEntryBytes,
+} from "../../src/workers/utils/commit-da-entries.js";
 import {
   buildNativeTx,
   expectBothPhasesAcceptOne,
@@ -208,6 +212,7 @@ export const openNativeFrameFixture = async (
     tx: ReturnType<typeof signed>,
     base: readonly MinimalEntry[],
     root: string,
+    stream?: CommitStream,
   ) => {
     const handle = await native.fork(root);
     const client = {
@@ -226,6 +231,7 @@ export const openNativeFrameFixture = async (
     };
     const processed = await runNativeFrameDatabase(
       processMpfs([entry(tx)], {
+        stream,
         txDeltas: { deltas: new Map(), material: new Map() },
         currentBlockStartTime: new Date(time - 1_000),
         fixedBlockEndTime: new Date(time),
@@ -252,22 +258,9 @@ export const openNativeFrameFixture = async (
     );
     return { processed, handle, builds };
   };
-  const exact = (
-    processed: Awaited<ReturnType<typeof build>>["processed"],
-    root: string,
-  ) =>
-    runNativeFrameDatabase(
-      assertExactCommitRescueDaFrame({
-        processed,
-        parent: parent(root),
-        lucid,
-        endTimeMs: time,
-        blockTimeMs: time,
-        slotConfig,
-        expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
-      }),
+  const exact = (processed: Awaited<ReturnType<typeof build>>["processed"]) =>
+    Effect.runPromise(
+      commitDaEntries(processed).pipe(Effect.map(commitDaEntryBytes)),
     );
   return {
     privateKey,

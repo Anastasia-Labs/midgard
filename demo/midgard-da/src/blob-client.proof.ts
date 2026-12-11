@@ -19,8 +19,7 @@ export type DaBlobClientProof = {
   readonly poolOutRef: DaOutRef;
 };
 
-/** The `committee-v1` commit proof of a sealed block, as
- * `CommitteeDaBackend.publish` builds it. */
+/** Build the verifier redeemer from the quorum over a sealed block. */
 export const daBlobClientCommitProof = (
   proof: DaBlobClientProof,
   verifierScriptHash: string,

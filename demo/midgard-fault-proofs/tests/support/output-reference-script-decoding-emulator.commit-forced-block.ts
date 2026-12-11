@@ -15,7 +15,6 @@ import {
   Proof,
   ROOT_DOMAINS,
   TransitionStepSchema,
-  ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
 import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import {
@@ -137,21 +136,6 @@ export const commitForcedBlock = async (
         value: { step_index: BigInt(index), phase: "ForcedTransaction" },
         valueSchema: EventToStepValueSchema,
       }),
-      validationEntry: transitionTraceDaEntry({
-        key: eventKey,
-        keySchema: EventKeySchema,
-        value: {
-          schema_version: 1n,
-          machine_version: 1n,
-          trace_root: h32("c1"),
-          step_count: 1n,
-          initial_state_hash: h32("c2"),
-          terminal_state_hash: h32("c3"),
-          verdict: "Rejected",
-          rejection_code_hash: h32("c4"),
-        },
-        valueSchema: ValidationTraceDescriptorSchema,
-      }),
       canonicalHex: encodeMidgardForcedTxCanonical(nativeTx).toString("hex"),
     };
   });
@@ -172,7 +156,6 @@ export const commitForcedBlock = async (
   );
   const transitionEntries = built.map((leaf) => leaf.transitionEntry);
   const eventEntries = built.map((leaf) => leaf.eventEntry);
-  const validationEntries = built.map((leaf) => leaf.validationEntry);
   const [forcedRoot, transitionRoot, eventRoot] = await Promise.all([
     counted(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
     counted(ROOT_DOMAINS.transitionTrace, transitionEntries),
@@ -196,7 +179,7 @@ export const commitForcedBlock = async (
     transitionTraceRoot: transitionRoot.root,
     eventToStepRoot: eventRoot.root,
     ...counts,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
   });
@@ -210,7 +193,6 @@ export const commitForcedBlock = async (
     })),
     transitionTrace: sortedDaEntries(transitionEntries),
     eventToStep: sortedDaEntries(eventEntries),
-    validationTraces: sortedDaEntries(validationEntries),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({

@@ -42,7 +42,10 @@ describe("finalized deployment manifest", () => {
     });
     const minimum = deploymentDaRetentionDays();
     expect(() => validateFinalizedDa(withRetention(minimum))).not.toThrow();
-    expect(() => validateFinalizedDa(withRetention(minimum - 1))).toThrow();
+    expect(() => validateFinalizedDa(withRetention(120))).not.toThrow();
+    expect(() => validateFinalizedDa(withRetention(minimum - 1))).toThrow(
+      /da\.transportProfile\.retentionDays/u,
+    );
   });
 
   it.each([

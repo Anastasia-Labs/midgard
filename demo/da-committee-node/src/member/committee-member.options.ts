@@ -8,9 +8,9 @@ import type {
   MemberGossipOptions,
   MemberNetworkOptions,
 } from "../net/member-network.js";
-import type { DaAvailabilityCommitmentAuthority } from "../peer/signatures.js";
 import type { DaSigner } from "../signer.js";
 import type { HeldBlocks } from "../store/held-blocks.js";
+import type { DaAvailabilityCommitmentAuthority } from "./commitment-authority.js";
 
 /** Whether the DA parameters on L1 are the ones the member signs under. */
 export type DaParamsVerdict =

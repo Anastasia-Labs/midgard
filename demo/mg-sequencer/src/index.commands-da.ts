@@ -1,4 +1,3 @@
-import { normalizeHex } from "@al-ft/midgard-core/hex";
 import { Command } from "commander";
 
 import * as AvailabilityChallengeCommand from "./commands/availability-challenge.js";
@@ -10,13 +9,10 @@ import {
   parseNonNegativeIntegerOption,
   parsePositiveIntegerOption,
   parseStringListOption,
-  provideDatabaseServices,
-  runCliEffect,
-  tapJson,
   writeJson,
 } from "./commands/cli-runtime.js";
 import { type DaLibp2pPreflightMode } from "./da/libp2p-producer.js";
-import { runDaLibp2pPreflightFromEnv } from "./da/libp2p-producer.probe-da-envelope-capabilities.js";
+import { runDaLibp2pPreflightFromEnv } from "./da/libp2p-producer.preflight-from-env.js";
 import {
   DA_LIBP2P_RUNTIME_PROFILES,
   type DaLibp2pRuntimeManifestOptions,
@@ -25,18 +21,6 @@ import {
   writeDaLibp2pRuntimeManifest,
 } from "./da/libp2p-runtime-manifest.js";
 import { buildE2EProcessEnv, parseEnvOverrides } from "./e2e/env.js";
-import { backfillMissingDaPayloadsFromAppliedJournals } from "./workers/commit-block-header/da-payload-backfill.js";
-
-const parseOptionalHeaderHashOption = (value: unknown): string | undefined => {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== "string") {
-    throw new Error("--header-hash must be 28 bytes of hex");
-  }
-  return normalizeHex(value, { byteLength: 28, trim: false });
-};
-
 const parseDaLibp2pPreflightMode = (value: unknown): DaLibp2pPreflightMode => {
   if (value === "bind-listen" || value === "dial-only") {
     return value;
@@ -406,43 +390,5 @@ export const registerDaCommands = (program: Command): void => {
       } catch (error) {
         failCli("da-libp2p-preflight", error);
       }
-    });
-
-  program
-    .command("db:backfill-da-payloads")
-    .description(
-      "Safely materialize missing DA payload rows from finalized pending-block journals",
-    )
-    .option(
-      "--header-hash <hex>",
-      "Optional 28-byte finalized block header hash to backfill",
-    )
-    .option(
-      "--limit <count>",
-      "Maximum number of missing finalized journals to scan",
-      "100",
-    )
-    .action(async (_args, options) => {
-      let headerHash: string | undefined;
-      let limit: number;
-      try {
-        headerHash = parseOptionalHeaderHashOption(options.opts().headerHash);
-        limit = parsePositiveIntegerOption(options.opts().limit, "--limit");
-      } catch (error) {
-        failCli("db:backfill-da-payloads", error);
-        return;
-      }
-
-      const mainEffect = provideDatabaseServices(
-        backfillMissingDaPayloadsFromAppliedJournals({
-          headerHash:
-            headerHash === undefined
-              ? undefined
-              : Buffer.from(headerHash, "hex"),
-          limit,
-        }).pipe(tapJson()),
-      );
-
-      runCliEffect(mainEffect);
     });
 };

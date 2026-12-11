@@ -7,7 +7,6 @@ import {
   computeHash28,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardSpendInputItem,
-  hashMidgardValidationRejectionReasonV1,
 } from "@al-ft/midgard-core";
 import {
   deriveMidgardForcedTxProofSource,
@@ -15,7 +14,11 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
@@ -33,7 +36,6 @@ import {
   type FixtureTransaction,
   type FixtureTransactionInput,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./canonical-block-evidence-fixture.js";
 import {
   chronologySeedEntries,
@@ -96,11 +98,9 @@ export const spendSignerEventChain = async (
   );
   const txs = chain.map(chainTransaction);
   const normals: FixtureTransaction[] = [];
-  const forced: SDKDa.DaPayloadEntry[] = [];
-  const forcedPreimages: SDKDa.DaPayloadEntry[] = [];
-  const trace: SDKDa.DaPayloadEntry[] = [];
-  const events: SDKDa.DaPayloadEntry[] = [];
-  const validations: SDKDa.DaPayloadEntry[] = [];
+  const forced: DaBlockForcedTransaction[] = [];
+  const trace: DaBlockEntry[] = [];
+  const events: DaBlockEntry[] = [];
   const keys: SDK.EventKey[] = [];
   const orders: (SDK.OutputReference | null)[] = [];
   for (const [index, event] of chain.entries()) {
@@ -121,7 +121,6 @@ export const spendSignerEventChain = async (
     const after = await oracleLedgerRoot([...entries.values()]);
     let eventKey: SDK.EventKey;
     let phase: SDK.TransitionPhase;
-    let rejection: SDK.RejectionReason | null = null;
     if (event.kind === "normal") {
       normals.push(tx);
       eventKey = { L2TransactionEventKey: { tx_id: tx.txId } };
@@ -136,10 +135,9 @@ export const spendSignerEventChain = async (
         transactionId: (0xc1 + index).toString(16).repeat(32),
         outputIndex: 0n,
       };
-      const orderCbor = Data.to(order, SDK.OutputReference);
-      forced.push([
-        orderCbor,
-        Data.to(
+      forced.push({
+        key: Data.to(order, SDK.OutputReference),
+        value: Data.to(
           {
             tx_id: tx.txId,
             submitted_source: {
@@ -153,15 +151,10 @@ export const spendSignerEventChain = async (
           } satisfies SDK.ForcedInclusionTxV1,
           SDK.ForcedInclusionTxV1,
         ),
-      ]);
-      forcedPreimages.push([
-        orderCbor,
-        encodeMidgardForcedTxCanonical(full).toString("hex"),
-      ]);
+        tx: encodeMidgardForcedTxCanonical(full).toString("hex"),
+      });
       eventKey = { ForcedTransactionEventKey: { tx_order_id: order } };
       phase = "ForcedTransaction";
-      if (event.verdict !== "ForcedTxValid")
-        rejection = event.verdict.ForcedTxInvalid.reason;
       orders.push(order);
     }
     keys.push(eventKey);
@@ -186,30 +179,12 @@ export const spendSignerEventChain = async (
       Data.to(eventKey, SDK.EventKey),
       Data.to({ step_index: step, phase }, SDK.EventToStepValue),
     ]);
-    validations.push([
-      Data.to(eventKey, SDK.EventKey),
-      Data.to(
-        {
-          schema_version: 1n,
-          machine_version: 1n,
-          trace_root: "91".repeat(32),
-          step_count: 1n,
-          initial_state_hash: "92".repeat(32),
-          terminal_state_hash: "93".repeat(32),
-          verdict: rejection === null ? "Accepted" : "Rejected",
-          rejection_code_hash:
-            rejection === null
-              ? "00".repeat(32)
-              : hashMidgardValidationRejectionReasonV1(rejection).toString(
-                  "hex",
-                ),
-        },
-        SDK.ValidationTraceDescriptor,
-      ),
-    ]);
   }
-  for (const rows of [forced, forcedPreimages, trace, events, validations])
-    rows.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const byKey = (left: string, right: string) =>
+    left < right ? -1 : left > right ? 1 : 0;
+  for (const rows of [trace, events])
+    rows.sort(([left], [right]) => byKey(left, right));
+  forced.sort((left, right) => byKey(left.key, right.key));
   const base = await buildCanonicalBlockFixture({
     transactions: normals,
     prevHeaderHash: header?.prevHeaderHash ?? predecessorFixture.headerHash,
@@ -232,7 +207,7 @@ export const spendSignerEventChain = async (
     utxosRoot: await oracleLedgerRoot([...entries.values()]),
     forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      forced,
+      forced.map(({ key, value }): DaBlockEntry => [key, value]),
     ),
     transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
@@ -247,33 +222,18 @@ export const spendSignerEventChain = async (
   const headerHash = computeHash28(SDK.encodeHeaderCbor(committed)).toString(
     "hex",
   );
-  const body = base.payload.block_body;
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...body,
-      header: committed,
-      header_hash: headerHash,
-      forced_transactions: forced,
-      forced_transaction_preimages: forcedPreimages,
-      transition_trace: trace,
-      event_to_step: events,
-      validation_traces: validations,
-      counts: {
-        ...body.counts,
-        forcedTransactionCount: committed.forcedTransactionCount,
-        totalEventCount: committed.totalEventCount,
-        transitionStepCount: committed.transitionStepCount,
-        validationTraceCount: BigInt(validations.length),
-      },
-    },
-  };
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({
       header: committed,
       headerHash,
     }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header: committed,
+      forcedTransactions: forced,
+      transitionTrace: trace,
+      eventToStep: events,
+    }),
     daProvenance: {
       trustClass: "public_or_permissionless_da",
       sourceId: "test/spend-signer-event-chain",

@@ -316,6 +316,9 @@ importers:
       '@al-ft/midgard-core':
         specifier: workspace:*
         version: link:../midgard-core
+      '@al-ft/midgard-da':
+        specifier: workspace:*
+        version: link:../midgard-da
       '@al-ft/midgard-fault-proofs':
         specifier: workspace:*
         version: link:../midgard-fault-proofs

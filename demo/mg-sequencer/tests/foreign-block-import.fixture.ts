@@ -13,7 +13,6 @@ import { Effect } from "effect";
 
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { rebind } from "./helpers/foreign-block.js";
-import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { buildNativeTx } from "./native-transaction-integration.build-native-tx.js";
 import { ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 
@@ -83,23 +82,8 @@ export const fixture = async (
   ) as Parameters<typeof headerFor>[0];
   const counts = {
     ...countsFromLengths({ forcedTransactions: 1 }),
-    validationTraceCount: 1n,
   };
   const header = headerFor(roots, counts);
-  const [member] = await Effect.runPromise(
-    buildPlaceholderValidationTraceMembers({
-      transactions: [
-        {
-          eventKey,
-          canonicalTransactionCbor: cbor,
-          sourceKind: "forced",
-          verdict: "rejected",
-          rejectionReason: reason,
-        },
-      ],
-    }),
-  );
-  if (member === undefined) throw new Error("missing fixture trace");
   return rebind({
     header,
     forcedTransactions: [
@@ -129,6 +113,5 @@ export const fixture = async (
         }).toString("hex"),
       ],
     ],
-    validationTraces: [[eventCbor, member.valueCbor.toString("hex")]],
   });
 };

@@ -5,15 +5,8 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import { type ForkScenario } from "@al-ft/midgard-l1-follower/testing";
 
-import {
-  type SignedHeader,
-  slotTimeMs,
-} from "../../src/l1/follower/obligations.js";
-import {
-  committeeProjection,
-  type CommitteeView,
-  readCommitteeView,
-} from "../../src/l1/follower/projection.js";
+import { committeeProjection } from "../../src/l1/follower/projection.js";
+import { type SignedHeader, slotTimeMs } from "./obligations.js";
 import { compareWithFreshReplay } from "./queue-sim-fresh.js";
 import { type ExpectedQueue, QueueOracle } from "./queue-sim-oracle.js";
 import {
@@ -26,6 +19,7 @@ import {
   SIM_QUEUE,
   SIM_SLOT_TIME,
 } from "./queue-sim-traffic.js";
+import { type CommitteeView, readCommitteeView } from "./queue-view.js";
 
 export * from "./queue-sim-oracle.js";
 export * from "./queue-sim-traffic.js";

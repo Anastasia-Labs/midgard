@@ -1,12 +1,7 @@
-import { createHash } from "node:crypto";
-
 import {
   MIDGARD_RETENTION_WINDOW,
   RETENTION_MS_PER_DAY,
 } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -15,7 +10,7 @@ import {
   parseRetentionAlertThresholdOption,
   retentionCheckExitCode,
 } from "../src/commands/retention-check.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import { storeSealedBlock } from "../src/da/retained-block.js";
 import { makeFinalizedDeploymentManifestFixture } from "./helpers/finalized-deployment-manifest.js";
 import { deterministicFixtureBytes } from "./utils.js";
 
@@ -223,56 +218,19 @@ describe("executable retention deadline alert", () => {
 
 export const dbEnabled = process.env.MIDGARD_SKIP_DB_TESTS !== "1";
 
-export const daPayloadFixture = (
-  label: string,
-  blockEndTime: Date,
-): DaPayloadsDB.InsertInput => {
-  const headerHash = deterministicFixtureBytes(`retention-${label}`, 28);
-  const payload = deterministicFixtureBytes(`retention-payload-${label}`, 64);
-  return {
-    [DaPayloadsDB.Columns.HEADER_HASH]: headerHash,
-    [DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID]: MIDGARD_CONSENSUS_PROFILE_ID,
-    [DaPayloadsDB.Columns.VERSION]: 1,
-    [DaPayloadsDB.Columns.PAYLOAD_CBOR]: payload,
-    [DaPayloadsDB.Columns.PAYLOAD_SHA256]: createHash("sha256")
-      .update(payload)
-      .digest(),
-    [DaPayloadsDB.Columns.UTXOS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.TRANSACTIONS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.DEPOSITS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.WITHDRAWALS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.VALIDATION_TRACES_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.WITHDRAWAL_COUNT]: 0n,
-    [DaPayloadsDB.Columns.FORCED_TRANSACTION_COUNT]: 0n,
-    [DaPayloadsDB.Columns.L2_TRANSACTION_COUNT]: 0n,
-    [DaPayloadsDB.Columns.DEPOSIT_COUNT]: 0n,
-    [DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]: 0n,
-    [DaPayloadsDB.Columns.TRANSITION_STEP_COUNT]: 0n,
-    [DaPayloadsDB.Columns.VALIDATION_TRACE_COUNT]: 0n,
-    [DaPayloadsDB.Columns.BLOCK_START_TIME]: new Date(
-      blockEndTime.getTime() - 1_000,
-    ),
-    [DaPayloadsDB.Columns.BLOCK_END_TIME]: blockEndTime,
-    [DaPayloadsDB.Columns.BLOCK_TIME]: blockEndTime,
-  };
-};
+export const daPayloadFixture = (label: string, blockTime: Date) => ({
+  headerHash: deterministicFixtureBytes(`retention-${label}`, 28),
+  header: deterministicFixtureBytes(`header-${label}`, 64),
+  deploymentFingerprint: Buffer.alloc(28, 1),
+  bytes: Buffer.from([0x41, 0x01]),
+  blockTime,
+});
 
-/** Seeds one row with an explicit created_at (bypassing the DEFAULT). */
-export const seedPayload = (
-  label: string,
-  blockEndTime: Date,
-  createdAt: Date,
-): Effect.Effect<Buffer, unknown, SqlClient.SqlClient> =>
+export const seedPayload = (label: string, blockTime: Date) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const row = daPayloadFixture(label, blockEndTime);
-    yield* DaPayloadsDB.upsertAvailable(row);
-    const headerHash = row[DaPayloadsDB.Columns.HEADER_HASH];
-    yield* sql`UPDATE da_payloads SET created_at = ${createdAt} WHERE header_hash = ${headerHash}`;
-    return headerHash;
+    const row = daPayloadFixture(label, blockTime);
+    yield* storeSealedBlock(row);
+    return row.headerHash;
   });
 
 export const h32 = (byte: string): string => byte.repeat(64);

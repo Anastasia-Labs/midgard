@@ -6,7 +6,7 @@ import type {
   RetainedDaFetchAttemptStatus,
   RetainedDaPayloadSource,
 } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
 import { isRetainedDaPayloadUnavailableError } from "../src/transition-trace/fetch.retained-da-payload-unavailable.js";
 import { buildPayloadFixture } from "./transition-trace-challenger.build-payload-fixture.js";
 
@@ -15,7 +15,7 @@ const HEADER_HASH = "ab".repeat(28);
 const attempt = (sourceId: string, status: RetainedDaFetchAttemptStatus) => ({
   sourceId,
   sourcePeerId: "peer-a",
-  protocol: DaRequestResponseProtocol.payloadByHeader,
+  protocol: DaRequestResponseProtocol.manifestByHeader,
   status,
   detail: status,
 });
@@ -97,8 +97,6 @@ describe("retained-DA payload unavailability", () => {
   );
 
   it.each<RetainedDaFetchAttemptStatus>([
-    "rejected",
-    "conflict",
     "invalid_content",
     "failed_verification",
   ])(
@@ -149,9 +147,8 @@ describe("retained-DA payload unavailability", () => {
   });
 
   it.each<RetainedDaFetchAttemptStatus>([
-    "rejected",
-    "conflict",
     "invalid_content",
+    "failed_verification",
   ])("does not ask a source again after it answered %s", async (status) => {
     const source = scriptedSource("public-a", [[status]]);
     await fetchFrom([source]).catch(() => undefined);

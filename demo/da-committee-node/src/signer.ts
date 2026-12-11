@@ -138,7 +138,7 @@ export const signDaAttestation = ({
  * verifies under the committee key, answered exactly as the on-chain
  * attestation check answers it: `verify_ed25519_signature` over the
  * attestation message, the key and the 64 bytes after the index
- * (onchain/aiken/validators/da-attestation.ak). Before libsodium has
+ * (onchain/aiken/validators/da-verifier.ak). Before libsodium has
  * initialised, or on a libsodium failure, this raises rather than answering.
  */
 export const verifyDaSignatureWitness = ({

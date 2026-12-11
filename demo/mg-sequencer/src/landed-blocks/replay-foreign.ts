@@ -24,8 +24,7 @@
  * Every committed queue node carries a pre-commit `da_commitment`. A copy
  * fetched from a peer whose bytes do not verify against that commitment is
  * rejected as `missing` (never retained or served) so the next peer can be
- * asked; unbound copies (e.g. from test harnesses without an authority) are
- * held apart (`replay-foreign.bind.ts`) until verified against a commitment.
+ * asked. The follow-up pass can also recover missing local files.
  */
 import { outRefToCbor } from "@al-ft/lucid-midgard";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -49,9 +48,10 @@ import {
   type ForeignDaBinding,
   foreignDaFetchMemo,
 } from "../da/foreign-retained-da.js";
+import { storeFetchedBlock } from "../da/retained-block.js";
 import type { ReadEvent } from "../database/follower-events.named.js";
 import {
-  DaPayloadsDB,
+  BlockRetentionDB,
   ForcedTransactionsDB,
   WithdrawalsDB,
 } from "../database/index.js";
@@ -72,9 +72,7 @@ import { Lucid } from "../services/lucid.js";
 import type { ReplayInput, ReplayOutcome } from "./replay.js";
 import {
   bindRetainedForeignPayloads,
-  keepUnbound,
   type ReadNodeDatum,
-  type UnboundCopies,
 } from "./replay-foreign.bind.js";
 import {
   type Absent,
@@ -85,11 +83,7 @@ import {
   userAbsentWhere,
 } from "./replay-foreign.complete.js";
 import { forcedEntries, forcedInWindow } from "./replay-foreign.forced.js";
-import {
-  payloadOf,
-  type Refetching,
-  type Served,
-} from "./replay-foreign.payload.js";
+import { payloadOf, type Refetching } from "./replay-foreign.payload.js";
 import {
   invalid,
   missing,
@@ -237,12 +231,12 @@ export const foreignReplayMaterial = (
 };
 
 /** What the replayer holds of the payload it is replaying. */
-type Held = { bound: boolean; served: Served };
+type Held = { bound: boolean };
 
 /**
  * The replayer over the follower's event projection at the view, and the
- * pass that binds the copies it imported unbound once their nodes carry a
- * commitment. `availability` gives the deployment's commitment authority;
+ * pass that verifies retained copies against their queue commitments.
+ * `availability` gives the deployment's commitment authority.
  * `hubOracleOneShot` is the outref the protocol-init tx spends (without it,
  * no store's coverage starts at that spend).
  */
@@ -258,17 +252,10 @@ export const foreignBlockReplayer = (deps: {
   // backoff across driver runs.
   const fetchDa = foreignDaFetchMemo();
   const refetching: Refetching = new Map();
-  const unbound: UnboundCopies = new Map();
-  /** An unbound copy the replay refused: dropped, so another is fetched. */
-  const release = (headerHash: string, held: Held) =>
-    Effect.gen(function* () {
-      unbound.delete(headerHash);
-      if ("peer" in held.served) fetchDa.refuse(headerHash, held.served.peer);
-      else
-        yield* withFollowerWrite(
-          DaPayloadsDB.removeByHeaderHash(Buffer.from(headerHash, "hex")),
-        );
-    });
+  const release = (headerHash: string) =>
+    withFollowerWrite(
+      BlockRetentionDB.removeByHeaderHash(Buffer.from(headerHash, "hex")),
+    );
   const replay = (input: ReplayInput) => {
     let held: Held | undefined;
     return Effect.gen(function* () {
@@ -356,7 +343,6 @@ export const foreignBlockReplayer = (deps: {
         verifiedRoots,
         acquired,
         bound,
-        served,
       } = yield* payloadOf(
         fetchDa,
         refetching,
@@ -369,7 +355,7 @@ export const foreignBlockReplayer = (deps: {
           authority: deps.availability,
         },
       );
-      held = { bound, served };
+      held = { bound };
       const mismatch =
         exact(
           new Set(deposits.keys()),
@@ -430,12 +416,9 @@ export const foreignBlockReplayer = (deps: {
         orders,
         preimages,
       );
-      // Only a block that replayed keeps the payload it fetched, and only a
-      // bound copy is retained; an unbound one waits for its commitment.
+      // Only a commitment-bound block that replayed keeps its fetched bytes.
       if (acquired !== undefined && bound)
-        yield* withFollowerWrite(DaPayloadsDB.upsertAvailable(acquired));
-      else if (acquired !== undefined)
-        keepUnbound(unbound, headerHash, acquired);
+        yield* withFollowerWrite(storeFetchedBlock(acquired));
       return {
         kind: "replayed",
         after: imported.after,
@@ -461,7 +444,7 @@ export const foreignBlockReplayer = (deps: {
         if (outcome === undefined) return Effect.fail(error);
         if (outcome.kind !== "invalid" || held === undefined || held.bound)
           return Effect.succeed(outcome satisfies ReplayOutcome);
-        return Effect.as(release(input.headerHash, held), {
+        return Effect.as(release(input.headerHash), {
           kind: "missing",
           detail: `the block's payload is not bound to an attested commitment yet, and this copy does not replay: ${outcome.detail}`,
         } satisfies ReplayOutcome);
@@ -472,7 +455,7 @@ export const foreignBlockReplayer = (deps: {
     replay,
     bind: bindRetainedForeignPayloads({
       fetchDa,
-      unbound,
+
       authority: deps.availability,
       ...(deps.readNodeDatum === undefined
         ? {}

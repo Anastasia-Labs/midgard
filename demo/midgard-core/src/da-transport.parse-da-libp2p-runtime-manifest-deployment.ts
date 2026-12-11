@@ -1,8 +1,7 @@
 import { MidgardTxCodecErrorCodes } from "./codec/errors.js";
-import { ensureHash32 } from "./codec/hash.js";
 import {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
-  DA_HEADER_HASH_LENGTH,
+  DA_TRANSPORT_PROTOCOL_VERSION,
   type DaLibp2pRuntimeManifest,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
 import {
@@ -16,38 +15,11 @@ export const optionalBytesValue = (
   fieldName: string,
 ): Buffer | null => (value == null ? null : bytesValue(value, fieldName));
 
-export const ensureNonEmptyBytes = (
-  value: Uint8Array,
-  fieldName: string,
-): Buffer => {
-  const bytes = Buffer.from(value);
-  if (bytes.length === 0) {
-    fail(
-      MidgardTxCodecErrorCodes.InvalidFieldType,
-      `${fieldName} must be non-empty`,
-    );
-  }
-  return bytes;
-};
-
 export const ensureDaDeploymentFingerprint = (
   value: Uint8Array,
   fieldName = "deployment_fingerprint",
 ): Buffer =>
   ensureByteLength(value, DA_DEPLOYMENT_FINGERPRINT_LENGTH, fieldName);
-
-export const ensureDaHeaderHash = (
-  value: Uint8Array,
-  fieldName = "header_hash",
-): Buffer => ensureByteLength(value, DA_HEADER_HASH_LENGTH, fieldName);
-
-export const ensureDaHash32 = (value: Uint8Array, fieldName = "hash"): Buffer =>
-  ensureHash32(value, fieldName);
-
-export const ensureDaPayloadHash = (
-  value: Uint8Array,
-  fieldName = "payload_hash",
-): Buffer => ensureDaHash32(value, fieldName);
 
 export const normalizeDaDeploymentFingerprintHex = (
   value: string | Uint8Array,
@@ -71,6 +43,14 @@ export const normalizeDaDeploymentFingerprintHex = (
 
 export const daDeploymentFingerprintFromHex = (value: string): Buffer =>
   Buffer.from(normalizeDaDeploymentFingerprintHex(value), "hex");
+
+export const daName = (
+  deploymentFingerprint: string | Uint8Array,
+  name: string,
+) =>
+  `/midgard/${normalizeDaDeploymentFingerprintHex(
+    deploymentFingerprint,
+  )}/da/${name}/${DA_TRANSPORT_PROTOCOL_VERSION}`;
 
 export const recordValue = (
   value: unknown,
@@ -231,7 +211,7 @@ export const parseDaLibp2pRuntimeTopology = (
   }
   return fail(
     MidgardTxCodecErrorCodes.InvalidFieldType,
-    `${fieldName}.target must be producer or watcher`,
+    `${fieldName}.target must be producer or committee`,
     String(topology.target),
   );
 };

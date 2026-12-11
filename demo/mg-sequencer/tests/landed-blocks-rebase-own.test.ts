@@ -4,12 +4,9 @@
  * owner of `landed-blocks-rebase.fixture.ts`) as a foreign block is:
  *
  * - before the rebase the processed row is unapplied, its journal derives
- *   landed, its transaction is in neither `immutable` nor `blocks`, no DA
- *   payload is stored and its withdrawal is unassigned; the rebase moves the
- *   working ledger and the native root onto it, writes its transaction to
- *   `immutable` and `blocks` once and its DA payload, but no publication
- *   outbox row (the DA publication reconciler seeds those from the payload),
- *   and its journal derives applied; applying it again writes nothing new;
+ *   landed and its withdrawal is unassigned. The rebase moves the working
+ *   ledger and native root onto the block. Applying the block again leaves
+ *   its sealed DA bytes unchanged.
  * - its withdrawal is `projected` to the block from that rebase, as a
  *   foreign block's is, so it is not yet payout-eligible and refuses a new
  *   classification, and `finalized` only once the block folds;
@@ -28,7 +25,10 @@ import { Effect, Either, Option } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  DaPayloadsDB,
+  readRetainedBlock,
+  storeSealedBlock,
+} from "../src/da/retained-block.js";
+import {
   PendingBlockFinalizationsDB,
   TxRejectionsDB,
   WithdrawalsDB,
@@ -62,7 +62,6 @@ import {
   root,
   run,
   seed,
-  sqlRun,
 } from "./landed-blocks-rebase.fixture.js";
 
 const Journals = PendingBlockFinalizationsDB;
@@ -150,7 +149,6 @@ const shownOwn = (globals: Globals) =>
       );
       return {
         status,
-        da: Option.isSome(yield* DaPayloadsDB.retrieveByHeaderHash(HEADER)),
         withdrawal: {
           status: withdrawal[WithdrawalsDB.Columns.STATUS],
           header:
@@ -165,7 +163,6 @@ const shownOwn = (globals: Globals) =>
 /** What one clean application of the block stores. */
 const appliedOwn = () => ({
   status: Journals.OwnBlockStatus.Applied,
-  da: true,
   withdrawal: { status: WithdrawalsDB.Status.Projected, header: OWN },
 });
 
@@ -208,7 +205,6 @@ describe(
       ).toEqual([false]);
       expect(await shownOwn(globals)).toEqual({
         status: Journals.OwnBlockStatus.Landed,
-        da: false,
         withdrawal: { status: WithdrawalsDB.Status.Awaiting, header: null },
       });
 
@@ -227,95 +223,24 @@ describe(
       expect(await shownOwn(globals)).toEqual(applied);
     });
 
-    it("leaves nothing of a rebase that fails after the block's transaction is written, and applies it once at the retry", async () => {
+    it("preserves the bytes sealed before submission through landing and re-application", async () => {
       const globals = await landOwn(freshNative());
-      const landed = await shownOwn(globals);
-      // The DA payload write, after the `immutable` and `blocks` writes and
-      // before the journal's mark, fails.
-      await sqlRun(globals, (sql) =>
-        sql.unsafe(`CREATE FUNCTION refuse_da_payload() RETURNS trigger
-          LANGUAGE plpgsql AS $refuse$
-          BEGIN RAISE EXCEPTION 'injected DA payload write failure'; END
-          $refuse$`),
-      );
-      await sqlRun(
+      const sealed = Buffer.from([0x41, 7]);
+      await run(
         globals,
-        (sql) => sql`CREATE TRIGGER refuse_da_payload BEFORE INSERT
-          ON da_payloads FOR EACH ROW EXECUTE FUNCTION refuse_da_payload()`,
-      );
-      try {
-        expectHeld(await attempt(globals), /injected DA payload write failure/);
-      } finally {
-        await sqlRun(
-          globals,
-          (sql) => sql`DROP TRIGGER refuse_da_payload ON da_payloads`,
-        );
-        await sqlRun(globals, (sql) =>
-          sql.unsafe(`DROP FUNCTION refuse_da_payload()`),
-        );
-      }
-      expect(await shownOwn(globals)).toEqual(landed);
-
-      expectRebased(await attempt(globals));
-      expect(await shownOwn(globals)).toEqual(appliedOwn());
-    });
-
-    it("stores the DA payload the block's commit prepared as it is, under the journal's commitments, and holds it once", async () => {
-      const prepared = Buffer.from("the payload the commit built");
-      const globals = await landOwn(freshNative(), {
-        own: { ...journal, daPayloadCbor: prepared },
-      });
-      expectRebased(await attempt(globals));
-      expect(await shownOwn(globals)).toEqual(appliedOwn());
-      const { payload, kept } = await run(
-        globals,
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const rows = yield* sql<{ kept: number }>`SELECT COUNT(*)::int AS kept
-            FROM pending_block_finalization_da_payloads`;
-          return {
-            payload: Option.getOrThrow(
-              yield* DaPayloadsDB.retrieveByHeaderHash(HEADER),
-            ),
-            kept: rows[0]!.kept,
-          };
+        storeSealedBlock({
+          headerHash: HEADER,
+          header: Buffer.alloc(48, 3),
+          deploymentFingerprint: Buffer.alloc(28, 2),
+          bytes: sealed,
+          blockTime: journal.blockTime,
         }),
       );
-      // Not the payload the journal's members rebuild: the prepared bytes.
-      expect(payload.payload_cbor.toString()).toBe(prepared.toString());
-      expect(payload.payload_sha256.toString("hex")).toBe(
-        createHash("sha256").update(prepared).digest("hex"),
+      await attempt(globals);
+      await attempt(globals);
+      expect(await run(globals, readRetainedBlock(HEADER))).toEqual(
+        Option.some(sealed),
       );
-      const { expectedRoots, expectedCounts } = journal.metadata;
-      expect({
-        utxosRoot: payload.utxos_root,
-        forcedTransactionsRoot: payload.forced_transactions_root,
-        transactionsRoot: payload.transactions_root,
-        depositsRoot: payload.deposits_root,
-        withdrawalsRoot: payload.withdrawals_root,
-        transitionTraceRoot: payload.transition_trace_root,
-        eventToStepRoot: payload.event_to_step_root,
-        validationTracesRoot: payload.validation_traces_root,
-      }).toEqual(expectedRoots);
-      expect({
-        withdrawalCount: payload.withdrawal_count,
-        forcedTransactionCount: payload.forced_transaction_count,
-        l2TransactionCount: payload.l2_transaction_count,
-        depositCount: payload.deposit_count,
-        totalEventCount: payload.total_event_count,
-        transitionStepCount: payload.transition_step_count,
-        validationTraceCount: payload.validation_trace_count,
-      }).toEqual(expectedCounts);
-      expect({
-        start: payload.block_start_time,
-        end: payload.block_end_time,
-        time: payload.block_time,
-      }).toEqual({
-        start: journal.metadata.blockStartTime,
-        end: journal.blockEndTime,
-        time: journal.blockTime,
-      });
-      expect(kept).toBe(0);
     });
 
     it("leaves its withdrawal projected, not payout-eligible, until the block folds, then finalized", async () => {

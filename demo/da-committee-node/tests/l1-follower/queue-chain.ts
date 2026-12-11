@@ -9,11 +9,8 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
-import {
-  type SlotTime,
-  slotTimeMs,
-} from "../../src/l1/follower/obligations.js";
 import { committeeProjection } from "../../src/l1/follower/projection.js";
+import { type SlotTime, slotTimeMs } from "./obligations.js";
 import {
   nodeDatum,
   queueOutput,

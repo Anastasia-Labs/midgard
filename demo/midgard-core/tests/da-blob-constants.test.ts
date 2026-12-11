@@ -6,7 +6,6 @@ import {
   daBlobProtocolId,
   daFirstHopPeerCount,
 } from "../src/da-blob.constants.js";
-import { daGossipTopic } from "../src/da-transport.parse-public-retained-da-profile.js";
 
 const fingerprint = "ab".repeat(28);
 
@@ -17,12 +16,6 @@ describe("DA blob names", () => {
     ["attestations", `/midgard/${fingerprint}/da/attestations/1`],
   ] as const)("names gossip topic %s %s", (topic, id) => {
     expect(daBlobGossipTopicId(fingerprint, topic)).toBe(id);
-  });
-
-  it("keeps the attestations topic the existing one", () => {
-    expect(daBlobGossipTopicId(fingerprint, "attestations")).toBe(
-      daGossipTopic(fingerprint, "attestations"),
-    );
   });
 
   it.each([

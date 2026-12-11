@@ -18,10 +18,10 @@ export type Access = {
   readonly rolreplication: boolean;
   readonly privileged_membership: boolean;
   readonly broad_role_membership: boolean;
-  readonly payload_select: boolean;
-  readonly payload_write: boolean;
-  readonly header_select: boolean;
-  readonly header_write: boolean;
+  readonly blocks_select: boolean;
+  readonly blocks_write: boolean;
+  readonly block_blobs_select: boolean;
+  readonly block_blobs_write: boolean;
 };
 
 export const readOnlyAccess = (overrides: Partial<Access> = {}): Access => ({
@@ -34,21 +34,17 @@ export const readOnlyAccess = (overrides: Partial<Access> = {}): Access => ({
   rolreplication: false,
   privileged_membership: false,
   broad_role_membership: false,
-  payload_select: true,
-  payload_write: false,
-  header_select: true,
-  header_write: false,
+  blocks_select: true,
+  blocks_write: false,
+  block_blobs_select: true,
+  block_blobs_write: false,
   ...overrides,
 });
 
 export const fakePool = ({
   access = readOnlyAccess(),
-  payload,
-  header,
 }: {
   readonly access?: Access;
-  readonly payload?: unknown;
-  readonly header?: unknown;
 } = {}): {
   readonly pool: PublicRetainedDaPool;
   readonly queries: string[];
@@ -65,22 +61,6 @@ export const fakePool = ({
       queries.push(query);
       if (query.includes("FROM pg_roles role")) {
         return { rows: [access as unknown as T] };
-      }
-      if (query.includes("FROM committee_da_payloads")) {
-        return {
-          rows:
-            payload === undefined
-              ? []
-              : ([{ record: payload }] as unknown as readonly T[]),
-        };
-      }
-      if (query.includes("FROM committee_state_queue_headers")) {
-        return {
-          rows:
-            header === undefined
-              ? []
-              : ([{ record: header }] as unknown as readonly T[]),
-        };
       }
       return { rows: [] };
     },
@@ -101,5 +81,6 @@ export const openWith = async (pool: PublicRetainedDaPool) =>
   PostgresPublicRetainedDaStore.open({
     databaseUrl: "postgresql://midgard_public_reader@db.example/midgard",
     expectedRole: EXPECTED_ROLE,
+    deploymentFingerprint: "cd".repeat(28),
     poolFactory: () => pool,
   });

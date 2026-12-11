@@ -6,7 +6,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect, Metric } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { DaPayloadsDB } from "../src/database/index.js";
+import { BlockRetentionDB } from "../src/database/index.js";
 import * as NodeSchema from "../src/database/schema.js";
 import { retentionSweepAction } from "../src/fibers/retention-sweeper.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -51,7 +51,7 @@ const hex = (bytes: Buffer): string => bytes.toString("hex");
  */
 const seedSupersededHead = Effect.gen(function* () {
   const final = yield* seedPublished(OLD, 1);
-  const successor = yield* seedPayload("successor", OLD, OLD);
+  const successor = yield* seedPayload("successor", OLD);
   yield* seedQueueTerminal(successor, "merged", 2, NOT_FINAL);
   return { final: final.headerHash, successor };
 });
@@ -69,7 +69,7 @@ const finalizeSuccessor = (successor: Buffer) =>
 const tipView = (
   confirmed: Buffer,
   finalThroughHeight: number | null = FINAL_THROUGH,
-): DaPayloadsDB.RetentionL1View => ({
+): BlockRetentionDB.RetentionL1View => ({
   confirmedHeadHash: confirmed,
   liveQueueHeaderHashes: [],
   ...(finalThroughHeight === null ? {} : { finalThroughHeight }),
@@ -129,7 +129,7 @@ describe.skipIf(!dbEnabled)("DA payload retention held to L1 finality", () => {
     const outcome = await run(
       Effect.gen(function* () {
         const final = yield* seedPublished(OLD, 1);
-        const taken = yield* seedPayload("taken", OLD, OLD);
+        const taken = yield* seedPayload("taken", OLD);
         // The tip view lists neither header: only the hold keeps them.
         const view = tipView(deterministicFixtureBytes("tip-head", 28));
         yield* seedQueueTerminal(taken, "merged", 2, NOT_FINAL);
@@ -194,8 +194,8 @@ describe.skipIf(!dbEnabled)("DA payload retention held to L1 finality", () => {
     );
     const remainingMs = await run(
       Effect.gen(function* () {
-        yield* seedPayload("history", OLD, OLD);
-        yield* seedPayload("current", fresh, fresh);
+        yield* seedPayload("history", OLD);
+        yield* seedPayload("current", fresh);
         yield* withSweepServices(retentionSweepAction(undefined, NOW), 0);
         return (yield* Metric.value(deadlineGauge)).value;
       }),
@@ -210,7 +210,7 @@ describe.skipIf(!dbEnabled)("DA payload retention held to L1 finality", () => {
     const remainingMs = await run(
       Effect.gen(function* () {
         const seeded = yield* seedSupersededHead;
-        yield* seedPayload("fresh", freshEnd, freshEnd);
+        yield* seedPayload("fresh", freshEnd);
         yield* withSweepServices(
           retentionSweepAction(tipView(seeded.successor), NOW),
           0,

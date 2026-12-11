@@ -11,86 +11,26 @@ import {
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import {
-  DA_PAYLOAD_UPPER_BOUND_HEADER,
-  DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-} from "./commit-block-planner.select-commit-tx-candidates.js";
+import { daKeyedEntryBytes } from "./commit-da-entries.js";
 
 const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 const HASH32 = "ff".repeat(32);
 
-export const daEntryTupleBytes = (key: Uint8Array, value: Uint8Array): bigint =>
-  BigInt(
-    SDKDa.daPayloadEntryBytesEncodedSize(key.byteLength, value.byteLength),
-  );
-
 const TRANSITION_INDEX_MAX_BYTES =
   encodeTransitionIntegerCbor(UINT64_MAX).byteLength;
 
-const VALIDATION_TRACE_DESCRIPTOR_MAX_BYTES = Buffer.from(
-  LucidData.to(
-    {
-      schema_version: 1n,
-      machine_version: 1n,
-      trace_root: HASH32,
-      step_count: UINT64_MAX,
-      initial_state_hash: HASH32,
-      terminal_state_hash: HASH32,
-      verdict: "Rejected",
-      rejection_code_hash: HASH32,
-    } satisfies SDK.ValidationTraceDescriptor,
-    SDK.ValidationTraceDescriptor,
-  ),
-  "hex",
-).byteLength;
-
 const l2EventTraceBytesCache = new Map<string, bigint>();
-
-/** Widest native header/count integers, fixed hash widths, every outer wrapper,
- * and one extra byte for each of the nine possibly nonempty entry lists. */
-export const additiveDaFixedBytes = (): bigint => {
-  const header = DA_PAYLOAD_UPPER_BOUND_HEADER;
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      deposits: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: UINT64_MAX,
-        forcedTransactionCount: UINT64_MAX,
-        l2TransactionCount: UINT64_MAX,
-        depositCount: UINT64_MAX,
-        totalEventCount: UINT64_MAX,
-        transitionStepCount: UINT64_MAX,
-        validationTraceCount: UINT64_MAX,
-      },
-    },
-  };
-  return BigInt(SDKDa.daPayloadEncodedSize(payload) + 9);
-};
 
 export const additiveEventTraceBytes = (
   eventKey: SDK.EventKey,
   phase: SDK.TransitionPhase,
-  validation: boolean,
 ): bigint => {
   const isFixedWidthL2Tx =
     "L2TransactionEventKey" in eventKey &&
     eventKey.L2TransactionEventKey.tx_id.length === 64;
-  const cacheKey = isFixedWidthL2Tx ? `${phase}:${validation ? "1" : "0"}` : "";
+  const cacheKey = phase;
   if (isFixedWidthL2Tx) {
     const cached = l2EventTraceBytesCache.get(cacheKey);
     if (cached !== undefined) return cached;
@@ -110,22 +50,10 @@ export const additiveEventTraceBytes = (
     step_index: UINT64_MAX,
     phase,
   }).byteLength;
-  let bytes =
-    BigInt(
-      SDKDa.daPayloadEntryBytesEncodedSize(
-        TRANSITION_INDEX_MAX_BYTES,
-        stepBytes,
-      ),
-    ) +
-    BigInt(SDKDa.daPayloadEntryBytesEncodedSize(keyBytes, eventToStepBytes));
-  if (validation) {
-    bytes += BigInt(
-      SDKDa.daPayloadEntryBytesEncodedSize(
-        keyBytes,
-        VALIDATION_TRACE_DESCRIPTOR_MAX_BYTES,
-      ),
-    );
-  }
+  const bytes = BigInt(
+    daKeyedEntryBytes("transitionStep", TRANSITION_INDEX_MAX_BYTES, stepBytes) +
+      daKeyedEntryBytes("eventToStep", keyBytes, eventToStepBytes),
+  );
   if (isFixedWidthL2Tx) {
     l2EventTraceBytesCache.set(cacheKey, bytes);
   }
@@ -180,9 +108,3 @@ export const withdrawalValueBytesUpperBound = (raw: Buffer): Buffer => {
     "hex",
   );
 };
-
-export const ordinarySourceBytes = (
-  id: Buffer,
-  cbor: Buffer,
-  rootValue: Buffer,
-): bigint => daEntryTupleBytes(id, rootValue) + daEntryTupleBytes(id, cbor);

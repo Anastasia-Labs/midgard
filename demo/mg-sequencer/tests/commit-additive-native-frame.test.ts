@@ -1,5 +1,6 @@
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import type { DaEntry } from "@al-ft/midgard-core/da-blob";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 
@@ -11,16 +12,19 @@ import { commitDaSourceContributions } from "../src/workers/commit-block-header.
 import { verifyAdditiveCommitDaFrame } from "../src/workers/commit-block-header.verify-additive-da.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
 import {
+  commitDaEntries,
+  pairedTraceEntries,
+} from "../src/workers/utils/commit-da-entries.js";
+import {
   delayProgram,
   openNativeFrameFixture,
   runNativeFrameDatabase,
 } from "./helpers/commit-additive-native-fixture.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 /** This drives real signatures, production Phase A/B and native MPF. The
  * ConfirmedState parent is a model authority; no L1 deployment receipt is
  * claimed by these boundary controls. */
-it("keeps a canonical supplier reachable through native building and the actual-header rescue guard", async () => {
+it("streams the selected supplier and exact paired trace before the native build returns", async () => {
   const h = await openNativeFrameFixture();
   try {
     const program = delayProgram(32);
@@ -30,11 +34,30 @@ it("keeps a canonical supplier reachable through native building and the actual-
     ];
     const supplier = h.signed(h.inputRef, [], outputs);
     await h.validate(supplier, h.initial);
-    const built = await h.build(supplier, h.initial, h.root);
+    const offered: DaEntry[] = [];
+    const stages: string[] = [];
+    const built = await h.build(supplier, h.initial, h.root, {
+      selected: (rows, final) => {
+        expect(rows).toEqual([h.entry(supplier)]);
+        if (final) stages.push("selected");
+      },
+      trace: (steps, events, final) => {
+        offered.push(...pairedTraceEntries(steps, events));
+        if (final) stages.push("trace");
+      },
+    });
+    expect(stages).toEqual(["selected", "trace"]);
+    expect(offered.map((entry) => entry.kind)).toEqual([
+      "transitionStep",
+      "eventToStep",
+    ]);
+    expect(offered).toEqual(
+      (await Effect.runPromise(commitDaEntries(built.processed))).entries,
+    );
     expect(built.processed.processedMempoolTxs).toHaveLength(1);
     expect(built.builds).toBe(1);
-    expect(await h.exact(built.processed, h.root)).toBeLessThanOrEqual(
-      maxDaPayloadInnerBytes(makeTestNodeConfig().MIDGARD_DA_PAYLOAD_ENVELOPE),
+    expect(await h.exact(built.processed)).toBeLessThanOrEqual(
+      maxDaBlockEntryBytes(),
     );
     await h.native.discard(built.handle);
   } finally {
@@ -65,7 +88,7 @@ it("accounts for repeated script references without republishing their program b
       const supplied = await h.build(supplier, base, root);
       expect(supplied.processed.processedMempoolTxs).toHaveLength(1);
       expect(supplied.builds).toBe(1);
-      await h.exact(supplied.processed, root);
+      await h.exact(supplied.processed);
       await h.native.promote(supplied.handle);
       const created = outputs.map((output, outputIndex) => ({
         [LedgerColumns.OUTREF]: encodeMidgardSpendInputItem({
@@ -86,9 +109,7 @@ it("accounts for repeated script references without republishing their program b
     }
     const consumer = h.signed(spend, references, [h.output(balance)]);
     await h.validate(consumer, base);
-    const maxInnerBytes = maxDaPayloadInnerBytes(
-      makeTestNodeConfig().MIDGARD_DA_PAYLOAD_ENVELOPE,
-    );
+    const maxInnerBytes = maxDaBlockEntryBytes();
     const contributions = commitDaSourceContributions({
       material: new Map(),
       deposits: [],
@@ -121,13 +142,7 @@ it("accounts for repeated script references without republishing their program b
     await runNativeFrameDatabase(
       verifyAdditiveCommitDaFrame({
         processed: built.processed,
-        nodeConfig: { NETWORK: "Preprod", MIN_FEE_A: 0n, MIN_FEE_B: 0n },
         additivePlan: plan,
-        latestBlockForSchedulerPlanning: h.parent(root),
-        lucid: h.lucid,
-        fixedHistoryEndTime: new Date(h.time),
-        blockTimeMs: h.time,
-        proofValidationSlotConfig: h.slotConfig,
         daFrameInnerLimit: maxInnerBytes,
         notifyParent: (notice) =>
           Effect.sync(() => {
@@ -141,9 +156,7 @@ it("accounts for repeated script references without republishing their program b
         status: "fits",
       }),
     ]);
-    expect(await h.exact(built.processed, root)).toBeLessThanOrEqual(
-      maxInnerBytes,
-    );
+    expect(await h.exact(built.processed)).toBeLessThanOrEqual(maxInnerBytes);
     await h.native.discard(built.handle);
   } finally {
     await h.close();

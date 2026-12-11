@@ -2,13 +2,13 @@ import "./helpers/follower-emulator-installed.js";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { readRetainedBlock } from "../src/da/retained-block.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
+import { expectDaCommitteeAcceptsPersistedPayload } from "./deposit-flow-emulator-shared.chain-helpers.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
   advanceHistoryAdmissionClock,
   alignCommitSchedulerBeforeTestWorker,
-  DA_TRANSPORT_LIMITS,
-  DaPayloadsDB,
   DepositsDB,
   Effect,
   ensureSeparateCollateralUtxo,
@@ -23,7 +23,6 @@ import {
   SDK,
   submitDepositWithDiagnostics,
   toUnit,
-  unwrapDaPayload,
   UserEventsUtils,
   utxosProgram,
 } from "./deposit-flow-emulator-shared.js";
@@ -179,47 +178,19 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         SDK.hashBlockHeader(latestHeader),
       );
       const daPayloadAfterLanding = await runNodeDatabaseEffect(
-        DaPayloadsDB.retrieveByHeaderHash(Buffer.from(latestHeaderHash, "hex")),
+        readRetainedBlock(Buffer.from(latestHeaderHash, "hex")),
       );
       expect(daPayloadAfterLanding._tag).toBe("Some");
       if (daPayloadAfterLanding._tag !== "Some") {
         throw new Error("Expected a DA payload row for the landed block");
       }
-      const daPayloadRow = daPayloadAfterLanding.value;
-      const daPayloadEnvelope = await unwrapDaPayload(
-        daPayloadRow[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-        { maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes },
-      );
-      const daPayload = SDK.decodeDaPayload(daPayloadEnvelope.innerBytes);
-      expect(daPayload.block_body.header_hash).toEqual(latestHeaderHash);
-      expect(
-        daPayloadRow[DaPayloadsDB.Columns.PAYLOAD_SHA256].toString("hex"),
-      ).toEqual(
-        SDK.daPayloadHashHex(daPayloadRow[DaPayloadsDB.Columns.PAYLOAD_CBOR]),
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.UTXOS_ROOT]).toEqual(
-        latestHeader.utxosRoot,
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.TRANSACTIONS_ROOT]).toEqual(
-        latestHeader.transactionsRoot,
-      );
-      expect(
-        daPayloadRow[DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT],
-      ).toEqual(latestHeader.forcedTransactionsRoot);
-      expect(daPayloadRow[DaPayloadsDB.Columns.DEPOSITS_ROOT]).toEqual(
-        latestHeader.depositsRoot,
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.WITHDRAWALS_ROOT]).toEqual(
-        latestHeader.withdrawalsRoot,
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]).toEqual(
-        latestHeader.transitionTraceRoot,
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]).toEqual(
-        latestHeader.eventToStepRoot,
-      );
-      expect(daPayloadRow[DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]).toEqual(
-        latestHeader.totalEventCount,
+      const view = await expectDaCommitteeAcceptsPersistedPayload({
+        headerHash: latestHeaderHash,
+        l1Header: latestHeader,
+      });
+      expect(BigInt(view.deposits.length)).toEqual(latestHeader.depositCount);
+      expect(BigInt(view.transition_trace.length)).toEqual(
+        latestHeader.transitionStepCount,
       );
       const schedulerAfterCommit = await fetchSchedulerDatum(fixture);
       const depositEntriesAfterCommit = await runNodeDatabaseEffect(

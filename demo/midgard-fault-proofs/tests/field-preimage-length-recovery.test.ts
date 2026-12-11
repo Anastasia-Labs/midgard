@@ -6,7 +6,7 @@ import {
   type ManifestBoundFieldPreimageLengthWorkflow,
 } from "../src/field-preimage-length-mismatch/authenticated-workflow.js";
 import * as submitters from "../src/field-preimage-length-mismatch/submit-lucid.js";
-import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import { WorkflowActionChangedError } from "../src/workflow/action-changed.js";
 import { bindWorkflowActuationRecoveryIdentity } from "../src/workflow/actuation-permit.assert-workflow-actuation-permit-identity.js";
 import { createWorkflowActuationPermitController } from "../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
@@ -176,7 +176,7 @@ it.each(["fresh authorizing decision", "wrong authorizing decision"] as const)(
     const fixture = await bound(headerHash, stage);
     const first = createFieldPreimageLengthRecoveryAdapter(fixture.workflow);
     const familyArtifact = await first.transactions.prepareRaw!(routed);
-    const publicSource = new DaLibp2pRetainedDaSource({
+    const publicSource = new DaBlobRetainedDaSource({
       deploymentFingerprint: hubOraclePolicyId,
       peers: [{ peerId: "12D3KooWfieldRecoveryTest" }],
       transport: { request: async () => forbidden() },

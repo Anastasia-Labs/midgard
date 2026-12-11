@@ -34,7 +34,6 @@ export type BuiltCommitTx = {
   readonly newHeader: SDK.Header;
   readonly newHeaderCbor: Buffer;
   readonly daCommitProof: SDK.DaCommitProof;
-  readonly daPayloadCbor?: Buffer;
   /** The header's covered window end. */
   readonly blockEndTimeMs: number;
   /** The node's `block_time`: the commit's inclusive validity upper bound. */
@@ -58,7 +57,6 @@ export type PrepareDaCommitProofFn<E = never, R = never> = (input: {
 }) => Effect.Effect<
   {
     readonly daCommitProof: SDK.DaCommitProof;
-    readonly daPayloadCbor?: Buffer;
   },
   E,
   R

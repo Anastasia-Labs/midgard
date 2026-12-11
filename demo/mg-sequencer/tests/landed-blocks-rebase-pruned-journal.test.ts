@@ -14,7 +14,7 @@ import { Effect } from "effect";
 import { expect, it } from "vitest";
 
 import { DepositsDB } from "../src/database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
 import { rebasePlan } from "../src/landed-blocks/rebase-target.js";
 import type { Globals } from "../src/services/globals.globals.js";
 import { projectDepositsToMempoolLedger } from "./helpers/deposit-projection.js";

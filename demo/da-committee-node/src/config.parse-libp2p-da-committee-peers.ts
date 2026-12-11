@@ -16,7 +16,6 @@ const LIBP2P_DA_ROLES = [
   "producer",
   "watcher",
   "challenger",
-  "coordinator",
   "retrieval",
 ] as const satisfies readonly Libp2pDaRole[];
 

@@ -1,15 +1,15 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Ref, Schedule } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { storeSealedBlock } from "../src/da/retained-block.js";
 import {
   pruneBeyondRetention,
   type RetentionL1View,
-} from "../src/database/daPayloads.js";
+} from "../src/database/block-retention.js";
 import {
   fetchRetentionL1View,
   RETENTION_L1_VIEW_STALE,
@@ -339,22 +339,15 @@ describe("retention L1 view exemption sets", () => {
         Effect.gen(function* () {
           const view = yield* queue.provide(fetchRetentionL1View);
           const sql = yield* SqlClient.SqlClient;
-          yield* sql`DELETE FROM da_payloads`;
-          const insertRow = (hex: string) => sql`
-            INSERT INTO da_payloads (
-              header_hash, consensus_profile_id, version, payload_cbor, payload_sha256,
-              utxos_root, forced_transactions_root, transactions_root, deposits_root,
-              withdrawals_root, transition_trace_root, event_to_step_root, validation_traces_root,
-              withdrawal_count, forced_transaction_count, l2_transaction_count, deposit_count,
-              total_event_count, transition_step_count, validation_trace_count,
-              block_start_time, block_end_time, block_time
-            ) VALUES (
-              ${Buffer.from(hex, "hex")}, ${MIDGARD_CONSENSUS_PROFILE_ID}, 1, ${Buffer.from([1])}, ${Buffer.alloc(32, 1)},
-              ${"00".repeat(32)}, ${"00".repeat(32)}, ${"00".repeat(32)}, ${"0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"},
-              ${"00".repeat(32)}, ${"00".repeat(32)}, ${"00".repeat(32)}, ${"0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"},
-              0, 0, 0, 0, 0, 0, 0,
-              ${oldTime}, ${oldTime}, ${oldTime}
-            )`;
+          yield* sql`DELETE FROM node_block_manifests`;
+          const insertRow = (hex: string) =>
+            storeSealedBlock({
+              headerHash: Buffer.from(hex, "hex"),
+              header: Buffer.alloc(32, 1),
+              deploymentFingerprint: Buffer.alloc(28, 1),
+              bytes: Buffer.from([1]),
+              blockTime: oldTime,
+            });
           for (const hex of [
             confirmedHex,
             expiredHex,
@@ -370,7 +363,7 @@ describe("retention L1 view exemption sets", () => {
             hubOraclePolicyId: "cd".repeat(28),
           });
           const rows = yield* sql<{ readonly header_hash: Buffer }>`
-            SELECT header_hash FROM da_payloads ORDER BY header_hash ASC`;
+            SELECT header_hash FROM node_block_manifests ORDER BY header_hash ASC`;
           return {
             deleted,
             remaining: rows.map((row) => row.header_hash.toString("hex")),

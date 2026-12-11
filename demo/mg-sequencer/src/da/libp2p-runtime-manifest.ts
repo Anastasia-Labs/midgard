@@ -1,5 +1,6 @@
 import { writeJsonFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { DA_PUBLIC_RETAINED_DA_PROTOCOLS } from "@al-ft/midgard-core/da-transport";
 import {
   DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
   DA_TRANSPORT_LIMITS,
@@ -256,20 +257,11 @@ export const generateDaLibp2pRuntimeManifest = async (
         ),
       ],
       announce_multiaddrs: [publicRetainedDaAddr],
-      protocols: [
-        "capabilities",
-        "payload-by-header",
-        "payload-chunk",
-        "metadata-by-header",
-        "proof-bundle-by-header",
-        "trace-step-by-index",
-        "event-to-step-by-event",
-      ],
+      protocols: [...DA_PUBLIC_RETAINED_DA_PROTOCOLS],
       limits: {
         max_streams_per_peer: 4,
         max_inflight_requests: 32,
         max_inflight_requests_per_peer: 2,
-        max_inflight_proof_requests: 1,
         request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
       },
     },

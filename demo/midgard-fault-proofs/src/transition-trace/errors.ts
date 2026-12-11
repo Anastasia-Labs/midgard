@@ -1,5 +1,4 @@
 export type TransitionTraceChallengerErrorCode =
-  | "authenticatedSourceLeafDefect"
   | "authenticatedCommittedFieldDefect"
   | "malformedPayload"
   | "nonCanonicalPayload"

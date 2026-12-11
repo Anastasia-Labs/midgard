@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -11,9 +10,9 @@ import { describe, expect, it } from "vitest";
 
 import { availabilityResponderFromConfig } from "../src/availability/factory.availability-responder-from-config.js";
 import { availabilityResponderCollateral } from "../src/availability/factory.availability-responder-operations.js";
+import type { HeldBlockReads } from "../src/availability/held-payload.js";
 import type { CommitteeL1ClientConfig } from "../src/config.committee-config.js";
 import { minimalConfig, tempDir } from "./helpers.js";
-import { openTestCommitteeStore } from "./helpers/committee-store.js";
 
 const configFor = (dir: string): CommitteeL1ClientConfig => ({
   ...minimalConfig({
@@ -22,14 +21,12 @@ const configFor = (dir: string): CommitteeL1ClientConfig => ({
     signerSeed: "00".repeat(32),
     signerPublicKey: "11".repeat(32),
   }),
-  l1SubmissionEnabled: true,
   availabilityJournalPath: join(dir, "availability.sqlite"),
   availabilitySubmitterKeySource: "private-key:test-responder-key",
-  l1SubmitterKeySource: "private-key:test-attestation-key",
   cardanoL1Source: { networkMagic: 1 },
 });
 
-type FollowerArg = Parameters<typeof availabilityResponderFromConfig>[2];
+type FollowerArg = Parameters<typeof availabilityResponderFromConfig>[1];
 
 /** A follower whose reads must not run before the startup guard checks. */
 const followerFor = (lucid?: LucidEvolution): FollowerArg => ({
@@ -44,59 +41,49 @@ const followerFor = (lucid?: LucidEvolution): FollowerArg => ({
   },
 });
 
+/** Held blocks that must not be read before the startup guard checks. */
+const unreadBlocks: HeldBlockReads = {
+  held: {
+    lookup: async () => {
+      throw new Error("Held blocks must not be read before the guard checks");
+    },
+  },
+  blobs: {
+    read: async () => {
+      throw new Error("Blob files must not be read before the guard checks");
+    },
+  },
+};
+
 describe("availability responder production factory", () => {
   it("requires explicit durable journal and independent wallet configuration", async () => {
     const dir = await tempDir();
     const config = configFor(dir);
-    const store = await openTestCommitteeStore();
     await expect(
       availabilityResponderFromConfig(
         { ...config, availabilityJournalPath: undefined },
-        store,
         followerFor(),
+        unreadBlocks,
       ),
     ).rejects.toThrow(/DA_AVAILABILITY_JOURNAL_PATH/);
     await expect(
       availabilityResponderFromConfig(
         { ...config, availabilitySubmitterKeySource: undefined },
-        store,
         followerFor(),
+        unreadBlocks,
       ),
     ).rejects.toThrow(/dedicated DA_AVAILABILITY_SUBMITTER_KEY_SOURCE/);
   });
 
   it("requires the committee's L1 follower before any signing work", async () => {
     const dir = await tempDir();
-    const store = await openTestCommitteeStore();
-    await expect(
-      availabilityResponderFromConfig(configFor(dir), store, {
-        ...followerFor(),
-        store: null,
-        provider: null,
-      }),
-    ).rejects.toThrow(/requires the committee's L1 follower/);
-  });
-
-  it("rejects the attestation payment key even under a different file-backed key source", async () => {
-    const dir = await tempDir();
-    const account = generateEmulatorAccountFromPrivateKey({
-      lovelace: 5_000_000n,
-    });
-    const lucid = await Lucid(new Emulator([account]), "Custom");
-    const keyFile = join(dir, "responder.key");
-    await writeFile(keyFile, `private-key:${account.privateKey}`);
-    const store = await openTestCommitteeStore();
     await expect(
       availabilityResponderFromConfig(
-        {
-          ...configFor(dir),
-          availabilitySubmitterKeySource: `file:${keyFile}`,
-          l1SubmitterKeySource: `private-key:${account.privateKey}`,
-        },
-        store,
-        followerFor(lucid),
+        configFor(dir),
+        { ...followerFor(), store: null, provider: null },
+        unreadBlocks,
       ),
-    ).rejects.toThrow(/different payment credentials/);
+    ).rejects.toThrow(/requires the committee's L1 follower/);
   });
 
   it("selects sufficient isolated plain ADA collateral and refuses insufficient funding", async () => {

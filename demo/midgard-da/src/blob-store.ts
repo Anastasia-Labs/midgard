@@ -117,8 +117,18 @@ export class DaBlobStore {
    * not an error. Synchronous, so a caller can decide which blobs to delete
    * and delete them without another task writing one in between. */
   removeSync(blobId: Uint8Array): void {
-    rmSync(this.#storePath(blobId), { force: true });
+    this.removeStoredSync(blobId);
+    this.removePendingSync(blobId);
+  }
+
+  /** Forgetting an offer must not unlink a sealed block's copy of the same bytes. */
+  removePendingSync(blobId: Uint8Array): void {
     rmSync(this.#pendingPath(blobId), { force: true });
+  }
+
+  /** Retention only owns the sealed copy. There may be a fresh offer in flight. */
+  removeStoredSync(blobId: Uint8Array): void {
+    rmSync(this.#storePath(blobId), { force: true });
   }
 
   /** Ids of the files in `pending/` whose names are blob ids. */

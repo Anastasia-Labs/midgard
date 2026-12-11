@@ -1,26 +1,14 @@
-/**
- * The committee with a ledger Ed25519 verifier (libsodium) that never
- * initialises: the startup's first wait runs out at its bound and the process
- * exits non-zero, never holding or retrying; a handler or the submitter's
- * reconciliation, each waiting for the verifier, rejects with the bound's
- * verifier-unavailable error, never a refusal of what it was handed.
- */
 import {
   findLedgerSignatureVerifierUnavailable,
   LEDGER_ED25519_READY_TIMEOUT_MS,
 } from "@al-ft/midgard-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { committeePromiseAdmission } from "../src/availability/promise-admission.js";
-import { ingestDaConflictEvidence } from "../src/committee-service.ingest-da-conflict-evidence.js";
 import { committeeFailureExit } from "../src/config-refusal-exit.js";
-import { daSignatureRecordFromAttestation } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
-import { StoreBackedDaAttestationProtocol } from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import {
   type CommitteeNodeLocalSetup,
   openCommitteeNodeRuntime,
 } from "../src/node-runtime.js";
-import { PeerSignaturePoller } from "../src/peer/poller.js";
 import {
   CommitteeStartupFailedError,
   retryStartup,
@@ -53,8 +41,6 @@ vi.mock("../../midgard-core/node_modules/sodium-native", () => {
   throw new Error("sodium-native is hidden from this file");
 });
 
-const HEADER = "11".repeat(32);
-
 const rejectionOf = async (run: Promise<unknown>): Promise<unknown> =>
   run.then(
     (value) => ({ resolved: value }),
@@ -71,6 +57,8 @@ describe("the committee startup with a verifier that never initialises", () => {
     return openCommitteeNodeRuntime(
       { config: {} } as unknown as CommitteeNodeLocalSetup,
       {},
+      undefined,
+      () => undefined,
     );
   };
 
@@ -118,74 +106,4 @@ describe("the committee startup with a verifier that never initialises", () => {
     expect(reasons).toEqual([]);
     expect(lines).toEqual([]);
   });
-
-  it.each([
-    [
-      "promise admission",
-      () =>
-        committeePromiseAdmission({
-          config: {} as never,
-          store: {} as never,
-          signerValidation: {} as never,
-          source: {} as never,
-        }).check({
-          record: { headerHash: HEADER },
-          commitmentDigest: HEADER,
-        } as never),
-    ],
-    [
-      "conflict evidence",
-      () =>
-        ingestDaConflictEvidence({
-          deploymentFingerprint: HEADER,
-          registry: {} as never,
-          store: {} as never,
-          context: { topicName: "not-the-conflicts-topic" } as never,
-          receivedAt: new Date(0),
-        }),
-    ],
-    [
-      "an announced attestation",
-      () =>
-        daSignatureRecordFromAttestation({
-          deploymentFingerprint: HEADER,
-          committeeValidation: {} as never,
-          store: {} as never,
-          announcerPeerId: "peer",
-          attestation: {
-            headerHash: Buffer.from(HEADER, "hex"),
-            deploymentFingerprint: Buffer.from("22".repeat(28), "hex"),
-            announcedByPeerId: "peer",
-          } as never,
-        }),
-    ],
-    [
-      "an accepted attestation",
-      () =>
-        new StoreBackedDaAttestationProtocol({
-          store: { getDaPayload: () => Promise.resolve(undefined) },
-        } as never).acceptAttestation({
-          record: { headerHash: HEADER } as never,
-          sourcePeerId: "peer",
-        }),
-    ],
-    [
-      "a peer signature poll",
-      () =>
-        new PeerSignaturePoller({
-          peers: [],
-          store: {},
-        } as never).pollPeerSignatures(HEADER),
-    ],
-  ] as const)(
-    "rejects %s with the verifier-unavailable error",
-    async (_site, run) => {
-      const outcome = await rejectionOf(run());
-      expect(findLedgerSignatureVerifierUnavailable(outcome)).toBe(outcome);
-      expect(outcome).toHaveProperty(
-        "message",
-        `Ed25519 verification is unavailable: libsodium did not initialise within ${LEDGER_ED25519_READY_TIMEOUT_MS.toString()} ms`,
-      );
-    },
-  );
 });

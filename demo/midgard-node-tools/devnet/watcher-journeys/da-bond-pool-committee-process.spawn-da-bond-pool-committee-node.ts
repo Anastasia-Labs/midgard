@@ -19,10 +19,8 @@ import { isTransientTransportError } from "./transport-failure.js";
  * reasons agree with `expected`, or the bound passes; returns the last answer
  * either way, so the driver judges what the node actually said.
  *
- * Fresh: a pool reason checked at or after `since`, or two answers whose
- * `scanner.lastStartedAt` values S1 >= `since` and S2 > S1. Ticks never
- * overlap and the pool is read after the scanner in each tick, so S2 proves
- * the tick that started at S1 finished its pool read.
+ * A completed pool read that started after the action is fresh. A stale
+ * response from before the action cannot confirm the resulting pool view.
  *
  * A read that got no answer (`isTransientTransportError`) while the node is
  * `alive` is polled past until the bound, and the last answer stands; with
@@ -45,8 +43,6 @@ export const awaitDaBondPoolCommitteeSync = async (deps: {
   const sleep = deps.sleep ?? pause;
   const alive = deps.alive ?? (() => true);
   const deadline = now() + deps.timeoutMs;
-  let firstFreshStart: number | undefined;
-  let fresh = false;
   let last: DaBondPoolCommitteeSync | undefined;
   for (let reads = 1; ; reads += 1) {
     let read: DaBondPoolReadyzRead;
@@ -62,24 +58,14 @@ export const awaitDaBondPoolCommitteeSync = async (deps: {
       continue;
     }
     const readyz = parseDaBondPoolReadyz(read.httpStatus, read.body);
-    const started =
-      readyz.scannerLastStartedAt === undefined
-        ? Number.NaN
-        : Date.parse(readyz.scannerLastStartedAt);
-    if (!Number.isNaN(started) && started >= deps.since) {
-      if (firstFreshStart === undefined) firstFreshStart = started;
-      else if (started > firstFreshStart) fresh = true;
-    }
-    if (reasonCheckedAt(readyz.poolReasons).some((at) => at >= deps.since))
-      fresh = true;
+    const fresh =
+      (readyz.poolReadStartedAt !== undefined &&
+        Date.parse(readyz.poolReadStartedAt) >= deps.since) ||
+      reasonCheckedAt(readyz.poolReasons).some((at) => at >= deps.since);
     const synced =
       fresh && daBondPoolCommitteeViewAgrees(readyz.poolReasons, deps.expected);
     last = { read, readyz, fresh, synced, reads };
-    if (
-      synced ||
-      readyz.l1Source?.status === "intervention" ||
-      now() >= deadline
-    )
+    if (synced || readyz.l1Intervention !== undefined || now() >= deadline)
       return last;
     await sleep(deps.pollMs);
   }

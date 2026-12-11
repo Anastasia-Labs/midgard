@@ -1,9 +1,12 @@
 import { skipCborItem } from "./codec/cbor.js";
+import { encodeDaBlob } from "./da-blob.blob.js";
 import {
   DA_BLOB_MAX_BYTES,
   DA_BLOCK_MAX_BLOBS,
   DA_BLOCK_MAX_BYTES,
 } from "./da-blob.constants.js";
+import { DaBlobCutter } from "./da-blob.cutter.js";
+import { type DaEntry, encodeDaEntry } from "./da-blob.entries.js";
 import { failDaWire, readDaWire } from "./da-blob.errors.js";
 
 const checkBlockBytes = (length: number): void => {
@@ -74,4 +77,24 @@ export const splitDaBlockBytes = (blockBytes: Uint8Array): Buffer[] => {
   }
   checkBlobCount(blobs.length);
   return blobs;
+};
+
+/** Cut a complete block before publication. Empty blocks carry one empty list. */
+export function* cutDaEntryLists(
+  entries: Iterable<DaEntry>,
+): Generator<Buffer> {
+  const cutter = new DaBlobCutter();
+  for (const entry of entries) {
+    const closed = cutter.append(encodeDaEntry(entry));
+    if (closed !== undefined) yield closed.inner;
+  }
+  yield cutter.closeOrEmpty().inner;
+}
+
+/** The block bytes for backends that publish a complete block at seal. */
+export const encodeDaBlockBytes = async (
+  entries: Iterable<DaEntry>,
+): Promise<Buffer> => {
+  const lists = Array.from(cutDaEntryLists(entries));
+  return concatDaBlobs(await Promise.all(lists.map(encodeDaBlob)));
 };

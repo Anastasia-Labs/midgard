@@ -121,10 +121,7 @@ const assertStackOperatorFunded = async (
   const bond = BigInt(
     context.deployment.manifest.economics.requiredBondLovelace,
   );
-  const convicted = families
-    .slice(0, -1)
-    .filter(({ category }) => stackDaExpectation(category) !== "refusal");
-  const bonds = families.length === 0 ? 0n : BigInt(1 + convicted.length);
+  const bonds = BigInt(families.length);
   const nodes = families.reduce(
     (total, family) => total + 1 + (family.historyBlocks ?? 0),
     0,
@@ -176,6 +173,12 @@ export const openAttachedJourneySession = async (
     operator2Control?: OperatorNodeControl;
   }>,
 ) => {
+  for (const { category } of options.families) {
+    if (stackDaExpectation(category) === "refusal")
+      throw new Error(
+        `An honest committee refuses ${category} before commit. Use the committee acceptance suite for this fault.`,
+      );
+  }
   const {
     directory,
     onClose,

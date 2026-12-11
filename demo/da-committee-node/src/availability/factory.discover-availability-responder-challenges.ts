@@ -1,11 +1,8 @@
 import * as SDK from "@al-ft/midgard-sdk/da";
-import { type LucidEvolution } from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  type CommitteeL1Clock,
-  committeeL1Time,
-} from "../l1/follower/l1-clock.js";
+import type { CommitteeL1Time } from "../l1/follower/l1-clock.js";
 import {
   availabilityResponderCollateral,
   type AvailabilityResponderSkippedRecord,
@@ -17,52 +14,57 @@ import {
 } from "./responder.js";
 import { AvailabilityResponderValidityDeferredError } from "./validity-deferred-error.js";
 
+/** Production reads the challenged header by key. The emulator reads by address. */
+export type AvailabilityStateQueueOutputs =
+  | ((headerHash: string) => Promise<readonly UTxO[]>)
+  | "address";
+
+const message = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 /**
  * Every live availability challenge, read from its challenge record
  * (`ChallengeRecordV1`). A record is the UTxO at the availability script that
  * holds a 32-byte DACH token under the availability policy; its datum is parsed
  * canonically against the deployment's parameters, and the SDK snapshot of its
- * header then authenticates the record against the `Challenged` state-queue
- * node, the terminal accumulator and every unsettled tranche. Ordered by
- * response deadline, then header hash.
+ * header, over the state-queue outputs `stateQueue` gives for it, then
+ * authenticates the record against the `Challenged` state-queue node, the
+ * terminal accumulator and every unsettled tranche. Ordered by response
+ * deadline, then header hash.
  *
  * A record is judged on its own: one that cannot be answered is reported to
  * `onSkipped` and left out, and never stops discovery of the others. A record
  * whose state-queue node is gone, or is not `Challenged` by it, is stranded
  * (a timeout or fraud removal pruned its node while it was challenged; nothing
- * can spend it again), so there is nothing to answer.
+ * can spend it again), so there is nothing to answer. A read that fails is
+ * not the record's: it fails discovery.
  */
 export const discoverAvailabilityResponderChallenges = async (
   lucid: LucidEvolution,
   deployment: SDK.DaAvailabilityDeployment,
+  stateQueue: AvailabilityStateQueueOutputs,
   onSkipped: (skipped: AvailabilityResponderSkippedRecord) => void = () => {},
-  reads?: Readonly<{
-    scope: SDK.DaAvailabilityReadScope;
-    onSnapshot?: (snapshot: SDK.DaAvailabilitySnapshotUtxos) => void;
-  }>,
 ): Promise<readonly AvailabilityResponderChallenge[]> => {
-  const utxosAt = (address: string) =>
-    reads
-      ? reads.scope.read(() => lucid.utxosAt(address))
-      : lucid.utxosAt(address);
-  const [availabilityUtxos, stateQueueUtxos, correctionLockUtxos] =
+  const [availabilityUtxos, addressQueueUtxos, correctionLockUtxos] =
     await Promise.all([
-      utxosAt(deployment.contracts.availabilityChallenge.spendingScriptAddress),
-      utxosAt(deployment.contracts.stateQueue.spendingScriptAddress),
-      utxosAt(deployment.contracts.correctionLock.spendingScriptAddress),
+      lucid.utxosAt(
+        deployment.contracts.availabilityChallenge.spendingScriptAddress,
+      ),
+      stateQueue === "address"
+        ? lucid.utxosAt(deployment.contracts.stateQueue.spendingScriptAddress)
+        : undefined,
+      lucid.utxosAt(deployment.contracts.correctionLock.spendingScriptAddress),
     ]);
-  reads?.scope.assertCurrent();
-  reads?.onSnapshot?.({
-    availabilityUtxos,
-    stateQueueUtxos,
-    correctionLockUtxos,
-  });
+  /** The state-queue outputs the snapshot of `headerHash` is taken over. */
+  const stateQueueOf = (headerHash: string): Promise<readonly UTxO[]> =>
+    stateQueue === "address"
+      ? Promise.resolve(addressQueueUtxos!)
+      : stateQueue(headerHash);
   const recordUnitPrefix =
     deployment.contracts.availabilityChallenge.policyId +
     SDK.DA_AVAILABILITY_CHALLENGE_ASSET_NAME_PREFIX;
   const result: AvailabilityResponderChallenge[] = [];
   for (const utxo of availabilityUtxos) {
-    reads?.scope.assertCurrent();
     const recordUnit = Object.keys(utxo.assets).find(
       (unit) =>
         unit.length === recordUnitPrefix.length + DACH_SUFFIX_HEX_LENGTH &&
@@ -75,22 +77,29 @@ export const discoverAvailabilityResponderChallenges = async (
         stranded,
         reason,
       });
+    const challengeAssetName = recordUnit.slice(
+      deployment.contracts.availabilityChallenge.policyId.length,
+    );
+    let record: SDK.DaAvailabilityChallengeRecord;
     try {
       if (typeof utxo.datum !== "string")
         throw new Error(
           "Authenticated availability challenge record has no inline datum",
         );
-      const record = SDK.parseDaAvailabilityChallengeRecordCbor(
+      record = SDK.parseDaAvailabilityChallengeRecordCbor(
         utxo.datum,
         deployment.parameters,
-      );
-      const challengeAssetName = recordUnit.slice(
-        deployment.contracts.availabilityChallenge.policyId.length,
       );
       if (record.challenge_asset_name !== challengeAssetName)
         throw new Error(
           "Availability challenge record datum names a different challenge than its token",
         );
+    } catch (error) {
+      skip(false, message(error));
+      continue;
+    }
+    const stateQueueUtxos = await stateQueueOf(record.commitment.header_hash);
+    try {
       const snapshot = await SDK.daAvailabilityChallengeSnapshotFromUtxos(
         deployment,
         record.commitment.header_hash,
@@ -126,10 +135,9 @@ export const discoverAvailabilityResponderChallenges = async (
         tranches: snapshot.tranches,
       });
     } catch (error) {
-      skip(false, error instanceof Error ? error.message : String(error));
+      skip(false, message(error));
     }
   }
-  reads?.scope.assertCurrent();
   return result.sort((a, b) => {
     const left = a.record.datum,
       right = b.record.datum;
@@ -161,49 +169,17 @@ export const availabilityResponderValidityLimits = (
   return undefined;
 };
 
-/**
- * The times one responder build is taken at, kept apart so that only the
- * validity upper bound may come from anything but the committee's L1 clock:
- *
- * - `tipSlot`: the observed follower tip; the validity lower bound is
- *   anchored to it.
- * - `validToNowMs`: the "now" the validity upper bound is picked from (the
- *   SDK window's `nowMs`). The plain responder uses the L1 clock; promise
- *   mode uses its adopted, drift-bounded promise network clock, whose upper
- *   time its TTL rule is measured against.
- * - `deadlineNowMs`: the committee's L1 clock. Whether the response deadline
- *   has passed is decided on it alone, in both modes.
- * - `minimumRoomSlots`: how many slots past `validToNowMs` an interval
- *   anchored on a lagging tip must still run (the SDK window's
- *   `minimumRoomSlots`). Promise mode sets it from its TTL rule; the plain
- *   responder keeps the window's default.
- */
-export type AvailabilityResponderBuildTime = Readonly<{
-  tipSlot: number;
-  validToNowMs: number;
-  deadlineNowMs: number;
-  minimumRoomSlots?: number;
-}>;
-
-/** The plain responder's build time: every "now" is the L1 clock's. */
-export const availabilityResponderL1BuildTime = (
-  l1Clock: CommitteeL1Clock,
-): AvailabilityResponderBuildTime => {
-  const { tipSlot, nowMs } = committeeL1Time(l1Clock);
-  return { tipSlot, validToNowMs: nowMs, deadlineNowMs: nowMs };
-};
-
 const publicationDeadlinePassed = (
   action: AvailabilityResponderAction,
-  time: AvailabilityResponderBuildTime,
+  time: CommitteeL1Time,
 ): boolean =>
   action.kind === "publish" &&
-  BigInt(time.deadlineNowMs) >= action.challenge.record.datum.response_deadline;
+  BigInt(time.nowMs) >= action.challenge.record.datum.response_deadline;
 
 /**
  * The action's validity interval (`SDK.daAvailabilityValidityWindow`): the
  * lower bound is measured from the observed follower tip and the upper bound
- * from `validToNowMs`, never from the committee's wall clock. A window that is
+ * from `nowMs`, never from the committee's wall clock. A window that is
  * not admissible defers the action before anything is built, signed or
  * journaled (`AvailabilityResponderValidityDeferredError`); a closed
  * publication window is a missed deadline only once the L1 clock says so.
@@ -218,17 +194,14 @@ const publicationDeadlinePassed = (
 const availabilityResponderValidity = (
   lucid: LucidEvolution,
   action: AvailabilityResponderAction,
-  time: AvailabilityResponderBuildTime,
+  time: CommitteeL1Time,
 ): Readonly<{ validFrom: bigint; validTo: bigint }> => {
   const limits = availabilityResponderValidityLimits(action);
   const window = SDK.daAvailabilityValidityWindow({
     lucid,
     tip: { currentSlot: time.tipSlot, ledgerTipSlot: time.tipSlot },
-    nowMs: time.validToNowMs,
+    nowMs: time.nowMs,
     ...(limits === undefined ? {} : { limits }),
-    ...(time.minimumRoomSlots === undefined
-      ? {}
-      : { minimumRoomSlots: time.minimumRoomSlots }),
   });
   switch (window.status) {
     case "ready":
@@ -273,7 +246,7 @@ export const availabilityResponderTransactionOperation = (
   lucid: LucidEvolution,
   deployment: SDK.DaAvailabilityDeployment,
   action: AvailabilityResponderAction,
-  buildTime: () => AvailabilityResponderBuildTime,
+  buildTime: () => CommitteeL1Time,
 ): Parameters<typeof SDK.runDaAvailabilityOperation>[1] => ({
   action: action.kind,
   headerHash: action.challenge.record.datum.commitment.header_hash,
@@ -299,7 +272,7 @@ export const buildAvailabilityResponderTransaction = async (
   lucid: LucidEvolution,
   deployment: SDK.DaAvailabilityDeployment,
   action: AvailabilityResponderAction,
-  time: AvailabilityResponderBuildTime,
+  time: CommitteeL1Time,
   signal?: AbortSignal,
 ): Promise<SDK.BuiltDaAvailabilityTransaction> => {
   signal?.throwIfAborted();

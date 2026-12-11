@@ -63,7 +63,6 @@ const locallyVerifiedCategories = new Set([
   "mintDeclaredAssetLimit",
   "mintItemNonCanonical",
   "observersForbiddenOnUntaggedNetwork",
-  "daHashPreimage",
   "canonicalDecodability",
   "committedFieldShape",
 ]);

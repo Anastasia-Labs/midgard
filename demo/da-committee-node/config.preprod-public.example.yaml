@@ -36,6 +36,15 @@ CARDANO_LOCAL_NODE_AUTHORITY_ID: "local-cardano-node"
 DA_COMMITTEE_API_HOST: "127.0.0.1"
 DA_COMMITTEE_API_PORT: "8787"
 
+# --- Blob directory and trie builder (required) -----------------------------
+# The directory the member keeps its blob files in; an absolute path to an
+# existing directory, on durable storage next to the store.
+DA_BLOB_STORE_PATH: "/var/lib/midgard-da/blobs"
+# The native trie builder the member checks block roots with, and the SHA-256
+# that pins it (64 lowercase hex; `sha256sum` of the binary).
+MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner"
+# MPF_NATIVE_OWNER_BINARY_SHA256: "<64 lowercase hex>"
+
 # --- Committee identity (required) ------------------------------------------
 # This member's position in the deployed committee (0-based, as in the
 # runtime manifest). Set together with DA_SIGNER_KEY_SOURCE. Use one source per
@@ -49,25 +58,13 @@ DA_SIGNER_INDEX: "0"
 # (`seed:<32-byte hex>`, `hex:<protobuf key>` or `file:<path>`):
 # DA_LIBP2P_PRIVATE_KEY_SOURCE: "file:/run/secrets/da-transport"
 
-# --- L1 submission (the submitting member only) -----------------------------
-# Whether this member submits attestations to L1. Defaults to true when
-# L1_SUBMITTER_KEY_SOURCE is set.
-DA_L1_SUBMISSION_ENABLED: "false"
-# Fee and collateral wallet for attestation submission (`seed:<mnemonic>`,
-# `private-key:<bech32>`, or `file:<path>` to a file holding one of those);
-# required when DA_L1_SUBMISSION_ENABLED is true:
-# L1_SUBMITTER_KEY_SOURCE: "file:/run/secrets/da-submitter"
-# A submitting member also answers availability challenges. Both settings
-# below are required then: an absolute durable journal path and a dedicated
-# wallet, distinct from the submitter wallet.
-# DA_AVAILABILITY_JOURNAL_PATH: "/var/lib/midgard-da/availability-journal.jsonl"
+# --- Optional challenge responder -------------------------------------------
+# Configure a dedicated collateral wallet together with its durable journal.
+# DA_AVAILABILITY_JOURNAL_PATH: "/var/lib/midgard-da/availability.sqlite"
 # DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: "file:/run/secrets/da-availability"
 
-# --- Optional -----------------------------------------------------------------
-# Log-only retention alert, in ms before a payload stops being challengeable.
-# Must be below block maturity / 2: 302400000 on preprod-public
-# (profile timing.block_maturity_ms 604800000). Unset: no alert.
-# DA_RETENTION_ALERT_THRESHOLD_MS: "3600000"
-# How long L1 reads may fail before the member exits (default 600000 ms; must
-# be >= 3 * DA_COMMITTEE_POLL_INTERVAL_MS and <= the deployed retention margin).
+# --- Optional runtime settings ----------------------------------------------
+# New work discovery and unsuccessful recovery retries, in milliseconds.
+# DA_COMMITTEE_POLL_INTERVAL_MS: "15000"
+# A tick blocked longer than this fails health.
 # L1_VIEW_FATAL_MS: "600000"

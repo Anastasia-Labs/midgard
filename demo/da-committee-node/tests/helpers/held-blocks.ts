@@ -15,8 +15,10 @@ import {
   type HoldProof,
 } from "../../src/store/held-blocks.js";
 import {
+  closeTestCommitteeStore,
   openTestCommitteeStore,
   testStoreDatabase,
+  testStoreFor,
 } from "./committee-store.js";
 
 /** The follower's prune boundary in every held-blocks database. */
@@ -62,6 +64,13 @@ export const openHeldBlocksDatabase = async (): Promise<string> => {
   return database.url;
 };
 
+/** The same initialized database, ready for a worker to own. */
+export const closedHeldBlocksDatabase = async (): Promise<string> => {
+  const url = await openHeldBlocksDatabase();
+  await closeTestCommitteeStore(testStoreFor(url));
+  return url;
+};
+
 /** A pool on `url`, ended after the file. */
 export const testPool = (url: string): Pool => {
   const pool = new Pool({ connectionString: url, max: 2 });
@@ -72,7 +81,7 @@ export const testPool = (url: string): Pool => {
 /** A process's view of the held blocks: its own pool and blob store. Opening
  * it again on the same database and root is a restart. */
 export const openHeldBlocks = (url: string, blobs: DaBlobStore): HeldBlocks =>
-  new HeldBlocks(testPool(url), blobs);
+  new HeldBlocks(testPool(url), blobs, testStoreFor(url).instanceLock);
 
 /** An empty blob root. */
 export const blobRoot = (): Promise<string> =>

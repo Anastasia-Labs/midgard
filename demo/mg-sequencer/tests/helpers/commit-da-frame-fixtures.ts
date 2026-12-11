@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import {
-  type DaPayloadEmissionMode,
-  maxDaPayloadInnerBytes,
-} from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import {
   encodeEventToStepValueCbor,
   encodeTransitionEventKeyCbor,
@@ -29,14 +26,12 @@ import {
 } from "../../src/services/config.make-config.js";
 import { Lucid } from "../../src/services/lucid.js";
 import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import {
-  assertPreSubmitDaPayloadSize,
-  commitDaPayloadSections,
-} from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import { assertPreSubmitDaPayloadSize } from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import {
   type CommitBatchBudgetLimits,
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
 } from "../../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
+import { commitDaEntries } from "../../src/workers/utils/commit-da-entries.js";
 import { makeTestNodeConfig } from "./test-node-config.js";
 
 // A canonical V1 transaction: the pre-submit check re-derives its source
@@ -61,17 +56,13 @@ export const CANONICAL_TX = Buffer.from(
 // The value bytes of a placeholder validation descriptor.
 export const PLACEHOLDER_DESCRIPTOR_BYTES = 146;
 
-// A synthetic per-transaction DA weight. The sizing reads each descriptor's
-// value length, so an inflated descriptor value stands in for content the
-// planner's per-transaction estimate does not see (program material). At this weight a handful of transactions overflow one V1 frame.
+// An inflated transition value models unusual per-transaction weight.
 export const SYNTHETIC_TX_DA_BYTES = 164_640;
 
 // Every limit the commit program passes, at its configured default.
-export const PROGRAM_LIMITS = (
-  envelopeMode: DaPayloadEmissionMode,
-): CommitBatchBudgetLimits => ({
+export const PROGRAM_LIMITS = (): CommitBatchBudgetLimits => ({
   ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
-  maxDaPayloadBytes: maxDaPayloadInnerBytes(envelopeMode),
+  maxDaPayloadBytes: maxDaBlockEntryBytes(),
   maxL2TxCount: 10_000,
   maxLedgerOpCount: 40_000,
   maxTransitionStepCount: 40_000,
@@ -102,7 +93,7 @@ export const header: SDK.Header = {
   minFeeB: 155_381n,
   totalFees: 0n,
   prevHeaderHash: "11".repeat(28),
-  operatorVkey: "22".repeat(32),
+  operatorVkey: "22".repeat(28),
   protocolVersion: 1n,
 };
 
@@ -150,8 +141,8 @@ export const eventContentOf = (
   }) as unknown as RetainedTransitionTraceMember;
 
 export type BlockShape = {
-  /** Each transaction's descriptor value bytes (see SYNTHETIC_TX_DA_BYTES). */
-  readonly descriptorBytes?: number;
+  /** Each transaction's transition step bytes (see SYNTHETIC_TX_DA_BYTES). */
+  readonly stepBytes?: number;
   readonly eventBytes?: number;
 };
 
@@ -161,10 +152,7 @@ export type BlockShape = {
  */
 export const blockContentFor = (
   txs: readonly EntryWithTimeStamp[],
-  {
-    descriptorBytes = PLACEHOLDER_DESCRIPTOR_BYTES,
-    eventBytes = 0,
-  }: BlockShape = {},
+  { stepBytes, eventBytes = 0 }: BlockShape = {},
 ) => {
   const before = eventBytes > 0 ? 1 : 0;
   const normal = txs.map((tx, index): RetainedTransitionTraceMember => {
@@ -184,7 +172,10 @@ export const blockContentFor = (
       stepIndex: value.step_index,
       value,
       keyCbor: encodeTransitionIntegerCbor(value.step_index),
-      valueCbor: encodeTransitionStepCbor(value),
+      valueCbor:
+        stepBytes === undefined
+          ? encodeTransitionStepCbor(value)
+          : Buffer.alloc(stepBytes, 7),
     };
   });
   const transitionTraceMembers = [
@@ -220,7 +211,7 @@ export const blockContentFor = (
     validationTraceMembers: txs.map((tx) =>
       traceFor(
         Number.parseInt(tx[TxColumns.TX_ID].toString("hex"), 16),
-        descriptorBytes,
+        PLACEHOLDER_DESCRIPTOR_BYTES,
       ),
     ),
   } as const;
@@ -229,30 +220,19 @@ export const blockContentFor = (
 /** The block the node builds from `txs`, sized by the real pre-submit check. */
 export const preSubmit = (
   txs: readonly EntryWithTimeStamp[],
-  envelopeMode: DaPayloadEmissionMode,
   shape: BlockShape = {},
 ) =>
   Effect.runPromise(
     Effect.either(
-      commitDaPayloadSections(blockContentFor(txs, shape)).pipe(
+      commitDaEntries(blockContentFor(txs, shape)).pipe(
         Effect.flatMap((sections) =>
           assertPreSubmitDaPayloadSize({
             headerHash: "33".repeat(28),
-            header: {
-              ...header,
-              l2TransactionCount: BigInt(txs.length),
-              totalEventCount: BigInt(txs.length),
-              transitionStepCount: BigInt(txs.length),
-              validationTraceCount: BigInt(txs.length),
-            },
-            sections,
+            content: sections,
           }),
         ),
         Effect.provide(Logger.remove(Logger.defaultLogger)),
-        Effect.provideService(
-          NodeConfig,
-          makeTestNodeConfig({ MIDGARD_DA_PAYLOAD_ENVELOPE: envelopeMode }),
-        ),
+        Effect.provideService(NodeConfig, makeTestNodeConfig()),
       ),
     ),
   );
@@ -282,6 +262,4 @@ export const runQuietSubmission = (
   );
 
 export const REFUSAL =
-  "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
-
-export const MODES = ["identity", "zstd"] as const;
+  "Refusing to prepare or submit a block whose DA entries cannot fit the block limit";

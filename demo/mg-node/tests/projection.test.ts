@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   createEagerLandedTipDriver,
@@ -260,7 +261,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
     }
   });
 
-  it("bounds tx_inclusions, retained_da_payloads, and block_undo past retention/finality", async () => {
+  it("bounds tx_inclusions, retained_da_blobs, and block_undo past retention/finality", async () => {
     const dep1Tx = "b1".repeat(32);
     const dep1Ref = makeOutRef(dep1Tx, 0);
     const b1 = await buildTestBlock({
@@ -338,11 +339,19 @@ describe("MgNodeProjectionStore (#1003)", () => {
         projection.queryTxByHash(Buffer.from(b3.txIds[0]!, "hex")),
       ).toBeDefined();
       expect(
-        projection.queryRetainedDaPayload(Buffer.from(b2.headerHash, "hex")),
+        projection.queryRetainedManifest(Buffer.from(b2.headerHash, "hex")),
       ).toBeUndefined();
       expect(
-        projection.queryRetainedDaPayload(Buffer.from(b3.headerHash, "hex")),
+        projection.queryRetainedManifest(Buffer.from(b3.headerHash, "hex")),
       ).toBeDefined();
+
+      const [pruned] = splitDaBlockBytes(b2.payloadEnvelopeCbor);
+      expect(projection.queryRetainedBlob(daBlobId(pruned!))).toBeUndefined();
+      for (const blob of splitDaBlockBytes(b3.payloadEnvelopeCbor)) {
+        expect(projection.queryRetainedBlob(daBlobId(blob))?.equals(blob)).toBe(
+          true,
+        );
+      }
 
       // Anchor head-level honesty: a merged-only snapshot anchor must not report as final
       const mergedOnlyProj = new MgNodeProjectionStore({ path: ":memory:" });

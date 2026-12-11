@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import * as SDK from "@al-ft/midgard-sdk/da";
+import { encodeDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import {
   assetsToValue,
   CML,
@@ -216,35 +215,16 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
     block: JourneyBlock,
     transactions: readonly string[],
   ) => {
-    const payload: SDK.DaPayload = {
-      version: SDK.DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: block.headerHash,
-        header: block.header,
-        withdrawals: [],
-        forced_transactions: [],
-        transactions: transactions.map((txId) => [txId, "00"]),
-        transaction_preimages: [],
-        forced_transaction_preimages: [],
-        deposits: [],
-        transition_trace: [],
-        event_to_step: [],
-        validation_traces: [],
-        validation_trace_witnesses: [],
-        counts: {
-          withdrawalCount: 0n,
-          forcedTransactionCount: 0n,
-          l2TransactionCount: BigInt(transactions.length),
-          depositCount: 0n,
-          totalEventCount: BigInt(transactions.length),
-          transitionStepCount: BigInt(transactions.length),
-          validationTraceCount: 0n,
-        },
-      },
-    };
     envelopes.set(
       block.headerHash,
-      await wrapDaPayload(SDK.encodeDaPayload(payload), { mode: "identity" }),
+      await encodeDaBlockBytes(
+        sent
+          .filter(({ txId }) => transactions.includes(txId))
+          .map(({ cbor }) => ({
+            kind: "transaction" as const,
+            tx: Buffer.from(cbor, "hex"),
+          })),
+      ),
     );
     indexed.push({ block, slot: 30 });
     node.status = { status: "committed", headerHash: block.headerHash };
@@ -272,36 +252,14 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
     { by = correction.removalTxHash }: { by?: string | null } = {},
   ) => {
     const index = lastFaultOutput();
-    const { block, slot: createdAt, txHash, attested } = indexed[index]!;
+    const { block, slot: createdAt, txHash } = indexed[index]!;
     indexed[index] = {
       block,
       slot: createdAt,
       ...(txHash === undefined ? {} : { txHash }),
-      ...(attested === undefined ? {} : { attested }),
       spentAt: slot,
       ...(by === null ? {} : { spentBy: by }),
     };
-  };
-  /** The transaction that applies the fault's DA attestation. */
-  const attestationApplyTxHash = "a7".repeat(32);
-  /**
-   * The fault's DA attestation is applied at `slot`: it spends the fault's
-   * output, unless that is spent already, and creates an attested one.
-   */
-  const attests = (slot: number) => {
-    const index = lastFaultOutput();
-    if (indexed[index]!.spentAt === undefined)
-      indexed[index] = {
-        ...indexed[index]!,
-        spentAt: slot,
-        spentBy: attestationApplyTxHash,
-      };
-    indexed.push({
-      block: fault,
-      slot,
-      txHash: attestationApplyTxHash,
-      attested: true,
-    });
   };
   /** The scheduler appoints `operator` from `slot`, one second a slot. */
   const appoints = (operator: string, slot: number) =>
@@ -320,8 +278,6 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
     observedHold,
     correction,
     removed,
-    attests,
-    attestationApplyTxHash,
     appoints,
     replayedPredecessor,
     transferBeforeFault,

@@ -72,7 +72,6 @@ const fixture = () => {
       },
     } as unknown as LucidEvolution,
     reads,
-    assertSourceHealthy: async () => {},
     context: s.context,
     l1Clock,
   });

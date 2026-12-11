@@ -3,8 +3,6 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxProofSourceFromCanonicalCbor,
 } from "@al-ft/midgard-core";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
@@ -65,12 +63,7 @@ export const classifyFullCatalogueTransactionFixture = async (input: {
     "transaction" | "orderKey"
   >;
 }) => {
-  const envelope = await unwrapDaPayload(
-    Buffer.from(input.block.payloadEnvelopeCbor),
-    { maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes },
-  );
-  const payload = SDKDa.decodeDaPayload(Buffer.from(envelope.innerBytes));
-  const body = payload.block_body;
+  const body = await SDKDa.decodeDaBlockView(input.block.payloadEnvelopeCbor);
   if (
     body.deposits.length + body.withdrawals.length > 0 ||
     (body.forced_transactions.length > 0 && input.forced === undefined)

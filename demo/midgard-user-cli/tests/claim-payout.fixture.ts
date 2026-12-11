@@ -311,7 +311,7 @@ export const setupClaimScene = async (options?: {
     );
     const headerPath = join(dir, `header-${headerHash.slice(0, 8)}.cbor`);
     writeFileSync(headerPath, encodeHeaderCbor(header));
-    // The DA source: the block's envelope and its header from L1.
+    // The DA source: the block bytes and its header from L1.
     const daPayloadArgs = [
       "--da-payload-file",
       daPayloadPath,

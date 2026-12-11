@@ -1,10 +1,9 @@
 # Committee availability responder
 
-When `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` (or `availabilityPromiseAdoption`)
-is configured, the committee process runs the availability responder after each
-authenticated watcher scan. It discovers live
+A process with `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` configured runs
+the responder on a timer and after each committee tick. It discovers live
 availability challenge records by their `DACH` tokens, authenticates each
-against its `Challenged` state-queue node, verifies retained envelope bytes
+against its `Challenged` state-queue node, verifies retained block bytes
 against the frozen signed commitment, publishes the next ordered chunk, settles
 published tranches and closes fully answered challenges through the shared SDK
 builders and durable operation executor.
@@ -24,10 +23,11 @@ DA_AVAILABILITY_SUBMITTER_KEY_SOURCE=file:/run/secrets/availability-responder.ke
 ```
 
 The journal path must be an absolute path on durable storage. Every process
-using the same responder wallet must share this journal. The responder payment
-credential must differ from `L1_SUBMITTER_KEY_SOURCE`, including when two key
-source strings resolve to the same key. The attestation submitter does not share
-the responder's resource reservations.
+using the same responder wallet must share this journal. Give the responder a dedicated
+collateral wallet so other operations do not spend its reserved inputs.
+The follower seeds the wallet before the responder starts and repeats this
+step if a rollback removes the seed. The journal pins submitted transactions
+in the follower until reconciliation releases them.
 
 Actuation requires the committee's L1 chain follower on the operator's own
 cardano-node. The responder reads its canonical boundary (the follower's view),
@@ -63,8 +63,7 @@ query uses `CARDANO_LOCAL_NODE_AUTHORITY_ID` when set, otherwise
 `local-cardano-node`. Without these settings the committee stays unready with
 `l1_follower_unconfigured`, and registration checks fail closed.
 
-`--once` executes one responder cycle. The normal service continues on each
-poll. The `availability_responder` event reports pending, included, confirmed,
+The service runs one responder cycle on each poll. The `availability_responder` event reports pending, included, confirmed,
 unavailable or failed work. Canonically included transactions allow the next
 chunk to proceed while the journal keeps reservations until the transaction can
 no longer land (past validity or a provable conflicting spend). Restart
@@ -102,16 +101,7 @@ the queue head, Merge is blocked until the challenge is closed (setting the
 head to `Published`) or times out; appends are gated only by
 `correction_lock == Idle`, not by a `Challenged` head.
 
-The committee's L1 follower supplies the retention evidence: a header's exit
-from the state queue (merged or removed) becomes its terminal record only once
-that exit is final, deeper than k blocks on the follower's chain. Published
-outputs prove a closed challenge; final unavailable removal binds the original
-challenge through the correction lock. The terminal record is persisted with the
-header and carries the exit's block, including the authenticated block end time.
-
-Retention runs only against the follower's view read in the same tick, and the
-store atomically checks the terminal evidence, finality and deadline. While the
-follower holds the committee unready (catching up, a rollback it is still
-absorbing, or `rollback_beyond_k`), no view is read and nothing is deleted; the
-process stays up and `/readyz` names the reason. Missing evidence, generic
-terminal status, and absent challenge UTxOs retain the payload.
+The responder looks up the challenged header, reads its blobs in manifest
+order and checks the concatenation against the frozen commitment before
+publication. A live or unfinalized state-queue row keeps the block available
+through retention. See [landing and retention](da-committee-node-architecture.md#landing-recovery-and-retention).

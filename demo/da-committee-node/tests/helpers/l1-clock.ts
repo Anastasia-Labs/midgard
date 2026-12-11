@@ -1,12 +1,10 @@
 import type { SlotConfig } from "@lucid-evolution/lucid";
 
 import {
-  type AvailabilityResponderBuildTime,
-  availabilityResponderL1BuildTime,
-} from "../../src/availability/factory.discover-availability-responder-challenges.js";
-import {
   type CommitteeL1Clock,
   committeeL1Clock,
+  type CommitteeL1Time,
+  committeeL1Time,
 } from "../../src/l1/follower/l1-clock.js";
 
 /** One-second slots from the POSIX epoch: the slot is the second. */
@@ -33,9 +31,9 @@ export const testL1Clock = (
 /** The plain responder's build time on a test L1 clock (`testL1Clock`). */
 export const testBuildTime = (
   input: Parameters<typeof testL1Clock>[0] = {},
-): (() => AvailabilityResponderBuildTime) => {
+): (() => CommitteeL1Time) => {
   const clock = testL1Clock(input);
-  return () => availabilityResponderL1BuildTime(clock);
+  return () => committeeL1Time(clock);
 };
 
 /**

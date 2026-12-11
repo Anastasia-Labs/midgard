@@ -8,10 +8,8 @@ import { deploymentDaTransportProfile } from "../src/commands/contract-deploymen
 
 describe("deployment DA transport profile", () => {
   unitIt("commits the canonical retention window, not local pruning", () => {
-    const profile = deploymentDaTransportProfile({
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "zstd",
-      MIDGARD_DA_ZSTD_LEVEL: 3,
-    });
+    const profile = deploymentDaTransportProfile();
+    expect(profile).toMatchObject({ envelopeEncoding: "zstd", zstdLevel: 1 });
     expect(profile.retentionDays).toBe(deploymentDaRetentionDays());
     expect(
       assertRetentionWindowCoversDeployment({

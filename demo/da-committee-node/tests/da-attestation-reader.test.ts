@@ -1,6 +1,5 @@
 import type {
   FactStore,
-  StoredBlock,
   StoredOutput,
   UtxoRead,
 } from "@al-ft/midgard-l1-follower";
@@ -76,10 +75,10 @@ const paramsOutput = (
     ),
   );
 
-/** A fact store holding `rows` live, with one block at slot 120. */
+/** A fact store holding `rows` live. */
 const facts = (
   rows: readonly StoredOutput[] | UtxoRead,
-): Pick<FactStore, "liveUtxos" | "blockAtOrBeforeSlot"> & {
+): Pick<FactStore, "liveUtxos"> & {
   asked: unknown[];
 } => {
   const asked: unknown[] = [];
@@ -99,19 +98,11 @@ const facts = (
         ),
       };
     },
-    blockAtOrBeforeSlot: async (slot) =>
-      slot >= 120
-        ? ({
-            slot: 120,
-            height: 900,
-            hash: Buffer.from("ab".repeat(32), "hex"),
-          } as StoredBlock)
-        : null,
   };
 };
 
-describe("the DA params and attestations, read from the follower's facts", () => {
-  it("decodes the one DA params output at the configured address, with its block", async () => {
+describe("the DA parameters, read from the follower's facts", () => {
+  it("decodes the one DA params output at the configured address", async () => {
     const store = facts([paramsOutput("aa"), paramsOutput("bb", elsewhere)]);
     await expect(
       followerDaAttestationReader(store, config).fetchDaParams(),
@@ -122,12 +113,6 @@ describe("the DA params and attestations, read from the follower's facts", () =>
       threshold: 2,
       ownerCount: 2,
       updateThreshold: 2,
-      observedChainPoint: {
-        slot: 120,
-        blockHash: "ab".repeat(32),
-        blockHeight: 900,
-        providerSource: "l1_follower",
-      },
     });
     expect(store.asked).toEqual([
       {

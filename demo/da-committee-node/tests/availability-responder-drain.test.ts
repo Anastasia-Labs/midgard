@@ -7,8 +7,7 @@ import {
 import {
   challengeFixture,
   commitment,
-  deploymentFingerprint,
-  deploymentIdentity,
+  payload,
 } from "./helpers/availability-challenge.js";
 
 describe("availability responder draining every open challenge", () => {
@@ -53,9 +52,7 @@ describe("availability responder draining every open challenge", () => {
     ];
     const closed: string[] = [];
     const responder = new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => undefined },
+      payload: async () => undefined,
       discover: async () => open,
       reconcile: async () => "ready",
       now: () => 2_000,
@@ -93,9 +90,7 @@ describe("availability responder draining every open challenge", () => {
     const fixture = challengeFixture();
     const execute = vi.fn(async () => "included" as const);
     const report = await new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => fixture.stored },
+      payload: async () => payload,
       discover: async () => [fixture.challenge],
       reconcile: async () => "ready",
       now: () => 2_000,
@@ -110,9 +105,7 @@ describe("availability responder draining every open challenge", () => {
     const deadline = fixture.challenge.record.datum.response_deadline;
     const execute = vi.fn(async () => "confirmed" as const);
     const report = await new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => fixture.stored },
+      payload: async () => payload,
       discover: async () => [fixture.challenge],
       reconcile: async () => "ready",
       now: () => Number(deadline),

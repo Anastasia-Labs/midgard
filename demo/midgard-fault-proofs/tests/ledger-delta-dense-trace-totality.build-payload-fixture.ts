@@ -14,9 +14,7 @@ import { reconstructDaPayload } from "../src/transition-trace/reconstruct.recons
 import type { TransitionTraceReconstruction } from "../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
   canonicalPreimageByCommitment,
-  encodedEntry,
   h28,
-  h32,
   type PayloadFixtureInput,
   sorted,
   traceEntry,
@@ -70,34 +68,6 @@ export const buildPayloadFixture = async ({
       }
       return [key, preimage.toString("hex")];
     },
-  );
-  const validationEventKeys: SDK.EventKey[] = [
-    ...forcedTransactions.map(([key]) => ({
-      ForcedTransactionEventKey: {
-        tx_order_id: Data.from(key, SDK.OutputReference),
-      },
-    })),
-    ...transactions.map(({ id }) => ({
-      L2TransactionEventKey: { tx_id: id },
-    })),
-  ];
-  const validationTraces = validationEventKeys.map(
-    (eventKey, index): SDKDa.DaPayloadEntry =>
-      encodedEntry({
-        key: eventKey,
-        keySchema: SDK.EventKeySchema,
-        value: {
-          schema_version: 1n,
-          machine_version: 1n,
-          trace_root: h32(140 + index),
-          step_count: 1n,
-          initial_state_hash: h32(150 + index),
-          terminal_state_hash: h32(160 + index),
-          verdict: "Accepted",
-          rejection_code_hash: "00".repeat(32),
-        } satisfies SDK.ValidationTraceDescriptor,
-        valueSchema: SDK.ValidationTraceDescriptorSchema,
-      }),
   );
   const utxoRoot = await utxoRootWithDescriptors(utxos);
   const roots = {
@@ -155,7 +125,6 @@ export const buildPayloadFixture = async ({
       BigInt(transactions.length) +
       BigInt(deposits.length),
     transitionStepCount: BigInt(transitionTraceEntries.length),
-    validationTraceCount: BigInt(validationTraces.length),
   };
   recordFixtureLedger(utxoRoot.root, utxos);
   const header: SDK.Header = {
@@ -168,7 +137,7 @@ export const buildPayloadFixture = async ({
     transitionTraceRoot: roots.transitionTrace.root,
     eventToStepRoot: roots.eventToStep.root,
     ...counts,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
     startTime: 10n,
@@ -198,7 +167,6 @@ export const buildPayloadFixture = async ({
     })),
     transitionTrace: sorted(transitionTraceEntries),
     eventToStep: sorted(eventToStep),
-    validationTraces: sorted(validationTraces),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {

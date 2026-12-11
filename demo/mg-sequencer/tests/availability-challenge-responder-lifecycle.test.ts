@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   CML,
@@ -120,23 +119,14 @@ describe("committee availability responder through the durable production path",
         },
       });
       const deps: AvailabilityResponderDeps = {
-        deploymentIdentity: deployment.hubOraclePolicyId,
-        deploymentFingerprint,
         now: () => f.emulator.now(),
-        store: {
-          getDaPayload: async () => ({
-            deploymentFingerprint,
-            headerHash: f.target.headerHash,
-            payloadSchemaVersion: 1,
-            payloadCborHex: Buffer.from(f.payload).toString("hex"),
-            payloadSha256: computeDaSha256Hash(f.payload).toString("hex"),
-            sourcePeerId: "withholding-public-peer",
-            fetchedAt: new Date(f.emulator.now()).toISOString(),
-            validationStatus: "verified",
-          }),
-        },
+        payload: async () => f.payload,
         discover: () =>
-          discoverAvailabilityResponderChallenges(f.lucid, deployment),
+          discoverAvailabilityResponderChallenges(
+            f.lucid,
+            deployment,
+            "address",
+          ),
         reconcile: async () => {
           const results =
             await SDK.reconcileDaAvailabilityOperations(context());
@@ -163,8 +153,7 @@ describe("committee availability responder through the durable production path",
                   // its time the L1 clock.
                   {
                     tipSlot: f.emulator.slot,
-                    validToNowMs: f.emulator.now(),
-                    deadlineNowMs: f.emulator.now(),
+                    nowMs: f.emulator.now(),
                   },
                 )
               ).tx,

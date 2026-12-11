@@ -3,7 +3,7 @@
  *
  * These are the builder entry points of family output 7
  * (`docs/spec/protocol-decisions.md#family-outputs`): they take
- * verified `DaPayloadV1` evidence bound to an authenticated L1 observation and
+ * verified DA block evidence bound to an authenticated L1 observation and
  * nothing else. Each one is fail-closed twice:
  *
  * 1. `assertSecurityGradeEvidenceV1` — no diagnostic or operator-private record

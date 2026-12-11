@@ -14,9 +14,8 @@ const DAY_IN_MILLIS = RETENTION_MS_PER_DAY;
  * is the manifest's `da.transportProfile.retentionDays`
  * (`resolveHousekeepingRetentionDays`). DA payload availability follows
  * the verified history window and challengeability horizon: a DA payload is
- * kept until both have passed, or its header is finally removed from the queue,
- * and always while it
- * is the L1 confirmed head or live in the L1 state queue.
+ * kept until both have passed, even after final removal from the queue,
+ * and always while it is the L1 confirmed head or live in the queue.
  */
 export const MIN_DA_PAYLOAD_RETENTION_DAYS = deploymentDaRetentionDays();
 

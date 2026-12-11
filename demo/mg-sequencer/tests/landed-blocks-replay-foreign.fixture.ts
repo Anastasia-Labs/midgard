@@ -32,8 +32,12 @@ import type {
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { foreignRetainedDaInsert } from "../src/da/foreign-retained-da.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import {
+  fetchedBlock,
+  readRetainedBlock,
+  type RetainedBlock,
+  storeFetchedBlock,
+} from "../src/da/retained-block.js";
 import { forcedOrderTrackedSet } from "../src/forced-orders/config.js";
 import { forcedOrderProjection } from "../src/forced-orders/projection.js";
 import { readUserEvent } from "../src/l1-events/entries.js";
@@ -193,10 +197,6 @@ export const forcedAndL2Block = async () => {
         ],
       ),
     ],
-    validationTraces: [
-      ...(forced.block.validationTraces ?? []),
-      ...(l2.block.validationTraces ?? []),
-    ],
   });
 };
 
@@ -339,21 +339,15 @@ export { envelope };
 /** The DA row the node retains for `copy`, optionally altered. */
 export const retainedRow = async (
   copy: DaCopy,
-  alter: (row: DaPayloadsDB.InsertInput) => DaPayloadsDB.InsertInput = (row) =>
-    row,
+  alter: (row: RetainedBlock) => RetainedBlock = (row) => row,
 ) => {
   const { headerHash, header } = payloadOf(copy);
   return alter(
-    foreignRetainedDaInsert(
-      headerHash,
-      header,
-      header.endTime,
-      await envelope(copy),
-    ),
+    fetchedBlock(headerHash, header, header.endTime, await envelope(copy)),
   );
 };
 
-export const HUB_ORACLE_POLICY_ID = "de".repeat(28);
+export const HUB_ORACLE_POLICY_ID = AVAILABILITY.deploymentIdentity;
 
 export const identity = ContractDeploymentIdentity.make({
   kind: "manifest",
@@ -442,10 +436,8 @@ export const replay = async (store: FactStore, foreign: ForeignBlock) =>
   inNode(replayerFor(store)(await inputFor(store, foreign)));
 
 /** Retains `row` through the history-write gate. */
-export const retain = (row: DaPayloadsDB.InsertInput) =>
-  inNode(withFollowerWrite(DaPayloadsDB.upsertAvailable(row)));
+export const retain = (row: RetainedBlock) =>
+  inNode(withFollowerWrite(storeFetchedBlock(row)));
 
 export const retained = (foreign: ForeignBlock) =>
-  inNode(
-    DaPayloadsDB.retrieveByHeaderHash(Buffer.from(foreign.headerHash, "hex")),
-  );
+  inNode(readRetainedBlock(Buffer.from(foreign.headerHash, "hex")));

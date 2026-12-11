@@ -6,7 +6,7 @@
  * committed `DepositId` was ever authenticated, or the authentic event exists
  * and was due for the block but its `DepositInfo` is not the committed one.
  *
- * Such a block cannot be reconstructed by `reconstructDaPayloadV1` — a whole
+ * Such a block cannot be reconstructed by `reconstructDaPayload` — a whole
  * block whose deposit source set disagrees with L1 fails reconstruction long
  * before the leaf in question is reached — so, like `prepare-da-hash-preimage`,
  * this builder decodes the retained-DA envelope itself and performs exactly the
@@ -14,7 +14,7 @@
  *
  * 1. an authenticated L1 observation of the committed state-queue header
  *    (`authenticated_cardano_l1`), and
- * 2. the exact `DaPayloadEnvelopeV1` bytes retrieved over the public retained-DA
+ * 2. the exact block bytes retrieved over the public retained-DA
  *    protocol (`public_or_permissionless_da`),
  *
  * cross-checked by rebuilding the **raw** `(DepositId, DepositInfo)` MPF from the

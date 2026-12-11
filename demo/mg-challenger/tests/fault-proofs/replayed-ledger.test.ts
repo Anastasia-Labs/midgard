@@ -1,4 +1,3 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
 import {
@@ -20,6 +19,7 @@ import {
 import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -381,18 +381,8 @@ describe(
     const setupBound = async () => {
       const { chain, store, held } = await storedChain();
       const block = chain.blocks[0]!;
-      // The block's header over a transaction preimage section it does not
-      // commit.
-      const stray = await wrapDaPayload(
-        SDKDa.encodeDaPayload({
-          ...block.payload,
-          block_body: {
-            ...block.payload.block_body,
-            transaction_preimages: [["ab".repeat(32), "00"]],
-          },
-        }),
-        { mode: "identity" },
-      );
+      // Recompression preserves all roots but changes the attested bytes.
+      const stray = await daBlockEnvelope(block.block, { mode: "zstd" });
       const commitment = SDKDa.buildDaAvailabilityCommitment({
         ...availabilityAuthority(),
         headerHash: block.headerHash,

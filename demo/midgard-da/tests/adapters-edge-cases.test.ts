@@ -6,21 +6,12 @@ import {
   skipCborItem,
 } from "../src/engine/plutus-data.js";
 import {
-  CommitteeDaBackend,
   createDaReadSnapshot,
   DaError,
   HttpCelestiaRpcAdapter,
   InMemoryDaBackend,
 } from "../src/index.js";
 import { makeSampleEnvelope as makeBaseEnvelope } from "./helpers/sample-envelope.js";
-
-const DEPLOYMENT_ID = "11".repeat(28);
-const VERIFIER_HASH = "22".repeat(28);
-const GEOMETRY = {
-  chunkByteLength: 14_020,
-  trancheByteLength: 4 * 1024 * 1024,
-  maxTrancheCount: 16,
-} as const;
 
 const makeSampleEnvelope = (seed: number, startTime?: bigint) =>
   makeBaseEnvelope(seed, { startTime });
@@ -93,7 +84,7 @@ describe("DA adapter edge cases and retryability", () => {
     ).rejects.toMatchObject({ code: "transport", retryable: true });
   });
 
-  it("skips CBOR uint64 values above MAX_SAFE_INTEGER inside embedded headers", async () => {
+  it("handles CBOR uint64 and headers with timestamps above MAX_SAFE_INTEGER", async () => {
     const bigIntCbor = serialisePlutusData(
       plutusConstr(0, [(1n << 60n) + 7n, -((1n << 60n) + 9n)]),
     );
@@ -113,26 +104,6 @@ describe("DA adapter edge cases and retryability", () => {
       daCommitment: proof.daCommitment,
     });
     expect(fetched.headerHash).toBe(headerHash);
-  });
-
-  it("keeps fetch retryable when one committee peer is Byzantine and another is offline", async () => {
-    const backend = new CommitteeDaBackend({
-      deploymentIdentity: DEPLOYMENT_ID,
-      verifierScriptHash: VERIFIER_HASH,
-      responseGeometry: GEOMETRY,
-      libp2p: {
-        peers: [{ peerId: "byzantine" }, { peerId: "offline" }],
-        submitPayload: async () => ({ accepted: false, detail: "unused" }),
-        fetchPayload: async (peer) => {
-          if (peer.peerId === "byzantine") return Buffer.from([1, 2, 3]);
-          throw new Error("connection refused");
-        },
-      },
-    });
-    const headerHash = "aa".repeat(28);
-    await expect(
-      backend.fetch({ headerHash, daCommitment: Buffer.alloc(32, 7) }),
-    ).rejects.toMatchObject({ code: "not_found", retryable: true });
   });
 
   it("handles empty blob corruption in InMemoryDaBackend and snapshot async timeout, abort cleanup, and Published separation", async () => {

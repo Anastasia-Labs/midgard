@@ -180,23 +180,21 @@ describe(
           headerHash: shapesBlock.queuedHeaderHash,
           l1Header: shapesBlock.queuedHeader,
         });
-        expect(verified.counts.l2TransactionCount).toBe(5n);
+        expect(verified.transactions).toHaveLength(5);
 
         // The committed order is the event_to_step order of the L2 events.
         const stepOfTx = new Map(
-          verified.payload.block_body.event_to_step.flatMap(
-            ([keyHex, valueHex]) => {
-              const key = Data.from(keyHex, SDK.EventKey) as SDK.EventKey;
-              if (!("L2TransactionEventKey" in key)) return [];
-              const value = Data.from(
-                valueHex,
-                SDK.EventToStepValue,
-              ) as SDK.EventToStepValue;
-              return [
-                [key.L2TransactionEventKey.tx_id, value.step_index] as const,
-              ];
-            },
-          ),
+          verified.event_to_step.flatMap(([keyHex, valueHex]) => {
+            const key = Data.from(keyHex, SDK.EventKey) as SDK.EventKey;
+            if (!("L2TransactionEventKey" in key)) return [];
+            const value = Data.from(
+              valueHex,
+              SDK.EventToStepValue,
+            ) as SDK.EventToStepValue;
+            return [
+              [key.L2TransactionEventKey.tx_id, value.step_index] as const,
+            ];
+          }),
         );
         expect(
           [...stepOfTx.entries()]

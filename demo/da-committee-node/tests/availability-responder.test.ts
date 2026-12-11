@@ -1,4 +1,3 @@
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,15 +7,10 @@ import {
   type AvailabilityResponderDeps,
   availabilityResponderReportLine,
 } from "../src/availability/responder.js";
-import { retainedAvailabilityPayload } from "../src/availability/retained-payload.js";
-import type { DaPayloadRecord } from "../src/domain.da-payload-record.js";
 import {
   challengeFixture,
   commitment,
-  deploymentFingerprint,
-  deploymentIdentity,
   payload,
-  record,
   utxo,
 } from "./helpers/availability-challenge.js";
 
@@ -26,9 +20,7 @@ describe("availability responder lifecycle", () => {
     let challenge = fixture.challenge;
     const executed: string[] = [];
     const deps: AvailabilityResponderDeps = {
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => fixture.stored },
+      payload: async () => payload,
       discover: async () => [challenge],
       reconcile: async () => "ready",
       now: () => 2_000,
@@ -85,9 +77,7 @@ describe("availability responder lifecycle", () => {
     let challenge = fixture.challenge;
     const offsets: bigint[] = [];
     const deps: AvailabilityResponderDeps = {
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => fixture.stored },
+      payload: async () => bytes,
       discover: async () => [challenge],
       reconcile: async () => "ready",
       now: () => 2_000,
@@ -120,12 +110,10 @@ describe("availability responder lifecycle", () => {
   it("reconciles an ambiguous transaction before reading payloads or constructing another action", async () => {
     const fixture = challengeFixture();
     const discover = vi.fn(async () => [fixture.challenge]);
-    const getDaPayload = vi.fn(async () => fixture.stored);
+    const heldPayload = vi.fn(async () => payload);
     const execute = vi.fn(async () => "confirmed" as const);
     const responder = new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload },
+      payload: heldPayload,
       discover,
       execute,
       reconcile: async () => "pending",
@@ -133,7 +121,7 @@ describe("availability responder lifecycle", () => {
     });
     expect(await responder.tick()).toMatchObject({ status: "pending" });
     expect(discover).not.toHaveBeenCalled();
-    expect(getDaPayload).not.toHaveBeenCalled();
+    expect(heldPayload).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -141,9 +129,7 @@ describe("availability responder lifecycle", () => {
     const fixture = challengeFixture();
     const execute = vi.fn(async () => "confirmed" as const);
     const responder = new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => undefined },
+      payload: async () => undefined,
       discover: async () => [fixture.challenge],
       execute,
       reconcile: async () => "ready",
@@ -159,9 +145,7 @@ describe("availability responder lifecycle", () => {
     const tickAt = async (now: number) => {
       const execute = vi.fn(async () => "confirmed" as const);
       const report = await new AvailabilityResponder({
-        deploymentIdentity,
-        deploymentFingerprint,
-        store: { getDaPayload: async () => fixture.stored },
+        payload: async () => payload,
         discover: async () => [fixture.challenge],
         execute,
         reconcile: async () => "ready",
@@ -180,89 +164,6 @@ describe("availability responder lifecycle", () => {
       expect(after.execute).not.toHaveBeenCalled();
     }
   });
-});
-
-const retained = (stored: DaPayloadRecord | undefined) =>
-  retainedAvailabilityPayload({
-    store: { getDaPayload: async () => stored },
-    deploymentFingerprint,
-    deploymentIdentity,
-    commitment,
-  });
-
-describe("retained availability responses", () => {
-  it("publishes exact committed stored bytes without a current committee key", async () => {
-    expect(await retained(record)).toEqual(Buffer.from(payload));
-  });
-
-  it("leaves absent payloads unavailable", async () => {
-    expect(await retained(undefined)).toBeUndefined();
-  });
-
-  it("refuses corrupt bytes even when a record says verified", async () => {
-    await expect(
-      retained({ ...record, payloadCborHex: "01020305" }),
-    ).rejects.toThrow(/digest/);
-    const altered = Uint8Array.from([1, 2, 3, 5]);
-    await expect(
-      retained({
-        ...record,
-        payloadCborHex: Buffer.from(altered).toString("hex"),
-        payloadSha256: computeDaSha256Hash(altered).toString("hex"),
-      }),
-    ).rejects.toThrow(/frozen signed commitment/);
-  });
-
-  it("refuses conflicted and foreign deployment records", async () => {
-    await expect(
-      retained({ ...record, conflictStatus: "conflicting_bytes" }),
-    ).rejects.toThrow(/verified retained payload/);
-    await expect(
-      retained({ ...record, deploymentFingerprint: "55".repeat(28) }),
-    ).rejects.toThrow(/this deployment/);
-  });
-
-  it("refuses a commitment naming another deployment identity before reading the store", async () => {
-    const getDaPayload = vi.fn(async () => record);
-    await expect(
-      retainedAvailabilityPayload({
-        store: { getDaPayload },
-        deploymentFingerprint,
-        deploymentIdentity,
-        commitment: { ...commitment, deployment_identity: "ee".repeat(28) },
-      }),
-    ).rejects.toThrow("availability commitment belongs to another deployment");
-    expect(getDaPayload).not.toHaveBeenCalled();
-  });
-
-  it.each<[string, Partial<DaPayloadRecord>]>([
-    ["stored under another header", { headerHash: "ee".repeat(28) }],
-    ...(
-      ["fetched", "malformed_da", "root_mismatch", "conflicted"] as const
-    ).map((validationStatus): [string, Partial<DaPayloadRecord>] => [
-      `${validationStatus}, not verified`,
-      { validationStatus },
-    ]),
-  ])("refuses a record %s", async (_name, change) => {
-    await expect(retained({ ...record, ...change })).rejects.toThrow(
-      "availability response requires a verified retained payload from this deployment",
-    );
-  });
-
-  it("leaves a missing_da record unavailable", async () => {
-    await expect(
-      retained({ ...record, validationStatus: "missing_da" }),
-    ).resolves.toBeUndefined();
-  });
-
-  it.each(["", "0", "AB", "zz", `${record.payloadCborHex}0`])(
-    "refuses payload hex %j that is not canonical lowercase hex",
-    async (payloadCborHex) => {
-      await expect(retained({ ...record, payloadCborHex })).rejects.toThrow(
-        "retained availability payload is not canonical hexadecimal",
-      );
-    },
-  );
 });
 
 describe("availability responder awaiting the committee's next L1 scan", () => {
@@ -284,9 +185,7 @@ describe("availability responder awaiting the committee's next L1 scan", () => {
       overrides.execute ?? (async () => "confirmed" as const),
     );
     const responder = new AvailabilityResponder({
-      deploymentIdentity,
-      deploymentFingerprint,
-      store: { getDaPayload: async () => fixture.stored },
+      payload: async () => payload,
       discover,
       execute,
       reconcile: overrides.reconcile ?? (async () => "ready"),

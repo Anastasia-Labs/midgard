@@ -162,7 +162,7 @@ describe("DA libp2p runtime manifest profiles", () => {
           Effect.provideService(
             NodeConfig,
             makeTestNodeConfig({
-              MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
+              DA_BLOB_STORE_PATH: "/tmp/manifest-test",
             }),
           ),
           Effect.provideService(
@@ -193,7 +193,7 @@ describe("DA libp2p runtime manifest profiles", () => {
             Effect.provideService(
               NodeConfig,
               makeTestNodeConfig({
-                MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
+                DA_BLOB_STORE_PATH: "/tmp/manifest-test",
               }),
             ),
             Effect.provideService(

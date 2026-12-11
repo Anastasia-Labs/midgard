@@ -19,7 +19,7 @@ import { forcedFieldPreimageLengthRawFinding } from "../src/field-preimage-lengt
 import {
   fieldLengthForcedFixture,
   forcedLengthMismatchFixture,
-  normalMismatchWithMalformedForcedFixture,
+  malformedForcedFixture,
   opaqueForcedLengthMismatchFixture,
 } from "./field-preimage-length-evidence.fixture.js";
 import { bound, outRef } from "./field-preimage-length-recovery.bound.js";
@@ -123,39 +123,14 @@ it("prepares the classified subject among multiple real forced contradictions", 
   ).rejects.toThrow("0 exact forced findings");
 });
 
-it("proves a normal mismatch independently of a malformed committed forced vector", async () => {
-  const fixture = await normalMismatchWithMalformedForcedFixture();
-  await expect(reconstruct(fixture)).rejects.toMatchObject({
-    code: "malformedPayload",
-    message: expect.stringContaining("transactions["),
-  });
-  const routed = await fetchFraudProofEvidence({
-    observation: authenticatedObservation(fixture),
-    sources: [retainedSource(fixture)],
-  });
-  if (routed.kind !== "field_preimage_length_mismatch")
-    throw new Error("expected field-length route");
-  expect(routed.evidence.prepared).toMatchObject({
-    sourceKind: "normal",
-    direction: "wrongfulAcceptance",
-    fieldIndex: 0,
-  });
-  expect(routed.evidence.stageEvidence.acceptedInclusion?.nativeTxId).toBe(
-    fixture.view.transactions[0]![0],
-  );
-});
-
-it("retains both branch failures when malformed forced data and truthful normal lengths prove no fault", async () => {
-  const fixture = await normalMismatchWithMalformedForcedFixture(false);
-  const failure = await fieldPreimageLengthEvidenceFromVerifiedPayload({
-    observation: authenticatedObservation(fixture),
-    payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-  }).catch((error: unknown) => error);
-  expect(failure).toBeInstanceOf(AggregateError);
-  if (!(failure instanceof AggregateError))
-    throw new Error("expected both branch failures");
-  expect(failure.errors).toHaveLength(2);
-  expect(String(failure.errors[1])).toContain("0 exact accepted findings");
+it("refuses a malformed forced length vector beside an honest normal transaction", async () => {
+  const fixture = await malformedForcedFixture();
+  await expect(
+    fieldPreimageLengthEvidenceFromVerifiedPayload({
+      observation: authenticatedObservation(fixture),
+      payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+    }),
+  ).rejects.toThrow("proof_source.field_preimage_lengths must be a CBOR array");
 });
 
 it.each([

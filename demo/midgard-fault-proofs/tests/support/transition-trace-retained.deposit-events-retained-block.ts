@@ -8,8 +8,13 @@ import {
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { type Assets, Data } from "@lucid-evolution/lucid";
@@ -17,7 +22,6 @@ import { type Assets, Data } from "@lucid-evolution/lucid";
 import {
   buildCanonicalBlockFixture,
   countedEntriesRoot,
-  reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import {
@@ -26,20 +30,17 @@ import {
 } from "./emulator/header-fixtures.js";
 import { fixtureLedgerAfter, fixtureLedgerEntries } from "./fixture-ledger.js";
 
-export const sealDepositPayload = async (payload: SDKDa.DaPayload) => {
-  const header = payload.block_body.header;
-  const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
-    "hex",
-  );
-  const sealed = {
-    ...payload,
-    block_body: { ...payload.block_body, header_hash: headerHash },
-  };
+/** The block's bytes, its header hash and its view. */
+export const sealDepositBlock = async (block: DaBlock) => {
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
-    payload: sealed,
-    header,
-    headerHash,
-    payloadEnvelopeCbor: await reencodeFixturePayload(sealed),
+    block,
+    header: block.header,
+    headerHash: computeHash28(SDK.encodeHeaderCbor(block.header)).toString(
+      "hex",
+    ),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
 };
 
@@ -106,9 +107,9 @@ export const depositEventsRetainedBlock = async (input: {
   if (base.header.utxosRoot !== input.prevUtxosRoot)
     throw new Error("Retained prior ledger differs from the predecessor root");
   const entries: Record<
-    "deposits" | "event_to_step" | "transition_trace",
-    SDKDa.DaPayloadEntry[]
-  > = { deposits: [], event_to_step: [], transition_trace: [] };
+    "deposits" | "eventToStep" | "transitionTrace",
+    DaBlockEntry[]
+  > = { deposits: [], eventToStep: [], transitionTrace: [] };
   const events = input.events
     .map((item) => ({ ...item, ...retainedDepositEvent(item) }))
     .sort((a, b) =>
@@ -150,14 +151,14 @@ export const depositEventsRetainedBlock = async (input: {
       SDKFraudProof.committedDepositKeyBytes(id),
       item.infoCbor,
     ]);
-    entries.event_to_step.push([
+    entries.eventToStep.push([
       Data.to(eventKey, SDK.EventKey),
       Data.to(
         { step_index: stepIndex, phase: "Deposit" },
         SDK.EventToStepValue,
       ),
     ]);
-    entries.transition_trace.push([
+    entries.transitionTrace.push([
       Data.to(stepIndex),
       Data.to(
         {
@@ -176,15 +177,11 @@ export const depositEventsRetainedBlock = async (input: {
   }
   for (const values of Object.values(entries))
     values.sort(([a], [b]) => a.localeCompare(b));
-  const counts = {
-    ...base.payload.block_body.counts,
+  const header = {
+    ...base.header,
     depositCount: BigInt(events.length),
     totalEventCount: BigInt(events.length),
     transitionStepCount: BigInt(events.length),
-  };
-  const header = {
-    ...base.header,
-    ...counts,
     operatorVkey: input.operatorVkey,
     blockSlot: fixtureBlockSlotUnder(
       input.l1SlotConfig,
@@ -197,18 +194,16 @@ export const depositEventsRetainedBlock = async (input: {
     ),
     eventToStepRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.eventToStep,
-      entries.event_to_step,
+      entries.eventToStep,
     ),
     transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
-      entries.transition_trace,
+      entries.transitionTrace,
     ),
   };
+  const sealed = await sealDepositBlock({ ...base.block, ...entries, header });
   return {
-    ...(await sealDepositPayload({
-      ...base.payload,
-      block_body: { ...base.payload.block_body, ...entries, counts, header },
-    })),
+    ...sealed,
     postLedgerEntries: [...ledger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output: Buffer.from(output, "hex"),

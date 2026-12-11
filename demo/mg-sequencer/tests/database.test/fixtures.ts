@@ -11,7 +11,6 @@ export {
   registerDatabaseSetup,
 } from "./fixtures.environment.js";
 export {
-  daPayloadInsertFixture,
   makeDepositEntry,
   makeHistoryWithdrawalEntry,
 } from "./fixtures.events.js";

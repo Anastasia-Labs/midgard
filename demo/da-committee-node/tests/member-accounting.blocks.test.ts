@@ -86,11 +86,12 @@ describe("BlobAccounting blocks", () => {
     expect(t.completed).toEqual([a, b]);
 
     t.accounting.held(a);
+    expect(t.released).toEqual([hex(ofA!)]);
     expect(t.accounting.isNamed(shared!)).toBe(true);
     expect(t.accounting.leavesOf(b)).toEqual([LEAVES, LEAVES]);
     t.accounting.held(b);
     expect(t.accounting.isNamed(shared!)).toBe(false);
-    expect(t.released).toEqual([]);
+    expect(t.released).toEqual([hex(ofA!), hex(ofB!), hex(shared!)]);
   });
 
   it("checks a held block's blob again when a later manifest names it, and counts it until that block is signed", () => {

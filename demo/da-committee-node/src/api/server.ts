@@ -5,8 +5,14 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { CommitteeReadinessSnapshot } from "../committee-service.ingest-da-conflict-evidence.js";
 import { jsonBigIntStringReplacer } from "../json.js";
+import type { MemberHealthJson } from "../runtime/committee-readiness.js";
+
+/** What `/readyz` serves: whether the node is ready, and why it is not. */
+export type CommitteeReadiness = Readonly<{
+  ready: boolean;
+  reasons: readonly string[];
+}>;
 
 export type CommitteeApiServer = {
   readonly listen: (port: number, host: string) => Promise<void>;
@@ -17,20 +23,20 @@ export type CommitteeApiServer = {
 /**
  * Process liveness for `/healthz`. Unhealthy only when the process cannot
  * recover by itself (its tick loop is wedged), so a supervisor restart is the
- * repair; anything that clears on its own belongs to `/readyz`.
+ * repair; anything that clears on its own belongs to `/readyz`. `member`
+ * carries the member's health numbers either way.
  */
-export type CommitteeHealth =
+export type CommitteeHealth = (
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly reason: string }
+) & { readonly member?: MemberHealthJson };
 
 export const createCommitteeApiServer = ({
   readiness,
   health = () => ({ ok: true }),
   manifest = {},
 }: {
-  readonly readiness: () =>
-    | CommitteeReadinessSnapshot
-    | Promise<CommitteeReadinessSnapshot>;
+  readonly readiness: () => CommitteeReadiness | Promise<CommitteeReadiness>;
   readonly health?: () => CommitteeHealth;
   readonly manifest?: Record<string, unknown>;
 }): CommitteeApiServer => {
@@ -77,9 +83,7 @@ const routeRequest = ({
 }: {
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
-  readonly readiness: () =>
-    | CommitteeReadinessSnapshot
-    | Promise<CommitteeReadinessSnapshot>;
+  readonly readiness: () => CommitteeReadiness | Promise<CommitteeReadiness>;
   readonly health: () => CommitteeHealth;
   readonly manifest: Record<string, unknown>;
 }): Promise<void> => {

@@ -13,6 +13,10 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -49,7 +53,6 @@ import {
   buildFixtureTransaction,
   h28,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { historyWitnessFixture } from "./helpers/history-witness-fixture.js";
 import {
@@ -142,27 +145,18 @@ const buildChallengedBlock = async () => {
     withdrawalCount: counted.count,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const withdrawals: SDK.DaPayloadEntry[] = [
+  const withdrawals: DaBlockEntry[] = [
     [KEY_AUTHENTIC_WITHDRAWAL_ID, VALUE_DIVERTED_WITHDRAWAL_INFO],
   ];
-  const payload: SDK.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      withdrawals,
-      counts: {
-        ...base.payload.block_body.counts,
-        withdrawalCount: counted.count,
-      },
-    },
-  };
   return {
     header,
     headerHash,
     withdrawalsRoot: counted.root,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header,
+      withdrawals,
+    }),
     observation: authenticatedHeaderObservation({
       ...base,
       header,
@@ -590,19 +584,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
 
       // ## Evidence admission over the emulator block's retained-DA bytes.
       const base = await buildCanonicalBlockFixture({ transactions: [] });
-      const payload: SDK.DaPayload = {
-        ...base.payload,
-        block_body: {
-          ...base.payload.block_body,
-          header,
-          header_hash: headerHash,
-          withdrawals: [[keyCbor, committedInfoCbor]],
-          counts: {
-            ...base.payload.block_body.counts,
-            withdrawalCount: counted.count,
-          },
-        },
-      };
       const evidence =
         await fabricatedWithdrawalBlockEvidenceFromVerifiedPayload({
           observation: authenticatedHeaderObservation({
@@ -610,7 +591,11 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
             header,
             headerHash,
           }),
-          payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+          payloadEnvelopeCbor: await daBlockEnvelope({
+            ...base.block,
+            header,
+            withdrawals: [[keyCbor, committedInfoCbor]],
+          }),
           daProvenance: DA_PROVENANCE,
         });
       expect(evidence.headerHash).toBe(headerHash);

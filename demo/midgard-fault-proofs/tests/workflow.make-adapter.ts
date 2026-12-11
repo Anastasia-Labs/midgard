@@ -16,7 +16,7 @@ import {
   type FraudProofWorkflowTerminalVerifier,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runFraudProofWorkflow } from "../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import type { FraudProofReleaseFinalityAuthority } from "../src/workflow/release-finality-policy.js";
 import { bindWorkflowPreflightTransaction } from "../src/workflow/transaction-boundary.js";
 import {

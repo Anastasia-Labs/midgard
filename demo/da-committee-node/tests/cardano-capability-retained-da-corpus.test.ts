@@ -6,14 +6,18 @@ import {
   decodeMidgardVersionedScriptListPreimage,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core";
+import {
+  computeMidgardNativeTxProofCommitment,
+  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
+} from "@al-ft/midgard-core/codec";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { buildStrictRetainedDaPairFixture } from "../../midgard-fault-proofs/tests/helpers/cardano-capability-retained-da.js";
-import { verifyDaPayloadAgainstHeader } from "../src/da/payload.verify-da-payload-against-header.js";
+import { checkBlob } from "../src/da/blob-check.js";
+import { blobOf } from "./helpers.da-blocks.js";
 
 type CapabilityCorpusEntry = {
   readonly label: string;
@@ -58,12 +62,6 @@ describe("Cardano capability corpus production DA admission", () => {
     it("enforces the exact generated row classification", async () => {
       const label = boundary.label;
       const canonicalCbor = Buffer.from(boundary.canonicalCborHex, "hex");
-      const fixture = await buildStrictRetainedDaPairFixture({
-        canonicalTransactionCbor: canonicalCbor,
-        resolvedReferenceUtxos: boundary.resolvedReferenceUtxos,
-        withForcedTwin: false,
-      });
-
       if (
         boundary.productionAdmission === "diagnostic-synthetic-script-witnesses"
       ) {
@@ -106,23 +104,19 @@ describe("Cardano capability corpus production DA admission", () => {
       }
 
       expect(boundary.productionAdmission).toBe("required");
-      const admitted = await verifyDaPayloadAgainstHeader(
-        fixture.payloadEnvelopeCbor,
-        fixture.headerHash,
-        fixture.header,
-        {
-          payloadSchemaVersion: 1,
-          stateQueueOutRef: `${"00".repeat(32)}#0`,
-        },
+      const admitted = await checkBlob(
+        await blobOf([{ kind: "transaction", tx: canonicalCbor }]),
       );
-      expect(admitted.payload).toEqual(fixture.payload);
-      expect({
-        transactionIdHex: fixture.transactionIdHex,
-        transactionCommitmentHex: fixture.transactionCommitmentHex,
-      }).toEqual({
-        transactionIdHex: boundary.transactionIdHex,
-        transactionCommitmentHex: boundary.transactionCommitmentHex,
-      });
+      const request = Buffer.from(admitted.requests.transactions);
+      expect(request.readUInt32LE(0)).toBe(1);
+      expect(
+        request.subarray(8, 8 + request.readUInt32LE(4)).toString("hex"),
+      ).toBe(boundary.transactionIdHex);
+      const source =
+        deriveMidgardNativeTxProofSourceFromCanonicalCbor(canonicalCbor);
+      expect(
+        computeMidgardNativeTxProofCommitment(source).toString("hex"),
+      ).toBe(boundary.transactionCommitmentHex);
 
       const transaction =
         decodeMidgardNativeTxFullFromCanonicalCbor(canonicalCbor);

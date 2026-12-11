@@ -14,7 +14,7 @@ export { type FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-wor
 export { createFraudProofWorkflowRegistry } from "./orchestrator.immutable-fraud-proof-workflow-registry.js";
 export { normalizeWorkflowTerminal } from "./orchestrator.normalize-workflow-terminal.js";
 export {
-  runDaHashPreimageWorkflowFromRetainedDa,
+  runDaHashPreimageWorkflowFromCommittedLeaves,
   runFraudProofWorkflow,
-} from "./orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+} from "./orchestrator.run-fraud-proof-workflow.js";
 export { runFraudProofWorkflowFromRetainedDa } from "./orchestrator.run-fraud-proof-workflow-from-retained-da.js";

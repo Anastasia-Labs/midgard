@@ -160,7 +160,6 @@
     "tests/storage/public-da-transport-lifecycle.test.ts": 1.2,
     "tests/storage/retained-da-read-scope.test.ts": 1.5,
     "tests/storage/retained-da-runtime.test.ts": 4.1,
-    "tests/storage/retained-da-transport-alert-subject.test.ts": 0.9,
     "tests/storage/retained-da-transport-bridge.test.ts": 3.4,
     "tests/storage/retained-da-transport-restart.test.ts": 3,
     "tests/support/published-deposit-history.test.ts": 0.9,

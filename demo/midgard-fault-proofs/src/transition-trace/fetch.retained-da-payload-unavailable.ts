@@ -9,7 +9,7 @@ const TRANSIENT_ATTEMPT_STATUSES: ReadonlySet<RetainedDaFetchAttemptStatus> =
 
 /**
  * True when asking the same source again could plausibly succeed. A source
- * that served a bad copy (failed verification, a rejection, a conflict or
+ * that served a bad copy (failed verification or
  * invalid content) is not asked again within one fetch.
  */
 export const retainedDaAttemptsRetryable = (

@@ -4,16 +4,14 @@
  * reader may use. The header is the one on L1 in the block's state-queue
  * node, and a reader counts the view's lists itself.
  */
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-} from "@al-ft/midgard-core/da-transport";
+import { decodeDaBlob, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 
-import { decodeDaPayload } from "./da-payload.da-payload-reader.js";
-import type { DaPayloadEntry } from "./da-payload.write-cbor-argument.js";
+import { transactionLeafForEvidence } from "./transaction-root-value.js";
 
-/** A block's entries, each list sorted by key as the bytes carry it. */
+export type DaPayloadEntry = [key: string, value: string];
+
+/** Every list is sorted by key, independently of the order of the blobs. */
 export type DaBlockView = {
   readonly withdrawals: readonly DaPayloadEntry[];
   readonly forced_transactions: readonly DaPayloadEntry[];
@@ -26,59 +24,66 @@ export type DaBlockView = {
   readonly event_to_step: readonly DaPayloadEntry[];
 };
 
-type DecodedBlock = {
-  readonly innerBytes: Buffer;
-  readonly view: DaBlockView;
+const decoded = new WeakMap<Uint8Array, Promise<DaBlockView>>();
+
+const hex = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
+
+const lists = {
+  withdrawal: "withdrawals",
+  forcedTransaction: "forced_transactions",
+  deposit: "deposits",
+  transitionStep: "transition_trace",
+  eventToStep: "event_to_step",
+} as const;
+
+const decode = async (bytes: Uint8Array): Promise<DaBlockView> => {
+  const view: Record<keyof DaBlockView, DaPayloadEntry[]> = {
+    withdrawals: [],
+    forced_transactions: [],
+    transactions: [],
+    transaction_preimages: [],
+    forced_transaction_preimages: [],
+    deposits: [],
+    transition_trace: [],
+    event_to_step: [],
+  };
+  // Release each decompressed blob before opening the next one.
+  for (const blob of splitDaBlockBytes(bytes)) {
+    for (const entry of await decodeDaBlob(blob)) {
+      if (entry.kind === "transaction") {
+        const leaf = transactionLeafForEvidence(entry.tx);
+        view.transactions.push(leaf);
+        view.transaction_preimages.push([leaf[0], hex(entry.tx)]);
+      } else {
+        const key = hex(entry.key);
+        view[lists[entry.kind]].push([key, hex(entry.value)]);
+        if (entry.kind === "forcedTransaction") {
+          view.forced_transaction_preimages.push([key, hex(entry.tx)]);
+        }
+      }
+    }
+  }
+  for (const entries of Object.values(view)) {
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+  return view;
 };
 
-const decoded = new WeakMap<Uint8Array, Promise<DecodedBlock>>();
-
-/**
- * One decode per buffer reference, so a fetch verifier and the reader that
- * uses the copy decode it once; a failed decode is not kept.
- */
-const decode = (bytes: Uint8Array): Promise<DecodedBlock> => {
+/** Fetch verification and replay share a decode of the same buffer. */
+export const decodeDaBlockView = (bytes: Uint8Array): Promise<DaBlockView> => {
   const cached = decoded.get(bytes);
   if (cached !== undefined) return cached;
-  const pending = (async (): Promise<DecodedBlock> => {
-    const unwrapped = await unwrapDaPayload(bytes, {
-      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    });
-    const innerBytes = Buffer.isBuffer(unwrapped.innerBytes)
-      ? unwrapped.innerBytes
-      : Buffer.from(unwrapped.innerBytes);
-    const body = decodeDaPayload(innerBytes).block_body;
-    // The transactions-root leaves are passed through as committed: a leaf
-    // that differs from the one its full bytes derive is evidence for the
-    // fault-proof families that read it.
-    const view: DaBlockView = {
-      withdrawals: body.withdrawals,
-      forced_transactions: body.forced_transactions,
-      transactions: body.transactions,
-      transaction_preimages: body.transaction_preimages,
-      forced_transaction_preimages: body.forced_transaction_preimages,
-      deposits: body.deposits,
-      transition_trace: body.transition_trace,
-      event_to_step: body.event_to_step,
-    };
-    return { innerBytes, view };
-  })();
+  const pending = decode(bytes);
   decoded.set(bytes, pending);
   pending.catch(() => decoded.delete(bytes));
   return pending;
 };
 
-/** Decodes the bytes a DA source returned for one block. */
-export const decodeDaBlockView = async (
-  bytes: Uint8Array,
-): Promise<DaBlockView> => (await decode(bytes)).view;
-
-/**
- * The SHA-256 of the block's decoded payload bytes, the identity an evidence
- * record carries for the copy it was read from. It refuses bytes
- * `decodeDaBlockView` refuses.
- */
+/** Name the exact concatenated blobs checked against the DA commitment. */
 export const daBlockPayloadSha256 = async (
   bytes: Uint8Array,
-): Promise<string> =>
-  computeDaSha256Hash((await decode(bytes)).innerBytes).toString("hex");
+): Promise<string> => {
+  await decodeDaBlockView(bytes);
+  return computeDaSha256Hash(bytes).toString("hex");
+};

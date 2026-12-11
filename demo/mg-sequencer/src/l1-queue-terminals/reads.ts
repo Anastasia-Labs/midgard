@@ -15,7 +15,6 @@ import {
 import { STATE_QUEUE_OUTPUTS_TABLE } from "../l1-state-queue/schema.js";
 import { Database } from "../services/database.js";
 import { QUEUE_TERMINALS_TABLE } from "./schema.js";
-import { newestTerminalOutcome } from "./terminal-outcome.js";
 
 /**
  * True when `headerColumn` names a header that `node_l1_state_queue_outputs`
@@ -66,13 +65,6 @@ export const latestMergedHeader = (
     LIMIT 1) AS latest)`;
 
 /**
- * True when `headerColumn` names a header whose newest terminal row is a
- * removal.
- */
-export const removedHeader = (sql: SqlClient.SqlClient, headerColumn: string) =>
-  sql`COALESCE(${newestTerminalOutcome(sql, headerColumn)} = 'removed', FALSE)`;
-
-/**
  * Deletes the terminal rows the node no longer reads: final (at or below
  * `finalThroughHeight`, so no legal rollback can remove them), and naming a
  * header with neither a DA payload nor a block journal. Returns how many.
@@ -85,7 +77,7 @@ export const pruneFinalQueueTerminals = (
     const rows = yield* sql<{ readonly header_hash: Buffer }>`
       DELETE FROM ${sql(QUEUE_TERMINALS_TABLE)} AS terminal
       WHERE terminal.height <= ${finalThroughHeight}
-        AND NOT EXISTS (SELECT 1 FROM da_payloads AS payload
+        AND NOT EXISTS (SELECT 1 FROM node_block_manifests AS payload
           WHERE payload.header_hash = terminal.header_hash)
         AND NOT EXISTS (SELECT 1 FROM pending_block_finalizations AS journal
           WHERE journal.header_hash = terminal.header_hash)

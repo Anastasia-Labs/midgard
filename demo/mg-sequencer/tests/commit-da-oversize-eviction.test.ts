@@ -1,4 +1,4 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect, Either, Logger } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
@@ -59,6 +59,9 @@ vi.mock("../src/workers/commit-block-header/pending-journal.js", async () => {
       Effect.fail("later journal preparation failure"),
   };
 });
+vi.mock("../src/da/retained-block.js", () => ({
+  storeSealedBlock: () => Effect.void,
+}));
 vi.mock("../src/da/da-backend.js", async () => {
   const actual = await vi.importActual<
     typeof import("../src/da/da-backend.js")
@@ -66,6 +69,7 @@ vi.mock("../src/da/da-backend.js", async () => {
   return {
     ...actual,
     resolveSequencerDaPublisher: async () => ({
+      deploymentIdentity: "11".repeat(28),
       scheme: "celestia-v1" as const,
       publish: async () => ({
         scheme: "celestia-v1" as const,
@@ -87,7 +91,7 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
       ...args: Parameters<typeof actual.buildUnsignedCommitTx>
     ) =>
       Effect.gen(function* () {
-        const prepared = yield* args[10]({
+        yield* args[10]({
           headerHash: "33".repeat(28),
           header,
           blockEndTimeMs: Number(header.endTime),
@@ -100,7 +104,6 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
           blockEndTimeMs: Number(header.endTime),
           signAndSubmitProgram: Effect.die("must not sign"),
           txSize: 1,
-          daPayloadCbor: prepared.daPayloadCbor,
         };
       }),
   };
@@ -111,20 +114,18 @@ vi.mock(
   () => ({ buildOnVerifiedCommitBaseProgram: vi.fn() }),
 );
 
-const LIMIT = maxDaPayloadInnerBytes(
-  makeTestNodeConfig().MIDGARD_DA_PAYLOAD_ENVELOPE,
-);
+const LIMIT = maxDaBlockEntryBytes();
 const idHex = (seed: number) => seed.toString(16).padStart(64, "0");
 
 /**
  * The real tx-backed submission of a block of `txs`, each carrying a
- * descriptor `descriptorBytes` long, with one due deposit when `deposit`.
+ * transition step `stepBytes` long, with one due deposit when `deposit`.
  */
 const submit = (
   txs: readonly EntryWithTimeStamp[],
-  { descriptorBytes = 146, deposit = false } = {},
+  { stepBytes = 146, deposit = false } = {},
 ) => {
-  const content = blockContentFor(txs, { descriptorBytes });
+  const content = blockContentFor(txs, { stepBytes });
   const depositEntry = {
     [DepositsDB.Columns.ID]: Buffer.alloc(38, 1),
     [DepositsDB.Columns.INFO]: Buffer.from("d87980", "hex"),
@@ -165,7 +166,7 @@ const submit = (
 
 describe("exact DA frame refusal of a lone normal transaction", () => {
   it("names the transaction whose block alone the exact check refuses", async () => {
-    const result = await submit([mkCandidate(1)], { descriptorBytes: LIMIT });
+    const result = await submit([mkCandidate(1)], { stepBytes: LIMIT });
     expect(Either.isLeft(result)).toBe(true);
     const error = (result as Either.Left<unknown, unknown>).left;
     expect(error).toBeInstanceOf(CommitDaFrameRefusedNormalTxError);
@@ -174,7 +175,7 @@ describe("exact DA frame refusal of a lone normal transaction", () => {
 
   it("names no transaction when the refused block holds more than one", async () => {
     const result = await submit([mkCandidate(1), mkCandidate(2)], {
-      descriptorBytes: LIMIT,
+      stepBytes: LIMIT,
     });
     const error = (result as Either.Left<unknown, unknown>).left;
     expect(error).toBeInstanceOf(DatabaseError);
@@ -183,7 +184,7 @@ describe("exact DA frame refusal of a lone normal transaction", () => {
 
   it("names no transaction when the refused block holds a due event", async () => {
     const result = await submit([mkCandidate(1)], {
-      descriptorBytes: LIMIT,
+      stepBytes: LIMIT,
       deposit: true,
     });
     const error = (result as Either.Left<unknown, unknown>).left;

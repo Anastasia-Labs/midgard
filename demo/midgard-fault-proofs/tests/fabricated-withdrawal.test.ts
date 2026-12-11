@@ -25,7 +25,7 @@
  * - **AU** (`authentic_withdrawal_block_v1`) commits the authentic pair, and is the
  *   valid block this family must refuse to convict.
  *
- * All three are re-committed into a real `DaPayload` here, because
+ * All three are re-committed into DA blobs here, because
  * `tests/helpers/canonical-block-evidence-fixture.ts` hard-wires an empty
  * withdrawal source set (`withdrawals: []`, `withdrawalCount: 0n`).
  *

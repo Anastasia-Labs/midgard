@@ -23,7 +23,7 @@ describe("DA libp2p runtime manifest committee member endpoints", () => {
       signerIndex: 0,
       daVkey: DA_VKEY,
       libp2pPrivateKeySource: COMMITTEE_KEY,
-      roles: ["committee", "coordinator", "retrieval"],
+      roles: ["committee", "retrieval"],
       ...(first === undefined ? {} : { endpoint: first }),
     },
     {

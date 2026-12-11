@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeCborBytes } from "../src/codec/cbor.js";
-import { encodeDaBlob } from "../src/da-blob.blob.js";
+import { decodeDaBlob, encodeDaBlob } from "../src/da-blob.blob.js";
 import {
   concatDaBlobs,
+  encodeDaBlockBytes,
   splitDaBlockBytes,
 } from "../src/da-blob.block-bytes.js";
 import {
@@ -35,6 +36,29 @@ const sameBlobs = (left: readonly Buffer[], right: readonly Buffer[]) =>
   left.every((blob, i) => blob.equals(right[i]!));
 
 describe("DA block bytes", () => {
+  it("publishes a single empty list for a block without entries", async () => {
+    const blobs = splitDaBlockBytes(await encodeDaBlockBytes([]));
+    expect(blobs).toHaveLength(1);
+    expect(await decodeDaBlob(blobs[0]!)).toEqual([]);
+  });
+
+  it("cuts a complete block before compression and preserves every entry in order", async () => {
+    const entries = [1, 2, 3].map((byte) => ({
+      kind: "transaction" as const,
+      tx: Buffer.alloc(DA_BLOB_MAX_BYTES / 2, byte),
+    }));
+    const blobs = splitDaBlockBytes(await encodeDaBlockBytes(entries));
+    expect(blobs).toHaveLength(3);
+    for (const [index, blob] of blobs.entries()) {
+      expect(blob.length).toBeLessThan(entries[index]!.tx.length);
+      expect(
+        encodeDaEntryList(await decodeDaBlob(blob)).equals(
+          encodeDaEntryList([entries[index]!]),
+        ),
+      ).toBe(true);
+    }
+  });
+
   it("splits real blobs back out of their concatenation", async () => {
     const next = prng(42);
     const blobs = await Promise.all(

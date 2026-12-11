@@ -270,7 +270,7 @@ export const registerClaimPayoutCommand = (
     )
     .option(
       "--da-payload-file <path>",
-      "Offline DA block envelope file (computes MPF proofs locally with zero mg-node)",
+      "File of DA blobs concatenated in manifest order for offline MPF proofs",
     )
     .option(
       "--committed-header <path>",

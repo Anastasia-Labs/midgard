@@ -96,7 +96,7 @@ describe("DA bond pool live port: endpoints and preconditions", () => {
     const committeeEnviron = [
       "PATH=/usr/bin",
       `DA_AVAILABILITY_JOURNAL_PATH=${run}/work/journeys/da-bond-pool/committee/availability-journal.sqlite`,
-      `L1_SUBMITTER_KEY_SOURCE=file:${run}/secrets/da-bond-pool-committee-l1-submitter.seed`,
+      `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE=file:${run}/secrets/da-bond-pool-committee-availability-submitter.seed`,
     ];
     const own = { pid: 500, argv: committeeArgv, environ: committeeEnviron };
     const find = (

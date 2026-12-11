@@ -3,12 +3,8 @@
  * in, the same rebase that applies a foreign block: their
  * events are projected and their delta reaches the working ledger and the
  * native MPF there. What only an own block has is written here, from its
- * journal, in the rebase's transaction: its DA payload (what the merge of the
- * block reads) and its landed timestamp. The payload is the one its commit
- * built and the journal kept, taken as it is, or, when the journal keeps none
- * (the block landed before, or its prepare had none), rebuilt from the
- * journal's members (its DA commitment was already published before
- * `CommitBlockHeader`). Its transactions are in a landed
+ * journal, in the rebase's transaction: its landed timestamp. The DA
+ * manifest and files already exist from seal. Its transactions are in a landed
  * block, so a rejection recorded for one while its journal was dead is
  * deleted, with every rejection whose recorded causes are all deleted ones
  * (`TxRejectionsDB.deleteWithTracedRejections`). The journal derives
@@ -23,10 +19,9 @@
  * the same block writes nothing new.
  */
 import { SqlClient } from "@effect/sql";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 
 import {
-  DaPayloadsDB,
   MempoolDB,
   PendingBlockFinalizationsDB,
   ProcessedMempoolDB,
@@ -37,7 +32,6 @@ import { retrieveMembers } from "../database/pendingBlockFinalizations.decode-pe
 import { DatabaseError } from "../database/utils/common.js";
 import { byteaArray } from "../database/utils/statement-size.js";
 import { Columns as TxColumns } from "../database/utils/tx.js";
-import { buildDaPayloadInsert } from "../workers/commit-block-header/da-payload.js";
 import type { LandedBlockRow } from "./store.js";
 
 const Journals = PendingBlockFinalizationsDB;
@@ -93,12 +87,6 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
               row.headerHash,
             ),
           );
-        if (!(yield* DaPayloadsDB.takePrepared(header))) {
-          const record = yield* Journals.retrieveByHeaderHash(header);
-          yield* DaPayloadsDB.upsertAvailable(
-            yield* buildDaPayloadInsert({ record: Option.getOrThrow(record) }),
-          );
-        }
         const cleared = yield* TxRejectionsDB.deleteWithTracedRejections(
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );

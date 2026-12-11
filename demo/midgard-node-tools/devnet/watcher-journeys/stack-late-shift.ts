@@ -19,7 +19,6 @@ import {
 } from "./honest-successor.observables.js";
 import type { OperatorPause } from "./operator-pause.js";
 import type { StackJourneyContext } from "./stack-context.js";
-import { stackDaExpectation } from "./stack-da-publication.js";
 import { stackUserEventGate } from "./stack-user-event-floor.js";
 
 /**
@@ -58,8 +57,7 @@ export type StackLateShiftCommit = Readonly<{
  * Before each commit of an attested family's fault on an attached stack:
  * reads operator-2's shift from the scheduler, waits until the lead before
  * its end, and refuses once a commit and its fault header could no longer
- * end in it. A family the committee refuses is never convicted, so it
- * commits as soon as it may.
+ * end in it.
  * Constructing it for an attested family without a lead, or with one
  * shorter than a commit's allowance plus the time the fault's header runs
  * past its build, refuses, naming `STACK_LATE_SHIFT_LEAD_MS`.
@@ -79,8 +77,6 @@ export const stackLateShiftFaultCommit = (
     onStage(name: string): void;
   }>,
 ): ((operator: string) => Promise<void>) => {
-  if (stackDaExpectation(input.category) === "refusal")
-    return () => Promise.resolve();
   const { leadMs, commitAllowanceMs } = input;
   if (leadMs === undefined)
     throw new Error(

@@ -1,4 +1,5 @@
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
+import { splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as canonical,
@@ -18,10 +19,12 @@ import {
   type UTxO,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
+import { BlobCheckRefusal, checkBlob } from "da-committee-node/da/blob-check";
 import {
-  DaPayloadValidationError,
-  verifyDaPayloadAgainstHeader,
-} from "da-committee-node/da/payload";
+  BlockCheckRefusal,
+  checkBlock,
+} from "da-committee-node/da/block-check";
+import { jsTrieRoot } from "da-committee-node/testing/js-trie-root";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -71,19 +74,22 @@ import {
  * accepted family can be drilled on a stack whose committee is honest; a
  * refused one is a refusal check there, never a conviction.
  */
-type CommitteeVerdict = "accepted" | DaPayloadValidationError["code"];
+type CommitteeVerdict =
+  | "accepted"
+  | BlobCheckRefusal["reasonCode"]
+  | BlockCheckRefusal["reasonCode"];
 
 const COMMITTEE_ACCEPTANCE = {
   transitionTrace: "accepted",
   invalidRange: "accepted",
   zeroInput: "accepted",
-  daHashPreimage: "malformed_transaction",
+  daHashPreimage: "root_mismatch",
   invalidSignature: "accepted",
   missingSignature: "accepted",
-  canonicalDecodability: "malformed_transaction",
+  canonicalDecodability: "transaction_not_canonical",
   committedFieldShape: "accepted",
   minFee: "accepted",
-  l2TxMistag: "unsupported_feature",
+  l2TxMistag: "transaction_outside_profile",
   valueNotPreserved: "accepted",
   inputSetUniqueness: "accepted",
   mintAuthorization: "accepted",
@@ -133,18 +139,14 @@ const committeeVerdict = async (
   block: JourneyBlock,
 ): Promise<CommitteeVerdict> => {
   try {
-    await verifyDaPayloadAgainstHeader(
-      block.payloadEnvelopeCbor,
-      block.headerHash,
-      block.header,
-      {
-        payloadSchemaVersion: 1,
-        stateQueueOutRef: `${"5c".repeat(32)}#0`,
-      },
+    const blobs = await Promise.all(
+      splitDaBlockBytes(block.payloadEnvelopeCbor).map(checkBlob),
     );
+    await checkBlock(SDK.encodeHeaderCbor(block.header), blobs, jsTrieRoot);
     return "accepted";
   } catch (cause) {
-    if (cause instanceof DaPayloadValidationError) return cause.code;
+    if (cause instanceof BlobCheckRefusal || cause instanceof BlockCheckRefusal)
+      return cause.reasonCode;
     throw cause;
   }
 };

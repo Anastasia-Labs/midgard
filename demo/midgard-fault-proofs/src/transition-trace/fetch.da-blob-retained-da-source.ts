@@ -1,8 +1,18 @@
+import {
+  DA_READER_REQUEST_LIMIT_MS,
+  DaBlobProtocol,
+} from "@al-ft/midgard-core/da-blob";
+import {
+  encodeDaBlobByIdRequest,
+  encodeDaManifestByHeaderRequest,
+} from "@al-ft/midgard-core/da-messages";
 import { daDeploymentFingerprintFromHex } from "@al-ft/midgard-core/da-transport";
 import {
   type DaTimer,
   requestDaBlob,
   requestDaManifest,
+  verifyDaBlobResponse,
+  verifyDaManifestResponse,
 } from "@al-ft/midgard-da/blob-net";
 
 import {
@@ -44,21 +54,63 @@ export class DaBlobRetainedDaSource implements RetainedDaPayloadSource {
     headerHash: string,
     options: RetainedDaPayloadFetchOptions = {},
   ): Promise<RetainedDaPayloadSourceResult> {
-    const headerHashBytes = Buffer.from(normalizeHeaderHash(headerHash), "hex");
-    const { connect } = this.options;
+    const normalized = normalizeHeaderHash(headerHash);
+    const headerHashBytes = Buffer.from(normalized, "hex");
+    const source = this.options;
     const fingerprint = this.deploymentFingerprint;
     return fetchDaBlobBlock({
       sourceId: this.sourceId,
       peers: this.options.peers,
-      requestManifest: async (peer, signal) =>
-        requestDaManifest(
-          await connect(peer, signal),
-          fingerprint,
-          headerHashBytes,
+      requestManifest: async (peer, signal) => {
+        if ("connect" in source)
+          return requestDaManifest(
+            await source.connect(peer, signal),
+            fingerprint,
+            headerHashBytes,
+            signal,
+          );
+        const response = await source.transport.request({
+          peer,
           signal,
-        ),
-      requestBlob: async (peer, blobId, signal) =>
-        requestDaBlob(await connect(peer, signal), fingerprint, blobId, signal),
+          headerHash: normalized,
+          protocol: DaBlobProtocol.manifestByHeader,
+          payload: encodeDaManifestByHeaderRequest(headerHashBytes),
+          timeoutMs: source.timeoutMs ?? DA_READER_REQUEST_LIMIT_MS,
+        });
+        return verifyDaManifestResponse(
+          Buffer.from(
+            response.buffer,
+            response.byteOffset,
+            response.byteLength,
+          ),
+          headerHashBytes,
+        );
+      },
+      requestBlob: async (peer, blobId, signal) => {
+        if ("connect" in source)
+          return requestDaBlob(
+            await source.connect(peer, signal),
+            fingerprint,
+            blobId,
+            signal,
+          );
+        const response = await source.transport.request({
+          peer,
+          signal,
+          headerHash: normalized,
+          protocol: DaBlobProtocol.blobById,
+          payload: encodeDaBlobByIdRequest(blobId),
+          timeoutMs: source.timeoutMs ?? DA_READER_REQUEST_LIMIT_MS,
+        });
+        return verifyDaBlobResponse(
+          Buffer.from(
+            response.buffer,
+            response.byteOffset,
+            response.byteLength,
+          ),
+          blobId,
+        );
+      },
       timer: this.options.timer ?? systemTimer,
       verifyPayload: options.verifyPayload,
     });

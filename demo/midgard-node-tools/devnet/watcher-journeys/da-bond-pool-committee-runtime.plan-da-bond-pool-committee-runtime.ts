@@ -34,13 +34,8 @@ export const DA_BOND_POOL_LIBP2P_DEFAULT_PORTS = Object.freeze({
 
 const PORT_BLOCK_SIZE = 10;
 
-/**
- * Every member's roles: the committee role, the L1 coordinator role every
- * member's own submitter has, and retrieval, as in the operator bring-up.
- */
 export const DA_BOND_POOL_COMMITTEE_MEMBER_ROLES = Object.freeze([
   "committee",
-  "coordinator",
   "retrieval",
 ]);
 

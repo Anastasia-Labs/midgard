@@ -19,7 +19,7 @@ import {
   buildTransferTx,
   buildTransferTxWithMinFee,
 } from "../src/commands/transfer-build-core.build-terminal-drain-tx.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import { readRetainedBlock } from "../src/da/retained-block.js";
 import { l2FeeClaimFiber } from "../src/fibers/l2-fee-claim.js";
 import { NodeConfig } from "../src/services/config.js";
 import { Globals } from "../src/services/globals.globals.js";
@@ -249,13 +249,13 @@ it("runs full production L2 fee collection: deposit(ADA+tokens) -> L2 txs -> Cre
     // Verify real PostgreSQL DA payload passes transition-trace & StepFeeFault detector with 0 faults.
     const storedBlock2Da = Option.getOrThrow(
       await Effect.runPromise(
-        DaPayloadsDB.retrieveByHeaderHash(
-          Buffer.from(block2.queuedHeaderHash, "hex"),
-        ).pipe(Effect.provide(Database.layer)),
+        readRetainedBlock(Buffer.from(block2.queuedHeaderHash, "hex")).pipe(
+          Effect.provide(Database.layerWithNodeConfig),
+        ),
       ),
     );
     const reconstructedBlock2 = await reconstructDaPayload({
-      payloadEnvelopeCbor: storedBlock2Da[DaPayloadsDB.Columns.PAYLOAD_CBOR],
+      payloadEnvelopeCbor: storedBlock2Da,
       expectedHeaderHash: block2.queuedHeaderHash,
       committedHeader: block2.queuedHeader,
     });

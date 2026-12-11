@@ -1,6 +1,6 @@
 /** A loaded workflow runtime over the family common infrastructure, and a
  * doubleSpend family record and workflow, for the runtime-boundary tests. */
-import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import { defineFamilyApplication } from "../src/workflow/family-application.assert-family-definition-roster.js";
 import type { FamilyApplicationWorkflowIdentity } from "../src/workflow/family-application.js";
 import {
@@ -14,8 +14,8 @@ import {
 } from "./support/family-common-infrastructure.js";
 import { DEPLOYMENT } from "./workflow-runtime.admitted-actuation.js";
 
-export const retainedDaSource = (): DaLibp2pRetainedDaSource =>
-  new DaLibp2pRetainedDaSource({
+export const retainedDaSource = (): DaBlobRetainedDaSource =>
+  new DaBlobRetainedDaSource({
     deploymentFingerprint: DEPLOYMENT,
     peers: [{ peerId: "12D3KooWproductionRuntimeTest" }],
     transport: {

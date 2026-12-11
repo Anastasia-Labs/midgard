@@ -50,8 +50,9 @@ import { Effect, Metric } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { fullScanCounter } from "../src/database/confirmedLedger.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import { BlockRetentionDB } from "../src/database/index.js";
 import { Frontier } from "../src/landed-blocks/store.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import { decideValidationTraceDefense } from "../src/validation-trace-defense/decide.js";
 import { validationTraceDefenseChain } from "../src/validation-trace-defense/discovery.js";
 import {
@@ -85,8 +86,9 @@ let faultCase: UTxO;
 /** The node's ledger store, holding every ledger of the scene's blocks. */
 let ledgers: DefenseLedgers;
 
-const inNode = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
-  env.runtime.runPromise(effect);
+const inNode = <A, E>(
+  effect: Effect.Effect<A, E, SqlClient.SqlClient | NodeConfig>,
+) => env.runtime.runPromise(effect.pipe(Effect.provide(NodeConfig.layer)));
 
 const survey = async (
   cache: DefenseMaterialCache = new Map(),
@@ -313,7 +315,7 @@ describe("the validation-trace defense survey", () => {
   it("makes the material unavailable while the block's payload is missing, and answers once it is back", async () => {
     const cache: DefenseMaterialCache = new Map();
     await inNode(
-      DaPayloadsDB.removeByHeaderHash(
+      BlockRetentionDB.removeByHeaderHash(
         Buffer.from(scene.passing.evidence.headerHash, "hex"),
       ),
     );
@@ -350,7 +352,7 @@ describe("the validation-trace defense survey", () => {
     const blocks = [scene.passing, scene.failing];
     for (const { evidence } of blocks)
       await inNode(
-        DaPayloadsDB.removeByHeaderHash(
+        BlockRetentionDB.removeByHeaderHash(
           Buffer.from(evidence.headerHash, "hex"),
         ),
       );

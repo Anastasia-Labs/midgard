@@ -6,8 +6,11 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -23,10 +26,7 @@ import {
   leafMembershipProof,
   membershipProof,
 } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
-import {
-  buildCanonicalBlockFixture,
-  reencodeFixturePayload,
-} from "./helpers/canonical-block-evidence-fixture.js";
+import { buildCanonicalBlockFixture } from "./helpers/canonical-block-evidence-fixture.js";
 
 const id = { transactionId: "11".repeat(32), outputIndex: 0n };
 const address: SDK.AddressData = {
@@ -78,7 +78,7 @@ beforeAll(async () => {
       rawDatum,
     ),
   );
-  const entries = (raw: string): SDKDa.DaPayloadEntry[] => [
+  const entries = (raw: string): DaBlockEntry[] => [
     [Data.to(id, SDK.OutputReference), raw],
   ];
   const root = (domain: SDK.RootDomain, raw: string) =>
@@ -95,7 +95,7 @@ beforeAll(async () => {
     { WithdrawalEventKey: { withdrawal_id: id } },
     { DepositEventKey: { deposit_id: id } },
   ];
-  const event_to_step: SDKDa.DaPayloadEntry[] = eventKeys.map((key, index) => [
+  const event_to_step: DaBlockEntry[] = eventKeys.map((key, index) => [
     Data.to(key, SDK.EventKey),
     Data.to(
       {
@@ -106,28 +106,23 @@ beforeAll(async () => {
     ),
   ]);
   event_to_step.sort(([a], [b]) => a.localeCompare(b));
-  const transition_trace: SDKDa.DaPayloadEntry[] = eventKeys.map(
-    (key, index) => [
-      Data.to(BigInt(index)),
-      Data.to(
-        {
-          schema_version: 1n,
-          step_index: BigInt(index),
-          event_key: key,
-          phase: index === 0 ? "Withdrawal" : "Deposit",
-          pre_utxos_root: base.header.utxosRoot,
-          post_utxos_root: base.header.utxosRoot,
-          pre_fees_collected: 0n,
-          post_fees_collected: 0n,
-        },
-        SDK.TransitionStep,
-      ),
-    ],
-  );
-  const commitment = async (
-    domain: SDK.RootDomain,
-    values: SDKDa.DaPayloadEntry[],
-  ) =>
+  const transition_trace: DaBlockEntry[] = eventKeys.map((key, index) => [
+    Data.to(BigInt(index)),
+    Data.to(
+      {
+        schema_version: 1n,
+        step_index: BigInt(index),
+        event_key: key,
+        phase: index === 0 ? "Withdrawal" : "Deposit",
+        pre_utxos_root: base.header.utxosRoot,
+        post_utxos_root: base.header.utxosRoot,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
+      },
+      SDK.TransitionStep,
+    ),
+  ]);
+  const commitment = async (domain: SDK.RootDomain, values: DaBlockEntry[]) =>
     (
       await buildCountedRoot(
         domain,
@@ -137,16 +132,12 @@ beforeAll(async () => {
         })),
       )
     ).root;
-  const counts = {
-    ...base.payload.block_body.counts,
+  const header = {
+    ...base.header,
     depositCount: 1n,
     withdrawalCount: 1n,
     totalEventCount: 2n,
     transitionStepCount: 2n,
-  };
-  const header = {
-    ...base.header,
-    ...counts,
     depositsRoot: deposits.root,
     withdrawalsRoot: withdrawals.root,
     eventToStepRoot: await commitment(
@@ -161,21 +152,16 @@ beforeAll(async () => {
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      event_to_step,
-      transition_trace,
-      deposits: entries(rawDeposit),
-      withdrawals: entries(rawWithdrawal),
-    },
-  };
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    ...base.block,
+    header,
+    eventToStep: event_to_step,
+    transitionTrace: transition_trace,
+    deposits: entries(rawDeposit),
+    withdrawals: entries(rawWithdrawal),
+  });
   reconstruction = await reconstructDaPayload({
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor,
     expectedHeaderHash: headerHash,
     committedHeader: header,
   });

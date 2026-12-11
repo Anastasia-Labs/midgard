@@ -1,5 +1,5 @@
 import {
-  DaLibp2pRetainedDaSource,
+  DaBlobRetainedDaSource,
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { WatcherLedgerSnapshotPeer } from "@al-ft/midgard-replica/da";
@@ -167,7 +167,7 @@ export const bindWatcherRetainedDaOperations = (input: {
 
 export type WatcherRetainedDaRuntime = Readonly<{
   schemaVersion: typeof WATCHER_RETAINED_DA_RUNTIME;
-  sources: readonly DaLibp2pRetainedDaSource[];
+  sources: readonly DaBlobRetainedDaSource[];
   /** The same peers, asked for ledger snapshots (`ledger-snapshot-fetch.ts`). */
   ledgerSnapshotPeers: readonly WatcherLedgerSnapshotPeer[];
   close(): Promise<void>;

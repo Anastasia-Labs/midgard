@@ -19,12 +19,14 @@ import {
 } from "@al-ft/midgard-core/da-messages";
 import { describe, expect, it } from "vitest";
 
-import { CommitteeDaBackend } from "../src/adapters/committee.js";
 import {
   daBlobClientCommitProof,
   type DaBlobClientProof,
 } from "../src/blob-client.js";
-import { committeeAttestationMessage } from "../src/engine/committee-commitment.js";
+import {
+  committeeAttestationMessage,
+  encodeCommitteeDaVerifierRedeemerHex,
+} from "../src/engine/committee-commitment.js";
 import {
   block,
   type DaClientRig,
@@ -150,57 +152,39 @@ describe("the DA client's seal", () => {
     expect(net.client.health()).toMatchObject({
       outstandingBlobs: 0,
       recoveryRounds: 0,
+      uploadedBlobBytes: uploaded,
     });
     expect(net.clock.now).toBe(0);
   });
 
-  it("makes the commit proof of a one-blob block that CommitteeDaBackend.publish makes", async () => {
+  it("binds the seal witnesses and both ordered reference inputs in the verifier redeemer", async () => {
     const net = await readyRig();
     const sealed = block([transaction(1_000)]);
 
     const proof = await net.client.seal(sealed);
 
-    const [blob] = (await net.checkProof(proof)).blobs;
-    const indices = signerIndices(proof.packedWitnesses);
-    const backend = new CommitteeDaBackend({
-      deploymentIdentity: DEPLOYMENT_IDENTITY,
-      verifierScriptHash: VERIFIER_SCRIPT_HASH,
-      responseGeometry: GEOMETRY,
-      libp2p: {
-        peers: indices.map((index) => ({ peerId: index.toString() })),
-        submitPayload: (peer, request) =>
-          Promise.resolve({
-            accepted: true,
-            signatureWitness: Buffer.concat([
-              Buffer.of(Number(peer.peerId)),
-              sign(
-                null,
-                committeeAttestationMessage(request.availabilityCommitment),
-                net.keys[Number(peer.peerId)]!.privateKey,
-              ),
-            ]),
-          }),
-        fetchPayload: () => Promise.resolve(null),
-      },
-      l1Read: { readCommitContext: () => Promise.resolve(net.context) },
-      verifyEmbeddedHeader: false,
-    });
-    const expected = await backend.publish({
-      headerHash: proof.headerHash,
-      payloadEnvelopeCbor: blob!,
-    });
-
+    await net.checkProof(proof);
     const actual = daBlobClientCommitProof(proof, VERIFIER_SCRIPT_HASH);
     const layout = {
       refInputIndexOf: (ref: { readonly txHash: string }) =>
         ref.txHash === net.context.daParamsOutRef.txHash ? 0 : 1,
     };
-    expect(actual.daCommitment.equals(expected.daCommitment)).toBe(true);
+    expect(actual.daCommitment.equals(proof.daCommitment)).toBe(true);
     expect(actual.encodeVerifierRedeemer(layout)).toBe(
-      expected.encodeVerifierRedeemer(layout),
+      encodeCommitteeDaVerifierRedeemerHex({
+        headerHash: proof.headerHash,
+        daCommitment: proof.daCommitment,
+        availabilityCommitment: proof.commitment,
+        packedSignatures: proof.packedWitnesses,
+        daParamsRefInputIndex: 0,
+        poolRefInputIndex: 1,
+      }),
     );
-    expect(actual.extraRefInputs).toEqual(expected.extraRefInputs);
-    expect(actual.verifierScriptHash).toBe(expected.verifierScriptHash);
+    expect(actual.extraRefInputs).toEqual([
+      net.context.daParamsOutRef,
+      net.context.poolOutRef,
+    ]);
+    expect(actual.verifierScriptHash).toBe(VERIFIER_SCRIPT_HASH);
   });
 
   it("reaches threshold for a seal made as the client starts, with no time passing", async () => {

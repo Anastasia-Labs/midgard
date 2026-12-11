@@ -1,16 +1,3 @@
-// The availability responder's, promise admission's and retirement's L1
-// reads, all from the committee follower's facts: the
-// boundary is the follower's view, canonicity is the store's point status,
-// spends and transactions are stored facts. Nothing here reads a chain index.
-import { createHash } from "node:crypto";
-
-import {
-  canonicalJson,
-  type CanonicalJsonValue,
-  canonicalJsonValue,
-  compareCanonicalJsonKeys,
-} from "@al-ft/midgard-core/canonical-json";
-import { isPlainRecord, isUnknownArray } from "@al-ft/midgard-core/narrowing";
 import type {
   FactStore,
   OutRef,
@@ -19,12 +6,11 @@ import type {
   View,
 } from "@al-ft/midgard-l1-follower";
 import type * as SDK from "@al-ft/midgard-sdk/da";
-import type { ProtocolParameters } from "@lucid-evolution/lucid";
 
 import { AvailabilityResponderAwaitingScanError } from "../../availability/awaiting-scan-error.js";
 import type { CommitteeL1Readiness } from "./l1-follower.js";
 import { COMMITTEE_QUEUE_TABLE } from "./queue-table.js";
-import { type CommitteeL1Retention, NO_PIN_TARGETS } from "./retention-pins.js";
+import type { CommitteeL1Retention } from "./retention-pins.js";
 
 /**
  * A read reached a block the follower no longer retains: pruned below its
@@ -42,7 +28,7 @@ export type FollowerPoint = Readonly<{
 }>;
 
 /**
- * The canonical boundary every availability, promise and retirement read is
+ * The canonical boundary every responder read is
  * bracketed by: the follower's view. Two boundaries are the same view
  * when their `pointId`, height and `generation` agree.
  */
@@ -104,44 +90,6 @@ export const storedTransactionCbor = (tx: StoredTx): string =>
     tx.auxCbor ?? Buffer.from([0xf6]),
   ]).toString("hex");
 
-/** The node's protocol parameters as canonical JSON: bigints read as decimal strings. */
-const protocolJsonValue = (value: unknown): CanonicalJsonValue => {
-  const subject = "native protocol parameters";
-  if (typeof value === "bigint") return value.toString();
-  if (typeof value === "number") {
-    if (
-      !Number.isFinite(value) ||
-      (Number.isInteger(value) && !Number.isSafeInteger(value))
-    )
-      throw new TypeError(
-        `${subject} numbers must be finite and integers must be safe`,
-      );
-    return value;
-  }
-  if (isUnknownArray(value)) return value.map(protocolJsonValue);
-  if (isPlainRecord(value))
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, child]) => child !== undefined)
-        .sort(([left], [right]) => compareCanonicalJsonKeys(left, right))
-        .map(([key, child]) => [key, protocolJsonValue(child)]),
-    );
-  return canonicalJsonValue(value, subject);
-};
-
-/** sha256 of the node's current protocol parameters, read by LSQ. */
-export const protocolParametersDigest = (
-  parameters: ProtocolParameters,
-): string =>
-  createHash("sha256")
-    .update(
-      canonicalJson(
-        protocolJsonValue(parameters),
-        "native protocol parameters",
-      ),
-    )
-    .digest("hex");
-
 export type CommitteeAvailabilityReadsInput = Readonly<{
   store: Pick<
     FactStore,
@@ -171,7 +119,7 @@ export type CommitteeIntentPins = Readonly<{
   bind(retained: () => readonly string[]): void;
 }>;
 
-/** The availability, promise and retirement reads over the follower's facts. */
+/** The responder reads over the follower's facts. */
 export type CommitteeAvailabilityReads = Readonly<{
   /**
    * The follower's view as a boundary. Throws
@@ -292,16 +240,9 @@ export const committeeAvailabilityReads = (
     },
     intentPins: {
       add: async (txHash) => {
-        await input.retention?.add("intents", {
-          ...NO_PIN_TARGETS,
-          txs: [txHash],
-        });
+        await input.retention?.add(txHash);
       },
-      bind: (retained) =>
-        input.retention?.bind("intents", () => ({
-          ...NO_PIN_TARGETS,
-          txs: retained(),
-        })),
+      bind: (retained) => input.retention?.bind(retained),
     },
     foreignSpend: {
       fetchSpend: async (ref) => {

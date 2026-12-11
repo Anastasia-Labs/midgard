@@ -2,10 +2,7 @@ import { resolveL1ViewFatalMs } from "@al-ft/midgard-core";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import { Config, Context, Data, Effect, Layer, Option } from "effect";
 
-import {
-  daBlobStoreConfig,
-  daHardeningConfig,
-} from "../da/hardening-config.js";
+import { daBlobStoreConfig } from "../da/hardening-config.js";
 import {
   commitConfig,
   resolveWaitBetweenBlockCommitmentMs,
@@ -33,7 +30,6 @@ const nodeConfig = Config.all([
   databaseConfig,
   commitConfig,
   mpfConfig,
-  daHardeningConfig,
   daBlobStoreConfig,
 ]).pipe(
   Config.mapAttempt(
@@ -45,7 +41,6 @@ const nodeConfig = Config.all([
       database,
       commit,
       mpf,
-      da,
       daBlobStore,
     ]) => {
       return {
@@ -73,7 +68,6 @@ const nodeConfig = Config.all([
           profileName: deployment.DEPLOYMENT_PROFILE_NAME,
         }),
         ...mpf,
-        ...da,
         ...daBlobStore,
       };
     },

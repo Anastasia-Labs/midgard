@@ -108,7 +108,7 @@ export const runJourney = async (
       }),
     );
     // A watcher already running from an earlier family can correct the fault
-    // before its DA apply lands. That authenticated correction completes
+    // before staging reads the commit. That authenticated correction completes
     // staging; the journey then observes the same removal it already knows.
     await writeJourneyArtifact(join(directory, "staged-target.json"), {
       category: fixture.category,
@@ -117,32 +117,8 @@ export const runJourney = async (
     });
     if (staged.target.kind === "corrected")
       console.info(
-        `Live fixture: fault ${staged.current.headerHash} corrected by ${staged.target.removalTxHash} before DA apply; continuing without restart`,
+        `Live fixture: fault ${staged.current.headerHash} corrected by ${staged.target.removalTxHash} during staging`,
       );
-    // A refused fault is never attested, so no watcher can prove it and no
-    // successor builds on it: the journey ends at its age-out.
-    const { target } = staged;
-    if (target.kind === "refused") {
-      if (mode.refusal === undefined)
-        throw new Error(
-          `Fault ${staged.current.headerHash} was refused by a DA committee this journey does not run`,
-        );
-      const refusal = await stage("committee refusal and age-out", () =>
-        mode.refusal!({ fault: staged.current, refused: target, polls }),
-      );
-      succeeded = true;
-      await writeJourneyArtifact(join(directory, "result.json"), {
-        status: "passed",
-        executionPolicy: "committee-refusal",
-        category: fixture.category,
-        hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
-          deployment.manifest,
-        ),
-        headerHash: staged.current.headerHash,
-        refusal,
-      });
-      return;
-    }
     await stage("production public DA preflight", () =>
       mode.verifyPublicDa({
         directory,
@@ -213,11 +189,7 @@ export const runJourney = async (
         `Staging reconciled removal ${staged.target.removalTxHash} but the watcher's authenticated correction is ${completion.correction.removalTxHash}`,
       );
     const { contracts } = deployment;
-    const {
-      successor,
-      stage: successorStage,
-      faultAttestation,
-    } = await successorPort.commit({
+    const { successor, stage: successorStage } = await successorPort.commit({
       removalTxHash: completion.correction.removalTxHash,
     });
     const healthy = await awaitHealthyWatcher({
@@ -293,9 +265,6 @@ export const runJourney = async (
       // Whether the successor stage tested our node's refusal, or the fault
       // was removed before our node's shift could reach it.
       ...successorStage,
-      // How long after the fault's block time its DA attestation was
-      // applied, where the successor read it from L1.
-      ...(faultAttestation === undefined ? {} : { faultAttestation }),
       // The status read that proved healthy processing, which the evidence
       // verifier checks, not a later read that may carry a fresh alert.
       diagnostics: { ...(await running.diagnostics()), status: healthy.status },

@@ -38,10 +38,10 @@ describe("WatcherPublicDaLibp2pTransport", () => {
     peerIdentity: "public-da-a",
     peerId: authenticatedPeerId,
     multiaddr: `/dns4/public-da.example/tcp/39003/p2p/${authenticatedPeerId}`,
-    protocol: DaRequestResponseProtocol.capabilities,
+    protocol: DaRequestResponseProtocol.manifestByHeader,
     protocolId: daRequestResponseProtocolId(
       FINGERPRINT,
-      DaRequestResponseProtocol.capabilities,
+      DaRequestResponseProtocol.manifestByHeader,
     ),
     requestCbor: Buffer.from([0xa0]),
     timeoutMs: 100,

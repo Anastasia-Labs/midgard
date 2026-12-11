@@ -27,12 +27,15 @@ import {
   createMemoryLedgerStorage,
   EMPTY_LEDGER_ROOT,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
-import { SqlClient, type Statement } from "@effect/sql";
+import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 
 import { createDaLibp2pRetainedPayloadRequestHandlers } from "../src/da/libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
-import { PendingBlockFinalizationsDB } from "../src/database/index.js";
+import {
+  BlockManifestsDB,
+  PendingBlockFinalizationsDB,
+} from "../src/database/index.js";
 import * as SnapshotAnchor from "../src/database/snapshot-anchor.js";
 import { CONFIRMED_LEDGER_BEHIND } from "../src/landed-blocks/holds.js";
 import { Frontier } from "../src/landed-blocks/store.js";
@@ -122,7 +125,12 @@ const retainedPayloads = (node: Node) =>
     Effect.flatMap(
       SqlClient.SqlClient,
       (sql) =>
-        sql<Record<string, Statement.Primitive>>`SELECT * FROM da_payloads`,
+        sql<{
+          header_hash: Buffer;
+          manifest: Buffer;
+          block_time: Date;
+          origin: BlockManifestsDB.Origin;
+        }>`SELECT header_hash, manifest, block_time, origin FROM node_block_manifests`,
     ),
   );
 
@@ -248,7 +256,7 @@ it("a fresh node starts from the empty ledger before any merge and from a peer's
   /** Stops the node and starts it again with an empty database and native
    * store, and the DA payloads `payloads` as the DA transport serves them. */
   const startFresh = async (
-    payloads: readonly Record<string, Statement.Primitive>[],
+    payloads: Awaited<ReturnType<typeof retainedPayloads>>,
     ledgerSnapshotPeers?: LedgerSnapshotPeerSource,
   ) => {
     node = await lifecycle.restartRuntime({
@@ -256,9 +264,14 @@ it("a fresh node starts from the empty ledger before any merge and from a peer's
         await runDatabase(
           Effect.gen(function* () {
             yield* resetApplicationTables;
-            const sql = yield* SqlClient.SqlClient;
-            if (payloads.length > 0)
-              yield* sql`INSERT INTO da_payloads ${sql.insert([...payloads])}`;
+            for (const row of payloads) {
+              yield* BlockManifestsDB.put(
+                row.header_hash,
+                row.manifest,
+                row.block_time,
+                row.origin,
+              );
+            }
           }),
         );
         await rm(ledgerPath, { recursive: true, force: true });
@@ -328,6 +341,7 @@ it("a fresh node starts from the empty ledger before any merge and from a peer's
     let frontierWhenServed: unknown = "not asked again";
     const handlers = createDaLibp2pRetainedPayloadRequestHandlers({
       manifest: parseManifestFixture(),
+      readBlob: async () => undefined,
       retrieveByHeaderHash: async () => undefined,
       ledgerEntries: async (utxosRoot, after) => {
         if (asked++ === 0) return undefined;

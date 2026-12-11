@@ -47,8 +47,6 @@ const DEFAULT_CELESTIA_NAMESPACE_HEX = parseUserNamespaceV0Hex("midgard");
 
 const COMMITTEE_ONLY_WALLET_ROLES: ReadonlySet<WalletRole> = new Set([
   "daCosigner",
-  "daSubmitter0",
-  "daSubmitter1",
   "daAvailability0",
   "daAvailability1",
   "watcherAvailability",

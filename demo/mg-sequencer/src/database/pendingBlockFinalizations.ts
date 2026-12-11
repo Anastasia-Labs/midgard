@@ -33,6 +33,11 @@ export {
   discardUnsignedJournals,
 } from "./pendingBlockFinalizations.discard-unsigned-journal.js";
 export {
+  assertNoUnreconciledSignedSubmission,
+  type LeaseJournal,
+  retrieveByStateQueueLeaseToken,
+} from "./pendingBlockFinalizations.housekeeping.js";
+export {
   type LedgerDeltaInput,
   type NativeMpfReplayInput,
   type PendingBlockFinalization,
@@ -43,12 +48,6 @@ export {
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 export { parsePendingBlockFinalization } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 export { preparePendingSubmission } from "./pendingBlockFinalizations.prepare-pending-submission.js";
-export {
-  assertNoUnreconciledSignedSubmission,
-  type LeaseJournal,
-  retrieveAppliedMissingDaPayloads,
-  retrieveByStateQueueLeaseToken,
-} from "./pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
 export {
   hasLive,
   retrieveAppliedByHeaderHash,

@@ -1,10 +1,12 @@
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
+import { readRetainedBlock } from "../da/retained-block.js";
 import {
-  DaPayloadsDB,
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
 } from "../database/index.js";
+import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
@@ -28,7 +30,11 @@ export const reconcileMergeCompleteProgram = ({
   headerHash,
 }: {
   readonly headerHash: Buffer;
-}): Effect.Effect<ReconciliationResult, unknown, Database | MidgardContracts> =>
+}): Effect.Effect<
+  ReconciliationResult,
+  unknown,
+  Database | MidgardContracts | NodeConfig
+> =>
   Effect.gen(function* () {
     const observed = yield* observeMergeCompletion(headerHash);
     const verdict = mergeCompletionVerdict(observed);
@@ -61,12 +67,13 @@ export type MergeCompletionObservation = {
 export const observeMergeCompletion = (headerHash: Buffer) =>
   Effect.gen(function* () {
     const canonicalHeaders = yield* fetchCanonicalStateQueueHeaderHashes;
-    const daPayload = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
+    const daPayload = yield* readRetainedBlock(headerHash);
     return {
       canonicalHeaders,
       canonical: canonicalHeaders.includes(headerHash.toString("hex")),
       txCount: Option.isSome(daPayload)
-        ? Number(daPayload.value.l2_transaction_count)
+        ? (yield* Effect.tryPromise(() => decodeDaBlockView(daPayload.value)))
+            .transactions.length
         : 0,
       status:
         yield* PendingBlockFinalizationsDB.retrieveStatusByHeaderHash(

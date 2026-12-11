@@ -74,11 +74,11 @@ describe("daRetentionPruneDecisionV1", () => {
     },
   );
 
-  it("prunes a removed header immediately, inside the horizon", () => {
-    expect(decide(BLOCK_END, "removed")).toMatchObject({
-      decision: "prune",
-      reasonCode: "removed_header",
-    });
+  it("retains a removed block until both windows have elapsed, even after finality", () => {
+    const through = BLOCK_END + 15 * RETENTION_MS_PER_DAY;
+    expect(decide(BLOCK_END, "removed").decision).toBe("retain");
+    expect(decide(through, "removed").decision).toBe("retain");
+    expect(decide(through + 1, "removed").decision).toBe("prune");
   });
 
   it("retains through challengeability and the longer declared history window", () => {
@@ -98,11 +98,12 @@ describe("daRetentionPruneDecisionV1", () => {
     );
   });
 
-  it("prunes past both horizons for every non-removed status, including unobserved", () => {
+  it("prunes past both horizons for every status, including unobserved", () => {
     const now = BLOCK_END + 15 * RETENTION_MS_PER_DAY + 1;
     for (const status of [
       "attested",
       "merged",
+      "removed",
       "conflicted",
       "unobserved",
     ] as const) {

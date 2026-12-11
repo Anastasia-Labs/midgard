@@ -119,6 +119,7 @@ const handlersWith = (
 ) =>
   createDaLibp2pRetainedPayloadRequestHandlers({
     manifest: { ...parseManifestFixture(), maxInlineResponseBytes },
+    readBlob: async () => undefined,
     retrieveByHeaderHash: async () => undefined,
     ...(ledgerEntries === undefined ? {} : { ledgerEntries }),
   });
@@ -275,7 +276,7 @@ describe("ledger-snapshot handler", () => {
       handlers.has(
         daRequestResponseProtocolId(
           DEPLOYMENT,
-          DaRequestResponseProtocol.payloadByHeader,
+          DaRequestResponseProtocol.manifestByHeader,
         ),
       ),
     ).toBe(true);
@@ -301,6 +302,7 @@ describe("ledger-snapshot on the node's libp2p listener", () => {
       JSON.stringify(runtimeManifestFixture(identity.peerId, port)),
     );
     const server = await startDaLibp2pRetainedPayloadServerFromEnv({
+      readBlob: async () => undefined,
       retrieveByHeaderHash: async () => undefined,
       ledgerEntries: storeLookup(store),
       env: {

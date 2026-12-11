@@ -1,7 +1,11 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -37,36 +41,36 @@ const PLACEHOLDER_WITHDRAWAL_INFO: SDK.WithdrawalInfo = {
  */
 export const withPlaceholderWithdrawalBlock = async <
   Fixture extends {
+    readonly block: DaBlock;
     readonly header: SDK.Header;
     readonly headerHash: string;
-    readonly payload: SDKDa.DaPayload;
     readonly payloadEnvelopeCbor: Buffer;
+    readonly view: SDKDa.DaBlockView;
   },
 >(
   fixture: Fixture,
 ): Promise<Fixture> => {
-  const body = fixture.payload.block_body;
   if (
     fixture.header.totalEventCount !== 0n ||
-    body.transition_trace.length !== 0
+    (fixture.block.transitionTrace ?? []).length !== 0
   )
     throw new Error("a placeholder withdrawal goes on a block with no events");
   const eventKey: SDK.EventKey = {
     WithdrawalEventKey: { withdrawal_id: PLACEHOLDER_WITHDRAWAL_ID },
   };
-  const withdrawals: SDKDa.DaPayloadEntry[] = [
+  const withdrawals: DaBlockEntry[] = [
     [
       Data.to(PLACEHOLDER_WITHDRAWAL_ID, SDK.OutputReference),
       SDKFraudProof.committedWithdrawalValueBytes(PLACEHOLDER_WITHDRAWAL_INFO),
     ],
   ];
-  const eventToStep: SDKDa.DaPayloadEntry[] = [
+  const eventToStep: DaBlockEntry[] = [
     [
       Data.to(eventKey, SDK.EventKey),
       Data.to({ step_index: 0n, phase: "Withdrawal" }, SDK.EventToStepValue),
     ],
   ];
-  const transitionTrace: SDKDa.DaPayloadEntry[] = [
+  const transitionTrace: DaBlockEntry[] = [
     [
       Data.to(0n),
       Data.to(
@@ -84,15 +88,11 @@ export const withPlaceholderWithdrawalBlock = async <
       ),
     ],
   ];
-  const counts = {
-    ...body.counts,
+  const header: SDK.Header = {
+    ...fixture.header,
     withdrawalCount: 1n,
     totalEventCount: 1n,
     transitionStepCount: 1n,
-  };
-  const header: SDK.Header = {
-    ...fixture.header,
-    ...counts,
     withdrawalsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       withdrawals,
@@ -107,25 +107,20 @@ export const withPlaceholderWithdrawalBlock = async <
     ),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...fixture.payload,
-    block_body: {
-      ...body,
-      header,
-      header_hash: headerHash,
-      withdrawals,
-      event_to_step: eventToStep,
-      transition_trace: transitionTrace,
-      counts,
-    },
+  const block: DaBlock = {
+    ...fixture.block,
+    header,
+    withdrawals,
+    eventToStep,
+    transitionTrace,
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
     ...fixture,
+    block,
     header,
     headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
 };

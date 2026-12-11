@@ -38,7 +38,7 @@ it("retains one forced submission across both operator claims while replay indep
       source: { kind: "forced", orderKey, verdict },
     });
     expect(block.replay.trace.verdict).toBe("rejected");
-    const body = block.payload.block_body;
+    const body = block.view;
     expect(body.forced_transaction_preimages).toHaveLength(1);
     const submitted = Buffer.from(
       body.forced_transaction_preimages[0]![1],
@@ -55,8 +55,8 @@ it("retains one forced submission across both operator claims while replay indep
     expect(leaf).toMatchObject({ tx_id: transaction.txId, verdict });
     blocks.push(block);
   }
-  expect(blocks[0]!.payload.block_body.forced_transaction_preimages).toEqual(
-    blocks[1]!.payload.block_body.forced_transaction_preimages,
+  expect(blocks[0]!.view.forced_transaction_preimages).toEqual(
+    blocks[1]!.view.forced_transaction_preimages,
   );
   expect(blocks[0]!.header.forcedTransactionsRoot).not.toBe(
     blocks[1]!.header.forcedTransactionsRoot,
@@ -64,8 +64,8 @@ it("retains one forced submission across both operator claims while replay indep
 
   const normal = await retainedTransactionFixture(input);
   expect(normal.replay.trace.verdict).toBe("rejected");
-  expect(normal.payload.block_body.forced_transaction_preimages).toEqual([]);
-  expect(normal.payload.block_body.transaction_preimages).toEqual([
+  expect(normal.view.forced_transaction_preimages).toEqual([]);
+  expect(normal.view.transaction_preimages).toEqual([
     [transaction.txId, transaction.canonicalCbor.toString("hex")],
   ]);
 });

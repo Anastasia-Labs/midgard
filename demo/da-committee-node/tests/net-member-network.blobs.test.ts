@@ -1,7 +1,14 @@
-import { DA_SUSPECT_AFTER_MS } from "@al-ft/midgard-core/da-blob";
+import {
+  DA_PEER_MAX_REQUESTS_IN_FLIGHT,
+  DA_READER_REQUEST_LIMIT_MS,
+  DA_SUSPECT_AFTER_MS,
+} from "@al-ft/midgard-core/da-blob";
+import { serveDaManifestByHeader } from "@al-ft/midgard-da/blob-net";
 import { describe, expect, it } from "vitest";
 
 import {
+  FINGERPRINT,
+  notify,
   until,
   untilCaughtUp,
   untilClosed,
@@ -80,6 +87,32 @@ describe("blob requests between members", () => {
       { blob: hex(blob.id), at: DA_SUSPECT_AFTER_MS },
     ]);
     expect(s.requests).toHaveLength(1);
+  });
+
+  it("releases a manifest request place when the peer stays silent", async () => {
+    const {
+      members: [member],
+      other,
+    } = await committee();
+    const peer = await startTestPeer(other, silent);
+    let serving = 0;
+    await serveDaManifestByHeader(peer.node, FINGERPRINT, () => {
+      serving += 1;
+      notify();
+      return silent();
+    });
+    await peer.connect(member);
+    const ask = () =>
+      member.network.requestManifest(other.peerId, Buffer.alloc(28));
+    const pending = Array.from({ length: DA_PEER_MAX_REQUESTS_IN_FLIGHT }, ask);
+    await until(() => serving === pending.length);
+    expect(ask()).toBeUndefined();
+    expect(member.clock.pending()).toContain(DA_READER_REQUEST_LIMIT_MS);
+    member.clock.advance(DA_READER_REQUEST_LIMIT_MS);
+    await expect(Promise.all(pending)).resolves.toEqual(
+      pending.map(() => ({ status: "error" })),
+    );
+    expect(ask()).toBeDefined();
   });
 
   it("never again asks a peer that served wrong bytes for a blob, and the blob still arrives", async () => {

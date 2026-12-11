@@ -6,7 +6,6 @@ import { normalizeHex } from "@al-ft/midgard-core/hex";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
 import { transitionTraceError } from "./errors.js";
 import {
@@ -124,22 +123,6 @@ export const decodeTransactions = async ({
   readonly entries: readonly SDKDa.DaPayloadEntry[];
   readonly preimages: readonly SDKDa.DaPayloadEntry[];
 }): Promise<readonly DecodedTransactionEntry[]> => {
-  const preimagesByTxId = new Map(
-    preimages.map(([key, value], index) => [
-      normalizeHex(key, {
-        fieldName: `transaction_preimages[${index.toString()}].key`,
-        byteLength: 32,
-        trim: false,
-      }),
-      entryBuffer(value, `transaction_preimages[${index.toString()}].value`),
-    ]),
-  );
-  if (preimagesByTxId.size !== preimages.length) {
-    throw transitionTraceError(
-      "invalidPayloadEntries",
-      "transaction_preimages contains duplicate transaction IDs.",
-    );
-  }
   const decoded: DecodedTransactionEntry[] = [];
   for (const [index, [keyHex, valueHex]] of entries.entries()) {
     const txId = normalizeHex(keyHex, {
@@ -156,43 +139,12 @@ export const decodeTransactions = async ({
       SDK.L2TransactionSourceSchema,
       `transactions[${index.toString()}].value`,
     );
-    const fullTransactionCbor = preimagesByTxId.get(txId);
-    if (fullTransactionCbor === undefined) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `transaction_preimages is missing tx_id ${txId}.`,
-      );
-    }
-    let raw: ReturnType<typeof deriveMidgardNativeTxFaultEvidenceMaterial>;
-    try {
-      raw = deriveMidgardNativeTxFaultEvidenceMaterial(fullTransactionCbor);
-      const expectedTxId = raw.transactionId.toString("hex");
-      const expected: SDK.L2TransactionSource = {
-        tx_id: expectedTxId,
-        source: {
-          compact_cbor: raw.proofSource.compactCbor.toString("hex"),
-          witness_set_compact_cbor:
-            raw.proofSource.witnessSetCompactCbor.toString("hex"),
-          field_preimage_lengths_cbor:
-            raw.proofSource.fieldPreimageLengthsCbor.toString("hex"),
-        },
-      };
-      if (
-        expectedTxId !== txId ||
-        Data.to(value, SDK.L2TransactionSource) !==
-          Data.to(expected, SDK.L2TransactionSource)
-      ) {
-        throw new Error(
-          "source or commitment does not match canonical preimage",
-        );
-      }
-    } catch (cause) {
-      throw transitionTraceError(
-        "malformedPayload",
-        `Failed to authenticate transactions[${index.toString()}] against its canonical preimage.`,
-        cause,
-      );
-    }
+    // Both lists are projected and sorted together from each [0, tx].
+    const fullTransactionCbor = entryBuffer(
+      preimages[index]![1],
+      `transaction_preimages[${index.toString()}].value`,
+    );
+    const raw = deriveMidgardNativeTxFaultEvidenceMaterial(fullTransactionCbor);
     const committedFieldDefect = raw.fieldPreimages
       .map((preimage, fieldIndex) =>
         SDKFraudProof.canonicalDecodabilityEvidenceFromCommittedField({
@@ -229,12 +181,6 @@ export const decodeTransactions = async ({
       spendInputsPreimage: Buffer.from(full.body.spendInputsPreimageCbor),
       outputsPreimage: Buffer.from(full.body.outputsPreimageCbor),
     });
-  }
-  if (preimagesByTxId.size !== decoded.length) {
-    throw transitionTraceError(
-      "invalidPayloadEntries",
-      "transaction_preimages contains entries without a matching transaction source.",
-    );
   }
   return decoded;
 };

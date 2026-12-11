@@ -1,5 +1,3 @@
-import type { DaPayloadEmissionMode } from "@al-ft/midgard-core/da-payload-sizing";
-
 export type DaScheme = "committee-v1" | "celestia-v1";
 
 /** Lucid-free out-reference for DA verifier extra reference inputs. */
@@ -44,7 +42,6 @@ export type DaBlockRef = {
 export type VerifiedDaBlock = {
   readonly headerHash: string;
   readonly payloadEnvelopeCbor: Buffer;
-  readonly payloadInnerCbor: Buffer;
   readonly daCommitment: Buffer;
   readonly source: string;
 };
@@ -133,7 +130,6 @@ export type DaReader = {
 
 /** DA publisher used by `mg-sequencer` before submitting `CommitBlockHeader`. */
 export type DaPublisher = DaReader & {
-  maxPayloadInnerBytes(mode?: DaPayloadEmissionMode): number;
   publish(
     input: DaPublishInput,
     opts?: DaPublishOptions,

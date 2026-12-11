@@ -1,9 +1,8 @@
 /**
  * Canonical evidence-source admission rules (SDK layer).
  *
- * Builders consume verified `DaPayloadV1`/proof bundles and authenticated L1
- * observations, not operator-private REST/DB/files except labelled
- * diagnostics.
+ * Builders consume verified DA blobs and authenticated L1 observations.
+ * Operator-private sources are confined to labelled diagnostics.
  */
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";

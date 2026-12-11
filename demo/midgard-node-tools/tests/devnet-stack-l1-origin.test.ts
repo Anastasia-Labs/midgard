@@ -12,7 +12,10 @@ import { httpRateLimitConfig } from "mg-sequencer/services/config.http-proxy-pee
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ACCEPTANCE_TRIGGER_POLL_MS } from "../src/devnet-stack/acceptance-journey.js";
-import { committeeEnvironment } from "../src/devnet-stack/da.js";
+import {
+  committeeEnvironment,
+  publicRetainedDaEnvironment,
+} from "../src/devnet-stack/da.js";
 import {
   ensureL1Origin,
   recordedL1Origin,
@@ -143,6 +146,7 @@ describe("the devnet node environment", () => {
     // `listen` reads through its follower; a command through the node's
     // ledger, selected explicitly.
     expect(env.L1_ACCESS).toBeUndefined();
+    expect(env.DA_BLOB_STORE_PATH).toBe(join(layout.nodeData, "da-blobs"));
     expect(
       nodeEnvironment({ layout, run, identities, artifacts, role: "command" })
         .L1_ACCESS,
@@ -300,13 +304,25 @@ describe("the devnet committee environment", () => {
         layout,
         run,
         identities: members,
-        transportBinary: artifacts.transportBinary,
+        artifacts,
         index,
         l1Origin: recordedL1Origin(layout, oneShot),
       });
       expect(env.L1_ORIGIN).toBe(`41.${"cd".repeat(32)}`);
       expect(env.L1_NODE_SOCKET_PATH).toBe(layout.cardanoSocket);
       expect(env.L1_NODE_TRANSPORT_BINARY_PATH).toBe(artifacts.transportBinary);
+      expect(env.MPF_NATIVE_OWNER_BINARY_SHA256).toBe(
+        artifacts.nativeOwnerSha256,
+      );
+      expect(env.DA_BLOB_STORE_PATH).toBeTruthy();
+      const reader = publicRetainedDaEnvironment({
+        layout,
+        run,
+        identities: members,
+      });
+      expect(
+        reader.DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH === env.DA_BLOB_STORE_PATH,
+      ).toBe(index === 0);
       expect(
         Object.keys(env).filter((name) =>
           /KUPO|OGMIOS|PROVIDER_URL|L1_SOURCE_MODE|CHAIN_SYNC_(URL|CURSOR)/u.test(

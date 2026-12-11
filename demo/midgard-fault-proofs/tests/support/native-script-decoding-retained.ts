@@ -14,7 +14,7 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   type DaBlockEntry,
   daBlockEnvelope,
@@ -34,7 +34,6 @@ import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/comp
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
-  reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
@@ -168,21 +167,15 @@ export const nativeDecodingFixture = async ({
   const predecessorHash = computeHash28(
     SDK.encodeHeaderCbor(predecessorHeader),
   ).toString("hex");
-  const predecessorPayload = {
-    ...baseline.payload,
-    block_body: {
-      ...baseline.payload.block_body,
-      header: predecessorHeader,
-      header_hash: predecessorHash,
-      validation_trace_witnesses: [],
-    },
-  } as SDKDa.DaPayload;
+  const predecessorBlock = { ...baseline.block, header: predecessorHeader };
+  const predecessorEnvelope = await daBlockEnvelope(predecessorBlock);
   const predecessorFixture = {
     ...baseline,
+    block: predecessorBlock,
     header: predecessorHeader,
     headerHash: predecessorHash,
-    payload: predecessorPayload,
-    payloadEnvelopeCbor: await reencodeFixturePayload(predecessorPayload),
+    payloadEnvelopeCbor: predecessorEnvelope,
+    view: await SDKDa.decodeDaBlockView(predecessorEnvelope),
   };
   const native = materializeMidgardForcedTxFromCanonical(
     makeNativeTx({
@@ -250,7 +243,6 @@ export const nativeDecodingFixture = async ({
       ),
     ],
   ];
-  const validations = [...(base.block.validationTraces ?? [])];
   if (consumed) {
     const priorNative = makeNativeTx({ spendInputCbors: [key], fee: 1n });
     const priorSource = deriveMidgardForcedTxProofSource(priorNative);
@@ -295,17 +287,6 @@ export const nativeDecodingFixture = async ({
         SDK.EventToStepValue,
       ),
     ]);
-    const descriptor = Data.from(
-      validations[0]![1],
-      SDK.ValidationTraceDescriptor,
-    );
-    validations.unshift([
-      Data.to(priorEvent, SDK.EventKey),
-      Data.to(
-        { ...descriptor, verdict: "Accepted" },
-        SDK.ValidationTraceDescriptor,
-      ),
-    ]);
   }
   const rootFor = async (domain: SDK.RootDomain, rows: DaBlockEntry[]) =>
     buildCountedRoot(
@@ -335,7 +316,7 @@ export const nativeDecodingFixture = async ({
     forcedTransactionsRoot: root.root,
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: eventRoot.root,
-    // The header pins the validation-trace pair; the body keeps its traces.
+    // The header pins the validation-trace pair to the empty tree.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
   };
@@ -353,7 +334,6 @@ export const nativeDecodingFixture = async ({
       forcedTransactions,
       transitionTrace: traces,
       eventToStep: events,
-      validationTraces: validations,
     }),
     daProvenance: provenance,
   });

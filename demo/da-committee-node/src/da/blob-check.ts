@@ -1,8 +1,4 @@
-import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-} from "@al-ft/midgard-core/codec";
+import { decodeMidgardNativeByteListPreimage } from "@al-ft/midgard-core/codec";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { MIDGARD_TRANSITION_STEP_SCHEMA_VERSION } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
@@ -139,13 +135,14 @@ const itemOperations = (body: {
   decodeMidgardNativeByteListPreimage(body.outputsPreimageCbor).length;
 
 const transactionLeaf = (index: number, bytes: Buffer) => {
-  let tx;
+  let leaf;
   try {
     // The decoders refuse malformed bytes with plain errors as well.
-    tx = decodeMidgardNativeTxFullFromCanonicalCbor(bytes);
+    leaf = SDK.decodeCanonicalTransactionLeaf(bytes);
   } catch (cause) {
     return refuse("transaction_not_canonical", index, "does not decode", cause);
   }
+  const { tx, key, value } = leaf;
   const violation = validateMidgardConsensusTx(tx, bytes.length);
   if (violation !== null) {
     return refuse(
@@ -155,8 +152,8 @@ const transactionLeaf = (index: number, bytes: Buffer) => {
     );
   }
   return {
-    key: computeMidgardNativeTxId(tx),
-    value: SDK.encodeValidatedTransactionRootValue(tx),
+    key,
+    value,
     ledgerOperations: itemOperations(tx.body),
   };
 };

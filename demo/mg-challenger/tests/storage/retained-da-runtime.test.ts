@@ -1,9 +1,6 @@
+import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import {
-  DaRequestResponseProtocol,
-  encodeDaPayloadByHeaderResponseCbor,
-} from "@al-ft/midgard-core/da-transport";
-import {
-  DaLibp2pRetainedDaSource,
+  DaBlobRetainedDaSource,
   type RetainedDaFetchAttempt,
   type RetainedDaPayloadSourceResult,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
@@ -31,6 +28,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
+import { watcherDaFetchAlertSubject } from "../../src/runtime/operations-observability.alert-book.js";
 import {
   createWatcherOperationsObservability,
   type WatcherOperationsSink,
@@ -122,7 +120,7 @@ describe("retained-DA fallback attempt history", () => {
   const publicAttempt: RetainedDaFetchAttempt = {
     sourceId: "public-da",
     sourcePeerId: PEER_ID,
-    protocol: DaRequestResponseProtocol.payloadByHeader,
+    protocol: DaRequestResponseProtocol.manifestByHeader,
     status: "transport_error",
     detail: "Public peer connection failed",
   };
@@ -174,7 +172,7 @@ describe("retained-DA fallback attempt history", () => {
         attempts: Object.freeze(attempts),
       });
       const { source, fetch } = compose(fallback);
-      const expectedPublic = await new DaLibp2pRetainedDaSource({
+      const expectedPublic = await new DaBlobRetainedDaSource({
         sourceId: "public-da",
         deploymentFingerprint: DEPLOYMENT,
         peers: [{ peerId: PEER_ID }],
@@ -249,7 +247,7 @@ describe("retained-DA fallback attempt history", () => {
       attempts: [publicAttempt],
     };
     const original = vi
-      .spyOn(DaLibp2pRetainedDaSource.prototype, "fetchPayloadByHeaderHash")
+      .spyOn(DaBlobRetainedDaSource.prototype, "fetchPayloadByHeaderHash")
       .mockResolvedValue(publicSuccess);
     try {
       const { source, fetch } = compose(success);
@@ -305,8 +303,8 @@ describe("explicit Custom DA transport", () => {
       peerIdentity: "da-peer-a",
       peerId,
       multiaddr: address,
-      protocol: DaRequestResponseProtocol.payloadByHeader,
-      protocolId: `/midgard/${identity.hubOraclePolicyId}/da/payload-by-header/1`,
+      protocol: DaRequestResponseProtocol.manifestByHeader,
+      protocolId: `/midgard/${identity.hubOraclePolicyId}/da/manifest-by-header/1`,
       requestCbor: Buffer.from([0xa0]),
       timeoutMs: 1000,
       signal: new AbortController().signal,
@@ -325,7 +323,7 @@ describe("explicit Custom DA transport", () => {
         { ...request, multiaddr: address.replace("4141", "4142") },
         {
           ...request,
-          protocolId: `/midgard/${"99".repeat(28)}/da/payload-by-header/1`,
+          protocolId: `/midgard/${"99".repeat(28)}/da/manifest-by-header/1`,
         },
         {
           ...request,
@@ -380,14 +378,7 @@ describe("explicit Custom DA transport", () => {
         },
       },
     };
-    const notFound = encodeDaPayloadByHeaderResponseCbor({
-      status: "not_found",
-      headerHash: Buffer.from("ab".repeat(28), "hex"),
-      payloadHash: null,
-      payloadBytes: null,
-      chunkManifest: null,
-      reasonCode: null,
-    });
+    const notFound = Buffer.alloc(0);
     const owned = transportFixture(notFound);
     await owned.transport.start();
     const owner = createWatcherRetainedDaRuntimeOwner({
@@ -491,7 +482,9 @@ describe("production retained-DA runtime V1", () => {
         );
         if (fails)
           expect(result.attempts).toEqual([
-            expect.objectContaining({ detail: originalError.message }),
+            expect.objectContaining({
+              detail: `manifest: ${originalError.message}`,
+            }),
           ]);
         const records = observability.api.diagnostics({
           kind: "da_fetch",
@@ -514,7 +507,7 @@ describe("production retained-DA runtime V1", () => {
     },
   );
 
-  it("constructs one concrete deployment-bound source per admitted public peer and closes once", async () => {
+  it("constructs one concrete deployment-bound source across admitted public peers and closes once", async () => {
     const fake = transportFactory();
     const recordDaFetch = vi.fn();
     const setAlert = vi.fn();
@@ -532,12 +525,15 @@ describe("production retained-DA runtime V1", () => {
     });
     expect(runtime.schemaVersion).toBe(WATCHER_RETAINED_DA_RUNTIME);
     expect(runtime.sources).toHaveLength(1);
-    expect(runtime.sources[0]?.sourceId).toBe("watcher-public-da/da-peer-a");
+    expect(runtime.sources[0]?.sourceId).toBe("watcher-public-da");
 
     const source = runtime.sources[0]!;
     await source.fetchPayloadByHeaderHash("ab".repeat(28));
     expect(recordDaFetch).toHaveBeenCalledWith(
-      expect.objectContaining({ outcome: "succeeded" }),
+      expect.objectContaining({
+        outcome: "succeeded",
+        subjectDigest: watcherDaFetchAlertSubject("ab".repeat(28)),
+      }),
     );
     expect(setAlert).toHaveBeenCalledWith(
       expect.objectContaining({ code: "da_fetch_failure", active: false }),
@@ -546,8 +542,8 @@ describe("production retained-DA runtime V1", () => {
       expect.objectContaining({
         peerId: PEER_ID,
         multiaddr: `/dns4/da-a.example/tcp/443/p2p/${PEER_ID}`,
-        protocol: DaRequestResponseProtocol.payloadByHeader,
-        protocolId: `/midgard/${DEPLOYMENT}/da/payload-by-header/1`,
+        protocol: DaRequestResponseProtocol.manifestByHeader,
+        protocolId: `/midgard/${DEPLOYMENT}/da/manifest-by-header/1`,
         timeoutMs: 10_000,
       }),
     );
@@ -778,7 +774,7 @@ describe("retained-DA runtime owner", () => {
           ok: false,
           attempts: [
             expect.objectContaining({
-              detail: "retained-DA runtime lease is closed",
+              detail: "manifest: retained-DA runtime lease is closed",
             }),
           ],
         });
@@ -920,7 +916,7 @@ describe("retained-DA runtime owner", () => {
         ok: false,
         attempts: [
           expect.objectContaining({
-            detail: "retained-DA request queue is full",
+            detail: "manifest: retained-DA request queue is full",
           }),
         ],
       });
@@ -973,7 +969,9 @@ describe("retained-DA runtime owner", () => {
       expect(await queued).toMatchObject({
         ok: false,
         attempts: [
-          expect.objectContaining({ detail: "retained-DA request aborted" }),
+          expect.objectContaining({
+            detail: "manifest: retained-DA request aborted",
+          }),
         ],
       });
       await active;

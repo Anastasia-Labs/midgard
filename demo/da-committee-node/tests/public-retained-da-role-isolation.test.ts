@@ -9,6 +9,10 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { committeeSchema } from "../src/l1/follower/queue-table.js";
+import {
+  probePublicRetainedDaStore,
+  publicRetainedDaReadiness,
+} from "../src/public-retained-da-health.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { PostgresPublicRetainedDaStore } from "../src/store/public-retained-da.js";
 import {
@@ -19,10 +23,10 @@ import {
 const databases = postgresTestDatabases("committee_public_reader");
 
 /** The only tables an operator grants the public reader's role. */
-const PUBLIC_RETAINED_DA_TABLES = [
-  "committee_da_payloads",
-  "committee_state_queue_headers",
-];
+const PUBLIC_RETAINED_DA_TABLES = ["committee_blocks", "committee_block_blobs"];
+
+/** The two held-block tables, and every privilege that writes one. */
+const WRITE_PRIVILEGES = ["INSERT", "UPDATE", "DELETE", "TRUNCATE"];
 
 /**
  * The committee's store and the L1 follower's tables share one database.
@@ -83,6 +87,7 @@ describe("public retained-DA reader role isolation", () => {
     PostgresPublicRetainedDaStore.open({
       databaseUrl: readerUrl,
       expectedRole: readerRole,
+      deploymentFingerprint: "cd".repeat(28),
     });
 
   it("opens on its two tables and cannot SELECT any follower or private committee table", async () => {
@@ -99,7 +104,6 @@ describe("public retained-DA reader role isolation", () => {
     ]).map((table) => table.table);
     expect(followerTables.length).toBeGreaterThan(0);
     expect(tables).toEqual(expect.arrayContaining(followerTables));
-    expect(tables).toEqual(expect.arrayContaining(["committee_da_signatures"]));
     const client = new Client({ connectionString: readerUrl });
     await client.connect();
     try {
@@ -141,5 +145,64 @@ describe("public retained-DA reader role isolation", () => {
     }
     const reader = await openReader();
     await reader.close();
+  }, 60_000);
+
+  it.each(PUBLIC_RETAINED_DA_TABLES)(
+    "refuses to start once its role can write %s or cannot read it, and starts again when the grants are restored",
+    async (table) => {
+      for (const privilege of WRITE_PRIVILEGES) {
+        await admin.query(`GRANT ${privilege} ON ${table} TO ${readerRole}`);
+        try {
+          await expect(openReader()).rejects.toThrow(/SELECT-only role/u);
+        } finally {
+          await admin.query(
+            `REVOKE ${privilege} ON ${table} FROM ${readerRole}`,
+          );
+        }
+      }
+      await admin.query(`REVOKE SELECT ON ${table} FROM ${readerRole}`);
+      try {
+        await expect(openReader()).rejects.toThrow(/SELECT-only role/u);
+      } finally {
+        await admin.query(`GRANT SELECT ON ${table} TO ${readerRole}`);
+      }
+      const reader = await openReader();
+      await reader.close();
+    },
+    60_000,
+  );
+
+  it("is ready on an empty committee_blocks, which its store probe reads", async () => {
+    const { rows } = await admin.query<{ readonly blocks: number }>(
+      "SELECT count(*)::int AS blocks FROM committee_blocks",
+    );
+    expect(rows).toEqual([{ blocks: 0 }]);
+    const reader = await openReader();
+    const readiness = () =>
+      publicRetainedDaReadiness({
+        listener: { status: () => ({ bound: true }) },
+        probeStore: () => probePublicRetainedDaStore(reader),
+      });
+    try {
+      await expect(readiness()).resolves.toMatchObject({
+        ready: true,
+        reasons: [],
+      });
+      await admin.query(`REVOKE SELECT ON committee_blocks FROM ${readerRole}`);
+      try {
+        await expect(readiness()).resolves.toMatchObject({
+          ready: false,
+          reasons: [
+            expect.stringMatching(
+              /^store_unreachable: permission denied for table committee_blocks$/u,
+            ),
+          ],
+        });
+      } finally {
+        await admin.query(`GRANT SELECT ON committee_blocks TO ${readerRole}`);
+      }
+    } finally {
+      await reader.close();
+    }
   }, 60_000);
 });

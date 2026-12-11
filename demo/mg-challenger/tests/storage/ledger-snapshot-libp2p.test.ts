@@ -101,6 +101,7 @@ const startNode = async (
   );
   const server = await startDaLibp2pRetainedPayloadServerFromEnv({
     retrieveByHeaderHash: async () => undefined,
+    readBlob: async () => undefined,
     ...(ledgerEntries === undefined ? {} : { ledgerEntries }),
     env: {
       MIDGARD_DEPLOYMENT_MANIFEST_PATH: manifestPath,

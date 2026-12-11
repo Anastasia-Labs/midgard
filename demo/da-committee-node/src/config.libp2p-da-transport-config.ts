@@ -6,11 +6,7 @@ import {
   type Env,
   type Libp2pDaTransportConfig,
 } from "./config.committee-config.js";
-import { signerIndex } from "./config.l1-submitter-preflight-config.js";
-import {
-  optionalNonEmpty,
-  splitList,
-} from "./config.operational-provider-identity.js";
+import { optionalNonEmpty } from "./config.operational-provider-identity.js";
 import {
   parseLibp2pDaCommitteePeers,
   parseLibp2pDaProducerPeerIds,
@@ -18,7 +14,6 @@ import {
   rejectUrlShapedLibp2pDaConfig,
   requiredMultiaddrList,
 } from "./config.parse-libp2p-da-committee-peers.js";
-import type { DaCommitteeMember } from "./domain.da-payload-record.js";
 import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
 import { isRecord } from "./utils/record.js";
 
@@ -93,7 +88,8 @@ export const rejectPublicRetainedDaCoHosting = (env: Env): void => {
     env.DA_PUBLIC_RETAINED_DA_ENABLED !== undefined ||
     env.DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE !== undefined ||
     env.DA_PUBLIC_RETAINED_DA_DATABASE_URL !== undefined ||
-    env.DA_PUBLIC_RETAINED_DA_DATABASE_ROLE !== undefined
+    env.DA_PUBLIC_RETAINED_DA_DATABASE_ROLE !== undefined ||
+    env.DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH !== undefined
   ) {
     throw new Error(
       "public retained-DA must run as the dedicated midgard-public-retained-da process, not inside da-committee-node",
@@ -158,9 +154,9 @@ export const validateLibp2pCommitteeMatchesDaParams = (
 
 export const daParamsConfig = (
   runtimeManifest: DaLibp2pRuntimeManifest,
-  daCommitteeMembers: readonly DaCommitteeMember[],
+  peers: Libp2pDaTransportConfig["peers"],
 ): DaParamsConfig => {
-  const memberKeys = daCommitteeMembers.map((member) => member.vkey);
+  const memberKeys = peers.map((member) => member.daVkey);
   const committeeHex = normalizeHex(memberKeys.join(""), {
     fieldName: "DA committee",
   });
@@ -172,23 +168,6 @@ export const daParamsConfig = (
   );
   const threshold = runtimeManifest.da_committee.threshold;
   return { committeeHex, committeeSignersHash, threshold };
-};
-
-export const parseL1SubmitterSignerIndexes = (
-  env: Env,
-  members: readonly DaCommitteeMember[],
-): readonly number[] => {
-  const configured = optionalNonEmpty(env.DA_L1_SUBMITTER_SIGNER_INDEXES);
-  if (configured !== undefined) {
-    return splitList(configured).map(signerIndex);
-  }
-  const submitterMembers = members
-    .filter((member) => member.canSubmitL1)
-    .map((member) => member.index);
-  if (submitterMembers.length > 0) {
-    return submitterMembers;
-  }
-  return [];
 };
 
 export const parseJsonObject = (

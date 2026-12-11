@@ -40,6 +40,7 @@ export {
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
   cardanoTxBytesToMidgardNativeTxFull,
   decodeMidgardNativeByteListPreimage,
+  decodeMidgardNativeTxWithProofSource,
   deriveMidgardNativeTxFaultEvidenceMaterial,
   deriveMidgardNativeTxProofSource,
   deriveMidgardNativeTxProofSourceFromCanonicalCbor,

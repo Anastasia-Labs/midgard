@@ -1,9 +1,5 @@
-import {
-  decodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardNativeTxProofFieldLengths,
-} from "@al-ft/midgard-core/codec";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { CML, Data, Lucid, type TxSigned } from "@lucid-evolution/lucid";
+import { daBlockPayloadSha256 } from "@al-ft/midgard-sdk/da";
+import { CML, Lucid, type TxSigned } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import { fetchFraudProofEvidence } from "../src/evidence/fraud-proof-evidence.js";
@@ -28,11 +24,10 @@ import {
 } from "../src/workflow/release-finality-policy.js";
 import type { LocallyEvaluatedTransaction } from "../src/workflow/transaction-boundary.js";
 import {
-  authenticatedHeaderObservation,
-  buildCanonicalBlockFixture,
-  buildFixtureTransaction,
-  outRefCbor,
-} from "./helpers/canonical-block-evidence-fixture.js";
+  acceptedLengthOpening,
+  forcedLengthMismatchFixture,
+} from "./field-preimage-length-evidence.fixture.js";
+import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 
 // These fixtures provide an authenticated workflow directly; keep their adapter
 // wiring local so the production constructor is assembled from its definition.
@@ -90,44 +85,38 @@ export const forbidden = (): never => {
   throw new Error("unexpected builder or live-header call");
 };
 
-export const rawFixture = async () => {
-  const transaction = buildFixtureTransaction({
-    spendInputs: [outRefCbor(7, 0n)],
-    fee: 1n,
-  });
-  const lengths = [
-    ...decodeMidgardNativeTxProofFieldLengths(
-      Buffer.from(transaction.source.source.field_preimage_lengths_cbor, "hex"),
-    ),
-  ];
-  lengths[0] = lengths[0]! + 1;
-  const source = {
-    ...transaction.source,
-    source: {
-      ...transaction.source.source,
-      field_preimage_lengths_cbor:
-        encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-    },
-  };
-  const fixture = await buildCanonicalBlockFixture({
-    transactions: [
-      {
-        ...transaction,
-        source,
-        sourceValueBytes: Buffer.from(
-          Data.to(source, SDK.L2TransactionSource),
-          "hex",
-        ),
-      },
-    ],
-  });
-  return fixture;
-};
+export const rawFixture = forcedLengthMismatchFixture;
 
 export const material = async (
   provided?: Awaited<ReturnType<typeof rawFixture>>,
 ) => {
-  const fixture = provided ?? (await rawFixture());
+  if (!provided) {
+    // The accepted cursor can still recover from an explicit leaf opening.
+    // Only the forced cursor can recover the disputed length from DA alone.
+    const { fixture, direct, source } = await acceptedLengthOpening();
+    const payloadSha256 = await daBlockPayloadSha256(
+      fixture.payloadEnvelopeCbor,
+    );
+    return {
+      schemaVersion: "midgard-production-fraud-proof-evidence-route-v1",
+      kind: "field_preimage_length_mismatch",
+      evidence: {
+        prepared: direct.prepared,
+        position: 0n,
+        payloadSha256,
+        payloadEnvelopeSha256: payloadSha256,
+        fieldMaterial: {
+          nativeTxCompactCbor: source.source.compact_cbor,
+          witnessSetCompactCbor: source.source.witness_set_compact_cbor,
+        },
+        stageEvidence: {
+          acceptedInclusion: direct.inclusion,
+          acceptedClaim: direct.claim,
+        },
+      },
+    } as const;
+  }
+  const fixture = provided;
   const routed = await fetchFraudProofEvidence({
     observation: authenticatedHeaderObservation(fixture),
     sources: [

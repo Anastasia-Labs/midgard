@@ -20,12 +20,16 @@ import {
   type RunEnv,
   servicePorts,
 } from "./layout.js";
-import { DA_THRESHOLD, type HubOracleOneShot } from "./node-env.js";
+import {
+  type Artifacts,
+  DA_THRESHOLD,
+  type HubOracleOneShot,
+} from "./node-env.js";
 
 export const COMMITTEE_SIZE = 2;
 export const PUBLIC_READER_ROLE = "midgard_public_retained_da";
 /** Member roles: every member attests, may submit to L1 and serves retrieval. */
-const MEMBER_ROLES = "committee+coordinator+retrieval";
+const MEMBER_ROLES = "committee+retrieval";
 /** Satisfies both the source and the native-ledger authority id grammars. */
 export const LOCAL_AUTHORITY_ID = "local-cardano-node";
 
@@ -43,10 +47,6 @@ const committeeMembers = (identities: Identities) =>
     .map((member, index) => ({
       ...member,
       index,
-      submitterSeed: [
-        identities.seeds.daSubmitter0,
-        identities.seeds.daSubmitter1,
-      ][index]!,
       availabilitySeed: [
         identities.seeds.daAvailability0,
         identities.seeds.daAvailability1,
@@ -93,7 +93,7 @@ export const grantPublicReader = async (
     layout,
     run,
     committeeDatabase(0),
-    "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('committee_da_payloads', 'committee_state_queue_headers');\n",
+    "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('committee_blocks', 'committee_block_blobs');\n",
     "public-reader-tables",
   );
   if (tables !== "2") return false;
@@ -105,8 +105,8 @@ export const grantPublicReader = async (
       `SELECT 'CREATE ROLE ${PUBLIC_READER_ROLE} LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${PUBLIC_READER_ROLE}')\\gexec`,
       `ALTER ROLE ${PUBLIC_READER_ROLE} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '${password}';`,
       `GRANT USAGE ON SCHEMA public TO ${PUBLIC_READER_ROLE};`,
-      `REVOKE ALL ON committee_da_payloads, committee_state_queue_headers FROM ${PUBLIC_READER_ROLE};`,
-      `GRANT SELECT ON committee_da_payloads, committee_state_queue_headers TO ${PUBLIC_READER_ROLE};`,
+      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${PUBLIC_READER_ROLE};`,
+      `GRANT SELECT ON committee_blocks, committee_block_blobs TO ${PUBLIC_READER_ROLE};`,
       "",
     ].join("\n"),
     "public-reader-grant",
@@ -211,16 +211,20 @@ type CommitteeEnvironmentInput = {
   readonly layout: Layout;
   readonly run: RunEnv;
   readonly identities: Identities;
-  readonly transportBinary: string;
+  readonly artifacts: Artifacts;
   readonly index: number;
   readonly l1Origin: L1Origin;
 };
+
+/** A member's blob directory, inside its data directory. */
+const blobDirectory = (layout: Layout, index: number): string =>
+  join(layout.committeeData(index), "blobs");
 
 /** A committee member's environment; creates nothing. */
 const memberEnvironment = (
   input: CommitteeEnvironmentInput,
 ): Record<string, string> => {
-  const { layout, run, identities, transportBinary, index, l1Origin } = input;
+  const { layout, run, identities, artifacts, index, l1Origin } = input;
   const member = committeeMembers(identities)[index];
   if (member === undefined) throw new Error(`no committee member ${index}`);
   const data = layout.committeeData(index);
@@ -233,15 +237,15 @@ const memberEnvironment = (
     L1_ORIGIN: formatL1Origin(l1Origin),
     L1_NODE_SOCKET_PATH: layout.cardanoSocket,
     L1_NODE_CONFIG_PATH: layout.hostCardanoConfig,
-    L1_NODE_TRANSPORT_BINARY_PATH: transportBinary,
+    L1_NODE_TRANSPORT_BINARY_PATH: artifacts.transportBinary,
+    MPF_NATIVE_OWNER_BINARY_PATH: artifacts.nativeOwnerBinary,
+    MPF_NATIVE_OWNER_BINARY_SHA256: artifacts.nativeOwnerSha256,
     CARDANO_NETWORK_MAGIC: String(run.networkMagic),
     DA_SIGNER_INDEX: String(member.index),
     DA_SIGNER_KEY_SOURCE: `cardano-seed:${member.seed}`,
-    DA_L1_SUBMISSION_ENABLED: "true",
-    DA_L1_PREFLIGHT_ENABLED: "true",
-    L1_SUBMITTER_KEY_SOURCE: `seed:${member.submitterSeed}`,
     DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: `seed:${member.availabilitySeed}`,
     DA_AVAILABILITY_JOURNAL_PATH: `${data}/availability-journal.jsonl`,
+    DA_BLOB_STORE_PATH: blobDirectory(layout, index),
     DA_COMMITTEE_DATABASE_URL: databaseUrl(run, committeeDatabase(index)),
     DA_COMMITTEE_API_HOST: "127.0.0.1",
     DA_COMMITTEE_API_PORT: String(servicePorts(run).committeeApi(index)),
@@ -252,21 +256,21 @@ const memberEnvironment = (
 
 /**
  * A committee member's complete environment, from the run's records only,
- * with its data directory created. Its L1 follower reads the local node from
- * `l1Origin`, the run's recorded origin (`recordedL1Origin`); no chain index
- * is configured.
+ * with its data and blob directories created. Its L1 follower reads the
+ * local node from `l1Origin`, the run's recorded origin
+ * (`recordedL1Origin`); no chain index is configured.
  */
 export const committeeEnvironment = (
   input: CommitteeEnvironmentInput,
 ): Record<string, string> => {
-  mkdirSync(input.layout.committeeData(input.index), {
+  mkdirSync(blobDirectory(input.layout, input.index), {
     recursive: true,
     mode: 0o700,
   });
   return memberEnvironment(input);
 };
 
-/** The public retained-DA reader: no committee store, signer or provider. */
+/** The public retained-DA reader: read-only access to member 0, no signer or provider. */
 export const publicRetainedDaEnvironment = (input: {
   readonly layout: Layout;
   readonly run: RunEnv;
@@ -277,6 +281,7 @@ export const publicRetainedDaEnvironment = (input: {
     MIDGARD_CONFIG_MODE: "disabled",
     MIDGARD_DOTENV_MODE: "disabled",
     DA_PUBLIC_RETAINED_DA_ENABLED: "true",
+    DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH: blobDirectory(layout, 0),
     DA_PUBLIC_RETAINED_DA_HEALTH_HOST: "127.0.0.1",
     DA_PUBLIC_RETAINED_DA_HEALTH_PORT: String(
       servicePorts(run).publicRetainedDaHealth,
@@ -341,7 +346,7 @@ export const preflightCommitteeConfigs = (
           layout,
           run,
           identities,
-          transportBinary: artifacts.transportBinary,
+          artifacts,
           index,
           l1Origin: PREFLIGHT_L1_ORIGIN,
         }),

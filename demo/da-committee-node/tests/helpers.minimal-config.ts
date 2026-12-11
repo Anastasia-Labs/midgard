@@ -9,7 +9,6 @@ import {
   LIBP2P_DA_MIN_RETENTION_DAYS,
   LIBP2P_DA_TRANSPORT_LIMITS,
 } from "../src/config.committee-config.js";
-import type { DaPayloadSource } from "../src/da/source.js";
 import type {
   MidgardAuthenticatedDeployment,
   MidgardNodeDeployment,
@@ -194,51 +193,33 @@ export const minimalConfig = ({
         daVkey: signerPublicKey,
         peerId: MINIMAL_LIBP2P_PEER_ID,
         multiaddrs: [`/ip4/127.0.0.1/tcp/0/p2p/${MINIMAL_LIBP2P_PEER_ID}`],
-        roles: ["committee", "coordinator", "retrieval"],
+        roles: ["committee", "retrieval"],
       },
     ],
   },
   signerIndex: 0,
   signerKeySource: `hex:${signerSeed}`,
-  l1SubmissionEnabled: false,
-  l1SubmitterPreflight: {
-    enabled: false,
-    minPlainAdaLovelace: 50_000_000n,
-    minCollateralLovelace: 5_000_000n,
-    minSpendableUtxoCount: 2,
-    autoFundBufferLovelace: 10_000_000n,
-    retryCount: 3,
-    retryDelayMs: 5_000,
-  },
-  l1SubmitterIds: [],
   // Tests open their own store; this URL is never connected to.
   localState: {
     kind: "database",
     url: "postgresql://unused.invalid/committee",
+  },
+  blobStorePath: "/unused.invalid/blobs",
+  nativeTrieBuilder: {
+    binaryPath: "/unused.invalid/architecture-g-owner",
+    binarySha256: "00".repeat(32),
   },
   daParams: {
     committeeHex: signerPublicKey,
     committeeSignersHash: "",
     threshold: 1,
   },
-  daCommitteeMembers: [
-    {
-      index: 0,
-      vkey: signerPublicKey,
-      canSubmitL1: true,
-    },
-  ],
-  l1SubmitterSignerIndexes: [0],
   daParamsGovernorPolicyId: "55".repeat(28),
   daParamsGovernorAddress: "addr_test1daparams",
   stateQueuePolicyId: "44".repeat(28),
   stateQueueAddress: "addr_test1statequeue",
   hubOraclePolicyId: "99".repeat(28),
   correctionLockAddress: "addr_test1correctionlock",
-  peerRequestTimeoutMs: 1000,
-  peerRetryInitialDelayMs: 100,
-  peerRetryMaxDelayMs: 1000,
-  peerRetryMaxAttempts: 3,
   apiHost: "127.0.0.1",
   apiPort: 0,
   pollIntervalMs: 1000,
@@ -247,14 +228,3 @@ export const minimalConfig = ({
 
 const MINIMAL_LIBP2P_PEER_ID =
   "12D3KooWJzVqLz7QpLdfW6M5G2X1L8L6GQ9QJ3uCHZP8X8J6BC8u";
-
-export const payloadSourceFromBytes = (
-  payloadCbor: Buffer,
-  sourcePeerId = "fixture-peer",
-): DaPayloadSource => ({
-  fetchPayloadCandidates: async () => ({
-    ok: true,
-    candidates: [{ sourcePeerId, payloadCbor, payloadSchemaVersion: 1 }],
-    attempts: [],
-  }),
-});

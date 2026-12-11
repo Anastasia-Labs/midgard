@@ -12,8 +12,8 @@ export type MemberHealth = {
   /** The header hash of the last attestation seen on the topic from each
    * signer index. */
   readonly lastAttestations: ReadonlyMap<number, Buffer>;
-  /** The blocks the member refused at the per-header check since it
-   * started, and the reason of the last. */
+  /** The blocks the member refused since it started, at the per-header
+   * check or in its accounting, and the reason of the last. */
   readonly rejectedBlocks: MemberRejections;
 };
 

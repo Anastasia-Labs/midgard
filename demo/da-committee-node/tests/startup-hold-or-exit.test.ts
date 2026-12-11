@@ -107,25 +107,19 @@ describe("committee startup failure outcome", () => {
     await expect(get(listening, "/healthz")).rejects.toThrow();
   });
 
-  it("exits a one-shot run on any startup failure", async () => {
-    const failure = fatalStartup();
-    await expect(
-      startOrHold(
-        undefined,
-        () => undefined,
-        () => Promise.reject(failure),
-      ),
-    ).rejects.toBe(failure);
-  });
-
   it("returns the started runtime when the startup succeeds", async () => {
-    expect(
-      await startOrHold(
-        undefined,
-        () => undefined,
-        () => Promise.resolve(7),
-      ),
-    ).toBe(7);
+    const starting = await listenStartingServer(0, "127.0.0.1");
+    try {
+      expect(
+        await startOrHold(
+          starting,
+          () => undefined,
+          () => Promise.resolve(7),
+        ),
+      ).toBe(7);
+    } finally {
+      await starting.close();
+    }
   });
 });
 

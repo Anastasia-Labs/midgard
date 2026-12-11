@@ -17,7 +17,6 @@ import {
   Lucid,
 } from "@lucid-evolution/lucid";
 import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture";
-import type { DaPayloadsDB } from "mg-sequencer/database/index";
 import { parseManifestFixture } from "mg-sequencer/tests/da-payload-libp2p-producer.manifest-fixture";
 import { expect } from "vitest";
 
@@ -394,7 +393,10 @@ export const runningStackWatcher = async (
      * really opened: opening it throws `producerTransportOpened`.
      */
     publishAsOperator2: () =>
-      context.daProducer.publish({} as DaPayloadsDB.InsertInput),
+      context.daProducer.commitProof(
+        {} as Parameters<typeof context.daProducer.commitProof>[0],
+        context.deployment,
+      ),
     producerTransportOpened,
     producerTransportOpens: () => producerTransportOpens,
     operator2,

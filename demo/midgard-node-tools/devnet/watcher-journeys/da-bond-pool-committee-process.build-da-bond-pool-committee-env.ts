@@ -8,17 +8,16 @@ import { type DaBondPoolReadyz } from "./da-bond-pool-process-evidence.check-da-
 // ---------------------------------------------------------------------------
 
 /**
- * Variables that would give the node a DA signer or let it fund itself; the
- * env builder refuses to spawn while any is set.
+ * The adapter selects its own signer. Ambient signers and auto-funding are refused.
  */
 export const DA_BOND_POOL_COMMITTEE_REFUSED_ENV =
   /^(DA_SIGNER_INDEX|DA_SIGNER_KEY_SOURCE(_.*)?|DA_L1_AUTO_FUND_KEY_SOURCE)$/u;
 
 /** The variables the env builder sets itself; settings may not carry them. */
 export const DA_BOND_POOL_COMMITTEE_OWNED_ENV = Object.freeze([
-  "DA_L1_SUBMISSION_ENABLED",
-  "DA_L1_PREFLIGHT_ENABLED",
-  "L1_SUBMITTER_KEY_SOURCE",
+  "DA_BLOB_STORE_PATH",
+  "MPF_NATIVE_OWNER_BINARY_PATH",
+  "MPF_NATIVE_OWNER_BINARY_SHA256",
   "DA_AVAILABILITY_SUBMITTER_KEY_SOURCE",
   "DA_AVAILABILITY_JOURNAL_PATH",
   "DA_COMMITTEE_DATABASE_URL",
@@ -39,9 +38,13 @@ export const DA_BOND_POOL_INHERITED_ENV = Object.freeze([
 ]);
 
 /** Variables whose values are secrets, recorded as `<redacted>`. */
-const SECRET_ENV = new Set(["DA_COMMITTEE_DATABASE_URL"]);
+const SECRET_ENV = new Set([
+  "DA_COMMITTEE_DATABASE_URL",
+  "DA_SIGNER_KEY_SOURCE",
+]);
 
-const INLINE_KEY_SOURCE = /^(seed|mnemonic|private-key|privateKey|hex):/u;
+const INLINE_KEY_SOURCE =
+  /^(cardano-seed|seed|mnemonic|private-key|privateKey|hex):/u;
 
 export class DaBondPoolCommitteeEnvError extends Error {
   constructor(problems: readonly string[]) {
@@ -52,7 +55,7 @@ export class DaBondPoolCommitteeEnvError extends Error {
   }
 }
 
-/** One of the node's two submitter keys. */
+/** The node's availability response key. */
 export type DaBondPoolCommitteeKey = Readonly<{
   /** A key source the node reads, `file:<absolute path>`. */
   source: string;
@@ -68,14 +71,16 @@ export type DaBondPoolCommitteeEnv = Readonly<{
 }>;
 
 /**
- * The committee node's environment. Refuses a signer or auto-fund
- * variable, a port-owned variable in `settings`, equal submitter keys, a
- * submitter key equal to an operational key, and a relative journal path.
+ * The committee runs as the deployment cosigner and pays for availability
+ * responses with a separate wallet. Settings may not override either identity.
  */
 export const buildDaBondPoolCommitteeEnv = (input: {
   /** Deployment, network and L1 source variables. */
   readonly settings: Readonly<Record<string, string>>;
-  readonly l1Submitter: DaBondPoolCommitteeKey;
+  readonly signerIndex: number;
+  readonly signerKeySource: string;
+  readonly blobDirectory: string;
+  readonly nativeOwner: { readonly path: string; readonly sha256: string };
   readonly availabilitySubmitter: DaBondPoolCommitteeKey;
   /** Every operational key hash, by role. */
   readonly operationalKeyHashes: Readonly<Record<string, string>>;
@@ -93,36 +98,27 @@ export const buildDaBondPoolCommitteeEnv = (input: {
     DA_BOND_POOL_COMMITTEE_REFUSED_ENV.test(name),
   ))
     problems.push(
-      `${name} is set; the node must hold no signer or auto-fund key`,
+      `${name} is set; settings must not supply a signer or auto-fund key`,
     );
   for (const name of settingNames.filter((name) =>
     DA_BOND_POOL_COMMITTEE_OWNED_ENV.includes(name),
   ))
     problems.push(`${name} is set by the port, not by settings`);
-  const { l1Submitter, availabilitySubmitter } = input;
-  if (
-    l1Submitter.keyHash === availabilitySubmitter.keyHash ||
-    l1Submitter.source === availabilitySubmitter.source
-  )
-    problems.push(
-      "the L1 submitter and availability submitter keys are the same key",
-    );
-  for (const [label, key] of [
-    ["L1 submitter", l1Submitter],
-    ["availability submitter", availabilitySubmitter],
-  ] as const)
-    for (const [role, keyHash] of Object.entries(input.operationalKeyHashes))
-      if (keyHash === key.keyHash)
-        problems.push(`the ${label} key is the ${role} key`);
+  const { availabilitySubmitter } = input;
+  for (const [role, keyHash] of Object.entries(input.operationalKeyHashes))
+    if (keyHash === availabilitySubmitter.keyHash)
+      problems.push(`the availability submitter key is the ${role} key`);
   if (!isAbsolute(input.journalPath))
     problems.push(`the journal path ${input.journalPath} is not absolute`);
   if (problems.length > 0) throw new DaBondPoolCommitteeEnvError(problems);
 
   const set: Record<string, string> = {
     ...input.settings,
-    DA_L1_SUBMISSION_ENABLED: "true",
-    DA_L1_PREFLIGHT_ENABLED: "true",
-    L1_SUBMITTER_KEY_SOURCE: l1Submitter.source,
+    DA_SIGNER_INDEX: input.signerIndex.toString(),
+    DA_SIGNER_KEY_SOURCE: input.signerKeySource,
+    DA_BLOB_STORE_PATH: input.blobDirectory,
+    MPF_NATIVE_OWNER_BINARY_PATH: input.nativeOwner.path,
+    MPF_NATIVE_OWNER_BINARY_SHA256: input.nativeOwner.sha256,
     DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: availabilitySubmitter.source,
     DA_AVAILABILITY_JOURNAL_PATH: input.journalPath,
     DA_COMMITTEE_DATABASE_URL: input.databaseUrl,

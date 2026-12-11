@@ -16,11 +16,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data } from "@lucid-evolution/lucid";
 
-import {
-  type SlotTime,
-  slotTimeMs,
-} from "../../src/l1/follower/obligations.js";
 import type { CommitteeQueueParameters } from "../../src/l1/follower/queue-derivation.js";
+import { type SlotTime, slotTimeMs } from "./obligations.js";
 /** The simulator's rollback bound (the follower suites use the same). */
 export const SIM_K = 6;
 

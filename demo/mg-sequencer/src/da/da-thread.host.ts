@@ -1,7 +1,4 @@
-import type {
-  DaBlobClientHealth,
-  DaBlobClientTransaction,
-} from "@al-ft/midgard-da/blob-client";
+import type { DaBlobClientHealth } from "@al-ft/midgard-da/blob-client";
 import { Effect } from "effect";
 import {
   MessageChannel,
@@ -50,10 +47,6 @@ export type DaThreadHost = Readonly<{
   /** Spawns the DA thread if it is not running; resolves when it is ready
    * and rejects with its start failure. */
   start: () => Promise<void>;
-  /** Hands accepted transactions to the DA thread, in acceptance order. */
-  accept: (transactions: readonly DaBlobClientTransaction[]) => void;
-  /** Tells the DA thread a block is expected to end here. */
-  mark: () => void;
   /** One end of a new channel to the DA thread, for a commit round's
    * `WorkerInput.daSealPort`; the thread holds the other. */
   sealPort: () => MessagePort;
@@ -66,8 +59,6 @@ export type DaThreadHost = Readonly<{
 const daThreadError = (message: string, cause: unknown) =>
   new WorkerError({ worker: "da-thread", message, cause });
 
-/** The DA thread's Postgres use is the restart feed and one sealed-block
- * read or write at a time. */
 const defaultDaThreadOptions = (): WorkerOptions => ({
   env: { ...process.env, POSTGRES_WORKER_POOL_SIZE: "2" },
 });
@@ -87,9 +78,7 @@ const post = (
  * Owns the DA thread, which holds the sequencer's DA client for the life of
  * the node. Any call spawns the thread when none is running; a thread that
  * errors or exits is noticed once and logged, and the next call spawns a new
- * one. What was posted to a thread that died is not replayed: the new
- * thread's restart feed gives its client every pending transaction, and the
- * seal cuts any transaction its client never saw.
+ * one. Seal can cut a fresh block without any prior uploads.
  */
 export const makeDaThreadHost = (
   hostOptions: {
@@ -237,9 +226,6 @@ export const makeDaThreadHost = (
 
   return {
     start: async () => ensureThread().ready,
-    accept: (transactions) =>
-      post(ensureThread(), { type: "accept", transactions }),
-    mark: () => post(ensureThread(), { type: "mark" }),
     sealPort,
     health,
     stop,

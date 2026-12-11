@@ -103,7 +103,7 @@ export const finalizeE2ESummaryProgram = (
     const acceptedL2Txs = counts.get("accepted_l2_txs") ?? 0n;
     const committedL2Txs = counts.get("committed_l2_txs") ?? 0n;
     const confirmedLedgerRows = counts.get("confirmed_ledger") ?? 0n;
-    const daPayloads = counts.get("da_payloads") ?? 0n;
+    const finalizedDaManifests = counts.get("finalized_da_manifests") ?? 0n;
     const stressEvidence = stressEvidenceFromSummary({
       ...(stressSummary === undefined ? {} : { stressSummary }),
       ...(stressSummaryPath === undefined ? {} : { stressSummaryPath }),
@@ -237,15 +237,15 @@ export const finalizeE2ESummaryProgram = (
             label: "confirmed_ledger",
             status:
               confirmedLedgerRows > 0n &&
-              daPayloads >= finalized &&
+              finalizedDaManifests === finalized &&
               consumedDeposits === journeyCycles
                 ? "satisfied"
                 : "failed",
             source: "postgres",
             details: {
               confirmedLedger: confirmedLedgerRows.toString(),
-              daPayloads: daPayloads.toString(),
-              expectedDaPayloadsMinimum: finalized.toString(),
+              finalizedDaManifests: finalizedDaManifests.toString(),
+              expectedFinalizedDaManifests: finalized.toString(),
               consumedDeposits: consumedDeposits.toString(),
             },
           },

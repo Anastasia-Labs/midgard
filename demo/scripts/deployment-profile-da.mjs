@@ -14,9 +14,9 @@ export const validatePublicDaTransport = (profile) => {
   if (
     !Number.isSafeInteger(days) ||
     !Number.isSafeInteger(days * 86_400_000) ||
-    days < 120
+    days < 15
   )
     throw new Error(
-      "da_transport.retention_days must be at least 120 for public Preprod bootstrap",
+      "da_transport.retention_days must be at least 15 whole days on public Preprod",
     );
 };

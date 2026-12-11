@@ -170,9 +170,8 @@ export const EMULATOR_SECURITY_PARAMETER = 16;
  * `securityParameter`, fed with blocks that carry the exact bytes of
  * transactions the Lucid emulator signed. After every block it prunes
  * exactly as the follow loop does at its tip, through the committee's
- * retention pins (`retention`; bind the `records` holder to the committee
- * store's pin targets). The reads and the Lucid observer the availability,
- * promise and retirement paths use are the production ones over it; the
+ * retention pins from the responder journal. The responder reads through
+ * its production Lucid observer over this store. The
  * node transport answers that no transaction is in the mempool and no
  * untracked output exists.
  */

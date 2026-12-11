@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
+import { DaWireError } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -195,7 +195,7 @@ export type FabricatedDepositBlockEvidence = {
 /**
  * Extracts the committed `deposits` leaves from public retained-DA bytes without
  * requiring the block to be well-formed. Only the payload envelope and
- * canonical `DaPayload` framing are enforced here; leaf authenticity is what
+ * canonical blob framing are enforced here; leaf authenticity is what
  * the family adjudicates.
  */
 export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
@@ -231,7 +231,7 @@ export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
     payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
   } catch (cause) {
     throw new FabricatedDepositRejection(
-      cause instanceof SDKDa.DaPayloadNonCanonicalError
+      cause instanceof DaWireError
         ? "non_canonical_da_payload"
         : "malformed_da_payload",
       `failed to decode the DA payload: ${String(cause)}`,
@@ -245,9 +245,7 @@ export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
     ]),
     provenance: { l1: admittedObservation.provenance, da: admittedDa },
     headerHash: admittedObservation.headerHash,
-    payloadEnvelopeSha256: computeDaSha256Hash(
-      Buffer.from(payloadEnvelopeCbor),
-    ).toString("hex"),
+    payloadEnvelopeSha256: payloadSha256,
     payloadSha256,
     committedDepositsRoot: admittedObservation.header.depositsRoot,
     depositCount: admittedObservation.header.depositCount,

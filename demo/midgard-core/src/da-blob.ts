@@ -1,5 +1,10 @@
 export { daBlobId, decodeDaBlob, encodeDaBlob } from "./da-blob.blob.js";
-export { concatDaBlobs, splitDaBlockBytes } from "./da-blob.block-bytes.js";
+export {
+  concatDaBlobs,
+  cutDaEntryLists,
+  encodeDaBlockBytes,
+  splitDaBlockBytes,
+} from "./da-blob.block-bytes.js";
 export {
   DA_ATTESTATION_MAX_SIGNER_INDEX,
   DA_BACKFILL_MAX_IN_FLIGHT,

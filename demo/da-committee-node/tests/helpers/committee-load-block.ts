@@ -1,0 +1,157 @@
+import { createHash } from "node:crypto";
+
+import { encodeCborInteger } from "@al-ft/midgard-core/codec/cbor";
+import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import type { DaBlobClientBlock } from "@al-ft/midgard-da/blob-client";
+import {
+  encodeScratchRootRequest,
+  type NativeChildRpc,
+  requestScratchRoot,
+} from "@al-ft/midgard-mpf-native";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
+
+import { loadTransaction } from "./committee-load-tx.js";
+
+type Leaf = { key: Buffer; value: Buffer };
+
+/** Prepare distinct signed transactions and their two canonical trace entries
+ * before the timed run. Only the six roots checked by DA are constructed.
+ * The UTxO roots stand in for sequencer execution. */
+export const mixedBlocks = async (
+  rpc: NativeChildRpc,
+  blockCount: number,
+  size: number,
+  redeemerBytes: number,
+): Promise<DaBlobClientBlock[]> => {
+  const blocks: DaBlobClientBlock[] = [];
+  const root = async (domain: SDK.RootDomain, leaves: Leaf[]) =>
+    Effect.runPromise(
+      SDK.commitCountedRootProgram({
+        domain,
+        phasRoot: await requestScratchRoot(
+          rpc,
+          encodeScratchRootRequest(leaves),
+        ),
+        count: BigInt(leaves.length),
+      }),
+    );
+  let prevHeaderHash = "00".repeat(28);
+  let state = SDK.EMPTY_MERKLE_TREE_ROOT;
+  const unique = new Set<string>();
+  for (let round = 0; round < blockCount; round++) {
+    const prevUtxosRoot = state;
+    const {
+      transactions,
+      leaves,
+      steps,
+      events,
+      totalFees,
+      finalRoot,
+      entries,
+    } = mixedEntries(size, redeemerBytes, round * size, prevUtxosRoot);
+    state = finalRoot;
+    for (const { id } of transactions) unique.add(id.toString("hex"));
+    if (unique.size !== (round + 1) * size)
+      throw new Error("repeated transaction id");
+    const blockSlot = BigInt(1001 + round);
+    const fields = {
+      prevUtxosRoot,
+      utxosRoot: state,
+      transactionsRoot: await root(SDK.ROOT_DOMAINS.transactionsV1, leaves),
+      transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, steps),
+      eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
+      depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+      withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+      forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+      l2TransactionCount: BigInt(size),
+      transitionStepCount: BigInt(size),
+      totalEventCount: BigInt(size),
+      validationTraceCount: 0n,
+      withdrawalCount: 0n,
+      forcedTransactionCount: 0n,
+      depositCount: 0n,
+      startTime: blockSlot * 1000n - 1n,
+      endTime: blockSlot * 1000n + 999n,
+      blockSlot,
+      expectedNetworkId: 0n,
+      minFeeA: 1n,
+      minFeeB: 2000n,
+      totalFees,
+      prevHeaderHash,
+      operatorVkey: "01".repeat(28),
+      protocolVersion: 1n,
+    };
+    await Effect.runPromise(
+      SDK.validateHeaderTransitionCommitmentsProgram(fields),
+    );
+    const header = SDK.encodeHeaderCbor(fields);
+    prevHeaderHash = computeHash28(header).toString("hex");
+    blocks.push({
+      header,
+      transactions,
+      entries,
+    });
+  }
+  return blocks;
+};
+
+export function mixedEntries(
+  size: number,
+  redeemerBytes: number,
+  offset = 0,
+  initialRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
+) {
+  let state = initialRoot;
+  const transactions = [];
+  const leaves: Leaf[] = [];
+  const steps: Leaf[] = [];
+  const events: Leaf[] = [];
+  let totalFees = 0n;
+  for (let index = 0; index < size; index++) {
+    const { txId, txCbor, fee } = loadTransaction(
+      offset + index,
+      redeemerBytes,
+    );
+    transactions.push({ id: txId, bytes: txCbor });
+    leaves.push({ key: txId, value: SDK.encodeTransactionRootValue(txCbor) });
+    const before = state;
+    state = createHash("sha256").update(txId).digest("hex");
+    const step = {
+      step_index: BigInt(index),
+      phase: "L2Transaction" as const,
+    };
+    const event = { L2TransactionEventKey: { tx_id: txId.toString("hex") } };
+    steps.push({
+      key: encodeCborInteger(step.step_index),
+      value: SDK.encodeTransitionStepCbor({
+        ...step,
+        schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
+        event_key: event,
+        pre_utxos_root: before,
+        post_utxos_root: state,
+        pre_fees_collected: totalFees,
+        post_fees_collected: totalFees + fee,
+      }),
+    });
+    events.push({
+      key: Buffer.from(Data.to(event, SDK.EventKey), "hex"),
+      value: Buffer.from(Data.to(step, SDK.EventToStepValue), "hex"),
+    });
+    totalFees += fee;
+  }
+  return {
+    transactions,
+    leaves,
+    steps,
+    events,
+    totalFees,
+    finalRoot: state,
+    entries: steps.flatMap((step, i) => [
+      { kind: "transitionStep" as const, ...step },
+      { kind: "eventToStep" as const, ...events[i]! },
+    ]),
+  };
+}

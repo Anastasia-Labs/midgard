@@ -112,10 +112,13 @@ export const buildAndSubmitCommitmentBlockAction = (
       globals,
       nodeConfig.COMMIT_MAX_L2_TX_COUNT,
     );
+    const da = yield* Ref.get(globals.DA_THREAD);
+    const daSealPort = da?.sealPort();
     const worker = runCommitWorkerInThread({
       host: globals.COMMIT_WORKER,
       input: {
         nativeMpf: nativeMpfInput,
+        daSealPort,
         history,
         data: {
           availableConfirmedBlock: snapshot.tailCommitBase.utxo,
@@ -131,7 +134,10 @@ export const buildAndSubmitCommitmentBlockAction = (
           admittedValidationCerts: globals.ADMISSION_VALIDATION_CERTS,
         },
       } as WorkerInput,
-      transferList: [nativeMpfInput.port],
+      transferList:
+        daSealPort === undefined
+          ? [nativeMpfInput.port]
+          : [nativeMpfInput.port, daSealPort],
       takeOutput: (message: CommitWorkerMessage): WorkerOutput | undefined =>
         takeCommitWorkerOutput(globals, message, intentJournal.adopt),
       releaseLedgerLease: releaseTerminatedWorkerLedgerLease,

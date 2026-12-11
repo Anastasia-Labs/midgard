@@ -6,13 +6,15 @@
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 
 import { type LedgerEntry } from "../../src/ledger-at.js";
 import type { ReplayedLedgerSource } from "../../src/replayed-ledger.js";
-import { fixturePayload } from "../support/fixture-header.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
-import { reencodeFixturePayload } from "./canonical-block-evidence-fixture.js";
 import {
   depositSeed,
   plutusExecutionBlockFixture,
@@ -22,9 +24,10 @@ import {
 export type ReplayedLedgerChainBlock = Readonly<{
   headerHash: string;
   header: SDK.Header;
-  payload: SDKDa.DaPayload;
+  block: DaBlock;
   /** The block's retained-DA payload envelope. */
   payloadEnvelopeCbor: Buffer;
+  view: SDKDa.DaBlockView;
   /** The ledger after the block. */
   entries: readonly LedgerEntry[];
 }>;
@@ -59,12 +62,12 @@ export const replayedLedgerChain = async (
       predecessorEntries: parent.entries,
       header: { prevHeaderHash: parent.headerHash },
     });
-    const payload = await fixturePayload(fixture.payloadEnvelopeCbor);
     return {
-      headerHash: payload.block_body.header_hash,
-      header: payload.block_body.header,
-      payload,
+      headerHash: fixture.evidence.headerHash,
+      header: fixture.block.header,
+      block: fixture.block,
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
+      view: fixture.view,
       entries: fixture.postEntries,
     };
   };
@@ -104,20 +107,15 @@ export const replayedLedgerChainBlockWith = async (
 ): Promise<ReplayedLedgerChainBlock> => {
   const header: SDK.Header = { ...block.header, ...fields };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...block.payload,
-    block_body: {
-      ...block.payload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
+  const changed: DaBlock = { ...block.block, header };
+  const payloadEnvelopeCbor = await daBlockEnvelope(changed);
   return {
     ...block,
     headerHash,
     header,
-    payload,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    block: changed,
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
 };
 

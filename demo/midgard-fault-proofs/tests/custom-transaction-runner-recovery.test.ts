@@ -6,7 +6,7 @@ import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canon
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { BLOCK_SUBJECT } from "../src/workflow/detection-subject.js";
 import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runFraudProofWorkflow } from "../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
 import {
   computeFraudProofReleaseFinalityPolicyDigest,

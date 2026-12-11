@@ -178,7 +178,7 @@ const readInput = async (path: string, option: string): Promise<Buffer> => {
 };
 
 /**
- * A block's withdrawals from its DA envelope, with the MMR leaf roots from
+ * A block's withdrawals from its DA block bytes, with the MMR leaf roots from
  * its header, which must hash to `headerHash`. The claim compares the
  * withdrawals root the file's withdrawals build with the header's when it
  * verifies the membership proof against that leaf.
@@ -192,16 +192,16 @@ export const loadDaPayloadFile = async ({
   readonly committedHeaderPath: string;
   readonly headerHash: string;
 }): Promise<LoadedDaPayload> => {
-  const [envelope, headerCbor] = await Promise.all([
+  const [blockBytes, headerCbor] = await Promise.all([
     readInput(daPayloadPath, "--da-payload-file"),
     readInput(committedHeaderPath, "--committed-header"),
   ]);
   let view: SDKDa.DaBlockView;
   try {
-    view = await SDKDa.decodeDaBlockView(envelope);
+    view = await SDKDa.decodeDaBlockView(blockBytes);
   } catch (cause) {
     return refuse(
-      `Cannot decode --da-payload-file ${daPayloadPath} as a Midgard DA envelope: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Cannot decode --da-payload-file ${daPayloadPath} as Midgard DA block bytes: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
   }
   let header: SDKCore.Header;

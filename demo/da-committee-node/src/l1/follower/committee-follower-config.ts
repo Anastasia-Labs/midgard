@@ -10,7 +10,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import type { LoadedCommitteeConfig } from "../../config.committee-config.js";
-import { readL1SubmitterKeySource } from "../submitter.prune-in-flight-spends.js";
+import { readResponderKeySource } from "../responder-wallet.js";
 import type { CommitteeTracked } from "./projection.js";
 
 export type CommitteeL1FollowerPlan =
@@ -159,7 +159,7 @@ export const ownWalletAddress = async (
   keySource: string,
   network: string,
 ): Promise<string> => {
-  const credential = await readL1SubmitterKeySource(keySource);
+  const credential = await readResponderKeySource(keySource);
   const lucid = lucidNetwork(network);
   if (credential.kind === "seed")
     return walletFromSeed(credential.value, {
@@ -177,18 +177,17 @@ export const ownWalletAddress = async (
     .to_bech32();
 };
 
-/** The committee's own wallets: the L1 submitter's and the availability submitter's. */
+/** Only the availability responder spends from a committee wallet. */
 export const ownWallets = async (
   config: LoadedCommitteeConfig,
-): Promise<Buffer[]> => {
-  const sources = [
-    config.l1SubmitterKeySource,
-    config.availabilitySubmitterKeySource,
-  ].filter((source): source is string => source !== undefined);
-  const addresses = await Promise.all(
-    sources.map((source) => ownWalletAddress(source, config.network)),
-  );
-  return [
-    ...new Set(addresses.map((a) => getAddressDetails(a).address.hex)),
-  ].map((hex) => Buffer.from(hex, "hex"));
-};
+): Promise<Buffer[]> =>
+  config.availabilitySubmitterKeySource === undefined
+    ? []
+    : [
+        addressBytes(
+          await ownWalletAddress(
+            config.availabilitySubmitterKeySource,
+            config.network,
+          ),
+        ),
+      ];

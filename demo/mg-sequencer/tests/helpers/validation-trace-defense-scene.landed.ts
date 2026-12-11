@@ -18,8 +18,7 @@ import type {
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import { Effect } from "effect";
 
-import { foreignRetainedDaInsert } from "../../src/da/foreign-retained-da.js";
-import { DaPayloadsDB } from "../../src/database/index.js";
+import { fetchedBlock, storeSealedBlock } from "../../src/da/retained-block.js";
 import { Frontier, insertRow } from "../../src/landed-blocks/store.js";
 import type { DefenseLedgers } from "../../src/validation-trace-defense/material.js";
 import { ledgerMap } from "./ledger-map.js";
@@ -55,14 +54,15 @@ export const operatorConfig = (seed: string) => ({
 /** Retains `block`'s payload as the node does. */
 export const retain = (block: Block) => {
   const { header, headerHash } = block.evidence;
-  return DaPayloadsDB.upsertAvailable(
-    foreignRetainedDaInsert(
+  return storeSealedBlock({
+    deploymentFingerprint: Buffer.alloc(28, 1),
+    ...fetchedBlock(
       headerHash,
       header,
       header.endTime,
       Buffer.from(block.payloadEnvelopeCbor),
     ),
-  );
+  });
 };
 
 /** The confirmed frontier at the failing block's parent. */

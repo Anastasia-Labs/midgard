@@ -24,7 +24,6 @@ import { inspect } from "node:util";
 
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
   type DeploymentManifest,
@@ -65,7 +64,6 @@ import { withdrawalStatusProgram } from "../src/commands/withdrawal-status.js";
 import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
 import { fullScanCounter as confirmedLedgerFullScanCounter } from "../src/database/confirmedLedger.js";
 import {
-  DaPayloadsDB,
   DepositsDB,
   ForcedTransactionsDB,
   MempoolDB,
@@ -260,20 +258,11 @@ export const publicRetainedDaBlock = () =>
     announce_multiaddrs: [
       `/dns4/public.example/tcp/4003/p2p/${DA_PUBLIC_RETAINED_PEER_ID}`,
     ],
-    protocols: [
-      "capabilities",
-      "payload-by-header",
-      "payload-chunk",
-      "metadata-by-header",
-      "proof-bundle-by-header",
-      "trace-step-by-index",
-      "event-to-step-by-event",
-    ],
+    protocols: ["manifest-by-header", "blob-by-id"],
     limits: {
       max_streams_per_peer: 4,
       max_inflight_requests: 32,
       max_inflight_requests_per_peer: 2,
-      max_inflight_proof_requests: 1,
       request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
   }) as const;
@@ -1378,7 +1367,6 @@ export {
   ContractDeploymentIdentity,
   createHash,
   DA_TRANSPORT_LIMITS,
-  DaPayloadsDB,
   Data,
   Database,
   decodeNodeUtxo,
@@ -1421,7 +1409,6 @@ export {
   syncEmulatorFollower,
   toUnit,
   TxUtils,
-  unwrapDaPayload,
   UserEventsUtils,
   utxosProgram,
   walletFromSeed,

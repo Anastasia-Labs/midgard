@@ -1,4 +1,3 @@
-import type { DaPayloadEmissionMode } from "@al-ft/midgard-core/da-payload-sizing";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 
 import {
@@ -15,7 +14,6 @@ import {
   verifyCommitteePayloadBinding,
 } from "../engine/committee-commitment.js";
 import {
-  maxPayloadInnerBytesForEnvelopeLimit,
   normalizeHeaderHash,
   normalizeOptionalAuthorityKeyHash,
   verifyCandidateEnvelope,
@@ -59,8 +57,6 @@ export type InMemoryDaBackendConfig = {
     readonly poolOutRef: DaOutRef;
     readonly packedSignatures?: Buffer;
   };
-  /** Set false only for tests that publish synthetic envelopes without DaPayloadV1 headers. */
-  readonly verifyEmbeddedHeader?: boolean;
 };
 
 type StoredEntry = {
@@ -71,7 +67,7 @@ type StoredEntry = {
 
 /**
  * In-memory DA backend driving the REAL pure verification pipeline (envelope
- * unwrap, embedded header binding, and Celestia/Committee commitment checks)
+ * decoding, and Celestia/Committee commitment checks)
  * with deterministic fault-injection helpers (`withhold`, `corrupt`, `restore`).
  */
 export class InMemoryDaBackend implements DaPublisher {
@@ -85,7 +81,6 @@ export class InMemoryDaBackend implements DaPublisher {
   private readonly celestiaNamespace: Buffer;
   private readonly responseGeometry: DaResponseGeometry;
   private readonly committeeOutRefs?: InMemoryDaBackendConfig["committeeOutRefs"];
-  private readonly verifyEmbeddedHeader: boolean;
 
   private readonly stored = new Map<string, StoredEntry>();
   private readonly withheld = new Set<string>();
@@ -113,7 +108,6 @@ export class InMemoryDaBackend implements DaPublisher {
     );
     this.responseGeometry = config.responseGeometry ?? DEFAULT_GEOMETRY;
     this.committeeOutRefs = config.committeeOutRefs;
-    this.verifyEmbeddedHeader = config.verifyEmbeddedHeader ?? true;
 
     if (this.scheme === "committee-v1") {
       this.availabilityChallenge = {
@@ -159,14 +153,6 @@ export class InMemoryDaBackend implements DaPublisher {
     this.corrupted.delete(key);
   }
 
-  maxPayloadInnerBytes(mode: DaPayloadEmissionMode = "zstd"): number {
-    return maxPayloadInnerBytesForEnvelopeLimit(
-      this.maxEnvelopeBytes,
-      mode,
-      this.scheme === "committee-v1",
-    );
-  }
-
   async publish(
     input: DaPublishInput,
     opts?: DaPublishOptions,
@@ -178,7 +164,6 @@ export class InMemoryDaBackend implements DaPublisher {
       headerHash: input.headerHash,
       payloadEnvelopeCbor: input.payloadEnvelopeCbor,
       maxEnvelopeBytes: this.maxEnvelopeBytes,
-      verifyEmbeddedHeader: this.verifyEmbeddedHeader,
     });
     const headerHash = verified.headerHash;
 
@@ -370,13 +355,11 @@ export class InMemoryDaBackend implements DaPublisher {
       headerHash,
       payloadEnvelopeCbor: candidateBytes,
       maxEnvelopeBytes: this.maxEnvelopeBytes,
-      verifyEmbeddedHeader: this.verifyEmbeddedHeader,
     });
 
     return {
       headerHash,
       payloadEnvelopeCbor: Buffer.from(verified.payloadEnvelopeCbor),
-      payloadInnerCbor: verified.payloadInnerCbor,
       daCommitment: Buffer.from(ref.daCommitment),
       source: "in-memory",
     };

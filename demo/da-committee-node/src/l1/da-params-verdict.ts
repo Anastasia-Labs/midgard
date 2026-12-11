@@ -4,9 +4,24 @@ import type {
   OutRef,
 } from "@al-ft/midgard-l1-follower";
 
-import { daParamsMismatch } from "../committee-service.l1-tick.js";
 import type { CommitteeConfig } from "../config.committee-config.js";
-import type { DaAttestationChainReader } from "./da-attestation-reader.js";
+import type {
+  DaAttestationChainReader,
+  OnChainDaParams,
+} from "./da-attestation-reader.js";
+
+/** Why the on-chain DA params do not back this member's config, if they do not. */
+export const daParamsMismatch = (
+  onChain: OnChainDaParams,
+  configured: CommitteeConfig["daParams"],
+): string | undefined =>
+  onChain.committeeHex !== configured.committeeHex
+    ? "on-chain DA committee does not match committee node config"
+    : onChain.committeeSignersHash !== configured.committeeSignersHash
+      ? "on-chain DA committee_signers_hash does not match committee node config"
+      : onChain.threshold !== configured.threshold
+        ? "on-chain DA threshold does not match committee node config"
+        : undefined;
 
 /**
  * Whether the L1 DA parameters back this member's committee config: they

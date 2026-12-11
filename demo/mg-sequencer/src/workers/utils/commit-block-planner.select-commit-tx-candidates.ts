@@ -1,7 +1,3 @@
-import { canonicalCborArgumentSize } from "@al-ft/midgard-core/da-payload-sizing";
-import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDK from "@al-ft/midgard-sdk/da";
-
 import {
   Columns as TxColumns,
   EntryWithTimeStamp,
@@ -16,6 +12,7 @@ import {
   type PlannedCommitBatchSelection,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 import { DeclaredExUnitsTally } from "./commit-block-planner.declared-ex-units.js";
+import { daTransactionEntryBytes } from "./commit-da-entries.js";
 
 export const selectCommitTxCandidates = ({
   mempoolTxs,
@@ -61,103 +58,12 @@ export const buildCommitTxCandidateSelection = (
   sourceTable: candidateTxs.length > 0 ? sourceTable : "none",
 });
 
-/** Exact canonical Plutus-Data CBOR bytes of a `length`-byte byte string. */
-const plutusBytesEncodedSize = (length: number): number => {
-  const chunk = 64;
-  if (length <= chunk) return canonicalCborArgumentSize(length) + length;
-  const remainder = length % chunk;
-  return (
-    2 +
-    Math.floor(length / chunk) * (canonicalCborArgumentSize(chunk) + chunk) +
-    (remainder === 0 ? 0 : canonicalCborArgumentSize(remainder) + remainder)
-  );
-};
-
-const UINT64_MAX = 2n ** 64n - 1n;
-// Wider than any V1 root, hash or key, so a header built from these values
-// encodes at least as long as any header the node can produce.
-const WIDEST_HASH = "ff".repeat(64);
-
-/** The longest-encoding header, for sizing a block before its header exists. */
-export const DA_PAYLOAD_UPPER_BOUND_HEADER: SDKCore.Header = {
-  prevUtxosRoot: WIDEST_HASH,
-  utxosRoot: WIDEST_HASH,
-  withdrawalsRoot: WIDEST_HASH,
-  forcedTransactionsRoot: WIDEST_HASH,
-  transactionsRoot: WIDEST_HASH,
-  depositsRoot: WIDEST_HASH,
-  transitionTraceRoot: WIDEST_HASH,
-  eventToStepRoot: WIDEST_HASH,
-  validationTracesRoot: WIDEST_HASH,
-  withdrawalCount: UINT64_MAX,
-  forcedTransactionCount: UINT64_MAX,
-  l2TransactionCount: UINT64_MAX,
-  depositCount: UINT64_MAX,
-  totalEventCount: UINT64_MAX,
-  transitionStepCount: UINT64_MAX,
-  validationTraceCount: UINT64_MAX,
-  startTime: UINT64_MAX,
-  endTime: UINT64_MAX,
-  blockSlot: UINT64_MAX,
-  expectedNetworkId: UINT64_MAX,
-  minFeeA: UINT64_MAX,
-  minFeeB: UINT64_MAX,
-  totalFees: UINT64_MAX,
-  prevHeaderHash: WIDEST_HASH,
-  operatorVkey: WIDEST_HASH,
-  protocolVersion: UINT64_MAX,
-};
-
-export const DA_PAYLOAD_UPPER_BOUND_HEADER_HASH = WIDEST_HASH;
-
-/**
- * Upper bound on the inner DaPayloadV1 bytes of a block with no events: the
- * least any block carries. The payload carries no UTxO set, so this does not
- * depend on the ledger.
- */
-export const EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES =
-  SDK.daPayloadEncodedSize({
-    version: SDK.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      deposits: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: UINT64_MAX,
-        forcedTransactionCount: UINT64_MAX,
-        l2TransactionCount: UINT64_MAX,
-        depositCount: UINT64_MAX,
-        totalEventCount: UINT64_MAX,
-        transitionStepCount: UINT64_MAX,
-        validationTraceCount: UINT64_MAX,
-      },
-    },
-  });
-
-/**
- * The DA bytes one transaction is planned to add: its source entry and its
- * preimage entry (the block carries the transaction twice) and a fixed
- * per-event overhead. Program material is not known before the block is
- * built; the post-build measurement steps the selection down when it does
- * not fit.
- */
+/** One full transaction plus the estimated transition and event-to-step entries. */
 export const estimatedTxDaPayloadBytes = (
   txBytes: number,
   limits: CommitBatchBudgetLimits,
-): number => {
-  const copyBytes =
-    2 + plutusBytesEncodedSize(32) + plutusBytesEncodedSize(txBytes);
-  return 2 * copyBytes + limits.estimatedDaOverheadBytesPerTx;
-};
+): number =>
+  daTransactionEntryBytes(txBytes) + limits.estimatedDaOverheadBytesPerTx;
 
 const firstExceededBudget = (
   plan: CommitBatchPlan,
@@ -192,11 +98,10 @@ export const planCommitBatchBudgets = ({
   readonly candidateSelection: CommitTxCandidateSelection;
   readonly limits?: CommitBatchBudgetLimits;
 }): PlannedCommitBatchSelection => {
-  const baseDaPayloadBytes = EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES;
   const selected: EntryWithTimeStamp[] = [];
   let stopReason: CommitBatchStopReason = "mempool_exhausted";
   let selectedTxBytes = 0;
-  let estimatedDaPayloadBytes = baseDaPayloadBytes;
+  let estimatedDaPayloadBytes = 0;
   const exUnits = new DeclaredExUnitsTally(limits.blockExUnitsBudget);
 
   for (const candidate of candidateSelection.candidateTxs) {

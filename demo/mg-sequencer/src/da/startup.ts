@@ -11,21 +11,10 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import {
-  DA_CAPABILITY_QUORUM_PENDING,
-  DA_PROVIDER_ASSERTIONS_UNAVAILABLE,
-} from "../services/startup-waiting.js";
 import { resolveSequencerDaPublisher } from "./da-backend.js";
 import { fetchDaParamsUtxo } from "./da-params.js";
-import type {
-  DaEnvelopeCapabilityMode,
-  DaEnvelopeCapabilityPeerResult,
-  DaProducerPublicationManifest,
-} from "./libp2p-producer.parse-committee-peers.js";
+import { daBlobStoreRoot } from "./hardening-config.js";
 import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
-import { probeDaEnvelopeCapabilities } from "./libp2p-producer.probe-da-envelope-capabilities.js";
-import { createDaLibp2pProducerProbeTransport } from "./libp2p-producer.run-da-libp2p-preflight.js";
-
 export const assertDaThresholdCompatible = (
   transportThreshold: number,
   onChainThreshold: bigint,
@@ -81,31 +70,34 @@ const assertDaRetentionCompatible = (
 export type DaHardeningStartupPreflight =
   | {
       readonly scheme: "committee-v1";
-      readonly envelopeMode: "identity" | "zstd";
       readonly manifest: Awaited<
         ReturnType<typeof loadDaProducerPublicationManifestFromEnv>
       >;
     }
   | {
       readonly scheme: "celestia-v1";
-      readonly envelopeMode: "identity" | "zstd";
     };
 
 /** Performs every local fail-closed check before startup may touch L1. */
 export const prepareDaHardeningStartup = Effect.gen(function* () {
   const config = yield* NodeConfig;
-  const envelopeMode = config.MIDGARD_DA_PAYLOAD_ENVELOPE;
-  if (envelopeMode === "zstd") {
-    yield* Effect.tryPromise({
-      try: runDaZstdStartupSelfTest,
-      catch: (cause) =>
-        new DatabaseInitializationError({
-          message:
-            "DA zstd startup capability assertion failed; Node.js >=22.15.0 is required",
-          cause,
-        }),
-    });
-  }
+  yield* Effect.try({
+    try: () => daBlobStoreRoot(config),
+    catch: (cause) =>
+      new DatabaseInitializationError({
+        message: "DA blob storage is not configured",
+        cause,
+      }),
+  });
+  yield* Effect.tryPromise({
+    try: runDaZstdStartupSelfTest,
+    catch: (cause) =>
+      new DatabaseInitializationError({
+        message:
+          "DA zstd startup capability assertion failed; Node.js >=22.15.0 is required",
+        cause,
+      }),
+  });
   const contractIdentity = yield* ContractDeploymentIdentity;
   if (contractIdentity.manifest?.da.scheme === "celestia-v1") {
     yield* Effect.try({
@@ -121,7 +113,6 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
     });
     return {
       scheme: "celestia-v1",
-      envelopeMode,
     } satisfies DaHardeningStartupPreflight;
   }
   const manifest = yield* Effect.tryPromise({
@@ -147,7 +138,6 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
   });
   return {
     scheme: "committee-v1",
-    envelopeMode,
     manifest,
   } satisfies DaHardeningStartupPreflight;
 });
@@ -190,7 +180,7 @@ export const assertDaHardeningProviderStartup = (
       }
       return;
     }
-    const { envelopeMode, manifest } = preflight;
+    const { manifest } = preflight;
     const committeeContracts = yield* Effect.try({
       try: () => requireCommitteeMidgardValidators(contracts),
       catch: (cause) =>
@@ -219,142 +209,6 @@ export const assertDaHardeningProviderStartup = (
         ),
       catch: (cause) => cause as DatabaseInitializationError,
     });
-    yield* assertDaEnvelopeCapabilityQuorumOnStartup(manifest, envelopeMode);
-  });
-
-/**
- * Too few committee peers answered capably yet, but enough have not answered
- * at all that the quorum can still form: peers starting, restarting or not
- * yet dialable. The startup provider retry waits and probes again.
- */
-export class DaCapabilityQuorumPendingError extends Error {
-  readonly retryable = true;
-  override readonly name = "DaCapabilityQuorumPendingError";
-}
-
-/**
- * The reason the startup DA provider assertions wait under after `error`:
- * `da_capability_quorum_pending` while the quorum is still forming,
- * `da_provider_assertions_unavailable` for any other retryable failure.
- */
-export const daProviderAssertionsWaitReason = (error: unknown): string => {
-  let link: unknown = error;
-  // A bounded walk down the cause chain.
-  for (
-    let depth = 0;
-    depth < 16 && typeof link === "object" && link !== null;
-    depth += 1
-  ) {
-    if (link instanceof DaCapabilityQuorumPendingError)
-      return DA_CAPABILITY_QUORUM_PENDING;
-    link = (link as { cause?: unknown }).cause;
-  }
-  return DA_PROVIDER_ASSERTIONS_UNAVAILABLE;
-};
-
-/**
- * Enough committee signers answered and rejected this node's DA envelope
- * capabilities that no quorum can form: a configuration disagreement no
- * waiting clears.
- */
-export class DaCapabilityMismatchError extends Error {
-  readonly retryable = false;
-  override readonly name = "DaCapabilityMismatchError";
-}
-
-/**
- * Judges one capability probe round. A signer counts against the quorum only
- * when every one of its peers answered and rejected; an unreachable or
- * undecodable peer may still answer capably later.
- */
-export const classifyDaEnvelopeCapabilityQuorum = (
-  manifest: Pick<DaProducerPublicationManifest, "threshold">,
-  mode: DaEnvelopeCapabilityMode,
-  results: readonly DaEnvelopeCapabilityPeerResult[],
-): DaCapabilityQuorumPendingError | DaCapabilityMismatchError | undefined => {
-  const signers = new Set(results.map((result) => result.signerIndex));
-  const capable = new Set(
-    results.filter((result) => result.capable).map((r) => r.signerIndex),
-  );
-  if (capable.size >= manifest.threshold) {
-    return undefined;
-  }
-  const rejected = results.filter(
-    (result) => !result.capable && result.capabilities !== undefined,
-  );
-  const unanswered = results.filter(
-    (result) => !result.capable && result.capabilities === undefined,
-  );
-  const rejectingSigners = [...signers].filter((signer) =>
-    results
-      .filter((result) => result.signerIndex === signer)
-      .every((result) => !result.capable && result.capabilities !== undefined),
-  );
-  const describe = (peers: readonly DaEnvelopeCapabilityPeerResult[]) =>
-    peers
-      .map(
-        (result) =>
-          `${result.peerId}[${result.signerIndex.toString()}]=${result.error ?? "incapable"}`,
-      )
-      .join(",");
-  const counts = `capable_signers=${capable.size.toString()},threshold=${manifest.threshold.toString()},rejecting_signers=${rejectingSigners.length.toString()},unanswered_peers=${unanswered.length.toString()}`;
-  if (signers.size - rejectingSigners.length < manifest.threshold) {
-    // Only the rejections are named: an unreachable peer's transport error
-    // text must not make this refusal look transient.
-    return new DaCapabilityMismatchError(
-      `DA ${mode} envelope capabilities rejected by the committee: ${counts},rejections=${describe(rejected)}`,
-    );
-  }
-  return new DaCapabilityQuorumPendingError(
-    `DA ${mode} envelope capability quorum not yet reached: ${counts},peers=${describe([...rejected, ...unanswered])}`,
-  );
-};
-
-const probeOverDialOnlyTransport = async (
-  manifest: DaProducerPublicationManifest,
-  mode: DaEnvelopeCapabilityMode,
-): Promise<readonly DaEnvelopeCapabilityPeerResult[]> => {
-  const transport = await createDaLibp2pProducerProbeTransport(manifest, {
-    mode: "dial-only",
-  });
-  try {
-    return await probeDaEnvelopeCapabilities({ manifest, mode, transport });
-  } finally {
-    await transport.close?.();
-  }
-};
-
-/**
- * One startup capability-quorum round: a quorum still forming fails with a
- * retryable cause the startup provider retry waits out; a committee that
- * answered and rejected fails terminally.
- */
-export const assertDaEnvelopeCapabilityQuorumOnStartup = (
-  manifest: DaProducerPublicationManifest,
-  mode: DaEnvelopeCapabilityMode,
-  probe: (
-    manifest: DaProducerPublicationManifest,
-    mode: DaEnvelopeCapabilityMode,
-  ) => Promise<
-    readonly DaEnvelopeCapabilityPeerResult[]
-  > = probeOverDialOnlyTransport,
-): Effect.Effect<void, DatabaseInitializationError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const verdict = classifyDaEnvelopeCapabilityQuorum(
-        manifest,
-        mode,
-        await probe(manifest, mode),
-      );
-      if (verdict !== undefined) {
-        throw verdict;
-      }
-    },
-    catch: (cause) =>
-      new DatabaseInitializationError({
-        message: `DA ${mode} envelope capability quorum failed at startup`,
-        cause,
-      }),
   });
 
 /**

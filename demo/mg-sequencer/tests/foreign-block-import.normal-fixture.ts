@@ -7,7 +7,6 @@ import {
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { encodeMidgardCekCardanoFlatProgram } from "@al-ft/midgard-validation/cek-program";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import {
@@ -28,11 +27,7 @@ import {
   UPLCProgram,
   UPLCVar,
 } from "@al-ft/midgard-validation/uplc";
-import {
-  placeholderValidationTraceDescriptorV1,
-  replayValidationVerdictEvent,
-  validationTransactionCommitmentV1,
-} from "@al-ft/midgard-validation/validation-machine";
+import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -153,22 +148,8 @@ export const normalFixture = async (
       })),
     )
   ).toString("hex");
-  const descriptor = SDKDa.validationTraceDescriptorDataFromCore(
-    placeholderValidationTraceDescriptorV1(
-      {
-        eventKeyCbor: Buffer.from(eventCbor, "hex"),
-        transactionCommitment: validationTransactionCommitmentV1({
-          canonicalTransactionCbor: tx.txCbor,
-          sourceKind: "normal",
-        }),
-      },
-      "accepted",
-      null,
-    ),
-  );
   const counts = {
     ...countsFromLengths({ transactions: 1 }),
-    validationTraceCount: 1n,
   };
   const roots = Object.fromEntries(
     [
@@ -215,9 +196,6 @@ export const normalFixture = async (
           phase: "L2Transaction",
         }).toString("hex"),
       ],
-    ],
-    validationTraces: [
-      [eventCbor, Data.to(descriptor, SDK.ValidationTraceDescriptor)],
     ],
   });
   return {

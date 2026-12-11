@@ -29,7 +29,7 @@ describe("retained-payload server start retries", () => {
     });
     const fiber = Effect.runFork(
       retainedPayloadServerThread(
-        { retrieveByHeaderHash: retrieve },
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
         {
           start,
           retryInitialMs: 10,
@@ -68,7 +68,7 @@ describe("retained-payload server start retries", () => {
     });
     await Effect.runPromise(
       retainedPayloadServerThread(
-        { retrieveByHeaderHash: retrieve },
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
         {
           start,
           retryInitialMs: 5,

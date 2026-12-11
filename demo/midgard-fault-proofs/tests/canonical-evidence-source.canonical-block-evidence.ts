@@ -1,12 +1,12 @@
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import {
   computeDaSha256Hash,
   DaRequestResponseProtocol,
-  encodeDaEventToStepByEventResponseCbor,
-  encodeDaPayloadByHeaderResponseCbor,
-  encodeDaProofBundleByHeaderResponseCbor,
-  encodeDaTraceStepByIndexResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
+import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,8 +15,8 @@ import {
   fetchCanonicalBlockEvidence,
 } from "../src/evidence/canonical-block-evidence.js";
 import type { RetainedDaLibp2pTransport } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
 import {
   DA_PROVENANCE,
   doubleSpendBlock,
@@ -29,7 +29,6 @@ import {
   authenticatedHeaderObservation,
   h28,
   h32,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 describe("canonical block evidence", () => {
@@ -71,58 +70,29 @@ describe("canonical block evidence", () => {
     expect(evidence.transactions).toHaveLength(3);
   });
 
-  it("admits payload and every retained proof surface at the public-DA boundary", async () => {
+  it("admits a manifest and verified blobs at the public-DA boundary", async () => {
     const fixture = await doubleSpendBlock();
-    const proofBundleBytes = Buffer.from("proof bundle");
-    const transitionStepBytes = Buffer.from("transition step");
-    const membershipProofBytes = Buffer.from("membership proof");
-    const eventKey = Buffer.from("aabb", "hex");
-    const eventEntry = Buffer.from("event entry");
+    const blobs = splitDaBlockBytes(fixture.payloadEnvelopeCbor);
     const transport: RetainedDaLibp2pTransport = {
-      request: async ({ protocol }) => {
-        // This fixture implements only the proof surfaces exercised here.
-        // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
-        switch (protocol) {
-          case DaRequestResponseProtocol.payloadByHeader:
-            return encodeDaPayloadByHeaderResponseCbor({
-              status: "found_inline",
-              headerHash: Buffer.from(fixture.headerHash, "hex"),
-              payloadHash: computeDaSha256Hash(fixture.payloadEnvelopeCbor),
-              payloadBytes: fixture.payloadEnvelopeCbor,
-              chunkManifest: null,
-              reasonCode: null,
-            });
-          case DaRequestResponseProtocol.proofBundleByHeader:
-            return encodeDaProofBundleByHeaderResponseCbor({
-              status: "found_inline",
-              headerHash: Buffer.from(fixture.headerHash, "hex"),
-              proofBundleHash: computeDaSha256Hash(proofBundleBytes),
-              proofBundleBytes,
-              chunkManifest: null,
-              reasonCode: null,
-            });
-          case DaRequestResponseProtocol.traceStepByIndex:
-            return encodeDaTraceStepByIndexResponseCbor({
-              status: "found",
-              headerHash: Buffer.from(fixture.headerHash, "hex"),
-              stepIndex: 0,
-              transitionStepBytes,
-              membershipProofBytes,
-            });
-          case DaRequestResponseProtocol.eventToStepByEvent:
-            return encodeDaEventToStepByEventResponseCbor({
-              status: "found",
-              headerHash: Buffer.from(fixture.headerHash, "hex"),
-              eventKey,
-              eventToStepEntryBytes: eventEntry,
-              membershipOrNonmembershipProofBytes: membershipProofBytes,
-            });
-          default:
-            throw new Error(`unsupported test protocol ${protocol}`);
+      request: async ({ protocol, payload }) => {
+        if (protocol === DaRequestResponseProtocol.manifestByHeader) {
+          expect(payload.toString("hex")).toBe(fixture.headerHash);
+          return encodeDaBlockManifest({
+            deploymentFingerprint: Buffer.from(h28(0x99), "hex"),
+            header: encodeHeaderCbor(fixture.header),
+            blobs: blobs.map((blob) => ({
+              blobId: daBlobId(blob),
+              byteLength: blob.byteLength,
+            })),
+          });
         }
+        return (
+          blobs.find((blob) => daBlobId(blob).equals(payload)) ??
+          Buffer.alloc(0)
+        );
       },
     };
-    const source = new DaLibp2pRetainedDaSource({
+    const source = new DaBlobRetainedDaSource({
       sourceId: "public-da",
       deploymentFingerprint: h28(0x99),
       peers: [{ peerId: "peer-a" }],
@@ -133,30 +103,15 @@ describe("canonical block evidence", () => {
       sources: [source],
       retries: 0,
     });
-    const proofBundle = await source.fetchProofBundleByHeaderHash(
-      fixture.headerHash,
-    );
-    const traceStep = await source.fetchTraceStepByIndex({
-      headerHash: fixture.headerHash,
-      stepIndex: 0,
+    expect(payload.payloadEnvelopeCbor).toEqual(fixture.payloadEnvelopeCbor);
+    expect(payload.provenance).toMatchObject({
+      trustClass: "public_or_permissionless_da",
+      sourceId: "public-da/peer-a",
+      grade: "security",
     });
-    const eventToStep = await source.fetchEventToStepByEvent({
-      headerHash: fixture.headerHash,
-      eventKey,
-    });
-    if (!proofBundle.ok || !traceStep.ok || !eventToStep.ok) {
-      throw new Error("expected every retained proof surface");
-    }
-    for (const retained of [payload, proofBundle, traceStep, eventToStep]) {
-      expect(retained.provenance).toMatchObject({
-        trustClass: "public_or_permissionless_da",
-        sourceId: "public-da/peer-a",
-        grade: "security",
-      });
-      expect(() =>
-        SDK.assertSecurityGradeEvidence(retained.provenance),
-      ).not.toThrow();
-    }
+    expect(() =>
+      SDK.assertSecurityGradeEvidence(payload.provenance),
+    ).not.toThrow();
   });
 
   it("rejects DA bytes served for a different block", async () => {
@@ -173,15 +128,10 @@ describe("canonical block evidence", () => {
 
   it("rejects a mutated payload whose roots no longer match the committed header", async () => {
     const fixture = await doubleSpendBlock();
-    const mutated = await reencodeFixturePayload({
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        // Drop one committed transaction: roots and counts must both fail.
-        transactions: fixture.payload.block_body.transactions.slice(1),
-        transaction_preimages:
-          fixture.payload.block_body.transaction_preimages.slice(1),
-      },
+    // Drop one committed transaction: roots and counts must both fail.
+    const mutated = await daBlockEnvelope({
+      ...fixture.block,
+      transactions: fixture.block.transactions?.slice(1),
     });
     await expect(
       canonicalBlockEvidenceFromVerifiedPayload({

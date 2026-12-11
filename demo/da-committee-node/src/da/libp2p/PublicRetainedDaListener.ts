@@ -1,25 +1,32 @@
+import { daBlobProtocolId } from "@al-ft/midgard-core/da-blob";
 import { withDaRequestDeadline } from "@al-ft/midgard-core/da-request-deadline";
 import {
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
   DA_TRANSPORT_LIMITS,
-  daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
+import {
+  type DaProtocolHost,
+  serveDaBlobById,
+  serveDaManifestByHeader,
+} from "@al-ft/midgard-da/blob-net";
+import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
+import type { Connection, Stream } from "@libp2p/interface";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { ping } from "@libp2p/ping";
 import { tcp } from "@libp2p/tcp";
 import { createLibp2p, type Libp2pOptions } from "libp2p";
 
 import type { PublicRetainedDaConfig } from "../../config.committee-config.js";
-import type { CommitteeStore } from "../../store.committee-store.js";
-import type { DaLibp2pStream, DaLibp2pStreamHandler } from "./DaLibp2pNode.js";
-import { createDaLibp2pPublicRetainedDaPayloadRequestHandlers } from "./payload-source.create-da-libp2p-payload-request-handlers.js";
-import { createDaLibp2pProofRequestHandlers } from "./proof-protocols.js";
-
+import {
+  AsyncPermitPool,
+  PublicRetainedDaOverloadError,
+} from "../../public-retained-da-permits.js";
+import type { PublicRetainedDaStore as ReadOnlyStore } from "../../store/public-retained-da.js";
 type PublicRetainedDaStore = Pick<
-  CommitteeStore,
-  "getDaPayload" | "getStateQueueHeader"
+  ReadOnlyStore,
+  "getBlockManifest" | "isHeldBlob"
 >;
 type PublicRetainedDaPrivateKey = NonNullable<Libp2pOptions["privateKey"]>;
 
@@ -48,15 +55,9 @@ export type PublicRetainedDaListenerOptions = {
   readonly deploymentFingerprint: string;
   readonly config: PublicRetainedDaConfig;
   readonly store: PublicRetainedDaStore;
+  /** The committee member's blob files, which the listener only reads. */
+  readonly blobs: Pick<DaBlobStore, "read">;
   readonly privateKey: PublicRetainedDaPrivateKey;
-  readonly dataLimits: Pick<
-    PublicRetainedDaConfig["limits"],
-    "maxStreamsPerPeer" | "requestTimeoutMs"
-  > & {
-    readonly maxPayloadBytes: number;
-    readonly maxInlineResponseBytes: number;
-    readonly maxChunkBytes: number;
-  };
   readonly libp2pFactory?: PublicRetainedDaLibp2pFactory;
   /**
    * How long a request at a full permit pool waits for a permit before it is
@@ -82,14 +83,16 @@ export type PublicRetainedDaListenerStatus = {
 /**
  * A separate, inbound-only Noise-authenticated process profile for retained
  * public data. It does not reuse the committee node's connection gater,
- * identity, gossip, mutation, signing, or attestation handlers.
+ * identity, gossip, mutation, signing, or attestation handlers. It serves `manifest-by-header` and `blob-by-id`
+ * for the blocks the member holds.
  */
 export class PublicRetainedDaListener {
   readonly protocols: readonly string[];
 
-  private readonly handlers: ReadonlyMap<string, DaLibp2pStreamHandler>;
+  private readonly deploymentFingerprint: string;
+  private readonly store: PublicRetainedDaStore;
+  private readonly blobs: Pick<DaBlobStore, "read">;
   private readonly globalPermits: AsyncPermitPool;
-  private readonly proofPermits: AsyncPermitPool;
   private readonly peerPermits = new Map<string, AsyncPermitPool>();
   private readonly config: PublicRetainedDaConfig;
   private readonly libp2pFactory: PublicRetainedDaLibp2pFactory;
@@ -111,41 +114,14 @@ export class PublicRetainedDaListener {
       );
     }
     this.config = options.config;
-    const limits = {
-      maxPayloadBytes: options.dataLimits.maxPayloadBytes,
-      maxInlineResponseBytes: options.dataLimits.maxInlineResponseBytes,
-      maxChunkBytes: options.dataLimits.maxChunkBytes,
-      maxStreamsPerPeer: options.config.limits.maxStreamsPerPeer,
-      requestTimeoutMs: options.config.limits.requestTimeoutMs,
-    };
-    const payloadHandlers =
-      createDaLibp2pPublicRetainedDaPayloadRequestHandlers({
-        deploymentFingerprint: options.deploymentFingerprint,
-        store: options.store,
-        limits,
-      });
-    const proofHandlers = createDaLibp2pProofRequestHandlers({
-      deploymentFingerprint: options.deploymentFingerprint,
-      store: options.store,
-      limits,
-      accessPolicy: { kind: "any_noise_authenticated_peer" },
-    });
-    const expectedProtocols = DA_PUBLIC_RETAINED_DA_PROTOCOLS.map((protocol) =>
-      daRequestResponseProtocolId(options.deploymentFingerprint, protocol),
+    this.deploymentFingerprint = options.deploymentFingerprint;
+    this.store = options.store;
+    this.blobs = options.blobs;
+    this.protocols = Object.freeze(
+      DA_PUBLIC_RETAINED_DA_PROTOCOLS.map((protocol) =>
+        daBlobProtocolId(options.deploymentFingerprint, protocol),
+      ),
     );
-    this.handlers = new Map(
-      expectedProtocols.map((protocolId) => {
-        const handler =
-          payloadHandlers.get(protocolId) ?? proofHandlers.get(protocolId);
-        if (handler === undefined) {
-          throw new Error(
-            `public retained DA handler is missing ${protocolId}`,
-          );
-        }
-        return [protocolId, handler] as const;
-      }),
-    );
-    this.protocols = Object.freeze([...this.handlers.keys()]);
     this.admissionWaitMs =
       options.admissionWaitMs ??
       Math.min(
@@ -155,10 +131,6 @@ export class PublicRetainedDaListener {
     this.nowMs = options.nowMs ?? Date.now;
     this.globalPermits = new AsyncPermitPool(
       options.config.limits.maxInflightRequests,
-      this.admissionWaitMs,
-    );
-    this.proofPermits = new AsyncPermitPool(
-      options.config.limits.maxInflightProofRequests,
       this.admissionWaitMs,
     );
     this.libp2pFactory =
@@ -236,58 +208,86 @@ export class PublicRetainedDaListener {
       },
     });
     this.node = node;
-    for (const [protocolId, handler] of this.handlers) {
-      await node.handle(
-        protocolId,
-        async (stream, connection) => {
-          const remotePeerId = (
-            connection as {
-              readonly remotePeer?: { toString(): string };
-            }
-          ).remotePeer?.toString();
-          if (remotePeerId === undefined || remotePeerId.length === 0) {
-            (stream as DaLibp2pStream).abort?.(
-              new Error(
-                "public retained DA requires a Noise-authenticated peer",
-              ),
-            );
-            return;
-          }
-          const typedStream = stream as DaLibp2pStream;
-          try {
-            await this.runBounded(
-              protocolId,
-              remotePeerId,
-              typedStream,
-              connection,
-              handler,
-            );
-            this.lastServedOkAtMs = this.nowMs();
-          } catch (cause) {
-            if (!(cause instanceof PublicRetainedDaOverloadError)) {
-              this.lastServedErrorAtMs = this.nowMs();
-              this.lastServedError =
-                cause instanceof Error ? cause.message : String(cause);
-            }
-            if (cause instanceof PublicRetainedDaOverloadError) {
-              // A rejected admission must tear down the public stream rather
-              // than leaving an unconsumed peer-side writer alive. Deadlines
-              // already abort their stream through withDaRequestDeadline.
-              typedStream.abort?.(cause);
-              await typedStream.close?.();
-            }
-            throw cause;
-          }
-        },
-        {
-          maxInboundStreams: this.config.limits.maxStreamsPerPeer,
-          maxOutboundStreams: 0,
-          runOnLimitedConnection: false,
-        },
-      );
-    }
+    const host: DaProtocolHost = {
+      handle: async (protocols, handler) => {
+        for (const protocolId of [protocols].flat()) {
+          await this.handleBounded(node, protocolId, (stream, connection) =>
+            handler(stream as Stream, connection as Connection),
+          );
+        }
+      },
+      unhandle: async (protocols) => {
+        for (const protocolId of [protocols].flat()) {
+          await node.unhandle(protocolId);
+        }
+      },
+    };
+    await serveDaManifestByHeader(host, this.deploymentFingerprint, (header) =>
+      this.store.getBlockManifest(header),
+    );
+    // Only a blob a held block lists is served: `pending/` also holds blobs
+    // no block has claimed. A file missing or no longer matching its id is
+    // not served either; the member fetches it again.
+    await serveDaBlobById(host, this.deploymentFingerprint, async (blobId) =>
+      (await this.store.isHeldBlob(blobId))
+        ? this.blobs.read(blobId)
+        : undefined,
+    );
     await node.start();
     this.started = true;
+  }
+
+  /**
+   * Serves `protocolId` with `serve`, for a Noise-authenticated peer only,
+   * under the request deadline and the global and per-peer permits, with the listener's stream limits.
+   */
+  private async handleBounded(
+    node: PublicRetainedDaRuntimeNode,
+    protocolId: string,
+    serve: (stream: unknown, connection: unknown) => Promise<void> | void,
+  ): Promise<void> {
+    await node.handle(
+      protocolId,
+      async (stream, connection) => {
+        const remotePeerId = (
+          connection as {
+            readonly remotePeer?: { toString(): string };
+          }
+        ).remotePeer?.toString();
+        const typedStream = stream as Stream;
+        if (remotePeerId === undefined || remotePeerId.length === 0) {
+          typedStream.abort?.(
+            new Error("public retained DA requires a Noise-authenticated peer"),
+          );
+          return;
+        }
+        try {
+          await this.runBounded(remotePeerId, typedStream, () =>
+            serve(stream, connection),
+          );
+          this.lastServedOkAtMs = this.nowMs();
+        } catch (cause) {
+          if (!(cause instanceof PublicRetainedDaOverloadError)) {
+            this.lastServedErrorAtMs = this.nowMs();
+            this.lastServedError =
+              cause instanceof Error ? cause.message : String(cause);
+          }
+          if (cause instanceof PublicRetainedDaOverloadError) {
+            // A rejected admission must tear down the public stream rather
+            // than leaving an unconsumed peer-side writer alive. Deadlines
+            // already abort their stream through withDaRequestDeadline.
+            typedStream.abort?.(cause);
+            await typedStream.close?.();
+          }
+          throw cause;
+        }
+      },
+      {
+        maxInboundStreams: this.config.limits.maxStreamsPerPeer,
+        maxOutboundStreams: 0,
+        runOnLimitedConnection: false,
+      },
+    );
   }
 
   async stop(): Promise<void> {
@@ -319,24 +319,15 @@ export class PublicRetainedDaListener {
   }
 
   private async runBounded(
-    protocolId: string,
     remotePeerId: string,
-    stream: DaLibp2pStream,
-    connection: unknown,
-    handler: DaLibp2pStreamHandler,
+    stream: Stream,
+    serve: () => Promise<void> | void,
   ): Promise<void> {
     const execute = async (): Promise<void> =>
       withDaRequestDeadline({
         timeoutMs: this.config.limits.requestTimeoutMs,
         open: async () => stream,
-        run: async (openedStream) =>
-          handler({
-            protocolId,
-            protocolName: protocolId,
-            stream: openedStream,
-            connection: connection as never,
-            remotePeerId,
-          }),
+        run: async () => serve(),
         abort: (openedStream, error) => openedStream.abort?.(error),
       });
     await this.globalPermits.run(async () => {
@@ -353,11 +344,7 @@ export class PublicRetainedDaListener {
         );
       this.peerPermits.set(remotePeerId, peerPermits);
       try {
-        await peerPermits.run(async () =>
-          isProofProtocol(protocolId)
-            ? this.proofPermits.run(execute)
-            : execute(),
-        );
+        await peerPermits.run(execute);
       } finally {
         if (
           peerPermits.isIdle &&
@@ -370,85 +357,7 @@ export class PublicRetainedDaListener {
   }
 }
 
-const isProofProtocol = (protocolId: string): boolean =>
-  protocolId.endsWith("/proof-bundle-by-header/1") ||
-  protocolId.endsWith("/trace-step-by-index/1") ||
-  protocolId.endsWith("/event-to-step-by-event/1");
-
-/**
- * A fixed number of permits. A request at a full pool waits a bounded time
- * for one (a burst slightly over the limit is served rather than refused),
- * and the wait queue is itself bounded by the limit, so memory stays bounded
- * under any load; past either bound the request is refused as overloaded.
- */
-class AsyncPermitPool {
-  private active = 0;
-  private readonly waiters: (() => void)[] = [];
-
-  constructor(
-    private readonly limit: number,
-    private readonly waitMs: number,
-  ) {
-    if (!Number.isSafeInteger(limit) || limit <= 0) {
-      throw new RangeError(
-        "public retained DA permit limit must be a positive integer",
-      );
-    }
-  }
-
-  get isIdle(): boolean {
-    return this.active === 0 && this.waiters.length === 0;
-  }
-
-  async acquire(): Promise<() => void> {
-    if (this.active < this.limit) {
-      this.active += 1;
-    } else if (this.waitMs <= 0 || this.waiters.length >= this.limit) {
-      throw new PublicRetainedDaOverloadError();
-    } else {
-      // A released permit is handed straight to the first waiter, so the
-      // active count does not change while it passes between them.
-      await new Promise<void>((resolve, reject) => {
-        const admit = (): void => {
-          clearTimeout(timer);
-          resolve();
-        };
-        const timer = setTimeout(() => {
-          const index = this.waiters.indexOf(admit);
-          if (index >= 0) this.waiters.splice(index, 1);
-          reject(new PublicRetainedDaOverloadError());
-        }, this.waitMs);
-        this.waiters.push(admit);
-      });
-    }
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      const next = this.waiters.shift();
-      if (next === undefined) this.active -= 1;
-      else next();
-    };
-  }
-
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    const release = await this.acquire();
-    try {
-      return await operation();
-    } finally {
-      release();
-    }
-  }
-}
-
 const defaultPublicRetainedDaFactory: PublicRetainedDaLibp2pFactory = async (
   options,
 ): Promise<PublicRetainedDaRuntimeNode> =>
   createLibp2p(options) as Promise<PublicRetainedDaRuntimeNode>;
-
-class PublicRetainedDaOverloadError extends Error {
-  constructor() {
-    super("public retained DA is overloaded");
-    this.name = "PublicRetainedDaOverloadError";
-  }
-}

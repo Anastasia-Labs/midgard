@@ -6,6 +6,16 @@ import type { PublicRetainedDaListenerStatus } from "./da/libp2p/PublicRetainedD
 /** Store reads beyond this are reported as the store being unreachable. */
 export const PUBLIC_RETAINED_DA_STORE_PROBE_TIMEOUT_MS = 5_000;
 
+/** A header hash no block has: the probe only reaches the store. */
+const PROBE_HEADER_HASH = Buffer.alloc(28);
+
+/** The reader's store probe: one read of `committee_blocks`, by key. */
+export const probePublicRetainedDaStore = async (store: {
+  getBlockManifest(headerHash: Uint8Array): Promise<unknown>;
+}): Promise<void> => {
+  await store.getBlockManifest(PROBE_HEADER_HASH);
+};
+
 export type PublicRetainedDaHealthDeps = {
   readonly listener: { status(): PublicRetainedDaListenerStatus };
   /** One cheap read-only store query; throws when the store is unreachable. */

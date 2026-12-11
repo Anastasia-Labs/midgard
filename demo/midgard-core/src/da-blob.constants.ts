@@ -1,11 +1,10 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "./consensus-profile.js";
 import {
   DA_TRANSPORT_LIMITS,
-  DA_TRANSPORT_PROTOCOL_VERSION,
-  DaGossipTopic,
+  DaRequestResponseProtocol,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
 import { exactStringEnumValue } from "./da-transport.enum-label.js";
-import { normalizeDaDeploymentFingerprintHex } from "./da-transport.parse-da-libp2p-runtime-manifest-deployment.js";
+import { daName } from "./da-transport.parse-da-libp2p-runtime-manifest-deployment.js";
 
 // Objects on the wire.
 
@@ -147,7 +146,7 @@ export const daFirstHopPeerCount = (
 export const DaBlobGossipTopic = {
   blobOffers: "blob-offers",
   blockManifests: "block-manifests",
-  attestations: DaGossipTopic.attestations,
+  attestations: "attestations",
 } as const;
 
 export type DaBlobGossipTopic =
@@ -155,17 +154,12 @@ export type DaBlobGossipTopic =
 
 export const DaBlobProtocol = {
   blobHave: "blob-have",
-  blobById: "blob-by-id",
-  manifestByHeader: "manifest-by-header",
+  blobById: DaRequestResponseProtocol.blobById,
+  manifestByHeader: DaRequestResponseProtocol.manifestByHeader,
 } as const;
 
 export type DaBlobProtocol =
   (typeof DaBlobProtocol)[keyof typeof DaBlobProtocol];
-
-const daName = (deploymentFingerprint: string | Uint8Array, name: string) =>
-  `/midgard/${normalizeDaDeploymentFingerprintHex(
-    deploymentFingerprint,
-  )}/da/${name}/${DA_TRANSPORT_PROTOCOL_VERSION}`;
 
 export const daBlobGossipTopicId = (
   deploymentFingerprint: string | Uint8Array,

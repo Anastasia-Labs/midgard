@@ -155,7 +155,7 @@ export const buildAndSubmitMergeTx = (
       const headerHash = Buffer.from(recomputedHeaderHash, "hex");
       // Fetch transactions from the first block's retained DA payload
       yield* Effect.logInfo(
-        "🔸 Looking up its transactions from DaPayloadsDB...",
+        "🔸 Looking up its transactions from the retained DA blobs...",
       );
       const { txs: firstBlockTxs, txHashes: firstBlockTxHashes } =
         yield* fetchFirstBlockTxs(headerHash).pipe(

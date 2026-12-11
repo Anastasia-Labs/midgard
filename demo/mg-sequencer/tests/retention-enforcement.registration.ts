@@ -11,7 +11,7 @@ import {
   retentionCheckExitCode,
   retentionCheckProgram,
 } from "../src/commands/retention-check.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import { storeSealedBlock } from "../src/da/retained-block.js";
 import * as NodeSchema from "../src/database/schema.js";
 import {
   retentionSweepAction,
@@ -34,6 +34,7 @@ import {
 } from "./retention-enforcement.executable-retention-deadline-alert.js";
 import {
   countRows,
+  FINAL_THROUGH,
   NOT_FINAL,
   prune,
   remainingHashes,
@@ -153,12 +154,8 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     const cutoff = new Date(NOW.getTime() - 15 * RETENTION_MS_PER_DAY);
     const outcome = await run(
       Effect.gen(function* () {
-        const atCutoff = yield* seedPayload("at-cutoff", cutoff, cutoff);
-        yield* seedPayload(
-          "past-cutoff",
-          new Date(cutoff.getTime() - 1),
-          cutoff,
-        );
+        const atCutoff = yield* seedPayload("at-cutoff", cutoff);
+        yield* seedPayload("past-cutoff", new Date(cutoff.getTime() - 1));
         const deleted = yield* prune();
         return { deleted, remaining: yield* remainingHashes, atCutoff };
       }),
@@ -167,15 +164,14 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     expect(outcome.remaining).toEqual([outcome.atCutoff.toString("hex")]);
   });
 
-  it("prunes past the horizon with no terminal outcome, whatever created_at says", async () => {
+  it("prunes only past the horizon when there is no terminal outcome", async () => {
     const old = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
     const outcome = await run(
       Effect.gen(function* () {
-        yield* seedPayload("old-fresh-insert", old, NOW);
+        yield* seedPayload("old", old);
         const young = yield* seedPayload(
-          "young-old-insert",
+          "young",
           new Date(NOW.getTime() - 1_000),
-          old,
         );
         const deleted = yield* prune();
         return { deleted, remaining: yield* remainingHashes, young };
@@ -189,9 +185,9 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     const old = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
     const outcome = await run(
       Effect.gen(function* () {
-        const merged = yield* seedPayload("merged", old, old);
+        const merged = yield* seedPayload("merged", old);
         yield* seedQueueTerminal(merged, "merged", 1);
-        yield* seedPayload("unobserved", old, old);
+        yield* seedPayload("unobserved", old);
         const deleted = yield* prune({ hubOraclePolicyId: undefined });
         return { deleted, remaining: yield* countRows };
       }),
@@ -199,11 +195,39 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     expect(outcome).toEqual({ deleted: 2, remaining: 0 });
   });
 
+  it("drops only unlanded own seals through the final slot, including a backlog", async () => {
+    const outcome = await run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const later = yield* seedPayload("later", new Date(NOW.getTime() + 1));
+        const fetched = yield* seedPayload("fetched", NOW);
+        yield* sql`UPDATE node_block_manifests SET origin = 'fetched' WHERE header_hash = ${fetched}`;
+        const removed = yield* seedPayload("removed", NOW);
+        yield* seedQueueTerminal(removed, "removed", 1);
+        for (let index = 0; index < 51; index++)
+          yield* seedPayload(`never-landed-${index}`, NOW);
+        const deleted = yield* prune({
+          view: {
+            confirmedHeadHash: Buffer.alloc(28),
+            finalThroughTime: NOW,
+            finalThroughHeight: FINAL_THROUGH,
+          },
+        });
+        const kept = [later, fetched, removed]
+          .map((hash) => hash.toString("hex"))
+          .sort();
+        return { deleted, kept, remaining: yield* remainingHashes };
+      }),
+    );
+    expect(outcome.deleted).toBe(51);
+    expect(outcome.remaining).toEqual(outcome.kept);
+  });
+
   it("retains a merged header inside the horizon", async () => {
     const young = new Date(NOW.getTime() - 1_000);
     const outcome = await run(
       Effect.gen(function* () {
-        const merged = yield* seedPayload("young-merged", young, young);
+        const merged = yield* seedPayload("young-merged", young);
         yield* seedQueueTerminal(merged, "merged", 1);
         const deleted = yield* prune();
         return { deleted, remaining: yield* remainingHashes, merged };
@@ -213,13 +237,13 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     expect(outcome.remaining).toEqual([outcome.merged.toString("hex")]);
   });
 
-  it("prunes a removed header inside the horizon once its removal is final, and never without a verified deployment", async () => {
+  it("retains young removed headers through the horizon, even after finality", async () => {
     const young = new Date(NOW.getTime() - 1_000);
     const outcome = await run(
       Effect.gen(function* () {
-        const removed = yield* seedPayload("removed", young, young);
+        const removed = yield* seedPayload("removed", young);
         yield* seedQueueTerminal(removed, "removed", 1);
-        const recent = yield* seedPayload("removed-recent", young, young);
+        const recent = yield* seedPayload("removed-recent", young);
         yield* seedQueueTerminal(recent, "removed", 2, NOT_FINAL);
         const withoutDigest = yield* prune({ hubOraclePolicyId: undefined });
         const deleted = yield* prune();
@@ -227,20 +251,23 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
           withoutDigest,
           deleted,
           remaining: yield* remainingHashes,
+          removed,
           recent,
         };
       }),
     );
     expect(outcome.withoutDigest).toBe(0);
-    expect(outcome.deleted).toBe(1);
-    expect(outcome.remaining).toEqual([outcome.recent.toString("hex")]);
+    expect(outcome.deleted).toBe(0);
+    expect(outcome.remaining).toEqual(
+      [outcome.removed.toString("hex"), outcome.recent.toString("hex")].sort(),
+    );
   });
 
   it("keeps a removed header whose newest terminal row is a merge after it was put back", async () => {
     const young = new Date(NOW.getTime() - 1_000);
     const outcome = await run(
       Effect.gen(function* () {
-        const header = yield* seedPayload("removed-then-merged", young, young);
+        const header = yield* seedPayload("removed-then-merged", young);
         yield* seedQueueTerminal(header, "removed", 1);
         yield* seedQueueTerminal(header, "merged", 2);
         // A later final merge: the header is no longer the merge boundary.
@@ -260,11 +287,11 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     const old = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
     const outcome = await run(
       Effect.gen(function* () {
-        const head = yield* seedPayload("head", old, old);
-        const live = yield* seedPayload("live", old, old);
-        const liveRemoved = yield* seedPayload("live-removed", NOW, NOW);
+        const head = yield* seedPayload("head", old);
+        const live = yield* seedPayload("live", old);
+        const liveRemoved = yield* seedPayload("live-removed", NOW);
         yield* seedQueueTerminal(liveRemoved, "removed", 1);
-        yield* seedPayload("unreferenced", old, old);
+        yield* seedPayload("unreferenced", old);
         const deleted = yield* prune({
           view: {
             confirmedHeadHash: head,
@@ -302,16 +329,12 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
           ...queue.liveHeaderHashes.map((hash) => Buffer.from(hash, "hex")),
         ];
         for (const [index, headerHash] of hashes.entries()) {
-          yield* DaPayloadsDB.upsertAvailable({
+          yield* storeSealedBlock({
             ...daPayloadFixture(`check-${index.toString()}`, nearDeadline),
-            [DaPayloadsDB.Columns.HEADER_HASH]: headerHash,
+            headerHash: headerHash,
           });
         }
-        const control = yield* seedPayload(
-          "check-unreferenced",
-          nearDeadline,
-          nearDeadline,
-        );
+        const control = yield* seedPayload("check-unreferenced", nearDeadline);
         const identity = ContractDeploymentIdentity.make({
           kind: "manifest",
           hubOraclePolicyId:
@@ -337,13 +360,13 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     expect(retentionCheckExitCode(result.unthresholded)).toBe(0);
   });
 
-  it("declares block_end_time NOT NULL, so no row can escape the horizon", async () => {
+  it("declares block_time NOT NULL, so no row can escape the horizon", async () => {
     const outcome = await run(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const headerHash = yield* seedPayload("null-end", NOW, NOW);
+        const headerHash = yield* seedPayload("null-end", NOW);
         return yield* Effect.either(
-          sql`UPDATE da_payloads SET block_end_time = NULL WHERE header_hash = ${headerHash}`,
+          sql`UPDATE node_block_manifests SET block_time = NULL WHERE header_hash = ${headerHash}`,
         );
       }),
     );
@@ -357,7 +380,7 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           yield* sql`DELETE FROM tx_rejections`;
-          yield* seedPayload("split", old, old);
+          yield* seedPayload("split", old);
           yield* sql`INSERT INTO tx_rejections (tx_id, reject_code, created_at) VALUES (${deterministicFixtureBytes("split-rejection", 32)}, 'test', ${old})`;
           yield* withSweepServices(
             retentionSweepAction(
@@ -396,13 +419,11 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
         const kept = yield* seedPayload(
           "fast-clock-kept",
           new Date(NOW.getTime() - REQUIRED_RETENTION_MS + 5 * 60_000),
-          NOW,
         );
         // Past both the challenge and promised history limits at L1 now: the sweep did run.
         yield* seedPayload(
           "fast-clock-pruned",
           new Date(NOW.getTime() - 15 * RETENTION_MS_PER_DAY - 60_000),
-          NOW,
         );
         vi.useFakeTimers({ toFake: ["Date"] });
         vi.setSystemTime(NOW.getTime() + tenMinutesMs);
@@ -430,7 +451,7 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
     const old = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
     const remaining = await run(
       Effect.gen(function* () {
-        yield* seedPayload("no-view", old, old);
+        yield* seedPayload("no-view", old);
         yield* withSweepServices(retentionSweepAction(undefined, NOW), 0);
         return yield* countRows;
       }),

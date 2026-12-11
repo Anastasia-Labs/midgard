@@ -18,18 +18,13 @@ import {
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type {
   JourneyBlock,
-  JourneyCategory,
   JourneyFixtureStage,
   JourneySuccessor,
 } from "./fixture.js";
 import { journeyDaSignerConfig } from "./journey-network.js";
 import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
-import {
-  isStackJourneyContext,
-  stackDaExpectation,
-  type StackDaOutcome,
-} from "./stack-da-publication.js";
+import { isStackJourneyContext } from "./stack-da-publication.js";
 import { stackJourneyDa } from "./stack-journey-da.js";
 import {
   stackLateShiftGate,
@@ -87,25 +82,23 @@ export type JourneyDaPath = Readonly<{
   attestHistory(
     actor: JourneyBlockActor,
     block: JourneyBlock,
-    checkpointPaths: readonly string[],
   ): Promise<PublishedDaAttestationOutcome>;
   /**
    * The fault's DA outcome. Every DA transaction a devnet signs is saved in
    * the checkpoint before submission, so a resumed run reconciles the same
-   * set; a stack saves which committee peers took the payload.
+   * set. An attached stack reads the committee proof with the commit.
    */
   settleFault(
     input: Readonly<{
       actor: JourneyBlockActor;
       block: JourneyBlock;
-      category: JourneyCategory;
       checkpoint: StagingCheckpoint;
       checkpointPath: string;
       reconcileSubmitted(
         record: PublishedDaTransactionRecord,
       ): Promise<{ kind: "included" | "retired" }>;
     }>,
-  ): Promise<StackDaOutcome>;
+  ): Promise<PublishedDaAttestationOutcome>;
 }>;
 
 const attestedBy = (actor: JourneyBlockActor, block: JourneyBlock) =>
@@ -185,7 +178,7 @@ export const journeyDaPath = async (
         // (`fundStackLedgerOwner`); a family never funds it, and refuses
         // before any L1 work when the attested tail holds none of its outputs.
         requireStackLedgerOwnerFunded(
-          await decodeRetained(await da.readAttestedAtOrAfterTail()),
+          await decodeRetained(await da.readAttestedTail()),
           context.layout.wallets.ledgerOwner,
         );
         await stackActor!.onboardOperator();
@@ -194,31 +187,8 @@ export const journeyDaPath = async (
       beforeFaultCommit: (actor) => lateShift(actor.operatorVkey),
       beforeUserEvent: (actor, tailEndTimeMs) =>
         userEvents.beforeEvent(actor.operatorVkey, tailEndTimeMs),
-      attestHistory: async (_actor, block, checkpointPaths) => {
-        const outcome = await da.publish(
-          block,
-          { role: "history", expectation: "attestation" },
-          checkpointPaths,
-        );
-        if (outcome.kind === "refused")
-          throw new Error(
-            `The DA committee refused history ${block.headerHash}`,
-          );
-        return outcome;
-      },
-      settleFault: ({ block, category, checkpoint, checkpointPath }) =>
-        da.publish(
-          block,
-          { role: "fault", expectation: stackDaExpectation(category) },
-          [checkpointPath],
-          {
-            saved: checkpoint.daDelivery,
-            save: async (delivery) => {
-              checkpoint.daDelivery = delivery;
-              await writeJourneyArtifact(checkpointPath, checkpoint);
-            },
-          },
-        ),
+      attestHistory: (_actor, block) => da.outcome(block, "history"),
+      settleFault: ({ block }) => da.outcome(block, "fault"),
     };
   }
   const { deployment, accounts } = context;

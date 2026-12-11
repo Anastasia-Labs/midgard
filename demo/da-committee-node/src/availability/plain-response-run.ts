@@ -4,17 +4,17 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import {
   type CommitteeL1Clock,
   committeeL1NowMs,
+  committeeL1Time,
 } from "../l1/follower/l1-clock.js";
 import {
-  availabilityResponderL1BuildTime,
   availabilityResponderPublicationDeadlineMs,
   availabilityResponderTransactionOperation,
 } from "./factory.discover-availability-responder-challenges.js";
 import type { AvailabilityResponderAction } from "./responder.js";
 
 /**
- * The plain (non-promise) responder's run of one action through the SDK.
- * As in promise mode, the runner is handed the committee's own read scope:
+ * The responder's run of one action through the SDK.
+ * The runner is handed the committee's own read scope:
  * build reads end at the publication deadline on the L1 clock, and the
  * runner's own scope (deadline on its wall clock) is never made. The runner
  * leaves a scope it was handed open; it is closed here.
@@ -39,7 +39,7 @@ export const runPlainAvailabilityResponderOperation = async (
         lucid,
         deployment,
         action,
-        () => availabilityResponderL1BuildTime(l1Clock),
+        () => committeeL1Time(l1Clock),
       ),
       preparationScope: scope,
     });

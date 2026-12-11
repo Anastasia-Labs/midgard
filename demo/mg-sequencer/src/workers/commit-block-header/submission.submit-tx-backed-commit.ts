@@ -18,6 +18,7 @@ import type {
   WorkerOutput,
 } from "../utils/commit-block-header.js";
 import { selectCommitRoots } from "../utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
+import { commitDaEntries } from "../utils/commit-da-entries.js";
 import {
   failedSubmissionProgram,
   skippedSubmissionProgram,
@@ -40,10 +41,7 @@ import {
   resolvePendingJournalLedgerState,
   revalidateStateQueueLease,
 } from "./pending-journal.js";
-import {
-  commitDaPayloadSections,
-  makePrepareDaCommitProof,
-} from "./submission.assert-pre-submit-da-payload-size.js";
+import { makePrepareDaCommitProof } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
   assertCommitUserEventSourceCompleteness,
@@ -69,6 +67,7 @@ type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
  * Shared submission pipeline for both tx-backed and user-event-only commits.
  */
 const submitBlockCommit = ({
+  seal,
   mode,
   contracts,
   deploymentIdentity,
@@ -96,7 +95,6 @@ const submitBlockCommit = ({
   ledgerDelta,
   selectedBaseUtxosRoot,
   processedMempoolTxs,
-  transactionRootValues,
   mempoolTxHashes,
   mempoolTxSourceTable,
   workerInput,
@@ -274,10 +272,8 @@ const submitBlockCommit = ({
       includedForcedTransactionEntries,
       includedWithdrawalEntries,
       processedMempoolTxs,
-      ...(transactionRootValues === undefined ? {} : { transactionRootValues }),
       transitionTraceMembers,
       eventToStepMembers,
-      validationTraceMembers,
     };
     const expectedCounts = {
       withdrawalCount: transitionCommitments.withdrawalCount,
@@ -296,7 +292,7 @@ const submitBlockCommit = ({
       Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
       Effect.flatMap((commitBaseTail) =>
         Effect.gen(function* () {
-          const sections = yield* commitDaPayloadSections(daContent);
+          const content = yield* commitDaEntries(daContent);
           return yield* buildUnsignedCommitTx(
             contracts,
             commitBaseTail,
@@ -316,8 +312,8 @@ const submitBlockCommit = ({
               contracts,
               deploymentIdentity,
               hubOraclePolicyId,
-              sections,
-              counts: expectedCounts,
+              content,
+              seal,
               ...(isTxBacked ? { processedMempoolTxs } : {}),
               includedDepositEntries,
               includedForcedTransactionEntries,
@@ -354,7 +350,6 @@ const submitBlockCommit = ({
               preparedTxHash,
               newHeaderHash,
               newHeaderCbor,
-              daPayloadCbor,
               blockEndTimeMs,
               blockTimeMs,
               signAndSubmitProgram,
@@ -423,7 +418,6 @@ const submitBlockCommit = ({
                     transitionTraceMembers,
                     eventToStepMembers,
                     validationTraceMembers,
-                    ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
                     ledgerDelta: {
                       spent: journalLedgerState.ledgerDelta.spent,
                       produced: journalUtxoEntries(

@@ -37,7 +37,6 @@ function assertStackSecretNames(config: StackConfig) {
       : [
           config.wallets.availability!.seedEnv,
           config.wallets.daResponder!.seedEnv,
-          config.da.submitterSeedEnv,
           config.da.producerTransportEnv,
           config.da.retainedTransportEnv,
           config.da.databasePasswordEnv,

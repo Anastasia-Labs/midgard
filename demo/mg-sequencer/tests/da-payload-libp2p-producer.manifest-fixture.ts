@@ -1,22 +1,18 @@
 import { createServer, type Server } from "node:net";
 
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import {
   encodeDaStreamFrame,
   readSingleDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
-  computeDaSha256Hash,
   DA_TRANSPORT_LIMITS,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
-import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
 import { createDaLibp2pRetainedPayloadRequestHandlers } from "../src/da/libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
 import type { DaProducerStream } from "../src/da/libp2p-producer.parse-committee-peers.js";
 import { parseDaProducerPublicationManifest } from "../src/da/libp2p-producer.parse-da-producer-publication-manifest.js";
-import { DaPayloadsDB } from "../src/database/index.js";
 
 export const PEER_A = "12D3KooWJzVqLz7QpLdfW6M5G2X1L8L6GQ9QJ3uCHZP8X8J6BC8u";
 
@@ -29,12 +25,6 @@ export const PEER_C = "12D3KooWKf1kXPQFRZ6SR6WQF1Z7gqDRUjUe7S4hSm8LRmSk5kvA";
 const PEER_RETAINED = "12D3KooWQYV9dGMFoRzNStwpXztXaBUjtPqi6aU76ZgUriHhKust";
 
 export const DEPLOYMENT = "ab".repeat(28);
-
-export const HEADER_HASH = Buffer.alloc(28, 0x02);
-
-export const PAYLOAD_CBOR = Buffer.from("d87980", "hex");
-
-export const PAYLOAD_HASH = computeDaSha256Hash(PAYLOAD_CBOR);
 
 export const PRODUCER_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
 
@@ -76,20 +66,11 @@ export const manifestFixture = (): Record<string, unknown> => ({
     peer_id: PEER_RETAINED,
     listen_multiaddrs: ["/ip4/127.0.0.1/tcp/0"],
     announce_multiaddrs: [`/dns4/public.example/tcp/4003/p2p/${PEER_RETAINED}`],
-    protocols: [
-      "capabilities",
-      "payload-by-header",
-      "payload-chunk",
-      "metadata-by-header",
-      "proof-bundle-by-header",
-      "trace-step-by-index",
-      "event-to-step-by-event",
-    ],
+    protocols: ["manifest-by-header", "blob-by-id"],
     limits: {
       max_streams_per_peer: 4,
       max_inflight_requests: 32,
       max_inflight_requests_per_peer: 2,
-      max_inflight_proof_requests: 1,
       request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
   },
@@ -174,38 +155,6 @@ export const serverPort = (server: Server): number => {
   }
   return address.port;
 };
-
-export const insertFixture = (): DaPayloadsDB.InsertInput => ({
-  [DaPayloadsDB.Columns.HEADER_HASH]: HEADER_HASH,
-  [DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID]: MIDGARD_CONSENSUS_PROFILE_ID,
-  [DaPayloadsDB.Columns.VERSION]: 1,
-  [DaPayloadsDB.Columns.PAYLOAD_CBOR]: PAYLOAD_CBOR,
-  [DaPayloadsDB.Columns.PAYLOAD_SHA256]: PAYLOAD_HASH,
-  [DaPayloadsDB.Columns.UTXOS_ROOT]: "10".repeat(32),
-  [DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT]: "11".repeat(32),
-  [DaPayloadsDB.Columns.TRANSACTIONS_ROOT]: "12".repeat(32),
-  [DaPayloadsDB.Columns.DEPOSITS_ROOT]: "13".repeat(32),
-  [DaPayloadsDB.Columns.WITHDRAWALS_ROOT]: "14".repeat(32),
-  [DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]: "15".repeat(32),
-  [DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]: "16".repeat(32),
-  [DaPayloadsDB.Columns.VALIDATION_TRACES_ROOT]: EMPTY_MERKLE_TREE_ROOT,
-  [DaPayloadsDB.Columns.WITHDRAWAL_COUNT]: 0n,
-  [DaPayloadsDB.Columns.FORCED_TRANSACTION_COUNT]: 0n,
-  [DaPayloadsDB.Columns.L2_TRANSACTION_COUNT]: 0n,
-  [DaPayloadsDB.Columns.DEPOSIT_COUNT]: 0n,
-  [DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]: 0n,
-  [DaPayloadsDB.Columns.TRANSITION_STEP_COUNT]: 0n,
-  [DaPayloadsDB.Columns.VALIDATION_TRACE_COUNT]: 0n,
-  [DaPayloadsDB.Columns.BLOCK_START_TIME]: new Date("2026-06-21T00:00:00Z"),
-  [DaPayloadsDB.Columns.BLOCK_END_TIME]: new Date("2026-06-21T00:00:01Z"),
-  [DaPayloadsDB.Columns.BLOCK_TIME]: new Date("2026-06-21T00:00:01Z"),
-});
-
-export const rowFixture = (): DaPayloadsDB.Row => ({
-  ...insertFixture(),
-  [DaPayloadsDB.Columns.CREATED_AT]: new Date("2026-06-21T00:00:02Z"),
-  [DaPayloadsDB.Columns.UPDATED_AT]: new Date("2026-06-21T00:00:03Z"),
-});
 
 export const callRetainedPayloadHandler = async ({
   handlers,

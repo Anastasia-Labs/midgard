@@ -4,16 +4,15 @@ import { join } from "node:path";
 
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-  daDeploymentFingerprintFromHex,
-  DaRequestResponseProtocol,
-  daRequestResponseProtocolId,
-  decodeDaPayloadByHeaderResponseCbor,
-  encodeDaPayloadByHeaderRequestCbor,
-} from "@al-ft/midgard-core/da-transport";
+  concatDaBlobs,
+  decodeDaBlob,
+  encodeDaBlob,
+  encodeDaEntryList,
+} from "@al-ft/midgard-core/da-blob";
+import { daRequestResponseProtocolId } from "@al-ft/midgard-core/da-transport";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { DaBlobRetainedDaSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
   createWatcherLedgerSnapshotBootstrap,
   openReplicaLedgerStore,
@@ -36,10 +35,10 @@ import {
 } from "./support/chain-fixture.js";
 
 describe("mg-node libp2p peer server (#1004)", () => {
-  it("serves retained DA payloads and ledger snapshots over TCP+Noise+Yamux to peer replicas", async () => {
+  it("serves ordered DA blobs and ledger snapshots over TCP+Noise+Yamux to peer replicas", async () => {
     const depTx = "d1".repeat(32);
     const depRef = makeOutRef(depTx, 0);
-    const b1 = await buildTestBlock({
+    const original = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
       endTime: 10_000n,
@@ -54,6 +53,17 @@ describe("mg-node libp2p peer server (#1004)", () => {
       ],
     });
 
+    // Separate the deposit, trace and event index into individual blobs.
+    const entries = await decodeDaBlob(original.payloadEnvelopeCbor);
+    expect(entries.length).toBeGreaterThan(1);
+    const b1 = {
+      ...original,
+      payloadEnvelopeCbor: concatDaBlobs(
+        await Promise.all(
+          entries.map((entry) => encodeDaBlob(encodeDaEntryList([entry]))),
+        ),
+      ),
+    };
     const chain = new MutableTestChainSource();
     chain.addBlock(b1);
     chain.setCanonical({
@@ -96,7 +106,6 @@ describe("mg-node libp2p peer server (#1004)", () => {
       await peerClient.start();
 
       const expectedPayloadBytes = b1.payloadEnvelopeCbor;
-      const expectedPayloadSha256 = computeDaSha256Hash(expectedPayloadBytes);
       const peer = {
         identity: "local-mg-node",
         peerId: runtime.peerServer!.peerId,
@@ -110,29 +119,36 @@ describe("mg-node libp2p peer server (#1004)", () => {
         },
       };
 
-      const respBytes = await peerClient.request({
-        peerIdentity: peer.identity,
-        peerId: peer.peerId,
-        multiaddr: peer.multiaddr,
-        protocol: DaRequestResponseProtocol.payloadByHeader,
-        protocolId: daRequestResponseProtocolId(
-          HUB_ORACLE_POLICY_ID,
-          DaRequestResponseProtocol.payloadByHeader,
-        ),
-        requestCbor: encodeDaPayloadByHeaderRequestCbor({
-          deploymentFingerprint:
-            daDeploymentFingerprintFromHex(HUB_ORACLE_POLICY_ID),
-          headerHash: Buffer.from(b1.headerHash, "hex"),
-          acceptedPayloadHashes: [expectedPayloadSha256],
-          maxInlineBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
-        }),
-        timeoutMs: 10_000,
-        signal: AbortSignal.timeout(10_000),
-        admission,
+      const source = new DaBlobRetainedDaSource({
+        deploymentFingerprint: HUB_ORACLE_POLICY_ID,
+        peers: [peer],
+        transport: {
+          request: async ({ protocol, payload, timeoutMs, signal }) =>
+            peerClient.request({
+              peerIdentity: peer.identity,
+              peerId: peer.peerId,
+              multiaddr: peer.multiaddr,
+              protocol,
+              protocolId: daRequestResponseProtocolId(
+                HUB_ORACLE_POLICY_ID,
+                protocol,
+              ),
+              requestCbor: payload,
+              timeoutMs,
+              signal,
+              admission,
+            }),
+        },
       });
-      const decodedResp = decodeDaPayloadByHeaderResponseCbor(respBytes);
-      expect(decodedResp.status).toBe("found_inline");
-      expect(decodedResp.payloadBytes?.equals(expectedPayloadBytes)).toBe(true);
+      const fetched = await source.fetchPayloadByHeaderHash(b1.headerHash);
+      expect(
+        fetched.ok && fetched.payloadEnvelopeCbor.equals(expectedPayloadBytes),
+      ).toBe(true);
+      const missing = await source.fetchPayloadByHeaderHash("03".repeat(28));
+      expect(missing).toMatchObject({
+        ok: false,
+        attempts: [{ protocol: "manifest-by-header", status: "not_found" }],
+      });
 
       const snapshotPeers = watcherLedgerSnapshotPeers({
         transport: peerClient,

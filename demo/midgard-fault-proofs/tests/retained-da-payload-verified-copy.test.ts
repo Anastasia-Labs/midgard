@@ -1,8 +1,7 @@
-import {
-  computeDaSha256Hash,
-  DaRequestResponseProtocol,
-  encodeDaPayloadByHeaderResponseCbor,
-} from "@al-ft/midgard-core/da-transport";
+import { daBlobId } from "@al-ft/midgard-core/da-blob";
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
+import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
+import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type {
@@ -10,8 +9,8 @@ import type {
   RetainedDaPayloadSource,
   RetainedDaPayloadVerifier,
 } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
 import { isRetainedDaPayloadUnavailableError } from "../src/transition-trace/fetch.retained-da-payload-unavailable.js";
 import { buildPayloadFixture } from "./transition-trace-challenger.build-payload-fixture.js";
 
@@ -23,7 +22,8 @@ let other: Fixture;
 beforeAll(async () => {
   requested = await buildPayloadFixture({});
   // A well-formed copy of some other block, whose hash a peer may claim.
-  other = await buildPayloadFixture({ prevUtxosRoot: "aa".repeat(32) });
+  other = await buildPayloadFixture({ deposits: [["01", "02"]] });
+  expect(other.payloadEnvelopeCbor).not.toEqual(requested.payloadEnvelopeCbor);
   expect(other.headerHash).not.toBe(requested.headerHash);
 });
 
@@ -76,41 +76,33 @@ type PeerServes =
   | "not_found"
   | {
       readonly bytes: () => Buffer;
-      /** The payload hash the peer claims; defaults to its bytes' own hash. */
-      readonly claimedHash?: () => Buffer;
+      readonly wrongHeader?: boolean;
     };
 
 /** One libp2p source over scripted peers, logging payload requests in order. */
 const libp2pSource = (served: Readonly<Record<string, PeerServes>>) => {
   const requests: string[] = [];
   const transport: RetainedDaLibp2pTransport = {
-    request: async ({ peer, protocol }) => {
-      if (protocol !== DaRequestResponseProtocol.payloadByHeader)
-        throw new Error("metadata is not served here");
-      requests.push(peer.peerId);
+    request: async ({ peer, protocol, payload }) => {
       const serves = served[peer.peerId]!;
-      const headerHash = Buffer.from(requested.headerHash, "hex");
-      if (serves === "not_found")
-        return encodeDaPayloadByHeaderResponseCbor({
-          status: "not_found",
-          headerHash,
-          payloadHash: null,
-          payloadBytes: null,
-          chunkManifest: null,
-          reasonCode: null,
-        });
+      if (protocol === DaRequestResponseProtocol.manifestByHeader)
+        requests.push(peer.peerId);
+      if (serves === "not_found") return Buffer.alloc(0);
       const bytes = serves.bytes();
-      return encodeDaPayloadByHeaderResponseCbor({
-        status: "found_inline",
-        headerHash,
-        payloadHash: serves.claimedHash?.() ?? computeDaSha256Hash(bytes),
-        payloadBytes: bytes,
-        chunkManifest: null,
-        reasonCode: null,
+      const blobId = daBlobId(bytes);
+      if (protocol === DaRequestResponseProtocol.blobById) {
+        return blobId.equals(payload) ? bytes : Buffer.alloc(0);
+      }
+      return encodeDaBlockManifest({
+        deploymentFingerprint: Buffer.alloc(28, 0x11),
+        header: encodeHeaderCbor(
+          serves.wrongHeader === true ? other.header : requested.header,
+        ),
+        blobs: [{ blobId, byteLength: bytes.length }],
       });
     },
   };
-  const source = new DaLibp2pRetainedDaSource({
+  const source = new DaBlobRetainedDaSource({
     sourceId: "committee-libp2p",
     deploymentFingerprint: "11".repeat(28),
     peers: Object.keys(served).map((peerId) => ({ peerId })),
@@ -203,15 +195,20 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
         status: "failed_verification",
         detail: "payload does not match the attested commitment",
       }),
+      expect.objectContaining({
+        sourcePeerId: "peer-wrong",
+        protocol: DaRequestResponseProtocol.blobById,
+        status: "not_found",
+      }),
     ]);
     expect(payloadRequests()).toEqual(["peer-wrong", "peer-honest"]);
   });
 
-  it("returns the honest copy after a peer whose bytes miss its own hash", async () => {
+  it("returns the honest copy after a peer whose manifest has the wrong header", async () => {
     const { source, payloadRequests } = libp2pSource({
       "peer-inconsistent": {
         bytes: () => requested.payloadEnvelopeCbor,
-        claimedHash: () => computeDaSha256Hash(other.payloadEnvelopeCbor),
+        wrongHeader: true,
       },
       "peer-honest": { bytes: () => requested.payloadEnvelopeCbor },
     });
@@ -233,7 +230,7 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
     const { source, payloadRequests } = libp2pSource({
       "peer-inconsistent": {
         bytes: () => requested.payloadEnvelopeCbor,
-        claimedHash: () => computeDaSha256Hash(other.payloadEnvelopeCbor),
+        wrongHeader: true,
       },
       "peer-empty": "not_found",
     });
@@ -245,7 +242,7 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
       headerHash: requested.headerHash,
       availability: "unreachable",
     });
-    expect((failure as Error).message).toContain("payload hash mismatch");
+    expect((failure as Error).message).toContain("manifest: wrong bytes");
     // A bad copy is never asked for again within one fetch.
     expect(payloadRequests()).toEqual(["peer-inconsistent", "peer-empty"]);
   });

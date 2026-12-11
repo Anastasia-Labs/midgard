@@ -10,10 +10,6 @@ import {
   deriveMidgardNativeTxFaultEvidenceMaterial,
   encodeCbor,
 } from "@al-ft/midgard-core";
-import {
-  decodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardNativeTxProofFieldLengths,
-} from "@al-ft/midgard-core/codec";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
@@ -118,33 +114,6 @@ const brokenEnvelopeLeaf = (
   );
 };
 
-/** A leaf whose committed field-length vector overstates its spend inputs. */
-const wrongFieldLengthLeaf = (
-  validity: SDK.MidgardTxValidity,
-  spentTxIdByte?: number,
-): FixtureTransaction => {
-  const canonical = buildFixtureTransaction({
-    validity,
-    spendInputs:
-      spentTxIdByte === undefined ? [] : [outRefCbor(spentTxIdByte, 0n)],
-    fee: 1n,
-  });
-  const lengths = [
-    ...decodeMidgardNativeTxProofFieldLengths(
-      Buffer.from(canonical.source.source.field_preimage_lengths_cbor, "hex"),
-    ),
-  ];
-  lengths[0] = lengths[0]! + 1;
-  return withSource(canonical, {
-    ...canonical.source,
-    source: {
-      ...canonical.source.source,
-      field_preimage_lengths_cbor:
-        encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-    },
-  });
-};
-
 const mistagLeaf = (): FixtureTransaction =>
   buildFixtureTransaction({
     validity: "TxIsInvalid",
@@ -233,11 +202,6 @@ describe("early raw routes over a normal leaf committed TxIsInvalid", () => {
     await expectProvableMistag(await classify([leaf]), leaf, 0);
   });
 
-  it("decides an invalid-tagged leaf with a wrong field-length vector as l2TxMistag", async () => {
-    const leaf = wrongFieldLengthLeaf("TxIsInvalid");
-    await expectProvableMistag(await classify([leaf]), leaf, 0);
-  });
-
   it("still decides a valid-tagged leaf with a broken field envelope as canonicalDecodability", async () => {
     const leaf = brokenEnvelopeLeaf("TxIsValid", 0x52);
     const { decision } = await classify([leaf]);
@@ -274,30 +238,6 @@ describe("early raw routes over a normal leaf committed TxIsInvalid", () => {
     expect(decision).toMatchObject({
       decision: "fault_detected",
       category: "canonicalDecodability",
-      position: "0",
-    });
-  });
-
-  it("decides a mistag that precedes a valid-tagged field-length mismatch as l2TxMistag", async () => {
-    const mistag = mistagLeaf();
-    const wrong = leafOrdered(
-      (spent) => wrongFieldLengthLeaf("TxIsValid", spent),
-      (txId) => txId > mistag.txId,
-    );
-    const classified = await classify([wrong, mistag]);
-    await expectProvableMistag(classified, mistag, 0);
-  });
-
-  it("decides a valid-tagged field-length mismatch that precedes a mistag as fieldPreimageLengthMismatch", async () => {
-    const mistag = mistagLeaf();
-    const wrong = leafOrdered(
-      (spent) => wrongFieldLengthLeaf("TxIsValid", spent),
-      (txId) => txId < mistag.txId,
-    );
-    const { decision } = await classify([mistag, wrong]);
-    expect(decision).toMatchObject({
-      decision: "fault_detected",
-      category: "fieldPreimageLengthMismatch",
       position: "0",
     });
   });

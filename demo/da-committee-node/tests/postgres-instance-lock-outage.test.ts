@@ -1,16 +1,9 @@
 import type { AddressInfo } from "node:net";
 import { connect, createServer, type Server, type Socket } from "node:net";
 
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { retryStartup } from "../src/startup.js";
-import {
-  type DecisionOutboxRecord,
-  type L1SourceState,
-} from "../src/store.committee-store.js";
-import { decisionEffectId } from "../src/store.parse-decision-outbox-record.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";
 
@@ -78,123 +71,8 @@ const outageProxy = async (upstream: URL) => {
   return { url: url.toString(), up, down, breakClientSides };
 };
 
-const deploymentFingerprint = "ce".repeat(28);
-const headerHash = "13".repeat(28);
-const stateQueueOutRef = `${"35".repeat(32)}#0`;
-const availabilityCommitmentCbor = SDKDa.encodeDaAvailabilityCommitment(
-  SDKDa.buildDaAvailabilityCommitment({
-    deploymentIdentity: deploymentFingerprint,
-    headerHash,
-    payload: Buffer.from("lock-outage-fixture"),
-    responseGeometry: SDKDa.availabilityResponseGeometry({
-      chunkByteLength: 4_096,
-      trancheByteLength: 4 * 1_024 * 1_024,
-      maxTrancheCount: 16,
-    }),
-  }),
-);
-const availabilityCommitmentDigest = computeDaSha256Hash(
-  Buffer.from(availabilityCommitmentCbor, "hex"),
-).toString("hex");
-const signature = {
-  deploymentFingerprint,
-  headerHash,
-  signerIndex: 0,
-  signatureWitness: "00" + "44".repeat(64),
-  availabilityCommitmentCbor,
-  availabilityCommitmentDigest,
-  payloadHash: "33".repeat(32),
-  committeeSignersHash: "55".repeat(32),
-  signedAt: "2026-07-28T00:00:00.000Z",
-  broadcastStatus: "local" as const,
-  source: "local" as const,
-  l1ChainPoint: {
-    slot: 1,
-    blockHash: "67".repeat(32),
-    blockHeight: 1,
-    depth: 10,
-    finalized: true,
-    providerSource: "fixture",
-  },
-  validation: {
-    payloadVersion: 1 as const,
-    rootsMatch: true as const,
-    stateQueueOutRef,
-    headerHash,
-    rootSummary: {
-      utxosRoot: "01".repeat(32),
-      withdrawalsRoot: "02".repeat(32),
-      forcedTransactionsRoot: "03".repeat(32),
-      transactionsRoot: "04".repeat(32),
-      depositsRoot: "05".repeat(32),
-      transitionTraceRoot: "06".repeat(32),
-      eventToStepRoot: "07".repeat(32),
-      validationTracesRoot: "08".repeat(32),
-    },
-    countSummary: {
-      withdrawalCount: 0n,
-      forcedTransactionCount: 0n,
-      l2TransactionCount: 0n,
-      depositCount: 0n,
-      totalEventCount: 0n,
-      transitionStepCount: 0n,
-      validationTraceCount: 0n,
-    },
-    l1Header: {
-      startTime: "1",
-      endTime: "2",
-      operatorVkey: "88".repeat(28),
-      prevHeaderHash: "99".repeat(28),
-      protocolVersion: "1",
-    },
-  },
-};
-const effect: DecisionOutboxRecord = {
-  schemaVersion: 1,
-  effectId: decisionEffectId({
-    deploymentFingerprint,
-    headerHash,
-    stateQueueOutRef,
-    effectKind: "signature_publish",
-    signerIndex: 0,
-  }),
-  deploymentFingerprint,
-  sourceMode: "local_node",
-  network: "Preprod",
-  effectKind: "signature_publish",
-  headerHash,
-  stateQueueOutRef,
-  signerIndex: 0,
-  slot: 1,
-  blockHash: "67".repeat(32),
-  finalized: true,
-  status: "pending",
-  attemptCount: 1,
-  createdAt: "2026-07-28T00:00:00.000Z",
-  updatedAt: "2026-07-28T00:00:00.000Z",
-};
-const sourceState: L1SourceState = {
-  schemaVersion: 1,
-  sourceMode: "local_node",
-  network: "Preprod",
-  authoritySha256: "92".repeat(32),
-  status: "healthy",
-  observations: [
-    {
-      headerHash,
-      stateQueueOutRef,
-      stateQueueStatus: "attested",
-      slot: 1,
-      blockHash: "67".repeat(32),
-      finalized: true,
-      hasPersistedDecision: true,
-    },
-  ],
-  observedAt: "2026-07-28T00:00:00.000Z",
-};
-
 describe("Postgres store instance lock across a Postgres outage", () => {
-  it("survives the outage without exiting: refuses effects while Postgres is unreachable, retries, and resumes once it is back", async () => {
+  it("survives the outage without exiting: suspends the writer while Postgres is unreachable, retries, and resumes once it is back", async () => {
     const database = await databases.create();
     const proxy = await outageProxy(new URL(database.url));
     const events: string[] = [];
@@ -221,9 +99,10 @@ describe("Postgres store instance lock across a Postgres outage", () => {
     // Down past the first reconnect attempt, which fails.
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(events).toEqual(["suspended"]);
-    await expect(
-      store.beginDecisionEffect({ effect, sourceState, signature }),
-    ).rejects.toThrow(/suspended its instance lock/u);
+    expect(() => store.instanceLock.assertHeld()).toThrow(
+      /suspended its instance lock/u,
+    );
+    expect(store.instanceLock.followerWriterLease()).toBeNull();
 
     await proxy.up();
     await vi.waitFor(
@@ -232,17 +111,9 @@ describe("Postgres store instance lock across a Postgres outage", () => {
       },
       { timeout: 8_000 },
     );
-    await store.beginDecisionEffect({ effect, sourceState, signature });
-    await store.completeDecisionEffect({
-      effectId: effect.effectId,
-      expectedAttemptCount: 1,
-      status: "published",
-      updatedAt: "2026-07-28T01:00:00.000Z",
-      signature,
-    });
-    await expect(
-      store.getDecisionOutbox(effect.effectId),
-    ).resolves.toMatchObject({ status: "published", attemptCount: 1 });
+    const hubOraclePolicyId = "aa".repeat(28);
+    await store.initDeployment(hubOraclePolicyId);
+    await expect(store.getDeployment()).resolves.toEqual({ hubOraclePolicyId });
     expect(events).not.toContain("held_elsewhere");
   }, 20_000);
 });
@@ -275,14 +146,9 @@ describe("Postgres store instance lock after a half-open connection drop", () =>
       },
       { timeout: 10_000 },
     );
-    await store.beginDecisionEffect({ effect, sourceState, signature });
-    await store.completeDecisionEffect({
-      effectId: effect.effectId,
-      expectedAttemptCount: 1,
-      status: "published",
-      updatedAt: "2026-07-28T01:00:00.000Z",
-      signature,
-    });
+    const hubOraclePolicyId = "aa".repeat(28);
+    await store.initDeployment(hubOraclePolicyId);
+    await expect(store.getDeployment()).resolves.toEqual({ hubOraclePolicyId });
     expect(events).toEqual(["suspended", "restored"]);
     // Held again: a second process is still refused.
     await expect(PostgresCommitteeStore.open(database.url)).rejects.toThrow(

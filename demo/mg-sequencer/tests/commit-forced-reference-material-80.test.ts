@@ -9,6 +9,7 @@ import {
   deriveMidgardTxFieldPreimages,
   screenMidgardForcedTxAdmission,
 } from "@al-ft/midgard-core/consensus-validation";
+import { encodeDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
@@ -27,11 +28,14 @@ import {
 } from "../src/workers/commit-block-header/state-queue.js";
 import { makeEventCommitments } from "../src/workers/commit-block-header/transition-commitments.js";
 import {
+  allCommitDaEntries,
+  commitDaEntries,
+} from "../src/workers/utils/commit-da-entries.js";
+import {
   delayProgram,
   openNativeFrameFixture,
   runNativeFrameDatabase,
 } from "./helpers/commit-additive-native-fixture.js";
-import { daPayloadOf } from "./helpers/commit-da-payload.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import { openPublishedLifecycle } from "./helpers/published-lifecycle.js";
 
@@ -52,7 +56,7 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
     const supplied = await h.build(supplier, h.initial, h.root);
     expect(supplied.processed.processedMempoolTxs).toHaveLength(1);
     expect(supplied.builds).toBe(1);
-    await h.exact(supplied.processed, h.root);
+    await h.exact(supplied.processed);
     await h.native.promote(supplied.handle);
     const base = supplierOutputs.map((output, outputIndex) => ({
       [LedgerColumns.OUTREF]: encodeMidgardSpendInputItem({
@@ -210,7 +214,10 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
       ),
     );
     const headerHash = await Effect.runPromise(hashBlockHeaderLocal(header));
-    const payload = daPayloadOf({ ...processed, header, headerHash });
+    const content = await Effect.runPromise(commitDaEntries(processed));
+    const payload = (
+      await encodeDaBlockBytes(allCommitDaEntries(content))
+    ).toString("hex");
     await writeFile(
       "/tmp/c2b-forced-reference-actual80-material-boundary.json",
       JSON.stringify(
@@ -226,6 +233,8 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
           })),
           supplierCanonicalCbor: supplier.txCbor.toString("hex"),
           forcedCanonicalCbor: cbor.toString("hex"),
+          headerHash,
+          header,
           payload,
         },
         (_, v) => (typeof v === "bigint" ? v.toString() : v),

@@ -367,7 +367,7 @@ it("doubleWithdraw proves two real published withdrawals of one L2 output and it
       headerHash: block.headerHash,
       committedWithdrawalsRoot: block.header.withdrawalsRoot,
       withdrawalCount: block.header.withdrawalCount,
-      entries: block.payload.block_body.withdrawals,
+      entries: block.view.withdrawals,
     });
     if (honest)
       await expect(prepared).rejects.toThrow(/no_payable_duplicate_pair/u);
@@ -406,7 +406,7 @@ it("fabricatedDeposit proves a committed deposit leaf that is not its real publi
       depositCount: block.header.depositCount,
       headerStartTime: block.header.startTime,
       headerEndTime: block.header.endTime,
-      entries: block.payload.block_body.deposits,
+      entries: block.view.deposits,
       witness: await historyWitness(block, deposit),
       minimumConfirmationDepth: 30,
     });
@@ -452,7 +452,7 @@ it("fabricatedWithdrawal proves a committed withdrawal body that is not its real
       withdrawalCount: block.header.withdrawalCount,
       headerStartTime: block.header.startTime,
       headerEndTime: block.header.endTime,
-      entries: block.payload.block_body.withdrawals,
+      entries: block.view.withdrawals,
       witness: await historyWitness(block, withdrawal),
       minimumConfirmationDepth: 30,
     });
@@ -633,7 +633,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
             depositCount: honest.header.depositCount,
             headerStartTime: honest.header.startTime,
             headerEndTime: honest.header.endTime,
-            entries: honest.payload.block_body.deposits,
+            entries: honest.view.deposits,
             witness: honestWitness,
             minimumConfirmationDepth: 30,
           })
@@ -643,7 +643,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
             withdrawalCount: honest.header.withdrawalCount,
             headerStartTime: honest.header.startTime,
             headerEndTime: honest.header.endTime,
-            entries: honest.payload.block_body.withdrawals,
+            entries: honest.view.withdrawals,
             witness: honestWitness,
             minimumConfirmationDepth: 30,
           });
@@ -651,13 +651,11 @@ it.each(["Deposit", "Withdrawal"] as const)(
       /authentic_content_matches_commitment/u,
     );
     const proofInclusion = async (
-      block: VerifiableJourneyBlock & { payload: SDKDa.DaPayload },
+      block: VerifiableJourneyBlock & { view: SDKDa.DaBlockView },
       event: StagedLocalHistoryEvent,
     ) => {
       const entries =
-        kind === "Deposit"
-          ? block.payload.block_body.deposits
-          : block.payload.block_body.withdrawals;
+        kind === "Deposit" ? block.view.deposits : block.view.withdrawals;
       const keyCbor =
         kind === "Deposit"
           ? SDKFraudProof.committedDepositKeyBytes(event.order.event.id)
@@ -761,13 +759,9 @@ it.each(["Deposit", "Withdrawal"] as const)(
         ? await buildJourneyRepeatedDeposit(timed)
         : await buildJourneyRepeatedWithdrawal(timed);
     const entries =
-      kind === "Deposit"
-        ? malicious.payload.block_body.deposits
-        : malicious.payload.block_body.withdrawals;
+      kind === "Deposit" ? malicious.view.deposits : malicious.view.withdrawals;
     expect(entries).toEqual(
-      kind === "Deposit"
-        ? source.payload.block_body.deposits
-        : source.payload.block_body.withdrawals,
+      kind === "Deposit" ? source.view.deposits : source.view.withdrawals,
     );
     expect(malicious.header.startTime).toBeGreaterThanOrEqual(
       retired.inclusionTime,

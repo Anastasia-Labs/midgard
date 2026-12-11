@@ -60,7 +60,7 @@ const sourceOf = (
           {
             sourceId: "chain",
             sourcePeerId: "peer",
-            protocol: DaRequestResponseProtocol.payloadByHeader,
+            protocol: DaRequestResponseProtocol.manifestByHeader,
             status: "not_found",
             detail: "no payload",
           },

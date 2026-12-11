@@ -121,12 +121,37 @@ export class NativeChildRpc {
       );
     });
     this.child.once("exit", (code, signal) => {
-      this.failAll(
-        new Error(
-          `Native MPF owner exited: code=${String(code)},signal=${String(signal)},stderr=${this.stderr}`,
-        ),
+      const error = new Error(
+        `Native MPF owner exited: code=${String(code)},signal=${String(signal)},stderr=${this.stderr}`,
       );
+      if (code !== 0 || !this.exitedOnShutdown(error)) this.failAll(error);
     });
+  }
+
+  /**
+   * The child exited cleanly while a Shutdown was pending: it shut down as
+   * asked, and Node may report the exit before it reads the answer. The exit
+   * answers the Shutdown, anything else pending fails, and no failure is
+   * reported. False when no Shutdown is pending.
+   */
+  private exitedOnShutdown(error: Error): boolean {
+    const shutdown = [...this.pending].find(
+      ([, pending]) => pending.expected === NativeMpfRpcKind.ShutdownAck,
+    );
+    if (shutdown === undefined) return false;
+    const [requestId, pending] = shutdown;
+    clearTimeout(pending.timer);
+    this.pending.delete(requestId);
+    this.failureHandler = undefined;
+    this.failAll(error);
+    pending.resolve({
+      schema: NATIVE_MPF_RPC_SCHEMA,
+      kind: NativeMpfRpcKind.ShutdownAck,
+      requestId,
+      ownerEpoch: this.ownerEpoch,
+      payload: EMPTY_BUFFER,
+    });
+    return true;
   }
 
   public async handshake(cacheBytes: number): Promise<void> {

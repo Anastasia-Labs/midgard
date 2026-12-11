@@ -10,8 +10,14 @@ import {
   type Room,
 } from "./producer-account.js";
 
+/** Why the accounting refused a block: it names a blob that broke a
+ * per-blob rule, or a blob whose length is not the one its manifest gives. */
+export type AccountingRefusal = "blob_refused" | "blob_length_mismatch";
+
 /** What the accounting tells the member to do. */
 export interface AccountingEffects {
+  /** The accounting refused the block. Not called for `reject`. */
+  rejected(block: AccountedBlock, reason: AccountingRefusal): void;
   /** Ask peers for the blob; `manifestOrder` as the network's `want`. */
   want(blobId: Buffer, manifestOrder: number | undefined): void;
   unwant(blobId: Buffer): void;
@@ -141,7 +147,7 @@ export class BlobAccounting {
     collected.state = "collecting";
     let taken: DaBlobRef[] = [];
     if (this.#entriesOf(collected).some((entry) => entry.state === "bad")) {
-      this.#reject(collected);
+      this.#reject(collected, "blob_refused");
     } else {
       taken = onFile.filter((ref) => this.#take(ref.blobId, ref.byteLength));
       this.#tryComplete(collected);
@@ -181,7 +187,7 @@ export class BlobAccounting {
       this.#released.push(entry.id);
       for (const block of [...entry.blocks]) {
         if (block.state === "collecting") {
-          this.#reject(block);
+          this.#reject(block, "blob_refused");
         }
       }
     } else {
@@ -240,8 +246,10 @@ export class BlobAccounting {
     for (const entry of this.#entriesOf(held)) {
       entry.blocks.delete(held);
       if (entry.blocks.size === 0) {
-        // Its file is the held block's now.
-        this.#forgetEntry(entry);
+        // Retention may have dropped the last row during the hold's file
+        // moves, keeping the file for this name. Release it like any other
+        // last name. The member rechecks committed references off the signing path.
+        this.#remove(entry);
       }
     }
     this.#finish();
@@ -336,18 +344,22 @@ export class BlobAccounting {
     if (
       block.blobs.some((ref, i) => ref.byteLength !== entries[i]!.byteLength)
     ) {
-      this.#reject(block);
+      this.#reject(block, "blob_length_mismatch");
       return;
     }
     block.state = "completing";
     this.#completed.push(block);
   }
 
-  #reject(block: Block): void {
+  /** `refusal`: the accounting's own reason, reported to `rejected`. */
+  #reject(block: Block, refusal?: AccountingRefusal): void {
     block.state = "rejected";
     for (const entry of this.#entriesOf(block)) {
       entry.blocks.delete(block);
       this.#unnamed(entry);
+    }
+    if (refusal !== undefined) {
+      this.#effects.rejected(block, refusal);
     }
   }
 

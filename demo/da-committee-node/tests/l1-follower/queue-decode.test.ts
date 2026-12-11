@@ -2,11 +2,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
-import {
-  type QueueRow,
-  walkLandedQueue,
-} from "../../src/l1/follower/landed-queue.js";
 import { makePayloadFixture } from "../helpers.js";
+import { type QueueRow, walkLandedQueue } from "./landed-queue.js";
 import { nodeDatum, rootDatum } from "./queue-sim-traffic.js";
 
 const POLICY = "71".repeat(28);

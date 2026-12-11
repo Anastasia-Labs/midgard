@@ -1,5 +1,4 @@
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as canonical,
@@ -12,6 +11,11 @@ import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/p
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -208,9 +212,9 @@ export const retainJourneyWithdrawals = async (
     throw new Error(
       "Withdrawal history does not open the predecessor ledger root",
     );
-  const withdrawals: SDKDa.DaPayloadEntry[] = [];
-  const mappings: SDKDa.DaPayloadEntry[] = [];
-  const transitions: SDKDa.DaPayloadEntry[] = [];
+  const withdrawals: DaBlockEntry[] = [];
+  const mappings: DaBlockEntry[] = [];
+  const transitions: DaBlockEntry[] = [];
   const classifications: SDK.WithdrawalLedgerClassification[] = [];
   const claims = [...input.claims].sort((left, right) =>
     SDKFraudProof.committedWithdrawalKeyBytes(left.id).localeCompare(
@@ -270,7 +274,7 @@ export const retainJourneyWithdrawals = async (
       ),
     ]);
   }
-  const root = (domain: SDK.RootDomain, entries: SDKDa.DaPayloadEntry[]) =>
+  const root = (domain: SDK.RootDomain, entries: DaBlockEntry[]) =>
     buildCountedRoot(
       domain,
       entries.map(([key, value]) => ({
@@ -288,7 +292,6 @@ export const retainJourneyWithdrawals = async (
     totalEventCount: BigInt(claims.length),
     transitionStepCount: BigInt(claims.length),
   };
-  const counts = { ...base.payload.block_body.counts, ...eventCounts };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.
   const header: SDK.Header = {
@@ -302,28 +305,23 @@ export const retainJourneyWithdrawals = async (
     transitionTraceRoot: transitionRoot.root,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const sort = (entries: SDKDa.DaPayloadEntry[]) =>
+  const sort = (entries: DaBlockEntry[]) =>
     entries.sort(([left], [right]) => left.localeCompare(right));
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts,
-      withdrawals: sort(withdrawals),
-      event_to_step: sort(mappings),
-      transition_trace: sort(transitions),
-    },
+  const block: DaBlock = {
+    ...base.block,
+    header,
+    withdrawals: sort(withdrawals),
+    eventToStep: sort(mappings),
+    transitionTrace: sort(transitions),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return checkedJourneyConstruction(
     {
       header,
       headerHash,
-      payload,
-      payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-        mode: "identity",
-      }),
+      block,
+      payloadEnvelopeCbor,
+      view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
       classifications,
     },
     [...ledger].map(([outRef, output]) => ({

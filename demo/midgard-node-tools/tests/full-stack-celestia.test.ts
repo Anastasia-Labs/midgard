@@ -91,14 +91,14 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
         ...fx.sample,
         wallets: {
           ...fx.sample.wallets,
-          daSubmitter: {
-            seedEnv: "STACK_DA_SUBMITTER_SEED",
+          daResponder: {
+            seedEnv: "STACK_DA_RESPONDER_SEED",
             minimumLovelace: "1000000000",
           },
         },
       }),
     ).toThrow(
-      "Wallet daSubmitter belongs only to committee-v1 stacks; remove it for celestia-v1",
+      "Wallet daResponder belongs only to committee-v1 stacks; remove it for celestia-v1",
     );
 
     const publicBase = {

@@ -3,7 +3,7 @@
  * commits, the way a committee member rebuilds them: the entries are cut
  * into blobs and read back, each transaction's leaf is derived from its
  * bytes alone, and every other entry's key and value are its leaf. The roots
- * must equal the ones the old payload's sections build for the same block,
+ * must equal the ones built directly from the retained members,
  * and the transaction and forced roots the golden fixture pins.
  */
 import { readFileSync } from "node:fs";
@@ -32,18 +32,10 @@ import {
   WithdrawalsDB,
 } from "../src/database/index.js";
 import { Columns as TxColumns } from "../src/database/utils/tx.js";
-import { assembleDaPayload } from "../src/workers/commit-block-header/da-payload.build-da-payload-insert.js";
-import {
-  computeDaPayloadRoots,
-  headerCounts,
-} from "../src/workers/commit-block-header/da-payload.compute-da-payload-roots.js";
-import {
-  commitDaPayloadSections,
-  type DaPayloadBlockContent,
-} from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
+import { type DaPayloadBlockContent } from "../src/workers/utils/commit-da-entries.js";
 import { commitDaEntries } from "../src/workers/utils/commit-da-entries.js";
-import { blockContentFor, header } from "./helpers/commit-da-frame-fixtures.js";
+import { blockContentFor } from "./helpers/commit-da-frame-fixtures.js";
 
 type Golden = {
   readonly transactions: readonly {
@@ -187,23 +179,10 @@ const rootOf = (domain: SDK.RootDomain, leaves: readonly Leaf[]) =>
 describe("a block's DA client content", () => {
   it("rebuilds the six roots its header commits, as a member does", async () => {
     const block = content();
-    const sections = await run(commitDaPayloadSections(block));
-    const expected = await run(
-      computeDaPayloadRoots(
-        assembleDaPayload({
-          headerHash: "33".repeat(28),
-          header,
-          counts: headerCounts(header),
-          sections,
-        }).block_body,
-        header.utxosRoot,
-      ),
-    );
-    expect(expected.transactionsRoot).toBe(golden.roots.transactions.rootHex);
-    expect(expected.forcedTransactionsRoot).toBe(
-      golden.roots.forcedTransactions.rootHex,
-    );
-
+    const member = (item: {
+      readonly keyCbor: Buffer;
+      readonly valueCbor: Buffer;
+    }) => ({ key: item.keyCbor, value: item.valueCbor });
     const built = await run(commitDaEntries(block));
     const leaves = leavesOf(
       await throughBlobs([
@@ -231,12 +210,30 @@ describe("a block's DA client content", () => {
       ),
       eventToStepRoot: await rootOf(domains.eventToStep, leaves.eventToStep),
     }).toEqual({
-      transactionsRoot: expected.transactionsRoot,
-      withdrawalsRoot: expected.withdrawalsRoot,
-      depositsRoot: expected.depositsRoot,
-      forcedTransactionsRoot: expected.forcedTransactionsRoot,
-      transitionTraceRoot: expected.transitionTraceRoot,
-      eventToStepRoot: expected.eventToStepRoot,
+      transactionsRoot: golden.roots.transactions.rootHex,
+      withdrawalsRoot: await rootOf(
+        domains.withdrawals,
+        block.includedWithdrawalEntries.map((row) => ({
+          key: row[WithdrawalsDB.Columns.ID],
+          value: row[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]!,
+        })),
+      ),
+      depositsRoot: await rootOf(
+        domains.deposits,
+        block.includedDepositEntries.map((row) => ({
+          key: row[DepositsDB.Columns.ID],
+          value: row[DepositsDB.Columns.INFO],
+        })),
+      ),
+      forcedTransactionsRoot: golden.roots.forcedTransactions.rootHex,
+      transitionTraceRoot: await rootOf(
+        domains.transitionTrace,
+        block.transitionTraceMembers.map(member),
+      ),
+      eventToStepRoot: await rootOf(
+        domains.eventToStep,
+        block.eventToStepMembers.map(member),
+      ),
     });
     // Every root holds leaves, so an empty tree cannot pass for any of them.
     for (const kind of Object.values(leaves))

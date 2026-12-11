@@ -12,7 +12,7 @@ import type {
 } from "../../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "../../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { createFraudProofWorkflowRegistry } from "../../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import type { FraudProofAuthenticatedPublicationObserver } from "../../src/workflow/raw-l1-publication-observation.js";
 import { restrictWorkflowWallet } from "../../src/workflow/workflow-wallet.js";
 import { network } from "./emulator/blueprints.js";

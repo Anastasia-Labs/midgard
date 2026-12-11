@@ -192,7 +192,6 @@ export const buildDecodingBlockFixture = async ({
 
   const transitionTrace: SDKDa.DaPayloadEntry[] = [];
   const eventToStep: SDKDa.DaPayloadEntry[] = [];
-  const validationTraces: SDKDa.DaPayloadEntry[] = [];
   let runningFees = 0n;
   for (const [stepIndex, event] of orderEvents(events).entries()) {
     const stepPhase = committedPhase(event);
@@ -223,25 +222,6 @@ export const buildDecodingBlockFixture = async ({
             phase: stepPhase,
           } satisfies SDK.EventToStepValue,
           SDK.EventToStepValueSchema as never,
-        ),
-      ),
-    );
-    validationTraces.push(
-      entry(
-        encodeData(event.eventKey, SDK.EventKeySchema as never),
-        encodeData(
-          {
-            schema_version: 1n,
-            machine_version: 1n,
-            trace_root: "1a".repeat(32),
-            step_count: 1n,
-            initial_state_hash: "1b".repeat(32),
-            terminal_state_hash: "1c".repeat(32),
-            verdict: event.verdict,
-            rejection_code_hash:
-              event.verdict === "Rejected" ? "1d".repeat(32) : "00".repeat(32),
-          } satisfies SDK.ValidationTraceDescriptor,
-          SDK.ValidationTraceDescriptorSchema as never,
         ),
       ),
     );
@@ -315,7 +295,6 @@ export const buildDecodingBlockFixture = async ({
     ),
     transitionTrace: sorted(transitionTrace),
     eventToStep: sorted(committedEventToStep),
-    validationTraces: sorted(validationTraces),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({

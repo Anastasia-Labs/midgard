@@ -1,4 +1,8 @@
 import {
+  DA_BACKFILL_MAX_IN_FLIGHT,
+  DA_READER_REQUEST_LIMIT_MS,
+} from "@al-ft/midgard-core/da-blob";
+import {
   type DaBlobHaveSender,
   type DaManifestResponse,
   type DaTimer,
@@ -50,6 +54,8 @@ export type LandedBlobHandlers = {
   /** No connected peer is left to ask for a blob backfill wants, until
    * backfill says to try again. */
   readonly onOutOfPeers: (blobId: Buffer) => void;
+  /** A blob request ended. Live requests have taken their places first. */
+  readonly onRequestPlace: () => void;
 };
 
 /** How a `manifest-by-header` request ended. */
@@ -87,7 +93,7 @@ export type MemberBlobs = {
   connectedPeers(): readonly string[];
   /** Asks `peer` for the manifest of a header, in one of the peer's eight
    * request places; `undefined` when the peer is not connected or has no
-   * free place. */
+   * free place or the manifest request limit is reached. */
   requestManifest(
     peer: string,
     headerHash: Uint8Array,
@@ -98,9 +104,8 @@ export type MemberBlobs = {
  * Serves `blob-have`, `blob-by-id` and `manifest-by-header` on every
  * connection. To each peer it announces, and makes the `blob-by-id` requests
  * the rules call for and backfill's `manifest-by-header` requests, on one
- * connection: the newest open one. One timer, set
- * to when the rules next need the time, is the only one. Register before the
- * node starts, so that no connection opens without it.
+ * connection: the newest open one. Register before the node starts, so
+ * that no connection opens without it.
  */
 export const exchangeMemberBlobs = async (
   node: Libp2p,
@@ -153,6 +158,7 @@ export const exchangeMemberBlobs = async (
             response.blob,
           );
         }
+        landed?.onRequestPlace();
       });
   };
 
@@ -284,11 +290,20 @@ export const exchangeMemberBlobs = async (
     connectedPeers: () => [...current.keys()].sort(),
     requestManifest: (peer, headerHash) => {
       const open = current.get(peer);
-      if (stopped || open === undefined || !rules.takeManifestPlace(peer)) {
+      if (
+        stopped ||
+        open === undefined ||
+        manifestRequests.size >= DA_BACKFILL_MAX_IN_FLIGHT ||
+        !rules.takeManifestPlace(peer)
+      ) {
         return undefined;
       }
       const controller = new AbortController();
       manifestRequests.add(controller);
+      // A silent peer must eventually return its shared request place.
+      const cancel = clock.timer(() => {
+        controller.abort();
+      }, DA_READER_REQUEST_LIMIT_MS);
       return requestDaManifest(
         open.connection,
         deploymentFingerprint,
@@ -297,6 +312,7 @@ export const exchangeMemberBlobs = async (
       )
         .catch((): ManifestRequestResult => ({ status: "error" }))
         .then((result) => {
+          cancel();
           manifestRequests.delete(controller);
           apply(rules.releaseManifestPlace(peer, clock.now()));
           return result;

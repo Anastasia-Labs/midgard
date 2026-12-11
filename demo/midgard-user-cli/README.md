@@ -50,7 +50,7 @@ local record) or `--withdrawal-event-id`, plus a proof source:
 - `--node-endpoint <url>`: fetches withdrawal counted-MPF membership proofs and
   confirmed-state MMR block proofs from any `mg-node` (`GET /withdrawal-status`);
 - `--da-payload-file <path>`: computes withdrawal counted-MPF proofs 100%
-  offline from the block's DA envelope file (zero `mg-node` required). It
+  offline from the block's DA bytes, the blobs concatenated in manifest order. It
   needs `--committed-header <path>`, the block's header CBOR from its
   state-queue node on L1, and `--header-hash <hex>`, the hash that header
   must have; the proof's leaf roots come from that header;

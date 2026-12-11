@@ -7,12 +7,10 @@ import {
   type Env,
   type LoadedCommitteeConfig,
 } from "./config.committee-config.js";
-import { contractDeploymentManifestConfig } from "./config.l1-submitter-preflight-config.js";
 import {
   daParamsConfig,
   libp2pDaTransportConfig,
   parseJsonObject,
-  parseL1SubmitterSignerIndexes,
   validateLibp2pCommitteeMatchesDaParams,
 } from "./config.libp2p-da-transport-config.js";
 import { parseCommitteeEnvironment } from "./config.parse-committee-environment.js";
@@ -21,6 +19,7 @@ import {
   assertLibp2pDaRetentionDays,
   deploymentFingerprintConfig,
 } from "./config.parse-libp2p-da-committee-peers.js";
+import { contractDeploymentManifestConfig } from "./config.settings.js";
 import { parseMidgardNodeDeploymentInfo } from "./l1/deployment.parse-midgard-node-deployment-info.js";
 import { normalizeHex } from "./utils/hex.js";
 
@@ -89,18 +88,8 @@ export const loadCommitteeConfig = async (
     midgardNodeDeployment.stateQueue.spendingScriptAddress;
   const correctionLockAddress = midgardNodeDeployment.correctionLockAddress;
   const cardanoL1Source = cardanoL1SourceConfig({ env, network });
-  const daCommitteeMembers = libp2pDaTransport.peers.map((member) => ({
-    index: member.signerIndex,
-    vkey: member.daVkey,
-    canSubmitL1: member.roles.includes("coordinator"),
-  }));
-  const daParams = daParamsConfig(runtimeManifest, daCommitteeMembers);
+  const daParams = daParamsConfig(runtimeManifest, libp2pDaTransport.peers);
   validateLibp2pCommitteeMatchesDaParams(libp2pDaTransport, daParams);
-  const l1SubmitterSignerIndexes = parseL1SubmitterSignerIndexes(
-    env,
-    daCommitteeMembers,
-  );
-
   return {
     ...settings,
     network,
@@ -116,8 +105,6 @@ export const loadCommitteeConfig = async (
     automaticRecoveryMaxDepth,
     daTransport: libp2pDaTransport,
     daParams,
-    daCommitteeMembers,
-    l1SubmitterSignerIndexes,
     daParamsGovernorPolicyId: normalizeHex(daParamsGovernorPolicyId, {
       fieldName: "DA params governor policy id",
       byteLength: 28,

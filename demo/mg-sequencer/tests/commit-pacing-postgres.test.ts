@@ -1,4 +1,4 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -120,8 +120,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       WAIT_BETWEEN_BLOCK_COMMITMENT: 900_000,
       COMMIT_MAX_L2_TX_COUNT: 500,
     });
-    const targetBytes = maxDaPayloadInnerBytes(
-      config.MIDGARD_DA_PAYLOAD_ENVELOPE,
+    const targetBytes = maxDaBlockEntryBytes(
       resolveMaxDaEnvelopeBytes(undefined, config),
     );
     const cleanUtxos = await makeQueueUtxos(BigInt(tailBlockTimeMs), null);

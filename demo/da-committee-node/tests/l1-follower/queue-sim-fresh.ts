@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { CommitteeView } from "../../src/l1/follower/projection.js";
 import type { ExpectedQueue } from "./queue-sim-oracle.js";
+import type { CommitteeView } from "./queue-view.js";
 
 /**
  * The obligation states a pruned store may read where a fresh replay reads

@@ -224,7 +224,6 @@ export const fixture = async (
         },
       },
     },
-    assertSourceHealthy: async () => {},
     context: {
       hubOraclePolicyId: DEPLOYMENT,
       actor,
@@ -247,9 +246,7 @@ export const fixture = async (
   const discover = vi.fn(async () => []);
   const execute = vi.fn(async () => "pending" as const);
   const responder = new AvailabilityResponder({
-    deploymentFingerprint: "ff".repeat(28),
-    deploymentIdentity: "ee".repeat(28),
-    store: { getDaPayload: async () => undefined } as never,
+    payload: async () => undefined,
     discover,
     reconcile: operations.reconcile,
     execute,

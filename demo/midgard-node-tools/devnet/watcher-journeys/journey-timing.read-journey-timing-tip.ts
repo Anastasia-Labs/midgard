@@ -18,7 +18,6 @@ import {
   type ReadJourneyTimingOptions,
 } from "./journey-timing.journey-timing-for-plan.js";
 import { stackJourneyTimeoutMs } from "./journey-timing.stack-limit.js";
-import { stackDaExpectation } from "./stack-da-publication.js";
 import { readStackShelleyGenesisText } from "./stack-genesis.js";
 
 type FinalizedManifest = ReturnType<typeof verifyFinalizedDeploymentManifest>;
@@ -125,7 +124,7 @@ export const readStackJourneyTiming = async (
  * A family's whole time limit on an attached stack (`stackJourneyTimeoutMs`):
  * its stack timing, operator-2's shift in the stack's deployment profile,
  * twice the family's own staging shift cover, computed as its staging
- * computes it from the same manifest, and a refused family's age-out. Safe
+ * computes it from the same manifest. Safe
  * at Vitest module load, like `readJourneyCadence`.
  */
 export const readStackJourneyTimeoutMs = async (
@@ -144,12 +143,7 @@ export const readStackJourneyTimeoutMs = async (
     eventHistoryProtectionMs: eventHistoryProtectionMs(manifest),
     profile: deploymentProfile.timing,
   });
-  return stackJourneyTimeoutMs(
-    timing,
-    deploymentProfile.timing,
-    coverMs,
-    stackDaExpectation(fixture.category),
-  );
+  return stackJourneyTimeoutMs(timing, deploymentProfile.timing, coverMs);
 };
 
 /** The family's plan (`journeyTimingForCategory`) at the run's cadence. */

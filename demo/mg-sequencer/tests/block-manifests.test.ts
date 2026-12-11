@@ -18,13 +18,16 @@ import {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
   DA_HEADER_HASH_LENGTH,
 } from "@al-ft/midgard-core/da-transport";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
+import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { BlockManifestsDB } from "../src/database/index.js";
+import { BlockManifestsDB, BlockRetentionDB } from "../src/database/index.js";
 import { deleteRows, setState } from "../src/landed-blocks/store.js";
 import type { Database } from "../src/services/database.js";
+import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { land, ownLandedRow, retainFold } from "./helpers/own-block-facts.js";
 import { inNode } from "./landed-blocks-own.fixture.js";
 import { deterministicFixtureBytes } from "./utils.js";
@@ -42,17 +45,31 @@ const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 const manifestOf = (label: string, blobIds: readonly Buffer[]) =>
   encodeDaBlockManifest({
     deploymentFingerprint: Buffer.alloc(DA_DEPLOYMENT_FINGERPRINT_LENGTH, 7),
-    header: deterministicFixtureBytes(
-      `block-manifests:header-bytes:${label}`,
-      96,
+    header: Buffer.from(
+      Data.to(
+        headerFor(
+          {
+            utxosRoot: hex(blobId(label)),
+            depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+            eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+          },
+          countsFromLengths({}),
+        ),
+        SDK.Header,
+      ),
+      "hex",
     ),
     blobs: blobIds.map((id) => ({ blobId: id, byteLength: 1 })),
   });
 
 /** The store the client is given, over the test database. */
-const sealedBlocks = Effect.map(
-  Effect.context<Database>(),
-  BlockManifestsDB.sealedBlockStore,
+const sealedBlocks = Effect.map(Effect.context<Database>(), (services) =>
+  BlockManifestsDB.sealedBlockStore(services, (slot) => slot * 1000),
 );
 
 const awaited = <A>(promise: () => Promise<A>) =>
@@ -142,6 +159,33 @@ describe("the sealed-block store on Postgres", () => {
       }),
     ));
 
+  it("expires a never-landed seal at the final slot, pausing for undecoded queue rows", () =>
+    inNode(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const block = yield* seal("never-landed", [blobId("never-landed")]);
+        const prune = (finalThroughTime: Date) =>
+          BlockRetentionDB.pruneBeyondRetention({
+            challengeableCutoff: new Date(0),
+            retentionCutoff: new Date(0),
+            view: {
+              confirmedHeadHash: headerHash("another"),
+              finalThroughHeight: 1,
+              finalThroughTime,
+            },
+            hubOraclePolicyId: "ab".repeat(28),
+          });
+        // The header's slot 0 runs through millisecond 999.
+        expect(yield* prune(new Date(998))).toBe(0);
+        yield* sql`INSERT INTO node_l1_state_queue_outputs (tx_hash,output_index,kind,problems,from_slot,to_slot)
+        VALUES (${Buffer.alloc(32, 4)},0,'invalid','[]',1,2)`;
+        expect(yield* prune(new Date(999))).toBe(0);
+        yield* sql`DELETE FROM node_l1_state_queue_outputs WHERE kind='invalid'`;
+        expect(yield* prune(new Date(999))).toBe(1);
+        expect(yield* BlockManifestsDB.get(block.header)).toBeUndefined();
+      }),
+    ));
+
   it("lists the own blocks whose status is unlanded, and no fetched block", () =>
     inNode(
       Effect.gen(function* () {
@@ -155,8 +199,8 @@ describe("the sealed-block store on Postgres", () => {
           header: headerHash("fetched"),
           manifest: manifestOf("fetched", [blobId("fetched")]),
         };
-        yield* sql`INSERT INTO node_block_manifests (header_hash, manifest, origin)
-          VALUES (${fetched.header}, ${fetched.manifest}, 'fetched')`;
+        yield* sql`INSERT INTO node_block_manifests (header_hash, manifest, origin, block_time)
+          VALUES (${fetched.header}, ${fetched.manifest}, 'fetched',NOW())`;
         yield* land(
           ownLandedRow(hex(headerHash("landed")), parentOf("landed")),
         );

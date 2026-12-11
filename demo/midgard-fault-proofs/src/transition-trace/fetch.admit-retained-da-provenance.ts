@@ -1,5 +1,5 @@
 import type { DaBlobProtocol } from "@al-ft/midgard-core/da-blob";
-import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
+import type { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import type { DaTimer } from "@al-ft/midgard-da/blob-net";
 import {
@@ -15,7 +15,11 @@ export type RetainedDaLibp2pPeer = {
 
 export type RetainedDaLibp2pRequest = {
   readonly peer: RetainedDaLibp2pPeer;
-  readonly protocol: DaRequestResponseProtocol;
+  readonly protocol:
+    | typeof DaBlobProtocol.manifestByHeader
+    | typeof DaBlobProtocol.blobById;
+  readonly headerHash: string;
+  readonly signal: AbortSignal;
   readonly payload: Buffer;
   readonly timeoutMs: number;
 };
@@ -29,17 +33,12 @@ export type RetainedDaFetchAttemptStatus =
   | "transport_error"
   | "timeout"
   | "invalid_content"
-  | "rejected"
-  | "conflict"
   | "failed_verification";
 
 export type RetainedDaFetchAttempt = {
   readonly sourceId: string;
   readonly sourcePeerId: string;
-  readonly protocol:
-    | DaRequestResponseProtocol
-    | typeof DaBlobProtocol.blobById
-    | typeof DaBlobProtocol.manifestByHeader;
+  readonly protocol: DaRequestResponseProtocol;
   readonly status: RetainedDaFetchAttemptStatus;
   readonly detail: string;
 };
@@ -50,35 +49,6 @@ export type RetainedDaPayloadFetchResult = {
   readonly sourcePeerId: string;
   readonly payloadEnvelopeCbor: Buffer;
   readonly metadata?: unknown;
-  readonly attempts: readonly RetainedDaFetchAttempt[];
-};
-
-export type RetainedDaProofBundle = {
-  readonly provenance: EvidenceProvenance;
-  readonly sourceId: string;
-  readonly sourcePeerId: string;
-  readonly proofBundleHash: Buffer;
-  readonly proofBundleBytes: Buffer;
-  readonly attempts: readonly RetainedDaFetchAttempt[];
-};
-
-export type RetainedDaTraceStep = {
-  readonly provenance: EvidenceProvenance;
-  readonly sourceId: string;
-  readonly sourcePeerId: string;
-  readonly stepIndex: number;
-  readonly transitionStepBytes: Buffer;
-  readonly membershipProofBytes: Buffer;
-  readonly attempts: readonly RetainedDaFetchAttempt[];
-};
-
-export type RetainedDaEventToStep = {
-  readonly provenance: EvidenceProvenance;
-  readonly sourceId: string;
-  readonly sourcePeerId: string;
-  readonly eventKey: Buffer;
-  readonly eventToStepEntryBytes: Buffer | null;
-  readonly membershipOrNonmembershipProofBytes: Buffer;
   readonly attempts: readonly RetainedDaFetchAttempt[];
 };
 
@@ -93,7 +63,7 @@ export type RetainedDaPayloadSourceResult =
     };
 
 /**
- * A peer's payload hash is self-reported, so a well-formed response proves
+ * A peer supplies the blob list, so a well-formed response proves
  * nothing about the requested header. A verifier judges one served copy;
  * `reason` names why the copy is not the requested payload.
  */
@@ -130,40 +100,29 @@ export type FetchRetainedDaPayloadOptions = {
   readonly verifyPayload?: RetainedDaPayloadVerifier;
 };
 
-export type DaLibp2pRetainedDaSourceOptions = {
-  readonly sourceId?: string;
-  readonly deploymentFingerprint: string;
-  readonly peers: readonly RetainedDaLibp2pPeer[];
-  readonly transport: RetainedDaLibp2pTransport;
-  readonly timeoutMs?: number;
-  readonly maxInlineResponseBytes?: number;
-  readonly maxChunkBytes?: number;
-};
-
 export type DaBlobRetainedDaSourceOptions = {
   readonly sourceId?: string;
   readonly deploymentFingerprint: string;
   readonly peers: readonly RetainedDaLibp2pPeer[];
-  /** Gives an open connection to the peer. The caller owns the node and
-   * decides how to dial; `signal` ends a dial the fetch no longer needs. */
-  readonly connect: (
-    peer: RetainedDaLibp2pPeer,
-    signal: AbortSignal,
-  ) => Promise<Connection>;
   readonly timer?: DaTimer;
-};
-
-export type SourceSuccess<T> = { readonly ok: true } & T;
-
-export type SourceFailure = {
-  readonly ok: false;
-  readonly sourceId: string;
-  readonly attempts: readonly RetainedDaFetchAttempt[];
-};
+} & (
+  | {
+      /** A node the caller owns, already able to dial these peers. */
+      readonly connect: (
+        peer: RetainedDaLibp2pPeer,
+        signal: AbortSignal,
+      ) => Promise<Connection>;
+    }
+  | {
+      /** An admitted public reader transport, sharing its permits and deadlines with ledger snapshots. */
+      readonly transport: RetainedDaLibp2pTransport;
+      readonly timeoutMs?: number;
+    }
+);
 
 /**
  * Public retained-DA records are security inputs. Construct and admit their
- * provenance at the transport boundary, before any payload or proof bytes can
+ * provenance at the transport boundary, before any block bytes can
  * leave this module.
  */
 export const admitRetainedDaProvenance = (
@@ -186,16 +145,3 @@ export const normalizeHeaderHash = (value: string): string =>
     byteLength: 28,
     trim: true,
   });
-
-export const bytesFromHexOrBytes = (
-  value: string | Uint8Array,
-  fieldName: string,
-): Buffer => {
-  if (typeof value !== "string") {
-    return Buffer.from(value);
-  }
-  return Buffer.from(
-    normalizeHex(value, { fieldName, trim: true, allowEmpty: false }),
-    "hex",
-  );
-};

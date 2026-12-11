@@ -13,7 +13,7 @@ import type {
   DaThreadRequest,
 } from "../src/da/da-thread.messages.js";
 import type { SpawnWorker } from "../src/fibers/worker-lifecycle.js";
-import { transaction, turns } from "./da-thread.test-support.js";
+import { turns } from "./da-thread.test-support.js";
 
 type StubThread = {
   readonly posted: {
@@ -79,14 +79,14 @@ describe("the DA thread host", () => {
     const started = host.start();
     threads[0]!.reply({
       type: "start_failed",
-      message: "DA_BLOB_STORE_PATH is required for a committee-v1 node",
+      message: "DA_BLOB_STORE_PATH is required for a sequencer",
     });
 
     await expect(started).rejects.toMatchObject({
       _tag: "WorkerError",
       worker: "da-thread",
       message: expect.stringContaining(
-        "DA_BLOB_STORE_PATH is required for a committee-v1 node",
+        "DA_BLOB_STORE_PATH is required for a sequencer",
       ),
     });
     expect(threads[0]!.events).toEqual(["terminate"]);
@@ -94,22 +94,19 @@ describe("the DA thread host", () => {
 
   it("spawns a new thread on the call after the thread died, replays nothing to it, and keeps it when the dead one's exit comes late", async () => {
     const { threads, host } = stubSpawn();
-    const [a, b] = [transaction(1), transaction(2)];
-    host.accept([a]);
     const health = host.health();
     threads[0]!.emit("error", new Error("out of memory"));
     await expect(health).rejects.toMatchObject({ _tag: "WorkerError" });
 
-    host.accept([b]);
+    host.sealPort().close();
     expect(threads).toHaveLength(2);
     threads[0]!.emit("exit", 1);
-    host.mark();
+    host.sealPort().close();
 
     expect(threads).toHaveLength(2);
-    expect(threads[1]!.posted.map(({ request }) => request)).toStrictEqual([
-      { type: "accept", transactions: [b] },
-      { type: "mark" },
-    ]);
+    expect(threads[1]!.posted.map(({ request }) => request.type)).toStrictEqual(
+      ["seal-port", "seal-port"],
+    );
   });
 
   it("answers each health request with the thread's reply to it", async () => {
@@ -122,6 +119,7 @@ describe("the DA thread host", () => {
     const health = (outstandingBlobs: number) => ({
       outstandingBlobs,
       cuttingStopped: false,
+      uploadedBlobBytes: 0,
       recoveryRounds: 0,
       firstHopPeers: [],
     });
@@ -157,17 +155,15 @@ describe("the DA thread host", () => {
 
   it("stops by asking for shutdown, terminating only after the acknowledgement, and spawns nothing after", async () => {
     const { threads, host } = stubSpawn();
-    host.mark();
+    host.sealPort().close();
     const stopped = host.stop();
     await turns(3);
-    expect(threads[0]!.events).toEqual(["mark", "shutdown"]);
+    expect(threads[0]!.events).toEqual(["seal-port", "shutdown"]);
 
     threads[0]!.reply({ type: "shutdown_ack" });
     await stopped;
-    expect(threads[0]!.events).toEqual(["mark", "shutdown", "terminate"]);
-    expect(() => host.accept([transaction(3)])).toThrow(
-      "The DA thread host is stopped.",
-    );
+    expect(threads[0]!.events).toEqual(["seal-port", "shutdown", "terminate"]);
+    expect(() => host.sealPort()).toThrow("The DA thread host is stopped.");
     await expect(host.start()).rejects.toThrow(
       "The DA thread host is stopped.",
     );

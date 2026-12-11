@@ -40,6 +40,7 @@ export const storeLookup =
 export const peerOver = (identity: string, lookup: DaLedgerSnapshotLookup) => {
   const handlers = createDaLibp2pRetainedPayloadRequestHandlers({
     manifest: parseManifestFixture(),
+    readBlob: async () => undefined,
     retrieveByHeaderHash: async () => undefined,
     ledgerEntries: lookup,
   });

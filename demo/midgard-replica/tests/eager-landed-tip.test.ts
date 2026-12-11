@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { DaLedgerSnapshotUnserved } from "@al-ft/midgard-core/da-transport";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core/retention-window";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -14,7 +15,7 @@ import {
   outRefFromByte,
   outRefFromTxId,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type WatcherLedgerSnapshotPeer } from "../src/da/ledger-snapshot-fetch.js";
 import { createEagerLandedTipDriver } from "../src/landed-tip-driver.js";
@@ -28,6 +29,7 @@ import {
 import { openReplicaLedgerStore } from "../src/native-ledger-store.js";
 import {
   createProjectedState,
+  retainedPreprodPayloads,
   sortedHexMap,
 } from "./support/replica-test-chain.js";
 import {
@@ -380,7 +382,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     }
   });
 
-  it("bootstraps from an honest ledger snapshot peer past expired DA payloads with exact genesis parity", async () => {
+  it("bootstraps from a verified snapshot after 15 days of public Preprod retention", async () => {
     const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
@@ -443,12 +445,22 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       queue: [queuedFrom(b3, "landed", 2000, 100)],
     };
 
+    const payloads = retainedPreprodPayloads(
+      Number(b3.header.endTime) + 15 * RETENTION_MS_PER_DAY + 1,
+      [b1, "none"],
+      [b2, "confirmed_head"],
+      [b3, "live_in_queue"],
+    );
+    expect([...payloads.keys()]).toEqual([b2.headerHash, b3.headerHash]);
+    const requested: string[] = [];
     const bootstrapSource: ReplicaChainSource = {
       epoch: () => 0,
       readCanonicalState: async () => canonical,
       headerAt: async () => undefined,
-      payloadAt: async (hash) =>
-        hash === b3.headerHash ? b3.payloadEnvelopeCbor : undefined,
+      payloadAt: async (hash) => {
+        requested.push(hash);
+        return payloads.get(hash);
+      },
       materialFor: async ({ headerHash }) => {
         expect(headerHash).toBe(b3.headerHash);
         return b3.material;
@@ -460,24 +472,19 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     const bootStore = openReplicaLedgerStore({ path: await freshDb() });
     try {
       const bootProj = createProjectedState();
+      const installed = vi.fn(bootProj.onSnapshotBootstrapped);
       const logs: string[] = [];
-      let bootstrappedRoot: string | undefined;
       const driver = createEagerLandedTipDriver({
         store: bootStore.store,
         source: bootstrapSource,
         log: (line) => logs.push(line),
-        handlers: {
-          onSnapshotBootstrapped: async (event) => {
-            bootstrappedRoot = event.utxosRoot;
-            await bootProj.onSnapshotBootstrapped(event);
-          },
-          onBlockApplied: bootProj.onBlockApplied,
-        },
+        handlers: { ...bootProj, onSnapshotBootstrapped: installed },
       });
 
       const res = await driver.sync();
       expect(res.status).toBe("synced");
-      expect(bootstrappedRoot).toBe(b2.header.utxosRoot);
+      expect(installed.mock.calls[0]?.[0].utxosRoot).toBe(b2.header.utxosRoot);
+      expect(requested).toEqual([b3.headerHash]);
       expect(driver.tip()?.headerHash).toBe(b3.headerHash);
       expect(driver.tip()?.utxosRoot).toBe(b3.header.utxosRoot);
       expect(sortedHexMap(bootProj.liveUtxos)).toEqual(

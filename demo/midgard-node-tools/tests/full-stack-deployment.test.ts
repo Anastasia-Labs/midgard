@@ -2,10 +2,6 @@ import { access, chmod, constants, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE,
-  DEFAULT_L1_SUBMITTER_PREFLIGHT,
-} from "da-committee-node/config";
-import {
   createDeploymentRunState,
   type DeploymentRunState,
   loadDeploymentRunState,
@@ -16,7 +12,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   checkWallets,
-  DA_SUBMITTER_WALLET_FLOOR,
   deploymentSteps,
   operatorStep,
 } from "../src/full-stack/deployment.js";
@@ -346,7 +341,6 @@ describe("wallet funding", () => {
       dataHash: null,
     })),
   });
-  // What the committee's own wallet check needs: 80 ADA over two outputs.
   const fundEach = (
     processes: {
       config: { wallets: object };
@@ -355,31 +349,8 @@ describe("wallet funding", () => {
     lovelace: bigint,
   ) => {
     for (const role of Object.keys(processes.config.wallets))
-      processes.responses[`wallet-${role}`] =
-        role === "daSubmitter" ? funded(80_000_000n, 2) : funded(lovelace);
+      processes.responses[`wallet-${role}`] = funded(lovelace);
   };
-  it("holds the DA submitter wallet to the committee's own floor", () => {
-    expect(DA_SUBMITTER_WALLET_FLOOR).toEqual({
-      outputs: DEFAULT_L1_SUBMITTER_PREFLIGHT.minSpendableUtxoCount,
-      lovelace: DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE,
-    });
-  });
-  it("refuses a DA submitter wallet its committee would refuse after deployment", async () => {
-    const { processes } = await deployment({ nonceRecorded: false });
-    for (const [role, wallet] of Object.entries(processes.config.wallets))
-      processes.responses[`wallet-${role}`] = funded(
-        BigInt(wallet.minimumLovelace),
-      );
-    await expect(checkWallets(processes)).rejects.toThrow(
-      "Wallet daSubmitter needs at least 2 plain ADA outputs",
-    );
-    const resumed = await deployment({ nonceRecorded: true });
-    fundEach(resumed.processes, 6_000_000n);
-    resumed.processes.responses["wallet-daSubmitter"] = funded(20_000_000n, 2);
-    await expect(checkWallets(resumed.processes)).rejects.toThrow(
-      "Wallet daSubmitter needs at least 2 plain ADA outputs holding 80000000 lovelace",
-    );
-  });
   it("requires each configured budget before anything was spent", async () => {
     const { processes } = await deployment({ nonceRecorded: false });
     for (const role of Object.keys(processes.config.wallets))

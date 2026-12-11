@@ -4,6 +4,8 @@ import { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Option, Schedule } from "effect";
 
+import { makeDaThreadHost } from "../da/da-thread.host.js";
+import { daSealClient } from "../da/da-thread.seal-client.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import { findLandedStateQueueHeaderOutRef } from "../services/landed-state-queue.js";
@@ -24,7 +26,6 @@ import {
   EXPLICIT_COMMIT_CONFIRMATION_TIMEOUT_MS,
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import { buildUnsignedCommitTx } from "./commit-block-header/build-unsigned-tx.js";
-import type { DaPayloadSections } from "./commit-block-header/da-payload.build-da-payload-insert.js";
 import { fetchLatestCommittedBlockLocal } from "./commit-block-header/state-queue.js";
 import { publishCommitDaPayload } from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { makeEventCommitments } from "./commit-block-header/transition-commitments.js";
@@ -153,18 +154,6 @@ const fetchCommittedBlockOutRef = ({
     ),
   );
 
-const EMPTY_DA_PAYLOAD_SECTIONS: DaPayloadSections = {
-  withdrawals: [],
-  forcedTransactions: [],
-  transactions: [],
-  transactionPreimages: [],
-  forcedTransactionPreimages: [],
-  deposits: [],
-  transitionTrace: [],
-  eventToStep: [],
-  validationTraces: [],
-};
-
 /**
  * Explicit operator command helper for live fault-proof drills. The supplied
  * roots are committed through the same real state_queue, scheduler, and active
@@ -218,6 +207,11 @@ export const commitExplicitBlockHeaderProgram = (
         depositCount: params.depositCount ?? 0n,
       },
     );
+    const host =
+      Option.isSome(deploymentIdentity) &&
+      deploymentIdentity.value.manifest?.da.scheme === "committee-v1"
+        ? makeDaThreadHost()
+        : undefined;
     const explicitBuildResult = yield* buildUnsignedCommitTx(
       contracts,
       latestBlock,
@@ -229,17 +223,21 @@ export const commitExplicitBlockHeaderProgram = (
       endTime,
       undefined,
       undefined,
-      ({ headerHash, header }) =>
-        publishCommitDaPayload({
-          contracts,
-          ...(Option.isSome(deploymentIdentity)
-            ? { deploymentIdentity: deploymentIdentity.value }
-            : {}),
-          hubOraclePolicyId: contracts.hubOracle.policyId,
-          headerHash,
-          header,
-          counts: header,
-          sections: EMPTY_DA_PAYLOAD_SECTIONS,
+      ({ headerHash, header, blockTimeMs }) =>
+        Effect.gen(function* () {
+          const port = host?.sealPort();
+          return yield* publishCommitDaPayload({
+            contracts,
+            ...(Option.isSome(deploymentIdentity)
+              ? { deploymentIdentity: deploymentIdentity.value }
+              : {}),
+            hubOraclePolicyId: contracts.hubOracle.policyId,
+            headerHash,
+            header,
+            blockTimeMs,
+            content: { transactions: [], entries: [] },
+            seal: port === undefined ? undefined : daSealClient(port),
+          }).pipe(Effect.ensuring(Effect.sync(() => port?.close())));
         }).pipe(
           Effect.mapError(
             (cause) =>
@@ -250,6 +248,10 @@ export const commitExplicitBlockHeaderProgram = (
               }),
           ),
         ),
+    ).pipe(
+      Effect.ensuring(
+        host === undefined ? Effect.void : Effect.promise(() => host.stop()),
+      ),
     );
     if ("dueWork" in explicitBuildResult) {
       return yield* Effect.fail(

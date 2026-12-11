@@ -10,34 +10,14 @@ import {
   readOnlyAccess,
 } from "./helpers/public-retained-da-pool.js";
 
-const HEADER_HASH = "ab".repeat(28);
-
-const payloadRecord = (headerHash = HEADER_HASH): Record<string, unknown> => ({
-  deploymentFingerprint: "cd".repeat(28),
-  headerHash,
-  payloadSchemaVersion: 1,
-  payloadCborHex: "80",
-  payloadSha256: "ef".repeat(32),
-  sourcePeerId: "public-peer",
-  fetchedAt: "2026-08-03T00:00:00.000Z",
-  validationStatus: "verified",
-});
+const HEADER_HASH = Buffer.alloc(28, 0xab);
 
 describe("PostgresPublicRetainedDaStore", () => {
   it("accepts only the exact SELECT-only login and reads the two public tables", async () => {
-    const fake = fakePool({
-      payload: payloadRecord(),
-      header: { headerHash: HEADER_HASH },
-    });
+    const fake = fakePool();
     const store = await openWith(fake.pool);
-
-    await expect(store.getDaPayload(HEADER_HASH)).resolves.toMatchObject({
-      headerHash: HEADER_HASH,
-      validationStatus: "verified",
-    });
-    await expect(store.getStateQueueHeader(HEADER_HASH)).resolves.toEqual({
-      headerHash: HEADER_HASH,
-    });
+    await expect(store.getBlockManifest(HEADER_HASH)).resolves.toBeUndefined();
+    await expect(store.isHeldBlob(Buffer.alloc(32))).resolves.toBe(false);
     expect(
       fake.queries.filter((query) => query === "BEGIN READ ONLY"),
     ).toHaveLength(3);
@@ -62,7 +42,7 @@ describe("PostgresPublicRetainedDaStore", () => {
   it("rejects a DML-capable login and inherited privileged memberships", async () => {
     await expect(
       openWith(
-        fakePool({ access: readOnlyAccess({ payload_write: true }) }).pool,
+        fakePool({ access: readOnlyAccess({ blocks_write: true }) }).pool,
       ),
     ).rejects.toThrow(/SELECT-only role/u);
     await expect(
@@ -71,6 +51,17 @@ describe("PostgresPublicRetainedDaStore", () => {
           .pool,
       ),
     ).rejects.toThrow(/SELECT-only role/u);
+  });
+
+  it.each([
+    { blocks_select: false },
+    { block_blobs_select: false },
+    { blocks_write: true },
+    { block_blobs_write: true },
+  ])("rejects a login with %j on a held-block table", async (access) => {
+    const fake = fakePool({ access: readOnlyAccess(access) });
+    await expect(openWith(fake.pool)).rejects.toThrow(/SELECT-only role/u);
+    expect(fake.end).toHaveBeenCalledOnce();
   });
 
   it("rejects a changed current role and privileged role attributes", async () => {
@@ -83,83 +74,6 @@ describe("PostgresPublicRetainedDaStore", () => {
         /SELECT-only role/u,
       );
     }
-  });
-
-  it("rejects a role granted DELETE on committee_da_payloads at open()", async () => {
-    // Adversarial: the public retained-DA plane must be structurally
-    // incapable of pruning still-challengeable evidence. A login that merely
-    // *holds* DELETE (even without exercising it) is refused at open().
-    const fake = fakePool({
-      access: readOnlyAccess({ payload_write: true }),
-    });
-    await expect(openWith(fake.pool)).rejects.toThrow(/SELECT-only role/u);
-    expect(fake.end).toHaveBeenCalledOnce();
-    // The privilege probe never issues DML of its own.
-    expect(
-      fake.queries.some((query) =>
-        /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/imu.test(query),
-      ),
-    ).toBe(false);
-    // A DELETE grant on the header table is refused the same way.
-    await expect(
-      openWith(
-        fakePool({ access: readOnlyAccess({ header_write: true }) }).pool,
-      ),
-    ).rejects.toThrow(/SELECT-only role/u);
-  });
-
-  it("cannot delete inside BEGIN READ ONLY even with a compliant role", async () => {
-    // Second, independent barrier: every statement runs in a read-only
-    // transaction, so a DELETE would be rejected by the server. Assert both
-    // that the store never emits one and that the read-only transaction frames
-    // every single query it does emit.
-    const fake = fakePool({
-      payload: payloadRecord(),
-      header: { headerHash: HEADER_HASH },
-    });
-    const store = await openWith(fake.pool);
-    await store.getDaPayload(HEADER_HASH);
-    await store.getStateQueueHeader(HEADER_HASH);
-
-    const beginIndexes = fake.queries
-      .map((query, index) => (query === "BEGIN READ ONLY" ? index : -1))
-      .filter((index) => index >= 0);
-    expect(beginIndexes).toHaveLength(3);
-    expect(fake.queries.filter((query) => query === "COMMIT")).toHaveLength(3);
-    // No statement escapes a BEGIN READ ONLY frame.
-    expect(beginIndexes[0]).toBe(0);
-    for (const query of fake.queries) {
-      expect(
-        /\b(?:DELETE|TRUNCATE|DROP)\s+(?:FROM\s+)?committee_/iu.test(query),
-      ).toBe(false);
-    }
-    await store.close();
-  });
-
-  it("rejects malformed payloads and row-key mismatches", async () => {
-    const malformed = await openWith(
-      fakePool({ payload: { headerHash: HEADER_HASH } }).pool,
-    );
-    await expect(malformed.getDaPayload(HEADER_HASH)).rejects.toThrow(
-      /DA stored payload record V1/u,
-    );
-    await malformed.close();
-
-    const mismatched = await openWith(
-      fakePool({ payload: payloadRecord("cd".repeat(28)) }).pool,
-    );
-    await expect(mismatched.getDaPayload(HEADER_HASH)).rejects.toThrow(
-      /row key does not match/u,
-    );
-    await mismatched.close();
-
-    const mismatchedHeader = await openWith(
-      fakePool({ header: { headerHash: "cd".repeat(28) } }).pool,
-    );
-    await expect(
-      mismatchedHeader.getStateQueueHeader(HEADER_HASH),
-    ).rejects.toThrow(/row key does not match/u);
-    await mismatchedHeader.close();
   });
 });
 
@@ -205,25 +119,21 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
     );
     dbClient = await adminClient(databaseName);
     await dbClient.query(
-      "CREATE TABLE committee_da_payloads (header_hash text PRIMARY KEY, record jsonb NOT NULL)",
+      "CREATE TABLE committee_blocks (header_hash bytea PRIMARY KEY, header bytea NOT NULL)",
     );
     await dbClient.query(
-      "CREATE TABLE committee_state_queue_headers (header_hash text PRIMARY KEY, record jsonb NOT NULL)",
+      "CREATE TABLE committee_block_blobs (header_hash bytea NOT NULL, position smallint NOT NULL, blob_id bytea NOT NULL, byte_length integer NOT NULL)",
     );
     await dbClient.query(
-      "INSERT INTO committee_da_payloads (header_hash, record) VALUES ($1, $2)",
-      [HEADER_HASH, JSON.stringify(payloadRecord())],
-    );
-    await dbClient.query(
-      "INSERT INTO committee_state_queue_headers (header_hash, record) VALUES ($1, $2)",
-      [HEADER_HASH, JSON.stringify({ headerHash: HEADER_HASH })],
+      "INSERT INTO committee_blocks (header_hash, header) VALUES ($1, $2)",
+      [HEADER_HASH, Buffer.of(0x80)],
     );
     await dbClient.query(
       `GRANT CONNECT ON DATABASE ${databaseName} TO ${readerRole}`,
     );
     await dbClient.query(`GRANT USAGE ON SCHEMA public TO ${readerRole}`);
     await dbClient.query(
-      `GRANT SELECT ON committee_da_payloads, committee_state_queue_headers TO ${readerRole}`,
+      `GRANT SELECT ON committee_blocks, committee_block_blobs TO ${readerRole}`,
     );
   }, 60_000);
 
@@ -238,26 +148,8 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
     PostgresPublicRetainedDaStore.open({
       databaseUrl: readerUrl,
       expectedRole: readerRole,
+      deploymentFingerprint: "cd".repeat(28),
     });
-
-  it("opens on a SELECT-only login and reads the retained evidence PostgreSQL actually stores", async () => {
-    const store = await openReal();
-    try {
-      await expect(store.getDaPayload(HEADER_HASH)).resolves.toMatchObject({
-        headerHash: HEADER_HASH,
-        validationStatus: "verified",
-        payloadSha256: "ef".repeat(32),
-      });
-      await expect(store.getStateQueueHeader(HEADER_HASH)).resolves.toEqual({
-        headerHash: HEADER_HASH,
-      });
-      await expect(
-        store.getDaPayload("ba".repeat(28)),
-      ).resolves.toBeUndefined();
-    } finally {
-      await store.close();
-    }
-  }, 60_000);
 
   it("keeps serving after the server terminates an idle pooled connection", async () => {
     // pg re-emits an idle client's connection error on the pool, which
@@ -265,9 +157,7 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
     const stderr = vi.spyOn(process.stderr, "write");
     const store = await openReal();
     try {
-      await expect(store.getDaPayload(HEADER_HASH)).resolves.toMatchObject({
-        headerHash: HEADER_HASH,
-      });
+      await expect(store.isHeldBlob(Buffer.alloc(32))).resolves.toBe(false);
       const terminated = await clusterClient.query<{
         readonly terminated: boolean;
       }>(
@@ -282,33 +172,11 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
           ),
         { timeout: 10_000 },
       );
-      await expect(store.getDaPayload(HEADER_HASH)).resolves.toMatchObject({
-        headerHash: HEADER_HASH,
-      });
+      await expect(store.isHeldBlob(Buffer.alloc(32))).resolves.toBe(false);
     } finally {
       stderr.mockRestore();
       await store.close();
     }
-  }, 60_000);
-
-  it("refuses the same login the moment PostgreSQL grants it DELETE, and admits it again when the grant is revoked", async () => {
-    // The whole point of the probe: a login that merely HOLDS DELETE on the
-    // retained-evidence table is refused. Only a real cluster can decide
-    // whether the probe's has_table_privilege SQL sees that grant.
-    await dbClient.query(
-      `GRANT DELETE ON committee_da_payloads TO ${readerRole}`,
-    );
-    try {
-      await expect(openReal()).rejects.toThrow(/SELECT-only role/u);
-    } finally {
-      // Revoked in a finally so a failure here cannot leak the grant into
-      // the following cases and manufacture cascading failures.
-      await dbClient.query(
-        `REVOKE DELETE ON committee_da_payloads FROM ${readerRole}`,
-      );
-    }
-    const store = await openReal();
-    await store.close();
   }, 60_000);
 
   it("refuses a login that inherits pg_read_all_data", async () => {
@@ -329,12 +197,12 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
     // path the store deliberately lacks.
     await dbClient.query("BEGIN READ ONLY");
     await expect(
-      dbClient.query("DELETE FROM committee_da_payloads"),
+      dbClient.query("DELETE FROM committee_blocks"),
     ).rejects.toMatchObject({ code: "25006" });
     await dbClient.query("ROLLBACK");
     // Nothing was pruned.
     const remaining = await dbClient.query<{ readonly count: string }>(
-      "SELECT count(*)::text AS count FROM committee_da_payloads",
+      "SELECT count(*)::text AS count FROM committee_blocks",
     );
     expect(remaining.rows[0]?.count).toBe("1");
   }, 60_000);
@@ -349,7 +217,7 @@ describe("PostgresPublicRetainedDaStore against a real PostgreSQL cluster", () =
     await reader.connect();
     try {
       await expect(
-        reader.query("DELETE FROM committee_da_payloads"),
+        reader.query("DELETE FROM committee_blocks"),
       ).rejects.toMatchObject({ code: "42501" });
     } finally {
       await reader.end();

@@ -221,33 +221,23 @@ export const registerReconcileCommands = (program: Command): void => {
       "Reconcile local DA payload and canonical state-queue DA commitment status",
     )
     .requiredOption("--header-hash <hex>", "28-byte block header hash")
-    .option(
-      "--repair",
-      "Backfill missing local DA payload rows from finalized journals",
-    )
     .option("--json", "Print machine-readable JSON output", true)
-    .action(
-      async (options: {
-        readonly headerHash: string;
-        readonly repair?: boolean;
-      }) => {
-        let headerHash: Buffer;
-        try {
-          headerHash = parseHexBytes(options.headerHash, "headerHash", 28);
-        } catch (error) {
-          failCli("reconcile da-attested", error);
-          return;
-        }
-        const mainEffect = provideDatabaseTxServices(
-          ReconcileCommand.reconcileDaAttestedProgram({
-            headerHash,
-            repair: options.repair === true,
-          }).pipe(tapJson()),
-        );
+    .action(async (options: { readonly headerHash: string }) => {
+      let headerHash: Buffer;
+      try {
+        headerHash = parseHexBytes(options.headerHash, "headerHash", 28);
+      } catch (error) {
+        failCli("reconcile da-attested", error);
+        return;
+      }
+      const mainEffect = provideDatabaseTxServices(
+        ReconcileCommand.reconcileDaAttestedProgram({
+          headerHash,
+        }).pipe(tapJson()),
+      );
 
-        runCliEffect(mainEffect);
-      },
-    );
+      runCliEffect(mainEffect);
+    });
 
   reconcile
     .command("block-committed")

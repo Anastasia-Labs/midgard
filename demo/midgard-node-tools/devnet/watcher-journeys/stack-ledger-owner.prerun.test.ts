@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 import type { JourneyLedgerPredecessor } from "./journey-ledger.js";
-import { StackQueueTailUnattestedError } from "./stack-journey-da.js";
 import {
   fundStackLedgerOwnerBeforeRun,
   requireStackLedgerOwnerFunded,
@@ -252,18 +251,18 @@ describe("funding the drill's ledger owner before any family starts", () => {
   });
 
   it("refuses the run, by name, when the stack's attested tail cannot be read within its bound", async () => {
-    const unattested = new StackQueueTailUnattestedError("ab".repeat(32));
+    const unavailable = new Error("Public DA read timed out");
     const run = stack({
       startMs: OPERATOR_2_START_MS + 1_000,
       ourLedgerFromMs: 0,
-      attestedTailFails: unattested,
+      attestedTailFails: unavailable,
     });
     const refusal = await run.fund().then(
       () => undefined,
       (error: unknown) => error,
     );
     expect(refusal).toBeInstanceOf(StackLedgerOwnerFundingRefusal);
-    expect((refusal as Error).cause).toBe(unattested);
+    expect((refusal as Error).cause).toBe(unavailable);
   });
 
   it("resumes an earlier run's landed deposit without depositing again", async () => {

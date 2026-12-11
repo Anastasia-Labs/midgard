@@ -79,6 +79,7 @@ export async function journey() {
     verifiedDa.push(headerHash);
     return {
       headerHash,
+      daCommitment: "c1".repeat(32),
       sha256: "5a".repeat(32),
       hubOraclePolicyId: "ab".repeat(28),
     };

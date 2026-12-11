@@ -13,6 +13,10 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -49,7 +53,6 @@ import {
   buildFixtureTransaction,
   h28,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { historyWitnessFixture } from "./helpers/history-witness-fixture.js";
 import {
@@ -140,27 +143,18 @@ const buildChallengedBlock = async () => {
     depositCount: counted.count,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const deposits: SDK.DaPayloadEntry[] = [
+  const deposits: DaBlockEntry[] = [
     [KEY_AUTHENTIC_DEPOSIT_ID, VALUE_DIVERTED_DEPOSIT_INFO],
   ];
-  const payload: SDK.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      deposits,
-      counts: {
-        ...base.payload.block_body.counts,
-        depositCount: counted.count,
-      },
-    },
-  };
   return {
     header,
     headerHash,
     depositsRoot: counted.root,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header,
+      deposits,
+    }),
     observation: authenticatedHeaderObservation({
       ...base,
       header,
@@ -542,26 +536,17 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       // ## Evidence admission over the emulator block's retained-DA bytes.
       const base = await buildCanonicalBlockFixture({ transactions: [] });
-      const payload: SDK.DaPayload = {
-        ...base.payload,
-        block_body: {
-          ...base.payload.block_body,
-          header,
-          header_hash: headerHash,
-          deposits: [[keyCbor, committedInfoCbor]],
-          counts: {
-            ...base.payload.block_body.counts,
-            depositCount: counted.count,
-          },
-        },
-      };
       const evidence = await fabricatedDepositBlockEvidenceFromVerifiedPayload({
         observation: authenticatedHeaderObservation({
           ...base,
           header,
           headerHash,
         }),
-        payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+        payloadEnvelopeCbor: await daBlockEnvelope({
+          ...base.block,
+          header,
+          deposits: [[keyCbor, committedInfoCbor]],
+        }),
         daProvenance: DA_PROVENANCE,
       });
       expect(evidence.headerHash).toBe(headerHash);

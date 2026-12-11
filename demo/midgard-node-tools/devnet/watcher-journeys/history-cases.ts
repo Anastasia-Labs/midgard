@@ -3,7 +3,6 @@ import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
@@ -15,6 +14,11 @@ import { retainedTransactionFixture } from "@al-ft/midgard-fault-proofs/test-sup
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { type CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -121,12 +125,9 @@ export const retainHistoryTransactions = async (
     minFeeA: input.predecessor.header.minFeeA,
     minFeeB: input.predecessor.header.minFeeB,
   });
-  const descriptors = retained.flatMap(
-    (block) => block.payload.block_body.validation_traces,
-  );
   let runningFees = 0n;
-  const transitions: SDKDa.DaPayloadEntry[] = retained.map((block, index) => {
-    const source = block.payload.block_body.transition_trace[0];
+  const transitions: DaBlockEntry[] = retained.map((fixture, index) => {
+    const source = fixture.view.transition_trace[0];
     if (source === undefined)
       throw new Error("Retained transaction has no transition");
     const step = Data.from(source[1], SDK.TransitionStep);
@@ -146,10 +147,7 @@ export const retainHistoryTransactions = async (
       ),
     ];
   });
-  const root = (
-    domain: SDK.RootDomain,
-    entries: readonly SDKDa.DaPayloadEntry[],
-  ) =>
+  const root = (domain: SDK.RootDomain, entries: readonly DaBlockEntry[]) =>
     buildCountedRoot(
       domain,
       entries.map(([key, value]) => ({
@@ -170,31 +168,21 @@ export const retainHistoryTransactions = async (
     transitionStepCount: BigInt(transitions.length),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const sorted = (entries: SDKDa.DaPayloadEntry[]) =>
+  const sorted = (entries: DaBlockEntry[]) =>
     entries.sort(([left], [right]) => left.localeCompare(right));
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      counts: {
-        ...base.payload.block_body.counts,
-        transitionStepCount: BigInt(transitions.length),
-      },
-      validation_traces: sorted(descriptors),
-      validation_trace_witnesses: [],
-      transition_trace: sorted(transitions),
-    },
+  const block: DaBlock = {
+    ...base.block,
+    header,
+    transitionTrace: sorted(transitions),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return checkedJourneyConstruction(
     {
       header,
       headerHash,
-      payload,
-      payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-        mode: "identity",
-      }),
+      block,
+      payloadEnvelopeCbor,
+      view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
       transactions: input.transactions,
       replays: retained.map((block) => block.replay),
     },

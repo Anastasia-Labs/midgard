@@ -22,8 +22,8 @@ export type JourneyLedger = {
 export type JourneyLedgerPredecessor = JourneyLedger & {
   header: SDK.Header;
   headerHash: string;
-  payload: SDKDa.DaPayload;
   payloadEnvelopeCbor: Uint8Array;
+  view: SDKDa.DaBlockView;
 };
 
 /** `ledger` with the entries it lists. */

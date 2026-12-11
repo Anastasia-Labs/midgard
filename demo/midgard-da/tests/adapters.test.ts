@@ -1,8 +1,5 @@
-import { generateKeyPairSync, sign } from "node:crypto";
-
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { blake2b } from "@noble/hashes/blake2.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { encodeCelestiaDaVerifierRedeemerHex } from "../src/engine/celestia-commitment.js";
@@ -16,10 +13,7 @@ import {
 } from "../src/engine/committee-commitment.js";
 import {
   CelestiaDaBackend,
-  CommitteeDaBackend,
-  type CommitteeLibp2pPort,
   createDaReadSnapshot,
-  DaError,
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
   HttpCelestiaRpcAdapter,
@@ -38,14 +32,6 @@ const GEOMETRY = {
 
 const makeSampleEnvelope = (nonce: number) =>
   makeBaseEnvelope(nonce, { withDeposit: true });
-
-const makeEd25519Signer = () => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const rawPub = Buffer.from(
-    publicKey.export({ format: "der", type: "spki" }).subarray(-32),
-  );
-  return { publicKeyHex: rawPub.toString("hex"), privateKey };
-};
 
 describe("cross-check: Lucid-free midgard-da Plutus encoders match midgard-sdk byte-for-byte", () => {
   it("produces identical CommitmentV1 CBOR, hashes, attestation message, and DaVerifierRedeemers", async () => {
@@ -192,13 +178,12 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
     });
 
     expect(backend.availabilityChallenge).toBeUndefined();
-    expect(backend.maxPayloadInnerBytes("zstd")).toBeGreaterThan(400_000);
 
     const preflight = await backend.preflight();
     expect(preflight.ok).toBe(true);
     expect(preflight.metrics?.headHeight).toBe("100");
 
-    const { headerHash, envelopeCbor, innerCbor } = await makeSampleEnvelope(2);
+    const { headerHash, envelopeCbor } = await makeSampleEnvelope(2);
     const proof = await backend.publish({
       headerHash,
       payloadEnvelopeCbor: envelopeCbor,
@@ -218,7 +203,7 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
       daCommitment: proof.daCommitment,
     });
     expect(fetched.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
-    expect(fetched.payloadInnerCbor.equals(innerCbor)).toBe(true);
+    expect(fetched.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
 
     // Fault injection: corrupt blob on Celestia mock -> local NMT share-commitment check catches it.
     const corrupted = Buffer.from(envelopeCbor);
@@ -253,154 +238,6 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
   });
 });
 
-describe("CommitteeDaBackend over internal ports", () => {
-  it("collects Ed25519 quorum, enforces pool backing, rotates peers on fetch, and falls back to L1 Published", async () => {
-    const signers = [
-      makeEd25519Signer(),
-      makeEd25519Signer(),
-      makeEd25519Signer(),
-    ].sort((a, b) =>
-      a.publicKeyHex < b.publicKeyHex
-        ? -1
-        : a.publicKeyHex > b.publicKeyHex
-          ? 1
-          : 0,
-    );
-    const committeeVkeysHex = signers.map((s) => s.publicKeyHex).join("");
-    const peerPayloads = new Map<string, Map<string, Buffer>>();
-    const peers = signers.map((_, idx) => ({
-      peerId: `peer-${idx.toString()}`,
-    }));
-
-    let onlineSigners = new Set([0, 2]);
-    let poolLovelace = 505_000_000n;
-    const publishedCarriers = new Map<string, Buffer>();
-    const storedCommitments = new Map<
-      string,
-      ReturnType<typeof buildCommitteeCommitment>
-    >();
-
-    const libp2p: CommitteeLibp2pPort = {
-      peers,
-      submitPayload: async (peer, req) => {
-        const idx = peers.findIndex((p) => p.peerId === peer.peerId);
-        if (!onlineSigners.has(idx)) {
-          return { accepted: false, detail: "peer offline", retryable: true };
-        }
-        const msg = committeeAttestationMessage(req.availabilityCommitment);
-        const sig = sign(null, msg, signers[idx]!.privateKey);
-        const witness = Buffer.concat([Buffer.from([idx]), sig]);
-        const store =
-          peerPayloads.get(peer.peerId) ?? new Map<string, Buffer>();
-        store.set(req.headerHash, req.payloadEnvelopeCbor);
-        peerPayloads.set(peer.peerId, store);
-        storedCommitments.set(req.headerHash, req.availabilityCommitment);
-        return {
-          accepted: true,
-          signatureWitness: witness,
-          availabilityCommitmentCbor: req.availabilityCommitmentCbor,
-        };
-      },
-      fetchPayload: async (peer, headerHash) =>
-        peerPayloads.get(peer.peerId)?.get(headerHash) ?? null,
-    };
-
-    const daParamsOutRef = { txHash: "aa".repeat(32), outputIndex: 0 };
-    const poolOutRef = { txHash: "bb".repeat(32), outputIndex: 1 };
-
-    const backend = new CommitteeDaBackend({
-      deploymentIdentity: DEPLOYMENT_ID,
-      verifierScriptHash: VERIFIER_HASH,
-      responseGeometry: GEOMETRY,
-      availabilityChallengePolicyId: "44".repeat(28),
-      daBondPoolPolicyId: "55".repeat(28),
-      libp2p,
-      l1Read: {
-        readCommitContext: async () => ({
-          daParamsOutRef,
-          committeeVkeysHex,
-          daThreshold: 2,
-          poolOutRef,
-          poolStatus: "Bonded",
-          poolLovelace,
-          poolFloorLovelace: 5_000_000n,
-          daBondLovelace: 500_000_000n,
-        }),
-        readPublishedPayload: async (ref) =>
-          publishedCarriers.get(ref.headerHash) ?? null,
-        recoverCommitment: async (headerHash) => {
-          const found = storedCommitments.get(headerHash);
-          if (found === undefined) {
-            throw new DaError("not_found", "commitment missing");
-          }
-          return found;
-        },
-      },
-    });
-
-    expect(backend.availabilityChallenge).toBeDefined();
-    const { headerHash, envelopeCbor, innerCbor } = await makeSampleEnvelope(3);
-
-    // 1. Positive publish: 2-of-3 quorum succeeds and produces a valid CommitteeDaProof.
-    const proof = await backend.publish({
-      headerHash,
-      payloadEnvelopeCbor: envelopeCbor,
-    });
-    expect(proof.scheme).toBe("committee-v1");
-    expect(proof.daCommitment.length).toBe(32);
-    expect(proof.extraRefInputs).toEqual([daParamsOutRef, poolOutRef]);
-    const redeemerHex = proof.encodeVerifierRedeemer({
-      refInputIndexOf: (ref) => (ref.txHash === daParamsOutRef.txHash ? 0 : 1),
-    });
-    expect(redeemerHex.length).toBeGreaterThan(200);
-
-    // 2. Peer rotation: peer-0 corrupted, peer-1 missing, peer-2 valid -> fetch succeeds!
-    const bad = Buffer.from(envelopeCbor);
-    bad[0] ^= 0x01;
-    peerPayloads.get("peer-0")!.set(headerHash, bad);
-    const fetched = await backend.fetch({
-      headerHash,
-      daCommitment: proof.daCommitment,
-    });
-    expect(fetched.source).toBe("committee:peer-2");
-    expect(fetched.payloadInnerCbor.equals(innerCbor)).toBe(true);
-
-    // 3. L1 Published carrier fallback when all peers withhold.
-    peerPayloads.clear();
-    publishedCarriers.set(headerHash, envelopeCbor);
-    const commitment =
-      await backend.availabilityChallenge!.recoverAttestedCommitment(
-        headerHash,
-      );
-    const terminalHex =
-      committeePublishedTerminalCommitment(commitment).toString("hex");
-    const fromL1 = await backend.fetch({
-      headerHash,
-      daCommitment: proof.daCommitment,
-      challengeStatus: { kind: "Published", terminalCommitment: terminalHex },
-    });
-    expect(fromL1.source).toBe("committee:l1-published-carriers");
-    expect(fromL1.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
-
-    // 4. Quorum not reached -> typed error naming why each peer did not sign.
-    onlineSigners = new Set([0]);
-    await expect(
-      backend.publish({ headerHash, payloadEnvelopeCbor: envelopeCbor }),
-    ).rejects.toMatchObject({
-      code: "quorum_not_reached",
-      retryable: true,
-      message: expect.stringContaining("committee:peer-1: peer offline"),
-    });
-
-    // 5. Pool under-backed -> typed error before contacting peers.
-    onlineSigners = new Set([0, 2]);
-    poolLovelace = 10_000_000n;
-    await expect(
-      backend.publish({ headerHash, payloadEnvelopeCbor: envelopeCbor }),
-    ).rejects.toMatchObject({ code: "pool_under_backed", retryable: false });
-  });
-});
-
 describe("InMemoryDaBackend + createDaReadSnapshot", () => {
   it("runs the real verification pipeline for both schemes and deduplicates reads", async () => {
     expect(() => new InMemoryDaBackend({ authorityKeyHash: "bad" })).toThrow(
@@ -414,8 +251,7 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
           ? { authorityKeyHash: authorityKeyHash.toUpperCase() }
           : {}),
       });
-      const { headerHash, envelopeCbor, innerCbor } =
-        await makeSampleEnvelope(4);
+      const { headerHash, envelopeCbor } = await makeSampleEnvelope(4);
       const proof = await backend.publish({
         headerHash,
         payloadEnvelopeCbor: envelopeCbor,
@@ -439,7 +275,7 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
         snapshot.fetch({ headerHash, daCommitment: proof.daCommitment }),
       ]);
       expect(fetchCalls).toBe(1);
-      expect(a.payloadInnerCbor.equals(innerCbor)).toBe(true);
+      expect(a.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
       expect(b.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
       expect(snapshot.size).toBe(1);
       expect(snapshot.peek(headerHash)).toBeDefined();
@@ -471,14 +307,11 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
         ).rejects.toMatchObject({ code: "not_found", retryable: true });
       }
 
-      // Embedded header mismatch rejected on publish.
-      const wrongHash = Buffer.from(
-        blake2b(Buffer.from("wrong"), { dkLen: 28 }),
-      ).toString("hex");
+      // A block must be a sequence of complete, valid blobs.
       await expect(
         backend.publish({
-          headerHash: wrongHash,
-          payloadEnvelopeCbor: envelopeCbor,
+          headerHash,
+          payloadEnvelopeCbor: envelopeCbor.subarray(1),
         }),
       ).rejects.toMatchObject({ code: "envelope_invalid" });
     }

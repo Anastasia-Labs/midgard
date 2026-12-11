@@ -1,9 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 
 import { nodeLedger } from "../../src/full-stack/journey.js";
-import { pauseUnlessAborted } from "./abortable-pause.js";
 import { stackSuccessorPort } from "./honest-successor.js";
-import { LANDED_BLOCK_AWAITING_DA } from "./honest-successor.observables.js";
 import { stackTransferBeforeFault } from "./honest-successor.transfer.js";
 import { journeyNetwork } from "./journey-network.js";
 import type { JourneyRunMode } from "./journey-runner.journey-mode.js";
@@ -17,8 +15,6 @@ import {
   STACK_PUBLIC_DA_TRAIL_MS,
   verifyStackJourneyPublicDa,
 } from "./public-da-preflight.js";
-import { stackDaExpectation } from "./stack-da-publication.js";
-import { STACK_DA_POLL_MS, stackJourneyDa } from "./stack-journey-da.js";
 import { stackLateShiftWindowOpensMs } from "./stack-late-shift.js";
 import {
   stackJourneyTransactions,
@@ -101,42 +97,36 @@ export const attachedJourneyMode = (
           },
           // Our node holds its honest work from its first shift after the
           // fault: handed over in operator-2's shift, where our node cannot
-          // commit, just before the fault's commit. A refused fault has no
-          // successor.
-          ...(stackDaExpectation(fixture.category) === "refusal"
-            ? {}
-            : {
-                beforeFaultCommit: (predecessor) =>
-                  stackTransferBeforeFault({
-                    directory,
-                    nodeEndpoint: context.stackConfig.endpoint,
-                    ledger: nodeLedger(context.stackConfig.endpoint),
-                    ledgerOwner: context.accounts.ledgerOwner,
-                    network: journeyNetwork().network,
-                    transferLovelace: BigInt(
-                      context.stackConfig.journey.transferLovelace,
-                    ),
-                    timeoutMs: context.stackConfig.timeoutMs,
-                    now: () => context.deployment.chain.now(),
-                    // Never past the opening of the fault's late-shift window.
-                    readyByMs: async () =>
-                      stackLateShiftWindowOpensMs(
-                        context,
-                        (
-                          await readStackJourneyTiming(
-                            {
-                              nodeConfigPath:
-                                context.layout.node.nodeConfigPath,
-                              manifestPath: context.layout.manifestPath,
-                            },
-                            fixture.category,
-                            { actionDepth: JOURNEY_ACTION_DEPTH },
-                          )
-                        ).transactionAllowanceMs,
-                      ),
-                    onStage,
-                  })(predecessor),
-              }),
+          // commit, just before the fault's commit.
+          beforeFaultCommit: (predecessor) =>
+            stackTransferBeforeFault({
+              directory,
+              nodeEndpoint: context.stackConfig.endpoint,
+              ledger: nodeLedger(context.stackConfig.endpoint),
+              ledgerOwner: context.accounts.ledgerOwner,
+              network: journeyNetwork().network,
+              transferLovelace: BigInt(
+                context.stackConfig.journey.transferLovelace,
+              ),
+              timeoutMs: context.stackConfig.timeoutMs,
+              now: () => context.deployment.chain.now(),
+              // Never past the opening of the fault's late-shift window.
+              readyByMs: async () =>
+                stackLateShiftWindowOpensMs(
+                  context,
+                  (
+                    await readStackJourneyTiming(
+                      {
+                        nodeConfigPath: context.layout.node.nodeConfigPath,
+                        manifestPath: context.layout.manifestPath,
+                      },
+                      fixture.category,
+                      { actionDepth: JOURNEY_ACTION_DEPTH },
+                    )
+                  ).transactionAllowanceMs,
+                ),
+              onStage,
+            })(predecessor),
           onStage,
         });
       } catch (cause) {
@@ -183,37 +173,7 @@ export const attachedJourneyMode = (
         slotToUnixTime: (slot) =>
           context.deployment.publisherLucid.slotToUnixTime(slot),
       }),
-    refusal: async ({ fault, refused, polls }) => {
-      const removal =
-        refused.removal ??
-        (await polls.stage("refused fault aged out", () =>
-          stackJourneyDa(context, {
-            readConfirmedTransaction: transactions.transaction,
-            onStage: (name) => console.info(`Live fixture: ${name}`),
-            pause: () => pauseUnlessAborted(STACK_DA_POLL_MS, polls.signal),
-          }).awaitAgedOut(fault.headerHash, refused.attestationDeadlineMs),
-        ));
-      const failure = await holdWatch.stop();
-      if (failure !== undefined) throw failure;
-      const observations = await holdWatch.observations(fault.headerHash);
-      const awaiting = observations.find(
-        ({ hold }) => hold?.state === "awaiting_da",
-      );
-      if (awaiting === undefined)
-        throw new Error(
-          `Our node never reported ${LANDED_BLOCK_AWAITING_DA} for the refused fault ${fault.headerHash} (${observations.length.toString()} hold observation(s))`,
-        );
-      return {
-        delivery: refused.delivery,
-        attestationDeadlineMs: refused.attestationDeadlineMs,
-        removal,
-        awaitingDaObservedAt: awaiting.observedAt,
-        holdBinding: awaiting.hold?.binding,
-        holdObservations: observations.length,
-      };
-    },
-    // A run that fails between the fault's commit and its successor or
-    // refusal would otherwise leave the watch polling our node.
+    // A failed stage must also stop the node watch.
     close: async () => {
       await holdWatch.stop();
     },

@@ -54,8 +54,8 @@ timing:
   # dominates, so the 24 h window leaves the delay unchanged.
   da_bond_withdraw_delay_ms: 778080000
 da_transport:
-  # Participants bootstrap by replaying retained inputs from empty genesis.
-  retention_days: 120
+  # New nodes verify a confirmed ledger snapshot and replay the live queue.
+  retention_days: 15
 da_bond:
   da_bond_lovelace: 500000000
   da_slash_penalty_lovelace: 100000000

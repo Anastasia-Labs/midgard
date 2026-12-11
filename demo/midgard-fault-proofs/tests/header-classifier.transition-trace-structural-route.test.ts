@@ -45,7 +45,6 @@ import {
 } from "../src/workflow/release-finality-policy.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import { TRANSITION_HISTORY_FIXTURE_PARAMETERS } from "./helpers/transition-history-fixture.js";
-import { fixturePayload } from "./support/fixture-header.js";
 import { fixtureLedgerAt } from "./support/fixture-ledger.js";
 import { buildRetainedPlutusIdentityFixture } from "./support/retained-reason-classifier.build-retained-plutus-fixture.js";
 import { captureRetainedPlutusIdentityOrigins } from "./support/retained-reason-classifier.capture-retained-plutus-identity-origins.js";
@@ -387,8 +386,6 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // The fixture executes the actual UPLC identity program before deriving
     // its post ledger; no catalogue detector or CEK executor is mocked.
     expect(fixture.replay.trace.verdict).toBe("accepted");
-    const payload = await fixturePayload(fixture.block.payloadEnvelopeCbor);
-    expect(payload.block_body.validation_trace_witnesses).toEqual([]);
     expect(fixture.block.view.transactions).toHaveLength(1);
     expect(fixture.block.view.forced_transactions).toEqual([]);
     const installed = await classify({
@@ -465,8 +462,6 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // Same valid Plutus transaction and ledger effect; only the authenticated
     // header now requires a one-lovelace minimum fee that the zero-fee tx lacks.
     const block = await recommit(fixture.block, () => ({}), { minFeeB: 1n });
-    const payload = await fixturePayload(block.payloadEnvelopeCbor);
-    expect(payload.block_body.validation_trace_witnesses).toEqual([]);
     const { decision, classifier } = await classify({
       fixture,
       block,

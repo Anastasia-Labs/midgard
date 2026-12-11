@@ -58,6 +58,9 @@ export type DaBlobClientHealth = {
   /** Whether `accept` has stopped cutting. */
   readonly cuttingStopped: boolean;
   readonly recoveryRounds: number;
+  /** Completed blob response bytes since startup, including repeats and
+   * discarded offers. Excludes framing, manifests and protocol traffic. */
+  readonly uploadedBlobBytes: number;
   /** Members holding a first-hop place: connected once its gossip stream
    * is open. */
   readonly firstHopPeers: readonly {
@@ -68,10 +71,13 @@ export type DaBlobClientHealth = {
 };
 
 export type DaBlobClient = {
-  /** Accepted transactions, in acceptance order. */
+  /** Selected transactions, in block construction order. */
   accept(transactions: readonly DaBlobClientTransaction[]): Promise<void>;
   /** Closes the open blob where a block is expected to end. */
   mark(): Promise<void>;
+  /** Stable transition steps paired with their event-to-step entries, in
+   * the order used at seal. The last batch closes the partial trace blob. */
+  trace(entries: readonly DaEntry[], final: boolean): Promise<void>;
   /** Resolves at the committee's threshold; rejects as retryable at the
    * attempt deadline. One seal per header hash at a time. */
   seal(

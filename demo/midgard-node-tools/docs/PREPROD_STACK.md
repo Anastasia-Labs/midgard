@@ -32,7 +32,7 @@ and Docker volumes. Set `NETWORK=Preprod`, `MIDGARD_DEPLOYMENT_PROFILE=preprod-t
 `MIN_FEE_A`/`MIN_FEE_B`. Keep the operator deployment profile settings from
 `demo/mg-sequencer/.env.example`. Define all wallet and DA secret variables named
 by the stack configuration in that `.env`. The stack-only secrets (user,
-recipient, prover, availability, DA submitter, DA members, transports and DA
+recipient, prover, availability, DA responder, DA members, transports and DA
 passwords) must use distinct `STACK_` names, so they never name a node, DA or
 watcher setting; the generated node environment blanks them. Each wallet role
 must be distinct.
@@ -46,14 +46,17 @@ signers. The node's existing initialization checks validate governance before
 any deployment spending. Multi-owner governance is the standing configuration.
 Transport identities use persistent `seed:<32-byte-hex>` or `hex:` sources.
 The retained DA identity is separate from every signer and the producer.
+Each committee member keeps its blobs on a separate volume. The public
+reader mounts member 0's blobs read-only and can query only
+`committee_blocks` and `committee_block_blobs`. The availability wallet
+journal stays on a separate volume. The committee image builds the native
+trie owner and loads its SHA-256 pin at startup.
 
 Wallet budgets are explicit minimum balances for fresh setup; choose them for
 your contract publication costs and measured funding requirements. The prover
 and availability addresses use the existing watcher Enterprise address
 derivation; the other wallet roles use the node's normal seed addresses. Each
 wallet also needs a plain ADA output of at least 5 ADA for fees/collateral.
-The DA submitter wallet needs at least 2 plain ADA outputs holding 80 ADA
-together, the floor its committee checks when it starts.
 The configured budgets apply only before the node records the signed hub-oracle
 nonce, its first write to the deployment run state. A resumed or attached deployment, before or after initialization, requires only
 that working capital: 5 ADA per wallet plus that plain output. The user budget
@@ -122,7 +125,7 @@ To run Preprod against a funded Celestia Mocha light/bridge node instead of the
 libp2p DA committee, copy `config/preprod-celestia-mocha-stack.example.json`
 (`"da": { "scheme": "celestia-v1" }`). Only the seven active wallet roles are
 configured (`operator`, `merge`, `reference`, `settlement`, `user`,
-`recipient`, `prover`); committee-only wallets (`daSubmitter`, `availability`,
+`recipient`, `prover`); committee-only wallets (`availability`,
 `daResponder`), `DA_THRESHOLD`, `DA_OWNERS_HEX`, committee member seeds,
 libp2p transport keys, and `WATCHER_AVAILABILITY_KEY_FILE` are omitted.
 

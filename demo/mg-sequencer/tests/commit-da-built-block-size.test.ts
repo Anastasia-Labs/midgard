@@ -1,3 +1,4 @@
+import { encodeDaEntry } from "@al-ft/midgard-core/da-blob";
 import {
   encodeEventToStepValueCbor,
   encodeTransitionEventKeyCbor,
@@ -5,26 +6,21 @@ import {
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import * as DepositsDB from "../src/database/deposits.js";
 import * as ForcedDB from "../src/database/forcedTransactions.js";
+import { measureCommitDaPayloadUpperBound } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import {
+  allCommitDaEntries,
+  commitDaEntries,
   type DaPayloadBlockContent,
-  measureCommitDaPayloadUpperBound,
-} from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
-import {
-  DA_PAYLOAD_UPPER_BOUND_HEADER,
-  DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-} from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
+} from "../src/workers/utils/commit-da-entries.js";
 import {
   blockContentFor,
   mkCandidate,
-  traceFor,
 } from "./helpers/commit-da-frame-fixtures.js";
-import { daPayloadOf } from "./helpers/commit-da-payload.js";
 
 const source = (
   key: SDKCore.EventKey,
@@ -53,7 +49,7 @@ const contentAt = (prefix: number): DaPayloadBlockContent => {
     mkCandidate(index + 1),
   );
   const normal = blockContentFor(txs, {
-    descriptorBytes: 220 + 2 * 63,
+    stepBytes: 220 + 2 * 63,
   });
   const forcedKey: SDKCore.EventKey = {
     ForcedTransactionEventKey: {
@@ -97,7 +93,6 @@ const contentAt = (prefix: number): DaPayloadBlockContent => {
       value,
     };
   });
-  const forcedValidation = { ...traceFor(999, 221), eventKey: forcedKey };
   return {
     ...normal,
     includedForcedTransactionEntries: [forced],
@@ -113,36 +108,23 @@ const contentAt = (prefix: number): DaPayloadBlockContent => {
     ),
     transitionTraceMembers,
     eventToStepMembers,
-    validationTraceMembers: [
-      forcedValidation,
-      ...normal.validationTraceMembers,
-    ],
   };
 };
 describe("the DA size of a built block", () => {
-  it("is the encoded length of the block under the longest header, at each count-width boundary", async () => {
+  it("is the sum of all encoded entry lengths, at each count-width boundary", async () => {
     // Only accounting is tested: trace values/sources are codec fixtures, not
     // claims that these transactions passed production validation or native MPF.
     for (const txs of [0, 1, 20, 21, 22, 23, 24, 25, 252, 253, 256, 257, 270]) {
       const content = contentAt(txs);
-      const counts = {
-        withdrawalCount: 0n,
-        forcedTransactionCount: 1n,
-        l2TransactionCount: BigInt(txs),
-        depositCount: 3n,
-        totalEventCount: BigInt(txs + 4),
-        transitionStepCount: BigInt(txs + 4),
-        validationTraceCount: BigInt(txs + 1),
-      };
-      const block = daPayloadOf({
-        ...content,
-        headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-        header: { ...DA_PAYLOAD_UPPER_BOUND_HEADER, ...counts },
-      });
+      const entries = await Effect.runPromise(commitDaEntries(content));
+      const actualBytes = [...allCommitDaEntries(entries)].reduce(
+        (sum, entry) => sum + encodeDaEntry(entry).length,
+        0,
+      );
       expect(
         await Effect.runPromise(measureCommitDaPayloadUpperBound(content)),
       ).toEqual({
-        innerBytesUpperBound: SDK.encodeDaPayload(block).length,
+        innerBytesUpperBound: actualBytes,
         acceptedTxCount: txs,
       });
     }

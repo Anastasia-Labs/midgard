@@ -9,7 +9,7 @@ import { MempoolDB, StateQueueMutationLeasesDB } from "../../database/index.js";
 import {
   PENDING_FINALIZATION_AGE_BOUND_MS,
   retrieveLiveJournalAges,
-} from "../../database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+} from "../../database/pendingBlockFinalizations.housekeeping.js";
 import {
   L1_OWN_BLOCK_FORCED_ORDER_ORPHANED,
   readOwnLandedForcedOrphans,

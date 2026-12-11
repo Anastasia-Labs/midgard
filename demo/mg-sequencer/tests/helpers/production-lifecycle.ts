@@ -38,6 +38,7 @@ import { expect, vi } from "vitest";
 
 import { initializeNodeDatabase } from "../../src/commands/listen-startup.initialize-database.js";
 import { prepareNodeOnStartup } from "../../src/commands/listen-startup.prepare-node.js";
+import { readRetainedBlock } from "../../src/da/retained-block.js";
 import {
   MempoolLedgerDB,
   PendingBlockFinalizationsDB,
@@ -68,7 +69,6 @@ import { openLandedBlocks } from "./emulator-landed-blocks.js";
 import type { emulatorState } from "./emulator-snapshot.js";
 import { bindNodeFollower } from "./follower-emulator.host.js";
 import { keepingJournaled } from "./intent-journal.js";
-import { heldDaPayloads, storeRebuiltDaPayload } from "./landed-da-payload.js";
 import { nativeOwnerBinaryPath } from "./native-owner-binary.js";
 import { productionServices } from "./production-lifecycle.services.js";
 import { openPublishedLifecycle } from "./published-lifecycle.js";
@@ -374,10 +374,8 @@ export const openProductionLifecycle = async (
      */
     const applyLanded = async (headerHash: string) => {
       const header = Buffer.from(headerHash, "hex");
-      // One payload: the journal's until the block lands, `da_payloads`' after.
-      const before = await runtime.runPromise(heldDaPayloads(header));
-      const payload = [...new Set([...before.journal, ...before.stored])];
-      expect(payload).toHaveLength(1);
+      const before = await runtime.runPromise(readRetainedBlock(header));
+      expect(before._tag).toBe("Some");
       await synchronize();
       expect(await processLanded()).toBeUndefined();
       expect(
@@ -385,12 +383,9 @@ export const openProductionLifecycle = async (
           PendingBlockFinalizationsDB.retrieveStatusByHeaderHash(header),
         ),
       ).toBe(PendingBlockFinalizationsDB.OwnBlockStatus.Applied);
-      // `da_payloads` holds that payload, which the journal's members rebuild.
-      await runtime.runPromise(storeRebuiltDaPayload(header));
-      expect(await runtime.runPromise(heldDaPayloads(header))).toEqual({
-        journal: [],
-        stored: payload,
-      });
+      expect(await runtime.runPromise(readRetainedBlock(header))).toEqual(
+        before,
+      );
     };
     const handle = {
       ...recorded,

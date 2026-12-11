@@ -1,13 +1,4 @@
-import { createHash } from "node:crypto";
-
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
-import * as SDK from "@al-ft/midgard-sdk/core";
-
-import {
-  DaPayloadsDB,
-  DepositsDB,
-  WithdrawalsDB,
-} from "../../src/database/index.js";
+import { DepositsDB, WithdrawalsDB } from "../../src/database/index.js";
 import {
   databaseFixtureBytes,
   databaseOutputReferenceId,
@@ -49,40 +40,6 @@ export const makeDepositEntry = (
       overrides[DepositsDB.Columns.PROJECTED_HEADER_HASH] ?? null,
     [DepositsDB.Columns.STATUS]:
       overrides[DepositsDB.Columns.STATUS] ?? DepositsDB.Status.Awaiting,
-  };
-};
-
-export const daPayloadInsertFixture = (
-  label: string,
-): DaPayloadsDB.InsertInput => {
-  const headerHash = databaseFixtureBytes(`${label}-header`, 28);
-  const payload = databaseFixtureBytes(`${label}-payload`, 96);
-  return {
-    [DaPayloadsDB.Columns.HEADER_HASH]: headerHash,
-    [DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID]: MIDGARD_CONSENSUS_PROFILE_ID,
-    [DaPayloadsDB.Columns.VERSION]: 1,
-    [DaPayloadsDB.Columns.PAYLOAD_CBOR]: payload,
-    [DaPayloadsDB.Columns.PAYLOAD_SHA256]: createHash("sha256")
-      .update(payload)
-      .digest(),
-    [DaPayloadsDB.Columns.UTXOS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.TRANSACTIONS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.DEPOSITS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.WITHDRAWALS_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.VALIDATION_TRACES_ROOT]: SDK.EMPTY_MERKLE_TREE_ROOT,
-    [DaPayloadsDB.Columns.WITHDRAWAL_COUNT]: 0n,
-    [DaPayloadsDB.Columns.FORCED_TRANSACTION_COUNT]: 0n,
-    [DaPayloadsDB.Columns.L2_TRANSACTION_COUNT]: 0n,
-    [DaPayloadsDB.Columns.DEPOSIT_COUNT]: 0n,
-    [DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]: 0n,
-    [DaPayloadsDB.Columns.TRANSITION_STEP_COUNT]: 0n,
-    [DaPayloadsDB.Columns.VALIDATION_TRACE_COUNT]: 0n,
-    [DaPayloadsDB.Columns.BLOCK_START_TIME]: new Date(),
-    [DaPayloadsDB.Columns.BLOCK_END_TIME]: new Date(),
-    [DaPayloadsDB.Columns.BLOCK_TIME]: new Date(),
   };
 };
 

@@ -39,7 +39,7 @@ import { createHeaderClassifier } from "../../src/workflow/header-classifier.cre
 import type { FraudProofFamilyWorkflowAdapter } from "../../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "../../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { createFraudProofWorkflowRegistry } from "../../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import { restrictWorkflowWallet } from "../../src/workflow/workflow-wallet.js";
 import { authenticatedHeaderObservation } from "../helpers/canonical-block-evidence-fixture.js";
 import { emulatorManifestProtocolParameters } from "./emulator-protocol-parameters.js";

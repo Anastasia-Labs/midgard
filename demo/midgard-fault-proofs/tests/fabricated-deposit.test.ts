@@ -22,7 +22,7 @@
  * - **MM** (`mismatched_content_block_v1`) commits `(AUTHENTIC_DEPOSIT_ID ->
  *   DIVERTED_DEPOSIT_INFO)`, the authentic identity with diverted content.
  *
- * Both are re-committed into a real `DaPayload` here, because
+ * Both are re-committed into DA blobs here, because
  * `tests/helpers/canonical-block-evidence-fixture.ts` hard-wires an empty
  * deposit source set.
  */

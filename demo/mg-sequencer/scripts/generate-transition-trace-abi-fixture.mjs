@@ -86,9 +86,6 @@ const AIKEN_TYPE_BY_SCHEMA = {
   TransitionTraceRouteSpendRedeemer: "route_v1.SpendRedeemer",
   TransitionTraceFinalSpendRedeemer: "final_v1.SpendRedeemer",
   ValidationTraceDescriptor: "validation_trace_v1.ValidationTraceDescriptorV1",
-  // The DA payload body is an off-chain envelope with no on-chain counterpart;
-  // no Aiken type can consume it.
-  DaPayloadBody: null,
 };
 
 // Minimal CBOR walk used only to answer one question: does this fixture carry a
@@ -236,7 +233,6 @@ const makeAiken = () => {
       );
     }
     const aikenType = AIKEN_TYPE_BY_SCHEMA[fixture.schema];
-    if (aikenType === null) continue;
     if (!/^[0-9a-f]+$/u.test(fixture.cborHex ?? "")) {
       fail(`fixture ${name} has no lowercase hexadecimal cborHex`);
     }

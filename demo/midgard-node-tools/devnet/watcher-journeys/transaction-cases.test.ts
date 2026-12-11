@@ -12,7 +12,6 @@ import {
   CANONICAL_DECODABILITY_COMPLETE_CANONICAL_REPLAY,
   COMMITTED_FIELD_SHAPE_COMPLETE_CANONICAL_REPLAY,
   type CompleteCanonicalReplay,
-  DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY,
   FIELD_ITEM_WIDTH_ILLEGAL_COMPLETE_CANONICAL_REPLAY,
   FIELD_PREIMAGE_LENGTH_MISMATCH_COMPLETE_CANONICAL_REPLAY,
   INPUT_SET_UNIQUENESS_COMPLETE_CANONICAL_REPLAY,
@@ -72,8 +71,13 @@ import {
   type JourneyTransactionSourceCategory,
 } from "./transaction-source-cases.js";
 
+// A miskeyed leaf cannot be recovered from [0, tx]. It has a committee
+// refusal test and an explicit membership proof, no retained-only replay.
+const replayableSources = JOURNEY_TRANSACTION_SOURCE_CATEGORIES.filter(
+  (category) => category !== "daHashPreimage",
+);
+
 const replayers = {
-  daHashPreimage: DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY,
   canonicalDecodability: CANONICAL_DECODABILITY_COMPLETE_CANONICAL_REPLAY,
   committedFieldShape: COMMITTED_FIELD_SHAPE_COMPLETE_CANONICAL_REPLAY,
   l2TxMistag: L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY,
@@ -105,7 +109,7 @@ const replayers = {
 } satisfies Record<
   | JourneyTransactionCategory
   | JourneyForcedTransactionCategory
-  | JourneyTransactionSourceCategory,
+  | Exclude<JourneyTransactionSourceCategory, "daHashPreimage">,
   CompleteCanonicalReplay
 >;
 
@@ -239,7 +243,7 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         await verify(category, control, "healthy");
       },
     );
-    it.each(JOURNEY_TRANSACTION_SOURCE_CATEGORIES)(
+    it.each(replayableSources)(
       "routes exact %s source bytes and accepts original control",
       async (category) => {
         const fault = await buildJourneyTransactionSourceFault({
@@ -333,7 +337,7 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         });
       },
     );
-    it.each(JOURNEY_TRANSACTION_SOURCE_CATEGORIES)(
+    it.each(replayableSources)(
       "installed catalogue selects raw %s",
       async (category) => {
         const block = await buildJourneyTransactionSourceFault({
@@ -398,7 +402,7 @@ it.each([0n, 44n])(
     });
     expect(block.replay.trace.verdict).toBe("accepted");
     expect(block.header.totalEventCount).toBe(1n);
-    expect(block.payload.block_body.transaction_preimages).toHaveLength(1);
+    expect(block.view.transaction_preimages).toHaveLength(1);
   },
 );
 

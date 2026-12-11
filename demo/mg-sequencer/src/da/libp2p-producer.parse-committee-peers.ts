@@ -1,18 +1,9 @@
 import { type DaStreamChunk } from "@al-ft/midgard-core/da-stream-codec";
-import {
-  type DaCapabilitiesResponse,
-  type DaLibp2pRuntimeManifest,
-  type DaMetadataByHeaderResponse,
-  type DaPayloadSubmitResponse,
-} from "@al-ft/midgard-core/da-transport";
-
-import { DaPayloadsDB } from "../database/index.js";
+import { type DaLibp2pRuntimeManifest } from "@al-ft/midgard-core/da-transport";
 
 export const MANIFEST_PATH_ENV = "MIDGARD_DEPLOYMENT_MANIFEST_PATH";
 
 export const LIBP2P_PRIVATE_KEY_SOURCE_ENV = "DA_LIBP2P_PRIVATE_KEY_SOURCE";
-
-export const ACCEPTED_RESPONSE_STATUSES = new Set(["accepted", "duplicate"]);
 
 export type DaProducerCommitteePeer = {
   readonly signerIndex: number;
@@ -45,38 +36,9 @@ export type DaProducerPublicationManifest = {
   readonly committeePeers: readonly DaProducerCommitteePeer[];
 };
 
-export type DaProducerPeerResult = {
-  readonly peerId: string;
-  readonly signerIndex: number;
-  readonly protocolId: string;
-  readonly status: DaPayloadSubmitResponse["status"] | "transport_error";
-  readonly payloadHash: string;
-  readonly error?: string;
-};
-
-export type DaProducerAnnouncementResult = {
-  readonly topic: string;
-  readonly payloadHash: string;
-  readonly recipients: readonly string[];
-};
-
-export type DaProducerPublicationReport = {
-  readonly configured: boolean;
-  readonly headerHash: string;
-  readonly payloadHash: string;
-  readonly deploymentFingerprint?: string;
-  readonly threshold?: number;
-  readonly acceptedPeers: number;
-  readonly peerResults: readonly DaProducerPeerResult[];
-  /** Stable completion handle; peerResults/acceptedPeers are threshold-time snapshots. */
-  readonly allPeerResults?: Promise<readonly DaProducerPeerResult[]>;
-  readonly announcement?: DaProducerAnnouncementResult;
-  readonly reason?: string;
-};
-
 export type DaRetainedPayloadLookup = (
   headerHash: Buffer,
-) => Promise<DaPayloadsDB.Row | undefined>;
+) => Promise<Buffer | undefined>;
 
 /**
  * The entries of the ledger whose root is `utxosRoot` (lowercase hex), in
@@ -101,10 +63,7 @@ export type DaRetainedPayloadServerLookups = {
    */
   readonly deploymentFingerprint?: string;
   readonly retrieveByHeaderHash: DaRetainedPayloadLookup;
-  /** Lightweight hash-only lookup used to verify cached chunk liveness. */
-  readonly retrievePayloadSha256ByHeaderHash?: (
-    headerHash: Buffer,
-  ) => Promise<Buffer | undefined>;
+  readonly readBlob: (blobId: Buffer) => Promise<Buffer | undefined>;
   /** Serves `ledger-snapshot` when given. */
   readonly ledgerEntries?: DaLedgerSnapshotLookup;
   /** Additional libp2p stream protocol handlers multiplexed on the single host (e.g. L2 peer gossip). */
@@ -137,7 +96,6 @@ export type DaLibp2pPreflightPeerResult = {
   readonly address: readonly string[];
   readonly protocolId: string;
   readonly status: DaLibp2pPreflightPeerStatus;
-  readonly metadataStatus?: DaMetadataByHeaderResponse["status"];
   readonly error?: string;
 };
 
@@ -192,16 +150,6 @@ export type DaProducerProbeTransport = {
   readonly close?: () => Promise<void>;
 };
 
-export type DaEnvelopeCapabilityMode = "identity" | "zstd";
-
-export type DaEnvelopeCapabilityPeerResult = {
-  readonly peerId: string;
-  readonly signerIndex: number;
-  readonly capable: boolean;
-  readonly capabilities?: DaCapabilitiesResponse;
-  readonly error?: string;
-};
-
 export type DaProducerTransport = DaProducerProbeTransport & {
   readonly sign: (message: Uint8Array) => Uint8Array | Promise<Uint8Array>;
   readonly publish: (
@@ -233,16 +181,6 @@ export type DaProducerTransportOptions = {
   readonly requestHandlers?: ReadonlyMap<string, DaProducerStreamHandler>;
   readonly extraAllowedTopics?: readonly string[];
 };
-
-export class DaPayloadPublicationError extends Error {
-  readonly report: DaProducerPublicationReport;
-
-  constructor(message: string, report: DaProducerPublicationReport) {
-    super(message);
-    this.name = "DaPayloadPublicationError";
-    this.report = report;
-  }
-}
 
 export const parseCommitteePeers = (
   daCommittee: DaLibp2pRuntimeManifest["da_committee"],

@@ -7,6 +7,7 @@ import {
   type MidgardNativeScript,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
@@ -14,7 +15,6 @@ import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/comp
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
-  reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
@@ -89,20 +89,15 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
   const priorHash = computeHash28(SDK.encodeHeaderCbor(priorHeader)).toString(
     "hex",
   );
-  const priorPayload = {
-    ...baseline.payload,
-    block_body: {
-      ...baseline.payload.block_body,
-      header: priorHeader,
-      header_hash: priorHash,
-    },
-  };
+  const priorBlock = { ...baseline.block, header: priorHeader };
+  const priorEnvelope = await daBlockEnvelope(priorBlock);
   const predecessorFixture = {
     ...baseline,
+    block: priorBlock,
     header: priorHeader,
     headerHash: priorHash,
-    payload: priorPayload,
-    payloadEnvelopeCbor: await reencodeFixturePayload(priorPayload),
+    payloadEnvelopeCbor: priorEnvelope,
+    view: await SDKDa.decodeDaBlockView(priorEnvelope),
   };
   const subject = buildMintAuthorizationSubject({
     mintItemCbors: [

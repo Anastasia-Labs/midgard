@@ -1,6 +1,6 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
-import { DaLibp2pRetainedDaSource } from "../../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
+import { DaBlobRetainedDaSource } from "../../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import type { WorkflowActuationPermit } from "../../src/workflow/actuation-permit.js";
 import { defineFamilyApplication } from "../../src/workflow/family-application.assert-family-definition-roster.js";
 import type {
@@ -78,7 +78,7 @@ export const prepareReconcileThroughRunner = ({
       }),
       resolveReferenceScript: emptyRosterReferenceScriptResolver,
       retainedDaSources: [
-        new DaLibp2pRetainedDaSource({
+        new DaBlobRetainedDaSource({
           deploymentFingerprint: hubOraclePolicyId,
           peers: [{ peerId: "12D3KooWreconciliationOnly" }],
           transport: {

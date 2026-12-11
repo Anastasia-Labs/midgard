@@ -365,12 +365,12 @@ describe("devnet-stack celestia-v1 service wiring, preflight, and lifecycle", ()
       ]),
     );
 
-    // Active wallet roles omit the 6 committee/availability-only wallets under celestia-v1.
+    // Active wallet roles omit the 4 committee/availability-only wallets under celestia-v1.
     const celestiaRoles = activeWalletRoles("celestia-v1");
     expect(celestiaRoles).toHaveLength(8);
     expect(celestiaRoles).not.toContain("daCosigner");
     expect(celestiaRoles).not.toContain("watcherAvailability");
-    expect(activeWalletRoles("committee-v1")).toHaveLength(14);
+    expect(activeWalletRoles("committee-v1")).toHaveLength(12);
 
     // Further nodes work under celestia-v1 with DA-agnostic P2P gossip & snapshot peers.
     const [node2] = loadFurtherNodes(context.layout, {

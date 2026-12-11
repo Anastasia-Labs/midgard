@@ -141,6 +141,7 @@ export function nodeEnvironment(
     POSTGRES_PORT: "5432",
     MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH:
       "/app/deploymentInfo/contract-deployment-info.json",
+    DA_BLOB_STORE_PATH: "/app/db/da-blobs",
     MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner",
     ...containerNativeLedger(processes).env,
     MPF_NATIVE_OWNER_BINARY_SHA256: ownerSha256,

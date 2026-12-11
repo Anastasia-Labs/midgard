@@ -197,7 +197,7 @@ bootstrap UTxO. This is an isolated-chain funding difference, not a change to
 Preprod protocol parameters.
 
 The policy in `devnet/preprod/funding-policy.json` targets **180 days with a
-5× margin**. Nine submitting service wallets reserve 20 ADA per transaction
+5× margin**. Seven submitting service wallets reserve 20 ADA per transaction
 at 4,320 transactions/day (one per mean 20-second Cardano block). These are
 **planning estimates**, not measured role burn or enforced admission limits.
 Each reserves 77,760,000 ADA for fees, representing 900 days at that planning
@@ -210,7 +210,6 @@ Each wallet also receives a separate 50 ADA pure-ADA collateral output, above
 | operator                         |                  4,320 |        77,960,000 |
 | merge                            |                  4,320 |        77,810,000 |
 | settlement                       |                  4,320 |        77,810,000 |
-| daSubmitter0, daSubmitter1       |             4,320 each |   77,780,000 each |
 | daAvailability0, daAvailability1 |             4,320 each |   77,780,000 each |
 | watcherProver                    |                  4,320 |        77,810,000 |
 | watcherAvailability              |                  4,320 |        77,780,000 |
@@ -218,8 +217,8 @@ Each wallet also receives a separate 50 ADA pure-ADA collateral output, above
 | daCosigner                       | off-chain signing only |             1,000 |
 | userA, userB, userC              |                24 each |      482,000 each |
 
-Total bootstrap role funding including collateral is **701,837,700 ADA**,
-leaving 2,298,162,300 ADA before bootstrap fees, existing reserve-float costs
+Total bootstrap role funding including collateral is **546,277,600 ADA**,
+leaving 2,453,722,400 ADA before bootstrap fees, existing reserve-float costs
 and any further nodes.
 Reference-script startup capital covers 1,000 publications at the 20 ADA
 planning fee with the same 5× margin. Users reserve 432,000 ADA for fees at

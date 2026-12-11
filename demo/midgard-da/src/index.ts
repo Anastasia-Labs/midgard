@@ -8,7 +8,6 @@ export {
   resolveCelestiaEnvConfig,
 } from "./adapters/celestia-env.js";
 export { HttpCelestiaRpcAdapter } from "./adapters/celestia-http-rpc.js";
-export { CommitteeDaBackend } from "./adapters/committee.js";
 export { InMemoryDaBackend } from "./adapters/in-memory.js";
 export {
   decodeCelestiaDaCommitment,
@@ -19,11 +18,7 @@ export {
   validateUserNamespace,
 } from "./engine/celestia-commitment.js";
 export { DaError, isDaError } from "./errors.js";
-export type {
-  CelestiaRpcPort,
-  CommitteeL1ReadPort,
-  CommitteeLibp2pPort,
-} from "./ports.js";
+export type { CelestiaRpcPort, CommitteeL1ReadPort } from "./ports.js";
 export { createDaReadSnapshot } from "./snapshot.js";
 export type {
   AvailabilityChallengeCapability,

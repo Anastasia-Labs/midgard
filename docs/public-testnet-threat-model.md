@@ -169,7 +169,7 @@ establish alert delivery, incident ownership and drills.
   of the deployment, checked against the UTxO root on L1, and replays the
   blocks above it from retained payloads. It needs one node of the deployment
   to serve that ledger and the payload history above it to be available. The
-  public profile configures 120-day payload retention; its authenticated
+  public profile sets a 15-day DA retention window. Its authenticated
   manifest and release acceptance establish the actual instance's
   configuration and retrieval behavior.
 - The public profile uses seven-day block maturity. Event processing and maturity

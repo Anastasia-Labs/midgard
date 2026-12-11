@@ -1,11 +1,5 @@
-import {
-  decodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardTxOutput,
-} from "@al-ft/midgard-core/codec";
+import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.js";
@@ -39,6 +33,7 @@ import {
   FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
   type FraudProofReleaseFinalityAuthority,
 } from "../src/workflow/release-finality-policy.js";
+import { forcedLengthMismatchFixture } from "./field-preimage-length-evidence.fixture.js";
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
@@ -136,36 +131,7 @@ describe("production authenticated-header classifier V1", () => {
   });
 
   it("routes an authenticated raw field-length defect with one DA fetch", async () => {
-    const canonical = buildFixtureTransaction({
-      spendInputs: [],
-      fee: 1n,
-    });
-    const lengths = [
-      ...decodeMidgardNativeTxProofFieldLengths(
-        Buffer.from(canonical.source.source.field_preimage_lengths_cbor, "hex"),
-      ),
-    ];
-    lengths[0] = lengths[0]! + 1;
-    const source: SDK.L2TransactionSource = {
-      ...canonical.source,
-      source: {
-        ...canonical.source.source,
-        field_preimage_lengths_cbor:
-          encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-      },
-    };
-    const fixture = await buildCanonicalBlockFixture({
-      transactions: [
-        {
-          ...canonical,
-          source,
-          sourceValueBytes: Buffer.from(
-            Data.to(source as never, SDK.L2TransactionSourceSchema as never),
-            "hex",
-          ),
-        },
-      ],
-    });
+    const fixture = await forcedLengthMismatchFixture();
     const observation = authenticatedHeaderObservation(fixture);
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,

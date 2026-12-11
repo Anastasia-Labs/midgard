@@ -3,19 +3,10 @@
  *
  * Apply is refused on L1 while the pool backs less than one `da_bond_lovelace`
  * above its floor or is `Withdrawing`, so a committee node that sees either
- * cannot attest and reports itself not ready. A node that submits to L1
- * reads the pool after every tick and before every apply; each read lands
- * here.
+ * reports itself not ready.
  */
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
-
-import type { CommitteeTickRunnerDeps } from "../tick-runner.js";
-
-export type DaBondPoolMonitorHooks = {
-  readonly recordDaBondPool?: (check: DaBondPoolCheck) => void;
-  readonly recordDaBondPoolReadFailure?: (error: unknown) => void;
-};
 
 /** One successful read of the authentic pool, classified. */
 export type DaBondPoolCheck = Readonly<{
@@ -147,74 +138,26 @@ export const createDaBondPoolMonitor = (deps: {
   };
 };
 
-/**
- * The pool monitor as the node's `main()` wires it, in one place so the whole
- * chain is testable: the submitter reports every pool read through
- * `coordinatorHooks`, the tick runner reads the pool after each tick through
- * `tickRunnerDeps`, and `/readyz` takes its pool reasons from `readiness`.
- */
-export const createDaBondPoolWiring = (
-  deps: Parameters<typeof createDaBondPoolMonitor>[0],
-) => {
-  const monitor = createDaBondPoolMonitor(deps);
-  return {
-    monitor,
-    coordinatorHooks: {
-      recordDaBondPool: monitor.record,
-      recordDaBondPoolReadFailure: monitor.recordReadFailure,
-    } satisfies DaBondPoolMonitorHooks,
-    /** No L1 submitter means no pool read. */
-    tickRunnerDeps: (
-      coordinator:
-        | { readonly checkDaBondPool: () => Promise<unknown> }
-        | undefined,
-    ): Pick<CommitteeTickRunnerDeps, "readDaBondPool"> =>
-      coordinator === undefined
-        ? {}
-        : {
-            // A failed read is already recorded by the monitor's hook.
-            readDaBondPool: () =>
-              coordinator.checkDaBondPool().then(
-                () => undefined,
-                () => undefined,
-              ),
-          },
-    readiness: (): { readonly daBondPool?: DaBondPoolCheck } => {
-      const daBondPool = monitor.latest();
-      return daBondPool === undefined ? {} : { daBondPool };
-    },
-  };
-};
-
 /** Standalone L1 reader for the pooled DA bond used by the tick runner. */
 export const createDaBondPoolChecker = (deps: {
   readonly lucidSource: () => Promise<LucidEvolution>;
   readonly policyId: string;
   readonly address: string;
   readonly availabilityParameters: SDK.DaAvailabilityParameters;
-  readonly hooks?: DaBondPoolMonitorHooks;
 }): { readonly checkDaBondPool: () => Promise<DaBondPoolCheck> } => ({
   checkDaBondPool: async (): Promise<DaBondPoolCheck> => {
-    let check: DaBondPoolCheck;
-    try {
-      const lucid = await deps.lucidSource();
-      const pool = await SDK.fetchDaBondPool(lucid, {
-        policyId: deps.policyId,
-        address: deps.address,
-      });
-      check = daBondPoolCheckFromStatus(
-        SDK.daBondPoolStatus({
-          lovelace: pool.utxo.assets.lovelace ?? 0n,
-          datum: pool.datum,
-          parameters: deps.availabilityParameters,
-        }),
-        new Date().toISOString(),
-      );
-    } catch (error) {
-      deps.hooks?.recordDaBondPoolReadFailure?.(error);
-      throw error;
-    }
-    deps.hooks?.recordDaBondPool?.(check);
-    return check;
+    const lucid = await deps.lucidSource();
+    const pool = await SDK.fetchDaBondPool(lucid, {
+      policyId: deps.policyId,
+      address: deps.address,
+    });
+    return daBondPoolCheckFromStatus(
+      SDK.daBondPoolStatus({
+        lovelace: pool.utxo.assets.lovelace ?? 0n,
+        datum: pool.datum,
+        parameters: deps.availabilityParameters,
+      }),
+      new Date().toISOString(),
+    );
   },
 });

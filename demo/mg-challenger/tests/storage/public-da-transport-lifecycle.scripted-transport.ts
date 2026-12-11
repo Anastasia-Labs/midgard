@@ -1,5 +1,6 @@
 import "./public-da-transport-lifecycle.public-da-negotiated-stream-lifecycle.js";
 
+import { DaBlobProtocolFrames } from "@al-ft/midgard-core/da-messages";
 import {
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
@@ -20,10 +21,10 @@ export const requestFixture = (
   peerIdentity: "bounded-test",
   peerId,
   multiaddr: `/dns4/public-da.example/tcp/39003/p2p/${peerId}`,
-  protocol: DaRequestResponseProtocol.capabilities,
+  protocol: DaRequestResponseProtocol.manifestByHeader,
   protocolId: daRequestResponseProtocolId(
     "22".repeat(28),
-    DaRequestResponseProtocol.capabilities,
+    DaRequestResponseProtocol.manifestByHeader,
   ),
   requestCbor: Buffer.from([0xa0]),
   timeoutMs: 100,
@@ -90,7 +91,12 @@ export const scriptedTransport = (
           abort,
           async *[Symbol.asyncIterator]() {
             if (input.malformed) {
-              yield Buffer.from([0, 0, 0, 0]);
+              yield encodeWatcherPublicDaFrame(
+                Buffer.alloc(
+                  DaBlobProtocolFrames.manifestByHeaderResponse.maxFrameBytes +
+                    1,
+                ),
+              );
               return;
             }
             if (fails && input.phase === "read") {

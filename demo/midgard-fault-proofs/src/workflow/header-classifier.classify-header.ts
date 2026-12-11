@@ -2,7 +2,6 @@ import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 import {
   type AuthenticatedStateQueueHeaderObservation,
   CANONICAL_DECODABILITY_VIOLATION_ID,
-  DA_HASH_PREIMAGE_VIOLATION_ID,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { fetchFraudProofEvidence } from "../evidence/fraud-proof-evidence.js";
@@ -159,20 +158,6 @@ export const classifyHeader = async ({
         headerHash: routed.evidence.headerHash,
         violationId: "l2-tx-mistag",
         position: BigInt(selected.transactionIndex),
-      },
-    });
-  }
-  if (routed.kind === "da_hash_preimage") {
-    return sealPreUnionDecision({
-      ...preUnion,
-      headerHash: routed.evidence.headerHash,
-      route: "authenticated_da_hash_preimage_v1",
-      category: "daHashPreimage",
-      selected: {
-        detectionId: `${DA_HASH_PREIMAGE_VIOLATION_ID}:${routed.plan.violation.index.toString()}:${routed.plan.violation.committedTxId}:${routed.plan.violation.verdict.toString()}`,
-        headerHash: routed.evidence.headerHash,
-        violationId: DA_HASH_PREIMAGE_VIOLATION_ID,
-        position: BigInt(routed.plan.violation.index),
       },
     });
   }

@@ -1,13 +1,15 @@
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import type { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
+import type {
+  createPublishedWatcherBlockActor,
+  PublishedDaAttestationOutcome,
+} from "mg-challenger/tests/support/published-block-actor";
 
 import type { JourneyLedger } from "./journey-ledger.js";
 import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
 import type { loadJourneyContext } from "./live-context.js";
 import type { SignedCommitReconciliationPorts } from "./signed-commit-reconciliation.js";
 import type { StackJourneyContext } from "./stack-context.js";
-import type { StackDaOutcome } from "./stack-da-publication.js";
 
 /**
  * How far past ledger time a staged block's header ends, set when the block
@@ -38,15 +40,8 @@ export type JourneySuccessorCheckpoint = {
 export type StagedJourney = {
   predecessor: JourneyBlock;
   current: JourneyBlock;
-  /**
-   * How the fault's DA attestation ended. A watcher racing staging may correct
-   * the fault before DA apply; that authenticated correction is a complete
-   * staging outcome, and the journey continues to observe it rather than
-   * failing on the missing target. On an attached stack a fault whose payload
-   * the committee refuses ends refused instead: unattested past its
-   * attestation deadline.
-   */
-  target: StackDaOutcome;
+  /** A watcher can correct the committed fault before staging reads it. */
+  target: PublishedDaAttestationOutcome;
   commitHonestSuccessor(options: {
     beforeCommit(block: JourneyBlock): Promise<void>;
     resume?: JourneySuccessorCheckpoint;
@@ -67,7 +62,7 @@ export type JourneyFixtureStage = {
   readSignedCommitRecovery: SignedCommitReconciliationPorts["readRecovery"];
   readConfirmedTransaction?(txHash: string): Promise<{ cbor: string }>;
   /**
-   * The fault's commit is on L1, before its DA publication; again on every
+   * The fault's commit is on L1. This also runs on every
    * resumed staging. An attached stack starts watching our node's hold here.
    */
   onFaultCommitted?(fault: JourneyBlock): Promise<void> | void;

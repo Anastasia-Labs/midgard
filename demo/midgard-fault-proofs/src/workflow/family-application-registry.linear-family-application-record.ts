@@ -4,10 +4,6 @@ import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import {
-  type ManifestBoundDaHashPreimageWorkflow,
-  runOrResumeManifestBoundDaHashPreimageWorkflow,
-} from "./da-hash-preimage.create-bound-da-hash-preimage-transaction-port.js";
-import {
   createManifestBoundDoubleSpendWorkflow,
   runOrResumeManifestBoundDoubleSpendWorkflow,
 } from "./double-spend-adapter.create-manifest-bound-double-spend-workflow.js";
@@ -50,36 +46,6 @@ import {
 import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import { withDoubleSpendOwnThreadReclaim } from "./own-thread-reclaim.special-families.js";
-
-/**
- * da-hash-preimage is the one linear family that does not launch through the generic
- * retained-DA runner: it fetches its raw source leaf through the dedicated
- * orchestrator entry, so no canonical replayer is consulted.
- *
- * The runtime's own derived factory row still selects the same two routes for
- * the live runner table; that row is what a later slice of the parent spec
- * replaces with these records, and the duplication ends there.
- */
-const linearFamilyExecute = (
-  category: LinearFamilyCategory,
-): FamilyApplicationRecord<
-  LinearFamilyCategory,
-  WidenedLinearConfig,
-  WidenedLinearWorkflow
->["execute"] =>
-  category === "daHashPreimage"
-    ? async ({ workflow, sources, run }) =>
-        await runOrResumeManifestBoundDaHashPreimageWorkflow({
-          workflow: workflow as ManifestBoundDaHashPreimageWorkflow,
-          sources,
-          run,
-        })
-    : async ({ workflow, sources, run }) =>
-        await runOrResumeManifestBoundFamilyWorkflow({
-          workflow,
-          sources,
-          run,
-        });
 
 const linearFamilyApplicationRecord = (
   definition: AnyLinearFamilyDefinition,
@@ -156,7 +122,8 @@ const linearFamilyApplicationRecord = (
         >,
         config,
       ),
-    execute: linearFamilyExecute(category),
+    execute: async ({ workflow, sources, run }) =>
+      runOrResumeManifestBoundFamilyWorkflow({ workflow, sources, run }),
     bindsDecisionDigest: false,
   });
 };

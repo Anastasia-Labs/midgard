@@ -1,6 +1,5 @@
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
-  CommitteeDaBackend,
   type CommitteeL1ReadPort,
   createCelestiaDaBackendFromEnv,
   type DaPublisher,
@@ -15,19 +14,10 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
-import { makeCommitteeLibp2pPort } from "./da-backend.committee-port.js";
 import { fetchDaParamsUtxo } from "./da-params.js";
-import type {
-  DaProducerPublicationManifest,
-  DaProducerTransport,
-} from "./libp2p-producer.parse-committee-peers.js";
-import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
-import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
-
 let publisherOverride: DaPublisher | undefined;
 // Keyed by Lucid: the commit worker builds its Lucid in a scope it can
-// rebuild, and a committee publisher reads L1 through the Lucid it was made
-// with. The environment is read once per process, so it is not a key.
+// rebuild. The environment is read once per process, so it is not a key.
 const cachedPublishersByLucid = new WeakMap<
   LucidEvolution,
   Map<string, Promise<DaPublisher>>
@@ -147,51 +137,6 @@ export const committeeAvailability = (
   };
 };
 
-/**
- * The `committee-v1` publisher over a producer manifest's committee peers and
- * an open producer transport: a node's own, or a drill's that commits as an
- * operator of the same deployment.
- */
-export const makeCommitteeDaPublisher = (input: {
-  readonly deploymentIdentity: string;
-  readonly contracts: Pick<
-    SDK.MidgardValidators,
-    "daParamsGovernor" | "daBondPool" | "daVerifier"
-  >;
-  readonly availabilityChallenge: NonNullable<
-    ContractDeploymentIdentityValue["manifest"]
-  >["availabilityChallenge"];
-  readonly maxEnvelopeBytes: number;
-  readonly producerManifest: DaProducerPublicationManifest;
-  readonly transport: DaProducerTransport;
-  readonly lucid: LucidEvolution;
-}): CommitteeDaBackend => {
-  const { producerManifest, transport } = input;
-  const availability = committeeAvailability(input.availabilityChallenge);
-  const { daParamsGovernor, daBondPool } = input.contracts;
-  if (daParamsGovernor === undefined || daBondPool === undefined) {
-    throw new Error(
-      "committee-v1 DA publisher requires daParamsGovernor and daBondPool validators",
-    );
-  }
-  return new CommitteeDaBackend({
-    deploymentIdentity: input.deploymentIdentity,
-    verifierScriptHash: input.contracts.daVerifier.withdrawalScriptHash,
-    responseGeometry: availability.responseGeometry,
-    maxEnvelopeBytes: input.maxEnvelopeBytes,
-    libp2p: makeCommitteeLibp2pPort(
-      producerManifest.deploymentFingerprint,
-      producerManifest,
-      transport,
-    ),
-    l1Read: makeCommitteeL1ReadPort(
-      input.lucid,
-      { daParamsGovernor, daBondPool },
-      availability.parameters,
-    ),
-  });
-};
-
 const createSequencerDaPublisherUncached = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
@@ -230,16 +175,7 @@ const createSequencerDaPublisherUncached = async (input: {
     });
   }
 
-  const producerManifest = await loadDaProducerPublicationManifestFromEnv(env);
-  return makeCommitteeDaPublisher({
-    deploymentIdentity,
-    contracts: input.contracts,
-    availabilityChallenge: manifest.availabilityChallenge,
-    maxEnvelopeBytes: manifest.da.transportProfile.limits.maxPayloadBytes,
-    producerManifest,
-    transport: await getPublicationTransport(producerManifest),
-    lucid: input.lucid,
-  });
+  throw new Error("Committee DA requires the DA thread seal port");
 };
 
 /**
@@ -327,3 +263,8 @@ export const resolveCelestiaDaReader = (
   celestiaReaderCache.set(slotKey, reader);
   return reader;
 };
+
+export {
+  createDaBlobProducerNode,
+  daBlobProducerMembers,
+} from "./blob-producer-node.js";

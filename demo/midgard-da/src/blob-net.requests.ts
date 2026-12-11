@@ -55,6 +55,7 @@ const serve = async <T>(
   decodeRequest: (payload: Uint8Array) => T,
   response: Frame,
   respond: (request: T, peer: PeerId) => Promise<Uint8Array>,
+  onSent?: (bytes: number) => void,
 ): Promise<() => Promise<void>> => {
   // A malformed request throws out of the handler, and libp2p then resets
   // the stream: the requester gets no response.
@@ -64,14 +65,12 @@ const serve = async <T>(
       const asked = decodeRequest(
         await readSingleDaStreamFrame(stream, request),
       );
-      await writeDaStreamFrame(
-        stream,
-        await respond(asked, connection.remotePeer),
-        {
-          ...response,
-          close: true,
-        },
-      );
+      const reply = await respond(asked, connection.remotePeer);
+      await writeDaStreamFrame(stream, reply, {
+        ...response,
+        close: true,
+      });
+      onSent?.(reply.byteLength);
     },
     { maxInboundStreams: DA_PEER_MAX_REQUESTS_IN_FLIGHT },
   );
@@ -85,6 +84,7 @@ export const serveDaBlobById = (
   node: DaProtocolHost,
   deploymentFingerprint: string | Uint8Array,
   lookup: (blobId: Buffer, peer: PeerId) => Promise<Uint8Array | undefined>,
+  onSent?: (bytes: number) => void,
 ): Promise<() => Promise<void>> =>
   serve(
     node,
@@ -100,6 +100,7 @@ export const serveDaBlobById = (
           : { status: "found", value: blob },
       );
     },
+    onSent,
   );
 
 /** Answers `manifest-by-header`; `lookup` gives the encoded manifest held
@@ -208,6 +209,13 @@ export const requestDaBlob = async (
   if (response === OVER_LIMIT) {
     return { status: "wrong_bytes" };
   }
+  return verifyDaBlobResponse(response, blobId);
+};
+
+export const verifyDaBlobResponse = (
+  response: Buffer,
+  blobId: Uint8Array,
+): DaBlobResponse => {
   if (response.length === 0) {
     return { status: "not_found" };
   }
@@ -235,6 +243,13 @@ export const requestDaManifest = async (
   if (response === OVER_LIMIT) {
     return { status: "wrong_bytes" };
   }
+  return verifyDaManifestResponse(response, headerHash);
+};
+
+export const verifyDaManifestResponse = (
+  response: Buffer,
+  headerHash: Uint8Array,
+): DaManifestResponse => {
   const decoded = decodeManifestResponse(response);
   if (decoded === undefined) {
     return { status: "wrong_bytes" };

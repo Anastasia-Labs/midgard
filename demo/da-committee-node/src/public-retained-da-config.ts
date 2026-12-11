@@ -26,6 +26,7 @@ export const loadPublicRetainedDaRuntimeConfig = async (
     privateKeySource,
     databaseUrl,
     databaseRole,
+    blobStorePath,
   } = parsePublicRetainedDaEnvironment(env);
   const runtimeManifest = parseDaLibp2pRuntimeManifest(
     parseJsonObject(
@@ -69,21 +70,12 @@ export const loadPublicRetainedDaRuntimeConfig = async (
         maxInflightRequests: profile.limits.max_inflight_requests,
         maxInflightRequestsPerPeer:
           profile.limits.max_inflight_requests_per_peer,
-        maxInflightProofRequests: profile.limits.max_inflight_proof_requests,
         requestTimeoutMs: profile.limits.request_timeout_ms,
       },
     },
-    dataLimits: {
-      maxPayloadBytes: runtimeManifest.da_transport.limits.max_payload_bytes,
-      maxInlineResponseBytes:
-        runtimeManifest.da_transport.limits.max_inline_response_bytes,
-      maxChunkBytes: runtimeManifest.da_transport.limits.max_chunk_bytes,
-      maxStreamsPerPeer:
-        runtimeManifest.da_transport.limits.max_streams_per_peer,
-      requestTimeoutMs: runtimeManifest.da_transport.limits.request_timeout_ms,
-    },
     databaseUrl,
     databaseRole,
+    blobStorePath,
   };
 };
 

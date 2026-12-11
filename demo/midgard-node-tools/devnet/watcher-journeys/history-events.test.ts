@@ -243,7 +243,7 @@ it.each([false, true])(
         depositCount: block.header.depositCount,
         headerStartTime: block.header.startTime,
         headerEndTime: block.header.endTime,
-        entries: block.payload.block_body.deposits,
+        entries: block.view.deposits,
         witness: {
           observation: authenticatedHeaderObservation(block),
           hubOraclePolicyId: f.hubPolicyId,
@@ -318,9 +318,7 @@ it.each([false, true])(
       deposit: input,
       honest: true,
     });
-    expect(block.payload.block_body.deposits[0]?.[1]).toBe(
-      f.order.infoCbor.toString("hex"),
-    );
+    expect(block.view.deposits[0]?.[1]).toBe(f.order.infoCbor.toString("hex"));
     expect(
       block.ledgerEntries.some(({ output }) =>
         output.toString("hex").includes(rawDatum),
@@ -420,7 +418,7 @@ it.each([false, true])(
       withdrawals: [staged],
       honest: true,
     });
-    expect(honest.payload.block_body.withdrawals[0]?.[1]).toBe(
+    expect(honest.view.withdrawals[0]?.[1]).toBe(
       order!.infoCbor.toString("hex"),
     );
     const altered = await buildJourneyWithdrawalEvent({
@@ -429,12 +427,9 @@ it.each([false, true])(
       category: "fabricatedWithdrawal",
       withdrawals: [staged],
     });
-    expect(
-      plutusConstrFieldCbor(
-        altered.payload.block_body.withdrawals[0]![1],
-        [0, 4],
-      ),
-    ).toBe(plutusConstrFieldCbor(order!.infoCbor.toString("hex"), [0, 4]));
+    expect(plutusConstrFieldCbor(altered.view.withdrawals[0]![1], [0, 4])).toBe(
+      plutusConstrFieldCbor(order!.infoCbor.toString("hex"), [0, 4]),
+    );
     const repeated = await buildJourneyRepeatedWithdrawal({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       ...base,
@@ -442,9 +437,7 @@ it.each([false, true])(
       settled: honest,
       endTime: 300n,
     });
-    expect(repeated.payload.block_body.withdrawals).toEqual(
-      honest.payload.block_body.withdrawals,
-    );
+    expect(repeated.view.withdrawals).toEqual(honest.view.withdrawals);
   },
 );
 

@@ -134,7 +134,7 @@ describe("the committee node's lifecycle", () => {
           },
           100n,
         ),
-      env: { DA_L1_SUBMISSION_ENABLED: "true" },
+      env: { DA_SIGNER_INDEX: "1" },
       record: async (entry) => {
         records.push(entry);
       },
@@ -306,7 +306,7 @@ describe("the committee node's lifecycle", () => {
 
   it("records, then fails, an observation whose L1 follower holds the node on an intervention", async () => {
     const h = harness();
-    h.setL1Source({ status: "healthy" });
+    h.setL1Source([]);
     await h.observer.start();
     await expect(h.observer.observe()).resolves.toMatchObject({
       synced: true,

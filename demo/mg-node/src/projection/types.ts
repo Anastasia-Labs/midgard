@@ -55,17 +55,6 @@ export type BlockEventEntryRow = Readonly<{
   infoCbor: Buffer;
 }>;
 
-export type RetainedDaPayloadRow = Readonly<{
-  headerHash: Buffer;
-  payloadSha256: Buffer;
-  payloadCbor: Buffer;
-}>;
-
-export type RetainedDaPayloadMeta = Readonly<{
-  payloadSha256: Buffer;
-  payloadBytes: number;
-}>;
-
 export const toBuffer = (value: unknown): Buffer => {
   if (Buffer.isBuffer(value)) return value;
   const view = value as Uint8Array;

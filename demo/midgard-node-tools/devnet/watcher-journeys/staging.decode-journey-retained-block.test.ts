@@ -31,7 +31,7 @@ it("requires separately available replay state and checks it against the retaine
   });
   expect(requested).toEqual([block.headerHash]);
   expect(decoded.ledgerEntries[0]?.outRef).toEqual(entry.outRef);
-  expect(decoded.payload.block_body).not.toHaveProperty("utxos");
+  expect(decoded.view).not.toHaveProperty("utxos");
   await expect(
     decodeJourneyRetainedBlock(block, async () => undefined),
   ).rejects.toThrow(/ledger.*unavailable/i);

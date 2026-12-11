@@ -247,7 +247,6 @@ it.each([true, false])(
         ...(a.forcedTransactions ?? []),
         ...(b.forcedTransactions ?? []),
       ].sort((l, r) => (l.key < r.key ? -1 : l.key > r.key ? 1 : 0));
-      const validation_traces = merge(a.validationTraces, b.validationTraces);
       const root = async (
         domain: Parameters<typeof buildCountedRoot>[0],
         entries: readonly DaBlockEntry[],
@@ -281,7 +280,7 @@ it.each([true, false])(
           SDK.ROOT_DOMAINS.eventToStep,
           event_to_step,
         ),
-        // The header pins the validation-trace pair; the body keeps its traces.
+        // The header pins the validation-trace pair to the empty tree.
         validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         validationTraceCount: 0n,
       };
@@ -294,7 +293,6 @@ it.each([true, false])(
         forcedTransactions: forced_transactions,
         transitionTrace: transition_trace,
         eventToStep: event_to_step,
-        validationTraces: validation_traces,
       });
       const block = await canonicalBlockEvidenceFromVerifiedPayload({
         observation: authenticatedHeaderObservation(before, {

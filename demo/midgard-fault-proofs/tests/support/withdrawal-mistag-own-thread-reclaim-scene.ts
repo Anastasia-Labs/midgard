@@ -30,7 +30,7 @@ import {
   createFraudProofWorkflowRegistry,
   type FraudProofWorkflowRunResult,
 } from "../../src/workflow/orchestrator.js";
-import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
+import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-fraud-proof-workflow.js";
 import { createLinearCancelReclaimPort } from "../../src/workflow/own-thread-reclaim.linear-cancel-port.js";
 import { withOwnThreadReclaim } from "../../src/workflow/own-thread-reclaim.with-own-thread-reclaim.js";
 import {

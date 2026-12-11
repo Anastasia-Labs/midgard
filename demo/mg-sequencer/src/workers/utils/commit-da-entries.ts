@@ -3,9 +3,8 @@
  * entry weighs before it is built.
  *
  * The content is the block's ordinary transactions, each with its id and
- * bytes, and its other entries in kind order: withdrawals, deposits, forced
- * transactions, transition steps, event-to-step members, each kind in the
- * order the commit step holds it. A forced transaction's bytes travel once,
+ * bytes, followed by withdrawals, deposits, forced transactions and the
+ * trace. A forced transaction's bytes travel once,
  * in its own entry. Nothing carries a transaction root value or a
  * validation-trace member: a committee member rebuilds the header's six
  * roots from the entries alone.
@@ -26,27 +25,81 @@ import {
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import { Columns as TxColumns } from "../../database/utils/tx.js";
-import type { DaPayloadBlockContent } from "../commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import type { SubmitTxBackedCommitInput } from "../commit-block-header/submission.tx-backed-input.js";
+
+export type DaPayloadBlockContent = Pick<
+  SubmitTxBackedCommitInput,
+  | "includedDepositEntries"
+  | "includedForcedTransactionEntries"
+  | "includedWithdrawalEntries"
+  | "processedMempoolTxs"
+  | "transitionTraceMembers"
+  | "eventToStepMembers"
+>;
 
 export type CommitDaEntries = Pick<
   DaBlobClientBlock,
   "transactions" | "entries"
 >;
 
-type RetainedMember = {
-  readonly keyCbor: Buffer;
-  readonly valueCbor: Buffer;
-};
-
-const memberEntries = (
-  kind: "transitionStep" | "eventToStep",
-  members: readonly RetainedMember[],
-): DaEntry[] =>
-  members.map((member) => ({
-    kind,
-    key: member.keyCbor,
-    value: member.valueCbor,
+export const selectedDaTransactions = (
+  rows: DaPayloadBlockContent["processedMempoolTxs"],
+) =>
+  rows.map((entry) => ({
+    id: entry[TxColumns.TX_ID],
+    bytes: entry[TxColumns.TX],
   }));
+
+/** Put the repeated event id next to its transition, within zstd's window.
+ * Native execution emits pairs in step order. Retained data can arrive in
+ * event-key order, so use the recorded step index for that case. */
+export const pairedTraceEntries = (
+  steps: DaPayloadBlockContent["transitionTraceMembers"],
+  events: DaPayloadBlockContent["eventToStepMembers"],
+): DaEntry[] => {
+  const aligned = events.every(
+    (event, i) => event.value.step_index === steps[i]?.stepIndex,
+  );
+  const byStep = aligned
+    ? undefined
+    : new Map(events.map((event) => [event.value.step_index, event]));
+  const entries: DaEntry[] = [];
+  for (const [index, step] of steps.entries()) {
+    entries.push({
+      kind: "transitionStep",
+      key: step.keyCbor,
+      value: step.valueCbor,
+    });
+    const event =
+      byStep === undefined ? events[index] : byStep.get(step.stepIndex);
+    if (event !== undefined)
+      entries.push({
+        kind: "eventToStep",
+        key: event.keyCbor,
+        value: event.valueCbor,
+      });
+  }
+  // Preserve unpaired entries so the committee still checks the entire input.
+  if (entries.length !== steps.length + events.length) {
+    return [
+      ...steps.map(
+        (step): DaEntry => ({
+          kind: "transitionStep",
+          key: step.keyCbor,
+          value: step.valueCbor,
+        }),
+      ),
+      ...events.map(
+        (event): DaEntry => ({
+          kind: "eventToStep",
+          key: event.keyCbor,
+          value: event.valueCbor,
+        }),
+      ),
+    ];
+  }
+  return entries;
+};
 
 /** The DA client's content of the block the commit step built from
  * `content`. A withdrawal with no settlement event info fails it. */
@@ -82,10 +135,7 @@ export const commitDaEntries = ({
       },
     );
     return {
-      transactions: processedMempoolTxs.map((entry) => ({
-        id: entry[TxColumns.TX_ID],
-        bytes: entry[TxColumns.TX],
-      })),
+      transactions: selectedDaTransactions(processedMempoolTxs),
       entries: [
         ...withdrawals,
         ...includedDepositEntries.map(
@@ -103,8 +153,7 @@ export const commitDaEntries = ({
             tx: entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
           }),
         ),
-        ...memberEntries("transitionStep", transitionTraceMembers),
-        ...memberEntries("eventToStep", eventToStepMembers),
+        ...pairedTraceEntries(transitionTraceMembers, eventToStepMembers),
       ],
     };
   });
@@ -144,3 +193,33 @@ export const daForcedTransactionEntryBytes = (
   valueBytes: number,
   txBytes: number,
 ): number => entryBytes("forcedTransaction", [keyBytes, valueBytes, txBytes]);
+
+/** Entries of a complete block for backends without early transaction offers. */
+export function* allCommitDaEntries(
+  content: CommitDaEntries,
+): Generator<DaEntry> {
+  for (const transaction of content.transactions) {
+    yield { kind: "transaction", tx: transaction.bytes };
+  }
+  yield* content.entries;
+}
+
+/** Sum of encoded entries, independent of how the producer cuts its blobs. */
+export const commitDaEntryBytes = (content: CommitDaEntries): number => {
+  let total = 0;
+  for (const { bytes } of content.transactions)
+    total += daTransactionEntryBytes(bytes.length);
+  for (const entry of content.entries) {
+    total +=
+      entry.kind === "transaction"
+        ? daTransactionEntryBytes(entry.tx.length)
+        : entry.kind === "forcedTransaction"
+          ? daForcedTransactionEntryBytes(
+              entry.key.length,
+              entry.value.length,
+              entry.tx.length,
+            )
+          : daKeyedEntryBytes(entry.kind, entry.key.length, entry.value.length);
+  }
+  return total;
+};

@@ -109,10 +109,6 @@ const setup = async (options: { forcedOrder?: boolean } = {}) => {
   return { ...followed, run, bind };
 };
 
-/** The forced block without its validation descriptor, under its own header. */
-const undescribed = (block: ForeignBlock) =>
-  rehash({ ...block.block, validationTraces: [] });
-
 /** The forced block's committed entry over another transaction's preimage,
  * under its own header. */
 const otherPreimage = (block: ForeignBlock) => {
@@ -127,7 +123,7 @@ const otherPreimage = (block: ForeignBlock) => {
 
 const retainedBytes = async (block: ForeignBlock) => {
   const row = await retained(block);
-  return Option.isSome(row) ? row.value.payload_cbor : undefined;
+  return Option.isSome(row) ? row.value : undefined;
 };
 
 /** The landed queue at one node: `block`'s, carrying `status`. */
@@ -187,7 +183,7 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("fetches past a peer whose body differs from the attested commitment, in the same fetch", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    const other = await undescribed(honest);
+    const other = recompressed(honest);
     const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
     expect(await run(honest, await attested(honest))).toMatchObject({
       kind: "replayed",
@@ -199,7 +195,7 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("checks a Published node against its terminal commitment", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    const other = await undescribed(honest);
+    const other = recompressed(honest);
     const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
     expect(await run(honest, await published(honest))).toMatchObject({
       kind: "replayed",
@@ -236,7 +232,7 @@ describe("foreign replay against a node carrying a commitment", () => {
     const { run } = await setup();
     const honest = await forcedBlock();
     const status = await attested(honest);
-    const other = await undescribed(honest);
+    const other = recompressed(honest);
     const requests = serveDa(() => other, 2);
     expect(await run(honest, status)).toMatchObject({
       kind: "missing",

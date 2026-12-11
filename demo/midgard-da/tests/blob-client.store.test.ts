@@ -45,6 +45,84 @@ const readyRig = async (
 const pendingNames = (root: string) => readdirSync(join(root, "pending"));
 
 describe("the DA client's blob files", () => {
+  it("does not duplicate transactions when an interrupted selection starts again inside an open blob", async () => {
+    const net = await readyRig();
+    const selected = [transaction(64), transaction(64)];
+    await net.client.accept([selected[0]!]);
+    await net.client.accept(selected);
+    await net.client.mark();
+    const proof = await net.client.seal(block(selected));
+    const { blobs } = await net.checkProof(proof);
+    const entries = (
+      await Promise.all(blobs.map((blob) => decodeDaBlob(blob)))
+    ).flat();
+    expect(
+      entries.map((e) => (e.kind === "transaction" ? hex(e.tx) : e.kind)),
+    ).toEqual(selected.map((tx) => hex(tx.bytes)));
+  });
+
+  it("clears early offers when a restarted round reuses a sealed manifest", async () => {
+    const net = await readyRig();
+    const selected = [transaction(64)];
+    const entries = [
+      {
+        kind: "transitionStep" as const,
+        key: Buffer.of(0),
+        value: Buffer.of(1),
+      },
+    ];
+    const final = block(selected, entries);
+    const original = await net.client.seal(final);
+    await net.client.accept(selected);
+    await net.client.mark();
+    await net.client.trace(entries, true);
+    expect(net.client.health().outstandingBlobs).toBe(2);
+    const retry = await net.client.seal(final);
+    expect(retry.daCommitment).toEqual(original.daCommitment);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+    expect(pendingNames(net.root)).toEqual([]);
+    await net.checkProof(retry);
+  });
+
+  it("offers stable trace entries before seal and only reuses an exact match", async () => {
+    const net = await readyRig();
+    const step = {
+      kind: "transitionStep" as const,
+      key: Buffer.of(0),
+      value: randomBytes(600_000),
+    };
+    const event = {
+      kind: "eventToStep" as const,
+      key: randomBytes(32),
+      value: Buffer.of(0),
+    };
+    const pair = [step, event];
+    const next = { ...step, key: Buffer.of(1), value: randomBytes(600_000) };
+    await net.client.trace(pair, false);
+    expect(net.offered()).toHaveLength(0);
+    await net.client.trace([next], false);
+    expect(net.offered()).toHaveLength(1);
+    await net.client.trace([], true);
+    const early = net.offered();
+    expect(early).toHaveLength(2);
+
+    // Changing a post-state root after a rebase invalidates the second blob.
+    const changed = { ...next, value: randomBytes(600_000) };
+    const proof = await net.client.seal(block([], [...pair, changed]));
+    const { blobs } = await net.checkProof(proof);
+    expect(blobs).toHaveLength(2);
+    const ids = blobs.map((blob) => hex(daBlobId(blob)));
+    expect(ids[0]).toBe(early[0]);
+    expect(ids[1]).not.toBe(early[1]);
+    expect(net.offered()).toEqual([...early, ids[1]]);
+    const [rebuilt] = await decodeDaBlob(blobs[1]!);
+    expect(
+      rebuilt?.kind === "transitionStep" && changed.value.equals(rebuilt.value),
+    ).toBe(true);
+    expect(pendingNames(net.root)).toEqual([]);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+  });
+
   it("lists a blob made early whose transactions are all in the block without offering it again, and deletes a mixed one and cuts its block transaction again", async () => {
     const net = await readyRig();
     const [t1, t2, t3, outside] = Array.from({ length: 4 }, () =>
@@ -77,6 +155,24 @@ describe("the DA client's blob files", () => {
     expect(net.publishedOn(TOPICS.offers)[2]!.pending).toEqual([]);
     expect(net.publishedOn(TOPICS.manifests)[0]!.pending).toEqual([]);
     expect(net.client.health().outstandingBlobs).toBe(0);
+  });
+
+  it("keeps a sealed blob when a later block splits a fresh offer of the same transactions", async () => {
+    const net = await readyRig();
+    const first = transaction(64);
+    const second = transaction(64);
+    await net.client.accept([first, second]);
+    await net.client.mark();
+    const original = await net.client.seal(block([first, second]));
+    const { blobs } = await net.checkProof(original);
+    const id = daBlobId(blobs[0]!);
+    // A rollback re-admits the same batch, but this round ends earlier.
+    await net.client.accept([first, second]);
+    await net.client.mark();
+    expect(pendingNames(net.root)).toContain(hex(id));
+    await net.client.seal(block([first]));
+    expect(pendingNames(net.root)).not.toContain(hex(id));
+    expect((await net.blobStore.read(id))?.equals(blobs[0]!)).toBe(true);
   });
 
   it("stops cutting at the bound and not one below, cuts again once a block reaches threshold, drops the blobs a block of a transaction it skipped passes over, and keeps one cut after it", async () => {

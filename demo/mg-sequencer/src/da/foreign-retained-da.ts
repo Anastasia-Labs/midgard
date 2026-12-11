@@ -1,65 +1,23 @@
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
-import { daRequestResponseProtocolId } from "@al-ft/midgard-core/da-transport";
+import { DA_BLOCK_MAX_BYTES } from "@al-ft/midgard-core/da-blob";
 import {
   decodeCelestiaDaCommitment,
   shareCommitmentV0,
 } from "@al-ft/midgard-da";
-import {
-  DaLibp2pRetainedDaSource,
-  fetchRetainedDaPayloadByHeaderHash,
-} from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Clock, Effect } from "effect";
 
-import { DaPayloadsDB } from "../database/index.js";
 import { ForeignBlockVerificationError } from "../mpf/verified-block-import.js";
 import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { sha256 } from "../sha256.js";
 import {
   computeDaPayloadRoots,
   headerCounts,
   headerRoots,
+  type PayloadCountSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 import { resolveCelestiaDaReader } from "./da-backend.js";
-import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
-import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
-
-/** Construct a retained row from the canonical header and the acquired
- * bytes; its roots and counts are the header's, and its validation-trace
- * pair is the empty one every header pins. The caller persists the row once
- * the block's replay reached its header's root. */
-export const foreignRetainedDaInsert = (
-  headerHash: string,
-  header: SDK.Header,
-  blockTime: bigint,
-  payloadBytes: Buffer,
-): DaPayloadsDB.InsertInput => ({
-  header_hash: Buffer.from(headerHash, "hex"),
-  consensus_profile_id: MIDGARD_CONSENSUS_PROFILE_ID,
-  version: 1,
-  payload_cbor: payloadBytes,
-  payload_sha256: sha256(payloadBytes),
-  utxos_root: header.utxosRoot,
-  forced_transactions_root: header.forcedTransactionsRoot,
-  transactions_root: header.transactionsRoot,
-  deposits_root: header.depositsRoot,
-  withdrawals_root: header.withdrawalsRoot,
-  transition_trace_root: header.transitionTraceRoot,
-  event_to_step_root: header.eventToStepRoot,
-  validation_traces_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-  withdrawal_count: header.withdrawalCount,
-  forced_transaction_count: header.forcedTransactionCount,
-  l2_transaction_count: header.l2TransactionCount,
-  deposit_count: header.depositCount,
-  total_event_count: header.totalEventCount,
-  transition_step_count: header.transitionStepCount,
-  validation_trace_count: 0n,
-  block_start_time: new Date(Number(header.startTime)),
-  block_end_time: new Date(Number(header.endTime)),
-  block_time: new Date(Number(blockTime)),
-});
+import { fetchFromCommittee } from "./da-thread.fetch.js";
 
 /** Commitment verification authority: either committee-v1 geometry or celestia-v1 namespace. */
 export type ForeignDaCommitmentAuthority =
@@ -76,7 +34,7 @@ export type ForeignDaBinding = Readonly<{
   authority: () => ForeignDaCommitmentAuthority;
 }>;
 
-/** Verifies candidate envelope bytes against the block's on-chain `da_commitment` for either DA scheme. */
+/** Verifies candidate block bytes against the block's on-chain `da_commitment` for either DA scheme. */
 export const verifyForeignDaCommitmentBinding = (input: {
   readonly daCommitment: string;
   readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
@@ -115,14 +73,12 @@ export const verifyForeignDaCommitmentBinding = (input: {
  *
  * Every committed queue node carries a pre-commit `da_commitment`; a peer's
  * body must rebuild that commitment (`bound`), or the next peer is asked.
- * Peers are asked from `startPeer` on, wrapping round; the result names the
- * one that served. */
+ */
 export const fetchForeignRetainedDa = (
   headerHash: string,
   header: SDK.Header,
   options: Readonly<{
     binding?: ForeignDaBinding;
-    startPeer?: number;
   }> = {},
 ) =>
   Effect.gen(function* () {
@@ -136,13 +92,7 @@ export const fetchForeignRetainedDa = (
     const { binding } = options;
     const daCommitment = binding?.daCommitment ?? "";
     const availabilityChallenge = binding?.availabilityChallenge ?? null;
-    const verifyDecodedPayload = (
-      payloadBytes: Buffer,
-      maxBytes: number,
-      authority: ForeignDaCommitmentAuthority | undefined,
-      peerIndex: number,
-      commitmentVerified: boolean,
-    ) =>
+    const verifyDecodedPayload = (payloadBytes: Buffer, maxBytes: number) =>
       Effect.gen(function* () {
         if (payloadBytes.length > maxBytes)
           return yield* Effect.fail(
@@ -156,7 +106,7 @@ export const fetchForeignRetainedDa = (
           return yield* Effect.fail(
             missing("foreign peer body is not bound to canonical commitments"),
           );
-        const counts: SDKDa.DaPayloadCounts = {
+        const counts: PayloadCountSet = {
           depositCount: BigInt(view.deposits.length),
           withdrawalCount: BigInt(view.withdrawals.length),
           forcedTransactionCount: BigInt(view.forced_transactions.length),
@@ -171,9 +121,7 @@ export const fetchForeignRetainedDa = (
           validationTraceCount: 0n,
         };
         const expectedHeaderCounts = headerCounts(header);
-        for (const key of Object.keys(
-          counts,
-        ) as (keyof SDKDa.DaPayloadCounts)[]) {
+        for (const key of Object.keys(counts) as (keyof PayloadCountSet)[]) {
           if (counts[key] !== expectedHeaderCounts[key])
             return yield* Effect.fail(
               missing(
@@ -181,28 +129,7 @@ export const fetchForeignRetainedDa = (
               ),
             );
         }
-        if (
-          authority !== undefined &&
-          !verifyForeignDaCommitmentBinding({
-            daCommitment,
-            availabilityChallenge,
-            authority,
-            headerHash,
-            payload: payloadBytes,
-          })
-        )
-          return yield* Effect.fail(
-            missing(
-              "foreign peer body differs from the attested payload commitment",
-            ),
-          );
-        return {
-          payloadBytes,
-          view,
-          roots,
-          bound: commitmentVerified || authority !== undefined,
-          peer: peerIndex,
-        };
+        return { payloadBytes, view, roots, bound: true };
       });
 
     const celestiaReader = yield* Effect.try({
@@ -233,9 +160,6 @@ export const fetchForeignRetainedDa = (
       return yield* verifyDecodedPayload(
         verified.payloadEnvelopeCbor,
         celestiaReader.maxEnvelopeBytes,
-        undefined,
-        0,
-        true,
       ).pipe(
         Effect.mapError((cause) =>
           cause instanceof ForeignBlockVerificationError
@@ -247,27 +171,6 @@ export const fetchForeignRetainedDa = (
       );
     }
 
-    const manifest = yield* Effect.tryPromise({
-      try: () => loadDaProducerPublicationManifestFromEnv(),
-      catch: (cause) =>
-        missing(
-          `foreign public DA configuration unavailable: ${String(cause)}`,
-        ),
-    });
-    if (
-      identity.hubOraclePolicyId === undefined ||
-      manifest.deploymentFingerprint !== identity.hubOraclePolicyId
-    )
-      return yield* Effect.fail(
-        missing(
-          "foreign public DA deployment binding differs from the active manifest",
-        ),
-      );
-    const transport = yield* Effect.tryPromise({
-      try: () => getPublicationTransport(manifest),
-      catch: (cause) =>
-        missing(`foreign public DA transport unavailable: ${String(cause)}`),
-    });
     if (daCommitment.length === 0) {
       return yield* Effect.fail(
         missing("foreign public DA fetch requires an on-chain da_commitment"),
@@ -283,61 +186,34 @@ export const fetchForeignRetainedDa = (
               ),
           })
         : undefined;
-    const peers = manifest.committeePeers.map((peer, index) => ({
-      peer,
-      index,
-    }));
-    const start = (options.startPeer ?? 0) % Math.max(peers.length, 1);
-    for (const { peer, index: peerIndex } of [
-      ...peers.slice(start),
-      ...peers.slice(0, start),
-    ]) {
-      // Committee nodes retain and serve the same public by-header protocol;
-      // the optional retrieval role does not determine content authority.
-      const source = new DaLibp2pRetainedDaSource({
-        sourceId: "node-foreign-import",
-        deploymentFingerprint: manifest.deploymentFingerprint,
-        peers: [peer],
-        timeoutMs: manifest.requestTimeoutMs,
-        maxInlineResponseBytes: manifest.maxInlineResponseBytes,
-        maxChunkBytes: manifest.maxChunkBytes,
-        transport: {
-          request: ({ protocol, payload, timeoutMs }) =>
-            transport.request(
-              peer,
-              daRequestResponseProtocolId(
-                manifest.deploymentFingerprint,
-                protocol,
-              ),
-              payload,
-              timeoutMs,
-            ),
-        },
-      });
-      const candidate = yield* Effect.either(
-        Effect.tryPromise(() =>
-          fetchRetainedDaPayloadByHeaderHash({
-            headerHash,
-            sources: [source],
-            retries: 0,
-          }),
-        ).pipe(
-          Effect.flatMap((fetched) =>
-            verifyDecodedPayload(
-              fetched.payloadEnvelopeCbor,
-              manifest.maxPayloadBytes,
-              authority,
-              peerIndex,
-              false,
-            ),
-          ),
+    if (
+      authority === undefined ||
+      "celestiaNamespace" in authority ||
+      authority.deploymentIdentity !== identity.hubOraclePolicyId
+    )
+      return yield* Effect.fail(
+        missing(
+          "foreign public DA deployment binding differs from the active manifest",
         ),
       );
-      if (candidate._tag === "Right") return candidate.right;
-    }
-    return yield* Effect.fail(
-      missing(
-        `foreign public DA unavailable or unauthenticated: ${headerHash}`,
+    const bytes = yield* fetchFromCommittee({
+      type: "fetch",
+      headerHash,
+      daCommitment,
+      availabilityChallenge,
+      authority,
+    }).pipe(
+      Effect.mapError((cause) =>
+        missing(
+          `foreign public DA unavailable or unauthenticated: ${String(cause)}`,
+        ),
+      ),
+    );
+    return yield* verifyDecodedPayload(bytes, DA_BLOCK_MAX_BYTES).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof ForeignBlockVerificationError
+          ? cause
+          : missing(`foreign public DA verification failed: ${String(cause)}`),
       ),
     );
   });
@@ -366,13 +242,9 @@ const bounded = <V>(map: Map<string, V>) => {
  * `FOREIGN_DA_RETRY_BASE_MS` to `FOREIGN_DA_RETRY_MAX_MS`; a fetch that
  * succeeds forgets the header. Time is read from the Effect clock; nothing
  * sleeps: a fetch asked for early fails `missing` at once.
- *
- * `refuse` records that the replay refused the unbound copy `peer` served,
- * so the header's next fetch starts at the peer after it.
  */
 export const foreignDaFetchMemo = () => {
   const attempts = new Map<string, Attempt>();
-  const startPeers = new Map<string, number>();
   const fetch = (
     headerHash: string,
     header: SDK.Header,
@@ -392,7 +264,6 @@ export const foreignDaFetchMemo = () => {
       const fetched = yield* Effect.either(
         fetchForeignRetainedDa(headerHash, header, {
           ...(binding === undefined ? {} : { binding }),
-          startPeer: startPeers.get(headerHash) ?? 0,
         }),
       );
       if (fetched._tag === "Right") {
@@ -413,10 +284,5 @@ export const foreignDaFetchMemo = () => {
       bounded(attempts);
       return yield* Effect.fail(fetched.left);
     });
-  const refuse = (headerHash: string, peer: number) => {
-    startPeers.delete(headerHash);
-    startPeers.set(headerHash, peer + 1);
-    bounded(startPeers);
-  };
-  return Object.assign(fetch, { refuse });
+  return fetch;
 };

@@ -1,6 +1,9 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -30,7 +33,6 @@ import {
   h28,
   h32,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 const fault = (
@@ -79,11 +81,11 @@ const evidenceWithWithdrawnInput = async (
     signature: [h32(35), "24".repeat(64)],
     validity: "WithdrawalIsValid",
   };
-  const withdrawalEntry: SDKDa.DaPayloadEntry = [
+  const withdrawalEntry: DaBlockEntry = [
     SDKFraudProof.committedWithdrawalKeyBytes(withdrawalId),
     SDKFraudProof.committedWithdrawalValueBytes(withdrawal),
   ];
-  const withdrawalEvent: SDKDa.DaPayloadEntry = [
+  const withdrawalEvent: DaBlockEntry = [
     encodeData(
       { WithdrawalEventKey: { withdrawal_id: withdrawalId } },
       SDK.EventKeySchema,
@@ -93,10 +95,9 @@ const evidenceWithWithdrawnInput = async (
       SDK.EventToStepValueSchema,
     ).toString("hex"),
   ];
-  const eventToStep = [
-    ...base.payload.block_body.event_to_step,
-    withdrawalEvent,
-  ].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const eventToStep = [...(base.block.eventToStep ?? []), withdrawalEvent].sort(
+    ([left], [right]) => (left < right ? -1 : left > right ? 1 : 0),
+  );
   const withdrawalsRoot = await buildCountedRoot(SDK.ROOT_DOMAINS.withdrawals, [
     {
       key: Buffer.from(withdrawalEntry[0], "hex"),
@@ -110,11 +111,6 @@ const evidenceWithWithdrawnInput = async (
       value: Buffer.from(value, "hex"),
     })),
   );
-  const counts = {
-    ...base.payload.block_body.counts,
-    withdrawalCount: 1n,
-    totalEventCount: 2n,
-  };
   const header: SDK.Header = {
     ...base.header,
     withdrawalsRoot: withdrawalsRoot.root,
@@ -123,26 +119,14 @@ const evidenceWithWithdrawnInput = async (
     totalEventCount: 2n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header_hash: headerHash,
-      header,
-      withdrawals: [withdrawalEntry],
-      event_to_step: eventToStep,
-      counts,
-    },
-  };
-  const payloadEnvelopeCbor = await reencodeFixturePayload(payload);
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    ...base.block,
+    header,
+    withdrawals: [withdrawalEntry],
+    eventToStep,
+  });
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      ...base,
-      payload,
-      payloadEnvelopeCbor,
-      header,
-      headerHash,
-    }),
+    observation: authenticatedHeaderObservation({ header, headerHash }),
     payloadEnvelopeCbor,
     daProvenance: {
       trustClass: "public_or_permissionless_da",

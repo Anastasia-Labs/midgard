@@ -45,6 +45,8 @@ It is responsible for:
   ledger entries and rejection logs.
 - `LEDGER_MPF_DB_PATH` points at the LevelDB directory used to persist the
   MPF-backed ledger root across restarts.
+- Set `DA_BLOB_STORE_PATH` to a persistent directory for the sequencer's DA
+  blobs. All DA backends require this directory. Keep it across restarts.
 - A node with no ledger yet takes in the ledger at the state queue's confirmed
   header before it ingests any L1 event: the empty ledger while the confirmed
   ledger is empty, otherwise a snapshot from the peers in
@@ -69,18 +71,18 @@ It is responsible for:
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
   default is a quarter of the profile's DA attestation timeout, capped at 15
   minutes: 900000 on the public profiles and 150000 on the testing profiles.
-  `da_payloads` pruning always runs, whatever `RETENTION_DAYS` says. A payload is
+  DA pruning always runs, whatever `RETENTION_DAYS` says. A payload is
   deleted once its block's commit time (`block_time`) is past both the
   challengeability horizon (10.5 days) and the retention window, or its header
   was removed from the state queue under this deployment.
   The payload of the L1 confirmed head and the payload of every header live in
   the L1 state queue are never deleted. Housekeeping follows a window derived
   from the verified deployment manifest's `da.transportProfile.retentionDays`
-  (120 days on `preprod-public`; 15 days on a profile that sets none) when
-  `RETENTION_DAYS` is unset. An explicit `RETENTION_DAYS`
-  shorter than that window refuses startup, a longer one is honoured, and `0`
-  keeps the housekeeping tables forever. The window never reaches inside the
-  DA challengeability horizon. It prunes `tx_rejections`, ended
+  when `RETENTION_DAYS` is unset. The public Preprod and rehearsal profiles
+  set a 15-day minimum. Longer manifest commitments still apply. An explicit
+  `RETENTION_DAYS` shorter than that window refuses startup, a longer one is
+  honoured, and `0` keeps the housekeeping tables forever. The window never
+  reaches inside the DA challengeability horizon. It prunes `tx_rejections`, ended
   `state_queue_mutation_leases` that no retained journal
   names, and locally applied `pending_block_finalizations` journals whose confirmed
   merge completed locally. A journal is kept while its header is the L1
@@ -1021,36 +1023,22 @@ missing input and a double spend are well-formed txs that validation refuses.
 with the pending pool stubbed, and `pnpm bench:submit-check` the submit check
 alone per tx shape.
 
-## DA Payload Hardening and Rollout
+## DA storage and replay
 
-DA payload storage and transport accept one durable format:
-`DaPayloadEnvelope`. It contains exact `DaPayload` bytes, their decoded
-length and SHA-256, and an explicit `identity` or `zstd` content encoding.
-Raw payload storage, an `off` mode, and format inference are rejected.
+The sequencer writes each block as a sequence of blobs and stores the ordered
+list of blob hashes and lengths in a block manifest. PostgreSQL holds the
+manifest. The files live under `DA_BLOB_STORE_PATH`. Keep both stores when
+moving a node. A database backup alone cannot restore the block bytes.
 
-Both the stored/transmitted envelope and its declared and actual decoded
-content are capped by the pinned DA protocol limit. Zstd decoding uses
-`maxOutputLength`, then verifies exact length and inner SHA-256 before the
-existing strict payload validator runs. Midgard node and committee runtimes
-therefore require the Node.js version floor declared in `demo/package.json` (currently 22.16).
+For a committee deployment the sequencer verifies member attestations
+against the block commitment and collects the configured threshold before
+submitting the commit. The L1 DA verifier checks the proof.
 
-Retained-payload and fault-proof consumers preserve the stored artifact as the
-hash identity. They carry `payloadSchemaVersion` from retained metadata, verify
-the stored-byte SHA-256, and then use the pinned-bound envelope unwrap before
-strictly decoding the inner `DaPayload`. Fault-proof callers should use
-`fetchRetainedDaPayloadByHeaderHash` followed by `reconstructDaPayload`;
-unsupported or malformed envelope and payload versions fail closed.
-
-Pre-commit DA publication runs through `@al-ft/midgard-da` (`DaPublisher.publish`)
-before `CommitBlockHeader` is submitted: the active backend (e.g. committee
-libp2p quorum signing or Celestia blob inclusion) verifies and commits the
-envelope and returns a `DaCommitProof` verified inline by the parameterized
-`da_verifier` withdraw-zero script on L1. Local `da_payloads` retention mirrors
-the already-published payload for merge and local replay; startup preflight
-verifies the configured DA backend before accepting commits.
-
-The controls are documented in `.env.example`. Protocol byte limits and the
-acceptance threshold deliberately have no environment override.
+A reader asks for `manifest-by-header`, then `blob-by-id` for each missing
+blob. The SHA-256 of each encoded blob identifies it. Replay uses the
+committed bytes in manifest order. A node joining after older blocks have
+expired also needs a ledger snapshot peer. See
+[Operational State](#operational-state).
 
 ## Related Documentation
 

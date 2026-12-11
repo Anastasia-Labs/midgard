@@ -1,3 +1,4 @@
+import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import {
   type FactStore,
   openPostgresBackend,
@@ -8,9 +9,18 @@ import {
 import { Client } from "pg";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
-import { type PostgresCommitteeStoreOptions } from "../src/store/postgres.assert-postgres-decision-retry.js";
+import { type PostgresStoreInstanceLockEvents } from "../src/store/postgres.instance-lock.js";
 import { isInstanceLockHeldElsewhere } from "../src/store/postgres.instance-lock.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
+import {
+  BACKFILL,
+  blobRoot,
+  countingSigner,
+  expectStored,
+  testBlob,
+  testBlock,
+  writePending,
+} from "./helpers/held-blocks.js";
 import {
   type PostgresTestDatabase,
   postgresTestDatabases,
@@ -31,7 +41,7 @@ afterAll(async () => {
 
 const openCommittee = async (
   database: PostgresTestDatabase,
-  options: PostgresCommitteeStoreOptions = {},
+  options: PostgresStoreInstanceLockEvents = {},
 ): Promise<PostgresCommitteeStore> => {
   const store = await PostgresCommitteeStore.open(database.url, options);
   cleanups.push(() => store.close());
@@ -174,6 +184,47 @@ describe("the committee instance lock holds the L1 follower's writer lease on on
     await expect(follower.initialize(ORIGIN)).resolves.toMatchObject({
       kind: "initialized",
     });
+  });
+
+  it("fences a stale member before signing, backfill or deleting the new owner's files", async () => {
+    const database = await databases.create();
+    const stale = await openCommittee(database);
+    const follower = openFollower(database, stale);
+    await follower.start();
+    await follower.initialize(ORIGIN);
+    await follower.close();
+    const root = await blobRoot();
+    const store = new DaBlobStore(root);
+    const held = stale.heldBlocks(store);
+    const blob = testBlob();
+    const signed = testBlock([blob]);
+    const backfill = testBlock([blob]);
+    const standing = testBlock([blob]);
+    const signer = countingSigner();
+
+    // The old pool remains reachable, while another session owns the database.
+    await stale.instanceLock.release();
+    const active = await openCommittee(database);
+    await writePending(store, [blob]);
+    await active.heldBlocks(store).hold(standing, BACKFILL);
+
+    await expect(held.hold(signed, signer.proof)).rejects.toThrow(
+      /instance lock/u,
+    );
+    await expect(held.hold(backfill, BACKFILL)).rejects.toThrow(
+      /instance lock/u,
+    );
+    await expect(held.delete(standing.headerHash, () => false)).rejects.toThrow(
+      /instance lock/u,
+    );
+    await expect(held.deleteUnheld([blob.id], () => false)).rejects.toThrow(
+      /instance lock/u,
+    );
+    expect(signer.calls).toBe(0);
+    expect(await held.lookup(signed.headerHash)).toBeUndefined();
+    expect(await held.lookup(backfill.headerHash)).toBeUndefined();
+    expect(await held.lookup(standing.headerHash)).toBeDefined();
+    expectStored(root, [blob]);
   });
 
   it("refuses `follower reset` while the committee holds the session, and lets it run once the committee is gone", async () => {

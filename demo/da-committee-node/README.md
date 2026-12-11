@@ -8,9 +8,11 @@ From this directory, build with `pnpm run build`, then run the committee CLI
 with `node dist/index.js`. The separate public retained-reader entrypoint is
 `node dist/public-retained-da.js`. Follow the
 [committee setup guide](../../docs-site/content/docs/watchers/da-committee-node.mdx)
-for complete deployment, libp2p, database, and reader configuration, and the
+for deployment and reader configuration, the [architecture](docs/da-committee-node-architecture.md) for the storage and retrieval protocol, and the
 [availability responder guide](docs/availability-responder.md) for submission
 and responder prerequisites.
+See [Measuring committee throughput](docs/throughput.md) for the seven-member
+load check and production acceptance criteria.
 
 ## Local credential file
 
@@ -41,9 +43,9 @@ Use the existing credential format for each variable; their prefixes differ:
   signer credentials together. Each accepts `cardano-seed:` followed by a mnemonic,
   `cardano-seed-file:` followed by its file path, or the other supported Cardano
   and raw Ed25519 sources in [src/signer.ts](src/signer.ts).
-- `L1_SUBMITTER_KEY_SOURCE` uses `seed:` for a mnemonic or `private-key:` for
-  a Bech32 private key; see [src/l1/submitter.prune-in-flight-spends.ts](src/l1/submitter.prune-in-flight-spends.ts) for its
-  complete source formats.
+- `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` selects the optional challenge
+  responder's dedicated collateral wallet. See
+  [responder-wallet.ts](src/l1/responder-wallet.ts) for its formats.
 - Libp2p identity sources authenticate transport peers. They are separate from
   committee signing credentials and must match the appropriate runtime
   manifest identities.
@@ -64,15 +66,26 @@ key alone cannot recover its signing key.
 The public retained reader needs its own non-signer libp2p identity and
 SELECT-only database role. Give it a separate credential file containing only
 its required reader configuration, rather than the committee's signer,
-database-writer, or L1 submitter credentials. YAML does not replace the bound
+database-writer, or responder credentials. YAML does not replace the bound
 deployment/runtime manifests, database privileges, or readiness checks.
+Its role may only read `committee_blocks` and `committee_block_blobs`, and
+`DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH` names the committee member's blob
+directory, which the reader reads and never writes.
+
+## Blob directory and trie builder
+
+The member keeps the blob files of the blocks it holds under
+`DA_BLOB_STORE_PATH`, an absolute path to an existing directory; startup
+refuses a missing one. It checks each block's roots with the native trie
+builder at `MPF_NATIVE_OWNER_BINARY_PATH` (default
+`../midgard-mpf-native/native/target/release/architecture-g-owner`), pinned by
+`MPF_NATIVE_OWNER_BINARY_SHA256`, the binary's SHA-256 as 64 lowercase hex.
 
 ## Store ownership
 
 The committee store is PostgreSQL, named by `DA_COMMITTEE_DATABASE_URL`. The
-L1 follower's tables live in the same database. One member may run
-active/passive across hosts against one store: the store's instance lock, a
-Postgres session advisory lock, admits one writer. The same session also
+L1 follower's tables live in the same database. Each member owns one database and one blob directory. The store uses a
+Postgres session advisory lock to admit one follower writer. The same session also
 holds the follower's writer lease, so the store and the follower are held,
 lost and retaken together, and `midgard-l1-follower reset` is refused while a
 committee process holds the store.
@@ -98,13 +111,13 @@ configuration or key-material refusal or an error it does not recognise, is
 one no restart is known to repair: the process logs `committee_startup_held`
 and stays up, `/readyz` naming `committee_startup_failed` with the failure's
 detail and `/healthz` live (`status: "held"`), until an operator restarts it.
-Only a configuration that does not load, before any port is known, and a
-`--once` run exit non-zero on such a failure.
+Only a configuration that does not load, before any port is known, exits
+non-zero on such a failure.
 A process whose lock session ends (a lost connection, a restarted database)
-refuses every decision effect, logs `committee_store_instance_lock_suspended`
+suspends the follower writer, logs `committee_store_instance_lock_suspended`
 and reconnects with backoff from 1 s, doubling to 30 s. If another process
 took the lock meanwhile, this one becomes the passive member: it logs
-`committee_store_instance_lock_passive`, keeps refusing every effect and keeps
+`committee_store_instance_lock_passive`, waits for the writer lease and keeps
 retrying, and takes over once the holder's session ends, logging
 `committee_store_instance_lock_restored`. Neither process exits: `/readyz`
 names `store_instance_lock_reacquiring` or
@@ -117,7 +130,7 @@ stops the retries. The process then logs
 `committee_store_instance_lock_failed`. When the 15 minutes ran out it then
 logs `committee_transient_budget_exhausted` (source `store_instance_lock`)
 and exits non-zero, the supervisor's restart being the backoff; on any other
-failure it keeps refusing every effect and names `store_instance_lock_failed`
+failure it waits for the writer lease and names `store_instance_lock_failed`
 on `/readyz` until it is restarted. The committee's L1 follower bounds its
 transient store failures the same way: past 15 minutes with no event applied
 it stops `l1_follower_transient_exhausted`, and the process logs
@@ -125,8 +138,6 @@ it stops `l1_follower_transient_exhausted`, and the process logs
 non-zero. A Cardano node outage has no bound: `/readyz` names it while it
 lasts.
 
-A decision effect the old holder began and never completed is redone by the
-new holder as the next attempt; a late completion of the old attempt is
-refused, so no effect is lost or run twice. Process death, including a crash
-or a container restart, ends its session and releases the lock: no operator
-ever removes a lock by hand.
+Process death releases the session lock automatically. A restart recovers
+pending files against the committed block references. A repeated manifest
+can reuse the member's stored attestation.

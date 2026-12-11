@@ -99,7 +99,7 @@ export const serviceSpecs = (
               layout,
               run,
               identities,
-              transportBinary: artifacts.transportBinary,
+              artifacts,
               index,
               l1Origin,
             }),

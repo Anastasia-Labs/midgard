@@ -20,11 +20,13 @@ import {
 } from "./utils/commit-block-planner.additive-frame.js";
 import type { CommitEventWindow } from "./utils/commit-block-planner.event-window.js";
 import {
-  additiveDaFixedBytes,
+  daForcedTransactionEntryBytes,
+  daKeyedEntryBytes,
+  daTransactionEntryBytes,
+} from "./utils/commit-da-entries.js";
+import {
   additiveEventTraceBytes,
-  daEntryTupleBytes,
   forcedInclusionValueBytesUpperBound,
-  ordinarySourceBytes,
   withdrawalValueBytesUpperBound,
 } from "./utils/commit-da-material.encoding.js";
 
@@ -64,8 +66,13 @@ export const commitDaSourceContributions = (input: {
       kind: "deposits",
       inclusionTimeMs: row[DepositsDB.Columns.INCLUSION_TIME].getTime(),
       bytes:
-        daEntryTupleBytes(id, row[DepositsDB.Columns.INFO]) +
-        additiveEventTraceBytes(eventKey(id, "deposits"), "Deposit", false),
+        BigInt(
+          daKeyedEntryBytes(
+            "deposit",
+            id.length,
+            row[DepositsDB.Columns.INFO].length,
+          ),
+        ) + additiveEventTraceBytes(eventKey(id, "deposits"), "Deposit"),
     });
   }
   for (const row of input.withdrawals) {
@@ -74,17 +81,15 @@ export const commitDaSourceContributions = (input: {
       kind: "withdrawals",
       inclusionTimeMs: row[WithdrawalsDB.Columns.INCLUSION_TIME].getTime(),
       bytes:
-        daEntryTupleBytes(
-          id,
-          withdrawalValueBytesUpperBound(
-            row[WithdrawalsDB.Columns.RAW_EVENT_INFO],
+        BigInt(
+          daKeyedEntryBytes(
+            "withdrawal",
+            id.length,
+            withdrawalValueBytesUpperBound(
+              row[WithdrawalsDB.Columns.RAW_EVENT_INFO],
+            ).length,
           ),
-        ) +
-        additiveEventTraceBytes(
-          eventKey(id, "withdrawals"),
-          "Withdrawal",
-          false,
-        ),
+        ) + additiveEventTraceBytes(eventKey(id, "withdrawals"), "Withdrawal"),
     });
   }
   for (const [index, row] of input.forced.entries()) {
@@ -95,18 +100,16 @@ export const commitDaSourceContributions = (input: {
       inclusionTimeMs:
         row[ForcedTransactionsDB.Columns.INCLUSION_TIME].getTime(),
       bytes:
-        daEntryTupleBytes(
-          id,
-          forcedInclusionValueBytesUpperBound(transaction),
-        ) +
-        daEntryTupleBytes(
-          id,
-          row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
+        BigInt(
+          daForcedTransactionEntryBytes(
+            id.length,
+            forcedInclusionValueBytesUpperBound(transaction).length,
+            row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].length,
+          ),
         ) +
         additiveEventTraceBytes(
           eventKey(id, "forcedTransactions"),
           "ForcedTransaction",
-          true,
         ),
     });
   }
@@ -121,7 +124,6 @@ export const commitDaSourceContributions = (input: {
       traceBytes = additiveEventTraceBytes(
         { L2TransactionEventKey: { tx_id: idHex } },
         "L2Transaction",
-        true,
       );
       traceBytesByIdLength.set(id.length, traceBytes);
     }
@@ -129,12 +131,14 @@ export const commitDaSourceContributions = (input: {
       input.material.get(idHex)?.rootValue ??
       encodeTransactionRootValue(row[TxColumns.TX]);
     transactionRootValues.set(idHex, rootValue);
-    return ordinarySourceBytes(id, row[TxColumns.TX], rootValue) + traceBytes;
+    return (
+      BigInt(daTransactionEntryBytes(row[TxColumns.TX].length)) + traceBytes
+    );
   });
   return {
     events,
     ordinaryBytes,
-    fixedBytes: additiveDaFixedBytes(),
+    fixedBytes: 0n,
     transactionRootValues,
   };
 };

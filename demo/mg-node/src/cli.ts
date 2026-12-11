@@ -60,7 +60,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   const [
     { MIDGARD_CONSENSUS_LIMITS },
     { daDeploymentFingerprintFromHex, daRequestResponseProtocolId },
-    { DaLibp2pRetainedDaSource },
+    { DaBlobRetainedDaSource },
     {
       createFollowerReplicaChainSource,
       createWatcherDaReaderFromManifest,
@@ -163,7 +163,6 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       [...daPeers, ...snapshotPeers].map((peer) => [peer.peerId, peer]),
     ).values(),
   ];
-  const daRequestTimeoutMs = cfg.daRequestTimeoutMs ?? 15_000;
   // The DA deployment fingerprint is the hub oracle policy id.
   const deploymentFingerprintHex = daDeploymentFingerprintFromHex(
     cfg.deployment.hubOracleMint,
@@ -189,11 +188,11 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       ? (() => {
           const transport = daTransport;
           return [
-            new DaLibp2pRetainedDaSource({
+            new DaBlobRetainedDaSource({
               sourceId: "mg-node-libp2p-da",
               deploymentFingerprint: deploymentFingerprintHex,
               peers: daPeers.map((peer) => ({ peerId: peer.peerId })),
-              timeoutMs: daRequestTimeoutMs,
+              timeoutMs: cfg.daRequestTimeoutMs,
               transport: {
                 request: async (args) => {
                   const peer = daPeerById.get(args.peer.peerId);
@@ -213,6 +212,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
                     timeoutMs: args.timeoutMs,
                     signal: AbortSignal.any([
                       daAbort.signal,
+                      args.signal,
                       AbortSignal.timeout(args.timeoutMs),
                     ]),
                     admission: daAdmission,
@@ -229,7 +229,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
           transport: daTransport,
           peers: snapshotPeers,
           deploymentFingerprint: deploymentFingerprintHex,
-          timeoutMs: daRequestTimeoutMs,
+          timeoutMs: cfg.daRequestTimeoutMs ?? 15_000,
           signal: daAbort.signal,
           admission: daAdmission,
         })

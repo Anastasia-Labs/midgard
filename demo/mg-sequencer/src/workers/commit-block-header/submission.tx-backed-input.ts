@@ -1,3 +1,4 @@
+import type { DaBlobClient } from "@al-ft/midgard-da/blob-client";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
@@ -21,6 +22,7 @@ import type { CommitSubmissionHooks } from "./submission-hooks.js";
 
 /** The user-event-only submission boundary, including separate coverage and commit clocks. */
 export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
+  readonly seal?: DaBlobClient["seal"];
   readonly contracts: SDK.MidgardValidators;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
@@ -56,7 +58,6 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
 /** The transaction-backed submission boundary, including separate coverage and commit clocks. */
 export type SubmitTxBackedCommitInput = SubmitDepositOnlyCommitInput & {
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
-  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
   readonly mempoolTxHashes: readonly Buffer[];
   readonly mempoolTxSourceTable: string;
   readonly sizeOfProcessedTxs: number;

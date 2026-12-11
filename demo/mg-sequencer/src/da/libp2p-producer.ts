@@ -4,8 +4,6 @@ export {
 } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 export { createDaLibp2pRetainedPayloadRequestHandlers } from "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
 export {
-  type DaEnvelopeCapabilityMode,
-  type DaEnvelopeCapabilityPeerResult,
   type DaLedgerSnapshotLookup,
   type DaLibp2pPreflightFailure,
   type DaLibp2pPreflightListenCheck,
@@ -13,13 +11,9 @@ export {
   type DaLibp2pPreflightPeerResult,
   type DaLibp2pPreflightPeerStatus,
   type DaLibp2pPreflightReport,
-  DaPayloadPublicationError,
-  type DaProducerAnnouncementResult,
   type DaProducerCommitteePeer,
-  type DaProducerPeerResult,
   type DaProducerProbeTransport,
   type DaProducerPublicationManifest,
-  type DaProducerPublicationReport,
   type DaProducerStream,
   type DaProducerStreamHandler,
   type DaProducerTransport,
@@ -32,12 +26,8 @@ export {
   loadDaProducerPublicationManifestFromEnv,
   parseDaProducerPublicationManifest,
 } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
-export {
-  probeDaEnvelopeCapabilities,
-  runDaLibp2pPreflightFromEnv,
-} from "./libp2p-producer.probe-da-envelope-capabilities.js";
+export { runDaLibp2pPreflightFromEnv } from "./libp2p-producer.preflight-from-env.js";
 export { closeDaLibp2pPublicationTransport } from "./libp2p-producer.publication-transport.js";
-export { publishDaPayloadInsert } from "./libp2p-producer.publish-da-payload-insert.js";
 export {
   createDaLibp2pProducerProbeTransport,
   runDaLibp2pPreflight,

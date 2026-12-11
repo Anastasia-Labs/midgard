@@ -69,7 +69,7 @@ describe("validation-trace journey fault", () => {
 
   it("stages a committed mint whose Plutus policy fails, which the installed selector convicts as a validation-trace fault", async () => {
     const block = await buildJourneyValidationTraceFault(input);
-    expect(block.payload.block_body.transaction_preimages).toHaveLength(1);
+    expect(block.view.transaction_preimages).toHaveLength(1);
     const classified = await classifyFullCatalogueTransactionFixture({
       block,
       predecessor: input.predecessor,

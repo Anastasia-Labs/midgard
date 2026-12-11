@@ -1,4 +1,6 @@
+import { splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
   Data,
@@ -6,15 +8,14 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { verifyDaPayloadAgainstHeader } from "da-committee-node/da/payload";
+import { checkBlob } from "da-committee-node/da/blob-check";
+import { checkBlock } from "da-committee-node/da/block-check";
+import { jsTrieRoot } from "da-committee-node/testing/js-trie-root";
 import { Effect, Option } from "effect";
 import { expect } from "vitest";
 
-import {
-  DaPayloadsDB,
-  PendingBlockFinalizationsDB,
-} from "../src/database/index.js";
-import { buildDaPayloadInsert } from "../src/workers/commit-block-header/da-payload.build-da-payload-insert.js";
+import { readRetainedBlock } from "../src/da/retained-block.js";
+import { PendingBlockFinalizationsDB } from "../src/database/index.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 import { getStateQueueDatumEndTime } from "./deposit-flow-emulator-shared.commit-worker-program.js";
 import {
@@ -74,28 +75,26 @@ export const expectDaCommitteeAcceptsPersistedPayload = async ({
 }: {
   readonly headerHash: string;
   readonly l1Header: SDK.Header;
-}): ReturnType<typeof verifyDaPayloadAgainstHeader> => {
+}) => {
   const row = await runNodeDatabaseEffect(
-    DaPayloadsDB.retrieveByHeaderHash(Buffer.from(headerHash, "hex")),
+    readRetainedBlock(Buffer.from(headerHash, "hex")),
   );
   if (Option.isNone(row))
     throw new Error(`Missing persisted DA payload for ${headerHash}`);
-  return verifyDaPayloadAgainstHeader(
-    row.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-    headerHash,
-    l1Header,
-    {
-      payloadSchemaVersion: 1,
-      stateQueueOutRef: `emulator:${headerHash}`,
-    },
+  const checked = await Promise.all(
+    splitDaBlockBytes(row.value).map(checkBlob),
   );
+  expect(
+    await checkBlock(
+      Buffer.from(Data.to(l1Header, SDK.Header), "hex"),
+      checked,
+      jsTrieRoot,
+    ),
+  ).toBe(headerHash);
+  return decodeDaBlockView(row.value);
 };
 
-/**
- * Waits for the submitted commit and stores the header's canonical DA payload
- * from its pending finalization journal, the retention step the node's
- * attestation path requires before it attests.
- */
+/** The worker must already have stored the exact sealed bytes. */
 export const retainSubmittedHeaderPayload = async ({
   fixture,
   headerHash,
@@ -120,10 +119,9 @@ export const retainSubmittedHeaderPayload = async ({
           PendingBlockFinalizationsDB.Columns.INTENDED_TX_HASH
         ]?.toString("hex"),
       ).toBe(submittedTxHash);
-      const payload = yield* buildDaPayloadInsert({
-        record: pending.value,
-      });
-      yield* DaPayloadsDB.upsertAvailable(payload);
+      expect(
+        Option.isSome(yield* readRetainedBlock(Buffer.from(headerHash, "hex"))),
+      ).toBe(true);
     }),
   );
 };

@@ -4,7 +4,6 @@ import {
   DA_WANTED_HEADERS_MAX,
 } from "@al-ft/midgard-core/da-blob";
 
-import type { QueueRowState } from "../l1/landing.js";
 import type { ManifestRequestResult } from "../net/member-network.js";
 import type { Attempt, BackfillOptions, Fetch } from "./backfill.state.js";
 import type { CheckPool } from "./check-pool.js";
@@ -13,12 +12,10 @@ import { blockSlotOf, hex } from "./committee-member.options.js";
 export type { BackfillOptions };
 
 /**
- * Backfill fetches and holds the blocks that landed and that the member does
- * not hold with the landed commitment: the landing comparison's wanted list.
- * It owns no timer and reads no clock. Each `step`, on the member's tick
- * after the comparison's, works on the oldest wanted headers whose queue row
- * is unspent, `DA_BACKFILL_MAX_IN_FLIGHT` at most; a header with no row
- * leaves the list, one whose rows are all spent waits on it.
+ * Backfill holds the oldest unspent headers from the landing comparison's
+ * wanted list, up to `DA_BACKFILL_MAX_IN_FLIGHT` at once. A poll retries
+ * failures, drops headers with no row and skips spent ones. Each successful
+ * hold admits the next header without waiting for a poll.
  *
  * A header with no manifest in use asks one connected peer for it, the next
  * in a fixed order on each step. The blobs of the manifest with no file are
@@ -40,12 +37,17 @@ export class Backfill {
   /** How many of the manifests taken name each blob, by id in hex. */
   readonly #named = new Map<string, number>();
   readonly #tasks = new Set<Promise<void>>();
+  readonly #waiting = new Set<Fetch>();
+  #pending: string[] = [];
+  #scan = Promise.resolve();
+  #committing: Attempt | undefined;
   #failure: Error | undefined;
   #stopped = false;
 
   constructor(options: BackfillOptions) {
     this.#options = options;
     options.network.receiveLanded({
+      onRequestPlace: () => this.#drain(),
       onBlob: (blobId, blob) => {
         this.#arrived(blobId, blob);
       },
@@ -62,30 +64,39 @@ export class Backfill {
   readonly isNamed = (blobId: Uint8Array): boolean =>
     this.#named.has(hex(blobId));
 
-  /** One step. The caller runs one at a time. It throws what failed in the
-   * work an earlier step started, a store that threw. */
-  async step(): Promise<void> {
-    if (this.#failure !== undefined) {
-      throw this.#failure;
+  /** Poll for new headers and retry failures. Serialize the poll with refills
+   * so they share one cursor and one limit, even across queue-row reads. */
+  step(): Promise<void> {
+    return this.#schedule(true);
+  }
+
+  #schedule(poll: boolean): Promise<void> {
+    this.#scan = this.#scan.then(() => this.#fill(poll));
+    return this.#scan;
+  }
+
+  async #fill(poll: boolean): Promise<void> {
+    if (this.#failure !== undefined) throw this.#failure;
+    if (poll) {
+      const active = new Set(this.#fetches.keys());
+      this.#pending = this.#options.landing
+        .oldestWanted(DA_WANTED_HEADERS_MAX)
+        .map(({ headerHash }) => headerHash)
+        .filter((key) => !active.has(key))
+        .reverse();
+      this.#waiting.clear();
+      for (const key of active) {
+        if (this.#fetches.has(key) && !this.#stopped) await this.#work(key);
+      }
+    } else {
+      this.#drain();
     }
-    const { landing } = this.#options;
-    const worked = new Set<string>();
-    for (const { headerHash } of landing.oldestWanted(DA_WANTED_HEADERS_MAX)) {
-      if (worked.size >= DA_BACKFILL_MAX_IN_FLIGHT || this.#stopped) {
-        break;
-      }
-      const row = await landing.queueRow(headerHash);
-      if (row.kind === "none") {
-        landing.removeWanted(headerHash);
-      } else if (row.kind === "unspent") {
-        worked.add(headerHash);
-        await this.#work(headerHash, row);
-      }
-    }
-    for (const fetch of [...this.#fetches.values()]) {
-      if (!worked.has(fetch.key)) {
-        this.#end(fetch);
-      }
+    while (
+      !this.#stopped &&
+      this.#fetches.size < DA_BACKFILL_MAX_IN_FLIGHT &&
+      this.#pending.length
+    ) {
+      await this.#work(this.#pending.pop()!);
     }
   }
 
@@ -97,11 +108,16 @@ export class Backfill {
     }
   }
 
-  async #work(
-    key: string,
-    row: Extract<QueueRowState, { kind: "unspent" }>,
-  ): Promise<void> {
+  async #work(key: string): Promise<void> {
     let fetch = this.#fetches.get(key);
+    const { landing, held } = this.#options;
+    const row = await landing.queueRow(key);
+    if (fetch?.ended || this.#stopped) return;
+    if (row.kind !== "unspent") {
+      if (row.kind === "none") landing.removeWanted(key);
+      if (fetch) this.#end(fetch);
+      return;
+    }
     if (fetch !== undefined && !fetch.daCommitment.equals(row.daCommitment)) {
       this.#end(fetch);
       fetch = undefined;
@@ -114,7 +130,7 @@ export class Backfill {
         replace: false,
         lastPeer: undefined,
         attempt: undefined,
-        lies: [],
+        lies: new Map(),
         ended: false,
       };
       this.#fetches.set(key, fetch);
@@ -122,27 +138,39 @@ export class Backfill {
     if (fetch.attempt !== undefined && fetch.attempt.failed === undefined) {
       return;
     }
-    const standing = await this.#options.held.lookup(fetch.headerHash);
-    if (fetch.ended) {
+    const standing = await held.lookup(fetch.headerHash);
+    if (fetch.ended || this.#stopped) {
       return;
     }
     fetch.replace = standing !== undefined;
     if (standing !== undefined) {
       if (midgardBlake2b256([standing.commitment]).equals(fetch.daCommitment)) {
-        this.#options.landing.removeWanted(key);
+        landing.removeWanted(key);
         this.#end(fetch);
         return;
       }
       if (!row.final) {
+        this.#end(fetch);
         return;
       }
     }
-    this.#askNext(fetch);
+    this.#waiting.add(fetch);
+    this.#drain();
+  }
+
+  /** Unsent requests can take a newly free peer place. A request that
+   * actually went out, even one answered not_found, waits for a poll. */
+  #drain(): void {
+    if (this.#stopped) return;
+    for (const fetch of this.#waiting) {
+      if (!this.#askNext(fetch)) break;
+      this.#waiting.delete(fetch);
+    }
   }
 
   /** Asks the first connected peer after the one asked last, in the fixed
    * order, that has a free place. */
-  #askNext(fetch: Fetch): void {
+  #askNext(fetch: Fetch): boolean {
     const { network } = this.#options;
     const peers = network.connectedPeers();
     const last = fetch.lastPeer;
@@ -160,18 +188,18 @@ export class Backfill {
         fetch.lastPeer = peer;
         this.#run(
           answer.then((result) => {
-            this.#answered(fetch, result);
+            this.#answered(fetch, peer, result);
+            this.#drain();
           }),
         );
-        return;
+        return true;
       }
     }
+    return false;
   }
 
-  /** A manifest answer. One that comes while a manifest is in use is not
-   * needed; one that did not find a manifest has failed, and the next peer
-   * is asked on the next step. */
-  #answered(fetch: Fetch, result: ManifestRequestResult): void {
+  /** Ignore late answers while a manifest is in use. */
+  #answered(fetch: Fetch, peer: string, result: ManifestRequestResult): void {
     const current = fetch.attempt;
     if (
       fetch.ended ||
@@ -181,8 +209,10 @@ export class Backfill {
     ) {
       return;
     }
-    if (current?.bytes.equals(result.bytes)) {
+    const digest = hex(midgardBlake2b256([result.bytes]));
+    if (current?.digest === digest) {
       if (current.failed === "out_of_peers") {
+        this.#waiting.delete(fetch);
         current.failed = undefined;
         for (const key of current.missing) {
           this.#options.network.tryAgain(Buffer.from(key, "hex"));
@@ -191,29 +221,27 @@ export class Backfill {
       return;
     }
     const blockSlot = blockSlotOf(result.manifest.header);
-    if (
-      blockSlot === undefined ||
-      fetch.lies.some((lie) => lie.equals(result.bytes))
-    ) {
+    if (blockSlot === undefined || [...fetch.lies.values()].includes(digest)) {
       return;
     }
     const { blobs } = result.manifest;
     const attempt: Attempt = {
-      bytes: result.bytes,
+      peer,
+      digest,
       header: Buffer.from(result.manifest.header),
       blockSlot,
       blobs,
       lengths: new Map(blobs.map((ref) => [hex(ref.blobId), ref.byteLength])),
       missing: new Set(blobs.map((ref) => hex(ref.blobId))),
       failed: undefined,
-      committing: false,
     };
     // Named before anything is read, so no delete takes a file it finds.
     for (const key of attempt.lengths.keys()) {
       this.#named.set(key, (this.#named.get(key) ?? 0) + 1);
     }
+    this.#waiting.delete(fetch);
     fetch.attempt = attempt;
-    if (current !== undefined && !current.committing) {
+    if (current !== undefined && current !== this.#committing) {
       this.#release(current);
     }
     this.#run(this.#collect(fetch, attempt));
@@ -223,14 +251,20 @@ export class Backfill {
    * others. */
   async #collect(fetch: Fetch, attempt: Attempt): Promise<void> {
     for (const ref of attempt.blobs) {
-      if (fetch.attempt !== attempt || attempt.failed === "lie") {
+      const bytes = await this.#options.blobs.read(ref.blobId);
+      if (
+        fetch.ended ||
+        fetch.attempt !== attempt ||
+        attempt.failed === "lie" ||
+        this.#stopped
+      ) {
         return;
       }
-      const bytes = await this.#options.blobs.read(ref.blobId);
       if (bytes === undefined) {
         this.#options.network.wantLanded(ref.blobId);
       } else if (bytes.length !== ref.byteLength) {
         this.#lie(fetch, attempt);
+        return;
       } else {
         this.#present(hex(ref.blobId));
       }
@@ -286,7 +320,8 @@ export class Backfill {
         attempt.missing.delete(key) &&
         attempt.missing.size === 0
       ) {
-        this.#commit(fetch, attempt);
+        attempt.failed = undefined;
+        this.#commit();
       }
     }
   }
@@ -303,21 +338,29 @@ export class Backfill {
     }
   }
 
-  /** Queues the commitment and the hold on the member's chain of block
-   * steps. A manifest the fetch stopped using meanwhile, or whose fetch
-   * ended, is let go of once the step has ended, and only then. */
-  #commit(fetch: Fetch, attempt: Attempt): void {
-    attempt.failed = undefined;
-    attempt.committing = true;
+  /** Only one recovery step on the member's queue at a time. Live signing
+   * queued during a hold goes ahead of the next hold. */
+  #commit(): void {
+    if (this.#committing !== undefined || this.#stopped) return;
+    const fetch = [...this.#fetches.values()].find(
+      ({ attempt }) =>
+        attempt !== undefined &&
+        attempt.failed === undefined &&
+        attempt.missing.size === 0,
+    );
+    const attempt = fetch?.attempt;
+    if (!fetch || !attempt) return;
+    this.#committing = attempt;
     this.#options.member.runBlockStep(async (pool) => {
       try {
         await this.#hold(fetch, attempt, pool);
       } finally {
-        attempt.committing = false;
+        this.#committing = undefined;
         if (fetch.ended || fetch.attempt !== attempt) {
           this.#release(attempt);
         }
       }
+      this.#commit();
     });
   }
 
@@ -378,19 +421,21 @@ export class Backfill {
     if (!fetch.ended) {
       landing.removeWanted(fetch.key);
       this.#end(fetch);
+      this.#run(this.#schedule(false));
     }
   }
 
   #lie(fetch: Fetch, attempt: Attempt): void {
     attempt.failed = "lie";
-    fetch.lies.push(attempt.bytes);
+    fetch.lies.set(attempt.peer, attempt.digest);
     this.#unwantMissing(attempt);
   }
 
   #end(fetch: Fetch): void {
     fetch.ended = true;
     this.#fetches.delete(fetch.key);
-    if (fetch.attempt !== undefined && !fetch.attempt.committing) {
+    this.#waiting.delete(fetch);
+    if (fetch.attempt !== undefined && fetch.attempt !== this.#committing) {
       this.#release(fetch.attempt);
     }
   }

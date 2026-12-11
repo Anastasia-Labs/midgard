@@ -35,7 +35,7 @@ import type { TxSignBuilder, UTxO } from "@lucid-evolution/lucid";
 import { Duration, Effect } from "effect";
 
 import { StateQueueMutationLeasesDB } from "../database/index.js";
-import { retrieveUnreconciledSignedSubmission } from "../database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import { retrieveUnreconciledSignedSubmission } from "../database/pendingBlockFinalizations.housekeeping.js";
 import { Globals } from "../services/globals.globals.js";
 import { withL1ControlPlane } from "../services/globals.l1-control-plane.js";
 import {

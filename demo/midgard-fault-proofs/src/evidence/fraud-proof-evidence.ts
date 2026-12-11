@@ -23,14 +23,9 @@ import {
   observersForbiddenRawBlockEvidenceFromVerifiedPayload,
   type ObserversForbiddenReplayDetection,
 } from "../observers-forbidden-on-untagged-network/replay.js";
-import {
-  daHashPreimageBlockEvidenceFromVerifiedPayload,
-  prepareDaHashPreimageFromCommittedLeaves,
-  type PreparedDaHashPreimageOutput,
-} from "../prepare-da-hash-preimage.js";
 import { TransitionTraceChallengerError } from "../transition-trace/errors.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
 import {
   type CanonicalBlockEvidence,
   canonicalBlockEvidenceFromVerifiedPayload,
@@ -52,14 +47,6 @@ export type FraudProofEvidence =
       schemaVersion: typeof FRAUD_PROOF_EVIDENCE_ROUTE;
       kind: "canonical_block";
       evidence: CanonicalBlockEvidence;
-    }>
-  | Readonly<{
-      schemaVersion: typeof FRAUD_PROOF_EVIDENCE_ROUTE;
-      kind: "da_hash_preimage";
-      evidence: Awaited<
-        ReturnType<typeof daHashPreimageBlockEvidenceFromVerifiedPayload>
-      >;
-      plan: PreparedDaHashPreimageOutput;
     }>
   | Readonly<{
       schemaVersion: typeof FRAUD_PROOF_EVIDENCE_ROUTE;
@@ -89,12 +76,6 @@ export type FraudProofEvidence =
       selected: ObserversForbiddenReplayDetection;
     }>;
 
-const isAuthenticatedSourceLeafDefect = (
-  cause: unknown,
-): cause is TransitionTraceChallengerError =>
-  cause instanceof TransitionTraceChallengerError &&
-  cause.code === "authenticatedSourceLeafDefect";
-
 const isAuthenticatedCommittedFieldDefect = (
   cause: unknown,
 ): cause is TransitionTraceChallengerError =>
@@ -106,12 +87,10 @@ const isAuthenticatedFieldPreimageLengthDefect = (
 ): cause is TransitionTraceChallengerError =>
   cause instanceof TransitionTraceChallengerError &&
   cause.code === "malformedPayload" &&
-  (cause.message.startsWith("Failed to authenticate transactions[") ||
-    cause.message.startsWith("Failed to authenticate forced_transactions["));
+  cause.message.startsWith("Failed to authenticate forced_transactions[");
 
 /**
- * Exact production evidence branches for da-hash-preimage source-leaf faults and
- * committed-field envelope faults.
+ * Committed-field envelope faults and forced field-length mismatches.
  *
  * One public retained-DA payload is fetched and admitted once. Canonical
  * reconstruction is always attempted first. Only its dedicated typed error,
@@ -234,10 +213,7 @@ export const fetchFraudProofEvidence = async ({
   } catch (cause) {
     acceptedObserversFailure = cause;
   }
-  let defectRoute:
-    | "da_hash_preimage"
-    | "canonical_decodability"
-    | "field_preimage_length_mismatch";
+  let defectRoute: "canonical_decodability" | "field_preimage_length_mismatch";
   try {
     const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
       observation: admittedObservation,
@@ -263,9 +239,7 @@ export const fetchFraudProofEvidence = async ({
       evidence,
     });
   } catch (cause) {
-    if (isAuthenticatedSourceLeafDefect(cause)) {
-      defectRoute = "da_hash_preimage";
-    } else if (isAuthenticatedCommittedFieldDefect(cause)) {
+    if (isAuthenticatedCommittedFieldDefect(cause)) {
       defectRoute = "canonical_decodability";
     } else if (isAuthenticatedFieldPreimageLengthDefect(cause)) {
       defectRoute = "field_preimage_length_mismatch";
@@ -274,93 +248,19 @@ export const fetchFraudProofEvidence = async ({
     }
   }
 
-  if (
-    defectRoute === "canonical_decodability" ||
-    defectRoute === "field_preimage_length_mismatch"
-  ) {
-    // A normal leaf committed with a non-zero validity code is an l2TxMistag
-    // fault, and both defect families pass such leaves over. The defect on
-    // the earliest admissible leaf competes with the earliest mistag on the
-    // block's event order, then on catalogue order (canonicalDecodability,
-    // l2TxMistag, fieldPreimageLengthMismatch), as the classifier orders
-    // findings. A forced field-length finding is taken first, as before.
-    const leaves = await rawNormalLeavesFromVerifiedPayload({
-      observation: admittedObservation,
-      payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-      daProvenance,
-      ...(minimumConfirmationDepth === undefined
-        ? {}
-        : { minimumConfirmationDepth }),
+  if (defectRoute === "field_preimage_length_mismatch") {
+    // Only forced entries carry a claimed field-length vector.
+    return Object.freeze({
+      schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
+      kind: "field_preimage_length_mismatch",
+      evidence: await fieldPreimageLengthEvidenceFromVerifiedPayload({
+        observation: admittedObservation,
+        payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
+      }),
     });
-    const mistag =
-      leaves.mistag === undefined
-        ? undefined
-        : Object.freeze({
-            schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-            kind: "l2_tx_mistag" as const,
-            evidence: leaves.mistag.evidence,
-          });
-    const mistagOrder = leaves.mistag?.order;
-    let defect:
-      | Extract<
-          FraudProofEvidence,
-          {
-            readonly kind:
-              | "canonical_decodability"
-              | "field_preimage_length_mismatch";
-          }
-        >
-      | undefined;
-    try {
-      defect =
-        defectRoute === "canonical_decodability"
-          ? Object.freeze({
-              schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-              kind: "canonical_decodability" as const,
-              evidence:
-                await canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload({
-                  observation: admittedObservation,
-                  payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-                  daProvenance,
-                  ...(minimumConfirmationDepth === undefined
-                    ? {}
-                    : { minimumConfirmationDepth }),
-                  orderOf: leaves.orderOf,
-                }),
-            })
-          : Object.freeze({
-              schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-              kind: "field_preimage_length_mismatch" as const,
-              evidence: await fieldPreimageLengthEvidenceFromVerifiedPayload({
-                observation: admittedObservation,
-                payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-                orderOf: leaves.orderOf,
-              }),
-            });
-    } catch (cause) {
-      // The defect family found nothing it can prove; the mistag stands.
-      if (mistag === undefined) throw cause;
-      return mistag;
-    }
-    if (mistag === undefined || mistagOrder === undefined) return defect;
-    if (defect.kind === "canonical_decodability")
-      // canonicalDecodability precedes l2TxMistag in catalogue order.
-      return leaves.orderOf(defect.evidence.selected.transactionIndex) <=
-        mistagOrder
-        ? defect
-        : mistag;
-    if (defect.evidence.prepared.sourceKind === "forced") return defect;
-    // l2TxMistag precedes fieldPreimageLengthMismatch in catalogue order.
-    return mistagOrder <= leaves.orderOf(Number(defect.evidence.position))
-      ? mistag
-      : defect;
   }
 
-  // This second derivation is intentionally independent of the reconstruction
-  // exception. It reopens the counted raw transactions root and emits an MPF
-  // membership proof for the first total da-hash-preimage violation. A forged exception or
-  // a root/key/value substitution therefore cannot manufacture a plan.
-  const raw = await daHashPreimageBlockEvidenceFromVerifiedPayload({
+  const leaves = await rawNormalLeavesFromVerifiedPayload({
     observation: admittedObservation,
     payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
     daProvenance,
@@ -368,16 +268,40 @@ export const fetchFraudProofEvidence = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const plan = await prepareDaHashPreimageFromCommittedLeaves({
-    headerHash: raw.headerHash,
-    committedTransactionsRoot: raw.committedTransactionsRoot,
-    l2TransactionCount: raw.l2TransactionCount,
-    entries: raw.entries,
-  });
+  const mistag =
+    leaves.mistag === undefined
+      ? undefined
+      : Object.freeze({
+          schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
+          kind: "l2_tx_mistag" as const,
+          evidence: leaves.mistag.evidence,
+        });
+  const mistagOrder = leaves.mistag?.order;
+  let evidence: CanonicalDecodabilityRawBlockEvidence;
+  try {
+    evidence = await canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload({
+      observation: admittedObservation,
+      payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
+      daProvenance,
+      ...(minimumConfirmationDepth === undefined
+        ? {}
+        : { minimumConfirmationDepth }),
+      orderOf: leaves.orderOf,
+    });
+  } catch (cause) {
+    if (mistag === undefined) throw cause;
+    return mistag;
+  }
+  // Canonical decodability precedes mistag in catalogue order.
+  if (
+    mistag !== undefined &&
+    mistagOrder !== undefined &&
+    leaves.orderOf(evidence.selected.transactionIndex) > mistagOrder
+  )
+    return mistag;
   return Object.freeze({
     schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-    kind: "da_hash_preimage",
-    evidence: raw,
-    plan,
+    kind: "canonical_decodability",
+    evidence,
   });
 };

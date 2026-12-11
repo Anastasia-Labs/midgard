@@ -11,7 +11,9 @@
  */
 import { decodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import type { DaSealedBlockStore } from "@al-ft/midgard-da/blob-client";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
+import { Data as LucidData } from "@lucid-evolution/lucid";
 import { type Context, Effect } from "effect";
 
 import type { Database } from "../services/database.js";
@@ -46,11 +48,16 @@ export const get = (headerHash: Uint8Array) =>
   );
 
 /**
- * Stores the manifest of a block this node sealed, with the blobs it names.
+ * Stores the manifest of a block this node sealed or fetched, with the blobs it names.
  * Storing a header's manifest again is a no-op; a different manifest for a
  * stored header is refused.
  */
-export const put = (headerHash: Uint8Array, manifest: Uint8Array) =>
+export const put = (
+  headerHash: Uint8Array,
+  manifest: Uint8Array,
+  blockTime: Date,
+  origin: Origin,
+) =>
   Effect.gen(function* () {
     const header = bufferOf(headerHash);
     const bytes = bufferOf(manifest);
@@ -67,8 +74,8 @@ export const put = (headerHash: Uint8Array, manifest: Uint8Array) =>
     yield* sql.withTransaction(
       Effect.gen(function* () {
         const inserted = yield* sql`INSERT INTO node_block_manifests
-            (header_hash, manifest, origin)
-          VALUES (${header}, ${bytes}, ${Origin.Own})
+            (header_hash, manifest, block_time, origin)
+          VALUES (${header}, ${bytes}, ${blockTime}, ${origin})
           ON CONFLICT (header_hash) DO NOTHING RETURNING header_hash`;
         if (inserted.length === 0) {
           const stored = yield* get(header);
@@ -127,12 +134,23 @@ export const named = (blobIds: readonly Uint8Array[]) =>
  */
 export const sealedBlockStore = (
   services: Context.Context<Database>,
+  slotToUnixTime: (slot: number) => number,
 ): DaSealedBlockStore => {
   const run = <A>(effect: Effect.Effect<A, DatabaseError, Database>) =>
     Effect.runPromise(Effect.provide(effect, services));
   return {
     get: (headerHash) => run(get(headerHash)),
-    put: (headerHash, manifest) => run(put(headerHash, manifest)),
+    put: async (headerHash, manifest) => {
+      // The queue datum's block_time is the last millisecond of block_slot,
+      // even for an event-only block whose endTime precedes it.
+      const { header } = decodeDaBlockManifest(manifest);
+      const { blockSlot } = LucidData.from(
+        Buffer.from(header).toString("hex"),
+        SDK.Header,
+      );
+      const blockTime = new Date(slotToUnixTime(Number(blockSlot) + 1) - 1);
+      await run(put(headerHash, manifest, blockTime, Origin.Own));
+    },
     unlanded: () => run(unlanded),
     named: (blobIds) => run(named(blobIds)),
   };

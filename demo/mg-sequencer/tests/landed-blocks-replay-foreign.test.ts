@@ -7,6 +7,7 @@
  * bounded hold where they do not); a block past the view waits; the retained
  * payload's identity is checked; a fetched payload is kept after replay.
  */
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
@@ -14,11 +15,11 @@ import { Clock, Effect, Option, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
-import { DaPayloadsDB } from "../src/database/index.js";
+import { openBlockFiles } from "../src/da/retained-block.js";
+import { BlockManifestsDB } from "../src/database/index.js";
 import { FORCED_ORDERS_TABLE } from "../src/forced-orders/schema.js";
 import { nodeLandedBlockPorts } from "../src/landed-blocks/node-ports.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
-import { sha256 } from "../src/sha256.js";
 import {
   FORCED_CONFIG,
   inlineOrderMaterial,
@@ -88,7 +89,7 @@ const forget = (payload: ForeignBlock) =>
   db(
     Effect.flatMap(
       SqlClient.SqlClient,
-      (sql) => sql`DELETE FROM ${sql(DaPayloadsDB.tableName)}
+      (sql) => sql`DELETE FROM ${sql(BlockManifestsDB.tableName)}
         WHERE header_hash = ${Buffer.from(payload.headerHash, "hex")}`,
     ),
   );
@@ -356,18 +357,13 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
           Effect.withClock(clockAt),
         ),
       );
-    await retain(
-      await retainedRow(block, (row) => ({
-        ...row,
-        payload_sha256: sha256(Buffer.from("other")),
-      })),
-    );
+    await retain(await retainedRow(block));
+    const files = await inNode(openBlockFiles);
+    files.removeSync(daBlobId(splitDaBlockBytes(block.bytes)[0]!));
     // No peer serves it: the row is gone, and the wait is named as a refetch.
     expect(await run(block)).toMatchObject({
       kind: "da_refetch_pending",
-      detail: expect.stringContaining(
-        "its stored digest or identity does not verify",
-      ),
+      detail: expect.stringContaining("a stored blob is missing or corrupt"),
     });
     expect(Option.isNone(await retained(block))).toBe(true);
     // A later run still owes the refetch, so it still says so.

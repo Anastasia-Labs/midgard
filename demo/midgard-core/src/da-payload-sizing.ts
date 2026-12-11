@@ -1,9 +1,9 @@
 import {
-  DA_DEPLOYMENT_FINGERPRINT_LENGTH,
-  DA_TRANSPORT_LIMITS,
-} from "./da-transport.js";
-
-export type DaPayloadEmissionMode = "identity" | "zstd";
+  DA_BLOB_CLOSE_INNER_BYTES,
+  DA_BLOB_MAX_BYTES,
+  DA_BLOCK_MAX_BLOBS,
+  DA_BLOCK_MAX_BYTES,
+} from "./da-blob.constants.js";
 
 const assertSafeLength = (value: number, fieldName: string): number => {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -57,84 +57,43 @@ export const daPayloadEnvelopeEncodedSize = ({
   canonicalCborByteStringSize(32) +
   canonicalCborByteStringSize(bodyBytes);
 
-/** Exact canonical-CBOR body bytes for an inline DaPayloadSubmitRequestV1. */
-export const daPayloadSubmitEncodedSize = ({
-  payloadBytes,
-  payloadSchemaVersion,
-}: {
-  readonly payloadBytes: number;
-  readonly payloadSchemaVersion: 1;
-}): number => {
-  if (payloadSchemaVersion !== 1) {
-    throw new RangeError("DA payload schema version must be 1");
-  }
-  return (
-    1 + // fixed array(7)
-    canonicalCborByteStringSize(DA_DEPLOYMENT_FINGERPRINT_LENGTH) + // deployment fingerprint
-    canonicalCborByteStringSize(28) + // header hash
-    canonicalCborByteStringSize(32) + // payload hash
-    canonicalCborArgumentSize(payloadSchemaVersion) +
-    1 + // inline enum=0
-    canonicalCborByteStringSize(payloadBytes) +
-    1 // null chunk manifest
-  );
-};
-
-type DaPayloadSizeProjection = {
-  readonly mode: DaPayloadEmissionMode;
-  readonly schemaVersion: 1;
-  readonly innerBytes: number;
-  readonly storedBytesUpperBound: number;
-  readonly requestBytesUpperBound: number;
-};
-
-export const projectDaPayloadSizes = (
-  innerBytes: number,
-  mode: DaPayloadEmissionMode,
-): DaPayloadSizeProjection => {
-  const inner = assertSafeLength(innerBytes, "DA payload inner bytes");
-  const schemaVersion = 1 as const;
-  const storedBytesUpperBound = daPayloadEnvelopeEncodedSize({
-    innerBytes: inner,
-    bodyBytes: mode === "identity" ? inner : zstdCompressBound(inner),
+/** Worst-case wire length of one zstd blob. */
+export const daBlobSizeUpperBound = (innerBytes: number): number =>
+  daPayloadEnvelopeEncodedSize({
+    innerBytes,
+    bodyBytes: zstdCompressBound(innerBytes),
   });
-  return {
-    mode,
-    schemaVersion,
-    innerBytes: inner,
-    storedBytesUpperBound,
-    requestBytesUpperBound: daPayloadSubmitEncodedSize({
-      payloadBytes: storedBytesUpperBound,
-      payloadSchemaVersion: schemaVersion,
-    }),
-  };
-};
 
 /**
- * Maximum inner DaPayloadV1 bytes that provably fit both the stored-artifact
- * and inline-request V1 bounds for the selected emission mode.
+ * Entry bytes available before cutting. Reserve an array head, the widest
+ * envelope and the zstd small-input margin per blob. Summing the remaining
+ * zstd overhead over all blobs costs at most 1/256 of their total input.
+ * The committee can mark early up to the manifest limit. Smaller backends
+ * cut at seal only, so two adjacent lists together exceed the close point
+ * (less one array head), bounding their number even with large entries.
  */
-export const maxDaPayloadInnerBytes = (
-  mode: DaPayloadEmissionMode,
-  frameLimit = DA_TRANSPORT_LIMITS.maxPayloadBytes,
+export const maxDaBlockEntryBytes = (
+  frameLimit: number = DA_BLOCK_MAX_BYTES,
 ): number => {
-  const limit = assertSafeLength(frameLimit, "DA V1 frame limit");
-  let low = 0;
-  let high = limit;
-  while (low < high) {
-    const candidate = Math.ceil((low + high) / 2);
-    const projection = projectDaPayloadSizes(candidate, mode);
-    if (
-      projection.innerBytes <= limit &&
-      projection.storedBytesUpperBound <= limit &&
-      projection.requestBytesUpperBound <= limit
-    ) {
-      low = candidate;
-    } else {
-      high = candidate - 1;
-    }
-  }
-  return low;
+  const limit = Math.min(
+    assertSafeLength(frameLimit, "DA block limit"),
+    DA_BLOCK_MAX_BYTES,
+  );
+  const head = canonicalCborArgumentSize(DA_BLOB_CLOSE_INNER_BYTES);
+  const blobs =
+    limit === DA_BLOCK_MAX_BYTES
+      ? DA_BLOCK_MAX_BLOBS
+      : Math.min(
+          DA_BLOCK_MAX_BLOBS,
+          1 + 2 * Math.floor(limit / (DA_BLOB_CLOSE_INNER_BYTES - head)),
+        );
+  const envelope =
+    daPayloadEnvelopeEncodedSize({
+      innerBytes: DA_BLOB_CLOSE_INNER_BYTES,
+      bodyBytes: DA_BLOB_MAX_BYTES,
+    }) - DA_BLOB_MAX_BYTES;
+  const available = limit - blobs * (envelope + zstdCompressBound(0));
+  return Math.max(0, Math.floor((available * 256) / 257) - blobs * head);
 };
 
 /** The frame-pressure stages reached, highest first, in percent of the

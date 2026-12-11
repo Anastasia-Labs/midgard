@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
-  DA_TRANSPORT_LIMITS,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
@@ -17,6 +16,7 @@ import {
   listenPublicRetainedDaHealth,
   publicRetainedDaReadiness,
 } from "../src/public-retained-da-health.js";
+import { nothingRetained } from "./helpers/public-retained-da-listener.js";
 
 const DEPLOYMENT_FINGERPRINT = "a1".repeat(28);
 
@@ -41,16 +41,11 @@ const listenerWith = async (
         maxStreamsPerPeer: 4,
         maxInflightRequests: 1,
         maxInflightRequestsPerPeer: 4,
-        maxInflightProofRequests: 1,
         requestTimeoutMs: 100,
       },
     },
-    store: {
-      getDaPayload: async () => undefined,
-      getStateQueueHeader: async () => undefined,
-    },
+    ...nothingRetained,
     privateKey: identity.privateKey,
-    dataLimits: { ...DA_TRANSPORT_LIMITS, requestTimeoutMs: 100 },
     ...options,
     nowMs: () => nowMs,
     libp2pFactory: async () => ({
@@ -64,13 +59,13 @@ const listenerWith = async (
     }),
   });
   await listener.start();
-  const capabilities = handlers.get(
+  const manifest = handlers.get(
     daRequestResponseProtocolId(
       DEPLOYMENT_FINGERPRINT,
-      DaRequestResponseProtocol.capabilities,
+      DaRequestResponseProtocol.manifestByHeader,
     ),
   );
-  if (capabilities === undefined) throw new Error("missing handler");
+  if (manifest === undefined) throw new Error("missing handler");
   /** A request whose stream never sends: it holds its permit to the deadline. */
   const stalled = (peer: string) => {
     let fail!: (error: Error) => void;
@@ -79,7 +74,7 @@ const listenerWith = async (
     });
     // A refused request is aborted before anything reads its stream.
     read.catch(() => undefined);
-    return capabilities(
+    return manifest(
       {
         abort: (error: Error) => fail(error),
         close: async () => undefined,

@@ -21,9 +21,6 @@ export const retainedDaBlockViewVerifier: RetainedDaPayloadVerifier = async (
   try {
     await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
   } catch (cause) {
-    if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
-      return refuse("payload CBOR is not canonical DaPayloadV1");
-    }
     return refuse(`malformed payload: ${String(cause)}`);
   }
   return { ok: true };

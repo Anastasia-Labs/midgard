@@ -1,52 +1,19 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
+
+import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { Pool } from "pg";
 
-import {
-  type DaStoredPayloadRecord,
-  type StateQueueHeaderRecord,
-} from "../domain.da-payload-record.js";
-import { parseDaStoredPayloadRecord } from "../domain.parse-da-stored-payload-record.js";
-import {
-  type CommitteeStore,
-  hasPayloadBytes,
-} from "../store.committee-store.js";
-import {
-  daPayloadMetadataRow,
-  hydrateDaPayloadRecord,
-  parseDaPayloadStatusRow,
-} from "./postgres.assert-postgres-decision-retry.js";
-
-// This reader runs as its own process over rows the committee wrote, so it
-// parses every record it serves.
-const parseStoredPayload = (
-  record: unknown,
-  payloadCbor: Buffer | Uint8Array | null | undefined,
-): DaStoredPayloadRecord =>
-  parseDaStoredPayloadRecord(hydrateDaPayloadRecord(record, payloadCbor));
+import { heldBlockManifest } from "./held-block-manifest.js";
 
 /** The complete storage authority of the standalone public listener. */
-export type PublicRetainedDaStore = Pick<
-  CommitteeStore,
-  "close" | "getDaPayload" | "getStateQueueHeader"
-> & {
-  getDaPayloadStatus?(headerHash: string): Promise<
-    | {
-        readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
-        readonly payloadSha256: string;
-      }
-    | undefined
-  >;
-  getDaPayloadMetadata?(headerHash: string): Promise<
-    | {
-        readonly record: DaStoredPayloadRecord;
-        readonly payloadByteLength: number;
-      }
-    | undefined
-  >;
-};
-
-type StoredRecordRow = {
-  readonly record: unknown;
-  readonly payload_cbor?: Buffer | Uint8Array | null;
+export type PublicRetainedDaStore = {
+  close(): Promise<void>;
+  /** The manifest of the held block with this header hash, as a member
+   * answers `manifest-by-header` for it, or `undefined`. */
+  getBlockManifest(headerHash: Uint8Array): Promise<Buffer | undefined>;
+  /** Whether some held block lists the blob. */
+  isHeldBlob(blobId: Uint8Array): Promise<boolean>;
 };
 
 export type PublicRetainedDaPoolClient = {
@@ -66,25 +33,35 @@ export type PublicRetainedDaPoolFactory = (options: {
   readonly databaseUrl: string;
 }) => PublicRetainedDaPool;
 
+type HeldBlockRow = {
+  readonly header: Buffer;
+  readonly blob_id: Buffer | null;
+  readonly byte_length: number | null;
+};
+
 /**
  * A database-only, read-only adapter. It never initializes schema or shares
  * the committee process's mutable store credentials. Every query runs in an
  * explicit PostgreSQL READ ONLY transaction, and startup verifies that the
- * configured role has SELECT but no DML privilege on either exposed table,
+ * configured role has SELECT but no DML privilege on each exposed table,
  * and no privilege at all on any other table in the database.
  */
 export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
-  private hasPayloadCborColumn = false;
-
-  private constructor(private readonly pool: PublicRetainedDaPool) {}
+  private constructor(
+    private readonly pool: PublicRetainedDaPool,
+    private readonly deploymentFingerprint: string,
+  ) {}
 
   static async open({
     databaseUrl,
     expectedRole,
+    deploymentFingerprint,
     poolFactory = defaultPublicRetainedDaPoolFactory,
   }: {
     readonly databaseUrl: string;
     readonly expectedRole: string;
+    /** The deployment the served manifests name. */
+    readonly deploymentFingerprint: string;
     readonly poolFactory?: PublicRetainedDaPoolFactory;
   }): Promise<PostgresPublicRetainedDaStore> {
     const parsed = new URL(databaseUrl);
@@ -95,6 +72,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
     }
     const store = new PostgresPublicRetainedDaStore(
       poolFactory({ databaseUrl }),
+      deploymentFingerprint,
     );
     try {
       await store.assertReadOnlyRole(expectedRole);
@@ -109,126 +87,40 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
     await this.pool.end();
   }
 
-  async getDaPayload(
-    headerHash: string,
-  ): Promise<DaStoredPayloadRecord | undefined> {
-    return this.withReadOnlyTransaction(async (client) => {
-      let result = await client.query<StoredRecordRow>(
-        this.hasPayloadCborColumn
-          ? "SELECT record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1"
-          : "SELECT record FROM committee_da_payloads WHERE header_hash = $1",
-        [headerHash],
-      );
-      let row = result.rows[0];
-      if (row?.record === undefined) return undefined;
-      let parsed = parseStoredPayload(row.record, row.payload_cbor);
-      // Handle rolling upgrade where committee adds `payload_cbor` after this
-      // read-only listener opened.
-      if (
-        !this.hasPayloadCborColumn &&
-        !hasPayloadBytes(parsed) &&
-        (await this.probePayloadCborColumn(client))
-      ) {
-        result = await client.query<StoredRecordRow>(
-          "SELECT record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1",
-          [headerHash],
-        );
-        row = result.rows[0];
-        if (row?.record === undefined) return undefined;
-        parsed = parseStoredPayload(row.record, row.payload_cbor);
-      }
-      if (parsed.headerHash !== headerHash) {
-        throw new Error(
-          "public retained-DA payload row key does not match record identity",
-        );
-      }
-      return parsed;
-    });
-  }
-
-  async getDaPayloadStatus(headerHash: string): Promise<
-    | {
-        readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
-        readonly payloadSha256: string;
-      }
-    | undefined
-  > {
-    return this.withReadOnlyTransaction(async (client) => {
-      const result = await client.query<{
-        readonly validation_status: string | null;
-        readonly payload_sha256: string | null;
-      }>(
-        this.hasPayloadCborColumn
-          ? "SELECT record->>'validationStatus' AS validation_status, record->>'payloadSha256' AS payload_sha256 FROM committee_da_payloads WHERE header_hash = $1 AND record->>'headerHash' = $1 AND ((payload_cbor IS NOT NULL AND octet_length(payload_cbor) > 0) OR record->>'payloadCborHex' <> '')"
-          : "SELECT record->>'validationStatus' AS validation_status, record->>'payloadSha256' AS payload_sha256 FROM committee_da_payloads WHERE header_hash = $1 AND record->>'headerHash' = $1 AND record->>'payloadCborHex' <> ''",
-        [headerHash],
-      );
-      return parseDaPayloadStatusRow(result.rows[0]);
-    });
-  }
-
-  async getDaPayloadMetadata(headerHash: string): Promise<
-    | {
-        readonly record: DaStoredPayloadRecord;
-        readonly payloadByteLength: number;
-      }
-    | undefined
-  > {
-    return this.withReadOnlyTransaction(async (client) => {
-      const result = await client.query<{
-        readonly record: unknown;
-        readonly payload_byte_length: string | number | null;
-      }>(
-        this.hasPayloadCborColumn
-          ? "SELECT record, COALESCE(octet_length(payload_cbor), length(record->>'payloadCborHex') / 2) AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1"
-          : "SELECT record, length(record->>'payloadCborHex') / 2 AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1",
-        [headerHash],
-      );
-      const metadata = daPayloadMetadataRow(result.rows[0]);
-      if (metadata === undefined) return undefined;
-      const record = parseDaStoredPayloadRecord(metadata.record);
-      if (record.headerHash !== headerHash) {
-        throw new Error(
-          `committee_da_payloads row key ${headerHash} does not match record identity`,
-        );
-      }
-      return { record, payloadByteLength: metadata.payloadByteLength };
-    });
-  }
-
-  private async probePayloadCborColumn(
-    client: PublicRetainedDaPoolClient,
-  ): Promise<boolean> {
-    const probe = await client.query<{ readonly exists?: boolean }>(
-      `SELECT EXISTS (
-         SELECT 1 FROM pg_attribute
-         WHERE attrelid = 'public.committee_da_payloads'::regclass
-           AND attname = 'payload_cbor'
-           AND NOT attisdropped
-       ) AS exists`,
+  async getBlockManifest(headerHash: Uint8Array): Promise<Buffer | undefined> {
+    const rows = await this.withReadOnlyTransaction(
+      async (client) =>
+        (
+          await client.query<HeldBlockRow>(
+            `SELECT b.header, l.blob_id, l.byte_length
+               FROM committee_blocks b
+               LEFT JOIN committee_block_blobs l ON l.header_hash = b.header_hash
+              WHERE b.header_hash = $1
+              ORDER BY l.position`,
+            [headerHash],
+          )
+        ).rows,
     );
-    if (probe.rows[0]?.exists === true) {
-      this.hasPayloadCborColumn = true;
-      return true;
-    }
-    return false;
+    const first = rows[0];
+    return first === undefined
+      ? undefined
+      : heldBlockManifest(this.deploymentFingerprint, {
+          header: first.header,
+          blobs: rows.flatMap((row) =>
+            row.blob_id === null || row.byte_length === null
+              ? []
+              : [{ blobId: row.blob_id, byteLength: row.byte_length }],
+          ),
+        });
   }
 
-  async getStateQueueHeader(
-    headerHash: string,
-  ): Promise<StateQueueHeaderRecord | undefined> {
+  async isHeldBlob(blobId: Uint8Array): Promise<boolean> {
     return this.withReadOnlyTransaction(async (client) => {
-      const result = await client.query<StoredRecordRow>(
-        "SELECT record FROM committee_state_queue_headers WHERE header_hash = $1",
-        [headerHash],
+      const result = await client.query<{ readonly held: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM committee_block_blobs WHERE blob_id = $1) AS held",
+        [blobId],
       );
-      const record = result.rows[0]?.record;
-      if (!isStateQueueHeaderRecordFor(record, headerHash)) {
-        return record === undefined
-          ? undefined
-          : invalidStateQueueHeaderRecord();
-      }
-      return record;
+      return result.rows[0]?.held === true;
     });
   }
 
@@ -244,12 +136,11 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
         readonly rolreplication: boolean;
         readonly privileged_membership: boolean;
         readonly broad_role_membership: boolean;
-        readonly payload_select: boolean;
-        readonly payload_write: boolean;
-        readonly header_select: boolean;
-        readonly header_write: boolean;
+        readonly blocks_select: boolean;
+        readonly blocks_write: boolean;
+        readonly block_blobs_select: boolean;
+        readonly block_blobs_write: boolean;
         readonly other_table_access: boolean;
-        readonly has_payload_cbor_column?: boolean;
       }>(`
         SELECT current_user,
                session_user,
@@ -271,16 +162,10 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
                pg_has_role(current_user, 'pg_read_all_data', 'member')
                  OR pg_has_role(current_user, 'pg_write_all_data', 'member')
                  OR pg_has_role(current_user, 'pg_monitor', 'member') AS broad_role_membership,
-               has_table_privilege(current_user, 'committee_da_payloads', 'SELECT') AS payload_select,
-               has_table_privilege(current_user, 'committee_da_payloads', 'INSERT')
-                 OR has_table_privilege(current_user, 'committee_da_payloads', 'UPDATE')
-                 OR has_table_privilege(current_user, 'committee_da_payloads', 'DELETE')
-                 OR has_table_privilege(current_user, 'committee_da_payloads', 'TRUNCATE') AS payload_write,
-               has_table_privilege(current_user, 'committee_state_queue_headers', 'SELECT') AS header_select,
-               has_table_privilege(current_user, 'committee_state_queue_headers', 'INSERT')
-                 OR has_table_privilege(current_user, 'committee_state_queue_headers', 'UPDATE')
-                 OR has_table_privilege(current_user, 'committee_state_queue_headers', 'DELETE')
-                 OR has_table_privilege(current_user, 'committee_state_queue_headers', 'TRUNCATE') AS header_write,
+               has_table_privilege(current_user, 'committee_blocks', 'SELECT') AS blocks_select,
+               has_table_privilege(current_user, 'committee_blocks', 'INSERT, UPDATE, DELETE, TRUNCATE') AS blocks_write,
+               has_table_privilege(current_user, 'committee_block_blobs', 'SELECT') AS block_blobs_select,
+               has_table_privilege(current_user, 'committee_block_blobs', 'INSERT, UPDATE, DELETE, TRUNCATE') AS block_blobs_write,
                EXISTS (
                  SELECT 1
                  FROM pg_class relation
@@ -289,17 +174,10 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
                    AND namespace.nspname <> 'information_schema'
                    AND namespace.nspname NOT LIKE 'pg\\_%'
                    AND NOT (namespace.nspname = 'public'
-                            AND relation.relname IN ('committee_da_payloads', 'committee_state_queue_headers'))
+                            AND relation.relname IN ('committee_blocks', 'committee_block_blobs'))
                    AND (has_any_column_privilege(current_user, relation.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
                         OR has_table_privilege(current_user, relation.oid, 'DELETE, TRUNCATE, TRIGGER'))
-               ) AS other_table_access,
-               EXISTS (
-                 SELECT 1
-                 FROM pg_attribute attribute
-                 WHERE attribute.attrelid = 'public.committee_da_payloads'::regclass
-                   AND attribute.attname = 'payload_cbor'
-                   AND NOT attribute.attisdropped
-               ) AS has_payload_cbor_column
+               ) AS other_table_access
         FROM pg_roles role
         WHERE role.rolname = current_user
       `);
@@ -315,17 +193,16 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
         access.rolreplication ||
         access.privileged_membership ||
         access.broad_role_membership ||
-        !access.payload_select ||
-        !access.header_select ||
-        access.payload_write ||
-        access.header_write ||
+        !access.blocks_select ||
+        !access.block_blobs_select ||
+        access.blocks_write ||
+        access.block_blobs_write ||
         access.other_table_access
       ) {
         throw new Error(
-          "DA public retained-DA database role must be the configured SELECT-only role for payload and state-header tables, with no privilege on any other table",
+          "DA public retained-DA database role must be the configured SELECT-only role for the committee_blocks and committee_block_blobs tables, with no privilege on any other table",
         );
       }
-      this.hasPayloadCborColumn = access.has_payload_cbor_column === true;
     });
   }
 
@@ -347,18 +224,25 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
   }
 }
 
-const isStateQueueHeaderRecordFor = (
-  value: unknown,
-  headerHash: string,
-): value is StateQueueHeaderRecord =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as { readonly headerHash?: unknown }).headerHash === headerHash;
-
-const invalidStateQueueHeaderRecord = (): never => {
-  throw new Error(
-    "public retained-DA state header row key does not match record identity",
-  );
+/**
+ * The committee member's blob files, for reading only. Opening a
+ * `DaBlobStore` creates its root and `pending/` when they are missing; this
+ * process must not, so a root without the `pending/` directory a member
+ * creates when it opens the store is refused before the store is opened.
+ */
+export const openPublicRetainedDaBlobs = (
+  root: string,
+): Pick<DaBlobStore, "read"> => {
+  if (
+    statSync(join(root, "pending"), {
+      throwIfNoEntry: false,
+    })?.isDirectory() !== true
+  ) {
+    throw new Error(
+      `DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH ${root} is not a blob directory a committee member has opened: it has no pending/ directory`,
+    );
+  }
+  return new DaBlobStore(root);
 };
 
 const defaultPublicRetainedDaPoolFactory: PublicRetainedDaPoolFactory = ({

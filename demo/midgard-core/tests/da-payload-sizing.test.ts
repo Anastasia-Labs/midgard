@@ -2,6 +2,11 @@ import { randomBytes } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  DA_BLOB_CLOSE_INNER_BYTES,
+  DA_BLOCK_MAX_BLOBS,
+  DA_BLOCK_MAX_BYTES,
+} from "../src/da-blob.constants.js";
 import { compressDaPayloadZstd } from "../src/da-compression.js";
 import { wrapDaPayload } from "../src/da-payload-envelope.js";
 import {
@@ -9,48 +14,25 @@ import {
   canonicalCborByteStringSize,
   daPayloadEnvelopeEncodedSize,
   daPayloadFramePressureStage,
-  daPayloadSubmitEncodedSize,
-  maxDaPayloadInnerBytes,
-  projectDaPayloadSizes,
+  maxDaBlockEntryBytes,
   zstdCompressBound,
 } from "../src/da-payload-sizing.js";
-import {
-  DA_TRANSPORT_LIMITS,
-  encodeDaPayloadSubmitRequestCbor,
-} from "../src/da-transport.js";
-
-const submitRequestBytes = (
-  payloadBytes: Buffer,
-  payloadSchemaVersion: 1,
-): number =>
-  encodeDaPayloadSubmitRequestCbor({
-    deploymentFingerprint: Buffer.alloc(28),
-    headerHash: Buffer.alloc(28),
-    payloadHash: Buffer.alloc(32),
-    payloadSchemaVersion,
-    mode: "inline",
-    payloadBytes,
-    chunkManifest: null,
-  }).length;
 
 describe("DA V1 payload sizing", () => {
-  it.each(["identity", "zstd"] as const)(
-    "stages measured bytes at each effective %s boundary",
-    (mode) => {
-      const limit = maxDaPayloadInnerBytes(mode);
-      for (const [stage, previous] of [
-        [50, 0],
-        [75, 50],
-        [90, 75],
-      ] as const) {
-        const boundary = Math.ceil((limit * stage) / 100);
-        expect(daPayloadFramePressureStage(boundary - 1, limit)).toBe(previous);
-        expect(daPayloadFramePressureStage(boundary, limit)).toBe(stage);
-      }
-      expect(daPayloadFramePressureStage(limit, limit)).toBe(90);
-      expect(daPayloadFramePressureStage(limit + 1, limit)).toBe(90);
-    },
-  );
+  it("stages measured entry bytes at each pressure boundary", () => {
+    const limit = maxDaBlockEntryBytes();
+    for (const [stage, previous] of [
+      [50, 0],
+      [75, 50],
+      [90, 75],
+    ] as const) {
+      const boundary = Math.ceil((limit * stage) / 100);
+      expect(daPayloadFramePressureStage(boundary - 1, limit)).toBe(previous);
+      expect(daPayloadFramePressureStage(boundary, limit)).toBe(stage);
+    }
+    expect(daPayloadFramePressureStage(limit, limit)).toBe(90);
+    expect(daPayloadFramePressureStage(limit + 1, limit)).toBe(90);
+  });
 
   it("matches canonical CBOR argument and byte-string boundaries", () => {
     const cases = [
@@ -70,7 +52,7 @@ describe("DA V1 payload sizing", () => {
     }
   });
 
-  it("matches actual envelope and inline-request encoders", async () => {
+  it("matches actual envelope encoding", async () => {
     for (const innerLength of [1, 23, 24, 255, 256, 65_535, 65_536]) {
       const inner = Buffer.alloc(innerLength, 0x5a);
       const identity = await wrapDaPayload(inner, { mode: "identity" });
@@ -78,12 +60,6 @@ describe("DA V1 payload sizing", () => {
         daPayloadEnvelopeEncodedSize({
           innerBytes: innerLength,
           bodyBytes: innerLength,
-        }),
-      );
-      expect(submitRequestBytes(identity, 1)).toBe(
-        daPayloadSubmitEncodedSize({
-          payloadBytes: identity.length,
-          payloadSchemaVersion: 1,
         }),
       );
     }
@@ -97,19 +73,28 @@ describe("DA V1 payload sizing", () => {
     }
   });
 
-  it("computes exact mode ceilings beneath the unchanged V1 frame cap", () => {
-    expect(maxDaPayloadInnerBytes("identity")).toBe(67_108_714);
-    expect(maxDaPayloadInnerBytes("zstd")).toBe(66_847_591);
-    for (const mode of ["identity", "zstd"] as const) {
-      const maximum = maxDaPayloadInnerBytes(mode);
-      const pass = projectDaPayloadSizes(maximum, mode);
-      const fail = projectDaPayloadSizes(maximum + 1, mode);
-      expect(pass.requestBytesUpperBound).toBe(
-        DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      );
-      expect(fail.requestBytesUpperBound).toBeGreaterThan(
-        DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      );
+  it("keeps the sum of worst-case marked and full blobs within the available bytes", () => {
+    for (const [limit, count] of [
+      [DA_BLOCK_MAX_BYTES, DA_BLOCK_MAX_BLOBS],
+      [512 * 1024, 1],
+    ] as const) {
+      let remaining = maxDaBlockEntryBytes(limit);
+      expect(remaining).toBeGreaterThan(limit * 0.99);
+      let wireBytes = 0;
+      for (let index = 0; index < count; index++) {
+        const bytes = Math.min(
+          remaining - (count - index - 1),
+          DA_BLOB_CLOSE_INNER_BYTES - 5,
+        );
+        remaining -= bytes;
+        const innerBytes = bytes + 5;
+        wireBytes += daPayloadEnvelopeEncodedSize({
+          innerBytes,
+          bodyBytes: zstdCompressBound(innerBytes),
+        });
+      }
+      expect(remaining).toBe(0);
+      expect(wireBytes).toBeLessThanOrEqual(limit);
     }
   });
 });

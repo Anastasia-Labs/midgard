@@ -143,7 +143,6 @@ const confirmedSettle = async () => {
         }),
       },
     },
-    assertSourceHealthy: async () => {},
     context: {
       hubOraclePolicyId: "aa".repeat(28),
       actor,
@@ -178,9 +177,7 @@ describe("a held availability intent on the committee", () => {
       });
       const discover = vi.fn(async () => []);
       const responder = new AvailabilityResponder({
-        deploymentFingerprint: "ff".repeat(28),
-        deploymentIdentity: "ee".repeat(28),
-        store: { getDaPayload: async () => undefined } as never,
+        payload: async () => undefined,
         discover,
         reconcile: operations.reconcile,
         execute: async () => "pending",
@@ -203,9 +200,7 @@ describe("a held availability intent on the committee", () => {
 
   it("reports a conflicting intent as held instead of throwing", async () => {
     const responder = new AvailabilityResponder({
-      deploymentFingerprint: "ff".repeat(28),
-      deploymentIdentity: "ee".repeat(28),
-      store: { getDaPayload: async () => undefined } as never,
+      payload: async () => undefined,
       discover: async () => [],
       reconcile: async () => ({ held: "conflict detail" }),
       execute: async () => "pending",

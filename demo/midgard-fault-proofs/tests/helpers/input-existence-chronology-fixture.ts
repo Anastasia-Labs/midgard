@@ -7,7 +7,6 @@ import {
   computeHash28,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardSpendInputItem,
-  hashMidgardValidationRejectionReasonV1,
 } from "@al-ft/midgard-core";
 import {
   deriveMidgardForcedTxProofSource,
@@ -19,6 +18,11 @@ import {
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import type { CanonicalTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -37,7 +41,6 @@ import {
   countedEntriesRoot,
   type FixtureTransaction,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./canonical-block-evidence-fixture.js";
 import {
   CHRONOLOGY_SEED_VALUE,
@@ -151,13 +154,11 @@ export const inputExistenceChronologyFixture = async (
     validityIntervalStart: 0n,
   });
   const normals: FixtureTransaction[] = [];
-  const forced: SDK.DaPayloadEntry[] = [];
-  const forcedPreimages: SDK.DaPayloadEntry[] = [];
-  const withdrawals: SDK.DaPayloadEntry[] = [];
-  const deposits: SDK.DaPayloadEntry[] = [];
-  const trace: SDK.DaPayloadEntry[] = [];
-  const events: SDK.DaPayloadEntry[] = [];
-  const validations: SDK.DaPayloadEntry[] = [];
+  const forced: DaBlockForcedTransaction[] = [];
+  const withdrawals: DaBlockEntry[] = [];
+  const deposits: DaBlockEntry[] = [];
+  const trace: DaBlockEntry[] = [];
+  const events: DaBlockEntry[] = [];
   const entries = new Map(
     predecessorEntries.map((entry) => [entry.outRef.toString("hex"), entry]),
   );
@@ -170,9 +171,7 @@ export const inputExistenceChronologyFixture = async (
     event: SDK.EventKey,
     phase: SDK.TransitionPhase,
     effect: () => void,
-    rejected = false,
     isTarget = false,
-    rejectionReason: SDK.RejectionReason = "EmptyInputs",
   ) => {
     const index = BigInt(trace.length);
     const before = await oracleLedgerRoot([...entries.values()]);
@@ -198,27 +197,6 @@ export const inputExistenceChronologyFixture = async (
       Data.to(event, SDK.EventKey),
       Data.to({ step_index: index, phase }, SDK.EventToStepValue),
     ]);
-    if (phase === "L2Transaction" || phase === "ForcedTransaction")
-      validations.push([
-        Data.to(event, SDK.EventKey),
-        Data.to(
-          {
-            schema_version: 1n,
-            machine_version: 1n,
-            trace_root: "91".repeat(32),
-            step_count: 1n,
-            initial_state_hash: "92".repeat(32),
-            terminal_state_hash: "93".repeat(32),
-            verdict: rejected ? "Rejected" : "Accepted",
-            rejection_code_hash: rejected
-              ? hashMidgardValidationRejectionReasonV1(
-                  rejectionReason,
-                ).toString("hex")
-              : "00".repeat(32),
-          },
-          SDK.ValidationTraceDescriptor,
-        ),
-      ]);
     if (isTarget) {
       targetEvent = event;
       targetStep = index;
@@ -252,7 +230,6 @@ export const inputExistenceChronologyFixture = async (
       { L2TransactionEventKey: { tx_id: tx.txId } },
       "L2Transaction",
       () => apply(tx, spend, outputs),
-      false,
       isTarget,
     );
   };
@@ -284,21 +261,18 @@ export const inputExistenceChronologyFixture = async (
         ? { ForcedTxInvalid: { reason: rejectionReason } }
         : "ForcedTxValid",
     };
-    const keyCbor = Data.to(key, SDK.OutputReference);
-    forced.push([keyCbor, Data.to(leaf, SDK.ForcedInclusionTxV1)]);
-    forcedPreimages.push([
-      keyCbor,
-      encodeMidgardForcedTxCanonical(full).toString("hex"),
-    ]);
+    forced.push({
+      key: Data.to(key, SDK.OutputReference),
+      value: Data.to(leaf, SDK.ForcedInclusionTxV1),
+      tx: encodeMidgardForcedTxCanonical(full).toString("hex"),
+    });
     await append(
       { ForcedTransactionEventKey: { tx_order_id: key } },
       "ForcedTransaction",
       () => {
         if (!rejected) apply(tx, spend, outputs);
       },
-      rejected,
       isTarget,
-      rejectionReason,
     );
   };
   if (scenario === "forced_creator" || scenario === "rejected_creator")
@@ -377,31 +351,17 @@ export const inputExistenceChronologyFixture = async (
   }
   // DA root entries are serialized by canonical key, independently of the
   // transition step_index that authenticates application order.
-  for (const rows of [
-    deposits,
-    forced,
-    forcedPreimages,
-    withdrawals,
-    trace,
-    events,
-    validations,
-  ]) {
-    rows.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  }
+  const byKey = (left: string, right: string) =>
+    left < right ? -1 : left > right ? 1 : 0;
+  for (const rows of [deposits, withdrawals, trace, events])
+    rows.sort(([left], [right]) => byKey(left, right));
+  forced.sort((left, right) => byKey(left.key, right.key));
   const base = await buildCanonicalBlockFixture({
     transactions: normals,
     prevHeaderHash:
       executionHeader?.predecessorHeaderHash ?? predecessorFixture.headerHash,
     prevUtxosRoot: predecessorFixture.header.utxosRoot,
   });
-  const counts = {
-    depositCount: BigInt(deposits.length),
-    withdrawalCount: BigInt(withdrawals.length),
-    forcedTransactionCount: BigInt(forced.length),
-    totalEventCount: BigInt(trace.length),
-    transitionStepCount: BigInt(trace.length),
-    validationTraceCount: BigInt(validations.length),
-  };
   const header: SDK.Header = {
     ...base.header,
     ...(executionHeader === undefined
@@ -412,11 +372,11 @@ export const inputExistenceChronologyFixture = async (
           endTime: executionHeader.startTime + 30_000n,
           blockSlot: fixtureBlockSlot(executionHeader.startTime + 30_000n),
         }),
-    depositCount: counts.depositCount,
-    withdrawalCount: counts.withdrawalCount,
-    forcedTransactionCount: counts.forcedTransactionCount,
-    totalEventCount: counts.totalEventCount,
-    transitionStepCount: counts.transitionStepCount,
+    depositCount: BigInt(deposits.length),
+    withdrawalCount: BigInt(withdrawals.length),
+    forcedTransactionCount: BigInt(forced.length),
+    totalEventCount: BigInt(trace.length),
+    transitionStepCount: BigInt(trace.length),
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members and their count.
     validationTraceCount: 0n,
@@ -428,7 +388,7 @@ export const inputExistenceChronologyFixture = async (
     ),
     forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      forced,
+      forced.map(({ key, value }): DaBlockEntry => [key, value]),
     ),
     transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
@@ -443,34 +403,17 @@ export const inputExistenceChronologyFixture = async (
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const body = base.payload.block_body;
-  const payload: SDK.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...body,
-      header,
-      header_hash: headerHash,
-      deposits,
-      withdrawals,
-      forced_transactions: forced,
-      forced_transaction_preimages: forcedPreimages,
-      transition_trace: trace,
-      event_to_step: events,
-      validation_traces: validations,
-      counts: {
-        ...body.counts,
-        depositCount: header.depositCount,
-        withdrawalCount: header.withdrawalCount,
-        forcedTransactionCount: header.forcedTransactionCount,
-        totalEventCount: header.totalEventCount,
-        transitionStepCount: header.transitionStepCount,
-        validationTraceCount: counts.validationTraceCount,
-      },
-    },
-  };
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({ header, headerHash }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header,
+      deposits,
+      withdrawals,
+      forcedTransactions: forced,
+      transitionTrace: trace,
+      eventToStep: events,
+    }),
     daProvenance: PROVENANCE,
   });
   const context = {

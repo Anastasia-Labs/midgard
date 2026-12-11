@@ -15,11 +15,6 @@ import {
 } from "./event-proofs.js";
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
 import {
-  queryRetainedDaPayloadMetaRow,
-  queryRetainedDaPayloadRow,
-  queryRetainedDaPayloadSha256Row,
-} from "./retained-da.js";
-import {
   decodeOutRefList,
   decodeUndoRows,
   HEAD_LEVEL_RANK,
@@ -34,8 +29,6 @@ import {
   type ProjectedTxStatusRow,
   type ProjectedWithdrawalRow,
   type ProjectionTip,
-  type RetainedDaPayloadMeta,
-  type RetainedDaPayloadRow,
   toBuffer,
   toLandedBlockRow,
 } from "./types.js";
@@ -475,16 +468,21 @@ export class MgNodeProjectionQueries {
     }));
   }
 
-  queryRetainedDaPayload = (
-    headerHash: Buffer,
-  ): RetainedDaPayloadRow | undefined =>
-    queryRetainedDaPayloadRow(this.stmts, headerHash);
-
-  queryRetainedDaPayloadMeta = (
-    headerHash: Buffer,
-  ): RetainedDaPayloadMeta | undefined =>
-    queryRetainedDaPayloadMetaRow(this.stmts, headerHash);
-
-  queryRetainedDaPayloadSha256 = (headerHash: Buffer): Buffer | undefined =>
-    queryRetainedDaPayloadSha256Row(this.stmts, headerHash);
+  queryRetainedManifest(headerHash: Buffer) {
+    const rows = this.stmts.selectRetainedManifest.all(headerHash);
+    const first = rows[0];
+    return first === undefined
+      ? undefined
+      : {
+          header: toBuffer(first.header_cbor),
+          blobs: rows.map((row) => ({
+            blobId: toBuffer(row.blob_id),
+            byteLength: Number(row.byte_length),
+          })),
+        };
+  }
+  queryRetainedBlob(blobId: Buffer): Buffer | undefined {
+    const row = this.stmts.selectRetainedBlob.get(blobId);
+    return row === undefined ? undefined : toBuffer(row.blob);
+  }
 }

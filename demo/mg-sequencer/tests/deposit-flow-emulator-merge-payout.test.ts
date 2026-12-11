@@ -735,12 +735,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           headerHash: withdrawalBlock.queuedHeaderHash,
           l1Header: withdrawalBlock.queuedHeader,
         });
-      expect(committeeVerifiedWithdrawalPayload.counts.withdrawalCount).toBe(
-        1n,
-      );
-      expect(committeeVerifiedWithdrawalPayload.roots.withdrawalsRoot).toBe(
-        withdrawalBlock.queuedHeader.withdrawalsRoot,
-      );
+      expect(committeeVerifiedWithdrawalPayload.withdrawals).toHaveLength(1);
 
       const withdrawalEntries = await runNodeDatabaseEffect(
         WithdrawalsDB.retrieveAllEntries(),

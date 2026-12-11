@@ -9,11 +9,11 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
+import { readRetainedBlock } from "../src/da/retained-block.js";
 import { availabilityParametersFromExplicitEnvironment } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { ensureAvailabilityChallengeRewardAccountsRegisteredProgram } from "../src/transactions/availability-challenge-registration.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
-  DaPayloadsDB,
   Effect,
   type EmulatorFixture,
   fetchLatestCommittedBlock,
@@ -244,10 +244,10 @@ describe(
         expectAuthenticQueueNodeAssets(afterApply.utxo, d);
 
         const row = await runNodeDatabaseEffect(
-          DaPayloadsDB.retrieveByHeaderHash(Buffer.from(headerHash, "hex")),
+          readRetainedBlock(Buffer.from(headerHash, "hex")),
         );
         if (Option.isNone(row)) throw new Error("No retained DA payload");
-        const payload = row.value[DaPayloadsDB.Columns.PAYLOAD_CBOR];
+        const payload = row.value;
         const commitment = SDK.buildDaAvailabilityCommitment({
           deploymentIdentity: d.hubOraclePolicyId,
           headerHash,

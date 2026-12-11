@@ -1,18 +1,9 @@
-import { createHash } from "node:crypto";
-
 import {
-  DaRequestResponseProtocol,
   daRequestResponseProtocolId,
-  decodeDaAttestationsByHeaderRequestCbor,
-  decodeDaEventToStepByEventRequestCbor,
-  decodeDaPayloadByHeaderRequestCbor,
-  decodeDaPayloadChunkRequestCbor,
-  decodeDaProofBundleByHeaderRequestCbor,
-  decodeDaTraceStepByIndexRequestCbor,
   normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
 import {
-  DaLibp2pRetainedDaSource,
+  DaBlobRetainedDaSource,
   type RetainedDaLibp2pRequest,
   type RetainedDaLibp2pTransport,
   type RetainedDaPayloadFetchOptions,
@@ -40,59 +31,6 @@ import {
   type WatcherRetainedDaOperations,
   type WatcherRetainedDaRuntime,
 } from "./retained-da-runtime.retained-da-request-permits.js";
-
-const HEADER_REQUEST_DECODERS: Readonly<
-  Partial<
-    Record<
-      DaRequestResponseProtocol,
-      (payload: Uint8Array) => Readonly<{ headerHash: Buffer }>
-    >
-  >
-> = Object.freeze({
-  [DaRequestResponseProtocol.payloadByHeader]:
-    decodeDaPayloadByHeaderRequestCbor,
-  [DaRequestResponseProtocol.metadataByHeader]:
-    decodeDaPayloadByHeaderRequestCbor,
-  [DaRequestResponseProtocol.payloadChunk]: decodeDaPayloadChunkRequestCbor,
-  [DaRequestResponseProtocol.proofBundleByHeader]:
-    decodeDaProofBundleByHeaderRequestCbor,
-  [DaRequestResponseProtocol.traceStepByIndex]:
-    decodeDaTraceStepByIndexRequestCbor,
-  [DaRequestResponseProtocol.eventToStepByEvent]:
-    decodeDaEventToStepByEventRequestCbor,
-  [DaRequestResponseProtocol.attestationsByHeader]:
-    decodeDaAttestationsByHeaderRequestCbor,
-});
-
-/**
- * The `da_fetch_failure` subject of one request: its header, so a later
- * successful fetch for that header clears it, and the header's outcome
- * settles it once no registered DA fetcher still names the header. A request
- * that names no header keeps its own payload digest.
- */
-export const watcherDaFetchSubjectDigest = (
-  args: Pick<RetainedDaLibp2pRequest, "protocol" | "payload">,
-): string => {
-  const headerHash = daFetchHeaderHash(args);
-  return headerHash === undefined
-    ? createHash("sha256").update(args.payload).digest("hex")
-    : watcherDaFetchAlertSubject(headerHash);
-};
-
-/** The header a request names, or `undefined` for one this watcher could
- * not decode. */
-const daFetchHeaderHash = (
-  args: Pick<RetainedDaLibp2pRequest, "protocol" | "payload">,
-): string | undefined => {
-  const decode = HEADER_REQUEST_DECODERS[args.protocol];
-  if (decode === undefined) return undefined;
-  try {
-    return decode(args.payload).headerHash.toString("hex");
-  } catch {
-    // A request this watcher could not decode is still reported.
-    return undefined;
-  }
-};
 
 class WatcherRetainedDaLibp2pTransport implements RetainedDaLibp2pTransport {
   private readonly peerById: ReadonlyMap<string, AdmittedPeer>;
@@ -138,24 +76,12 @@ class WatcherRetainedDaLibp2pTransport implements RetainedDaLibp2pTransport {
         Math.ceil(readScope?.scope.remainingMs() ?? this.configuredTimeoutMs),
       ),
     );
-    const subjectDigest = watcherDaFetchSubjectDigest(args);
-    // A request naming a header raises and clears that header's alert, which
-    // the fault decision bridge clears once the header leaves the queue.
-    const headerHash = daFetchHeaderHash(args);
-    const daFetchFailed = (active: boolean, observedAtMs: string): void => {
-      if (headerHash === undefined)
-        this.operations?.sink.setAlert({
-          code: "da_fetch_failure",
-          subjectDigest,
-          active,
-          observedAtMs,
-        });
-      else this.operations?.daFetchAlert.set(headerHash, active);
-    };
+    const subjectDigest = watcherDaFetchAlertSubject(args.headerHash);
     const startedAtMs = Date.now().toString();
     const startedMonotonicMs = performance.now();
     const signal = AbortSignal.any([
       this.lifetime,
+      args.signal,
       AbortSignal.timeout(timeoutMs),
       ...(readScope === undefined ? [] : [readScope.scope.signal]),
     ]);
@@ -186,9 +112,11 @@ class WatcherRetainedDaLibp2pTransport implements RetainedDaLibp2pTransport {
         elapsedMs: Math.ceil(performance.now() - startedMonotonicMs).toString(),
         outcome: "succeeded",
       });
-      daFetchFailed(false, completedAtMs);
+      this.operations?.daFetchAlert.set(args.headerHash, false);
       return response;
     } catch (error) {
+      // A second peer supplied the same blob, or the block is complete.
+      if (args.signal.aborted) throw error;
       const completedAtMs = Date.now().toString();
       try {
         this.operations?.sink.recordDaFetch({
@@ -203,7 +131,7 @@ class WatcherRetainedDaLibp2pTransport implements RetainedDaLibp2pTransport {
               ? "timed_out"
               : "failed",
         });
-        daFetchFailed(true, completedAtMs);
+        this.operations?.daFetchAlert.set(args.headerHash, true);
       } catch (diagnosticError) {
         throw new AggregateError(
           [error, diagnosticError],
@@ -218,9 +146,9 @@ class WatcherRetainedDaLibp2pTransport implements RetainedDaLibp2pTransport {
   }
 }
 
-export class WatcherRetainedDaSourceWithL1Fallback extends DaLibp2pRetainedDaSource {
+export class WatcherRetainedDaSourceWithL1Fallback extends DaBlobRetainedDaSource {
   constructor(
-    options: ConstructorParameters<typeof DaLibp2pRetainedDaSource>[0],
+    options: ConstructorParameters<typeof DaBlobRetainedDaSource>[0],
     private readonly l1Source: RetainedDaPayloadSource,
     private readonly lifetime?: AbortSignal,
   ) {
@@ -255,9 +183,7 @@ export class WatcherRetainedDaSourceWithL1Fallback extends DaLibp2pRetainedDaSou
  * The watcher config parser admits direct public DNS TCP peers, plus ip4
  * peers on a Custom chain and a local-only stack's own loopback peers; the
  * transport dials an ip4 peer only against this admitted config. The signed
- * deployment identity supplies the protocol namespace. One source is created per peer so the shared evidence
- * layer can preserve independent attempts instead of silently treating an
- * operator-private endpoint or local file as public evidence.
+ * deployment identity supplies the protocol namespace. One source fetches across the admitted peers, preserving the manifest origin and per-peer attempts.
  */
 export const createRuntimeFromAdmittedConfig = async (
   options: AdmittedRuntimeOptions,
@@ -317,19 +243,22 @@ export const createRuntimeFromAdmittedConfig = async (
     const l1Source = l1AvailabilitySourceByDeploymentIdentity.get(
       options.deploymentIdentity,
     );
-    const publicSources = config.da.peers.map((peer, index) => {
-      const options = {
-        sourceId: `watcher-public-da/${peer.identity}`,
-        deploymentFingerprint,
-        peers: [{ peerId: peer.peerId }],
-        transport: adapter,
-        timeoutMs: config.da.requestTimeoutMs,
-      };
-      return l1Source !== undefined && index === config.da.peers.length - 1
-        ? new WatcherRetainedDaSourceWithL1Fallback(options, l1Source, signal)
-        : new DaLibp2pRetainedDaSource(options);
-    });
-    const sources = Object.freeze(publicSources);
+    const sourceOptions = {
+      sourceId: "watcher-public-da",
+      deploymentFingerprint,
+      peers: config.da.peers.map(({ peerId }) => ({ peerId })),
+      transport: adapter,
+      timeoutMs: config.da.requestTimeoutMs,
+    };
+    const sources = Object.freeze([
+      l1Source === undefined
+        ? new DaBlobRetainedDaSource(sourceOptions)
+        : new WatcherRetainedDaSourceWithL1Fallback(
+            sourceOptions,
+            l1Source,
+            signal,
+          ),
+    ]);
     let closed = false;
     return Object.freeze({
       schemaVersion: WATCHER_RETAINED_DA_RUNTIME,

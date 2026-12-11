@@ -1,7 +1,7 @@
+import { DaWireError } from "@al-ft/midgard-core/da-blob";
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -41,16 +41,16 @@ export const reconstructDaPayload = async ({
     view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
     payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
   } catch (cause) {
-    if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
+    if (cause instanceof DaWireError) {
       throw transitionTraceError(
         "nonCanonicalPayload",
-        "DA payload CBOR is not canonical for DaPayloadV1.",
+        "DA block framing or entries are not canonical.",
         cause,
       );
     }
     throw transitionTraceError(
       "malformedPayload",
-      "Failed to decode the mandatory DaPayloadEnvelopeV1.",
+      "Failed to decode DA block entries.",
       cause,
     );
   }
@@ -135,25 +135,6 @@ export const reconstructDaPayload = async ({
     );
   }
   const counts = headerCounts(header);
-
-  // da-hash-preimage is the one family for which canonical reconstruction is expected to
-  // reject the payload. Detect it only after the raw transactions MPF/count
-  // have been authenticated against the L1 header. This typed error
-  // is therefore not a generic decode/fetch fallback: it proves an exact
-  // committed source leaf is itself a total da-hash-preimage violation.
-  const authenticatedSourceLeafDefect = rawTransactions.find(
-    ({ key, value }) =>
-      SDKFraudProof.daHashPreimageEvidenceFromCommittedLeaf({
-        committedTxId: key.toString("hex"),
-        committedLeafValue: value,
-      }).isViolation,
-  );
-  if (authenticatedSourceLeafDefect !== undefined) {
-    throw transitionTraceError(
-      "authenticatedSourceLeafDefect",
-      `L1-authenticated transactions_root contains a da-hash-preimage source-leaf defect at ${authenticatedSourceLeafDefect.key.toString("hex")}.`,
-    );
-  }
 
   const transactions = await decodeTransactions({
     entries: view.transactions,

@@ -146,6 +146,10 @@ afterAll(() => rm(directory, { recursive: true, force: true }));
 describe("sign-deployment-release for a public profile", () => {
   it("writes a release that public listen authenticates, and refuses a changed identity, classification or trust root", async () => {
     expect(fixture.manifest.deploymentProfile.name).toBe("preprod-public");
+    expect(fixture.manifest.da).toMatchObject({
+      scheme: "committee-v1",
+      transportProfile: { retentionDays: 15 },
+    });
     const { output, result } = await sign("accepted", provenance());
     const env = publicListenEnv(output, result.hubOraclePolicyId);
     expect(() => authenticatePublicHttpRelease(env)).not.toThrow();

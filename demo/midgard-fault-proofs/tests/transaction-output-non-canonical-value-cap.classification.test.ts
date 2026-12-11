@@ -57,10 +57,7 @@ import {
   type LongAssetNameTail,
   longAssetNameValue,
 } from "./support/long-asset-name-value.js";
-import {
-  buildRetainedValidationBlockFixture,
-  placeholderValidationTraceEntries,
-} from "./support/retained-reason-classifier.build-retained-validation-block-fixture.js";
+import { buildRetainedValidationBlockFixture } from "./support/retained-reason-classifier.build-retained-validation-block-fixture.js";
 
 afterEach(() => {
   transport.raw = undefined;
@@ -177,12 +174,6 @@ const mergeFixture = async ({
     prevHeaderHash: predecessor.headerHash,
     blockEndTimeMs,
     blockSlot,
-    ...placeholderValidationTraceEntries({
-      eventKey,
-      canonicalTransactionCbor: transaction.canonicalCbor,
-      sourceKind: "normal",
-      claim: { verdict: "accepted" },
-    }),
     postLedgerEntries,
   });
   const fixture = {

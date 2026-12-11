@@ -152,14 +152,12 @@ beforeEach(async ({ task }) => {
 // committed and attested, and its user events (`fixtureStagingMs`). On a
 // stack it also waits for operator-2's shift to hold the family's staging
 // shift cover C: at worst the rest of one of its shifts, our node's whole
-// shift, and C of the next; a family whose payload the committee refuses
-// also waits out two attestation timeouts for its block to age out. The
-// stack's limit has no replay term, so its pause adds nothing. The run's
-// last family also resumes operator-2's node and waits for it to report
-// ready. When a
-// family's limit passes, its signal aborts: the family's waits stop, and the
-// session closes once its work has stopped, starting operator-2 again only
-// then. The family's own limit is the only one; Vitest sets none.
+// shift, and C of the next. An attached run excludes blocks the committee
+// refuses before commit. The stack's limit has no replay term, so its pause
+// adds nothing. The last family also resumes operator-2's node and waits
+// for it to report ready. When a family's limit passes, its signal aborts.
+// The session closes once its work has stopped and only then starts
+// operator-2 again. The family supplies the only limit. Vitest sets none.
 const options = { actionDepth: JOURNEY_ACTION_DEPTH };
 const stackTimeoutsMs =
   stackTimingPaths !== undefined

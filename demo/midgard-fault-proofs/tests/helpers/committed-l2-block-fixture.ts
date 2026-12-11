@@ -5,7 +5,7 @@
  * predecessor block's ledger source answers with `predecessorEntries`. */
 import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import type { LedgerEntry } from "../../src/ledger-at.js";
@@ -15,7 +15,6 @@ import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
   type FixtureTransaction,
-  reencodeFixturePayload,
 } from "./canonical-block-evidence-fixture.js";
 
 export const committedL2BlockFixture = async ({
@@ -53,17 +52,9 @@ export const committedL2BlockFixture = async ({
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",
   );
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
   const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({ header, headerHash }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    payloadEnvelopeCbor: await daBlockEnvelope({ ...base.block, header }),
     daProvenance: {
       trustClass: "public_or_permissionless_da",
       sourceId: "test/committed-l2-block",

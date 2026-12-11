@@ -8,187 +8,86 @@ availability commitments, and exchanges payloads and attestations over libp2p.
 The independent [watcher](/docs/watchers/concept) retrieves this evidence and
 checks L2 execution against authenticated L1 commitments.
 
-The `threshold-mirror-v1` profile requires public retention for at least 15 days
-(120 on the public profiles).
-A threshold signature is a committee commitment; it does not by itself prove
-that bytes remain publicly retrievable. Deployment and end-to-end acceptance
-remain subject to [Project Status](/docs/getting-started/status).
+The default public retention period is 15 days. A deployment can require a
+longer period. A threshold signature alone does not prove that bytes remain
+publicly retrievable. Deployment and end-to-end acceptance remain subject to
+[Project Status](/docs/getting-started/status).
 
 ## Contract boundary
 
-The DA params governor authenticates a sorted, unique packed committee of
-32-byte Ed25519 verification keys, its hash, the threshold, and governance
-owners. An attestation certificate carries the header hash, an
-`availability_commitment`, the pinned committee hash and threshold, a signer
-bitmap and count, and a rescue beneficiary.
+The producer collects signatures before submitting a block. Each witness
+is the signer's index byte followed by a 64-byte Ed25519 signature over
+`daAvailabilityAttestationMessage(commitment)`. The signed commitment
+binds the deployment identity, header hash, payload length, response
+geometry and tranche descriptors.
 
-`AddSignatures` verifies packed `signer_index_u8 || signature_64_bytes`
-witnesses with strictly ascending indexes. The signed message is:
+The committee verifier on L1 checks distinct, strictly ascending signer
+indexes, signatures, the governed threshold and the commitment pinned by
+the block. The DA bond pool must be bonded with enough backing above its
+floor. Withholding can lead to a successful challenge and a slash of the
+pool. See the [DA validators](/docs/onchain/da-validators).
 
-```text
-blake2b256(
-  UTF8("MidgardDaAvailabilityAttestationV1")
-  ++ serialise_data(availability_commitment)
-)
-```
+## Run a member
 
-The commitment binds the deployment identity, header hash, payload length,
-response geometry, and tranche descriptors. Use
-`daAvailabilityAttestationMessage` from `@al-ft/midgard-sdk`; the older
-`encodeDaAttestationPreimage(headerHash)` transport helper is not this contract's
-signing message.
+Build `da-committee-node` in the demo workspace and run
+`node demo/da-committee-node/dist/index.js`. The checked-in
+`demo/da-committee-node/config.preprod-public.example.yaml` lists the
+paths and credentials for one member. Set `MIDGARD_CONFIG_FILE` to the
+absolute path of a private copy. The signer index, verification key,
+libp2p key and deployment must identify the same committee seat.
 
-`ApplyToStateQueue` checks quorum against the current governed committee and
-threshold, reads the DA bond pool as a reference input, and burns the
-attestation token. One pooled DA bond backs the whole committee: an attestation
-applies only while the pool is not being withdrawn and backs at least one DA
-bond above its floor, and a lost availability challenge slashes the pool. A
-challenge can time out only once its block is the queue head, and the Timeout
-removes that head and prunes every descendant without a further slash, so the
-committee's liability is one DA bond per withholding episode.
-Starting and signing an attestation need no bond on L1, but the coordinator
-starts no attestation the pool cannot back, because one that cannot apply only
-lapses and spends its min-ADA and fees for nothing. While the pool cannot back
-an attestation, the coordinator logs `da_bond_pool_init_backoff` instead of an
-`Init`, or `da_bond_pool_apply_backoff` instead of an Apply, and retries on its
-next reconcile.
+Each member needs a PostgreSQL database, its own L1 follower connected
+to a local Cardano node, and an existing durable directory at
+`DA_BLOB_STORE_PATH`. Pin the native trie builder with
+`MPF_NATIVE_OWNER_BINARY_SHA256`. Keep the database and blob directory
+together for recovery. Configure `DA_AVAILABILITY_JOURNAL_PATH` and a
+dedicated funded `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` to respond to
+availability challenges.
 
-With L1 submission enabled (`DA_L1_SUBMISSION_ENABLED=true`), the node reads the
-pool after every tick and before every Apply. A short or withdrawing pool is a
-readiness reason, so `/readyz` returns 503 until a top-up or a cancelled
-withdrawal clears it:
-
-```text
-da_bond_pool_backing_short: backing=<lovelace>, required=<da_bond_lovelace>, checkedAt=<iso>
-da_bond_pool_withdrawing: unlockAt=<posix ms>, checkedAt=<iso>
-```
-
-Each change is one JSON event on stderr: `da_bond_pool_backing_short` and
-`da_bond_pool_backing_restored` when the backing falls below, or returns to, one
-DA bond (after a slash, a withdrawal or a top-up), and `da_bond_pool_withdrawing`
-and `da_bond_pool_bonded` when the pool enters or leaves `Withdrawing`. Their
-fields are `backing`, `required`, `unlockAt` (while withdrawing) and `checkedAt`.
-A failed read emits `da_bond_pool_read_failed` once per run of failures and keeps
-the last good read's reasons. `--once` does not read the pool. Funding, top-up
-and the owner-quorum withdrawal are operator `da-bond` commands; see the
-[CLI Reference](/docs/operators/node/cli-reference).
-
-Queue availability is a typed lifecycle: `None`, `Challenged`, or `Published`,
-with the pre-commit DA commitment hash, the challenge identifier, or the
-terminal commitment. It is not a policy-id marker. Merge refuses a `Challenged`
-head until the challenge is closed (`Published`) or times out; Append is gated
-by `correction_lock == Idle` so commits never contend with merges on the queue
-root or head.
-Committee rotation invalidates a stale certificate; the rescue branch returns
-its value to the certificate's pinned rescue beneficiary.
-
-The contracts bind attestations and availability state transitions. They do not
-run libp2p retrieval or inspect the committee's database. See the
-[DA validators](/docs/onchain/da-validators) and the SDK's
-`availability-challenge.ts` for the current schemas.
+The member's `/readyz` endpoint reports deployment and peer identity,
+follower state and the last successful bond pool read's start time.
+Short backing or a withdrawing pool makes the member unready.
+`/healthz` reports outstanding landed headers, last seen attestations
+and rejected blocks. A tick stuck past the L1 view deadline fails health.
 
 ## Publish, retain, and retrieve
 
-The committee validates the payload's deployment identity, canonical encoding,
-roots and counts, reconstructs its header, and matches that header to L1 before
-signing. Storage and retrieval readiness must precede signing. The exact
-retained envelope and payload schemas live in the SDK DA codecs; derived trace
-and execution material must be checked against the commitments they support.
+The producer offers blobs and publishes a manifest with the canonical
+header and ordered references. Each member retrieves missing blobs,
+checks transaction encodings, block limits and counted roots, then stores
+the bytes and signature before announcing an attestation. A member missing
+a landed block retrieves it from peers and checks it against the commitment
+from L1. A recovered block does not acquire a new signature.
 
-The committee runtime wires libp2p transport, payload validation and storage,
-peer signature coordination, the on-chain coordinator, and submitter
-reconciliation. The process API provides health/readiness and manifest surfaces;
-DA protocol bytes travel over libp2p only.
-
-The runtime runs a retention cycle each tick against the L1 view read in that
-tick. It keeps the L1 confirmed head's payload, the payloads of headers live in
-the L1 state queue, and every other payload inside the challengeability horizon
-whose header was not removed from the queue. It prunes payloads past the
-horizon and payloads whose header was removed from the queue, whatever their
-age.
-
-The retention deadline alert is opt-in and log-only. Set
-`DA_RETENTION_ALERT_THRESHOLD_MS` to have a still-challengeable payload with at
-most that many milliseconds left to its deadline logged as
-`da_retention_deadline_alert`; `/readyz` shows the count as
-`retention.alerting` but stays ready. The alert does not mean evidence is at
-risk: every merged payload ages into the threshold on its normal way to
-pruning, so while blocks merge more often than the threshold some payload is
-always alerting. The threshold must be below the merged-payload window (block
-maturity / 2, the challengeability horizon minus block maturity; 450,000 ms on
-the testing profiles), or the committee refuses to start: a header merges no
-earlier than block maturity after its end time, so a larger threshold would
-alert on every merged payload from the moment it merges. Unset, no deadline
-alert is raised. Retention deadlines never affect readiness; a retention cycle
-that fails, or an L1 view gone stale, still makes the committee not ready.
+The follower uses a final L1 boundary to identify headers that can no
+longer land. Landed blocks stay through the longer of the configured
+retention period and the challengeability horizon. A live queue output
+or unfinalized exit keeps the block available past that period.
 
 ## Dedicated public reader
 
-Public retrieval runs in the separate `midgard-public-retained-da` process.
-It serves TCP/Noise/Yamux requests from a PostgreSQL reader role. It does not
-load the committee signer, submitter, or mutable store configuration.
+Run `node demo/da-committee-node/dist/public-retained-da.js` separately.
+The reader requires the same runtime and finalized deployment manifests,
+a manifest-bound public peer ID and its own configuration.
 
-After installing the demo workspace, build the package from the repository root:
-
-```bash
-pnpm --dir demo --filter da-committee-node... build
-```
-
-Configure the dedicated reader's service environment with all of:
-
-| Variable                                   | Required value                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `DA_PUBLIC_RETAINED_DA_ENABLED`            | `true`                                                                                                 |
-| `MIDGARD_DEPLOYMENT_MANIFEST_PATH`         | Runtime manifest with `runtime_topology.target = "committee"` and `public_retained_da`.                |
-| `MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH`    | Matching finalized contract deployment manifest with the exact V1 consensus profile.                   |
-| `DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE` | Dedicated `seed:`, `hex:`, or `file:` libp2p key source matching the manifest's public reader peer id. |
-| `DA_PUBLIC_RETAINED_DA_DATABASE_URL`       | PostgreSQL connection using the dedicated reader credentials.                                          |
-| `DA_PUBLIC_RETAINED_DA_DATABASE_ROLE`      | Exact PostgreSQL reader role name.                                                                     |
-
-The database role must have `SELECT` and no DML privileges on
-`committee_da_payloads` and `committee_state_queue_headers`, and no privilege on
-any other table in the database (the committee's private tables and the L1
-follower's tables live there too); startup verifies role and privilege
-constraints. Grant those two tables once the committee node has created them,
-never by default privileges on every table. Do not pass
-`DA_COMMITTEE_DATABASE_URL` to this process: the configuration loader rejects
-it. Keep its environment separate from committee credentials.
-
-With that environment supplied by the service manager, start from the repository root:
-
-```bash
-node demo/da-committee-node/dist/public-retained-da.js
-```
-
-The executable accepts no arguments other than `--help`. Matching manifests,
-release-ready consensus configuration, database permissions, peer identity, and
-listener startup are prerequisites; a listening process alone is not retrieval
-acceptance evidence.
+- Set `DA_PUBLIC_RETAINED_DA_ENABLED=true` and
+  `DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE` to a dedicated libp2p identity.
+- Use `DA_PUBLIC_RETAINED_DA_DATABASE_URL` and
+  `DA_PUBLIC_RETAINED_DA_DATABASE_ROLE` with a PostgreSQL role granted SELECT
+  only on `committee_blocks` and `committee_block_blobs` after the member
+  has created them. The reader checks access at startup.
+- Mount the member's blob directory read-only and configure
+  `DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH`. Keep the committee signer,
+  responder wallet and writer credentials out of the reader environment.
 
 ## Protocol routes
 
-Topics and request-response routes are deployment-scoped. The deployment
-fingerprint is the deployment's hub-oracle policy id, 56 lowercase hex
-characters:
-
-```text
-/midgard/{deployment_fingerprint}/da/payload-announcements/1
-/midgard/{deployment_fingerprint}/da/attestations/1
-/midgard/{deployment_fingerprint}/da/conflicts/1
-
-/midgard/{deployment_fingerprint}/da/payload-submit/1
-/midgard/{deployment_fingerprint}/da/payload-by-header/1
-/midgard/{deployment_fingerprint}/da/payload-chunk/1
-/midgard/{deployment_fingerprint}/da/metadata-by-header/1
-/midgard/{deployment_fingerprint}/da/proof-bundle-by-header/1
-/midgard/{deployment_fingerprint}/da/attestations-by-header/1
-```
-
-These describe the committee transport surface, not permission to expose its
-write routes on the public reader. The reader enables only its manifest's
-allowed retrieval protocols, with per-peer and global request limits. Exact
-schemas, route constructors, and bounds live in
-`@al-ft/midgard-core/da-transport`. See [DA transport rules](/docs/watchers/da-transport).
+The namespace is `/midgard/{deployment_fingerprint}/da/{name}/1`.
+Committee peers exchange `blob-offers`, `block-manifests` and
+`attestations` over gossip. They advertise available blobs with
+`blob-have`. The public reader serves only `manifest-by-header` and
+`blob-by-id`, with separate limits per peer and across all clients.
+See the [DA transport rules](/docs/watchers/da-transport).
 
 `/midgard/{deployment_fingerprint}/da/ledger-snapshot/1` uses the same
 transport but is served by nodes only: it returns the ledger with a given UTxO

@@ -6,7 +6,7 @@
  * in the same tick.
  */
 
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Data, Effect } from "effect";
 
 import { resolveMaxDaEnvelopeBytes } from "../../da/da-backend.js";
@@ -15,7 +15,6 @@ import { Columns as TxColumns } from "../../database/utils/tx.js";
 import { COMMIT_REJECT_CODE_DA_OVERSIZE } from "../../mpf/commit-rejection.js";
 import { NodeConfig } from "../../services/config.make-config.js";
 import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
-import { EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
 import { DA_FRAME_REFUSAL_MESSAGE } from "./submission.assert-pre-submit-da-payload-size.js";
 
 export type CommitEviction = {
@@ -68,11 +67,7 @@ export const attributeDaFrameRefusal = (
       block.includedDepositEntries.length > 0 ||
       block.includedForcedTransactionEntries.length > 0 ||
       block.includedWithdrawalEntries.length > 0 ||
-      EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES >
-        maxDaPayloadInnerBytes(
-          nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-          maxFrameBytes,
-        )
+      maxDaBlockEntryBytes(maxFrameBytes) === 0
     )
       return yield* Effect.fail(error);
     return yield* Effect.fail(

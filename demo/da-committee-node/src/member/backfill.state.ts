@@ -3,8 +3,8 @@ import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 
 import type { LandingComparison } from "../l1/landing.js";
 import type { MemberBlobs } from "../net/member-network.js";
-import type { DaAvailabilityCommitmentAuthority } from "../peer/signatures.js";
 import type { HeldBlocks } from "../store/held-blocks.js";
+import type { DaAvailabilityCommitmentAuthority } from "./commitment-authority.js";
 import type { CommitteeMember } from "./committee-member.js";
 
 export type BackfillOptions = {
@@ -39,7 +39,8 @@ export type BackfillOptions = {
 
 /** One manifest of a header, and which of its blobs have no file yet. */
 export type Attempt = {
-  readonly bytes: Buffer;
+  readonly peer: string;
+  readonly digest: string;
   readonly header: Buffer;
   readonly blockSlot: bigint;
   readonly blobs: readonly DaBlobRef[];
@@ -48,11 +49,8 @@ export type Attempt = {
   readonly missing: Set<string>;
   /** `out_of_peers`: no peer was left to ask for one of its blobs, and the
    * same manifest from the next peer tries them again. `lie`: a blob's
-   * length or the commitment is not what landed; it is never taken again. */
+   * length or the commitment is not what landed. */
   failed: "out_of_peers" | "lie" | undefined;
-  /** Its commitment and hold are queued or running: its blobs stay named
-   * until they end, so no delete takes a file the hold moves. */
-  committing: boolean;
 };
 
 export type Fetch = {
@@ -67,7 +65,7 @@ export type Fetch = {
   /** The peer asked last for the manifest. */
   lastPeer: string | undefined;
   attempt: Attempt | undefined;
-  /** Manifests that failed as lies. */
-  readonly lies: Buffer[];
+  /** Only the last rejected manifest digest per registered peer. */
+  readonly lies: Map<string, string>;
   ended: boolean;
 };

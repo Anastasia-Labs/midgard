@@ -1,5 +1,7 @@
+import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import {
   applyChainSyncEvent,
+  openPostgresFactStore,
   openSqliteFactStore,
   type OutRef,
   projectionStoreOptions,
@@ -31,6 +33,11 @@ import {
 import { committeeFollowerStoreOptions } from "../../src/l1/follower/l1-follower.js";
 import { committeeProjection } from "../../src/l1/follower/projection.js";
 import { minimalConfig } from "../helpers.js";
+import {
+  openTestCommitteeStore,
+  testStoreDatabase,
+} from "../helpers/committee-store.js";
+import { blobRoot } from "../helpers/held-blocks.js";
 import { SIM_QUEUE } from "./queue-sim.js";
 const ONE_SHOT_TX = "ab".repeat(32);
 const ORIGIN_HASH = "cd".repeat(32);
@@ -324,4 +331,76 @@ describe("the committee's own wallet address", () => {
       ),
     ).resolves.toBe(await lucid.wallet().address());
   });
+});
+
+describe("the committee follower's block retention", () => {
+  it.each(["sqlite", "postgres"] as const)(
+    "installs the production retention hook and floor only on PostgreSQL (%s)",
+    async (dialect) => {
+      let slotReads = 0;
+      const options = committeeFollowerStoreOptions(
+        {
+          ...loadedConfig(),
+          stateQueueAddress: scriptAddress(hash28("f1")),
+          daParamsGovernorAddress: scriptAddress(hash28("b1")),
+          correctionLockAddress: scriptAddress(hash28("b3")),
+        },
+        { confirmationDepth: 2, securityParameter: 4 },
+        [],
+        dialect,
+        {
+          blobs: new DaBlobStore(await blobRoot()),
+          isNamed: () => false,
+          slotTime: async () => {
+            slotReads += 1;
+            return { slotLength: 1000 };
+          },
+          retentionDays: 0,
+          maturityMs: 1,
+        },
+      );
+      const openPostgres = async () => {
+        const database = await testStoreDatabase();
+        const committee = await openTestCommitteeStore(database);
+        return openPostgresFactStore({
+          ...options,
+          connection: { connectionString: database.url, maxConnections: 2 },
+          writerLease: async () => committee.instanceLock.followerWriterLease(),
+        });
+      };
+      const store =
+        dialect === "postgres"
+          ? await openPostgres()
+          : openSqliteFactStore({ ...options, path: ":memory:" });
+      try {
+        expect(await store.start()).toMatchObject({ kind: "ready" });
+        expect(
+          await store.initialize({
+            point: SIM_ORIGIN.point,
+            height: SIM_ORIGIN.height,
+          }),
+        ).toMatchObject({ kind: "initialized" });
+        const chain = new SimChain(simUniverse(), SIM_ORIGIN);
+        for (let block = 0; block < 8; block += 1)
+          expect(
+            stepSettled(
+              await applyChainSyncEvent(store, chain.forward([]).event),
+            ),
+          ).toBe(true);
+
+        const pruned = await store.prune();
+
+        expect(pruned).not.toHaveProperty("kind");
+        expect(slotReads).toBe(dialect === "postgres" ? 1 : 0);
+        expect(options.pruneFloors).toHaveLength(
+          dialect === "postgres" ? 1 : 0,
+        );
+        expect(pruned).toMatchObject({
+          prunedThroughSlot: expect.any(Number) as number,
+        });
+      } finally {
+        await store.close();
+      }
+    },
+  );
 });

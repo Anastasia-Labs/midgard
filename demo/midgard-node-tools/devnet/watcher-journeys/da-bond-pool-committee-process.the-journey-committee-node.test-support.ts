@@ -17,7 +17,7 @@ export const shortReason = (backing: bigint, at: number) =>
 export const withdrawingReason = (unlockAt: bigint, at: number) =>
   `da_bond_pool_withdrawing: unlockAt=${unlockAt}, checkedAt=${iso(at)}`;
 
-export type L1Source = { status: string; intervention?: string };
+export type L1Source = readonly { reason: string; detail: string }[];
 
 const body = (
   reasons: readonly string[],
@@ -29,7 +29,7 @@ const body = (
     reasons,
     ...(lastStartedAt === undefined
       ? {}
-      : { scanner: { lastStartedAt: iso(lastStartedAt) } }),
+      : { poolReadStartedAt: iso(lastStartedAt) }),
     ...(l1Source === undefined ? {} : { l1Source }),
   });
 
@@ -45,10 +45,9 @@ export const answer = (
 export const ROLLBACK_BEYOND_K =
   "rollback_beyond_k: the node rolled back 2161 blocks";
 
-export const intervention: L1Source = {
-  status: "intervention",
-  intervention: ROLLBACK_BEYOND_K,
-};
+export const intervention: L1Source = [
+  { reason: "rollback_beyond_k", detail: "the node rolled back 2161 blocks" },
+];
 
 /** A clock that `sleep` advances. */
 export const fakeClock = (start = T0) => {
@@ -69,7 +68,10 @@ describe("the journey committee node's environment", () => {
     settings: {
       CARDANO_NETWORK_MAGIC: "42",
     },
-    l1Submitter: { source: "file:/run/secrets/l1.key", keyHash: "aa" },
+    signerIndex: 1,
+    signerKeySource: "cardano-seed:test",
+    blobDirectory: "/run/blobs",
+    nativeOwner: { path: "/run/bin/owner", sha256: "cc".repeat(32) },
     availabilitySubmitter: {
       source: "file:/run/secrets/availability.key",
       keyHash: "bb",
@@ -89,12 +91,14 @@ describe("the journey committee node's environment", () => {
     },
   } as const;
 
-  it("submits to L1 with preflight on, holds no signer, and drops every other inherited variable", () => {
+  it("pins the configured signer and native owner while keeping their secrets out of the record", () => {
     const { env, recorded } = buildDaBondPoolCommitteeEnv(base);
     expect(env).toMatchObject({
-      DA_L1_SUBMISSION_ENABLED: "true",
-      DA_L1_PREFLIGHT_ENABLED: "true",
-      L1_SUBMITTER_KEY_SOURCE: "file:/run/secrets/l1.key",
+      DA_SIGNER_INDEX: "1",
+      DA_SIGNER_KEY_SOURCE: "cardano-seed:test",
+      DA_BLOB_STORE_PATH: "/run/blobs",
+      MPF_NATIVE_OWNER_BINARY_PATH: "/run/bin/owner",
+      MPF_NATIVE_OWNER_BINARY_SHA256: "cc".repeat(32),
       DA_AVAILABILITY_SUBMITTER_KEY_SOURCE:
         "file:/run/secrets/availability.key",
       DA_AVAILABILITY_JOURNAL_PATH: "/run/committee/journal.jsonl",
@@ -107,11 +111,10 @@ describe("the journey committee node's environment", () => {
       CARDANO_NETWORK_MAGIC: "42",
     });
     expect(
-      Object.keys(env).filter((name) =>
-        /SIGNER_INDEX|SIGNER_KEY|AUTO_FUND|SECRET_TOKEN/u.test(name),
-      ),
+      Object.keys(env).filter((name) => /AUTO_FUND|SECRET_TOKEN/u.test(name)),
     ).toEqual([]);
     expect(recorded.DA_COMMITTEE_DATABASE_URL).toBe("<redacted>");
+    expect(recorded.DA_SIGNER_KEY_SOURCE).toBe("<redacted>");
     expect(recorded.PATH).toBeUndefined();
   });
 
@@ -133,33 +136,18 @@ describe("the journey committee node's environment", () => {
     ],
     [
       "a port-owned variable in settings",
-      { settings: { DA_L1_PREFLIGHT_ENABLED: "false" } },
-      /DA_L1_PREFLIGHT_ENABLED is set by the port/u,
-    ],
-    [
-      "equal submitter key hashes",
-      {
-        availabilitySubmitter: {
-          source: "file:/run/secrets/availability.key",
-          keyHash: "aa",
-        },
-      },
-      /are the same key/u,
-    ],
-    [
-      "one key file for both submitters",
-      {
-        availabilitySubmitter: {
-          source: "file:/run/secrets/l1.key",
-          keyHash: "bb",
-        },
-      },
-      /are the same key/u,
+      { settings: { DA_BLOB_STORE_PATH: "false" } },
+      /DA_BLOB_STORE_PATH is set by the port/u,
     ],
     [
       "a submitter key that is an operational key",
-      { l1Submitter: { source: "file:/run/secrets/l1.key", keyHash: "cc" } },
-      /the L1 submitter key is the operator key/u,
+      {
+        availabilitySubmitter: {
+          source: "file:/run/secrets/availability.key",
+          keyHash: "cc",
+        },
+      },
+      /the availability submitter key is the operator key/u,
     ],
     [
       "a relative journal path",

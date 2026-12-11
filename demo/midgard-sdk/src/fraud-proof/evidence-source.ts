@@ -1,9 +1,8 @@
 /**
  * Canonical evidence-source API.
  *
- * Builders consume verified `DaPayloadV1`/proof bundles and authenticated L1
- * observations, not operator-private REST/DB/files except labelled
- * diagnostics.
+ * Builders consume verified DA blobs and authenticated L1 observations.
+ * Operator-private sources are confined to labelled diagnostics.
  *
  * This module owns the trust vocabulary and the fail-closed admission rules.
  * It deliberately holds no transport: transports live in

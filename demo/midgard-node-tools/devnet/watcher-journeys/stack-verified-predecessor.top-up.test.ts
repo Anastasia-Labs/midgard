@@ -60,7 +60,7 @@ describe("the check before a family on a stack whose funding adds a block", () =
       checkFunding: async () => {
         if (!fund.topUp) return;
         topUp = await drill.blockOn(drill.rootBlock.headerHash);
-        drill.l1.commit(topUp, true);
+        drill.l1.commit(topUp);
         fund.decide(drill, topUp);
       },
       onStage: () => {},

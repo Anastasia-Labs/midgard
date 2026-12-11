@@ -23,6 +23,7 @@ import {
   DEVNET_WATCHER_LIMITS,
 } from "../../src/watcher-config.js";
 import { writeJourneyArtifact } from "./artifacts.js";
+import type { JourneyBlock } from "./fixture.js";
 import { journeyNetwork } from "./journey-network.js";
 import {
   ensureJourneyWatcherSecrets,
@@ -107,6 +108,7 @@ export const openJourneySession = async (runDirectory: string) => {
       ),
     });
     const retainedDa = await startJourneyRetainedDa({
+      geometry: deployment.manifest.availabilityChallenge!.responseGeometry,
       runDirectory: context.runDirectory,
       runEnv,
       hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
@@ -194,10 +196,7 @@ export const openJourneySession = async (runDirectory: string) => {
         includedThrough: native.includedThrough,
       });
     };
-    const retain = async (
-      block: { headerHash: string; payloadEnvelopeCbor: Uint8Array },
-      txHash: string,
-    ) => {
+    const retain = async (block: JourneyBlock, txHash: string) => {
       await native.transaction(txHash);
       await retainedDa.retain(block);
     };

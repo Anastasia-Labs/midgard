@@ -77,7 +77,7 @@ export type LocalHistoryEventStage = {
   /** Retire an actual source leaf against ConfirmedState and current frontier. */
   retire(
     event: StagedLocalHistoryEvent,
-    settled: VerifiableJourneyBlock & { payload: SDKDa.DaPayload },
+    settled: VerifiableJourneyBlock & { view: SDKDa.DaBlockView },
   ): Promise<{
     txHash: string;
     signedCbor: string;
@@ -382,7 +382,7 @@ export const openLocalHistoryEventStage =
             { ...common, deposit: order, referenceScripts: baseRefs },
           ).pipe(Effect.map((b) => b.tx));
         } else {
-          const entries = settled.payload.block_body.withdrawals;
+          const entries = settled.view.withdrawals;
           const key = SDKFraudProof.committedWithdrawalKeyBytes(order.event.id);
           const value = canonical(
             plutusConstrFieldCbor(

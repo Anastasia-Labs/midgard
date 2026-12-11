@@ -88,10 +88,6 @@ export const RESERVE_OBSERVER_REWARD_ACCOUNT_UNREGISTERED =
 export const DA_PROVIDER_ASSERTIONS_UNAVAILABLE =
   "da_provider_assertions_unavailable";
 
-/** Too few DA committee peers answered capably yet, and the quorum can
- * still form (`DaCapabilityQuorumPendingError`). */
-export const DA_CAPABILITY_QUORUM_PENDING = "da_capability_quorum_pending";
-
 /** Reports `reasons` (none: the step is past its wait) under `key`. */
 export type StartupWaitingReport = (
   key: string,

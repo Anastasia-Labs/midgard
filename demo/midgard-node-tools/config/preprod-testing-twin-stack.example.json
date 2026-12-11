@@ -26,10 +26,6 @@
       "seedEnv": "STACK_RECIPIENT_SEED",
       "minimumLovelace": "100000000"
     },
-    "daSubmitter": {
-      "seedEnv": "STACK_DA_SUBMITTER_SEED",
-      "minimumLovelace": "1000000000"
-    },
     "prover": {
       "seedEnv": "STACK_PROVER_SEED",
       "minimumLovelace": "3115000000"
@@ -62,7 +58,6 @@
     ],
     "producerTransportEnv": "STACK_DA_PRODUCER_TRANSPORT",
     "retainedTransportEnv": "STACK_DA_RETAINED_TRANSPORT",
-    "submitterSeedEnv": "STACK_DA_SUBMITTER_SEED",
     "databasePasswordEnv": "STACK_DA_WRITER_PASSWORD",
     "readerPasswordEnv": "STACK_DA_READER_PASSWORD"
   },

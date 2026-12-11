@@ -1,5 +1,3 @@
-import type { DaPayloadEmissionMode } from "@al-ft/midgard-core/da-payload-sizing";
-
 import {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
@@ -9,7 +7,6 @@ import {
   validateUserNamespace,
 } from "../engine/celestia-commitment.js";
 import {
-  maxPayloadInnerBytesForEnvelopeLimit,
   normalizeHeaderHash,
   normalizeOptionalAuthorityKeyHash,
   verifyCandidateEnvelope,
@@ -52,8 +49,6 @@ export type CelestiaDaBackendConfig = {
   readonly readRpcs?: readonly CelestiaRpcPort[];
   readonly maxEnvelopeBytes?: number;
   readonly gasPrice?: number;
-  /** Set false only in unit tests that pass synthetic opaque envelopes without DaPayloadV1 headers. */
-  readonly verifyEmbeddedHeader?: boolean;
 };
 
 const rethrowIfAborted = (
@@ -83,7 +78,6 @@ export class CelestiaDaBackend implements DaPublisher {
   private readonly rpc?: CelestiaRpcPort;
   private readonly readRpcs: readonly CelestiaRpcPort[];
   private readonly gasPrice?: number;
-  private readonly verifyEmbeddedHeader: boolean;
   private preferredReadIndex = 0;
 
   constructor(config: CelestiaDaBackendConfig) {
@@ -132,19 +126,10 @@ export class CelestiaDaBackend implements DaPublisher {
       );
     }
     this.gasPrice = config.gasPrice;
-    this.verifyEmbeddedHeader = config.verifyEmbeddedHeader ?? true;
   }
 
   get namespaceBytes(): Buffer {
     return Buffer.from(this.namespace);
-  }
-
-  maxPayloadInnerBytes(mode: DaPayloadEmissionMode = "zstd"): number {
-    return maxPayloadInnerBytesForEnvelopeLimit(
-      this.maxEnvelopeBytes,
-      mode,
-      false,
-    );
   }
 
   async publish(
@@ -165,7 +150,6 @@ export class CelestiaDaBackend implements DaPublisher {
       headerHash: input.headerHash,
       payloadEnvelopeCbor: input.payloadEnvelopeCbor,
       maxEnvelopeBytes: this.maxEnvelopeBytes,
-      verifyEmbeddedHeader: this.verifyEmbeddedHeader,
     });
 
     const shareCommitment = shareCommitmentV0(
@@ -318,12 +302,10 @@ export class CelestiaDaBackend implements DaPublisher {
         headerHash,
         payloadEnvelopeCbor: rawBytes,
         maxEnvelopeBytes: this.maxEnvelopeBytes,
-        verifyEmbeddedHeader: this.verifyEmbeddedHeader,
       });
       return {
         headerHash,
         payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
-        payloadInnerCbor: verified.payloadInnerCbor,
         daCommitment: Buffer.from(ref.daCommitment),
         source,
       };

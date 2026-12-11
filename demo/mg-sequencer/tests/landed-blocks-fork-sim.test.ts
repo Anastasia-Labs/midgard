@@ -62,10 +62,9 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Metric, Runtime } from "effect";
 import fc from "fast-check";
 import { Level } from "level";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fullScanCounter } from "../src/database/confirmedLedger.js";
-import { type PendingBlockFinalizationsDB } from "../src/database/index.js";
 import { queueTerminalProjection } from "../src/l1-queue-terminals/projection.js";
 import { readLedgerOutputs } from "../src/landed-blocks/ledger-outputs.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
@@ -95,44 +94,6 @@ import {
 import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
-
-// The simulator's own blocks are synthetic: their headers' roots do not
-// commit their members. The rebase that applies one stores a fixture DA
-// payload under its header and seeds no publication outbox. Neither is part
-// of the derivation compared here.
-vi.mock(
-  "../src/workers/commit-block-header/da-payload.js",
-  async (original) => {
-    const { Effect } = await import("effect");
-    const { DaPayloadsDB, PendingBlockFinalizationsDB: Journals } =
-      await import("../src/database/index.js");
-    const { daPayloadInsertFixture } = await import(
-      "./database.test/fixtures.events.js"
-    );
-    return {
-      ...(await original<
-        typeof import("../src/workers/commit-block-header/da-payload.js")
-      >()),
-      buildDaPayloadInsert: ({
-        record,
-      }: {
-        record: PendingBlockFinalizationsDB.Record;
-      }) =>
-        Effect.succeed({
-          ...daPayloadInsertFixture("landed-sim"),
-          [DaPayloadsDB.Columns.HEADER_HASH]:
-            record[Journals.Columns.HEADER_HASH],
-          // The same payload whenever the block is applied again.
-          [DaPayloadsDB.Columns.BLOCK_START_TIME]:
-            record[Journals.Columns.BLOCK_START_TIME],
-          [DaPayloadsDB.Columns.BLOCK_END_TIME]:
-            record[Journals.Columns.BLOCK_END_TIME],
-          [DaPayloadsDB.Columns.BLOCK_TIME]:
-            record[Journals.Columns.BLOCK_TIME],
-        }),
-    };
-  },
-);
 
 const SIM_K = 6;
 const RUNS = Number(process.env.LANDED_BLOCKS_FORK_SIM_RUNS ?? "6");

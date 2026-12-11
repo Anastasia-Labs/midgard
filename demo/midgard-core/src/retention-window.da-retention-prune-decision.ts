@@ -60,7 +60,6 @@ export type RetentionPruneReasonCode =
   | "confirmed_head_payload"
   | "live_queue_header"
   | "terminal_recovery_pending"
-  | "removed_header"
   | "within_deployment_retention"
   | "past_challengeability_horizon"
   | "still_challengeable";
@@ -90,12 +89,9 @@ type RetentionPruneInput = {
  * Single authority on whether one retained DA payload may be pruned.
  *
  * Terminal headers remain retained until authenticated history is deeper than
- * the deployment's automatic recovery horizon. That hold also precedes the
- * wall-clock horizon: a provisional removal or merge can still be rolled back.
- * After retirement, removed headers can be pruned immediately and merged
- * headers once both challengeability and their promised history retention have
- * passed. The L1 head and live queue remain
- * exempt throughout.
+ * the deployment's automatic recovery horizon. Both merged and removed
+ * blocks must also outlive challengeability and the promised history window.
+ * The L1 head and live queue remain exempt throughout.
  */
 export const daRetentionPruneDecision = (
   input: RetentionPruneInput,
@@ -138,9 +134,6 @@ export const daRetentionPruneDecision = (
       reasonCode: "terminal_recovery_pending",
       ...base,
     };
-  }
-  if (input.headerStatus === "removed") {
-    return { decision: "prune", reasonCode: "removed_header", ...base };
   }
   if (input.nowMs > challengeableUntilMs && input.nowMs <= base.retainUntilMs)
     return {
@@ -208,8 +201,8 @@ export const MIDGARD_MERGED_PAYLOAD_MAX_REMAINING_MS =
   MIDGARD_RETENTION_WINDOW.maturityMs;
 
 /**
- * Validates an operator's opt-in retention deadline alert threshold (the node's
- * `--alert-threshold-ms`, the committee's `DA_RETENTION_ALERT_THRESHOLD_MS`).
+ * Validates the node operator’s opt-in retention deadline alert threshold
+ * (`--alert-threshold-ms`).
  * It must be a non-negative safe integer strictly below
  * `MIDGARD_MERGED_PAYLOAD_MAX_REMAINING_MS`: a threshold at or above it alerts
  * on every merged payload for the whole of its retained life after the merge,

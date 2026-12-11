@@ -4,7 +4,6 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { parseSubmitDaHashPreimageTxInclusion } from "../submit-da-hash-preimage-step-01.parse-submit-da-hash-preimage-tx-inclusion.js";
-import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.detect-double-withdraws.js";
 import {
   admitDaHashPreimageArtifact,
@@ -15,27 +14,19 @@ import {
   stringField,
   WITNESS_ROLES,
 } from "./da-hash-preimage.artifact-input.js";
-import {
-  defineLinearFamily,
-  type ManifestBoundLinearFamilyWorkflow,
-} from "./family-definition.family-definition.js";
-import { observeFraudProofWorkflowHeader } from "./family-l1-observation.js";
+import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type WorkflowJsonObject } from "./identity.js";
 import {
   type LinearFamilyCapturedAction,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
-import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
-import { createFraudProofWorkflowRegistry } from "./orchestrator.js";
-import { runDaHashPreimageWorkflowFromRetainedDa } from "./orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
 import {
   workflowTransactionInputOutRefs,
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
-import type { WorkflowRun } from "./workflow-run.js";
 
 const createBoundDaHashPreimageTransactionPort = ({
   config,
@@ -160,17 +151,8 @@ const createBoundDaHashPreimageTransactionPort = ({
   });
 };
 
-export type ManifestBoundDaHashPreimageWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"daHashPreimage", false>;
-
-/**
- * The da-hash-preimage manifest-bound definition. It is deliberately not an admitted runner
- * yet: the generic canonical classifier cannot route a raw source-leaf defect,
- * so the workflow launches through the dedicated evidence route below rather
- * than the generic retained-DA runner. Readiness remains missing until that
- * route enters the shared durable workflow loop without manufacturing
- * canonical evidence.
- */
+/** Normal DA entries derive their keys. An explicit committed-leaf proof
+ * can still use these steps and the transaction port. */
 export const DA_HASH_PREIMAGE_FAMILY_DEFINITION = defineLinearFamily({
   category: "daHashPreimage",
   stepDatumSchemas: [
@@ -202,38 +184,6 @@ export const DA_HASH_PREIMAGE_FAMILY_DEFINITION = defineLinearFamily({
       }),
   },
 });
-
-/**
- * Exact public-DA da-hash-preimage route into the shared durable lifecycle. It does not
- * alias the generic run-or-resume: the raw source-leaf defect is routed by
- * the authenticated evidence fetch, not by a canonical replayer, so the
- * dedicated orchestrator entry stays the launch path.
- */
-export const runOrResumeManifestBoundDaHashPreimageWorkflow = async ({
-  workflow,
-  sources,
-  run,
-}: {
-  readonly workflow: ManifestBoundDaHashPreimageWorkflow;
-  readonly sources: readonly RetainedDaPayloadSource[];
-  readonly run: WorkflowRun;
-}): Promise<FraudProofWorkflowRunResult> => {
-  const observation = await observeFraudProofWorkflowHeader(workflow.l1, {
-    headerHash: workflow.binding.definition.headerHash,
-  });
-  return await runDaHashPreimageWorkflowFromRetainedDa({
-    hubOraclePolicyId: workflow.binding.hubOraclePolicyId,
-    observation,
-    sources,
-    registry: createFraudProofWorkflowRegistry({
-      adapters: [workflow.adapter],
-      launchScope: ["daHashPreimage"],
-    }),
-    run,
-    terminalVerifier: workflow.terminalVerifier,
-    releaseFinalityAuthority: workflow.releaseFinalityAuthority,
-  });
-};
 
 /** Narrow builder-injection seam for focused tests; never admit this as ready. */
 export const unsafeCreateDaHashPreimageTransactionPortForTest = (input: {

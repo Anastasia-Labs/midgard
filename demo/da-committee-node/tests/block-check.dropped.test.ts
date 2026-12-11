@@ -5,7 +5,6 @@
  */
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
@@ -24,7 +23,7 @@ const ENTRIES_PER_BLOB = 4;
  * hasher refuses a header of another protocol version. */
 const HEADER_HASH_BYTES = 28;
 
-type Body = SDKDa.DaPayloadBody;
+import type { FixtureBody as Body } from "./helpers.da-blocks.js";
 
 const mapSteps = (
   body: Body,

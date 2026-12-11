@@ -8,7 +8,7 @@
  *   view (no pending write gate); the commit tick refuses with
  *   `l1_own_block_event_orphaned`; B and C are not merged while A is; an
  *   unrelated transaction is admitted while a spend of D's output is
- *   rejected as a missing input; DA recovery runs. A rollback or a landed
+ *   rejected as a missing input. A rollback or a landed
  *   correction that removes B ends the hold and commits resume;
  * - D re-admitted: no hold;
  * - the same for a withdrawal B includes;
@@ -55,7 +55,6 @@ import { Globals } from "../src/services/globals.globals.js";
 import { activeLivenessReasons } from "../src/services/liveness-halt.js";
 import { makeMempoolLedgerCacheService } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache-service.js";
 import { classifyOldestQueuedBlockReadiness } from "../src/transactions/state-queue/merge-readiness.js";
-import { backfillMissingDaPayloadsFromAppliedJournals } from "../src/workers/commit-block-header/da-payload-backfill.js";
 import {
   DRIVER_TEST_SLOT,
   testDriverRecompute,
@@ -319,7 +318,7 @@ const mergeOf = (
   }).status;
 
 describe("a landed own block whose deposit left the chain", () => {
-  it("holds commits and its own merge, while admissions, older merges and DA recovery continue; a rollback ends the hold", async () => {
+  it("holds commits and its own merge, while admissions and older merges continue; a rollback ends the hold", async () => {
     const { globals, plan, depositOutRef } = await arrangeDeposit(false);
     const outcome = await recompute(globals, plan);
 
@@ -342,16 +341,6 @@ describe("a landed own block whose deposit left the chain", () => {
         RejectCodes.InputNotFound,
       ]);
     }
-
-    // DA recovery runs.
-    expect(
-      await run(
-        globals,
-        runAtFollowerView(
-          backfillMissingDaPayloadsFromAppliedJournals({ limit: 100 }),
-        ),
-      ),
-    ).toMatchObject({ scanned: 0 });
 
     // No commit; B and C are not merged, A is.
     const held = await commitTick(globals);

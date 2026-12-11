@@ -65,12 +65,7 @@ describe("the committee node's view of the port's pool snapshot", () => {
     const since = clock.now();
     const expected = view({ state: "bonded", backing: 100n });
     // The node's last tick started before the action, then a later tick.
-    const answers = [
-      answer([], since - 5_000),
-      answer([], since + 1_000),
-      answer([], since + 1_000),
-      answer([], since + 2_000),
-    ];
+    const answers = [answer([], since - 5_000), answer([], since + 1_000)];
     const sync = await awaitDaBondPoolCommitteeSync({
       read: async () => answers.shift()!,
       expected,
@@ -79,7 +74,7 @@ describe("the committee node's view of the port's pool snapshot", () => {
       pollMs: 500,
       ...clock,
     });
-    expect(sync).toMatchObject({ fresh: true, synced: true, reads: 4 });
+    expect(sync).toMatchObject({ fresh: true, synced: true, reads: 2 });
   });
 
   it("polls past a read that got no answer while the node lives", async () => {
@@ -187,7 +182,7 @@ describe("the committee node's view of the port's pool snapshot", () => {
       ...clock,
     });
     expect(sync).toMatchObject({ synced: false, reads: 1 });
-    expect(sync.readyz.l1Source).toEqual(intervention);
+    expect(sync.readyz.l1Intervention).toBe(ROLLBACK_BEYOND_K);
     expect(reads).toBe(1);
     expect(clock.now()).toBe(since);
   });

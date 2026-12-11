@@ -25,6 +25,12 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { createLibp2p } from "libp2p";
 
 import { Gate, type RunningMember } from "./committee-members.js";
+
+/** A member a data peer dials: its peer and its running network. */
+type DialedMember = Readonly<{
+  seat: Pick<RunningMember["seat"], "peer">;
+  member: Pick<RunningMember["member"], "network">;
+}>;
 import {
   FINGERPRINT,
   notify,
@@ -52,7 +58,7 @@ export type DataPeer = {
   withhold(blobs: readonly Uint8Array[]): void;
   /** Dials `member` and waits until the member's network has the
    * connection. */
-  connect(member: RunningMember): Promise<void>;
+  connect(member: DialedMember): Promise<void>;
   /** Announces the blobs' ids to `member`. */
   announce(member: RunningMember, blobs: readonly Uint8Array[]): void;
   stop(): Promise<void>;

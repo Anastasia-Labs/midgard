@@ -9,58 +9,6 @@ CREATE TABLE public.confirmed_ledger (
     time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE public.da_payloads (
-    header_hash bytea NOT NULL,
-    version integer NOT NULL,
-    payload_cbor bytea NOT NULL,
-    payload_sha256 bytea NOT NULL,
-    utxos_root text NOT NULL,
-    forced_transactions_root text NOT NULL,
-    transactions_root text NOT NULL,
-    deposits_root text NOT NULL,
-    withdrawals_root text NOT NULL,
-    transition_trace_root text NOT NULL,
-    event_to_step_root text NOT NULL,
-    withdrawal_count bigint NOT NULL,
-    forced_transaction_count bigint NOT NULL,
-    l2_transaction_count bigint NOT NULL,
-    deposit_count bigint NOT NULL,
-    total_event_count bigint NOT NULL,
-    transition_step_count bigint NOT NULL,
-    consensus_profile_id text NOT NULL,
-    validation_traces_root text DEFAULT '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text NOT NULL,
-    validation_trace_count bigint DEFAULT 0 NOT NULL,
-    block_start_time timestamp with time zone NOT NULL,
-    block_end_time timestamp with time zone NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    block_time timestamp with time zone NOT NULL,
-    CONSTRAINT da_payloads_block_time_covers_end CHECK ((block_end_time <= block_time)),
-    CONSTRAINT da_payloads_check CHECK ((block_end_time >= block_start_time)),
-    CONSTRAINT da_payloads_consensus_profile_id_check CHECK ((consensus_profile_id = 'midgard-consensus-v1'::text)),
-    CONSTRAINT da_payloads_count_sum_check CHECK ((total_event_count = (((withdrawal_count + forced_transaction_count) + l2_transaction_count) + deposit_count))),
-    CONSTRAINT da_payloads_deposit_count_check CHECK ((deposit_count >= 0)),
-    CONSTRAINT da_payloads_deposits_root_check CHECK ((deposits_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_event_to_step_root_check CHECK ((event_to_step_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_forced_transaction_count_check CHECK ((forced_transaction_count >= 0)),
-    CONSTRAINT da_payloads_forced_transactions_root_check CHECK ((forced_transactions_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_header_hash_check CHECK ((octet_length(header_hash) = 28)),
-    CONSTRAINT da_payloads_l2_transaction_count_check CHECK ((l2_transaction_count >= 0)),
-    CONSTRAINT da_payloads_payload_cbor_check CHECK ((octet_length(payload_cbor) > 0)),
-    CONSTRAINT da_payloads_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32)),
-    CONSTRAINT da_payloads_profile_version_check CHECK (((version = 1) AND (((validation_trace_count = 0) AND (validation_traces_root = '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text)) OR ((validation_trace_count > 0) AND (validation_traces_root <> '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text))))),
-    CONSTRAINT da_payloads_total_event_count_check CHECK ((total_event_count >= 0)),
-    CONSTRAINT da_payloads_trace_count_check CHECK ((transition_step_count = total_event_count)),
-    CONSTRAINT da_payloads_transactions_root_check CHECK ((transactions_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_transition_step_count_check CHECK ((transition_step_count >= 0)),
-    CONSTRAINT da_payloads_transition_trace_root_check CHECK ((transition_trace_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_utxos_root_check CHECK ((utxos_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_validation_trace_count_check CHECK ((validation_trace_count >= 0)),
-    CONSTRAINT da_payloads_validation_traces_root_check CHECK ((validation_traces_root ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT da_payloads_withdrawal_count_check CHECK ((withdrawal_count >= 0)),
-    CONSTRAINT da_payloads_withdrawals_root_check CHECK ((withdrawals_root ~ '^[0-9a-f]{64}$'::text))
-);
-
 CREATE TABLE public.deposits_utxos (
     event_id bytea NOT NULL,
     event_info bytea NOT NULL,
@@ -212,6 +160,7 @@ CREATE TABLE public.node_block_manifests (
     header_hash bytea NOT NULL,
     manifest bytea NOT NULL,
     origin text NOT NULL,
+    block_time timestamp with time zone NOT NULL,
     CONSTRAINT node_block_manifests_header_hash_check CHECK ((octet_length(header_hash) = 28)),
     CONSTRAINT node_block_manifests_manifest_check CHECK ((octet_length(manifest) > 0)),
     CONSTRAINT node_block_manifests_origin_check CHECK ((origin = ANY (ARRAY['own'::text, 'fetched'::text])))
@@ -437,12 +386,6 @@ CREATE TABLE public.operator_membership_observations (
     CONSTRAINT operator_membership_observations_active_block_slot_check CHECK ((active_block_slot >= 0)),
     CONSTRAINT operator_membership_observations_hub_oracle_policy_id_check CHECK ((octet_length(hub_oracle_policy_id) = 28)),
     CONSTRAINT operator_membership_observations_operator_key_check CHECK ((octet_length(operator_key) = 28))
-);
-
-CREATE TABLE public.pending_block_finalization_da_payloads (
-    header_hash bytea NOT NULL,
-    payload_cbor bytea NOT NULL,
-    CONSTRAINT pending_block_finalization_da_payloads_payload_check CHECK ((octet_length(payload_cbor) > 0))
 );
 
 CREATE TABLE public.pending_block_finalization_deposits (
@@ -716,9 +659,6 @@ CREATE TABLE public.withdrawal_utxos (
 ALTER TABLE ONLY public.confirmed_ledger
     ADD CONSTRAINT confirmed_ledger_pkey PRIMARY KEY (outref);
 
-ALTER TABLE ONLY public.da_payloads
-    ADD CONSTRAINT da_payloads_pkey PRIMARY KEY (header_hash);
-
 ALTER TABLE ONLY public.deposits_utxos
     ADD CONSTRAINT deposits_utxos_pkey PRIMARY KEY (event_id);
 
@@ -788,9 +728,6 @@ ALTER TABLE ONLY public.node_ledger_snapshot_staging
 ALTER TABLE ONLY public.operator_membership_observations
     ADD CONSTRAINT operator_membership_observations_pkey PRIMARY KEY (hub_oracle_policy_id, operator_key);
 
-ALTER TABLE ONLY public.pending_block_finalization_da_payloads
-    ADD CONSTRAINT pending_block_finalization_da_payloads_pkey PRIMARY KEY (header_hash);
-
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
 
@@ -853,8 +790,6 @@ ALTER TABLE ONLY public.withdrawal_utxos
 
 CREATE INDEX idx_confirmed_ledger_address ON public.confirmed_ledger USING btree (address);
 
-CREATE INDEX idx_da_payloads_created_at ON public.da_payloads USING btree (created_at);
-
 CREATE INDEX idx_deposits_utxos_deposit_l1_tx_hash ON public.deposits_utxos USING btree (deposit_l1_tx_hash);
 
 CREATE INDEX idx_deposits_utxos_l1_admission ON public.deposits_utxos USING btree (l1_event_key);
@@ -876,6 +811,8 @@ CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by)
 CREATE INDEX idx_mempool_ledger_address_outref ON public.mempool_ledger USING btree (address, outref);
 
 CREATE INDEX idx_mempool_time_stamp_tz_tx_id ON public.mempool USING btree (time_stamp_tz, tx_id) WHERE (included_by IS NULL);
+
+CREATE INDEX idx_node_block_manifests_time ON public.node_block_manifests USING btree (block_time);
 
 -- Which held blocks name a blob: one index probe per blob id.
 CREATE INDEX idx_node_block_manifest_blobs_blob_id ON public.node_block_manifest_blobs USING btree (blob_id);
@@ -940,9 +877,6 @@ ALTER TABLE ONLY public.node_import_check_outputs
 
 ALTER TABLE ONLY public.node_import_checks
     ADD CONSTRAINT node_import_checks_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_import_check_blocks(header_hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.pending_block_finalization_da_payloads
-    ADD CONSTRAINT pending_block_finalization_da_payloads_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;

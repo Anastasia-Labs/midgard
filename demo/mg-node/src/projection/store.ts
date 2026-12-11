@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
   EagerLandedTipHandlers,
@@ -10,6 +10,7 @@ import type {
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "@al-ft/midgard-replica";
+import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 
 import { MgNodeProjectionQueries } from "./queries.js";
 import {
@@ -24,7 +25,7 @@ import {
   type LiveUtxoRow,
   PROJECTION_CORE_DDL,
   PROJECTION_SCHEMA_VERSION,
-  RETAINED_DA_PAYLOADS_DDL,
+  RETAINED_DA_BLOBS_DDL,
 } from "./schema.js";
 import {
   type BlockEventEntryRow,
@@ -34,8 +35,6 @@ import {
   type ProjectedTxStatusRow,
   type ProjectedWithdrawalRow,
   type ProjectionTip,
-  type RetainedDaPayloadMeta,
-  type RetainedDaPayloadRow,
   toBuffer,
 } from "./types.js";
 import {
@@ -54,8 +53,6 @@ export type {
   ProjectedTxStatusRow,
   ProjectedWithdrawalRow,
   ProjectionTip,
-  RetainedDaPayloadMeta,
-  RetainedDaPayloadRow,
 };
 
 export const DEFAULT_TX_RETENTION_BLOCKS = 4_096;
@@ -99,7 +96,7 @@ export class MgNodeProjectionStore {
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);
     if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
-    this.db.exec(RETAINED_DA_PAYLOADS_DDL);
+    this.db.exec(RETAINED_DA_BLOBS_DDL);
 
     const flags = { indexHistory: this.indexHistory };
     this.queries = new MgNodeProjectionQueries(this.db, flags);
@@ -162,7 +159,7 @@ export class MgNodeProjectionStore {
     };
     this.inTransaction(() => {
       this.db.exec(
-        "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_payloads;",
+        "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
       for (const row of entries) {
@@ -197,8 +194,6 @@ export class MgNodeProjectionStore {
       producedOutRefs.push(outRefBuf);
       producedRows.push(decodeLiveRow(outRefBuf, outputBuf));
     }
-    const payloadCbor = block.payloadEnvelopeCbor;
-    const payloadSha256 = computeDaSha256Hash(payloadCbor);
 
     let newAnchor: ProjectionTip | undefined;
     let newTip: ProjectionTip | undefined;
@@ -294,19 +289,25 @@ export class MgNodeProjectionStore {
         seq,
       );
 
-      this.stmts.upsertRetainedPayload.run(
-        headerHashBuf,
-        payloadSha256,
-        payloadCbor,
-        seq,
-      );
+      for (const [position, blob] of splitDaBlockBytes(
+        block.payloadEnvelopeCbor,
+      ).entries()) {
+        this.stmts.insertRetainedBlob.run(
+          headerHashBuf,
+          position,
+          position === 0 ? encodeHeaderCbor(block.header) : null,
+          daBlobId(blob),
+          blob,
+          seq,
+        );
+      }
       if (!this.archive) {
         const txFloor = seq - this.txRetentionBlocks;
         if (txFloor > 0) {
           this.stmts.pruneTxsBelowSeq.run(txFloor);
         }
         const daFloor = seq - this.retainedDaPayloadBlocks;
-        if (daFloor > 0) this.stmts.pruneRetainedPayloadsBelowSeq.run(daFloor);
+        if (daFloor > 0) this.stmts.pruneRetainedBlobsBelowSeq.run(daFloor);
         const eventCutoffMs = endTimeMs - this.eventRetentionMs;
         if (eventCutoffMs > 0) {
           this.stmts.pruneDepositsBeforeEndTime.run(eventCutoffMs);
@@ -367,7 +368,7 @@ export class MgNodeProjectionStore {
         this.stmts.deleteDepositsByHeader.run(headerHashBuf);
         this.stmts.deleteWithdrawalsByHeader.run(headerHashBuf);
         this.stmts.deleteAddressHistoryByHeader?.run(headerHashBuf);
-        this.stmts.deleteRetainedPayloadByHeader.run(headerHashBuf);
+        this.stmts.deleteRetainedBlobsByHeader.run(headerHashBuf);
       }
       const targetRow = this.stmts.selectBlockSeq.get(
         Buffer.from(event.toHeaderHash, "hex"),
@@ -460,12 +461,10 @@ export class MgNodeProjectionStore {
   queryAddressHistory = (
     input: Parameters<MgNodeProjectionQueries["queryAddressHistory"]>[0],
   ) => this.queries.queryAddressHistory(input);
-  queryRetainedDaPayload = (headerHash: Buffer) =>
-    this.queries.queryRetainedDaPayload(headerHash);
-  queryRetainedDaPayloadMeta = (headerHash: Buffer) =>
-    this.queries.queryRetainedDaPayloadMeta(headerHash);
-  queryRetainedDaPayloadSha256 = (headerHash: Buffer) =>
-    this.queries.queryRetainedDaPayloadSha256(headerHash);
+  queryRetainedManifest = (headerHash: Buffer) =>
+    this.queries.queryRetainedManifest(headerHash);
+  queryRetainedBlob = (blobId: Buffer) =>
+    this.queries.queryRetainedBlob(blobId);
 
   async readOutputsMap(
     outRefHexes: readonly string[],

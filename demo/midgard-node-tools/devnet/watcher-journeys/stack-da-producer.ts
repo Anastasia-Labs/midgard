@@ -1,23 +1,30 @@
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { DaCommitProof } from "@al-ft/midgard-da";
-import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDK from "@al-ft/midgard-sdk/da";
-import type { LucidEvolution } from "@lucid-evolution/lucid";
-import { makeCommitteeDaPublisher } from "mg-sequencer/da/da-backend";
 import {
-  createDaLibp2pProducerTransport,
+  daBlobClientCommitProof,
+  startDaBlobClient,
+} from "@al-ft/midgard-da/blob-client";
+import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
+import * as SDKCore from "@al-ft/midgard-sdk/core";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
+import {
+  committeeAvailability,
+  createDaBlobProducerNode,
+  daBlobProducerMembers,
+  makeCommitteeL1ReadPort,
+} from "mg-sequencer/da/da-backend";
+import {
   type DaProducerPublicationManifest,
-  type DaProducerPublicationReport,
-  type DaProducerTransport,
   parseDaProducerPublicationManifest,
-  publishDaPayloadInsert,
 } from "mg-sequencer/da/libp2p-producer";
-import type { DaPayloadsDB } from "mg-sequencer/database/index";
 
 import type { JourneyBlock } from "./fixture.js";
 import type { OperatorPause } from "./operator-pause.js";
@@ -29,40 +36,6 @@ export type StackCommitDeployment = Readonly<{
   /** Operator-2's L1 view, which reads the DA params and the bond pool. */
   operatorLucid: LucidEvolution;
 }>;
-
-/** The producer's publication row for a block, exactly as a node stores it. */
-export const stackDaPayloadInsert = (
-  block: JourneyBlock,
-): DaPayloadsDB.InsertInput => {
-  const { header } = block;
-  const payload = Buffer.from(block.payloadEnvelopeCbor);
-  return {
-    header_hash: Buffer.from(block.headerHash, "hex"),
-    consensus_profile_id: MIDGARD_CONSENSUS_PROFILE.profileId,
-    version: 1,
-    payload_cbor: payload,
-    payload_sha256: Buffer.from(SDK.daPayloadHashHex(payload), "hex"),
-    utxos_root: header.utxosRoot,
-    forced_transactions_root: header.forcedTransactionsRoot,
-    transactions_root: header.transactionsRoot,
-    deposits_root: header.depositsRoot,
-    withdrawals_root: header.withdrawalsRoot,
-    transition_trace_root: header.transitionTraceRoot,
-    event_to_step_root: header.eventToStepRoot,
-    validation_traces_root: header.validationTracesRoot,
-    withdrawal_count: header.withdrawalCount,
-    forced_transaction_count: header.forcedTransactionCount,
-    l2_transaction_count: header.l2TransactionCount,
-    deposit_count: header.depositCount,
-    total_event_count: header.totalEventCount,
-    transition_step_count: header.transitionStepCount,
-    validation_trace_count: header.validationTraceCount,
-    block_start_time: new Date(Number(header.startTime)),
-    block_end_time: new Date(Number(header.endTime)),
-    // A header commit's validity ends at its end time, which binds block_time.
-    block_time: new Date(Number(header.endTime)),
-  };
-};
 
 /**
  * The drill's producer publication manifest: the stack's own host producer
@@ -119,42 +92,93 @@ export const readStackDaProducerManifest = async (input: {
   return { ...ours, announceMultiaddrs };
 };
 
-/** One publication through a fresh dial-only producer transport. */
-export const stackDaProducerPublisher =
-  (
-    manifest: DaProducerPublicationManifest,
-    openTransport: (
-      manifest: DaProducerPublicationManifest,
-    ) => Promise<DaProducerTransport> = (value) =>
-      createDaLibp2pProducerTransport(value, { mode: "dial-only" }),
-  ) =>
-  async (
-    insert: DaPayloadsDB.InsertInput,
-  ): Promise<DaProducerPublicationReport> => {
-    const transport = await openTransport(manifest);
-    try {
-      return await publishDaPayloadInsert({ insert, manifest, transport });
-    } finally {
-      await transport.close?.();
-    }
-  };
+type StackCommitBlock = Pick<JourneyBlock, "header" | "headerHash"> & {
+  readonly payloadEnvelopeCbor: Uint8Array;
+};
 
 /**
- * Operator-2's DA producer: its publication manifest, and its publications
- * through fresh dial-only transports. The drill publishes with operator-2's
- * producer key only while it holds operator-2's node stopped: every
- * publication first proves it with the hold a session installs (`guard`), and
- * one without a hold, or whose proof fails, is refused before any transport
- * opens.
+ * The drill has already cut its block and must use those exact bytes. Give
+ * the sequencer client the same manifest and files as a resumed seal would
+ * find. The journey checkpoint holds the bytes across attempts.
  */
+const sealStackBlock = async (
+  block: StackCommitBlock,
+  deployment: StackCommitDeployment,
+  manifest: DaProducerPublicationManifest,
+): Promise<DaCommitProof> => {
+  if (deployment.manifest.da.scheme !== "committee-v1")
+    throw new Error("Operator-2 requires a committee deployment");
+  const header = SDKCore.encodeHeaderCbor(block.header);
+  const hash = computeHash28(header);
+  if (hash.toString("hex") !== block.headerHash)
+    throw new Error("The staged DA header does not match its hash");
+  const deploymentFingerprint = Buffer.from(
+    manifest.deploymentFingerprint,
+    "hex",
+  );
+  const availability = committeeAvailability(
+    deployment.manifest.availabilityChallenge,
+  );
+  const l1 = makeCommitteeL1ReadPort(
+    deployment.operatorLucid,
+    SDKCore.requireCommitteeMidgardValidators(deployment.contracts),
+    availability.parameters,
+  );
+  const directory = await mkdtemp(join(tmpdir(), "midgard-journey-da-"));
+  try {
+    const blobStore = new DaBlobStore(directory);
+    const blobs = [];
+    for (const bytes of splitDaBlockBytes(block.payloadEnvelopeCbor)) {
+      const blobId = daBlobId(bytes);
+      await blobStore.writePending(blobId, bytes);
+      await blobStore.move(blobId);
+      blobs.push({ blobId, byteLength: bytes.length });
+    }
+    const sealed = encodeDaBlockManifest({
+      deploymentFingerprint,
+      header,
+      blobs,
+    });
+    const node = await createDaBlobProducerNode(manifest);
+    try {
+      const client = await startDaBlobClient({
+        node,
+        deploymentFingerprint,
+        deploymentIdentity: deployment.contracts.hubOracle.policyId,
+        responseGeometry: availability.responseGeometry,
+        readCommitContext: l1.readCommitContext,
+        members: daBlobProducerMembers(manifest),
+        blobStore,
+        sealedBlocks: {
+          get: async (key) => (hash.equals(key) ? sealed : undefined),
+          put: async () => {
+            throw new Error("The journey block is already sealed");
+          },
+          named: async () => [],
+          unlanded: async () => [sealed],
+        },
+      });
+      try {
+        return daBlobClientCommitProof(
+          await client.seal({ header, transactions: [], entries: [] }),
+          deployment.contracts.daVerifier.withdrawalScriptHash,
+        );
+      } finally {
+        await client.stop();
+      }
+    } finally {
+      await node.stop();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+};
+
+/** A session must hold operator-2 stopped before using its producer identity. */
 export const stackDaProducer = (
   manifest: DaProducerPublicationManifest,
-  openTransport: (
-    manifest: DaProducerPublicationManifest,
-  ) => Promise<DaProducerTransport> = (value) =>
-    createDaLibp2pProducerTransport(value, { mode: "dial-only" }),
+  seal = sealStackBlock,
 ) => {
-  const publishOnce = stackDaProducerPublisher(manifest, openTransport);
   let hold: Pick<OperatorPause, "assertStopped"> | undefined;
   const proveStopped = async () => {
     try {
@@ -173,42 +197,12 @@ export const stackDaProducer = (
     guard: (value: Pick<OperatorPause, "assertStopped">) => {
       hold = value;
     },
-    publish: async (insert: DaPayloadsDB.InsertInput) => {
-      await proveStopped();
-      return await publishOnce(insert);
-    },
-    /**
-     * A block's commit proof from the stack's committee: its payload
-     * submitted through the node's own committee publisher, over a fresh
-     * dial-only transport, as operator-2's node submits it before a commit.
-     */
     commitProof: async (
-      block: Readonly<{ headerHash: string; payloadEnvelopeCbor: Uint8Array }>,
+      block: StackCommitBlock,
       deployment: StackCommitDeployment,
-    ): Promise<DaCommitProof> => {
+    ) => {
       await proveStopped();
-      const { da, availabilityChallenge } = deployment.manifest;
-      if (da.scheme !== "committee-v1")
-        throw new Error(
-          `The stack's DA scheme is ${da.scheme}; operator-2's commit proof is taken from a committee`,
-        );
-      const transport = await openTransport(manifest);
-      try {
-        return await makeCommitteeDaPublisher({
-          deploymentIdentity: deployment.contracts.hubOracle.policyId,
-          contracts: deployment.contracts,
-          availabilityChallenge,
-          maxEnvelopeBytes: da.transportProfile.limits.maxPayloadBytes,
-          producerManifest: manifest,
-          transport,
-          lucid: deployment.operatorLucid,
-        }).publish({
-          headerHash: block.headerHash,
-          payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
-        });
-      } finally {
-        await transport.close?.();
-      }
+      return seal(block, deployment, manifest);
     },
   });
 };

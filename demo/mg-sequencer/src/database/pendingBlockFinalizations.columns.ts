@@ -21,11 +21,6 @@ export const eventToStepTableName = "pending_block_finalization_event_to_step";
 export const validationTracesTableName =
   "pending_block_finalization_validation_traces";
 
-/** The DA payload of a journal's block as its commit built it, kept until
- * the block lands (`DaPayloadsDB.takePrepared`). */
-export const preparedDaPayloadsTableName =
-  "pending_block_finalization_da_payloads";
-
 export enum Columns {
   HEADER_HASH = "header_hash",
   HEADER_CBOR = "header_cbor",

@@ -21,6 +21,7 @@ import {
   computeDaPayloadRoots,
   headerCounts,
   headerRoots,
+  type PayloadCountSet,
   type PayloadRootSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
@@ -342,7 +343,7 @@ export const verifyAndImportBlock = (
         Effect.mapError((cause) => new LocalFailure("payload roots", cause)),
       ));
     const mismatches = [...rootMismatches(headerRoots(input.header), roots)];
-    const memberCounts: SDKDa.DaPayloadCounts = {
+    const memberCounts: PayloadCountSet = {
       depositCount: BigInt(view.deposits.length),
       withdrawalCount: BigInt(view.withdrawals.length),
       forcedTransactionCount: BigInt(view.forced_transactions.length),
@@ -357,9 +358,7 @@ export const verifyAndImportBlock = (
       validationTraceCount: 0n,
     };
     const committedCounts = headerCounts(input.header);
-    for (const key of Object.keys(
-      memberCounts,
-    ) as (keyof SDKDa.DaPayloadCounts)[]) {
+    for (const key of Object.keys(memberCounts) as (keyof PayloadCountSet)[]) {
       if (memberCounts[key] !== committedCounts[key]) mismatches.push(key);
     }
     if (view.event_to_step.length !== view.transition_trace.length)

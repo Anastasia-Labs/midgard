@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { parseBlueprintAbi } from "@al-ft/midgard-sdk/blueprint-abi";
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
@@ -178,30 +177,6 @@ export const secondTransitionStepFixture: SDK.TransitionStep = {
 export const eventToStepValueFixture: SDK.EventToStepValue = {
   step_index: 0n,
   phase: "Withdrawal",
-};
-
-export const daPayloadBodyFixture: SDKDa.DaPayloadBody = {
-  header_hash: h28,
-  header: headerFixture,
-  withdrawals: [["03", "04"]],
-  forced_transactions: [["05", "06"]],
-  transactions: [["07", "08"]],
-  deposits: [["09", "0a"]],
-  transition_trace: [["0b", "0c"]],
-  event_to_step: [["0d", "0e"]],
-  transaction_preimages: [["0f", "10"]],
-  forced_transaction_preimages: [["11", "12"]],
-  validation_traces: [["15", "16"]],
-  validation_trace_witnesses: [],
-  counts: {
-    withdrawalCount: 1n,
-    forcedTransactionCount: 1n,
-    l2TransactionCount: 1n,
-    depositCount: 1n,
-    totalEventCount: 4n,
-    transitionStepCount: 4n,
-    validationTraceCount: 1n,
-  },
 };
 
 export const roundTrip = <T>(value: T, schema: unknown): T =>

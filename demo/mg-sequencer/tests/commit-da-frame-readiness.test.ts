@@ -1,4 +1,4 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Either, Metric, Ref } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +28,6 @@ import {
   eventContentOf,
   header,
   mkCandidate,
-  MODES,
   REFUSAL,
   runQuietSubmission,
 } from "./helpers/commit-da-frame-fixtures.js";
@@ -60,6 +59,9 @@ vi.mock("../src/workers/commit-block-header/pending-journal.js", async () => {
       Effect.fail("later journal preparation failure"),
   };
 });
+vi.mock("../src/da/retained-block.js", () => ({
+  storeSealedBlock: () => Effect.void,
+}));
 vi.mock("../src/da/da-backend.js", async () => {
   const actual = await vi.importActual<
     typeof import("../src/da/da-backend.js")
@@ -67,6 +69,7 @@ vi.mock("../src/da/da-backend.js", async () => {
   return {
     ...actual,
     resolveSequencerDaPublisher: async () => ({
+      deploymentIdentity: "11".repeat(28),
       scheme: "celestia-v1" as const,
       publish: async () => ({
         scheme: "celestia-v1" as const,
@@ -88,7 +91,7 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
       ...args: Parameters<typeof actual.buildUnsignedCommitTx>
     ) =>
       Effect.gen(function* () {
-        const prepared = yield* args[10]({
+        yield* args[10]({
           headerHash: "33".repeat(28),
           header,
           blockEndTimeMs: Number(header.endTime),
@@ -101,7 +104,6 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
           blockEndTimeMs: Number(header.endTime),
           signAndSubmitProgram: Effect.die("must not sign"),
           txSize: 1,
-          daPayloadCbor: prepared.daPayloadCbor,
         };
       }),
   };
@@ -237,17 +239,9 @@ describe("commit DA frame readiness", () => {
     expect(reasonsOf(globals)).toEqual([]);
   });
 
-  it.each(
-    MODES.flatMap(
-      (mode) =>
-        [
-          [mode, "events"],
-          [mode, "transactions"],
-        ] as const,
-    ),
-  )(
-    "clears exact admission before a later failure, but retains definite overflow (%s, %s)",
-    async (mode, source) => {
+  it.each(["events", "transactions"])(
+    "clears exact admission before a later failure, but retains definite overflow (%s)",
+    async (source) => {
       const globals = node();
       const notifications: unknown[] = [];
       const afterDaFrameAccepted = Effect.sync(() => {
@@ -302,9 +296,7 @@ describe("commit DA frame readiness", () => {
         const supplied = overflow
           ? {
               ...params,
-              transitionTraceMembers: [
-                eventContentOf(maxDaPayloadInnerBytes(mode)),
-              ],
+              transitionTraceMembers: [eventContentOf(maxDaBlockEntryBytes())],
             }
           : params;
         const program =
@@ -319,9 +311,7 @@ describe("commit DA frame readiness", () => {
                   typeof submitTxBackedCommit
                 >[0],
               );
-        return runQuietSubmission(program, {
-          MIDGARD_DA_PAYLOAD_ENVELOPE: mode,
-        });
+        return runQuietSubmission(program);
       };
       takeCommitWorkerOutput(
         globals,

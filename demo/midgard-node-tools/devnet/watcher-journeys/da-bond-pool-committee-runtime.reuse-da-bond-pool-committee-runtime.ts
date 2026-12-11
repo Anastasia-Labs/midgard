@@ -277,7 +277,7 @@ export const daBondPoolCommitteeSettings = (input: {
 
 /**
  * The start-up path of `da-committee-node` main() up to its peer check: the
- * node's own configuration loader over `env`, libp2p DA mode, no DA signer,
+ * node's own configuration loader over `env`, libp2p DA mode, the DA signer index,
  * and a libp2p identity the runtime manifest's committee peer set admits
  * (`requireKnownPeer`). Returns the admitted peer id.
  */
@@ -287,11 +287,17 @@ export const verifyDaBondPoolCommitteeRuntime = async (
   const config = await loadCommitteeConfig({ ...env });
   if (config.daTransport.kind !== "libp2p")
     throw new Error("the runtime manifest is not in libp2p DA mode");
-  if (config.signerIndex !== undefined || config.signerKeySource !== undefined)
-    throw new Error("the observer must hold no DA signer");
+  if (config.signerIndex === undefined || config.signerKeySource === undefined)
+    throw new Error("the committee member must hold its DA signer");
   if (config.libp2pPrivateKeySource === undefined)
     throw new Error("DA_LIBP2P_PRIVATE_KEY_SOURCE is unset");
   const { peerId } = await loadDaLibp2pIdentity(config.libp2pPrivateKeySource);
-  DaPeerRegistry.fromConfig(config.daTransport).requireKnownPeer(peerId);
+  const member = DaPeerRegistry.fromConfig(config.daTransport).requireKnownPeer(
+    peerId,
+  );
+  if (member.signerIndex !== config.signerIndex)
+    throw new Error(
+      "DA libp2p identity and DA_SIGNER_INDEX name different members",
+    );
   return { peerId };
 };

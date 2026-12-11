@@ -1,13 +1,11 @@
-/**
- * The block sums of `checkBlob` are today's: today's payload check accepts a
- * block's body at limits equal to the sums its blobs return, and refuses it
- * at either limit one below its sum.
- */
 import { describe, expect, it, vi } from "vitest";
 
-import { DaPayloadValidationError } from "../src/da/payload.da-payload-validation-error.js";
-import { validateDaPayloadConsensus } from "../src/da/payload.validate-da-payload-consensus.js";
-import { blockOverPayload } from "./helpers.da-blocks.js";
+import { checkBlock } from "../src/da/block-check.js";
+import {
+  blockOverPayload,
+  expectBlockRefusal,
+  jsTrieRoot,
+} from "./helpers.da-blocks.js";
 import { payloadWithEverySource } from "./helpers.da-blocks.transfers.js";
 
 const limits = vi.hoisted(() => ({
@@ -29,22 +27,10 @@ vi.mock("@al-ft/midgard-core/consensus-profile", async (importOriginal) => {
   return { ...actual, MIDGARD_CONSENSUS_LIMITS: replaced };
 });
 
-const refusalCode = (
-  check: () => void,
-): DaPayloadValidationError["code"] | undefined => {
-  try {
-    check();
-    return undefined;
-  } catch (error) {
-    if (error instanceof DaPayloadValidationError) return error.code;
-    throw error;
-  }
-};
-
 describe("checkBlob's sums", () => {
-  it("are the canonical transaction bytes and ledger operations today's check sums", async () => {
+  it("bound canonical transaction bytes and ledger operations across blobs", async () => {
     const payload = await payloadWithEverySource();
-    const { results } = await blockOverPayload(payload, 3);
+    const { results, headerBytes } = await blockOverPayload(payload, 3);
     const bytes = results.reduce(
       (sum, result) => sum + result.canonicalTransactionBytes,
       0,
@@ -53,13 +39,13 @@ describe("checkBlob's sums", () => {
       (sum, result) => sum + result.ledgerOperations,
       0,
     );
-    const check = () => validateDaPayloadConsensus(payload.block_body);
+    const check = () => checkBlock(headerBytes, results, jsTrieRoot);
 
     Object.assign(limits, { bytes, operations });
-    expect(refusalCode(check)).toBeUndefined();
+    await expect(check()).resolves.toMatch(/^[a-f0-9]{56}$/u);
     Object.assign(limits, { bytes: bytes - 1, operations });
-    expect(refusalCode(check)).toBe("consensus_bound");
+    await expectBlockRefusal(check(), "transaction_bytes_over_limit");
     Object.assign(limits, { bytes, operations: operations - 1 });
-    expect(refusalCode(check)).toBe("consensus_bound");
+    await expectBlockRefusal(check(), "ledger_operations_over_limit");
   });
 });

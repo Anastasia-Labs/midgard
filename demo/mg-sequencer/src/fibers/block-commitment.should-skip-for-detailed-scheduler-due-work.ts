@@ -1,4 +1,4 @@
-import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect, Option, Ref } from "effect";
 
 import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
@@ -262,8 +262,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
     const deploymentIdentity = Option.getOrUndefined(
       yield* Effect.serviceOption(ContractDeploymentIdentity),
     );
-    const targetDaPayloadBytes = maxDaPayloadInnerBytes(
-      nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
+    const targetDaPayloadBytes = maxDaBlockEntryBytes(
       resolveMaxDaEnvelopeBytes(deploymentIdentity, nodeConfig),
     );
 

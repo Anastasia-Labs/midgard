@@ -4,13 +4,18 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { beforeAll, expect, it } from "vitest";
 
-import { DaPayloadsDB } from "../src/database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
+import {
+  readRetainedBlock,
+  storeSealedBlock,
+} from "../src/da/retained-block.js";
+import { BlockRetentionDB } from "../src/database/index.js";
+import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
 import {
   computeChallengeableCutoff,
   computeRetentionCutoff,
 } from "../src/database/retention-policy.js";
 import * as NodeSchema from "../src/database/schema.js";
+import { NodeConfig } from "../src/services/config.make-config.js";
 import { prepareUnderTestLease } from "./helpers/mutation-lease.js";
 import { journalFixture } from "./helpers/own-journal-fixture.js";
 import { insertLiveQueueNode } from "./helpers/queue-terminal-rows.js";
@@ -31,8 +36,9 @@ import {
 } from "./utils.js";
 
 const clear = resetApplicationTables;
-const run = <A>(work: Effect.Effect<A, unknown, SqlClient.SqlClient>) =>
-  Effect.runPromise(provideDatabaseLayers(work) as Effect.Effect<A, never>);
+const run = <A>(
+  work: Effect.Effect<A, unknown, SqlClient.SqlClient | NodeConfig>,
+) => Effect.runPromise(provideDatabaseLayers(work) as Effect.Effect<A, never>);
 const identity = () => deploymentManifestHubOraclePolicyId(deploymentManifest);
 const OLD = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
 
@@ -60,9 +66,9 @@ it.each(["pre-rollback", "restored"] as const)(
               "stable-aged-unrelated-payload",
               28,
             );
-            yield* DaPayloadsDB.upsertAvailable({
+            yield* storeSealedBlock({
               ...daPayloadFixture("stable-aged-unrelated-payload", OLD),
-              [DaPayloadsDB.Columns.HEADER_HASH]: unrelatedHeader,
+              headerHash: unrelatedHeader,
             });
             // Producer journals survive their fold. A later folded journal
             // is the newest-boundary hold.
@@ -101,7 +107,7 @@ it.each(["pre-rollback", "restored"] as const)(
             yield* sql`DELETE FROM node_l1_queue_terminals
               WHERE header_hash = ${seeded.headerHash}`;
             yield* insertLiveQueueNode(seeded.headerHash);
-            const deleted = yield* DaPayloadsDB.pruneBeyondRetention({
+            const deleted = yield* BlockRetentionDB.pruneBeyondRetention({
               challengeableCutoff: computeChallengeableCutoff(NOW),
               retentionCutoff: computeRetentionCutoff(NOW, 15),
               view,
@@ -118,11 +124,8 @@ it.each(["pre-rollback", "restored"] as const)(
               deleted,
               journalsDeleted,
               journalsRemaining: journals.length,
-              unrelated:
-                yield* DaPayloadsDB.retrieveByHeaderHash(unrelatedHeader),
-              payload: yield* DaPayloadsDB.retrieveByHeaderHash(
-                seeded.headerHash,
-              ),
+              unrelated: yield* readRetainedBlock(unrelatedHeader),
+              payload: yield* readRetainedBlock(seeded.headerHash),
             };
           }),
         ),
@@ -151,11 +154,11 @@ it("does not hold an unrelated eligible payload for another header's live node",
       Effect.zipRight(
         Effect.gen(function* () {
           const bytes = daPayloadFixture("live-node-elsewhere", OLD);
-          yield* DaPayloadsDB.upsertAvailable(bytes);
+          yield* storeSealedBlock(bytes);
           yield* insertLiveQueueNode(
             deterministicFixtureBytes("some-other-live-header", 28),
           );
-          const deleted = yield* DaPayloadsDB.pruneBeyondRetention({
+          const deleted = yield* BlockRetentionDB.pruneBeyondRetention({
             challengeableCutoff: computeChallengeableCutoff(NOW),
             retentionCutoff: computeRetentionCutoff(NOW, 15),
             view: {
@@ -170,9 +173,7 @@ it("does not hold an unrelated eligible payload for another header's live node",
           });
           return {
             deleted,
-            payload: yield* DaPayloadsDB.retrieveByHeaderHash(
-              bytes.header_hash,
-            ),
+            payload: yield* readRetainedBlock(bytes.headerHash),
           };
         }),
       ),

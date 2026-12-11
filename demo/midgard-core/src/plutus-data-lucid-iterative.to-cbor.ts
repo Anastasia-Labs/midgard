@@ -350,7 +350,7 @@ const head = (major: number, value: bigint): Buffer => {
   return out;
 };
 
-const chunkedBytes = (bytes: Buffer): Buffer[] => {
+export const chunkedBytes = (bytes: Buffer): Buffer[] => {
   if (bytes.length <= 64) return [head(2, BigInt(bytes.length)), bytes];
   const parts: Buffer[] = [Buffer.from([0x5f])];
   for (let offset = 0; offset < bytes.length; offset += 64) {

@@ -66,53 +66,16 @@ const transactionOutputs = (transaction: CML.Transaction) => {
   );
 };
 
-/**
- * The queue's blocks for the tail waits, with the root standing in as the
- * settled tail once every block has merged. The root holds the last merged
- * block, which counts as attested and whose time is the root's end time. A
- * block that left the queue since an earlier read and that the root now
- * holds, or names as its parent, merged rather than being removed: reading
- * from it starts at the root. Only the block a wait returns is decoded, and
- * `mergedRoot` wraps the root without reading anything further.
- */
-export const settledStateQueue = <
-  Entry extends { headerHash: string },
-  Node,
->(ports: {
+/** A queued block already carries its DA commitment. When the queue is
+ * empty, the last merged block in the root is the only predecessor. */
+export const readStateQueueTail = async <Entry, Block>(ports: {
   readQueue(): Promise<StateQueueRead<Entry>>;
-  decodeBlock(entry: Entry): Promise<Node>;
-  mergedRoot(
-    root: QueueRootState,
-    node: { headerHash: string; blockTime: bigint; attested: true },
-  ): Node;
-}) => {
-  const rootNode = (root: QueueRootState) =>
-    ports.mergedRoot(root, {
-      headerHash: root.headerHash,
-      blockTime: root.endTime,
-      attested: true,
-    });
-  return {
-    readTail: async () => {
-      const { root, blocks } = await ports.readQueue();
-      const tail = blocks.at(-1);
-      return tail === undefined ? rootNode(root) : ports.decodeBlock(tail);
-    },
-    readFrom: async (headerHash: string) => {
-      const { root, blocks } = await ports.readQueue();
-      const index = blocks.findIndex(
-        (block) => block.headerHash === headerHash,
-      );
-      if (index !== -1)
-        return Promise.all(blocks.slice(index).map(ports.decodeBlock));
-      if (headerHash !== root.headerHash && headerHash !== root.prevHeaderHash)
-        return undefined;
-      return [
-        rootNode(root),
-        ...(await Promise.all(blocks.map(ports.decodeBlock))),
-      ];
-    },
-  };
+  decodeBlock(entry: Entry): Promise<Block>;
+  mergedRoot(root: QueueRootState): Promise<Block>;
+}): Promise<Block> => {
+  const { root, blocks } = await ports.readQueue();
+  const tail = blocks.at(-1);
+  return tail === undefined ? ports.mergedRoot(root) : ports.decodeBlock(tail);
 };
 
 /** Where a merge is looked up: Kupo's spends, and authenticated L1 bodies. */
@@ -390,9 +353,8 @@ export const onQueueOrMerged = async (
 };
 
 /**
- * The DA target of a block whose node has left the queue. A block merges only
- * once its node is Attested or Published (state-queue.ak:361-365), and the
- * merge leaves the root holding it; a child merging after it leaves the root
+ * The DA target of a block whose node has left the queue. A merge
+ * leaves the root holding it when no challenge blocks the merge; a child merging after it leaves the root
  * naming it as parent. Such a block reads as merged, with the transaction
  * whose output held its attested node, as while it was on the queue: the
  * output its authenticated merge spent. Any other block was removed, and

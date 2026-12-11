@@ -5,6 +5,11 @@ import type {
 } from "@al-ft/midgard-da/blob-client";
 import type { MessagePort } from "worker_threads";
 
+import type { CommitStream } from "../mpf/process-config.js";
+import {
+  pairedTraceEntries,
+  selectedDaTransactions,
+} from "../workers/utils/commit-da-entries.js";
 import type { DaSealReply, DaSealRequest } from "./da-thread.messages.js";
 
 type PendingSeal = {
@@ -90,3 +95,24 @@ const portClosed = (): DaError =>
 
 const sealAborted = (): DaError =>
   new DaError("aborted", "the seal's caller aborted it");
+
+/** The same port orders both streams before the seal of this round. */
+export const daBlockStream = (
+  port: MessagePort | undefined,
+): CommitStream | undefined =>
+  port === undefined
+    ? undefined
+    : {
+        selected: (rows, final) =>
+          port.postMessage({
+            type: "selected",
+            transactions: selectedDaTransactions(rows),
+            final,
+          } satisfies DaSealRequest),
+        trace: (steps, events, final) =>
+          port.postMessage({
+            type: "trace",
+            entries: pairedTraceEntries(steps, events),
+            final,
+          } satisfies DaSealRequest),
+      };

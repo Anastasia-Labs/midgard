@@ -34,7 +34,6 @@ export type StackCommitteeDaConfig = {
   members: { seedEnv: string; transportEnv: string }[];
   producerTransportEnv: string;
   retainedTransportEnv: string;
-  submitterSeedEnv: string;
   databasePasswordEnv: string;
   readerPasswordEnv: string;
   /**
@@ -209,11 +208,7 @@ export function parseStackConfig(value: unknown): StackConfig {
     "recipient",
     "prover",
   ] as const;
-  const committeeOnlyRoles = [
-    "daSubmitter",
-    "availability",
-    "daResponder",
-  ] as const;
+  const committeeOnlyRoles = ["availability", "daResponder"] as const;
   const requiredRoles = celestia
     ? baseWalletRoles
     : [...baseWalletRoles, ...committeeOnlyRoles];
@@ -245,7 +240,6 @@ export function parseStackConfig(value: unknown): StackConfig {
       "members",
       "producerTransportEnv",
       "retainedTransportEnv",
-      "submitterSeedEnv",
       "databasePasswordEnv",
       "readerPasswordEnv",
       ...(Object.prototype.hasOwnProperty.call(daRaw, "admittedProducers")
@@ -309,7 +303,6 @@ export function parseStackConfig(value: unknown): StackConfig {
       members,
       producerTransportEnv: envName(da.producerTransportEnv),
       retainedTransportEnv: envName(da.retainedTransportEnv),
-      submitterSeedEnv: envName(da.submitterSeedEnv),
       databasePasswordEnv: envName(da.databasePasswordEnv),
       readerPasswordEnv: envName(da.readerPasswordEnv),
       ...(admittedProducers === undefined ? {} : { admittedProducers }),
@@ -448,7 +441,6 @@ export async function loadStackConfig(path: string) {
     for (const key of [
       config.da.producerTransportEnv,
       config.da.retainedTransportEnv,
-      config.da.submitterSeedEnv,
       config.da.databasePasswordEnv,
       config.da.readerPasswordEnv,
       ...config.da.members.flatMap((member) => [
@@ -459,8 +451,6 @@ export async function loadStackConfig(path: string) {
       if (!env[key]) throw new Error(`Missing ${key}`);
     if (env[config.da.databasePasswordEnv] === env[config.da.readerPasswordEnv])
       throw new Error("DA reader and writer passwords must differ");
-    if (config.da.submitterSeedEnv !== config.wallets.daSubmitter!.seedEnv)
-      throw new Error("DA submitter wallet budget does not match its signer");
     for (const key of [
       config.da.producerTransportEnv,
       config.da.retainedTransportEnv,

@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import {
-  daBlockEnvelope,
-  encodeDaBlock,
-} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -100,7 +97,7 @@ const envelope = (block: ReturnType<typeof goldenBlock>): Promise<Buffer> =>
   daBlockEnvelope(block);
 
 describe("decodeDaBlockView", () => {
-  it("returns the block's eight lists in the order the bytes carry them, and nothing else", async () => {
+  it("returns the block's eight lists in key order, and nothing else", async () => {
     const block = goldenBlock();
     const view = await decodeDaBlockView(await envelope(block));
 
@@ -142,7 +139,7 @@ describe("decodeDaBlockView", () => {
     }
   });
 
-  it("exposes none of the five members the bytes will stop carrying", () => {
+  it("exposes none of the five members absent from the blobs", () => {
     const readDropped = (view: DaBlockView): readonly unknown[] => [
       // @ts-expect-error the header is read from L1, never from the bytes.
       view.header,
@@ -171,13 +168,12 @@ describe("decodeDaBlockView", () => {
     );
   });
 
-  it("names a copy by the SHA-256 of its payload inside the envelope", async () => {
+  it("names a copy by the SHA-256 of the actual block bytes", async () => {
     const block = goldenBlock();
-    const inner = encodeDaBlock(block);
     const compressed = await daBlockEnvelope(block, { mode: "zstd" });
 
     expect(await daBlockPayloadSha256(compressed)).toBe(
-      createHash("sha256").update(inner).digest("hex"),
+      createHash("sha256").update(compressed).digest("hex"),
     );
   });
 });

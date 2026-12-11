@@ -1,9 +1,9 @@
 /**
- * Direct retained-DA preparer for an accepted transaction whose committed
+ * Direct proof of an accepted transaction whose committed
  * field-length vector disagrees with the retained canonical field preimage.
  *
- * Whole-block reconstruction must reject this payload: that rejection is the
- * defect being proved.  Consequently this module authenticates the raw source
+ * A normal DA entry does not carry a claimed length vector. The caller must
+ * supply the disputed leaves. This module authenticates the raw source
  * leaf against the L1 header's counted transactions root, then binds the
  * retained canonical transaction to the leaf's compact and witness-set
  * identities while deliberately treating the leaf's length vector as the
@@ -92,7 +92,7 @@ const exactHex = (value: string, label: string): string => {
 
 /**
  * Authenticates one directly adjudicable accepted defect. `entries` are the
- * exact raw retained-DA transaction leaves; `canonicalTransactionCbor` is the
+ * exact committed transaction leaves; `canonicalTransactionCbor` is the
  * matching retained transaction preimage, not a reconstructed-block verdict.
  */
 type AcceptedInput = {

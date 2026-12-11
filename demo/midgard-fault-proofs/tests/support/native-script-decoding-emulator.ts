@@ -9,7 +9,7 @@
  *    transition trace, but this family's step-02 opens the event→step leaf
  *    AND the transition step whose `pre_utxos_root` becomes the thread's
  *    `prior_ledger_root`. {@link buildDecodingBlockFixture} assembles the
- *    whole `DaPayload` — counted roots, dense trace, forced leaf and its
+ *    whole block — counted roots, dense trace, forced leaf and its
  *    DA preimage — the way `tests/transition-trace-challenger.test.ts` does,
  *    but under an emulator-committable header.
  * 2. **A pre-state ledger trie holding the accused outpoint's descriptor.**

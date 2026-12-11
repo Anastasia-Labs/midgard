@@ -81,8 +81,6 @@ export type StackVerifiedPredecessorPorts = Readonly<{
   directory: string;
   /** The stack's attested queue tail, as staging reads its predecessor. */
   readAttestedTail(): Promise<JourneyBlock>;
-  /** The newest attested block at or after the tail as first read. */
-  readAttestedAtOrAfterTail(): Promise<JourneyBlock>;
   /** Whether a block is a live queue node, or left it by merge or removal. */
   standing(headerHash: string): Promise<"queued" | "merged" | "removed">;
   /** The block's header once L1 has indexed a state-queue node for it. */
@@ -309,7 +307,7 @@ export const ensureStackVerifiedPredecessor = async (
   const isNew = (read: JourneyBlock) =>
     read.headerHash !== tail.headerHash &&
     (read.headerHash === committed || read.header.endTime > endTime);
-  let block = await answerOrNotYet(() => ports.readAttestedAtOrAfterTail());
+  let block = await answerOrNotYet(() => ports.readAttestedTail());
   while (block === undefined || !isNew(block)) {
     if (ports.now() > deadline)
       throw new StackVerifiedPredecessorRefusal(
@@ -318,7 +316,7 @@ export const ensureStackVerifiedPredecessor = async (
         `the stack's queue still read ${block?.headerHash ?? "nothing it could answer"}, not our node's block or a later one, after ${ports.absorbWithinMs.toString()} ms`,
       );
     await ports.pause();
-    block = await answerOrNotYet(() => ports.readAttestedAtOrAfterTail());
+    block = await answerOrNotYet(() => ports.readAttestedTail());
   }
   const healed = await awaitDecision(ports, block);
   if (healed.kind === "verified")
@@ -379,7 +377,6 @@ export const checkStackVerifiedPredecessor = async (
   const ports: StackVerifiedPredecessorPorts = {
     directory,
     readAttestedTail: () => da.readAttestedTail(),
-    readAttestedAtOrAfterTail: () => da.readAttestedAtOrAfterTail(),
     standing: async (headerHash) => {
       const live = await context.provider.getUtxosWithUnit(
         contracts.stateQueue.spendingScriptAddress,

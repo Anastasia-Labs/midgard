@@ -5,15 +5,50 @@
  */
 import {
   computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxWithProofSource,
+  deriveMidgardNativeTxFaultEvidenceMaterial,
   deriveMidgardNativeTxProofSource,
   type MidgardNativeTxFull,
+  type MidgardNativeTxProofSource,
 } from "@al-ft/midgard-core/codec";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
-import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import { Data as LucidData } from "@lucid-evolution/lucid";
+import { plutusByteStringParts } from "@al-ft/midgard-core/plutus-data-cbor";
 
-import { L2TransactionSource } from "./ledger-state.confirmed-state-next-header-protocol-version.js";
+// L2TransactionSource and its nested NativeTxProofSource are both
+// constructor zero with nonempty fields. Emit exactly the Plutus Data
+// encoding, using the same 64-byte chunks as the general data encoder.
+// This avoids a round trip through hex, Lucid schema casts and a CBOR
+// parse per transaction on every member. The SDK goldens pin the bytes.
+const CONSTR_ZERO = Buffer.from([0xd8, 0x79, 0x9f]);
+const END_SOURCES = Buffer.from([0xff, 0xff]);
+const encodeSource = (
+  txId: Buffer,
+  source: MidgardNativeTxProofSource,
+): Buffer =>
+  Buffer.concat([
+    CONSTR_ZERO,
+    ...plutusByteStringParts(txId),
+    CONSTR_ZERO,
+    ...plutusByteStringParts(source.compactCbor),
+    ...plutusByteStringParts(source.witnessSetCompactCbor),
+    ...plutusByteStringParts(source.fieldPreimageLengthsCbor),
+    END_SOURCES,
+  ]);
+
+/**
+ * Read the outer envelope without accepting the nine inner fields. A reader
+ * must still be able to open the authenticated leaf of a defective field.
+ */
+export const transactionLeafForEvidence = (
+  bytes: Uint8Array,
+): [txId: string, value: string] => {
+  const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
+  const id = material.transactionId.toString("hex");
+  return [
+    id,
+    encodeSource(material.transactionId, material.proofSource).toString("hex"),
+  ];
+};
 
 /**
  * The transaction-root value of `tx`, which must be the canonical decode of
@@ -22,30 +57,27 @@ import { L2TransactionSource } from "./ledger-state.confirmed-state-next-header-
  */
 export const encodeValidatedTransactionRootValue = (
   tx: MidgardNativeTxFull,
-): Buffer => {
-  const source = deriveMidgardNativeTxProofSource(tx);
-  const value: L2TransactionSource = {
-    tx_id: computeMidgardNativeTxId(tx).toString("hex"),
-    source: {
-      compact_cbor: source.compactCbor.toString("hex"),
-      witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-      field_preimage_lengths_cbor:
-        source.fieldPreimageLengthsCbor.toString("hex"),
-    },
-  };
-  return Buffer.from(
-    aikenSerialisedPlutusDataCbor(LucidData.to(value, L2TransactionSource)),
-    "hex",
+): Buffer =>
+  encodeSource(
+    computeMidgardNativeTxId(tx),
+    deriveMidgardNativeTxProofSource(tx),
   );
+
+/** Decode the retained bytes and build both transaction-trie fields once.
+ * The caller checks the consensus limits on this same transaction. */
+export const decodeCanonicalTransactionLeaf = (bytes: Uint8Array) => {
+  const { tx, proofSource } = decodeMidgardNativeTxWithProofSource(bytes);
+  const key = computeMidgardNativeTxId(tx);
+  return { tx, key, value: encodeSource(key, proofSource) };
 };
 
 export const encodeTransactionRootValue = (txCanonicalCbor: Buffer): Buffer => {
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
+  const { tx, value } = decodeCanonicalTransactionLeaf(txCanonicalCbor);
   const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
   if (violation !== null) {
     throw new Error(
       `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
     );
   }
-  return encodeValidatedTransactionRootValue(tx);
+  return value;
 };

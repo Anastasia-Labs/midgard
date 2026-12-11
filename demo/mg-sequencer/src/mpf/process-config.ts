@@ -6,11 +6,32 @@ import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
+import type { EntryWithTimeStamp } from "../database/utils/tx.js";
 import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import type { CommitTxDeltas } from "./commit-tx-deltas.js";
+import type {
+  RetainedEventToStepMember,
+  RetainedTransitionTraceMember,
+} from "./trace-events.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
 
+/** Stream only ordered, selected transactions and assembled trace members. */
+export type CommitStream = {
+  readonly selected: (
+    transactions: readonly EntryWithTimeStamp[],
+    final: boolean,
+  ) => void;
+  readonly trace: (
+    steps: readonly RetainedTransitionTraceMember[],
+    events: readonly RetainedEventToStepMember[],
+    final: boolean,
+  ) => void;
+};
+
+export const COMMIT_STREAM_BATCH = 512;
+
 export type ProcessMpfsConfig = {
+  readonly stream?: CommitStream;
   readonly forcedValidation?: {
     readonly expectedNetworkId: bigint;
     readonly minFeeA: bigint;

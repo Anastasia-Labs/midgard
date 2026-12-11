@@ -12,23 +12,24 @@ import {
   type NativeChildRpc,
   startNativeChild,
 } from "@al-ft/midgard-mpf-native";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { expect } from "vitest";
 
 import type { DaPeerRegistry } from "../../src/da/libp2p/DaPeerRegistry.js";
+import type { DaAvailabilityCommitmentAuthority } from "../../src/member/commitment-authority.js";
 import {
   CommitteeMember,
   type CommitteeMemberOptions,
 } from "../../src/member/committee-member.js";
-import type { DaAvailabilityCommitmentAuthority } from "../../src/peer/signatures.js";
 import {
   type DaSigner,
   loadDaSigner,
   verifyDaSignatureWitness,
 } from "../../src/signer.js";
 import { HeldBlocks } from "../../src/store/held-blocks.js";
+import type { FixturePayload } from "../helpers.da-blocks.js";
 import { blockOverPayload, encodeHeader } from "../helpers.da-blocks.js";
+import { testStoreFor } from "./committee-store.js";
 import { blobRoot, openHeldBlocksDatabase, testPool } from "./held-blocks.js";
 import {
   FINGERPRINT,
@@ -145,19 +146,8 @@ export const startTestBuilder = async (): Promise<TestBuilder> => {
   };
 };
 
-/** The child answers a shutdown and exits at once, and Node may report the
- * exit before it reads the answer: `close` then rejects with this message,
- * though the child shut down. */
-const EXITED_ON_SHUTDOWN = /^Native MPF owner exited: code=0,/;
-
-/** Closes the builder; a child that exits cleanly on the shutdown it was
- * sent has closed. */
 export const closeBuilder = (builder: TestBuilder): Promise<void> =>
-  builder.rpc.close().catch((error: unknown) => {
-    if (!(error instanceof Error && EXITED_ON_SHUTDOWN.test(error.message))) {
-      throw error;
-    }
-  });
+  builder.rpc.close();
 
 /** What a member keeps across a restart: its key, signer, database, blob
  * root and builder. */
@@ -317,7 +307,11 @@ export const startMember = async (
   > = {},
 ): Promise<RunningMember> => {
   const blobs = options.blobs ?? new CountingBlobStore(seat.root);
-  const held = new CountingHeldBlocks(testPool(seat.url), blobs);
+  const held = new CountingHeldBlocks(
+    testPool(seat.url),
+    blobs,
+    testStoreFor(seat.url).instanceLock,
+  );
   const clock = handClock();
   const failures: Error[] = [];
   const member = new CountingMember({
@@ -439,7 +433,7 @@ export const blockOf = (
 /** A block over `payload`'s members at `blockSlot`, cut every
  * `entriesPerBlob` entries. */
 export const blockOverPayloadAt = async (
-  payload: SDKDa.DaPayload,
+  payload: FixturePayload,
   entriesPerBlob: number,
   blockSlot: bigint,
 ): Promise<TestBlock> => {

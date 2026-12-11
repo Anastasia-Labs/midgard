@@ -10,7 +10,7 @@ const idle: AvailabilityResponderReport = { challenges: 0, status: "idle" };
 const follower = (initial: readonly CommitteeL1Readiness[]) => {
   let reasons = initial;
   return {
-    source: { readiness: () => reasons },
+    source: { readiness: () => reasons, seedWallets: async () => undefined },
     set: (next: readonly CommitteeL1Readiness[]) => {
       reasons = next;
     },
@@ -39,6 +39,29 @@ describe("the availability responder built on the follower's first ready drain",
       );
     }
     expect(build).not.toHaveBeenCalled();
+  });
+
+  it("settles an owed wallet seed before the first drain and after a rollback", async () => {
+    let owed = true;
+    const inner = built();
+    const source = {
+      readiness: () =>
+        owed
+          ? [{ reason: "wallet_seed_pending", detail: "wallet needs seeding" }]
+          : [],
+      seedWallets: async () => {
+        owed = false;
+      },
+    };
+    const deferred = deferredAvailabilityResponder(
+      source,
+      async () => inner.built,
+    );
+    await expect(deferred.responder.drain()).resolves.toEqual(idle);
+    owed = true;
+    await deferred.responder.drain();
+    expect(owed).toBe(false);
+    expect(inner.drain).toHaveBeenCalledTimes(2);
   });
 
   it("builds once the follower is ready, then drains the built responder on every later drain without building again", async () => {
@@ -92,15 +115,21 @@ describe("the availability responder built on the follower's first ready drain",
     expect(first.close).toHaveBeenCalledTimes(1);
 
     const late = built();
+    let start: () => void;
+    const started = new Promise<void>((resolve) => {
+      start = resolve;
+    });
     let finish: (value: typeof late.built) => void = () => undefined;
     const pending = deferredAvailabilityResponder(
       l1.source,
       () =>
         new Promise((resolve) => {
           finish = resolve;
+          start();
         }),
     );
     const drained = pending.responder.drain();
+    await started;
     pending.close();
     finish(late.built);
     await expect(drained).resolves.toEqual(idle);

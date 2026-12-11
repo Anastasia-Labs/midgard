@@ -1,12 +1,6 @@
-/**
- * Binding retained copies of foreign blocks against their queue node's
- * `da_commitment`. Any copy imported without commitment verification is held
- * apart (`UnboundCopies`) and never retained or served until verified against
- * the node's commitment; a matching copy is retained, while a mismatch is
- * dropped and a commitment-verified copy fetched in its place. The block's
- * verdict and landed row are not touched: the commitment covers the bytes,
- * not the replay.
- */
+/** Refill missing or corrupt local bytes of processed queue nodes,
+ * including own blocks lost across restart. Every replacement must
+ * match the on-chain commitment before it can be served. */
 import type { OutRef } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";
@@ -14,10 +8,14 @@ import { Effect, Option } from "effect";
 import {
   type ForeignDaBinding,
   type ForeignDaCommitmentAuthority,
-  foreignRetainedDaInsert,
   verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
-import { DaPayloadsDB } from "../database/index.js";
+import {
+  fetchedBlock,
+  readManifestBytes,
+  storeFetchedBlock,
+} from "../da/retained-block.js";
+import { BlockManifestsDB, BlockRetentionDB } from "../database/index.js";
 import type {
   LandedStateQueue,
   LandedStateQueueOutline,
@@ -30,44 +28,18 @@ export type ReadNodeDatum = (
   outRef: OutRef,
 ) => Effect.Effect<SDK.StateQueueNode | null, unknown>;
 
-/** Copies imported unbound, by header hash, until their node binds them. */
-export type UnboundCopies = Map<string, DaPayloadsDB.InsertInput>;
-const UNBOUND_LIMIT = 1_024;
-
-/** Holds `row` apart; the oldest copy is forgotten past the limit. */
-export const keepUnbound = (
-  copies: UnboundCopies,
-  headerHash: string,
-  row: DaPayloadsDB.InsertInput,
-) => {
-  copies.delete(headerHash);
-  copies.set(headerHash, row);
-  for (const oldest of copies.keys()) {
-    if (copies.size <= UNBOUND_LIMIT) break;
-    copies.delete(oldest);
-  }
-};
-
 /**
- * The pass over the landed queue's nodes. Each foreign node is checked once
+ * The pass over the landed queue's nodes. Each node is checked once
  * per availability status per process; a pass that cannot finish a node
  * (no bound body is served yet) logs and leaves it for the next one. It
  * never fails.
  */
 export const bindRetainedForeignPayloads = (deps: {
   readonly fetchDa: FetchDa;
-  readonly unbound: UnboundCopies;
   readonly authority: ForeignDaBinding["authority"];
   readonly readNodeDatum?: ReadNodeDatum;
 }) => {
   const checked = new Set<string>();
-  const remember = (key: string) => {
-    checked.add(key);
-    for (const oldest of checked) {
-      if (checked.size <= UNBOUND_LIMIT) break;
-      checked.delete(oldest);
-    }
-  };
   const bindOne = (
     headerHash: string,
     node: SDK.StateQueueNode,
@@ -85,25 +57,14 @@ export const bindRetainedForeignPayloads = (deps: {
           payload,
         });
       const key = Buffer.from(headerHash, "hex");
-      const stored = yield* DaPayloadsDB.retrieveByHeaderHash(key);
-      if (
-        Option.isSome(stored) &&
-        binds(stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR])
-      ) {
-        deps.unbound.delete(headerHash);
-        return true;
-      }
-      if (Option.isSome(stored)) {
+      const manifest = yield* BlockManifestsDB.get(key);
+      if (manifest !== undefined) {
+        const stored = yield* readManifestBytes(manifest);
+        if (Option.isSome(stored) && binds(stored.value)) return true;
         yield* Effect.logWarning(
-          `dropping the retained DA payload of ${headerHash}: it differs from the attested payload commitment`,
+          `dropping corrupt DA bytes of ${headerHash} before refetch`,
         );
-        yield* withFollowerWrite(DaPayloadsDB.removeByHeaderHash(key));
-      }
-      const held = deps.unbound.get(headerHash);
-      deps.unbound.delete(headerHash);
-      if (held !== undefined && binds(held.payload_cbor)) {
-        yield* withFollowerWrite(DaPayloadsDB.upsertAvailable(held));
-        return true;
+        yield* withFollowerWrite(BlockRetentionDB.removeByHeaderHash(key));
       }
       const fetched = yield* Effect.either(
         deps.fetchDa(headerHash, node.header, {
@@ -119,8 +80,8 @@ export const bindRetainedForeignPayloads = (deps: {
         return false;
       }
       yield* withFollowerWrite(
-        DaPayloadsDB.upsertAvailable(
-          foreignRetainedDaInsert(
+        storeFetchedBlock(
+          fetchedBlock(
             headerHash,
             node.header,
             node.block_time,
@@ -132,15 +93,21 @@ export const bindRetainedForeignPayloads = (deps: {
     });
   return (queue: LandedStateQueue | LandedStateQueueOutline) =>
     Effect.gen(function* () {
-      const foreign = new Set(
+      const processed = new Set(
         (yield* retrieveHeads)
-          .filter((row) => row.kind === "foreign" && row.state === "processed")
+          .filter((row) => row.state === "processed")
           .map((row) => row.headerHash),
       );
+      const live = new Set(
+        queue.nodes.map(
+          ({ headerHash, daStatus }) => `${headerHash}/${daStatus ?? ""}`,
+        ),
+      );
+      for (const key of checked) if (!live.has(key)) checked.delete(key);
       for (const entry of queue.nodes) {
         const { headerHash, daStatus } = entry;
         const key = `${headerHash}/${daStatus ?? ""}`;
-        if (checked.has(key) || !foreign.has(headerHash)) continue;
+        if (checked.has(key) || !processed.has(headerHash)) continue;
         const node =
           "element" in entry
             ? yield* Effect.either(
@@ -176,7 +143,7 @@ export const bindRetainedForeignPayloads = (deps: {
             ),
           ),
         );
-        if (done) remember(key);
+        if (done) checked.add(key);
       }
     }).pipe(
       Effect.catchAllCause((cause) =>

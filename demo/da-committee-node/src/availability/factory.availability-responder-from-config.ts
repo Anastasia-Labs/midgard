@@ -7,57 +7,47 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { AvailabilityResponseLoopEnforcement } from "../availability-response-loop.js";
 import { type CommitteeL1ClientConfig } from "../config.committee-config.js";
 import { correctionLockValidatorFromDeploymentInfo } from "../l1/deployment.deployment-contract.js";
 import { daAttestationValidatorsFromDeployment } from "../l1/deployment.parse-midgard-node-deployment-info.js";
 import { committeeAvailabilityReads } from "../l1/follower/availability-reads.js";
-import { ownWalletAddress } from "../l1/follower/committee-follower-config.js";
+import { readChallengeQueueOutputs } from "../l1/follower/challenge-queue-outputs.js";
 import { committeeL1Clock, committeeL1NowMs } from "../l1/follower/l1-clock.js";
 import type { CommitteeL1Follower } from "../l1/follower/l1-follower.js";
-import { selectL1KeySourceWallet } from "../l1/submitter.prune-in-flight-spends.js";
-import type { CommitteeStore } from "../store.committee-store.js";
-import { createCommitteePromiseAdmissionSource } from "./create-promise-admission-source.js";
+import { selectL1KeySourceWallet } from "../l1/responder-wallet.js";
 import {
   availabilityParametersFromConfig,
   availabilityResponderCollateral,
   availabilityResponderOperations,
 } from "./factory.availability-responder-operations.js";
-import { configuredCommitteePromiseRuntime } from "./factory.configured-promise-runtime.js";
 import { discoverAvailabilityResponderChallenges } from "./factory.discover-availability-responder-challenges.js";
+import {
+  heldAvailabilityPayload,
+  type HeldBlockReads,
+} from "./held-payload.js";
 import { runPlainAvailabilityResponderOperation } from "./plain-response-run.js";
-import type { CommitteePromiseAdmissionSource } from "./promise-admission.js";
-import { assertCommitteePromiseEnrollment } from "./promise-profile-selection.js";
 import { availabilityResponderReferenceScripts } from "./reference-scripts.js";
 import { AvailabilityResponder } from "./responder.js";
-import { assertAvailabilityResponderSourceHealthy } from "./source-authority.js";
 
 /**
- * The availability responder and promise admission source on the committee's
+ * The availability responder on the committee's
  * L1 follower: every L1 read is the follower's facts or the node's ledger
  * state, and every submit goes to the node's LocalTxSubmission through the
  * follower's provider. Build it once the follower is ready: its first reads
  * (reference scripts, the hub oracle, collateral) need the follower's facts.
+ * The responder answers a challenge from the member's held blocks (`blocks`).
  */
 export const availabilityResponderFromConfig = async (
   config: CommitteeL1ClientConfig,
-  store: CommitteeStore,
   follower: Pick<
     CommitteeL1Follower,
     "source" | "store" | "provider" | "lucid" | "retention"
   >,
+  blocks: HeldBlockReads,
 ): Promise<{
   readonly responder: AvailabilityResponder;
-  readonly promiseAdmissionSource: CommitteePromiseAdmissionSource;
   readonly close: () => void;
-  readonly promiseLoopEnforcement?: AvailabilityResponseLoopEnforcement;
-  readonly bindRetirementOperationalPins?: (
-    read: () => readonly string[],
-  ) => void;
-  readonly compactRetainedPromises?: () => Promise<readonly string[]>;
-  readonly retirementHolds?: () => readonly string[];
 }> => {
-  await assertCommitteePromiseEnrollment(config, store);
   if (
     !config.availabilityJournalPath ||
     !config.availabilitySubmitterKeySource
@@ -66,13 +56,13 @@ export const availabilityResponderFromConfig = async (
       "Live availability responder requires DA_AVAILABILITY_JOURNAL_PATH and a dedicated DA_AVAILABILITY_SUBMITTER_KEY_SOURCE",
     );
   }
-  const { provider } = follower;
-  if (follower.store === null || provider === null)
+  const { provider, store: facts } = follower;
+  if (facts === null || provider === null)
     throw new Error(
       "Live availability responder requires the committee's L1 follower",
     );
   const reads = committeeAvailabilityReads({
-    store: follower.store,
+    store: facts,
     readiness: () => follower.source.readiness(),
     ...(follower.retention === null ? {} : { retention: follower.retention }),
   });
@@ -85,7 +75,6 @@ export const availabilityResponderFromConfig = async (
   // The only "now" any responder validity or deadline decision is taken at.
   const l1Clock = committeeL1Clock({ slotConfig });
   const actor = await selectAvailabilityResponderWallet(lucid, {
-    ...config,
     availabilitySubmitterKeySource: config.availabilitySubmitterKeySource,
   });
   const contracts = daAttestationValidatorsFromDeployment(
@@ -118,8 +107,6 @@ export const availabilityResponderFromConfig = async (
     hubOracleRefInput: hubOracle.utxo,
   };
   const reportedSkips = new Set<string>();
-  const assertSourceHealthy = (): Promise<void> =>
-    assertAvailabilityResponderSourceHealthy(store, config);
   // Only collateral comes from this wallet: publication and settlement fees are
   // protected shares of the challenger's on-chain bond.
   await availabilityResponderCollateral(
@@ -133,32 +120,10 @@ export const availabilityResponderFromConfig = async (
   const journal = openAvailabilityOperationJournal(
     config.availabilityJournalPath,
   );
-  if (config.availabilityPromiseAdoption) {
-    try {
-      return await configuredCommitteePromiseRuntime({
-        config,
-        store,
-        lucid,
-        reads,
-        ledger: {
-          protocolParameters: () => provider.getProtocolParameters(),
-          slotConfig: () => provider.slotConfig(),
-        },
-        deployment,
-        actorId: actor,
-        journal,
-        l1Clock,
-      });
-    } catch (error) {
-      journal.close();
-      throw error;
-    }
-  }
   const { readBoundary, assertActuationCurrent, context, reconcile } =
     availabilityResponderOperations({
       lucid,
       reads,
-      assertSourceHealthy,
       context: {
         hubOraclePolicyId: config.hubOraclePolicyId,
         actor,
@@ -176,23 +141,13 @@ export const availabilityResponderFromConfig = async (
     });
   return {
     close: () => journal.close(),
-    // Finite preparation/signing/persistence/submission bounds are not yet
-    // established. No policy is inferred from a lease or a read timeout.
-    promiseAdmissionSource: createCommitteePromiseAdmissionSource({
-      config,
-      deployment,
-      actorId: actor,
-      store,
-      journal,
-      lucid,
-      reads,
-      readBoundary,
-      assertActuationCurrent,
-    }),
     responder: new AvailabilityResponder({
-      deploymentFingerprint: config.deploymentFingerprint,
-      deploymentIdentity: deployment.hubOraclePolicyId,
-      store,
+      payload: (commitment) =>
+        heldAvailabilityPayload({
+          ...blocks,
+          deploymentIdentity: deployment.hubOraclePolicyId,
+          commitment,
+        }),
       now: () => committeeL1NowMs(l1Clock),
       reconcile,
       discover: async () => {
@@ -201,6 +156,8 @@ export const availabilityResponderFromConfig = async (
         const snapshots = await discoverAvailabilityResponderChallenges(
           lucid,
           deployment,
+          (headerHash) =>
+            readChallengeQueueOutputs(facts, provider, headerHash),
           (skipped) => {
             // A stranded record stays on L1 for good; report it once.
             const key = `${skipped.outRef}:${skipped.reason}`;
@@ -243,9 +200,7 @@ export const availabilityResponderFromConfig = async (
 
 /**
  * The availability responder's startup wallet step: selects its wallet on
- * `lucid` and returns the payment key hash it acts as. Refuses a script
- * credential, and a wallet that shares the attestation submitter's payment
- * credential.
+ * `lucid` and returns the payment key hash it acts as. Refuses a script credential.
  *
  * The selection holds no UTxO pin. Collateral is read afresh for every build
  * (`availabilityResponderCollateral`), and Lucid finds the keys to sign with
@@ -255,7 +210,7 @@ export const availabilityResponderFromConfig = async (
  */
 export const selectAvailabilityResponderWallet = async (
   lucid: Pick<LucidEvolution, "selectWallet" | "wallet">,
-  config: Pick<CommitteeL1ClientConfig, "l1SubmitterKeySource" | "network"> & {
+  config: {
     readonly availabilitySubmitterKeySource: string;
   },
 ): Promise<string> => {
@@ -263,14 +218,5 @@ export const selectAvailabilityResponderWallet = async (
   const actor = paymentCredentialOf(await lucid.wallet().address());
   if (actor.type !== "Key")
     throw new Error("Availability responder requires a payment-key wallet");
-  if (config.l1SubmitterKeySource !== undefined) {
-    const attestation = paymentCredentialOf(
-      await ownWalletAddress(config.l1SubmitterKeySource, config.network),
-    );
-    if (attestation.hash === actor.hash)
-      throw new Error(
-        "Availability responder and attestation submitter must use different payment credentials",
-      );
-  }
   return actor.hash;
 };

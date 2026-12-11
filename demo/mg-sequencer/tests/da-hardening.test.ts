@@ -1,22 +1,13 @@
 import { runDaZstdStartupSelfTest } from "@al-ft/midgard-core/da-compression";
-import { ConfigProvider, Effect } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { daHardeningConfig } from "../src/da/hardening-config.js";
+import { daBlobStoreRoot } from "../src/da/hardening-config.js";
 import {
   assertDaDeploymentIdentityCompatible,
   assertDaThresholdCompatible,
   runDaIdentityGatedStartupSequence,
 } from "../src/da/startup.js";
-
-const parseDaHardening = (settings: Readonly<Record<string, string>>) =>
-  Effect.runSync(
-    daHardeningConfig.pipe(
-      Effect.withConfigProvider(
-        ConfigProvider.fromMap(new Map(Object.entries(settings))),
-      ),
-    ),
-  );
 
 describe("DA hardening startup and configuration", () => {
   it("runs the required native zstd startup round-trip", async () => {
@@ -78,39 +69,19 @@ describe("DA hardening startup and configuration", () => {
           ).pipe(Effect.asVoid),
           followL1: Effect.sync(() => calls.push("follow")).pipe(Effect.asVoid),
           providerAssertions: () =>
-            Effect.sync(() =>
-              calls.push("threshold-and-capability-probes"),
-            ).pipe(Effect.asVoid),
+            Effect.sync(() => calls.push("threshold")).pipe(Effect.asVoid),
         }),
       ),
     ).rejects.toThrow(/identities do not match/);
     expect(calls).toEqual([]);
   });
 
-  it("parses strict envelope controls from one canonical source", () => {
-    const settings = {
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
-      MIDGARD_DA_ZSTD_LEVEL: "7",
-    };
-    expect(parseDaHardening(settings)).toEqual({
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
-      MIDGARD_DA_ZSTD_LEVEL: 7,
-    });
-    // A blank setting takes its default, as an unset one does.
-    expect(
-      parseDaHardening({
-        MIDGARD_DA_PAYLOAD_ENVELOPE: " ",
-        MIDGARD_DA_ZSTD_LEVEL: "",
-      }),
-    ).toEqual({
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "zstd",
-      MIDGARD_DA_ZSTD_LEVEL: 3,
-    });
-    expect(() =>
-      parseDaHardening({ MIDGARD_DA_PAYLOAD_ENVELOPE: "gzip" }),
-    ).toThrow(/identity or zstd/);
-    expect(() => parseDaHardening({ MIDGARD_DA_ZSTD_LEVEL: "20" })).toThrow(
-      /\[1, 19\]/,
+  it("requires a configured durable blob directory", () => {
+    expect(() => daBlobStoreRoot({ DA_BLOB_STORE_PATH: "  " })).toThrow(
+      /DA_BLOB_STORE_PATH/,
+    );
+    expect(daBlobStoreRoot({ DA_BLOB_STORE_PATH: " /var/da " })).toBe(
+      "/var/da",
     );
   });
 });

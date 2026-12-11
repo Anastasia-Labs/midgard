@@ -4,18 +4,19 @@ import { SqlClient } from "@effect/sql";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { Effect, Option, pipe, Ref, Runtime } from "effect";
+import { Effect, pipe, Ref, Runtime } from "effect";
 
+import { makeDaThreadHost } from "../da/da-thread.host.js";
 import type { DaLedgerSnapshotLookup } from "../da/libp2p-producer.parse-committee-peers.js";
 import { closeDaLibp2pPublicationTransport } from "../da/libp2p-producer.publication-transport.js";
 import { daLocalSigners } from "../da/local-signers.js";
+import { openBlockFiles } from "../da/retained-block.js";
 import {
   assertDaHardeningProviderStartup,
-  daProviderAssertionsWaitReason,
   prepareDaHardeningStartup,
   runDaIdentityGatedStartupSequence,
 } from "../da/startup.js";
-import { DaPayloadsDB } from "../database/index.js";
+import { BlockManifestsDB } from "../database/index.js";
 import type { NodeDeploymentMismatch } from "../database/node-deployment.js";
 import { DatabaseError } from "../database/utils/common.js";
 import {
@@ -44,12 +45,18 @@ import {
 import { startL1Follower } from "../services/l1-follower.js";
 import { nodeDatabaseConnectionString } from "../services/l1-provider.js";
 import { Lucid } from "../services/lucid.js";
-import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import {
+  ContractDeploymentIdentity,
+  MidgardContracts,
+} from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { requirePinnedNativeOwnerBinary } from "../services/native-mpf-startup.js";
 import { acquireNodeInstanceLock } from "../services/node-instance-lock.js";
 import { PendingPool, PendingPoolLive } from "../services/pending-pool.js";
 import { settlementWalletAddress } from "../services/settlement.js";
-import type { StartupStepFailedError } from "../services/startup-waiting.js";
+import {
+  DA_PROVIDER_ASSERTIONS_UNAVAILABLE,
+  type StartupStepFailedError,
+} from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
 import { WriteBehind } from "../services/write-behind.service.js";
 import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
@@ -180,11 +187,23 @@ export const runNode = (
         .setStage("protocol_initialization")
         .pipe(Effect.zipRight(ensureProtocolInitializedOnStartup)),
       followL1: Effect.gen(function* () {
+        // A follower replay may need to fetch a foreign block during
+        // startup. Only this thread dials the committee as the producer.
+        const identity = yield* ContractDeploymentIdentity;
+        const da =
+          identity.manifest?.da.scheme === "committee-v1"
+            ? makeDaThreadHost()
+            : undefined;
+        yield* Ref.set(globals.DA_THREAD, da);
         // The native MPF owner the driver's first recompute starts closes
         // with this scope.
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* Effect.promise(() => globals.COMMIT_WORKER.close());
+            if (da !== undefined) {
+              yield* Effect.promise(() => da.stop());
+              yield* Ref.set(globals.DA_THREAD, undefined);
+            }
             const owned = yield* Ref.get(globals.NATIVE_MPF_OWNER);
             if (owned !== undefined) {
               yield* Effect.promise(() => owned.close());
@@ -218,8 +237,7 @@ export const runNode = (
       }),
       // At the follower's tip, its reader holds the DA params UTxO. These
       // assertions pass before any DA publication, block production or
-      // other duty starts: a threshold mismatch fails startup at once, a
-      // pending capability quorum waits under its named reason.
+      // other duty starts. A threshold mismatch fails startup at once.
       providerAssertions: (preflight) =>
         startup.setStage("provider_assertions").pipe(
           Effect.zipRight(
@@ -231,7 +249,7 @@ export const runNode = (
                   nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,
                 retryDelayMs:
                   nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_RETRY_DELAY_MS,
-                reason: daProviderAssertionsWaitReason,
+                reason: () => DA_PROVIDER_ASSERTIONS_UNAVAILABLE,
               },
             ).pipe(
               Effect.tapError(
@@ -250,27 +268,28 @@ export const runNode = (
       startup.setStage("follower_view_apply", reasons),
     );
 
+    const da = yield* Ref.get(globals.DA_THREAD);
+    if (da !== undefined) {
+      yield* Effect.tryPromise({
+        try: da.start,
+        catch: (cause) =>
+          new DatabaseInitializationError({
+            message: "Committee DA thread failed to start",
+            cause,
+          }),
+      });
+    }
+
     // Registered last, so it runs first when the node stops: the follower,
     // the MPF owner and the database are still up while the pool drains.
     yield* Effect.addFinalizer(() => drainPendingPoolOnStop);
 
     const sql = yield* SqlClient.SqlClient;
-    const retrieveRetainedDaPayload = (headerHash: Buffer) =>
+    const files = yield* openBlockFiles;
+    const retrieveManifest = (headerHash: Buffer) =>
       Effect.runPromise(
-        DaPayloadsDB.retrieveByHeaderHash(headerHash).pipe(
+        BlockManifestsDB.get(headerHash).pipe(
           Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.map((payload) =>
-            Option.isSome(payload) ? payload.value : undefined,
-          ),
-        ),
-      );
-    const retrieveRetainedDaPayloadSha256 = (headerHash: Buffer) =>
-      Effect.runPromise(
-        DaPayloadsDB.retrievePayloadSha256ByHeaderHash(headerHash).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.map((sha256) =>
-            Option.isSome(sha256) ? sha256.value : undefined,
-          ),
         ),
       );
     // `ledger-snapshot` pages from the native MPF owner's ledger store; none
@@ -340,9 +359,8 @@ export const runNode = (
                 retainedPayloadServer: retainedPayloadServerThread(
                   {
                     deploymentFingerprint: contracts.hubOracle.policyId,
-                    retrieveByHeaderHash: retrieveRetainedDaPayload,
-                    retrievePayloadSha256ByHeaderHash:
-                      retrieveRetainedDaPayloadSha256,
+                    retrieveByHeaderHash: retrieveManifest,
+                    readBlob: (id) => files.read(id),
                     ledgerEntries: ledgerSnapshotEntries,
                     extraRequestHandlers: l2PeerHandlers,
                     extraAllowedTopics: [

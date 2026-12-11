@@ -27,11 +27,6 @@ export const AVAILABILITY_RESPONDER_RETRY_POLICY = {
   backoffCeilingMs: 10_000,
 } as const;
 
-export type AvailabilityResponseLoopEnforcement = Readonly<{
-  installed: () => void;
-  scheduled: (expectedMonotonicMs: number) => void;
-}>;
-
 export type AvailabilityResponseLoopDeps = {
   /** One responder drain: every challenge ready to act on, nearest first. */
   readonly drain: () => Promise<AvailabilityResponderReport>;
@@ -39,7 +34,6 @@ export type AvailabilityResponseLoopDeps = {
   readonly pollIntervalMs: number;
   readonly timers?: AvailabilityResponseLoopTimers;
   readonly retryPolicy?: typeof AVAILABILITY_RESPONDER_RETRY_POLICY;
-  readonly enforcement?: AvailabilityResponseLoopEnforcement;
 };
 
 export type AvailabilityResponseLoop = {
@@ -208,11 +202,7 @@ export const createAvailabilityResponseLoop = (
   return {
     start: () => {
       if (interval !== undefined) return;
-      deps.enforcement?.installed();
-      let scheduled = performance.now() + deps.pollIntervalMs;
       interval = timers.setInterval(() => {
-        deps.enforcement?.scheduled(scheduled);
-        scheduled += deps.pollIntervalMs;
         void run();
       }, deps.pollIntervalMs);
       void run();

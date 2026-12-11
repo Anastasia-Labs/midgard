@@ -20,6 +20,7 @@ import {
   type EventKey,
   EventKeySchema,
   GENESIS_HEADER_HASH,
+  type RejectionReason,
 } from "@al-ft/midgard-sdk/core";
 import { replayValidationMachineEvent } from "@al-ft/midgard-validation/tests/validation-machine-event-replay.trace";
 import { Constr, Data } from "@lucid-evolution/lucid";
@@ -32,12 +33,14 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import {
   buildRetainedValidationBlockFixture,
-  placeholderValidationTraceEntries,
   type RetainedPlutusFixtureOptions,
 } from "./retained-reason-classifier.build-retained-validation-block-fixture.js";
 
+type Claim =
+  | { readonly verdict: "accepted" }
+  | { readonly verdict: "rejected"; readonly reason: RejectionReason };
 const buildRetainedPlutusFixture = async (
-  claim: Parameters<typeof placeholderValidationTraceEntries>[0]["claim"],
+  claim: Claim,
   flatProgramHex: string,
   options: RetainedPlutusFixtureOptions = {},
 ) => {
@@ -165,12 +168,6 @@ const buildRetainedPlutusFixture = async (
     prevHeaderHash: predecessor.headerHash,
     blockEndTimeMs,
     blockSlot,
-    ...placeholderValidationTraceEntries({
-      eventKey,
-      canonicalTransactionCbor,
-      sourceKind,
-      claim,
-    }),
     postLedgerEntries:
       (sourceKind === "forced" && claim.verdict === "rejected") ||
       replay.trace.verdict === "rejected"
@@ -189,6 +186,6 @@ const buildRetainedPlutusFixture = async (
  * Unit, so the bare identity `(lam ctx ctx)` is not accepted.
  */
 export const buildRetainedPlutusIdentityFixture = (
-  claim: Parameters<typeof placeholderValidationTraceEntries>[0]["claim"],
+  claim: Claim,
   options: RetainedPlutusFixtureOptions = {},
 ) => buildRetainedPlutusFixture(claim, "0101002324980041", options);

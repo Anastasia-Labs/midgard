@@ -1,4 +1,4 @@
-import { decodeDaMetadataByHeaderResponseCbor } from "@al-ft/midgard-core/da-transport";
+import { decodeDaManifestByHeaderResponse } from "@al-ft/midgard-core/da-messages";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 
 import { assertProducerIdentityInManifest } from "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
@@ -83,7 +83,7 @@ export const preflightPeerFailures = (
           kind: "protocol_mismatch",
           peerId: result.peerId,
           signerIndex: result.signerIndex,
-          error: result.error ?? "metadata probe protocol mismatch",
+          error: result.error ?? "manifest probe protocol mismatch",
         },
       ];
     }
@@ -94,7 +94,7 @@ export const preflightPeerFailures = (
           kind: "peer_unreachable",
           peerId: result.peerId,
           signerIndex: result.signerIndex,
-          error: result.error ?? "metadata probe transport error",
+          error: result.error ?? "manifest probe transport error",
         },
       ];
     }
@@ -121,26 +121,25 @@ export const preflightCommitteePeer = async ({
       request,
       timeoutMs,
     );
-    const response = decodeDaMetadataByHeaderResponseCbor(responseBytes);
-    if (response.status === "not_found" || response.status === "found") {
+    try {
+      const response = decodeDaManifestByHeaderResponse(responseBytes);
       return {
         peerId: peer.peerId,
         signerIndex: peer.signerIndex,
         address: peer.multiaddrs,
         protocolId,
         status: response.status === "not_found" ? "not_found" : "reachable",
-        metadataStatus: response.status,
+      };
+    } catch (error) {
+      return {
+        peerId: peer.peerId,
+        signerIndex: peer.signerIndex,
+        address: peer.multiaddrs,
+        protocolId,
+        status: "protocol_error",
+        error: formatUnknownError(error),
       };
     }
-    return {
-      peerId: peer.peerId,
-      signerIndex: peer.signerIndex,
-      address: peer.multiaddrs,
-      protocolId,
-      status: "protocol_error",
-      metadataStatus: response.status,
-      error: `metadata probe returned ${response.status}`,
-    };
   } catch (error) {
     return {
       peerId: peer.peerId,

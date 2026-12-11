@@ -114,7 +114,7 @@ export const DEPLOYMENT_PROFILES = {
       da_bond_withdraw_delay_ms: 778080000,
     },
     da_transport: {
-      retention_days: 120,
+      retention_days: 15,
     },
     da_bond: {
       da_bond_lovelace: 100000000000,
@@ -196,7 +196,7 @@ export const DEPLOYMENT_PROFILES = {
       da_bond_withdraw_delay_ms: 778080000,
     },
     da_transport: {
-      retention_days: 120,
+      retention_days: 15,
     },
     da_bond: {
       da_bond_lovelace: 500000000,
@@ -623,9 +623,9 @@ export const DEPLOYMENT_PROFILES = {
 export const DEPLOYMENT_PROFILE_DIGESTS = {
   mainnet: "ba97d48d415a2c092003a9a8954458197c0568a52be1bb7ef69ecc23a6287c90",
   "preprod-public":
-    "d25a6c98a2ed25697f9582b3a07f1b96764b8d04b415f8977b88ce6b4eff5717",
+    "f73e9e147786742de464b303315d60344de5bd1c977f23cb567a29ef8b11e1d5",
   "preprod-rehearsal":
-    "c1b98951782f36a8e88d18ecba15ca046b34bddf726066eb023abd4898bd21e6",
+    "214b94f9e99151a57703442444b370f7404900e711f9ebce38cbcb8976ee34e7",
   "preprod-testing":
     "77424a4246d0ebe1ef7d33268a5bcabd01095a3ae595a9e5ded41293961a1616",
   "local-devnet-testing":

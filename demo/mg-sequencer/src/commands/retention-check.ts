@@ -223,7 +223,7 @@ export const retentionCheckProgram = (alertThresholdMs?: number) =>
       SELECT payload.header_hash, payload.block_time,
         ${newestTerminalOutcome(sql, "payload.header_hash")} AS terminal_outcome,
         ${liveQueueNodeHeader(sql, "payload.header_hash")} AS live_in_queue
-      FROM da_payloads payload`;
+      FROM node_block_manifests payload`;
     const confirmedHeadHash = view.confirmedHeadHash.toString("hex");
     return evaluateRetentionCheck({
       nowMillis: Date.now(),

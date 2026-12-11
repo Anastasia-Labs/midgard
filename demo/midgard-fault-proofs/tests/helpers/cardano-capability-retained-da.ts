@@ -10,14 +10,16 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { fixtureValidationTrace } from "../../../da-committee-node/tests/helpers.validation-trace.js";
 import { keyValuePhasRootWithCount } from "../../src/transition-trace/phas.js";
 import { countedEntriesRoot } from "./canonical-block-evidence-fixture.js";
 
@@ -47,7 +49,7 @@ const sorted = (
   );
 
 export type StrictRetainedDaPairFixture = {
-  readonly payload: SDKDa.DaPayload;
+  readonly block: DaBlock;
   readonly payloadEnvelopeCbor: Buffer;
   readonly header: SDK.Header;
   readonly headerHash: string;
@@ -94,7 +96,6 @@ export const buildStrictRetainedDaPairFixture = async ({
     transactionId: transactionIdHex,
     outputIndex: 0n,
   };
-  const forcedOrderIdHex = Data.to(forcedOrder, SDK.OutputReference);
   const forced = materializeMidgardForcedTxFromCanonical(transaction);
   const forcedProofSource = deriveMidgardForcedTxProofSource(forced);
   const forcedSource: SDK.ForcedInclusionTxV1 = {
@@ -200,13 +201,6 @@ export const buildStrictRetainedDaPairFixture = async ({
       valueSchema: SDK.EventToStepValueSchema,
     }),
   ];
-  const validationTraceMembers = [
-    ...(withForcedTwin
-      ? [fixtureValidationTrace(forcedEventKey, transactionIdHex)]
-      : []),
-    fixtureValidationTrace(normalEventKey, transactionIdHex),
-  ];
-  const validationTraces = validationTraceMembers.map(({ entry }) => entry);
   const roots = {
     withdrawals: await countedEntriesRoot(SDK.ROOT_DOMAINS.withdrawals, []),
     forcedTransactions: await countedEntriesRoot(
@@ -227,14 +221,13 @@ export const buildStrictRetainedDaPairFixture = async ({
       eventToStep,
     ),
   };
-  const counts: SDKDa.DaPayloadCounts = {
+  const counts = {
     withdrawalCount: 0n,
     forcedTransactionCount: withForcedTwin ? 1n : 0n,
     l2TransactionCount: 1n,
     depositCount: 0n,
     totalEventCount: withForcedTwin ? 2n : 1n,
     transitionStepCount: withForcedTwin ? 2n : 1n,
-    validationTraceCount: withForcedTwin ? 2n : 1n,
   };
   const header: SDK.Header = {
     prevUtxosRoot: utxoRoot.root,
@@ -246,8 +239,6 @@ export const buildStrictRetainedDaPairFixture = async ({
     transitionTraceRoot: roots.transitionTrace,
     eventToStepRoot: roots.eventToStep,
     ...counts,
-    // The header pins the validation-trace pair to the empty tree; the body
-    // keeps the built members and their count.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
     startTime: 0n,
@@ -262,38 +253,20 @@ export const buildStrictRetainedDaPairFixture = async ({
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: sorted(forcedTransactions),
-      transactions: sorted(transactions),
-      transaction_preimages: [
-        [transactionIdHex, canonicalCbor.toString("hex")],
-      ],
-      forced_transaction_preimages: withForcedTwin
-        ? [
-            [
-              forcedOrderIdHex,
-              encodeMidgardForcedTxCanonical(forced).toString("hex"),
-            ],
-          ]
-        : [],
-      deposits: [],
-      transition_trace: sorted(transitionTrace),
-      event_to_step: sorted(eventToStep),
-      validation_traces: sorted(validationTraces),
-      validation_trace_witnesses: [],
-      counts,
-    },
+  const block: DaBlock = {
+    header,
+    forcedTransactions: forcedTransactions.map(([key, value]) => ({
+      key,
+      value,
+      tx: encodeMidgardForcedTxCanonical(forced).toString("hex"),
+    })),
+    transactions: [{ id: transactionIdHex, tx: canonicalCbor.toString("hex") }],
+    transitionTrace,
+    eventToStep,
   };
   return {
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    block,
+    payloadEnvelopeCbor: await daBlockEnvelope(block),
     header,
     headerHash,
     transactionIdHex,

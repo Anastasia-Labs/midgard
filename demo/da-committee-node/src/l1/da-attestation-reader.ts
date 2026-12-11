@@ -3,7 +3,6 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, getAddressDetails } from "@lucid-evolution/lucid";
 
 import type { CommitteeConfig } from "../config.committee-config.js";
-import type { ChainPoint } from "../domain.da-payload-record.js";
 
 export type OnChainDaParams = {
   readonly outRef: string;
@@ -13,7 +12,6 @@ export type OnChainDaParams = {
   readonly ownerCount: number;
   readonly updateThreshold: number;
   readonly rawDatum: SDK.DaParamsDatum;
-  readonly observedChainPoint?: ChainPoint;
 };
 
 export interface DaAttestationChainReader {
@@ -21,7 +19,6 @@ export interface DaAttestationChainReader {
 }
 
 /** Where the committee's follower recorded an output. */
-const FOLLOWER_SOURCE = "l1_follower";
 
 const safeNumber = (value: bigint, label: string): number => {
   if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -51,7 +48,7 @@ const inlineDatum = <T>(
  * so the facts hold every such output; nothing is read from Kupo or Ogmios.
  */
 export const followerDaAttestationReader = (
-  store: Pick<FactStore, "liveUtxos" | "blockAtOrBeforeSlot">,
+  store: Pick<FactStore, "liveUtxos">,
   config: Pick<
     CommitteeConfig,
     "daParamsGovernorPolicyId" | "daParamsGovernorAddress"
@@ -75,21 +72,6 @@ export const followerDaAttestationReader = (
     return read.utxos.filter(
       (row) => row.output.address.toString("hex") === at,
     );
-  };
-  const chainPoint = async (row: StoredOutput): Promise<ChainPoint> => {
-    const slot = row.created?.slot ?? row.seedSlot ?? undefined;
-    const block =
-      row.created === null
-        ? null
-        : await store.blockAtOrBeforeSlot(row.created.slot);
-    return {
-      ...(slot === undefined ? {} : { slot }),
-      ...(block === null || block.slot !== slot
-        ? {}
-        : { blockHash: block.hash.toString("hex"), blockHeight: block.height }),
-      providerSource: FOLLOWER_SOURCE,
-      observedAt: new Date().toISOString(),
-    };
   };
   return {
     fetchDaParams: async () => {
@@ -121,7 +103,6 @@ export const followerDaAttestationReader = (
           "DA update threshold",
         ),
         rawDatum: datum,
-        observedChainPoint: await chainPoint(row),
       };
     },
   };

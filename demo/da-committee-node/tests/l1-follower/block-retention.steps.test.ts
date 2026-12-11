@@ -162,7 +162,7 @@ describe("the floor", () => {
 
 describe("a step that stops", () => {
   /** The statements the hook makes in a step over the three blocks below. */
-  const STEP_STATEMENTS = 8;
+  const STEP_STATEMENTS = 9;
 
   type StopPoint = Readonly<
     { beforeStatement: number } | { afterHook: true } | { never: true }

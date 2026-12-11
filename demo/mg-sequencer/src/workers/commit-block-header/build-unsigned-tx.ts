@@ -311,7 +311,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
 
       const newHeaderHash = yield* hashBlockHeaderLocal(newHeader);
       yield* Effect.logInfo(`🔹 New header hash is: ${newHeaderHash}`);
-      const { daCommitProof, daPayloadCbor } = yield* prepareDaCommitProof({
+      const { daCommitProof } = yield* prepareDaCommitProof({
         headerHash: newHeaderHash,
         header: newHeader,
         blockEndTimeMs,
@@ -455,7 +455,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           "hex",
         ),
         daCommitProof,
-        ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
         blockEndTimeMs,
         blockTimeMs,
         txValidFromMs,

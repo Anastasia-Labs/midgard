@@ -5,38 +5,20 @@ import { loadRuntimeConfig } from "@al-ft/midgard-core/runtime-config";
 import { FOLLOWER_TRANSIENT_EXHAUSTED } from "@al-ft/midgard-l1-follower";
 
 import { createCommitteeApiServer } from "./api/server.js";
-import { createAvailabilityResponseLoop } from "./availability-response-loop.js";
 import { type LoadedCommitteeConfig } from "./config.committee-config.js";
 import { loadCommitteeConfig } from "./config.load-committee-config.js";
 import { committeeFailureExit } from "./config-refusal-exit.js";
 import { DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
 import {
-  committeeL1InterventionReason,
-  type CommitteeL1Readiness,
-} from "./l1/follower/l1-follower.js";
-import { untilCommitteeL1SourceReady } from "./l1/follower/source-wait.js";
-import { l1SubmitterWalletPreflightFromConfig } from "./l1/submitter.preflight-l1-submitter-wallet.js";
-import { createL1SubmitterPreflightMonitor } from "./l1-submitter-preflight-monitor.js";
-import {
   type CommitteeNodeLocalSetup,
   openCommitteeNodeRuntime,
 } from "./node-runtime.js";
-import { createRetentionRunner } from "./retention-runner.js";
-import {
-  loadDaSigner,
-  validateDaCommittee,
-  validateDaSignerMembership,
-} from "./signer.js";
+import { loadDaSigner, validateDaSignerMembership } from "./signer.js";
 import { listenStartingServer, retryStartup, startOrHold } from "./startup.js";
 import type { PostgresStoreInstanceLockEvents } from "./store/postgres.instance-lock.js";
-import {
-  createCommitteeTickRunner,
-  l1ViewStaleMs,
-  startCommitteeTickLoop,
-} from "./tick-runner.js";
 import { transientExhaustionExit } from "./transient-exhaustion.js";
 
-/** Why the store's instance lock refuses decision effects. */
+/** Why the store's instance lock refuses work. */
 type StoreLockRefusal =
   | "store_instance_lock_reacquiring"
   | "store_instance_lock_held_elsewhere"
@@ -51,17 +33,16 @@ const main = async (): Promise<void> => {
   // No port serves `/readyz` before the configuration loads: a failure exits
   // non-zero, a role L1 refusal 78 with its reason (config-refusal-exit.ts).
   const config = await loadCommitteeConfig();
-  const startedAtMs = Date.now();
-  const once = process.argv.includes("--once");
   const write = (line: string): void => {
     process.stderr.write(line);
   };
+  const exit = (code: number): void => process.exit(code);
   // eslint-disable-next-line prefer-const -- the shutdown, once it is built
   let shutdownOnExit: (() => Promise<void>) | undefined;
   const exhausted = transientExhaustionExit({
     write,
     shutdown: () => shutdownOnExit,
-    exit: (code) => process.exit(code),
+    exit,
   });
 
   // Why the store's instance lock refuses work, while it does: readiness
@@ -110,207 +91,76 @@ const main = async (): Promise<void> => {
   // Dependencies that are down or not up yet are waited for, within the
   // startup budget; past it the process exits non-zero and its supervisor
   // restarts it. A failure no wait is known to repair holds the process up,
-  // unready (`startupFailureOutcome`); a one-shot run exits on it.
-  const starting = once
-    ? undefined
-    : await listenStartingServer(config.apiPort, config.apiHost);
-  // While the L1 follower holds the committee the attempt waits, process up,
-  // naming the follower's reasons on /readyz; a one-shot run fails instead
-  // on a reason no wait clears.
-  const onL1Held = (reasons: readonly CommitteeL1Readiness[]): void => {
-    if (once) throwOnL1Intervention(reasons);
-    starting?.setReason(
-      `starting:${reasons.map(({ reason, detail }) => `${reason}: ${detail}`).join("; ")}`,
-    );
-  };
+  // unready (`startupFailureOutcome`).
+  const starting = await listenStartingServer(config.apiPort, config.apiHost);
   const onFollowerExhausted = (detail: string) =>
     exhausted({
       source: "l1_follower",
       reason: FOLLOWER_TRANSIENT_EXHAUSTED,
       detail,
     });
-  const started = await startOrHold(starting, write, async () => {
+  const runtime = await startOrHold(starting, write, async () => {
     // Decoder-first rollout means every committee node must be capable of
     // safely decoding zstd envelopes before any producer is flipped.
     await runDaZstdStartupSelfTest();
     const setup = await loadLocalSetup(config);
-    const opened = await retryStartup({
+    return retryStartup({
       attempt: () =>
         openCommitteeNodeRuntime(
           setup,
           storeLockEvents,
-          onL1Held,
           onFollowerExhausted,
+          exit,
         ),
-      onFailure: (reason) => starting?.setReason(reason),
+      onFailure: (reason) => starting.setReason(reason),
       write,
-      ...(once ? { classify: () => "fatal" as const } : {}),
     });
-    return { local: setup, runtime: opened };
   });
   // Held: the starting server keeps the process up until it is restarted.
-  if (started === undefined) return;
-  const { local, runtime } = started;
-  const { store, service, availabilityRuntime } = runtime;
+  if (runtime === undefined) return;
 
-  const responseLoop = createAvailabilityResponseLoop({
-    drain: () =>
-      availabilityRuntime === undefined
-        ? Promise.resolve({ challenges: 0, status: "idle" as const })
-        : availabilityRuntime.responder.drain(),
-    write: (stream, line) => process[stream].write(line),
-    pollIntervalMs: config.pollIntervalMs,
-    enforcement: availabilityRuntime?.promiseLoopEnforcement,
-  });
-  const preflight = config.l1SubmissionEnabled
-    ? createL1SubmitterPreflightMonitor({
-        evaluate: ({ autoFund }) =>
-          l1SubmitterWalletPreflightFromConfig(
-            autoFund ? config : withoutAutoFund(config),
-            runtime.l1Lucid,
-          ),
-        write,
-      })
-    : undefined;
-
-  /** Retirement holds (degraded detail) and the follower's pin failures. */
-  const retentionDetail = () => ({
-    holds: availabilityRuntime?.retirementHolds?.() ?? [],
-    pinFailures: runtime.l1Retention?.reasons() ?? [],
-  });
-  const retention = createRetentionRunner({
-    store,
-    config,
-    compactRetainedPromises: async () =>
-      availabilityRuntime?.compactRetainedPromises?.(),
-    once,
-    startupCompactionFailure: runtime.startupCompactionFailure,
-  });
-
-  // Assigned after the tick runner is built; shutdown closes whichever of
-  // these exist by then.
-  // eslint-disable-next-line prefer-const
-  let interval: ReturnType<typeof setInterval> | undefined;
+  // Assigned once the API server is built; shutdown closes it if it is.
   // eslint-disable-next-line prefer-const
   let api: ReturnType<typeof createCommitteeApiServer> | undefined;
   const shutdown = async (): Promise<void> => {
-    clearInterval(interval);
-    responseLoop.stop();
-    preflight?.stop();
     await api?.close();
-    await runtime.close();
+    await runtime.stop();
   };
   shutdownOnExit = shutdown;
-  const tickRunner = createCommitteeTickRunner({
-    // No decision is attempted while the store's instance lock refuses
-    // work; the tick reports why and the next one retries.
-    tick: () =>
-      storeLockRefusal === undefined
-        ? service.tick()
-        : Promise.resolve(storeLockRefusedTick(storeLockRefusal)),
-    // The responder runs on its own interval; a scan only nudges it.
-    runAvailabilityResponse: responseLoop.nudge,
-    ...runtime.daBondPool.tickRunnerDeps(runtime.daBondPoolChecker),
-    runRetention: retention.run,
-    latestL1View: () => service.latestL1View(),
-    latestL1ProgressAtMs: () => service.latestL1ProgressAtMs(),
-    setRetentionReadiness: retention.update,
-    l1ViewFatalMs: config.l1ViewFatalMs,
-    l1ViewStaleMs: l1ViewStaleMs(config),
-    startedAtMs,
-    nowMs: () => Date.now(),
-    write: (stream, line) => process[stream].write(line),
-    slowTickMs: config.pollIntervalMs,
-  });
-
-  if (once) {
-    try {
-      await preflight?.start();
-      await untilCommitteeL1SourceReady(runtime.l1, {
-        onHeld: throwOnL1Intervention,
-      });
-      const viewBeforeTick = service.latestL1View();
-      const result = await service.tick();
-      await responseLoop.run();
-      await tickRunner.runRetentionStep(viewBeforeTick);
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    } finally {
-      preflight?.stop();
-      await runtime.close();
-    }
-    return;
-  }
-
-  await preflight?.start();
-  const readiness = async () => {
-    const snapshot = await service.readinessSnapshot({
-      localPeerId: local.daIdentity.peerId,
-      ...(preflight === undefined
-        ? {}
-        : { l1SubmitterPreflight: preflight.snapshot() }),
-      ...runtime.daBondPool.readiness(),
-      retention: { ...retention.readiness(), ...retentionDetail() },
-    });
-    const liveness = tickRunner.liveness();
-    const reasons = [
-      ...snapshot.reasons,
-      ...(liveness.l1ViewUnavailable === undefined
-        ? []
-        : [
-            `l1_view_unavailable:${liveness.l1ViewUnavailable.l1ViewAgeMs.toString()}`,
-          ]),
-      ...(storeLockRefusal === undefined ? [] : [storeLockRefusal]),
-      ...(preflight?.reasons() ?? []),
-      ...responseLoop.reasons(),
-    ];
-    return { ...snapshot, ready: reasons.length === 0, reasons, liveness };
+  const stopOnSignal = (): void => {
+    void shutdown().then(() => exit(0));
   };
-  await starting?.close();
+  process.once("SIGINT", stopOnSignal);
+  process.once("SIGTERM", stopOnSignal);
+
+  await starting.close();
   api = createCommitteeApiServer({
-    readiness,
-    // A tick that has not settled past the L1-view deadline cannot recover
-    // in-process; the supervisor's restart is the repair.
-    health: () => {
-      const hung = tickRunner.liveness().tickHung;
-      return hung === undefined
-        ? { ok: true }
-        : {
-            ok: false,
-            reason: `committee_tick_hung:${hung.inFlightMs.toString()}`,
-          };
+    readiness: async () => {
+      const snapshot = await runtime.readiness();
+      const reasons = [
+        ...snapshot.reasons,
+        ...(storeLockRefusal === undefined ? [] : [storeLockRefusal]),
+      ];
+      return {
+        ready: reasons.length === 0,
+        reasons,
+        l1Source: snapshot.l1Source,
+        poolReadStartedAt: snapshot.poolReadStartedAt,
+        deployment: { hubOraclePolicyId: config.hubOraclePolicyId },
+        peer: {
+          localPeerId: runtime.member.network!.node.peerId.toString(),
+          signerIndex: config.signerIndex,
+        },
+      };
     },
+    // Liveness and the member's health numbers.
+    health: runtime.health,
     manifest: config.deploymentManifest,
   });
   await api.listen(config.apiPort, config.apiHost);
   process.stdout.write(
     `da-committee-node listening on http://${config.apiHost}:${config.apiPort.toString()}\n`,
   );
-
-  responseLoop.start();
-  interval = await startCommitteeTickLoop({
-    runTick: tickRunner.runTick,
-    pollIntervalMs: config.pollIntervalMs,
-    shutdown,
-    exit: (code) => process.exit(code),
-  });
-};
-
-/** The tick result while the store's instance lock refuses work. */
-const storeLockRefusedTick = (reason: StoreLockRefusal) =>
-  ({
-    scannedHeaders: 0,
-    reconciledHeaders: 0,
-    skippedHeaders: 0,
-    errors: [reason],
-  }) as const;
-
-/** The configuration with automatic funding switched off. */
-const withoutAutoFund = (
-  config: LoadedCommitteeConfig,
-): LoadedCommitteeConfig => {
-  const { autoFundKeySource: _ignored, ...preflight } =
-    config.l1SubmitterPreflight;
-  return { ...config, l1SubmitterPreflight: preflight };
 };
 
 /**
@@ -321,21 +171,21 @@ const withoutAutoFund = (
 const loadLocalSetup = async (
   config: LoadedCommitteeConfig,
 ): Promise<CommitteeNodeLocalSetup> => {
-  const signer =
-    config.signerKeySource === undefined
-      ? undefined
-      : await loadDaSigner(config.signerKeySource);
-  const committeeValidation = validateDaCommittee({
+  if (
+    config.signerKeySource === undefined ||
+    config.signerIndex === undefined
+  ) {
+    throw new Error(
+      "da-committee-node requires DA_SIGNER_KEY_SOURCE and DA_SIGNER_INDEX: every member signs",
+    );
+  }
+  const signer = await loadDaSigner(config.signerKeySource);
+  // The committee's keys and hash, and this signer's seat among them.
+  validateDaSignerMembership({
     daParams: config.daParams,
+    signer,
+    signerIndex: config.signerIndex,
   });
-  const signerValidation =
-    signer === undefined || config.signerIndex === undefined
-      ? undefined
-      : validateDaSignerMembership({
-          daParams: config.daParams,
-          signer,
-          signerIndex: config.signerIndex,
-        });
   if (config.daTransport.kind !== "libp2p") {
     throw new Error("da-committee-node requires libp2p DA transport mode");
   }
@@ -346,42 +196,38 @@ const loadLocalSetup = async (
   }
   const daIdentity = await loadDaLibp2pIdentity(config.libp2pPrivateKeySource);
   const daPeerRegistry = DaPeerRegistry.fromConfig(config.daTransport);
-  daPeerRegistry.requireKnownPeer(daIdentity.peerId);
+  const member = daPeerRegistry.requireKnownPeer(daIdentity.peerId);
+  if (member.signerIndex !== config.signerIndex) {
+    throw new Error(
+      "DA libp2p identity and DA_SIGNER_INDEX name different members",
+    );
+  }
   return {
     config,
-    ...(signer === undefined ? {} : { signer }),
-    committeeValidation,
-    ...(signerValidation === undefined ? {} : { signerValidation }),
+    signer,
+    signerIndex: config.signerIndex,
     daIdentity,
     daPeerRegistry,
-    libp2pPrivateKeySource: config.libp2pPrivateKeySource,
   };
-};
-
-/** A one-shot run cannot wait on an operator: it fails on such a reason. */
-const throwOnL1Intervention = (
-  reasons: readonly CommitteeL1Readiness[],
-): void => {
-  const blocking = committeeL1InterventionReason(reasons);
-  if (blocking !== undefined)
-    throw new Error(`${blocking.reason}: ${blocking.detail}`);
 };
 
 const printHelp = (): void => {
   process.stdout.write(`da-committee-node
 
 Usage:
-  da-committee-node --once                       once the L1 follower caught up, tick once: reconcile queue state and retention
-  da-committee-node                              run API, pre-commit libp2p signing, and polling loop
+  da-committee-node                              run the committee member: its API, libp2p node and tick
 
 Required configuration follows demo/da-committee-node/docs/da-committee-node-architecture.md in the repository.
+The member keeps blob files under DA_BLOB_STORE_PATH and checks block roots with
+the native owner binary (MPF_NATIVE_OWNER_BINARY_PATH, pinned by
+MPF_NATIVE_OWNER_BINARY_SHA256).
 Availability challenge response requires DA_AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
 The committee reads L1 through its own chain follower on the local node:
 L1_ORIGIN, the native ledger (L1_NODE_SOCKET_PATH,
 L1_NODE_CONFIG_PATH and L1_NODE_TRANSPORT_BINARY_PATH) and
-the deployment's hubOracleOneShot. Until all are set it stays unready with
-l1_follower_unconfigured. The availability responder reads and submits
-through the same follower; no chain index (Kupo, Ogmios) is configured.
+the deployment's hubOracleOneShot. Until all are set it holds, unready, at startup.
+The availability responder reads and submits through the same follower; no
+chain index (Kupo, Ogmios) is configured.
 `);
 };
 

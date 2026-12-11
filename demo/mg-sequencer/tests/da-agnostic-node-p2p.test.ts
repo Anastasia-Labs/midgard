@@ -103,6 +103,7 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
     const softTopic = softFeedGossipTopic(POLICY_ID);
     const server = await startDaLibp2pRetainedPayloadServerFromEnv({
       deploymentFingerprint: POLICY_ID,
+      readBlob: async () => undefined,
       retrieveByHeaderHash: async () => undefined,
       ledgerEntries: async (utxosRoot, after) =>
         (await store.at(utxosRoot)).entries(
@@ -149,7 +150,7 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
         serverAddr!,
         daRequestResponseProtocolId(
           POLICY_ID,
-          DaRequestResponseProtocol.payloadByHeader,
+          DaRequestResponseProtocol.manifestByHeader,
         ),
         Buffer.from([0xa0]),
         5_000,
@@ -266,6 +267,7 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
   it("falls back to an ephemeral libp2p identity when no key env is set and fails closed on invalid P2P_* config", async () => {
     const server = await startDaLibp2pRetainedPayloadServerFromEnv({
       deploymentFingerprint: POLICY_ID,
+      readBlob: async () => undefined,
       retrieveByHeaderHash: async () => undefined,
       env: { P2P_LISTEN_MULTIADDRS: "/ip4/127.0.0.1/tcp/0" },
     });
@@ -280,6 +282,7 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
     // Without either DA manifest or deploymentFingerprint, stays unconfigured.
     expect(
       await startDaLibp2pRetainedPayloadServerFromEnv({
+        readBlob: async () => undefined,
         retrieveByHeaderHash: async () => undefined,
         env: {},
       }),
@@ -293,6 +296,7 @@ describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () 
     await expect(
       startDaLibp2pRetainedPayloadServerFromEnv({
         deploymentFingerprint: POLICY_ID,
+        readBlob: async () => undefined,
         retrieveByHeaderHash: async () => undefined,
         env: {
           P2P_LISTEN_MULTIADDRS: "/ip4/127.0.0.1/tcp/0",

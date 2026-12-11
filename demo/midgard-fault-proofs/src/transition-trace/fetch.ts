@@ -1,8 +1,6 @@
 export {
   type DaBlobRetainedDaSourceOptions,
-  type DaLibp2pRetainedDaSourceOptions,
   type FetchRetainedDaPayloadOptions,
-  type RetainedDaEventToStep,
   type RetainedDaFetchAttempt,
   type RetainedDaFetchAttemptStatus,
   type RetainedDaLibp2pPeer,
@@ -13,12 +11,9 @@ export {
   type RetainedDaPayloadSource,
   type RetainedDaPayloadSourceResult,
   type RetainedDaPayloadVerifier,
-  type RetainedDaProofBundle,
-  type RetainedDaTraceStep,
 } from "./fetch.admit-retained-da-provenance.js";
 export { DaBlobRetainedDaSource } from "./fetch.da-blob-retained-da-source.js";
-export { DaLibp2pRetainedDaSource } from "./fetch.da-libp2p-retained-da-source.js";
-export { fetchRetainedDaPayloadByHeaderHash } from "./fetch.fetch-retained-da-payload-by-header-hash.js";
+export { fetchRetainedDaPayloadByHeaderHash } from "./fetch.retained-block.js";
 export {
   isRetainedDaPayloadUnavailableError,
   RETAINED_DA_PAYLOAD_UNAVAILABLE,

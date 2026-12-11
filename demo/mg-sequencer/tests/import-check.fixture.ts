@@ -18,7 +18,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import { forcedVerdictForRejection } from "@al-ft/midgard-fault-proofs/workflow/forced-rejection-reason";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { encodeMidgardCekCardanoFlatProgram } from "@al-ft/midgard-validation/cek-program";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import type { MidgardCekVerdictRequest } from "@al-ft/midgard-validation/phase-b";
@@ -42,18 +41,13 @@ import {
   type UPLCTerm,
   UPLCVar,
 } from "@al-ft/midgard-validation/uplc";
-import {
-  placeholderValidationTraceDescriptorV1,
-  replayValidationVerdictEvent,
-  validationTransactionCommitmentV1,
-} from "@al-ft/midgard-validation/validation-machine";
+import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
-import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 
 /** A script body: accepts (returns unit), fails, loops until its budget is
  * spent, or accepts carrying `LARGE_SCRIPT_BYTES` of unused constants. */
@@ -203,7 +197,6 @@ export const committedBlock = async (
   const built = spends.map(buildSpend);
   const steps: [string, string][] = [];
   const mapping: [string, string][] = [];
-  const traces: [string, string][] = [];
   let pre = prior;
   let runningFees = 0n;
   const runs: MidgardCekVerdictRequest[][] = [];
@@ -271,30 +264,10 @@ export const committedBlock = async (
         phase: "L2Transaction",
       }).toString("hex"),
     ]);
-    traces.push([
-      eventCbor,
-      Data.to(
-        SDKDa.validationTraceDescriptorDataFromCore(
-          placeholderValidationTraceDescriptorV1(
-            {
-              eventKeyCbor: Buffer.from(eventCbor, "hex"),
-              transactionCommitment: validationTransactionCommitmentV1({
-                canonicalTransactionCbor: tx.txCbor,
-                sourceKind: "normal",
-              }),
-            },
-            "accepted",
-            null,
-          ),
-        ),
-        SDK.ValidationTraceDescriptor,
-      ),
-    ]);
     pre = post;
   }
   const counts = {
     ...countsFromLengths({ transactions: built.length }),
-    validationTraceCount: BigInt(built.length),
   };
   const header = {
     ...headerFor(
@@ -315,7 +288,6 @@ export const committedBlock = async (
     })),
     transitionTrace: steps,
     eventToStep: mapping,
-    validationTraces: traces,
   });
   const after: LedgerEntry[] = [...ledger].map(([key, output]) => ({
     outRef: Buffer.from(key, "hex"),
@@ -396,23 +368,8 @@ export const forcedBlock = async (
     ForcedTransactionEventKey: { tx_order_id: orderId },
   };
   const eventCbor = Data.to(eventKey, SDK.EventKey);
-  const [member] = await Effect.runPromise(
-    buildPlaceholderValidationTraceMembers({
-      transactions: [
-        {
-          eventKey,
-          canonicalTransactionCbor: cbor,
-          sourceKind: "forced",
-          verdict: "rejected",
-          rejectionReason: committed.ForcedTxInvalid.reason,
-        },
-      ],
-    }),
-  );
-  if (member === undefined) throw new Error("missing fixture trace");
   const counts = {
     ...countsFromLengths({ forcedTransactions: 1 }),
-    validationTraceCount: 1n,
   };
   const header = {
     ...headerFor(
@@ -457,7 +414,6 @@ export const forcedBlock = async (
         }).toString("hex"),
       ],
     ],
-    validationTraces: [[eventCbor, member.valueCbor.toString("hex")]],
   });
   return {
     ...foreign,

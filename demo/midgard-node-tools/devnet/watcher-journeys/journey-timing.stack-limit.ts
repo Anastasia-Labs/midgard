@@ -3,7 +3,6 @@ import {
   MAX_TIMER_MS,
 } from "./journey-timing.journey-timing-for-plan.js";
 import { OPERATOR_RESUME_WAIT_MS } from "./operator-pause.js";
-import type { StackDaExpectation } from "./stack-da-publication.js";
 
 /**
  * What a family's staging shift cover is computed from on an attached
@@ -36,7 +35,6 @@ export const stackJourneyTimeoutMs = (
     operator_shift_ms: number;
   }>,
   stagingCoverMs: number,
-  _daExpectation?: StackDaExpectation,
 ) => {
   if (
     !Number.isSafeInteger(stagingCoverMs) ||

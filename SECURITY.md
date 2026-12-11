@@ -166,10 +166,9 @@ withdrawal request waits for seven-day block maturity.
 Escape hatch and settlement claims are unsupported. A joining node or watcher
 takes the ledger at the confirmed state from a node of the deployment, checks
 it against the UTxO root on L1, and replays the blocks above it from payloads
-retained for 120 days; it needs one node of the deployment to serve that
-ledger. An unclassified withdrawal
-order, even an unsigned one, blocks L2 spends of the output reference it names
-(issue #819).
+retained for 15 days. At least one node must serve that ledger.
+An unclassified withdrawal order, even an unsigned one, blocks L2 spends of
+the output reference it names (issue #819).
 
 The node's transaction status API reports its own diagnostic rejection codes,
 not the typed rejection reasons committed for forced transactions. Split cadence, hourly

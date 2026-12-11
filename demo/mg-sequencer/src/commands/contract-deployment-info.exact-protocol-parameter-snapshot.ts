@@ -1,3 +1,4 @@
+import { DA_BLOB_ZSTD_LEVEL } from "@al-ft/midgard-core/da-blob";
 import {
   DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
   DA_TRANSPORT_LIMITS,
@@ -20,7 +21,6 @@ import {
   requiredPositiveIntegerEnvironmentValue,
 } from "../environment.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
-import { type NodeConfigDep } from "../services/config.make-config.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import {
@@ -75,19 +75,14 @@ export const ledgerProtocolParametersReader = (
  * setting only switches local wall-clock pruning (0 disables it) and must
  * itself cover this window.
  */
-export const deploymentDaTransportProfile = (
-  nodeConfig: Pick<
-    NodeConfigDep,
-    "MIDGARD_DA_PAYLOAD_ENVELOPE" | "MIDGARD_DA_ZSTD_LEVEL"
-  >,
-): Extract<
+export const deploymentDaTransportProfile = (): Extract<
   DeploymentManifestIdentityContext["da"],
   { readonly scheme: "committee-v1" }
 >["transportProfile"] => ({
   protocolVersion: DA_TRANSPORT_PROTOCOL_VERSION,
   runtimeManifestSchemaVersion: DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
-  envelopeEncoding: nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-  zstdLevel: nodeConfig.MIDGARD_DA_ZSTD_LEVEL,
+  envelopeEncoding: "zstd",
+  zstdLevel: DA_BLOB_ZSTD_LEVEL,
   limits: DA_TRANSPORT_LIMITS,
   retentionDays: deploymentDaRetentionDays(),
 });
@@ -189,11 +184,8 @@ export const buildDeploymentManifestIdentityContext = (
           maxBlobBytes:
             existingCelestia?.maxBlobBytes ??
             nodeConfig.MIDGARD_CELESTIA_MAX_BLOB_BYTES,
-          envelopeEncoding:
-            existingCelestia?.envelopeEncoding ??
-            nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
-          zstdLevel:
-            existingCelestia?.zstdLevel ?? nodeConfig.MIDGARD_DA_ZSTD_LEVEL,
+          envelopeEncoding: "zstd",
+          zstdLevel: DA_BLOB_ZSTD_LEVEL,
         },
         artifacts: {
           blueprintHash,
@@ -234,7 +226,7 @@ export const buildDeploymentManifestIdentityContext = (
         committeeSignersHash:
           computeDeploymentManifestDaCommitteeSignersHash(committeeVkeys),
         threshold,
-        transportProfile: deploymentDaTransportProfile(nodeConfig),
+        transportProfile: deploymentDaTransportProfile(),
       },
       artifacts: {
         blueprintHash,

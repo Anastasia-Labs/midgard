@@ -1,9 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { UTxO } from "@lucid-evolution/lucid";
 
-import type { CommitteeStore } from "../store.committee-store.js";
 import { AvailabilityResponderAwaitingScanError } from "./awaiting-scan-error.js";
-import { retainedAvailabilityPayload } from "./retained-payload.js";
 import { AvailabilityResponderValidityDeferredError } from "./validity-deferred-error.js";
 
 export type AvailabilityResponderChallenge = Readonly<{
@@ -102,9 +100,15 @@ export const availabilityResponderReportLine = (
       };
 
 export type AvailabilityResponderDeps = Readonly<{
-  deploymentFingerprint: string;
-  deploymentIdentity: string;
-  store: Pick<CommitteeStore, "getDaPayload">;
+  /**
+   * The bytes the member holds for `commitment`, checked against it, or
+   * `undefined` when it holds no block for the header
+   * (`heldAvailabilityPayload`). Throws when it holds the block but cannot
+   * produce bytes that match.
+   */
+  payload: (
+    commitment: SDK.DaAvailabilityCommitment,
+  ) => Promise<Uint8Array | undefined>;
   /** The concrete adapter authenticates policy units and all linked datums. */
   discover: () => Promise<readonly AvailabilityResponderChallenge[]>;
   /**
@@ -284,12 +288,7 @@ export class AvailabilityResponder {
     }
     const now = BigInt(this.deps.now());
     if (now >= record.response_deadline) return "deadline_passed";
-    const payload = await retainedAvailabilityPayload({
-      store: this.deps.store,
-      deploymentFingerprint: this.deps.deploymentFingerprint,
-      deploymentIdentity: this.deps.deploymentIdentity,
-      commitment: record.commitment,
-    });
+    const payload = await this.deps.payload(record.commitment);
     if (payload === undefined) return undefined;
     const plans = SDK.planDaAvailabilityPublications({
       commitment: record.commitment,

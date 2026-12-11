@@ -11,9 +11,7 @@ import {
   committeeL1NowMs,
 } from "../src/l1/follower/l1-clock.js";
 import {
-  deploymentFingerprint,
-  deploymentIdentity,
-  record,
+  payload,
   withResponseDeadline,
 } from "./helpers/availability-challenge.js";
 import { l1ClockAt, testL1Clock } from "./helpers/l1-clock.js";
@@ -40,9 +38,7 @@ const responderAt = (
   execute: AvailabilityResponderDeps["execute"],
 ) =>
   new AvailabilityResponder({
-    deploymentFingerprint,
-    deploymentIdentity,
-    store: { getDaPayload: async () => record },
+    payload: async () => payload,
     reconcile: async () => "ready",
     discover: async () => [challenge],
     execute,

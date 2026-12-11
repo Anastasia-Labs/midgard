@@ -34,9 +34,9 @@ export type ProjectionWriteStmts = Readonly<{
   pruneWithdrawalsBeforeEndTime: StatementSync;
   insertAddressHistory?: StatementSync;
   deleteAddressHistoryByHeader?: StatementSync;
-  upsertRetainedPayload: StatementSync;
-  deleteRetainedPayloadByHeader: StatementSync;
-  pruneRetainedPayloadsBelowSeq: StatementSync;
+  insertRetainedBlob: StatementSync;
+  deleteRetainedBlobsByHeader: StatementSync;
+  pruneRetainedBlobsBelowSeq: StatementSync;
 }>;
 
 export const prepareWriteStmts = (
@@ -112,14 +112,14 @@ export const prepareWriteStmts = (
         ),
       }
     : {}),
-  upsertRetainedPayload: db.prepare(
-    "INSERT OR REPLACE INTO retained_da_payloads (header_hash, payload_sha256, payload_cbor, seq) VALUES (?, ?, ?, ?)",
+  insertRetainedBlob: db.prepare(
+    "INSERT INTO retained_da_blobs (header_hash, position, header_cbor, blob_id, blob, seq) VALUES (?, ?, ?, ?, ?, ?)",
   ),
-  deleteRetainedPayloadByHeader: db.prepare(
-    "DELETE FROM retained_da_payloads WHERE header_hash = ?",
+  deleteRetainedBlobsByHeader: db.prepare(
+    "DELETE FROM retained_da_blobs WHERE header_hash = ?",
   ),
-  pruneRetainedPayloadsBelowSeq: db.prepare(
-    "DELETE FROM retained_da_payloads WHERE seq <= ?",
+  pruneRetainedBlobsBelowSeq: db.prepare(
+    "DELETE FROM retained_da_blobs WHERE seq <= ?",
   ),
 });
 

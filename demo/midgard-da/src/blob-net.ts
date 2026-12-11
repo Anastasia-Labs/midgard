@@ -22,4 +22,6 @@ export {
   requestDaManifest,
   serveDaBlobById,
   serveDaManifestByHeader,
+  verifyDaBlobResponse,
+  verifyDaManifestResponse,
 } from "./blob-net.requests.js";

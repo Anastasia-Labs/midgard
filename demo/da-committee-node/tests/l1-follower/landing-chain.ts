@@ -26,7 +26,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { expect, onTestFinished } from "vitest";
 
 import { committeeProjection } from "../../src/l1/follower/projection.js";
-import { HeldBlocks, type HoldProof } from "../../src/store/held-blocks.js";
+import type { HoldProof } from "../../src/store/held-blocks.js";
 import {
   openTestCommitteeStore,
   testStoreDatabase,
@@ -155,7 +155,7 @@ export const openLandingChain = async (options: LandingChainOptions = {}) => {
   });
   const chain = new SimChain(simUniverse(), SIM_ORIGIN);
   const pool = testPool(database.url);
-  const held = new HeldBlocks(pool, blobs);
+  const held = committee.heldBlocks(blobs);
   const counts = { transactions: 0, rewinds: 0 };
   const reads: Pick<FactStore, "transaction" | "rewindsSince"> = {
     transaction: (mode, run, options) => {

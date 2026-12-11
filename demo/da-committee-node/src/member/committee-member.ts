@@ -3,7 +3,6 @@ import type { DaCommitmentV1 } from "@al-ft/midgard-core/da-commitment";
 import {
   type DaBlobRef,
   type DaBlockManifest,
-  encodeDaBlockManifest,
 } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { requestScratchRoot } from "@al-ft/midgard-mpf-native";
@@ -19,7 +18,8 @@ import {
   startMemberNetwork,
 } from "../net/member-network.js";
 import { signDaAttestation } from "../signer.js";
-import { BlobAccounting } from "./accounting.js";
+import { heldBlockManifest } from "../store/held-block-manifest.js";
+import { type AccountingRefusal, BlobAccounting } from "./accounting.js";
 import { builtCheckWorkerEntry, CheckPool } from "./check-pool.js";
 import {
   blockSlotOf,
@@ -35,11 +35,11 @@ export type { CommitteeMemberOptions, DaParamsVerdict, MemberNetworkSettings };
 /** A header hash is the blake2b-224 of the header's bytes. */
 const HEADER_HASH_BYTES = 28;
 
-/** The blocks the member refused at the per-header check since it
- * started, and the reason of the last. */
+/** The blocks the member refused since it started, at the per-header check
+ * or in its accounting, and the reason of the last. */
 export type MemberRejections = {
   readonly count: number;
-  readonly lastReason: BlockCheckReasonCode | undefined;
+  readonly lastReason: BlockCheckReasonCode | AccountingRefusal | undefined;
 };
 
 type Commitment = {
@@ -88,6 +88,12 @@ export class CommitteeMember {
       },
       release: (blobIds) => {
         this.#run(this.#release(blobIds));
+      },
+      rejected: (_block, reason) => {
+        this.#rejections = {
+          count: this.#rejections.count + 1,
+          lastReason: reason,
+        };
       },
     });
   }
@@ -209,14 +215,7 @@ export class CommitteeMember {
     const held = await this.#options.held.lookup(headerHash);
     return held === undefined
       ? undefined
-      : encodeDaBlockManifest({
-          deploymentFingerprint: Buffer.from(
-            this.#options.deploymentFingerprint,
-            "hex",
-          ),
-          header: held.header,
-          blobs: held.blobs,
-        });
+      : heldBlockManifest(this.#options.deploymentFingerprint, held);
   }
 
   #onManifest(

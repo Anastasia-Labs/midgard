@@ -16,7 +16,7 @@ describe("committee node process view", () => {
         JSON.stringify({
           ready: false,
           reasons: [other, short],
-          scanner: { lastStartedAt: "2026-09-28T00:00:01.000Z" },
+          poolReadStartedAt: "2026-09-28T00:00:01.000Z",
         }),
       ),
     ).toEqual({
@@ -24,7 +24,7 @@ describe("committee node process view", () => {
       ready: false,
       reasons: [other, short],
       poolReasons: [short],
-      scannerLastStartedAt: "2026-09-28T00:00:01.000Z",
+      poolReadStartedAt: "2026-09-28T00:00:01.000Z",
     });
     expect(
       parseDaBondPoolReadyz(200, JSON.stringify({ ready: true, reasons: [] })),
@@ -39,25 +39,25 @@ describe("committee node process view", () => {
         JSON.stringify({
           ready: false,
           reasons: [reason],
-          l1Source: {
-            sourceMode: "local_node",
-            status: "intervention",
-            observedAt: "2026-09-29T05:52:05.000Z",
-            intervention: reason,
-          },
+          l1Source: [
+            {
+              reason: "rollback_beyond_k",
+              detail: "the node rolled back 2161 blocks",
+            },
+          ],
         }),
-      ).l1Source,
-    ).toEqual({ status: "intervention", intervention: reason });
+      ).l1Intervention,
+    ).toBe(reason);
     expect(
       parseDaBondPoolReadyz(
         200,
         JSON.stringify({
           ready: true,
           reasons: [],
-          l1Source: { status: "healthy" },
+          l1Source: [{ reason: "catching_up", detail: "reading chain" }],
         }),
-      ).l1Source,
-    ).toEqual({ status: "healthy" });
+      ).l1Intervention,
+    ).toBeUndefined();
   });
 
   it("refuses a /readyz answer whose status and body disagree, or another shape", () => {

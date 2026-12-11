@@ -106,7 +106,6 @@ it("generates committee configurations accepted by the real loader: the run's L1
     }
     env[config.da.producerTransportEnv] = `seed:${"01".repeat(32)}`;
     env[config.da.retainedTransportEnv] = `seed:${"02".repeat(32)}`;
-    env[config.da.submitterSeedEnv] = entropyToMnemonic("03".repeat(16));
     env[config.wallets.daResponder!.seedEnv] = entropyToMnemonic(
       "04".repeat(16),
     );
@@ -183,6 +182,9 @@ it("generates committee configurations accepted by the real loader: the run's L1
       );
       const loaded = await loadCommitteeConfig({
         ...serviceEnv,
+        // Supplied by the committee image's default command.
+        MPF_NATIVE_OWNER_BINARY_SHA256: "c".repeat(64),
+        MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner",
         MIDGARD_DEPLOYMENT_MANIFEST_PATH: join(
           generated.directory,
           `committee-${member.signerIndex}.json`,
@@ -211,15 +213,14 @@ it("generates committee configurations accepted by the real loader: the run's L1
       expect(loaded.signerKeySource).toBe(
         `cardano-seed:${env[member.seedEnv]}`,
       );
-      expect(loaded.l1SubmissionEnabled).toBe(member.signerIndex === 0);
-      // The submitting member answers availability challenges from its own
-      // wallet, journaling to the state volume that survives a restart.
+      expect(serviceEnv.DA_BLOB_STORE_PATH).toBe("/var/lib/midgard-da-blobs");
+      expect(services[`da-committee-${member.signerIndex}`]!.volumes).toContain(
+        `da-committee-${member.signerIndex}-blobs:${serviceEnv.DA_BLOB_STORE_PATH}`,
+      );
+      expect(serviceEnv).not.toHaveProperty("L1_SUBMITTER_KEY_SOURCE");
       if (member.signerIndex === 0) {
         expect(loaded.availabilitySubmitterKeySource).toBe(
           `seed:${env[config.wallets.daResponder!.seedEnv]}`,
-        );
-        expect(loaded.availabilitySubmitterKeySource).not.toBe(
-          loaded.l1SubmitterKeySource,
         );
         expect(loaded.availabilityJournalPath).toMatch(
           /^\/var\/lib\/midgard-da\//u,
@@ -229,7 +230,7 @@ it("generates committee configurations accepted by the real loader: the run's L1
         expect(loaded.availabilityJournalPath).toBeUndefined();
       }
       expect(generated.volumes).toHaveProperty(
-        `da-committee-${member.signerIndex}-state`,
+        `da-committee-${member.signerIndex}-blobs`,
       );
     }
     const publicEnv = parse(
@@ -237,6 +238,16 @@ it("generates committee configurations accepted by the real loader: the run's L1
     );
     expect(publicEnv).not.toHaveProperty("L1_SUBMITTER_KEY_SOURCE");
     expect(publicEnv).not.toHaveProperty("DA_SIGNER_KEY_SOURCE");
+    expect(publicEnv.DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH).toBe(
+      "/var/lib/midgard-da-blobs",
+    );
+    const volumes = services["public-retained-da"]!.volumes;
+    expect(volumes).toContain(
+      `da-committee-0-blobs:${publicEnv.DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH}:ro`,
+    );
+    expect(
+      volumes.some((volume) => volume.startsWith("da-committee-0-state:")),
+    ).toBe(false);
     expect(publicEnv.DA_PUBLIC_RETAINED_DA_DATABASE_ROLE).toBe(
       "midgard_da_reader",
     );

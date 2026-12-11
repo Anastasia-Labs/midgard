@@ -1,10 +1,10 @@
-import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { DaPayloadsDB } from "../src/database/index.js";
+import { storeSealedBlock } from "../src/da/retained-block.js";
+import { BlockRetentionDB } from "../src/database/index.js";
 import {
   computeChallengeableCutoff,
   computeRetentionCutoff,
@@ -83,11 +83,9 @@ export const seedPublished = (endTime: Date, sequence = 1, height = sequence) =>
     const fixture = publishedFixture(endTime, sequence);
     const row = {
       ...daPayloadFixture(`published-${sequence}`, endTime),
-      [DaPayloadsDB.Columns.HEADER_HASH]: fixture.headerHash,
+      headerHash: fixture.headerHash,
     };
-    yield* DaPayloadsDB.upsertAvailable(row);
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE da_payloads SET created_at = ${new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY)} WHERE header_hash = ${fixture.headerHash}`;
+    yield* storeSealedBlock(row);
     yield* seedQueueTerminal(fixture.headerHash, "merged", sequence, height);
     return fixture;
   });
@@ -96,7 +94,7 @@ const deploymentPolicyId = (): string =>
   deploymentManifestHubOraclePolicyId(deploymentManifest);
 
 /** An L1 view that references none of the seeded payloads. */
-const unrelatedView: DaPayloadsDB.RetentionL1View = {
+const unrelatedView: BlockRetentionDB.RetentionL1View = {
   confirmedHeadHash: deterministicFixtureBytes("unrelated-head", 28),
   liveQueueHeaderHashes: [deterministicFixtureBytes("unrelated-live", 28)],
 };
@@ -108,11 +106,11 @@ const unrelatedView: DaPayloadsDB.RetentionL1View = {
  */
 export const prune = (
   options: {
-    readonly view?: DaPayloadsDB.RetentionL1View;
+    readonly view?: BlockRetentionDB.RetentionL1View;
     readonly hubOraclePolicyId?: string | undefined;
   } = {},
 ) =>
-  DaPayloadsDB.pruneBeyondRetention({
+  BlockRetentionDB.pruneBeyondRetention({
     challengeableCutoff: computeChallengeableCutoff(NOW),
     retentionCutoff: computeRetentionCutoff(NOW, 15),
     view: options.view ?? {
@@ -129,7 +127,7 @@ export const remainingHashes = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{
     readonly header_hash: Buffer;
-  }>`SELECT header_hash FROM da_payloads`;
+  }>`SELECT header_hash FROM node_block_manifests`;
   return rows.map((row) => row.header_hash.toString("hex")).sort();
 });
 
@@ -164,6 +162,6 @@ export const countRows = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{
     readonly count: string;
-  }>`SELECT COUNT(*)::text AS count FROM da_payloads`;
+  }>`SELECT COUNT(*)::text AS count FROM node_block_manifests`;
   return Number(rows[0]?.count ?? "0");
 });

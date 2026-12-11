@@ -16,7 +16,6 @@ const categories = Object.keys(JOURNEY_FIXTURE_OWNERS) as JourneyCategory[];
 const convicted = categories.find(
   (category) => !STACK_DA_REFUSED_CATEGORIES.has(category),
 )!;
-const refused = [...STACK_DA_REFUSED_CATEGORIES][0]!;
 const operator2 = "a2".repeat(28);
 const SHIFT_MS = 100_000;
 const COMMIT_ALLOWANCE_MS = 1_000;
@@ -87,20 +86,6 @@ describe("the late-shift lead of an attached stack drill", () => {
         ...ports,
       }),
     ).toThrow(STACK_LATE_SHIFT_LEAD_ENV);
-  });
-
-  it("is not needed for a family the committee refuses, which commits as soon as it may", async () => {
-    const drill = scripted({
-      nowMs: 1_000,
-      appointment: { operator: operator2, startTime: 0n },
-    });
-    await stackLateShiftFaultCommit({
-      category: refused,
-      leadMs: undefined,
-      ...drill.ports,
-    })(operator2);
-    expect(drill.waits).toEqual([]);
-    expect(drill.records).toEqual([]);
   });
 });
 

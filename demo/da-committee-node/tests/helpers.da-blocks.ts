@@ -9,15 +9,17 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { type Constr, Data as LucidData } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { type BlobCheckResult, checkBlob } from "../src/da/blob-check.js";
 import {
   type BlockCheckReasonCode,
   BlockCheckRefusal,
-  type ScratchRootBuilder,
 } from "../src/da/block-check.js";
-import { computeDaPayloadRoots } from "../src/da/payload.verify-da-payload-against-header.js";
+
+export type FixtureBody = SDKDa.DaBlockView & { readonly header: SDK.Header };
+export type FixturePayload = { readonly block_body: FixtureBody };
 
 const bytes = (hex: string): Buffer => Buffer.from(hex, "hex");
 
@@ -66,7 +68,7 @@ const keyValue = (
 /** Today's payload body as blob entries: a normal transaction as its bytes
  * alone, a forced transaction with its submission beside its leaf. The two
  * validation-trace members have no entry kind. */
-export const payloadEntries = (body: SDKDa.DaPayloadBody): DaEntry[] => {
+export const payloadEntries = (body: FixtureBody): DaEntry[] => {
   const forcedSubmissions = new Map(body.forced_transaction_preimages);
   return [
     ...body.transaction_preimages.map(
@@ -115,55 +117,60 @@ export const checkBlobs = (
   blobs: readonly Uint8Array[],
 ): Promise<BlobCheckResult[]> => Promise.all(blobs.map(checkBlob));
 
-/** The phas root of one BuildScratchRoot request from the JavaScript trie the
- * member builds today's roots with. It does not look for a repeated key. */
-export const jsTrieRoot: ScratchRootBuilder = async (payload) => {
-  const request = Buffer.from(
-    payload.buffer,
-    payload.byteOffset,
-    payload.byteLength,
-  );
-  const count = request.readUInt32LE(0);
-  if (count === 0) return SDK.EMPTY_MERKLE_TREE_ROOT;
-  const leaves: { key: Buffer; value: Buffer }[] = [];
-  let offset = 4;
-  const field = () => {
-    const length = request.readUInt32LE(offset);
-    const value = request.subarray(offset + 4, offset + 4 + length);
-    offset += 4 + length;
-    return value;
-  };
-  for (let index = 0; index < count; index += 1) {
-    leaves.push({ key: field(), value: field() });
-  }
-  return Buffer.from((await Trie.fromList(leaves)).hash).toString("hex");
-};
-
+export { jsTrieRoot } from "./js-trie-root.js";
 export const encodeHeader = (header: SDK.Header): Buffer =>
   bytes(LucidData.to(header, SDK.Header));
 
-/** `payload`'s header with the six roots today's member computes from the
- * payload's members. */
-export const headerOverPayload = async (
-  payload: SDKDa.DaPayload,
-): Promise<SDK.Header> => {
-  const roots = await computeDaPayloadRoots(payload);
-  return {
-    ...payload.block_body.header,
-    transactionsRoot: roots.transactionsRoot,
-    withdrawalsRoot: roots.withdrawalsRoot,
-    depositsRoot: roots.depositsRoot,
-    forcedTransactionsRoot: roots.forcedTransactionsRoot,
-    transitionTraceRoot: roots.transitionTraceRoot,
-    eventToStepRoot: roots.eventToStepRoot,
-  };
+/** Build the six counted roots independently of the native member checks. */
+const countedRoot = async (
+  domain: SDK.RootDomain,
+  entries: readonly SDKDa.DaPayloadEntry[],
+) => {
+  if (entries.length === 0) return SDK.EMPTY_MERKLE_TREE_ROOT;
+  const trie = await Trie.fromList(
+    entries.map(([key, value]) => ({ key: bytes(key), value: bytes(value) })),
+  );
+  return Effect.runPromise(
+    SDK.commitCountedRootProgram({
+      domain,
+      phasRoot: Buffer.from(trie.hash).toString("hex"),
+      count: BigInt(entries.length),
+    }),
+  );
 };
+
+export const headerOverPayload = async ({
+  block_body: body,
+}: FixturePayload): Promise<SDK.Header> => ({
+  ...body.header,
+  transactionsRoot: await countedRoot(
+    SDK.ROOT_DOMAINS.transactionsV1,
+    body.transactions,
+  ),
+  withdrawalsRoot: await countedRoot(
+    SDK.ROOT_DOMAINS.withdrawals,
+    body.withdrawals,
+  ),
+  depositsRoot: await countedRoot(SDK.ROOT_DOMAINS.deposits, body.deposits),
+  forcedTransactionsRoot: await countedRoot(
+    SDK.ROOT_DOMAINS.forcedTransactionsV1,
+    body.forced_transactions,
+  ),
+  transitionTraceRoot: await countedRoot(
+    SDK.ROOT_DOMAINS.transitionTrace,
+    body.transition_trace,
+  ),
+  eventToStepRoot: await countedRoot(
+    SDK.ROOT_DOMAINS.eventToStep,
+    body.event_to_step,
+  ),
+});
 
 /** `payload` with `body` merged into its block body. */
 export const withBody = (
-  payload: SDKDa.DaPayload,
-  body: Partial<SDKDa.DaPayloadBody>,
-): SDKDa.DaPayload => ({
+  payload: FixturePayload,
+  body: Partial<FixtureBody>,
+): FixturePayload => ({
   ...payload,
   block_body: { ...payload.block_body, ...body },
 });
@@ -171,7 +178,7 @@ export const withBody = (
 /** A block of `payload`'s members under the header today's member would
  * compute for them, cut every `entriesPerBlob` entries and checked per blob. */
 export const blockOverPayload = async (
-  payload: SDKDa.DaPayload,
+  payload: FixturePayload,
   entriesPerBlob: number,
 ) => {
   const header = await headerOverPayload(payload);

@@ -1,7 +1,7 @@
 /**
  * A scripted stack around the verified-predecessor check: its state queue,
- * read through the root-anchor module's settled view and the stack's own
- * attested-tail waits; its watcher, the production operations observability
+ * read from a committed tail or its merged root. The watcher exposes
+ * production operations observability
  * served through its own HTTP handler; and our node, its ledger and its
  * `/tx-status` as the drill's transfer reads them. Time is a fake clock that
  * each pause moves on by a second, running the next scripted step.
@@ -33,21 +33,16 @@ import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import type { JourneyBlock } from "./fixture.js";
 import { headerOn, honestOperator } from "./honest-successor.test-support.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
-import {
-  awaitAttestedAtOrAfterStackQueueTail,
-  awaitAttestedStackQueueTail,
-} from "./stack-journey-da.js";
 import type { StackVerifiedPredecessorPorts } from "./stack-verified-predecessor.js";
 import {
   type QueueRootState,
-  settledStateQueue,
+  readStateQueueTail,
 } from "./state-queue-root-anchor.js";
 
 /** Every drill's directory, for the suite to remove. */
 export const drillDirectories: string[] = [];
 
 /** The scripted bounds; the real ones come from the drill's own names. */
-const ATTESTATION_TIMEOUT_MS = 20_000n;
 export const ABSORB_WITHIN_MS = 30_000;
 export const DECISION_WITHIN_MS = 40_000;
 const PAUSE_MS = 1_000;
@@ -78,11 +73,7 @@ const watcherProcess = () =>
     retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
   });
 
-type QueueEntry = { block: JourneyBlock; blockTime: bigint; attested: boolean };
-type QueueNode = Omit<QueueEntry, "block"> & {
-  headerHash: string;
-  block: JourneyBlock;
-};
+type QueueEntry = { block: JourneyBlock; blockTime: bigint };
 
 export const verifiedPredecessorDrill = async () => {
   const directory = await mkdtemp(join(tmpdir(), "verified-predecessor-"));
@@ -143,8 +134,8 @@ export const verifiedPredecessorDrill = async () => {
   const onStage = (name: string) => {
     stages.push(name);
   };
-  const queuePorts = {
-    ...settledStateQueue<{ headerHash: string; entry: QueueEntry }, QueueNode>({
+  const readAttestedTail = () =>
+    readStateQueueTail({
       readQueue: () => {
         if (l1.lostQueueReads > 0) {
           l1.lostQueueReads -= 1;
@@ -164,20 +155,9 @@ export const verifiedPredecessorDrill = async () => {
             .map((entry) => ({ headerHash: entry.block.headerHash, entry })),
         });
       },
-      decodeBlock: ({ entry }: { entry: QueueEntry }) =>
-        Promise.resolve({
-          headerHash: entry.block.headerHash,
-          blockTime: entry.blockTime,
-          attested: entry.attested,
-          block: entry.block,
-        }),
-      mergedRoot: (_root, node) => ({ ...node, block: l1.root }),
-    }),
-    now: () => now,
-    pause,
-    attestationTimeoutMs: ATTESTATION_TIMEOUT_MS,
-    onStage,
-  };
+      decodeBlock: async ({ entry }) => entry.block,
+      mergedRoot: async () => l1.root,
+    });
 
   let process = watcherProcess();
   let sequence = 0;
@@ -291,10 +271,7 @@ export const verifiedPredecessorDrill = async () => {
   const standings: string[] = [];
   const ports = (): StackVerifiedPredecessorPorts => ({
     directory,
-    readAttestedTail: async () =>
-      (await awaitAttestedStackQueueTail(queuePorts)).block,
-    readAttestedAtOrAfterTail: async () =>
-      (await awaitAttestedAtOrAfterStackQueueTail(queuePorts)).block,
+    readAttestedTail,
     standing: (hash) => {
       standings.push(hash);
       return Promise.resolve(
@@ -332,15 +309,12 @@ export const verifiedPredecessorDrill = async () => {
 
   const l1Ops = {
     /** A block committed on the queue's tail at the current time. */
-    commit: (block: JourneyBlock, attested = false) => {
-      l1.queue.push({ block, blockTime: BigInt(now), attested });
+    commit: (block: JourneyBlock) => {
+      l1.queue.push({ block, blockTime: BigInt(now) });
     },
     /** Each queue read leaves out the blocks committed within `ms`. */
     lag: (ms: number) => {
       l1.queueLagMs = ms;
-    },
-    attest: (hash: string) => {
-      queued(hash)!.attested = true;
     },
     /** The next `reads` queue reads lose their connection. */
     loseQueueReads: (reads: number) => {
@@ -357,14 +331,12 @@ export const verifiedPredecessorDrill = async () => {
 
   /**
    * Our node commits each submitted transfer in a block on `parent` one
-   * pause later, its committee attests it the pause after, unless
-   * `attests` is false, and the watcher then records `outcome` for it,
+   * pause later. The watcher then records `outcome` for it,
    * unless `outcome` is absent.
    */
   const ourNodeCommits = (
     parent: () => string,
     outcome?: WatcherVerificationDiagnostic["outcome"],
-    { attests = true }: { attests?: boolean } = {},
   ) => {
     const committed: JourneyBlock[] = [];
     node.onSubmit = (txId) => {
@@ -379,11 +351,7 @@ export const verifiedPredecessorDrill = async () => {
           });
         },
         () => {
-          if (attests) l1Ops.attest(committed.at(-1)!.headerHash);
-        },
-        () => {
-          if (attests && outcome !== undefined)
-            watcher.record(committed.at(-1)!, outcome);
+          if (outcome !== undefined) watcher.record(committed.at(-1)!, outcome);
         },
       );
     };

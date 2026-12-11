@@ -90,7 +90,6 @@ const fixture = async (action: "settle" | "prepare" = "settle") => {
   const operations = availabilityResponderOperations({
     lucid: follower.lucid,
     reads: follower.reads,
-    assertSourceHealthy: async () => {},
     context: {
       hubOraclePolicyId,
       actor,
@@ -111,9 +110,7 @@ const fixture = async (action: "settle" | "prepare" = "settle") => {
   });
   const discover = vi.fn(async () => []);
   const responder = new AvailabilityResponder({
-    deploymentFingerprint: config.deploymentFingerprint,
-    deploymentIdentity: config.hubOraclePolicyId,
-    store: { getDaPayload: async () => undefined } as never,
+    payload: async () => undefined,
     discover,
     reconcile: operations.reconcile,
     execute: vi.fn(async () => "pending" as const),

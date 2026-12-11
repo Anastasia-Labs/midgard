@@ -1,11 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { Data, type Network } from "@lucid-evolution/lucid";
+import type { Network } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 
 import { type JourneyLedger } from "../../src/full-stack/journey.js";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
@@ -16,35 +15,33 @@ import type {
   StagedJourney,
 } from "./fixture.js";
 import {
-  faultRemovedBeforeAttestation,
-  readFaultAttestation,
-} from "./honest-successor.fault-attestation.js";
-import {
   assertNoHonestHeaderOnFault,
   COMMIT_BASE_PENDING,
-  LANDED_BLOCK_AWAITING_DA,
   LANDED_BLOCK_INVALID,
   readIndexedStateQueueHeader,
   readOperatorShiftsOnFault,
 } from "./honest-successor.observables.js";
-import type {
-  JourneyFaultAttestation,
-  JourneySuccessorStage,
-} from "./honest-successor.stage.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
 import { createNodeHoldWatch, type NodeHoldWatch } from "./node-hold-watch.js";
 
-export type {
-  JourneyFaultAttestation,
-  JourneySuccessorStage,
-} from "./honest-successor.stage.js";
+/** The watcher can remove the fault before our operator has a shift in
+ * which to build on it. Record the removal and scheduler evidence then. */
+export type JourneySuccessorStage =
+  | Readonly<{ successorStage: "exercised" }>
+  | Readonly<{
+      successorStage: "not-reached-fault-removed-before-our-shift";
+      successorStageEvidence: Readonly<{
+        removal: Readonly<{ txHash: string; slot: number; atMs: number }>;
+        ourFirstShiftStartMs: number;
+        operator2ShiftEndMs: number;
+      }>;
+    }>;
 
 /**
  * How a family's honest successor comes about once the fault is on L1.
  * - `afterFaultLanded`: the fault is the queue's tail; give our node work.
  * - `commit`: the watcher removed the fault in `removalTxHash`; return the
- *   successor block, whether the successor stage was reached, and, where L1
- *   was read for it, when the fault's DA attestation was applied.
+ *   successor block and whether the successor stage was reached.
  * - `close`: stop anything `afterFaultLanded` left running.
  */
 export type JourneySuccessorPort = Readonly<{
@@ -53,7 +50,6 @@ export type JourneySuccessorPort = Readonly<{
     Readonly<{
       successor: JourneySuccessor;
       stage: JourneySuccessorStage;
-      faultAttestation?: JourneyFaultAttestation;
     }>
   >;
   close(): Promise<void>;
@@ -141,10 +137,7 @@ const faultRemovedBeforeOurShift = (
  * fault is the tail, and watches our node's `/readyz` for its hold on the
  * fault. After the watcher's removal it proves the three refusal
  * observables:
- * 1. our node held `landed_block_invalid` on the fault while it was the tail,
- *    or held it awaiting its DA only and L1 shows the watcher's removal
- *    strictly before the fault's DA apply (or no DA apply), which the
- *    family records as its own stage;
+ * 1. our node held `landed_block_invalid` on the fault while it was the tail.
  * 2. no header of our operator on L1 names the fault as its parent;
  * 3. the hold cleared, and our node's next header links to the fault's
  *    predecessor and carries the transfer.
@@ -218,19 +211,13 @@ export const stackSuccessorPort = (
       const failure = await holdWatch.stop();
       if (failure !== undefined) throw failure;
       const successorPath = join(input.directory, SUCCESSOR);
-      // A run that stopped after its successor reads both back; a refusal
-      // record without a stage predates the stage and passed the shift check.
       if (existsSync(successorPath)) {
-        const refusal = await readJourneyArtifact<{
-          stage?: JourneySuccessorStage;
-          faultAttestation?: JourneyFaultAttestation;
+        const { stage } = await readJourneyArtifact<{
+          stage: JourneySuccessorStage;
         }>(refusalPath);
         return {
           successor: await readJourneyArtifact<JourneySuccessor>(successorPath),
-          stage: refusal.stage ?? { successorStage: "exercised" },
-          ...(refusal.faultAttestation === undefined
-            ? {}
-            : { faultAttestation: refusal.faultAttestation }),
+          stage,
         };
       }
       const intent = await savedIntent();
@@ -239,41 +226,11 @@ export const stackSuccessorPort = (
       // Observable 1: the hold was on the fault while it was the tail.
       const observations = await holdWatch.observations(faultHeaderHash);
       const firstHeld = observations.find(({ hold }) => hold?.state === "held");
-      const firstAwaiting = observations.find(
-        ({ hold }) => hold?.state === "awaiting_da",
-      );
-      const unobserved = `Our node never reported ${LANDED_BLOCK_INVALID} for the fault ${input.fault.headerHash} while it was the tail; the refusal was not observed`;
-      const firstHold = firstHeld ?? firstAwaiting;
-      if (firstHold === undefined) throw new Error(unobserved);
-      // When the fault's DA apply landed, read once: it decides observable 1
-      // without a held report, and the race is measured from it.
-      const attestation = await readFaultAttestation(
-        {
-          kupoUrl: input.kupoUrl,
-          policyId: input.stateQueuePolicyId,
-          faultHeaderHash,
-          slotToUnixTime: input.slotToUnixTime,
-        },
-        fetchImpl,
-      );
-      const faultAttestation: JourneyFaultAttestation = {
-        blockTimeMs: attestation.blockTimeMs,
-        apply: attestation.apply,
-        lagAfterBlockTimeMs: attestation.lagAfterBlockTimeMs,
-      };
-      let stage: JourneySuccessorStage = { successorStage: "exercised" };
-      if (firstHeld === undefined) {
-        const removedBeforeAttestation = faultRemovedBeforeAttestation(
-          attestation,
-          removalTxHash,
-          input.slotToUnixTime,
+      if (firstHeld === undefined)
+        throw new Error(
+          `Our node never reported ${LANDED_BLOCK_INVALID} for the fault ${input.fault.headerHash} while it was the tail. Its refusal was not observed.`,
         );
-        if (typeof removedBeforeAttestation === "string")
-          throw new Error(
-            `${unobserved}: it reported only ${LANDED_BLOCK_AWAITING_DA}, and ${removedBeforeAttestation}`,
-          );
-        stage = removedBeforeAttestation;
-      }
+      let stage: JourneySuccessorStage = { successorStage: "exercised" };
       const committed = await input.poll(
         "our node's successor commitment",
         async () => {
@@ -290,32 +247,7 @@ export const stackSuccessorPort = (
       const payloadEnvelopeCbor = Buffer.from(
         await input.fetchPayloadEnvelope(committed),
       );
-      const payload = SDKDa.decodeDaPayload(
-        Buffer.from(
-          (
-            await unwrapDaPayload(payloadEnvelopeCbor, {
-              maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-            })
-          ).innerBytes,
-        ),
-      );
-      const { header, header_hash: headerHash } = payload.block_body;
-      if (headerHash !== committed)
-        throw new Error(
-          `The published payload for ${committed} names header ${headerHash}`,
-        );
-      if (header.prevHeaderHash !== input.predecessor.headerHash)
-        throw new Error(
-          `Our node's header ${committed} links to ${header.prevHeaderHash}, not to the fault's predecessor ${input.predecessor.headerHash}`,
-        );
-      if (header.operatorVkey !== input.honestOperatorKeyHash)
-        throw new Error(
-          `Header ${committed} carrying the drill's transfer is not our operator's`,
-        );
-      if (!payload.block_body.transactions.some(([id]) => id === intent.txId))
-        throw new Error(
-          `Our node's header ${committed} does not carry the drill's transfer ${intent.txId}`,
-        );
+      const payload = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
       const [onL1] = await input.poll(
         "our node's successor on L1",
         async () => {
@@ -331,9 +263,22 @@ export const stackSuccessorPort = (
         },
         input.commitTimeoutMs,
       );
-      if (Data.to(onL1!.header, SDK.Header) !== Data.to(header, SDK.Header))
+      const { header } = onL1!;
+      if ((await Effect.runPromise(SDK.hashBlockHeader(header))) !== committed)
         throw new Error(
-          `Header ${committed} on L1 differs from its published payload's`,
+          `The state queue header does not match its token ${committed}`,
+        );
+      if (header.prevHeaderHash !== input.predecessor.headerHash)
+        throw new Error(
+          `Our node's header ${committed} links to ${header.prevHeaderHash}, not to the fault's predecessor ${input.predecessor.headerHash}`,
+        );
+      if (header.operatorVkey !== input.honestOperatorKeyHash)
+        throw new Error(
+          `Header ${committed} carrying the drill's transfer is not our operator's`,
+        );
+      if (!payload.transactions.some(([id]) => id === intent.txId))
+        throw new Error(
+          `Our node's header ${committed} does not carry the drill's transfer ${intent.txId}`,
         );
       // Observable 2, over the whole window from the fault's commit.
       const linkage = await assertNoHonestHeaderOnFault(
@@ -365,7 +310,7 @@ export const stackSuccessorPort = (
             shiftDurationMs: input.shiftDurationMs,
             slotToUnixTime: input.slotToUnixTime,
             untilSlot: onL1!.createdAtSlot,
-            heldFromMs: Date.parse(firstHold.observedAt),
+            heldFromMs: Date.parse(firstHeld.observedAt),
           },
           fetchImpl,
         )),
@@ -378,7 +323,6 @@ export const stackSuccessorPort = (
       await writeJourneyArtifact(join(input.directory, "fault-tail.json"), {
         fault: faultHeaderHash,
         ...faultTail,
-        faultAttestation,
       });
       if (
         faultTail.ourShifts.length === 0 &&
@@ -403,18 +347,16 @@ export const stackSuccessorPort = (
       await writeJourneyArtifact(refusalPath, {
         fault: input.fault.headerHash,
         holdObservations: observations.length,
-        holdBinding: observations.find(({ hold }) => hold?.state === "held")
-          ?.hold?.binding,
+        holdBinding: firstHeld.hold?.binding,
         linkage,
         faultTail,
         transfer: intent.txId,
         successor: committed,
         commitTxHash: onL1!.txHash,
         stage,
-        faultAttestation,
       });
       await writeJourneyArtifact(successorPath, successor);
-      return { successor, stage, faultAttestation };
+      return { successor, stage };
     },
     close: async () => {
       await holdWatch.stop();

@@ -10,8 +10,6 @@
  * the prune transaction that makes the fold final, and nothing of the block
  * is left behind then.
  */
-
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -20,17 +18,15 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { encodeDaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { SqlClient } from "@effect/sql";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { fetchedBlock, storeSealedBlock } from "../src/da/retained-block.js";
 import {
   ConfirmedLedgerDB,
-  DaPayloadsDB,
   DepositsDB,
   MempoolInclusionsDB,
   WithdrawalsDB,
@@ -183,47 +179,15 @@ const setUp = async () => {
         txIds: journal.txIds,
         at: new Date("2026-10-01T00:00:00.000Z"),
       });
-      const emptyRoot =
-        "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
-      const txIdHex = hex(tx.txId);
-      const txCborHex = hex(tx.tx);
-      const innerPayload = encodeDaBlock({
-        header: a.header,
-        transactions: [{ id: txIdHex, tx: txCborHex }],
-      });
-      const wrappedPayload = yield* Effect.promise(() =>
-        wrapDaPayload(innerPayload, { mode: "identity" }),
+      const bytes = yield* Effect.promise(() =>
+        daBlockEnvelope({
+          header: a.header,
+          transactions: [{ id: hex(tx.txId), tx: hex(tx.tx) }],
+        }),
       );
-      const blockTime = new Date(Number(a.header.endTime));
-      yield* DaPayloadsDB.upsertAvailable({
-        [DaPayloadsDB.Columns.HEADER_HASH]: Buffer.from(a.hash, "hex"),
-        [DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID]:
-          MIDGARD_CONSENSUS_PROFILE_ID,
-        [DaPayloadsDB.Columns.VERSION]: 1,
-        [DaPayloadsDB.Columns.PAYLOAD_CBOR]: wrappedPayload,
-        [DaPayloadsDB.Columns.PAYLOAD_SHA256]: createHash("sha256")
-          .update(wrappedPayload)
-          .digest(),
-        [DaPayloadsDB.Columns.UTXOS_ROOT]: a.header.utxosRoot,
-        [DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT]: emptyRoot,
-        [DaPayloadsDB.Columns.TRANSACTIONS_ROOT]: a.header.transactionsRoot,
-        [DaPayloadsDB.Columns.DEPOSITS_ROOT]: emptyRoot,
-        [DaPayloadsDB.Columns.WITHDRAWALS_ROOT]: emptyRoot,
-        [DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]: emptyRoot,
-        [DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]: emptyRoot,
-        [DaPayloadsDB.Columns.VALIDATION_TRACES_ROOT]: "11".repeat(32),
-        [DaPayloadsDB.Columns.WITHDRAWAL_COUNT]: 0n,
-        [DaPayloadsDB.Columns.FORCED_TRANSACTION_COUNT]: 0n,
-        [DaPayloadsDB.Columns.L2_TRANSACTION_COUNT]: 1n,
-        [DaPayloadsDB.Columns.DEPOSIT_COUNT]: 0n,
-        [DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]: 1n,
-        [DaPayloadsDB.Columns.TRANSITION_STEP_COUNT]: 1n,
-        [DaPayloadsDB.Columns.VALIDATION_TRACE_COUNT]: 1n,
-        [DaPayloadsDB.Columns.BLOCK_START_TIME]: new Date(
-          Number(a.header.startTime),
-        ),
-        [DaPayloadsDB.Columns.BLOCK_END_TIME]: blockTime,
-        [DaPayloadsDB.Columns.BLOCK_TIME]: blockTime,
+      yield* storeSealedBlock({
+        ...fetchedBlock(a.hash, a.header, a.header.endTime, bytes),
+        deploymentFingerprint: Buffer.alloc(28, 1),
       });
     }),
   };

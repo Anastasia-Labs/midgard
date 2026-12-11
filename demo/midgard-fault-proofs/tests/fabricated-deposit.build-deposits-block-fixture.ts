@@ -1,6 +1,10 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   credentialToAddress,
@@ -19,7 +23,6 @@ import {
   h28,
   h32,
   outRefCbor,
-  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 // ## Aiken-measured fixture twins
@@ -124,7 +127,9 @@ export type DepositsBlockFixture = {
   readonly depositsPhasRoot: string;
   readonly depositCount: bigint;
   readonly entries: readonly SDKDa.DaPayloadEntry[];
+  readonly block: DaBlock;
   readonly payloadEnvelopeCbor: Buffer;
+  readonly view: SDKDa.DaBlockView;
   readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
 };
 
@@ -169,16 +174,8 @@ export const buildDepositsBlockFixture = async ({
   const entries: SDKDa.DaPayloadEntry[] = leaves
     .map(({ key, value }): SDKDa.DaPayloadEntry => [key, value])
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-      deposits: entries,
-      counts: { ...base.payload.block_body.counts, depositCount },
-    },
-  };
+  const block: DaBlock = { ...base.block, header, deposits: entries };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
     header,
     headerHash,
@@ -186,7 +183,9 @@ export const buildDepositsBlockFixture = async ({
     depositsPhasRoot: counted.phasRoot,
     depositCount,
     entries,
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
+    block,
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     observation: authenticatedHeaderObservation({
       ...base,
       header,

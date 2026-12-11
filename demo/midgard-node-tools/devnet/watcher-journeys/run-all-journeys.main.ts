@@ -18,6 +18,7 @@ import {
   openJourneySession,
 } from "./journey-session.js";
 import { proverDisputeTopUpBeforeFamily } from "./prover-dispute-top-up.js";
+import { STACK_DA_REFUSED_CATEGORIES } from "./stack-da-publication.js";
 import { fundStackLedgerOwner } from "./stack-ledger-owner.js";
 import { verifiedPredecessorBeforeFamily } from "./stack-verified-predecessor.before-family.js";
 import { checkStackVerifiedPredecessor } from "./stack-verified-predecessor.js";
@@ -123,7 +124,11 @@ const main = async (): Promise<void> => {
   }
   const requestedCategories =
     process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES ??
-    FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.join(",");
+    FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
+      (category) =>
+        category !== "daHashPreimage" &&
+        (source.mode !== "stack" || !STACK_DA_REFUSED_CATEGORIES.has(category)),
+    ).join(",");
   const fixtures = selectJourneyFixtures(requestedCategories);
   const runForcedInvalid =
     process.env.MIDGARD_WATCHER_JOURNEY_INCLUDE_FORCED_INVALID !== "false";

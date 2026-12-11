@@ -1,39 +1,33 @@
 /**
  * The DA thread's entry: it builds the sequencer's DA client for a
- * `committee-v1` deployment, gives it the node's pending transactions, and
+ * `committee-v1` deployment and
  * serves the main thread and the commit worker's seal ports
  * (`../da/da-thread.serve.ts`).
  */
 import { type MessagePort, parentPort } from "node:worker_threads";
 
 import { closeSharedL1NodeTransports } from "@al-ft/l1-node-transport";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
   type DaBlobClient,
   startDaBlobClient,
 } from "@al-ft/midgard-da/blob-client";
-import { daGossipsubOptions } from "@al-ft/midgard-da/blob-net";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
+import { DaBlobRetainedDaSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { requireCommitteeMidgardValidators } from "@al-ft/midgard-sdk/core";
-import { noise } from "@chainsafe/libp2p-noise";
-import { yamux } from "@chainsafe/libp2p-yamux";
-import { type GossipSub, gossipsub } from "@libp2p/gossipsub";
-import { type Identify, identify } from "@libp2p/identify";
-import { peerIdFromString } from "@libp2p/peer-id";
-import { tcp } from "@libp2p/tcp";
-import { multiaddr } from "@multiformats/multiaddr";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
-import { createLibp2p, type Libp2p } from "libp2p";
 
+import {
+  createDaBlobProducerNode,
+  daBlobProducerMembers,
+} from "../da/blob-producer-node.js";
 import {
   committeeAvailability,
   makeCommitteeL1ReadPort,
 } from "../da/da-backend.js";
+import { createDaCommitteeFetch } from "../da/da-thread.fetch.js";
 import type { DaThreadEnvelope } from "../da/da-thread.messages.js";
-import { feedPendingTransactions } from "../da/da-thread.restart-feed.js";
 import { serveDaThread } from "../da/da-thread.serve.js";
 import { daBlobStoreRoot } from "../da/hardening-config.js";
-import { loadAndValidateProducerIdentity } from "../da/libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
 import { loadDaProducerPublicationManifestFromEnv } from "../da/libp2p-producer.parse-da-producer-publication-manifest.js";
 import { BlockManifestsDB } from "../database/index.js";
 import { NodeConfig } from "../services/config.make-config.js";
@@ -56,11 +50,9 @@ const daThreadServices = (() => {
   );
 })();
 
-type DaNodeServices = { identify: Identify; pubsub: GossipSub };
-
 const startDaThread = async (port: MessagePort): Promise<void> => {
   const scope = Effect.runSync(Scope.make());
-  let node: Libp2p<DaNodeServices> | undefined;
+  let node: Awaited<ReturnType<typeof createDaBlobProducerNode>> | undefined;
   let client: DaBlobClient | undefined;
   // The L1 transport's sidecar is a child of this thread: nothing collects
   // its exit once the thread is gone.
@@ -109,28 +101,11 @@ const startDaThread = async (port: MessagePort): Promise<void> => {
     const producer = await loadDaProducerPublicationManifestFromEnv(
       process.env,
     );
-    const members = producer.committeePeers.map((peer) => ({
-      id: peerIdFromString(peer.peerId),
-      addresses: peer.multiaddrs.map((address) => multiaddr(address)),
-      signerIndex: peer.signerIndex,
-    }));
-    const identity = await loadAndValidateProducerIdentity(producer);
-    node = await createLibp2p<DaNodeServices>({
-      privateKey: identity.privateKey,
-      transports: [tcp()],
-      connectionEncrypters: [noise()],
-      streamMuxers: [
-        yamux({
-          maxInboundStreams: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
-          maxOutboundStreams: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
-          maxMessageSize: DA_TRANSPORT_LIMITS.maxChunkBytes,
-        }),
-      ],
-      services: {
-        identify: identify(),
-        pubsub: gossipsub(daGossipsubOptions(producer.deploymentFingerprint)),
-      },
-    });
+    if (producer.deploymentFingerprint !== hubOraclePolicyId) {
+      throw new Error("the DA producer belongs to a different deployment");
+    }
+    const members = daBlobProducerMembers(producer);
+    node = await createDaBlobProducerNode(producer);
     client = await startDaBlobClient({
       node,
       deploymentFingerprint: Buffer.from(producer.deploymentFingerprint, "hex"),
@@ -139,20 +114,21 @@ const startDaThread = async (port: MessagePort): Promise<void> => {
       members,
       readCommitContext: l1Read.readCommitContext,
       blobStore: new DaBlobStore(daBlobStoreRoot(config)),
-      sealedBlocks: BlockManifestsDB.sealedBlockStore(services),
+      sealedBlocks: BlockManifestsDB.sealedBlockStore(services, (slot) =>
+        lucid.api.slotToUnixTime(slot),
+      ),
     });
-    await serveDaThread(
-      port,
-      client,
-      (accept) =>
-        Effect.runPromise(
-          feedPendingTransactions(
-            accept,
-            config.MEMPOOL_RETRIEVE_PAGE_SIZE,
-          ).pipe(Effect.provide(services)),
-        ),
-      release,
-    );
+    const network = node;
+    const reader = new DaBlobRetainedDaSource({
+      deploymentFingerprint: producer.deploymentFingerprint,
+      peers: producer.committeePeers,
+      connect: async ({ peerId }, signal) => {
+        const member = members.find(({ id }) => id.toString() === peerId);
+        if (member === undefined) throw new Error("unknown DA member");
+        return network.dial([...member.addresses], { signal });
+      },
+    });
+    await serveDaThread(port, client, release, createDaCommitteeFetch(reader));
   } catch (error) {
     // The start failure, not a failed clean-up, is what the main thread is
     // told.

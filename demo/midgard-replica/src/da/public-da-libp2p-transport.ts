@@ -1,3 +1,5 @@
+import { DaBlobProtocol } from "@al-ft/midgard-core/da-blob";
+import { DaBlobProtocolFrames } from "@al-ft/midgard-core/da-messages";
 import {
   type DaStreamChunk,
   decodeDaStreamFrames,
@@ -152,6 +154,12 @@ export class WatcherPublicDaLibp2pTransport
       readProtocol !== undefined &&
       /^[0-9a-f]{56}$/.test(fingerprint) &&
       protocolId === daRequestResponseProtocolId(fingerprint, readProtocol);
+    const response =
+      request.protocol === DaBlobProtocol.manifestByHeader
+        ? DaBlobProtocolFrames.manifestByHeaderResponse
+        : request.protocol === DaBlobProtocol.blobById
+          ? DaBlobProtocolFrames.blobByIdResponse
+          : undefined;
     for (let attempt = 1; ; attempt += 1) {
       signal.throwIfAborted();
       if (this.node !== node)
@@ -187,7 +195,11 @@ export class WatcherPublicDaLibp2pTransport
         await stream.close();
         phase = "read";
         return await readSingleDaStreamFrame(stream, {
-          maxFrameBytes: this.maxFrameBytes,
+          allowEmpty: response?.allowEmpty ?? false,
+          maxFrameBytes: Math.min(
+            this.maxFrameBytes,
+            response?.maxFrameBytes ?? this.maxFrameBytes,
+          ),
         });
       } catch (cause) {
         const writeStatus = stream?.writeStatus;

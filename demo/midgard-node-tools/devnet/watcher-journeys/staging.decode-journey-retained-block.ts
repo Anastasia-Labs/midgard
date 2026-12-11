@@ -1,5 +1,3 @@
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   ledgerAfter,
@@ -19,14 +17,10 @@ import type {
 } from "./fixture.js";
 import { type JourneyLedger, journeyLedger } from "./journey-ledger.js";
 import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
-import type {
-  StackDaDelivery,
-  StackDaRefused,
-} from "./stack-da-publication.js";
 
 export type JourneyRetainedBlock = JourneyBlock &
   JourneyLedger & {
-    payload: SDK.DaPayload;
+    view: SDK.DaBlockView;
   };
 
 export type JourneyFaultBuildInput = {
@@ -72,28 +66,17 @@ export type StagingCheckpoint = {
   signedCommit?: { txHash: string; signedCbor: string };
   /** DA transactions signed for the fault, recorded before each submission. */
   daTransactions?: PublishedDaTransactionRecord[];
-  /**
-   * The fault's authenticated correction when it consumed the target before
-   * DA apply, or on an attached stack the committee's observed refusal.
-   */
-  target?: PublishedDaTargetCorrection | StackDaRefused;
-  /** On an attached stack, the committee peers that took the fault's payload. */
-  daDelivery?: StackDaDelivery;
+  /** The authenticated correction if the target was consumed before DA apply. */
+  target?: PublishedDaTargetCorrection;
 };
 
 export const decodeJourneyRetainedBlock = async (
   block: JourneyBlock,
   ledgerAt: LedgerAt,
 ): Promise<JourneyRetainedBlock> => {
-  const envelope = await unwrapDaPayload(
-    Buffer.from(block.payloadEnvelopeCbor),
-    {
-      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    },
-  );
   return {
     ...block,
-    payload: SDK.decodeDaPayload(Buffer.from(envelope.innerBytes)),
+    view: await SDK.decodeDaBlockView(block.payloadEnvelopeCbor),
     ...(await journeyLedger(
       await ledgerAfter({
         ledgerAt,

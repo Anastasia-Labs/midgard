@@ -3,6 +3,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { Lucid } from "../../src/services/lucid.js";
 import { MidgardContracts } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { seedLandedStateQueue } from "./landed-state-queue.js";
 
@@ -116,6 +117,9 @@ export const makeRetentionL1Queue = async ({
   const stateQueue = { policyId, spendingScriptAddress: stateQueueAddress };
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.zipRight(seedLandedStateQueue(stateQueue, utxos), effect).pipe(
+      Effect.provideService(Lucid, {
+        api: { slotToUnixTime: (slot: number) => slot * 1000 },
+      } as never),
       Effect.provideService(MidgardContracts, { stateQueue } as never),
     );
   return { liveHeaderHashes, provide };

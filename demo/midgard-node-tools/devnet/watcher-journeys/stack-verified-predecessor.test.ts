@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { StackQueueTailUnattestedError } from "./stack-journey-da.js";
 import { verifiedPredecessorBeforeFamily } from "./stack-verified-predecessor.before-family.js";
 import {
   ensureStackVerifiedPredecessor,
@@ -119,7 +118,7 @@ describe("the stack's verified predecessor before a family", () => {
   it("waits for the watcher to verify a live tail it has pending, and sends nothing", async () => {
     const drill = await verifiedPredecessorDrill();
     const tail = await drill.blockOn(drill.rootBlock.headerHash);
-    drill.l1.commit(tail, true);
+    drill.l1.commit(tail);
     drill.watcher.record(tail, "pending_da");
     drill.steps.push(
       () => {},
@@ -135,7 +134,7 @@ describe("the stack's verified predecessor before a family", () => {
   it("heals a live tail that merges unverified while the watcher has it pending", async () => {
     const drill = await verifiedPredecessorDrill();
     const tail = await drill.blockOn(drill.rootBlock.headerHash);
-    drill.l1.commit(tail, true);
+    drill.l1.commit(tail);
     // A restarted watcher holds nothing for it, and it merges meanwhile.
     drill.steps.push(() => drill.l1.merge(tail.headerHash));
     const committed = drill.ourNodeCommits(() => tail.headerHash, "verified");
@@ -151,7 +150,7 @@ describe("the stack's verified predecessor before a family", () => {
   it("refuses by name, before any L1 work, a tail the watcher decided is faulty", async () => {
     const drill = await verifiedPredecessorDrill();
     const tail = await drill.blockOn(drill.rootBlock.headerHash);
-    drill.l1.commit(tail, true);
+    drill.l1.commit(tail);
     drill.watcher.record(tail, "fault_detected");
     await expect(ensureStackVerifiedPredecessor(drill.ports())).rejects.toEqual(
       refusal("tail-not-healthy", tail.headerHash),
@@ -184,7 +183,7 @@ describe("the stack's verified predecessor before a family", () => {
   it("refuses by name a live tail the watcher does not decide within its decision allowance", async () => {
     const drill = await verifiedPredecessorDrill();
     const tail = await drill.blockOn(drill.rootBlock.headerHash);
-    drill.l1.commit(tail, true);
+    drill.l1.commit(tail);
     drill.watcher.record(tail, "pending_l1");
     const startedAt = drill.now();
     await expect(ensureStackVerifiedPredecessor(drill.ports())).rejects.toEqual(
@@ -218,23 +217,6 @@ describe("the stack's verified predecessor before a family", () => {
       refusal("transfer-block-not-on-l1", ours.headerHash),
     );
     expect(drill.now() - startedAt).toBeGreaterThan(ABSORB_WITHIN_MS);
-  });
-
-  it("refuses by name, through the attested-tail reader, a healed block never attested", async () => {
-    const drill = await verifiedPredecessorDrill();
-    const committed = drill.ourNodeCommits(
-      () => drill.rootBlock.headerHash,
-      undefined,
-      { attests: false },
-    );
-    const checking = ensureStackVerifiedPredecessor(drill.ports());
-    await expect(checking).rejects.toBeInstanceOf(
-      StackQueueTailUnattestedError,
-    );
-    await expect(checking).rejects.toMatchObject({
-      headerHash: committed[0]!.headerHash,
-    });
-    expect(drill.node.submitted).toHaveLength(1);
   });
 
   it("refuses by name a healed block the watcher does not decide within its decision allowance", async () => {

@@ -24,7 +24,7 @@ describe("public DA negotiated stream lifecycle", () => {
   it("keeps a held DA response on the same connection through bidirectional heartbeats", async () => {
     const protocol = daRequestResponseProtocolId(
       "11".repeat(28),
-      DaRequestResponseProtocol.capabilities,
+      DaRequestResponseProtocol.manifestByHeader,
     );
     const heartbeats = { client: 0, server: 0 };
     let heartbeatFinished = () => {};
@@ -111,7 +111,7 @@ describe("public DA negotiated stream lifecycle", () => {
         peerIdentity: "local-test",
         peerId: server.peerId.toString(),
         multiaddr: `/dns4/localhost/tcp/${port}/p2p/${server.peerId.toString()}`,
-        protocol: DaRequestResponseProtocol.capabilities,
+        protocol: DaRequestResponseProtocol.manifestByHeader,
         protocolId: protocol,
         requestCbor: Buffer.from([0xa0]),
         timeoutMs: 5_000,
@@ -158,7 +158,7 @@ describe("public DA negotiated stream lifecycle", () => {
     async (permanent) => {
       const protocol = daRequestResponseProtocolId(
         "11".repeat(28),
-        DaRequestResponseProtocol.capabilities,
+        DaRequestResponseProtocol.manifestByHeader,
       );
       const server = await createLibp2p({
         start: false,
@@ -241,7 +241,7 @@ describe("public DA negotiated stream lifecycle", () => {
           peerIdentity: "local-test",
           peerId: server.peerId.toString(),
           multiaddr: `/dns4/localhost/tcp/${port}/p2p/${server.peerId.toString()}`,
-          protocol: DaRequestResponseProtocol.capabilities,
+          protocol: DaRequestResponseProtocol.manifestByHeader,
           protocolId: protocol,
           requestCbor: Buffer.from([0xa0]),
           timeoutMs: 5_000,
@@ -277,7 +277,7 @@ describe("public DA negotiated stream lifecycle", () => {
   it("recovers one closed negotiated stream with an identical authenticated read", async () => {
     const protocol = daRequestResponseProtocolId(
       "11".repeat(28),
-      DaRequestResponseProtocol.capabilities,
+      DaRequestResponseProtocol.manifestByHeader,
     );
     const server = await createLibp2p({
       start: false,
@@ -333,7 +333,7 @@ describe("public DA negotiated stream lifecycle", () => {
         peerIdentity: "local-test",
         peerId: server.peerId.toString(),
         multiaddr: `/dns4/localhost/tcp/${port}/p2p/${server.peerId.toString()}`,
-        protocol: DaRequestResponseProtocol.capabilities,
+        protocol: DaRequestResponseProtocol.manifestByHeader,
         protocolId: protocol,
         requestCbor: Buffer.from([0xa0]),
         timeoutMs: 5_000,

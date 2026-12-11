@@ -63,42 +63,9 @@
         "? left.commitment.header_hash.localeCompare(right.commitment.header_hash)"
       ]
     },
-    "da-committee-node/src/committee-service.committee-service.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [
-        ".sort((left, right) => left.headerHash.localeCompare(right.headerHash));",
-        "].sort((left, right) => left.headerHash.localeCompare(right.headerHash));"
-      ]
-    },
-    "da-committee-node/src/domain.parse-da-stored-conflict-evidence-record.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["`${headerHash}${commitmentDigest}`.localeCompare("]
-    },
-    "da-committee-node/src/l1/submitter.classify-l1-submitter-utxos.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["outRefKey(left).localeCompare(outRefKey(right)),"]
-    },
-    "da-committee-node/src/peer/signatures.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["firstIdentity.localeCompare(secondIdentity) < 0"]
-    },
-    "da-committee-node/src/store.persisted-decision-transition.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["left.headerHash.localeCompare(right.headerHash),"]
-    },
-    "da-committee-node/tests/conflict-evidence.conflict-fixture.ts": {
-      "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
-      "sites": [
-        "].sort((left, right) => left.digest.localeCompare(right.digest));"
-      ]
-    },
     "da-committee-node/tests/helpers.make-payload-fixture.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [").sort((left, right) => left.txId.localeCompare(right.txId));"]
-    },
-    "da-committee-node/tests/payload.payload-with-script-witnesses.ts": {
-      "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
-      "sites": [".sort((left, right) => left.txId.localeCompare(right.txId));"]
     },
     "midgard-core/src/codec/native.decode-midgard-native-mint.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
@@ -687,10 +654,5 @@
       ]
     }
   },
-  "midgard/scoped-utxo-override": {
-    "da-committee-node/src/l1/submitter.prune-in-flight-spends.ts": {
-      "reason": "The DA submitter's readiness refresh pins the verified plain-ADA spendable set on purpose and re-runs before each submission; the persistent pin is the design, and releasing it would drop that filtering.",
-      "sites": ["lucid.overrideUTxOs([...summary.spendableUtxos]);"]
-    }
-  }
+  "midgard/scoped-utxo-override": {}
 }

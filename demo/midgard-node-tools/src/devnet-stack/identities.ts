@@ -17,8 +17,6 @@ export const WALLET_ROLES = [
   "referenceScript",
   "settlement",
   "daCosigner",
-  "daSubmitter0",
-  "daSubmitter1",
   "daAvailability0",
   "daAvailability1",
   "watcherProver",

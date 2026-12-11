@@ -260,10 +260,8 @@ export const NO_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY = completeReplayer(
 );
 
 /**
- * Complete da-hash-preimage absence decision after canonical reconstruction succeeds. A
- * malformed source leaf is routed before this replay by the authenticated raw
- * source-leaf branch; reaching canonical evidence proves every source leaf was
- * canonical and key/body-id bound, so the closed detector result is empty.
+ * Canonical reconstruction derives every normal key and leaf from its full
+ * transaction and authenticates the root. It cannot expose a key mismatch.
  */
 export const DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY = completeReplayer(
   ["daHashPreimage"],

@@ -10,9 +10,10 @@ import type {
   SqlRow,
   SqlTx,
 } from "@al-ft/midgard-l1-follower";
+import type { SlotConfig as SlotTime } from "@lucid-evolution/lucid";
 
 import { deleteHeldBlocksIn } from "../store/delete-blocks.js";
-import type { SlotTime } from "./follower/obligations.js";
+import { LOCK_BLOCK_WRITES } from "../store/postgres.schema.js";
 import { COMMITTEE_QUEUE_TABLE } from "./follower/queue-table.js";
 
 /**
@@ -237,8 +238,14 @@ export const blockRetention = (
       kind: "retention",
       table: "committee_blocks",
       apply: async ({ tx, boundarySlot }) => {
+        await tx.exec(LOCK_BLOCK_WRITES);
         const remove = (headerHashes: readonly Buffer[]) =>
-          deleteHeldBlocksIn(tx, options.blobs, headerHashes, options.isNamed);
+          deleteHeldBlocksIn(
+            (sql, params) => tx.query(sql, params),
+            options.blobs,
+            headerHashes,
+            options.isNamed,
+          );
         const undecoded = await holdsUndecodedQueueRow(tx);
         const settled = await settle(tx, boundarySlot, undecoded, remove);
         if (undecoded) return settled;

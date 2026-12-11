@@ -25,8 +25,8 @@ import type {
   RetainedDaPayloadSource,
   RetainedDaPayloadVerifier,
 } from "./transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "./transition-trace/fetch.da-libp2p-retained-da-source.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { DaBlobRetainedDaSource } from "./transition-trace/fetch.da-blob-retained-da-source.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.retained-block.js";
 import {
   isRetainedDaPayloadUnavailableError,
   RetainedDaPayloadUnavailableError,
@@ -56,7 +56,7 @@ const publicReplaySources = new WeakSet<RetainedDaPayloadSource>();
 export const isPublicRetainedDaSource = (
   source: RetainedDaPayloadSource,
 ): boolean =>
-  source instanceof DaLibp2pRetainedDaSource || publicReplaySources.has(source);
+  source instanceof DaBlobRetainedDaSource || publicReplaySources.has(source);
 
 const toDaChallengeStatus = (
   status: SDKCore.DaAvailabilityChallengeStatus | null,
@@ -230,7 +230,7 @@ export const retainedPayloadReplaySource = ({
               {
                 sourceId: readerSourceId,
                 sourcePeerId: daReader.scheme,
-                protocol: DaRequestResponseProtocol.payloadByHeader,
+                protocol: DaRequestResponseProtocol.manifestByHeader,
                 status: "transport_error",
                 detail: error.message,
               },

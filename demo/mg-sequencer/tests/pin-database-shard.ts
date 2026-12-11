@@ -11,3 +11,14 @@
 import { applyMidgardNodeTestEnv } from "./test-env.js";
 
 applyMidgardNodeTestEnv();
+
+// Blob files are durable alongside the manifest database in production.
+// Test files must neither share them nor inherit an operator's store.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll } from "vitest";
+const blobRoot = mkdtempSync(join(tmpdir(), "midgard-test-da-"));
+process.env.DA_BLOB_STORE_PATH = blobRoot;
+afterAll(() => rmSync(blobRoot, { recursive: true, force: true }));

@@ -3,26 +3,8 @@ import {
   EMPTY_CBOR_LIST,
   encodeMidgardNativeTxProofFieldLengths,
 } from "@al-ft/midgard-core/codec";
-import {
-  unwrapDaPayload,
-  wrapDaPayload,
-} from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-  DaRequestResponseProtocol,
-  decodeDaEventToStepByEventRequestCbor,
-  decodeDaPayloadByHeaderRequestCbor,
-  decodeDaProofBundleByHeaderRequestCbor,
-  decodeDaTraceStepByIndexRequestCbor,
-  encodeDaEventToStepByEventResponseCbor,
-  encodeDaMetadataByHeaderResponseCbor,
-  encodeDaPayloadByHeaderResponseCbor,
-  encodeDaProofBundleByHeaderResponseCbor,
-  encodeDaTraceStepByIndexResponseCbor,
-} from "@al-ft/midgard-core/da-transport";
+import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
@@ -30,13 +12,9 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { fetchFraudProofEvidence } from "../src/evidence/fraud-proof-evidence.js";
 import { detectFieldPreimageLengthCompleteReplay } from "../src/field-preimage-length-mismatch/evidence.js";
-import { prepareAcceptedFieldPreimageLengthMismatch } from "../src/field-preimage-length-mismatch/prepare-accepted.js";
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
-import type { RetainedDaLibp2pTransport } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
-import { DaLibp2pRetainedDaSource } from "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
+import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
 import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
   buildInvalidForcedTransactionNoOpWitness,
@@ -56,24 +34,21 @@ import {
   buildSourcePhaseMismatchFault,
   buildTraceBoundaryFault,
 } from "../src/transition-trace/witnesses.build-source-non-membership-proof.js";
-import { countedEntriesRoot } from "./helpers/canonical-block-evidence-fixture.js";
+import { acceptedLengthOpening } from "./field-preimage-length-evidence.fixture.js";
 import { buildL2ReplayFixture } from "./transition-trace-challenger.build-l2-replay-fixture.js";
 import {
-  authenticatedObservation,
   buildPayloadFixture,
   depositEventKey,
   detectInDomainFieldPreimageLength,
   forcedEventKey,
   type L2ReplayFixture,
   reconstruct,
-  retainedSource,
   withdrawalEventKey,
 } from "./transition-trace-challenger.build-payload-fixture.js";
 import {
   address,
   depositInfo,
   encodedEntry,
-  entry,
   eventToStepEntry,
   forcedTx,
   forcedTxInvalidPlutus,
@@ -157,7 +132,7 @@ describe("transition-trace challenger tooling", () => {
       ]),
     );
 
-  it("reconstructs every DA payload V1 root and rejects header/root mismatches", async () => {
+  it("reconstructs every DA root and rejects header/root mismatches", async () => {
     const txOrderId = outRef(1);
     const forced = forcedTx(10);
     const finalUtxo = rawLedgerEntry(1);
@@ -519,91 +494,10 @@ describe("transition-trace challenger tooling", () => {
   });
 
   it("rejects whole-block reconstruction but directly prepares an authenticated accepted length mismatch", async () => {
-    const material = nativeMaterial(72);
-    const lengths = [
-      ...decodeMidgardNativeTxProofFieldLengths(
-        Buffer.from(material.source.field_preimage_lengths_cbor, "hex"),
-      ),
-    ];
-    lengths[0] = lengths[0]! + 1;
-    const source: SDK.L2TransactionSource = {
-      tx_id: material.txId,
-      source: {
-        ...material.source,
-        field_preimage_lengths_cbor:
-          encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-      },
-    };
-    const sourceCbor = Data.to(source, SDK.L2TransactionSource);
-    const eventKey: SDK.EventKey = {
-      L2TransactionEventKey: { tx_id: material.txId },
-    };
-    const transactions = [
-      entry(Buffer.from(material.txId, "hex"), Buffer.from(sourceCbor, "hex")),
-    ];
-    const honest = await buildPayloadFixture({
-      transactions: [
-        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
-      ],
-      steps: [
-        {
-          schema_version: 1n,
-          step_index: 0n,
-          event_key: eventKey,
-          phase: "L2Transaction",
-          pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-          post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-          pre_fees_collected: 0n,
-          post_fees_collected: 0n,
-        },
-      ],
-      eventToStep: [
-        eventToStepEntry(eventKey, {
-          step_index: 0n,
-          phase: "L2Transaction",
-        }),
-      ],
-    });
-    // A leaf its transaction's bytes do not derive: set in today's body.
-    const header = {
-      ...honest.header,
-      transactionsRoot: await countedEntriesRoot(
-        SDK.ROOT_DOMAINS.transactionsV1,
-        transactions,
-      ),
-    };
-    const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-    const { innerBytes } = await unwrapDaPayload(honest.payloadEnvelopeCbor, {
-      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    });
-    const payload = SDKDa.decodeDaPayload(Buffer.from(innerBytes));
-    const fixture = {
-      header,
-      headerHash,
-      payloadEnvelopeCbor: await wrapDaPayload(
-        SDKDa.encodeDaPayload({
-          ...payload,
-          block_body: {
-            ...payload.block_body,
-            header,
-            header_hash: headerHash,
-            transactions,
-          },
-        }),
-        { mode: "identity" },
-      ),
-    };
+    const { fixture, direct, lengths, sourceCbor } =
+      await acceptedLengthOpening();
     await expect(reconstruct(fixture)).rejects.toMatchObject({
-      code: "malformedPayload",
-    });
-    const direct = await prepareAcceptedFieldPreimageLengthMismatch({
-      headerHash: fixture.headerHash,
-      committedTransactionsRoot: fixture.header.transactionsRoot,
-      l2TransactionCount: fixture.header.l2TransactionCount,
-      entries: transactions,
-      transactionId: material.txId,
-      canonicalTransactionCbor: material.canonicalCbor,
-      fieldIndex: 0,
+      code: "rootMismatch",
     });
     expect(direct.prepared).toMatchObject({
       direction: "wrongfulAcceptance",
@@ -611,24 +505,6 @@ describe("transition-trace challenger tooling", () => {
       actualLength: lengths[0]! - 1,
     });
     expect(direct.inclusion.l2TransactionSourceCbor).toBe(sourceCbor);
-    const production = await detectInDomainFieldPreimageLength(fixture);
-    expect(production.prepared).toEqual(direct.prepared);
-    expect(production.stageEvidence.acceptedInclusion).toMatchObject({
-      nativeTxId: material.txId,
-      l2TransactionSourceCbor: sourceCbor,
-    });
-    const routed = await fetchFraudProofEvidence({
-      observation: authenticatedObservation(fixture),
-      sources: [retainedSource(fixture)],
-      minimumConfirmationDepth: 30,
-    });
-    expect(routed).toMatchObject({
-      kind: "field_preimage_length_mismatch",
-      evidence: {
-        position: 0n,
-        prepared: direct.prepared,
-      },
-    });
   });
 
   it("derives an exact forced length-rejection finding and its membership from canonical retained DA", async () => {
@@ -1782,196 +1658,6 @@ describe("transition-trace challenger tooling", () => {
     }
   });
 
-  it("fetches retained DA payloads and proof material over libp2p protocols", async () => {
-    const fixture = await buildPayloadFixture({});
-    const deploymentFingerprint = "11".repeat(28);
-    const headerHashBytes = Buffer.from(fixture.headerHash, "hex");
-    const payloadHash = computeDaSha256Hash(fixture.payloadEnvelopeCbor);
-    const proofBundleBytes = Buffer.from("retained proof bundle");
-    const proofBundleHash = computeDaSha256Hash(proofBundleBytes);
-    const transitionStepBytes = Buffer.from("transition step");
-    const traceMembershipProofBytes = Buffer.from("trace membership proof");
-    const eventKeyBytes = Buffer.from("aabbcc", "hex");
-    const eventToStepEntryBytes = Buffer.from("event to step entry");
-    const eventProofBytes = Buffer.from("event proof");
-    const calls: Array<{
-      readonly peerId: string;
-      readonly protocol: DaRequestResponseProtocol;
-    }> = [];
-
-    const transport: RetainedDaLibp2pTransport = {
-      request: async ({ peer, protocol, payload }) => {
-        calls.push({ peerId: peer.peerId, protocol });
-        // This fixture implements only the proof surfaces exercised here.
-        // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
-        switch (protocol) {
-          case DaRequestResponseProtocol.payloadByHeader: {
-            const request = decodeDaPayloadByHeaderRequestCbor(payload);
-            expect(request.headerHash.equals(headerHashBytes)).toBe(true);
-            return encodeDaPayloadByHeaderResponseCbor({
-              status: "found_inline",
-              headerHash: request.headerHash,
-              payloadHash,
-              payloadBytes: fixture.payloadEnvelopeCbor,
-              chunkManifest: null,
-              reasonCode: null,
-            });
-          }
-          case DaRequestResponseProtocol.metadataByHeader: {
-            const request = decodeDaPayloadByHeaderRequestCbor(payload);
-            expect(request.headerHash.equals(headerHashBytes)).toBe(true);
-            return encodeDaMetadataByHeaderResponseCbor({
-              status: "found",
-              headerHash: request.headerHash,
-              payloadHash,
-              payloadSchemaVersion: 1,
-              payloadBytes: fixture.payloadEnvelopeCbor.length,
-              rootSummaryHash: computeDaSha256Hash(Buffer.from("root summary")),
-              proofBundleHash,
-              transitionTraceRoot: Buffer.from(
-                fixture.header.transitionTraceRoot,
-                "hex",
-              ),
-              eventToStepRoot: Buffer.from(
-                fixture.header.eventToStepRoot,
-                "hex",
-              ),
-              retainedUntilSlot: 123,
-              localStatus: "verified",
-            });
-          }
-          case DaRequestResponseProtocol.proofBundleByHeader: {
-            const request = decodeDaProofBundleByHeaderRequestCbor(payload);
-            expect(request.headerHash.equals(headerHashBytes)).toBe(true);
-            return encodeDaProofBundleByHeaderResponseCbor({
-              status: "found_inline",
-              headerHash: request.headerHash,
-              proofBundleHash,
-              proofBundleBytes,
-              chunkManifest: null,
-              reasonCode: null,
-            });
-          }
-          case DaRequestResponseProtocol.traceStepByIndex: {
-            const request = decodeDaTraceStepByIndexRequestCbor(payload);
-            expect(request.headerHash.equals(headerHashBytes)).toBe(true);
-            expect(request.stepIndex).toBe(0);
-            return encodeDaTraceStepByIndexResponseCbor({
-              status: "found",
-              headerHash: request.headerHash,
-              stepIndex: request.stepIndex,
-              transitionStepBytes,
-              membershipProofBytes: traceMembershipProofBytes,
-            });
-          }
-          case DaRequestResponseProtocol.eventToStepByEvent: {
-            const request = decodeDaEventToStepByEventRequestCbor(payload);
-            expect(request.headerHash.equals(headerHashBytes)).toBe(true);
-            expect(request.eventKey.equals(eventKeyBytes)).toBe(true);
-            return encodeDaEventToStepByEventResponseCbor({
-              status: "found",
-              headerHash: request.headerHash,
-              eventKey: request.eventKey,
-              eventToStepEntryBytes,
-              membershipOrNonmembershipProofBytes: eventProofBytes,
-            });
-          }
-          default:
-            throw new Error(`unexpected protocol ${protocol}`);
-        }
-      },
-    };
-    const source = new DaLibp2pRetainedDaSource({
-      sourceId: "committee-libp2p",
-      deploymentFingerprint,
-      peers: [{ peerId: "peer-a" }],
-      transport,
-    });
-
-    const result = await fetchRetainedDaPayloadByHeaderHash({
-      headerHash: fixture.headerHash,
-      sources: [source],
-      retries: 0,
-    });
-
-    expect(result.sourceId).toBe("committee-libp2p");
-    expect(result.sourcePeerId).toBe("peer-a");
-    expect(result.payloadEnvelopeCbor.equals(fixture.payloadEnvelopeCbor)).toBe(
-      true,
-    );
-    expect(result.metadata).toMatchObject({
-      status: "found",
-      payloadBytes: fixture.payloadEnvelopeCbor.length,
-      localStatus: "verified",
-    });
-
-    const proofBundle = await source.fetchProofBundleByHeaderHash(
-      fixture.headerHash,
-    );
-    if (!proofBundle.ok) {
-      throw new Error("expected proof bundle response");
-    }
-    expect(proofBundle.proofBundleHash.equals(proofBundleHash)).toBe(true);
-    expect(proofBundle.proofBundleBytes.equals(proofBundleBytes)).toBe(true);
-
-    const traceStep = await source.fetchTraceStepByIndex({
-      headerHash: fixture.headerHash,
-      stepIndex: 0,
-    });
-    if (!traceStep.ok) {
-      throw new Error("expected trace step response");
-    }
-    expect(traceStep.transitionStepBytes.equals(transitionStepBytes)).toBe(
-      true,
-    );
-    expect(
-      traceStep.membershipProofBytes.equals(traceMembershipProofBytes),
-    ).toBe(true);
-
-    const eventToStep = await source.fetchEventToStepByEvent({
-      headerHash: fixture.headerHash,
-      eventKey: eventKeyBytes,
-    });
-    if (!eventToStep.ok) {
-      throw new Error("expected event-to-step response");
-    }
-    if (
-      eventToStep.eventToStepEntryBytes === null ||
-      eventToStep.membershipOrNonmembershipProofBytes === null
-    ) {
-      throw new Error("expected event-to-step proof bytes");
-    }
-    expect(
-      eventToStep.eventToStepEntryBytes.equals(eventToStepEntryBytes),
-    ).toBe(true);
-    expect(
-      eventToStep.membershipOrNonmembershipProofBytes.equals(eventProofBytes),
-    ).toBe(true);
-
-    expect(calls).toEqual([
-      {
-        peerId: "peer-a",
-        protocol: DaRequestResponseProtocol.payloadByHeader,
-      },
-      {
-        peerId: "peer-a",
-        protocol: DaRequestResponseProtocol.metadataByHeader,
-      },
-      {
-        peerId: "peer-a",
-        protocol: DaRequestResponseProtocol.proofBundleByHeader,
-      },
-      {
-        peerId: "peer-a",
-        protocol: DaRequestResponseProtocol.traceStepByIndex,
-      },
-      {
-        peerId: "peer-a",
-        protocol: DaRequestResponseProtocol.eventToStepByEvent,
-      },
-    ]);
-  });
-
   it("fails closed when libp2p sources do not retain the requested payload", async () => {
     const fixture = await buildPayloadFixture({});
     const source = {
@@ -1983,7 +1669,7 @@ describe("transition-trace challenger tooling", () => {
           {
             sourceId: "empty-libp2p",
             sourcePeerId: "peer-a",
-            protocol: DaRequestResponseProtocol.payloadByHeader,
+            protocol: DaRequestResponseProtocol.manifestByHeader,
             status: "not_found" as const,
             detail: "payload not found",
           },

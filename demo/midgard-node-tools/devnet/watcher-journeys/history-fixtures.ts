@@ -146,7 +146,7 @@ export const withdrawnInputSplitBody = (
   split: HistoryPredecessor,
   owner: string,
 ) => {
-  const transactions = split.payload.block_body.transactions;
+  const transactions = split.view.transactions;
   const [transaction] = transactions;
   if (transaction === undefined || transactions.length !== 1)
     throw new Error("Withdrawn-input split block must hold exactly the split");

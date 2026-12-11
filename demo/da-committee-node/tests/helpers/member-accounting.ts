@@ -81,6 +81,7 @@ export const recordedAccounting = () => {
     release: (ids) => {
       released.push(...ids.map(hex));
     },
+    rejected: () => undefined,
   });
   /** Opens `block` for `producer` and collects it with nothing on file. */
   const collect = (

@@ -14,7 +14,7 @@ import {
 
 describe("bounded public DA closed-stream recovery", () => {
   it.each(
-    ["submission", "mismatched protocol", "foreign namespace"].flatMap(
+    ["ledger snapshot", "mismatched protocol", "foreign namespace"].flatMap(
       (scenario) =>
         ["StreamStateError", "StreamResetError"].map((errorName) => ({
           scenario,
@@ -25,19 +25,19 @@ describe("bounded public DA closed-stream recovery", () => {
     "does not replay $scenario after $errorName",
     async ({ scenario, errorName }) => {
       const request = requestFixture();
-      if (scenario === "submission") {
+      if (scenario === "ledger snapshot") {
         Object.assign(request, {
-          protocol: DaRequestResponseProtocol.payloadSubmit,
+          protocol: DaRequestResponseProtocol.ledgerSnapshot,
           protocolId: daRequestResponseProtocolId(
             "22".repeat(28),
-            DaRequestResponseProtocol.payloadSubmit,
+            DaRequestResponseProtocol.ledgerSnapshot,
           ),
         });
       } else if (scenario === "mismatched protocol") {
         Object.assign(request, {
           protocolId: daRequestResponseProtocolId(
             "22".repeat(28),
-            DaRequestResponseProtocol.payloadSubmit,
+            DaRequestResponseProtocol.ledgerSnapshot,
           ),
         });
       } else {

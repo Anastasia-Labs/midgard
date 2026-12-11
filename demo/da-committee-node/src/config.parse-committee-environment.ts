@@ -1,32 +1,28 @@
-import {
-  requireRetentionAlertThresholdMs,
-  resolveL1ViewFatalMs,
-} from "@al-ft/midgard-core";
+import { resolveL1ViewFatalMs } from "@al-ft/midgard-core";
 import { parseL1Origin } from "@al-ft/midgard-core/l1-origin";
 import { assertRoleL1Env } from "@al-ft/midgard-l1-follower";
 
 import type { CommitteeConfig, Env } from "./config.committee-config.js";
 import {
-  availabilityJournalPath,
-  l1SubmitterPreflightConfig,
-  localState,
-  nonNegativeInt,
-  optionalSignerConfig,
-  parseNativeLedgerConfig,
-  positiveInt,
-} from "./config.l1-submitter-preflight-config.js";
-import {
   libp2pPrivateKeySourceConfig,
   rejectPublicRetainedDaCoHosting,
 } from "./config.libp2p-da-transport-config.js";
 import {
-  booleanEnv,
+  blobStorePathConfig,
+  nativeTrieBuilderConfig,
+} from "./config.member-settings.js";
+import {
   optionalKeySource,
   optionalNonEmpty,
-  optionalSplitList,
   requireEnv,
 } from "./config.operational-provider-identity.js";
-import { committeePromiseAdoptionConfig } from "./config.promise-admission.js";
+import {
+  availabilityJournalPath,
+  localState,
+  optionalSignerConfig,
+  parseNativeLedgerConfig,
+  positiveInt,
+} from "./config.settings.js";
 
 /**
  * The committee settings its environment alone fixes.
@@ -40,24 +36,15 @@ export type CommitteeEnvironmentConfig = Pick<
   | "libp2pPrivateKeySource"
   | "signerIndex"
   | "signerKeySource"
-  | "l1SubmitterKeySource"
-  | "l1SubmissionEnabled"
-  | "availabilityPromiseAdoption"
   | "availabilityJournalPath"
   | "availabilitySubmitterKeySource"
-  | "l1SubmitterPreflight"
-  | "l1SubmitterId"
-  | "l1SubmitterIds"
   | "localState"
-  | "peerRequestTimeoutMs"
-  | "peerRetryInitialDelayMs"
-  | "peerRetryMaxDelayMs"
-  | "peerRetryMaxAttempts"
+  | "blobStorePath"
+  | "nativeTrieBuilder"
   | "apiHost"
   | "apiPort"
   | "pollIntervalMs"
   | "l1ViewFatalMs"
-  | "retentionAlertThresholdMs"
 >;
 
 /**
@@ -82,10 +69,6 @@ export const parseCommitteeEnvironment = (
   );
   const libp2pPrivateKeySource = libp2pPrivateKeySourceConfig(env);
   rejectPublicRetainedDaCoHosting(env);
-  const l1SubmitterKeySource = optionalKeySource(
-    env.L1_SUBMITTER_KEY_SOURCE,
-    "L1_SUBMITTER_KEY_SOURCE",
-  );
   // The deployment's L1 origin point until the redeploy carries it in the
   // manifest: `<slot>.<block hash>`, as `midgard-l1-follower find-origin`
   // prints it. Absent when unset.
@@ -94,31 +77,7 @@ export const parseCommitteeEnvironment = (
     l1OriginText === undefined
       ? undefined
       : parseL1Origin(l1OriginText, "L1_ORIGIN");
-  const l1SubmitterId = optionalNonEmpty(env.DA_L1_SUBMITTER_ID);
-  const l1SubmitterIds = optionalSplitList(env.DA_L1_SUBMITTER_IDS);
-  if (
-    l1SubmitterIds.length > 0 &&
-    (l1SubmitterId === undefined || !l1SubmitterIds.includes(l1SubmitterId))
-  ) {
-    throw new Error(
-      "DA_L1_SUBMITTER_ID must be present in DA_L1_SUBMITTER_IDS",
-    );
-  }
   const nativeLedger = parseNativeLedgerConfig(env);
-  const l1SubmissionEnabled = booleanEnv(
-    env.DA_L1_SUBMISSION_ENABLED,
-    l1SubmitterKeySource !== undefined,
-  );
-  if (l1SubmissionEnabled && l1SubmitterKeySource === undefined) {
-    throw new Error(
-      "L1_SUBMITTER_KEY_SOURCE is required when DA_L1_SUBMISSION_ENABLED=true",
-    );
-  }
-  const l1SubmitterPreflight = l1SubmitterPreflightConfig({
-    env,
-    l1SubmissionEnabled,
-    l1SubmitterKeySource,
-  });
   const maybeSigner = optionalSignerConfig(env);
   const pollIntervalMs = positiveInt(
     env.DA_COMMITTEE_POLL_INTERVAL_MS ?? "15000",
@@ -131,10 +90,6 @@ export const parseCommitteeEnvironment = (
     pollIntervalMs,
     fieldName: "L1_VIEW_FATAL_MS",
   });
-  const retentionAlertThresholdRaw = optionalNonEmpty(
-    env.DA_RETENTION_ALERT_THRESHOLD_MS,
-  );
-
   return {
     deploymentManifestPath,
     contractDeploymentInfoPath,
@@ -142,38 +97,14 @@ export const parseCommitteeEnvironment = (
     ...(l1Origin === undefined ? {} : { l1Origin }),
     libp2pPrivateKeySource,
     ...maybeSigner,
-    l1SubmitterKeySource,
-    l1SubmissionEnabled,
-    availabilityPromiseAdoption: committeePromiseAdoptionConfig(env),
     availabilityJournalPath: availabilityJournalPath(env),
-    availabilitySubmitterKeySource: optionalNonEmpty(
+    availabilitySubmitterKeySource: optionalKeySource(
       env.DA_AVAILABILITY_SUBMITTER_KEY_SOURCE,
+      "DA_AVAILABILITY_SUBMITTER_KEY_SOURCE",
     ),
-    l1SubmitterPreflight,
-    ...(l1SubmitterId === undefined ? {} : { l1SubmitterId }),
-    l1SubmitterIds:
-      l1SubmitterIds.length > 0
-        ? l1SubmitterIds
-        : l1SubmitterId === undefined
-          ? []
-          : [l1SubmitterId],
     localState: localState(env),
-    peerRequestTimeoutMs: positiveInt(
-      env.DA_PEER_REQUEST_TIMEOUT_MS ?? "5000",
-      "DA_PEER_REQUEST_TIMEOUT_MS",
-    ),
-    peerRetryInitialDelayMs: positiveInt(
-      env.DA_PEER_RETRY_INITIAL_DELAY_MS ?? "1000",
-      "DA_PEER_RETRY_INITIAL_DELAY_MS",
-    ),
-    peerRetryMaxDelayMs: positiveInt(
-      env.DA_PEER_RETRY_MAX_DELAY_MS ?? "60000",
-      "DA_PEER_RETRY_MAX_DELAY_MS",
-    ),
-    peerRetryMaxAttempts: positiveInt(
-      env.DA_PEER_RETRY_MAX_ATTEMPTS ?? "12",
-      "DA_PEER_RETRY_MAX_ATTEMPTS",
-    ),
+    blobStorePath: blobStorePathConfig(env),
+    nativeTrieBuilder: nativeTrieBuilderConfig(env),
     apiHost: env.DA_COMMITTEE_API_HOST ?? "127.0.0.1",
     apiPort: positiveInt(
       env.DA_COMMITTEE_API_PORT ?? "8787",
@@ -181,16 +112,5 @@ export const parseCommitteeEnvironment = (
     ),
     pollIntervalMs,
     l1ViewFatalMs,
-    ...(retentionAlertThresholdRaw === undefined
-      ? {}
-      : {
-          retentionAlertThresholdMs: requireRetentionAlertThresholdMs(
-            nonNegativeInt(
-              retentionAlertThresholdRaw,
-              "DA_RETENTION_ALERT_THRESHOLD_MS",
-            ),
-            "DA_RETENTION_ALERT_THRESHOLD_MS",
-          ),
-        }),
   };
 };

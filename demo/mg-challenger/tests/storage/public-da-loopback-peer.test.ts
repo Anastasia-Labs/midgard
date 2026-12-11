@@ -1,4 +1,3 @@
-import { encodeDaPayloadByHeaderResponseCbor } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it } from "vitest";
 
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
@@ -19,17 +18,7 @@ describe("named-network stack loopback DA peer", () => {
       ...common,
       da: { ...common.da, stackLoopbackPeers: true },
     });
-    const f = libp2pTransportFixture(
-      peerId,
-      encodeDaPayloadByHeaderResponseCbor({
-        status: "not_found",
-        headerHash: Buffer.from("ab".repeat(28), "hex"),
-        payloadHash: null,
-        payloadBytes: null,
-        chunkManifest: null,
-        reasonCode: null,
-      }),
-    );
+    const f = libp2pTransportFixture(peerId, Buffer.alloc(0));
     await f.transport.start();
     const runtime = await createWatcherRetainedDaRuntime({
       watcherConfig,

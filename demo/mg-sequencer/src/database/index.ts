@@ -1,6 +1,6 @@
 export * as BlockManifestsDB from "./block-manifests.js";
+export * as BlockRetentionDB from "./block-retention.js";
 export * as ConfirmedLedgerDB from "./confirmedLedger.js";
-export * as DaPayloadsDB from "./daPayloads.js";
 export * as DepositsDB from "./deposits.js";
 export * as ForcedTransactionsDB from "./forcedTransactions.js";
 export * as InitDB from "./init.js";

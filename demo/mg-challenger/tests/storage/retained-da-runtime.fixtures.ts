@@ -1,12 +1,10 @@
+import { encodeDaStreamFrame } from "@al-ft/midgard-core/da-stream-codec";
 import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { type Mock, vi } from "vitest";
 
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { WATCHER_CONFIG_SCHEMA_VERSION } from "../../src/runtime/config.watcher-config.js";
-import {
-  encodeWatcherPublicDaFrame,
-  WatcherPublicDaLibp2pTransport,
-} from "../../src/storage/public-da-libp2p-transport.js";
+import { WatcherPublicDaLibp2pTransport } from "../../src/storage/public-da-libp2p-transport.js";
 
 export const PEER_ID = "12D3KooWAbcdefghijkmnopqrstuvwxyz12345";
 
@@ -95,7 +93,7 @@ export const libp2pTransportFixture = (
     close: async () => undefined,
     abort,
     async *[Symbol.asyncIterator]() {
-      yield encodeWatcherPublicDaFrame(response);
+      yield encodeDaStreamFrame(response, { allowEmpty: true });
     },
   }));
   const transport = new WatcherPublicDaLibp2pTransport({

@@ -34,8 +34,6 @@ import { AvailabilityResponderAwaitingScanError } from "./awaiting-scan-error.js
 export const availabilityResponderOperations = (input: {
   readonly lucid: LucidEvolution;
   readonly reads: CommitteeAvailabilityReads;
-  /** Throws unless the committee store is bound to the configured L1 source. */
-  readonly assertSourceHealthy: () => Promise<void>;
   readonly context: Omit<
     SDK.DaAvailabilityOperationContext,
     "observe" | "assertActuationCurrent" | "readBoundary"
@@ -68,8 +66,6 @@ export const availabilityResponderOperations = (input: {
   const assertActuationCurrent = async (
     scope?: SDK.DaAvailabilityReadScope,
   ): Promise<void> => {
-    if (scope) await scope.read(() => input.assertSourceHealthy());
-    else await input.assertSourceHealthy();
     await readBoundary(scope);
   };
   // Every own transaction is pinned on the follower before it is submitted,
@@ -121,33 +117,15 @@ export const availabilityResponderOperations = (input: {
     readBoundary,
     observe: observeInputs,
   };
-  const reconcile = async (
-    scope?: SDK.DaAvailabilityReadScope,
-  ): Promise<"ready" | "pending" | Readonly<{ held: string }>> => {
+  const reconcile = async (): Promise<
+    "ready" | "pending" | Readonly<{ held: string }>
+  > => {
     // A new pass adopts the follower's current view only for
     // reconciliation; no new action is selected until every durable intent
     // is checked against it.
     reconciledView = undefined;
-    reconciledView = (await readBoundary(scope)).view;
-    scope?.assertCurrent();
-    const results = await SDK.reconcileDaAvailabilityOperations(
-      scope === undefined
-        ? context
-        : {
-            ...committeeBoundReadContext(context, scope),
-            observationSignal: scope.signal,
-            observationTimeoutMs: Math.max(
-              1,
-              Math.ceil(
-                Math.min(
-                  context.observationTimeoutMs ?? scope.remainingMs(),
-                  scope.remainingMs(),
-                ),
-              ),
-            ),
-          },
-    );
-    scope?.assertCurrent();
+    reconciledView = (await readBoundary()).view;
+    const results = await SDK.reconcileDaAvailabilityOperations(context);
     // A held or conflicting intent stops new signing with its reason; it is
     // read afresh on every pass, so evidence that clears it clears the hold.
     const held = results.find(
@@ -170,29 +148,9 @@ export const availabilityResponderOperations = (input: {
 };
 
 /**
- * The operation context with every evidence read bound to `parent` when the
- * SDK passes no narrower scope of its own.
- */
-export const committeeBoundReadContext = (
-  context: SDK.DaAvailabilityOperationContext,
-  parent: SDK.DaAvailabilityReadScope,
-): SDK.DaAvailabilityOperationContext => ({
-  ...context,
-  assertActuationCurrent: (child) =>
-    context.assertActuationCurrent(child ?? parent),
-  ...(context.readBoundary
-    ? {
-        readBoundary: (child?: SDK.DaAvailabilityReadScope) =>
-          context.readBoundary!(child ?? parent),
-      }
-    : {}),
-  observe: (intent, child) => context.observe(intent, child ?? parent),
-});
-
-/**
  * The deployment's `ParametersV1` from the manifest-pinned configuration: the
  * value compiled into the availability and DA attestation validators, shared
- * by the responder and by the attestation apply's pool check.
+ * by the responder and by the committee's bond pool check.
  */
 export const availabilityParametersFromConfig = (
   config: Pick<CommitteeConfig, "availabilityChallenge">,

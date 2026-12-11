@@ -4,10 +4,11 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
 } from "@al-ft/midgard-core/codec";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { describe, expect, it, vi } from "vitest";
 
+import { readRetainedBlock } from "../src/da/retained-block.js";
 import { WriteBehind } from "../src/services/write-behind.service.js";
-import { buildDaPayloadInsert } from "../src/workers/commit-block-header/da-payload.build-da-payload-insert.js";
 import { admitAndAcceptL2Tx } from "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
@@ -46,7 +47,6 @@ import {
   submitWithdrawal,
 } from "./helpers/correction-admission-scenario.js";
 import { insertForcedEntriesWithOrders } from "./helpers/emulator-l1-follower.forced-orders.js";
-import { heldDaPayloads } from "./helpers/landed-da-payload.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
 describe("deposit flow emulator", { concurrent: false }, () => {
@@ -304,19 +304,17 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       expect(forcedSource.verdict).toBe("ForcedTxValid");
 
-      // The DA payload the commit prepared for this block, which has a
-      // section of each kind, is the one its journal's members rebuild.
-      const rebuilt = await runNodeDatabaseEffect(
-        buildDaPayloadInsert({ record: active.value }),
+      const stored = await runNodeDatabaseEffect(
+        readRetainedBlock(Buffer.from(stateful.submittedHeaderHash, "hex")),
       );
-      expect(
-        await runNodeDatabaseEffect(
-          heldDaPayloads(Buffer.from(stateful.submittedHeaderHash, "hex")),
-        ),
-      ).toEqual({
-        journal: [rebuilt.payload_cbor.toString("hex")],
-        stored: [],
-      });
+      if (stored._tag !== "Some") throw new Error("missing sealed DA block");
+      const committed = await decodeDaBlockView(stored.value);
+      expect(committed.forced_transactions).toHaveLength(
+        active.value.forcedTransactionMembers.length,
+      );
+      expect(committed.deposits.length).toBeGreaterThan(0);
+      expect(committed.withdrawals.length).toBeGreaterThan(0);
+      expect(committed.transactions.length).toBeGreaterThan(0);
 
       const postState = await runNodeDatabaseEffect(
         materializeJournalLedger(active.value),
