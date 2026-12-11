@@ -33,6 +33,9 @@ export const DA_BLOB_HAVE_MAX_IDS = 2_048;
 /** One encoded gossip message on any of the three topics. */
 export const DA_GOSSIP_MESSAGE_MAX_BYTES =
   DA_TRANSPORT_LIMITS.maxGossipMessageBytes;
+/** Gossip bytes that may wait for one peer while its connection is
+ * saturated: sixteen messages of the largest size. */
+export const DA_GOSSIP_OUTBOUND_BUFFER_BYTES = 16 * DA_GOSSIP_MESSAGE_MAX_BYTES;
 /** Largest signer index an attestation carries: it is one byte. */
 export const DA_ATTESTATION_MAX_SIGNER_INDEX = 255;
 
@@ -76,8 +79,6 @@ export const DA_GOSSIP_PARAMETERS = Object.freeze({
   meshHigh: 12,
   floodPublish: true,
   peerExchange: false,
-  peerScoring: false,
-  strictSigning: true,
   maxMessageBytes: DA_GOSSIP_MESSAGE_MAX_BYTES,
 });
 

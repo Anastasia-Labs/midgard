@@ -632,6 +632,15 @@ importers:
       '@al-ft/midgard-core':
         specifier: workspace:*
         version: link:../midgard-core
+      '@libp2p/gossipsub':
+        specifier: 16.0.3
+        version: 16.0.3
+      '@libp2p/interface':
+        specifier: 3.2.4
+        version: 3.2.4
+      '@multiformats/multiaddr':
+        specifier: 13.0.3
+        version: 13.0.3
       '@noble/hashes':
         specifier: ^1.8.0
         version: 1.8.0
@@ -642,9 +651,24 @@ importers:
       '@al-ft/midgard-test-support':
         specifier: workspace:*
         version: link:../midgard-test-support
+      '@chainsafe/libp2p-noise':
+        specifier: 17.0.0
+        version: 17.0.0
+      '@chainsafe/libp2p-yamux':
+        specifier: 8.0.1
+        version: 8.0.1
+      '@libp2p/identify':
+        specifier: 4.1.8
+        version: 4.1.8
+      '@libp2p/tcp':
+        specifier: 11.0.22
+        version: 11.0.22
       '@types/node':
         specifier: ^22.17.0
         version: 22.19.17
+      libp2p:
+        specifier: 3.3.4
+        version: 3.3.4
       rimraf:
         specifier: ^6.0.1
         version: 6.1.3
