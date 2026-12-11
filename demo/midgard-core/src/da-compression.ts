@@ -1,4 +1,8 @@
-import * as zlib from "node:zlib";
+import {
+  hasNativeZstd,
+  zstdCompressAsync,
+  zstdDecompressAsync,
+} from "./zstd.js";
 
 class DaCompressionUnavailableError extends Error {
   constructor() {
@@ -10,7 +14,7 @@ class DaCompressionUnavailableError extends Error {
 }
 
 const assertDaZstdAvailable = (): void => {
-  if (typeof zlib.zstdCompressSync !== "function") {
+  if (!hasNativeZstd()) {
     throw new DaCompressionUnavailableError();
   }
 };
@@ -23,23 +27,7 @@ export const compressDaPayloadZstd = (
   if (!Number.isSafeInteger(level) || level < 1 || level > 19) {
     throw new RangeError("DA zstd level must be an integer in [1, 19]");
   }
-  return new Promise((resolve, reject) => {
-    zlib.zstdCompress(
-      bytes,
-      {
-        params: {
-          [zlib.constants.ZSTD_c_compressionLevel]: level,
-        },
-      },
-      (error, result) => {
-        if (error !== null) {
-          reject(error);
-          return;
-        }
-        resolve(result);
-      },
-    );
-  });
+  return zstdCompressAsync(bytes, level);
 };
 
 export const decompressDaPayloadZstd = (
@@ -50,15 +38,7 @@ export const decompressDaPayloadZstd = (
   if (!Number.isSafeInteger(maxOutputLength) || maxOutputLength <= 0) {
     throw new RangeError("DA zstd maxOutputLength must be a positive integer");
   }
-  return new Promise((resolve, reject) => {
-    zlib.zstdDecompress(bytes, { maxOutputLength }, (error, result) => {
-      if (error !== null) {
-        reject(error);
-        return;
-      }
-      resolve(result);
-    });
-  });
+  return zstdDecompressAsync(bytes, maxOutputLength);
 };
 
 export const runDaZstdStartupSelfTest = async (): Promise<void> => {

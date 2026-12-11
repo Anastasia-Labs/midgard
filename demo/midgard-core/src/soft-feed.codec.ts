@@ -2,8 +2,6 @@
  * Zstd compression/decompression guards and canonical CBOR tx-delta encoding
  * for the Midgard soft-confirmation feed.
  */
-import * as zlib from "node:zlib";
-
 import {
   encodeCbor,
   readCborArrayHeader,
@@ -24,6 +22,13 @@ import {
   type SoftFeedProducedOutput,
   type SoftFeedTxDelta,
 } from "./soft-feed.types.js";
+import {
+  hasNativeZstd,
+  isZstdOutputLimitError,
+  zstdCompressAsync,
+  zstdDecompressAsync,
+  zstdDecompressSync,
+} from "./zstd.js";
 
 export const requireLength = (
   bytes: Buffer,
@@ -37,12 +42,7 @@ export const requireLength = (
 };
 
 const assertZstdAvailable = (): void => {
-  if (
-    typeof zlib.zstdCompress !== "function" ||
-    typeof zlib.zstdCompressSync !== "function" ||
-    typeof zlib.zstdDecompress !== "function" ||
-    typeof zlib.zstdDecompressSync !== "function"
-  ) {
+  if (!hasNativeZstd()) {
     throw new Error(
       "Native zstd requires Node.js >=22.15.0 (node:zlib zstd APIs unavailable)",
     );
@@ -70,12 +70,6 @@ export const normalizeMaxUncompressedBytes = (requested?: number): number => {
   }
   return requested;
 };
-
-const isBufferTooLargeError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE";
 
 const encodeTxDeltaTuple = (tx: SoftFeedTxDelta): readonly unknown[] => [
   tx.txId,
@@ -139,73 +133,27 @@ export const prepareSoftFeedTxsPayload = async (
   }
   assertZstdAvailable();
   const level = normalizeZstdLevel(options.zstdLevel);
-  const compressed = await new Promise<Buffer>((resolve, reject) => {
-    zlib.zstdCompress(
-      txsCbor,
-      { params: { [zlib.constants.ZSTD_c_compressionLevel]: level } },
-      (error, result) => {
-        if (error !== null) {
-          reject(error);
-          return;
-        }
-        resolve(result);
-      },
-    );
-  });
+  const compressed = await zstdCompressAsync(txsCbor, level);
   return finalizeEncodedPayload(txsCbor, compressed, mode);
 };
 
-/** Synchronous variant of `prepareSoftFeedTxsPayload`. */
-export const prepareSoftFeedTxsPayloadSync = (
-  txs: readonly SoftFeedTxDelta[],
-  options: SoftFeedEncodeOptions = {},
-): SoftFeedEncodedPayload => {
-  const txsCbor = encodeSoftFeedTxsCbor(txs);
-  const mode = options.compression ?? "auto";
-  const minCompressBytes = Math.max(
-    0,
-    options.minCompressBytes ?? SOFT_FEED_DEFAULT_MIN_COMPRESS_BYTES,
-  );
-  if (
-    mode === "identity" ||
-    (mode === "auto" && txsCbor.length < minCompressBytes)
-  ) {
-    return {
-      contentEncoding: SoftFeedContentEncoding.identity,
-      txsPayloadBytes: txsCbor,
-      uncompressedBytes: txsCbor.length,
-    };
-  }
-  assertZstdAvailable();
-  const level = normalizeZstdLevel(options.zstdLevel);
-  const compressed = zlib.zstdCompressSync(txsCbor, {
-    params: { [zlib.constants.ZSTD_c_compressionLevel]: level },
-  });
-  return finalizeEncodedPayload(txsCbor, compressed, mode);
-};
-
-export const decompressSoftFeedPayload = (
+export const decompressSoftFeedPayload = async (
   bytes: Uint8Array,
   maxOutputLength: number,
 ): Promise<Buffer> => {
   assertZstdAvailable();
   const cap = normalizeMaxUncompressedBytes(maxOutputLength);
-  return new Promise<Buffer>((resolve, reject) => {
-    zlib.zstdDecompress(bytes, { maxOutputLength: cap }, (error, result) => {
-      if (error !== null) {
-        reject(
-          isBufferTooLargeError(error)
-            ? new SoftFeedDecompressionLimitError(cap)
-            : new SoftFeedDecompressionError(
-                `soft-feed zstd decompression failed: ${error.message}`,
-                { cause: error },
-              ),
-        );
-        return;
-      }
-      resolve(result);
-    });
-  });
+  try {
+    return await zstdDecompressAsync(bytes, cap);
+  } catch (error) {
+    if (isZstdOutputLimitError(error)) {
+      throw new SoftFeedDecompressionLimitError(cap);
+    }
+    throw new SoftFeedDecompressionError(
+      `soft-feed zstd decompression failed: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
 };
 
 export const decompressSoftFeedPayloadSync = (
@@ -215,9 +163,9 @@ export const decompressSoftFeedPayloadSync = (
   assertZstdAvailable();
   const cap = normalizeMaxUncompressedBytes(maxOutputLength);
   try {
-    return zlib.zstdDecompressSync(bytes, { maxOutputLength: cap });
+    return zstdDecompressSync(bytes, cap);
   } catch (error) {
-    if (isBufferTooLargeError(error)) {
+    if (isZstdOutputLimitError(error)) {
       throw new SoftFeedDecompressionLimitError(cap);
     }
     throw new SoftFeedDecompressionError(

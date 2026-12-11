@@ -198,8 +198,8 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
       return;
     }
 
-    const ticket = checkPool.reserve(Math.max(1, declared));
-    if (ticket === undefined) {
+    const readTicket = checkPool.reserve(Math.max(1, declared));
+    if (readTicket === undefined) {
       refuse(
         "submit_capacity",
         {
@@ -211,7 +211,7 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
       );
       return;
     }
-    releases.push(ticket.release);
+    releases.push(readTicket.release);
 
     const body = Buffer.allocUnsafeSlow(declared);
     let received = 0;
@@ -249,6 +249,10 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
       if (encoding === "zstd") {
         rawPayload = await decompressSubmitBatchZstd(body, maxUncompressed);
       }
+      if (response.destroyed || response.writableEnded) {
+        readTicket.release();
+        return;
+      }
 
       const items: readonly {
         readonly clientIp?: string;
@@ -270,13 +274,14 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
         readonly index: number;
         readonly txCbor: Buffer;
       }[] = [];
+      const chargeBatchWrite = controller.beginWriteBatchCharge();
 
       for (let i = 0; i < items.length; i += 1) {
         const item = items[i]!;
         // For public batches, item 0 was already billed 1 write token in admitHttpRequest.
         const needsCharge = isProxyBatch || i > 0;
         if (needsCharge && item.clientIp !== undefined) {
-          const charged = controller.chargeWriteClient(item.clientIp, 1);
+          const charged = chargeBatchWrite(item.clientIp, 1);
           if (!charged.accepted) {
             recordSubmitRefusal("rate_limited");
             results[i] = {
@@ -291,11 +296,29 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
         rateAdmitted.push({ index: i, txCbor: item.txCbor });
       }
 
+      readTicket.release();
       if (rateAdmitted.length > 0) {
-        const outcomes = await checkPool.checkTransactions(
-          rateAdmitted.map((entry) => entry.txCbor),
+        const txCbors = rateAdmitted.map((entry) => entry.txCbor);
+        let batchBytes = 0;
+        for (const tx of txCbors) batchBytes += tx.byteLength;
+        const batchTicket = checkPool.reserveBatch(
+          txCbors.length,
+          Math.max(1, batchBytes),
         );
-        ticket.release();
+        if (batchTicket === undefined) {
+          refuse(
+            "submit_capacity",
+            {
+              status: 503,
+              headers: retryLaterHeader,
+              body: { error: "Submit ingress capacity is full; retry later" },
+            },
+            () => "the submit check queue is full",
+          );
+          return;
+        }
+        releases.push(batchTicket.release);
+        const outcomes = await batchTicket.checkBatch(txCbors);
 
         const checkedOk: {
           readonly index: number;
@@ -392,8 +415,6 @@ export const createSubmitBatchHandler = (deps: SubmitBatchHandlerDeps) => {
             }
           }
         }
-      } else {
-        ticket.release();
       }
 
       const finalized = results as SubmitBatchItemResult[];

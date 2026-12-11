@@ -2,7 +2,7 @@ import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SUBMIT_HTTP_BODY_MAX_BYTES } from "../src/commands/http/submission-capacity.js";
+import { SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES } from "../src/services/config.ingress.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 
 const loadNodeConfig = () =>
@@ -57,10 +57,10 @@ describe("submit ingress resource configuration", () => {
   it("accepts a byte cap of one largest submission body", async () => {
     vi.stubEnv(
       "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES",
-      String(SUBMIT_HTTP_BODY_MAX_BYTES),
+      String(SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES),
     );
     await expect(loadNodeConfig()).resolves.toMatchObject({
-      SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES: SUBMIT_HTTP_BODY_MAX_BYTES,
+      SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES: SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES,
     });
   });
 
@@ -73,7 +73,7 @@ describe("submit ingress resource configuration", () => {
     vi.stubEnv("SUBMIT_INGRESS_MAX_CONCURRENCY", "4");
     vi.stubEnv(
       "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES",
-      String(SUBMIT_HTTP_BODY_MAX_BYTES - 1),
+      String(SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES - 1),
     );
     await expect(loadNodeConfig()).rejects.toThrow(
       "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES must be a safe integer at least",

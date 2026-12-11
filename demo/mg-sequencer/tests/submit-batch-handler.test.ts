@@ -1,10 +1,10 @@
 import { Agent, request as httpRequest } from "node:http";
-import { availableParallelism } from "node:os";
 
 import {
   compressSubmitBatchZstd,
   encodeProxySubmitBatch,
   encodeSubmitBatch,
+  SUBMIT_BATCH_HTTP_BODY_MAX_BYTES,
   type SubmitBatchResponse,
   V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
   V1_SUBMISSION_BATCH_MEDIA_TYPE,
@@ -13,13 +13,21 @@ import { ConfigProvider, Effect, Option } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { admitHttpRequest } from "../src/commands/listen-http-ingress.js";
-import { ingressConfig } from "../src/services/config.ingress.js";
+import {
+  defaultSubmitIngressWorkerPoolSize,
+  ingressConfig,
+  SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES,
+} from "../src/services/config.ingress.js";
 import { DEFAULT_HTTP_RATE_LIMITS } from "../src/services/http-rate-limits.js";
 import { makeNativeSubmitTx } from "./database.test/fixtures.submission.js";
 import {
+  cleanups,
   closeSharedPool,
+  fixtureWorker,
+  noLimits,
   runCleanups,
   serveSubmit,
+  startPool,
 } from "./helpers/submit-request-server.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
@@ -232,19 +240,18 @@ describe("raw POST /submit/batch handler", () => {
 
   it("handles 24+ concurrent trusted-proxy batches (> CLIENT_ACTIVE_MAX=16) with 0 proxy 503s while accurately rate-limiting an abusive IP at 50 tx/s", async () => {
     const node = await serveSubmit(DEFAULT_HTTP_RATE_LIMITS);
-    const sampleTx = makeNativeSubmitTx().txCanonicalCbor;
 
-    // 24 concurrent trusted-proxy batches (exceeding CLIENT_ACTIVE_MAX = 16) from 3 simulated
-    // mg-node replicas: 12 honest client IPs (240 txs) + 1 abusive client IP (240 txs > 200 burst).
+    // 24 concurrent trusted-proxy batches (exceeding CLIENT_ACTIVE_MAX = 16) with
+    // 480 distinct signed transactions (240 honest + 240 from 1 abusive IP > 200 burst).
     const batches = Array.from({ length: 24 }, (_, b) => {
       const entries = [
         ...Array.from({ length: 10 }, (_, j) => ({
           clientIp: `198.51.${((b + 1) % 200).toString()}.${(j + 1).toString()}`,
-          txCbor: sampleTx,
+          txCbor: makeNativeSubmitTx().txCanonicalCbor,
         })),
         ...Array.from({ length: 10 }, () => ({
           clientIp: "203.0.113.77",
-          txCbor: sampleTx,
+          txCbor: makeNativeSubmitTx().txCanonicalCbor,
         })),
       ];
       return compressSubmitBatchZstd(encodeProxySubmitBatch(entries), 1);
@@ -300,32 +307,141 @@ describe("raw POST /submit/batch handler", () => {
     let honestAccepted = 0;
     let abusiveAccepted = 0;
     let abusive429 = 0;
+    const acceptedTxIds = new Set<string>();
     for (const reply of replies) {
       const parsed = reply.body;
       expect(parsed.results).toHaveLength(20);
       for (let i = 0; i < 10; i += 1) {
-        if (parsed.results[i]!.status === 202) honestAccepted += 1;
+        if (parsed.results[i]!.status === 202) {
+          honestAccepted += 1;
+          acceptedTxIds.add(parsed.results[i]!.txId!);
+        }
       }
       for (let i = 10; i < 20; i += 1) {
         const st = parsed.results[i]!.status;
-        if (st === 202) abusiveAccepted += 1;
-        else if (st === 429) abusive429 += 1;
+        if (st === 202) {
+          abusiveAccepted += 1;
+          acceptedTxIds.add(parsed.results[i]!.txId!);
+        } else if (st === 429) abusive429 += 1;
       }
     }
     expect(honestAccepted).toBe(240);
+    // Every admitted tx across all 24 batches is genuinely distinct.
+    expect(acceptedTxIds.size).toBe(honestAccepted + abusiveAccepted);
     // Burst is 200 at 50 tx/s; ~200 accepted, ~40 accurately rate-limited with 429.
     expect(abusiveAccepted).toBeGreaterThanOrEqual(200);
     expect(abusiveAccepted).toBeLessThanOrEqual(210);
     expect(abusive429).toBeGreaterThanOrEqual(30);
   });
 
-  it("scales SUBMIT_INGRESS_WORKER_POOL_SIZE default up to 32 instead of capping at 8", async () => {
+  it("enforces per-tx SubmitCheckPool slot/byte reservations on /submit/batch and holds slots while workers execute", async () => {
+    const txs = Array.from({ length: 5 }, () => makeNativeSubmitTx());
+    const batchPayload = encodeSubmitBatch(txs.map((tx) => tx.txCanonicalCbor));
+
+    // Pool with maxQueued=3 must refuse a 5-tx /submit/batch with 503.
+    const smallSlotPool = startPool({ maxQueued: 3 });
+    cleanups.push(() => smallSlotPool.close());
+    const smallSlotNode = await serveSubmit(noLimits, smallSlotPool);
+    const overSlots = await smallSlotNode.call({
+      path: "/submit/batch",
+      body: batchPayload,
+      headers: { "content-type": V1_SUBMISSION_BATCH_MEDIA_TYPE },
+    });
+    expect(overSlots.status).toBe(503);
+    expect(smallSlotPool.stats()).toMatchObject({ held: 0, heldBytes: 0 });
+
+    // Pool with tight maxQueuedBytes refuses when decoded batch tx bytes exceed budget.
+    const compressedPayload = await compressSubmitBatchZstd(batchPayload, 3);
+    const totalDecodedBytes = txs.reduce(
+      (sum, tx) => sum + tx.txCanonicalCbor.byteLength,
+      0,
+    );
+    const smallBytePool = startPool({
+      maxQueued: 16,
+      maxQueuedBytes: Math.max(
+        compressedPayload.byteLength + 16,
+        totalDecodedBytes - 1,
+      ),
+    });
+    cleanups.push(() => smallBytePool.close());
+    const smallByteNode = await serveSubmit(noLimits, smallBytePool);
+    const overBytes = await smallByteNode.call({
+      path: "/submit/batch",
+      body: compressedPayload,
+      headers: {
+        "content-type": V1_SUBMISSION_BATCH_MEDIA_TYPE,
+        "content-encoding": "zstd",
+      },
+    });
+    expect(overBytes.status).toBe(503);
+    expect(smallBytePool.stats()).toMatchObject({ held: 0, heldBytes: 0 });
+
+    // Once checkBatch posts work, calling release() early cannot free slots while workers run.
+    const hangPool = startPool({
+      size: 1,
+      maxQueued: 4,
+      maxQueuedBytes: 1_024,
+      batchTimeoutMs: 250,
+      entry: fixtureWorker("submit-check-canned-worker.mjs"),
+    });
+    cleanups.push(() => hangPool.close());
+    const ticket = hangPool.reserveBatch(2, 8)!;
+    expect(ticket).toBeDefined();
+    expect(hangPool.stats()).toMatchObject({ held: 2, heldBytes: 8 });
+    const pending = ticket.checkBatch([
+      Buffer.from("hang"),
+      Buffer.from("hang"),
+    ]);
+    ticket.release();
+    expect(hangPool.stats()).toMatchObject({ held: 2, heldBytes: 8 });
+    const outcomes = await pending;
+    expect(outcomes.every((o) => o.kind === "unavailable")).toBe(true);
+    expect(hangPool.stats()).toMatchObject({ held: 0, heldBytes: 0 });
+  });
+
+  it("scales SUBMIT_INGRESS_WORKER_POOL_SIZE across CPU counts up to 32 and enforces 2 MiB SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES floor", async () => {
+    expect(defaultSubmitIngressWorkerPoolSize(2)).toBe(4);
+    expect(defaultSubmitIngressWorkerPoolSize(6)).toBe(4);
+    expect(defaultSubmitIngressWorkerPoolSize(16)).toBe(14);
+    expect(defaultSubmitIngressWorkerPoolSize(64)).toBe(32);
+
     const loaded = await Effect.runPromise(
       ingressConfig.pipe(
-        Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
+        Effect.withConfigProvider(
+          ConfigProvider.fromMap(
+            new Map([
+              ["SUBMIT_INGRESS_WORKER_POOL_SIZE", "24"],
+              [
+                "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES",
+                String(SUBMIT_BATCH_HTTP_BODY_MAX_BYTES),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
-    const expected = Math.max(4, Math.min(32, availableParallelism() - 2));
-    expect(loaded.SUBMIT_INGRESS_WORKER_POOL_SIZE).toBe(expected);
+    expect(loaded.SUBMIT_INGRESS_WORKER_POOL_SIZE).toBe(24);
+    expect(loaded.SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES).toBe(
+      SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES,
+    );
+
+    await expect(
+      Effect.runPromise(
+        ingressConfig.pipe(
+          Effect.withConfigProvider(
+            ConfigProvider.fromMap(
+              new Map([
+                [
+                  "SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES",
+                  String(SUBMIT_BATCH_HTTP_BODY_MAX_BYTES - 1),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ).rejects.toThrow(
+      /SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES must be a safe integer at least/u,
+    );
   });
 });

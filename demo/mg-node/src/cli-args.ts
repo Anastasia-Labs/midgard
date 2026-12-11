@@ -34,6 +34,7 @@ export type MgNodeCliOptions = Readonly<{
   softFeedMaxBytes?: number;
   softFeedRelay: boolean;
   softFeedRelayListen: readonly string[];
+  softFeedRelayAllowedOperators: readonly string[];
   hubOraclePolicyId?: string;
   forwardClientIp: boolean;
   trustedProxyPeers: readonly string[];
@@ -80,6 +81,7 @@ Options:
   --soft-feed-max-bytes <n>   Max soft overlay memory budget in bytes (default: 536870912)
   --soft-feed-relay           Run lightweight stateless GossipSub soft-feed relay mode
   --soft-feed-relay-listen <maddr> Listen multiaddr for --soft-feed-relay (repeatable)
+  --soft-feed-relay-allowed-operator <56-hex-vkh> Allowed operator key hash for --soft-feed-relay (repeatable)
   --hub-oracle-policy-id <hex> 28-byte hub-oracle policy id (for standalone --soft-feed-relay)
   --forward-client-ip         Forward X-Midgard-Client-IP to upstream mg-sequencer
   --trusted-proxy-peers <cidrs> Comma-separated reverse-proxy IP/CIDR list for X-Forwarded-For / X-Real-IP (repeatable; or MG_NODE_TRUSTED_PROXY_PEERS)
@@ -122,6 +124,7 @@ export const parseMgNodeCliArgs = (
   let softFeedMaxBytes: number | undefined;
   let softFeedRelay = false;
   const softFeedRelayListen: string[] = [];
+  const softFeedRelayAllowedOperators: string[] = [];
   let hubOraclePolicyId: string | undefined;
   let forwardClientIp = false;
   const trustedProxyPeers: string[] = [];
@@ -254,6 +257,15 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--soft-feed-relay-listen") {
       softFeedRelayListen.push(nextValue(i, arg));
       i += 1;
+    } else if (arg === "--soft-feed-relay-allowed-operator") {
+      const rawKey = nextValue(i, arg).trim().toLowerCase();
+      if (!/^[0-9a-f]{56}$/u.test(rawKey)) {
+        throw new Error(
+          `Invalid --soft-feed-relay-allowed-operator (expected 56-hex operator vkh): ${argv[i + 1]}`,
+        );
+      }
+      softFeedRelayAllowedOperators.push(rawKey);
+      i += 1;
     } else if (arg === "--hub-oracle-policy-id") {
       hubOraclePolicyId = nextValue(i, arg);
       i += 1;
@@ -322,6 +334,7 @@ export const parseMgNodeCliArgs = (
     ...(softFeedMaxBytes === undefined ? {} : { softFeedMaxBytes }),
     softFeedRelay,
     softFeedRelayListen,
+    softFeedRelayAllowedOperators,
     ...(hubOraclePolicyId === undefined ? {} : { hubOraclePolicyId }),
     forwardClientIp,
     trustedProxyPeers,

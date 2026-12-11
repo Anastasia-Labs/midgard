@@ -266,17 +266,6 @@ export const createSoftFeedPublisher = (
       return;
     }
 
-    if (encoded.wireBytes > SOFT_FEED_MAX_MESSAGE_BYTES) {
-      publishErrors += 1;
-      recordDrop("batch_too_large", txs.length);
-      options.onPublishError?.(
-        new Error(
-          `soft-feed batch exceeded max bytes (${encoded.wireBytes.toString()})`,
-        ),
-      );
-      return;
-    }
-
     publishedSeq = batchSeq;
     try {
       await options.publish(topic, encoded.wire);

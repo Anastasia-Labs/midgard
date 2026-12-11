@@ -25,10 +25,11 @@ import { identify } from "@libp2p/identify";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
-import { ConfigProvider, Effect } from "effect";
+import { ConfigProvider, Effect, Fiber } from "effect";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it } from "vitest";
 
+import { retainedPayloadServerThread } from "../src/commands/listen.retained-payload-server-thread.js";
 import { softFeedRelayPeersConfig } from "../src/services/config.soft-feed.js";
 import {
   createSoftFeedPublisher,
@@ -244,7 +245,7 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
       ps.topicValidators.set(topic, (_peer, message) => {
         try {
           const env = decodeSoftFeedEnvelope(message.data);
-          return verifySoftFeedEnvelope(env, POLICY_ID) !== null
+          return verifySoftFeedEnvelope(env, POLICY_ID) === operatorKeyHash
             ? TopicValidatorResult.Accept
             : TopicValidatorResult.Reject;
         } catch {
@@ -358,4 +359,87 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
       await Promise.all(relays.map((r) => r.stop()));
     }
   }, 45_000);
+
+  it("runs onStopped and closes the retained-payload server even if onStarted throws or is interrupted", async () => {
+    let stoppedCount = 0;
+    let closedCount = 0;
+    const baseServer = () => ({
+      configured: true as const,
+      deploymentFingerprint: POLICY_ID,
+      localPeerId: "peer-1",
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/4001"],
+      announceMultiaddrs: [],
+      close: async () => {
+        closedCount += 1;
+      },
+    });
+
+    await expect(
+      Effect.runPromise(
+        retainedPayloadServerThread(
+          { retrieveByHeaderHash: async () => undefined },
+          {
+            start: async () => baseServer(),
+            onStarted: () => Effect.die(new Error("onStarted boom")),
+            onStopped: () =>
+              Effect.sync(() => {
+                stoppedCount += 1;
+              }),
+          },
+        ),
+      ),
+    ).rejects.toThrow(/onStarted boom/u);
+    expect(stoppedCount).toBe(1);
+    expect(closedCount).toBe(1);
+
+    let enteredOnStarted = false;
+    const fiber = Effect.runFork(
+      retainedPayloadServerThread(
+        { retrieveByHeaderHash: async () => undefined },
+        {
+          start: async () => baseServer(),
+          onStarted: () =>
+            Effect.sync(() => {
+              enteredOnStarted = true;
+            }).pipe(Effect.zipRight(Effect.never)),
+          onStopped: () =>
+            Effect.sync(() => {
+              stoppedCount += 1;
+            }),
+        },
+      ),
+    );
+    await waitFor(() => enteredOnStarted, 5_000);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(stoppedCount).toBe(2);
+    expect(closedCount).toBe(2);
+  });
+
+  it("bounds unreachable relay dials via dialTimeoutMs and closes cleanly without overlapping reconnect storms", async () => {
+    const fakePeerId = peerIdFromPrivateKey(
+      await generateKeyPair("Ed25519"),
+    ).toString();
+    const unreachableAddr = `/ip4/127.0.0.1/tcp/1/p2p/${fakePeerId}`;
+    let dialErrors = 0;
+    const started = performance.now();
+    const transport = await startSoftFeedRelayPublisherTransport({
+      hubOraclePolicyId: POLICY_ID,
+      relayPeers: [unreachableAddr],
+      reconnectIntervalMs: 50,
+      dialTimeoutMs: 250,
+      onDialError: () => {
+        dialErrors += 1;
+      },
+    });
+    try {
+      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(dialErrors).toBeGreaterThanOrEqual(1);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    } finally {
+      await transport.close();
+    }
+    const errorsAfterClose = dialErrors;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(dialErrors).toBe(errorsAfterClose);
+  });
 });

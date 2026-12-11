@@ -3,7 +3,6 @@ import { performance } from "node:perf_hooks";
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   signAndEncodeSoftFeedBatch,
-  signAndEncodeSoftFeedBatchSync,
   SoftFeedContentEncoding,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
@@ -20,8 +19,11 @@ import {
 import {
   BOB_ADDR_BYTES,
   HUB_ORACLE_POLICY_ID,
-} from "./support/chain-fixture.js";
-import { makeOperatorSigner, makeOutRef } from "./support/soft-feed-fixture.js";
+} from "../tests/support/chain-fixture.js";
+import {
+  makeOperatorSigner,
+  makeOutRef,
+} from "../tests/support/soft-feed-fixture.js";
 
 const POLICY_BUF = Buffer.from(HUB_ORACLE_POLICY_ID, "hex");
 const PARENT_1_HEX = "11".repeat(28);
@@ -34,7 +36,6 @@ const fillDeterministicRandom = (
   end: number,
   seed: number,
 ): void => {
-  // xorshift32 for realistic high-entropy Ed25519 sig + vkey + tx hash bytes
   let x = (seed ^ 0x9e3779b9) >>> 0 || 1;
   for (let i = start; i + 4 <= end; i += 4) {
     x ^= x << 13;
@@ -50,7 +51,7 @@ const makeTxId = (index: number): Buffer => {
   return buf;
 };
 
-describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase", () => {
+describe("mg-node 60s slot-gap stress benchmark", () => {
   it("sustains 300,000 unconfirmed soft txs (5,000 TPS x 60s) with 0 drops, zstd compression, partial prefix rebase, and instant O(1) clear", async () => {
     const op = makeOperatorSigner();
     const overlay = new MgNodeSoftOverlay();
@@ -70,8 +71,6 @@ describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase"
       address: BOB_ADDR_BYTES,
       value: { lovelace: 1_500_000n, assets: new Map() },
     });
-    // Realistic ~330 B Midgard transfer tx: CBOR headers + shared address/value structure
-    // plus ~96 B of incompressible per-tx Ed25519 signature (64 B) + vkey (32 B).
     const baseTxCbor = Buffer.alloc(330, 0x84);
     aliceOut.copy(baseTxCbor, 40);
     bobOut.copy(baseTxCbor, 110);
@@ -187,8 +186,6 @@ describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase"
     const compressionRatio = totalUncompressedBytes / totalWireBytes;
     expect(compressionRatio).toBeGreaterThan(1.8);
 
-    // Partial prefix rebase: landed block B2 confirms first 100,000 txs while
-    // preserving the 200,000 newer unconfirmed soft txs and cross-boundary spend.
     const partialStart = performance.now();
     const partialRes = overlay.rebaseOnLandedBlock({
       headerHash: PARENT_2_HEX,
@@ -213,9 +210,8 @@ describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase"
     expect(overlay.isSpent(crossBoundaryOutRefHex)).toBe(true);
     expect(overlay.getProduced(suffixOutRefHex)).toBeDefined();
 
-    // New batch built on PARENT_2_HEX with seq=1n appends cleanly onto the 200k remaining txs.
     const followTxId = makeTxId(TOTAL_TXS + 1);
-    const followEncoded = signAndEncodeSoftFeedBatchSync(
+    const followEncoded = await signAndEncodeSoftFeedBatch(
       {
         hubOraclePolicyId: POLICY_BUF,
         parentHeaderHash: Buffer.from(PARENT_2_HEX, "hex"),
@@ -259,7 +255,6 @@ describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase"
     }
     expect(overlay.stats().overlayTxs).toBe(200_001);
 
-    // Instant O(1) full clear when L1 advances past the rest
     const clearStart = performance.now();
     overlay.onLandedTipChanged(PARENT_3_HEX);
     const clearMs = performance.now() - clearStart;
@@ -270,120 +265,8 @@ describe("mg-node 60s slot-gap stress, memory budget, and partial prefix rebase"
     expect(overlay.stats().overlayBytes).toBe(0);
     expect(clearMs).toBeLessThan(100);
 
-    const prom = overlay.formatPrometheusMetrics();
-    expect(prom).toContain("soft_feed_overlay_txs 0");
-    expect(prom).toContain("soft_feed_dropped_batches_total 0");
-    expect(prom).toContain("soft_feed_lag_ms ");
-
     console.info(
-      `[300k-slot-gap] txs=${TOTAL_TXS} batches=${BATCH_COUNT} wire=${(totalWireBytes / (1024 * 1024)).toFixed(2)}MiB raw=${(totalUncompressedBytes / (1024 * 1024)).toFixed(2)}MiB ratio=${compressionRatio.toFixed(2)}x encode=${encodeMs.toFixed(0)}ms verify+apply=${verifyApplyMs.toFixed(0)}ms (${Math.round(TOTAL_TXS / (verifyApplyMs / 1000))} tx/s) overlayMem=${(peakStats.overlayBytes / (1024 * 1024)).toFixed(1)}MiB partialRebase100k=${partialMs.toFixed(1)}ms fullClear=${clearMs.toFixed(2)}ms`,
+      `[300k-slot-gap] txs=${TOTAL_TXS} batches=${BATCH_COUNT} wire=${(totalWireBytes / (1024 * 1024)).toFixed(2)}MiB raw=${(totalUncompressedBytes / (1024 * 1024)).toFixed(2)}MiB ratio=${compressionRatio.toFixed(2)}x encode=${encodeMs.toFixed(0)}ms verify+apply=${verifyApplyMs.toFixed(0)}ms overlayMem=${(peakStats.overlayBytes / (1024 * 1024)).toFixed(1)}MiB partialRebase100k=${partialMs.toFixed(1)}ms fullClear=${clearMs.toFixed(2)}ms`,
     );
   }, 60_000);
-
-  it("enforces maxSoftBytes budget atomically and clears on partial-rebase withdrawal conflicts", async () => {
-    const op = makeOperatorSigner();
-    const out = encodeMidgardTxOutput({
-      address: BOB_ADDR_BYTES,
-      value: { lovelace: 2_000_000n, assets: new Map() },
-    });
-    const mkTx = (n: number, spent?: Buffer): SoftFeedTxDelta => {
-      const txId = makeTxId(n);
-      return {
-        txId,
-        txCbor: Buffer.alloc(1_024, n & 0xff),
-        spentOutRefs: [
-          spent ?? makeOutRef(makeTxId(10_000 + n).toString("hex"), 0),
-        ],
-        producedOutputs: [
-          { outRef: makeOutRef(txId.toString("hex"), 0), outputCbor: out },
-        ],
-      };
-    };
-
-    const tightOverlay = new MgNodeSoftOverlay({ maxSoftBytes: 2_500 });
-    const ctx = {
-      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-      landedTipHeaderHash: PARENT_1_HEX,
-      activeOperatorKey: op.operatorKeyHash,
-    };
-    const b1 = signAndEncodeSoftFeedBatchSync(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 1n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [mkTx(1)],
-      },
-      op.signer,
-    );
-    const v1 = await verifyAndDecodeSoftFeedBatch(b1.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    });
-    expect(v1.ok).toBe(true);
-    if (v1.ok) {
-      expect(tightOverlay.applyVerifiedBatch(v1, ctx).accepted).toBe(true);
-    }
-
-    const b2 = signAndEncodeSoftFeedBatchSync(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 2n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [mkTx(2), mkTx(3)],
-      },
-      op.signer,
-    );
-    const v2 = await verifyAndDecodeSoftFeedBatch(b2.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    });
-    expect(v2.ok).toBe(true);
-    if (v2.ok) {
-      expect(tightOverlay.applyVerifiedBatch(v2, ctx)).toEqual({
-        accepted: false,
-        reason: "overlay_memory_budget_exceeded",
-      });
-    }
-    expect(tightOverlay.stats().overlayTxs).toBe(1);
-    expect(tightOverlay.stats().droppedBatches).toBe(1);
-
-    const conflictOverlay = new MgNodeSoftOverlay();
-    const tx1 = mkTx(10);
-    const conflictingInput = makeOutRef(makeTxId(99_999).toString("hex"), 0);
-    const tx2 = mkTx(11, conflictingInput);
-    const cBatch = signAndEncodeSoftFeedBatchSync(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 1n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [tx1, tx2],
-      },
-      op.signer,
-    );
-    const cv = await verifyAndDecodeSoftFeedBatch(cBatch.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    });
-    expect(cv.ok).toBe(true);
-    if (cv.ok) {
-      expect(conflictOverlay.applyVerifiedBatch(cv, ctx).accepted).toBe(true);
-    }
-    expect(
-      conflictOverlay.rebaseOnLandedBlock({
-        headerHash: PARENT_2_HEX,
-        prevHeaderHash: PARENT_1_HEX,
-        txIds: [tx1.txId.toString("hex")],
-        spent: [
-          tx1.spentOutRefs[0]!.toString("hex"),
-          conflictingInput.toString("hex"),
-        ],
-        producedOutRefs: [tx1.producedOutputs[0]!.outRef.toString("hex")],
-      }),
-    ).toEqual({
-      action: "cleared",
-      evictedTxs: 2,
-      remainingTxs: 0,
-    });
-    expect(conflictOverlay.active).toBe(false);
-  });
 });

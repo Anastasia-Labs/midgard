@@ -1,6 +1,10 @@
-import * as zlib from "node:zlib";
-
 import { httpAddressBytes, normalizeHttpIpAddress } from "./http-address.js";
+import {
+  hasNativeZstd,
+  isZstdOutputLimitError,
+  zstdCompressAsync,
+  zstdDecompressAsync,
+} from "./zstd.js";
 
 export const SUBMIT_BATCH_CONTENT_ENCODING_ZSTD = "zstd";
 /** Maximum uncompressed bytes for a public client `POST /submit/batch` payload (1 MiB). */
@@ -124,87 +128,58 @@ export const compressSubmitBatchZstd = (
       new RangeError("Submit batch zstd level must be an integer in [1, 19]"),
     );
   }
-  return new Promise((resolve, reject) => {
-    zlib.zstdCompress(
-      bytes,
-      { params: { [zlib.constants.ZSTD_c_compressionLevel]: level } },
-      (error, result) => {
-        if (error !== null) {
-          reject(error);
-          return;
-        }
-        resolve(result);
-      },
+  if (!hasNativeZstd()) {
+    return Promise.reject(
+      new Error(
+        "Native zstd requires Node.js >=22.15.0 (node:zlib zstd APIs unavailable)",
+      ),
     );
-  });
+  }
+  return zstdCompressAsync(bytes, level);
 };
 
 /**
  * Decompresses a zstd-encoded submit batch with a strict native
  * `maxOutputLength` decompression-bomb guard.
  */
-export const decompressSubmitBatchZstd = (
+export const decompressSubmitBatchZstd = async (
   bytes: Uint8Array,
   maxUncompressedBytes = SUBMIT_BATCH_MAX_UNCOMPRESSED_BYTES,
 ): Promise<Buffer> => {
   if (bytes.byteLength === 0) {
-    return Promise.reject(
-      new SubmitBatchCodecError(
-        "invalid_compression",
-        400,
-        "Empty zstd compressed submit batch",
-      ),
+    throw new SubmitBatchCodecError(
+      "invalid_compression",
+      400,
+      "Empty zstd compressed submit batch",
     );
   }
   if (
     !Number.isSafeInteger(maxUncompressedBytes) ||
     maxUncompressedBytes <= 0
   ) {
-    return Promise.reject(
-      new RangeError("maxUncompressedBytes must be a positive safe integer"),
+    throw new RangeError(
+      "maxUncompressedBytes must be a positive safe integer",
     );
   }
-  return new Promise((resolve, reject) => {
-    zlib.zstdDecompress(
-      bytes,
-      { maxOutputLength: maxUncompressedBytes },
-      (error, result) => {
-        if (error !== null) {
-          const errCode = (error as NodeJS.ErrnoException).code;
-          if (
-            errCode === "ERR_BUFFER_TOO_LARGE" ||
-            errCode === "ZSTD_error_dstSize_tooSmall"
-          ) {
-            reject(
-              new SubmitBatchCodecError(
-                "decompression_limit_exceeded",
-                413,
-                `Decompressed submit batch exceeds maximum size (${maxUncompressedBytes.toString()} bytes)`,
-              ),
-            );
-            return;
-          }
-          reject(
-            new SubmitBatchCodecError(
-              "invalid_compression",
-              400,
-              "Invalid zstd compressed submit batch",
-            ),
-          );
-          return;
-        }
-        if (result.byteLength > maxUncompressedBytes) {
-          reject(
-            new SubmitBatchCodecError(
-              "decompression_limit_exceeded",
-              413,
-              `Decompressed submit batch exceeds maximum size (${maxUncompressedBytes.toString()} bytes)`,
-            ),
-          );
-          return;
-        }
-        resolve(result);
-      },
+  if (!hasNativeZstd()) {
+    throw new Error(
+      "Native zstd requires Node.js >=22.15.0 (node:zlib zstd APIs unavailable)",
     );
-  });
+  }
+  try {
+    return await zstdDecompressAsync(bytes, maxUncompressedBytes);
+  } catch (error) {
+    if (isZstdOutputLimitError(error)) {
+      throw new SubmitBatchCodecError(
+        "decompression_limit_exceeded",
+        413,
+        `Decompressed submit batch exceeds maximum size (${maxUncompressedBytes.toString()} bytes)`,
+      );
+    }
+    throw new SubmitBatchCodecError(
+      "invalid_compression",
+      400,
+      "Invalid zstd compressed submit batch",
+    );
+  }
 };

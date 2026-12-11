@@ -18,7 +18,6 @@ import {
   encodeSoftFeedTxsCbor,
   normalizeMaxUncompressedBytes,
   prepareSoftFeedTxsPayload,
-  prepareSoftFeedTxsPayloadSync,
   requireLength,
 } from "./soft-feed.codec.js";
 import {
@@ -52,14 +51,10 @@ import {
   type VerifyAndDecodeSoftFeedResult,
 } from "./soft-feed.types.js";
 
-export {
-  prepareSoftFeedTxsPayload,
-  prepareSoftFeedTxsPayloadSync,
-} from "./soft-feed.codec.js";
+export { prepareSoftFeedTxsPayload } from "./soft-feed.codec.js";
 export {
   decodeSoftFeedEnvelope,
   signPreEncodedSoftFeedBatch,
-  softFeedOperatorKeyHash,
   verifySoftFeedEnvelope,
 } from "./soft-feed.envelope.js";
 export * from "./soft-feed.types.js";
@@ -85,29 +80,13 @@ export const signAndEncodeSoftFeedBatch = async (
   return signPreEncodedSoftFeedBatch(batch, encodedPayload, signer);
 };
 
-/** Synchronous v2 variant of `signAndEncodeSoftFeedBatch`. */
-export const signAndEncodeSoftFeedBatchSync = (
-  batch: SoftFeedBatchSignInput,
-  signer: SoftFeedSigner,
-  options: SoftFeedEncodeOptions = {},
-): SoftFeedEncodedBatch => {
-  const encodedPayload = prepareSoftFeedTxsPayloadSync(batch.txs, options);
-  return signPreEncodedSoftFeedBatch(batch, encodedPayload, signer);
-};
-
 /**
- * Signs and encodes a soft-feed batch in one CBOR pass over `txs`.
- * Emits v2 framed CBOR when `options?.compression` is supplied, or legacy v1
- * uncompressed CBOR when omitted.
+ * Signs and encodes a legacy v1 uncompressed soft-feed batch in one CBOR pass.
  */
 export const signAndEncodeSoftFeedBatchCbor = (
   batch: SoftFeedBatchSignInput,
   signer: SoftFeedSigner,
-  options?: SoftFeedEncodeOptions,
 ): Buffer => {
-  if (options?.compression !== undefined) {
-    return signAndEncodeSoftFeedBatchSync(batch, signer, options).wire;
-  }
   const operatorVkey = parseSignerVkey(signer);
   const header: BatchSigningHeader = {
     hubOraclePolicyId: requireLength(
@@ -191,8 +170,7 @@ export const decodeSoftFeedBatchFromEnvelope = async (
   return finalizeBatchFromTxsCbor(envelope, txsCbor);
 };
 
-/** Synchronous variant of `decodeSoftFeedBatchFromEnvelope`. */
-export const decodeSoftFeedBatchFromEnvelopeSync = (
+const decodeSoftFeedBatchFromEnvelopeSync = (
   envelope: SoftFeedEnvelope,
   options: SoftFeedDecodeOptions = {},
 ): Readonly<{ batch: SoftFeedBatch; uncompressedBytes: number }> => {
@@ -280,31 +258,6 @@ export const verifyAndDecodeSoftFeedBatch = async (
   if (!checked.ok) return checked;
   try {
     const decoded = await decodeSoftFeedBatchFromEnvelope(checked.envelope, {
-      maxUncompressedBytes: options.maxUncompressedBytes,
-    });
-    return {
-      ok: true,
-      batch: decoded.batch,
-      signerKeyHash: checked.signerKeyHash,
-      hubOraclePolicyId: checked.envelope.hubOraclePolicyId.toString("hex"),
-      contentEncoding: checked.envelope.contentEncoding,
-      wireBytes: checked.envelope.wireBytes,
-      uncompressedBytes: decoded.uncompressedBytes,
-    };
-  } catch (error) {
-    return { ok: false, reason: classifyDecodeFailure(error) };
-  }
-};
-
-/** Synchronous variant of `verifyAndDecodeSoftFeedBatch`. */
-export const verifyAndDecodeSoftFeedBatchSync = (
-  bytes: Uint8Array,
-  options: VerifyAndDecodeSoftFeedOptions,
-): VerifyAndDecodeSoftFeedResult => {
-  const checked = preVerifyEnvelope(bytes, options);
-  if (!checked.ok) return checked;
-  try {
-    const decoded = decodeSoftFeedBatchFromEnvelopeSync(checked.envelope, {
       maxUncompressedBytes: options.maxUncompressedBytes,
     });
     return {

@@ -35,7 +35,8 @@ export type SubmitBatchingOptions = Readonly<{
 
 export type CoalescedForwardResult = Readonly<{
   status: number;
-  bodyText: string;
+  bodyText?: string;
+  bodyObject?: Readonly<Record<string, unknown>>;
   contentType: string;
   retryAfter?: string;
 }>;
@@ -60,12 +61,17 @@ type QueuedTx = Readonly<{
   resolve: (result: CoalescedForwardResult) => void;
 }>;
 
-const MISSING_CLIENT_IP_RESULT: CoalescedForwardResult = Object.freeze({
-  status: 503,
-  bodyText: JSON.stringify({
+const MISSING_CLIENT_IP_BODY: Readonly<Record<string, unknown>> = Object.freeze(
+  {
     error: "Socket peer identity is unavailable",
     error_code: "E_HTTP_CLIENT_IDENTITY_UNAVAILABLE",
-  }),
+  },
+);
+
+export const MISSING_CLIENT_IP_RESULT: CoalescedForwardResult = Object.freeze({
+  status: 503,
+  bodyObject: MISSING_CLIENT_IP_BODY,
+  bodyText: JSON.stringify(MISSING_CLIENT_IP_BODY),
   contentType: "application/json",
   retryAfter: "5",
 });
@@ -83,6 +89,18 @@ const parseBatchResponse = (
       parsed.results.length !== expectedLength
     ) {
       return undefined;
+    }
+    for (const item of parsed.results) {
+      if (
+        item === null ||
+        typeof item !== "object" ||
+        typeof item.status !== "number" ||
+        item.body === null ||
+        typeof item.body !== "object" ||
+        Array.isArray(item.body)
+      ) {
+        return undefined;
+      }
     }
     return parsed as SubmitBatchResponse;
   } catch {
@@ -104,9 +122,11 @@ export const createSubmitBatchCoalescer = (
       headers: Record<string, string>,
       body: Buffer,
     ) => Promise<UpstreamBatchTransportResult>;
+    compressBatch?: (bytes: Uint8Array, level: number) => Promise<Buffer>;
   }>,
 ) => {
   const cfg = options.batching ?? {};
+  const compressBatch = options.compressBatch ?? compressSubmitBatchZstd;
   const flushWindowMs = Math.max(
     0,
     cfg.flushWindowMs ?? DEFAULT_SUBMIT_BATCH_FLUSH_WINDOW_MS,
@@ -129,6 +149,11 @@ export const createSubmitBatchCoalescer = (
   const compressThresholdBytes =
     cfg.compressThresholdBytes ?? DEFAULT_SUBMIT_BATCH_COMPRESS_THRESHOLD_BYTES;
   const zstdLevel = cfg.zstdLevel ?? SUBMIT_BATCH_DEFAULT_ZSTD_LEVEL;
+  if (!Number.isSafeInteger(zstdLevel) || zstdLevel < 1 || zstdLevel > 19) {
+    throw new RangeError(
+      `Submit batch zstdLevel must be an integer in [1, 19], got ${String(zstdLevel)}`,
+    );
+  }
 
   let pending: QueuedTx[] = [];
   let pendingBytes = 0;
@@ -170,14 +195,16 @@ export const createSubmitBatchCoalescer = (
           );
         }
       } catch (error) {
+        const bodyObject = {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to encode submit batch",
+        };
         const failure: CoalescedForwardResult = {
           status: 400,
-          bodyText: JSON.stringify({
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to encode submit batch",
-          }),
+          bodyObject,
+          bodyText: JSON.stringify(bodyObject),
           contentType: "application/json",
         };
         for (const item of chunk) item.resolve(failure);
@@ -188,8 +215,25 @@ export const createSubmitBatchCoalescer = (
       const headers: Record<string, string> = { "content-type": contentType };
       let wireBody = encoded;
       if (compressZstd && encoded.byteLength >= compressThresholdBytes) {
-        wireBody = await compressSubmitBatchZstd(encoded, zstdLevel);
-        headers["content-encoding"] = SUBMIT_BATCH_CONTENT_ENCODING_ZSTD;
+        try {
+          wireBody = await compressBatch(encoded, zstdLevel);
+          headers["content-encoding"] = SUBMIT_BATCH_CONTENT_ENCODING_ZSTD;
+        } catch (error) {
+          const bodyObject = {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Failed to compress submit batch",
+          };
+          const failure: CoalescedForwardResult = {
+            status: 500,
+            bodyObject,
+            bodyText: JSON.stringify(bodyObject),
+            contentType: "application/json",
+          };
+          for (const item of chunk) item.resolve(failure);
+          return;
+        }
       }
       compressedBytes += wireBody.byteLength;
       headers["content-length"] = wireBody.byteLength.toString();
@@ -198,11 +242,13 @@ export const createSubmitBatchCoalescer = (
       try {
         upstream = await options.sendUpstreamBatch(headers, wireBody);
       } catch {
+        const bodyObject = {
+          error: "All configured sequencer submit endpoints are unreachable",
+        };
         const failure: CoalescedForwardResult = {
           status: 503,
-          bodyText: JSON.stringify({
-            error: "All configured sequencer submit endpoints are unreachable",
-          }),
+          bodyObject,
+          bodyText: JSON.stringify(bodyObject),
           contentType: "application/json",
           retryAfter: options.retryAfterSeconds.toString(),
         };
@@ -210,14 +256,18 @@ export const createSubmitBatchCoalescer = (
         return;
       }
 
-      if (upstream.status === 200 || upstream.status === 207) {
+      if (
+        upstream.status === 200 ||
+        upstream.status === 207 ||
+        upstream.status === 503
+      ) {
         const parsed = parseBatchResponse(upstream.bodyText, chunk.length);
         if (parsed !== undefined) {
           for (let i = 0; i < chunk.length; i += 1) {
             const itemResult = parsed.results[i]!;
             chunk[i]!.resolve({
               status: itemResult.status,
-              bodyText: JSON.stringify(itemResult.body),
+              bodyObject: itemResult.body,
               contentType: "application/json",
               ...(itemResult.retryAfter === undefined
                 ? {}
@@ -270,9 +320,11 @@ export const createSubmitBatchCoalescer = (
     clientIp: string | undefined,
   ): Promise<CoalescedForwardResult> => {
     if (closed) {
+      const bodyObject = { error: "Submit router is closing" };
       return Promise.resolve({
         status: 503,
-        bodyText: JSON.stringify({ error: "Submit router is closing" }),
+        bodyObject,
+        bodyText: JSON.stringify(bodyObject),
         contentType: "application/json",
         retryAfter: options.retryAfterSeconds.toString(),
       });

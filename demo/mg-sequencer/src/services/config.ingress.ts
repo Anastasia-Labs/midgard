@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import { SUBMIT_BATCH_HTTP_BODY_MAX_BYTES } from "@al-ft/midgard-core/submit-batch";
 import { Config } from "effect";
 
 import { SUBMIT_HTTP_BODY_MAX_BYTES } from "../commands/http/submission-capacity.js";
@@ -20,6 +21,12 @@ import {
 import { softFeedRelayPeersConfig } from "./config.soft-feed.js";
 
 export const DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE = 512;
+export const SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES = Math.max(
+  SUBMIT_HTTP_BODY_MAX_BYTES,
+  SUBMIT_BATCH_HTTP_BODY_MAX_BYTES,
+);
+export const defaultSubmitIngressWorkerPoolSize = (cpuCount: number): number =>
+  Math.max(4, Math.min(32, cpuCount - 2));
 
 /**
  * What the node serves and takes in: its HTTP API, the L2 peers it shares
@@ -50,7 +57,7 @@ export const ingressConfig = Config.all([
      * which checks `/submit`, `/submit/batch` and peer gossip alike: sized for cluster TPS. */
     SUBMIT_INGRESS_WORKER_POOL_SIZE: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_WORKER_POOL_SIZE",
-      Math.max(4, Math.min(32, availableParallelism() - 2)),
+      defaultSubmitIngressWorkerPoolSize(availableParallelism()),
     ),
     /** `/submit` requests read, queued for or in a submit check worker at
      * once, and the HTTP ingress's in-flight bound for `/submit`; past it a
@@ -69,10 +76,10 @@ export const ingressConfig = Config.all([
       Config.mapAttempt((value) => {
         if (
           !Number.isSafeInteger(value) ||
-          value < SUBMIT_HTTP_BODY_MAX_BYTES
+          value < SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES
         ) {
           throw new Error(
-            `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES must be a safe integer at least ${SUBMIT_HTTP_BODY_MAX_BYTES.toString()}`,
+            `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES must be a safe integer at least ${SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES.toString()}`,
           );
         }
         return value;

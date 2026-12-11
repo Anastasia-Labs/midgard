@@ -72,6 +72,7 @@ export type MgNodeConfigFile = Readonly<{
   softFeedMaxTxs?: number;
   softFeedMaxOutputs?: number;
   softFeedMaxBytes?: number;
+  softFeedRelayAllowedOperators?: readonly string[];
   forwardClientIp?: boolean;
   trustedProxyPeers?: readonly string[];
   submitLocalAddress?: string;

@@ -51,7 +51,11 @@ const verifiedKeyCache = new Map<
 export const getCachedEd25519Key = (
   rawVkey: Uint8Array,
 ): Readonly<{ keyObject: KeyObject; keyHashHex: string }> => {
-  const hex = Buffer.from(rawVkey).toString("hex");
+  const hex = (
+    Buffer.isBuffer(rawVkey)
+      ? rawVkey
+      : Buffer.from(rawVkey.buffer, rawVkey.byteOffset, rawVkey.byteLength)
+  ).toString("hex");
   const cached = verifiedKeyCache.get(hex);
   if (cached !== undefined) return cached;
   const keyObject = createPublicKey({
@@ -69,14 +73,6 @@ export const getCachedEd25519Key = (
   }
   verifiedKeyCache.set(hex, entry);
   return entry;
-};
-
-/** Returns the cached Blake2b-224 operator key hash (lowercase 56-hex) for a 32-byte Ed25519 vkey. */
-export const softFeedOperatorKeyHash = (rawVkey: Uint8Array): string => {
-  if (rawVkey.length !== 32) {
-    throw new Error("soft-feed operatorVkey must be 32 bytes");
-  }
-  return getCachedEd25519Key(rawVkey).keyHashHex;
 };
 
 export type BatchSigningHeader = Readonly<{

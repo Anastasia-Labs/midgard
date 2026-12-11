@@ -205,10 +205,13 @@ export const createHttpIngress = ({
     cost = 1,
   ): { readonly accepted: true } | HttpRateRefusal =>
     rates.charge(clientIp, "write", cost, now());
+  /** Returns a batch-scoped write-class charger caching IP cell lookups per batch. */
+  const beginWriteBatchCharge = () => rates.beginBatchCharge("write", now());
   return {
     reserve,
     reserveTrustedProxySubmit,
     chargeWriteClient,
+    beginWriteBatchCharge,
     snapshot: () => ({
       ...rates.snapshot(),
       active,

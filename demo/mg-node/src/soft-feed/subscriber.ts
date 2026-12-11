@@ -236,16 +236,22 @@ export const startMgNodeSoftFeedSubscriber = async (
             ? await opMaybePromise
             : opMaybePromise;
         const landedTipHeaderHash = options.landedTipHeaderHash();
+        // Fail closed before verifying/decompressing untrusted payloads when
+        // pre-sync state has not yet learned the active operator or landed tip.
+        if (activeOperatorKey === undefined) {
+          recordDrop("not_active_operator");
+          return;
+        }
+        if (landedTipHeaderHash === undefined) {
+          recordDrop("parent_header_mismatch");
+          return;
+        }
         // Pre-decompression verification: bad signatures, wrong deployments,
         // wrong operators, or mismatched parents are rejected before zstd runs.
         const decoded = await verifyAndDecodeSoftFeedBatch(raw, {
           expectedHubOraclePolicyId: options.hubOraclePolicyId,
-          ...(activeOperatorKey === undefined
-            ? {}
-            : { expectedActiveOperatorKey: activeOperatorKey }),
-          ...(landedTipHeaderHash === undefined
-            ? {}
-            : { expectedParentHeaderHash: landedTipHeaderHash }),
+          expectedActiveOperatorKey: activeOperatorKey,
+          expectedParentHeaderHash: landedTipHeaderHash,
         });
         if (!decoded.ok) {
           recordDrop(decoded.reason);

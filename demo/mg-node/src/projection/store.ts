@@ -15,6 +15,7 @@ import {
   bulkDeleteUtxos,
   bulkInsertTxInclusions,
   bulkUpsertUtxos,
+  extractOutputAddressFast,
   prepareBlockWriteData,
   prepareBulkWriteStmts,
   PROJECTION_WAL_JOURNAL_SIZE_LIMIT_BYTES,
@@ -50,7 +51,6 @@ import {
   toBuffer,
 } from "./types.js";
 import {
-  decodeLiveRow,
   prepareWriteStmts,
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
@@ -186,10 +186,14 @@ export class MgNodeProjectionStore {
     event: ReplicaSnapshotBootstrapEvent,
   ): Promise<void> {
     const entries: LiveUtxoRow[] = [];
+    const addrCache = new Map<string, string>();
     for await (const entry of event.ledger.entries()) {
-      entries.push(
-        decodeLiveRow(toBuffer(entry.outRef), toBuffer(entry.output)),
-      );
+      const outputCbor = toBuffer(entry.output);
+      entries.push({
+        outref: toBuffer(entry.outRef),
+        address: extractOutputAddressFast(outputCbor, addrCache),
+        outputCbor,
+      });
     }
     const anchor: ProjectionTip = {
       headerHash: event.headerHash,

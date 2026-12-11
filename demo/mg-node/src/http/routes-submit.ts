@@ -232,7 +232,8 @@ export const handleBatchSubmitRoute = async (
     for (let k = 0; k < validIndices.length; k += 1) {
       const idx = validIndices[k]!;
       const item = forwarded[k]!;
-      const parsedBody = parseJsonObject(item.bodyText);
+      const parsedBody =
+        item.bodyObject ?? parseJsonObject(item.bodyText ?? "");
       const txId =
         typeof parsedBody.txId === "string" ? parsedBody.txId : undefined;
       results[idx] = {

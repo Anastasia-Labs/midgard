@@ -7,6 +7,10 @@ import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile"
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
+import {
+  checkBatchStatelessAsync as checkBatchStatelessNativeAsync,
+  hasNativeBatchValidator,
+} from "@al-ft/midgard-validation/native-validator";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 
@@ -113,10 +117,30 @@ export const createDefaultEdgeStatelessPreCheck = (
   const nowMs = config.nowMs ?? Date.now;
   let verifierReady = false;
 
-  const checkOne = (
-    txBytes: Uint8Array,
-    currentMs: number,
+  const checkExpiryVerdict = (
+    validityIntervalEnd: bigint | undefined,
+    pastSlot: number,
   ): EdgePreCheckTxVerdict => {
+    if (
+      validityIntervalEnd !== undefined &&
+      BigInt(pastSlot) >= validityIntervalEnd
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        reason: RejectCodes.ValidityIntervalMismatch,
+        body: {
+          error: RejectCodes.ValidityIntervalMismatch,
+          detail: `${pastSlot.toString()} >= ${validityIntervalEnd.toString()}`,
+        },
+      };
+    }
+    return { ok: true };
+  };
+
+  const checkBounds = (
+    txBytes: Uint8Array,
+  ): Extract<EdgePreCheckTxVerdict, { readonly ok: false }> | undefined => {
     if (txBytes.byteLength === 0) {
       return {
         ok: false,
@@ -135,6 +159,16 @@ export const createDefaultEdgeStatelessPreCheck = (
         },
       };
     }
+    return undefined;
+  };
+
+  const checkOneJs = (
+    txBytes: Uint8Array,
+    currentMs: number,
+    pastSlot: number,
+  ): EdgePreCheckTxVerdict => {
+    const boundsError = checkBounds(txBytes);
+    if (boundsError !== undefined) return boundsError;
     let decoded: ReturnType<
       typeof decodeMidgardSubmittedNativeTxFromCanonicalCbor
     >;
@@ -210,30 +244,71 @@ export const createDefaultEdgeStatelessPreCheck = (
             : { error: verdict.code, detail: verdict.detail },
       };
     }
-    const pastSlot = wallSlotAt(
-      config.l1SlotConfig,
-      currentMs - EDGE_PRECHECK_EXPIRY_CLOCK_MARGIN_MS,
-    );
-    const { validityIntervalEnd } = ledgerTx;
-    if (
-      validityIntervalEnd !== undefined &&
-      BigInt(pastSlot) >= validityIntervalEnd
-    ) {
-      return {
-        ok: false,
-        status: 400,
-        reason: RejectCodes.ValidityIntervalMismatch,
-        body: {
-          error: RejectCodes.ValidityIntervalMismatch,
-          detail: `${pastSlot.toString()} >= ${validityIntervalEnd.toString()}`,
-        },
-      };
-    }
-    return { ok: true };
+    return checkExpiryVerdict(ledgerTx.validityIntervalEnd, pastSlot);
   };
 
   return wrapBatchStatelessPreCheck(async (txs) => {
     if (txs.length === 0) return [];
+    const currentMs = nowMs();
+    const pastSlot = wallSlotAt(
+      config.l1SlotConfig,
+      currentMs - EDGE_PRECHECK_EXPIRY_CLOCK_MARGIN_MS,
+    );
+    if (hasNativeBatchValidator()) {
+      const verdicts = new Array<EdgePreCheckTxVerdict>(txs.length);
+      const nativeIndices: number[] = [];
+      const nativeInputs: { readonly txCbor: Uint8Array }[] = [];
+      for (let i = 0; i < txs.length; i += 1) {
+        const tx = txs[i]!;
+        const boundsError = checkBounds(tx);
+        if (boundsError !== undefined) {
+          verdicts[i] = boundsError;
+        } else {
+          nativeIndices.push(i);
+          nativeInputs.push({ txCbor: tx });
+        }
+      }
+      if (nativeInputs.length > 0) {
+        const nativeResults = await checkBatchStatelessNativeAsync(
+          nativeInputs,
+          {
+            expectedNetworkId: config.expectedNetworkId,
+            minFeeA: config.minFeeA,
+            minFeeB: config.minFeeB,
+            includeOutrefs: false,
+          },
+        );
+        for (let k = 0; k < nativeIndices.length; k += 1) {
+          const idx = nativeIndices[k]!;
+          const res = nativeResults[k];
+          if (res === undefined) {
+            verdicts[idx] = {
+              ok: false,
+              status: 503,
+              reason: "edge_precheck_unavailable",
+              body: { error: "Edge stateless pre-check returned no verdict" },
+              retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
+            };
+          } else if (!res.ok) {
+            verdicts[idx] = {
+              ok: false,
+              status: 400,
+              reason: res.rejection.code,
+              body:
+                res.rejection.detail === null
+                  ? { error: res.rejection.code }
+                  : { error: res.rejection.code, detail: res.rejection.detail },
+            };
+          } else {
+            verdicts[idx] = checkExpiryVerdict(
+              res.validityIntervalEnd,
+              pastSlot,
+            );
+          }
+        }
+      }
+      return verdicts;
+    }
     if (!verifierReady) {
       try {
         await ledgerEd25519SignatureReady();
@@ -251,7 +326,6 @@ export const createDefaultEdgeStatelessPreCheck = (
         }));
       }
     }
-    const currentMs = nowMs();
-    return txs.map((tx) => checkOne(tx, currentMs));
+    return txs.map((tx) => checkOneJs(tx, currentMs, pastSlot));
   });
 };

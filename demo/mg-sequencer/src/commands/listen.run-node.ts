@@ -350,9 +350,13 @@ export const runNode = (
                       retrieveRetainedDaPayloadSha256,
                     ledgerEntries: ledgerSnapshotEntries,
                     extraRequestHandlers: l2PeerHandlers,
-                    extraAllowedTopics: [
-                      softFeedGossipTopic(contracts.hubOracle.policyId),
-                    ],
+                    ...(nodeConfig.SOFT_FEED_RELAY_PEERS.length === 0
+                      ? {
+                          extraAllowedTopics: [
+                            softFeedGossipTopic(contracts.hubOracle.policyId),
+                          ],
+                        }
+                      : {}),
                   },
                   {
                     onStarted: (server) =>
@@ -380,9 +384,11 @@ export const runNode = (
                                       : String(error),
                                   );
                                 },
+                              }).then((transport) => {
+                                softFeedRelayTransport = transport;
+                                return transport;
                               }),
                             );
-                            softFeedRelayTransport = relayTransport;
                             publishFn = (topic, payload) =>
                               relayTransport.publish(topic, payload);
                           }

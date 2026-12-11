@@ -79,10 +79,19 @@ export const startSoftFeedRelay = async (
   const normalizedPolicyId = options.hubOraclePolicyId.trim().toLowerCase();
   const topic = softFeedGossipTopic(normalizedPolicyId);
   const allowedOperators =
-    options.allowedOperatorKeys === undefined ||
-    options.allowedOperatorKeys.length === 0
+    options.allowedOperatorKeys === undefined
       ? undefined
-      : new Set(options.allowedOperatorKeys.map((k) => k.trim().toLowerCase()));
+      : new Set(
+          options.allowedOperatorKeys.map((k) => {
+            const normalized = k.trim().toLowerCase();
+            if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+              throw new Error(
+                `Invalid soft-feed relay allowedOperatorKey (expected 56-hex vkh): ${k}`,
+              );
+            }
+            return normalized;
+          }),
+        );
 
   const meshD = Math.max(2, options.meshD ?? DEFAULT_RELAY_MESH_D);
   const meshDlo = Math.max(

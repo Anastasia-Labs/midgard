@@ -17,7 +17,7 @@ import {
   ALICE_ADDR,
   BOB_ADDR,
   BOB_ADDR_BYTES,
-} from "./support/chain-fixture.js";
+} from "../tests/support/chain-fixture.js";
 
 const cleanups: (() => void)[] = [];
 
@@ -44,7 +44,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
     const store = new MgNodeProjectionStore({ path: dbPath });
     cleanups.push(() => store.close());
 
-    // Build 256 distinct valid enterprise addresses + ALICE/BOB for realistic B-tree & cache distribution.
     const distinctOutputs: Buffer[] = [
       encodeMidgardTxOutput({
         address: ALICE_ADDR_BYTES,
@@ -57,7 +56,7 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
     ];
     for (let a = 2; a < 256; a += 1) {
       const addrBytes = Buffer.alloc(29);
-      addrBytes[0] = 0x60; // testnet enterprise key-hash address header
+      addrBytes[0] = 0x60;
       addrBytes.writeUInt32BE((a * 2654435761) >>> 0, 1);
       addrBytes.writeUInt32BE((a * 2246822519) >>> 0, 25);
       distinctOutputs.push(
@@ -71,7 +70,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
     const bobOut = distinctOutputs[1]!;
     const sampleTxCborHex = Buffer.alloc(160, 0xab).toString("hex");
 
-    // Deterministic non-monotonic 32-byte hashes (simulating random Blake2b-256 txIds).
     const fillPseudoHash = (buf: Buffer, seed: number, salt: number): void => {
       let x = (seed ^ salt) >>> 0;
       for (let w = 0; w < 8; w += 1) {
@@ -83,7 +81,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
       }
     };
 
-    // Pre-build 100k seed UTxOs (to be spent) + 100k produced UTxOs + 100k tx_inclusions.
     const seedEntries = new Array<{ outRef: Buffer; output: Buffer }>(TX_COUNT);
     const spentList: string[] = new Array<string>(TX_COUNT);
     const producedMap = new Map<string, Buffer>();
@@ -121,7 +118,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
       );
     }
 
-    // Bootstrap initial 100,000 live UTxOs.
     await store.applySnapshotBootstrap({
       headerHash: "aa".repeat(28),
       utxosRoot: "11".repeat(32),
@@ -179,8 +175,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
       },
     } as unknown as ReplicaAppliedBlock;
 
-    // Spawn a separate OS thread running continuous MgNodeProjectionReader SQL queries
-    // concurrently throughout the entire 100k-tx applyBlock + PASSIVE WAL checkpoint.
     const stopFlag = new Int32Array(new SharedArrayBuffer(4));
     const hotOutRefHex = seedEntries[0]!.outRef.toString("hex");
     const readerWorker = new Worker(
@@ -268,7 +262,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
     expect(readerResult.count).toBeGreaterThan(50);
     expect(p99).toBeLessThan(50);
 
-    // Verify post-commit reader consistency on MgNodeProjectionReader.
     reader.refreshMeta();
     expect(reader.tip()?.headerHash).toBe("bb".repeat(28));
     expect(reader.tip()?.seq).toBe(1);

@@ -3,12 +3,15 @@ import { normalizeHttpIpAddress } from "@al-ft/midgard-core/http-address";
 import { buildConnector, Pool } from "undici";
 
 import {
+  type CoalescedForwardResult,
   type CoalescerStats,
   createSubmitBatchCoalescer,
+  MISSING_CLIENT_IP_RESULT,
   type SubmitBatchingOptions,
 } from "./batch-coalescer.js";
 
 export {
+  type CoalescedForwardResult,
   type CoalescerStats,
   DEFAULT_SUBMIT_BATCH_COMPRESS_THRESHOLD_BYTES,
   DEFAULT_SUBMIT_BATCH_FLUSH_WINDOW_MS,
@@ -402,7 +405,25 @@ export const createMultiOperatorSubmitRouter = (
             };
           }
         }
-        return coalescer.enqueue(txCbor, input.clientIp);
+        const coalesced = await coalescer.enqueue(txCbor, input.clientIp);
+        return {
+          status: coalesced.status,
+          bodyText:
+            coalesced.bodyText ?? JSON.stringify(coalesced.bodyObject ?? {}),
+          contentType: coalesced.contentType,
+          ...(coalesced.retryAfter === undefined
+            ? {}
+            : { retryAfter: coalesced.retryAfter }),
+        };
+      }
+
+      if (forwardClientIp && input.clientIp === undefined) {
+        return {
+          status: MISSING_CLIENT_IP_RESULT.status,
+          bodyText: MISSING_CLIENT_IP_RESULT.bodyText!,
+          contentType: MISSING_CLIENT_IP_RESULT.contentType,
+          retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+        };
       }
 
       const body = toBuf(input.body);
@@ -421,14 +442,16 @@ export const createMultiOperatorSubmitRouter = (
         transactions: readonly Uint8Array[];
         clientIp?: string;
       }>,
-    ): Promise<readonly ForwardedSubmitResult[]> {
+    ): Promise<readonly CoalescedForwardResult[]> {
       if (input.transactions.length === 0) return [];
       if (endpoints.length === 0) {
-        const empty: ForwardedSubmitResult = {
+        const bodyObject = {
+          error: "No sequencer submit endpoints are configured",
+        };
+        const empty: CoalescedForwardResult = {
           status: 503,
-          bodyText: JSON.stringify({
-            error: "No sequencer submit endpoints are configured",
-          }),
+          bodyObject,
+          bodyText: JSON.stringify(bodyObject),
           contentType: "application/json",
           retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
         };

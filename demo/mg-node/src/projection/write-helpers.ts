@@ -8,8 +8,6 @@ import {
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 
-import type { LiveUtxoRow } from "./schema.js";
-
 export type ProjectionWriteStmts = Readonly<{
   setMeta: StatementSync;
   upsertUtxo: StatementSync;
@@ -139,18 +137,6 @@ export const insertBlockEvents = (
       seq,
     );
   }
-};
-
-export const decodeLiveRow = (
-  outRefBuf: Buffer,
-  outputBuf: Buffer,
-): LiveUtxoRow => {
-  const output = decodeMidgardTxOutput(outputBuf);
-  return {
-    outref: outRefBuf,
-    address: encodeMidgardAddressText(output.address),
-    outputCbor: outputBuf,
-  };
 };
 
 export const collectTxAddresses = (

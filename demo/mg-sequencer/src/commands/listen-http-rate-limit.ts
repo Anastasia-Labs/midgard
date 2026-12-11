@@ -68,6 +68,10 @@ export type HttpRateCheck =
       /** The client already has its maximum number of requests in flight. */
       readonly busy: boolean;
     };
+export type HttpBatchRateCharger = (
+  address: string,
+  cost?: number,
+) => { readonly accepted: true } | HttpRateRefusal;
 
 const refusal = (retryAfterSeconds: number): HttpRateRefusal => ({
   accepted: false,
@@ -318,9 +322,10 @@ export const createHttpRateLimiter = (
     cost: number,
     now: number,
   ): { readonly accepted: true } | HttpRateRefusal => {
+    if (!policy.enabled) return { accepted: true };
     const checked = checkPublic(httpAddressBytes(address), kind, cost, now);
     if (!checked.accepted) return checked;
-    if (policy.enabled && checked.client.public) {
+    if (checked.client.public) {
       const state = tiers[checked.client.kind];
       debit(state.client, checked.client.cells, checked.client.cost);
       if (
@@ -334,6 +339,63 @@ export const createHttpRateLimiter = (
     return { accepted: true };
   };
 
+  /**
+   * Returns a batch-scoped charger that parses and hashes each unique IP once
+   * at a fixed timestamp and short-circuits already-exhausted IPs.
+   */
+  const beginBatchCharge = (
+    kind: HttpPublicRateClass,
+    now: number,
+  ): HttpBatchRateCharger => {
+    if (!policy.enabled) return () => ({ accepted: true });
+    const state = tiers[kind];
+    const globalRate = policy.classes[kind].global;
+    const seconds = Math.max(0, Math.floor((now - start) / 1_000));
+    const resolved = new Map<
+      string,
+      Readonly<{ cells: Cells; prefixCells: Cells | undefined }>
+    >();
+    const exhausted = new Map<string, HttpRateRefusal>();
+    return (address, cost = 1) => {
+      if (cost === 1) {
+        const prior = exhausted.get(address);
+        if (prior !== undefined) return prior;
+      }
+      let key = resolved.get(address);
+      if (key === undefined) {
+        const bytes = httpAddressBytes(address);
+        const { client, prefix } = clientAndPrefix(bytes);
+        key = {
+          cells: cellsOf(bytes.length, client),
+          prefixCells:
+            state.prefix === undefined
+              ? undefined
+              : cellsOf(bytes.length | 0x80, prefix),
+        };
+        resolved.set(address, key);
+      }
+      const wait = Math.max(
+        tierWait(state.client, key.cells, cost, seconds),
+        state.prefix === undefined || key.prefixCells === undefined
+          ? 0
+          : tierWait(state.prefix, key.prefixCells, cost, seconds),
+        state.global === undefined || globalRate === undefined
+          ? 0
+          : bucketWait(state.global, globalRate, cost, now),
+      );
+      if (wait > 0) {
+        const denied = refusal(wait);
+        if (cost === 1) exhausted.set(address, denied);
+        return denied;
+      }
+      debit(state.client, key.cells, cost);
+      if (state.prefix !== undefined && key.prefixCells !== undefined)
+        debit(state.prefix, key.prefixCells, cost);
+      if (state.global !== undefined) state.global.tokens -= cost;
+      return { accepted: true };
+    };
+  };
+
   /** Ends an admitted request's in-flight count. Call once per admit. */
   const release = (client: HttpRateClient): void => {
     if (!client.public) client.entry.active -= 1;
@@ -344,6 +406,7 @@ export const createHttpRateLimiter = (
     check,
     admit,
     charge,
+    beginBatchCharge,
     release,
     snapshot: () => ({ livenessPeers: liveness.size }),
   };

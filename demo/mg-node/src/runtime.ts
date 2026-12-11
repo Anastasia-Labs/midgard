@@ -150,6 +150,7 @@ export const startMgNodeRuntime = async (
 
   const ledger = openReplicaLedgerStore({ path: ledgerPath });
   let projection: MgNodeProjectionStore | undefined;
+  let submitRouter: MultiOperatorSubmitRouter | undefined;
   let softOverlay: MgNodeSoftOverlay | undefined;
   let softFeedSubscriber: SoftFeedSubscriber | undefined;
   let httpServer: MgNodeHttpServer | undefined;
@@ -209,7 +210,7 @@ export const startMgNodeRuntime = async (
       handlers,
     });
 
-    const submitRouter = createMultiOperatorSubmitRouter({
+    const activeSubmitRouter = createMultiOperatorSubmitRouter({
       endpoints: options.submit?.endpoints ?? [],
       activeOperatorKey: options.submit?.activeOperatorKey,
       forwardClientIp: options.submit?.forwardClientIp,
@@ -217,6 +218,7 @@ export const startMgNodeRuntime = async (
       batching: options.submit?.batching,
       fetch: options.submit?.fetch,
     });
+    submitRouter = activeSubmitRouter;
 
     const sync = (): Promise<EagerLandedTipSyncResult> => {
       if (inFlightSync !== undefined) return inFlightSync;
@@ -251,7 +253,7 @@ export const startMgNodeRuntime = async (
         l1Events: options.l1Events,
         l1SlotConfig: options.l1SlotConfig,
         protocolInfo: options.protocolInfo,
-        submitRouter,
+        submitRouter: activeSubmitRouter,
         trustedProxyPeers: options.http.trustedProxyPeers,
         edgePreCheck: options.http.edgePreCheck,
         readiness: options.readiness,
@@ -304,7 +306,7 @@ export const startMgNodeRuntime = async (
       ledger,
       projection,
       driver,
-      submitRouter,
+      submitRouter: activeSubmitRouter,
       ...(softOverlay === undefined ? {} : { softOverlay }),
       ...(softFeedSubscriber === undefined ? {} : { softFeedSubscriber }),
       ...(httpServer === undefined ? {} : { httpServer }),
@@ -319,7 +321,7 @@ export const startMgNodeRuntime = async (
         await softFeedSubscriber?.close();
         softOverlay?.clear();
         await httpServer?.close();
-        await submitRouter.close();
+        await activeSubmitRouter.close();
         await peerServer?.close();
         projection?.close();
         await ledger.close();
@@ -331,6 +333,7 @@ export const startMgNodeRuntime = async (
     await softFeedSubscriber?.close().catch(() => undefined);
     softOverlay?.clear();
     await httpServer?.close().catch(() => undefined);
+    await submitRouter?.close().catch(() => undefined);
     await peerServer?.close().catch(() => undefined);
     projection?.close();
     await ledger.close().catch(() => undefined);

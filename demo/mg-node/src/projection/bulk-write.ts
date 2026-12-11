@@ -2,7 +2,6 @@ import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 
 import {
   decodeMidgardTxOutput,
-  encodeMidgardAddressBytes,
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
 import {
@@ -89,9 +88,7 @@ export const extractOutputAddressFast = (
         const cacheKey = rawAddr.value.toString("hex");
         const cached = addrCache.get(cacheKey);
         if (cached !== undefined) return cached;
-        const encoded = encodeMidgardAddressText(
-          encodeMidgardAddressBytes(rawAddr.value),
-        );
+        const encoded = encodeMidgardAddressText(rawAddr.value);
         if (addrCache.size < MAX_ADDRESS_CACHE_ENTRIES) {
           addrCache.set(cacheKey, encoded);
         }

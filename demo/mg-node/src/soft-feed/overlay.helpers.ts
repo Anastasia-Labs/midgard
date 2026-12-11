@@ -123,7 +123,15 @@ const encodeAddressCached = (
   cache: Map<string, string>,
   addressBytes: Uint8Array,
 ): string => {
-  const key = Buffer.from(addressBytes).toString("hex");
+  const key = (
+    Buffer.isBuffer(addressBytes)
+      ? addressBytes
+      : Buffer.from(
+          addressBytes.buffer,
+          addressBytes.byteOffset,
+          addressBytes.byteLength,
+        )
+  ).toString("hex");
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
   const text = encodeMidgardAddressText(addressBytes);

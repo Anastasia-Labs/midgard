@@ -5,6 +5,7 @@ import {
   signAndEncodeSoftFeedBatch,
   signPreEncodedSoftFeedBatch,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
+  SOFT_FEED_MAX_MESSAGE_BYTES,
   SoftFeedContentEncoding,
   softFeedGossipTopic,
   type SoftFeedTxDelta,
@@ -364,4 +365,71 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
       await Promise.all(relays.map((r) => r.close()));
     }
   }, 45_000);
+
+  it("rejects a valid self-signed attacker 2 MiB frame at the relay when allowedOperatorKeys is set", async () => {
+    const allowedOp = makeOperatorSigner();
+    const attacker = makeOperatorSigner();
+    const topic = softFeedGossipTopic(HUB_ORACLE_POLICY_ID);
+
+    const relay = await startSoftFeedRelay({
+      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0"],
+      allowedOperatorKeys: [allowedOp.operatorKeyHash],
+      heartbeatIntervalMs: 100,
+    });
+    const attackerHost = await createOutboundPublisherHost(topic);
+    const subOverlay = new MgNodeSoftOverlay();
+    const sub = await startMgNodeSoftFeedSubscriber({
+      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+      peers: [relay.multiaddrs[0]!],
+      overlay: subOverlay,
+      landedTipHeaderHash: () => PARENT_1_HEX,
+      activeOperatorKeySync: () => allowedOp.operatorKeyHash,
+      heartbeatIntervalMs: 100,
+    });
+
+    try {
+      await attackerHost.start();
+      await attackerHost.dial(multiaddr(relay.multiaddrs[0]!));
+      const attackerPubsub = attackerHost.services.pubsub as GossipSub;
+      await waitFor(
+        () =>
+          attackerPubsub.getSubscribers(topic).length >= 1 &&
+          relay.stats().topicSubscribers >= 1,
+        10_000,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      // Attacker signs a valid ~2 MiB frame with their own Ed25519 keypair.
+      const payload = Buffer.alloc(SOFT_FEED_MAX_MESSAGE_BYTES - 1_024, 0xaa);
+      const attackerFrame = signPreEncodedSoftFeedBatch(
+        {
+          hubOraclePolicyId: POLICY_BUF,
+          parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
+          seq: 1n,
+          publishedAtMs: BigInt(Date.now()),
+        },
+        {
+          contentEncoding: SoftFeedContentEncoding.identity,
+          txsPayloadBytes: payload,
+          uncompressedBytes: payload.length,
+        },
+        attacker.signer,
+      );
+      expect(attackerFrame.wireBytes).toBeLessThanOrEqual(
+        SOFT_FEED_MAX_MESSAGE_BYTES,
+      );
+      await attackerPubsub.publish(topic, attackerFrame.wire);
+
+      await waitFor(() => relay.stats().rejectedMessages >= 1, 5_000);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(relay.stats().forwardedMessages).toBe(0);
+      expect(relay.stats().forwardedBytes).toBe(0);
+      expect(sub.stats().receivedMessages).toBe(0);
+    } finally {
+      await sub.close();
+      await attackerHost.stop();
+      await relay.close();
+    }
+  }, 30_000);
 });

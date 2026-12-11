@@ -11,7 +11,6 @@ import {
   decodeSoftFeedEnvelope,
   signAndEncodeSoftFeedBatch,
   signAndEncodeSoftFeedBatchCbor,
-  signAndEncodeSoftFeedBatchSync,
   signPreEncodedSoftFeedBatch,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SOFT_FEED_MAX_TXS_PER_BATCH,
@@ -24,7 +23,6 @@ import {
   type SoftFeedSigner,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
-  verifyAndDecodeSoftFeedBatchSync,
   verifySoftFeedBatch,
   verifySoftFeedEnvelope,
 } from "@al-ft/midgard-core/soft-feed";
@@ -183,7 +181,7 @@ describe("soft-feed wire v2 zstd codec & pre-decompression security", () => {
         { outRef: randomBytes(38), outputCbor: randomBytes(64) },
       ],
     };
-    const autoRand = signAndEncodeSoftFeedBatchSync(
+    const autoRand = await signAndEncodeSoftFeedBatch(
       {
         hubOraclePolicyId: POLICY_BUF,
         parentHeaderHash: PARENT_BUF,
@@ -278,15 +276,6 @@ describe("soft-feed wire v2 zstd codec & pre-decompression security", () => {
       expectedParentHeaderHash: PARENT_HEX,
     });
     expect(bombAsync).toEqual({
-      ok: false,
-      reason: "decompression_limit_exceeded",
-    });
-    const bombSync = verifyAndDecodeSoftFeedBatchSync(signedBomb.wire, {
-      expectedHubOraclePolicyId: POLICY_ID,
-      expectedActiveOperatorKey: activeOp.operatorKeyHash,
-      expectedParentHeaderHash: PARENT_HEX,
-    });
-    expect(bombSync).toEqual({
       ok: false,
       reason: "decompression_limit_exceeded",
     });

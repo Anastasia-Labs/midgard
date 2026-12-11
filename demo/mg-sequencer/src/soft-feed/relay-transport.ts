@@ -11,6 +11,7 @@ import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 
 export const DEFAULT_SOFT_FEED_RELAY_RECONNECT_MS = 5_000;
+export const DEFAULT_SOFT_FEED_RELAY_DIAL_TIMEOUT_MS = 4_000;
 
 export type SoftFeedRelayPublisherTransportOptions = Readonly<{
   hubOraclePolicyId: string;
@@ -22,6 +23,8 @@ export type SoftFeedRelayPublisherTransportOptions = Readonly<{
   relayPeers: readonly string[];
   /** Periodic reconnect interval in ms for disconnected relays (default 5,000 ms; 0 disables). */
   reconnectIntervalMs?: number;
+  /** Per-peer dial timeout in ms (default 4,000 ms). */
+  dialTimeoutMs?: number;
   heartbeatIntervalMs?: number;
   onDialError?: (peerMultiaddr: string, error: unknown) => void;
 }>;
@@ -117,20 +120,40 @@ export const startSoftFeedRelayPublisherTransport = async (
   const pubsub = node.services.pubsub as GossipSub;
   await node.start();
 
-  const dialMissingRelays = async (): Promise<void> => {
+  const dialTimeoutMs = Math.max(
+    100,
+    options.dialTimeoutMs ?? DEFAULT_SOFT_FEED_RELAY_DIAL_TIMEOUT_MS,
+  );
+  const closeController = new AbortController();
+  let closed = false;
+  let dialInFlight: Promise<void> | undefined;
+
+  const dialMissingRelays = (): Promise<void> => {
+    if (closed) return Promise.resolve();
+    if (dialInFlight !== undefined) return dialInFlight;
     const connected = new Set(
       node.getConnections().map((conn) => conn.remotePeer.toString()),
     );
-    await Promise.all(
+    dialInFlight = Promise.all(
       relayTargets.map(async (target) => {
-        if (connected.has(target.peerId)) return;
+        if (closed || connected.has(target.peerId)) return;
         try {
-          await node.dial(target.parsed);
+          await node.dial(target.parsed, {
+            signal: AbortSignal.any([
+              closeController.signal,
+              AbortSignal.timeout(dialTimeoutMs),
+            ]),
+          });
         } catch (error) {
-          options.onDialError?.(target.raw, error);
+          if (!closed) options.onDialError?.(target.raw, error);
         }
       }),
-    );
+    )
+      .then(() => undefined)
+      .finally(() => {
+        dialInFlight = undefined;
+      });
+    return dialInFlight;
   };
 
   await dialMissingRelays();
@@ -138,7 +161,6 @@ export const startSoftFeedRelayPublisherTransport = async (
   const reconnectMs =
     options.reconnectIntervalMs ?? DEFAULT_SOFT_FEED_RELAY_RECONNECT_MS;
   let reconnectTimer: NodeJS.Timeout | undefined;
-  let closed = false;
   if (reconnectMs > 0) {
     reconnectTimer = setInterval(() => {
       if (!closed) void dialMissingRelays();
@@ -194,10 +216,12 @@ export const startSoftFeedRelayPublisherTransport = async (
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
+      closeController.abort();
       if (reconnectTimer !== undefined) {
         clearInterval(reconnectTimer);
         reconnectTimer = undefined;
       }
+      await dialInFlight?.catch(() => undefined);
       await node.stop();
     },
   });
