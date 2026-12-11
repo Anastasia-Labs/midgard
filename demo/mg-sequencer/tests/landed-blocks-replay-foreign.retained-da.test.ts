@@ -11,6 +11,7 @@ import { foreignDaFetchMemo } from "../src/da/foreign-retained-da.js";
 import { DaPayloadsDB } from "../src/database/index.js";
 import { payloadOf } from "../src/landed-blocks/replay-foreign.payload.js";
 import { db } from "./helpers/forced-orders-node-store.js";
+import { rehash } from "./helpers/foreign-block.js";
 import {
   attested,
   AVAILABILITY,
@@ -33,11 +34,8 @@ afterEach(() => {
 
 it("retains a fetched block with forced and L2 events whose body carries no validation traces", async () => {
   const withTraces = await forcedAndL2Block();
-  const block = {
-    ...withTraces,
-    block_body: { ...withTraces.block_body, validation_traces: [] },
-  };
-  const { header, header_hash: headerHash } = block.block_body;
+  const block = await rehash({ ...withTraces.block, validationTraces: [] });
+  const { header, headerHash } = block;
   expect(header.forcedTransactionCount).toBe(1n);
   expect(header.l2TransactionCount).toBe(1n);
   serveDa(() => block);

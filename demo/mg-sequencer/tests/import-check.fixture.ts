@@ -50,9 +50,8 @@ import {
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
-import { rebind, verdict } from "./foreign-block-import.fixture.js";
+import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 
@@ -189,7 +188,7 @@ const ledgerRoot = async (ledger: ReadonlyMap<string, Buffer>) =>
 
 /**
  * A block applying `spends` in order on `parent`, every transaction
- * committed Accepted. Returns the payload, its ledger after the block, each
+ * committed Accepted. Returns the block (`ForeignBlock`), its ledger after it, each
  * transaction's script runs as its committed replay builds them, and an
  * import on `parent`.
  */
@@ -308,37 +307,22 @@ export const committedBlock = async (
     utxosRoot: pre,
     totalFees: runningFees,
   };
-  const payload = await rebind({
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: "00".repeat(28),
-      transactions: built.map(({ tx }) => [
-        tx.txId.toString("hex"),
-        encodeTransactionRootValue(tx.txCbor).toString("hex"),
-      ]),
-      transaction_preimages: built.map(({ tx }) => [
-        tx.txId.toString("hex"),
-        tx.txCbor.toString("hex"),
-      ]),
-      withdrawals: [],
-      forced_transactions: [],
-      forced_transaction_preimages: [],
-      deposits: [],
-      transition_trace: steps,
-      event_to_step: mapping,
-      validation_traces: traces,
-      validation_trace_witnesses: [],
-      counts,
-    },
+  const foreign = await rebind({
+    header,
+    transactions: built.map(({ tx }) => ({
+      id: tx.txId.toString("hex"),
+      tx: tx.txCbor.toString("hex"),
+    })),
+    transitionTrace: steps,
+    eventToStep: mapping,
+    validationTraces: traces,
   });
   const after: LedgerEntry[] = [...ledger].map(([key, output]) => ({
     outRef: Buffer.from(key, "hex"),
     output,
   }));
   return {
-    payload,
-    headerHash: payload.block_body.header_hash,
+    ...foreign,
     txIds: built.map(({ tx }) => tx.txId),
     /** Each transaction's script runs, in order. */
     runs,
@@ -346,7 +330,7 @@ export const committedBlock = async (
     produced: built.map(({ tx }) => outRefFromTxId(tx.txId, 0n)),
     ledger: after,
     imported: async () =>
-      verdict(payload, {
+      verdict(foreign, {
         parent: await ledgerOf(
           parent.map((entry) => ({
             outref: entry.outRef,
@@ -360,7 +344,8 @@ export const committedBlock = async (
 /**
  * A block of one forced transaction spending `spend.input` with its script
  * (and its redeemer), committed with the verdict a full replay gives it on
- * `parent`. Returns the payload, that verdict, and an import on `parent`.
+ * `parent`. Returns the block (`ForeignBlock`), that verdict, and an import
+ * on `parent`.
  */
 export const forcedBlock = async (
   parent: readonly LedgerEntry[],
@@ -439,51 +424,46 @@ export const forcedBlock = async (
     prevUtxosRoot: prior,
     utxosRoot: prior,
   };
-  const payload = await rebind({
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: "00".repeat(28),
-      transactions: [],
-      transaction_preimages: [],
-      withdrawals: [],
-      forced_transactions: [[key, encoded.value.toString("hex")]],
-      forced_transaction_preimages: [[key, cbor.toString("hex")]],
-      deposits: [],
-      transition_trace: [
-        [
-          encodeTransitionIntegerCbor(0n).toString("hex"),
-          encodeTransitionStepCbor({
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "ForcedTransaction",
-            pre_utxos_root: prior,
-            post_utxos_root: prior,
-            pre_fees_collected: 0n,
-            post_fees_collected: 0n,
-          }).toString("hex"),
-        ],
+  const foreign = await rebind({
+    header,
+    forcedTransactions: [
+      {
+        key,
+        value: encoded.value.toString("hex"),
+        tx: cbor.toString("hex"),
+      },
+    ],
+    transitionTrace: [
+      [
+        encodeTransitionIntegerCbor(0n).toString("hex"),
+        encodeTransitionStepCbor({
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: eventKey,
+          phase: "ForcedTransaction",
+          pre_utxos_root: prior,
+          post_utxos_root: prior,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        }).toString("hex"),
       ],
-      event_to_step: [
-        [
-          eventCbor,
-          encodeEventToStepValueCbor({
-            step_index: 0n,
-            phase: "ForcedTransaction",
-          }).toString("hex"),
-        ],
+    ],
+    eventToStep: [
+      [
+        eventCbor,
+        encodeEventToStepValueCbor({
+          step_index: 0n,
+          phase: "ForcedTransaction",
+        }).toString("hex"),
       ],
-      validation_traces: [[eventCbor, member.valueCbor.toString("hex")]],
-      validation_trace_witnesses: [],
-      counts,
-    },
+    ],
+    validationTraces: [[eventCbor, member.valueCbor.toString("hex")]],
   });
   return {
-    payload,
+    ...foreign,
     rejection: replay.rejection,
     imported: async () =>
-      verdict(payload, {
+      verdict(foreign, {
         parent: await ledgerOf(
           parent.map((entry) => ({
             outref: entry.outRef,

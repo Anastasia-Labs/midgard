@@ -14,7 +14,6 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
-import type * as SDK from "@al-ft/midgard-sdk/da";
 import {
   CANONICAL_MAX_DEPTHS,
   canonicalDeepPlutusDataCbor,
@@ -36,6 +35,7 @@ import {
   ingestionHook,
   UNCHANGED,
 } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
 import {
   clock,
@@ -156,14 +156,14 @@ const expectIngested = async (
   expect(await ingested(store)).toEqual([{ ...canonical, datum }]);
 };
 
-const replayed = async (store: FactStore, block: SDK.DaPayload) => {
+const replayed = async (store: FactStore, block: ForeignBlock) => {
   await retain(await retainedRow(block));
   return replay(store, block);
 };
 
 /** The fixture block's one forced entry: the id key it names. */
 const blockEntry = async () => {
-  const [entry] = (await forcedBlock()).block_body.forced_transactions;
+  const [entry] = (await forcedBlock()).view.forced_transactions;
   return { id: entry![0] };
 };
 

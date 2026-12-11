@@ -28,7 +28,7 @@ import { heldBuildStage } from "../src/mpf/commit-rejection.evict-uncommittable-
 import { ledgerEntryToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
 import { WITHDRAWAL_CLASSIFICATION_STAGE } from "../src/workers/utils/mpf/withdrawal-classification.js";
-import { rebind } from "./foreign-block-import.fixture.js";
+import { rebind } from "./helpers/foreign-block.js";
 import {
   at,
   BASE,
@@ -235,7 +235,7 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
   it("raises the fault from the replayed ledger without refusing the block", async () => {
     const orders = [await order(0x03)];
     const { root, payload } = await honestBlock(orders);
-    const header = payload.block_body.header;
+    const header = payload.header;
     const known = new Map(
       orders.map((row) => [
         hex(row[WithdrawalsDB.Columns.ID]),
@@ -263,11 +263,9 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
     });
     const ledgerAt = ledger.ledgerAt({
       headerAt: async (headerHash) =>
-        headerHash === payload.block_body.header_hash ? header : undefined,
+        headerHash === payload.headerHash ? header : undefined,
       payloadAt: async (headerHash) =>
-        headerHash === payload.block_body.header_hash
-          ? payload.block_body
-          : undefined,
+        headerHash === payload.headerHash ? payload.view : undefined,
       materialFor: async () => {
         const material = foreignReplayMaterial(new Map(), known, new Map(), []);
         return {
@@ -280,7 +278,7 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
     });
 
     fault.on = true;
-    const raised = await ledgerAt(payload.block_body.header_hash).then(
+    const raised = await ledgerAt(payload.headerHash).then(
       () => undefined,
       (error: unknown) => error,
     );
@@ -288,7 +286,7 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
     expect(refusals).toEqual([]);
 
     fault.on = false;
-    const entries = await ledgerAt(payload.block_body.header_hash);
+    const entries = await ledgerAt(payload.headerHash);
     expect(entries).toBeDefined();
     expect(await entriesRoot(entries!)).toBe(header.utxosRoot);
     expect(refusals).toEqual([]);
@@ -313,17 +311,14 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
       SDK.WithdrawalInfo,
     ) as SDK.WithdrawalInfo;
     const tampered = await rebind({
-      ...payload,
-      block_body: {
-        ...payload.block_body,
-        withdrawals: payload.block_body.withdrawals.map(([key]) => [
-          key,
-          SDKFraudProof.committedWithdrawalValueBytes({
-            ...info,
-            validity: "WithdrawalIsValid",
-          }),
-        ]),
-      },
+      ...payload.block,
+      withdrawals: payload.view.withdrawals.map(([key]) => [
+        key,
+        SDKFraudProof.committedWithdrawalValueBytes({
+          ...info,
+          validity: "WithdrawalIsValid",
+        }),
+      ]),
     });
     expect((await replay(tampered, orders)).result).toMatchObject({
       _tag: "Left",

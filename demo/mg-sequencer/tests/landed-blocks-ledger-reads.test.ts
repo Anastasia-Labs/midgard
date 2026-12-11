@@ -20,7 +20,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect, Runtime } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,8 +31,8 @@ import { processLandedQueue } from "../src/landed-blocks/process.js";
 import { Frontier, retrieveRows } from "../src/landed-blocks/store.js";
 import type { Database } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
-import { rebind } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
+import { rebind } from "./helpers/foreign-block.js";
 import {
   confirmedState,
   foreignPorts,
@@ -187,7 +186,7 @@ const producedOf = async (
     replayValidationVerdictEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       canonicalTransactionCbor: Buffer.from(
-        small.payload.block_body.transaction_preimages[0]![1],
+        small.view.transaction_preimages[0]![1],
         "hex",
       ),
       ledgerWitnessEntries: [
@@ -210,39 +209,29 @@ const producedOf = async (
 /** The normal fixture's transfer on the parent `parentHash` whose ledger
  * root is `prior`, ending at `post`. */
 const transferOn = async (parentHash: string, prior: string, post: string) => {
-  const { payload } = await normalFixture();
-  const body = payload.block_body;
+  const { block, header, view } = await normalFixture();
   // The transfer's one transition step, between the roots of this parent.
   const step = encodeTransitionStepCbor({
     schema_version: 1n,
     step_index: 0n,
-    event_key: { L2TransactionEventKey: { tx_id: body.transactions[0]![0] } },
+    event_key: { L2TransactionEventKey: { tx_id: view.transactions[0]![0] } },
     phase: "L2Transaction",
     pre_utxos_root: prior,
     post_utxos_root: post,
     pre_fees_collected: 0n,
-    post_fees_collected: body.header.totalFees,
+    post_fees_collected: header.totalFees,
   }).toString("hex");
-  const bound: SDKDa.DaPayload = await rebind({
-    ...payload,
-    block_body: {
-      ...body,
-      header: {
-        ...body.header,
-        prevHeaderHash: parentHash,
-        prevUtxosRoot: prior,
-        utxosRoot: post,
-      },
-      transition_trace: [
-        [encodeTransitionIntegerCbor(0n).toString("hex"), step],
-      ],
+  const bound = await rebind({
+    ...block,
+    header: {
+      ...header,
+      prevHeaderHash: parentHash,
+      prevUtxosRoot: prior,
+      utxosRoot: post,
     },
+    transitionTrace: [[encodeTransitionIntegerCbor(0n).toString("hex"), step]],
   });
-  return {
-    payload: bound,
-    hash: bound.block_body.header_hash,
-    header: bound.block_body.header,
-  };
+  return { ...bound, hash: bound.headerHash };
 };
 
 describe("ledger store reads per landed block", () => {
@@ -279,14 +268,12 @@ describe("ledger store reads per landed block", () => {
         const transfer = yield* Effect.promise(() =>
           transferOn(rootHash, parent.root, post),
         );
-        yield* Effect.promise(async () =>
-          retain(await retainedRow(transfer.payload)),
-        );
+        yield* Effect.promise(async () => retain(await retainedRow(transfer)));
         const queue = yield* Effect.promise(async () =>
           landedQueue(
             follower,
             confirmedState(rootHash, parent.root, transfer.header.startTime),
-            [{ ...transfer, status: await attested(transfer.payload) }],
+            [{ ...transfer, status: await attested(transfer) }],
           ),
         );
         yield* seed([small.spent], {

@@ -17,10 +17,10 @@
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { simTxHash } from "@al-ft/midgard-l1-follower/testing";
-import type * as SDK from "@al-ft/midgard-sdk/da";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import { retirementTx } from "./helpers/l1-events-chain.js";
 import {
   clock,
@@ -283,7 +283,7 @@ describe("a spent forced order and the prune at T(B)", () => {
     /** Prunes through `slot` and replays `block` at the view. */
     const prunedThrough = async (
       slot: number,
-      block: SDK.DaPayload,
+      block: ForeignBlock,
       enteredSlot?: number,
     ) => {
       floor.slot = slot;

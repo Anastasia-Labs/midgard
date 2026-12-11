@@ -12,7 +12,6 @@ import {
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { eventsAt } from "@al-ft/midgard-l1-follower/events";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   ADMISSION_PAYLOAD_NODES,
   DEEP_PLUTUS_DATA_CASES,
@@ -31,6 +30,7 @@ import {
 } from "../src/services/follower-write-gate.js";
 import { reconcileOverDead } from "./helpers/follower-view.js";
 import { db } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import { admissionTx, eventOrder, listOf } from "./helpers/l1-events-chain.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
 import {
@@ -72,7 +72,7 @@ afterEach(async () => {
 const replayedBy = async (
   replayer: ReturnType<typeof replayerFor>,
   store: FactStore,
-  payload: SDKDa.DaPayload,
+  payload: ForeignBlock,
 ) => {
   await retain(await retainedRow(payload));
   return inNode(replayer(await inputFor(store, payload)));
@@ -180,7 +180,7 @@ describe("foreign replay of an in-window event ingestion leaves out", () => {
         plutusConstrFieldCbor(event.payloadCbor, [0, 1]),
       );
       const named = await naming(block, {
-        deposits: [...block.block_body.deposits, [leftId, info]],
+        deposits: [...block.view.deposits, [leftId, info]],
       });
       expect(await replayedBy(replayer, store, named)).toEqual({
         kind: "invalid",

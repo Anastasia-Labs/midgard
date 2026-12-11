@@ -7,8 +7,8 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { rebind } from "./foreign-block-import.fixture.js";
 import { db } from "./helpers/forced-orders-node-store.js";
+import { rebind } from "./helpers/foreign-block.js";
 import {
   clock,
   emptyBlock,
@@ -38,11 +38,8 @@ it("judges a block committed after its end at its block time's slot", async () =
   // A catch-up block: it covers (1, 2] and was committed at 5,999 ms, whose
   // slot (5) its header carries.
   const block = await rebind({
-    ...empty,
-    block_body: {
-      ...empty.block_body,
-      header: { ...empty.block_body.header, blockSlot: 5n },
-    },
+    ...empty.block,
+    header: { ...empty.header, blockSlot: 5n },
   });
   await retain(await retainedRow(block));
   const replayAt = async (blockTime: bigint) =>
@@ -51,7 +48,7 @@ it("judges a block committed after its end at its block time's slot", async () =
     );
   expect(await replayAt(5_999n)).toMatchObject({ kind: "replayed" });
   // Judged at its end's slot (0) instead, the header's slot disagrees.
-  expect(await replayAt(block.block_body.header.endTime)).toMatchObject({
+  expect(await replayAt(block.header.endTime)).toMatchObject({
     kind: "invalid",
     detail: expect.stringContaining("validation context differs"),
   });

@@ -82,7 +82,7 @@ import {
   coalescedRunner,
   localFaultProgress,
 } from "../src/services/l1-follower.coalesced-runner.js";
-import { rebind, verdict } from "./foreign-block-import.fixture.js";
+import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import {
   committedBlock,
@@ -277,17 +277,11 @@ const onParent = async (block: Block, parent: readonly LedgerEntry[]) => {
   const parentUtxosRoot = await Effect.runPromise(
     computeLedgerMpfRootFromLedgerEntries(parentEntries),
   );
-  const payload = await rebind({
-    ...block.payload,
-    block_body: {
-      ...block.payload.block_body,
-      header: {
-        ...block.payload.block_body.header,
-        prevUtxosRoot: parentUtxosRoot,
-      },
-    },
+  const foreign = await rebind({
+    ...block.block,
+    header: { ...block.header, prevUtxosRoot: parentUtxosRoot },
   });
-  return verdict(payload, { parent: await ledgerOf(parentEntries) });
+  return verdict(foreign, { parent: await ledgerOf(parentEntries) });
 };
 
 describe("a rejection the event replay derives from the block", () => {

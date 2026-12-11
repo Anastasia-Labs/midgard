@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { fixture, verdict } from "./foreign-block-import.fixture.js";
+import { fixture } from "./foreign-block-import.fixture.js";
+import { verdict } from "./helpers/foreign-block.js";
 import { committedBlock, fundedBy } from "./import-check.fixture.js";
 
 /**
@@ -120,14 +121,11 @@ describe("a foreign block import failing locally", { timeout: 60_000 }, () => {
 
   it("refuses a payload that names one key twice, whose roots cannot form", async () => {
     const payload = await fixture();
-    const forced = payload.block_body.forced_transactions;
+    const forced = payload.view.forced_transactions;
     expect(forced.length).toBeGreaterThan(0);
     const repeated = {
       ...payload,
-      block_body: {
-        ...payload.block_body,
-        forced_transactions: [...forced, forced[0]!],
-      },
+      view: { ...payload.view, forced_transactions: [...forced, forced[0]!] },
     };
     expect(await verdict(repeated)).toMatchObject({
       _tag: "Left",

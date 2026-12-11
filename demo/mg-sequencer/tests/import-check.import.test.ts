@@ -36,7 +36,7 @@ describe("foreign import by committed verdict", () => {
       { input: parent[0]!.outRef, body: "reject", next: "accept" },
     ]);
     const result = await imported(first);
-    expect(result.after.root).toBe(first.payload.block_body.header.utxosRoot);
+    expect(result.after.root).toBe(first.header.utxosRoot);
     expect(result.scriptChecks.checks).toHaveLength(1);
     const [check] = result.scriptChecks.checks;
     expect(check!.transactionId).toEqual(first.txIds[0]);
@@ -49,9 +49,7 @@ describe("foreign import by committed verdict", () => {
       { input: first.produced[0]!, body: "accept", next: "accept" },
     ]);
     const nextResult = await imported(next);
-    expect(nextResult.after.root).toBe(
-      next.payload.block_body.header.utxosRoot,
-    );
+    expect(nextResult.after.root).toBe(next.header.utxosRoot);
     expect(nextResult.scriptChecks.checks).toHaveLength(1);
   });
 
@@ -77,9 +75,7 @@ describe("foreign import by committed verdict", () => {
     const next = await committedBlock(first.ledger, [
       { input: first.produced[0]!, body: "accept", next: "accept" },
     ]);
-    expect((await imported(next)).after.root).toBe(
-      next.payload.block_body.header.utxosRoot,
-    );
+    expect((await imported(next)).after.root).toBe(next.header.utxosRoot);
   });
 
   it("imports an honest block unchanged, with its runs for the checker", async () => {
@@ -93,7 +89,7 @@ describe("foreign import by committed verdict", () => {
       })),
     );
     const result = await imported(block);
-    expect(result.after.root).toBe(block.payload.block_body.header.utxosRoot);
+    expect(result.after.root).toBe(block.header.utxosRoot);
     expect(result.scriptChecks.checks.map((check) => check.position)).toEqual([
       0, 1,
     ]);
@@ -132,11 +128,7 @@ describe("foreign import by committed verdict", () => {
     expect(scriptChecks.checks.map((check) => check.runs)).toEqual([3, 1]);
     expect(
       scriptChecks.checks.map((check) => check.transactionCbor.length),
-    ).toEqual(
-      block.payload.block_body.transaction_preimages.map(
-        ([, preimage]) => preimage.length / 2,
-      ),
-    );
+    ).toEqual(block.block.transactions!.map(({ tx }) => tx.length / 2));
     // Four spent outputs and three referenced by both transactions, once.
     expect([...scriptChecks.outputs.keys()].sort()).toEqual(
       [...spent, ...referenced]
@@ -154,7 +146,7 @@ describe("foreign import by committed verdict", () => {
     });
     expect(block.rejection.code).toBe("E_PLUTUS_SCRIPT_INVALID");
     const result = await imported(block);
-    expect(result.after.root).toBe(block.payload.block_body.header.utxosRoot);
+    expect(result.after.root).toBe(block.header.utxosRoot);
     expect(result.scriptChecks.checks).toEqual([]);
   });
 });

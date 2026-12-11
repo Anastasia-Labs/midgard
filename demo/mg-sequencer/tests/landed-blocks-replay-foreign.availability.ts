@@ -3,37 +3,37 @@
  * against: the authority it is configured with, and a node's status once the
  * committee attested (or published) a payload's envelope.
  */
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 
 /**
- * A payload served as a zstd envelope: the same body under the same header,
+ * A block served as a zstd envelope: the same block under the same header,
  * in bytes that differ from the identity envelope. The header commits the
- * body, not the envelope's encoding, so only the availability commitment
+ * block, not the envelope's encoding, so only the availability commitment
  * tells the two copies apart.
  */
-export type RecompressedDaPayload = Readonly<{ recompressed: SDK.DaPayload }>;
+export type RecompressedBlock = Readonly<{ recompressed: ForeignBlock }>;
 
 /** A copy of a block's payload: as itself (identity envelope) or recompressed. */
-export type DaCopy = SDK.DaPayload | RecompressedDaPayload;
+export type DaCopy = ForeignBlock | RecompressedBlock;
 
-/** `payload` in a zstd envelope. */
-export const recompressed = (
-  payload: SDK.DaPayload,
-): RecompressedDaPayload => ({
-  recompressed: payload,
+/** `foreign` in a zstd envelope. */
+export const recompressed = (foreign: ForeignBlock): RecompressedBlock => ({
+  recompressed: foreign,
 });
 
-/** The payload a copy carries. */
-export const payloadOf = (copy: DaCopy): SDK.DaPayload =>
+/** The block a copy carries. */
+export const payloadOf = (copy: DaCopy): ForeignBlock =>
   "recompressed" in copy ? copy.recompressed : copy;
 
 /** The envelope bytes a copy is served and retained as. */
-export const envelope = (copy: DaCopy) =>
-  wrapDaPayload(SDK.encodeDaPayload(payloadOf(copy)), {
-    mode: "recompressed" in copy ? "zstd" : "identity",
-  });
+export const envelope = async (copy: DaCopy): Promise<Buffer> =>
+  "recompressed" in copy
+    ? daBlockEnvelope(copy.recompressed.block, { mode: "zstd" })
+    : copy.bytes;
 
 /** The commitment authority the replayer checks payloads with. */
 export const AVAILABILITY: SDK.DaPayloadAvailabilityAuthority = {
@@ -49,7 +49,7 @@ export const AVAILABILITY: SDK.DaPayloadAvailabilityAuthority = {
 export const commitmentOf = async (copy: DaCopy) =>
   SDK.buildDaAvailabilityCommitment({
     ...AVAILABILITY,
-    headerHash: payloadOf(copy).block_body.header_hash,
+    headerHash: payloadOf(copy).headerHash,
     payload: await envelope(copy),
   });
 

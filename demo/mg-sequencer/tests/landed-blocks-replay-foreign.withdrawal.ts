@@ -20,7 +20,7 @@ import { Effect } from "effect";
 import { WithdrawalsDB } from "../src/database/index.js";
 import { eventKeyCbor } from "../src/mpf/trace-events.js";
 import { countsFromLengths } from "./da-payload.record.js";
-import { rebind } from "./foreign-block-import.fixture.js";
+import { rebind } from "./helpers/foreign-block.js";
 import { listOf } from "./helpers/l1-events-chain.js";
 import { emptyBlock } from "./landed-blocks-replay-foreign.fixture.js";
 
@@ -66,37 +66,33 @@ export const withdrawalBlock = async (store: FactStore, nonce: OutRef) => {
   const base = await emptyBlock();
   const counts = countsFromLengths({ withdrawals: 1 });
   const block = await rebind({
-    ...base,
-    block_body: {
-      ...base.block_body,
-      header: { ...base.block_body.header, ...counts },
-      counts,
-      withdrawals: [[event.idCbor, settlement]],
-      transition_trace: [
-        [
-          encodeTransitionIntegerCbor(0n).toString("hex"),
-          encodeTransitionStepCbor({
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "Withdrawal",
-            pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-            post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-            pre_fees_collected: 0n,
-            post_fees_collected: 0n,
-          }).toString("hex"),
-        ],
+    ...base.block,
+    header: { ...base.header, ...counts },
+    withdrawals: [[event.idCbor, settlement]],
+    transitionTrace: [
+      [
+        encodeTransitionIntegerCbor(0n).toString("hex"),
+        encodeTransitionStepCbor({
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: eventKey,
+          phase: "Withdrawal",
+          pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        }).toString("hex"),
       ],
-      event_to_step: [
-        [
-          (await Effect.runPromise(eventKeyCbor(eventKey))).toString("hex"),
-          encodeEventToStepValueCbor({
-            step_index: 0n,
-            phase: "Withdrawal",
-          }).toString("hex"),
-        ],
+    ],
+    eventToStep: [
+      [
+        (await Effect.runPromise(eventKeyCbor(eventKey))).toString("hex"),
+        encodeEventToStepValueCbor({
+          step_index: 0n,
+          phase: "Withdrawal",
+        }).toString("hex"),
       ],
-    },
+    ],
   });
   return { block, idCbor: event.idCbor, settlement };
 };

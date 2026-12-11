@@ -5,7 +5,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
 import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect, Logger } from "effect";
@@ -18,8 +18,8 @@ import { processMpfs } from "../src/mpf/process.process-mpfs.js";
 import type { ProcessMpfsConfig } from "../src/mpf/process-config.js";
 import { verifyAndImportBlock } from "../src/mpf/verified-block-import.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
-import { rebind } from "./foreign-block-import.fixture.js";
 import { insertWithdrawals } from "./helpers/event-rows.js";
+import { type ForeignBlock, rebind } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -139,7 +139,7 @@ export type Produced = Effect.Effect.Success<
   ReturnType<typeof build>
 >["produced"];
 
-/** The DA payload of the produced block, committing its post-state root. */
+/** The produced block, its DA bytes and view, committing its post-state root. */
 export const payloadOf = async (produced: Produced, baseRoot: string) => {
   const entry = <K extends { readonly keyCbor: Buffer }>(
     member: K & { readonly valueCbor: Buffer },
@@ -150,37 +150,35 @@ export const payloadOf = async (produced: Produced, baseRoot: string) => {
       hex(row[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]!),
     ],
   );
+  const empty = SDK.EMPTY_MERKLE_TREE_ROOT;
+  // `rebind` builds every root but the post-state root from the entries.
   const header = {
     ...headerFor(
-      {} as Parameters<typeof headerFor>[0],
+      {
+        utxosRoot: produced.utxoRoot,
+        withdrawalsRoot: empty,
+        forcedTransactionsRoot: empty,
+        transactionsRoot: empty,
+        depositsRoot: empty,
+        transitionTraceRoot: empty,
+        eventToStepRoot: empty,
+        validationTracesRoot: empty,
+      },
       countsFromLengths({ withdrawals: withdrawals.length }),
     ),
     prevUtxosRoot: baseRoot,
-    utxosRoot: produced.utxoRoot,
   };
   return rebind({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: "00".repeat(28),
-      header,
-      deposits: [],
-      withdrawals,
-      transactions: [],
-      transaction_preimages: [],
-      forced_transactions: [],
-      forced_transaction_preimages: [],
-      transition_trace: produced.transitionTraceMembers.map(entry),
-      event_to_step: produced.eventToStepMembers.map(entry),
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: countsFromLengths({ withdrawals: withdrawals.length }),
-    },
+    header,
+    withdrawals,
+    transitionTrace: produced.transitionTraceMembers.map(entry),
+    eventToStep: produced.eventToStepMembers.map(entry),
   });
 };
 
-/** Replays `payload` with the foreign replayer's own withdrawal checks. */
+/** Replays `foreign` with the foreign replayer's own withdrawal checks. */
 export const replay = async (
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   orders: readonly WithdrawalsDB.Entry[],
 ) => {
   const parent = await ledgerOf(BASE);
@@ -200,11 +198,11 @@ export const replay = async (
     Effect.either(
       verifyAndImportBlock({
         ...foreignReplayMaterial(new Map(), known, new Map(), memberships),
-        header: payload.block_body.header,
-        headerHash: payload.block_body.header_hash,
-        parentHeaderHash: payload.block_body.header.prevHeaderHash,
+        header: foreign.header,
+        headerHash: foreign.headerHash,
+        parentHeaderHash: foreign.header.prevHeaderHash,
         parent,
-        view: payload.block_body,
+        view: foreign.view,
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,

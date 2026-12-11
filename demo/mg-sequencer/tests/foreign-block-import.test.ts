@@ -9,8 +9,9 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { MINT_ADMITTED_UNDECODABLE } from "./forced-mint-boundary.fixtures.js";
-import { fixture, rebind, verdict } from "./foreign-block-import.fixture.js";
+import { fixture } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
+import { rebind, rehash, verdict } from "./helpers/foreign-block.js";
 import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";
 import { ledgerOf, ledgerWithoutOutputs } from "./helpers/ledger-of.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
@@ -18,14 +19,14 @@ import { makeOutRefCbor } from "./midgard-output-helpers.js";
 describe("complete foreign block import", () => {
   it("honestly imports a nonempty rejected forced event with unchanged ledger root", async () => {
     const payload = await fixture();
-    expect(payload.block_body.header.forcedTransactionsRoot).not.toBe(
+    expect(payload.header.forcedTransactionsRoot).not.toBe(
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
     const result = await verdict(payload);
     expect(result._tag).toBe("Right");
     if (result._tag === "Right")
       expect(result.right).toEqual({
-        headerHash: payload.block_body.header_hash,
+        headerHash: payload.headerHash,
         after: expect.objectContaining({ root: SDK.EMPTY_MERKLE_TREE_ROOT }),
         spent: [],
         produced: [],
@@ -48,7 +49,7 @@ describe("complete foreign block import", () => {
       const result = await verdict(payload);
       if (result._tag === "Left") throw result.left;
       expect(result.right).toEqual({
-        headerHash: payload.block_body.header_hash,
+        headerHash: payload.headerHash,
         after: expect.objectContaining({ root: SDK.EMPTY_MERKLE_TREE_ROOT }),
         spent: [],
         produced: [],
@@ -70,59 +71,44 @@ describe("complete foreign block import", () => {
         reason,
       },
     });
-    const body = second.block_body;
-    const step = Data.from(body.transition_trace[0]![1], SDK.TransitionStep);
+    const step = Data.from(
+      second.block.transitionTrace![0]![1],
+      SDK.TransitionStep,
+    );
     const merged = await rebind({
-      ...first,
-      block_body: {
-        ...first.block_body,
-        header: {
-          ...first.block_body.header,
-          forcedTransactionCount: 2n,
-          totalEventCount: 2n,
-          transitionStepCount: 2n,
-          validationTraceCount: 2n,
-        },
-        counts: {
-          ...first.block_body.counts,
-          forcedTransactionCount: 2n,
-          totalEventCount: 2n,
-          transitionStepCount: 2n,
-          validationTraceCount: 2n,
-        },
-        forced_transactions: [
-          ...first.block_body.forced_transactions,
-          ...body.forced_transactions,
-        ],
-        forced_transaction_preimages: [
-          ...first.block_body.forced_transaction_preimages,
-          ...body.forced_transaction_preimages,
-        ],
-        transition_trace: [
-          ...first.block_body.transition_trace,
-          [
-            encodeTransitionIntegerCbor(1n).toString("hex"),
-            encodeTransitionStepCbor({ ...step, step_index: 1n }).toString(
-              "hex",
-            ),
-          ],
-        ],
-        event_to_step: [
-          ...first.block_body.event_to_step,
-          [
-            body.event_to_step[0]![0],
-            encodeEventToStepValueCbor({
-              step_index: 1n,
-              phase: "ForcedTransaction",
-            }).toString("hex"),
-          ],
-        ],
-        validation_traces: [
-          ...first.block_body.validation_traces,
-          ...body.validation_traces,
-        ],
-        validation_trace_witnesses: [],
+      ...first.block,
+      header: {
+        ...first.header,
+        forcedTransactionCount: 2n,
+        totalEventCount: 2n,
+        transitionStepCount: 2n,
+        validationTraceCount: 2n,
       },
+      forcedTransactions: [
+        ...first.block.forcedTransactions!,
+        ...second.block.forcedTransactions!,
+      ],
+      transitionTrace: [
+        ...first.block.transitionTrace!,
+        [
+          encodeTransitionIntegerCbor(1n).toString("hex"),
+          encodeTransitionStepCbor({ ...step, step_index: 1n }).toString("hex"),
+        ],
+      ],
+      eventToStep: [
+        ...first.block.eventToStep!,
+        [
+          second.block.eventToStep![0]![0],
+          encodeEventToStepValueCbor({
+            step_index: 1n,
+            phase: "ForcedTransaction",
+          }).toString("hex"),
+        ],
+      ],
+      validationTraces: [
+        ...first.block.validationTraces!,
+        ...second.block.validationTraces!,
+      ],
     });
     const result = await verdict(merged);
     expect(result._tag).toBe("Right");
@@ -132,31 +118,37 @@ describe("complete foreign block import", () => {
     "refuses a self-consistent %s forgery with the same ledger root",
     async (field) => {
       const payload = await fixture();
-      const body = payload.block_body;
-      if (field === "transition") {
-        const step = Data.from(
-          body.transition_trace[0]![1],
-          SDK.TransitionStep,
-        );
-        body.transition_trace[0] = [
-          body.transition_trace[0]![0],
-          encodeTransitionStepCbor({
-            ...step,
-            pre_utxos_root: "ab".repeat(32),
-          }).toString("hex"),
-        ];
-      } else
-        body.event_to_step[0] = [
-          body.event_to_step[0]![0],
-          encodeEventToStepValueCbor({
-            step_index: 1n,
-            phase: "ForcedTransaction",
-          }).toString("hex"),
-        ];
-      const forged = await rebind(payload);
-      expect(forged.block_body.header.utxosRoot).toBe(
-        payload.block_body.header.utxosRoot,
+      // The fixture's block has one step and one mapping; each is replaced.
+      const [stepKey, stepValue] = payload.view.transition_trace[0]!;
+      const [eventKey] = payload.view.event_to_step[0]!;
+      const forged = await rebind(
+        field === "transition"
+          ? {
+              ...payload.block,
+              transitionTrace: [
+                [
+                  stepKey,
+                  encodeTransitionStepCbor({
+                    ...Data.from(stepValue, SDK.TransitionStep),
+                    pre_utxos_root: "ab".repeat(32),
+                  }).toString("hex"),
+                ],
+              ],
+            }
+          : {
+              ...payload.block,
+              eventToStep: [
+                [
+                  eventKey,
+                  encodeEventToStepValueCbor({
+                    step_index: 1n,
+                    phase: "ForcedTransaction",
+                  }).toString("hex"),
+                ],
+              ],
+            },
       );
+      expect(forged.header.utxosRoot).toBe(payload.header.utxosRoot);
       const result = await verdict(forged);
       expect(result._tag).toBe("Left");
       if (result._tag === "Left")
@@ -176,11 +168,11 @@ describe("complete foreign block import", () => {
     "eventToStepRoot",
     "validationTracesRoot",
   ] as const)("refuses changed header root %s", async (field) => {
-    const payload = await fixture();
-    payload.block_body.header[field] = "ab".repeat(32);
-    payload.block_body.header_hash = await Effect.runPromise(
-      SDK.hashBlockHeader(payload.block_body.header),
-    );
+    const honest = await fixture();
+    const payload = await rehash({
+      ...honest.block,
+      header: { ...honest.header, [field]: "ab".repeat(32) },
+    });
     expect((await verdict(payload))._tag).toBe("Left");
   });
   it.each([
@@ -192,11 +184,11 @@ describe("complete foreign block import", () => {
     "transitionStepCount",
     "validationTraceCount",
   ] as const)("refuses changed header count %s", async (field) => {
-    const payload = await fixture();
-    payload.block_body.header[field] += 1n;
-    payload.block_body.header_hash = await Effect.runPromise(
-      SDK.hashBlockHeader(payload.block_body.header),
-    );
+    const honest = await fixture();
+    const payload = await rehash({
+      ...honest.block,
+      header: { ...honest.header, [field]: honest.header[field] + 1n },
+    });
     expect((await verdict(payload))._tag).toBe("Left");
   });
   it("waits for missing DA rather than declaring a matching ledger ready", async () => {
@@ -231,9 +223,13 @@ describe("foreign block import failure attribution", () => {
 
   it("calls a forced preimage that is not a transaction envelope invalid", async () => {
     const payload = await fixture();
-    const [key] = payload.block_body.forced_transaction_preimages[0]!;
-    payload.block_body.forced_transaction_preimages[0] = [key, "00"];
-    const result = await verdict(await rebind(payload));
+    const [forced] = payload.block.forcedTransactions!;
+    const result = await verdict(
+      await rebind({
+        ...payload.block,
+        forcedTransactions: [{ ...forced!, tx: "00" }],
+      }),
+    );
     expect(result._tag).toBe("Left");
     if (result._tag === "Left")
       expect(result.left).toMatchObject({ reason: "invalid" });
@@ -261,11 +257,8 @@ describe("foreign block import failure attribution", () => {
     const payload = await fixture();
     const result = await verdict(
       await rebind({
-        ...payload,
-        block_body: {
-          ...payload.block_body,
-          header: { ...payload.block_body.header, utxosRoot: "ab".repeat(32) },
-        },
+        ...payload.block,
+        header: { ...payload.header, utxosRoot: "ab".repeat(32) },
       }),
     );
     expect(result._tag).toBe("Left");
@@ -280,7 +273,7 @@ describe("foreign block import failure attribution", () => {
     // The parent holds the spent out-ref, but its store has no output for
     // it: reading the parent, this node's own work, fails.
     const f = await normalFixture();
-    const result = await verdict(f.payload, {
+    const result = await verdict(f, {
       parent: await ledgerWithoutOutputs([
         { outref: f.spentEntry.outRef, output: f.spentEntry.output },
       ]),

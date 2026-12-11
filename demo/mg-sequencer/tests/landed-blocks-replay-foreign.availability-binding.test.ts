@@ -11,7 +11,6 @@
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { Clock, Effect, Option } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +26,7 @@ import {
   nativeTransactionCbor,
 } from "./helpers/forced-orders-chain.js";
 import { db } from "./helpers/forced-orders-node-store.js";
+import { type ForeignBlock, rehash } from "./helpers/foreign-block.js";
 import { EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
@@ -93,7 +93,7 @@ const setup = async (options: { forcedOrder?: boolean } = {}) => {
     availability: () => AVAILABILITY,
   });
   const run = async (
-    block: SDKDa.DaPayload,
+    block: ForeignBlock,
     daState: {
       readonly daCommitment: string;
       readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
@@ -109,48 +109,36 @@ const setup = async (options: { forcedOrder?: boolean } = {}) => {
   return { ...followed, run, bind };
 };
 
-/** `block`'s body with `alter` applied, under the block's own header. */
-const tampered = (
-  block: SDKDa.DaPayload,
-  alter: Partial<SDKDa.DaPayload["block_body"]>,
-): SDKDa.DaPayload => ({
-  ...block,
-  block_body: { ...block.block_body, ...alter },
-});
+/** The forced block without its validation descriptor, under its own header. */
+const undescribed = (block: ForeignBlock) =>
+  rehash({ ...block.block, validationTraces: [] });
 
-/** The forced block without its validation descriptor (counted 0). */
-const undescribed = (block: SDKDa.DaPayload) =>
-  tampered(block, {
-    validation_traces: [],
-    counts: { ...block.block_body.counts, validationTraceCount: 0n },
-  });
-
-/** The forced block's committed entry over another transaction's preimage. */
-const otherPreimage = (block: SDKDa.DaPayload) => {
-  const [[key]] = block.block_body.forced_transaction_preimages as [
-    SDKDa.DaPayloadEntry,
-  ];
-  return tampered(block, {
-    forced_transaction_preimages: [
-      [key, nativeTransactionCbor([0x21]).toString("hex")],
+/** The forced block's committed entry over another transaction's preimage,
+ * under its own header. */
+const otherPreimage = (block: ForeignBlock) => {
+  const [forced] = block.block.forcedTransactions!;
+  return rehash({
+    ...block.block,
+    forcedTransactions: [
+      { ...forced!, tx: nativeTransactionCbor([0x21]).toString("hex") },
     ],
   });
 };
 
-const retainedBytes = async (block: SDKDa.DaPayload) => {
+const retainedBytes = async (block: ForeignBlock) => {
   const row = await retained(block);
   return Option.isSome(row) ? row.value.payload_cbor : undefined;
 };
 
 /** The landed queue at one node: `block`'s, carrying `status`. */
 const queueOf = (
-  block: SDKDa.DaPayload,
+  block: ForeignBlock,
   daState: {
     readonly daCommitment: string;
     readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   },
 ) => {
-  const { header, header_hash: headerHash } = block.block_body;
+  const { header, headerHash } = block;
   const data = Data.castTo(
     {
       header,
@@ -174,8 +162,8 @@ const queueOf = (
 };
 
 /** Records `block` as a processed foreign landed block. */
-const landed = (block: SDKDa.DaPayload) => {
-  const { header, header_hash: headerHash } = block.block_body;
+const landed = (block: ForeignBlock) => {
+  const { header, headerHash } = block;
   return inNode(
     insertRow({
       headerHash,
@@ -199,10 +187,8 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("fetches past a peer whose body differs from the attested commitment, in the same fetch", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    const requests = serveDa(
-      (peer) => (peer === 0 ? undescribed(honest) : honest),
-      2,
-    );
+    const other = await undescribed(honest);
+    const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
     expect(await run(honest, await attested(honest))).toMatchObject({
       kind: "replayed",
     });
@@ -213,10 +199,8 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("checks a Published node against its terminal commitment", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    const requests = serveDa(
-      (peer) => (peer === 0 ? undescribed(honest) : honest),
-      2,
-    );
+    const other = await undescribed(honest);
+    const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
     expect(await run(honest, await published(honest))).toMatchObject({
       kind: "replayed",
     });
@@ -227,7 +211,7 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("refuses a body the commitment binds that does not replay", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    const variant = otherPreimage(honest);
+    const variant = await otherPreimage(honest);
     serveDa(() => variant, 2);
     expect(await run(honest, await attested(variant))).toMatchObject({
       kind: "invalid",
@@ -240,7 +224,7 @@ describe("foreign replay against a node carrying a commitment", () => {
   it("drops a retained copy that differs from the commitment and fetches a bound one", async () => {
     const { run } = await setup();
     const honest = await forcedBlock();
-    await retain(await retainedRow(otherPreimage(honest)));
+    await retain(await retainedRow(await otherPreimage(honest)));
     serveDa(() => honest);
     expect(await run(honest, await attested(honest))).toMatchObject({
       kind: "replayed",
@@ -252,7 +236,8 @@ describe("foreign replay against a node carrying a commitment", () => {
     const { run } = await setup();
     const honest = await forcedBlock();
     const status = await attested(honest);
-    const requests = serveDa(() => undescribed(honest), 2);
+    const other = await undescribed(honest);
+    const requests = serveDa(() => other, 2);
     expect(await run(honest, status)).toMatchObject({
       kind: "missing",
       detail: expect.stringContaining("unavailable or unauthenticated"),
@@ -264,7 +249,7 @@ describe("foreign replay against a node carrying a commitment", () => {
     });
     expect(requests).toEqual([0, 1]);
     time.ms += FOREIGN_DA_RETRY_MAX_MS;
-    serveDa((peer) => (peer === 0 ? undescribed(honest) : honest), 2);
+    serveDa((peer) => (peer === 0 ? other : honest), 2);
     expect(await run(honest, status)).toMatchObject({ kind: "replayed" });
   });
 });

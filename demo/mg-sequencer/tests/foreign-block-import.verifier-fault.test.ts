@@ -112,7 +112,7 @@ describe("a verifier fault during a foreign-block import", () => {
 
   it("holds a normal-transaction block on a retried local fault, then imports it", async () => {
     const fixture = await normalFixture();
-    const headerHash = fixture.payload.block_body.header_hash;
+    const headerHash = fixture.headerHash;
     expect((await fixture.imported())._tag).toBe("Right");
     const fault = new Error("injected verifier fault on a transaction");
     injected.fault = fault;

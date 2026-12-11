@@ -7,11 +7,10 @@
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import type { ReplayInput } from "../src/landed-blocks/replay.js";
 import { unixTimeToSlotForConfig } from "../src/lucid-time.js";
-import { rebind } from "./foreign-block-import.fixture.js";
+import { type ForeignBlock, rebind } from "./helpers/foreign-block.js";
 import {
   admissionTx,
   ELSEWHERE,
@@ -48,34 +47,31 @@ export const startFor = (slot: number) =>
   BigInt(SDK.EVENT_WAIT_DURATION_MS) +
   SDK.MAX_EVENT_VALIDITY_RANGE_LENGTH_MS;
 
-/** `payload` over the window `(start, start + span]`, committed at its end. */
+/** `foreign` over the window `(start, start + span]`, committed at its end. */
 export const windowed = (
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   start: bigint,
   span = SLOT_MS,
 ) =>
   rebind({
-    ...payload,
-    block_body: {
-      ...payload.block_body,
-      header: {
-        ...payload.block_body.header,
-        startTime: start,
-        endTime: start + span,
-        blockSlot: (start + span) / SLOT_MS,
-      },
+    ...foreign.block,
+    header: {
+      ...foreign.header,
+      startTime: start,
+      endTime: start + span,
+      blockSlot: (start + span) / SLOT_MS,
     },
   });
 
 /** Sets the view's clock so its horizon is `by` ms past the block's end. */
 export const reach = async (
   store: FactStore,
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   by = 0,
 ) => {
   const view = (await store.currentView())!;
   clock.offsetMs =
-    Number(payload.block_body.header.endTime) -
+    Number(foreign.header.endTime) -
     view.point.slot * 1_000 -
     SDK.EVENT_WAIT_DURATION_MS +
     1 +
@@ -85,14 +81,14 @@ export const reach = async (
 export const originSlot = async (store: FactStore) =>
   (await store.cursor())!.origin.slot;
 
-/** Retains `payload` and replays it at the view, its node output entered at `enteredSlot` (default: the view's slot). */
+/** Retains `foreign` and replays it at the view, its node output entered at `enteredSlot` (default: the view's slot). */
 export const replayAt = async (
   store: FactStore,
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   enteredSlot?: number | null,
 ) => {
-  await retain(await retainedRow(payload));
-  const input: ReplayInput = await inputFor(store, payload);
+  await retain(await retainedRow(foreign));
+  const input: ReplayInput = await inputFor(store, foreign);
   return inNode(
     replayerFor(store)(
       enteredSlot === undefined ? input : { ...input, enteredSlot },
@@ -126,7 +122,7 @@ export const strangerDepositBlock = async (start: bigint) =>
 export const strangerOrderBlock = async (start: bigint) =>
   windowed(
     await naming(await emptyBlock(), {
-      forced_transactions: [[idKey(nonceRef()), "00"]],
+      forcedTransactions: [{ key: idKey(nonceRef()), value: "00", tx: "00" }],
     }),
     start,
   );

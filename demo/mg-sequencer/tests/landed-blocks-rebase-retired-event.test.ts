@@ -24,7 +24,6 @@
  */
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
 import { type EventKind, eventsAt } from "@al-ft/midgard-l1-follower/events";
-import type * as SDK from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,6 +48,7 @@ import {
   ingestionHook,
   UNCHANGED,
 } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import {
   admissionTx,
   eventOrder,
@@ -105,7 +105,7 @@ const readAt = async (store: FactStore, kind: EventKind, id: string) => {
 };
 
 /** Replays `block` with the production replayer at the store's view. */
-const replayed = async (store: FactStore, block: SDK.DaPayload) => {
+const replayed = async (store: FactStore, block: ForeignBlock) => {
   await retain(await retainedRow(block));
   const outcome = await replay(store, block);
   if (outcome.kind !== "replayed") throw new Error(JSON.stringify(outcome));

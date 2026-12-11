@@ -21,7 +21,8 @@ import { describe, expect, it } from "vitest";
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
-import { fixture, rebind, verdict } from "./foreign-block-import.fixture.js";
+import { fixture } from "./foreign-block-import.fixture.js";
+import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf, ledgerOfOutputs } from "./helpers/ledger-of.js";
 import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
@@ -176,30 +177,27 @@ describe.each(SHAPES)(
       // The block spends from a ledger holding `SPENT`; a rejected forced
       // transaction leaves that ledger unchanged.
       const root = (await ledgerRootOver(LEDGER)).toString("hex");
-      const body = payload.block_body;
-      const step = Data.from(body.transition_trace[0]![1], SDK.TransitionStep);
+      const [stepKey, stepValue] = payload.view.transition_trace[0]!;
+      const step = Data.from(stepValue, SDK.TransitionStep);
       const funded = await rebind({
-        ...payload,
-        block_body: {
-          ...body,
-          header: { ...body.header, prevUtxosRoot: root, utxosRoot: root },
-          transition_trace: [
-            [
-              body.transition_trace[0]![0],
-              encodeTransitionStepCbor({
-                ...step,
-                pre_utxos_root: root,
-                post_utxos_root: root,
-              }).toString("hex"),
-            ],
+        ...payload.block,
+        header: { ...payload.header, prevUtxosRoot: root, utxosRoot: root },
+        transitionTrace: [
+          [
+            stepKey,
+            encodeTransitionStepCbor({
+              ...step,
+              pre_utxos_root: root,
+              post_utxos_root: root,
+            }).toString("hex"),
           ],
-        },
+        ],
       });
       const result = await verdict(funded, {
         parent: await ledgerOf([{ outref: SPENT, output: SPENT_OUTPUT }]),
       });
       if (result._tag === "Left") throw result.left;
-      expect(result.right.headerHash).toBe(funded.block_body.header_hash);
+      expect(result.right.headerHash).toBe(funded.headerHash);
       expect(result.right.after.root).toBe(root);
     }, 60_000);
   },

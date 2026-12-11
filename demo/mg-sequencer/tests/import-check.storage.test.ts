@@ -49,7 +49,7 @@ const stored = () =>
   }));
 
 const txBytes = (block: Awaited<ReturnType<typeof committedBlock>>) =>
-  block.payload.block_body.transaction_preimages.reduce(
+  block.view.transaction_preimages.reduce(
     (sum, [, cbor]) => sum + cbor.length / 2,
     0,
   );
@@ -158,9 +158,7 @@ describe("import check storage", () => {
       ),
     );
     const maxTxBytes = Math.max(
-      ...block.payload.block_body.transaction_preimages.map(
-        ([, cbor]) => cbor.length / 2,
-      ),
+      ...block.view.transaction_preimages.map(([, cbor]) => cbor.length / 2),
     );
     expect(maxTxBytes).toBeLessThanOrEqual(16_384);
     const contextBytes = block.runs[0]![0]!.contextCbor.byteLength;

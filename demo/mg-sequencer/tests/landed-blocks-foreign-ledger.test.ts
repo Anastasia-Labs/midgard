@@ -70,14 +70,14 @@ describe("foreign landed blocks on the node's ledger store", () => {
     const { store: follower } = await followChain();
     opened.push(follower);
     const block = await spendingBlock("11".repeat(28));
-    await retain(await retainedRow(block.payload));
+    await retain(await retainedRow(block));
     const root = confirmedState(
       block.header.prevHeaderHash,
       block.prior,
       block.header.startTime,
     );
     const queue = await landedQueue(follower, root, [
-      { ...block, status: await attested(block.payload) },
+      { ...block, status: await attested(block) },
     ]);
     const setUp = Effect.gen(function* () {
       yield* seed(confirmed === "spent" ? [block.spent] : [], {
@@ -144,13 +144,13 @@ describe("foreign landed blocks on the node's ledger store", () => {
     };
     const parentHash = SDKStateQueue.stateQueueHeaderHash(parentHeader);
     const block = await spendingBlock(parentHash);
-    await retain(await retainedRow(block.payload));
+    await retain(await retainedRow(block));
     const queue = await landedQueue(
       follower,
       confirmedState(rootHash, EMPTY_LEDGER_ROOT, 0n),
       [
         { hash: parentHash, header: parentHeader, status: null },
-        { ...block, status: await attested(block.payload) },
+        { ...block, status: await attested(block) },
       ],
     );
     await inNode(

@@ -8,7 +8,7 @@ import * as LedgerUtils from "../src/database/utils/ledger.js";
 import * as WithdrawalsDB from "../src/database/withdrawals.js";
 import { ledgerEntryToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
-import { rebind } from "./foreign-block-import.fixture.js";
+import { rebind } from "./helpers/foreign-block.js";
 import {
   BASE,
   build,
@@ -108,7 +108,7 @@ describe("duplicate-outref withdrawals in one block window", () => {
 
     // Foreign replay derives the same verdicts, transitions and root.
     const honest = await payloadOf(produced, baseRoot);
-    expect(honest.block_body.header.utxosRoot).toBe(produced.utxoRoot);
+    expect(honest.header.utxosRoot).toBe(produced.utxoRoot);
     const accepted = await replay(honest, orders);
     expect(accepted.result._tag).toBe("Right");
     expect(
@@ -128,16 +128,13 @@ describe("duplicate-outref withdrawals in one block window", () => {
       validity: "WithdrawalIsValid",
     });
     const tampered = await rebind({
-      ...honest,
-      block_body: {
-        ...honest.block_body,
-        withdrawals: honest.block_body.withdrawals.map(([key, value]) => [
-          key,
-          key === hex(orders[1]![WithdrawalsDB.Columns.ID])
-            ? payableDuplicate
-            : value,
-        ]),
-      },
+      ...honest.block,
+      withdrawals: honest.view.withdrawals.map(([key, value]) => [
+        key,
+        key === hex(orders[1]![WithdrawalsDB.Columns.ID])
+          ? payableDuplicate
+          : value,
+      ]),
     });
     const refused = await replay(tampered, orders);
     expect(refused.result).toMatchObject({

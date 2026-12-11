@@ -36,7 +36,8 @@ import { encodeTransitionStepCbor } from "@al-ft/midgard-fault-proofs/block-repl
 import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
 
 import { encodeForcedInclusionValueV1 } from "../src/database/forcedTransactions.encode-forced-inclusion-value-v1.js";
-import { fixture, rebind, verdict } from "./foreign-block-import.fixture.js";
+import { fixture } from "./foreign-block-import.fixture.js";
+import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import {
   makeMidgardTxOutput,
@@ -99,13 +100,14 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   if (commitVerdict.rejection === undefined)
     throw new Error("expired forced transaction had no rejection reason");
   const payload = await fixture();
-  const body = payload.block_body;
   const root = (await ledgerRootOver(ledgerWitnessEntries)).toString("hex");
-  const step = Data.from(body.transition_trace[0]![1], SDK.TransitionStep);
+  const [stepKey, stepValue] = payload.view.transition_trace[0]!;
+  const step = Data.from(stepValue, SDK.TransitionStep);
+  const [traceKey] = payload.block.validationTraces![0]!;
   const descriptor = SDKDa.validationTraceDescriptorDataFromCore(
     placeholderValidationTraceDescriptorV1(
       {
-        eventKeyCbor: Buffer.from(body.validation_traces[0]![0], "hex"),
+        eventKeyCbor: Buffer.from(traceKey, "hex"),
         transactionCommitment: validationTransactionCommitmentV1({
           canonicalTransactionCbor,
           sourceKind: "forced",
@@ -122,43 +124,35 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
     }),
   );
   const catchup = await rebind({
-    ...payload,
-    block_body: {
-      ...body,
-      header: {
-        ...body.header,
-        prevUtxosRoot: root,
-        utxosRoot: root,
-        blockSlot: 8n,
-      },
-      forced_transactions: [
-        [body.forced_transactions[0]![0], encoded.value.toString("hex")],
-      ],
-      forced_transaction_preimages: [
-        [
-          body.forced_transaction_preimages[0]![0],
-          canonicalTransactionCbor.toString("hex"),
-        ],
-      ],
-      transition_trace: [
-        [
-          body.transition_trace[0]![0],
-          encodeTransitionStepCbor({
-            ...step,
-            pre_utxos_root: root,
-            post_utxos_root: root,
-          }).toString("hex"),
-        ],
-      ],
-      validation_traces: [
-        [
-          body.validation_traces[0]![0],
-          Data.to(descriptor, SDK.ValidationTraceDescriptor),
-        ],
-      ],
+    ...payload.block,
+    header: {
+      ...payload.header,
+      prevUtxosRoot: root,
+      utxosRoot: root,
+      blockSlot: 8n,
     },
+    forcedTransactions: [
+      {
+        key: payload.view.forced_transactions[0]![0],
+        value: encoded.value.toString("hex"),
+        tx: canonicalTransactionCbor.toString("hex"),
+      },
+    ],
+    transitionTrace: [
+      [
+        stepKey,
+        encodeTransitionStepCbor({
+          ...step,
+          pre_utxos_root: root,
+          post_utxos_root: root,
+        }).toString("hex"),
+      ],
+    ],
+    validationTraces: [
+      [traceKey, Data.to(descriptor, SDK.ValidationTraceDescriptor)],
+    ],
   });
-  expect(catchup.block_body.header.endTime).toBe(2n);
+  expect(catchup.header.endTime).toBe(2n);
   const result = await verdict(catchup, {
     blockTimeMs: 8,
     blockSlot: 8n,

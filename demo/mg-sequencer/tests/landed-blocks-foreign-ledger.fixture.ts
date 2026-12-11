@@ -25,8 +25,8 @@ import type { LandedBlockPorts } from "../src/landed-blocks/ports.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import type { Database } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
-import { rebind } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
+import { rebind } from "./helpers/foreign-block.js";
 import { NODE_PREFIX, nodeDatum } from "./helpers/state-queue-sim.fixtures.js";
 import {
   type Block,
@@ -96,23 +96,18 @@ export const seed = (
  */
 export const spendingBlock = async (parentHash: string) => {
   const fixture = await normalFixture();
-  const body = fixture.payload.block_body;
-  const payload = await rebind({
-    ...fixture.payload,
-    block_body: {
-      ...body,
-      header: { ...body.header, prevHeaderHash: parentHash },
-    },
+  const foreign = await rebind({
+    ...fixture.block,
+    header: { ...fixture.header, prevHeaderHash: parentHash },
   });
   return {
-    payload,
-    hash: payload.block_body.header_hash,
-    header: payload.block_body.header,
+    ...foreign,
+    hash: foreign.headerHash,
     spent: {
       outref: fixture.spentEntry.outRef,
       output: fixture.spentEntry.output,
     } satisfies Ledger.MinimalEntry,
-    prior: body.header.prevUtxosRoot,
+    prior: fixture.header.prevUtxosRoot,
   };
 };
 

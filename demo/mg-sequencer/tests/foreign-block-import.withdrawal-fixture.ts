@@ -9,7 +9,6 @@ import {
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -19,7 +18,7 @@ import {
   type ImportedBlockReplayContext,
   verifyAndImportBlock,
 } from "../src/mpf/verified-block-import.js";
-import { computeDaPayloadRoots } from "../src/workers/commit-block-header/da-payload.compute-da-payload-roots.js";
+import { rebind } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 
 /**
@@ -86,7 +85,7 @@ export const withdrawalFixture = async (
   const id = { transactionId: "cd".repeat(32), outputIndex: 0n };
   const key = Data.to(id, SDK.OutputReference);
   const eventKey: SDK.EventKey = { WithdrawalEventKey: { withdrawal_id: id } };
-  const counts: SDKDa.DaPayloadCounts = {
+  const counts = {
     withdrawalCount: 1n,
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
@@ -118,53 +117,34 @@ export const withdrawalFixture = async (
     operatorVkey: "22".repeat(28),
     protocolVersion: 1n,
   };
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: "00".repeat(28),
-      header,
-      counts,
-      deposits: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transactions: [],
-      forced_transaction_preimages: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      withdrawals: [[key, classified.settlementEventInfo.toString("hex")]],
-      transition_trace: [
-        [
-          Data.to(0n),
-          encodeTransitionStepCbor({
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "Withdrawal",
-            pre_utxos_root: prior,
-            post_utxos_root: empty,
-            pre_fees_collected: 0n,
-            post_fees_collected: 0n,
-          }).toString("hex"),
-        ],
+  const foreign = await rebind({
+    header,
+    withdrawals: [[key, classified.settlementEventInfo.toString("hex")]],
+    transitionTrace: [
+      [
+        Data.to(0n),
+        encodeTransitionStepCbor({
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: eventKey,
+          phase: "Withdrawal",
+          pre_utxos_root: prior,
+          post_utxos_root: empty,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        }).toString("hex"),
       ],
-      event_to_step: [
-        [
-          Data.to(eventKey, SDK.EventKey),
-          encodeEventToStepValueCbor({
-            step_index: 0n,
-            phase: "Withdrawal",
-          }).toString("hex"),
-        ],
+    ],
+    eventToStep: [
+      [
+        Data.to(eventKey, SDK.EventKey),
+        encodeEventToStepValueCbor({
+          step_index: 0n,
+          phase: "Withdrawal",
+        }).toString("hex"),
       ],
-    },
-  };
-  const roots = await Effect.runPromise(
-    computeDaPayloadRoots(payload.block_body, empty),
-  );
-  payload.block_body.header = { ...header, ...roots };
-  payload.block_body.header_hash = await Effect.runPromise(
-    SDK.hashBlockHeader(payload.block_body.header),
-  );
+    ],
+  });
   const known = new Map([
     [
       key,
@@ -183,7 +163,7 @@ export const withdrawalFixture = async (
     ],
   ]);
   return {
-    headerHash: payload.block_body.header_hash,
+    headerHash: foreign.headerHash,
     imported: async () => {
       const material = foreignReplayMaterial(new Map(), known, new Map(), []);
       const parent = await ledgerOf(parentEntries);
@@ -194,11 +174,11 @@ export const withdrawalFixture = async (
             replayUserEvent:
               options.userEvent?.(material.replayUserEvent) ??
               material.replayUserEvent,
-            header: payload.block_body.header,
-            headerHash: payload.block_body.header_hash,
+            header: foreign.header,
+            headerHash: foreign.headerHash,
             parentHeaderHash: header.prevHeaderHash,
             parent,
-            view: payload.block_body,
+            view: foreign.view,
             expectedNetworkId: 0n,
             minFeeA: 0n,
             minFeeB: 0n,

@@ -17,7 +17,6 @@ import type {
   FactStoreOptions,
   OutRef,
 } from "@al-ft/midgard-l1-follower";
-import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +25,7 @@ import type { ReplayInput } from "../src/landed-blocks/replay.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
 import { FORCED_CONFIG } from "./helpers/forced-orders-chain.js";
 import { db } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import { ELSEWHERE, EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
 import type { ChainDriver } from "./helpers/l1-events-store.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
@@ -108,7 +108,7 @@ const portsOver = (store: FactStore) =>
 /** Retains `block` and replays it through the ports at the view (or `input`'s), its node output entered at `enteredSlot` (default: the view's slot). */
 const replayed = async (
   store: FactStore,
-  block: SDK.DaPayload,
+  block: ForeignBlock,
   enteredSlot?: number | null,
   input?: ReplayInput,
 ) => {
@@ -124,7 +124,7 @@ const replayed = async (
 /** A block whose `T(B)` is the slot before the store's origin, the view reaching its end. */
 const earlyBlock = async (
   store: FactStore,
-  build: (start: bigint) => Promise<SDK.DaPayload>,
+  build: (start: bigint) => Promise<ForeignBlock>,
 ) => {
   const block = await build(startFor((await originSlot(store)) - 1));
   await reach(store, block);

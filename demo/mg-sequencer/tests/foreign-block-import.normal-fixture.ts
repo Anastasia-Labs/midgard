@@ -36,9 +36,8 @@ import {
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
-import { rebind, verdict } from "./foreign-block-import.fixture.js";
+import { type ForeignBlock, rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import {
   makeMidgardTxOutput,
@@ -190,59 +189,45 @@ export const normalFixture = async (
     utxosRoot: post,
     totalFees: txFee,
   };
-  const payload: SDKDa.DaPayload = {
-    version: 1n,
-    block_body: {
-      header,
-      header_hash: "00".repeat(28),
-      transactions: [
-        [sourceKey, encodeTransactionRootValue(tx.txCbor).toString("hex")],
+  const bound = await rebind({
+    header,
+    transactions: [{ id: sourceKey, tx: tx.txCbor.toString("hex") }],
+    transitionTrace: [
+      [
+        encodeTransitionIntegerCbor(0n).toString("hex"),
+        encodeTransitionStepCbor({
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: event,
+          phase: "L2Transaction",
+          pre_utxos_root: prior,
+          post_utxos_root: post,
+          pre_fees_collected: 0n,
+          post_fees_collected: txFee,
+        }).toString("hex"),
       ],
-      transaction_preimages: [[sourceKey, tx.txCbor.toString("hex")]],
-      withdrawals: [],
-      forced_transactions: [],
-      forced_transaction_preimages: [],
-      deposits: [],
-      transition_trace: [
-        [
-          encodeTransitionIntegerCbor(0n).toString("hex"),
-          encodeTransitionStepCbor({
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: event,
-            phase: "L2Transaction",
-            pre_utxos_root: prior,
-            post_utxos_root: post,
-            pre_fees_collected: 0n,
-            post_fees_collected: txFee,
-          }).toString("hex"),
-        ],
+    ],
+    eventToStep: [
+      [
+        eventCbor,
+        encodeEventToStepValueCbor({
+          step_index: 0n,
+          phase: "L2Transaction",
+        }).toString("hex"),
       ],
-      event_to_step: [
-        [
-          eventCbor,
-          encodeEventToStepValueCbor({
-            step_index: 0n,
-            phase: "L2Transaction",
-          }).toString("hex"),
-        ],
-      ],
-      validation_traces: [
-        [eventCbor, Data.to(descriptor, SDK.ValidationTraceDescriptor)],
-      ],
-      validation_trace_witnesses: [],
-      counts,
-    },
-  };
-  const bound = await rebind(payload);
+    ],
+    validationTraces: [
+      [eventCbor, Data.to(descriptor, SDK.ValidationTraceDescriptor)],
+    ],
+  });
   return {
-    payload: bound,
+    ...bound,
     sourceKey,
     transactionId: tx.txId.toString("hex"),
     /** The one entry the block's parent ledger holds. */
     spentEntry: { outRef: spent, output: Buffer.from(output) },
-    imported: async (payload: SDKDa.DaPayload = bound) =>
-      verdict(payload, {
+    imported: async (foreign: ForeignBlock = bound) =>
+      verdict(foreign, {
         parent: await ledgerOf([
           { outref: spent, output: Buffer.from(output) },
         ]),

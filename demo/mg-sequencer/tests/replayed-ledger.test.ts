@@ -18,14 +18,12 @@ import {
   entriesRoot,
 } from "@al-ft/midgard-fault-proofs/test-support/fixture-ledger";
 import { oracleLedgerRoot } from "@al-ft/midgard-fault-proofs/test-support/ledger-root-oracle";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { rebind } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
+import { type ForeignBlock, rebind, rehash } from "./helpers/foreign-block.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -53,17 +51,14 @@ const parentEntries = (lovelace = 3_000_000n) => {
 };
 
 const source = (
-  payloads: readonly SDKDa.DaPayload[],
+  payloads: readonly ForeignBlock[],
   asked: string[] = [],
 ): ReplayedLedgerSource => ({
   headerAt: async (headerHash) =>
-    payloads.find((payload) => payload.block_body.header_hash === headerHash)
-      ?.block_body.header,
+    payloads.find((payload) => payload.headerHash === headerHash)?.header,
   payloadAt: async (headerHash) => {
     asked.push(headerHash);
-    return payloads.find(
-      (payload) => payload.block_body.header_hash === headerHash,
-    )?.block_body;
+    return payloads.find((payload) => payload.headerHash === headerHash)?.view;
   },
   // The fixture blocks carry only an L2 transaction.
   materialFor: async (served) => ({
@@ -74,14 +69,6 @@ const source = (
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
 });
 
-const rehashed = async (payload: SDKDa.DaPayload, header: SDK.Header) => {
-  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  return {
-    ...payload,
-    block_body: { ...payload.block_body, header, header_hash: headerHash },
-  };
-};
-
 const held = (store: LedgerStore, root: string) =>
   store.at(root).then(
     () => true,
@@ -91,8 +78,8 @@ const held = (store: LedgerStore, root: string) =>
 describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
   /** The fixture block, and a store holding its parent's ledger. */
   const fixtureChain = async () => {
-    const block = (await normalFixture()).payload;
-    const header = block.block_body.header;
+    const block = await normalFixture();
+    const header = block.header;
     const confirmed = {
       headerHash: header.prevHeaderHash,
       utxosRoot: header.prevUtxosRoot,
@@ -108,13 +95,11 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     if (node._tag !== "Right") throw new Error("the node refused the fixture");
     const { store } = await fixtureChain();
     const ledger = createReplayedLedger({ store });
-    const entries = await ledger.ledgerAt(source([f.payload]))(
-      f.payload.block_body.header_hash,
-    );
+    const entries = await ledger.ledgerAt(source([f]))(f.headerHash);
     expect(entries).toBeDefined();
     const root = await entriesRoot(entries!);
     expect(root).toBe(node.right.after.root);
-    expect(root).toBe(f.payload.block_body.header.utxosRoot);
+    expect(root).toBe(f.header.utxosRoot);
     const pairs = (rows: readonly (readonly [Buffer, Buffer])[]) =>
       rows
         .map(
@@ -137,7 +122,7 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
 
   it("answers from its store after a restart", async () => {
     const { block, store } = await fixtureChain();
-    const headerHash = block.block_body.header_hash;
+    const headerHash = block.headerHash;
     const first = createReplayedLedger({ store });
     const asked: string[] = [];
     const live = source([block], asked);
@@ -153,7 +138,7 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
 
     // The block merges: its ledger is held, and a restart then needs no
     // retained payload at all.
-    const merged = { headerHash, utxosRoot: block.block_body.header.utxosRoot };
+    const merged = { headerHash, utxosRoot: block.header.utxosRoot };
     expect(await second.ensure(merged, live)).toBe(true);
     const third = createReplayedLedger({ store });
     const none: string[] = [];
@@ -171,14 +156,11 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     const { block, confirmed, store } = await fixtureChain();
     const ledger = createReplayedLedger({ store });
     const replaced = await rebind({
-      ...block,
-      block_body: {
-        ...block.block_body,
-        header: { ...block.block_body.header, operatorVkey: "33".repeat(28) },
-      },
+      ...block.block,
+      header: { ...block.header, operatorVkey: "33".repeat(28) },
     });
-    const rolledBack = block.block_body.header_hash;
-    const replacement = replaced.block_body.header_hash;
+    const rolledBack = block.headerHash;
+    const replacement = replaced.headerHash;
     expect(replacement).not.toBe(rolledBack);
     await ledger.ledgerAt(source([block]))(rolledBack);
     // After the rollback only the replacement is retained. It commits the
@@ -187,9 +169,7 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     const entries = await ledger.ledgerAt(source([replaced], asked))(
       replacement,
     );
-    expect(await entriesRoot(entries!)).toBe(
-      replaced.block_body.header.utxosRoot,
-    );
+    expect(await entriesRoot(entries!)).toBe(replaced.header.utxosRoot);
     expect(asked).toEqual([]);
     expect(await held(store, confirmed.utxosRoot)).toBe(true);
   });
@@ -203,35 +183,36 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     });
     // A root no ledger the store holds opens.
     const claimed = "ab".repeat(32);
-    const wrong = await rehashed(block, {
-      ...block.block_body.header,
-      utxosRoot: claimed,
+    const wrong = await rehash({
+      ...block.block,
+      header: { ...block.header, utxosRoot: claimed },
     });
-    const child = await rehashed(block, {
-      ...block.block_body.header,
-      prevHeaderHash: wrong.block_body.header_hash,
-      prevUtxosRoot: claimed,
+    const child = await rehash({
+      ...block.block,
+      header: {
+        ...block.header,
+        prevHeaderHash: wrong.headerHash,
+        prevUtxosRoot: claimed,
+      },
     });
     const blocks = source([wrong, child]);
     // The mismatching block's own replayed ledger is served unchecked, so the
     // classifier records the post-ledger mismatch; it is never admitted.
-    const served = await ledger.ledgerAt(blocks)(wrong.block_body.header_hash);
-    expect(await entriesRoot(served!)).toBe(block.block_body.header.utxosRoot);
+    const served = await ledger.ledgerAt(blocks)(wrong.headerHash);
+    expect(await entriesRoot(served!)).toBe(block.header.utxosRoot);
     await expect(
       ledgerAfter({
         ledgerAt: ledger.ledgerAt(blocks),
-        headerHash: wrong.block_body.header_hash,
+        headerHash: wrong.headerHash,
         utxosRoot: claimed,
         label: "post ledger",
       }),
     ).rejects.toBeInstanceOf(LedgerRootMismatchError);
-    expect(
-      await ledger.ledgerAt(blocks)(child.block_body.header_hash),
-    ).toBeUndefined();
+    expect(await ledger.ledgerAt(blocks)(child.headerHash)).toBeUndefined();
     expect(refusals.map(({ headerHash, kind }) => [headerHash, kind])).toEqual([
-      [wrong.block_body.header_hash, "root-mismatch"],
-      [wrong.block_body.header_hash, "root-mismatch"],
-      [wrong.block_body.header_hash, "root-mismatch"],
+      [wrong.headerHash, "root-mismatch"],
+      [wrong.headerHash, "root-mismatch"],
+      [wrong.headerHash, "root-mismatch"],
     ]);
   });
 
@@ -261,7 +242,7 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     ).rejects.toBeInstanceOf(LedgerRootMismatchError);
     const ledger = createReplayedLedger({ store });
     expect(
-      await ledger.ledgerAt(source([block]))(block.block_body.header_hash),
+      await ledger.ledgerAt(source([block]))(block.headerHash),
     ).toBeUndefined();
   });
 });

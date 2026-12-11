@@ -64,8 +64,8 @@ const replay = async (
   ).admit(parent, (await ledgerRootOver(parent)).toString("hex"));
   const after = await Effect.runPromise(
     replayBlockEvents({
-      header: block.payload.block_body.header,
-      view: block.payload.block_body,
+      header: block.header,
+      view: block.view,
       parent: parentLedger,
       expectedNetworkId: 0n,
       minFeeA: 0n,

@@ -233,7 +233,7 @@ describe("the landed frontier's prune floor and an absent forced order", () => {
     await at.root(startFor(origin + 2));
     expect(at.chain.tip.point.slot - 1).toBeGreaterThan(origin + 2);
     const block = await strangerOrderBlock(startFor(origin + 2));
-    await at.append(block.block_body.header);
+    await at.append(block.header);
     await at.advance(K + 3);
     expect((await at.prune()).prunedThroughSlot).toBe(origin + 1);
     await reach(at.store, block);

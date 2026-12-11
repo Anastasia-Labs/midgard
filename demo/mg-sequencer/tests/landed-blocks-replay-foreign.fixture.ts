@@ -25,7 +25,10 @@ import {
 } from "@al-ft/midgard-l1-follower/events";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type {
+  DaBlock,
+  DaBlockEntry,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -45,7 +48,7 @@ import { Globals } from "../src/services/globals.globals.js";
 import { Lucid } from "../src/services/lucid.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
-import { fixture, rebind } from "./foreign-block-import.fixture.js";
+import { fixture } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
 import {
   FORCED_CONFIG,
@@ -53,6 +56,7 @@ import {
   orderTx,
 } from "./helpers/forced-orders-chain.js";
 import { openNodeFollowerStore } from "./helpers/forced-orders-node-store.js";
+import { type ForeignBlock, rebind, rehash } from "./helpers/foreign-block.js";
 import { EVENTS_CONFIG, listOf } from "./helpers/l1-events-chain.js";
 import { ChainDriver } from "./helpers/l1-events-store.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
@@ -124,10 +128,9 @@ export const forcedBlock = () => fixture();
  * fixture's L2 transfer after it, its header pinning the validation-trace
  * pair to the empty tree while the body carries both members. */
 export const forcedAndL2Block = async () => {
-  const forced = (await forcedBlock()).block_body;
+  const forced = await forcedBlock();
   const l2 = await normalFixture();
-  const normal = l2.payload.block_body;
-  const prior = normal.header.prevUtxosRoot;
+  const prior = l2.header.prevUtxosRoot;
   const step = (
     index: bigint,
     event_key: SDK.EventKey,
@@ -135,7 +138,7 @@ export const forcedAndL2Block = async () => {
     post_utxos_root: string,
     pre_fees_collected = 0n,
     post_fees_collected = 0n,
-  ): SDKDa.DaPayloadEntry => [
+  ): DaBlockEntry => [
     encodeTransitionIntegerCbor(index).toString("hex"),
     encodeTransitionStepCbor({
       schema_version: 1n,
@@ -164,41 +167,36 @@ export const forcedAndL2Block = async () => {
     validationTraceCount: 2n,
   };
   return rebind({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      ...normal,
-      header: { ...normal.header, ...counts },
-      forced_transactions: forced.forced_transactions,
-      forced_transaction_preimages: forced.forced_transaction_preimages,
-      transition_trace: [
-        step(0n, forcedEvent, "ForcedTransaction", prior, 0n, 0n),
-        step(
-          1n,
-          l2Event,
-          "L2Transaction",
-          normal.header.utxosRoot,
-          0n,
-          normal.header.totalFees,
-        ),
-      ],
-      event_to_step: [
-        ...forced.event_to_step,
-        ...normal.event_to_step.map(
-          ([key]): SDKDa.DaPayloadEntry => [
-            key,
-            encodeEventToStepValueCbor({
-              step_index: 1n,
-              phase: "L2Transaction",
-            }).toString("hex"),
-          ],
-        ),
-      ],
-      validation_traces: [
-        ...forced.validation_traces,
-        ...normal.validation_traces,
-      ],
-      counts,
-    },
+    ...l2.block,
+    header: { ...l2.header, ...counts },
+    forcedTransactions: forced.block.forcedTransactions,
+    transitionTrace: [
+      step(0n, forcedEvent, "ForcedTransaction", prior, 0n, 0n),
+      step(
+        1n,
+        l2Event,
+        "L2Transaction",
+        l2.header.utxosRoot,
+        0n,
+        l2.header.totalFees,
+      ),
+    ],
+    eventToStep: [
+      ...forced.block.eventToStep!,
+      ...l2.block.eventToStep!.map(
+        ([key]): DaBlockEntry => [
+          key,
+          encodeEventToStepValueCbor({
+            step_index: 1n,
+            phase: "L2Transaction",
+          }).toString("hex"),
+        ],
+      ),
+    ],
+    validationTraces: [
+      ...(forced.block.validationTraces ?? []),
+      ...(l2.block.validationTraces ?? []),
+    ],
   });
 };
 
@@ -210,7 +208,7 @@ export const fixtureOrderTx = async (
 ): Promise<SimTx> => {
   const block = await forcedBlock();
   const cbor = Buffer.from(
-    block.block_body.forced_transaction_preimages[0]![1],
+    block.view.forced_transaction_preimages[0]![1],
     "hex",
   );
   const { material, inline } = inlineOrderMaterial(cbor);
@@ -234,9 +232,8 @@ export const idKey = (outRef: OutRef): string =>
     SDK.OutputReference,
   );
 
-const emptyBody = (): SDKDa.DaPayload["block_body"] => ({
-  header_hash: "00".repeat(28),
-  header: headerFor(
+const emptyHeader = () =>
+  headerFor(
     Object.fromEntries(
       [
         "utxosRoot",
@@ -250,48 +247,29 @@ const emptyBody = (): SDKDa.DaPayload["block_body"] => ({
       ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
     ) as Parameters<typeof headerFor>[0],
     countsFromLengths({}),
-  ),
-  deposits: [],
-  withdrawals: [],
-  transactions: [],
-  transaction_preimages: [],
-  forced_transactions: [],
-  forced_transaction_preimages: [],
-  transition_trace: [],
-  event_to_step: [],
-  validation_traces: [],
-  validation_trace_witnesses: [],
-  counts: countsFromLengths({}),
-});
+  );
 
 /** A block with no events: honest on an empty parent. */
-export const emptyBlock = () =>
-  rebind({ version: SDKDa.DA_PAYLOAD_VERSION, block_body: emptyBody() });
+export const emptyBlock = () => rebind({ header: emptyHeader() });
 
-/** `payload` with its body's event lists replaced (roots rebound). */
+/** `foreign` with its block's event lists replaced (roots rebound). */
 export const naming = (
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   lists: Partial<
-    Pick<
-      SDKDa.DaPayload["block_body"],
-      "deposits" | "withdrawals" | "forced_transactions"
-    >
+    Pick<DaBlock, "deposits" | "withdrawals" | "forcedTransactions">
   >,
-) => rebind({ ...payload, block_body: { ...payload.block_body, ...lists } });
+) => rebind({ ...foreign.block, ...lists });
 
-/** `payload` with `list`'s first entry named again. No root can commit a
+/** `foreign` with `list`'s first entry named again. No root can commit a
  * list with a repeated key, so the header keeps the honest roots: the
  * replayer's set check runs before any root check. */
 export const repeating = (
-  payload: SDKDa.DaPayload,
-  list: "deposits" | "withdrawals" | "forced_transactions",
-): SDKDa.DaPayload => ({
-  ...payload,
-  block_body: {
-    ...payload.block_body,
-    [list]: [...payload.block_body[list], payload.block_body[list][0]!],
-  },
-});
+  foreign: ForeignBlock,
+  list: "deposits" | "withdrawals" | "forcedTransactions",
+) => {
+  const entries = foreign.block[list] ?? [];
+  return rehash({ ...foreign.block, [list]: [...entries, entries[0]!] });
+};
 
 /** The deposits the view knows that the replayer reads, as it reads them. */
 export const depositsAt = async (store: FactStore) => {
@@ -325,40 +303,34 @@ export const depositBlock = async (entry: {
   const eventCbor = (await Effect.runPromise(eventKeyCbor(eventKey))).toString(
     "hex",
   );
-  const body = emptyBody();
   const counts = countsFromLengths({ deposits: 1 });
   return rebind({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      ...body,
-      header: { ...body.header, ...counts, utxosRoot: root },
-      counts,
-      deposits: [[entry.idCbor, entry.infoCbor]],
-      transition_trace: [
-        [
-          encodeTransitionIntegerCbor(0n).toString("hex"),
-          encodeTransitionStepCbor({
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "Deposit",
-            pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
-            post_utxos_root: root,
-            pre_fees_collected: 0n,
-            post_fees_collected: 0n,
-          }).toString("hex"),
-        ],
+    header: { ...emptyHeader(), ...counts, utxosRoot: root },
+    deposits: [[entry.idCbor, entry.infoCbor]],
+    transitionTrace: [
+      [
+        encodeTransitionIntegerCbor(0n).toString("hex"),
+        encodeTransitionStepCbor({
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: eventKey,
+          phase: "Deposit",
+          pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+          post_utxos_root: root,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        }).toString("hex"),
       ],
-      event_to_step: [
-        [
-          eventCbor,
-          encodeEventToStepValueCbor({
-            step_index: 0n,
-            phase: "Deposit",
-          }).toString("hex"),
-        ],
+    ],
+    eventToStep: [
+      [
+        eventCbor,
+        encodeEventToStepValueCbor({
+          step_index: 0n,
+          phase: "Deposit",
+        }).toString("hex"),
       ],
-    },
+    ],
   });
 };
 
@@ -370,10 +342,10 @@ export const retainedRow = async (
   alter: (row: DaPayloadsDB.InsertInput) => DaPayloadsDB.InsertInput = (row) =>
     row,
 ) => {
-  const { header_hash, header } = payloadOf(copy).block_body;
+  const { headerHash, header } = payloadOf(copy);
   return alter(
     foreignRetainedDaInsert(
-      header_hash,
+      headerHash,
       header,
       header.endTime,
       await envelope(copy),
@@ -428,23 +400,23 @@ export const inNode = <A, E>(
   );
 
 /**
- * The replay input for `payload` on an empty parent at the store's view, its
- * node output entered at the view's slot; its node attested `payload`'s
+ * The replay input for `foreign` on an empty parent at the store's view, its
+ * node output entered at the view's slot; its node attested `foreign`'s
  * envelope unless `daAvailability` says otherwise.
  */
 export const inputFor = async (
   store: FactStore,
-  payload: SDKDa.DaPayload,
+  foreign: ForeignBlock,
   daState?: {
     readonly daCommitment: string;
     readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   },
 ): Promise<ReplayInput> => {
-  const header = payload.block_body.header;
+  const header = foreign.header;
   const view = (await store.currentView())!;
-  const resolved = daState ?? (await attested(payload));
+  const resolved = daState ?? (await attested(foreign));
   return {
-    headerHash: payload.block_body.header_hash,
+    headerHash: foreign.headerHash,
     header,
     blockTime: header.endTime,
     daCommitment: resolved.daCommitment,
@@ -465,17 +437,15 @@ export const replayerFor = (store: FactStore) =>
     availability: () => AVAILABILITY,
   });
 
-/** Replays `payload` with a fresh production replayer at the store's view. */
-export const replay = async (store: FactStore, payload: SDKDa.DaPayload) =>
-  inNode(replayerFor(store)(await inputFor(store, payload)));
+/** Replays `foreign` with a fresh production replayer at the store's view. */
+export const replay = async (store: FactStore, foreign: ForeignBlock) =>
+  inNode(replayerFor(store)(await inputFor(store, foreign)));
 
 /** Retains `row` through the history-write gate. */
 export const retain = (row: DaPayloadsDB.InsertInput) =>
   inNode(withFollowerWrite(DaPayloadsDB.upsertAvailable(row)));
 
-export const retained = (payload: SDKDa.DaPayload) =>
+export const retained = (foreign: ForeignBlock) =>
   inNode(
-    DaPayloadsDB.retrieveByHeaderHash(
-      Buffer.from(payload.block_body.header_hash, "hex"),
-    ),
+    DaPayloadsDB.retrieveByHeaderHash(Buffer.from(foreign.headerHash, "hex")),
   );

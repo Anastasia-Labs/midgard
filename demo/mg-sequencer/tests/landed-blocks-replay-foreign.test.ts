@@ -9,7 +9,6 @@
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
 import { Clock, Effect, Option, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +31,7 @@ import {
   ingestionHook,
   UNCHANGED,
 } from "./helpers/forced-orders-node-store.js";
+import type { ForeignBlock } from "./helpers/foreign-block.js";
 import {
   admissionTx,
   eventOrder,
@@ -84,17 +84,17 @@ afterEach(async () => {
 });
 
 /** Drops the node's retained copy of `payload`. */
-const forget = (payload: SDKDa.DaPayload) =>
+const forget = (payload: ForeignBlock) =>
   db(
     Effect.flatMap(
       SqlClient.SqlClient,
       (sql) => sql`DELETE FROM ${sql(DaPayloadsDB.tableName)}
-        WHERE header_hash = ${Buffer.from(payload.block_body.header_hash, "hex")}`,
+        WHERE header_hash = ${Buffer.from(payload.headerHash, "hex")}`,
     ),
   );
 
 /** Retains `payload` and replays it at the chain's view. */
-const replayed = async (store: FactStore, payload: SDKDa.DaPayload) => {
+const replayed = async (store: FactStore, payload: ForeignBlock) => {
   await retain(await retainedRow(payload));
   return replay(store, payload);
 };
@@ -142,7 +142,7 @@ describe("foreign replay: deposits", () => {
     expect(outcome).toMatchObject({
       kind: "replayed",
       after: expect.objectContaining({
-        root: block.block_body.header.utxosRoot,
+        root: block.header.utxosRoot,
       }),
       depositIds: [Buffer.from(inWindow!.entry.idCbor, "hex")],
     });
@@ -165,7 +165,7 @@ describe("foreign replay: deposits", () => {
       Awaited<ReturnType<typeof depositsAt>>[number],
     ];
     const block = await depositBlock(entry);
-    const twice = repeating(block, "deposits");
+    const twice = await repeating(block, "deposits");
     expect(await replayed(store, twice)).toMatchObject({
       kind: "invalid",
       detail: "the block names a deposit twice",
@@ -218,7 +218,7 @@ describe("foreign replay: withdrawals", () => {
     const { store, chain } = await follow();
     const order = await admitWithdrawal(chain);
     const named = idKey(order.nonce);
-    const twice = repeating(
+    const twice = await repeating(
       await naming(await emptyBlock(), { withdrawals: [[named, "00"]] }),
       "withdrawals",
     );
@@ -294,7 +294,7 @@ describe("foreign replay: forced orders read from the follower facts", () => {
     await chain.forward([await fixtureOrderTx(chain, FIXTURE_ORDER_ID)]);
     await forget(block);
     expect(
-      await replayed(store, repeating(block, "forced_transactions")),
+      await replayed(store, await repeating(block, "forcedTransactions")),
     ).toMatchObject({
       kind: "invalid",
       detail: "the block names a forced order twice",
@@ -325,7 +325,7 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
     const view = (await store.currentView())!;
     // The view's time plus the event wait ends just before the block's end.
     clock.offsetMs =
-      Number(block.block_body.header.endTime) -
+      Number(block.header.endTime) -
       view.point.slot * 1_000 -
       SDK.EVENT_WAIT_DURATION_MS;
     expect(await replayed(store, block)).toEqual({
@@ -350,7 +350,7 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
     };
     // One replayer across runs, as the follower keeps one.
     const replayer = replayerFor(store);
-    const run = async (payload: SDKDa.DaPayload) =>
+    const run = async (payload: ForeignBlock) =>
       inNode(
         replayer(await inputFor(store, payload)).pipe(
           Effect.withClock(clockAt),

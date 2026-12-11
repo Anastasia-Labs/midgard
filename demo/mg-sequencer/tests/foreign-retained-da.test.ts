@@ -1,4 +1,3 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
@@ -7,7 +6,7 @@ import {
   encodeDaPayloadByHeaderResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Clock, Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -21,8 +20,12 @@ import * as Manifest from "../src/da/libp2p-producer.parse-da-producer-publicati
 import * as Publication from "../src/da/libp2p-producer.publication-transport.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { sha256 } from "../src/sha256.js";
-import { withBuiltValidationTracePair } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
+import {
+  type ForeignBlock,
+  rehash,
+  withBuiltValidationTracePair,
+} from "./helpers/foreign-block.js";
 import {
   attested,
   AVAILABILITY,
@@ -55,22 +58,18 @@ const identity = ContractDeploymentIdentity.make({
   hubOraclePolicyId: manifest.deploymentFingerprint,
 });
 /** The binding of `payload`'s queue node: every committed node carries one. */
-const bindingOf = async (payload: SDKDa.DaPayload) => ({
+const bindingOf = async (payload: ForeignBlock) => ({
   ...(await attested(payload)),
   authority: () => AVAILABILITY,
 });
-const acquire = async (payload: SDKDa.DaPayload) =>
+const acquire = async (payload: ForeignBlock) =>
   Effect.runPromise(
     Effect.either(
-      fetchForeignRetainedDa(
-        payload.block_body.header_hash,
-        payload.block_body.header,
-        { binding: await bindingOf(payload) },
-      ),
+      fetchForeignRetainedDa(payload.headerHash, payload.header, {
+        binding: await bindingOf(payload),
+      }),
     ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
   );
-const envelope = (payload: SDKDa.DaPayload) =>
-  wrapDaPayload(SDKDa.encodeDaPayload(payload), { mode: "identity" });
 
 const transport = (material: (peerIndex: number) => Buffer | undefined) => {
   vi.spyOn(
@@ -129,8 +128,8 @@ const transport = (material: (peerIndex: number) => Buffer | undefined) => {
 afterEach(() => vi.restoreAllMocks());
 
 it("acquires canonical-header-bound bytes from a configured committee without an optional retrieval role", async () => {
-  const { payload } = await normalFixture();
-  const bytes = await envelope(payload);
+  const payload = await normalFixture();
+  const bytes = payload.bytes;
   const t = transport(() => bytes);
   const result = await acquire(payload);
   expect(result._tag).toBe("Right");
@@ -139,13 +138,11 @@ it("acquires canonical-header-bound bytes from a configured committee without an
 });
 
 it("accepts an honest block with a transaction whose header pins the validation-trace pair to the empty tree", async () => {
-  const { payload } = await normalFixture();
-  expect(payload.block_body.header.validationTracesRoot).toBe(
-    SDK.EMPTY_MERKLE_TREE_ROOT,
-  );
-  expect(payload.block_body.header.validationTraceCount).toBe(0n);
-  expect(payload.block_body.validation_traces).toHaveLength(1);
-  const bytes = await envelope(payload);
+  const payload = await normalFixture();
+  expect(payload.header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
+  expect(payload.header.validationTraceCount).toBe(0n);
+  expect(payload.block.validationTraces).toHaveLength(1);
+  const bytes = payload.bytes;
   transport(() => bytes);
   const result = await acquire(payload);
   if (result._tag === "Left") throw result.left;
@@ -153,10 +150,8 @@ it("accepts an honest block with a transaction whose header pins the validation-
 });
 
 it("refuses a peer block whose header commits its built validation-trace pair", async () => {
-  const payload = await withBuiltValidationTracePair(
-    (await normalFixture()).payload,
-  );
-  const bytes = await envelope(payload);
+  const payload = await withBuiltValidationTracePair(await normalFixture());
+  const bytes = payload.bytes;
   const t = transport(() => bytes);
   const result = await acquire(payload);
   expect(result._tag).toBe("Left");
@@ -164,12 +159,10 @@ it("refuses a peer block whose header commits its built validation-trace pair", 
 });
 
 it("refuses a self-consistent peer envelope whose body differs from canonical commitments", async () => {
-  const { payload } = await normalFixture();
-  const substituted = await envelope({
-    ...payload,
-    block_body: { ...payload.block_body, transactions: [] },
-  });
-  const canonical = await envelope(payload);
+  const payload = await normalFixture();
+  const substituted = (await rehash({ ...payload.block, transactions: [] }))
+    .bytes;
+  const canonical = payload.bytes;
   const t = transport((index) => (index === 0 ? substituted : canonical));
   const result = await acquire(payload);
   expect(result._tag).toBe("Right");
@@ -179,21 +172,21 @@ it("refuses a self-consistent peer envelope whose body differs from canonical co
 });
 
 it("returns typed missing when every configured public source is unavailable", async () => {
-  const { payload } = await normalFixture();
+  const payload = await normalFixture();
   const t = transport(() => undefined);
   const result = await acquire(payload);
   expect(result._tag).toBe("Left");
   if (result._tag === "Left")
     expect(result.left).toMatchObject({
       reason: "missing",
-      foreignHeaderHash: payload.block_body.header_hash,
+      foreignHeaderHash: payload.headerHash,
     });
   expect(t.requests).toEqual([0, 1]);
 });
 
 it("refuses a publication manifest from another deployment before opening transport", async () => {
-  const { payload } = await normalFixture();
-  const bytes = await envelope(payload);
+  const payload = await normalFixture();
+  const bytes = payload.bytes;
   const t = transport(() => bytes);
   vi.mocked(
     Manifest.loadDaProducerPublicationManifestFromEnv,
@@ -220,21 +213,15 @@ const fixedClock: Clock.Clock = {
 };
 
 it("backs off a header whose fetch failed, asking no peer before its next attempt, and forgets it once fetched", async () => {
-  const { payload } = await normalFixture();
-  const bytes = await envelope(payload);
+  const payload = await normalFixture();
+  const bytes = payload.bytes;
   let serve = false;
   const t = transport(() => (serve ? bytes : undefined));
   const fetchDa = foreignDaFetchMemo();
   const binding = await bindingOf(payload);
   const fetch = () =>
     Effect.runPromise(
-      Effect.either(
-        fetchDa(
-          payload.block_body.header_hash,
-          payload.block_body.header,
-          binding,
-        ),
-      ).pipe(
+      Effect.either(fetchDa(payload.headerHash, payload.header, binding)).pipe(
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.withClock(fixedClock),
       ),
@@ -269,20 +256,16 @@ it("backs off a header whose fetch failed, asking no peer before its next attemp
 });
 
 it("asks the next peer within the fetch when a body differs from the attested commitment", async () => {
-  const { payload } = await normalFixture();
+  const payload = await normalFixture();
   // The same body recompressed: other bytes under the same header.
-  const variant = await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-    mode: "zstd",
-  });
-  const canonical = await envelope(payload);
+  const variant = await daBlockEnvelope(payload.block, { mode: "zstd" });
+  const canonical = payload.bytes;
   const t = transport((index) => (index === 0 ? variant : canonical));
   const result = await Effect.runPromise(
     Effect.either(
-      fetchForeignRetainedDa(
-        payload.block_body.header_hash,
-        payload.block_body.header,
-        { binding: await bindingOf(payload) },
-      ),
+      fetchForeignRetainedDa(payload.headerHash, payload.header, {
+        binding: await bindingOf(payload),
+      }),
     ).pipe(Effect.provideService(ContractDeploymentIdentity, identity)),
   );
   if (result._tag === "Left") throw result.left;
@@ -292,26 +275,22 @@ it("asks the next peer within the fetch when a body differs from the attested co
 });
 
 it("starts a header's next fetch at the peer after one whose copy was refused", async () => {
-  const { payload } = await normalFixture();
-  const bytes = await envelope(payload);
+  const payload = await normalFixture();
+  const bytes = payload.bytes;
   const t = transport(() => bytes);
   const fetchDa = foreignDaFetchMemo();
   const binding = await bindingOf(payload);
   const fetch = () =>
     Effect.runPromise(
-      fetchDa(
-        payload.block_body.header_hash,
-        payload.block_body.header,
-        binding,
-      ).pipe(
+      fetchDa(payload.headerHash, payload.header, binding).pipe(
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.withClock(fixedClock),
       ),
     );
   expect(await fetch()).toMatchObject({ peer: 0 });
-  fetchDa.refuse(payload.block_body.header_hash, 0);
+  fetchDa.refuse(payload.headerHash, 0);
   expect(await fetch()).toMatchObject({ peer: 1 });
-  fetchDa.refuse(payload.block_body.header_hash, 1);
+  fetchDa.refuse(payload.headerHash, 1);
   expect(await fetch()).toMatchObject({ peer: 0 });
   expect(t.requests).toEqual([0, 1, 0]);
 });
