@@ -157,11 +157,36 @@ fn sync_dir(dir: &Path, mode: SyncMode) -> std::io::Result<()> {
     }
 }
 
+fn preallocate_segment_extents(file: &File, bytes: u64) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        // FALLOC_FL_KEEP_SIZE = 1 on Linux: reserves contiguous disk extents
+        // without changing file length so torn-tail EOF checks stay exact and
+        // ext4 avoids mid-burst extent-tree split stalls during fdatasync.
+        const FALLOC_FL_KEEP_SIZE: i32 = 1;
+        let len = bytes.min(64 * 1024 * 1024) as i64;
+        if len > 0 {
+            extern "C" {
+                fn fallocate(fd: i32, mode: i32, offset: i64, len: i64) -> i32;
+            }
+            unsafe {
+                let _ = fallocate(file.as_raw_fd(), FALLOC_FL_KEEP_SIZE, 0, len);
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (file, bytes);
+    }
+}
+
 fn create_segment_file(
     dir: &Path,
     segment_id: u64,
     base_committed_seq: u64,
     base_header_hash: HeaderHash,
+    segment_max_bytes: u64,
     sync_mode: SyncMode,
 ) -> std::io::Result<(File, SegmentMeta)> {
     let path = dir.join(segment_filename(segment_id));
@@ -171,6 +196,7 @@ fn create_segment_file(
         .read(true)
         .write(true)
         .open(&path)?;
+    preallocate_segment_extents(&file, segment_max_bytes);
     let header = encode_segment_header(&SegmentHeader {
         version: WAL_SEGMENT_VERSION,
         segment_id,
@@ -225,8 +251,14 @@ impl WalHandle {
         let mut truncated_tail_bytes: u64 = 0;
 
         if discovered.is_empty() {
-            let (active_file, meta) =
-                create_segment_file(&config.dir, 1, 0, [0u8; 28], config.sync_mode)?;
+            let (active_file, meta) = create_segment_file(
+                &config.dir,
+                1,
+                0,
+                [0u8; 28],
+                config.segment_max_bytes,
+                config.sync_mode,
+            )?;
             segments.push(meta);
             let wal = Self::spawn_writer(config, active_file, segments, 0, 0, [0u8; 28])?;
             return Ok(WalRecoveryOutput {
@@ -256,8 +288,14 @@ impl WalHandle {
                 } else if is_last && segments.is_empty() {
                     truncated_tail_bytes += file_len;
                     drop(file);
-                    let (_f, meta) =
-                        create_segment_file(&config.dir, seg_id, 0, [0u8; 28], config.sync_mode)?;
+                    let (_f, meta) = create_segment_file(
+                        &config.dir,
+                        seg_id,
+                        0,
+                        [0u8; 28],
+                        config.segment_max_bytes,
+                        config.sync_mode,
+                    )?;
                     segments.push(meta);
                     break;
                 } else {
@@ -1018,6 +1056,7 @@ fn writer_thread_loop(
                         next_id,
                         committed_seq,
                         committed_hash,
+                        config.segment_max_bytes,
                         config.sync_mode,
                     ) {
                         Ok((new_file, new_meta)) => {

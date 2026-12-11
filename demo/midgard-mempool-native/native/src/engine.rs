@@ -463,7 +463,7 @@ impl MempoolEngine {
     ) -> Result<Vec<SelectedTx>, EngineError> {
         self.ensure_open()?;
         let durable = self.wal.durable_head_seq();
-        let core = self.core.lock().unwrap_or_else(|e| e.into_inner());
+        let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
         Ok(core.dag.peek_causal_batch(opts, durable))
     }
 
@@ -533,7 +533,7 @@ impl MempoolEngine {
     }
 
     pub fn verify_dag_invariants(&self) -> Result<(), String> {
-        let core = self.core.lock().unwrap_or_else(|e| e.into_inner());
+        let mut core = self.core.lock().unwrap_or_else(|e| e.into_inner());
         core.dag.verify_invariants()
     }
 

@@ -174,6 +174,7 @@ pub struct CausalMempoolDag {
     base_utxos: AHashMap<OutRef, OutputBytes>,
     ancestor_rate_index: BTreeSet<AncestorRateKey>,
     descendant_rate_index: BTreeSet<DescendantRateKey>,
+    cpfp_dirty: bool,
     total_tx_bytes: u64,
     next_accept_seq: u64,
 }
@@ -190,6 +191,7 @@ impl CausalMempoolDag {
             base_utxos: AHashMap::new(),
             ancestor_rate_index: BTreeSet::new(),
             descendant_rate_index: BTreeSet::new(),
+            cpfp_dirty: false,
             total_tx_bytes: 0,
             next_accept_seq: 1,
         }
@@ -641,22 +643,6 @@ impl CausalMempoolDag {
             .config
             .compute_weight(tx_bytes, tx.ex_units_mem, tx.ex_units_steps);
 
-        // Compute exact deduplicated ancestor set for this new node (handles
-        // arbitrary chains and diamond DAGs with zero double counting).
-        let (anc_fee, anc_weight, anc_count, ancestors) = if parents.is_empty() {
-            (u128::from(tx.fee), u128::from(weight), 1u32, Vec::new())
-        } else {
-            let ancs = self.collect_ancestors_of_parents(&parents);
-            let mut sum_fee = u128::from(tx.fee);
-            let mut sum_weight = u128::from(weight);
-            for &a_seq in &ancs {
-                let a = &self.txs[&a_seq];
-                sum_fee += u128::from(a.fee);
-                sum_weight += u128::from(a.weight);
-            }
-            (sum_fee, sum_weight, (ancs.len() + 1) as u32, ancs)
-        };
-
         let node = TxNode {
             accept_seq,
             tx_id: tx.tx_id,
@@ -671,33 +657,131 @@ impl CausalMempoolDag {
             produced_outputs: tx.produced_outputs.clone(),
             parents,
             children: SmallVec::new(),
-            anc_fee,
-            anc_weight,
-            anc_count,
+            anc_fee: u128::from(tx.fee),
+            anc_weight: u128::from(weight),
+            anc_count: 1,
             desc_fee: u128::from(tx.fee),
             desc_weight: u128::from(weight),
             desc_count: 1,
         };
 
-        let anc_key = node.anc_key();
-        let desc_key = node.desc_key();
         self.tx_id_to_seq.insert(node.tx_id, accept_seq);
         self.total_tx_bytes += tx_bytes;
         self.txs.insert(accept_seq, node);
-        self.ancestor_rate_index.insert(anc_key);
-        self.descendant_rate_index.insert(desc_key);
+        // Defer CPFP fee-rate index recomputation so admission stays strictly O(1)
+        // per transaction even on arbitrarily deep causal chains.
+        self.cpfp_dirty = true;
+    }
 
-        // Add this new node once to each distinct ancestor's descendant stats.
-        for a_seq in ancestors {
-            if let Some(a_node) = self.txs.get_mut(&a_seq) {
-                let old_key = a_node.desc_key();
-                self.descendant_rate_index.remove(&old_key);
-                a_node.desc_fee += u128::from(tx.fee);
-                a_node.desc_weight += u128::from(weight);
-                a_node.desc_count += 1;
-                self.descendant_rate_index.insert(a_node.desc_key());
-            }
+    /// Rebuilds exact CPFP ancestor/descendant stats and rate indices in O(N) for
+    /// linear chains/trees (with exact deduplicated BFS fallback for merge/diamond
+    /// subgraphs) whenever the DAG has mutated since the last CPFP query.
+    pub fn ensure_cpfp_indices(&mut self) {
+        if !self.cpfp_dirty {
+            return;
         }
+        self.ancestor_rate_index.clear();
+        self.descendant_rate_index.clear();
+
+        if self.txs.is_empty() {
+            self.cpfp_dirty = false;
+            return;
+        }
+
+        let seqs_asc: Vec<u64> = self.txs.keys().copied().collect();
+
+        // Pass 1 (top-down, ascending accept_seq): exact ancestor sets.
+        for &seq in &seqs_asc {
+            let parents = self.txs[&seq].parents.clone();
+            let (fee, weight) = {
+                let n = &self.txs[&seq];
+                (u128::from(n.fee), u128::from(n.weight))
+            };
+            let (anc_fee, anc_weight, anc_count) = match parents.len() {
+                0 => (fee, weight, 1u32),
+                1 => {
+                    let p = &self.txs[&parents[0]];
+                    (fee + p.anc_fee, weight + p.anc_weight, 1 + p.anc_count)
+                }
+                _ => {
+                    let ancs = self.collect_ancestors_of_parents(&parents);
+                    let mut sum_fee = fee;
+                    let mut sum_weight = weight;
+                    for &a_seq in &ancs {
+                        let a = &self.txs[&a_seq];
+                        sum_fee += u128::from(a.fee);
+                        sum_weight += u128::from(a.weight);
+                    }
+                    (sum_fee, sum_weight, (ancs.len() + 1) as u32)
+                }
+            };
+            let node = self.txs.get_mut(&seq).unwrap();
+            node.anc_fee = anc_fee;
+            node.anc_weight = anc_weight;
+            node.anc_count = anc_count;
+            self.ancestor_rate_index.insert(node.anc_key());
+        }
+
+        // Pass 2 (bottom-up, descending accept_seq): exact descendant sets.
+        let mut has_multi_parent_in_subtree: AHashSet<u64> = AHashSet::new();
+        for &seq in seqs_asc.iter().rev() {
+            let (fee, weight, self_multi, children) = {
+                let n = &self.txs[&seq];
+                (
+                    u128::from(n.fee),
+                    u128::from(n.weight),
+                    n.parents.len() > 1,
+                    n.children.clone(),
+                )
+            };
+            let any_child_multi = children.iter().any(|&c| {
+                self.txs[&c].parents.len() > 1 || has_multi_parent_in_subtree.contains(&c)
+            });
+            if self_multi || any_child_multi {
+                has_multi_parent_in_subtree.insert(seq);
+            }
+
+            let (desc_fee, desc_weight, desc_count) = if children.is_empty() {
+                (fee, weight, 1u32)
+            } else if !any_child_multi {
+                let mut sum_fee = fee;
+                let mut sum_weight = weight;
+                let mut sum_count = 1u32;
+                for &c in &children {
+                    let cn = &self.txs[&c];
+                    sum_fee += cn.desc_fee;
+                    sum_weight += cn.desc_weight;
+                    sum_count += cn.desc_count;
+                }
+                (sum_fee, sum_weight, sum_count)
+            } else {
+                let mut visited: AHashSet<u64> = AHashSet::new();
+                let mut bfs: VecDeque<u64> = VecDeque::new();
+                visited.insert(seq);
+                bfs.push_back(seq);
+                let mut sum_fee = 0u128;
+                let mut sum_weight = 0u128;
+                while let Some(cur) = bfs.pop_front() {
+                    let n = &self.txs[&cur];
+                    sum_fee += u128::from(n.fee);
+                    sum_weight += u128::from(n.weight);
+                    for &c in &n.children {
+                        if visited.insert(c) {
+                            bfs.push_back(c);
+                        }
+                    }
+                }
+                (sum_fee, sum_weight, visited.len() as u32)
+            };
+
+            let node = self.txs.get_mut(&seq).unwrap();
+            node.desc_fee = desc_fee;
+            node.desc_weight = desc_weight;
+            node.desc_count = desc_count;
+            self.descendant_rate_index.insert(node.desc_key());
+        }
+
+        self.cpfp_dirty = false;
     }
 
     fn collect_ancestors_of_parents(&self, direct_parents: &[u64]) -> Vec<u64> {
@@ -740,7 +824,6 @@ impl CausalMempoolDag {
     /// `accept_seq` order (promoting their effects to committed base while preserving
     /// all surviving children).
     fn retire_committed_seqs_ascending(&mut self, seqs: &[u64]) {
-        let mut surviving_frontier: AHashSet<u64> = AHashSet::new();
         let retire_set: AHashSet<u64> = seqs.iter().copied().collect();
 
         for &seq in seqs {
@@ -749,8 +832,6 @@ impl CausalMempoolDag {
             };
             self.tx_id_to_seq.remove(&node.tx_id);
             self.total_tx_bytes = self.total_tx_bytes.saturating_sub(node.tx_bytes);
-            self.ancestor_rate_index.remove(&node.anc_key());
-            self.descendant_rate_index.remove(&node.desc_key());
 
             for outref in &node.spent_outrefs {
                 self.spent_base_outrefs.remove(outref);
@@ -777,64 +858,12 @@ impl CausalMempoolDag {
                 if !retire_set.contains(&child_seq) {
                     if let Some(child) = self.txs.get_mut(&child_seq) {
                         child.parents.retain(|p| *p != seq);
-                        surviving_frontier.insert(child_seq);
                     }
                 }
             }
         }
 
-        if !surviving_frontier.is_empty() {
-            self.recompute_ancestors_from_frontier(&surviving_frontier);
-        }
-    }
-
-    fn recompute_ancestors_from_frontier(&mut self, frontier: &AHashSet<u64>) {
-        let mut affected: AHashSet<u64> = AHashSet::new();
-        let mut queue: VecDeque<u64> = VecDeque::new();
-        for &seq in frontier {
-            if self.txs.contains_key(&seq) && affected.insert(seq) {
-                queue.push_back(seq);
-            }
-        }
-        while let Some(seq) = queue.pop_front() {
-            if let Some(node) = self.txs.get(&seq) {
-                for &child in &node.children {
-                    if affected.insert(child) {
-                        queue.push_back(child);
-                    }
-                }
-            }
-        }
-
-        let mut affected_sorted: Vec<u64> = affected.into_iter().collect();
-        affected_sorted.sort_unstable();
-
-        for seq in affected_sorted {
-            let parents = self.txs[&seq].parents.clone();
-            let (anc_fee, anc_weight, anc_count) = if parents.is_empty() {
-                let n = &self.txs[&seq];
-                (u128::from(n.fee), u128::from(n.weight), 1u32)
-            } else {
-                let ancs = self.collect_ancestors_of_parents(&parents);
-                let n = &self.txs[&seq];
-                let mut sum_fee = u128::from(n.fee);
-                let mut sum_weight = u128::from(n.weight);
-                for &a_seq in &ancs {
-                    let a = &self.txs[&a_seq];
-                    sum_fee += u128::from(a.fee);
-                    sum_weight += u128::from(a.weight);
-                }
-                (sum_fee, sum_weight, (ancs.len() + 1) as u32)
-            };
-
-            let node = self.txs.get_mut(&seq).unwrap();
-            let old_key = node.anc_key();
-            self.ancestor_rate_index.remove(&old_key);
-            node.anc_fee = anc_fee;
-            node.anc_weight = anc_weight;
-            node.anc_count = anc_count;
-            self.ancestor_rate_index.insert(node.anc_key());
-        }
+        self.cpfp_dirty = true;
     }
 
     fn recompute_descendants_from_parents(&mut self, parents: &AHashSet<u64>) {
@@ -933,8 +962,10 @@ impl CausalMempoolDag {
             self.tx_id_to_seq.remove(&node.tx_id);
             self.total_tx_bytes = self.total_tx_bytes.saturating_sub(node.tx_bytes);
             freed_bytes += node.tx_bytes;
-            self.ancestor_rate_index.remove(&node.anc_key());
-            self.descendant_rate_index.remove(&node.desc_key());
+            if !self.cpfp_dirty {
+                self.ancestor_rate_index.remove(&node.anc_key());
+                self.descendant_rate_index.remove(&node.desc_key());
+            }
 
             // Since children are evicted before parents, all produced outputs are
             // currently in `uncommitted_utxos`.
@@ -973,7 +1004,7 @@ impl CausalMempoolDag {
             evicted_out.push((seq, node.tx_id));
         }
 
-        if !surviving_parents.is_empty() {
+        if !surviving_parents.is_empty() && !self.cpfp_dirty {
             self.recompute_descendants_from_parents(&surviving_parents);
         }
 
@@ -1075,6 +1106,8 @@ impl CausalMempoolDag {
             };
         }
 
+        self.ensure_cpfp_indices();
+
         let mut all_evicted: Vec<(u64, TxId)> = Vec::new();
         let mut total_freed: u64 = 0;
 
@@ -1101,7 +1134,7 @@ impl CausalMempoolDag {
     /// modifying the DAG. Every emitted transaction is guaranteed to appear after
     /// all of its pending parents.
     pub fn peek_causal_batch(
-        &self,
+        &mut self,
         opts: BatchSelectionOptions,
         durable_head_seq: u64,
     ) -> Vec<SelectedTx> {
@@ -1110,7 +1143,10 @@ impl CausalMempoolDag {
         }
         match opts.order {
             OrderMode::AcceptSeq => self.peek_accept_seq(opts, durable_head_seq),
-            OrderMode::AncestorFeeRate => self.peek_ancestor_fee_rate(opts, durable_head_seq),
+            OrderMode::AncestorFeeRate => {
+                self.ensure_cpfp_indices();
+                self.peek_ancestor_fee_rate(opts, durable_head_seq)
+            }
         }
     }
 
@@ -1294,7 +1330,8 @@ impl CausalMempoolDag {
     }
 
     /// Exhaustive structural invariant verifier for tests and debug builds.
-    pub fn verify_invariants(&self) -> Result<(), String> {
+    pub fn verify_invariants(&mut self) -> Result<(), String> {
+        self.ensure_cpfp_indices();
         if self.txs.len() != self.tx_id_to_seq.len() {
             return Err("txs.len() != tx_id_to_seq.len()".into());
         }
