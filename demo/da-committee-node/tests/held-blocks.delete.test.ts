@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -13,6 +14,7 @@ import {
   expectStored,
   openHeldBlocks,
   openHeldBlocksDatabase,
+  pendingPath,
   rowsFor,
   Stop,
   StoppingBlobStore,
@@ -148,9 +150,38 @@ describe("recovering pending/ at restart", () => {
     expect(await readdir(join(root, "pending"))).toEqual([]);
   });
 
-  it("is fine with a root that has no pending/", async () => {
+  it("is fine with a store nothing was written to", async () => {
     const root = await blobRoot();
     await openHeldBlocks(url, new DaBlobStore(root)).recoverPending();
-    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(root)).toEqual(["pending"]);
+    expect(await readdir(join(root, "pending"))).toEqual([]);
+  });
+});
+
+describe("deleting blobs no held block needs", () => {
+  it("deletes a file no row names and the caller does not name, keeps the others, and returns the id it deleted", async () => {
+    const stored = testBlob();
+    const {
+      root,
+      held: [block],
+    } = await memberHolding([stored]);
+    const store = new DaBlobStore(root);
+    const blocks = openHeldBlocks(url, store);
+    const [named, unnamed] = [testBlob(), testBlob()];
+    await writePending(store, [named, unnamed]);
+
+    const deleted = await blocks.deleteUnheld(
+      [stored.id, named.id, unnamed.id],
+      (blobId) => blobId.equals(named.id),
+    );
+
+    expect(deleted).toEqual([unnamed.id]);
+    expectGone(root, [unnamed]);
+    expect(existsSync(pendingPath(root, named.id))).toBe(true);
+    expectStored(root, [stored]);
+    expect(await rowsFor(observer, block.headerHash)).toEqual({
+      blocks: 1,
+      blobs: 1,
+    });
   });
 });

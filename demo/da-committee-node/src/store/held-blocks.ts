@@ -18,6 +18,7 @@ const HOLD_LOCK_SPACE = 1_684_103_524;
 
 /** A block the member holds, as its row and blob list record it. */
 export interface HeldBlock {
+  readonly header: Buffer;
   readonly commitment: Buffer;
   /** The member's own signature; `null` for a block held by backfill. */
   readonly signature: Buffer | null;
@@ -56,6 +57,12 @@ export type HoldResult =
 
 type StoredBlock = Pick<HeldBlock, "commitment" | "signature">;
 
+type HeldBlockRow = StoredBlock & {
+  readonly header: Buffer;
+  readonly blob_id: Buffer | null;
+  readonly byte_length: number | null;
+};
+
 /**
  * The blocks the member holds: one `committee_blocks` row each, its blob
  * list in `committee_block_blobs`, and the blob files in a `DaBlobStore`.
@@ -83,10 +90,8 @@ export class HeldBlocks {
 
   /** The held block with this header hash, or `undefined`. */
   async lookup(headerHash: Uint8Array): Promise<HeldBlock | undefined> {
-    const { rows } = await this.#pool.query<
-      StoredBlock & { blob_id: Buffer | null; byte_length: number | null }
-    >(
-      `SELECT b.commitment, b.signature, l.blob_id, l.byte_length
+    const { rows } = await this.#pool.query<HeldBlockRow>(
+      `SELECT b.header, b.commitment, b.signature, l.blob_id, l.byte_length
          FROM committee_blocks b
          LEFT JOIN committee_block_blobs l ON l.header_hash = b.header_hash
         WHERE b.header_hash = $1
@@ -98,6 +103,7 @@ export class HeldBlocks {
       return undefined;
     }
     return {
+      header: first.header,
       commitment: first.commitment,
       signature: first.signature,
       blobs: rows.flatMap((row) =>
@@ -147,6 +153,28 @@ export class HeldBlocks {
   }
 
   /**
+   * Deletes the files of the blobs no row names and `isNamed` does not name,
+   * by the rule `delete` follows: the rows are read first, then `isNamed` is
+   * asked and the files unlinked in one synchronous step. For blobs the
+   * member stops keeping before or apart from any block it holds. Returns
+   * the ids whose files it deleted.
+   */
+  async deleteUnheld(
+    blobIds: readonly Uint8Array[],
+    isNamed: (blobId: Buffer) => boolean,
+  ): Promise<Buffer[]> {
+    const ids = blobIds.map((blobId) => Buffer.from(blobId));
+    const held = await this.#heldOf(ids);
+    const deleted = ids.filter(
+      (id) => !held.has(id.toString("hex")) && !isNamed(id),
+    );
+    for (const id of deleted) {
+      this.#blobs.removeSync(id);
+    }
+    return deleted;
+  }
+
+  /**
    * Finishes what a stop left in `pending/`: a file a block row names is
    * moved into the store, which is a stop between a hold's commit and its
    * moves; every other file is deleted. Runs at start, before any block is
@@ -154,22 +182,28 @@ export class HeldBlocks {
    */
   async recoverPending(): Promise<void> {
     const pending = await this.#blobs.listPending();
-    if (pending.length > 0) {
-      const { rows } = await this.#pool.query<{ blob_id: Buffer }>(
-        `SELECT DISTINCT blob_id FROM committee_block_blobs
-          WHERE blob_id = ANY($1::bytea[])`,
-        [pending],
-      );
-      const named = new Set(rows.map((row) => row.blob_id.toString("hex")));
-      for (const blobId of pending) {
-        if (named.has(blobId.toString("hex"))) {
-          await this.#blobs.move(blobId);
-        } else {
-          this.#blobs.removeSync(blobId);
-        }
+    const held = await this.#heldOf(pending);
+    for (const blobId of pending) {
+      if (held.has(blobId.toString("hex"))) {
+        await this.#blobs.move(blobId);
+      } else {
+        this.#blobs.removeSync(blobId);
       }
     }
     await this.#blobs.removePendingStrays();
+  }
+
+  /** The hex ids of `blobIds` that some row names. */
+  async #heldOf(blobIds: readonly Buffer[]): Promise<Set<string>> {
+    if (blobIds.length === 0) {
+      return new Set();
+    }
+    const { rows } = await this.#pool.query<{ blob_id: Buffer }>(
+      `SELECT DISTINCT blob_id FROM committee_block_blobs
+        WHERE blob_id = ANY($1::bytea[])`,
+      [blobIds],
+    );
+    return new Set(rows.map((row) => row.blob_id.toString("hex")));
   }
 
   async #holdRow(

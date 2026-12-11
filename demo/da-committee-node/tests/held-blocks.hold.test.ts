@@ -59,6 +59,7 @@ const expectHeldAs = async (
   signature: Buffer | null,
 ) => {
   const held = await blocks.lookup(block.headerHash);
+  expect(held?.header.equals(block.header)).toBe(true);
   expect(held?.commitment.equals(block.commitment)).toBe(true);
   expect(
     signature === null

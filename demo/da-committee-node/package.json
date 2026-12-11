@@ -116,6 +116,7 @@
             "src/coordinator/pool-monitor.ts",
             "src/da/libp2p/index.ts",
             "src/da/payload.ts",
+            "src/member/check-worker.ts",
             "--format",
             "esm",
             "--dts",

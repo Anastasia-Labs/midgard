@@ -1,12 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  truncate,
-  writeFile,
-} from "node:fs/promises";
+import { readdir, readFile, truncate, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { daBlobId } from "@al-ft/midgard-core/da-blob";
@@ -15,11 +9,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DaBlobStore } from "../src/blob-store.js";
 
-// Every `open` and `mkdir` the store makes goes through the real filesystem;
-// these wrappers only record which paths were fsynced and created.
+// Every `open`, `mkdir` and `readFile` the store makes goes through the real
+// filesystem; these wrappers only record which paths were fsynced and
+// created, and can run a step once after the next file read.
 const fsCalls = vi.hoisted(() => ({
   synced: [] as string[],
   made: [] as string[],
+  afterRead: undefined as (() => Promise<void>) | undefined,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -38,6 +34,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     mkdir: (...args: Parameters<typeof actual.mkdir>) => {
       fsCalls.made.push(String(args[0]));
       return actual.mkdir(...args);
+    },
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      const step = fsCalls.afterRead;
+      fsCalls.afterRead = undefined;
+      try {
+        return await actual.readFile(...args);
+      } finally {
+        await step?.();
+      }
     },
   };
 });
@@ -106,6 +111,14 @@ describe("DaBlobStore", () => {
       true,
     );
     await expectHeld(store, item);
+  });
+
+  it("finds a blob that moves to the store while it is read", async () => {
+    const item = blob();
+    await store.writePending(item.id, item.bytes);
+    fsCalls.afterRead = () => store.move(item.id);
+    await expectHeld(store, item);
+    expect(existsSync(storePath(root, item.id))).toBe(true);
   });
 
   it("does not hold a blob it was never given", async () => {
@@ -226,10 +239,12 @@ describe("DaBlobStore", () => {
     ]);
   });
 
-  it("lists nothing before anything was written", async () => {
-    expect(await store.listPending()).toEqual([]);
-    await store.removePendingStrays();
-    await mkdir(join(root, "pending"));
-    expect(await store.listPending()).toEqual([]);
+  it("creates pending/ when opened, so a sync and a listing work before anything was written", async () => {
+    const fresh = join(root, "fresh");
+    const opened = new DaBlobStore(fresh);
+    expect(await readdir(join(fresh, "pending"))).toEqual([]);
+    await opened.syncPending();
+    expect(await opened.listPending()).toEqual([]);
+    await opened.removePendingStrays();
   });
 });

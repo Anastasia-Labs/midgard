@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import {
   access,
   mkdir,
@@ -27,12 +27,14 @@ const exists = (path: string): Promise<boolean> =>
 /** Blob files under one root. A received blob is written to
  * `pending/<id>`; once a block row names it, it moves to
  * `<first two id bytes>/<id>`. Every read hashes the bytes against the id, so
- * a torn or altered file is simply not held. */
+ * a torn or altered file is simply not held. Opening a store creates the root
+ * and `pending/`. */
 export class DaBlobStore {
   readonly #root: string;
 
   constructor(root: string) {
     this.#root = root;
+    mkdirSync(this.#pendingDir(), { recursive: true });
   }
 
   #pendingDir(): string {
@@ -51,14 +53,7 @@ export class DaBlobStore {
   /** Writes and fsyncs `pending/<id>`. The bytes are not hashed here; the
    * caller has checked them. */
   async writePending(blobId: Uint8Array, bytes: Uint8Array): Promise<void> {
-    const path = this.#pendingPath(blobId);
-    const handle = await open(path, "w").catch(async (error: unknown) => {
-      if (!isMissing(error)) {
-        throw error;
-      }
-      await mkdir(dirname(path), { recursive: true });
-      return open(path, "w");
-    });
+    const handle = await open(this.#pendingPath(blobId), "w");
     try {
       await handle.writeFile(bytes);
       await handle.sync();
@@ -97,10 +92,12 @@ export class DaBlobStore {
     }
   }
 
-  /** The blob's bytes from the store or from `pending/`, or `undefined` when
-   * neither holds a file whose bytes hash to the id. */
+  /** The blob's bytes from `pending/` or the store, or `undefined` when
+   * neither holds a file whose bytes hash to the id. `pending/` is read
+   * first: a move only goes from there to the store, so a read that runs
+   * while the blob moves still finds it. */
   async read(blobId: Uint8Array): Promise<Buffer | undefined> {
-    for (const path of [this.#storePath(blobId), this.#pendingPath(blobId)]) {
+    for (const path of [this.#pendingPath(blobId), this.#storePath(blobId)]) {
       const bytes = await readFile(path).catch(() => undefined);
       if (bytes !== undefined && daBlobId(bytes).equals(blobId)) {
         return bytes;
@@ -135,14 +132,7 @@ export class DaBlobStore {
     );
   }
 
-  async #pendingNames(): Promise<string[]> {
-    try {
-      return await readdir(this.#pendingDir());
-    } catch (error) {
-      if (isMissing(error)) {
-        return [];
-      }
-      throw error;
-    }
+  #pendingNames(): Promise<string[]> {
+    return readdir(this.#pendingDir());
   }
 }
